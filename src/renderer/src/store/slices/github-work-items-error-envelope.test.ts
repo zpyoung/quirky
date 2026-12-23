@@ -199,20 +199,17 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
     })
 
     expect(mockApi.gh.listWorkItems).toHaveBeenNthCalledWith(1, {
-      repoPath: '/repo/normal',
-      repoId: 'repo-normal',
+      repo: 'path:/repo/normal',
       limit: 24,
       query: undefined
     })
     expect(mockApi.gh.listWorkItems).toHaveBeenNthCalledWith(2, {
-      repoPath: '/repo/force',
-      repoId: 'repo-force',
+      repo: 'path:/repo/force',
       limit: 24,
       query: undefined
     })
     expect(mockApi.gh.listWorkItems).toHaveBeenNthCalledWith(3, {
-      repoPath: '/repo/fresh',
-      repoId: 'repo-fresh',
+      repo: 'path:/repo/fresh',
       limit: 24,
       query: undefined,
       noCache: true
@@ -252,8 +249,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
 
     expect(mockApi.gh.listWorkItems).toHaveBeenCalledTimes(2)
     expect(mockApi.gh.listWorkItems).toHaveBeenNthCalledWith(2, {
-      repoPath: '/repo',
-      repoId: 'repo-id',
+      repo: 'path:/repo',
       limit: 24,
       query: undefined,
       noCache: true

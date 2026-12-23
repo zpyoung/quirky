@@ -84,11 +84,9 @@ export async function linearStatus(
 export async function linearStatusForTarget(
   target: RuntimeClientTarget
 ): Promise<LinearConnectionStatus> {
-  return target.kind === 'environment'
-    ? callRuntimeRpc<LinearConnectionStatus>(target, 'linear.status', undefined, {
-        timeoutMs: 15_000
-      })
-    : window.api.linear.status()
+  return callRuntimeRpc<LinearConnectionStatus>(target, 'linear.status', undefined, {
+    timeoutMs: 15_000
+  })
 }
 
 export async function linearTestConnection(
@@ -96,16 +94,14 @@ export async function linearTestConnection(
   workspaceId?: string | null
 ): Promise<LinearConnectResult> {
   const target = getLinearRuntimeTarget(settings)
-  return target.kind === 'environment'
-    ? callRuntimeRpc<LinearConnectResult>(
-        target,
-        'linear.testConnection',
-        workspaceId ? { workspaceId } : undefined,
-        {
-          timeoutMs: 30_000
-        }
-      )
-    : window.api.linear.testConnection(workspaceId ? { workspaceId } : undefined)
+  return callRuntimeRpc<LinearConnectResult>(
+    target,
+    'linear.testConnection',
+    workspaceId ? { workspaceId } : undefined,
+    {
+      timeoutMs: 30_000
+    }
+  )
 }
 
 export async function linearConnect(
@@ -113,14 +109,12 @@ export async function linearConnect(
   apiKey: string
 ): Promise<LinearConnectResult> {
   const target = getLinearRuntimeTarget(settings)
-  return target.kind === 'environment'
-    ? callRuntimeRpc<LinearConnectResult>(
-        target,
-        'linear.connect',
-        { apiKey },
-        { timeoutMs: 30_000 }
-      )
-    : window.api.linear.connect({ apiKey })
+  return callRuntimeRpc<LinearConnectResult>(
+    target,
+    'linear.connect',
+    { apiKey },
+    { timeoutMs: 30_000 }
+  )
 }
 
 export async function linearDisconnect(settings: RuntimeLinearSettings): Promise<void> {
@@ -132,18 +126,14 @@ export async function linearDisconnectWorkspace(
   workspaceId?: string | null
 ): Promise<void> {
   const target = getLinearRuntimeTarget(settings)
-  if (target.kind === 'environment') {
-    await callRuntimeRpc<{ ok: true }>(
-      target,
-      'linear.disconnect',
-      workspaceId ? { workspaceId } : undefined,
-      {
-        timeoutMs: 15_000
-      }
-    )
-    return
-  }
-  await window.api.linear.disconnect(workspaceId ? { workspaceId } : undefined)
+  await callRuntimeRpc<{ ok: true }>(
+    target,
+    'linear.disconnect',
+    workspaceId ? { workspaceId } : undefined,
+    {
+      timeoutMs: 15_000
+    }
+  )
 }
 
 export async function linearSelectWorkspace(
@@ -151,14 +141,12 @@ export async function linearSelectWorkspace(
   workspaceId: LinearWorkspaceSelection
 ): Promise<LinearConnectionStatus> {
   const target = getLinearRuntimeTarget(settings)
-  return target.kind === 'environment'
-    ? callRuntimeRpc<LinearConnectionStatus>(
-        target,
-        'linear.selectWorkspace',
-        { workspaceId },
-        { timeoutMs: 15_000 }
-      )
-    : window.api.linear.selectWorkspace({ workspaceId })
+  return callRuntimeRpc<LinearConnectionStatus>(
+    target,
+    'linear.selectWorkspace',
+    { workspaceId },
+    { timeoutMs: 15_000 }
+  )
 }
 
 export async function linearSearchIssues(
@@ -176,17 +164,15 @@ export async function linearSearchIssuesForTarget(
   limit?: number,
   workspaceId?: LinearWorkspaceSelection | null
 ): Promise<LinearIssue[]> {
-  if (!isRuntimeProviderSearchQueryWithinLimit(query)) {
+  if (!query || !isRuntimeProviderSearchQueryWithinLimit(query)) {
     return []
   }
-  return target.kind === 'environment'
-    ? callRuntimeRpc<LinearIssue[]>(
-        target,
-        'linear.searchIssues',
-        { query, limit, workspaceId: workspaceId ?? undefined },
-        { timeoutMs: 30_000 }
-      )
-    : window.api.linear.searchIssues({ query, limit, workspaceId: workspaceId ?? undefined })
+  return callRuntimeRpc<LinearIssue[]>(
+    target,
+    'linear.searchIssues',
+    { query, limit, workspaceId: workspaceId ?? undefined },
+    { timeoutMs: 30_000 }
+  )
 }
 
 export async function linearListIssues(
@@ -220,11 +206,8 @@ export async function linearListIssues(
     // prevents their unfiltered rows from being presented or cached as filtered.
     throw new LinearIssueAttributeFilterUnsupportedError()
   }
-  const result =
-    target.kind === 'environment'
-      ? await callRuntimeRpc<unknown>(target, 'linear.listIssues', payload, {
-          timeoutMs: 30_000
-        })
-      : await window.api.linear.listIssues(payload)
+  const result = await callRuntimeRpc<unknown>(target, 'linear.listIssues', payload, {
+    timeoutMs: 30_000
+  })
   return normalizeLinearIssueCollectionResult(result)
 }

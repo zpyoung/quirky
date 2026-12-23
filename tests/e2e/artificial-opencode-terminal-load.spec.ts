@@ -21,7 +21,7 @@ import {
   ensureActiveWorktreePaneLoad,
   focusActiveTerminalInput,
   focusPane,
-  waitForMarkerLatency,
+  typeAndMeasureEchoLatency,
   waitForTerminalOutputForPtyId
 } from './artificial-opencode-pane-interactions'
 import { runHiddenRealPtyPressureScenario } from './artificial-opencode-hidden-pressure-scenario'
@@ -277,12 +277,11 @@ async function measureTypingDuringLoad(
   const latencies: number[] = []
   for (const [index, char] of [...KEY_LATENCY_SAMPLES].entries()) {
     const marker = `OPENCODE_TYPING_KEY_${runId}_${index + 1}`
-    const start = performance.now()
-    await page.keyboard.type(char)
     // Why: wait up to the under-load budget so a slow echo is measured and
     // asserted per-scenario, not thrown as a confusing "did not contain".
-    await waitForMarkerLatency(page, marker, MAX_WORST_KEY_LATENCY_UNDER_LOAD_MS)
-    latencies.push(performance.now() - start)
+    latencies.push(
+      await typeAndMeasureEchoLatency(page, char, marker, MAX_WORST_KEY_LATENCY_UNDER_LOAD_MS)
+    )
   }
 
   const maxTimerDriftMs = await eventLoop.evaluate((watcher) => watcher.stop())

@@ -26,18 +26,10 @@ const runtimeSourceContext: TaskSourceContext = {
 describe('GitHub source lookup routing', () => {
   beforeEach(() => {
     vi.mocked(callRuntimeRpc).mockReset()
-    vi.stubGlobal('window', {
-      api: {
-        gh: {
-          workItemDetails: vi.fn(),
-          workItemByOwnerRepo: vi.fn().mockResolvedValue(null)
-        }
-      }
-    })
   })
 
   it.each(['local', 'ssh:build-box'] as const)(
-    'forwards %s source identity to exact repository IPC',
+    'forwards %s source identity to this machine with the exact repository',
     async (hostId) => {
       const sourceContext: TaskSourceContext = { ...runtimeSourceContext, hostId, repoId: 'repo' }
       await lookupGitHubWorkItemByOwnerRepoForSource({
@@ -50,22 +42,24 @@ describe('GitHub source lookup routing', () => {
         number: 42,
         type: 'pr'
       })
-      expect(window.api.gh.workItemByOwnerRepo).toHaveBeenCalledWith({
-        repoPath: '/repo',
-        repoId: 'repo',
-        sourceContext,
-        repoOwnerExecutionHostId: hostId,
-        owner: 'acme',
-        repo: 'quirky',
-        host: 'github.com',
-        number: 42,
-        type: 'pr'
-      })
-      expect(callRuntimeRpc).not.toHaveBeenCalled()
+      expect(callRuntimeRpc).toHaveBeenCalledExactlyOnceWith(
+        { kind: 'local' },
+        'github.workItemByOwnerRepo',
+        {
+          repo: 'path:/repo',
+          repoHostId: hostId,
+          owner: 'acme',
+          ownerRepo: 'quirky',
+          host: 'github.com',
+          number: 42,
+          type: 'pr'
+        },
+        { timeoutMs: 30_000 }
+      )
     }
   )
 
-  it('routes exact repository lookup to its source runtime instead of local IPC', async () => {
+  it('routes exact repository lookup to its source runtime instead of this machine', async () => {
     vi.mocked(callRuntimeRpc).mockResolvedValue(null)
     await lookupGitHubWorkItemByOwnerRepoForSource({
       repoPath: '/repo',
@@ -90,7 +84,6 @@ describe('GitHub source lookup routing', () => {
       },
       { timeoutMs: 30_000 }
     )
-    expect(window.api.gh.workItemByOwnerRepo).not.toHaveBeenCalled()
   })
 
   it('routes runtime-owned GitHub details through runtime RPC', async () => {
@@ -110,10 +103,14 @@ describe('GitHub source lookup routing', () => {
     expect(callRuntimeRpc).toHaveBeenCalledWith(
       { kind: 'environment', environmentId: 'env-1' },
       'github.workItemDetails',
-      { repo: 'runtime-repo', number: 42, type: 'issue' },
+      {
+        repo: 'runtime-repo',
+        number: 42,
+        type: 'issue',
+        ownerRepo: { owner: 'fork-owner', repo: 'widgets', host: 'github.com' }
+      },
       { timeoutMs: 30_000 }
     )
-    expect(window.api.gh.workItemDetails).not.toHaveBeenCalled()
   })
 
   it('uses the row’s runtime owner when no task source is attached', async () => {
@@ -131,7 +128,6 @@ describe('GitHub source lookup routing', () => {
       { repo: 'shared-id', number: 42, type: 'pr' },
       { timeoutMs: 30_000 }
     )
-    expect(window.api.gh.workItemDetails).not.toHaveBeenCalled()
   })
 
   it('refuses conflicting row and task owners before requesting private details', async () => {
@@ -146,7 +142,6 @@ describe('GitHub source lookup routing', () => {
       })
     ).rejects.toThrow('different machines')
     expect(callRuntimeRpc).not.toHaveBeenCalled()
-    expect(window.api.gh.workItemDetails).not.toHaveBeenCalled()
   })
 
   it('uses the renderer repo id for runtime details when the source has no repo id', async () => {
@@ -168,38 +163,30 @@ describe('GitHub source lookup routing', () => {
     )
   })
 
-  it('keeps local GitHub details on Electron IPC with source context', async () => {
-    vi.mocked(window.api.gh.workItemDetails).mockResolvedValue(null)
-    const sourceContext: TaskSourceContext = {
-      ...runtimeSourceContext,
-      hostId: 'local',
-      repoId: 'local-repo'
-    }
+  it('sends local GitHub details to this machine under the source host', async () => {
+    vi.mocked(callRuntimeRpc).mockResolvedValue(null)
 
     await expect(
       lookupGitHubWorkItemDetailsForSource({
-        repoPath: 'C:\\workspace\\app',
+        repoPath: '/workspace/app',
         repoId: 'local-repo',
-        sourceContext,
+        sourceContext: { ...runtimeSourceContext, hostId: 'local', repoId: 'local-repo' },
         number: 42,
         type: 'issue'
       })
     ).resolves.toBeNull()
 
-    expect(window.api.gh.workItemDetails).toHaveBeenCalledWith({
-      repoPath: 'C:\\workspace\\app',
-      repoId: 'local-repo',
-      sourceContext,
-      repoOwnerExecutionHostId: 'local',
-      number: 42,
-      type: 'issue'
-    })
-    expect(callRuntimeRpc).not.toHaveBeenCalled()
+    expect(callRuntimeRpc).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'local' },
+      'github.workItemDetails',
+      { repo: 'path:/workspace/app', repoHostId: 'local', number: 42, type: 'issue' },
+      { timeoutMs: 30_000 }
+    )
   })
 
-  it('sends a local issue row repository to the repo-scoped details route', async () => {
+  it('sends a local issue row repository to the repo-scoped details method', async () => {
     const ownerRepo = { owner: 'fork-owner', repo: 'widgets', host: 'github.com' }
-    vi.mocked(window.api.gh.workItemDetails).mockResolvedValue(null)
+    vi.mocked(callRuntimeRpc).mockResolvedValue(null)
 
     await lookupGitHubWorkItemDetailsForSource({
       repoPath: '/home/fixture/widgets',
@@ -209,9 +196,11 @@ describe('GitHub source lookup routing', () => {
       ownerRepo
     })
 
-    expect(window.api.gh.workItemDetails).toHaveBeenCalledWith(
-      expect.objectContaining({ repoPath: '/home/fixture/widgets', ownerRepo })
+    expect(callRuntimeRpc).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'local' },
+      'github.workItemDetails',
+      { repo: 'path:/home/fixture/widgets', number: 12, type: 'issue', ownerRepo },
+      { timeoutMs: 30_000 }
     )
-    expect(callRuntimeRpc).not.toHaveBeenCalled()
   })
 })

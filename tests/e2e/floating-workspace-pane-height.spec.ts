@@ -33,10 +33,6 @@ type E2EStoreState = {
     init: { label: string; recordInteraction: false }
   ) => E2EUnifiedTab
   activateTab: (tabId: string) => void
-  dropUnifiedTab: (
-    tabId: string,
-    target: { groupId: string; splitDirection?: 'left' | 'right' | 'up' | 'down' }
-  ) => boolean
 }
 
 type E2EStore = {
@@ -49,7 +45,7 @@ type E2EWindow = typeof window & {
 }
 
 async function seedFloatingSimulatorTabs(page: Page): Promise<E2EUnifiedTab[]> {
-  const tabs = await page.evaluate((worktreeId) => {
+  const tabs = await page.evaluate(async (worktreeId) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `__store` is the dev/e2e store handle Quirky injects on window; the cast only names it.
     const store = (window as E2EWindow).__store
     if (!store) {
@@ -76,6 +72,22 @@ async function seedFloatingSimulatorTabs(page: Page): Promise<E2EUnifiedTab[]> {
       )
     }
     refreshed.activateTab(existing[0].id)
+    // Main owns the layout, so it must hold these tabs or its next frame drops them.
+    for (const [index, tab] of existing.entries()) {
+      await window.api.runtime.call({
+        method: 'layout.apply',
+        params: {
+          command: {
+            type: 'openSimulatorTab',
+            workspace: worktreeId,
+            tabId: tab.id,
+            groupId: tab.groupId,
+            index,
+            createdAt: Date.now()
+          }
+        }
+      })
+    }
     return existing.map((tab) => ({
       id: tab.id,
       contentType: tab.contentType,
@@ -137,19 +149,9 @@ test('floating splits retain both tab strips and their own creation targets', as
   expect(paneBox, 'anchored pane must have a box').not.toBeNull()
   expect(paneBox!.height).toBeGreaterThan(MIN_PANE_EDGE_PX)
 
-  // Move Tab to Split → Right (the context-menu path dispatches this same store action).
-  const moved = await quirkyPage.evaluate(
-    ({ tabId, groupId }) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `__store` is the dev/e2e store handle Quirky injects on window; the cast only names it.
-      const store = (window as E2EWindow).__store
-      if (!store) {
-        throw new Error('Store unavailable')
-      }
-      return store.getState().dropUnifiedTab(tabId, { groupId, splitDirection: 'right' })
-    },
-    { tabId: second.id, groupId: second.groupId }
-  )
-  expect(moved, 'split move must be accepted by the store').toBe(true)
+  await openPanel.locator(`[data-tab-id="${second.id}"]`).click({ button: 'right' })
+  await quirkyPage.getByRole('menuitem', { name: 'Move Tab to Split' }).hover()
+  await quirkyPage.getByRole('menuitem', { name: /^Right/ }).click()
 
   const splitBodies = openPanel.locator(GROUP_BODY_SELECTOR)
   await expect(splitBodies).toHaveCount(2)

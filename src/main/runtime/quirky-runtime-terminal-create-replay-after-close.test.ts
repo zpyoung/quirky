@@ -3,8 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { PtyProcessInfo } from '../providers/pty-provider-contract'
 import { setupLayoutOwnerRuntime, WORKTREE_ID } from './quirky-runtime-layout-owner-start-fixture'
 
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
 // A paired desktop's terminal.create resends its pane's own tab and leaf ids on every retry
 // (remote-runtime-pty-transport.ts), so main's record of the closed tab refuses a late replay.
 function pairedDesktopCreate() {

@@ -73,7 +73,10 @@ test('keyboard and chip preserve the scrolled parent, and unfolding opens the si
   await quirkyPage.mouse.move(1150, 400)
   await quirkyPage.keyboard.press('ControlOrMeta+Alt+KeyH')
   await expect(childRow).toBeHidden()
-  await quirkyPage.evaluate(() => window.__store?.getState().setSidebarOpen(false))
+  await quirkyPage
+    .getByRole('navigation', { name: 'Left stripe' })
+    .getByRole('button', { name: 'Worktrees', exact: true })
+    .click()
   await expect(sidebar).toBeHidden()
   await quirkyPage.keyboard.press('ControlOrMeta+Alt+KeyH')
   await expect(sidebar).toBeVisible()

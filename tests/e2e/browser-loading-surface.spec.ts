@@ -10,6 +10,10 @@ test('browser host follows the theme before content and preserves the webpage ca
   await waitForSessionReady(quirkyPage)
   await ensureTerminalVisible(quirkyPage)
   await waitForActiveWorktree(quirkyPage)
+  // Why: this one-time hint paints over the sampled pane, and the oracle's paused clock keeps it up.
+  await expect(
+    quirkyPage.getByRole('tooltip').filter({ hasText: 'Workspace board moved to the bottom bar' })
+  ).toBeHidden({ timeout: 20_000 })
   const observations = await observeBrowserLoadingSurface(
     quirkyPage,
     (name) => testInfo.outputPath(name),

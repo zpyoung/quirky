@@ -103,7 +103,32 @@ test.describe('SQLite candidate terminal restart persistence', () => {
         },
         { name: automationName, prompt: automationPrompt }
       )
-      expect(automationLifecycle.runStatus).toBe('dispatching')
+      // runNow acknowledges with the saved row; the launch follows it
+      expect(automationLifecycle.runStatus).toBe('pending')
+      await expect
+        .poll(() =>
+          firstLaunch.page.evaluate(async ({ automationId, runId }) => {
+            const response = await window.api.runtime.call({
+              method: 'automation.runs',
+              params: { automationId }
+            })
+            if (
+              !response.ok ||
+              typeof response.result !== 'object' ||
+              response.result === null ||
+              !('runs' in response.result) ||
+              !Array.isArray(response.result.runs)
+            ) {
+              return null
+            }
+            const run: unknown = response.result.runs.find(
+              (entry) =>
+                typeof entry === 'object' && entry !== null && 'id' in entry && entry.id === runId
+            )
+            return typeof run === 'object' && run !== null && 'status' in run ? run.status : null
+          }, automationLifecycle)
+        )
+        .toMatch(/^(dispatching|dispatched)$/)
 
       const profileIndex: unknown = JSON.parse(
         readFileSync(path.join(session.userDataDir, 'quirky-profile-index.json'), 'utf8')

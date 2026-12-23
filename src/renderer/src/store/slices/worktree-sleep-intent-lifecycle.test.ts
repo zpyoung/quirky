@@ -13,6 +13,13 @@ const { clearWorktreeSleepIntent, hasWorktreeSleepIntent, markWorktreeSleepInten
 const WORKTREE_ID = 'repo1::/path/wt1'
 const FOLDER_KEY = 'folder:folder-1'
 
+// A created tab stays only once main takes it, so main has to answer here.
+vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
+  (
+    await import('@/runtime/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
+
 createStoreCascadesMockApi()
 
 function seedWorktree(store: ReturnType<typeof createTestStore>): void {

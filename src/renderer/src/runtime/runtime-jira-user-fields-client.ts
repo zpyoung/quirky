@@ -15,6 +15,7 @@ import {
   callRuntimeRpc,
   runtimeEnvironmentSupportsCapability
 } from './runtime-rpc-client'
+import { hasRuntimeRpcErrorCode } from '../../../shared/runtime-rpc-error-code'
 import { isRuntimeProviderSearchQueryWithinLimit } from './runtime-provider-search-bounds'
 import { getJiraRuntimeTarget, type RuntimeJiraSettings } from './runtime-jira-target'
 
@@ -31,11 +32,9 @@ export async function jiraCreateIssue(
       30_000
     )
   }
-  if (target.kind === 'local') {
-    return window.api.jira.createIssue(args)
-  }
   let payload = args
   if (
+    target.kind === 'environment' &&
     args.textareaFieldKeys?.length &&
     !(await runtimeEnvironmentSupportsCapability(
       target.environmentId,
@@ -78,30 +77,33 @@ export async function jiraListAssignableUsersForTarget(
     return []
   }
   const args = { key, query, siteId: siteId ?? undefined }
-  return target.kind === 'environment'
-    ? callRuntimeRpc<JiraUser[]>(target, 'jira.listAssignableUsers', args, { timeoutMs: 30_000 })
-    : window.api.jira.listAssignableUsers(args)
+  return callRuntimeRpc<JiraUser[]>(target, 'jira.listAssignableUsers', args, { timeoutMs: 30_000 })
 }
 
-// Remote hosts lack project search; use their capability-gated site search.
 export async function jiraListAssignableUsersForProject(
   settings: RuntimeJiraSettings,
   projectIdOrKey: string,
   query?: string,
   siteId?: string | null
 ): Promise<JiraUser[]> {
-  if (!isRuntimeProviderSearchQueryWithinLimit(query)) {
+  if (!projectIdOrKey.trim() || !isRuntimeProviderSearchQueryWithinLimit(query)) {
     return []
   }
-  const target = getJiraRuntimeTarget(settings)
-  if (target.kind === 'environment') {
+  const args = { projectIdOrKey, query, siteId: siteId ?? undefined }
+  try {
+    return await callRuntimeRpc<JiraUser[]>(
+      getJiraRuntimeTarget(settings),
+      'jira.listAssignableUsersForProject',
+      args,
+      { timeoutMs: 30_000 }
+    )
+  } catch (error) {
+    // Older servers have no project search; their capability-gated site search stands in.
+    if (!hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+      throw error
+    }
     return jiraSearchUsers(settings, query, siteId)
   }
-  return window.api.jira.listAssignableUsersForProject({
-    projectIdOrKey,
-    query,
-    siteId: siteId ?? undefined
-  })
 }
 
 export async function jiraSearchUsers(
@@ -124,7 +126,5 @@ export async function jiraSearchUsers(
     return []
   }
   const args = { query, siteId: siteId ?? undefined }
-  return target.kind === 'environment'
-    ? callRuntimeRpc<JiraUser[]>(target, 'jira.searchUsers', args, { timeoutMs: 30_000 })
-    : window.api.jira.searchUsers(args)
+  return callRuntimeRpc<JiraUser[]>(target, 'jira.searchUsers', args, { timeoutMs: 30_000 })
 }

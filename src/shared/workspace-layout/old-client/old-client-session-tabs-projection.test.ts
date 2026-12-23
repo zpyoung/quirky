@@ -8,6 +8,7 @@ import {
 } from './old-client-session-tabs-projection'
 import { BLANK_BROWSER_TAB_STATE } from '../workspace-layout-beside'
 import { build, testContext, WS } from '../workspace-layout-command.test-fixture'
+import { editorFileKey } from '../workspace-layout-editor-tab-file'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 
 /**
@@ -169,7 +170,13 @@ describe('projectSessionTabs', () => {
         }
       },
       panes: { [apiTab]: { activeLeafId: apiSplit, expandedLeafId: null } },
-      editorDrafts: { [WS]: { '/Users/dev/quirky/README.md': { dirtyDraftContent: '# draft' } } }
+      editorDrafts: {
+        [WS]: {
+          [editorFileKey({ filePath: '/Users/dev/quirky/README.md' })]: {
+            dirtyDraftContent: '# draft'
+          }
+        }
+      }
     })
     const facts: SessionTabsFacts = {
       tabLabels: {},

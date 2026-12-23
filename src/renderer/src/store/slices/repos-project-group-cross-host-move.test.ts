@@ -13,6 +13,7 @@ import {
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { createTestStore } from './store-test-helpers'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
@@ -68,13 +69,13 @@ beforeEach(() => {
   moveProject.mockReset()
   runtimeCall.mockReset()
   vi.stubGlobal('window', {
-    api: {
+    api: answerLocalCatalogCalls({
       projectGroups: { moveProject },
       runtimeEnvironments: {
         call: (request: RuntimeEnvironmentCallRequest) =>
           createCompatibleRuntimeStatusResponseIfNeeded(request) ?? runtimeCall(request)
       }
-    }
+    })
   })
 })
 

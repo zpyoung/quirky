@@ -3,7 +3,7 @@ import { searchRuntimeFilePaths, listRuntimeFiles } from './runtime-file-search-
 import {
   installRuntimeFileClientEnvironment,
   runtimeEnvironmentCall,
-  fsListFiles
+  runtimeCall
 } from './runtime-file-client-test-harness'
 installRuntimeFileClientEnvironment()
 
@@ -63,7 +63,7 @@ it('validates default-policy recent paths on a version-two host through complete
     'files.searchPaths',
     'files.list'
   ])
-  expect(fsListFiles).not.toHaveBeenCalled()
+  expect(runtimeCall).not.toHaveBeenCalled()
 })
 
 it('sends bounded candidates only after a compatible host advertises their semantics', async () => {
@@ -122,7 +122,7 @@ it('refuses to infer recent eligibility from a truncated old-host inventory', as
       { rootPath: '/host/repo', candidatePaths: ['src/recent.ts'], maxResults: 1 }
     )
   ).rejects.toThrow('inventory limit')
-  expect(fsListFiles).not.toHaveBeenCalled()
+  expect(runtimeCall).not.toHaveBeenCalled()
 })
 
 it.each(['missing-search', 'old-search'] as const)(

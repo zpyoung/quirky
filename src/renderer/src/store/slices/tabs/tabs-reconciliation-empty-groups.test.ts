@@ -26,6 +26,17 @@ function splitWorkspace(workspaceId: string, source: 'terminal' | 'agent-session
   return { store, sourceGroupId, emptyGroupId }
 }
 
+// Reconciliation writes only where the window builds the tree from a server's `session.tabs`.
+function drawnByOlderPairedServer(
+  store: ReturnType<typeof createTestStore>,
+  workspaceId: string,
+  drawn = true
+): void {
+  store.setState({
+    contestedPrimaryHostBySessionKey: drawn ? { [workspaceId]: 'runtime:older-server' } : {}
+  })
+}
+
 describe.each(['repo1::/tmp/feature', 'folder:folder-1'])('empty groups in %s', (workspaceId) => {
   it.each(['terminal', 'agent-session'] as const)(
     'preserves an empty neighbor through reconciliation before opening a %s link',
@@ -36,6 +47,7 @@ describe.each(['repo1::/tmp/feature', 'folder:folder-1'])('empty groups in %s', 
       expect(intent).not.toBeNull()
       expect(before.activeGroupIdByWorktree[workspaceId]).toBe(emptyGroupId)
 
+      drawnByOlderPairedServer(store, workspaceId)
       for (let pass = 0; pass < 2; pass++) {
         expect(store.getState().reconcileWorktreeTabModel(workspaceId).renderableTabCount).toBe(1)
         const state = store.getState()
@@ -44,6 +56,7 @@ describe.each(['repo1::/tmp/feature', 'folder:folder-1'])('empty groups in %s', 
         expect(state.activeGroupIdByWorktree[workspaceId]).toBe(emptyGroupId)
       }
 
+      drawnByOlderPairedServer(store, workspaceId, false)
       const opened = store.getState().openFileForLink(
         {
           filePath: '/tmp/feature/link.ts',
@@ -80,6 +93,7 @@ describe.each(['repo1::/tmp/feature', 'folder:folder-1'])('empty groups in %s', 
       targetGroupId: staleGroupId
     })
 
+    drawnByOlderPairedServer(store, workspaceId)
     store.getState().reconcileWorktreeTabModel(workspaceId)
 
     const state = store.getState()

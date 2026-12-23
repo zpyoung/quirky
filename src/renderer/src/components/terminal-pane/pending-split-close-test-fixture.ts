@@ -111,7 +111,7 @@ export async function preparePendingSplitClose(
     retireAgentPaneAuthority: vi.fn(),
     suppressPtyExit: vi.fn()
   }) as unknown as AppState
-  // Main answers the window's layout commands (a layout-owner build): the only local runtime call
+  // Main answers the window's layout commands: the only local runtime call
   // these closes make. The transport refuses anything that carries no command.
   const { layoutApplyTestTransport: main } =
     await import('@/runtime/layout-apply-test-transport.test-fixture')
@@ -202,7 +202,7 @@ export async function preparePendingSplitClose(
   // oxlint-disable-next-line react-hooks/rules-of-hooks -- React registration is mocked; exercise the real close callbacks without mounting UI.
   const actions = useTerminalPaneCloseActions(controller)
   return {
-    /** Lets main answer the window's closes (a layout-owner build); nothing to wait for otherwise. */
+    /** Lets main answer the window's closes. */
     mainAnswered: () => main.settle(),
     sentPaneCloses: () => main.sentOfType('closePane'),
     transport,

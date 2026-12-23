@@ -147,7 +147,7 @@ describe('createGitHubSlice.refreshAllGitHub', () => {
       })
       store.getState().refreshAllGitHub()
       expect(mockApi.gh.enqueuePRRefresh).not.toHaveBeenCalled()
-      expect(mockApi.gh.prForBranch).not.toHaveBeenCalled()
+      expect(mockApi.gh.refreshPRNow).not.toHaveBeenCalled()
       expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     }
   )

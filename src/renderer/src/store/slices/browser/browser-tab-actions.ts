@@ -21,7 +21,6 @@ import {
   loadPairedBrowserTabCreator
 } from './paired-browser-tab-creator'
 import { resolveTabCreationTarget } from '../tab-group-state'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import { recordBrowserTabOpen } from './browser-layout-owner-commands'
 import { browserTabOpenView } from './browser-tab-open-view'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/web-runtime-browser-client-target-group'
@@ -159,10 +158,8 @@ export function createBrowserTabActions(
       }
 
       drawHere()
-      // Switch point: main records the tab under these ids before any later command names it.
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-        recordBrowserTabOpen(get(), browserTab)
-      }
+      // Main records the tab under these ids before any later command names it.
+      recordBrowserTabOpen(get(), browserTab)
       return browserTab
     },
 

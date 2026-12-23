@@ -9,6 +9,7 @@ import {
 import type { EnrichedAgentHookEventPayload } from './server-types'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import { agentSubagentsEqual } from '../../../shared/agent-status-subagent-snapshot'
+import { terminalProseQuestion } from '../../../shared/agent-prose-question'
 import { isAgentStatusHeldOpenByChildWork } from '../../../shared/agent-lead-status-fold'
 import { AgentHookServerIngestNormalization } from './server-ingest-normalization'
 import {
@@ -251,6 +252,24 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
         this.commitStatusRowMutation(mutationBefore, previous)
         this.emitEnrichedStatus(previous)
       }
+      return
+    }
+    if (
+      previous &&
+      event.origin !== 'process' &&
+      event.fromProgramStatus !== true &&
+      this.sameTerminalOwner(previous, { connectionId, worktreeId }) &&
+      event.payload.agentType === previous.payload.agentType &&
+      event.payload.prompt === previous.payload.prompt &&
+      event.payload.state === 'done' &&
+      event.payload.lastAssistantMessage === undefined &&
+      event.payload.mainAgent === undefined &&
+      event.payload.interrupted !== true &&
+      event.payload.sessionBoundary !== true &&
+      terminalProseQuestion(previous.payload) !== null
+    ) {
+      // an idle repaint carries no answer to the question the hook reported
+      this.refreshTerminalStatusEvidence(previous, mutationBefore, mutationBefore !== undefined)
       return
     }
     // Why: preserve the hook-completed turn stamp while OSC repaints the current state.

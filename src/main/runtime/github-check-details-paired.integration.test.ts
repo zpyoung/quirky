@@ -1,3 +1,4 @@
+import type { RuntimeRepoSelector } from './runtime-repo-selector'
 import './rpc/unused-default-rpc-methods.test-fixture'
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
@@ -95,7 +96,7 @@ describe('paired check details over real encrypted loopback transport', () => {
         addedAt: 1,
         ghAccount: { host: 'github.enterprise.test', user: 'Alice' }
       }
-      const resolveRepo = vi.fn(async (selector: string) => {
+      const resolveRepo = vi.fn(async (selector: RuntimeRepoSelector) => {
         if (selector !== 'id:folder') {
           throw new Error('Unknown registered folder')
         }

@@ -22,6 +22,7 @@ export type WebSessionFocusIntent = {
 export const MAX_WEB_SESSION_FOCUS_INTENTS = 512
 
 const pendingFocusByOwnerAndWorktree = new Map<string, WebSessionFocusIntent>()
+const tabPickCountByWorktree = new Map<string, number>()
 
 type WebSessionVisibleTabState = Pick<
   AppState,
@@ -194,6 +195,27 @@ export function clearWebSessionFocusIntentsForOwner(owner: WebSessionIntentOwner
   }
 }
 
+/** The user picked a tab here, so a create still in flight must not take focus when it lands. */
+export function noteWebSessionTabPick(worktreeId: string): void {
+  tabPickCountByWorktree.set(worktreeId, webSessionTabPickCount(worktreeId) + 1)
+}
+
+/** A pick the server is not asked for: focus already requested here is dropped too. */
+export function supersedeWebSessionFocusRequests(worktreeId: string): void {
+  noteWebSessionTabPick(worktreeId)
+  for (const key of pendingFocusByOwnerAndWorktree.keys()) {
+    if (key.endsWith(`\0${worktreeId}`)) {
+      pendingFocusByOwnerAndWorktree.delete(key)
+    }
+  }
+}
+
+/** Compare before and after an async create to tell whether the user picked a tab meanwhile. */
+export function webSessionTabPickCount(worktreeId: string): number {
+  return tabPickCountByWorktree.get(worktreeId) ?? 0
+}
+
 export function resetWebSessionFocusIntentForTests(): void {
   pendingFocusByOwnerAndWorktree.clear()
+  tabPickCountByWorktree.clear()
 }

@@ -2,9 +2,10 @@ import { QuirkyRuntimeWithCloseHeadlessMobileTerminalTab } from './headless-term
 import { recordPtySurface, spawnSurfaceClaimSequence } from '../pty-recorded-surface-topology'
 import { withSelectedTabs } from '../headless-tab-group-selection'
 import type { RuntimeMobileSessionTabGroup } from '../../../shared/runtime-session-contracts'
+import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type { WindowLayoutCommand } from '../runtime-layout-apply'
 import { makePaneKey } from '../../../shared/stable-pane-id'
 import { isValidHostTerminalTabId } from '../../../shared/terminal-tab-id'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import {
   isTerminalLeafMoveRequest,
   type TerminalLeafMoveRequest,
@@ -16,7 +17,7 @@ export type MovedPanePlacement = { targetGroupId: string; index?: number }
 
 export abstract class QuirkyRuntimeWithHeadlessPaneMoveToNewTab extends QuirkyRuntimeWithCloseHeadlessMobileTerminalTab {
   // Why: a client's pane-to-new-tab move must reach the host session or the next snapshot rebuilds
-  // the old tab. A window-owned host keeps its layout in the renderer, so its window makes the move.
+  // the old tab.
   async moveMobileSessionLeafToNewTab(
     worktreeSelector: string,
     args: { sourceTabId: string; targetTabId: string; leafId: string },
@@ -26,19 +27,6 @@ export abstract class QuirkyRuntimeWithHeadlessPaneMoveToNewTab extends QuirkyRu
     const explicitWorktreeId = this.getExplicitSessionWorktreeIdSelector(worktreeSelector)
     const worktreeId =
       explicitWorktreeId ?? (await this.resolveWorktreeSelector(worktreeSelector)).id
-    if (this.getAvailableAuthoritativeWindow()) {
-      // Where main owns the layout the window's move goes back through main and cannot keep the client's tab id.
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN || !this.notifier?.movePaneToNewTab) {
-        return { status: 'not_held' }
-      }
-      if (!isValidHostTerminalTabId(args.targetTabId)) {
-        return { status: 'refused', reason: 'invalid_request' }
-      }
-      return this.notifier
-        .movePaneToNewTab({ worktreeId, ...args, ...placement })
-        .catch((): TerminalLeafMoveResult => ({ status: 'refused', reason: 'pane_unavailable' }))
-    }
-    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
     // the client's pty id mirrors a host handle, so the host names its own live pty; an SSH
     // respawn can leave an old id in one session copy, and headless cleanup can't retire an emptied source
     const sourcePaneKey = makePaneKey(args.sourceTabId, args.leafId)
@@ -48,6 +36,10 @@ export abstract class QuirkyRuntimeWithHeadlessPaneMoveToNewTab extends QuirkyRu
         livePtyId = pty.ptyId
       }
     }
+    if (this.getAvailableAuthoritativeWindow()) {
+      return this.movePaneThroughLayout(worktreeId, args, livePtyId, placement)
+    }
+    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
     const move = { ...args, worktreeId, ptyId: livePtyId, keepsSourcePane: true as const }
     if (!isValidHostTerminalTabId(move.targetTabId) || !isTerminalLeafMoveRequest(move)) {
       return { status: 'refused', reason: 'invalid_request' }
@@ -72,6 +64,38 @@ export abstract class QuirkyRuntimeWithHeadlessPaneMoveToNewTab extends QuirkyRu
       this.notifyMobileSessionTabsChanged(worktreeId)
     }
     return result
+  }
+
+  abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
+
+  /** With a window open, its layout frames and the client's draw the move; the client named the tab. */
+  private async movePaneThroughLayout(
+    worktreeId: string,
+    args: { sourceTabId: string; targetTabId: string; leafId: string },
+    ptyId: string | null,
+    placement: MovedPanePlacement | undefined
+  ): Promise<TerminalLeafMoveResult> {
+    if (!isValidHostTerminalTabId(args.targetTabId)) {
+      return { status: 'refused', reason: 'invalid_request' }
+    }
+    const reply = await this.applyLayoutCommand({
+      type: 'movePaneToNewTab',
+      workspace: worktreeId,
+      tabId: args.sourceTabId,
+      leafId: args.leafId,
+      ...(placement ? { groupId: placement.targetGroupId, index: placement.index } : {}),
+      windowDetach: { ptyId, tabId: args.targetTabId }
+    })
+    if (reply.ok) {
+      return { status: 'moved', ptyId: reply.result.ptyId ?? null }
+    }
+    return {
+      status: 'refused',
+      reason:
+        reply.code === 'last_pane' || reply.code === 'pty_mismatch'
+          ? reply.code
+          : 'pane_unavailable'
+    }
   }
 
   /**

@@ -7,6 +7,7 @@
 import type { LiveTerminalAdoption } from './workspace-layout-terminal-adoption'
 import type { SleepingAgentSessionRecord } from '../agent-session-resume'
 import type { AgentType } from '../agent-status-types'
+import type { TerminalDockPropsPatch } from '../fork-terminal-dock/terminal-dock-patch'
 import type { AiVaultSessionTitle } from '../ai-vault-session-title'
 import type { EditorTabView } from '../editor-tab-view-types'
 import type { TabContentType, TabGroupLayoutNode } from '../tab-types'
@@ -129,6 +130,8 @@ export type LayoutCommand =
       viewMode?: 'terminal' | 'chat'
       /** The tab's agent launched and ended: a restore must not launch it again. */
       clearLaunchAgent?: true
+      /** One pane's composer dock, or panes to forget; other panes' records stay. */
+      terminalDock?: TerminalDockPropsPatch
     })
   | (On & { type: 'setChatPane'; tabId: string; leafId: string | null })
   | (On & {
@@ -159,6 +162,20 @@ export type LayoutCommand =
       type: 'openSimulatorTab'
       /** The window's id for the tab it drew; also the tab's entity. */
       tabId: string
+      groupId?: string
+      /** Placement in the group: after this tab, else at this index, else at its end. */
+      afterTabId?: string
+      index?: number
+      /** When the window drew the tab, so a later save of it matches main's copy. */
+      createdAt?: number
+      split?: NewGroupSplit
+    })
+  | (On & {
+      type: 'openPluginTab'
+      /** The window's id for the tab it drew. */
+      tabId: string
+      /** The plugin panel the tab shows. */
+      panelKey: string
       groupId?: string
       /** Placement in the group: after this tab, else at this index, else at its end. */
       afterTabId?: string

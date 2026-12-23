@@ -6,6 +6,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { useFileSearchRunner } from './useFileSearchRunner'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 const WORKTREE_ID = 'wt-1'
 // Stable like the app's useCallback; a fresh callback per render would re-run the runner's cancel effect.
@@ -21,7 +22,7 @@ beforeEach(() => {
   search.mockReset()
   search.mockResolvedValue({ files: [], totalMatches: 0, truncated: false })
   Object.assign(window, {
-    api: { ...window.api, fs: { search, cancelSearch: vi.fn(async () => undefined) } }
+    api: { ...window.api, runtime: localRuntimeApi({ 'files.search': search }) }
   })
 })
 

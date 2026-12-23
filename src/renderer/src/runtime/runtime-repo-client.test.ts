@@ -7,23 +7,15 @@ import {
   searchRuntimeRepoBaseRefs
 } from './runtime-repo-client'
 
-const getBaseRefDefault = vi.fn()
-const searchBaseRefs = vi.fn()
-const searchBaseRefDetails = vi.fn()
+const localCall = vi.fn()
 const runtimeCall = vi.fn()
 
 beforeEach(() => {
-  getBaseRefDefault.mockReset()
-  searchBaseRefs.mockReset()
-  searchBaseRefDetails.mockReset()
+  localCall.mockReset()
   runtimeCall.mockReset()
   vi.stubGlobal('window', {
     api: {
-      repos: {
-        getBaseRefDefault,
-        searchBaseRefs,
-        searchBaseRefDetails
-      },
+      runtime: { call: localCall },
       runtimeEnvironments: {
         call: runtimeCall
       }
@@ -36,12 +28,12 @@ afterEach(() => {
 })
 
 describe('runtime repo client search bounds', () => {
-  it('rejects oversized local base-ref searches before IPC', async () => {
+  it('rejects oversized local base-ref searches before RPC', async () => {
     await expect(
       searchRuntimeRepoBaseRefs('local', 'repo-1', 'x'.repeat(3 * 1024), 20)
     ).resolves.toEqual([])
 
-    expect(searchBaseRefs).not.toHaveBeenCalled()
+    expect(localCall).not.toHaveBeenCalled()
     expect(runtimeCall).not.toHaveBeenCalled()
   })
 
@@ -55,26 +47,19 @@ describe('runtime repo client search bounds', () => {
       )
     ).resolves.toEqual([])
 
-    expect(searchBaseRefDetails).not.toHaveBeenCalled()
+    expect(localCall).not.toHaveBeenCalled()
     expect(runtimeCall).not.toHaveBeenCalled()
   })
 
-  it('forwards the selected SSH host to base-ref IPC', async () => {
-    getBaseRefDefault.mockResolvedValue({ defaultBaseRef: 'origin/main', remoteCount: 1 })
-    searchBaseRefs.mockResolvedValue(['origin/main'])
+  it('names the selected SSH host to this machine', async () => {
+    localCall.mockResolvedValue({ id: 'local', ok: true, result: { refs: ['origin/main'] } })
 
     await getRuntimeRepoBaseRefDefault('ssh:server', 'same-repo')
     await searchRuntimeRepoBaseRefs('ssh:server', 'same-repo', 'main', 20)
 
-    expect(getBaseRefDefault).toHaveBeenCalledWith({
-      repoId: 'same-repo',
-      hostId: 'ssh:server'
-    })
-    expect(searchBaseRefs).toHaveBeenCalledWith({
-      repoId: 'same-repo',
-      query: 'main',
-      limit: 20,
-      hostId: 'ssh:server'
-    })
+    expect(localCall.mock.calls.map(([args]) => [args.method, args.params])).toEqual([
+      ['repo.baseRefDefault', { repo: 'same-repo', repoHostId: 'ssh:server' }],
+      ['repo.searchRefs', { repo: 'same-repo', repoHostId: 'ssh:server', query: 'main', limit: 20 }]
+    ])
   })
 })

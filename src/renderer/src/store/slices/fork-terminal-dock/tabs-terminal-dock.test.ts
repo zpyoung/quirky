@@ -1,3 +1,4 @@
+import { localRuntimeApi } from '../../../runtime/local-runtime-call.test-fixture'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { Tab } from '../../../../../shared/tab-types'
 import type * as AgentStatusModule from '@/lib/agent-status'
@@ -65,10 +66,8 @@ const mockApi = {
     kill: vi.fn().mockResolvedValue(undefined),
     spawn: vi.fn().mockResolvedValue({ id: 'pty-1' })
   },
-  gh: {
-    prForBranch: vi.fn().mockResolvedValue(null),
-    issue: vi.fn().mockResolvedValue(null)
-  },
+  gh: { refreshPRNow: vi.fn(async () => ({ kind: 'no-pr', fetchedAt: Date.now() })) },
+  runtime: localRuntimeApi({ 'github.issue': () => null }),
   settings: {
     get: vi.fn().mockResolvedValue({}),
     set: vi.fn().mockResolvedValue(undefined)
@@ -411,6 +410,9 @@ describe('TabsSlice terminal dock state', () => {
         terminalDockByPaneKey: { 'pane-a': { docked: true, gutterRows: 6 } }
       })
 
+      // A paired server's tab switches here at once; this machine's waits for main's frame.
+      runtimeOwnerEnvironmentIdMock.mockReturnValue('env-1')
+
       store.getState().setTabViewMode('dock-tab-1', 'chat')
 
       const tab = store.getState().getTab('dock-tab-1')
@@ -422,6 +424,8 @@ describe('TabsSlice terminal dock state', () => {
       seedDockTab({
         terminalDockByPaneKey: { 'pane-a': { docked: true, gutterRows: 6 } }
       })
+
+      runtimeOwnerEnvironmentIdMock.mockReturnValue('env-1')
 
       store.getState().toggleTabViewMode('dock-tab-1')
 

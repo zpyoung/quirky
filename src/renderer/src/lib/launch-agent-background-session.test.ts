@@ -115,6 +115,8 @@ describe('launchAgentBackgroundSession', () => {
     expect(mockCreateTab).toHaveBeenCalledWith('wt-1', undefined, undefined, {
       id: tabId,
       initialPtyId: 'pty-1',
+      // main records the tab under the pane its terminal already runs as
+      initialLeafId: expect.stringMatching(UUID_RE),
       activate: false,
       recordInteraction: false
     })

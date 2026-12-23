@@ -1,3 +1,4 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
 import type { GitHubIssueUpdate } from '../../../../../shared/issue-mutation-types'
 import type { Repo } from '../../../../../shared/repo-types'
@@ -136,64 +137,38 @@ export function GHStatusCell({
             // Why: issue rows can be sourced by owner/repo URL instead of the local
             // repo context; slug-aware writes preserve close reasons and duplicates.
             if (parsedOwnerRepo) {
-              return target.kind === 'environment'
-                ? callRuntimeRpc<{
-                    ok?: boolean
-                    error?:
-                      | {
-                          message?: string
-                        }
-                      | string
-                  }>(
-                    target,
-                    'github.project.updateIssueBySlug',
-                    {
-                      owner: parsedOwnerRepo.owner,
-                      repo: parsedOwnerRepo.repo,
-                      host: githubProjectHost(parsedOwnerRepo.host),
-                      number: item.number,
-                      updates
-                    },
-                    {
-                      timeoutMs: 30_000
-                    }
-                  )
-                : window.api.gh.updateIssueBySlug({
-                    owner: parsedOwnerRepo.owner,
-                    repo: parsedOwnerRepo.repo,
-                    host: githubProjectHost(parsedOwnerRepo.host),
-                    number: item.number,
-                    updates
-                  })
+              return callRuntimeRpc<{ ok?: boolean; error?: { message?: string } | string }>(
+                target,
+                'github.project.updateIssueBySlug',
+                {
+                  owner: parsedOwnerRepo.owner,
+                  repo: parsedOwnerRepo.repo,
+                  host: githubProjectHost(parsedOwnerRepo.host),
+                  number: item.number,
+                  updates
+                },
+                { timeoutMs: 30_000 }
+              )
             }
             if (!repo) {
               throw new Error('No GitHub repository context available for this issue.')
             }
             const runtimeRepoId =
               sourceContext?.provider === 'github' ? (sourceContext.repoId ?? repo.id) : repo.id
-            return target.kind === 'environment'
-              ? callRuntimeRpc<{
-                  ok?: boolean
-                  error?: string
-                }>(
-                  target,
-                  'github.updateIssue',
-                  {
-                    repo: runtimeRepoId,
-                    number: item.number,
-                    updates
-                  },
-                  {
-                    timeoutMs: 30_000
-                  }
-                )
-              : window.api.gh.updateIssue({
+            return callRuntimeRpc<{ ok?: boolean; error?: string }>(
+              target,
+              'github.updateIssue',
+              {
+                ...gitHubRepoParams(target, runtimeRepoId, {
                   repoPath: repo.path,
                   repoId: repo.id,
-                  sourceContext,
-                  number: item.number,
-                  updates
-                })
+                  sourceContext
+                }),
+                number: item.number,
+                updates
+              },
+              { timeoutMs: 30_000 }
+            )
           }
         })
       } finally {

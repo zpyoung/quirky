@@ -10,6 +10,7 @@ export type AvatarRulesUpdate = { text: string; revision: string }
 export type AvatarSessionBriefingDeps = {
   stores: Pick<AvatarStores, 'log' | 'directives' | 'inbox'>
   visibleRules(): Promise<AvatarVisibleRule[]>
+  conversation(sessionId: string): Promise<string>
   /** The rules revision the session was last shown, from its saved state. */
   seen(): string | null | undefined
   setSeen(revision: string): void
@@ -23,12 +24,15 @@ export type AvatarSessionBriefingDeps = {
 export class AvatarSessionBriefing {
   constructor(private readonly deps: AvatarSessionBriefingDeps) {}
 
-  /** A seed built only from Quirky's state; its rules count as seen. */
-  async seed(mode: AvatarSeedInput['mode']): Promise<string> {
+  /** Current-state seed with optional prior-session records or an unreadable-history warning; marks rules seen. */
+  async seed(
+    mode: AvatarSeedInput['mode'],
+    previousSessionId: string | null = null
+  ): Promise<string> {
     const { stores } = this.deps
     const rules = await this.deps.visibleRules()
     this.deps.setSeen(avatarRulesRevision(rules))
-    return buildAvatarSeed({
+    const seed = buildAvatarSeed({
       mode,
       rules,
       directives: stores.directives.listActive(),
@@ -36,6 +40,17 @@ export class AvatarSessionBriefing {
       recentLog: stores.log.recentForSeed(),
       now: this.deps.now()
     })
+    if (previousSessionId === null) {
+      return seed
+    }
+    let conversation: string
+    try {
+      conversation = await this.deps.conversation(previousSessionId)
+    } catch {
+      conversation =
+        'Conversation continuity is unavailable. Your earlier requests and promises could not be read. An empty inbox is not evidence that no work is underway. Check the existing workspaces and agents before taking further action; do not start replacement work without verifying what already started.'
+    }
+    return `${seed}\n\n${conversation}`
   }
 
   /** The current rules when they differ from the ones the session last saw, else null. */

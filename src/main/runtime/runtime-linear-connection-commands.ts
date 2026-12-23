@@ -12,15 +12,21 @@ import type {
   LinearIssueRequest,
   LinearWorkspaceSelection
 } from './runtime-linear-command-dependencies'
+import { _resetPreflightCache } from '../preflight/agent-detection'
 import { RuntimeLinearReadCommands } from './runtime-linear-read-commands'
 
 export class RuntimeLinearCommands extends RuntimeLinearReadCommands {
-  linearConnect(apiKey: string): ReturnType<typeof connectLinear> {
-    return connectLinear(apiKey)
+  async linearConnect(apiKey: string): ReturnType<typeof connectLinear> {
+    const result = await connectLinear(apiKey)
+    if (result.ok) {
+      _resetPreflightCache()
+    }
+    return result
   }
 
   linearDisconnect(workspaceId?: string): { ok: true } {
     disconnectLinear(workspaceId)
+    _resetPreflightCache()
     return { ok: true }
   }
 

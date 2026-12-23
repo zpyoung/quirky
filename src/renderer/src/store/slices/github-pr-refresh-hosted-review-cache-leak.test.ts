@@ -14,18 +14,19 @@ import { createGitHubSlice } from './github'
 import { createHostedReviewSlice } from './hosted-review'
 import type { AppState } from '../types'
 import type { GitHubPRRefreshEvent } from '../../../../shared/github/pull-request-refresh-types'
+import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 const MAX_ENTRIES = 500
 
 const mockApi = {
   gh: {
-    prForBranch: vi.fn().mockResolvedValue(null),
     refreshPRNow: vi.fn(),
     enqueuePRRefresh: vi.fn().mockResolvedValue(undefined),
     issue: vi.fn().mockResolvedValue(null),
     prChecks: vi.fn().mockResolvedValue([])
   },
   hostedReview: { forBranch: vi.fn().mockResolvedValue(null) },
+  runtime: localHostedReviewRuntimeApi((): object => mockApi.hostedReview),
   runtimeEnvironments: { call: vi.fn() },
   cache: {
     getGitHub: vi.fn().mockResolvedValue(null),

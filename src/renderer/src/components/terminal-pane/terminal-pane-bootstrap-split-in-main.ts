@@ -5,7 +5,7 @@ import { runTerminalPaneBootstrapSplits } from './terminal-pane-mount-bootstrap'
 import type { PtyConnectionDeps } from './pty-connection-types'
 
 /**
- * A tab's startup split in a layout-owner build: main writes it and starts its command; main's
+ * A tab's startup split: main writes it and starts its command; main's
  * frame draws the pane. A paired server's tab splits in the window as today.
  */
 export function runBootstrapSplitInMain(args: {

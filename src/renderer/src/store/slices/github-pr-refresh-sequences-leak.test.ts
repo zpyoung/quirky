@@ -13,19 +13,20 @@ import { create } from 'zustand'
 import { createGitHubSlice } from './github'
 import { createHostedReviewSlice } from './hosted-review'
 import type { AppState } from '../types'
+import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 // MAX_CACHE_ENTRIES is module-private; mirror its value here.
 const MAX_CACHE_ENTRIES = 500
 
 const mockApi = {
   gh: {
-    prForBranch: vi.fn().mockResolvedValue(null),
     refreshPRNow: vi.fn(),
     enqueuePRRefresh: vi.fn().mockResolvedValue(undefined),
     issue: vi.fn().mockResolvedValue(null),
     prChecks: vi.fn().mockResolvedValue([])
   },
   hostedReview: { forBranch: vi.fn().mockResolvedValue(null) },
+  runtime: localHostedReviewRuntimeApi((): object => mockApi.hostedReview),
   runtimeEnvironments: { call: vi.fn() },
   cache: {
     getGitHub: vi.fn().mockResolvedValue(null),

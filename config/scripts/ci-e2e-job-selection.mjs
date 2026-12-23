@@ -27,10 +27,18 @@ export function selectGeneralE2eSpecs(specs) {
   return specs.filter((spec) => !isDedicatedE2eSpec(spec))
 }
 
-function parseSpecs(input) {
+export function parseE2eSpecs(input) {
   const specs = JSON.parse(input)
   if (!Array.isArray(specs) || specs.some((spec) => typeof spec !== 'string' || !spec)) {
     throw new Error('Expected a JSON array of nonempty E2E spec paths')
+  }
+  if (
+    specs.some(
+      (spec) =>
+        /[\r\n]/.test(spec) || spec.trim() !== spec || spec.startsWith('-') || spec.includes('\0')
+    )
+  ) {
+    throw new Error('Expected one E2E spec path per entry')
   }
   return specs
 }
@@ -39,7 +47,7 @@ export function selectManagedSshE2eSpecs(input) {
   if (input === '') {
     return [MANAGED_SSH_E2E_SPEC_PREFIX]
   }
-  const specs = [...new Set(parseSpecs(input))].filter((spec) =>
+  const specs = [...new Set(parseE2eSpecs(input))].filter((spec) =>
     spec.startsWith(MANAGED_SSH_E2E_SPEC_PREFIX)
   )
   if (
@@ -71,7 +79,7 @@ export function classifyE2eJobs(input) {
   const conservative = { e2e_run_changed: true, e2e_needs_build: true }
   let specs
   try {
-    specs = parseSpecs(input)
+    specs = parseE2eSpecs(input)
   } catch {
     return conservative
   }
@@ -97,10 +105,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     process.stdout.write(`e2e_ssh_shards=${JSON.stringify(managedSshShards(input))}\n`)
   } else {
-    for (const spec of selectGeneralE2eSpecs(parseSpecs(input))) {
-      if (/[\r\n]/.test(spec)) {
-        throw new Error('E2E spec paths cannot contain newlines')
-      }
+    for (const spec of selectGeneralE2eSpecs(parseE2eSpecs(input))) {
       process.stdout.write(`${spec}\n`)
     }
   }

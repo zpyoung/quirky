@@ -103,15 +103,16 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       name: 'Crash Test',
       attachedWorkspaces: [
         { workspaceId: 'worktree:wt-shared', hostId: 'local', label: 'Shared', isFolder: false }
-      ],
-      launchOrchestrator: true
+      ]
     })
     expect(first.status).toBe('created')
     if (first.status !== 'created') {
       return
     }
-    expect(first.workstream.status).toBe('stopped')
-    expect(first.workstream.stopReason).toContain('Agent binary crashed')
+    await lifecycle.whenIdle()
+    const stopped = db.getWorkstream('project:p1', first.workstream.id)
+    expect(stopped?.status).toBe('stopped')
+    expect(stopped?.stopReason).toContain('Agent binary crashed')
 
     // Duplicate create with same operationId returns exact original receipt
     const dup = await lifecycle.create({
@@ -120,8 +121,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       name: 'Crash Test',
       attachedWorkspaces: [
         { workspaceId: 'worktree:wt-shared', hostId: 'local', label: 'Shared', isFolder: false }
-      ],
-      launchOrchestrator: true
+      ]
     })
     expect(dup).toEqual(first)
 

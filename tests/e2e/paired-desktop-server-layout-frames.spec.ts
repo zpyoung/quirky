@@ -1,14 +1,14 @@
 /**
- * A switch-on desktop paired to a switch-on `quirky serve` draws the server's workspace from the
+ * A desktop paired to a `quirky serve` draws the server's workspace from the
  * server's layout stream (H5b), not the session.tabs mirror: its tree equals the server's own by
  * tab and pane ids and order, its terminal panes bind the session.tabs handle, and both hold
  * through a serve restart and a layout change made on the server's side.
  *
- * Run (switch-on build: QUIRKY_LAYOUT_OWNER=main ... --mode e2e):
+ * Run (--mode e2e build):
  *   pnpm exec playwright test tests/e2e/paired-desktop-server-layout-frames.spec.ts \
  *     --config tests/playwright.config.ts --project electron-headless --workers=2
  */
-import { existsSync, rmSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { pairedRuntimeConnectionFromOffer } from '../../src/shared/paired-runtime-connection'
@@ -42,10 +42,6 @@ import {
   openTab,
   waitForWorktree
 } from './helpers/paired-desktop-server-terminal-tab'
-
-const LAYOUT_OWNER_BUILD = existsSync(
-  path.join(process.cwd(), 'out', 'main', 'QUIRKY_LAYOUT_OWNER_MAIN')
-)
 
 /** Groups in order, each tab in tab order with its pane ids in tree order. */
 type Tree = { id: string; tabs: { id: string; kind: string; panes: string[] }[] }[]
@@ -235,9 +231,7 @@ async function readPaneText(page: Page, webTabId: string, leafId: string): Promi
   )
 }
 
-test.describe('paired desktop draws a switch-on server from its layout frames', () => {
-  test.skip(!LAYOUT_OWNER_BUILD, 'Needs a layout-owner build (QUIRKY_LAYOUT_OWNER=main)')
-
+test.describe('paired desktop draws a server from its layout frames', () => {
   test('frames draw the server workspace; handles attach; restart and server changes keep it', async ({
     testRepoPath
   }, testInfo) => {

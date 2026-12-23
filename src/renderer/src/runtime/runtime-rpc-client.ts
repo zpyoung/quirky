@@ -1,3 +1,4 @@
+import { createBrowserUuid } from '@/lib/browser-uuid'
 import { waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
 import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../shared/runtime-types'
@@ -73,7 +74,7 @@ export async function callRuntimeRpc<TResult>(
   options.beforeSend?.()
   const response =
     target.kind === 'local'
-      ? await window.api.runtime.call({ method, params: nextParams })
+      ? await callLocalRuntime(method, nextParams, options.signal)
       : await callRuntimeEnvironmentWithRevision({
           environmentId: target.environmentId,
           method,
@@ -84,6 +85,30 @@ export async function callRuntimeRpc<TResult>(
           expectedEnvironmentRuntimeId: options.expectedEnvironmentRuntimeId
         })
   return unwrapRuntimeRpcResult<TResult>(response as RuntimeRpcResponse<TResult>)
+}
+
+/** This machine's runtime over IPC; an abort rejects at once and stops the handler's work. */
+async function callLocalRuntime(
+  method: string,
+  params: unknown,
+  signal: AbortSignal | undefined
+): Promise<RuntimeRpcResponse<unknown>> {
+  if (!signal) {
+    return window.api.runtime.call({ method, params })
+  }
+  const callId = createBrowserUuid()
+  const cancel = (): void => window.api.runtime.cancelCall(callId)
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    return await waitForPromiseWithSignal(
+      window.api.runtime.call({ method, params, callId }),
+      signal
+    )
+  } catch (error) {
+    throw signal.aborted ? createRuntimeRpcAbortError() : error
+  } finally {
+    signal.removeEventListener('abort', cancel)
+  }
 }
 
 export async function ensureRuntimeEnvironmentCompatible(

@@ -220,7 +220,9 @@ test('v22 stays reattachable while v24 retires after its last empty client disco
     await currentAdapter.disconnectOnly()
     expect(current.child.exitCode).toBeNull()
     await expect(secondCurrentClient.request('listSessions', undefined)).resolves.toEqual({
-      sessions: []
+      sessions: [],
+      liveRelays: 0,
+      runningRelays: 0
     })
     secondCurrentClient.disconnect()
 

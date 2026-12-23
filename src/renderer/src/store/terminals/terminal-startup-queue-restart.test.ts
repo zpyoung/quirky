@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { parseWorkspaceSession } from '../../../../shared/workspace-session-schema'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace-session'
 import { createTestStore, makeWorktree, seedStore } from '@/store/slices/store-test-helpers'
+
+// Main's answer to the window's layout commands.
+vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
+  (
+    await import('@/runtime/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
 
 const WORKTREE_ID = 'repo1::/wt-1'
 const STARTUP_COMMAND = "claude '--dangerously-skip-permissions'"

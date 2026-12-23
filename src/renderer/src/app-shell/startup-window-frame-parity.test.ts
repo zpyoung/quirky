@@ -29,7 +29,6 @@ import {
 } from '../../../shared/workspace-layout/workspace-layout-session.test-fixture'
 import { buildOwnedEditorFileId } from '../store/slices/editor/file-ids/editor-file-ids'
 import { createStoreSessionMockApi } from '../store/slices/store-session-test-harness'
-import { createTestStore } from '../store/slices/store-test-helpers'
 import type { AppState } from '../store/types'
 import {
   buildLayoutFrameSlices,
@@ -44,17 +43,12 @@ import {
 } from './startup-window-parity-differences.test-fixture'
 import {
   bootWindowFromPartitions,
+  createUpgradingWindowStore,
   diffStartupWindowViews,
   projectStartupWindowView
 } from './startup-window-view.test-fixture'
 
-// Main and the frame applier run as in a layout-owner build; the restore they match runs as today's.
-const layoutOwner = vi.hoisted(() => ({ isMain: true }))
-vi.mock('../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
+// Main and the frame applier run as now; the restore they match is an upgrading user's.
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/agent-status', async (importOriginal) => {
   const actual = await importOriginal<typeof AgentStatusModule>()
@@ -261,29 +255,19 @@ const SLICE_DIFFERENCES: readonly SliceDifference[] = [
   },
   {
     fixture: 'session from before the tab bar, with an open file',
-    cause:
-      'root group: the Loader names it from the workspace key, the window mints a random id; ids are never shown. Host stamp (above). An empty recent list where the adopted group has none',
+    cause: 'host stamp (above). An empty recent list where the adopted group has none',
     paths: [
-      `unifiedTabsByWorktree ${GIT} 0 groupId`,
       `unifiedTabsByWorktree ${GIT} 0 executionHostId`,
-      `unifiedTabsByWorktree ${GIT} 1 groupId`,
       `unifiedTabsByWorktree ${GIT} 1 executionHostId`,
-      `groupsByWorktree ${GIT} 0 id`,
-      `groupsByWorktree ${GIT} 0 recentTabIds`,
-      `activeGroupIdByWorktree ${GIT}`,
-      `layoutByWorktree ${GIT} groupId`
+      `groupsByWorktree ${GIT} 0 recentTabIds`
     ]
   },
   {
     fixture: 'session from before the tab bar, a row with no terminal',
-    cause: 'root group and host stamp (above), for the one kept tab',
+    cause: 'host stamp and recent list (above), for the one kept tab',
     paths: [
-      `unifiedTabsByWorktree ${GIT} 0 groupId`,
       `unifiedTabsByWorktree ${GIT} 0 executionHostId`,
-      `groupsByWorktree ${GIT} 0 id`,
-      `groupsByWorktree ${GIT} 0 recentTabIds`,
-      `activeGroupIdByWorktree ${GIT}`,
-      `layoutByWorktree ${GIT} groupId`
+      `groupsByWorktree ${GIT} 0 recentTabIds`
     ]
   }
 ]
@@ -293,12 +277,9 @@ async function restoreAndApply(profile: WorkspaceLayoutProfile): Promise<{
   applied: LayoutFrameSlices
 }> {
   const stored = profile.build()
-  layoutOwner.isMain = false
-  const restored = await bootWindowFromPartitions(createTestStore(), [
+  const restored = await bootWindowFromPartitions(createUpgradingWindowStore(), [
     { hostId: profile.hostId, session: stored }
-  ]).finally(() => {
-    layoutOwner.isMain = true
-  })
+  ])
   return { restored, applied: buildLayoutFrameSlices(frameInput(profile.hostId, stored)) }
 }
 

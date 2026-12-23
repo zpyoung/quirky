@@ -3,7 +3,6 @@ import type { RuntimeTerminalClose } from '../../../shared/runtime-types'
 import type { RuntimePtyTabCloseAuthority } from '../runtime-terminal-state-records'
 import { parsePaneKey } from '../../../shared/stable-pane-id'
 import type { ResolvedWorktree } from '../runtime-worktree-path-identity'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../runtime-layout-apply'
 import { closeMainOwnedPaneByHandle } from './main-handle-close'
@@ -56,24 +55,22 @@ export abstract class QuirkyRuntimeWithStopExplicitlyClosedTabPtys extends Quirk
   }
 
   async closeTerminal(handle: string): Promise<RuntimeTerminalClose> {
-    // Switch point: a pane main owns closes in main's layout, whatever the window lists.
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      const mainClose = await closeMainOwnedPaneByHandle(
-        {
-          runtime: this,
-          livePty: () => this.getLivePtyForHandle(handle)?.pty ?? null,
-          liveLeaf: () => this.getLiveLeafForHandle(handle).leaf,
-          applyLayoutCommand: (command) => this.applyLayoutCommand(command),
-          stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
-          describe: (...args) => this.describeTerminalClose(...args)
-        },
-        handle,
-        false
-      )
-      if (mainClose) {
-        this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
-        return mainClose
-      }
+    // A pane main owns closes in main's layout, whatever the window lists.
+    const mainClose = await closeMainOwnedPaneByHandle(
+      {
+        runtime: this,
+        livePty: () => this.getLivePtyForHandle(handle)?.pty ?? null,
+        liveLeaf: () => this.getLiveLeafForHandle(handle).leaf,
+        applyLayoutCommand: (command) => this.applyLayoutCommand(command),
+        stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
+        describe: (...args) => this.describeTerminalClose(...args)
+      },
+      handle,
+      false
+    )
+    if (mainClose) {
+      this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
+      return mainClose
     }
     const pty = this.getLivePtyForHandle(handle)
     this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
@@ -250,24 +247,22 @@ export abstract class QuirkyRuntimeWithStopExplicitlyClosedTabPtys extends Quirk
   }
 
   async closeTerminalTab(handle: string): Promise<RuntimeTerminalClose> {
-    // Switch point: a pane main owns closes in main's layout, whatever the window lists.
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      const mainClose = await closeMainOwnedPaneByHandle(
-        {
-          runtime: this,
-          livePty: () => this.getLivePtyForHandle(handle)?.pty ?? null,
-          liveLeaf: () => this.getLiveLeafForHandle(handle).leaf,
-          applyLayoutCommand: (command) => this.applyLayoutCommand(command),
-          stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
-          describe: (...args) => this.describeTerminalClose(...args)
-        },
-        handle,
-        true
-      )
-      if (mainClose) {
-        this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
-        return mainClose
-      }
+    // A pane main owns closes in main's layout, whatever the window lists.
+    const mainClose = await closeMainOwnedPaneByHandle(
+      {
+        runtime: this,
+        livePty: () => this.getLivePtyForHandle(handle)?.pty ?? null,
+        liveLeaf: () => this.getLiveLeafForHandle(handle).leaf,
+        applyLayoutCommand: (command) => this.applyLayoutCommand(command),
+        stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
+        describe: (...args) => this.describeTerminalClose(...args)
+      },
+      handle,
+      true
+    )
+    if (mainClose) {
+      this.claudeAgentTeams.removeTeamForLeaderHandle(handle)
+      return mainClose
     }
     const pty = this.getLivePtyForHandle(handle)
     if (pty) {

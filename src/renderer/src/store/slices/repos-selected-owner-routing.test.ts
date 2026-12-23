@@ -8,6 +8,7 @@ import {
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { createTestStore } from './store-test-helpers'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 const projectGroup: ProjectGroup = {
   id: 'group-runtime',
@@ -46,7 +47,7 @@ beforeEach(() => {
     return createCompatibleRuntimeStatusResponseIfNeeded(args) ?? runtimeEnvironmentCall(args)
   })
   vi.stubGlobal('window', {
-    api: {
+    api: answerLocalCatalogCalls({
       repos: { list: reposList },
       projectGroups: {
         list: projectGroupsList,
@@ -57,7 +58,7 @@ beforeEach(() => {
       },
       folderWorkspaces: { list: folderWorkspacesList },
       runtimeEnvironments: { call: runtimeEnvironmentTransportCall }
-    }
+    })
   })
 })
 

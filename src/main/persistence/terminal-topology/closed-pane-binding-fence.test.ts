@@ -1,15 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
 import { getDefaultWorkspaceSession } from '../../../shared/constants'
 import {
   _resetClosedPaneFencesForTests,
-  fencedIfLayoutOwner,
+  fencedTopologyMutation,
   isClosedPaneFenced,
   partitionsFence
 } from './closed-pane-binding-fence'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 const LOCAL: ExecutionHostId = 'local'
 const SSH: ExecutionHostId = 'ssh:box'
@@ -54,13 +52,13 @@ describe('the closed-pane fence', () => {
       [SSH]: sessionWith('t', ['a', 'b']),
       [LOCAL]: sessionWith('t', ['a', 'b'])
     })
-    fencedIfLayoutOwner(
+    fencedTopologyMutation(
       () => partitionsFence([SSH], store.get, true),
       () => (store.set(SSH, sessionWith('t', ['a'])), { value: null })
     )()
     expect(isClosedPaneFenced('t:b')).toBe(true)
 
-    fencedIfLayoutOwner(
+    fencedTopologyMutation(
       () => partitionsFence([LOCAL], store.get, false),
       () => (store.set(LOCAL, sessionWith('t', ['a', 'b'])), { value: null })
     )()
@@ -69,7 +67,7 @@ describe('the closed-pane fence', () => {
 
   it('a rolled-back close lifts the fence it wrote, and a rolled-back create restores the one it lifted', () => {
     const store = partitions({ [LOCAL]: sessionWith('t', ['a', 'b']) })
-    const close = fencedIfLayoutOwner(
+    const close = fencedTopologyMutation(
       () => partitionsFence([LOCAL], store.get, true),
       () => (store.set(LOCAL, sessionWith('t', ['a'])), { value: null, rollback: () => {} })
     )()
@@ -78,11 +76,11 @@ describe('the closed-pane fence', () => {
     store.set(LOCAL, sessionWith('t', ['a', 'b']))
     expect(isClosedPaneFenced('t:b')).toBe(false)
 
-    fencedIfLayoutOwner(
+    fencedTopologyMutation(
       () => partitionsFence([LOCAL], store.get, true),
       () => (store.set(LOCAL, sessionWith('t', ['a'])), { value: null })
     )()
-    const create = fencedIfLayoutOwner(
+    const create = fencedTopologyMutation(
       () => partitionsFence([LOCAL], store.get, false),
       () => (store.set(LOCAL, sessionWith('t', ['a', 'b'])), { value: null, rollback: () => {} })
     )()
@@ -93,7 +91,7 @@ describe('the closed-pane fence', () => {
 
   it('records nothing for an unfenced command', () => {
     const store = partitions({ [LOCAL]: sessionWith('t', ['a', 'b']) })
-    fencedIfLayoutOwner(
+    fencedTopologyMutation(
       () => null,
       () => (store.set(LOCAL, sessionWith('t', ['a'])), { value: null })
     )()

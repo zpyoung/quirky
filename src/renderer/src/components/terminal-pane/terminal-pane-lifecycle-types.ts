@@ -13,7 +13,6 @@ import type { PaneCwdMap } from './resolve-split-cwd'
 import type { PtyConnectionDeps, PtyPaneStartup } from './pty-connection-types'
 import type { TerminalLinkActionRequester } from './terminal-link-action-request'
 import type { TerminalLinkRoutingPreferenceRequester } from './terminal-url-link-hit-testing'
-import type { DetachTerminalPaneToNewTab } from './terminal-pane-tab-detach'
 
 export type TerminalPaneStartup = Exclude<PtyPaneStartup, null>
 
@@ -104,5 +103,4 @@ export type UseTerminalPaneLifecycleDeps = Pick<
   setPaneLayoutRevision: React.Dispatch<React.SetStateAction<number>>
   resolveExternalPaneDropTarget?: PaneExternalDropResolver
   onExternalPaneDrop?: PaneExternalDropHandler
-  detachPaneToNewTab?: DetachTerminalPaneToNewTab
 }

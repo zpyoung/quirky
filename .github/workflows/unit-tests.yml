@@ -10,7 +10,7 @@ on:
         type: string
 
       runner:
-        description: Hosted runner for the unit shards; relay integration keeps its x86 host.
+        description: Hosted runner for the ordinary unit shards; both integration lanes keep an x64 host.
         required: false
         default: ubuntu-latest
         type: string
@@ -87,7 +87,7 @@ permissions:
 jobs:
   test:
     name: ${{ inputs.artifact_prefix != 'unit' && format('{0} ', inputs.artifact_prefix) || '' }}${{ matrix.shard.lane == 'integration' && 'integration ' || '' }}tests node ${{ matrix.node }} ${{ matrix.shard.index }}/${{ matrix.shard.count }}
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ matrix.shard.lane == 'integration' && 'ubuntu-latest' || inputs.runner }}
     timeout-minutes: 60
     env:
       QUIRKY_UNIT_CACHE_NAMESPACE: ${{ inputs.module_cache_namespace }}

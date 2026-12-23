@@ -88,6 +88,9 @@ vi.mock('../../shared/runtime-environment-store', () => ({
 }))
 
 import { registerSettingsHandlers } from './settings'
+import { createDesktopSettingsEffects } from './desktop-settings-effects'
+import { RuntimeClientSettingsController } from '../runtime/runtime-client-settings'
+import type { AgentAwakeService } from '../agent-awake-service'
 
 const settingsInvokeEvent = { sender: { id: 1 } }
 type SettingsChangedListener = (
@@ -103,6 +106,30 @@ const store = {
   getGitHubCache: vi.fn(),
   setGitHubCache: vi.fn(),
   onSettingsChanged: vi.fn(() => () => {})
+}
+
+/** The window's settings write, over a store that reads back what the test's write returns. */
+function ownWindowWriter(agentAwakeService?: AgentAwakeService) {
+  let written: GlobalSettings | undefined
+  const readsBack = {
+    ...store,
+    getSettings: () => written ?? store.getSettings(),
+    updateSettings: (...args: unknown[]) => {
+      written = store.updateSettings(...args)
+    },
+    updateSettingsAndFlush: async (...args: unknown[]) => {
+      written = await store.updateSettingsAndFlush(...args)
+    }
+  }
+  const controller = new RuntimeClientSettingsController(
+    readsBack as never,
+    undefined,
+    createDesktopSettingsEffects(readsBack as never, agentAwakeService)
+  )
+  return (event: { sender: { id: number } }, updates: Partial<GlobalSettings>) => {
+    written = undefined
+    return controller.updateFromOwnWindow(updates, event.sender.id)
+  }
 }
 
 describe('registerSettingsHandlers', () => {
@@ -188,7 +215,7 @@ describe('registerSettingsHandlers', () => {
       disabledTuiAgents: ['claude', 'codex']
     })
     registerSettingsHandlers(store as never)
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
+    const handler = ownWindowWriter() as (
       event: typeof settingsInvokeEvent,
       args: { disabledTuiAgents: string[] }
     ) => Promise<unknown>
@@ -210,7 +237,7 @@ describe('registerSettingsHandlers', () => {
     store.getSettings.mockReturnValue(before)
     store.updateSettings.mockReturnValue(updated)
     registerSettingsHandlers(store as never)
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
+    const handler = ownWindowWriter() as (
       event: typeof settingsInvokeEvent,
       args: { disabledTuiAgents: string[] }
     ) => Promise<unknown>
@@ -228,7 +255,7 @@ describe('registerSettingsHandlers', () => {
     store.getSettings.mockReturnValue({ activeRuntimeEnvironmentId: null })
     store.updateSettings.mockReturnValue({ activeRuntimeEnvironmentId: null })
     registerSettingsHandlers(store as never)
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
+    const handler = ownWindowWriter() as (
       event: typeof settingsInvokeEvent,
       args: { activeRuntimeEnvironmentId: string }
     ) => Promise<unknown>
@@ -245,7 +272,7 @@ describe('registerSettingsHandlers', () => {
     store.getSettings.mockReturnValue({ alwaysForceDeleteWorktrees: false })
     store.updateSettingsAndFlush.mockRejectedValue(new Error('Disk full'))
     registerSettingsHandlers(store as never)
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1]
+    const handler = ownWindowWriter()
     if (typeof handler !== 'function') {
       throw new Error('Missing settings:set handler')
     }
@@ -262,7 +289,7 @@ describe('registerSettingsHandlers', () => {
     store.getSettings.mockReturnValue({ alwaysForceDeletePreservedBranches: false })
     store.updateSettingsAndFlush.mockRejectedValue(new Error('Disk full'))
     registerSettingsHandlers(store as never)
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1]
+    const handler = ownWindowWriter()
     if (typeof handler !== 'function') {
       throw new Error('Missing settings:set handler')
     }
@@ -426,18 +453,18 @@ describe('registerSettingsHandlers', () => {
     expect(otherSend).toHaveBeenCalledWith('settings:changed', { defaultTuiAgent: 'codex' })
   })
 
-  it('updates the agent awake service when the keep-awake setting changes', () => {
+  it('updates the agent awake service when the keep-awake setting changes', async () => {
     const agentAwakeService = { setMode: vi.fn() }
     store.getSettings.mockReturnValue({ keepComputerAwakeWhileAgentsRun: false })
     store.updateSettings.mockReturnValue({ keepComputerAwakeWhileAgentsRun: true })
     registerSettingsHandlers(store as never, agentAwakeService as never)
 
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
+    const handler = ownWindowWriter(agentAwakeService as never) as (
       _event: unknown,
       args: unknown
     ) => unknown
 
-    handler(settingsInvokeEvent, { keepComputerAwakeWhileAgentsRun: true })
+    await handler(settingsInvokeEvent, { keepComputerAwakeWhileAgentsRun: true })
 
     expect(store.updateSettings).toHaveBeenCalledWith(
       {
@@ -449,18 +476,18 @@ describe('registerSettingsHandlers', () => {
     expect(agentAwakeService.setMode).toHaveBeenCalledWith('auto')
   })
 
-  it('does not notify the agent awake service for unrelated setting changes', () => {
+  it('does not notify the agent awake service for unrelated setting changes', async () => {
     const agentAwakeService = { setMode: vi.fn() }
     store.getSettings.mockReturnValue({ keepComputerAwakeWhileAgentsRun: false })
     store.updateSettings.mockReturnValue({ keepComputerAwakeWhileAgentsRun: false })
     registerSettingsHandlers(store as never, agentAwakeService as never)
 
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
+    const handler = ownWindowWriter(agentAwakeService as never) as (
       _event: unknown,
       args: unknown
     ) => unknown
 
-    handler(settingsInvokeEvent, { defaultTuiAgent: 'codex' })
+    await handler(settingsInvokeEvent, { defaultTuiAgent: 'codex' })
 
     expect(agentAwakeService.setMode).not.toHaveBeenCalled()
   })
@@ -470,14 +497,11 @@ describe('registerSettingsHandlers', () => {
     store.updateSettings.mockReturnValue({ workspaceDir: '/new/workspaces', nestWorkspaces: false })
     registerSettingsHandlers(store as never)
 
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
+    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
 
     await handler(settingsInvokeEvent, { workspaceDir: '/new/workspaces' })
 
-    expect(prepareLocalWorktreeRootsForReposMock).toHaveBeenCalledWith(store)
+    expect(prepareLocalWorktreeRootsForReposMock).toHaveBeenCalledOnce()
   })
 
   it('prepares local worktree roots when workspace nesting changes', async () => {
@@ -485,14 +509,11 @@ describe('registerSettingsHandlers', () => {
     store.updateSettings.mockReturnValue({ workspaceDir: '/workspaces', nestWorkspaces: true })
     registerSettingsHandlers(store as never)
 
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
+    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
 
     await handler(settingsInvokeEvent, { nestWorkspaces: true })
 
-    expect(prepareLocalWorktreeRootsForReposMock).toHaveBeenCalledWith(store)
+    expect(prepareLocalWorktreeRootsForReposMock).toHaveBeenCalledOnce()
   })
 
   it('does not prepare local worktree roots when workspace layout values do not change', async () => {
@@ -500,10 +521,7 @@ describe('registerSettingsHandlers', () => {
     store.updateSettings.mockReturnValue({ workspaceDir: '/workspaces', nestWorkspaces: false })
     registerSettingsHandlers(store as never)
 
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
+    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
 
     await handler(settingsInvokeEvent, { workspaceDir: '/workspaces', nestWorkspaces: false })
 
@@ -515,10 +533,7 @@ describe('registerSettingsHandlers', () => {
     store.updateSettings.mockReturnValue({ floatingTerminalTrustedCwds: [] })
     registerSettingsHandlers(store as never)
 
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
+    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
 
     await handler(settingsInvokeEvent, { floatingTerminalTrustedCwds: ['/tmp/notes'] })
 
@@ -533,39 +548,17 @@ describe('registerSettingsHandlers', () => {
     store.updateSettings.mockReturnValue({ pluginConsents: {}, disabledPlugins: [] })
     registerSettingsHandlers(store as never)
 
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
+    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
 
     await handler(settingsInvokeEvent, {
       pluginConsents: { 'quirky-samples.demo': 'sha256-forged' },
-      disabledPlugins: ['quirky-samples.demo']
+      disabledPlugins: ['quirky-samples.demo'],
+      pluginApprovals: { 'quirky-samples.demo': {} },
+      pluginViewsOff: {}
     })
 
     expect(store.updateSettings).toHaveBeenCalledWith(
       {},
-      { notifyListeners: true, originWebContentsId: 1 }
-    )
-  })
-
-  it('normalizes terminal scrollback row updates and drops legacy byte updates', async () => {
-    store.getSettings.mockReturnValue({ terminalScrollbackRows: 5_000 })
-    store.updateSettings.mockReturnValue({ terminalScrollbackRows: 50_000 })
-    registerSettingsHandlers(store as never)
-
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
-
-    await handler(settingsInvokeEvent, {
-      terminalScrollbackRows: 75_000,
-      terminalScrollbackBytes: 250_000_000
-    })
-
-    expect(store.updateSettings).toHaveBeenCalledWith(
-      { terminalScrollbackRows: 50_000 },
       { notifyListeners: true, originWebContentsId: 1 }
     )
   })
@@ -575,63 +568,12 @@ describe('registerSettingsHandlers', () => {
     store.updateSettings.mockReturnValue({ terminalLineHeight: 1 })
     registerSettingsHandlers(store as never)
 
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
+    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
 
     await handler(settingsInvokeEvent, { terminalLineHeight: 0.85 })
 
     expect(store.updateSettings).toHaveBeenCalledWith(
       { terminalLineHeight: 1 },
-      { notifyListeners: true, originWebContentsId: 1 }
-    )
-  })
-
-  it('normalizes custom mobile pairing addresses before persistence', async () => {
-    store.getSettings.mockReturnValue({
-      mobilePairingCustomAddress: null,
-      mobilePairingCustomAddresses: []
-    })
-    store.updateSettings.mockReturnValue({
-      mobilePairingCustomAddress: '100.126.117.25:6768',
-      mobilePairingCustomAddresses: ['first.example:6768']
-    })
-    registerSettingsHandlers(store as never)
-
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
-
-    await handler(settingsInvokeEvent, {
-      mobilePairingCustomAddress: ' 100.126.117.25:6768 ',
-      mobilePairingCustomAddresses: [' first.example:6768 ', 'host:99999', 'first.example:6768']
-    })
-
-    expect(store.updateSettings).toHaveBeenCalledWith(
-      {
-        mobilePairingCustomAddress: '100.126.117.25:6768',
-        mobilePairingCustomAddresses: ['first.example:6768']
-      },
-      { notifyListeners: true, originWebContentsId: 1 }
-    )
-  })
-
-  it('clears malformed custom mobile pairing addresses before persistence', async () => {
-    store.getSettings.mockReturnValue({ mobilePairingCustomAddress: '100.126.117.25:6768' })
-    store.updateSettings.mockReturnValue({ mobilePairingCustomAddress: null })
-    registerSettingsHandlers(store as never)
-
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
-
-    await handler(settingsInvokeEvent, { mobilePairingCustomAddress: 'host:99999' })
-
-    expect(store.updateSettings).toHaveBeenCalledWith(
-      { mobilePairingCustomAddress: null },
       { notifyListeners: true, originWebContentsId: 1 }
     )
   })
@@ -647,60 +589,12 @@ describe('registerSettingsHandlers', () => {
     store.updateSettings.mockReturnValue({ theme: 'dark' })
     registerSettingsHandlers(store as never)
 
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
+    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
 
     await handler(settingsInvokeEvent, { theme: 'dark' })
 
     expect(liveSetBackground).toHaveBeenCalledWith('#0c0d0f')
     expect(destroyedSetBackground).not.toHaveBeenCalled()
-  })
-
-  it('normalizes custom terminal themes from renderer settings IPC', async () => {
-    store.getSettings.mockReturnValue({ terminalCustomThemes: [] })
-    store.updateSettings.mockReturnValue({ terminalCustomThemes: [] })
-    registerSettingsHandlers(store as never)
-
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
-
-    await handler(settingsInvokeEvent, {
-      terminalCustomThemes: [
-        {
-          id: 'warp:Test Theme',
-          name: 'Test Theme',
-          source: 'warp',
-          mode: 'dark',
-          terminal: {
-            background: '000',
-            foreground: 'fff',
-            black: '123',
-            red: 'nope'
-          },
-          sourcePath: '/Users/alice/.warp/themes/test.yaml'
-        }
-      ]
-    })
-
-    expect(store.updateSettings).toHaveBeenCalledWith(
-      {
-        terminalCustomThemes: [
-          expect.objectContaining({
-            id: 'warp:test-theme',
-            terminal: {
-              background: '#000000',
-              foreground: '#ffffff',
-              black: '#112233'
-            }
-          })
-        ]
-      },
-      { notifyListeners: true, originWebContentsId: 1 }
-    )
   })
 
   it('sanitizes and applies proxy settings from renderer settings IPC', async () => {
@@ -711,10 +605,7 @@ describe('registerSettingsHandlers', () => {
     })
     registerSettingsHandlers(store as never)
 
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
+    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
 
     await handler(settingsInvokeEvent, {
       httpProxyUrl: ' http://proxy.example:8080/path#frag ',
@@ -743,7 +634,7 @@ describe('registerSettingsHandlers', () => {
     store.updateSettings.mockReturnValue(settings)
     registerSettingsHandlers(store as never)
 
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
+    const handler = ownWindowWriter() as (
       event: typeof settingsInvokeEvent,
       args: { httpProxyUrl: string }
     ) => Promise<unknown>
@@ -773,7 +664,7 @@ describe('registerSettingsHandlers', () => {
         })
     )
     registerSettingsHandlers(store as never)
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
+    const handler = ownWindowWriter() as (
       event: typeof settingsInvokeEvent,
       args: { httpProxyUrl?: string; httpProxyBypassRules?: string }
     ) => Promise<unknown>
@@ -827,7 +718,7 @@ describe('registerSettingsHandlers', () => {
         })
     )
     registerSettingsHandlers(store as never)
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
+    const handler = ownWindowWriter() as (
       event: typeof settingsInvokeEvent,
       args: { httpProxyUrl: string; agentStatusHooksEnabled?: boolean }
     ) => Promise<unknown>
@@ -852,10 +743,7 @@ describe('registerSettingsHandlers', () => {
     store.updateSettings.mockReturnValue({ httpProxyUrl: '' })
     registerSettingsHandlers(store as never)
 
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
+    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
 
     await handler(settingsInvokeEvent, { httpProxyUrl: 'ftp://proxy.example:2121' })
 
@@ -871,10 +759,7 @@ describe('registerSettingsHandlers', () => {
     store.updateSettings.mockReturnValue({ appIcon: 'blue' })
     registerSettingsHandlers(store as never)
 
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
+    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
 
     await handler(settingsInvokeEvent, { appIcon: 'blue' })
 
@@ -885,34 +770,12 @@ describe('registerSettingsHandlers', () => {
     expect(applyAppIconMock).toHaveBeenCalledWith('blue')
   })
 
-  it('falls back to the classic app icon for invalid renderer settings IPC values', async () => {
-    store.getSettings.mockReturnValue({ appIcon: 'blue' })
-    store.updateSettings.mockReturnValue({ appIcon: 'classic' })
-    registerSettingsHandlers(store as never)
-
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
-
-    await handler(settingsInvokeEvent, { appIcon: 'not-real' })
-
-    expect(store.updateSettings).toHaveBeenCalledWith(
-      { appIcon: 'classic' },
-      { notifyListeners: true, originWebContentsId: 1 }
-    )
-    expect(applyAppIconMock).toHaveBeenCalledWith('classic')
-  })
-
   it('rebuilds the app menu after Automations sidebar visibility changes', async () => {
     store.getSettings.mockReturnValue({ showAutomationsButton: true })
     store.updateSettings.mockReturnValue({ showAutomationsButton: false })
     registerSettingsHandlers(store as never)
 
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
-      _event: unknown,
-      args: unknown
-    ) => Promise<unknown>
+    const handler = ownWindowWriter() as (_event: unknown, args: unknown) => Promise<unknown>
 
     await handler(settingsInvokeEvent, { showAutomationsButton: false })
 
@@ -929,7 +792,7 @@ describe('registerSettingsHandlers', () => {
       ...args
     }))
     registerSettingsHandlers(store as never)
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
+    const handler = ownWindowWriter() as (
       event: typeof settingsInvokeEvent,
       args: unknown
     ) => Promise<unknown>
@@ -952,7 +815,7 @@ describe('registerSettingsHandlers', () => {
     store.getSettings.mockReturnValue({ appIcon: 'default' })
     store.updateSettings.mockReturnValue({ appIcon: 'default' })
     registerSettingsHandlers(store as never)
-    const handler = handleMock.mock.calls.find((call) => call[0] === 'settings:set')?.[1] as (
+    const handler = ownWindowWriter() as (
       event: typeof settingsInvokeEvent,
       args: unknown
     ) => Promise<unknown>

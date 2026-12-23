@@ -17,7 +17,6 @@ import { isCurrentPtyExit, ptyOwnership } from './ownership-state'
 import { localProvider } from './registry'
 import { clearProviderPtyState } from './state-cleanup'
 import { visibleRendererPtys } from '../delivery/visibility-state'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
 
 export function configureLocalPtyProvider(args: {
@@ -99,7 +98,7 @@ export function configureLocalPtyProvider(args: {
         return
       }
       // Read before the clean-up below forgets it.
-      const viewShown = QUIRKY_LAYOUT_OWNER_IS_MAIN && visibleRendererPtys.has(id)
+      const viewShown = visibleRendererPtys.has(id)
       clearProviderPtyState(id)
       ptyOwnership.delete(id)
       runtime?.onPtyExit(id, code, incarnationId, {

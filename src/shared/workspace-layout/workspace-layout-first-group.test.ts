@@ -1,16 +1,14 @@
-// A layout-owner build's first group of a workspace: main names it as the window and the Loader
+// The first group of a workspace: main names it as the window and the Loader
 // do, so a window save before main's frame keeps main's group.
 
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { build, testContext, WS } from './workspace-layout-command.test-fixture'
 import { workspaceRootGroupId } from './workspace-layout-minted-ids'
-
-vi.mock('../layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 const groupIds = (model: ReturnType<typeof build>['model']) =>
   model.workspaces[WS]!.groups.map((group) => group.id)
 
-describe('a workspace first group in a layout-owner build', () => {
+describe('a workspace first group', () => {
   it('is the workspace root group id when the sender names none', () => {
     const { model } = build(testContext(), [
       { type: 'createTerminalTab', workspace: WS, initial: 'activation' }

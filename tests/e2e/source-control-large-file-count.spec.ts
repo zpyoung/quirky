@@ -32,6 +32,7 @@ import {
 } from './large-file-count-fixtures'
 import { DEFAULT_GIT_STATUS_LIMIT } from '../../src/shared/git-status-limit'
 import { RIGHT_SIDEBAR_MIN_WIDTH } from '../../src/renderer/src/components/right-sidebar/right-sidebar-width'
+import { installGitStatusReader } from './helpers/desktop-git-status'
 
 // Matches the large-diff freeze budget: a blocking stall past 1s is the
 // "UI becomes unresponsive" symptom reported in #8013.
@@ -114,14 +115,16 @@ async function addAndActivateRepo(quirkyPage: Page, repoPath: string): Promise<s
 
   // Why: repo activation can finish sidebar routing after the store mutation;
   // assert the user-visible panel before timing its render. Clicking the
-  // already-active activity button races the first cold status scan and tests
-  // Playwright's two-frame actionability window instead of panel readiness.
-  const sourceControlButton = quirkyPage.getByRole('button', { name: /^Source Control/ })
-  await expect(sourceControlButton).toBeVisible()
+  // already-active rail button would hide the panel instead.
+  const sourceControlPanel = quirkyPage.getByRole('region', {
+    name: 'Source control',
+    exact: true
+  })
+  await expect(sourceControlPanel).toBeVisible()
   await expect
     .poll(() => quirkyPage.evaluate(() => window.__store?.getState().rightSidebarTab))
     .toBe('source-control')
-  await expect(quirkyPage.getByRole('button', { name: 'Search files', exact: true })).toBeVisible()
+  await expect(sourceControlPanel.getByTestId('source-control-filter-toggle')).toBeVisible()
 
   return worktreeId
 }
@@ -153,6 +156,7 @@ async function measureSourceControlLoad(
   quirkyPage: Page,
   args: { worktreeId: string; repoPath: string; expectedRows: number; pollCycles: number }
 ): Promise<LoadMeasurement> {
+  await installGitStatusReader(quirkyPage)
   return await quirkyPage.evaluate(async ({ worktreeId, repoPath, expectedRows, pollCycles }) => {
     const store = window.__store
     if (!store) {
@@ -175,7 +179,7 @@ async function measureSourceControlLoad(
 
     try {
       const scanStart = performance.now()
-      const status = await window.api.git.status({ worktreePath: repoPath })
+      const status = await window.__readGitStatus(repoPath)
       const scanMs = performance.now() - scanStart
       const payloadBytes = JSON.stringify(status).length
 
@@ -207,7 +211,7 @@ async function measureSourceControlLoad(
       for (let cycle = 0; cycle < pollCycles; cycle += 1) {
         const cycleLagStart = lagSamples.length
         const cycleScanStart = performance.now()
-        const cycleStatus = await window.api.git.status({ worktreePath: repoPath })
+        const cycleStatus = await window.__readGitStatus(repoPath)
         if (cycle === 0) {
           // First rescan isolates warm-cache scan cost (untracked line-stat
           // reads are mtime-cached after the initial scan).

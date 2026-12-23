@@ -1,5 +1,9 @@
 import { cliWriterExecutionMatcher, type CliWriterExecutionMatches } from './cli-writer-observation'
 import { isTmuxInnerSubject } from '../../../shared/tmux-agent-hook-owner'
+import {
+  presentTerminalProseQuestion,
+  terminalProseQuestion
+} from '../../../shared/agent-prose-question'
 import type {
   AgentStatusClearIpcPayload,
   AgentStatusIpcPayload
@@ -55,7 +59,7 @@ export abstract class AgentHookServerListeners extends AgentHookServerState {
   // Why: every status emit must reach plugins too, so a new early-return path
   // upstream cannot silently leave the plugin tap behind the main-window fanout.
   protected emitEnrichedStatus(row: EnrichedAgentHookEventPayload): void {
-    const enriched = this.programStatusFacets.stitch(row)
+    const enriched = this.presentStatusRow(row)
     sessionInfoService.observeAgentHook(enriched)
     this.onAgentStatus?.(enriched)
     for (const listener of this.enrichedStatusListeners) {
@@ -75,12 +79,21 @@ export abstract class AgentHookServerListeners extends AgentHookServerState {
     this.resetCanonicalStatus()
   }
 
+  private presentStatusRow(row: EnrichedAgentHookEventPayload): EnrichedAgentHookEventPayload {
+    const stitched = this.programStatusFacets.stitch(row)
+    if (stitched.structuredHost || stitched.providerSessionOnly || stitched.restoredUnconfirmed) {
+      return stitched
+    }
+    const payload = presentTerminalProseQuestion(stitched.payload, stitched.stateStartedAt)
+    return payload === stitched.payload ? stitched : { ...stitched, payload }
+  }
+
   private combinedStatusEntries(): EnrichedAgentHookEventPayload[] {
     const rows: { entry: EnrichedAgentHookEventPayload; order: number }[] = []
     for (const [paneKey, entry] of this.state.lastStatusByPaneKey) {
       rows.push({
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; shared listeners expose only the base event type.
-        entry: this.programStatusFacets.stitch(entry as EnrichedAgentHookEventPayload),
+        entry: this.presentStatusRow(entry as EnrichedAgentHookEventPayload),
         order: getLegacyStatusListingOrder(this.state, paneKey) ?? UNORDERED_STATUS_ROW
       })
     }
@@ -235,7 +248,7 @@ export abstract class AgentHookServerListeners extends AgentHookServerState {
     if (legacy) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; the shared view declares their base event type.
       const row = legacy as EnrichedAgentHookEventPayload
-      return [toAgentStatusIpcPayload(this.programStatusFacets.stitch(row))]
+      return [toAgentStatusIpcPayload(this.presentStatusRow(row))]
     }
     const rows: AgentStatusIpcPayload[] = []
     for (const subject of this.canonicalSubjectsByPane.get(paneKey)?.values() ?? []) {
@@ -253,8 +266,11 @@ export abstract class AgentHookServerListeners extends AgentHookServerState {
     if (
       claudeHasRequestAwaitingUser(this.state, paneKey) ||
       (row &&
+        !row.providerSessionOnly &&
         !row.restoredUnconfirmed &&
-        (row.payload.state === 'waiting' || row.payload.interactivePrompt))
+        (row.payload.state === 'waiting' ||
+          row.payload.interactivePrompt ||
+          terminalProseQuestion(row.payload) !== null))
     ) {
       return 'prompt'
     }

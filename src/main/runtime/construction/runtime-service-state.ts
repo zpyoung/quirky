@@ -41,7 +41,6 @@ import type { WorkerTurnStopReportDeps } from '../orchestration/worker-turn-stop
 import type { RuntimeSkillCommands } from '../runtime-skill-command-surface'
 import { RuntimeTerminalStreamConsumers } from '../runtime-terminal-stream-consumers'
 import type { RecentPtyOutputBuffer } from '../recent-pty-output-buffer'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
 import { TUI_IDLE_QUIESCENCE_MS } from '../quirky-runtime-postlude'
 import { screenClearsBlockedTail } from '../blocked-tail-screen-clear'
@@ -151,8 +150,8 @@ export abstract class QuirkyRuntimeWithStopRequestedPtyIds extends QuirkyRuntime
     getTopologyRevision: (worktreeId) => this.getTerminalTopologyRevision(worktreeId),
     buildHostScope: (targetWorktreeId, terminals, worktrees, queriedHostIds) =>
       this.buildTerminalListHostScope(targetWorktreeId, terminals, worktrees, queriedHostIds),
-    // Switch point: main lists every saved pane of a workspace it owns.
-    ...(QUIRKY_LAYOUT_OWNER_IS_MAIN ? { listsEveryPane: (id) => mainListsEveryPane(this, id) } : {})
+    // Main lists every saved pane of a workspace it owns.
+    listsEveryPane: (id) => mainListsEveryPane(this, id)
   })
 
   protected readonly managedWorktreeQueries = new RuntimeManagedWorktreeQueries({

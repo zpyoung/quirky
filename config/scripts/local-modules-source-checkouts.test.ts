@@ -178,6 +178,66 @@ describe('local module source checkouts', () => {
     await expectUncommittedWork(checkout)
   })
 
+  it('adds later checkouts without resetting or cleaning earlier ones', async () => {
+    const checkouts = await checkoutsOf(await createRepository())
+    const earlier = join(checkouts.directory, 'A')
+    await writeFile(join(earlier, 'tracked.txt'), 'committed by a test\n')
+    await commit(earlier, 'move HEAD')
+    const movedSha = await git(['rev-parse', 'HEAD'], earlier)
+    await writeFile(join(earlier, 'untracked.txt'), 'leftover\n')
+    await writeFile(join(earlier, 'ignored.log'), 'leftover\n')
+    await writeFile(join(checkouts.directory, 'B', 'untracked.txt'), 'leftover\n')
+
+    await checkouts.add(['C'])
+
+    expect(await git(['rev-parse', 'HEAD'], earlier)).toBe(movedSha)
+    expect(await readFile(join(earlier, 'tracked.txt'), 'utf8')).toBe('committed by a test\n')
+    expect(await readFile(join(earlier, 'untracked.txt'), 'utf8')).toBe('leftover\n')
+    expect(await readFile(join(earlier, 'ignored.log'), 'utf8')).toBe('leftover\n')
+    expect(await readFile(join(checkouts.directory, 'B', 'untracked.txt'), 'utf8')).toBe(
+      'leftover\n'
+    )
+    const later = join(checkouts.directory, 'C')
+    expect(await git(['rev-parse', 'HEAD'], later)).toBe(checkouts.sourceSha)
+    expect(await readFile(join(later, 'tracked.txt'), 'utf8')).toBe('source\n')
+    expect(await git(['status', '--porcelain'], later)).toBe('')
+    expect(await checkouts.dispose()).toEqual([])
+  })
+
+  it('refuses a duplicate add without touching the existing checkout', async () => {
+    const checkouts = await checkoutsOf(await createRepository())
+    const checkout = join(checkouts.directory, 'A')
+    await writeFile(join(checkout, 'tracked.txt'), 'committed by a test\n')
+    await commit(checkout, 'move HEAD')
+    const movedSha = await git(['rev-parse', 'HEAD'], checkout)
+    await writeFile(join(checkout, 'untracked.txt'), 'leftover\n')
+
+    await expect(checkouts.add(['A'])).rejects.toThrow('already exists')
+
+    expect(await git(['rev-parse', 'HEAD'], checkout)).toBe(movedSha)
+    expect(await readFile(join(checkout, 'tracked.txt'), 'utf8')).toBe('committed by a test\n')
+    expect(await readFile(join(checkout, 'untracked.txt'), 'utf8')).toBe('leftover\n')
+    expect(await checkouts.dispose()).toEqual([])
+  })
+
+  it('populates nothing when a batch fails, and dispose still removes what registered', async () => {
+    const repository = await createRepository()
+    const checkouts = await createSourceCheckouts('quirky-source-checkouts-test-', repository)
+    temporary.push(checkouts.directory)
+
+    const failure = await checkouts.add(['..', 'A']).then(
+      () => '',
+      (error: unknown) => String(error)
+    )
+
+    expect(failure).toContain('.. is not a name')
+    expect((await lstat(join(checkouts.directory, 'A'))).isDirectory()).toBe(true)
+    await expect(lstat(join(checkouts.directory, 'A', 'tracked.txt'))).rejects.toThrow('ENOENT')
+
+    expect(await checkouts.dispose()).toEqual([])
+    await expect(lstat(checkouts.directory)).rejects.toThrow('ENOENT')
+  })
+
   it('reports every failed command with its stderr', async () => {
     vi.stubEnv('LC_ALL', 'C')
     const repository = await createRepository()

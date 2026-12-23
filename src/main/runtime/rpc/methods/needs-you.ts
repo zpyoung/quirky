@@ -43,6 +43,7 @@ import {
   hasRuntimePairedProvenance,
   hasUserTransportProvenance
 } from '../user-transport-provenance'
+import { recordAvatarUserAnswer } from './avatar'
 import { answerNeedsYouChatPrompt } from './needs-you-chat-prompt'
 
 const feeds = new WeakMap<RuntimeConstructionServices, NeedsYouFeed>()
@@ -386,15 +387,21 @@ export const NEEDS_YOU_METHODS = [
         if (isChatPrompt) {
           await answerNeedsYouChatPrompt(context, claim.item, params)
           ledger.resolveItem(item.id)
+          recordAvatarUserAnswer(context.runtime, item.id, {
+            ...answer,
+            ...(params.answers === undefined ? {} : { answers: params.answers })
+          })
         } else if (carryOut !== null) {
           carryOut()
           ledger.resolve(item.holdKey)
+          recordAvatarUserAnswer(context.runtime, item.id, answer)
         } else {
           const binding = requireAnswers(context.runtime)
           const run = binding.userRunner(context)
           if (binding.settlement.itemForSettle(item.id) === null) {
             await runItemAction(run, claim.item, answer, 'user')
             ledger.resolve(item.holdKey)
+            recordAvatarUserAnswer(context.runtime, item.id, answer)
           } else {
             await binding.settlement.answer({ itemId: item.id, ...answer }, run)
           }

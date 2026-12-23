@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import { useAppStore } from '@/store'
 import { useComposerState } from '@/hooks/useComposerState'
 import NewWorkspaceComposerCard from './NewWorkspaceComposerCard'
@@ -30,11 +31,11 @@ beforeEach(() => {
       prepareDroppedPaths: prepare,
       stat
     },
-    gh: {
-      repoSlug: vi.fn(async () => null),
-      listWorkItems: vi.fn(async () => ({ items: [], hasMore: false }))
-    },
-    sparsePresets: { list: vi.fn(async () => []) },
+    runtime: localRuntimeApi({
+      'repo.sparsePresets': () => ({ presets: [] }),
+      'github.repoSlug': () => null,
+      'github.listWorkItems': () => ({ items: [], hasMore: false })
+    }),
     worktrees: { listRetiredNames: vi.fn(async () => ({ names: [], exhaustedTiers: 0 })) },
     preflight: { detectAgents: vi.fn(async () => []) }
   })

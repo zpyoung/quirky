@@ -1,4 +1,4 @@
-import { remoteRpcContentBudget } from '../../../../shared/remote-rpc-content-budget'
+import { pairedClientContentBudget } from '../remote-content-budget'
 import {
   GitFolderScmMutateParams,
   GitGraphCommitActionParams,
@@ -13,12 +13,12 @@ export const GIT_SCM_METHODS = [
     name: 'git.scm',
     permission: 'workspace',
     params: GitScmParams,
-    handler: (params, { runtime, requestId, clientKind, signal }) =>
+    handler: (params, { runtime, requestId, clientKind, caller, signal }) =>
       runtime.runRuntimeScm(
         params.target,
         params.command,
         signal,
-        clientKind && requestId ? remoteRpcContentBudget(requestId) : undefined
+        pairedClientContentBudget({ caller, clientKind, requestId })
       )
   }),
   defineMethod({

@@ -167,6 +167,11 @@ export function collectInstalledPluginTabKeys(
   return new Set(plugins.flatMap((plugin) => plugin.panels.map((panel) => panel.tabKey)))
 }
 
+/** False for a moment after approval, until the host gives the approved plugin a generation. */
+function canOpenPluginPanel(plugin: PluginHostListEntry): boolean {
+  return Boolean(plugin.generation) && !plugin.needsReconsent
+}
+
 // A dialog needs no workspace, only a project the plugin is allowed to act on.
 function commandContext(
   plugin: PluginHostListEntry,
@@ -179,6 +184,7 @@ function commandContext(
     : command.context
 }
 
+/** Commands that can run now; a shortcut offered earlier would swallow the key and then fail. */
 export function collectActivePluginCommands(
   plugins: readonly PluginHostListEntry[]
 ): ActivePluginCommand[] {
@@ -188,12 +194,14 @@ export function collectActivePluginCommands(
         plugin.status === 'running' || plugin.status === 'restarting' || plugin.status === 'idle'
     )
     .flatMap((plugin) =>
-      plugin.commands.map((command) => ({
-        ...command,
-        context: commandContext(plugin, command),
-        pluginKey: plugin.pluginKey,
-        pluginName: plugin.name
-      }))
+      plugin.commands
+        .filter((command) => command.handler.type !== 'panel' || canOpenPluginPanel(plugin))
+        .map((command) => ({
+          ...command,
+          context: commandContext(plugin, command),
+          pluginKey: plugin.pluginKey,
+          pluginName: plugin.name
+        }))
     )
 }
 

@@ -48,7 +48,8 @@ export function projectHydratedBrowserSession(
         ? storedPages
         : [
             {
-              id: createBrowserUuid(),
+              // Why the recorded id first: a paired server's frames name the page without its record.
+              id: tab.activePageId ?? tab.pageIds?.[0] ?? createBrowserUuid(),
               workspaceId: tab.id,
               worktreeId,
               url: normalizeUrl(tab.url),

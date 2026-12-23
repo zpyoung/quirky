@@ -1,4 +1,4 @@
-// The activation gate's fake store and inventory, shared by its window-owned and layout-owner tests.
+// The activation gate's fake store and inventory, shared by its tests.
 import type { ClosedTerminalTabTombstonesByTabId } from '../../../shared/closed-terminal-tab-tombstones'
 import { vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../../../shared/agent-session-resume'

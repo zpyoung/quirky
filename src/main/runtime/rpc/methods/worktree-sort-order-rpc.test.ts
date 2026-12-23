@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { RpcDispatcher } from '../dispatcher'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { WORKTREE_METHODS } from './worktree'
+import { desktopRendererConnectionId } from '../../../../shared/desktop-renderer-connection'
 
 function dispatcherWith(persistManagedWorktreeSortOrder: ReturnType<typeof vi.fn>) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher reads only these two members for this method.
@@ -37,5 +38,15 @@ describe('worktree.persistSortOrder', () => {
     )
 
     expect(persist).toHaveBeenCalledWith(['wt-1'], ['ssh:box'])
+  })
+
+  it('keeps the echo of a window reorder away from that window', async () => {
+    const persist = vi.fn().mockReturnValue({ updated: 1 })
+
+    await dispatcherWith(persist).dispatch(persistSortOrder({ orderedIds: ['wt-1'] }), {
+      connectionId: desktopRendererConnectionId(7, 1)
+    })
+
+    expect(persist).toHaveBeenCalledWith(['wt-1'], undefined, 7)
   })
 })

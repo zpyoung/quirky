@@ -168,8 +168,9 @@ export async function openSshHostSettings(page: Page): Promise<Locator> {
   await expect(page.getByPlaceholder('Search settings')).toBeVisible({ timeout: 10_000 })
   await dismissTransientAnnouncement(page)
 
+  // why: the settings dock page is itself a section that contains this heading
   const sshSection = page
-    .locator('section')
+    .locator('section[data-settings-section]')
     .filter({ has: page.getByRole('heading', { name: 'SSH Hosts' }) })
   await expect(sshSection).toBeVisible({ timeout: 10_000 })
   await expect(sshSection.getByRole('button', { name: 'Sync ~/.ssh/config' })).toBeVisible()

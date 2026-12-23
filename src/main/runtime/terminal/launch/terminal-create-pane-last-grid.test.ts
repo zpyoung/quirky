@@ -9,8 +9,6 @@ import {
   makeRuntimeStoreWithWorkspaceSession
 } from '../../quirky-runtime-test-fixtures.spec'
 
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
 const LEAF = '11111111-1111-4111-8111-111111111111'
 
 function runtimeWithSavedGrid() {
@@ -43,7 +41,7 @@ function runtimeWithSavedGrid() {
   return { runtime, spawn }
 }
 
-describe('a pane main holds starts at its last grid (layout-owner build)', () => {
+describe('a pane main holds starts at its last grid', () => {
   it('before its group size', async () => {
     const { runtime, spawn } = runtimeWithSavedGrid()
 

@@ -23,7 +23,6 @@ import {
   getStructuredLaunchStateBySessionId
 } from './structured-agent-session-launch-registry'
 import { structuredAgentSessionFocusOwner } from '@/runtime/structured-agent-session-owner'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { recordOpenedAgentSessionTabInLayoutOwner } from '@/runtime/agent-session-tab-layout-owner'
 import {
   clearWebSessionFocusIntentIfMatches,
@@ -178,10 +177,8 @@ export function openStructuredAgentSessionProvisionalTab(args: {
     ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
     activate: args.activate !== false
   })
-  // Switch point: main records the chat tab the window just drew.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    recordOpenedAgentSessionTabInLayoutOwner(useAppStore.getState(), tab)
-  }
+  // Main records the chat tab the window just drew.
+  recordOpenedAgentSessionTabInLayoutOwner(useAppStore.getState(), tab)
   if (args.activate !== false) {
     state.setActiveTabType('agent-session', args.worktreeId)
   }

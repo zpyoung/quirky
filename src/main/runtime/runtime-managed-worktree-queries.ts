@@ -1,4 +1,5 @@
 import { classifyWorktreeScanFailure } from '../../shared/worktree-scan-failure'
+import { runtimeRepoSelectorText, type RuntimeRepoSelector } from './runtime-repo-selector'
 import { adoptUnicodeWorktreeIdentities } from '../unicode-worktree-identity'
 import { readAllWorktreeMetaForRepo } from '../persistence/host-qualified-worktree-meta'
 import { isLocalWorktreeScanGenerationCurrent } from '../local-worktree-scan-generation'
@@ -49,7 +50,7 @@ import { getRetiredNameRegistryForRepo } from '../worktree-name-retirement'
 type Dependencies = {
   getStore(): RuntimeStore | null
   listResolved(): Promise<ResolvedWorktree[]>
-  resolveRepo(selector: string): Promise<Repo>
+  resolveRepo(selector: RuntimeRepoSelector): Promise<Repo>
   selectRepos(selector: string): Repo[]
   scanRepo(repo: Repo): Promise<RuntimeWorktreeScanResult>
   /** Hosts this runtime has repos or workspaces on, so a host with no rows is still named. */
@@ -109,13 +110,16 @@ export class RuntimeManagedWorktreeQueries {
     }
   }
 
-  resolveRepoForConnection(selector: string, connectionId?: string | null): Promise<Repo> {
+  resolveRepoForConnection(
+    selector: RuntimeRepoSelector,
+    connectionId?: string | null
+  ): Promise<Repo> {
     if (connectionId === undefined) {
       return this.deps.resolveRepo(selector)
     }
     const wanted = connectionId?.trim() || null
     const matches = this.deps
-      .selectRepos(selector)
+      .selectRepos(runtimeRepoSelectorText(selector))
       .filter((repo) => (repo.connectionId?.trim() || null) === wanted)
     if (matches.length !== 1) {
       throw new Error(matches.length > 1 ? 'selector_ambiguous' : 'repo_not_found')

@@ -131,7 +131,7 @@ jobs:
     uses: ./.github/workflows/rust-native.yml
 
   preflight:
-    name: static analysis and typecheck
+    name: static analysis and typecheck${{ needs.code_paths.outputs.test == 'true' && needs.code_paths.outputs.mobile_ci_tools != 'true' && ' [unit-shards-planned]' || '' }}
     needs: [code_paths]
     if: needs.code_paths.outputs.static_analysis == 'true' || needs.code_paths.outputs.typecheck == 'true'
     # Leave headroom for typechecking and overlapping checks.
@@ -243,10 +243,18 @@ jobs:
           PREFLIGHT_PRIOR_SUCCESS: ${{ job.status == 'success' }}
           QUIRKY_UNIT_SELECTION_MODE: ${{ needs.code_paths.outputs.unit_selection_mode }}
           QUIRKY_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
-          QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ vars.QUIRKY_UNIT_FULL_SHARD_COUNT || '24' }}
+          # Set the variable to a number to pin the width.
+          QUIRKY_UNIT_FULL_SHARD_COUNT: ${{ vars.QUIRKY_UNIT_FULL_SHARD_COUNT || 'auto' }}
+          QUIRKY_RUNNER_SHARE_PATH: ${{ runner.temp }}/runner-share.json
+          QUIRKY_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
           QUIRKY_UNIT_TIMING_WEIGHTS_PATH: ${{ steps.weights.outputs.path }}
         run: |
           if [ "$PREFLIGHT_PHASE_SELECTED" != true ] || [ "$PREFLIGHT_PRIOR_SUCCESS" != true ]; then exit 0; fi
+          if [ "$QUIRKY_UNIT_FULL_SHARD_COUNT" = auto ]; then
+            node config/scripts/ci-linux-runner-share.mjs "$QUIRKY_RUNNER_SHARE_PATH" ||
+              echo '::warning::Runner demand is unavailable; planning the default unit width.'
+          fi
           node config/scripts/ci-unit-plan.mjs
 
       - wait: typecheck
@@ -300,6 +308,8 @@ jobs:
       needs.preflight.result == 'success'
     uses: ./.github/workflows/unit-tests.yml
     with:
+      # ARM finishes these shards sooner; the nightly full run still covers x64.
+      runner: ubuntu-24.04-arm
       phase_diagnostics: true
       shards: ${{ needs.preflight.outputs.shards }}
       plan_artifact_id: ${{ needs.preflight.outputs.plan_artifact_id }}

@@ -4,7 +4,8 @@ import { pathToFileURL } from 'node:url'
 import { sameUnitFiles, unitPlanDigest, validateUnitPlan } from './ci-unit-plan-evidence.mjs'
 
 const RUN_FIELDS = ['sourceSha', 'runId', 'runAttempt']
-const RUNTIME_FIELDS = ['nodeVersion', 'bunVersion', 'vitestVersion', 'platform', 'arch']
+// Arch is excluded from grouping: ordinary and integration lanes run on different hosts, so verifyRun checks it per shard lane.
+const RUNTIME_FIELDS = ['nodeVersion', 'bunVersion', 'vitestVersion', 'platform']
 const runKey = (timing) =>
   JSON.stringify([...RUN_FIELDS, ...RUNTIME_FIELDS].map((field) => timing[field]))
 
@@ -75,12 +76,28 @@ function verifyRun(group, expected) {
 
   const results = new Map()
   const seenShards = new Set()
+  const archByIndex = {}
+  let ordinaryArch
   const plannedAssignment = assignmentKey(assignment)
   for (const record of group) {
     const { timing, assignment: workerAssignment, discovery: workerDiscovery } = record
     const index = timing.shard?.index
     const files = Object.keys(timing.timings ?? {})
+    const lane = Number.isInteger(index) ? plan?.shards?.[index - 1]?.lane : undefined
+    let laneArchInvalid = false
+    if (lane === 'integration') {
+      laneArchInvalid = timing.arch !== 'x64'
+    } else if (ordinaryArch === undefined) {
+      ordinaryArch = timing.arch
+    } else if (ordinaryArch !== timing.arch) {
+      laneArchInvalid = true
+    }
+    if (Number.isInteger(index)) {
+      archByIndex[index] = timing.arch
+    }
     invalid ||=
+      !timing.arch ||
+      laneArchInvalid ||
       !sameRun(workerAssignment) ||
       !sameRun(workerDiscovery) ||
       !sameUnitFiles(fullFiles, workerDiscovery.files) ||
@@ -115,7 +132,9 @@ function verifyRun(group, expected) {
   }
   const complete = !invalid && group.length === count
   const partial = !invalid && group.length < count
-  return { first, assignment, plan, fullFiles, results, complete, partial }
+  const archValues = new Set(Object.values(archByIndex))
+  const homogeneousArch = archValues.size === 1 ? [...archValues][0] : null
+  return { first, assignment, plan, fullFiles, results, complete, partial, homogeneousArch }
 }
 
 function measuredSelection(results, candidates) {
@@ -146,6 +165,8 @@ export function reviewUnitSelection(records, { expected = {}, reference } = {}) 
       mode === 'selected' &&
       ref?.complete === true &&
       ref.assignment.selectionMode === 'full' &&
+      run.homogeneousArch !== null &&
+      ref.homogeneousArch === run.homogeneousArch &&
       ref.assignment.baselineSha256 === assignment.baselineSha256 &&
       sameUnitFiles(fullFiles, ref.fullFiles)
     const completeFullRun = (complete && mode !== 'selected') || matchedReference

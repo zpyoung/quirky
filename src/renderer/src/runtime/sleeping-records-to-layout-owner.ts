@@ -1,4 +1,4 @@
-// Main's copy of the window's agent resume records in a layout-owner build. Frames do not carry
+// Main's copy of the window's agent resume records. Frames do not carry
 // them, and the window still captures them from its own agent status, so main records each change.
 
 import { useAppStore } from '@/store'

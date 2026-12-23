@@ -9,6 +9,7 @@ import {
   waitForActivePanePtyId,
   waitForActiveTerminalManager
 } from './helpers/terminal'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 test.use({ seedTestRepo: false })
 
@@ -26,11 +27,16 @@ for (const selection of ['workspace', 'tab'] as const) {
     const folders = await quirkyPage.evaluate(async (folderPath) => {
       const store = window.__store!
       await store.getState().updateSettingsOrThrow({ defaultTuiAgent: 'blank' })
-      const group = await window.api.projectGroups.create({
-        name: 'Folder wake regression',
-        parentPath: folderPath,
-        createdFrom: 'folder-scan'
-      })
+      const group = await window.api.runtime
+        .call({
+          method: 'projectGroup.create',
+          params: {
+            name: 'Folder wake regression',
+            parentPath: folderPath,
+            createdFrom: 'folder-scan'
+          }
+        })
+        .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
       await store.getState().fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
       const target = await store
         .getState()
@@ -82,7 +88,8 @@ for (const selection of ['workspace', 'tab'] as const) {
       state.showRightSidebarSearch()
       await state.shutdownWorktreeTerminals(`folder:${targetId}`, { keepIdentifiers: true })
     }, folders.target)
-    await expect(quirkyPage.getByRole('button', { name: 'Search files', exact: true })).toBeHidden()
+    const searchToggle = quirkyPage.getByRole('button', { name: 'Search files', exact: true })
+    await expect(searchToggle).toHaveAttribute('aria-expanded', 'true')
 
     await openPalette()
     const query = selection === 'workspace' ? 'Sleeping research' : 'Wake marker terminal'
@@ -91,11 +98,19 @@ for (const selection of ['workspace', 'tab'] as const) {
     await expect(row).toContainText(query)
     await palette.getByRole('combobox').press('Enter')
     await expect(palette).toHaveCount(0)
-    await expect(
-      quirkyPage.getByRole('button', { name: 'Search files', exact: true })
-    ).toBeVisible()
+    await expect(searchToggle).toHaveAttribute('aria-expanded', 'false')
     await waitForActiveTerminalManager(quirkyPage)
     const ptyId = await waitForActivePanePtyId(quirkyPage)
+    // why: a woken pane carries its retained pty id before the shell is respawned
+    await expect
+      .poll(() =>
+        quirkyPage.evaluate(
+          async (ptyId) =>
+            (await window.api.pty.listSessions()).some((session) => session.id === ptyId),
+          ptyId
+        )
+      )
+      .toBe(true)
     await execInTerminal(quirkyPage, ptyId, 'echo FOLDER_WAKE_OK')
     await expectTerminalAccessibilityText(quirkyPage, tabId, 'FOLDER_WAKE_OK')
     await quirkyPage.screenshot({ path: testInfo.outputPath(`folder-${selection}-wake.png`) })

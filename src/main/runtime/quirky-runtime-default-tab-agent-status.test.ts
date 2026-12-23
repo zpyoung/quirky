@@ -14,7 +14,6 @@ import { provisionWorktreeTerminals } from './runtime-worktree-terminal-provisio
 import { applyCommandToSession } from '../persistence/terminal-topology/terminal-pane-admission'
 import { resolveHostId } from '../persistence/loading-store/session-host-partitions'
 import { withRuntimePaneAdmission } from './runtime-durable-store-fixture'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromId: vi.fn(() => null) },
@@ -74,7 +73,7 @@ function sessionStore(initial: WorkspaceSessionState): {
     setWorkspaceSession: (next) => {
       session = next
     },
-    // Main's own layout writes, as the Store applies them (a layout-owner build sends these).
+    // Main's own layout writes, as the Store applies them (the default tabs send these).
     applyLayoutCommand: async (command, hostIds = []) => {
       const change = applyCommandToSession(resolveHostId(hostIds[0]), session, command)
       session = change.session ?? session
@@ -88,9 +87,9 @@ function sessionStore(initial: WorkspaceSessionState): {
       branchPrefixCustom: ''
     })
   }
-  // Switch-on, the default tab writes target main's copy, so main's pane write must be there.
+  // The default tab writes target main's copy, so main's pane write must be there.
   return {
-    store: QUIRKY_LAYOUT_OWNER_IS_MAIN ? withRuntimePaneAdmission(store) : store,
+    store: withRuntimePaneAdmission(store),
     getSession: () => session
   }
 }
@@ -147,17 +146,10 @@ async function dressAgentTab(runtime: DefaultTabRuntime, handle: string): Promis
   })
 }
 
-/** The window's title: from main's layout in a layout-owner build, else main's rename to it. */
-function expectWindowTitledDev(
-  renameTerminal: ReturnType<typeof vi.fn>,
-  session: WorkspaceSessionState
-): void {
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    const row = session.tabsByWorktree[WORKTREE_ID]?.find((tab) => tab.id === AGENT_TAB_ID)
-    expect(row?.customTitle).toBe('Dev')
-    return
-  }
-  expect(renameTerminal).toHaveBeenCalledWith(AGENT_TAB_ID, 'Dev', { recordInteraction: false })
+/** The window's title, which main's layout gives it. */
+function expectWindowTitledDev(session: WorkspaceSessionState): void {
+  const row = session.tabsByWorktree[WORKTREE_ID]?.find((tab) => tab.id === AGENT_TAB_ID)
+  expect(row?.customTitle).toBe('Dev')
 }
 
 async function agentTab(runtime: QuirkyRuntimeService) {
@@ -219,7 +211,7 @@ describe('the agent tab a host-side create dresses as the first default tab', ()
 
     await dressAgentTab(runtime, handle)
 
-    expectWindowTitledDev(renameTerminal, getSession())
+    expectWindowTitledDev(getSession())
     expect(runtime.ptyTitle(AGENT_PTY_ID)).toBeNull()
     // A restarted headless host rebuilds the phone's tabs from the saved session.
     const session = getSession()
@@ -263,6 +255,6 @@ describe('the agent tab a host-side create dresses as the first default tab', ()
 
     await runtime.provisioningHost().setTabTitle(handle, 'Dev')
 
-    expectWindowTitledDev(renameTerminal, getSession())
+    expectWindowTitledDev(getSession())
   })
 })

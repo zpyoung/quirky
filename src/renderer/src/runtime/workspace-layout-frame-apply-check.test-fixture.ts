@@ -80,21 +80,25 @@ export function layoutFrameApplyErrors({
   changed,
   fullBuilt,
   rowFieldsTaken,
-  selectTakenMovedTabs
+  withOwnView,
+  selectTakenMovedTabs,
+  nameServerRows
 }: LayoutFrameApplyObservation): string[] {
   const keys = changed.filter((key) => key in cache && !fullBuilt.includes(key))
   if (keys.length === 0) {
     return []
   }
   // The moved tabs the flush selected are selected the same way here, so a wrong one still shows.
-  const built = selectTakenMovedTabs({
+  const drawn = selectTakenMovedTabs({
     ...before,
     ...fullLayoutFrameBuildPatch(before, cache, keys, {
       keepsTerminalLayout: isTabPaneTreeHeld,
       newRowFields: (tabId) => rowFieldsTaken.get(tabId) ?? null,
-      held: { isTabHeld: isDrawnTabHeld, isGroupLayoutHeld: isDrawnGroupLayoutHeld }
+      held: { isTabHeld: isDrawnTabHeld, isGroupLayoutHeld: isDrawnGroupLayoutHeld },
+      ...(withOwnView ? { withOwnView } : {})
     })
   })
+  const built = nameServerRows(drawn)
   const whole = fullBuilt.length === 0
   const expected: Record<string, unknown> = whole ? { ...built } : recordsOf(built, keys)
   const shown: Record<string, unknown> = whole ? { ...after } : recordsOf(after, keys)

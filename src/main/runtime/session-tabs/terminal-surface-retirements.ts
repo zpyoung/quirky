@@ -3,7 +3,6 @@ import { QuirkyRuntimeWithTouchMobileSessionTabsForWorktree } from './mobile-ses
 import type { RetiredTerminalSurface } from '../mobile-session-terminal-retirement'
 import type { RuntimeMobileSessionRetiredTerminalSurface } from '../../../shared/runtime-types'
 import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../../shared/execution-host'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { keepsExitedPane } from '../exited-split-pane-layout-close'
 import type { ExitedSplitPaneFacts } from '../terminal/lifecycle/exited-split-pane-rule'
 import { retireTerminalSurfaceFromPersistence } from '../mobile-session-terminal-persistence-retirement'
@@ -42,9 +41,8 @@ export abstract class QuirkyRuntimeWithPersistTerminalSurfaceRetirements extends
         unpersisted.push(surface)
         continue
       }
-      // Switch point: main keeps an exited pane the window's rule keeps; others retire as before.
+      // Main keeps an exited pane the window's rule keeps; others retire as before.
       if (
-        QUIRKY_LAYOUT_OWNER_IS_MAIN &&
         exit &&
         parseExecutionHostId(hostId)?.kind !== 'runtime' &&
         keepsExitedPane(current, surface, exit)

@@ -1,3 +1,4 @@
+import type { AppState } from '@/store/types'
 import {
   buildTerminalTabRetirementPlan,
   getTerminalPtyOwnershipIdentity
@@ -9,12 +10,17 @@ import {
 } from './terminal-pane-retirement-ownership'
 
 /** Capture explicit split-close intent before the durable leaf binding is removed. */
-export function retireUnboundIpcTerminalPane(args: UnboundTerminalPaneRetirement): void {
+export function retireUnboundIpcTerminalPane(
+  args: UnboundTerminalPaneRetirement & {
+    /** The store before the close, when main's frame has since dropped the binding. */
+    stateAtClose?: AppState
+  }
+): void {
   const { getState, tabId, leafId, transport } = args
   if (!transport || transport.getPtyId()) {
     return
   }
-  const state = getState()
+  const state = args.stateAtClose ?? getState()
   const requestedPtyId = state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[leafId]
   if (!requestedPtyId) {
     return

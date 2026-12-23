@@ -19,7 +19,7 @@ vi.mock('../../store', () => {
     setTabGroupSplitRatio: setTabGroupSplitRatioMock,
     layoutByWorktree: {}
   })
-  // The switch-on ratio commit reads the store directly.
+  // The ratio commit reads the store directly.
   const useAppStore = Object.assign(
     (selector: (state: Record<string, unknown>) => unknown) => selector(state()),
     { getState: state }

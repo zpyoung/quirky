@@ -29,7 +29,6 @@ import {
   followRemoteSessionAfterPaneDetach
 } from './pane-remote-session-follow'
 import { pruneClosedTerminalTabTombstones } from '../../../shared/closed-terminal-tab-tombstones'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 
 /** A new tab, or a split of an existing pane, with the ids its terminal will run under. */
 export type TerminalPaneAdmission =
@@ -67,13 +66,12 @@ export function withdrawPaneFromSession(
   return { ...change, value: change.value.ok ? null : change.value.code }
 }
 
-/** Switch point: in a layout-owner build a runtime pane writes only the records it changes, as
- *  `layout.apply` does; window-owned builds rewrite the whole partition. */
+/** A runtime pane writes only the records it changes, as `layout.apply` does. */
 function touchedRecordsWrite(
   session: WorkspaceSessionState,
   loaded: LoadedWorkspaceLayout
 ): ((after: WorkspaceSessionState) => WorkspaceSessionState | null) | undefined {
-  return QUIRKY_LAYOUT_OWNER_IS_MAIN ? (after) => touchedRecords(session, loaded, after) : undefined
+  return (after) => touchedRecords(session, loaded, after)
 }
 
 /** The stored partition with only the records the change touched rewritten; null when none. */
@@ -232,14 +230,11 @@ function takenTabId(
 }
 
 /**
- * Switch point: a create sent again after its tab closed must not bring the tab back. Ids are
+ * A create sent again after its tab closed must not bring the tab back. Ids are
  * never reused, so a tab main recorded closed can only be such a resend. (A pane create lifts
  * the closed-pane fence by design: a window may draw a pane main took back again.)
  */
 function closedCreate(layout: WorkspaceLayoutModel, tabId: string): LayoutApplyOutcome | null {
-  if (!QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
   const closed = Object.values(layout.workspaces).some((entry) => entry.closedTerminalTabs?.[tabId])
   return closed ? { ok: false, code: 'tab_closed' } : null
 }

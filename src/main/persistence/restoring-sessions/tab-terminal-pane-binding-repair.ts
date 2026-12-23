@@ -105,7 +105,7 @@ function repairRestoredSessions(state: PersistedState, repair: SessionRepair): P
 }
 
 /**
- * Load-only repair for layout-owner builds: main's layout holds these terminals from the start, so
+ * Load-only repair: main's layout holds these terminals from the start, so
  * its frames and saves keep them before the pane mounts.
  */
 export function bindPersistedTabTerminalPanes(state: PersistedState): PersistedState {
@@ -113,7 +113,7 @@ export function bindPersistedTabTerminalPanes(state: PersistedState): PersistedS
 }
 
 /**
- * Load-only repair for layout-owner builds: rows outside the tab bar the window's startup would
+ * Load-only repair: rows outside the tab bar the window's startup would
  * sweep go once, before main's layout would draw each as an empty tab.
  */
 export function sweepPersistedUnattachedTerminalRows(state: PersistedState): PersistedState {

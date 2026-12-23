@@ -10,6 +10,7 @@ import type {
   CodexRateLimitAccountsState,
   ManagedDataAccountProvider,
   ManagedDataAccountsState,
+  ProviderAccountListErrors,
   ProviderAccountPresentationEdit
 } from '../../shared/managed-account-types'
 import type {
@@ -171,6 +172,28 @@ export class RuntimeAccountController {
       claude: claudeAccounts.listAccounts(),
       codex: codexAccounts.listAccounts(),
       rateLimits: rateLimits.getState()
+    }
+  }
+
+  /** One provider's unreadable roster must not hide the other's from this machine's window. */
+  getSnapshotWithListErrors(): AccountsSnapshot & { listErrors?: ProviderAccountListErrors } {
+    const { claudeAccounts, codexAccounts, rateLimits } = this.requireServices()
+    const listErrors: ProviderAccountListErrors = {}
+    const read = <T>(provider: 'claude' | 'codex', list: () => T, empty: T): T => {
+      try {
+        return list()
+      } catch (error) {
+        listErrors[provider] = error instanceof Error ? error.message : String(error)
+        return empty
+      }
+    }
+    const empty = { accounts: [], activeAccountId: null }
+    return {
+      ...this.dataAccountsSnapshot(),
+      claude: read('claude', () => claudeAccounts.listAccounts(), empty),
+      codex: read('codex', () => codexAccounts.listAccounts(), empty),
+      rateLimits: rateLimits.getState(),
+      ...(Object.keys(listErrors).length > 0 ? { listErrors } : {})
     }
   }
 

@@ -10,6 +10,7 @@ import {
   resetRemoteRuntimeMocks,
   resetWorktreeSliceModuleMemory
 } from './worktrees-slice-test-harness'
+import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 const { exactLookup } = vi.hoisted(() => ({ exactLookup: vi.fn() }))
 vi.mock('@/lib/github-work-item-source-lookup', () => ({
@@ -57,9 +58,9 @@ async function flush() {
 function setup() {
   const store = createTestStore()
   const branchLookup = vi.fn().mockResolvedValue(null)
-  Object.defineProperty(window.api, 'hostedReview', {
+  Object.defineProperty(window.api, 'runtime', {
     configurable: true,
-    value: { forBranch: branchLookup }
+    value: localHostedReviewRuntimeApi(() => ({ forBranch: branchLookup }), window.api.runtime)
   })
   store.setState({
     repos: [{ id: 'repo', path: '/repo', displayName: 'Quirky', addedAt: 0, badgeColor: '' }],

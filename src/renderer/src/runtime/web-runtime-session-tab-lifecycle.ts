@@ -20,6 +20,7 @@ import {
 import { appPairedTerminalTabCloseIntentStore } from './paired-terminal-tab-close-intent-store'
 import {
   clearWebSessionFocusIntentIfMatches,
+  noteWebSessionTabPick,
   recordWebSessionFocusIntent
 } from './web-session-focus-intent'
 import { WEB_SESSION_TAB_RPC_TIMEOUT_MS } from './web-session-tab-rpc-timeout'
@@ -46,6 +47,7 @@ export async function activateWebRuntimeSessionTab(args: {
   /** The local tab visible at the gesture; later navigation away cancels the deferred focus. */
   expectedCurrentLocalTabId?: string | null
 }): Promise<boolean> {
+  noteWebSessionTabPick(args.worktreeId)
   return (await callWebRuntimeSessionTabMethod('session.tabs.activate', args)) === 'applied'
 }
 

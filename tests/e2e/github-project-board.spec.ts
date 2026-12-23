@@ -6,6 +6,7 @@ import type {
   ClearProjectItemFieldArgs,
   UpdateProjectItemFieldArgs
 } from '../../src/shared/github/project-request-types'
+import { installRuntimeCallStubs, type RuntimeCallStubGlobal } from './helpers/runtime-call-stubs'
 
 type BoardFieldCall = UpdateProjectItemFieldArgs | ClearProjectItemFieldArgs
 
@@ -85,30 +86,24 @@ test('board drops cross preload, settle optimistically, and roll back failures',
   seededRepoPath
 }, testInfo) => {
   await waitForSessionReady(quirkyPage)
-  await electronApp.evaluate(({ ipcMain }, data) => {
-    const responses = {
-      'gh:repoSlug': () => ({ owner: 'board-proof', repo: 'repo' }),
-      'gh:listProjectViews': () => ({ ok: true, views: [data.selectedView] }),
-      'gh:getProjectViewTable': () => ({ ok: true, data })
-    }
-    for (const [channel, handler] of Object.entries(responses)) {
-      ipcMain.removeHandler(channel)
-      ipcMain.handle(channel, handler)
-    }
+  await installRuntimeCallStubs(electronApp)
+  await electronApp.evaluate((_electron, data) => {
+    const stubs = (globalThis as RuntimeCallStubGlobal).__quirkyE2eRuntimeStubs!
+    stubs['github.repoSlug'] = () => ({ owner: 'board-proof', repo: 'repo' })
+    stubs['github.project.listViews'] = () => ({ ok: true, views: [data.selectedView] })
+    stubs['github.project.viewTable'] = () => ({ ok: true, data })
     const calls: BoardFieldCall[] = []
     globalThis.__githubProjectBoardCalls = calls
-    ipcMain.removeHandler('gh:updateProjectItemField')
-    ipcMain.handle('gh:updateProjectItemField', async (_event, args) => {
-      calls.push(args)
+    stubs['github.project.updateItemField'] = async (params) => {
+      calls.push(params as BoardFieldCall)
       await new Promise((resolve) => setTimeout(resolve, 400))
       return { ok: true }
-    })
-    ipcMain.removeHandler('gh:clearProjectItemField')
-    ipcMain.handle('gh:clearProjectItemField', async (_event, args) => {
-      calls.push(args)
+    }
+    stubs['github.project.clearItemField'] = async (params) => {
+      calls.push(params as BoardFieldCall)
       await new Promise((resolve) => setTimeout(resolve, 400))
       return { ok: false, error: { type: 'network_error', message: 'Board verification: offline' } }
-    })
+    }
   }, board)
   await quirkyPage.evaluate(
     ({ project, identity, seededRepoPath }) => {

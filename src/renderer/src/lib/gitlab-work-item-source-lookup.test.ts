@@ -43,14 +43,6 @@ const runtimeSourceContext: TaskSourceContext = {
 describe('GitLab source lookup routing', () => {
   beforeEach(() => {
     vi.mocked(callRuntimeRpc).mockReset()
-    vi.stubGlobal('window', {
-      api: {
-        gl: {
-          workItemByPath: vi.fn(),
-          listWorkItems: vi.fn()
-        }
-      }
-    })
   })
 
   it('routes runtime-owned GitLab URL lookup through runtime RPC', async () => {
@@ -80,7 +72,6 @@ describe('GitLab source lookup routing', () => {
       }),
       { timeoutMs: 30_000 }
     )
-    expect(window.api.gl.workItemByPath).not.toHaveBeenCalled()
   })
 
   it('routes runtime-owned GitLab work item lists through runtime RPC', async () => {
@@ -119,16 +110,15 @@ describe('GitLab source lookup routing', () => {
       }),
       { timeoutMs: 30_000 }
     )
-    expect(window.api.gl.listWorkItems).not.toHaveBeenCalled()
   })
 
-  it('forwards the search query to local GitLab work item lists over Electron IPC', async () => {
+  it('forwards the search query to local GitLab work item lists on this machine', async () => {
     const localSourceContext: TaskSourceContext = {
       ...runtimeSourceContext,
       hostId: 'local',
       repoId: 'local-repo'
     }
-    vi.mocked(window.api.gl.listWorkItems).mockResolvedValue({
+    vi.mocked(callRuntimeRpc).mockResolvedValue({
       items: [gitlabItem({ repoId: 'local-returned' })],
       page: 1,
       perPage: 12,
@@ -148,22 +138,18 @@ describe('GitLab source lookup routing', () => {
       })
     ).resolves.toMatchObject({ items: [{ repoId: 'local-repo', number: 7 }] })
 
-    expect(window.api.gl.listWorkItems).toHaveBeenCalledWith({
-      repoPath: '/workspace/app',
-      repoId: 'local-repo',
-      sourceContext: localSourceContext,
+    expect(callRuntimeRpc).toHaveBeenCalledWith({ kind: 'local' }, 'gitlab.listWorkItems', {
+      repo: 'id:local-repo',
+      repoHostId: 'local',
       state: 'opened',
       page: 1,
       perPage: 12,
       query: 'fix login'
     })
-    expect(callRuntimeRpc).not.toHaveBeenCalled()
   })
 
-  it('keeps local GitLab lookups on Electron IPC with source context', async () => {
-    vi.mocked(window.api.gl.workItemByPath).mockResolvedValue(
-      gitlabItem({ repoId: 'local-returned' })
-    )
+  it('keeps local GitLab lookups on this machine with the source host', async () => {
+    vi.mocked(callRuntimeRpc).mockResolvedValue(gitlabItem({ repoId: 'local-returned' }))
 
     await expect(
       lookupGitLabWorkItemByPathForSource({
@@ -177,15 +163,13 @@ describe('GitLab source lookup routing', () => {
       })
     ).resolves.toMatchObject({ repoId: 'local-repo', number: 7 })
 
-    expect(window.api.gl.workItemByPath).toHaveBeenCalledWith({
-      repoPath: '/workspace/app',
-      repoId: 'local-repo',
-      sourceContext: { ...runtimeSourceContext, hostId: 'local', repoId: 'local-repo' },
+    expect(callRuntimeRpc).toHaveBeenCalledWith({ kind: 'local' }, 'gitlab.workItemByPath', {
+      repo: 'id:local-repo',
+      repoHostId: 'local',
       host: 'gitlab.com',
       path: 'acme/app',
       iid: 7,
       type: 'mr'
     })
-    expect(callRuntimeRpc).not.toHaveBeenCalled()
   })
 })

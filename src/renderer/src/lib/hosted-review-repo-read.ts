@@ -1,6 +1,8 @@
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import { hostedReviewRepoOwnerTarget } from '@/store/slices/hosted-review-cache-state'
-import { getRepoExecutionHostId } from '../../../shared/execution-host'
+import {
+  hostedReviewRepoOwnerTarget,
+  localHostedReviewRepoParams
+} from '@/store/slices/hosted-review-cache-state'
 import type { HostedReviewForBranchArgs, HostedReviewInfo } from '../../../shared/hosted-review'
 import type { Repo } from '../../../shared/repo-types'
 
@@ -17,8 +19,8 @@ export function readHostedReviewForRepo(
         { repo: repo.id, ...args },
         { timeoutMs: 30_000 }
       )
-    : window.api.hostedReview.forBranch({
-        ...args,
-        repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
+    : callRuntimeRpc<HostedReviewInfo | null>(target, 'hostedReview.forBranch', {
+        ...query,
+        ...localHostedReviewRepoParams(repo, args)
       })
 }

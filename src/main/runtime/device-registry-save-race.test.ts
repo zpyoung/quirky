@@ -1,4 +1,13 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  writeSync
+} from 'node:fs'
+import type * as FsModule from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,6 +34,22 @@ vi.mock('./device-registry-file-read', async (importOriginal) => {
   }
 })
 
+// Runs once between the save's last check of the file and the rename that replaces it.
+const beforeRename = vi.hoisted(() => {
+  const state: { hook: (() => void) | null } = { hook: null }
+  return state
+})
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsModule>()
+  const renameSync: typeof actual.renameSync = (from, to) => {
+    const hook = beforeRename.hook
+    beforeRename.hook = null
+    hook?.()
+    actual.renameSync(from, to)
+  }
+  return { ...actual, renameSync, default: { ...actual, renameSync } }
+})
+
 let dir: string
 let registryPath: string
 
@@ -35,6 +60,8 @@ beforeEach(() => {
 
 afterEach(() => {
   afterRead.hook = null
+  beforeRename.hook = null
+  vi.restoreAllMocks()
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -99,5 +126,66 @@ describe('device registry save racing another writer', () => {
     registry.flushPendingLastSeen()
 
     expect(diskIds()).toEqual([kept.deviceId])
+  })
+
+  it('keeps a row another process adds between the last check and an in-place revoke', () => {
+    const registry = new DeviceRegistry(dir)
+    const { kept, revoked } = pairedDevices(registry)
+    const other = new DeviceRegistry(dir)
+    registry.updateLastSeenDeferred(revoked.deviceId)
+
+    let fromCli = ''
+    afterRead.hook = () => {
+      fromCli = other.addDevice('From the CLI', 'runtime').deviceId
+      beforeRename.hook = () => adminRemoves(revoked.deviceId)
+    }
+    registry.flushPendingLastSeen()
+
+    expect(diskIds()).toEqual([kept.deviceId, fromCli])
+  })
+
+  it('honours an admin revoke written between the last check and the rename', () => {
+    const registry = new DeviceRegistry(dir)
+    const { kept, revoked } = pairedDevices(registry)
+    registry.updateLastSeenDeferred(revoked.deviceId)
+
+    beforeRename.hook = () => adminRemoves(revoked.deviceId)
+    registry.flushPendingLastSeen()
+
+    expect(diskIds()).toEqual([kept.deviceId])
+    expect(registry.validateToken(revoked.token)).toBeNull()
+    expect(new DeviceRegistry(dir).validateToken(revoked.token)).toBeNull()
+  })
+
+  it('honours an admin revoke that opened the file before the rename and finished after it', () => {
+    const registry = new DeviceRegistry(dir)
+    const { kept, revoked } = pairedDevices(registry)
+    registry.updateLastSeenDeferred(revoked.deviceId)
+    const full: { deviceId: string }[] = JSON.parse(readFileSync(registryPath, 'utf8'))
+
+    beforeRename.hook = () => {
+      const adminFile = openSync(registryPath, 'w')
+      vi.spyOn(Atomics, 'wait').mockImplementationOnce(() => {
+        writeSync(
+          adminFile,
+          JSON.stringify(full.filter((row) => row.deviceId !== revoked.deviceId))
+        )
+        closeSync(adminFile)
+        return 'timed-out'
+      })
+    }
+    registry.flushPendingLastSeen()
+
+    expect(diskIds()).toEqual([kept.deviceId])
+  })
+
+  it('keeps the row this save adds when an edit lands just before its rename', () => {
+    const registry = new DeviceRegistry(dir)
+    const { kept, revoked } = pairedDevices(registry)
+
+    beforeRename.hook = () => adminRemoves(revoked.deviceId)
+    const added = registry.addDevice('From the desktop', 'runtime')
+
+    expect(diskIds()).toEqual([kept.deviceId, added.deviceId])
   })
 })

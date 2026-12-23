@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { SetTabProps } from '../../../../../shared/rpc-contract/session-tabs-schemas-params'
 import { QuirkyRuntimeService } from '../../../quirky-runtime'
 import {
-  DEFAULT_TERMINAL_DOCK_GUTTER_ROWS,
   MAX_TERMINAL_DOCK_PANE_ENTRIES,
   mergeTerminalDockByPaneKey,
   removeTerminalDockPaneKeys
-} from '../../../fork-terminal-dock/terminal-dock-session-tab-props'
+} from '../../../../../shared/fork-terminal-dock/terminal-dock-patch'
+import { DEFAULT_GUTTER_ROWS } from '../../../../../shared/fork-terminal-dock/terminal-dock-gutter-rows'
 import { getDefaultWorkspaceSession } from '../../../../../shared/constants'
 import type { Tab } from '../../../../../shared/tab-types'
 import type { TerminalTab } from '../../../../../shared/terminal-tab-types'
@@ -145,7 +145,7 @@ describe('mergeTerminalDockByPaneKey (host merge semantics)', () => {
       'pane-2': { docked: true, gutterRows: 10 }
     })
     expect(mergeTerminalDockByPaneKey(undefined, { paneKey: 'pane-3', docked: true })).toEqual({
-      'pane-3': { docked: true, gutterRows: DEFAULT_TERMINAL_DOCK_GUTTER_ROWS }
+      'pane-3': { docked: true, gutterRows: DEFAULT_GUTTER_ROWS }
     })
   })
 
@@ -167,7 +167,7 @@ describe('mergeTerminalDockByPaneKey (host merge semantics)', () => {
 
   it('omits the flag entirely for a pane no user ever undocked', () => {
     expect(mergeTerminalDockByPaneKey(undefined, { paneKey: 'pane-1', docked: true })).toEqual({
-      'pane-1': { docked: true, gutterRows: DEFAULT_TERMINAL_DOCK_GUTTER_ROWS }
+      'pane-1': { docked: true, gutterRows: DEFAULT_GUTTER_ROWS }
     })
   })
 })
@@ -185,7 +185,7 @@ describe('mergeTerminalDockByPaneKey entry cap (D4: unbounded attacker-supplied 
     expect(Object.keys(grown)).toHaveLength(MAX_TERMINAL_DOCK_PANE_ENTRIES)
     expect(grown['pane-new']).toEqual({
       docked: true,
-      gutterRows: DEFAULT_TERMINAL_DOCK_GUTTER_ROWS
+      gutterRows: DEFAULT_GUTTER_ROWS
     })
     expect(grown['pane-0']).toBeUndefined()
     expect(grown['pane-1']).toBeDefined()
@@ -202,7 +202,7 @@ describe('mergeTerminalDockByPaneKey entry cap (D4: unbounded attacker-supplied 
     expect(Object.keys(updated)).toHaveLength(MAX_TERMINAL_DOCK_PANE_ENTRIES)
     expect(updated['pane-0']).toEqual({
       docked: true,
-      gutterRows: DEFAULT_TERMINAL_DOCK_GUTTER_ROWS
+      gutterRows: DEFAULT_GUTTER_ROWS
     })
   })
 })
@@ -381,7 +381,7 @@ describe('terminalDockByPaneKey publication (D3: write-only field)', () => {
     const result = await runtime.listMobileSessionTabs(`id:${DOCK_WORKTREE_ID}`)
     expect(result.tabs[0]).toMatchObject({
       terminalDockByPaneKey: {
-        'pane-p0': { docked: true, gutterRows: DEFAULT_TERMINAL_DOCK_GUTTER_ROWS }
+        'pane-p0': { docked: true, gutterRows: DEFAULT_GUTTER_ROWS }
       }
     })
   })

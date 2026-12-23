@@ -30,6 +30,33 @@ describe('createPanelWatchdog', () => {
     expect(onUnresponsive).not.toHaveBeenCalled()
   })
 
+  it('discards a hidden panel deadline and ignores its late pong after reveal', () => {
+    const sendPing = vi.fn()
+    const onUnresponsive = vi.fn()
+    let visible = true
+    const watchdog = createPanelWatchdog({
+      sendPing,
+      onUnresponsive,
+      isPanelVisible: () => visible,
+      pingIntervalMs: 100,
+      pongTimeoutMs: 50
+    })
+
+    watchdog.start()
+    visible = false
+    vi.advanceTimersByTime(500)
+    expect(sendPing).toHaveBeenCalledTimes(1)
+    expect(onUnresponsive).not.toHaveBeenCalled()
+
+    visible = true
+    vi.advanceTimersByTime(100)
+    expect(sendPing.mock.calls.map(([pingId]) => pingId)).toEqual([0, 1])
+    watchdog.handlePong(0)
+    vi.advanceTimersByTime(50)
+    expect(onUnresponsive).toHaveBeenCalledTimes(1)
+    watchdog.stop()
+  })
+
   it('clears its interval when a pong deadline expires', () => {
     const sendPing = vi.fn()
     const onUnresponsive = vi.fn()

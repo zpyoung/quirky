@@ -4,6 +4,13 @@ import { useAppStore } from '@/store'
 import { activateAndRevealWorktree } from './worktree-activation'
 import { getWorktreeVisitKey } from './worktree-visit-recency'
 
+// Main's answer to the window's layout commands.
+vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
+  (
+    await import('@/runtime/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
+
 vi.mock('../../../shared/sidebar-inputs-switch', () => ({ QUIRKY_SIDEBAR_INPUTS_IS_MAIN: true }))
 
 const initialAppStoreState = useAppStore.getState()

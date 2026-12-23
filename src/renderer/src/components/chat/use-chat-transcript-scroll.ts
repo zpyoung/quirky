@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session-journal-types'
 import {
+  getStructuredAgentSessionPendingSends,
+  subscribeToStructuredAgentSessionPendingSends
+} from '../native-chat/structured-agent-session-pending-sends'
+import {
   readChatReadingPosition,
   saveChatReadingPosition,
   type ChatReadingPosition
@@ -28,9 +32,9 @@ function currentReadingPosition(element: HTMLElement): ChatReadingPosition | nul
 }
 
 /**
- * Where a chat's transcript is scrolled: pinned to the bottom until the reader scrolls up, kept in
- * place as older rows arrive, and restored per chat. `loadOlder` is the reader's paging; a caller
- * that pages another way calls `holdPlace` first.
+ * Where a chat's transcript is scrolled: pinned to the bottom until the reader scrolls up,
+ * following again when this client sends, kept in place as older rows arrive, and restored per chat.
+ * `loadOlder` is the reader's paging; a caller that pages another way calls `holdPlace` first.
  */
 export function useChatTranscriptScroll({
   scroller,
@@ -53,6 +57,8 @@ export function useChatTranscriptScroll({
   loadOlder: () => void
 } {
   const stuckToBottom = useRef(true)
+  const lastScrollTop = useRef(0)
+  const scrollSession = useRef(sessionId)
   const heightBelowTop = useRef<number | null>(null)
   const readingPositionRestoredFor = useRef<string | null>(null)
   const lastReadingPosition = useRef<{
@@ -73,7 +79,12 @@ export function useChatTranscriptScroll({
   const onScroll = useCallback(() => {
     const element = scroller.current
     if (element) {
-      stuckToBottom.current = isNearBottom(element)
+      if (isNearBottom(element)) {
+        stuckToBottom.current = true
+      } else if (element.scrollTop < lastScrollTop.current) {
+        stuckToBottom.current = false
+      }
+      lastScrollTop.current = element.scrollTop
       rememberReadingPosition()
     }
   }, [rememberReadingPosition, scroller])
@@ -82,9 +93,28 @@ export function useChatTranscriptScroll({
     const element = scroller.current
     if (element && stuckToBottom.current && !element.closest('[inert]')) {
       element.scrollTop = element.scrollHeight
+      lastScrollTop.current = element.scrollTop
     }
   }, [scroller])
-  useLayoutEffect(() => pinToBottom(), [journalItems, pinToBottom])
+  useLayoutEffect(() => {
+    if (scrollSession.current !== sessionId) {
+      scrollSession.current = sessionId
+      stuckToBottom.current = true
+    }
+    let previousSends = getStructuredAgentSessionPendingSends(sessionId)
+    return subscribeToStructuredAgentSessionPendingSends(sessionId, () => {
+      const pending = getStructuredAgentSessionPendingSends(sessionId)
+      const hasNewSend = pending.some(
+        (entry) => !previousSends.some((prior) => prior.clientMessageId === entry.clientMessageId)
+      )
+      previousSends = pending
+      if (hasNewSend) {
+        stuckToBottom.current = true
+        pinToBottom()
+      }
+    })
+  }, [pinToBottom, sessionId])
+  useLayoutEffect(() => pinToBottom(), [journalItems, pinToBottom, sessionId])
   useLayoutEffect(() => {
     const element = scroller.current
     if (!element || status !== 'ready' || readingPositionRestoredFor.current === sessionId) {
@@ -104,6 +134,7 @@ export function useChatTranscriptScroll({
     const drift =
       anchor.getBoundingClientRect().top - element.getBoundingClientRect().top - saved.offsetPx
     element.scrollTop += drift
+    lastScrollTop.current = element.scrollTop
     stuckToBottom.current = isNearBottom(element)
   }, [status, journalItems, scroller, sessionId])
   useEffect(
@@ -134,6 +165,7 @@ export function useChatTranscriptScroll({
     const element = scroller.current
     if (element && heightBelowTop.current !== null) {
       element.scrollTop = element.scrollHeight - heightBelowTop.current
+      lastScrollTop.current = element.scrollTop
       heightBelowTop.current = null
     }
   }, [olderHistoryGeneration, scroller])

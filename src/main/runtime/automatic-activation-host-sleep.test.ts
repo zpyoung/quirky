@@ -63,6 +63,21 @@ describe('automatic tab activation honors the host sleep state', () => {
     expect(spawn).toHaveBeenCalledOnce()
   })
 
+  it('leaves a pane stopped while the stop that ended it is still being verified', async () => {
+    const { runtime, spawn } = makeRuntime()
+    const settleStop = runtime.intentionalPtyStops.mark('persisted-pty', 'reversible', null)
+
+    const refused = await activate(runtime, 'automatic')
+
+    expect(spawn).not.toHaveBeenCalled()
+    expect(refused.tabs[0]).toMatchObject({ status: 'pending-handle', terminal: null })
+
+    settleStop(true)
+    await activate(runtime, 'automatic')
+
+    expect(spawn).toHaveBeenCalledOnce()
+  })
+
   it('asks the spawn to refuse a slept worktree only for an automatic probe', async () => {
     const { runtime, spawn } = makeRuntime()
 

@@ -1,5 +1,9 @@
 import { expect, test } from './helpers/quirky-app'
-import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import {
+  waitForActiveWorktree,
+  waitForSessionReady,
+  waitForSettledWorktreeRecords
+} from './helpers/store'
 import { startBrowserLinkServer } from './helpers/browser-link-server'
 
 for (const theme of ['light', 'dark'] as const) {
@@ -9,6 +13,7 @@ for (const theme of ['light', 'dark'] as const) {
   }, testInfo) => {
     await waitForSessionReady(quirkyPage)
     await waitForActiveWorktree(quirkyPage)
+    await waitForSettledWorktreeRecords(quirkyPage)
     await quirkyPage.evaluate(async (theme) => {
       const state = window.__store!.getState()
       await state.updateSettingsOrThrow({ theme })

@@ -14,7 +14,6 @@ import { closeRemoteBrowserPageInOwningEnvironment } from './browser-remote-clos
 import { releaseDocPreviewGrant } from '@/lib/doc-preview-grants'
 import { destroyWorkspaceWebviews } from '../browser-webview-cleanup'
 import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import { recordBrowserTabClose } from './browser-layout-owner-commands'
 
 export function createBrowserCloseActions(
@@ -193,8 +192,8 @@ export function createBrowserCloseActions(
         const workspaceItem = tabs.find(
           (entry) => entry.contentType === 'browser' && entry.entityId === tabId
         )
-        // Switch point: main records the close while the tab-bar entry still names the tab.
-        if (QUIRKY_LAYOUT_OWNER_IS_MAIN && workspaceItem) {
+        // Main records the close while the tab-bar entry still names the tab.
+        if (workspaceItem) {
           recordBrowserTabClose(
             get(),
             workspaceItem.worktreeId,

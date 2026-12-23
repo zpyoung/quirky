@@ -22,7 +22,6 @@ import {
   structuredAgentSessionCreateIntentFingerprint
 } from './structured-agent-session-create'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import {
   structuredAgentSessionClosedBeforeCreate,
   structuredAgentSessionClosedBeforeCreateRefusal
@@ -115,10 +114,7 @@ export async function handleStructuredAgentSessionCreate(
     return { ok: false, refusal: prepared.refusal }
   }
   // Nothing is created yet, so a close that came first refuses the create outright.
-  if (
-    QUIRKY_LAYOUT_OWNER_IS_MAIN &&
-    structuredAgentSessionClosedBeforeCreate(params.envelope.sessionId)
-  ) {
+  if (structuredAgentSessionClosedBeforeCreate(params.envelope.sessionId)) {
     return { ok: false, refusal: structuredAgentSessionClosedBeforeCreateRefusal() }
   }
   return commitStructuredAgentSessionCreate({

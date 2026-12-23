@@ -4,7 +4,7 @@ import { sendLayoutApply } from '@/runtime/layout-apply-send'
 import { commitTerminalSurfaceClose } from './terminal-surface-close-intent'
 
 /**
- * A layout-owner build's record of a terminal tab this window closed: main records it through
+ * The record of a terminal tab this window closed: main records it through
  * `layout.apply`, or today's close intent does for a twin a paired server may hold. False when a
  * paired server owns the workspace's layout; the caller records it as today.
  */

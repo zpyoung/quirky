@@ -1,6 +1,7 @@
 import os from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { normalizeMachineName } from '../../../../shared/machine-name'
+import { TERMINAL_GUARDED_PROMPT_CAPABILITY } from '../../../../shared/terminal-guarded-prompt-capability'
 import { QuirkyRuntimeService } from '../../quirky-runtime'
 import type { RuntimeStore } from '../../runtime-store-contract'
 import { STATUS_METHODS } from './status'
@@ -49,5 +50,8 @@ describe('status.get', () => {
     })
 
     await expect(pending).resolves.toMatchObject({ machineName: 'Friendly Name' })
+    expect((await pending).capabilities).toEqual(
+      expect.arrayContaining(['avatar-agent.v1', TERMINAL_GUARDED_PROMPT_CAPABILITY])
+    )
   })
 })

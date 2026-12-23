@@ -26,9 +26,10 @@ describe('SSH issue command', () => {
     vi.resetAllMocks()
   })
 
-  it('reads as no command and never reads this machine', async () => {
+  it('reads as unavailable and never reads this machine', async () => {
     const read = vi.spyOn(issueCommandFile, 'readIssueCommand')
     await expect(commands.read(repo.id)).resolves.toEqual({
+      status: 'error',
       localContent: null,
       sharedContent: null,
       effectiveContent: null,
@@ -39,9 +40,11 @@ describe('SSH issue command', () => {
     read.mockRestore()
   })
 
-  it('drops a write instead of writing this machine', async () => {
+  it('refuses a write instead of writing this machine', async () => {
     const write = vi.spyOn(issueCommandFile, 'writeIssueCommand')
-    await expect(commands.write(repo.id, 'command')).resolves.toEqual({ ok: true })
+    await expect(commands.write(repo.id, 'command')).rejects.toThrow(
+      'Remote filesystem unavailable'
+    )
     expect(write).not.toHaveBeenCalled()
     expect(mocks.localCheck).not.toHaveBeenCalled()
     write.mockRestore()

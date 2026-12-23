@@ -13,7 +13,6 @@ import { registerLaunchRecipe } from './launch-recipe-registration'
 import { wasAgentLaunchPaneClosedByUser } from '@/lib/agent-launch-pane-closes'
 import { revealWorkspaceSurface } from '@/lib/workspace-surface-reveal'
 import { useAppStore } from '../../store'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import {
   activateExistingLeafInLayout,
   addSplitLeafToLayout,
@@ -98,10 +97,10 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
               ? worktreeTabs.find((candidate) => candidate.id === ownership.tabId)
               : undefined
           let reusedTab = existingTab ?? splitTargetTab
-          // Switch point: main wrote this tab before revealing it, so its frame may have drawn it
+          // Main wrote this tab before revealing it, so its frame may have drawn it
           // while stale records left the terminal's owner unclear; that tab is the one to show.
           const frameDrawnTab =
-            QUIRKY_LAYOUT_OWNER_IS_MAIN && !reusedTab && tabId !== undefined
+            !reusedTab && tabId !== undefined
               ? worktreeTabs.find((candidate) => candidate.id === tabId)
               : undefined
           if (frameDrawnTab) {
@@ -129,8 +128,8 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                   ...(cwd ? { startupCwd: cwd } : {}),
                   // Why: CLI-spawned PTYs bake the pane key into env; adopt the same tab id so hook-event attribution keeps working.
                   ...(tabId !== undefined ? { id: tabId } : {}),
-                  // Switch point: main's pane too, so this create matches the tab main already wrote.
-                  ...(QUIRKY_LAYOUT_OWNER_IS_MAIN && leafId ? { initialLeafId: leafId } : {})
+                  // Main's pane too, so this create matches the tab main already wrote.
+                  ...(leafId ? { initialLeafId: leafId } : {})
                 })
               : store.createTab(
                   worktreeId,
@@ -224,8 +223,8 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                 })
               )
             } else {
-              // Switch point: this title is the tab's name; main holds no pane title for it.
-              const paneTitle = QUIRKY_LAYOUT_OWNER_IS_MAIN ? undefined : title
+              // This title is the tab's name; main holds no pane title for it.
+              const paneTitle = undefined
               // Why: CLI/runtime PTYs emit hook events before the tab mounts, so the leaf must exist in layout for paneKey validation.
               const existingLayout = reusedTab
                 ? activateExistingLeafInLayout(

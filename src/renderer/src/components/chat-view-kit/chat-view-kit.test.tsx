@@ -18,6 +18,7 @@ import type { AgentDataValue } from '../../../../shared/agent-session-agent-data
 import { AGENT_SESSION_CONSULT_RUNTIME_CAPABILITY } from '../../../../shared/consult/consult-capability'
 import type { PluginChatViewProps } from '../../../../packages/plugin-sdk/chat-view'
 import { resetStructuredAgentSessionReadOwnersForTests } from '../native-chat/structured-agent-session-read-owner'
+import { resetStructuredAgentSessionSendsForTests } from '../native-chat/structured-agent-session-message-sender'
 import {
   FAKE_HOST_CAPABILITIES,
   approvalRow,
@@ -168,6 +169,7 @@ describe('the chat view kit', () => {
   afterEach(() => {
     cleanup()
     resetStructuredAgentSessionReadOwnersForTests()
+    resetStructuredAgentSessionSendsForTests()
     localStorage.clear()
   })
 
@@ -334,6 +336,56 @@ describe('the chat view kit', () => {
     })
 
     expect(result).toBe('sent')
+  })
+
+  it('follows this client’s send but not a host wake in a view paired with an older host', async () => {
+    fakeHost.start({
+      items: [userRow('u1', 1, 'the question'), replyRow('a1', 2, 'the answer')],
+      capabilities: []
+    })
+    open(() => (
+      <>
+        <Hooks />
+        <ChatTimeline />
+      </>
+    ))
+    await ready()
+    await screen.findByText('the answer')
+    const element = screen.getByRole('log').closest<HTMLElement>('[data-native-chat-scroll]')
+    if (!element) {
+      throw new Error('no transcript')
+    }
+    Object.defineProperty(element, 'clientHeight', { value: 200, configurable: true })
+    Object.defineProperty(element, 'scrollHeight', { value: 500, configurable: true })
+    element.scrollTop = 300
+    fireEvent.scroll(element)
+    element.scrollTop = 100
+    fireEvent.scroll(element)
+
+    Object.defineProperty(element, 'scrollHeight', { value: 900, configurable: true })
+    act(() => fakeHost.batch([userRow('wake', 3, '<inbox-batch>new work</inbox-batch>')]))
+    await waitFor(() => expect(kit.items.items.some((item) => item.id === 'wake')).toBe(true))
+    expect(element.scrollTop).toBe(100)
+
+    let result: string | undefined
+    await act(async () => {
+      result = await kit.send.send('merge them')
+    })
+    expect(result).toBe('sent')
+    expect(element.scrollTop).toBe(900)
+
+    Object.defineProperty(element, 'scrollHeight', { value: 1200, configurable: true })
+    act(() =>
+      fakeHost.batch([userRow('u2', 4, 'merge them'), replyRow('a2', 5, 'the merge was refused')])
+    )
+    await screen.findByText('the merge was refused')
+    expect(element.scrollTop).toBe(1200)
+
+    element.scrollTop = 100
+    fireEvent.scroll(element)
+    act(() => fakeHost.batch([replyRow('a3', 6, 'another answer')]))
+    await screen.findByText('another answer')
+    expect(element.scrollTop).toBe(100)
   })
 
   it('refuses a send and a pick in a chat that takes no message', async () => {

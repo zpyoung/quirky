@@ -5,6 +5,7 @@ import {
   type DashboardCardSubagent,
   type DashboardSnapshot
 } from '../../../../shared/dashboard-snapshot'
+import { dashboardAskSummary } from '../dashboard/dashboard-ask-summary'
 import { dashboardBucketForDotState } from '../dashboard/dashboard-card-bucket'
 import { dashboardCardDotState } from '../dashboard/dashboard-row-bucket'
 import { isAgentTurnUnacknowledged } from '@/attention/agent-attention-acknowledgement'
@@ -80,7 +81,7 @@ export function patchDashboardSnapshotFromAgentStatus(
     askSummary:
       bucket === 'attention'
         ? event.interactivePrompt !== undefined
-          ? event.interactivePrompt || undefined
+          ? dashboardAskSummary(event.interactivePrompt, event.toolName)
           : card.askSummary
         : undefined,
     subagents: patchedSubagents(card, event)

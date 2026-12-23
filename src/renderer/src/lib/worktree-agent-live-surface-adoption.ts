@@ -1,4 +1,3 @@
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { hasClosedTerminalTabRecord } from '../../../shared/closed-terminal-tab-tombstones'
 import { parsePaneKey } from '../../../shared/stable-pane-id'
 import { worktreeIdsEqual } from '../../../shared/worktree/id'
@@ -127,7 +126,7 @@ function adoptHostOwnedSurface(
   const known = tabExists(store, owner.tabId)
   // Switch point, a paired server's workspace (the gate blocks those before any sweep today; a
   // local one returns before this): frames draw the server's pane; the window makes none.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN && !known) {
+  if (!known) {
     return framesShowRecordedPane(worktreeId, owner)
   }
   if (bindLivePtyToExactSurface(store, worktreeId, owner)) {
@@ -232,9 +231,8 @@ export async function adoptLiveWorkspacePtySurfaces(
       declinedPtyIds.push(ptyId)
       continue
     }
-    const mainPlaces =
-      QUIRKY_LAYOUT_OWNER_IS_MAIN && runtimeEnvironmentIdUnlessTwin(getState(), worktreeId) === null
-    // Switch point: main placed the workspace's unshown terminals before answering (the listing's
+    const mainPlaces = runtimeEnvironmentIdUnlessTwin(getState(), worktreeId) === null
+    // Main placed the workspace's unshown terminals before answering (the listing's
     // placeUnshownLiveTerminals), so a pane main names is the surface and main's frames draw it.
     // The window writes nothing. A paired server's workspace keeps today's path.
     if (mainPlaces && !('unowned' in owner)) {
@@ -249,7 +247,7 @@ export async function adoptLiveWorkspacePtySurfaces(
       }
       continue
     }
-    // Switch point: one main could not place stays unshown, unless main's frames already show it
+    // One main could not place stays unshown, unless main's frames already show it
     // in the pane main recorded (main's graph not yet reinstalled when it answered).
     if (mainPlaces) {
       if (owner.recorded && mainHoldsRecordedPane(worktreeId, owner.recorded)) {

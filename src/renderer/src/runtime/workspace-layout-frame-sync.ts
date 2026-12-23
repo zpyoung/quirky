@@ -1,5 +1,4 @@
-// The window's layout slices drawn from main's layout stream (design phase E2b), in a layout-owner
-// build only. Main publishes every workspace it holds; this window shows a frame's workspace when
+// The window's layout slices drawn from main's layout stream. Main publishes every workspace it holds; this window shows a frame's workspace when
 // it writes that workspace to a partition this machine owns (a paired server's stay the mirror's)
 // and holds it (startup restore keeps only workspaces the catalog knows; a first visit adds one).
 //
@@ -17,7 +16,10 @@ import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import { applyLayoutFrame, EMPTY_WORKSPACE_LAYOUT_CACHE } from '@/store/workspace-layout-cache'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout-cache'
-import { terminalLayoutsPatch } from '@/store/workspace-layout-frame-store-patch'
+import {
+  serverTerminalRowsPatch,
+  terminalLayoutsPatch
+} from '@/store/workspace-layout-frame-store-patch'
 import {
   layoutHoldsBoundPane,
   onWorkspaceStartsDrawing
@@ -27,6 +29,7 @@ import type { WorkspaceLayoutChangeFrame } from '../../../shared/workspace-layou
 import { liveTitleUpdates } from './workspace-layout-frame-changes'
 import { terminalLayoutsWithReboundFrames } from './workspace-layout-frame-bindings'
 import { terminalLayoutsWithFramePaneTrees } from './workspace-layout-frame-pane-trees'
+import { retireTabsFramesClosed } from './frame-closed-terminal-tabs'
 import { showFramePaneStarts } from './workspace-layout-frame-pane-starts'
 import {
   fullLayoutFrameBuildPatch,
@@ -157,6 +160,7 @@ export function openWorkspaceLayoutFrameSync(
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
     const holds: LayoutFrameBuildHolds = {
       ...FRAME_BUILD_HOLDS,
+      ...(source.withOwnView ? { withOwnView: source.withOwnView } : {}),
       newRowFields: (tabId) => {
         const fields = takeTabRowFields(tabId)
         if (fields) {
@@ -216,10 +220,19 @@ export function openWorkspaceLayoutFrameSync(
     if (workspaceBuilt.length > 0) {
       show(workspaceLayoutFrameBuildPatch(store.getState(), cache, workspaceBuilt, holds))
     }
+    // A server's closed tabs are swept as session.tabs retracts them.
+    if (source.target.kind === 'local') {
+      retireTabsFramesClosed(state, store.getState, [...fullBuilt, ...workspaceBuilt])
+    }
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)
     }
     showFramePaneStarts(store, changed, cache, paneStartsShown)
+    const serverRowsPatch = (shownState: AppState): Partial<AppState> =>
+      source.target.kind === 'environment'
+        ? serverTerminalRowsPatch(shownState, changed, source.target.environmentId)
+        : {}
+    show(serverRowsPatch(store.getState()))
     for (const key of [...fullBuilt, ...workspaceBuilt]) {
       shown.add(key)
       // Against the store, not the frame: a held tab's tree may lag the pane trees drawn since.
@@ -241,7 +254,9 @@ export function openWorkspaceLayoutFrameSync(
       fullBuilt,
       workspaceBuilt,
       rowFieldsTaken,
-      selectTakenMovedTabs: (state) => withMovedTabsSelected(state, selectionsTaken)
+      ...(source.withOwnView ? { withOwnView: source.withOwnView } : {}),
+      selectTakenMovedTabs: (state) => withMovedTabsSelected(state, selectionsTaken),
+      nameServerRows: (state) => ({ ...state, ...serverRowsPatch(state) })
     })
   }
 

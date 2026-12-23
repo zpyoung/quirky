@@ -16,7 +16,7 @@ import {
   AttachmentUploadIdParams,
   AttachmentUploadStartParams
 } from '../../../../shared/rpc-contract/agent-session-attachment-params'
-import { remoteFileContentBudget } from './files-remote-content-budget'
+import { pairedClientContentBudget } from '../remote-content-budget'
 import type { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 
@@ -78,7 +78,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
         return store.readChunk(params.path, params.offset)
       }
       // A remote reply must fit the connection's outbound budget, or the server closes the socket.
-      return store.readPreview(params.path, remoteFileContentBudget(ctx.clientKind, ctx.requestId))
+      return store.readPreview(params.path, pairedClientContentBudget(ctx))
     }
   })
 ]

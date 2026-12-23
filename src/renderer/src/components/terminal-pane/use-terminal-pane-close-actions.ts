@@ -13,13 +13,13 @@ import { retireUnboundIpcTerminalPane } from './retire-unbound-ipc-terminal-pane
 import { capturePendingTerminalPaneClose } from './terminal-pane-close-admission'
 import { commitTerminalSurfaceClose } from '@/store/terminals/terminal-surface-close-intent'
 import { noteAgentLaunchPaneClosedByUser } from '@/lib/agent-launch-pane-closes'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { sendUserPaneCloseToLayoutOwner } from './layout-owner-pane-close-command'
 import type { useTerminalPaneTabDetachActions } from './use-terminal-pane-tab-detach-actions'
 import type { TerminalTabCloseIntent } from '../terminal/terminal-tab-close-intent'
 
 export function useTerminalPaneCloseActions(controller: TerminalPaneBindingController) {
   const confirmedCloseRef = useRef<(() => void) | null>(null)
+  const stateAtCloseByLeafRef = useRef(new Map<string, ReturnType<typeof useAppStore.getState>>())
   const {
     clearSessionRestoredBannerForPane,
     managerRef,
@@ -52,6 +52,8 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
       clearSessionRestoredBannerForPane(paneId)
       const leafId = manager.getLeafId(paneId)
       if (leafId) {
+        const stateAtClose = committedLeafId ? stateAtCloseByLeafRef.current.get(leafId) : undefined
+        stateAtCloseByLeafRef.current.delete(leafId)
         const launchPane = useAppStore
           .getState()
           .tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.agentLaunchPane
@@ -67,7 +69,8 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
           tabId,
           leafId,
           transport: paneTransportsRef.current.get(paneId),
-          getTransports: () => paneTransportsRef.current
+          getTransports: () => paneTransportsRef.current,
+          stateAtClose
         })
         useAppStore.getState().setCacheTimerStartedAt(makePaneKey(tabId, leafId), null)
         useAppStore.getState().dropAgentStatus(makePaneKey(tabId, leafId), { paneRemoved: true })
@@ -108,16 +111,21 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
         return
       }
       const leafId = manager.getLeafId(paneId)
-      // Switch point: main closes the pane first; the window removes it when main's frame does.
+      // main's frame drops the pane's binding before the window can stop an unattached terminal
+      if (leafId) {
+        stateAtCloseByLeafRef.current.set(leafId, { ...useAppStore.getState() })
+      }
+      // Main closes the pane first; the window removes it when main's frame does.
       if (
-        QUIRKY_LAYOUT_OWNER_IS_MAIN &&
         leafId &&
         sendUserPaneCloseToLayoutOwner(
           { worktreeId, tabId, leafId, paneId },
           {
             getManager: () => managerRef.current,
             closeTab: () => onCloseTab(reason),
-            closePaneLocally: (id, committedLeafId) => closePaneLocally(id, committedLeafId, reason)
+            closePaneLocally: (id, committedLeafId) =>
+              closePaneLocally(id, committedLeafId, reason),
+            closeRefused: () => stateAtCloseByLeafRef.current.delete(leafId)
           }
         )
       ) {

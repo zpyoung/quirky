@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   forceFullViewportPresent,
   forceRepaintThroughRenderPause,
-  requestFullViewportPresent
+  requestFullViewportPresent,
+  resizePausedRendererWithGrid
 } from './terminal-render-pause-release'
 
 // Why a separate file: the parked-resize contract is one hazard shared by all
@@ -20,7 +21,7 @@ function createPausedTerminal(options: {
   synchronizedOutput?: boolean
   withoutTask?: boolean
   flushThrows?: boolean
-}): { terminal: unknown; service: FakeRenderService; order: string[] } {
+}): { terminal: object; service: FakeRenderService; order: string[] } {
   const order: string[] = []
   const flush = vi.fn(() => {
     order.push('flush')
@@ -109,5 +110,38 @@ describe('parked renderer resize on an unpaused terminal', () => {
     expect(forceFullViewportPresent(terminal)).toBe(true)
     expect(forceRepaintThroughRenderPause(terminal)).toBe(false)
     expect(flush).not.toHaveBeenCalled()
+  })
+})
+
+describe('resizePausedRendererWithGrid', () => {
+  function createResizableTerminal(paused: boolean) {
+    const { terminal, service } = createPausedTerminal({})
+    service._isPaused = paused
+    let resized = (_size: { cols: number; rows: number }): void => {}
+    const onResize = vi.fn((listener: typeof resized) => {
+      resized = listener
+      return { dispose: vi.fn() }
+    })
+    resizePausedRendererWithGrid(Object.assign(terminal, { onResize }))
+    return { service, resize: () => resized({ cols: 51, rows: 49 }) }
+  }
+
+  it('resizes a paused renderer with its grid, and leaves it paused', () => {
+    const { service, resize } = createResizableTerminal(true)
+
+    resize()
+
+    expect(service._pausedResizeTask?.flush).toHaveBeenCalledTimes(1)
+    expect(service._isPaused).toBe(true)
+    expect(service._needsFullRefresh).toBe(true)
+    expect(service.refreshRows).not.toHaveBeenCalled()
+  })
+
+  it('leaves a running renderer to xterm', () => {
+    const { service, resize } = createResizableTerminal(false)
+
+    resize()
+
+    expect(service._pausedResizeTask?.flush).not.toHaveBeenCalled()
   })
 })

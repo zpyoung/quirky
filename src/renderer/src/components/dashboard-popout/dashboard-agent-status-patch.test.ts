@@ -62,6 +62,81 @@ describe('patchDashboardSnapshotFromAgentStatus', () => {
     expect(result.snapshot.cards[1]).toBe(original.cards[1])
   })
 
+  it.each([
+    {
+      kind: 'question',
+      toolName: 'AskUserQuestion',
+      interactivePrompt: JSON.stringify({
+        questions: [
+          {
+            header: 'Decision',
+            question: 'Approve deploy?',
+            title: 'Deployment',
+            options: [{ label: 'Yes' }, { label: 'No' }]
+          },
+          { question: 'Anything else?', options: [] }
+        ]
+      }),
+      summary: 'Approve deploy?'
+    },
+    {
+      kind: 'folder trust',
+      toolName: undefined,
+      interactivePrompt: JSON.stringify({
+        questions: [{ title: 'Do you trust the files in this folder?' }],
+        context: '/some/path'
+      }),
+      summary: 'Do you trust the files in this folder?'
+    },
+    {
+      kind: 'permission request',
+      toolName: 'Bash',
+      interactivePrompt: JSON.stringify({ approval: { tool: 'Bash', summary: 'pnpm install' } }),
+      summary: 'pnpm install'
+    },
+    {
+      kind: 'permission request without a summary',
+      toolName: 'Edit',
+      interactivePrompt: JSON.stringify({ approval: { tool: 'Edit', summary: '' } }),
+      summary: 'Edit'
+    }
+  ])(
+    'replaces a cached ask summary with readable text for a $kind',
+    ({ toolName, interactivePrompt, summary }) => {
+      const result = patchDashboardSnapshotFromAgentStatus(
+        snapshot([card({ bucket: 'attention', dotState: 'waiting', askSummary: 'Old question' })]),
+        event({
+          state: 'waiting',
+          toolName,
+          interactivePrompt
+        })
+      )
+
+      expect(result.snapshot.cards[0]).toMatchObject({ bucket: 'attention', askSummary: summary })
+    }
+  )
+
+  it('keeps plain-text prompts readable', () => {
+    const result = patchDashboardSnapshotFromAgentStatus(
+      snapshot(),
+      event({ interactivePrompt: 'Approve deploy?' })
+    )
+
+    expect(result.snapshot.cards[0].askSummary).toBe('Approve deploy?')
+  })
+
+  it.each([
+    { state: 'waiting', interactivePrompt: '' },
+    { state: 'working', interactivePrompt: 'Approve deploy?' }
+  ] as const)('clears the ask summary for $state with "$interactivePrompt"', (update) => {
+    const result = patchDashboardSnapshotFromAgentStatus(
+      snapshot([card({ bucket: 'attention', dotState: 'waiting', askSummary: 'Old question' })]),
+      event(update)
+    )
+
+    expect(result.snapshot.cards[0].askSummary).toBeUndefined()
+  })
+
   it('preserves cached fields omitted from same-state hook pings', () => {
     const original = snapshot([
       card({

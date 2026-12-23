@@ -20,7 +20,6 @@ import {
 } from '../../../../shared/execution-host'
 import type { WorktreePtyHostFence } from '../../worktree-pty-host-fence'
 import { collectWorktreePtyIds } from './worktree-pty-collection'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { withMainBoundLeaves } from '../surface/main-terminal-surfaces'
 import { summarizeWorktreePtyStopVerdict } from '../../worktree-pty-stop-verdict'
 import { clearClosedWorktreeResumeRecords } from './worktree-sleep-resume-records'
@@ -58,10 +57,8 @@ export abstract class QuirkyRuntimeWithStopTerminalsForWorktree extends QuirkyRu
       const sessionHostId = this.getWorkspaceSessionHostIdForWorktree(worktree.id)
       const snapshot = await this.listMobileSessionTabs(`id:${worktree.id}`)
       const targetPtyIds = collectWorktreePtyIds(
-        // Switch point: main's bound terminals too, registered or not.
-        QUIRKY_LAYOUT_OWNER_IS_MAIN
-          ? withMainBoundLeaves(this, this.leaves.values())
-          : this.leaves.values(),
+        // Main's bound terminals too, registered or not.
+        withMainBoundLeaves(this, this.leaves.values()),
         this.ptysById,
         worktree.id,
         hostFence,
@@ -171,10 +168,8 @@ export abstract class QuirkyRuntimeWithStopTerminalsForWorktree extends QuirkyRu
         ? options
         : this.getWorktreeHostFence(worktree)
     const ptyIds = collectWorktreePtyIds(
-      // Switch point: main's bound terminals too, registered or not.
-      QUIRKY_LAYOUT_OWNER_IS_MAIN
-        ? withMainBoundLeaves(this, this.leaves.values())
-        : this.leaves.values(),
+      // Main's bound terminals too, registered or not.
+      withMainBoundLeaves(this, this.leaves.values()),
       this.ptysById,
       worktree.id,
       hostFence

@@ -6,8 +6,6 @@ const { join } = require('node:path')
 // and a --dark-test-template quirkyd template; packaging refuses any of them, and packaging and a
 // release quirkyd template also refuse the variable itself.
 const DARK_BUILD_SWITCHES = [
-  // src/shared/layout-owner-switch.ts
-  { variable: 'QUIRKY_LAYOUT_OWNER', off: 'window' },
   // src/shared/sidebar-inputs-switch.ts
   { variable: 'QUIRKY_SIDEBAR_INPUTS', off: 'window' },
   // src/main/mercury/mercury-journey-provider.ts

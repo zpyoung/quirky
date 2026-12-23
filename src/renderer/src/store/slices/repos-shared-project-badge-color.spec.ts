@@ -7,6 +7,7 @@ import {
   type RuntimeEnvironmentCallRequest
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 export function registerReposSharedProjectBadgeColorTests(): void {
   // Mirrors the real report: one project name ("quirky") set up on the local Mac and on a
@@ -117,7 +118,7 @@ export function registerReposSharedProjectBadgeColorTests(): void {
     )
 
     vi.stubGlobal('window', {
-      api: {
+      api: answerLocalCatalogCalls({
         repos: { list: reposList, update: reposUpdate },
         projects: { list: projectsList, listHostSetups },
         projectGroups: { list: vi.fn().mockResolvedValue([]) },
@@ -126,7 +127,7 @@ export function registerReposSharedProjectBadgeColorTests(): void {
           call: runtimeEnvironmentTransportCall,
           list: runtimeEnvironmentsList
         }
-      },
+      }),
       dispatchEvent: vi.fn()
     })
   })

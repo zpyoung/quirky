@@ -1,19 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { applyLayoutCommand } from './workspace-layout-commands'
 import type { CommandOf } from './workspace-layout-command-types'
 import { build, emptyModel, testContext, WS } from './workspace-layout-command.test-fixture'
-
-const switchState = vi.hoisted(() => ({ layoutOwnerIsMain: true }))
-
-vi.mock('../layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return switchState.layoutOwnerIsMain
-  }
-}))
-
-beforeEach(() => {
-  switchState.layoutOwnerIsMain = true
-})
 
 const drawn = (
   fields: Partial<CommandOf<'openAgentSessionTab'>> = {}
@@ -81,16 +69,5 @@ describe('a chat tab a window drew', () => {
   it('mints its own group still when the open names none', () => {
     const { model } = build(testContext(), [drawn({ tabId: undefined })], emptyModel())
     expect(model.workspaces[WS]?.groups).toHaveLength(1)
-  })
-
-  it('with the switch off, still takes a taken id as shipped builds do (legacy duplicate)', () => {
-    switchState.layoutOwnerIsMain = false
-    const ctx = testContext()
-    const { model } = build(ctx, [drawn()])
-    const again = applyLayoutCommand(model, drawn({ sessionId: 'chat-2' }), ctx)
-    expect(again.ok && again.model.workspaces[WS]?.tabs.map((tab) => tab.entityId)).toEqual([
-      'chat-1',
-      'chat-2'
-    ])
   })
 })

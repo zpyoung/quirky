@@ -128,7 +128,12 @@ test('browser tabs on a managed SSH host keep SSH routing and login cookies', as
       ({ worktreeId, environmentId, url }) => {
         const state = window.__store!.getState()
         state.setActiveWorktree(worktreeId, `runtime:${environmentId}`)
-        const tab = state.createBrowserTab(worktreeId, url, { title: 'First', activate: true })
+        const tab = state.createBrowserTab(worktreeId, url, {
+          title: 'First',
+          activate: true,
+          // the desktop hosts this page; an omitted value sends it to the server's own browser
+          browserRuntimeEnvironmentId: null
+        })
         if (tab.activePageId) {
           state.focusBrowserTabInWorktree(worktreeId, tab.activePageId, { surfacePane: true })
         }

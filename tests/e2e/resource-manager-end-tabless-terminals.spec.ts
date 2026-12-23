@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { expect, test } from './helpers/quirky-app'
 import { makeResourceManagerFixtureVisible } from './helpers/resource-manager-visible-fixture'
 import { waitForSessionReady } from './helpers/store'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 test.use({ seedTestRepo: false })
 
@@ -15,11 +16,16 @@ test('Resource Manager ends a tab-less terminal this run spawned', async ({
   await quirkyPage.setViewportSize({ width: 1200, height: 900 })
   const ptyId = await quirkyPage.evaluate(async (folderPath) => {
     const state = window.__store!.getState()
-    const group = await window.api.projectGroups.create({
-      name: 'Notes',
-      parentPath: folderPath,
-      createdFrom: 'folder-scan'
-    })
+    const group = await window.api.runtime
+      .call({
+        method: 'projectGroup.create',
+        params: {
+          name: 'Notes',
+          parentPath: folderPath,
+          createdFrom: 'folder-scan'
+        }
+      })
+      .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
     await state.fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
     if (!group) {
       throw new Error('Could not create project group')

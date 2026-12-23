@@ -107,6 +107,14 @@ function hostileError(message = 'SYNTHETIC_SECRET_message') {
   })
 }
 
+// Why: an error envelope flattens a rejection to its message; only a failed send keeps the value.
+function rejectLocalSend(reason: unknown): void {
+  mockApi.gh.prCheckDetails.mockRejectedValue(reason)
+  vi.spyOn(mockApi.runtime, 'call').mockImplementation(({ params }) =>
+    Reflect.apply(mockApi.gh.prCheckDetails, undefined, [params])
+  )
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.useFakeTimers()
@@ -156,12 +164,8 @@ for (const surface of surfaces) {
           subscription.respond(successResponse())
         } else {
           expect(mockApi.gh.prCheckDetails).toHaveBeenCalledWith({
-            repoPath: '/folder',
-            repoId: 'caller-repo',
-            ...(surface === 'store'
-              ? { repoOwnerExecutionHostId: loader.ctx.sourceContext?.hostId }
-              : {}),
-            sourceContext: loader.ctx.sourceContext,
+            repo: 'path:/folder',
+            repoHostId: loader.ctx.sourceContext?.hostId,
             checkRunId: 123,
             workflowRunId: 456,
             checkName: check.name,
@@ -223,7 +227,7 @@ for (const surface of surfaces) {
       it('replaces a checked abort with the existing fresh fixed abort', async () => {
         const original = hostileError()
         original.name = 'AbortError'
-        mockApi.gh.prCheckDetails.mockRejectedValue(original)
+        rejectLocalSend(original)
         runtimeEnvironmentSubscribe.mockRejectedValue(original)
         const loader = createLoader(surface, transport)
         loader.start()
@@ -251,7 +255,7 @@ for (const surface of surfaces) {
         new Error(`${timeoutMessage} SYNTHETIC_SECRET_suffix`),
         new Error('SYNTHETIC_SECRET prose AbortError or timeout, not classification')
       ])('requires checked exact localized/abort classification (%#)', async (original) => {
-        mockApi.gh.prCheckDetails.mockRejectedValue(original)
+        rejectLocalSend(original)
         runtimeEnvironmentSubscribe.mockRejectedValue(original)
         const loader = createLoader(surface, transport)
         loader.start()
@@ -575,7 +579,7 @@ it.each([false, true])(
       subscription.respond(successResponse())
     } else {
       expect(mockApi.gh.prCheckDetails).toHaveBeenCalledWith(
-        expect.objectContaining({ repoPath: '/folder', repoId: 'caller-repo', sourceContext: null })
+        expect.objectContaining({ repo: 'path:/folder' })
       )
     }
     await vi.advanceTimersByTimeAsync(0)

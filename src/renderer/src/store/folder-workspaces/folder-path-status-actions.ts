@@ -47,17 +47,12 @@ export function createFolderPathStatusActions(
       }
       try {
         const target = runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId)
-        const status =
-          target.kind === 'local'
-            ? await window.api.folderWorkspaces.getPathStatus(request)
-            : (
-                await callRuntimeRpc<{ status: FolderWorkspacePathStatus }>(
-                  target,
-                  'folderWorkspace.getPathStatus',
-                  request,
-                  { timeoutMs: 15_000 }
-                )
-              ).status
+        const { status } = await callRuntimeRpc<{ status: FolderWorkspacePathStatus }>(
+          target,
+          'folderWorkspace.getPathStatus',
+          request,
+          { timeoutMs: 15_000 }
+        )
         set((state) => ({
           folderWorkspacePathStatuses:
             requestSnapshot !== null &&

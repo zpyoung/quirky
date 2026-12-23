@@ -18,19 +18,12 @@ import { nameBasedLoadContext } from '../../../../shared/workspace-layout/worksp
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
 
 const mocks = vi.hoisted(() => ({
-  layoutOwnerIsMain: true,
   callRuntimeRpc: vi.fn(
     async (_target: unknown, _method: string, _params: { command: LayoutCommand }) => ({
       ok: true,
       result: {}
     })
   )
-}))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
 }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 
@@ -42,7 +35,6 @@ let store: StoreApi<AppState>
 let main: WorkspaceLayoutModel
 
 beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
   mocks.callRuntimeRpc.mockClear()
   store = createEditorTabsStore()
   store.setState({
@@ -167,7 +159,7 @@ function tabIn(group: string, fileId: string): string {
   return tab.id
 }
 
-describe('editor tabs in a layout-owner build', () => {
+describe('editor tabs', () => {
   it('sends main the tab the window drew, with its id, group, preview and file', () => {
     const fileId = openFile('/a.ts', { preview: true })
 
@@ -306,7 +298,7 @@ describe('editor tabs in a layout-owner build', () => {
     expect(mainView()).toEqual(windowView())
   })
 
-  it('sends nothing when a paired server owns the workspace, or with the switch off', () => {
+  it('sends nothing when a paired server owns the workspace', () => {
     store.setState({
       worktreesByRepo: {
         'repo-1': [
@@ -320,15 +312,6 @@ describe('editor tabs in a layout-owner build', () => {
       }
     })
     openFile('/a.ts', { preview: true })
-    expect(sentCommands()).toEqual([])
-
-    mocks.layoutOwnerIsMain = false
-    store.setState({
-      worktreesByRepo: { 'repo-1': [makeWorktree({ id: WT, repoId: 'repo-1', path: '/repo' })] }
-    })
-    const b = openFile('/b.ts', { preview: true })
-    store.getState().activateTab(tabIn('g1', b))
-    store.getState().closeFile(b)
     expect(sentCommands()).toEqual([])
   })
 
@@ -400,17 +383,6 @@ describe('editor tabs in a layout-owner build', () => {
     const [tab] = store.getState().unifiedTabsByWorktree[WT]!
     expect(tab?.isPinned).toBe(true)
     expect(tab).not.toHaveProperty('isPreview')
-  })
-
-  it('keeps writing the preview flag as false with the switch off', () => {
-    mocks.layoutOwnerIsMain = false
-    const a = openFile('/a.ts')
-    const b = openFile('/b.ts', { preview: true })
-    store.getState().pinTab(tabIn('g1', b))
-
-    const tabs = store.getState().unifiedTabsByWorktree[WT]!
-    expect(tabs.find((tab) => tab.entityId === a)).toHaveProperty('isPreview', false)
-    expect(tabs.find((tab) => tab.entityId === b)).toHaveProperty('isPreview', false)
   })
 
   it("sends an edit-mode file's record exactly as the window's session save keeps it", () => {

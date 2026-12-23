@@ -6,6 +6,7 @@ import {
   type RuntimeEnvironmentCallRequest
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 // Shared harness for the repo-slice runtime-routing suite: sample repos, IPC/runtime
 // mocks, and the window stub reset between tests. Extracted to keep the test file itself
@@ -94,7 +95,7 @@ export function installReposRuntimeRoutingHarness(): void {
       return createCompatibleRuntimeStatusResponseIfNeeded(args) ?? runtimeEnvironmentCall(args)
     })
     vi.stubGlobal('window', {
-      api: {
+      api: answerLocalCatalogCalls({
         repos: {
           list: reposList,
           add: reposAdd,
@@ -128,7 +129,7 @@ export function installReposRuntimeRoutingHarness(): void {
           cleanup: ephemeralVmCleanup
         },
         ui: { set: uiSet }
-      }
+      })
     })
   })
 }

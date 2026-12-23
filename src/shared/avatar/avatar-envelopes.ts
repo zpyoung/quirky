@@ -19,9 +19,9 @@ function escapedJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')
 }
 
-function userActionOf(entry: AvatarLogEntry): { method: string; target: unknown; at: number } {
+function userActionOf(entry: AvatarLogEntry): Record<string, unknown> {
   const method = typeof entry.body.method === 'string' ? entry.body.method : 'unknown'
-  return { method, target: entry.target, at: entry.at }
+  return { ...entry.body, method, target: entry.target, at: entry.at }
 }
 
 /**

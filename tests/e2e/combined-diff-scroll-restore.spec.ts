@@ -5,6 +5,7 @@ import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
+import { installGitStatusReader } from './helpers/desktop-git-status'
 
 type CombinedDiffScrollRepo = {
   repoPath: string
@@ -128,6 +129,7 @@ async function addAndActivateRepo(page: Page, repoPath: string): Promise<string>
 }
 
 async function openCombinedDiff(page: Page, worktreeId: string, repoPath: string): Promise<string> {
+  await installGitStatusReader(page)
   return page.evaluate(
     async ({ wId, pathToRepo }) => {
       const store = window.__store
@@ -135,7 +137,7 @@ async function openCombinedDiff(page: Page, worktreeId: string, repoPath: string
         throw new Error('window.__store is not available')
       }
       const state = store.getState()
-      const status = await window.api.git.status({ worktreePath: pathToRepo })
+      const status = await window.__readGitStatus(pathToRepo)
       const entries = status.entries.filter((entry) => entry.area === 'unstaged')
       if (entries.length < 2) {
         throw new Error(`expected multiple unstaged entries, received ${entries.length}`)

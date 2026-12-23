@@ -24,6 +24,7 @@ import {
 } from './codex-pane-selection-lane'
 import type { CodexAccountSelectionTarget } from '../../../shared/codex-selection-lane'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
+import { readOwnProviderAccountRosters } from '@/runtime/runtime-provider-accounts-client'
 import type { TuiAgent } from '../../../shared/tui-agent'
 
 // Why: prompt integrations such as Starship can outlast the daemon's 300ms
@@ -345,6 +346,6 @@ export function resolveCodexRestartPromptAccountLabel(
 async function createCodexAccountLabelResolver(): Promise<(accountId: string | null) => string> {
   // Why: a failed roster read still yields usable prompts — the account ids are
   // already known, only their friendly emails are missing.
-  const accounts = await window.api.codexAccounts.list().catch(() => null)
+  const { codex: accounts } = await readOwnProviderAccountRosters()
   return (accountId) => resolveCodexRestartPromptAccountLabel(accounts?.accounts ?? [], accountId)
 }

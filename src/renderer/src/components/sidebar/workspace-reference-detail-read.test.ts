@@ -37,10 +37,6 @@ vi.mock('@/store', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  Object.defineProperty(window, 'api', {
-    configurable: true,
-    value: { hostedReview: { forBranch: mocks.review } }
-  })
 })
 describe('source-scoped workspace reference status reads', () => {
   it.each(['open', 'merged', 'draft'] as const)(

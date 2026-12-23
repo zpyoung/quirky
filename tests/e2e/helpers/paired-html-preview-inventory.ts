@@ -208,41 +208,6 @@ export async function readDocPreviewElementCenter(
   }, selector)
 }
 
-type RoutedPreviewLink = { url: string; opened: boolean }
-
-/**
- * Records every external link the preview routes into a browser tab. The click that triggers this
- * crosses into a guest process, so without the record a missing tab cannot distinguish a press
- * Chromium swallowed from a tab the workspace refused to create.
- */
-export async function armPairedHtmlPreviewLinkRouting(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const store = window.__store
-    if (!store) {
-      throw new Error('paired client exposed no store to observe link routing')
-    }
-    const routed: RoutedPreviewLink[] = []
-    ;(window as unknown as { __routedPreviewLinks: RoutedPreviewLink[] }).__routedPreviewLinks =
-      routed
-    const original = store.getState().openBrowserProfileTabInActiveWorkspace
-    store.setState({
-      openBrowserProfileTabInActiveWorkspace: async (url: string, profileId: string | null) => {
-        const opened = await original(url, profileId)
-        routed.push({ url, opened })
-        return opened
-      }
-    } as never)
-  })
-}
-
-export async function readPairedHtmlPreviewLinkRouting(page: Page): Promise<RoutedPreviewLink[]> {
-  return page.evaluate(
-    () =>
-      (window as unknown as { __routedPreviewLinks?: RoutedPreviewLink[] }).__routedPreviewLinks ??
-      []
-  )
-}
-
 /** Every preview guest in the client renderer, with the layout it actually has. */
 export async function readDocPreviewGuestRects(
   page: Page

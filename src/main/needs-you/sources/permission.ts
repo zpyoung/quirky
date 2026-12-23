@@ -5,6 +5,7 @@ import {
   type InboxItemInput
 } from '../../../shared/avatar/avatar-types'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
+import { terminalProseQuestion } from '../../../shared/agent-prose-question'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status-ipc-payload'
 import { hookRowAgentPhase, type AgentPhase } from '../../../shared/agent-transitions'
 import type { NeedsYouItem } from '../../../shared/needs-you/needs-you-types'
@@ -47,14 +48,22 @@ type Wait = {
   hookless: boolean
 }
 
-type InteractivePrompt = { questions?: { question?: unknown; title?: unknown }[] }
+type InteractivePrompt = {
+  questions?: { question?: unknown; title?: unknown }[]
+  context?: unknown
+}
 
-function firstQuestionOf(interactivePrompt: string): string | null {
+function promptPresentationOf(
+  interactivePrompt: string
+): { title: string | null; context: string | null } | null {
   try {
     const parsed: InteractivePrompt = JSON.parse(interactivePrompt)
     const first = parsed.questions?.[0]
     const text = typeof first?.question === 'string' ? first.question : first?.title
-    return typeof text === 'string' && text.trim() !== '' ? text.trim() : null
+    return {
+      title: typeof text === 'string' && text.trim() !== '' ? text.trim() : null,
+      context: typeof parsed.context === 'string' ? parsed.context.trim() || null : null
+    }
   } catch {
     return null
   }
@@ -74,13 +83,25 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
   }
   const agentLabel = formatAgentTypeLabel(row.agentType)
   const context = row.lastAssistantMessage?.trim() || null
-  if (row.interactivePrompt) {
+  const question = terminalProseQuestion(row)
+  if (question !== null) {
     return {
       startedAt: row.stateStartedAt,
       agentLabel,
-      title: firstQuestionOf(row.interactivePrompt) ?? `${agentLabel} is asking you a question`,
+      title: question,
       command: null,
       context,
+      hookless: false
+    }
+  }
+  if (row.interactivePrompt) {
+    const presentation = promptPresentationOf(row.interactivePrompt)
+    return {
+      startedAt: row.stateStartedAt,
+      agentLabel,
+      title: presentation?.title ?? `${agentLabel} is asking you a question`,
+      command: null,
+      context: presentation?.context ?? context,
       hookless: false
     }
   }

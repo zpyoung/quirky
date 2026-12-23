@@ -8,8 +8,6 @@ import type {
   ComputerUsePermissionStatusResult
 } from '../../../../shared/computer-use-permissions-types'
 import type { SkillFreshnessInventory } from '../../../../shared/skill-freshness'
-import type { SkillDiscoveryResult } from '../../../../shared/skills'
-import type { SkillDeletePlan, SkillDeleteResult } from '../../../../shared/skill-delete-contract'
 import { SKILL_DELETE_CAPABILITY } from '../../../../shared/skill-install-capability'
 import { callRuntimeResult, getRemoteRuntimeStatus } from './web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from './web-runtime-session'
@@ -117,8 +115,6 @@ export function createComputerUsePermissionsApi(): NonNullable<
 
 export function createSkillsApi(): NonNullable<Partial<PreloadApi>['skills']> {
   return {
-    discover: (target) =>
-      callRuntimeResult<SkillDiscoveryResult>('skills.discover', target, 15_000),
     // Why: browser clients have no local skill homes; remote-host freshness stays off until its update rail covers it.
     freshnessInventory: (): Promise<SkillFreshnessInventory> =>
       Promise.resolve({
@@ -139,9 +135,6 @@ export function createSkillsApi(): NonNullable<Partial<PreloadApi>['skills']> {
       const status = await getRemoteRuntimeStatus().catch(() => null)
       return status?.capabilities?.includes(SKILL_DELETE_CAPABILITY) === true
     },
-    previewDelete: (request) =>
-      callRuntimeResult<SkillDeletePlan>('skills.previewDelete', request, 60_000),
-    delete: (request) => callRuntimeResult<SkillDeleteResult>('skills.delete', request, 5 * 60_000),
     onUpdateRun: () => () => {}
   }
 }

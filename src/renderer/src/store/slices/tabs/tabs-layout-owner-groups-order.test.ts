@@ -14,8 +14,6 @@ const mocks = vi.hoisted(() => {
   }
   return held
 })
-
-vi.mock('../../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('@/runtime/layout-apply-send', () => ({ recordLayoutApply: mocks.send }))
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/store', () => ({
@@ -67,7 +65,7 @@ beforeEach(() => {
   mocks.send.mockReset()
 })
 
-describe('group ids in a layout-owner build', () => {
+describe('group ids', () => {
   it('names a workspace’s first group as main and the Loader do', () => {
     const store = createTestStore()
     store.getState().createUnifiedTab(WT, 'browser', { id: 'tab-a', entityId: 'tab-a' })
@@ -78,7 +76,7 @@ describe('group ids in a layout-owner build', () => {
   })
 })
 
-describe('tab activation in a layout-owner build', () => {
+describe('tab activation', () => {
   it('ends a preview without writing a preview flag main does not store', () => {
     const store = seeded([tab('tab-a'), tab('tab-b', { isPreview: true })])
 
@@ -102,7 +100,7 @@ describe('tab activation in a layout-owner build', () => {
   })
 })
 
-describe('tab order in a layout-owner build', () => {
+describe('tab order', () => {
   it('records an anchored insert as one move of the inserted tab', () => {
     seeded([tab('tab-a'), tab('tab-b'), tab('tab-c')])
 

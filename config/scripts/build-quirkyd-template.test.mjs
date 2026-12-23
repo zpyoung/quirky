@@ -36,10 +36,10 @@ describe('requestedTemplateTargets', () => {
 
 describe('assertTemplateBuildAllowed', () => {
   const argv = ['node', 'build-quirkyd-template.mjs']
-  const dark = { QUIRKY_LAYOUT_OWNER: 'main' }
+  const dark = { QUIRKY_SIDEBAR_INPUTS: 'main' }
 
   it('refuses a dark switch for a release template', () => {
-    expect(() => assertTemplateBuildAllowed(argv, dark)).toThrow('QUIRKY_LAYOUT_OWNER=main')
+    expect(() => assertTemplateBuildAllowed(argv, dark)).toThrow('QUIRKY_SIDEBAR_INPUTS=main')
   })
 
   it('lets a dark switch through only for an explicit test template', () => {

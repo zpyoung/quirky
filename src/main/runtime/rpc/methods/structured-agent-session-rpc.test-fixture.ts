@@ -321,7 +321,7 @@ export const STRUCTURED_MOBILE_CLIENT = {
 
 /** Every suite wants the same lifecycle: a fresh stub per test, no host left installed. */
 export function installStructuredHostStub(): void {
-  // A switch-on close remembers the session, refusing its later create; each test starts clean.
+  // A close remembers the session, refusing its later create; each test starts clean.
   resetStructuredAgentSessionClosesBeforeCreateForTests()
   setStructuredAgentSessionHost(hostStub())
 }

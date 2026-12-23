@@ -1,8 +1,8 @@
-// Phone-mirror parity (flip step 7) against main's projection: with the switch on, the rows a
+// Phone-mirror parity (flip step 7) against main's projection: the rows a
 // phone or paired desktop reads for a workspace main owns follow main's layout after a create, a
 // close and a rename, whatever rows the window's next publication still carries. Main's rows land
 // with that publication (the window republishes after each layout frame), not before it.
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../shared/runtime-session-contracts'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/runtime-types'
 import {
@@ -15,8 +15,6 @@ import {
   SURFACE_TAB_ID,
   surfaceRuntime
 } from '../terminal/surface/terminal-surface-replies.test-fixture'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 const row = (leafId: string) => `${SURFACE_TAB_ID}::${leafId}`
 
@@ -57,7 +55,7 @@ async function phoneRows(runtime: ReturnType<typeof surfaceRuntime>['runtime']) 
   }))
 }
 
-describe('session.tabs rows follow main’s layout (switch on)', () => {
+describe('session.tabs rows follow main’s layout', () => {
   it('a pane main split in, and a pane main closed, before the window republished', async () => {
     const { runtime, store, setSession } = surfaceRuntime()
     runtime.attachWindow(1)

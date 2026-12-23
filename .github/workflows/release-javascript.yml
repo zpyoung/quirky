@@ -18,6 +18,10 @@ on:
         description: Retain main-process function names for watchdog sampling in a stock part
         type: boolean
         default: false
+      expose_store:
+        description: Expose renderer state to E2E tests in a stock or companion part
+        type: boolean
+        default: false
       runner:
         type: string
         default: ubuntu-latest
@@ -54,17 +58,30 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           node <<'NODE' >> "$GITHUB_OUTPUT"
           const fs = require('node:fs')
-          const { scripts, devDependencies } = require('./package.json')
+          const { scripts = {}, devDependencies } = require('./package.json')
           const supported = Boolean(scripts['build:release:javascript'] && scripts['build:release:host'])
+          let artifact = ''
+          try {
+            artifact = fs.readFileSync('config/scripts/release-javascript-artifact.mjs', 'utf8')
+          } catch {}
           const devSupported = supported && Boolean(
             scripts['build:release:javascript:parallel'] && devDependencies?.tsrs &&
-            fs.readFileSync('config/scripts/release-javascript-artifact.mjs', 'utf8')
-              .includes('QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY')
+            artifact.includes('QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY')
           )
-          console.log('supported=' + (process.env.DEV_BUILD === 'true' ? devSupported : supported))
+          let result = process.env.DEV_BUILD === 'true' ? devSupported : supported
+          if ((process.env.DEV_BUILD === 'true' || process.env.PART) &&
+            !artifact.includes('QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY')) {
+            result = false
+          }
+          if (process.env.EXPOSE_STORE === 'true' && !artifact.includes('exposeStore')) {
+            result = false
+          }
+          console.log('supported=' + result)
           NODE
         env:
           DEV_BUILD: ${{ inputs.dev_build }}
+          EXPOSE_STORE: ${{ inputs.expose_store }}
+          PART: ${{ inputs.part }}
 
       - uses: ./.github/actions/install-node-dependencies
         if: steps.source.outputs.supported == 'true'
@@ -90,8 +107,9 @@ jobs:
           QUIRKY_CLI_BUILD_COMPILER: ${{ inputs.dev_build && 'tsrs' || 'bun' }}
           QUIRKY_BUILD_IDENTITY: ${{ steps.identity.outputs.value }}
           QUIRKY_RELEASE_JAVASCRIPT_BUILD_IDENTITY: ${{ (inputs.dev_build || inputs.part != '') && 'dev' || '' }}
-          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ inputs.part != '' && github.sha || '' }}
+          QUIRKY_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ inputs.part != '' && inputs.ref || '' }}
           QUIRKY_MAIN_KEEP_NAMES: ${{ inputs.keep_main_names && '1' || '' }}
+          VITE_EXPOSE_STORE: ${{ inputs.expose_store && 'true' || '' }}
           QUIRKY_RELEASE_JAVASCRIPT_PART: ${{ inputs.part }}
           QUIRKY_SKIP_MODULE_COMPANION: ${{ inputs.part == 'stock' && '1' || '' }}
         run: |

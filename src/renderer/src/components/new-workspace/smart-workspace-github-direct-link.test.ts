@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
+import { describe, expect, it } from 'vitest'
 import { parseGitHubIssueOrPRLink } from '@/lib/github-links'
 import type { RepoOption } from './smart-workspace-name-field-model'
 import { resolveSmartWorkspaceGithubDirectLink } from './smart-workspace-github-direct-link'
@@ -7,11 +8,13 @@ const slugs: Record<string, { owner: string; repo: string; host: string } | null
   'repo-cloud': null,
   'repo-quirky': { owner: 'zpyoung', repo: 'quirky', host: 'github.com' }
 }
-const repoSlug = vi.fn(async ({ repoId }: { repoId: string }) => slugs[repoId] ?? null)
-const workItemByOwnerRepo = vi.fn(async () => null)
+const runtime = localRuntimeApi({
+  'github.repoSlug': ({ repo }: { repo: string }) =>
+    slugs[repo.replace('path:/repos/', '')] ?? null,
+  'github.workItemByOwnerRepo': () => null
+})
 
-// @ts-expect-error focused preload mock
-globalThis.window = { api: { gh: { repoSlug, workItemByOwnerRepo } } }
+Object.assign(globalThis, { window: { api: { runtime } } })
 
 function repo(id: string): RepoOption {
   return { id, path: `/repos/${id}`, displayName: id, badgeColor: '#000000', addedAt: 0 }

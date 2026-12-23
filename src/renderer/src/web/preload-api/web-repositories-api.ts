@@ -1,5 +1,4 @@
 import type { PreloadApi } from '../../../../preload/api-types'
-import { legacyBaseRefSearchResult } from '../../../../shared/base-ref-search-result'
 import type { Repo } from '../../../../shared/repo-types'
 import { getDefaultCreateProjectParent } from '@/components/sidebar/create-project-defaults'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/runtime-rpc-error-code'
@@ -63,8 +62,6 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
       )
       return withRuntimeRepoMutationOwner(owned.result, owned.hostId)
     },
-    isGitAvailable: async () =>
-      (await callRuntimeResult<{ available: boolean }>('repo.gitAvailable')).available,
     getDefaultCreateProjectParent: async () => {
       try {
         return (await callRuntimeResult<{ parentPath: string }>('repo.defaultCreateParent'))
@@ -82,27 +79,6 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
     },
     onCloneProgress: () => noopUnsubscribe,
     getGitUsername: () => Promise.resolve(''),
-    getBaseRefDefault: async ({ repoId }) =>
-      callRuntimeResult('repo.baseRefDefault', { repo: repoId }),
-    searchBaseRefs: async ({ repoId, query, limit }) =>
-      (
-        await callRuntimeResult<{ refs: string[] }>('repo.searchRefs', {
-          repo: repoId,
-          query,
-          limit
-        })
-      ).refs,
-    searchBaseRefDetails: async ({ repoId, query, limit }) => {
-      const result = await callRuntimeResult<{
-        refs: string[]
-        refDetails?: { refName: string; localBranchName: string }[]
-      }>('repo.searchRefs', {
-        repo: repoId,
-        query,
-        limit
-      })
-      return result.refDetails ?? result.refs.map(legacyBaseRefSearchResult)
-    },
     onChanged: () => noopUnsubscribe
   }
 }

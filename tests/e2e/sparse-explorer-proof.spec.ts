@@ -4,7 +4,11 @@ import os from 'node:os'
 import { runProcess } from '@quirky/process-host'
 import { test as base, expect } from './helpers/quirky-app'
 import { openFileExplorer, openFileExplorerSearch } from './helpers/file-explorer'
-import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import {
+  waitForActiveWorktree,
+  waitForSessionReady,
+  waitForSettledWorktreeRecords
+} from './helpers/store'
 
 async function git(cwd: string, args: string[]): Promise<void> {
   const result = await runProcess({ program: 'git', args, cwd })
@@ -47,6 +51,7 @@ const test = base.extend({
 test('sparse explorer defaults and outside reveal', async ({ quirkyPage }, testInfo) => {
   await waitForSessionReady(quirkyPage)
   await waitForActiveWorktree(quirkyPage)
+  await waitForSettledWorktreeRecords(quirkyPage)
   const activeWorkspace = await quirkyPage.evaluate(() => {
     const s = window.__store!.getState()
     const w = Object.values(s.worktreesByRepo)
@@ -61,21 +66,25 @@ test('sparse explorer defaults and outside reveal', async ({ quirkyPage }, testI
     readmePath: path.join(activeWorkspace.path, 'README.md')
   }
   await quirkyPage.setViewportSize({ width: 1440, height: 960 })
+  // persisted, because any worktree refresh replaces directories set only in the store
+  const saveSparseDirectories = async (directories: string[]): Promise<void> => {
+    await quirkyPage.evaluate(
+      async ({ worktreeId, directories }) => {
+        await window.__store!.getState().updateWorktreeMeta(worktreeId, {
+          sparseDirectories: directories
+        })
+      },
+      { worktreeId: workspace.id, directories }
+    )
+  }
+  await saveSparseDirectories(['apps/web'])
   await quirkyPage.evaluate(
     ({ workspace }) => {
-      const store = window.__store!
-      const s = store.getState()
-      store.setState({
+      window.__store!.setState({
         rightSidebarWidth: 430,
         explorerDisplayRootByWorktree: {},
         expandedDirs: {
           [workspace.id]: new Set([workspace.appsPath, workspace.packagesPath])
-        },
-        worktreesByRepo: {
-          ...s.worktreesByRepo,
-          [workspace.repoId]: s.worktreesByRepo[workspace.repoId].map((w) =>
-            w.id === workspace.id ? { ...w, isSparse: true, sparseDirectories: ['apps/web'] } : w
-          )
         }
       })
     },
@@ -83,7 +92,16 @@ test('sparse explorer defaults and outside reveal', async ({ quirkyPage }, testI
   )
   const board = quirkyPage.getByRole('button', { name: 'Workspace board', exact: true })
   await board.click()
+  const sheetLeft = async () =>
+    (await quirkyPage.locator('[data-workspace-board-sheet]').boundingBox())?.x ?? 0
+  const sidebarRight = await quirkyPage
+    .locator('[data-dock-tool="worktrees"], [data-worktree-sidebar]')
+    .first()
+    .evaluate((sidebar) => sidebar.getBoundingClientRect().right)
+  // The board opens beside the sidebar, so the button that opened it can close it.
+  await expect.poll(sheetLeft).toBeGreaterThanOrEqual(sidebarRight)
   await board.click()
+  await expect(quirkyPage.locator('[data-workspace-board-sheet]')).toHaveCount(0)
   await openFileExplorer(quirkyPage)
   const picker = quirkyPage.getByRole('button', { name: 'Explorer root', exact: true })
   await expect(picker).toContainText('apps/web')
@@ -104,24 +122,8 @@ test('sparse explorer defaults and outside reveal', async ({ quirkyPage }, testI
   }
   await capture('single-folder')
   await git(workspace.path, ['sparse-checkout', 'set', '--', 'apps/web', 'packages/ui'])
-  await quirkyPage.evaluate(
-    ({ workspace }) => {
-      const store = window.__store!
-      const s = store.getState()
-      store.setState({
-        explorerDisplayRootByWorktree: {},
-        worktreesByRepo: {
-          ...s.worktreesByRepo,
-          [workspace.repoId]: s.worktreesByRepo[workspace.repoId].map((w) =>
-            w.id === workspace.id
-              ? { ...w, isSparse: true, sparseDirectories: ['apps/web', 'packages/ui'] }
-              : w
-          )
-        }
-      })
-    },
-    { workspace }
-  )
+  await saveSparseDirectories(['apps/web', 'packages/ui'])
+  await quirkyPage.evaluate(() => window.__store!.setState({ explorerDisplayRootByWorktree: {} }))
   const baseline = process.env.QUIRKY_SPARSE_PROOF_BASELINE === '1'
   await expect(picker).toContainText(baseline ? 'apps/web' : 'Repository root')
   if (!baseline) {
@@ -155,6 +157,10 @@ test('sparse explorer defaults and outside reveal', async ({ quirkyPage }, testI
     await expect(picker).toContainText('apps/web')
     const searchInput = await openFileExplorerSearch(quirkyPage)
     await searchInput.fill('sparse-proof-marker')
+    // enter acts on the highlighted row, and none is highlighted while file names are still loading
+    await expect(
+      quirkyPage.getByRole('option', { name: 'Search text for "sparse-proof-marker"' })
+    ).toHaveAttribute('aria-selected', 'true')
     await searchInput.press('Enter')
     await expect(quirkyPage.getByText('App.tsx', { exact: true })).toBeVisible()
     await expect(quirkyPage.getByText('Button.tsx', { exact: true })).toBeVisible()

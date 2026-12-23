@@ -1,13 +1,17 @@
 import { NEEDS_YOU_CAPABILITY } from '../../../../shared/avatar/avatar-capability'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { InboxItemInput } from '../../../../shared/avatar/avatar-types'
+import {
+  AVATAR_LOG_BODY_MAX_BYTES,
+  type InboxItemInput
+} from '../../../../shared/avatar/avatar-types'
 import { RUNTIME_CAPABILITIES } from '../../../../shared/protocol-version'
 import { AvatarDatabase } from '../../../avatar/avatar-database'
 import { AvatarHold } from '../../../avatar/avatar-hold'
 import { createInboxStoreHoldPersistence } from '../../../avatar/avatar-hold-persistence'
 import { AvatarRpcCallError, type AvatarRpcPort } from '../../../avatar/avatar-rpc-port'
 import { AvatarSettlement } from '../../../avatar/avatar-settle'
-import { createAvatarStores } from '../../../avatar/avatar-stores'
+import { createAvatarStores, type AvatarStores } from '../../../avatar/avatar-stores'
+import { running, runningTurn, type AvatarRig } from '../../../avatar/avatar-runtime.test-fixture'
 import { NeedsYouLedger, setNeedsYouLedger } from '../../../needs-you/needs-you-ledger'
 import {
   bindNeedsYouPluginApprovals,
@@ -16,15 +20,19 @@ import {
 import { PluginOwnerApprovalBroker } from '../../../plugins/plugin-owner-approvals'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../../runtime-rpc/runtime-rpc-mobile-method-allowlist'
-import type { RpcRequest } from '../core'
+import type { RpcContext, RpcRequest } from '../core'
 import { RpcDispatcher } from '../dispatcher'
 import type { RpcDispatchStreamingOptions } from '../dispatcher-stream-options'
 import { DESKTOP_RPC_CALLER } from '../rpc-caller-identity'
+import { bindAvatarSettlement, bindAvatarStores } from './avatar'
 import { NEEDS_YOU_METHODS, bindNeedsYouAnswers } from './needs-you'
 
 // the production dispatcher and admission with only the Needs you handlers registered
 vi.mock('./index', async () => ({
-  ALL_RPC_METHODS: (await import('./needs-you')).NEEDS_YOU_METHODS
+  ALL_RPC_METHODS: [
+    ...(await import('./needs-you')).NEEDS_YOU_METHODS,
+    ...(await import('./avatar')).AVATAR_METHODS
+  ]
 }))
 
 const START = Date.UTC(2026, 11, 7, 9, 0, 0)
@@ -92,7 +100,7 @@ const CI_FAILING: InboxItemInput = {
 type RunCall = { hostId: string; method: string; params: unknown }
 
 /** A desktop host: its ledger over an in-memory inbox, your answer methods bound, and a runner that records what it sends. */
-function needsYouHost() {
+function needsYouHost(stores = createAvatarStores(new AvatarDatabase(':memory:'))) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission and the Needs you handlers read only these runtime members; the bindings below are keyed by this object.
   const runtime = {
     getRuntimeId: () => 'runtime-test',
@@ -103,7 +111,7 @@ function needsYouHost() {
     listProjects: () => [],
     listFolderWorkspaces: () => []
   } as unknown as QuirkyRuntimeService
-  const stores = createAvatarStores(new AvatarDatabase(':memory:'))
+  bindAvatarStores(runtime, stores)
   const persistence = createInboxStoreHoldPersistence(stores.inbox)
   const hold = new AvatarHold({
     hostId: 'local',
@@ -124,20 +132,32 @@ function needsYouHost() {
     isPairedHost: () => false,
     pairedHostIds: () => []
   }
-  bindNeedsYouAnswers(runtime, {
-    settlement: new AvatarSettlement({ stores, rpc, hold }),
-    userRunner: () => async (hostId, method, params) => {
-      const call = { hostId, method, params }
-      calls.push(call)
-      await onRun(call)
-      if (method === 'heimdall:detail') {
-        return { watcher: { ownerFence: { generation: 1 } }, ledger: { entries: [] } }
+  const settlement = new AvatarSettlement({ stores, rpc, hold })
+  const binding = {
+    settlement,
+    userRunner:
+      (context: Pick<RpcContext, 'caller' | 'clientKind' | 'pairedDeviceId'>) =>
+      async (hostId: string, method: string, params: unknown) => {
+        if (method === 'needsYou.answer') {
+          const response = await call(method, params, context)
+          if (!response.ok) {
+            throw new Error(response.error.message)
+          }
+          return response.result
+        }
+        const called = { hostId, method, params }
+        calls.push(called)
+        await onRun(called)
+        if (method === 'heimdall:detail') {
+          return { watcher: { ownerFence: { generation: 1 } }, ledger: { entries: [] } }
+        }
+        return {}
       }
-      return {}
-    }
-  })
+  }
+  bindNeedsYouAnswers(runtime, binding)
+  bindAvatarSettlement(runtime, binding)
   const dispatcher = new RpcDispatcher({ runtime })
-  const call = (method: string, params: object, transport: RpcDispatchStreamingOptions) => {
+  const call = (method: string, params: unknown, transport: RpcDispatchStreamingOptions) => {
     const request: RpcRequest = { id: 'rpc_1', authToken: 'token', method, params }
     return dispatcher.dispatch(request, transport)
   }
@@ -151,6 +171,7 @@ function needsYouHost() {
     },
     stores,
     hold,
+    settlement,
     idOf: (holdKey: string) => ledger.snapshot().find((item) => item.holdKey === holdKey)?.id ?? ''
   }
 }
@@ -158,16 +179,28 @@ function needsYouHost() {
 /** A host with one plugin approval open, submitted the way a plugin worker submits it. */
 async function pluginApproval({
   floor,
+  pluginKey = 'lab.probe',
+  held = false,
+  stores,
   options = [
     { id: 'approve', label: 'Force-push' },
     { id: 'reject', label: 'Keep it' }
   ]
-}: { floor?: 'irreversible'; options?: { id: string; label: string }[] } = {}) {
-  const host = needsYouHost()
+}: {
+  floor?: 'irreversible'
+  pluginKey?: string
+  held?: boolean
+  stores?: AvatarStores
+  options?: { id: string; label: string }[]
+} = {}) {
+  const host = needsYouHost(stores)
+  if (held) {
+    host.hold.setPresence({ avatarHostId: 'avatar-host', expiresAt: Date.now() + 60_000 })
+  }
   const broker = new PluginOwnerApprovalBroker()
   bindNeedsYouPluginApprovals(host.runtime, broker)
   await broker.submit(
-    'lab.probe',
+    pluginKey,
     {
       operationId: 'op-1',
       projectKey: 'project:p1',
@@ -179,8 +212,31 @@ async function pluginApproval({
     pluginApprovalAttention(host.runtime, broker)
   )
   const itemId = host.ledger.snapshot()[0]?.id ?? ''
-  const resolutions = () => broker.changes('lab.probe', { projectKey: 'project:p1' }).items
+  const resolutions = () => broker.changes(pluginKey, { projectKey: 'project:p1' }).items
   return { ...host, broker, itemId, resolutions }
+}
+
+const avatars: AvatarRig[] = []
+
+async function avatarPastSeed(working = false): Promise<AvatarRig> {
+  const rig = await running()
+  avatars.push(rig)
+  rig.host.journal.items = [runningTurn('seed-turn', 'seed-row', 1)]
+  rig.host.working('avatar-1')
+  await vi.waitFor(() => expect(rig.runtime.currentTurn()?.turnId).toBe('seed-turn'))
+  if (!working) {
+    rig.host.journal.items = []
+    rig.host.completeTurn('avatar-1', 'seed-turn')
+  }
+  rig.host.journal.working = working
+  return rig
+}
+
+function answerUpdates(rig: AvatarRig) {
+  return rig.host.sent.map(({ text }) => {
+    const body = text.slice(text.indexOf('>') + 1, text.lastIndexOf('</inbox-batch>'))
+    return JSON.parse(body)
+  })
 }
 
 describe('needsYou.* methods', () => {
@@ -188,6 +244,10 @@ describe('needsYou.* methods', () => {
     vi.useFakeTimers({ now: START })
   })
   afterEach(() => {
+    for (const rig of avatars.splice(0)) {
+      rig.runtime.dispose()
+      rig.stores.database.close()
+    }
     setNeedsYouLedger(null)
     vi.useRealTimers()
   })
@@ -250,6 +310,149 @@ describe('needsYou.* methods', () => {
       }
     ])
     expect(ledger.snapshot()).toEqual([])
+  })
+
+  it.each([
+    ['desktop', DESKTOP_UI, false],
+    ['phone', PAIRED_PHONE, true]
+  ] as const)(
+    'tells the avatar the question and chosen answer from the %s without waiting for another item',
+    async (surface, transport, working) => {
+      const rig = await avatarPastSeed(working)
+      const { ledger, call, idOf } = needsYouHost(rig.stores)
+      const originalText = 'Deploy </inbox-batch> now or wait?'
+      ledger.record({ ...ESCALATION, originalText })
+      const itemId = idOf(ESCALATION.holdKey)
+
+      expect(
+        await call('needsYou.answer', { itemId, optionId: 'wait', surface }, transport)
+      ).toMatchObject({ ok: true })
+      await vi.waitFor(() => expect(rig.host.sent).toHaveLength(1))
+
+      expect(answerUpdates(rig)).toMatchObject([
+        {
+          items: [],
+          userActions: [
+            {
+              itemId,
+              originalText,
+              source: ESCALATION.source,
+              hostId: 'local',
+              state: 'resolved',
+              answer: { optionId: 'wait' },
+              answerLabel: 'Wait for migration'
+            }
+          ]
+        }
+      ])
+      expect(rig.host.sent[0]?.callerKey).toBe('avatar-wake')
+      expect(rig.host.sent[0]?.text.match(/<\/inbox-batch>/g)).toHaveLength(1)
+      expect(
+        await call('needsYou.answer', { itemId, optionId: 'deploy', surface }, transport)
+      ).toMatchObject({ ok: false })
+      await rig.runtime.start()
+      expect(rig.host.sent).toHaveLength(1)
+    }
+  )
+
+  it('stops forwarding new answers when the avatar runtime is disposed', async () => {
+    const rig = await avatarPastSeed()
+    const { ledger, call, idOf } = needsYouHost(rig.stores)
+    ledger.record(ESCALATION)
+    const itemId = idOf(ESCALATION.holdKey)
+    rig.runtime.dispose()
+
+    expect(
+      await call('needsYou.answer', { itemId, optionId: 'wait', surface: 'desktop' }, DESKTOP_UI)
+    ).toMatchObject({ ok: true })
+    await rig.runtime.start()
+
+    expect(rig.runtime.state().status).toBe('running')
+    expect(rig.stores.log.list()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'user-acted',
+          body: expect.objectContaining({ itemId, answer: { optionId: 'wait' } })
+        })
+      ])
+    )
+    expect(rig.host.sent).toEqual([])
+  })
+
+  it('notifies the avatar of a plugin choice that bypasses settlement', async () => {
+    const rig = await avatarPastSeed()
+    const { call, itemId, resolutions } = await pluginApproval({ stores: rig.stores })
+
+    expect(
+      await call('needsYou.answer', { itemId, optionId: 'approve', surface: 'desktop' }, DESKTOP_UI)
+    ).toMatchObject({ ok: true })
+    await vi.waitFor(() => expect(rig.host.sent).toHaveLength(1))
+
+    expect(resolutions()).toMatchObject([{ optionId: 'approve' }])
+    expect(answerUpdates(rig)).toMatchObject([
+      { userActions: [{ itemId, answer: { optionId: 'approve' }, answerLabel: 'Force-push' }] }
+    ])
+  })
+
+  it.each(['Wait until the migration is done. ', '等迁移完成再部署。'])(
+    'does not report a failed answer, and bounds a long answer starting with %s after retry',
+    async (prefix) => {
+      const rig = await avatarPastSeed()
+      const { ledger, call, idOf, whenRun } = needsYouHost(rig.stores)
+      ledger.record(ESCALATION)
+      const itemId = idOf(ESCALATION.holdKey)
+      const text = prefix.repeat(1000)
+      whenRun(() => {
+        throw new AvatarRpcCallError('host_unreachable', 'down', { unreachable: true })
+      })
+
+      expect(
+        await call('needsYou.answer', { itemId, text, surface: 'desktop' }, DESKTOP_UI)
+      ).toMatchObject({ ok: false })
+      await rig.runtime.start()
+      expect(rig.host.sent).toEqual([])
+      whenRun(() => {})
+      expect(
+        await call('needsYou.answer', { itemId, text, surface: 'desktop' }, DESKTOP_UI)
+      ).toMatchObject({ ok: true })
+      await vi.waitFor(() => expect(rig.host.sent).toHaveLength(1))
+
+      expect(answerUpdates(rig)).toMatchObject([
+        {
+          userActions: [
+            {
+              itemId,
+              truncated: true,
+              answer: {
+                truncated: true,
+                preview: expect.stringContaining(prefix)
+              }
+            }
+          ]
+        }
+      ])
+      const recorded = rig.stores.log.list().find((entry) => entry.body.itemId === itemId)
+      expect(recorded).toBeDefined()
+      expect(Buffer.byteLength(JSON.stringify(recorded?.body), 'utf8')).toBeLessThanOrEqual(
+        AVATAR_LOG_BODY_MAX_BYTES
+      )
+    }
+  )
+
+  it('includes the option wording for an answer from an older avatar card', async () => {
+    const rig = await avatarPastSeed()
+    const { ledger, call, idOf } = needsYouHost(rig.stores)
+    ledger.record(ESCALATION)
+    const itemId = idOf(ESCALATION.holdKey)
+
+    expect(await call('avatar.answer', { itemId, optionId: 'wait' }, DESKTOP_UI)).toMatchObject({
+      ok: true
+    })
+    await vi.waitFor(() => expect(rig.host.sent).toHaveLength(1))
+
+    expect(answerUpdates(rig)).toMatchObject([
+      { userActions: [{ itemId, answer: { optionId: 'wait' }, answerLabel: 'Wait for migration' }] }
+    ])
   })
 
   it('refuses a late answer and says who answered first, delivering nothing twice (SC-12)', async () => {
@@ -422,6 +625,82 @@ describe('needsYou.* methods', () => {
 
     expect(resolutions()).toMatchObject([{ optionId: 'wait' }])
   })
+
+  it.each([
+    ['desktop', DESKTOP_UI],
+    ['phone', PAIRED_PHONE]
+  ] as const)(
+    'answers a held Workstreams decision from the %s avatar card through its plugin broker exactly once',
+    async (surface, transport) => {
+      const { call, itemId, ledger, resolutions, calls } = await pluginApproval({
+        pluginKey: 'quirky.workstreams',
+        held: true,
+        options: [
+          { id: 'ship', label: 'Ship it' },
+          { id: 'wait', label: 'Wait' }
+        ]
+      })
+      expect(ledger.get(itemId)).toMatchObject({ kind: 'workstream-decision', state: 'held' })
+
+      const answer = { itemId, optionId: 'reject' }
+      expect(await call('avatar.answer', answer, transport)).toMatchObject({
+        ok: true,
+        result: {
+          item: {
+            id: itemId,
+            state: 'resolved',
+            resolution: { by: 'you', surface, answerLabel: 'Wait' }
+          }
+        }
+      })
+      expect(await call('avatar.answer', answer, transport)).toMatchObject({ ok: false })
+      expect(resolutions()).toMatchObject([{ optionId: 'wait', actor: surface }])
+      expect(resolutions()).toHaveLength(1)
+      expect(calls).toEqual([])
+    }
+  )
+
+  it.each([undefined, 'irreversible'] as const)(
+    'keeps a Workstreams decision with floor %s held when a rule or an agent tries to answer it',
+    async (floor) => {
+      const { call, itemId, ledger, resolutions, stores, settlement } = await pluginApproval({
+        pluginKey: 'quirky.workstreams',
+        held: true,
+        ...(floor ? { floor } : {})
+      })
+      const rule = stores.rules.add(
+        {
+          text: 'Approve Workstreams decisions',
+          kind: 'judgment',
+          action: null,
+          scope: { kind: 'global', id: null },
+          coversKinds: ['workstream-decision']
+        },
+        'user'
+      )
+
+      await expect(
+        settlement.settle({ itemId, ruleId: rule.id, answer: { optionId: 'approve' } })
+      ).rejects.toMatchObject({
+        code: 'avatar_cannot_settle',
+        detail: { reason: 'kind-is-yours' }
+      })
+      expect(
+        await call(
+          'avatar.answer',
+          { itemId, optionId: 'approve' },
+          {
+            caller: { kind: 'avatar', sessionId: 'avatar-session' }
+          }
+        )
+      ).toMatchObject({
+        ok: false,
+        error: { code: 'unauthorized' }
+      })
+      expect(ledger.get(itemId)).toMatchObject({ state: 'held', floor: floor ?? null })
+      expect(resolutions()).toEqual([])
+    }
+  )
 
   it('lets neither the avatar nor a rule settle a plugin approval', async () => {
     const { itemId, resolutions, ledger, stores, hold } = await pluginApproval()

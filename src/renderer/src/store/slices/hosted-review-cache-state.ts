@@ -116,7 +116,31 @@ export function findHostedReviewRepoForFetch(
   return options?.repoOwnerExecutionHostId && !repo ? null : repo
 }
 
-export function hostedReviewOwnerIpcArgs(options: HostedReviewFetchOptions | undefined): {
+/** Names a repo to this machine's runtime by id and owning host, or by path while it is unknown. */
+export function localHostedReviewRepoParams(
+  repo: Repo | null | undefined,
+  args: { repoPath: string; repoId?: string; repoOwnerExecutionHostId?: string }
+): { repo: string; repoHostId?: string } {
+  const repoId = repo?.id ?? args.repoId
+  const repoHostId = args.repoOwnerExecutionHostId ?? (repo ? getRepoExecutionHostId(repo) : null)
+  return {
+    repo: repoId ? `id:${repoId}` : `path:${args.repoPath}`,
+    ...(repoHostId ? { repoHostId } : {})
+  }
+}
+
+/** Scoped by repo id, so the same checkout path on another host stays unambiguous. */
+export function localHostedReviewWorktreeParams(
+  repo: Repo | null | undefined,
+  worktreePath: string | undefined
+): { worktree?: string } {
+  if (!worktreePath) {
+    return {}
+  }
+  return { worktree: repo ? `id:${repo.id}::${worktreePath}` : `path:${worktreePath}` }
+}
+
+export function hostedReviewOwnerArgs(options: HostedReviewFetchOptions | undefined): {
   repoOwnerExecutionHostId?: string
 } {
   return options?.repoOwnerExecutionHostId

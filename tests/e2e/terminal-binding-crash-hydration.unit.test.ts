@@ -1,5 +1,5 @@
 import '../../src/renderer/src/store/slices/terminal-hydration-store-test-bootstrap'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { applyPtyBinding } from '../../src/main/persistence/loading-store/pty-binding-session-update'
 import { getDefaultWorkspaceSession } from '../../src/shared/constants'
 import { folderWorkspaceKey } from '../../src/shared/workspace-scope'
@@ -11,7 +11,20 @@ import {
   makeWorktree,
   TEST_REPO
 } from '../../src/renderer/src/store/slices/store-test-helpers'
+import { layoutApplyTestTransport } from '../../src/renderer/src/runtime/layout-apply-test-transport.test-fixture'
+import { loadMainLayoutModel } from '../../src/renderer/src/runtime/main-loaded-layout-frames.test-fixture'
+import { openWorkspaceLayoutFrameSync } from '../../src/renderer/src/runtime/workspace-layout-frame-sync'
 
+vi.mock('@/runtime/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('../../src/renderer/src/runtime/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
+// The test opens its own stream on the store under test.
+vi.mock('@/runtime/workspace-layout-frame-sync', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  showStartupLayoutFrames: () => {}
+}))
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/runtime/sync-runtime-graph', () => ({ scheduleRuntimeGraphSync: vi.fn() }))
 vi.mock('@/components/terminal-pane/pty-dispatcher', () => ({
@@ -65,6 +78,14 @@ describe.each(['repo1::/repo1', FOLDER_KEY])('binding crash hydration for %s', (
         restoredSession,
         store.getState().reconcileWorktreeTabModels
       )
+      // Main loads the same stored binding, and its frame draws the workspace the window shows.
+      layoutApplyTestTransport.reset()
+      layoutApplyTestTransport.useMainModel(loadMainLayoutModel('local', persisted))
+      const frames = openWorkspaceLayoutFrameSync(store)
+      onTestFinished(() => frames.close())
+      frames.start()
+      store.getState().ensureWorktreeRootGroup(worktreeId)
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
 
       const beforeReconnect = store.getState()
       expect(beforeReconnect.tabsByWorktree[worktreeId]?.map((tab) => tab.id)).toEqual([TAB_ID])

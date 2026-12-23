@@ -135,7 +135,10 @@ for (const surface of [
         })
       }
       if (surface === 'source-control') {
-        await page.getByRole('button', { name: /Source Control/ }).click()
+        await page
+          .getByRole('navigation', { name: 'Right stripe' })
+          .getByRole('button', { name: /^Source control\b/ })
+          .click()
         await expect(page.getByRole('textbox', { name: 'Commit message' })).toBeVisible()
         const entry = page
           .locator('[data-testid="source-control-entry"]')

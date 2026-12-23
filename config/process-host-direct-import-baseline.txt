@@ -44,7 +44,6 @@ src/main/github/gh-utils.ts
 src/main/hooks.ts
 src/main/ipc/developer-permissions.ts
 src/main/ipc/filesystem-list-files.ts
-src/main/ipc/filesystem/filesystem-handler-context.ts
 src/main/ipc/local-network-connection-test.ts
 src/main/ipc/macos-keyboard-input-source.ts
 src/main/ipc/macos-keyboard-layout-snapshot.ts

@@ -9,6 +9,9 @@ const { ipcMain } = await vi.hoisted(async () => {
 })
 vi.mock('electron', () => ({ ipcMain }))
 vi.mock('../ipc/worktree-change-invalidators', () => ({ runWorktreeChangeInvalidators: vi.fn() }))
+vi.mock('../ipc/worktree-base-directory-watcher', () => ({
+  scheduleCurrentWorktreeBaseDirectoryWatcherSync: vi.fn()
+}))
 vi.mock('./renderer-document-navigation', () => ({ registerRendererDocumentNavigation: vi.fn() }))
 vi.mock('./session-tab-close-request-relay', () => ({
   requestSessionTabCloseFromRenderer: vi.fn()
@@ -23,7 +26,7 @@ function attachNotifier(id = 1) {
   const send = vi.fn()
   const attached: { notifier: RuntimeNotifier | null } = { notifier: null }
   let destroyed = false
-  const webContents = { isDestroyed: () => destroyed, send, on: vi.fn() }
+  const webContents = { id: 7, isDestroyed: () => destroyed, send, on: vi.fn() }
   const mainWindow = {
     id,
     isDestroyed: () => destroyed,
@@ -143,6 +146,23 @@ it('lets the replacement renderer answer while a closed window has a pending req
     ipcMain.removeAllListeners()
     vi.useRealTimers()
   }
+})
+
+describe('runtime window worktree notifications', () => {
+  it('skips the window that made the change and tells it about any other', () => {
+    const { notifier, send } = attachNotifier()
+
+    notifier.worktreesChanged('repo-1', undefined, {
+      invalidateGitScans: false,
+      originWebContentsId: 7
+    })
+    expect(send).not.toHaveBeenCalled()
+    notifier.worktreesChanged('repo-1', undefined, {
+      invalidateGitScans: false,
+      originWebContentsId: 8
+    })
+    expect(send).toHaveBeenCalledWith('worktrees:changed', { repoId: 'repo-1' })
+  })
 })
 
 describe('runtime notifier plugin approval', () => {

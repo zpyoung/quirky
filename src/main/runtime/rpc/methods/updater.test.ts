@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { TERMINAL_GUARDED_PROMPT_CAPABILITY } from '../../../../shared/terminal-guarded-prompt-capability'
 import { eraseRpcMethods, type RpcMethodDeclaration } from '../core'
 import { configureRemoteServerUpdater } from '../../remote-server-updater'
 import { STATUS_METHODS } from './status'
@@ -67,6 +68,7 @@ describe('runtime updater RPC methods', () => {
       liveTabCount: 2,
       liveLeafCount: 3,
       appVersion: '1.5.0',
+      capabilities: [TERMINAL_GUARDED_PROMPT_CAPABILITY],
       remoteUpdateSupport: snapshot.support
     })
   })

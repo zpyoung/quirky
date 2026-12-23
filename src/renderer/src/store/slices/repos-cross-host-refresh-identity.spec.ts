@@ -7,6 +7,7 @@ import {
   type RuntimeEnvironmentCallRequest
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 export function registerReposCrossHostRefreshIdentityTests(): void {
   // One project cloned on the local Mac and on a remote Quirky server under distinct repo ids —
@@ -120,7 +121,7 @@ export function registerReposCrossHostRefreshIdentityTests(): void {
       })
 
       vi.stubGlobal('window', {
-        api: {
+        api: answerLocalCatalogCalls({
           repos: { list: reposList },
           projects: { list: projectsList, listHostSetups },
           projectGroups: { list: vi.fn().mockResolvedValue([]) },
@@ -129,7 +130,7 @@ export function registerReposCrossHostRefreshIdentityTests(): void {
             call: runtimeEnvironmentTransportCall,
             list: runtimeEnvironmentsList
           }
-        },
+        }),
         dispatchEvent: vi.fn()
       })
     })

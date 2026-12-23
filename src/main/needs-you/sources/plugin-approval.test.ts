@@ -1,7 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { InboxBatch } from '../../../shared/avatar/avatar-types'
+import { AvatarDatabase } from '../../avatar/avatar-database'
+import { createAvatarDirectDelivery } from '../../avatar/avatar-direct-delivery'
+import { AvatarHold } from '../../avatar/avatar-hold'
+import {
+  createDeliveryStoreReceipts,
+  createInboxStoreHoldPersistence
+} from '../../avatar/avatar-hold-persistence'
+import { AvatarInbox } from '../../avatar/avatar-inbox'
+import { createAvatarStores } from '../../avatar/avatar-stores'
 import type { OwnerApprovalSubmitParams } from '../../../shared/plugins/owner-approvals'
 import { PluginOwnerApprovalBroker } from '../../plugins/plugin-owner-approvals'
-import { setNeedsYouLedger } from '../needs-you-ledger'
+import { NeedsYouLedger, setNeedsYouLedger } from '../needs-you-ledger'
 import {
   bindNeedsYouPluginApprovals,
   followPluginApprovalOwners,
@@ -39,9 +49,116 @@ function host() {
   return { ledger, runtime, port, dispatchMobileNotification }
 }
 
-afterEach(() => setNeedsYouLedger(null))
+afterEach(() => {
+  setNeedsYouLedger(null)
+  vi.useRealTimers()
+})
 
 describe('plugin approvals in Needs you', () => {
+  it.each(['project:p1', 'folder:f1'])(
+    'wakes the avatar for a Workstreams decision in %s and delivers its fallback when the lease ends',
+    async (projectKey) => {
+      vi.useFakeTimers()
+      const stores = createAvatarStores(new AvatarDatabase(':memory:'))
+      const receipts = createDeliveryStoreReceipts(stores.deliveries)
+      const dispatch = vi.fn(() => ({ delivered: true }))
+      const delivery = createAvatarDirectDelivery({
+        receipts,
+        channels: { dispatch, native: () => false, sendDecisionNow: async () => false }
+      })
+      const persistence = createInboxStoreHoldPersistence(stores.inbox)
+      const hold = new AvatarHold({
+        hostId: 'local',
+        persistence,
+        deliver: (item, reason) => delivery.deliverHeldItemDirect(item, reason),
+        hasReceipt: receipts.has
+      })
+      const wakes: InboxBatch[] = []
+      const inbox = new AvatarInbox({
+        stores,
+        wake: (batch) => {
+          wakes.push(batch)
+          return true
+        }
+      })
+      const stop = hold.onItem((item) => inbox.add(item))
+      const ledger = new NeedsYouLedger({ hold, persistence, hostId: 'local' })
+      setNeedsYouLedger(ledger)
+      const dispatchMobileNotification = vi.fn()
+      const runtime = {
+        dispatchMobileNotification,
+        listProjects: () => [],
+        listFolderWorkspaces: () => []
+      }
+      const broker = new PluginOwnerApprovalBroker()
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this adapter only uses the three runtime members above.
+      const port = pluginApprovalAttention(
+        runtime as unknown as Parameters<typeof pluginApprovalAttention>[0],
+        broker
+      )
+      hold.setPresence({ avatarHostId: 'avatar-host', expiresAt: Date.now() + 60_000 })
+      try {
+        const params = { ...ASK, projectKey, floor: 'scope-change' as const }
+        await broker.submit('quirky.workstreams', params, port)
+        await broker.submit('quirky.workstreams', params, port)
+
+        expect(wakes).toHaveLength(1)
+        expect(wakes[0]?.items).toMatchObject([
+          {
+            kind: 'workstream-decision',
+            state: 'held',
+            originalText: ASK.question,
+            blocked: true,
+            floor: 'scope-change',
+            source: { kind: 'plugin-choice' },
+            answerOptions: [
+              { id: 'approve', label: 'Ship it' },
+              { id: 'reject', label: 'Wait' }
+            ]
+          }
+        ])
+        expect(ledger.snapshot()).toMatchObject([{ counted: false }])
+        expect(dispatchMobileNotification).not.toHaveBeenCalled()
+        expect(dispatch).not.toHaveBeenCalled()
+
+        hold.setPresence(null)
+        await vi.runAllTimersAsync()
+
+        expect(ledger.snapshot()).toMatchObject([{ state: 'delivered-direct', counted: true }])
+        expect(dispatch).toHaveBeenCalledTimes(1)
+        const item = wakes[0]?.items[0]
+        expect(dispatch).toHaveBeenCalledWith(
+          expect.objectContaining({
+            source: 'needs-you',
+            title: 'Ship the release?',
+            needsYouItemId: item?.id
+          })
+        )
+        expect(item && receipts.has(item.id)).toBe(true)
+
+        await broker.withdraw('quirky.workstreams', params, port)
+        expect(ledger.snapshot()).toEqual([])
+      } finally {
+        stop()
+        inbox.dispose()
+        ledger.dispose()
+        hold.dispose()
+      }
+    }
+  )
+
+  it('still alerts directly for a Workstreams decision when the avatar is absent', async () => {
+    const { ledger, port, dispatchMobileNotification } = host()
+    const broker = new PluginOwnerApprovalBroker()
+
+    await broker.submit('quirky.workstreams', ASK, port(broker))
+
+    expect(ledger.snapshot()).toMatchObject([
+      { kind: 'workstream-decision', state: 'direct', counted: true }
+    ])
+    expect(dispatchMobileNotification).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the plugin’s own options answerable and alerts once across a host restart', async () => {
     const { ledger, port, dispatchMobileNotification } = host()
     const first = new PluginOwnerApprovalBroker()

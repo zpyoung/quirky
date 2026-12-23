@@ -1,3 +1,4 @@
+import { localRuntimeApi } from '../../runtime/local-runtime-call.test-fixture'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
@@ -26,10 +27,8 @@ const mockApi = {
   pty: {
     kill: vi.fn().mockResolvedValue(undefined)
   },
-  gh: {
-    prForBranch: vi.fn().mockResolvedValue(null),
-    issue: vi.fn().mockResolvedValue(null)
-  },
+  gh: { refreshPRNow: vi.fn(async () => ({ kind: 'no-pr', fetchedAt: Date.now() })) },
+  runtime: localRuntimeApi({ 'github.issue': () => null }),
   settings: {
     get: vi.fn().mockResolvedValue({}),
     set: vi.fn().mockResolvedValue(undefined)

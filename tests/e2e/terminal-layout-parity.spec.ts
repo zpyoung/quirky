@@ -97,6 +97,7 @@ async function waitForHostTerminals(journey: Journey): Promise<void> {
       return count + Math.max(1, Object.keys(leafIds).length)
     }, 0)
   }, journey.worktreeId)
+  let rows: RuntimeTerminalListResult['terminals'] = []
   await expect
     .poll(
       async () => {
@@ -105,11 +106,22 @@ async function waitForHostTerminals(journey: Journey): Promise<void> {
             worktree: `id:${journey.worktreeId}`
           })
           .catch(() => null)
+        rows = listed?.result.terminals ?? []
         return listed?.result.terminals.length ?? -1
       },
       { timeout: 30_000, message: 'Host terminal list never matched the renderer' }
     )
     .toBe(shown)
+    .catch((error: unknown) => {
+      const listed = rows.map(({ tabId, leafId, ptyId, connected, orphaned }) => ({
+        tabId,
+        leafId,
+        ptyId,
+        connected,
+        orphaned
+      }))
+      throw new Error(`${String(error)}\nterminal.list: ${JSON.stringify(listed)}`)
+    })
 }
 
 /** Quiescence: the same layout on three consecutive reads, so a late echo cannot land after capture. */
@@ -277,6 +289,8 @@ const SCENARIOS: ParityScenario[] = [
       await waitForActiveTerminalManager(page)
       await expect(page.locator(SORTABLE_TAB)).toHaveCount(2)
       const firstTab = page.locator(SORTABLE_TAB).first()
+      // An inactive tab's close button takes no pointer until the tab is hovered.
+      await firstTab.hover()
       await firstTab.getByRole('button', { name: /^Close tab /i }).click()
       await expect(page.locator(SORTABLE_TAB)).toHaveCount(1)
       await waitForActiveTerminalManager(page)

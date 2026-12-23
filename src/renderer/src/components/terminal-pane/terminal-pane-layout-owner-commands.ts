@@ -1,9 +1,8 @@
 import { sendLayoutCommandToOwner } from '@/runtime/layout-owner-command'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { layoutFramesFlowing } from '@/runtime/layout-frame-position'
 
-/** Equalizes a tab's panes, then `then` runs (focus); in a layout-owner build main equalizes. */
+/** Equalizes a tab's panes, then `then` runs (focus); main equalizes. */
 export function equalizeTerminalPanes(
   pane: { worktreeId: string; tabId: string; getManager: () => PaneManager | null },
   then: (manager: PaneManager) => void
@@ -15,9 +14,8 @@ export function equalizeTerminalPanes(
       then(manager)
     }
   }
-  // Switch point: main equalizes the tab; the window takes the sizes from main's frame.
+  // Main equalizes the tab; the window takes the sizes from main's frame.
   if (
-    QUIRKY_LAYOUT_OWNER_IS_MAIN &&
     sendLayoutCommandToOwner(
       pane.worktreeId,
       { type: 'equalizePanes', tabId: pane.tabId },

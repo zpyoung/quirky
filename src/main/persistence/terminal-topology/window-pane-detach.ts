@@ -2,7 +2,6 @@
 // (planTerminalLeafMove) is, before any partition is written.
 
 import { randomUUID } from 'node:crypto'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import type { ExecutionHostId } from '../../../shared/execution-host'
 import {
   collectLayoutLeafIdsInOrder,
@@ -74,19 +73,15 @@ export function resolveWindowPaneDetach(
     return { code: 'pane_in_other_tab' }
   }
   const home = holders.find((holder) => holder.hostId === holderIds[0])
-  // Switch point: main holds every pane the window shows, so the home copy's last pane is the
+  // Main holds every pane the window shows, so the home copy's last pane is the
   // tab's; a stray copy in another partition still moves with it.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN && home && home.panes < 2) {
+  if (home && home.panes < 2) {
     return { code: 'last_pane' }
   }
   const bound = new Set(holders.flatMap(({ ptyId }) => (ptyId ? [ptyId] : [])))
-  // Switch point: main's binding, not the window's claim, names the moved terminal; when an SSH
+  // Main's binding, not the window's claim, names the moved terminal; when an SSH
   // respawn bound one copy before the other, the workspace's home partition holds the live one.
-  const ptyId = QUIRKY_LAYOUT_OWNER_IS_MAIN
-    ? bound.size === 1
-      ? [...bound][0]!
-      : (home?.ptyId ?? null)
-    : (command.windowDetach.ptyId ?? (bound.size === 1 ? [...bound][0]! : null))
+  const ptyId = bound.size === 1 ? [...bound][0]! : (home?.ptyId ?? null)
   if (bound.size > 0 && !(ptyId && bound.has(ptyId))) {
     return { code: 'pty_mismatch' }
   }

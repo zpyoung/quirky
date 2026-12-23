@@ -9,8 +9,6 @@ import type {
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/runtime-types'
 import type { RuntimeLeafRecord } from '../runtime-terminal-state-records'
 
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
-
 type Graph = RuntimeSyncWindowGraph
 
 /** The runtime indexes graph tabs by bare id, so duplicate ids cannot be routed safely. */
@@ -91,8 +89,8 @@ export abstract class QuirkyRuntimeWithSyncWindowGraph extends QuirkyRuntimeWith
       this.servesHeadlessGraph = true
       this.rendererGeneration = null
     }
-    // Switch point: main's own panes stand in for the window's list of a workspace main owns.
-    graph = QUIRKY_LAYOUT_OWNER_IS_MAIN ? this.withMainSurfaces(windowId, graph) : graph
+    // Main's own panes stand in for the window's list of a workspace main owns.
+    graph = this.withMainSurfaces(windowId, graph)
 
     if (graph.terminalGroupGridSizes) {
       // Merged, not replaced: a group in a worktree the window is not showing keeps its last size.

@@ -11,10 +11,21 @@ vi.mock('../git/repo', () => ({
   getRepoName: (path: string) => path.split('/').pop()
 }))
 vi.mock('../project-groups/nested-repo-discovery', () => ({
-  scanNestedRepos: vi.fn(async () => ({ repos: [{ path: CHILD, displayName: 'api', depth: 1 }] }))
+  scanNestedRepos: vi.fn(async () => ({
+    selectedPath: PARENT,
+    repos: [{ path: CHILD, displayName: 'api', depth: 1 }]
+  }))
 }))
 vi.mock('../project-groups/nested-repo-import-target', () => ({
   createNestedRepoImportTargetResolver: () => ({ resolveLocal: async (path: string) => path })
+}))
+
+vi.mock('../repo-icon-autodetect', () => ({ detectRepoIconAndUpstream: vi.fn(async () => ({})) }))
+vi.mock('../worktree-root-preparation', () => ({
+  prepareLocalWorktreeRootForRepo: vi.fn(async () => {})
+}))
+vi.mock('../ipc/registered-worktree-roots-cache', () => ({
+  invalidateAuthorizedRootsCache: vi.fn()
 }))
 
 const { RuntimeNestedRepoImport } = await import('./runtime-nested-repo-import')

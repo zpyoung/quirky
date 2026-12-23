@@ -48,8 +48,6 @@ const hoisted = vi.hoisted(
     subscribe: null
   })
 )
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/agent-status', async (importOriginal) => {
   const actual = await importOriginal<typeof AgentStatusModule>()
@@ -131,7 +129,7 @@ describe('which servers get a layout stream', () => {
 
   it.each([
     ['is unpaired', []],
-    ['disconnects', [{ ...CAPABLE, disconnected: true }]]
+    ['stops advertising layout intents', [{ ...CAPABLE, capable: false }]]
   ] as const)(
     'closes the stream of a server that %s and hands its workspaces back (L19)',
     async (_, after) => {
@@ -157,6 +155,43 @@ describe('which servers get a layout stream', () => {
       expect(hoisted.resync.mock.calls).toEqual([[ENV, WT]])
     }
   )
+
+  it('keeps a disconnected server’s workspaces as drawn until it reconnects', async () => {
+    const store = mirroredStore()
+    install(store)
+    setServers(store, [CAPABLE])
+    const first = streams.openTo(ENV)
+    streams.send(first, {
+      type: 'snapshot',
+      workspaces: [{ key: WT, layout: SERVER_LAYOUT }],
+      seq: 1,
+      epoch: 'e'
+    })
+    await settle()
+    const drawn = treeOf(store.getState(), WT)
+
+    setServers(store, [{ ...CAPABLE, disconnected: true }])
+    await settle()
+
+    expect(first.closed).toBe(true)
+    expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(true)
+    expect(treeOf(store.getState(), WT)).toEqual(drawn)
+
+    setServers(store, [CAPABLE])
+    const second = streams.openTo(ENV)
+    expect(second).not.toBe(first)
+    const renamed = structuredClone(SERVER_LAYOUT)
+    renamed.tabs[0]!.customTitle = 'renamed while away'
+    streams.send(second, {
+      type: 'snapshot',
+      workspaces: [{ key: WT, layout: renamed }],
+      seq: 1,
+      epoch: 'e2'
+    })
+    await settle()
+    expect(store.getState().tabsByWorktree[WT]?.[0]?.customTitle).toBe('renamed while away')
+    expect(hoisted.resync).not.toHaveBeenCalled()
+  })
 
   it.each([
     ['a new runtime id', { runtimeId: 'runtime-1b' }],
@@ -186,9 +221,12 @@ describe('which servers get a layout stream', () => {
     expect(store.getState().tabsByWorktree[WT]?.map((tab) => tab.id)).toEqual([TAB_1])
   })
 
-  it.each(['lost', 'refused'] as const)(
-    'hands the workspaces back when the replacement is %s before its snapshot',
-    async (state) => {
+  it.each([
+    ['keeps', 'lost'],
+    ['hands back', 'refused']
+  ] as const)(
+    '%s the workspaces when the replacement is %s before its snapshot',
+    async (_, state) => {
       const store = mirroredStore()
       install(store)
       setServers(store, [CAPABLE])
@@ -207,74 +245,71 @@ describe('which servers get a layout stream', () => {
         .onStatus(state === 'lost' ? { state } : { state, code: 'method_not_found' })
       await settle()
 
-      expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(false)
-      expect(hoisted.resync.mock.calls).toEqual([[ENV, WT]])
+      expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(state === 'lost')
+      expect(hoisted.resync.mock.calls).toEqual(state === 'lost' ? [] : [[ENV, WT]])
     }
   )
 })
 
-describe('frames to mirror', () => {
-  it.each(['lost', 'refused'] as const)(
-    'clears the gate and resyncs each workspace when the stream is %s, keeping the frame tree until then',
-    async (state) => {
-      const store = mirroredStore()
-      hoisted.owners.set(OTHER_WT, ENV)
-      mirrorSnapshot(store, ENV, {
-        ...sessionTabs([surface('host-tab-9', LEAF_ID, 'terminal-9')], 1),
-        worktree: OTHER_WT
-      })
-      install(store)
-      setServers(store, [CAPABLE])
-      const stream = streams.openTo(ENV)
-      streams.send(stream, {
-        type: 'snapshot',
-        workspaces: [
-          { key: WT, layout: SERVER_LAYOUT },
-          {
-            key: OTHER_WT,
-            layout: {
-              ...serverLayout([serverTerminalTab('host-tab-9', LEAF_ID, 'server-pty-9')]),
-              worktreeId: OTHER_WT
-            }
+describe('a server that refuses the stream', () => {
+  it('clears the gate and resyncs each workspace, keeping the frame tree until then', async () => {
+    const store = mirroredStore()
+    hoisted.owners.set(OTHER_WT, ENV)
+    mirrorSnapshot(store, ENV, {
+      ...sessionTabs([surface('host-tab-9', LEAF_ID, 'terminal-9')], 1),
+      worktree: OTHER_WT
+    })
+    install(store)
+    setServers(store, [CAPABLE])
+    const stream = streams.openTo(ENV)
+    streams.send(stream, {
+      type: 'snapshot',
+      workspaces: [
+        { key: WT, layout: SERVER_LAYOUT },
+        {
+          key: OTHER_WT,
+          layout: {
+            ...serverLayout([serverTerminalTab('host-tab-9', LEAF_ID, 'server-pty-9')]),
+            worktreeId: OTHER_WT
           }
-        ],
-        seq: 1,
-        epoch: 'e'
-      })
-      await settle()
-      expect([
-        isFrameDrawnServerWorkspace(ENV, WT),
-        isFrameDrawnServerWorkspace(ENV, OTHER_WT)
-      ]).toEqual([true, true])
-      const frameTree = treeOf(store.getState(), WT)
-      expect(frameTree.tabIds).toEqual([TAB_1])
-      // The resync never answers here: whatever the store shows meanwhile is the frames'.
-      hoisted.resync.mockReturnValue(new Promise(() => {}))
-      const states: AppState[] = []
-      const stop = store.subscribe((next) => states.push(next))
+        }
+      ],
+      seq: 1,
+      epoch: 'e'
+    })
+    await settle()
+    expect([
+      isFrameDrawnServerWorkspace(ENV, WT),
+      isFrameDrawnServerWorkspace(ENV, OTHER_WT)
+    ]).toEqual([true, true])
+    const frameTree = treeOf(store.getState(), WT)
+    expect(frameTree.tabIds).toEqual([TAB_1])
+    // The resync never answers here: whatever the store shows meanwhile is the frames'.
+    hoisted.resync.mockReturnValue(new Promise(() => {}))
+    const states: AppState[] = []
+    const stop = store.subscribe((next) => states.push(next))
 
-      stream.onStatus(state === 'lost' ? { state } : { state, code: 'forbidden' })
-      await settle()
-      stop()
+    stream.onStatus({ state: 'refused', code: 'forbidden' })
+    await settle()
+    stop()
 
-      expect([
-        isFrameDrawnServerWorkspace(ENV, WT),
-        isFrameDrawnServerWorkspace(ENV, OTHER_WT)
-      ]).toEqual([false, false])
-      expect(hoisted.resync.mock.calls).toEqual([
-        [ENV, WT],
-        [ENV, OTHER_WT]
-      ])
-      expect(treeOf(store.getState(), WT)).toEqual(frameTree)
-      for (const recorded of states) {
-        expect(treeOf(recorded, WT)).toEqual(frameTree)
-      }
+    expect([
+      isFrameDrawnServerWorkspace(ENV, WT),
+      isFrameDrawnServerWorkspace(ENV, OTHER_WT)
+    ]).toEqual([false, false])
+    expect(hoisted.resync.mock.calls).toEqual([
+      [ENV, WT],
+      [ENV, OTHER_WT]
+    ])
+    expect(treeOf(store.getState(), WT)).toEqual(frameTree)
+    for (const recorded of states) {
+      expect(treeOf(recorded, WT)).toEqual(frameTree)
     }
-  )
+  })
 })
 
 describe('a workspace that turns out to be the server’s after its snapshot', () => {
-  it('stays the mirror’s until routing names its owner, then draws from frames until the stream stops', async () => {
+  it('stays the mirror’s until routing names its owner, then draws from frames until the server refuses', async () => {
     const store = mirroredStore()
     hoisted.owners.delete(WT)
     install(store)
@@ -310,11 +345,11 @@ describe('a workspace that turns out to be the server’s after its snapshot', (
       await settle()
       expect(store.getState().tabsByWorktree[WT]?.[0]?.customTitle).toBe('renamed on the server')
 
-      stream.onStatus({ state: 'lost' })
+      stream.onStatus({ state: 'refused', code: 'forbidden' })
       await settle()
       expect(isFrameDrawnServerWorkspace(ENV, WT)).toBe(false)
       expect(hoisted.resync.mock.calls).toEqual([[ENV, WT]])
-      // The owner still reads ENV: a routing change after the loss must not take it back.
+      // The owner still reads ENV: a routing change after the refusal must not take it back.
       expect(hoisted.owners.get(WT)).toBe(ENV)
       store.setState({ repos: [...store.getState().repos] })
       await settle()

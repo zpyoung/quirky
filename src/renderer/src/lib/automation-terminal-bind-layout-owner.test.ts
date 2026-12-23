@@ -16,8 +16,6 @@ const mocks = vi.hoisted(() => {
     }))
   }
 })
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('@/store', () => ({
   get useAppStore() {
@@ -49,7 +47,7 @@ beforeEach(() => {
   })
 })
 
-describe('a background agent tab in a layout-owner build', () => {
+describe('a background agent tab', () => {
   it('binds the one-pane tree main made the tab with, so the bind changes no pane tree', () => {
     // As adoptAgentBackgroundSessionTab: the tab is made under its terminal's pane id.
     const tab = store.getState().createTab(WT, undefined, undefined, {

@@ -9,6 +9,7 @@ import {
   refreshGitStatusForWorktreeStrict,
   type GitStatusRefreshDeps
 } from './git-status-refresh'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import type { GitStatusResult } from '../../../../shared/git-status-types'
 
 const MERGE_BASE = '1f3c0d9a5b6e7f8091a2b3c4d5e6f708192a3b4c'
@@ -31,11 +32,10 @@ function stubGitStatus(): ReturnType<typeof vi.fn> {
   const gitStatus = vi.fn().mockResolvedValue(status)
   vi.stubGlobal('window', {
     api: {
-      git: {
-        status: gitStatus,
-        cancelStatus: vi.fn().mockResolvedValue(undefined),
-        upstreamStatus: vi.fn().mockResolvedValue({ hasUpstream: false, ahead: 0, behind: 0 })
-      }
+      runtime: localRuntimeApi({
+        'git.status': gitStatus,
+        'git.upstreamStatus': () => ({ hasUpstream: false, ahead: 0, behind: 0 })
+      })
     }
   })
   return gitStatus
@@ -63,8 +63,7 @@ describe('branch line total request gate on git status refreshes', () => {
     // runs no ranged diff, so a background worktree costs nothing.
     expect(gitStatus).toHaveBeenCalledWith({
       admissionTier: 'status',
-      worktreePath: '/repo',
-      connectionId: 'ssh-1'
+      worktree: 'id:wt-hidden'
     })
   })
 
@@ -82,8 +81,7 @@ describe('branch line total request gate on git status refreshes', () => {
 
     expect(gitStatus).toHaveBeenCalledWith({
       admissionTier: 'status',
-      worktreePath: '/repo',
-      connectionId: undefined
+      worktree: 'id:wt-1'
     })
   })
 
@@ -100,8 +98,7 @@ describe('branch line total request gate on git status refreshes', () => {
 
     expect(gitStatus).toHaveBeenCalledWith({
       admissionTier: 'status',
-      worktreePath: '/other-repo',
-      connectionId: undefined
+      worktree: 'id:wt-background'
     })
   })
 
@@ -121,8 +118,7 @@ describe('branch line total request gate on git status refreshes', () => {
 
     expect(gitStatus).toHaveBeenCalledWith({
       admissionTier: 'status',
-      worktreePath: '/repo',
-      connectionId: 'ssh-1',
+      worktree: 'id:wt-1',
       branchLineTotalMergeBase: MERGE_BASE
     })
   })
@@ -141,8 +137,7 @@ describe('branch line total request gate on git status refreshes', () => {
 
     expect(gitStatus).toHaveBeenCalledWith({
       admissionTier: 'status',
-      worktreePath: '/repo',
-      connectionId: undefined,
+      worktree: 'id:wt-1',
       reuseLineStats: true,
       branchLineTotalMergeBase: MERGE_BASE
     })
@@ -163,7 +158,7 @@ describe('branch line total request gate on git status refreshes', () => {
 
     expect(gitStatus).toHaveBeenCalledWith(
       expect.objectContaining({
-        worktreePath: '/repo',
+        worktree: 'id:wt-1',
         branchLineTotalMergeBase: MERGE_BASE
       })
     )
@@ -189,14 +184,12 @@ describe('branch line total request gate on git status refreshes', () => {
 
     expect(gitStatus).toHaveBeenNthCalledWith(1, {
       admissionTier: 'status',
-      worktreePath: '/repo',
-      connectionId: undefined,
+      worktree: 'id:wt-1',
       branchLineTotalMergeBase: MERGE_BASE
     })
     expect(gitStatus).toHaveBeenNthCalledWith(2, {
       admissionTier: 'status',
-      worktreePath: '/repo',
-      connectionId: undefined,
+      worktree: 'id:wt-1',
       branchLineTotalMergeBase: 'rebased-merge-base'
     })
   })
@@ -213,8 +206,7 @@ describe('branch line total request gate on git status refreshes', () => {
 
     expect(gitStatus).toHaveBeenCalledWith({
       admissionTier: 'interactive',
-      worktreePath: '/repo',
-      connectionId: undefined,
+      worktree: 'id:wt-strict',
       bypassEffectiveUpstreamNegativeCache: true
     })
   })
@@ -234,8 +226,7 @@ describe('branch line total request gate on git status refreshes', () => {
 
     expect(gitStatus).toHaveBeenCalledWith({
       admissionTier: 'interactive',
-      worktreePath: '/repo',
-      connectionId: undefined,
+      worktree: 'id:wt-strict',
       bypassEffectiveUpstreamNegativeCache: true,
       branchLineTotalMergeBase: MERGE_BASE
     })

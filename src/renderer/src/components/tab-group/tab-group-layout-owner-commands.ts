@@ -1,4 +1,4 @@
-// A layout-owner build's tab moves and group sizes. A move: main places the tab first and its frame
+// The tab moves and group sizes. A move: main places the tab first and its frame
 // shows the move, or while its stream is down, the reconnect's snapshot does; the flush that shows
 // it selects the tab, unless the user chose another selection since (L120).
 // Group sizes: drawn while dragging, main saves the ratio when the drag ends.

@@ -1,15 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { getDefaultWorkspaceSession } from '../../../../shared/constants'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
 import type { Store } from '../../../persistence'
 import {
   _resetClosedPaneFencesForTests,
-  fencedIfLayoutOwner,
+  fencedTopologyMutation,
   partitionsFence
 } from '../../../persistence/terminal-topology/closed-pane-binding-fence'
 import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 function session(leafIds: string[]): WorkspaceSessionState {
   const [first, second] = leafIds
@@ -45,7 +43,7 @@ describe('a spawn for a pane main closed while it waited', () => {
 
   it('starts nothing once main took the pane back', () => {
     const current = { value: session(['a', 'b']) }
-    fencedIfLayoutOwner(
+    fencedTopologyMutation(
       () => partitionsFence(['local'], () => current.value, true),
       () => ((current.value = session(['a'])), { value: null })
     )()
@@ -59,7 +57,7 @@ describe('a spawn for a pane main closed while it waited', () => {
     const current = { value: session(['a', 'b']) }
     expect(() => refuseClosedPaneSpawn(storeHolding(current), 't', 'b')).not.toThrow()
 
-    fencedIfLayoutOwner(
+    fencedTopologyMutation(
       () => partitionsFence(['local'], () => current.value, true),
       () => ((current.value = session(['a'])), { value: null })
     )()

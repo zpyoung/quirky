@@ -12,7 +12,6 @@ import { loadWorkspaceLayout } from '../../../shared/workspace-layout/workspace-
 import { WORKSPACE_LAYOUT_PROFILES } from '../../../shared/workspace-layout/workspace-layout-profile.test-fixture'
 import { saveWorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-save'
 import { createStoreSessionMockApi } from '../store/slices/store-session-test-harness'
-import { createTestStore } from '../store/slices/store-test-helpers'
 import {
   ACCEPTED_DIFFERENCES,
   GIT,
@@ -21,17 +20,12 @@ import {
 } from './startup-window-parity-differences.test-fixture'
 import {
   bootWindowFromPartitions,
+  createUpgradingWindowStore,
   diffStartupWindowViews,
   projectStartupWindowView
 } from './startup-window-view.test-fixture'
 
-// The window boots as today's (the oracle); main loads as it does once it owns the layout.
-const layoutOwner = vi.hoisted(() => ({ isMain: false }))
-vi.mock('../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
+// The window restores as an upgrading user's did (the oracle); main loads as it does now.
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/agent-status', async (importOriginal) => {
   const actual = await importOriginal<typeof AgentStatusModule>()
@@ -43,16 +37,11 @@ createStoreSessionMockApi()
 /** Main's startup sweep, then the shared Loader's round trip, as main would persist it. */
 function normalize(hostId: ExecutionHostId, session: WorkspaceSessionState): WorkspaceSessionState {
   let next = 0
-  layoutOwner.isMain = true
-  try {
-    const loaded = loadWorkspaceLayout(hostId, sweptAtStartup(hostId, structuredClone(session)), {
-      mintId: () => `minted-${++next}`,
-      mintLeafId: () => `00000000-0000-4000-9000-${String(++next).padStart(12, '0')}`
-    })
-    return saveWorkspaceLayout(loaded)
-  } finally {
-    layoutOwner.isMain = false
-  }
+  const loaded = loadWorkspaceLayout(hostId, sweptAtStartup(hostId, structuredClone(session)), {
+    mintId: () => `minted-${++next}`,
+    mintLeafId: () => `00000000-0000-4000-9000-${String(++next).padStart(12, '0')}`
+  })
+  return saveWorkspaceLayout(loaded)
 }
 
 const PROFILES = [...WORKSPACE_LAYOUT_PROFILES, ...LEGACY_WORKSPACE_LAYOUT_PROFILES]
@@ -63,10 +52,10 @@ describe('the window shows the same session before and after the shared Loader r
     async (name, { hostId, build }) => {
       const stored = build()
       const storedView = projectStartupWindowView(
-        await bootWindowFromPartitions(createTestStore(), [{ hostId, session: stored }])
+        await bootWindowFromPartitions(createUpgradingWindowStore(), [{ hostId, session: stored }])
       )
       const normalizedView = projectStartupWindowView(
-        await bootWindowFromPartitions(createTestStore(), [
+        await bootWindowFromPartitions(createUpgradingWindowStore(), [
           { hostId, session: normalize(hostId, stored) }
         ])
       )
@@ -105,7 +94,7 @@ describe('the window shows the same session before and after the shared Loader r
       (entry) => entry.name === 'legacy row repeating a tab-bar tab’s terminal, selected'
     )!
     const view = projectStartupWindowView(
-      await bootWindowFromPartitions(createTestStore(), [
+      await bootWindowFromPartitions(createUpgradingWindowStore(), [
         { hostId: profile.hostId, session: normalize(profile.hostId, profile.build()) }
       ])
     )
@@ -118,7 +107,7 @@ describe('the window shows the same session before and after the shared Loader r
       (entry) => entry.name === 'session from before the tab bar, with an open file'
     )!
     const view = projectStartupWindowView(
-      await bootWindowFromPartitions(createTestStore(), [
+      await bootWindowFromPartitions(createUpgradingWindowStore(), [
         { hostId: profile.hostId, session: profile.build() }
       ])
     )

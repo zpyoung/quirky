@@ -70,15 +70,12 @@ export const createProjectActions = (
     const request = (async (): Promise<GetProjectViewTableResult> => {
       await acquireWorkItemSlot()
       try {
-        const envelope =
-          target.kind === 'environment'
-            ? await callRuntimeRpc<GetProjectViewTableResult>(
-                target,
-                'github.project.viewTable',
-                args,
-                { timeoutMs: 60_000 }
-              )
-            : await window.api.gh.getProjectViewTable(args)
+        const envelope = await callRuntimeRpc<GetProjectViewTableResult>(
+          target,
+          'github.project.viewTable',
+          args,
+          { timeoutMs: 60_000 }
+        )
         // Why: the bounded upgrade wait can leave us running beside a stronger request for this
         // key, so neither write below may land once it owns the key — a late non-OK reply would
         // otherwise stamp its error over the fresher table (or over a newer error) at the known key.

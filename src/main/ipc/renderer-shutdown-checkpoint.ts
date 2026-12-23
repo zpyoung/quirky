@@ -11,8 +11,6 @@ import type { WorkspaceSessionState } from '../../shared/workspace-session-state
 import type { Store } from '../persistence'
 import { isFrozenQuirkydSourceSessionPartition } from '../ssh/quirkyd-retained-source'
 import { windowViewSaveForMain, type ReconnectFactsFor } from '../persistence/window-save-view'
-import { reportWindowSaveDrift } from '../persistence/window-save-divergence'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import { formatShutdownCheckpointFailureReason } from '../../shared/renderer-shutdown-events'
 
 type StageBeforeUnloadSyncArgs = {
@@ -20,7 +18,7 @@ type StageBeforeUnloadSyncArgs = {
   ui: Partial<PersistedUIState>
 }
 
-/** Layout-owner builds: main's quit capture of the agents of the panes a partition holds. */
+/** Main's quit capture of the agents of the panes a partition holds. */
 export type QuitResumeRecordsFor = (session: WorkspaceSessionState) => SleepingAgentSessionRecord[]
 
 /**
@@ -84,7 +82,7 @@ function flushStagedStateWithDeadline(store: Store): Promise<ShutdownCheckpointR
 }
 
 /**
- * Switch point: main keeps its own layout over the window's and takes its view and facts, with its
+ * Main keeps its own layout over the window's and takes its view and facts, with its
  * quit capture's resume records written into its own first.
  */
 function stagedSessionForMain(
@@ -96,7 +94,6 @@ function stagedSessionForMain(
 ): WorkspaceSessionState {
   const session = store.getWorkspaceSession(hostId)
   const stored = withQuitSleepRecords(hostId, session, quitResumeRecordsFor(session))
-  reportWindowSaveDrift(stored, state, hostId, 'shutdown-checkpoint')
   return windowViewSaveForMain(stored, state, hostId, reconnectFactsFor)
 }
 
@@ -114,9 +111,7 @@ export function registerRendererShutdownCheckpointHandler(
       for (const { state, hostId } of args.sessions) {
         if (!isFrozenQuirkydSourceSessionPartition(store, hostId)) {
           store.stageWorkspaceSessionBeforeUnload(
-            QUIRKY_LAYOUT_OWNER_IS_MAIN
-              ? stagedSessionForMain(store, state, hostId, quitResumeRecordsFor, reconnectFactsFor)
-              : state,
+            stagedSessionForMain(store, state, hostId, quitResumeRecordsFor, reconnectFactsFor),
             hostId
           )
         }

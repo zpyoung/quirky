@@ -7,17 +7,10 @@ import { createDeferred } from './pty-connection-test-async'
 import type { splitPaneInMain } from './terminal-pane-split-in-main'
 
 const mocks = vi.hoisted(() => ({
-  layoutOwnerIsMain: false,
   recordCreatedTerminalPaneSplit: vi.fn(),
   resolveSplitCwd: vi.fn(),
   splitPaneInMain: vi.fn<typeof splitPaneInMain>(),
   splitWebRuntimeTerminal: vi.fn()
-}))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
 }))
 
 vi.mock('./terminal-pane-split-in-main', async (importOriginal) => ({
@@ -49,17 +42,17 @@ function makeManager(splitPane: ReturnType<typeof vi.fn>): PaneManager {
   return { splitPane, getNumericIdForLeaf } as unknown as PaneManager
 }
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the split reads only the pane's ids and grid size.
-const LAYOUT_OWNER_SOURCE_PANE = {
-  id: 1,
-  leafId: 'leaf-1',
-  terminal: { cols: 80, rows: 24 }
-} as unknown as ManagedPane
+function makePane(id: number, leafId: string): ManagedPane {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the split reads only the pane's ids and grid size.
+  return { id, leafId, terminal: { cols: 80, rows: 24 } } as unknown as ManagedPane
+}
+const SOURCE_PANE = makePane(1, 'leaf-1')
 
 describe('splitTerminalPaneWithInheritedCwd', () => {
   beforeEach(() => {
-    mocks.layoutOwnerIsMain = false
     mocks.splitPaneInMain.mockReset()
+    // A paired server owns the workspace unless a test says main does.
+    mocks.splitPaneInMain.mockReturnValue(false)
     mocks.recordCreatedTerminalPaneSplit.mockReset()
     mocks.resolveSplitCwd.mockReset()
     mocks.splitWebRuntimeTerminal.mockReset()
@@ -80,7 +73,7 @@ describe('splitTerminalPaneWithInheritedCwd', () => {
         paneTransports: new Map([[1, transport]]),
         paneCwdMap: new Map(),
         fallbackCwd: '/fallback',
-        pane: { id: 1, leafId: 'leaf-1' } as ManagedPane,
+        pane: SOURCE_PANE,
         direction: 'vertical',
         source
       })
@@ -94,7 +87,7 @@ describe('splitTerminalPaneWithInheritedCwd', () => {
     }
   )
 
-  it('keeps the existing local split-and-focus path unchanged', () => {
+  it('keeps the existing local split-and-focus path for a paired server’s workspace', () => {
     const createdPane = { id: 2 }
     const splitPane = vi.fn(() => createdPane)
 
@@ -105,7 +98,7 @@ describe('splitTerminalPaneWithInheritedCwd', () => {
       paneTransports: new Map(),
       paneCwdMap: new Map([[1, { cwd: '/cached', confirmed: true }]]),
       fallbackCwd: '/fallback',
-      pane: { id: 1, leafId: 'leaf-1' } as ManagedPane,
+      pane: SOURCE_PANE,
       direction: 'horizontal',
       source: 'keyboard'
     })
@@ -142,7 +135,7 @@ describe('splitTerminalPaneWithInheritedCwd', () => {
       paneTransports: new Map([[1, { getPtyId: () => 'pty-1' } as PtyTransport]]),
       paneCwdMap: new Map(),
       fallbackCwd: '/fallback',
-      pane: { id: 1, leafId: 'leaf-1' } as ManagedPane,
+      pane: SOURCE_PANE,
       direction: 'vertical',
       source: 'keyboard'
     })
@@ -171,8 +164,8 @@ describe('splitTerminalPaneWithInheritedCwd', () => {
 
   it('reuses one pending cwd lookup across rapid nested splits', () => {
     const cwd = createDeferred<string>()
-    const firstCreatedPane = { id: 2, leafId: 'leaf-2' } as ManagedPane
-    const secondCreatedPane = { id: 3, leafId: 'leaf-3' } as ManagedPane
+    const firstCreatedPane = makePane(2, 'leaf-2')
+    const secondCreatedPane = makePane(3, 'leaf-3')
     const splitPane = vi
       .fn()
       .mockReturnValueOnce(firstCreatedPane)
@@ -188,7 +181,7 @@ describe('splitTerminalPaneWithInheritedCwd', () => {
       paneTransports: new Map([[1, { getPtyId: () => 'pty-1' } as PtyTransport]]),
       paneCwdMap,
       fallbackCwd: '/fallback',
-      pane: { id: 1, leafId: 'leaf-1' } as ManagedPane,
+      pane: SOURCE_PANE,
       direction: 'vertical',
       source: 'keyboard'
     })
@@ -198,6 +191,7 @@ describe('splitTerminalPaneWithInheritedCwd', () => {
       confirmed: false,
       pendingCwd: cwd.promise
     })
+    const lookups = mocks.resolveSplitCwd.mock.calls.length
     splitTerminalPaneWithInheritedCwd({
       worktreeId: 'worktree-1',
       tabId: 'tab-1',
@@ -210,7 +204,7 @@ describe('splitTerminalPaneWithInheritedCwd', () => {
       source: 'keyboard'
     })
 
-    expect(mocks.resolveSplitCwd).toHaveBeenCalledOnce()
+    expect(mocks.resolveSplitCwd).toHaveBeenCalledTimes(lookups)
     expect(splitPane).toHaveBeenNthCalledWith(1, 1, 'vertical', {
       cwdPromise: cwd.promise
     })
@@ -219,7 +213,7 @@ describe('splitTerminalPaneWithInheritedCwd', () => {
     })
   })
 
-  it('does not resolve cwd or split a stale manager when the live manager is gone', () => {
+  it('does not split a stale manager when the live manager is gone', () => {
     const staleSplitPane = vi.fn()
 
     splitTerminalPaneWithInheritedCwd({
@@ -230,38 +224,20 @@ describe('splitTerminalPaneWithInheritedCwd', () => {
       paneTransports: new Map<number, PtyTransport>(),
       paneCwdMap: new Map(),
       fallbackCwd: '/fallback',
-      pane: { id: 1, leafId: 'leaf-1' } as ManagedPane,
+      pane: SOURCE_PANE,
       direction: 'horizontal',
       source: 'context_menu'
     })
 
     expect(staleSplitPane).not.toHaveBeenCalled()
-    expect(mocks.resolveSplitCwd).not.toHaveBeenCalled()
+    // Only the lookup made for main's request; none for a local split.
+    expect(mocks.resolveSplitCwd).toHaveBeenCalledOnce()
     expect(mocks.recordCreatedTerminalPaneSplit).not.toHaveBeenCalled()
   })
 
-  it('never asks main in a window-owned build', () => {
+  it('asks main to split and start the pane, and leaves drawing it to main’s frame', () => {
     const splitPane = vi.fn(() => ({ id: 2 }))
-
-    splitTerminalPaneWithInheritedCwd({
-      worktreeId: 'worktree-1',
-      tabId: 'tab-1',
-      manager: makeManager(splitPane),
-      paneTransports: new Map(),
-      paneCwdMap: new Map([[1, { cwd: '/cached', confirmed: true }]]),
-      fallbackCwd: '/fallback',
-      pane: { id: 1, leafId: 'leaf-1' } as ManagedPane,
-      direction: 'vertical',
-      source: 'keyboard'
-    })
-
-    expect(mocks.splitPaneInMain).not.toHaveBeenCalled()
-    expect(splitPane).toHaveBeenCalledWith(1, 'vertical', { cwd: '/cached' })
-  })
-
-  it('in a layout-owner build, asks main to split and start the pane, and leaves drawing it to main’s frame', () => {
-    const splitPane = vi.fn(() => ({ id: 2 }))
-    splitInLayoutOwnerBuild(makeManager(splitPane))
+    splitThroughMain(makeManager(splitPane))
 
     expect(mocks.splitPaneInMain).toHaveBeenCalledWith(
       {
@@ -280,18 +256,16 @@ describe('splitTerminalPaneWithInheritedCwd', () => {
     expect(mocks.recordCreatedTerminalPaneSplit).not.toHaveBeenCalled()
   })
 
-  it('in a layout-owner build, splits here when main answers as today', () => {
+  it('splits here when main answers as today', () => {
     const splitPane = vi.fn(() => ({ id: 2 }))
-    splitInLayoutOwnerBuild(makeManager(splitPane))
+    splitThroughMain(makeManager(splitPane))
 
     mocks.splitPaneInMain.mock.calls[0]?.[1]()
 
     expect(splitPane).toHaveBeenCalledWith(1, 'vertical', { cwd: '/cached' })
   })
 
-  it('in a layout-owner build, splits as today where a paired server owns the layout', () => {
-    mocks.layoutOwnerIsMain = true
-    mocks.splitPaneInMain.mockReturnValue(false)
+  it('splits as today where a paired server owns the layout', () => {
     const splitPane = vi.fn(() => ({ id: 2 }))
 
     splitTerminalPaneWithInheritedCwd({
@@ -301,7 +275,7 @@ describe('splitTerminalPaneWithInheritedCwd', () => {
       paneTransports: new Map(),
       paneCwdMap: new Map([[1, { cwd: '/cached', confirmed: true }]]),
       fallbackCwd: '/fallback',
-      pane: LAYOUT_OWNER_SOURCE_PANE,
+      pane: SOURCE_PANE,
       direction: 'horizontal',
       source: 'keyboard'
     })
@@ -309,8 +283,7 @@ describe('splitTerminalPaneWithInheritedCwd', () => {
     expect(splitPane).toHaveBeenCalledWith(1, 'horizontal', { cwd: '/cached' })
   })
 
-  function splitInLayoutOwnerBuild(manager: PaneManager): void {
-    mocks.layoutOwnerIsMain = true
+  function splitThroughMain(manager: PaneManager): void {
     mocks.splitPaneInMain.mockReturnValue(true)
     splitTerminalPaneWithInheritedCwd({
       worktreeId: 'worktree-1',
@@ -319,7 +292,7 @@ describe('splitTerminalPaneWithInheritedCwd', () => {
       paneTransports: new Map(),
       paneCwdMap: new Map([[1, { cwd: '/cached', confirmed: true }]]),
       fallbackCwd: '/fallback',
-      pane: LAYOUT_OWNER_SOURCE_PANE,
+      pane: SOURCE_PANE,
       direction: 'vertical',
       source: 'keyboard'
     })

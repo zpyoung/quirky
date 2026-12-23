@@ -4,11 +4,12 @@ import type { LocalProjectGhExecOptions } from '../project-runtime-git-options'
 import { getIssue, getPRCheckDetails, getPRChecks, getPRComments } from '../github/client'
 import { getPRFileContents } from '../github/work-item-details'
 import { getRepoRoutingConnectionId } from '../../shared/execution-host'
+import type { RuntimeRepoSelector } from './runtime-repo-selector'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
 
 type RuntimeGitHubReviewQueryCommandsDeps = {
-  resolveRepo: (selector: string) => Promise<Repo>
+  resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   getLocalGitArgs: (repo: Repo) => LocalGitArgs
 }
 
@@ -16,7 +17,7 @@ export class RuntimeGitHubReviewQueryCommands {
   constructor(private readonly deps: RuntimeGitHubReviewQueryCommandsDeps) {}
 
   async getRepoIssue(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     number: number
   ): Promise<Awaited<ReturnType<typeof getIssue>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
@@ -29,7 +30,7 @@ export class RuntimeGitHubReviewQueryCommands {
   }
 
   async getRepoPRChecks(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     prNumber: number,
     headSha?: string,
     prRepo?: GitHubOwnerRepo | null,
@@ -48,7 +49,7 @@ export class RuntimeGitHubReviewQueryCommands {
   }
 
   async getRepoPRCheckDetails(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     args: {
       checkRunId?: number
       workflowRunId?: number
@@ -70,7 +71,7 @@ export class RuntimeGitHubReviewQueryCommands {
   }
 
   async getRepoPRComments(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     prNumber: number,
     prRepo?: GitHubOwnerRepo | null,
     options?: { noCache?: boolean }
@@ -86,7 +87,7 @@ export class RuntimeGitHubReviewQueryCommands {
   }
 
   async getRepoPRFileContents(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     args: {
       prNumber: number
       prRepo?: GitHubOwnerRepo | null

@@ -1,3 +1,4 @@
+import { localGitHubRuntimeApi } from '../github/github-runtime-mock.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { create } from 'zustand'
 
@@ -10,6 +11,7 @@ import type { PRCheckDetail } from '../../../../shared/github/check-types'
 import type { PRInfo } from '../../../../shared/github/pull-request-types'
 
 const mockApi = {
+  runtime: localGitHubRuntimeApi((): object => mockApi.gh),
   gh: {
     prChecks: vi.fn()
   },
@@ -86,16 +88,14 @@ describe('createGitHubSlice.fetchPRChecks checks cache freshness', () => {
 
     expect(mockApi.gh.prChecks).toHaveBeenCalledTimes(2)
     expect(mockApi.gh.prChecks).toHaveBeenNthCalledWith(1, {
-      repoPath,
-      repoId,
+      repo: 'path:/repo',
       prNumber: 12,
       headSha: undefined,
       prRepo: null,
       noCache: false
     })
     expect(mockApi.gh.prChecks).toHaveBeenNthCalledWith(2, {
-      repoPath,
-      repoId,
+      repo: 'path:/repo',
       prNumber: 12,
       headSha: undefined,
       prRepo: null,
@@ -167,8 +167,7 @@ describe('createGitHubSlice.fetchPRChecks checks cache freshness', () => {
     await expect(forced).resolves.toEqual(forcedChecks)
     expect(mockApi.gh.prChecks).toHaveBeenCalledTimes(2)
     expect(mockApi.gh.prChecks).toHaveBeenNthCalledWith(2, {
-      repoPath,
-      repoId,
+      repo: 'path:/repo',
       prNumber: 12,
       headSha: undefined,
       prRepo: null,
@@ -200,8 +199,7 @@ describe('createGitHubSlice.fetchPRChecks checks cache freshness', () => {
     await expect(first).resolves.toEqual(checks)
     await expect(second).resolves.toEqual(checks)
     expect(mockApi.gh.prChecks).toHaveBeenCalledWith({
-      repoPath,
-      repoId,
+      repo: 'path:/repo',
       prNumber: 12,
       headSha: undefined,
       prRepo: null,
@@ -226,8 +224,7 @@ describe('createGitHubSlice.fetchPRChecks checks cache freshness', () => {
 
     expect(mockApi.gh.prChecks).toHaveBeenCalledTimes(2)
     expect(mockApi.gh.prChecks).toHaveBeenNthCalledWith(2, {
-      repoPath,
-      repoId,
+      repo: 'path:/repo',
       prNumber: 12,
       headSha: undefined,
       prRepo: null,

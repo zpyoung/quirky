@@ -57,20 +57,12 @@ export function createProjectGroupMutationActions(
         if (!target) {
           return null
         }
-        const group =
-          target.kind === 'local'
-            ? await window.api.projectGroups.create({
-                name,
-                createdFrom: 'manual'
-              })
-            : (
-                await callRuntimeRpc<{ group: ProjectGroup }>(
-                  target,
-                  'projectGroup.create',
-                  { name, createdFrom: 'manual' },
-                  { timeoutMs: 15_000 }
-                )
-              ).group
+        const { group } = await callRuntimeRpc<{ group: ProjectGroup }>(
+          target,
+          'projectGroup.create',
+          { name, createdFrom: 'manual' },
+          { timeoutMs: 15_000 }
+        )
         const ownedGroup = adoptFromEndpoint(target, { kind: 'projectGroup', row: group })
         const ownerHostId = getProjectGroupHostId(ownedGroup)
         set((s) => {
@@ -103,17 +95,12 @@ export function createProjectGroupMutationActions(
         if (!target) {
           return false
         }
-        const updated =
-          target.kind === 'local'
-            ? await window.api.projectGroups.update({ groupId, updates })
-            : (
-                await callRuntimeRpc<{ group: ProjectGroup | null }>(
-                  target,
-                  'projectGroup.update',
-                  { groupId, updates },
-                  { timeoutMs: 15_000 }
-                )
-              ).group
+        const { group: updated } = await callRuntimeRpc<{ group: ProjectGroup | null }>(
+          target,
+          'projectGroup.update',
+          { groupId, updates },
+          { timeoutMs: 15_000 }
+        )
         if (
           !updated ||
           (updates.rootProjectOrder !== undefined &&
@@ -150,17 +137,12 @@ export function createProjectGroupMutationActions(
             ? { removeContainedProjects: options.removeContainedProjects }
             : {})
         }
-        const deleted =
-          target.kind === 'local'
-            ? await window.api.projectGroups.delete(deleteArgs)
-            : (
-                await callRuntimeRpc<{ deleted: boolean }>(
-                  target,
-                  'projectGroup.delete',
-                  deleteArgs,
-                  { timeoutMs: 15_000 }
-                )
-              ).deleted
+        const { deleted } = await callRuntimeRpc<{ deleted: boolean }>(
+          target,
+          'projectGroup.delete',
+          deleteArgs,
+          { timeoutMs: 15_000 }
+        )
         if (!deleted) {
           return false
         }
@@ -285,23 +267,19 @@ export function createProjectGroupMutationActions(
           notifyProjectGroupOnOtherHost()
           return false
         }
-        const moved =
-          target.kind === 'local'
-            ? await window.api.projectGroups.moveProject({
-                projectId: repo.id,
-                groupId,
-                order,
-                hostId: repoHostId
-              })
-            : (
-                await callRuntimeRpc<{ repo: Repo | null }>(
-                  target,
-                  'projectGroup.moveProject',
-                  // Why connectionId: the server's own twins differ only by their SSH target there.
-                  { repo: repo.id, groupId, order, connectionId: repo.connectionId ?? null },
-                  { timeoutMs: 15_000 }
-                )
-              ).repo
+        const { repo: moved } = await callRuntimeRpc<{ repo: Repo | null }>(
+          target,
+          'projectGroup.moveProject',
+          {
+            repo: repo.id,
+            groupId,
+            order,
+            // Why connectionId: a server's own twins differ only by their SSH target there.
+            connectionId: repo.connectionId ?? null,
+            ...(target.kind === 'local' ? { repoHostId } : {})
+          },
+          { timeoutMs: 15_000 }
+        )
         if (!moved) {
           return false
         }

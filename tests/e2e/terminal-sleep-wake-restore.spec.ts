@@ -239,6 +239,8 @@ test.describe('Terminal sleep wake restore', () => {
       await waitForActiveTerminalManager(quirkyPage, 30_000)
       const awakePtyId = await waitForActivePanePtyId(quirkyPage)
       const afterWakeDebug = await readSleepWakeTerminalDebug(quirkyPage, secondWorktreeId)
+      // the pane carries its old pty id while the wake spawn is still replaying history
+      await waitForTerminalOutput(quirkyPage, restoreMarker, 15_000, 20_000)
       const awakeTerminalContent = await getTerminalContent(quirkyPage, 20_000)
       for (const marker of expectedMarkers) {
         expect
@@ -259,7 +261,6 @@ test.describe('Terminal sleep wake restore', () => {
           })
           .toBe(true)
       }
-      await waitForTerminalOutput(quirkyPage, restoreMarker, 15_000, 20_000)
       await sendToTerminal(quirkyPage, awakePtyId, `printf '\\n${freshMarker}\\n'\r`)
       await waitForTerminalOutput(quirkyPage, freshMarker, 10_000, 20_000)
     } finally {

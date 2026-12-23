@@ -16,6 +16,7 @@ import type {
 import type { QuirkyRuntimeService } from './quirky-runtime'
 import { QuirkyRuntimeRpcServer } from './runtime-rpc'
 import { REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY } from '../../shared/protocol-version'
+import { TERMINAL_GUARDED_PROMPT_CAPABILITY } from '../../shared/terminal-guarded-prompt-capability'
 
 const REMOTE_RUNTIME_TEST_TIMEOUT_MS = 15_000
 const REMOTE_RUNTIME_REQUEST_TIMEOUT_MS = 5_000
@@ -661,7 +662,12 @@ describe('remote runtime request connection integration', () => {
             shared.request('status.get', undefined, REMOTE_RUNTIME_REQUEST_TIMEOUT_MS)
           ).resolves.toMatchObject({
             ok: true,
-            result: { capabilities: [REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY] }
+            result: {
+              capabilities: [
+                REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY,
+                TERMINAL_GUARDED_PROMPT_CAPABILITY
+              ]
+            }
           })
           await expect(
             shared.request('repo.list', undefined, REMOTE_RUNTIME_REQUEST_TIMEOUT_MS)

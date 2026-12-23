@@ -23,7 +23,6 @@ vi.mock('@/runtime/runtime-file-read-client', async (importOriginal) => ({
   ...(await importOriginal<typeof RuntimeFileReadClient>()),
   readRuntimeFileContent: mocks.readRuntimeFileContent
 }))
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -125,7 +124,7 @@ function fileIdentities() {
   }))
 }
 
-describe('a restored tab re-owned inside its own workspace, layout-owner build', () => {
+describe('a restored tab re-owned inside its own workspace', () => {
   let container: HTMLDivElement
   let root: Root
   let load: EditorPanelFileContentLoader | null

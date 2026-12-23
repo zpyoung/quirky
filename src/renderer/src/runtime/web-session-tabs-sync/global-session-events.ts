@@ -2,7 +2,7 @@ import type { RuntimeRpcResponse } from '../../../../shared/runtime-rpc-envelope
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/runtime-types'
 import { isRuntimeSubscriptionReplayResponse } from '../../../../shared/runtime-subscription-replay'
 import { useAppStore } from '../../store'
-import { recoverMirroredTerminalOrphansBeforeApply } from './mirror-terminal-orphan-recovery'
+import { recoverMirroredTerminalOrphansBeforeApply } from '../session-tabs-layout-compat/mirror-terminal-orphan-recovery'
 import {
   recordReceivedWebSessionTabsSnapshot,
   sessionTabsFreshnessKey,

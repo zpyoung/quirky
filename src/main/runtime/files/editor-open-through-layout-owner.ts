@@ -1,4 +1,4 @@
-// A file open main makes itself in a layout-owner build (CLI, phone, a host with no window): main
+// A file open main makes itself (CLI, phone, a host with no window): main
 // writes the editor tab, opening it in the group the window last reported, and a window, if one is
 // attached, only shows it. A paired server's workspace keeps today's window open.
 
@@ -13,7 +13,6 @@ import type { WindowLayoutCommand } from '../runtime-layout-apply'
 import type { RuntimeNotifier } from '../runtime-notifier-contract'
 import type { RuntimeFileCommandHost } from './file-command-host'
 import { isChatScratchWorktreeId } from './chat-scratch-file-root'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 
 export type EditorFileOpen = RuntimeEditorFileOpen
 
@@ -39,20 +38,16 @@ export function createRuntimeEditorFileOpener(
     }
     const notifier = host.getNotifier()
     const open = { worktreeId, filePath, relativePath, runtimeEnvironmentId, navigation, position }
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN || !notifier?.openFile) {
-      await openEditorFileThroughLayoutOwner(
-        {
-          ...host,
-          revealEditorTab: (shown) => notifier?.revealEditorTab?.(shown),
-          openInWindow: (inWindow) => openEditorFileInWindow(notifier, inWindow)
-        },
-        open
-      )
-      if (!notifier?.openFile) {
-        host.publishHeadlessTabs?.(worktreeId)
-      }
-    } else {
-      openEditorFileInWindow(notifier, open)
+    await openEditorFileThroughLayoutOwner(
+      {
+        ...host,
+        revealEditorTab: (shown) => notifier?.revealEditorTab?.(shown),
+        openInWindow: (inWindow) => openEditorFileInWindow(notifier, inWindow)
+      },
+      open
+    )
+    if (!notifier?.openFile) {
+      host.publishHeadlessTabs?.(worktreeId)
     }
   }
 }

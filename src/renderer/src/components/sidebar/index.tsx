@@ -36,6 +36,7 @@ const SleepTwinWorkspaceDialog = lazyWithRetry(() => import('./SleepTwinWorkspac
 const WorktreeVisibilityDialog = lazyWithRetry(() => import('./WorktreeVisibilityDialog'))
 const ForgetSshWorkspaceDialog = lazyWithRetry(() => import('./ForgetSshWorkspaceDialog'))
 const AgentDashboardSidebarHost = lazyWithRetry(() => import('./AgentDashboardSidebarHost'))
+const AgentDashboardSidebarEntry = lazyWithRetry(() => import('./AgentDashboardSidebarEntry'))
 
 const MIN_WIDTH = 220
 const MAX_WIDTH = 500
@@ -180,6 +181,12 @@ function Sidebar({
           <>
             {/* Fixed controls */}
             {docked ? null : <SidebarNav />}
+            {/* the rail replaces the nav list but has no destination for the dashboard drawer */}
+            {docked && showAgentDashboard ? (
+              <React.Suspense fallback={null}>
+                <AgentDashboardSidebarEntry />
+              </React.Suspense>
+            ) : null}
             {sidebarBody !== 'agents' ? (
               <>
                 <BotsSidebarSection />

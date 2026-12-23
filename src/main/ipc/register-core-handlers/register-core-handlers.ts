@@ -1,5 +1,4 @@
 import { app } from 'electron'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { registerAppHandlers } from '../app'
 import { registerCliHandlers } from '../cli'
 import { registerPreflightHandlers } from '../preflight'
@@ -11,11 +10,6 @@ import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generati
 import { registerFilesystemWatcherHandlers } from '../filesystem-watcher-handlers'
 import { registerUsageProviderHandlers } from '../usage-provider-handlers'
 import { registerGitHubHandlers } from '../github'
-import { registerGitLabHandlers } from '../gitlab'
-import { registerHostedReviewHandlers } from '../hosted-review'
-import { registerLinearHandlers } from '../linear'
-import { registerJiraHandlers } from '../jira'
-import { registerJiraIssueSummaryGenerationHandlers } from '../jira-issue-summary-generation'
 import { registerCrashReportingHandlers } from '../crash-reporting'
 import { registerExportHandlers } from '../export'
 import { registerStatsHandlers } from '../stats'
@@ -40,6 +34,7 @@ import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser'
 import { registerBrowserServerDownloadCopyHandlers } from '../browser-server-download-copy-ipc'
 import { setTrustedBrowserRendererWebContentsId } from '../browser-renderer-trust'
 import { registerSessionHandlers } from '../session'
+import { createDesktopSettingsEffects } from '../desktop-settings-effects'
 import { registerSettingsHandlers } from '../settings'
 import { registerForkSessionHandoffHandlers } from '../../fork-session-handoff/session-lineage-ipc'
 import { registerSessionInfoIpcHandlers } from '../../fork-session-info/session-info-ipc'
@@ -160,13 +155,9 @@ export function registerCoreHandlers(
 
   registerAppHandlers(store, {
     quitResumeRecordsFor: (session) => runtime.quitResumeRecordsFor(session),
-    // Switch point: main derives what the next startup reconnects instead of taking the window's.
-    ...(QUIRKY_LAYOUT_OWNER_IS_MAIN
-      ? {
-          reconnectFactsFor: (session, partition) =>
-            runtime.shutdownReconnectFactsFor(session, partition)
-        }
-      : {}),
+    // Main derives what the next startup reconnects instead of taking the window's.
+    reconnectFactsFor: (session, partition) =>
+      runtime.shutdownReconnectFactsFor(session, partition),
     onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
     // Why here, not onBeforeRelaunch: restart and profile switches quit through will-quit, which closes it.
     onBeforeRelaunchExit: () => closeNotificationDismissalsBeforeRelaunch(runtime)
@@ -185,11 +176,6 @@ export function registerCoreHandlers(
   registerCursorAccountHandlers()
   registerRateLimitHandlers(rateLimits, codexAccounts)
   registerGitHubHandlers(store, stats)
-  registerGitLabHandlers(store)
-  registerHostedReviewHandlers(store, stats)
-  registerLinearHandlers()
-  registerJiraHandlers()
-  registerJiraIssueSummaryGenerationHandlers(store, commitMessageAgentEnv)
   if (crashReports) {
     registerCrashReportingHandlers(crashReports)
   }
@@ -208,9 +194,10 @@ export function registerCoreHandlers(
   registerTerminalRenderDesyncEvidenceHandler()
   registerComputerUsePermissionHandlers()
   registerSettingsHandlers(store, agentAwakeService)
+  runtime.setSettingsWriteEffects(createDesktopSettingsEffects(store, agentAwakeService))
   registerForkSessionHandoffHandlers()
   registerSessionInfoIpcHandlers()
-  registerLazySkillsHandlers(store, runtime)
+  registerLazySkillsHandlers(store)
   if (automations) {
     registerAutomationHandlers(store, automations)
   }
@@ -236,11 +223,7 @@ export function registerCoreHandlers(
   registerWorkspaceSpaceHandlers(store)
   registerWorkspacePortHandlers(store)
   registerLocalhostWorktreeLabelHandlers(store)
-  if (commitMessageAgentEnv) {
-    registerFilesystemHandlers(store, commitMessageAgentEnv)
-  } else {
-    registerFilesystemHandlers(store)
-  }
+  registerFilesystemHandlers(store)
   registerFilesystemWatcherHandlers()
   registerRuntimeHandlers(runtime)
   registerLedgerHandlers(runtime, { userDataPath: app.getPath('userData') })

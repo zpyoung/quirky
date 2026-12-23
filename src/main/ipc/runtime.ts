@@ -29,11 +29,15 @@ function boundTerminalFitRestore(pending: Promise<boolean>): Promise<boolean> {
 export function registerRuntimeHandlers(runtime: QuirkyRuntimeService): void {
   const pendingTerminalFitRestores = new Map<string, Promise<boolean>>()
   const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
+  // One registry for every window call; building it per call costs more than most handlers.
+  const dispatcher = new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS })
+  const cancellableCalls = new Map<string, AbortController>()
   ipcMain.removeHandler('runtime:syncWindowGraph')
   ipcMain.removeHandler('runtime:getStatus')
   ipcMain.removeHandler('runtime:call')
   ipcMain.removeHandler('runtime:subscribe')
   ipcMain.removeAllListeners('runtime:unsubscribe')
+  ipcMain.removeAllListeners('runtime:cancelCall')
 
   ipcMain.handle(
     'runtime:syncWindowGraph',
@@ -70,29 +74,45 @@ export function registerRuntimeHandlers(runtime: QuirkyRuntimeService): void {
     'runtime:call',
     async (
       event,
-      args: { method: string; params?: unknown }
+      args: { method: string; params?: unknown; callId?: string }
     ): Promise<RuntimeRpcResponse<unknown>> => {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime RPC call must originate from the current main frame')
       }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher's RpcSuccess/RpcFailure union is the same envelope RuntimeRpcResponse describes; only the `result` generic differs, and this call site declares it as unknown.
-      return (await new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS }).dispatch(
-        {
-          id: 'desktop-ipc',
-          authToken: 'desktop-ipc',
-          method: args.method,
-          params: args.params
-        },
-        {
-          clientId: 'desktop-renderer',
-          caller: DESKTOP_RPC_CALLER,
-          clientKind: 'runtime',
-          connectionId: desktopSenders.connectionIdFor(event.sender),
-          clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+      const callKey = args.callId ? `${event.sender.id}:${args.callId}` : null
+      const controller = callKey ? new AbortController() : null
+      if (callKey && controller) {
+        cancellableCalls.set(callKey, controller)
+      }
+      try {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher's RpcSuccess/RpcFailure union is the same envelope RuntimeRpcResponse describes; only the `result` generic differs, and this call site declares it as unknown.
+        return (await dispatcher.dispatch(
+          {
+            id: 'desktop-ipc',
+            authToken: 'desktop-ipc',
+            method: args.method,
+            params: args.params
+          },
+          {
+            ...(controller ? { signal: controller.signal } : {}),
+            clientId: 'desktop-renderer',
+            caller: DESKTOP_RPC_CALLER,
+            clientKind: 'runtime',
+            connectionId: desktopSenders.connectionIdFor(event.sender),
+            clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+          }
+        )) as RuntimeRpcResponse<unknown>
+      } finally {
+        if (callKey) {
+          cancellableCalls.delete(callKey)
         }
-      )) as RuntimeRpcResponse<unknown>
+      }
     }
   )
+
+  ipcMain.on('runtime:cancelCall', (event, args: { callId: string }) => {
+    cancellableCalls.get(`${event.sender.id}:${args.callId}`)?.abort()
+  })
 
   ipcMain.handle(
     'runtime:subscribe',
@@ -113,7 +133,7 @@ export function registerRuntimeHandlers(runtime: QuirkyRuntimeService): void {
       // The controller outlives the dispatch: most streaming handlers return once set up and
       // keep streaming until their signal aborts, so `runtime:unsubscribe` or sender retirement
       // is what ends it, never the handler settling.
-      void new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS }).dispatchStreaming(
+      void dispatcher.dispatchStreaming(
         {
           id: args.subscriptionId,
           authToken: 'desktop-ipc',

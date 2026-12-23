@@ -1,3 +1,6 @@
+import type { GitHubRerunPRChecksResult } from '../../../../../shared/github/check-types'
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { getGitHubRuntimeRepoId, type GitHubRuntimeHost } from '@/lib/github-source-runtime-context'
@@ -38,28 +41,27 @@ export async function rerunPullRequestChecks(args: {
   const rerunContextOwner = args.committedChecksContextOwnerRef.current
   args.setRerunningOwner(rerunContextOwner)
   try {
-    const result = args.runtimeHost
-      ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.rerunPRChecks>>>(
-          { kind: 'environment', environmentId: args.runtimeHost.environmentId },
-          'github.rerunPRChecks',
+    const target = runtimeTargetForOwnerEnvironment(args.runtimeHost?.environmentId ?? null)
+    const result = await callRuntimeRpc<GitHubRerunPRChecksResult>(
+      target,
+      'github.rerunPRChecks',
+      {
+        ...gitHubRepoParams(
+          target,
+          getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
           {
-            repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
-            prNumber: args.item.number,
-            headSha: args.headSha,
-            failedOnly: args.failedOnly,
-            prRepo: args.prRepo
-          },
-          { timeoutMs: 30_000 }
-        )
-      : await window.api.gh.rerunPRChecks({
-          repoPath: args.repoPath ?? '',
-          repoId: args.repoId ?? undefined,
-          sourceContext: args.sourceContext,
-          prNumber: args.item.number,
-          headSha: args.headSha,
-          failedOnly: args.failedOnly,
-          prRepo: args.prRepo
-        })
+            repoPath: args.repoPath ?? '',
+            repoId: args.repoId,
+            sourceContext: args.sourceContext
+          }
+        ),
+        prNumber: args.item.number,
+        headSha: args.headSha,
+        failedOnly: args.failedOnly,
+        prRepo: args.prRepo
+      },
+      { timeoutMs: 30_000 }
+    )
     if (
       !args.mountedRef.current ||
       args.committedChecksContextOwnerRef.current !== rerunContextOwner

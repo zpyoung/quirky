@@ -10,9 +10,7 @@ import {
   surfaceRuntime
 } from '../terminal/surface/terminal-surface-replies.test-fixture'
 
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
-describe('session.tabs on a windowless server (switch on)', () => {
+describe('session.tabs on a windowless server', () => {
   it("a tab main renames reaches a subscribed phone's rows", async () => {
     vi.useFakeTimers()
     try {

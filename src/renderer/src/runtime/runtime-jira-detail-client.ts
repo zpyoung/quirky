@@ -51,19 +51,16 @@ export async function jiraGetIssueForTarget(
     siteId: siteId ?? undefined,
     ...(references ? { mediaFormat: 'reference' as const } : {})
   }
-  const issue =
-    target.kind === 'environment'
-      ? references
-        ? await callRuntimeRpc<JiraIssue | null>(target, 'jira.getIssue', args, {
-            timeoutMs: 30_000
-          })
-        : await readRemoteJiraPayload<JiraIssue | null>(
-            target,
-            'jira.getIssueStream',
-            'jira.getIssue',
-            args
-          )
-      : await window.api.jira.getIssue(args)
+  const issue = references
+    ? await callRuntimeRpc<JiraIssue | null>(target, 'jira.getIssue', args, {
+        timeoutMs: 30_000
+      })
+    : await readRemoteJiraPayload<JiraIssue | null>(
+        target,
+        'jira.getIssueStream',
+        'jira.getIssue',
+        args
+      )
   return issue
     ? { ...issue, description: migrateLegacyJiraImages(issue.description ?? '', target) }
     : null
@@ -86,9 +83,7 @@ export async function jiraUpdateIssueForTarget(
     )
   }
   const args = { key, updates, siteId: siteId ?? undefined }
-  return target.kind === 'environment'
-    ? callRuntimeRpc<JiraMutationResult>(target, 'jira.updateIssue', args, { timeoutMs: 30_000 })
-    : window.api.jira.updateIssue(args)
+  return callRuntimeRpc<JiraMutationResult>(target, 'jira.updateIssue', args, { timeoutMs: 30_000 })
 }
 
 export async function jiraAddIssueCommentForTarget(
@@ -98,11 +93,9 @@ export async function jiraAddIssueCommentForTarget(
   siteId?: string | null
 ): Promise<JiraCommentResult> {
   const args = { key, body, siteId: siteId ?? undefined }
-  return target.kind === 'environment'
-    ? callRuntimeRpc<JiraCommentResult>(target, 'jira.addIssueComment', args, {
-        timeoutMs: 30_000
-      })
-    : window.api.jira.addIssueComment(args)
+  return callRuntimeRpc<JiraCommentResult>(target, 'jira.addIssueComment', args, {
+    timeoutMs: 30_000
+  })
 }
 
 export async function jiraIssueCommentsForTarget(
@@ -118,19 +111,16 @@ export async function jiraIssueCommentsForTarget(
     siteId: siteId ?? undefined,
     ...(references ? { mediaFormat: 'reference' as const } : {})
   }
-  const comments =
-    target.kind === 'environment'
-      ? references
-        ? await callRuntimeRpc<JiraComment[]>(target, 'jira.issueComments', args, {
-            timeoutMs: 30_000
-          })
-        : await readRemoteJiraPayload<JiraComment[]>(
-            target,
-            'jira.issueCommentsStream',
-            'jira.issueComments',
-            args
-          )
-      : await window.api.jira.issueComments(args)
+  const comments = references
+    ? await callRuntimeRpc<JiraComment[]>(target, 'jira.issueComments', args, {
+        timeoutMs: 30_000
+      })
+    : await readRemoteJiraPayload<JiraComment[]>(
+        target,
+        'jira.issueCommentsStream',
+        'jira.issueComments',
+        args
+      )
   return comments.map((comment) => ({
     ...comment,
     body: migrateLegacyJiraImages(comment.body, target)
@@ -141,14 +131,12 @@ export async function jiraListPrioritiesForTarget(
   target: RuntimeClientTarget,
   siteId?: string | null
 ): Promise<JiraPriority[]> {
-  return target.kind === 'environment'
-    ? callRuntimeRpc<JiraPriority[]>(
-        target,
-        'jira.listPriorities',
-        siteId ? { siteId } : undefined,
-        { timeoutMs: 30_000 }
-      )
-    : window.api.jira.listPriorities(siteId ? { siteId } : undefined)
+  return callRuntimeRpc<JiraPriority[]>(
+    target,
+    'jira.listPriorities',
+    siteId ? { siteId } : undefined,
+    { timeoutMs: 30_000 }
+  )
 }
 
 export async function jiraListTransitionsForTarget(
@@ -157,7 +145,7 @@ export async function jiraListTransitionsForTarget(
   siteId?: string | null
 ): Promise<JiraTransition[]> {
   const args = { key, siteId: siteId ?? undefined, strict: true }
-  return target.kind === 'environment'
-    ? callRuntimeRpc<JiraTransition[]>(target, 'jira.listTransitions', args, { timeoutMs: 30_000 })
-    : window.api.jira.listTransitions(args)
+  return callRuntimeRpc<JiraTransition[]>(target, 'jira.listTransitions', args, {
+    timeoutMs: 30_000
+  })
 }

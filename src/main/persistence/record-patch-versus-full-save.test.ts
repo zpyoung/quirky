@@ -35,8 +35,6 @@ import {
 } from './terminal-topology/terminal-pane-admission'
 import { windowViewPatchForMain, windowViewSaveForMain } from './window-save-view'
 
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
 /** Each patch a writer made: the stored partition, the full saves before and after, the patch. */
 type PatchCall = {
   hostId: ExecutionHostId
@@ -302,7 +300,7 @@ function differingRecords(calls: readonly PatchCall[]): string[] {
 }
 
 const GIT = 'repo-1::/Users/dev/quirky'
-// The two a switch-off window restores differently from their full save, dropping tab-b or adding
+// The two a window restores differently from their full save, dropping tab-b or adding
 // it (legacy-partition-full-save-hydration.test.ts); the others differ only in records on disk.
 const SURFACE_TOMBSTONE = 'legacy surface tombstone on a pane still showing its terminal'
 const HIDDEN_ROW = 'row without a tab-bar entry or a terminal'

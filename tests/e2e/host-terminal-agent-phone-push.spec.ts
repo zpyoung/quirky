@@ -1,6 +1,7 @@
 /**
- * #24932: a host with no window pushes its phones when a hook-reporting terminal agent finishes or
- * needs input; a desktop with a window still pushes its phone once, from the window, as before.
+ * #24932: a host with no window pushes its phones when a hook-reporting terminal agent needs input;
+ * a desktop with a window pushes its phone once, from the window. A finished turn is an update, which
+ * never alerts: it is listed in Needs you instead.
  */
 import { randomUUID } from 'node:crypto'
 import type { ElectronApplication } from '@stablyai/playwright-test'
@@ -80,7 +81,7 @@ async function windowAgentDispatchCount(electronApp: ElectronApplication): Promi
   )
 }
 
-test('a host with no window pushes its phone when a terminal agent finishes or needs input', async ({
+test('a host with no window pushes its phone when a terminal agent needs input, not when it finishes', async ({
   testRepoPath
 }) => {
   test.setTimeout(180_000)
@@ -107,7 +108,8 @@ test('a host with no window pushes its phone when a terminal agent finishes or n
 
     await postClaudeHook(endpoint, pane, { hook_event_name: 'UserPromptSubmit', prompt: 'go' })
     await postClaudeHook(endpoint, pane, { hook_event_name: 'Stop', last_assistant_message: 'ok' })
-    await expect.poll(() => agentAlerts(alerts)).toEqual(['done'])
+    await new Promise((resolve) => setTimeout(resolve, 3_000))
+    expect(agentAlerts(alerts)).toEqual([])
 
     await postClaudeHook(endpoint, pane, { hook_event_name: 'UserPromptSubmit', prompt: 'more' })
     await postClaudeHook(endpoint, pane, {
@@ -115,7 +117,7 @@ test('a host with no window pushes its phone when a terminal agent finishes or n
       tool_name: 'Bash',
       tool_input: { command: 'ls' }
     })
-    await expect.poll(() => agentAlerts(alerts)).toEqual(['done', 'waiting'])
+    await expect.poll(() => agentAlerts(alerts)).toEqual(['waiting'])
 
     expect(streamErrors).toEqual([])
   } finally {
@@ -124,7 +126,7 @@ test('a host with no window pushes its phone when a terminal agent finishes or n
   }
 })
 
-test('a desktop with a window pushes its phone once, from the window, for a terminal agent’s finish', async ({
+test('a desktop with a window pushes its phone once, from the window, for a terminal agent’s question', async ({
   quirkyPage,
   electronApp
 }) => {
@@ -143,10 +145,19 @@ test('a desktop with a window pushes its phone once, from the window, for a term
     await postClaudeHook(endpoint, pane, { hook_event_name: 'UserPromptSubmit', prompt: 'go' })
     await postClaudeHook(endpoint, pane, { hook_event_name: 'Stop', last_assistant_message: 'ok' })
     await expect.poll(() => windowAgentDispatchCount(electronApp)).toBe(1)
-    await expect.poll(() => agentAlerts(alerts)).toEqual(['done'])
-    // Past the 1.5 s quiet window main would have waited, had it pushed too.
+    expect(agentAlerts(alerts)).toEqual([])
+
+    await postClaudeHook(endpoint, pane, { hook_event_name: 'UserPromptSubmit', prompt: 'more' })
+    await postClaudeHook(endpoint, pane, {
+      hook_event_name: 'PermissionRequest',
+      tool_name: 'Bash',
+      tool_input: { command: 'ls' }
+    })
+    await expect.poll(() => windowAgentDispatchCount(electronApp)).toBe(2)
+    await expect.poll(() => agentAlerts(alerts)).toEqual(['waiting'])
+    // long enough for a second push from main to have arrived, had it sent one
     await new Promise((resolve) => setTimeout(resolve, 3_000))
-    expect(agentAlerts(alerts)).toEqual(['done'])
+    expect(agentAlerts(alerts)).toEqual(['waiting'])
     expect(streamErrors).toEqual([])
   } finally {
     phone.dispose()

@@ -17,17 +17,11 @@ export async function jiraListFavouriteFiltersForTarget(
   siteId: string
 ): Promise<JiraFavouriteFiltersResult> {
   const args = JiraFavouriteFilterParams.parse({ siteId })
-  if (target.kind === 'local' && !window.api.jira.listFavouriteFilters) {
-    return UNSUPPORTED_FAVOURITE_FILTERS
-  }
   let value: unknown
   try {
-    value =
-      target.kind === 'environment'
-        ? await callRuntimeRpc<unknown>(target, 'jira.listFavouriteFilters', args, {
-            timeoutMs: 30_000
-          })
-        : await window.api.jira.listFavouriteFilters(args)
+    value = await callRuntimeRpc<unknown>(target, 'jira.listFavouriteFilters', args, {
+      timeoutMs: 30_000
+    })
   } catch (error) {
     if (
       error &&

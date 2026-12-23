@@ -133,6 +133,34 @@ describe('PermissionSource', () => {
     dispose()
   })
 
+  it('shows terminal-only trust context without an answer control or an assistant message', () => {
+    const { source, state, open, dispose } = setup()
+    state.row = row({
+      state: 'waiting',
+      agentType: 'codex',
+      toolName: undefined,
+      toolInput: undefined,
+      lastAssistantMessage: undefined,
+      interactivePrompt: JSON.stringify({
+        questions: [{ title: 'Trust this folder?' }],
+        context: 'Folder access\n/work/untrusted-folder\n1. Trust and continue\n2. Quit'
+      })
+    })
+
+    source.observe(moved('needs-you'))
+
+    expect(open()).toEqual([
+      expect.objectContaining({
+        title: 'Trust this folder?',
+        context: 'Folder access\n/work/untrusted-folder\n1. Trust and continue\n2. Quit',
+        answerShape: 'none',
+        counted: true
+      })
+    ])
+    expect(open()[0]?.command).toBeUndefined()
+    dispose()
+  })
+
   it('surfaces a Claude wait that names no tool or question, such as an MCP elicitation', () => {
     const { source, state, open, dispose } = setup()
     state.row = row({

@@ -164,3 +164,6 @@ export type GitHubPRFileContents = {
 // Aliased as `OwnerRepo` in `src/main/github/gh-utils.ts` so main call sites
 // can continue using the short local name.
 export type GitHubOwnerRepo = GitHubRepositoryIdentity
+
+/** Outcome of a GitHub write that returns nothing on success. */
+export type GitHubPRActionResult = { ok: true } | { ok: false; error: string }

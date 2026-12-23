@@ -59,8 +59,11 @@ function withWindowFacts(
     }
   }
   if (row.type === 'markdown' && windowRow?.type === 'markdown') {
+    // cleared by the window without a layout command, so main's copy can be stale either way
+    const { isUntitled: _mainUntitled, ...mainRow } = row
     return {
-      ...row,
+      ...mainRow,
+      ...(windowRow.isUntitled ? { isUntitled: true as const } : {}),
       isDirty: windowRow.isDirty,
       mode: windowRow.mode,
       sourceFileId: windowRow.sourceFileId,
@@ -224,4 +227,42 @@ export function withMainSessionTabRows(
       row.isActive === (row.id === activeId) ? row : { ...row, isActive: row.id === activeId }
     )
   }
+}
+
+/**
+ * A stored snapshot in main's tab order now. The window publishes once when it already shows the
+ * result of a move, which can be before main has made it, so main's later order needs this. Tabs
+ * that come, go or change group are left to the window's next publication. Null when unchanged.
+ */
+export function withMainSessionTabOrder(
+  stored: RuntimeMobileSessionTabsSnapshot,
+  projected: Pick<MainSessionTabRows, 'tabs' | 'tabGroups'>
+): RuntimeMobileSessionTabsSnapshot | null {
+  const mainOrders = new Map((projected.tabGroups ?? []).map((group) => [group.id, group.tabOrder]))
+  let changed = false
+  const tabGroups = stored.tabGroups?.map((group) => {
+    const mainOrder = mainOrders.get(group.id)
+    if (!mainOrder) {
+      return group
+    }
+    const inMain = new Set(mainOrder)
+    const tabOrder = withWindowOnlyIds(
+      mainOrder.filter((id) => group.tabOrder.includes(id)),
+      group.tabOrder,
+      new Set(group.tabOrder.filter((id) => !inMain.has(id)))
+    )
+    if (tabOrder.every((id, index) => id === group.tabOrder[index])) {
+      return group
+    }
+    changed = true
+    return { ...group, tabOrder }
+  })
+  if (!changed) {
+    return null
+  }
+  const storedRows = new Map(stored.tabs.map((row) => [row.id, row]))
+  const inMain = new Set(projected.tabs.map((row) => row.id))
+  const rows = projected.tabs.flatMap((row) => storedRows.get(row.id) ?? [])
+  const others = new Set(stored.tabs.filter((row) => !inMain.has(row.id)).map((row) => row.id))
+  return { ...stored, tabGroups, tabs: withWindowOnlyRows(rows, stored.tabs, others) }
 }

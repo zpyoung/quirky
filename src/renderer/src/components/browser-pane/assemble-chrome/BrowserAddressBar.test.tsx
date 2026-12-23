@@ -172,6 +172,18 @@ describe('BrowserAddressBar autocomplete preview', () => {
     vi.clearAllMocks()
   })
 
+  it('overlays a squeezed bar when a blank tab focuses it, before anything is typed', async () => {
+    await act(async () => {
+      root.render(<AddressBarHarness initialValue="" onNavigate={vi.fn()} onSubmit={vi.fn()} />)
+    })
+    const input = container.querySelector<HTMLInputElement>('[data-quirky-browser-address-bar]')
+
+    // happy-dom lays nothing out, so the slot measures narrower than the inline minimum.
+    await act(async () => input?.focus())
+
+    expect(container.querySelector('[data-quirky-browser-address-bar-overlay]')).not.toBeNull()
+  })
+
   it('restores the typed query when a previewed suggestion is dismissed by blur', async () => {
     const onNavigate = vi.fn()
     const onSubmit = vi.fn()

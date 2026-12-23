@@ -123,9 +123,28 @@ export async function killWorkspacePort(
   }
 }
 
+const inFlightScans = new Map<string, Promise<WorkspacePortScanResult>>()
+
 export async function scanWorkspacePortProbes(
   worktrees: readonly WorkspacePortProbe[],
   options?: WorkspacePortScanOptions
 ): Promise<WorkspacePortScanResult> {
-  return scanWorkspacePorts([...worktrees], undefined, options)
+  // a scan asked for particular behavior must not be answered by a plain one
+  if (options) {
+    return scanWorkspacePorts([...worktrees], undefined, options)
+  }
+  const key = JSON.stringify(
+    worktrees
+      .map((worktree) => [worktree.id, worktree.repoId, worktree.displayName, worktree.path])
+      .sort(([a], [b]) => String(a).localeCompare(String(b)))
+  )
+  const existing = inFlightScans.get(key)
+  if (existing) {
+    return existing
+  }
+  const promise = scanWorkspacePorts([...worktrees], undefined, options).finally(() => {
+    inFlightScans.delete(key)
+  })
+  inFlightScans.set(key, promise)
+  return promise
 }

@@ -27,33 +27,7 @@ export const renameMock: IpcMock = vi.fn()
 export const rmMock: IpcMock = vi.fn()
 export const realpathMock: IpcMock = vi.fn()
 export const lstatMock: IpcMock = vi.fn()
-export const commitChangesMock: IpcMock = vi.fn()
-export const getStatusMock: IpcMock = vi.fn()
-export const detectConflictOperationMock: IpcMock = vi.fn()
-export const abortMergeMock: IpcMock = vi.fn()
-export const abortRebaseMock: IpcMock = vi.fn()
-export const getDiffMock: IpcMock = vi.fn()
-export const getBranchCompareMock: IpcMock = vi.fn()
-export const getBranchDiffMock: IpcMock = vi.fn()
-export const getStagedCommitContextMock: IpcMock = vi.fn()
-export const stageFileMock: IpcMock = vi.fn()
-export const bulkStageFilesMock: IpcMock = vi.fn()
-export const stageWorktreeChangesMock: IpcMock = vi.fn()
-export const unstageFileMock: IpcMock = vi.fn()
-export const bulkUnstageFilesMock: IpcMock = vi.fn()
-export const bulkDiscardChangesMock: IpcMock = vi.fn()
-export const discardChangesMock: IpcMock = vi.fn()
-export const checkIgnoredPathsMock: IpcMock = vi.fn()
 export const listWorktreesMock: IpcMock = vi.fn()
-export const resolveCommitMessageSettingsMock: IpcMock = vi.fn()
-export const generateCommitMessageFromContextMock: IpcMock = vi.fn()
-export const generatePullRequestFieldsFromContextMock: IpcMock = vi.fn()
-export const discoverCommitMessageModelsLocalMock: IpcMock = vi.fn()
-export const cancelGenerateCommitMessageLocalMock: IpcMock = vi.fn()
-export const cancelGeneratePullRequestFieldsLocalMock: IpcMock = vi.fn()
-export const getPullRequestDraftContextMock: IpcMock = vi.fn()
-export const resolveHostedReviewBodyForGenerationMock: IpcMock = vi.fn()
-export const loadPullRequestLinkedIssueMock: IpcMock = vi.fn()
 export const getSshFilesystemProviderMock: IpcMock = vi.fn()
 export const recordCrashBreadcrumbMock: IpcMock = vi.fn()
 
@@ -80,27 +54,6 @@ export const fsPromisesMock = {
 
 export const crashBreadcrumbMock = { recordCrashBreadcrumb: recordCrashBreadcrumbMock }
 
-export const gitStatusModuleMock = {
-  commitChanges: commitChangesMock,
-  getStatus: getStatusMock,
-  detectConflictOperation: detectConflictOperationMock,
-  abortMerge: abortMergeMock,
-  abortRebase: abortRebaseMock,
-  getDiff: getDiffMock,
-  getBranchCompare: getBranchCompareMock,
-  getBranchDiff: getBranchDiffMock,
-  getStagedCommitContext: getStagedCommitContextMock,
-  stageFile: stageFileMock,
-  bulkStageFiles: bulkStageFilesMock,
-  stageWorktreeChanges: stageWorktreeChangesMock,
-  unstageFile: unstageFileMock,
-  bulkUnstageFiles: bulkUnstageFilesMock,
-  bulkDiscardChanges: bulkDiscardChangesMock,
-  discardChanges: discardChangesMock
-}
-
-export const gitIgnoredPathsMock = { checkIgnoredPaths: checkIgnoredPathsMock }
-
 export const gitWorktreeMock = {
   listWorktreeGraph: listWorktreesMock,
   listWorktrees: listWorktreesMock,
@@ -109,29 +62,6 @@ export const gitWorktreeMock = {
 
 export const sshFilesystemDispatchMock = {
   getSshFilesystemProvider: getSshFilesystemProviderMock
-}
-
-export const textGenerationModuleMock = {
-  resolveCommitMessageSettings: resolveCommitMessageSettingsMock,
-  generateCommitMessageFromContext: generateCommitMessageFromContextMock,
-  generatePullRequestFieldsFromContext: generatePullRequestFieldsFromContextMock,
-  discoverCommitMessageModelsLocal: discoverCommitMessageModelsLocalMock,
-  cancelGenerateCommitMessageLocal: cancelGenerateCommitMessageLocalMock,
-  cancelGeneratePullRequestFieldsLocal: cancelGeneratePullRequestFieldsLocalMock
-}
-
-export const pullRequestContextMock = {
-  getPullRequestDraftContext: getPullRequestDraftContextMock
-}
-
-export const pullRequestTemplateMock = {
-  readHostedPullRequestTemplate: vi.fn() as IpcMock,
-  readHostedReviewTemplate: vi.fn() as IpcMock,
-  resolveHostedReviewBodyForGeneration: resolveHostedReviewBodyForGenerationMock
-}
-
-export const pullRequestLinkedIssueMock = {
-  loadPullRequestLinkedIssue: loadPullRequestLinkedIssueMock
 }
 
 export const store = {
@@ -170,21 +100,6 @@ export function dirEntry({ name, directory, file, symlink }: MockDirEntry): {
   }
 }
 
-export async function withPlatform<T>(
-  platform: NodeJS.Platform,
-  run: () => Promise<T>
-): Promise<T> {
-  const original = Object.getOwnPropertyDescriptor(process, 'platform')
-  Object.defineProperty(process, 'platform', { configurable: true, value: platform })
-  try {
-    return await run()
-  } finally {
-    if (original) {
-      Object.defineProperty(process, 'platform', original)
-    }
-  }
-}
-
 function isMockContainer(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
@@ -202,14 +117,8 @@ const ALL_MOCKS = [
   electronMock,
   fsPromisesMock,
   crashBreadcrumbMock,
-  gitStatusModuleMock,
-  gitIgnoredPathsMock,
   gitWorktreeMock,
-  sshFilesystemDispatchMock,
-  textGenerationModuleMock,
-  pullRequestContextMock,
-  pullRequestTemplateMock,
-  pullRequestLinkedIssueMock
+  sshFilesystemDispatchMock
 ].flatMap(collectMocks)
 
 /** A FileHandle double over `content`: positional reads copy from it, and stat reports its size. */
@@ -248,8 +157,6 @@ export function resetFilesystemIpcMocks(): void {
   for (const mock of ALL_MOCKS) {
     mock.mockReset()
   }
-  loadPullRequestLinkedIssueMock.mockResolvedValue(null)
-
   handleMock.mockImplementation(
     (channel: string, handler: (_event: unknown, args: unknown) => unknown) => {
       handlers.set(channel, handler)

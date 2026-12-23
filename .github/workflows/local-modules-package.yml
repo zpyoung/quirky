@@ -42,7 +42,6 @@ jobs:
     # a called job cannot request more than its caller grants
     permissions:
       contents: read
-      actions: read
     uses: ./.github/workflows/macos-packaged-startup.yml
     with:
       module_experiment: true

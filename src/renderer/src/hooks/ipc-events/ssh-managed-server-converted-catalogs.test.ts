@@ -9,6 +9,7 @@ import {
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { createTestStore, makeWorktree } from '../../store/slices/store-test-helpers'
 import { buildBrowserPage } from '../../store/slices/browser-page-records'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 const store = createTestStore()
 vi.mock('../../store', () => ({ useAppStore: store }))
@@ -72,7 +73,7 @@ beforeEach(() => {
   clearRuntimeCompatibilityCacheForTests()
   // Main hides the retained relay-era rows, so its own lists come back empty.
   vi.stubGlobal('window', {
-    api: {
+    api: answerLocalCatalogCalls({
       cache: { setGitHub: vi.fn(async () => undefined) },
       repos: { list: vi.fn(async () => []) },
       projects: { list: vi.fn(async () => []), listHostSetups: vi.fn(async () => []) },
@@ -82,7 +83,7 @@ beforeEach(() => {
         list: vi.fn(async () => [{ id: 'env-1', name: 'Box server' }]),
         call: vi.fn(async (args: RuntimeEnvironmentCallRequest) => serverReply(args))
       }
-    },
+    }),
     dispatchEvent: vi.fn()
   })
   // What the renderer held for the host before it converted.

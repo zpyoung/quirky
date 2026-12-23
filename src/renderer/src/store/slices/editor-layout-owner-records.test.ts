@@ -15,7 +15,6 @@ import type { WorkspaceLayoutChangeFrame } from '../../../../shared/workspace-la
 import { editorMoveOwnerFromContext, type EditorMoveOwner } from '@/lib/open-editor-move-owner'
 
 const mocks = vi.hoisted(() => ({
-  layoutOwnerIsMain: true,
   callRuntimeRpc: vi.fn(
     async (_target: unknown, _method: string, _params: { command: LayoutCommand }) => ({
       ok: true,
@@ -27,12 +26,6 @@ const mocks = vi.hoisted(() => ({
 const stream = vi.hoisted(
   (): { onFrame: ((frame: WorkspaceLayoutChangeFrame) => void) | null } => ({ onFrame: null })
 )
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
-}))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('@/runtime/runtime-layout-client', () => ({
   subscribeRuntimeLayout: (
@@ -51,7 +44,6 @@ const SIBLING = 'repo-a::/repo-a-2'
 let main: WorkspaceLayoutModel
 
 beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
   mocks.callRuntimeRpc.mockClear()
   useAppStore.setState(useAppStore.getInitialState(), true)
   useAppStore.setState(
@@ -89,7 +81,6 @@ afterEach(() => endLayoutFramePositions())
 
 function applySent(): LayoutCommand[] {
   const commands = mocks.callRuntimeRpc.mock.calls.map((call) => call[2].command)
-  mocks.layoutOwnerIsMain = true
   mocks.callRuntimeRpc.mockClear()
   let id = 0
   for (const command of commands) {
@@ -176,7 +167,7 @@ function localMoveOwner(worktreeId: string | undefined): EditorMoveOwner {
   return editorMoveOwnerFromContext({ target: { kind: 'local' } }, worktreeId)
 }
 
-describe('editor records under frames, layout-owner build', () => {
+describe('editor records under frames', () => {
   it('keeps the file record of every editor tab main keeps', async () => {
     const state = useAppStore.getState()
     state.openFile(
@@ -245,7 +236,7 @@ describe('editor records under frames, layout-owner build', () => {
   })
 })
 
-describe('open files renamed on disk, layout-owner build', () => {
+describe('open files renamed on disk', () => {
   it("rekeys main's tabs and file records under the window's ids", async () => {
     const plain = openEdit(WT, '/repo-a/src/a.ts', 'src/a.ts')
     // The same path in a sibling workspace gets an owner-qualified id.
@@ -281,7 +272,7 @@ describe('open files renamed on disk, layout-owner build', () => {
     expect([editorTabsAndFiles(WT), editorTabsAndFiles(SIBLING)]).toEqual(before)
   })
 
-  it('sends nothing for a refused rekey or with the switch off', () => {
+  it('sends nothing for a refused rekey', () => {
     openEdit(WT, '/repo-a/a.ts', 'a.ts')
     openEdit(WT, '/repo-a/b.ts', 'b.ts')
     applySent()
@@ -295,22 +286,10 @@ describe('open files renamed on disk, layout-owner build', () => {
       })
     ).toEqual({ ok: false, reason: 'collision' })
     expect(applySent()).toEqual([])
-
-    mocks.layoutOwnerIsMain = false
-    expect(
-      remapOpenEditorTabsForPathChange({
-        fromPath: '/repo-a/a.ts',
-        toPath: '/repo-a/c.ts',
-        worktreePath: '/repo-a',
-        worktreeId: WT,
-        owner: localMoveOwner(WT)
-      })
-    ).toEqual({ ok: true })
-    expect(applySent()).toEqual([])
   })
 })
 
-describe('a resolved deleted-side conflict, layout-owner build', () => {
+describe('a resolved deleted-side conflict', () => {
   it("closes the placeholder's tab in main, so no frame brings its record back", async () => {
     const entry = {
       path: 'gone.ts',

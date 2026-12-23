@@ -18,7 +18,6 @@ import type { TerminalHandleRecord } from '../../runtime-terminal-contracts'
 import { readTerminalTail } from '../../terminal-tail-read'
 import { structuredWorkerTerminalRefusal } from '../../structured-worker-terminal-refusal'
 import { randomUUID } from 'node:crypto'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/runtime-types'
 import { terminalAgentSessionId } from '../identity/terminal-agent-session-id'
@@ -233,7 +232,6 @@ export abstract class QuirkyRuntimeWithBuildPtyTerminalSummary extends QuirkyRun
    */
   private windowlessOwnHandle(handle: string, record: TerminalHandleRecord): boolean {
     if (
-      !QUIRKY_LAYOUT_OWNER_IS_MAIN ||
       this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID ||
       !record.ptyId ||
       this.handleByPtyId.get(record.ptyId) !== handle

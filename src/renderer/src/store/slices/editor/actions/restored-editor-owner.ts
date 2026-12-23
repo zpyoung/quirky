@@ -2,7 +2,6 @@ import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import type { RestoredEditorOwnerResult } from '../types/restored-editor-owner'
 import { buildRestoredEditorOwnerTransition } from './restored-editor-owner-transition'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
 import { recordRestoredEditorMoveInLayoutOwner } from '../tabs/editor-tab-layout-owner'
 import { updateEditorBuffer } from '../buffers/editor-buffer-record'
 
@@ -22,7 +21,7 @@ export function createRestoredEditorOwner(
     },
 
     reparentRestoredEditorFileOwner: (args) => {
-      const before = QUIRKY_LAYOUT_OWNER_IS_MAIN ? get() : null
+      const before = get()
       let result: RestoredEditorOwnerResult = { ok: false, reason: 'stale' }
       const projectReparent = buildRestoredEditorOwnerTransition(args, (next) => {
         result = next
@@ -40,7 +39,7 @@ export function createRestoredEditorOwner(
       } else {
         set((state) => projectReparent(state).patch)
       }
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN && before && initialSource) {
+      if (before && initialSource) {
         recordRestoredEditorMoveInLayoutOwner(before, get(), initialSource, result)
       }
       return result

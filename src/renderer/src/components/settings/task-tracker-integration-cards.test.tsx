@@ -9,6 +9,7 @@ import { getProviderRuntimeContextKey } from '@/lib/provider-runtime-context'
 import { TooltipProvider } from '../ui/tooltip'
 import { LinearIntegrationCard } from './task-tracker-integration-cards'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 const LOCAL_HOST_LABEL = getExecutionHostLabel('local')
 
@@ -118,7 +119,9 @@ describe('LinearIntegrationCard account scope', () => {
     Object.defineProperty(window, 'api', {
       configurable: true,
       value: {
-        skills: { discover: async () => ({ skills: [], sources: [], scannedAt: 0 }) }
+        runtime: localRuntimeApi({
+          'skills.discover': () => ({ skills: [], sources: [], scannedAt: 0 })
+        })
       }
     })
   })

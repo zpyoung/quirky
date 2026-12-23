@@ -3,6 +3,7 @@ import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { RuntimeRpcCallError } from '@/runtime/runtime-rpc-result'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import type { AskAnswers } from '../../../../shared/fork-ask-question-tool/ask-answer-envelope'
+import type { AskPartial } from '../../../../shared/fork-ask-question-tool/ask-question-schema'
 import type { NeedsYouItem } from '../../../../shared/needs-you/needs-you-types'
 import {
   needsYouItemSchema,
@@ -109,6 +110,15 @@ export async function answerAskOnHost(
     skipped
   })
   return result.committed
+}
+
+/** Keeps a half-typed answer with the ask, so it survives the card being closed or the window reloading. */
+export async function saveAskDraftOnHost(
+  host: NeedsYouHostRef,
+  askId: string,
+  partial: AskPartial
+): Promise<void> {
+  await callRuntimeRpc<unknown>(targetOf(host), 'ask.updatePartial', { askId, partial })
 }
 
 export async function cancelAskOnHost(host: NeedsYouHostRef, askId: string): Promise<void> {

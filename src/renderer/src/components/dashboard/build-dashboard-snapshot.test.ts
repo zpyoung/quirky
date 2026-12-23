@@ -533,6 +533,61 @@ describe('buildDashboardSnapshot', () => {
     }
   )
 
+  it.each([
+    {
+      kind: 'question',
+      toolName: 'AskUserQuestion',
+      interactivePrompt: JSON.stringify({
+        questions: [
+          {
+            header: 'Decision',
+            question: 'Approve deploy?',
+            title: 'Deployment',
+            options: [{ label: 'Yes' }, { label: 'No' }]
+          },
+          { question: 'Anything else?', options: [] }
+        ]
+      }),
+      summary: 'Approve deploy?'
+    },
+    {
+      kind: 'folder trust',
+      toolName: undefined,
+      interactivePrompt: JSON.stringify({
+        questions: [{ title: 'Do you trust the files in this folder?' }],
+        context: '/some/path'
+      }),
+      summary: 'Do you trust the files in this folder?'
+    },
+    {
+      kind: 'permission request',
+      toolName: 'Bash',
+      interactivePrompt: JSON.stringify({ approval: { tool: 'Bash', summary: 'pnpm install' } }),
+      summary: 'pnpm install'
+    },
+    {
+      kind: 'permission request without a summary',
+      toolName: 'Edit',
+      interactivePrompt: JSON.stringify({ approval: { tool: 'Edit', summary: '' } }),
+      summary: 'Edit'
+    }
+  ])('shows readable text for a $kind', ({ toolName, interactivePrompt, summary }) => {
+    const snapshot = buildDashboardSnapshot(
+      baseState({
+        agentStatusByPaneKey: {
+          [PANE_KEY]: entry({
+            state: 'waiting',
+            toolName,
+            interactivePrompt
+          })
+        }
+      }),
+      NOW
+    )
+
+    expect(snapshot.cards[0]).toMatchObject({ bucket: 'attention', askSummary: summary })
+  })
+
   it('decays a stale working agent to the idle bucket', () => {
     const snapshot = buildDashboardSnapshot(
       baseState({

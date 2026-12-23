@@ -149,7 +149,7 @@ describe('DaemonPtyAdapter (IPtyProvider)', () => {
       }
     })
 
-    // C1b guard (layout-owner build): nobody acks a cold restore on a host with no client, and
+    // C1b guard: nobody acks a cold restore on a host with no client, and
     // the restored history still reaches each later start through the daemon, not the ack.
     it('keeps restored history across two restarts of the host with no client acking it', async () => {
       const adapterClass = DaemonPtyAdapter as unknown as { CHECKPOINT_INTERVAL_MS: number }

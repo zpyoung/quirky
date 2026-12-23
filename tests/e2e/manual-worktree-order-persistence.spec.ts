@@ -83,9 +83,11 @@ test('manual drag survives activity and persisted-profile reload', async ({
         { timeout: 30_000 }
       )
       .toBe(true)
-    const initialOrder = (await visibleWorktreeIds(first.page)).filter((id) =>
-      createdIds.includes(id)
-    )
+    const createdOrder = async (): Promise<string[]> =>
+      (await visibleWorktreeIds(first.page)).filter((id) => createdIds.includes(id))
+    // Smart lists the newest first, but holds a new order back for SORT_SETTLE_MS
+    await expect.poll(createdOrder, { timeout: 30_000 }).toEqual(createdIds.toReversed())
+    const initialOrder = await createdOrder()
     const sourceId = createdIds.at(-1)!
     // Why: dropping before the row that already follows the source is a no-op that keeps Smart sort.
     const sourceIndex = initialOrder.indexOf(sourceId)

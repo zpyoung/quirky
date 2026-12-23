@@ -212,6 +212,47 @@ describe('remote reattach type-ahead', () => {
     }
   )
 
+  it.each([
+    ['delivers', () => true, ['pwd\r']],
+    ['drops, once startup work owns the pane,', () => false, []]
+  ] as const)(
+    '%s keys typed at a new pane before it attaches to the terminal it shows',
+    async (_outcome, releasePreconnectInput, delivered) => {
+      const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
+      const transport = createRemoteRuntimePtyTransport('env-1', {
+        worktreeId: 'wt-1',
+        bufferInputUntilConnect: true,
+        releasePreconnectInput
+      })
+      expect(transport.sendInput('pwd', 'driving')).toBe(true)
+      transport.attach({ existingPtyId: ORIGINAL_ID, callbacks: {} })
+      await completeAttach()
+      expect(transport.sendInput(delivered.length > 0 ? '\r' : '', 'driving')).toBe(true)
+
+      await flushAsyncTicks()
+      await vi.waitFor(() => expect(inputFrameTexts().join('')).toBe(delivered.join('')))
+      transport.destroy?.()
+    }
+  )
+
+  it('drops typing at a restored screen whose saved id names no remote terminal', async () => {
+    const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
+    const transport = createRemoteRuntimePtyTransport('env-1', {
+      worktreeId: 'wt-1',
+      bufferInputUntilConnect: true
+    })
+    transport.sendInput('make deploy', 'driving')
+    const connecting = transport.connect({ url: '', sessionId: 'pty-host-1', callbacks: {} })
+    transport.sendInput('\r', 'driving')
+    await connecting
+    await completeAttach()
+    // A key typed on the new screen proves everything held ahead of it has settled.
+    expect(transport.sendInput('pwd', 'driving')).toBe(true)
+    await vi.waitFor(() => expect(inputFrameTexts().join('')).toMatch(/pwd$/))
+    expect(inputFrameTexts().join('')).toBe('pwd')
+    transport.destroy?.()
+  })
+
   it.each(['attach', 'disconnect', 'detach', 'destroy'] as const)(
     'drops input and settles accepted writes on %s before a late reattach',
     async (action) => {

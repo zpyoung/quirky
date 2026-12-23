@@ -30,7 +30,8 @@ function layoutTab(tab: PublishedTab): LayoutTab {
       'isPinned',
       'viewMode',
       'isPreview',
-      'agentSessionAgent'
+      'agentSessionAgent',
+      'terminalDockByPaneKey'
     ])
   }
   if (tab.kind !== 'terminal') {

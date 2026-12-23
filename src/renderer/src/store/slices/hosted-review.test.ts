@@ -11,7 +11,13 @@ const runtimeRpc = vi.hoisted(() => ({
   callRuntimeRpc: vi.fn()
 }))
 
-vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: runtimeRpc.callRuntimeRpc }))
+// Why: `runtimeRpc` records only what reaches a paired server; this machine's calls hit `mockApi`.
+vi.mock('@/runtime/runtime-rpc-client', () => ({
+  callRuntimeRpc: (target: { kind: string }, method: string, ...rest: unknown[]) =>
+    target.kind === 'local'
+      ? Reflect.apply(Reflect.get(mockApi.hostedReview, method.split('.')[1]), undefined, [rest[0]])
+      : runtimeRpc.callRuntimeRpc(target, method, ...rest)
+}))
 
 const mockApi = {
   hostedReview: {
@@ -21,8 +27,6 @@ const mockApi = {
     createStacked: vi.fn()
   }
 }
-
-globalThis.window = { api: mockApi } as never
 
 function makeStore(settings: AppState['settings'] = null) {
   return create<
@@ -86,7 +90,7 @@ describe('hosted review slice', () => {
     vi.useRealTimers()
   })
 
-  it('fetches and caches branch review status through the common IPC surface', async () => {
+  it('fetches and caches branch review status through the common surface', async () => {
     mockApi.hostedReview.forBranch.mockResolvedValueOnce(review)
     const store = makeStore()
 
@@ -101,7 +105,8 @@ describe('hosted review slice', () => {
 
     expect(mockApi.hostedReview.forBranch).toHaveBeenCalledTimes(1)
     expect(mockApi.hostedReview.forBranch).toHaveBeenCalledWith({
-      repoPath: '/repo',
+      repo: 'id:repo-1',
+      repoHostId: 'local',
       branch: 'feature/gitlab',
       currentHeadOid: null,
       linkedGitHubPR: null,
@@ -214,7 +219,7 @@ describe('hosted review slice', () => {
 
     expect(runtimeRpc.callRuntimeRpc).not.toHaveBeenCalled()
     expect(mockApi.hostedReview.forBranch).toHaveBeenCalledWith(
-      expect.objectContaining({ repoPath: '/repo', branch: 'feature/local' })
+      expect.objectContaining({ repo: 'id:repo-1', branch: 'feature/local' })
     )
     expect(store.getState().hostedReviewCache['local::repo-1::feature/local']).toMatchObject({
       data: review
@@ -237,7 +242,7 @@ describe('hosted review slice', () => {
 
     expect(runtimeRpc.callRuntimeRpc).not.toHaveBeenCalled()
     expect(mockApi.hostedReview.forBranch).toHaveBeenCalledWith(
-      expect.objectContaining({ repoPath: 'C:\\repo', branch: 'feature/windows' })
+      expect.objectContaining({ repo: 'path:C:\\repo', branch: 'feature/windows' })
     )
   })
 
@@ -297,7 +302,11 @@ describe('hosted review slice', () => {
 
     expect(runtimeRpc.callRuntimeRpc).not.toHaveBeenCalled()
     expect(mockApi.hostedReview.forBranch).toHaveBeenCalledWith(
-      expect.objectContaining({ repoPath: '/ssh/repo', repoId: 'repo-1', branch: 'feature/ssh' })
+      expect.objectContaining({
+        repo: 'id:repo-1',
+        repoHostId: 'ssh:ssh-1',
+        branch: 'feature/ssh'
+      })
     )
     expect(store.getState().hostedReviewCache['ssh:ssh-1::repo-1::feature/ssh']).toEqual(
       expect.objectContaining({ data: review })
@@ -326,18 +335,17 @@ describe('hosted review slice', () => {
     ).resolves.toMatchObject({ ok: true, number: 12 })
 
     expect(mockApi.hostedReview.create).toHaveBeenCalledWith({
-      repoPath: '/repo',
-      repoId: 'repo-1',
-      connectionId: null,
+      repo: 'id:repo-1',
+      repoHostId: 'local',
+      worktree: 'id:repo-1::/worktrees/feature',
       provider: 'github',
       base: 'main',
       head: 'feature/create-pr',
-      title: 'Create PR',
-      worktreePath: '/worktrees/feature'
+      title: 'Create PR'
     })
   })
 
-  it('forwards SSH connectionId when creating pull requests through local IPC', async () => {
+  it('names the SSH owner when creating pull requests on this machine', async () => {
     mockApi.hostedReview.create.mockResolvedValueOnce({
       ok: true,
       number: 12,
@@ -359,18 +367,17 @@ describe('hosted review slice', () => {
     ).resolves.toMatchObject({ ok: true, number: 12 })
 
     expect(mockApi.hostedReview.create).toHaveBeenCalledWith({
-      repoPath: '/repo',
-      repoId: 'repo-1',
-      connectionId: 'ssh-1',
+      repo: 'id:repo-1',
+      repoHostId: 'ssh:ssh-1',
+      worktree: 'id:repo-1::/remote/worktree',
       provider: 'github',
       base: 'main',
       head: 'feature/create-pr',
-      title: 'Create PR',
-      worktreePath: '/remote/worktree'
+      title: 'Create PR'
     })
   })
 
-  it('routes stacked pull request creation through its dedicated IPC method', async () => {
+  it('routes stacked pull request creation through its dedicated method', async () => {
     mockApi.hostedReview.createStacked.mockResolvedValueOnce({
       ok: true,
       number: 42,
@@ -390,8 +397,7 @@ describe('hosted review slice', () => {
 
     expect(mockApi.hostedReview.createStacked).toHaveBeenCalledWith(
       expect.objectContaining({
-        repoPath: '/repo',
-        repoId: 'repo-1',
+        repo: 'id:repo-1',
         base: 'stack/parent',
         head: 'stack/child'
       })
@@ -399,7 +405,7 @@ describe('hosted review slice', () => {
     expect(mockApi.hostedReview.create).not.toHaveBeenCalled()
   })
 
-  it('forwards SSH connectionId when checking pull request creation eligibility', async () => {
+  it('names the SSH owner when checking pull request creation eligibility', async () => {
     mockApi.hostedReview.getCreationEligibility.mockResolvedValueOnce({
       provider: 'github',
       review: null,
@@ -420,10 +426,9 @@ describe('hosted review slice', () => {
     })
 
     expect(mockApi.hostedReview.getCreationEligibility).toHaveBeenCalledWith({
-      repoPath: '/repo',
-      repoId: 'repo-1',
-      connectionId: 'ssh-1',
-      worktreePath: '/remote/worktree',
+      repo: 'id:repo-1',
+      repoHostId: 'ssh:ssh-1',
+      worktree: 'id:repo-1::/remote/worktree',
       branch: 'feature/create-pr',
       base: 'main'
     })
@@ -551,7 +556,7 @@ describe('hosted review slice', () => {
 
     expect(runtimeRpc.callRuntimeRpc).not.toHaveBeenCalled()
     expect(mockApi.hostedReview.create).toHaveBeenCalledWith(
-      expect.objectContaining({ repoPath: '/repo', repoId: 'repo-1' })
+      expect.objectContaining({ repo: 'id:repo-1' })
     )
   })
 

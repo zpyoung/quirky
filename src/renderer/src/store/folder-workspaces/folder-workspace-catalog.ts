@@ -166,17 +166,12 @@ export async function fetchFolderWorkspaceCatalogForTarget(
   target: RuntimeClientTarget,
   projectGroups: readonly ProjectGroup[]
 ): Promise<FetchedFolderWorkspaceCatalog> {
-  const fetchedFolderWorkspaces =
-    target.kind === 'local'
-      ? await window.api.folderWorkspaces.list()
-      : (
-          await callRuntimeRpc<{ folderWorkspaces: FolderWorkspace[] }>(
-            target,
-            'folderWorkspace.list',
-            undefined,
-            { timeoutMs: 15_000, reuseRecentCompatibilityFailure: true }
-          )
-        ).folderWorkspaces
+  const { folderWorkspaces: fetchedFolderWorkspaces } = await callRuntimeRpc<{
+    folderWorkspaces: FolderWorkspace[]
+  }>(target, 'folderWorkspace.list', undefined, {
+    timeoutMs: 15_000,
+    reuseRecentCompatibilityFailure: true
+  })
   const resolveOwnHostId = createFolderWorkspaceHostResolver(projectGroups)
   const ownedFolderWorkspaces = fetchedFolderWorkspaces.map((row) =>
     adoptFromEndpoint(target, { kind: 'folderWorkspace', row, resolveOwnHostId })

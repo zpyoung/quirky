@@ -19,7 +19,7 @@ afterEach(async () => {
 })
 
 describe('dark build switches', () => {
-  it.each(['QUIRKY_LAYOUT_OWNER', 'QUIRKY_SIDEBAR_INPUTS', 'QUIRKY_MERCURY_JOURNEY_PROVIDER'])(
+  it.each(['QUIRKY_SIDEBAR_INPUTS', 'QUIRKY_MERCURY_JOURNEY_PROVIDER'])(
     'compiles the dark path in only when %s=main asks',
     (variable) => {
       expect(darkBuildDefines({ [variable]: 'main' })[variable]).toBe('"main"')
@@ -31,17 +31,17 @@ describe('dark build switches', () => {
     }
   )
 
-  it('keeps the layout-owner marker name packaging already refuses', () => {
-    expect(darkBuildMarkers({ QUIRKY_LAYOUT_OWNER: 'main' })).toEqual([
+  it('keeps the marker name packaging already refuses', () => {
+    expect(darkBuildMarkers({ QUIRKY_SIDEBAR_INPUTS: 'main' })).toEqual([
       {
-        fileName: 'QUIRKY_LAYOUT_OWNER_MAIN',
-        text: 'Built with QUIRKY_LAYOUT_OWNER=main, for dark testing only.\n'
+        fileName: 'QUIRKY_SIDEBAR_INPUTS_MAIN',
+        text: 'Built with QUIRKY_SIDEBAR_INPUTS=main, for dark testing only.\n'
       }
     ])
     expect(darkBuildMarkers({})).toEqual([])
   })
 
-  it.each(['QUIRKY_LAYOUT_OWNER', 'QUIRKY_SIDEBAR_INPUTS', 'QUIRKY_MERCURY_JOURNEY_PROVIDER'])(
+  it.each(['QUIRKY_SIDEBAR_INPUTS', 'QUIRKY_MERCURY_JOURNEY_PROVIDER'])(
     'refuses %s at packaging time, and any output its dark build marked',
     async (variable) => {
       const clean = await mkdtemp(join(tmpdir(), 'quirky-dark-build-clean-'))
@@ -57,8 +57,8 @@ describe('dark build switches', () => {
   )
 
   it.each([
-    ['QUIRKY_LAYOUT_OWNER', 'QUIRKY_SIDEBAR_INPUTS'],
-    ['QUIRKY_SIDEBAR_INPUTS', 'QUIRKY_LAYOUT_OWNER']
+    ['QUIRKY_MERCURY_JOURNEY_PROVIDER', 'QUIRKY_SIDEBAR_INPUTS'],
+    ['QUIRKY_SIDEBAR_INPUTS', 'QUIRKY_MERCURY_JOURNEY_PROVIDER']
   ])('lets a dark build carry its own %s output, never one of %s', async (own, other) => {
     const dark = await mkdtemp(join(tmpdir(), 'quirky-dark-build-own-'))
     scratch.push(dark)
@@ -83,10 +83,10 @@ describe('dark build switches', () => {
       expect(e2ePackageAllowance(lane)).toEqual(['QUIRKY_MERCURY_JOURNEY_PROVIDER'])
       expect(() => assertNotDarkBuild([dark], { ...lane, ...journey })).not.toThrow()
       expect(() =>
-        assertNotDarkBuild([dark], { ...lane, ...journey, QUIRKY_LAYOUT_OWNER: 'main' })
-      ).toThrow('QUIRKY_LAYOUT_OWNER=main')
-      const [layout] = darkBuildMarkers({ QUIRKY_LAYOUT_OWNER: 'main' })
-      await writeFile(join(dark, layout.fileName), layout.text)
+        assertNotDarkBuild([dark], { ...lane, ...journey, QUIRKY_SIDEBAR_INPUTS: 'main' })
+      ).toThrow('QUIRKY_SIDEBAR_INPUTS=main')
+      const [sidebar] = darkBuildMarkers({ QUIRKY_SIDEBAR_INPUTS: 'main' })
+      await writeFile(join(dark, sidebar.fileName), sidebar.text)
       expect(() => assertNotDarkBuild([dark], { ...lane, ...journey })).toThrow(dark)
     })
 

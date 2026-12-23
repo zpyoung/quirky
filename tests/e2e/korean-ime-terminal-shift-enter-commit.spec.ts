@@ -139,8 +139,13 @@ type ImeKeyEvent = {
 
 async function installImeKeyEventLog(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const target = window as unknown as { __imeKeyEvents: ImeKeyEvent[] }
+    const target = window as unknown as {
+      __imeKeyEvents: ImeKeyEvent[]
+      __imeWindowBlurs: number[]
+    }
     target.__imeKeyEvents = []
+    target.__imeWindowBlurs = []
+    window.addEventListener('blur', (event) => target.__imeWindowBlurs.push(event.timeStamp))
     const record = (event: KeyboardEvent): void => {
       target.__imeKeyEvents.push({
         type: event.type,
@@ -168,6 +173,10 @@ async function readImeKeyEventLog(page: Page): Promise<ImeKeyEvent[]> {
 async function attachEvidence(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   const evidence = {
     keyEvents: await readImeKeyEventLog(page),
+    // A blur drops the pending chord, which would send its redispatched Enter as a second one.
+    windowBlurs: await page.evaluate(
+      () => (window as unknown as { __imeWindowBlurs?: number[] }).__imeWindowBlurs ?? []
+    ),
     received: await readReceived(page),
     terminal: await getTerminalContent(page, 20_000),
     submitted: await readSubmitted(page)

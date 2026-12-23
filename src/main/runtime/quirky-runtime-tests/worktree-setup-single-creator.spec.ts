@@ -8,10 +8,9 @@ import {
   listWorktrees,
   setRuntimeDesktopSurface
 } from '../quirky-runtime-test-mocks.spec'
-import { makeRuntimeStoreWithWorkspaceSession, store } from '../quirky-runtime-test-fixtures.spec'
+import { makeRuntimeStoreWithWorkspaceSession } from '../quirky-runtime-test-fixtures.spec'
 import { getDefaultWorkspaceSession } from '../../../shared/constants'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { collectLeafIds } from '../../../shared/terminal-pane-layout-tree'
 import { ProvisioningRuntime } from '../quirky-runtime-layout-owner-start-fixture'
 import { mockWorktreeSetupHook } from '../quirky-runtime-test-scenario-builders.spec'
@@ -30,11 +29,9 @@ async function createActivated(options: {
   runtime: ProvisioningRuntime
   session: () => WorkspaceSessionState
 }> {
-  // Main's own layout, where a layout-owner build keeps an agent pane that failed to start.
+  // Main's own layout, which keeps an agent pane that failed to start.
   const mainLayout = makeRuntimeStoreWithWorkspaceSession(getDefaultWorkspaceSession())
-  const runtime = new ProvisioningRuntime(
-    QUIRKY_LAYOUT_OWNER_IS_MAIN ? mainLayout.runtimeStore : store
-  )
+  const runtime = new ProvisioningRuntime(mainLayout.runtimeStore)
   const activateWorktree = vi.fn()
   let spawned = 0
   const spawn = vi.fn(async (args: { command?: string }) => {
@@ -132,40 +129,24 @@ describe('QuirkyRuntimeService setup creator', () => {
     }).toEqual({ hostHandoffs: 0, clientHandoffs: 0, setupSpawns: 1 })
   })
 
-  it('hands the host window the whole create when the agent fails to start', async () => {
+  it('keeps the whole create in main when the agent fails to start', async () => {
     const startup = { command: 'claude' }
     const { activateWorktree, events, spawnedCommands, runtime, session } = await createActivated({
       startup,
       failAgentSpawn: true
     })
 
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      // Main keeps the agent's pane to show the failure and still runs setup; the window is handed nothing.
-      expect(spawnedCommands).toEqual(['claude', expect.stringContaining(RUNNER)])
-      expect(activateWorktree.mock.calls).toEqual([
-        ['repo-1', expect.any(String), undefined, undefined, undefined]
-      ])
-      const [agentRow] = Object.values(session().tabsByWorktree).flat()
-      const [agentLeafId] = collectLeafIds(session().terminalLayoutsByTabId[agentRow!.id]?.root)
-      expect(runtime.startStatusOf(`${agentRow!.id}:${agentLeafId}`)).toEqual({
-        status: 'failed',
-        reason: 'agent_session_exited_during_start'
-      })
-      expect(
-        events.filter((event) => event.type === 'activateWorktree' && event.setup !== undefined)
-      ).toEqual([])
-      return
-    }
-    // Main provisions nothing, so the window seeds the agent's tab and lays setup out around it.
-    expect(spawnedCommands).toEqual(['claude'])
-    expect(activateWorktree).toHaveBeenCalledOnce()
-    expect(activateWorktree).toHaveBeenCalledWith(
-      'repo-1',
-      expect.any(String),
-      expect.objectContaining({ runnerScriptPath: RUNNER }),
-      expect.objectContaining({ command: 'claude' }),
-      undefined
-    )
+    // Main keeps the agent's pane to show the failure and still runs setup; the window is handed nothing.
+    expect(spawnedCommands).toEqual(['claude', expect.stringContaining(RUNNER)])
+    expect(activateWorktree.mock.calls).toEqual([
+      ['repo-1', expect.any(String), undefined, undefined, undefined]
+    ])
+    const [agentRow] = Object.values(session().tabsByWorktree).flat()
+    const [agentLeafId] = collectLeafIds(session().terminalLayoutsByTabId[agentRow!.id]?.root)
+    expect(runtime.startStatusOf(`${agentRow!.id}:${agentLeafId}`)).toEqual({
+      status: 'failed',
+      reason: 'agent_session_exited_during_start'
+    })
     expect(
       events.filter((event) => event.type === 'activateWorktree' && event.setup !== undefined)
     ).toEqual([])

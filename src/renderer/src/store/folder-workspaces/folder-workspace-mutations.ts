@@ -87,17 +87,9 @@ export function createFolderWorkspaceMutationActions(
             'Update the remote runtime to link Jira'
           )
         }
-        const workspace =
-          target.kind === 'local'
-            ? await window.api.folderWorkspaces.create(args)
-            : (
-                await callRuntimeRpc<{ folderWorkspace: FolderWorkspace }>(
-                  target,
-                  'folderWorkspace.create',
-                  args,
-                  { timeoutMs: 15_000 }
-                )
-              ).folderWorkspace
+        const { folderWorkspace: workspace } = await callRuntimeRpc<{
+          folderWorkspace: FolderWorkspace
+        }>(target, 'folderWorkspace.create', args, { timeoutMs: 15_000 })
         const { projectGroups } = get()
         const ownedWorkspace = adoptFromEndpoint(target, {
           kind: 'folderWorkspace',
@@ -175,17 +167,9 @@ export function createFolderWorkspaceMutationActions(
         Object.keys(updates) as FolderWorkspaceUpdateField[]
       )
       try {
-        const updated =
-          target.kind === 'local'
-            ? await window.api.folderWorkspaces.update({ folderWorkspaceId, updates })
-            : (
-                await callRuntimeRpc<{ folderWorkspace: FolderWorkspace | null }>(
-                  target,
-                  'folderWorkspace.update',
-                  { folderWorkspaceId, updates },
-                  { timeoutMs: 15_000 }
-                )
-              ).folderWorkspace
+        const { folderWorkspace: updated } = await callRuntimeRpc<{
+          folderWorkspace: FolderWorkspace | null
+        }>(target, 'folderWorkspace.update', { folderWorkspaceId, updates }, { timeoutMs: 15_000 })
         if (!updated) {
           await reconcileFailedFolderWorkspaceUpdate({
             target,
@@ -291,27 +275,18 @@ export function createFolderWorkspaceMutationActions(
           return false
         }
         const args = { folderWorkspaceId, ...(approvedArchiveHash ? { approvedArchiveHash } : {}) }
-        const result =
-          target.kind === 'local'
-            ? await window.api.folderWorkspaces.delete(
-                script ? { ...args, includeArchiveResult: true } : args
-              )
-            : await callRuntimeRpc<{ deleted: boolean } & RemoveWorktreeResult>(
-                target,
-                'folderWorkspace.delete',
-                args,
-                {
-                  timeoutMs: script
-                    ? worktreeRemovalReplyTimeoutMs(Boolean(approvedArchiveHash))
-                    : 15_000
-                }
-              )
-        if (typeof result === 'boolean' ? !result : !result.deleted) {
+        const result = await callRuntimeRpc<{ deleted: boolean } & RemoveWorktreeResult>(
+          target,
+          'folderWorkspace.delete',
+          args,
+          {
+            timeoutMs: script ? worktreeRemovalReplyTimeoutMs(Boolean(approvedArchiveHash)) : 15_000
+          }
+        )
+        if (!result.deleted) {
           return false
         }
-        if (typeof result !== 'boolean') {
-          warnIfArchiveHookDidNotRun(result, false)
-        }
+        warnIfArchiveHookDidNotRun(result, false)
         set((s) => ({
           folderWorkspaces: s.folderWorkspaces.filter(
             (workspace) =>

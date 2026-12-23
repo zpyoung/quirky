@@ -19,7 +19,7 @@ import { createStoreSessionMockApi } from '../store/slices/store-session-test-ha
 import { createTestStore } from '../store/slices/store-test-helpers'
 import { recordOpenedEditorTabInLayoutOwner } from '../store/slices/editor/tabs/editor-tab-layout-owner'
 import { recordOpenedAgentSessionTabInLayoutOwner } from './agent-session-tab-layout-owner'
-import { recordOpenedSimulatorTabInLayoutOwner } from '@/lib/simulator-tab-layout-owner'
+import { recordOpenedDrawnTabInLayoutOwner } from '@/lib/drawn-tab-layout-owner'
 import { withLayoutOwnerTabProps } from '@/components/tab-bar/tab-bar-layout-owner-props'
 import { endLayoutFramePositions } from './layout-frame-position'
 import { openWorkspaceLayoutFrameSync } from './workspace-layout-frame-sync'
@@ -29,8 +29,6 @@ import {
   getRuntimeMobileSessionSyncKey,
   runtimeMobileSessionSyncKeysEqual
 } from './sync-runtime-graph/sync-key'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/agent-status', async (importOriginal) => {
   const actual = await importOriginal<typeof AgentStatusModule>()
@@ -269,7 +267,7 @@ describe('a tab the window drew, closed or moved, with a frame from before main 
       'simulator',
       (store: ReturnType<typeof createTestStore>) => {
         const tab = drawTab(store, { id: 'simulator-new' })
-        recordOpenedSimulatorTabInLayoutOwner(store.getState(), tab)
+        recordOpenedDrawnTabInLayoutOwner(store.getState(), tab)
         return tab
       }
     ]

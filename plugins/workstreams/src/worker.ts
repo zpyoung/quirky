@@ -11,13 +11,6 @@ import { WorkstreamsDb } from './store/workstreams-db'
 import { handlePanelAction, handlePanelRead } from './worker-panel'
 import { dispatchWorkstreamTool, type WorkstreamServices } from './worker-tools'
 
-const providerEnvelopeSchema = z.object({
-  consumer: z.string().min(1),
-  projectKey: z.string().min(1),
-  authority: z.string().min(1),
-  input: z.unknown()
-})
-
 async function requireProject(context: Context, projectKey: string): Promise<void> {
   const caller = context.invocation
   if (!caller || !caller.projectKeys.includes(projectKey)) {
@@ -58,38 +51,73 @@ async function verifyConsumerRequest(
   version: number,
   raw: unknown
 ): Promise<{ consumer: string; projectKey: string; input: unknown }> {
-  const env = providerEnvelopeSchema.parse(raw)
+  const caller = context.invocation
+  if (!caller || caller.kind !== 'plugin' || !caller.authority || caller.projectKeys.length !== 1) {
+    throw new Error('scope_denied')
+  }
+  const projectKey = caller.projectKeys[0]!
+  await requireProject(context, projectKey)
   const verified = await context.requests.verify({
-    consumer: env.consumer,
-    projectKey: env.projectKey,
+    consumer: caller.subject,
+    projectKey,
     name,
     version,
-    authority: env.authority
+    authority: caller.authority
   })
   if (!verified) {
     throw new Error('scope_denied')
   }
-  return { consumer: env.consumer, projectKey: env.projectKey, input: env.input }
+  return { consumer: caller.subject, projectKey, input: raw }
 }
 
-let disposed = false
+let generation = 0
+const serviceClosers = new Set<() => void>()
 
 export default definePlugin({
   prepare(registry) {
-    disposed = false
+    const activation = ++generation
 
     const withServices = async <T>(
       context: Context,
       fn: (services: WorkstreamServices) => Promise<T> | T
     ): Promise<T> => {
-      if (disposed) {
+      if (activation !== generation) {
         throw new Error('stale_generation')
       }
       const services = await openServices(context)
+      if (activation !== generation) {
+        services.db.close()
+        throw new Error('stale_generation')
+      }
+      let foregroundSettled = false
+      let closed = false
+      const close = () => {
+        if (closed) {
+          return
+        }
+        try {
+          services.lifecycle.dispose()
+        } finally {
+          if (foregroundSettled) {
+            closed = true
+            serviceClosers.delete(close)
+            services.db.close()
+          }
+        }
+      }
+      serviceClosers.add(close)
       try {
         return await fn(services)
       } finally {
-        services.db.close()
+        foregroundSettled = true
+        if (activation !== generation) {
+          close()
+        } else {
+          void services.lifecycle
+            .whenIdle()
+            .then(close)
+            .catch((error: unknown) => console.error('Could not close Workstreams services', error))
+        }
       }
     }
 
@@ -138,12 +166,12 @@ export default definePlugin({
     )
 
     // UI slot commands
-    registry.command('slot.open', async () => ({ opened: true }))
-    registry.command('slot.workspace', async () => ({ opened: true }))
+    registry.command('slot.open', async () => ({ panelId: 'workstreams' }))
+    registry.command('slot.workspace', async () => ({ panelId: 'workstreams' }))
 
     // Background job reconciling resolved owner approvals back into pending workstream decisions
     registry.command('job.tick', async (context, rawInput) => {
-      if (disposed) {
+      if (activation !== generation) {
         throw new Error('stale_generation')
       }
       const claim = z
@@ -261,6 +289,13 @@ export default definePlugin({
     }
   },
   dispose() {
-    disposed = true
+    generation += 1
+    for (const close of serviceClosers) {
+      try {
+        close()
+      } catch (error) {
+        console.error('Could not dispose Workstreams services', error)
+      }
+    }
   }
 })

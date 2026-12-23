@@ -10,7 +10,8 @@ import { findRepoForGitHubRead } from './repository-routing'
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
-  getGitHubWorkItemRequestContext
+  getGitHubWorkItemRequestContext,
+  gitHubRequestRoute
 } from './work-item-routing'
 
 export const createIssueActions = (
@@ -57,21 +58,13 @@ export const createIssueActions = (
           options?.sourceContext,
           repo
         )
-        const issue =
-          requestContext.target.kind === 'environment'
-            ? await callRuntimeRpc<IssueInfo | null>(
-                { kind: 'environment', environmentId: requestContext.target.environmentId },
-                'github.issue',
-                { repo: requestContext.target.runtimeRepoId, number },
-                { timeoutMs: 30_000 }
-              )
-            : await window.api.gh.issue({
-                repoPath,
-                ...requestContext.owner,
-                repoId,
-                number,
-                sourceContext: options?.sourceContext
-              })
+        const route = gitHubRequestRoute(requestContext, options?.sourceContext)
+        const issue = await callRuntimeRpc<IssueInfo | null>(
+          route.target,
+          'github.issue',
+          { ...route.repoParams, number },
+          { timeoutMs: 30_000 }
+        )
         set((s) => ({
           issueCache: withBoundedCacheEntry(s.issueCache, cacheKey, {
             data: issue,

@@ -1,7 +1,7 @@
 // A single-pane tab whose stored pane title only repeats its tab's own name: the window drops it on
 // load, so with main owning the layout the Loader drops it too, or the window's next save does.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host'
 import type { Tab } from '../tab-types'
 import type { TerminalLayoutSnapshot } from '../terminal-tab-types'
@@ -16,13 +16,6 @@ import {
   leaf,
   SSH_KEY
 } from './workspace-layout-session.test-fixture'
-
-const layoutOwner = vi.hoisted(() => ({ isMain: true }))
-vi.mock('../layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
 
 const SSH_HOST: ExecutionHostId = 'ssh:box'
 const NAME = 'Production agent session'
@@ -77,10 +70,6 @@ function paneTitles(hostId: ExecutionHostId, key: string, session: WorkspaceSess
 }
 
 describe('Loader: a pane title that only repeats its tab’s name', () => {
-  beforeEach(() => {
-    layoutOwner.isMain = true
-  })
-
   it.each<[string, ExecutionHostId, string]>([
     ['git worktree', LOCAL_EXECUTION_HOST_ID, GIT_KEY],
     ['folder workspace', LOCAL_EXECUTION_HOST_ID, FOLDER_KEY],
@@ -120,12 +109,6 @@ describe('Loader: a pane title that only repeats its tab’s name', () => {
 
   it('keeps it in a split tab, where it names one pane among several', () => {
     const session = titledPaneSession(GIT_KEY, { [leaf(1)]: NAME }, { split: true })
-    expect(paneTitles(LOCAL_EXECUTION_HOST_ID, GIT_KEY, session)).toEqual({ [leaf(1)]: NAME })
-  })
-
-  it('keeps it while the window owns the layout', () => {
-    layoutOwner.isMain = false
-    const session = titledPaneSession(GIT_KEY, { [leaf(1)]: NAME })
     expect(paneTitles(LOCAL_EXECUTION_HOST_ID, GIT_KEY, session)).toEqual({ [leaf(1)]: NAME })
   })
 })

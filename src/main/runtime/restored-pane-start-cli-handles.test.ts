@@ -1,9 +1,7 @@
-// Layout-owner build: a CLI send, wait or read on a saved pane main holds with no terminal yet
+// A CLI send, wait or read on a saved pane main holds with no terminal yet
 // starts it through main's one starter, then delivers to the started terminal.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../shared/runtime-types'
-
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 // Fragments stay side-effect ordered: mocks, then lifecycle, then fixtures.
 await import('./quirky-runtime-test-mocks.spec')
@@ -85,7 +83,7 @@ async function restoredPane({ bindsOnStart = true } = {}) {
 
 const DRIVING = { inputKind: 'driving' } as const
 
-describe('a CLI trigger on a saved pane with no terminal (layout-owner build)', () => {
+describe('a CLI trigger on a saved pane with no terminal', () => {
   it('a send starts the pane once and delivers to it, and the handle keeps naming it', async () => {
     const { runtime, handle, spawn, started, write } = await restoredPane()
     const observer = new AbortController()

@@ -47,7 +47,11 @@ import {
 } from './app-command-tab-handlers'
 import { ZOOM_COMMAND_FACTORIES } from './app-command-zoom'
 import { SETTINGS_COMMAND_FACTORIES } from './app-command-settings'
-import { closeDesktopRailPage, toggleSidebarCommand } from './app-rail/desktop-dock-navigation'
+import {
+  closeDesktopRailPage,
+  revealWorktreeSidebar,
+  toggleSidebarCommand
+} from './app-rail/desktop-dock-navigation'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
 
@@ -216,7 +220,7 @@ const STORE_FACTORIES: Partial<Record<KeybindingActionId, HandlerFactory>> = {
       requestVirtualizedScrollAnchorRecord('[data-worktree-sidebar]')
       store.toggleCollapsedGroup(groupKey)
       if (expanding) {
-        store.setSidebarOpen(true)
+        revealWorktreeSidebar()
       }
     })
   },

@@ -13,12 +13,6 @@ import { tmpdir } from 'node:os'
 import { getDefaultWorkspaceSession } from '../shared/constants'
 import type { WorkspaceSessionState } from '../shared/workspace-session-state-types'
 
-const layoutOwner = vi.hoisted(() => ({ isMain: true }))
-vi.mock('../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
 vi.mock('./ssh/config/ssh-config-parser', () => ({
   loadUserSshConfig: vi.fn(),
   sshConfigHostsToTargets: vi.fn()
@@ -62,12 +56,11 @@ describe("main's Store load binds a tab's own terminal to its unbound pane", () 
   })
 
   afterEach(async () => {
-    layoutOwner.isMain = true
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
-  it('in a layout-owner build', () => {
+  it("binds the tab's terminal to its unbound pane", () => {
     expect(loadStored().terminalLayoutsByTabId['tab-a']?.ptyIdsByLeafId).toEqual({
       [LEAF]: 'pty-a'
     })
@@ -86,10 +79,5 @@ describe("main's Store load binds a tab's own terminal to its unbound pane", () 
     const loaded = loadStored(session)
     expect(Object.keys(loaded.tabsByWorktree)).toEqual([WORKTREE])
     expect(loaded.terminalLayoutsByTabId['tab-a']?.ptyIdsByLeafId).toEqual({ [LEAF]: 'pty-a' })
-  })
-
-  it('not while the window owns the layout', () => {
-    layoutOwner.isMain = false
-    expect(loadStored().terminalLayoutsByTabId['tab-a']?.ptyIdsByLeafId).toBeUndefined()
   })
 })

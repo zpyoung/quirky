@@ -1,14 +1,8 @@
 import { registerAsk } from './helpers/register-ask'
-import { randomUUID } from 'node:crypto'
-import type { Page } from '@stablyai/playwright-test'
+import type { Locator, Page } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { waitForActivePaneHookDescriptor, waitForActiveTerminalManager } from './helpers/terminal'
-import type { AskRegistryEvent } from '../../src/shared/fork-ask-question-tool/ask-question-schema'
-
-/** Mirrors `ASK_DISMISS_DELAY_MS` in the asks slice; imported as a literal because the slice pulls
- * renderer-only aliases that do not resolve in the Playwright process. */
-const ASK_DISMISS_DELAY_MS = 4000
 
 type RuntimeRpcReply<T> = { ok: true; result: T } | { ok: false; error?: { message?: string } }
 
@@ -20,68 +14,29 @@ async function setupAskPane(page: Page): Promise<{ paneKey: string; worktreeId: 
   return waitForActivePaneHookDescriptor(page)
 }
 
-/** The sidebar route the ask panel is showing, plus the tab the user's own route still points at
- * — the override must never write itself into the second one. */
-async function readSidebarRoute(page: Page): Promise<{ stored: string; open: boolean }> {
-  return page.evaluate(() => ({
-    stored: String(window.__store?.getState().rightSidebarTab),
-    open: Boolean(window.__store?.getState().rightSidebarOpen)
-  }))
+/** The user's own right-sidebar route, which an ask must never move. */
+async function readSidebarRoute(page: Page): Promise<string> {
+  return page.evaluate(() => String(window.__store?.getState().rightSidebarTab))
 }
 
-/** Directly seeds a pending, single-text-question ask onto a pane, mirroring the registry event
- * that would otherwise arrive over `ask:set` IPC. */
-async function seedPendingAsk(
-  page: Page,
-  args: { paneKey: string; askId: string; questionId: string; question: string }
-): Promise<void> {
-  await page.evaluate(({ paneKey, askId, questionId, question }) => {
-    window.__store?.setState((state) => ({
-      pendingAsksByPaneKey: {
-        ...state.pendingAsksByPaneKey,
-        [paneKey]: [
-          {
-            askId,
-            paneKey,
-            status: 'pending',
-            spec: { questions: [{ id: questionId, type: 'text', question }] },
-            partial: {}
-          }
-        ]
-      }
-    }))
-  }, args)
+function askRow(page: Page, question: string): Locator {
+  return page.locator('[data-needs-you-row]').filter({ hasText: question })
 }
 
-/** Pushes an event through the real `applyAskRegistryEvent` reducer. `seedPendingAsk` writes store
- * state directly, so it never arms the terminal auto-dismiss the reducer owns. */
-async function applyAskEvent(page: Page, event: AskRegistryEvent): Promise<void> {
-  await page.evaluate((registryEvent) => {
-    window.__store?.setState({
-      askWatermark: { seq: registryEvent.seq - 1, epoch: registryEvent.epoch },
-      _askEventBuffer: []
-    })
-    window.__store?.getState().applyAskRegistryEvent(registryEvent)
-  }, event)
+async function openNeedsYou(page: Page): Promise<void> {
+  await page
+    .getByRole('button', { name: /needs? you$/ })
+    .and(page.locator('[data-count]'))
+    .click()
 }
 
-function textAsk(args: {
-  seq: number
-  epoch: string
-  askId: string
-  paneKey: string
-  questionId: string
-  question: string
-}): AskRegistryEvent {
-  return {
-    seq: args.seq,
-    epoch: args.epoch,
-    askId: args.askId,
-    paneKey: args.paneKey,
-    status: 'pending',
-    spec: { questions: [{ id: args.questionId, type: 'text', question: args.question }] },
-    partial: {}
-  }
+/** Expands the ask's row, which is where its full card lives. */
+async function openAskCard(page: Page, question: string): Promise<Locator> {
+  await openNeedsYou(page)
+  await askRow(page, question).getByRole('button', { name: question, exact: true }).click()
+  const field = page.getByRole('textbox', { name: question })
+  await expect(field).toBeVisible({ timeout: 10_000 })
+  return field
 }
 
 async function cancelAsk(page: Page, askId: string): Promise<void> {
@@ -132,56 +87,39 @@ async function replayAskHydration(page: Page): Promise<void> {
 }
 
 test.describe('Ask card', () => {
-  test('takes the right sidebar for a pending ask on the focused pane', async ({ quirkyPage }) => {
-    const { paneKey } = await setupAskPane(quirkyPage)
-    const askId = `e2e-ask-render-${randomUUID()}`
+  test('lists a pending ask in Needs you without taking over the sidebar', async ({
+    quirkyPage
+  }) => {
+    const { paneKey, worktreeId } = await setupAskPane(quirkyPage)
     const question = 'Ready to deploy the release build?'
-    const before = await readSidebarRoute(quirkyPage)
+    await quirkyPage.evaluate(() => window.__store?.getState().setRightSidebarTab('source-control'))
 
-    await seedPendingAsk(quirkyPage, { paneKey, askId, questionId: 'q1', question })
+    const askId = await registerAsk(quirkyPage, { paneKey, worktreeId, questionId: 'q1', question })
 
-    await expect(quirkyPage.getByText(question)).toBeVisible({ timeout: 10_000 })
-    await expect(quirkyPage.getByRole('textbox', { name: question })).toBeVisible()
-    await expect(quirkyPage.getByRole('button', { name: /Questions/ })).toBeVisible()
+    await expect(quirkyPage.getByRole('button', { name: '1 needs you' })).toBeVisible({
+      timeout: 10_000
+    })
+    expect(await readSidebarRoute(quirkyPage)).toBe('source-control')
+    await openAskCard(quirkyPage, question)
 
-    // The override renders the panel without touching the persisted route, so the tab the user
-    // chose is still the one on record while the question is up.
-    const during = await readSidebarRoute(quirkyPage)
-    expect(during.open).toBe(true)
-    expect(during.stored).toBe(before.stored)
-    expect(during.stored).not.toBe('ask')
+    await cancelAsk(quirkyPage, askId)
   })
 
-  test('gives the sidebar back to the previous tab once the ask clears', async ({ quirkyPage }) => {
-    const { paneKey } = await setupAskPane(quirkyPage)
-    const epoch = `e2e-handback-${randomUUID()}`
-    const askId = `e2e-ask-handback-${randomUUID()}`
+  test('drops the ask from Needs you once it clears', async ({ quirkyPage }) => {
+    const { paneKey, worktreeId } = await setupAskPane(quirkyPage)
     const question = 'Retire the old stack?'
-
     await quirkyPage.evaluate(() => window.__store?.getState().setRightSidebarTab('source-control'))
-    await applyAskEvent(
-      quirkyPage,
-      textAsk({ seq: 1, epoch, askId, paneKey, questionId: 'q1', question })
-    )
-    await expect(quirkyPage.getByRole('textbox', { name: question })).toBeVisible({
+    const askId = await registerAsk(quirkyPage, { paneKey, worktreeId, questionId: 'q1', question })
+    await expect(quirkyPage.getByRole('button', { name: '1 needs you' })).toBeVisible({
       timeout: 10_000
     })
 
-    await applyAskEvent(quirkyPage, {
-      seq: 2,
-      epoch,
-      askId,
-      paneKey,
-      status: 'declined',
-      partial: {},
-      result: { answers: {}, skipped: ['q1'], summary: 'Declined.' }
-    })
+    await cancelAsk(quirkyPage, askId)
 
-    // The rail item outlives the answer by ASK_DISMISS_DELAY_MS so the summary can be read.
-    await expect(quirkyPage.getByRole('button', { name: /Questions/ })).toHaveCount(0, {
-      timeout: ASK_DISMISS_DELAY_MS + 10_000
+    await expect(quirkyPage.getByRole('button', { name: 'Nothing needs you' })).toBeVisible({
+      timeout: 10_000
     })
-    expect((await readSidebarRoute(quirkyPage)).stored).toBe('source-control')
+    expect(await readSidebarRoute(quirkyPage)).toBe('source-control')
   })
 
   test('answering resolves the blocked wait and collapses the card', async ({ quirkyPage }) => {
@@ -191,8 +129,7 @@ test.describe('Ask card', () => {
     const answerText = 'Fixed the release build pipeline.'
 
     const askId = await registerAsk(quirkyPage, { paneKey, worktreeId, questionId, question })
-    const field = quirkyPage.getByRole('textbox', { name: question })
-    await expect(field).toBeVisible({ timeout: 10_000 })
+    const field = await openAskCard(quirkyPage, question)
     await field.fill(answerText)
     await quirkyPage.getByRole('button', { name: 'Submit' }).click()
 
@@ -208,7 +145,7 @@ test.describe('Ask card', () => {
         skipped: []
       })
 
-    await expect(quirkyPage.getByText(question)).toHaveCount(0, { timeout: 10_000 })
+    await expect(askRow(quirkyPage, question)).toHaveCount(0, { timeout: 10_000 })
   })
 
   test('restores a pending ask with its partial draft intact after a renderer remount', async ({
@@ -220,10 +157,9 @@ test.describe('Ask card', () => {
     const draftText = 'release/1.4 pending one more fix'
 
     const askId = await registerAsk(quirkyPage, { paneKey, worktreeId, questionId, question })
-    const field = quirkyPage.getByRole('textbox', { name: question })
-    await expect(field).toBeVisible({ timeout: 10_000 })
+    const field = await openAskCard(quirkyPage, question)
     await field.fill(draftText)
-    // The dock debounces ask.updatePartial; the replay below must run against a draft the
+    // The card debounces ask.updatePartial; the replay below must run against a draft the
     // registry already holds, or it would only prove the field kept its own state.
     await expect
       .poll(() => readPersistedDraft(quirkyPage, { askId, questionId }), {
@@ -242,7 +178,7 @@ test.describe('Ask card', () => {
     await cancelAsk(quirkyPage, askId)
   })
 
-  test('clears a resolved card and surfaces the next queued ask on its own', async ({
+  test('clears a resolved ask and surfaces the next queued one on its own', async ({
     quirkyPage
   }) => {
     const { paneKey, worktreeId } = await setupAskPane(quirkyPage)
@@ -262,28 +198,29 @@ test.describe('Ask card', () => {
       question: second
     })
 
-    await expect(quirkyPage.getByRole('textbox', { name: first })).toBeVisible({ timeout: 10_000 })
-    await expect(quirkyPage.getByRole('textbox', { name: second })).toHaveCount(0)
+    await openNeedsYou(quirkyPage)
+    await expect(askRow(quirkyPage, first)).toBeVisible({ timeout: 10_000 })
+    await expect(askRow(quirkyPage, second)).toHaveCount(0)
 
     await cancelAsk(quirkyPage, firstAskId)
 
     // The regression this guards: the promoted ask used to carry its old register seq, which the
     // renderer's watermark dropped, so the second card never appeared.
-    await expect(quirkyPage.getByRole('textbox', { name: second })).toBeVisible({
-      timeout: ASK_DISMISS_DELAY_MS + 10_000
-    })
-    await expect(quirkyPage.getByRole('textbox', { name: first })).toHaveCount(0)
+    await expect(askRow(quirkyPage, second)).toBeVisible({ timeout: 10_000 })
+    await expect(askRow(quirkyPage, first)).toHaveCount(0)
+    await askRow(quirkyPage, second).getByRole('button', { name: second, exact: true }).click()
+    await expect(quirkyPage.getByRole('textbox', { name: second })).toBeVisible()
 
     await cancelAsk(quirkyPage, secondAskId)
   })
 
-  test('titlebar list jumps back to an ask on a background tab', async ({ quirkyPage }) => {
+  test('jumps back from Needs you to an ask on a background tab', async ({ quirkyPage }) => {
     const { paneKey, worktreeId } = await setupAskPane(quirkyPage)
     const question = 'Which tab owns this question?'
     const askId = await registerAsk(quirkyPage, { paneKey, worktreeId, questionId: 'q1', question })
-    await expect(quirkyPage.getByRole('textbox', { name: question })).toBeVisible({
-      timeout: 10_000
-    })
+    const readActiveTabId = (): Promise<string | null | undefined> =>
+      quirkyPage.evaluate(() => window.__store?.getState().activeTabId)
+    const askTabId = await readActiveTabId()
 
     await quirkyPage.evaluate((id) => {
       const state = window.__store?.getState()
@@ -294,82 +231,51 @@ test.describe('Ask card', () => {
       state.setActiveTab(tab.id)
       state.setActiveTabType('terminal', id)
     }, worktreeId)
-    await expect(quirkyPage.getByRole('textbox', { name: question })).toHaveCount(0, {
-      timeout: 10_000
-    })
+    await expect.poll(readActiveTabId).not.toBe(askTabId)
 
-    await quirkyPage.getByRole('button', { name: '1 pending question' }).click()
-    await quirkyPage.getByRole('menuitem', { name: new RegExp(question) }).click()
+    await openAskCard(quirkyPage, question)
+    await askRow(quirkyPage, question).getByRole('button', { name: 'Go to source' }).click()
 
-    await expect(quirkyPage.getByRole('textbox', { name: question })).toBeVisible({
-      timeout: 10_000
-    })
+    await expect.poll(readActiveTabId, { timeout: 10_000 }).toBe(askTabId)
     await cancelAsk(quirkyPage, askId)
   })
 
-  test('scrolls a long card and keeps Submit pinned inside the panel', async ({ quirkyPage }) => {
-    const { paneKey } = await setupAskPane(quirkyPage)
-    const askId = `e2e-ask-tall-${randomUUID()}`
-
-    await quirkyPage.evaluate(
-      ({ pane, id }) => {
-        window.__store?.setState((state) => ({
-          pendingAsksByPaneKey: {
-            ...state.pendingAsksByPaneKey,
-            [pane]: [
-              {
-                askId: id,
-                paneKey: pane,
-                status: 'pending',
-                spec: {
-                  // Enough to overflow a full-height sidebar on any display this runs on — ten
-                  // fit without scrolling now that the card is not capped at 28rem.
-                  questions: Array.from({ length: 40 }, (_, index) => ({
-                    id: `q${index}`,
-                    type: 'text' as const,
-                    question: `Tall card question ${index}?`
-                  }))
-                },
-                partial: {}
-              }
-            ]
-          }
-        }))
-      },
-      { pane: paneKey, id: askId }
-    )
-
-    await expect(quirkyPage.getByRole('textbox', { name: 'Tall card question 0?' })).toBeVisible({
-      timeout: 10_000
-    })
-    await expect(quirkyPage.getByRole('button', { name: 'Submit' })).toBeVisible()
-
-    const metrics = await quirkyPage.evaluate(() => {
-      const submit = Array.from(document.querySelectorAll('button')).find(
-        (button) => button.textContent?.trim() === 'Submit'
+  test('scrolls a long card and keeps Submit reachable inside the panel', async ({
+    quirkyPage
+  }) => {
+    const { paneKey, worktreeId } = await setupAskPane(quirkyPage)
+    const first = 'Tall card question 0?'
+    const askId = await registerAsk(quirkyPage, {
+      paneKey,
+      worktreeId,
+      questionId: 'q0',
+      question: first,
+      // the most questions an ask allows, each long enough to overflow any full-height sidebar
+      followUps: Array.from(
+        { length: 9 },
+        (_, index) => `Tall card question ${index + 1}? ${'More context to read. '.repeat(20)}`
       )
-      // Walk up to the card root rather than matching a utility class, so the assertion does
-      // not re-break the next time the shell's classes change.
-      let node = submit?.parentElement ?? null
-      while (node && !node.querySelector('.overflow-y-auto')) {
-        node = node.parentElement
-      }
-      const body = node?.querySelector<HTMLElement>('.overflow-y-auto')
-      if (!body || !submit) {
-        return null
-      }
-      return {
-        scrollHeight: body.scrollHeight,
-        clientHeight: body.clientHeight,
-        submitBottom: submit.getBoundingClientRect().bottom,
-        viewportHeight: window.innerHeight
-      }
     })
 
-    expect(metrics).not.toBeNull()
-    // The questions scroll…
-    expect(metrics!.scrollHeight).toBeGreaterThan(metrics!.clientHeight)
-    // …and the footer stays on screen rather than being pushed out of the panel with them.
-    expect(metrics!.submitBottom).toBeLessThanOrEqual(metrics!.viewportHeight)
+    await openNeedsYou(quirkyPage)
+    await quirkyPage
+      .locator('[data-needs-you-row]')
+      .getByRole('button', { name: `${first} (+9 more)`, exact: true })
+      .click()
+    await expect(quirkyPage.getByRole('textbox', { name: first })).toBeVisible({ timeout: 10_000 })
+
+    // the titlebar count opens the list in the Avatar panel
+    const panel = quirkyPage.getByRole('region', { name: 'Avatar', exact: true })
+    const submit = panel.getByRole('button', { name: 'Submit' })
+    await expect(submit).not.toBeInViewport()
+    await submit.scrollIntoViewIfNeeded()
+    await expect(submit).toBeInViewport({ ratio: 1 })
+    const panelBox = await panel.boundingBox()
+    const submitBox = await submit.boundingBox()
+    expect(panelBox).not.toBeNull()
+    expect(submitBox).not.toBeNull()
+    expect(submitBox!.y + submitBox!.height).toBeLessThanOrEqual(panelBox!.y + panelBox!.height)
+
+    await cancelAsk(quirkyPage, askId)
   })
 })

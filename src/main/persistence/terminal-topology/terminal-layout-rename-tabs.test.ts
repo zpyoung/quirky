@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { getDefaultWorkspaceSession } from '../../../shared/constants'
 import type { CommandOf } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import { WorkspaceLayoutStream } from '../../runtime/workspace-layout-stream'
@@ -85,7 +84,7 @@ describe('Store.applyTabRenames (layout.apply renameTabs)', () => {
       { rename: rename(FIXTURE_GIT_WORKTREE_ID, 'missing', 'Gone'), code: 'tab_not_found' }
     ])
     // Both partitions in one durable mutation: one notice for any partition, or one per partition.
-    expect(written).toEqual(QUIRKY_LAYOUT_OWNER_IS_MAIN ? ['local', SSH] : [null])
+    expect(written).toEqual(['local', SSH])
     const reopened = await reopenTopologyStore(store, directory)
     expect(generatedTitles(reopened)).toEqual([
       ['tab-0', 'Fix the login page'],

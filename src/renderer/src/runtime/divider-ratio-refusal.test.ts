@@ -16,14 +16,12 @@ import { provideLayoutFrameTerminalPanes } from './layout-frame-terminal-panes'
 import { layoutApplyTestTransport } from './layout-apply-test-transport.test-fixture'
 import { loadMainLayoutModel } from './main-loaded-layout-frames.test-fixture'
 import { openWorkspaceLayoutFrameSync } from './workspace-layout-frame-sync'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 // The test opens its own stream: boot's document-long one would outlive the test's transport.
 vi.mock('./workspace-layout-frame-sync', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   showStartupLayoutFrames: () => {}
 }))
-// Main's answer to the window's layout commands and its frames, as a switch-on build sends them.
+// Main's answer to the window's layout commands and its frames.
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
     await import('@/runtime/layout-apply-test-transport.test-fixture')

@@ -24,6 +24,24 @@ export const COMPAT_FOLDERS = [
       'src/main/ipc/runtime-environments/runtime-environment-removal-cleanup.ts',
       'src/main/persistence/loading-store/store-domain-composition.ts'
     ]
+  },
+  {
+    folder: 'src/renderer/src/runtime/session-tabs-layout-compat',
+    entries: [
+      'initial-terminal-seeder',
+      'mirror-drawn-workspaces',
+      'mirror-terminal-orphan-recovery',
+      'session-tabs-layout-patch'
+    ],
+    importers: [
+      'src/renderer/src/runtime/web-runtime-session-snapshot.ts',
+      'src/renderer/src/runtime/web-session-tabs-sync/active-session-subscription.ts',
+      'src/renderer/src/runtime/web-session-tabs-sync/apply-snapshot.ts',
+      'src/renderer/src/runtime/web-session-tabs-sync/global-session-events.ts',
+      'src/renderer/src/runtime/web-session-tabs-sync/global-session-inventory-event.ts',
+      'src/renderer/src/runtime/web-session-tabs-sync/load-initial.ts',
+      'src/renderer/src/store/slices/tabs/tabs-session-actions.ts'
+    ]
   }
 ]
 

@@ -17,7 +17,7 @@ export async function runRuntimeScmOperation(
   maxContentBytes?: number
 ): Promise<GitScmReply> {
   const exec = gitOptionsForWorktree(cwd, { ...options, admissionTier: 'interactive' })
-  const normalize = normalizeRuntimeGitRelativePath
+  const normalize = (filePath: string) => normalizeRuntimeGitRelativePath(filePath, cwd)
   switch (command.kind) {
     case 'graph':
       return { kind: 'graph', page: await getGitGraphPage(cwd, command, options) }

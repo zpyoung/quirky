@@ -1,6 +1,9 @@
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from './browser-slice-contract'
 import { mirrorWorkspaceFromActivePage } from '../browser-page-records'
 import { isLocalBrowserPageOwner } from './browser-host-state'
+import { tabSelectionKey } from '../tabs/moved-tab-selection'
+import { expectMovedTabSelection } from '@/runtime/layout-owner-pane-intents'
+import { supersedeWebSessionFocusRequests } from '@/runtime/web-session-focus-intent'
 
 export function createBrowserPageFocusActions(
   set: BrowserSliceSet,
@@ -17,6 +20,9 @@ export function createBrowserPageFocusActions(
       }
       // Default true: the only caller (tab switch --focus) wants the pane surfaced; false is an opt-out for pre-staging callers.
       const surfacePane = options?.surfacePane ?? true
+      if (surfacePane) {
+        supersedeWebSessionFocusRequests(worktreeId)
+      }
       const pages = get().browserPagesByWorkspace[workspace.id] ?? []
       const nextWorkspace = mirrorWorkspaceFromActivePage(
         { ...workspace, activePageId: browserPageId },
@@ -64,6 +70,14 @@ export function createBrowserPageFocusActions(
       )
       if (item) {
         get().activateTab(item.id)
+      } else if (surfacePane) {
+        // A paired server can list a page before the layout frame that draws its tab.
+        expectMovedTabSelection({
+          worktreeId,
+          tabId: workspace.id,
+          fromGroupId: '',
+          selection: tabSelectionKey(get(), worktreeId)
+        })
       }
     },
 

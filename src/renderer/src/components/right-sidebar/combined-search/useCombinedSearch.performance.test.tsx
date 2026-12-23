@@ -17,6 +17,7 @@ import type { SearchResult } from '../../../../../shared/code-search-types'
 import { findNameMatches, prepareNameMatchCandidates } from './name-match-results'
 import { getInitialSearchDraft } from './use-search-draft-lifecycle'
 import { useCombinedSearch } from './useCombinedSearch'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 type Backend = 'local' | 'paired'
 const initial = useAppStore.getState()
@@ -49,11 +50,10 @@ function installLocal(): void {
   Object.assign(window, {
     api: {
       ...window.api,
-      fs: {
-        search: (options: { query: string }) =>
-          new Promise<SearchResult>((resolve) => respond(options.query, () => resolve(EMPTY))),
-        cancelSearch: async () => undefined
-      }
+      runtime: localRuntimeApi({
+        'files.search': (options: { query: string }) =>
+          new Promise<SearchResult>((resolve) => respond(options.query, () => resolve(EMPTY)))
+      })
     }
   })
 }
@@ -74,13 +74,12 @@ function installPaired(): void {
   Object.assign(window, {
     api: {
       ...window.api,
-      fs: {
-        search: (options: { query: string }) => {
+      runtime: localRuntimeApi({
+        'files.search': (options: { query: string }) => {
           localScansWhilePaired.push(options.query)
           return Promise.reject(new Error('a paired workspace must not search locally'))
-        },
-        cancelSearch: async () => undefined
-      },
+        }
+      }),
       runtimeEnvironments: {
         ...window.api?.runtimeEnvironments,
         call: async (args: { method: string; params?: { query?: string } }) => {

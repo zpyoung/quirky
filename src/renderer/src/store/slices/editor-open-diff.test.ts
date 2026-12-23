@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createEditorStore, createEditorTabsStore } from './editor-slice-test-harness'
 import type { AppState } from '../types'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 
 const { toastErrorMock } = vi.hoisted(() => ({
   toastErrorMock: vi.fn()
@@ -554,10 +553,8 @@ describe('createEditorSlice openDiff', () => {
         isPreview: true
       })
     ])
-    // Not a preview: a switch-on build omits the flag rather than writing false.
-    expect(store.getState().unifiedTabsByWorktree['wt-1']?.[0]?.isPreview).toBe(
-      QUIRKY_LAYOUT_OWNER_IS_MAIN ? undefined : false
-    )
+    // Not a preview: the window omits the flag rather than writing false.
+    expect(store.getState().unifiedTabsByWorktree['wt-1']?.[0]?.isPreview).toBe(undefined)
   })
 
   it('makes a preview file permanent without pinning the tab', () => {
@@ -587,10 +584,8 @@ describe('createEditorSlice openDiff', () => {
         isPinned: undefined
       })
     ])
-    // Not a preview: a switch-on build omits the flag rather than writing false.
-    expect(store.getState().unifiedTabsByWorktree['wt-1']?.[0]?.isPreview).toBe(
-      QUIRKY_LAYOUT_OWNER_IS_MAIN ? undefined : false
-    )
+    // Not a preview: the window omits the flag rather than writing false.
+    expect(store.getState().unifiedTabsByWorktree['wt-1']?.[0]?.isPreview).toBe(undefined)
   })
 
   it('does not replace a dirty file that was opened as a preview', () => {
@@ -630,9 +625,7 @@ describe('createEditorSlice openDiff', () => {
         isPreview: true
       })
     ])
-    // Not a preview: a switch-on build omits the flag rather than writing false.
-    expect(store.getState().unifiedTabsByWorktree['wt-1']?.[0]?.isPreview).toBe(
-      QUIRKY_LAYOUT_OWNER_IS_MAIN ? undefined : false
-    )
+    // Not a preview: the window omits the flag rather than writing false.
+    expect(store.getState().unifiedTabsByWorktree['wt-1']?.[0]?.isPreview).toBe(undefined)
   })
 })

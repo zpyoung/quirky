@@ -9,7 +9,7 @@ import { planTerminalLiveLayoutInsertions } from './terminal-live-layout-reconci
 import { collectLeafIds } from '../../../../shared/terminal-pane-layout-tree'
 
 /**
- * A layout-owner build's mounted tab drawn from main's tree (the store's layout, which frames set).
+ * The mounted tab drawn from main's tree (the store's layout, which frames set).
  * Every pane main added is mounted, whoever split it: main starts its terminal, and the pane
  * attaches to it. The window's own close shows here with the close it asked for; a pane main
  * dropped without one is left to main's notice. Then the panes take main's shape (by moving,
@@ -23,6 +23,8 @@ export function reconcileMountedPanesToLayout(args: {
   closePane: (paneId: number, leafId: string, kind: PaneCloseKind) => void
   /** A zoomed pane hides its siblings; their shape and ratios wait until it collapses. */
   isExpanded: boolean
+  /** Panes moved or took new ratios; a move alone resizes nothing, so no observer sees it. */
+  onGeometryApplied?: () => void
 }): boolean {
   const { tabId, manager, layout } = args
   const root = layout.root
@@ -70,7 +72,7 @@ export function reconcileMountedPanesToLayout(args: {
     )
     if (created) {
       changed = true
-      // As switch-off's startup split: the new pane mounts, focus stays on the source pane.
+      // The new pane mounts, focus stays on the source pane.
       if (activeBefore && takePaneMountUnfocused(tabId, insertion.newLeafId)) {
         const hadFocus = created.container.contains(document.activeElement)
         manager.setActivePane(activeBefore.id, { focus: hadFocus })
@@ -82,6 +84,8 @@ export function reconcileMountedPanesToLayout(args: {
     return changed
   }
   // Ratios, or another client's move: the same panes move into main's shape, none recreated.
-  manager.applyLayoutGeometry(root, true)
+  if (manager.applyLayoutGeometry(root, true)) {
+    args.onGeometryApplied?.()
+  }
   return changed
 }

@@ -1,3 +1,4 @@
+import { localRuntimeApi } from '../../runtime/local-runtime-call.test-fixture'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { DiffComment } from '../../../../shared/diff-comment-types'
 import type { DiffCommentChanges } from '../../../../shared/diff-comment-changes'
@@ -46,7 +47,8 @@ const mockApi = {
     pickFolder: vi.fn().mockResolvedValue(null)
   },
   pty: { kill: vi.fn().mockResolvedValue(undefined) },
-  gh: { prForBranch: vi.fn().mockResolvedValue(null), issue: vi.fn().mockResolvedValue(null) },
+  gh: { refreshPRNow: vi.fn(async () => ({ kind: 'no-pr', fetchedAt: Date.now() })) },
+  runtime: localRuntimeApi({ 'github.issue': () => null }),
   settings: { get: vi.fn().mockResolvedValue({}), set: vi.fn().mockResolvedValue(undefined) },
   cache: {
     getGitHub: vi.fn().mockResolvedValue(null),
