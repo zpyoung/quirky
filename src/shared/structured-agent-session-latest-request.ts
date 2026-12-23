@@ -9,6 +9,7 @@
 
 import type {
   AgentJournalRenderItem,
+  AgentJournalMessageItem,
   AgentJournalSubmission,
   AgentJournalTurnLifecycle,
   AgentJournalTurnLifecycleState,
@@ -153,6 +154,11 @@ function messageProse(blocks: readonly NativeChatBlock[]): string {
   return blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
 
+/** Assistant prose without transcript-only visual directives or tool blocks. */
+export function structuredAgentSessionAssistantProse(body: AgentJournalMessageItem): string {
+  return withoutNativeChatVisualDirectiveLines(messageProse(body.blocks))
+}
+
 /** The newest prompt the session's own user turn carries, as the sidebar quotes
  *  it. Scoped to root rows for the same reason the assistant line is: a provider
  *  that journals a subagent's own prompt would otherwise requote it as the
@@ -201,7 +207,7 @@ export function latestStructuredAgentSessionAssistantMessage(
     }
     if (body?.kind === 'message' && body.role === 'assistant') {
       // A visual line shows only in the transcript; every plain-text reader of this line drops it.
-      const prose = withoutNativeChatVisualDirectiveLines(messageProse(body.blocks))
+      const prose = structuredAgentSessionAssistantProse(body)
       if (prose.trim()) {
         return prose
       }

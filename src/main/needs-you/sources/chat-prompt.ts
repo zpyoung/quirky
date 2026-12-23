@@ -23,6 +23,8 @@ import {
   structuredAgentSessionTabId
 } from '../../../shared/structured-agent-session-projection'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
+import { finalProseQuestion } from '../../../shared/agent-prose-question'
+import { structuredAgentSessionAssistantProse } from '../../../shared/structured-agent-session-latest-request'
 import type { StructuredPromptSnapshot } from '../../native-chat/agent-session-wire/structured-agent-session-turn-completion-feed'
 import { botWorkerAsks, routeBotWorkerAsk } from '../../bots/bot-worker-ask-binding'
 import { describeItemOrigin } from './item-origin'
@@ -45,6 +47,7 @@ type PromptDescription = {
 }
 
 const WORKFLOW_SOURCE_KIND = 'plugin-workflow'
+const PROSE_QUESTION_SOURCE_KIND = 'chat-prose-question'
 
 function optionsOf(options: readonly AgentJournalPromptOption[]): InboxItemAnswerOption[] {
   return options.map(({ id, label }) => ({ id, label }))
@@ -90,6 +93,20 @@ function describeQuestion(body: AgentJournalQuestionItem): PromptDescription {
 }
 
 function describePrompt(body: AgentJournalItemBody): PromptDescription | null {
+  if (body.kind === 'message' && body.role === 'assistant') {
+    const prose = structuredAgentSessionAssistantProse(body)
+    const question = finalProseQuestion(prose)
+    return question === null
+      ? null
+      : {
+          sourceKind: PROSE_QUESTION_SOURCE_KIND,
+          title: question,
+          originalText: prose,
+          context: prose,
+          command: null,
+          answerOptions: []
+        }
+  }
   if (body.kind === 'approval') {
     return describeApproval(body)
   }
