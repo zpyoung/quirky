@@ -35,6 +35,7 @@ const ASK_SNAPSHOT = z.looseObject({
             z.looseObject({
               id: z.string(),
               type: z.string(),
+              required: z.boolean().optional(),
               options: z.array(z.looseObject({ value: z.string(), label: z.string() })).optional()
             })
           )
@@ -147,8 +148,11 @@ async function answerAsk(
   if (ask === undefined) {
     fail('ask-gone', 'That question is no longer waiting.')
   }
-  const [question] = questions
-  if (question === undefined || questions.length !== 1) {
+  const [question, ...notes] = questions
+  if (
+    question === undefined ||
+    notes.some((note) => note.type !== 'text' || note.required === true)
+  ) {
     fail('ask-needs-its-card', 'Answer a multi-part question on its own card.')
   }
   const built = askAnswerFor(question, answer)
@@ -156,7 +160,11 @@ async function answerAsk(
     fail('answer-does-not-fit', `That answer doesn't fit a ${question.type} question.`)
   }
   const result = ASK_ANSWER_RESULT.safeParse(
-    await run(item.hostId, 'ask.answer', { askId, answers: { [question.id]: built }, skipped: [] })
+    await run(item.hostId, 'ask.answer', {
+      askId,
+      answers: { [question.id]: built },
+      skipped: notes.map((note) => note.id)
+    })
   )
   if (!result.success || !result.data.committed) {
     fail('ask-gone', 'That question is no longer waiting.')
