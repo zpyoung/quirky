@@ -19,6 +19,7 @@ import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
 import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel-bridge'
 import { buildPluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
+import { isGenericHostContractMethod } from './plugin-host-contract-dispatch'
 
 // Grace between the shutdown message and SIGKILL: long enough for plugin
 // cleanup, short enough that disable/quit never feels stuck.
@@ -296,6 +297,7 @@ export async function startPluginWorker(
               message.method.startsWith('ownerApprovals.')) &&
               (!invocation?.caller ||
                 (invocation.caller.kind === 'plugin' &&
+                  !isGenericHostContractMethod(message.method) &&
                   (message.method !== 'requests.send' || !invocation.dependency)) ||
                 !message.params ||
                 typeof message.params !== 'object' ||
