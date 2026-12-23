@@ -54,11 +54,16 @@ function openDatabase(): JournalHostDatabase {
 
 function retentionOver(
   database: JournalHostDatabase,
-  options: { limit?: number; retryDelaysMs?: number[] } = {}
+  options: {
+    limit?: number
+    retryDelaysMs?: number[]
+    chatExists?: (sessionId: string) => boolean
+  } = {}
 ) {
   const warn = vi.fn()
   const retention = new TurnTreeRetention({
     database: () => database,
+    chatExists: () => false,
     logger: { warn, error: vi.fn() },
     ...options
   })
@@ -281,5 +286,55 @@ describe('retained turn trees', () => {
         toTree: 'b'.repeat(40)
       })
     ).toBe(false)
+  })
+})
+
+describe('the snapshots of a chat being purged', () => {
+  /** One held turn, and the purge of its chat begun by a run of the host that then stops. */
+  async function purgeBegun() {
+    const dir = repo()
+    const database = openDatabase()
+    const chats = new Set(['chat-a'])
+    const chatExists = (sessionId: string): boolean => chats.has(sessionId)
+    const earlier = retentionOver(database, { chatExists })
+    await earlier.retain('chat-a', await turnIn(dir, 't1'))
+    await earlier.deleteSession('chat-a')
+    const restart = () => retentionOver(database, { chatExists })
+    return { dir, chats, earlier, restart }
+  }
+
+  it('are kept while the chat is still there, over a restart too', async () => {
+    const { dir, earlier, restart } = await purgeBegun()
+    const next = restart()
+
+    await next.drainPendingDeletes()
+
+    expect(turnTreeRefs(dir)).toHaveLength(1)
+    expect(await next.readRetainedTurnTrees('chat-a', 't1')).toMatchObject({ ok: true })
+    expect(await earlier.retain('chat-a', await turnIn(dir, 't2'))).toBe(true)
+  })
+
+  it('are dropped on the next start when the chat went before they could be', async () => {
+    const { dir, chats, restart } = await purgeBegun()
+    chats.delete('chat-a')
+    const next = restart()
+
+    await next.drainPendingDeletes()
+
+    expect(turnTreeRefs(dir)).toEqual([])
+    expect(await next.readRetainedTurnTrees('chat-a', 't1')).toEqual({
+      ok: false,
+      reason: 'not-retained'
+    })
+  })
+
+  it('are not dropped by a purge a start has already found abandoned', async () => {
+    const { dir, chats, restart } = await purgeBegun()
+    await restart().drainPendingDeletes()
+    chats.delete('chat-a')
+
+    await restart().drainPendingDeletes()
+
+    expect(turnTreeRefs(dir)).toHaveLength(1)
   })
 })

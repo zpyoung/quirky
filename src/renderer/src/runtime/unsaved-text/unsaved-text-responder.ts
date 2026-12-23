@@ -19,6 +19,7 @@ import {
   unsavedFilesByHost,
   unsavedHostTarget
 } from './unsaved-editor-files'
+import { findBlockingCombinedDiffs } from './unsaved-combined-diff-block'
 import { drainEditorWrites, holdEditorSaves } from './unsaved-text-save-hold'
 import { applyUnsavedTextUpdate } from './unsaved-text-update'
 
@@ -166,6 +167,14 @@ export function createUnsavedTextResponder(host: string, reporterId: string): Un
     if (request.closed) {
       return
     }
+    const blockedByCombinedDiff = await findBlockingCombinedDiffs(
+      host,
+      request.workspaceId,
+      (folders) => call('unsavedText.openFiles', { paths: [], folders })
+    )
+    if (!blockedByCombinedDiff || request.closed) {
+      return
+    }
 
     // Why: a combined diff can't take a merged text back, so its file has to be left alone.
     const read = readUnsavedTexts(
@@ -173,9 +182,7 @@ export function createUnsavedTextResponder(host: string, reporterId: string): Un
       inCombinedDiffs.flatMap((file) => requestedAs.get(file.filePath) ?? [])
     )
     // Why the whole workspace: changing any of its files can rebuild a combined diff, dropping drafts.
-    const allUnavailable = (
-      unsavedCombinedDiffFilesByHost(useAppStore.getState()).get(host) ?? []
-    ).some((file) => file.worktreeId === request.workspaceId)
+    const allUnavailable = blockedByCombinedDiff()
     const texts = allUnavailable ? [] : read.texts
     for (const [path, hold] of request.held) {
       if (!texts.some((entry) => entry.path === path)) {

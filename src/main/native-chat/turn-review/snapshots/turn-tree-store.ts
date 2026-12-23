@@ -28,6 +28,9 @@ CREATE TABLE IF NOT EXISTS journal_turn_trees (
   state TEXT NOT NULL,
   PRIMARY KEY (session_id, turn_id)
 );
+CREATE TABLE IF NOT EXISTS journal_turn_tree_purges (
+  session_id TEXT PRIMARY KEY
+);
 `
 
 function decodeState(value: string): TurnTreeState {
@@ -112,6 +115,24 @@ export class TurnTreeStore {
       )
       .all()
       .map((raw) => String(raw.session_id))
+  }
+
+  notePurge(sessionId: string): void {
+    this.db()
+      .prepare('INSERT OR IGNORE INTO journal_turn_tree_purges (session_id) VALUES (?)')
+      .run(sessionId)
+  }
+
+  /** Chats whose purge was begun and not yet settled. */
+  purgesNoted(): string[] {
+    return this.db()
+      .prepare('SELECT session_id FROM journal_turn_tree_purges')
+      .all()
+      .map((raw) => String(raw.session_id))
+  }
+
+  forgetPurge(sessionId: string): void {
+    this.db().prepare('DELETE FROM journal_turn_tree_purges WHERE session_id=?').run(sessionId)
   }
 
   setState(sessionId: string, turnId: string, state: TurnTreeState): void {

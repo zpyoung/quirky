@@ -97,10 +97,11 @@ describe('TurnRevertResultSchema', () => {
     expect(outcome).toEqual({ path: 'a.ts', state: 'left-alone' })
   })
 
-  it('reads a refusal from a newer host as a failed write', () => {
+  // a failed write says nothing was reverted, which an unknown reason cannot promise
+  it('does not take a refusal from a newer host for one it knows', () => {
     expect(TurnRevertResultSchema.parse({ ok: false, reason: 'quota', extra: 1 })).toEqual({
       ok: false,
-      reason: 'write-failed'
+      reason: 'unrecognized'
     })
   })
 })

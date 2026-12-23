@@ -40,7 +40,12 @@ export type UnsavedTextEvent = z.infer<typeof UnsavedTextEventSchema>
 
 /** A client's own spelling of an unsaved file, and the requested path that names the same file. */
 export type UnsavedTextOpenFile = { openPath: string; path: string }
-export type UnsavedTextOpenFilesResult = { accepted: boolean; files: UnsavedTextOpenFile[] }
+export type UnsavedTextOpenFilesResult = {
+  accepted: boolean
+  files: UnsavedTextOpenFile[]
+  /** The asked folders that may share files with the workspace; absent from an older host. */
+  overlapping?: string[]
+}
 export type UnsavedTextAnswerResult = { accepted: boolean }
 
 /** Splits items so each batch stays within one message. */

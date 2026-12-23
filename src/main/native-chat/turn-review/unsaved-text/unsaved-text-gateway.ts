@@ -9,12 +9,13 @@ import { listClientUnsavedEditorReporters } from '../../../workspace-cleanup-cli
 import { startCollectDeadline, type CollectDeadline } from './collect-deadline'
 import { editorSavesUnder } from './editor-save-record'
 import { fileStillHolds } from './file-version-signature'
+import { reportersMayOverlap } from './overlapping-workspaces'
 import {
   unsavedTextExchangeOf,
   type UnsavedTextAnswer,
   type UnsavedTextChannel
 } from './unsaved-text-exchange'
-import { locateInWorkspace } from './workspace-real-paths'
+import { locateInWorkspace, realLocation } from './workspace-real-paths'
 
 export type UnsavedTextGatewayDeps = {
   runtime: QuirkyRuntimeService
@@ -45,28 +46,45 @@ export function createUnsavedTextGateway({
       signal?.throwIfAborted()
       const exchange = unsavedTextExchangeOf(runtime)
       const paths = [...new Set(input.paths)]
-      const channels = new Set<UnsavedTextChannel>()
-      let silent = false
-      for (const reporter of listClientUnsavedEditorReporters(runtime, input.workspaceId)) {
-        const listening = exchange.channelsOf(reporter)
-        // A window that holds unsaved files and can't be asked could hold any of them.
-        silent ||= listening.length === 0
-        for (const channel of listening) {
-          channels.add(channel)
-        }
-      }
-      const root = channels.size > 0 ? workspaceRoot(input.workspaceId) : null
-      if (root === null) {
-        return nothingCollected(silent || channels.size > 0 ? paths : [])
+      const reporters = listClientUnsavedEditorReporters(runtime)
+      if (reporters.length === 0) {
+        return nothingCollected([])
       }
 
       const deadline = startCollectDeadline(UNSAVED_TEXT_WAIT_MS, signal)
       try {
-        const { located, refused } = await locateInWorkspace(root, paths, deadline.settle)
+        const root = workspaceRoot(input.workspaceId)
+        const realRoot = root === null ? null : await deadline.settle(realLocation(root))
+        const near = await deadline.settle(
+          reportersMayOverlap(
+            reporters,
+            { workspaceId: input.workspaceId, realRoot },
+            workspaceRoot,
+            signal
+          )
+        )
+        if (near === null) {
+          return nothingCollected(paths)
+        }
+        const channels = new Set<UnsavedTextChannel>()
+        let silent = false
+        for (const reporter of near) {
+          const listening = exchange.channelsOf(reporter)
+          // A window that holds unsaved files and can't be asked could hold any of them.
+          silent ||= listening.length === 0
+          for (const channel of listening) {
+            channels.add(channel)
+          }
+        }
+        if (channels.size === 0 || realRoot === null) {
+          return nothingCollected(silent || channels.size > 0 ? paths : [])
+        }
+
+        const { located, refused } = await locateInWorkspace(realRoot, paths, deadline.settle)
         if (deadline.passed()) {
           return nothingCollected(paths)
         }
-        const asked = { workspaceId: input.workspaceId, located }
+        const asked = { workspaceId: input.workspaceId, root: realRoot, located }
         const answered = await askWindows(exchange, channels, asked, deadline, signal)
         silent ||= answered.length < channels.size
         const inCombinedDiff = answered.some(({ answer }) => answer.allUnavailable)
@@ -97,13 +115,17 @@ export function createUnsavedTextGateway({
 async function askWindows(
   exchange: ReturnType<typeof unsavedTextExchangeOf>,
   channels: ReadonlySet<UnsavedTextChannel>,
-  { workspaceId, located }: { workspaceId: string; located: ReadonlyMap<string, string> },
+  {
+    workspaceId,
+    root,
+    located
+  }: { workspaceId: string; root: string; located: ReadonlyMap<string, string> },
   deadline: CollectDeadline,
   signal: AbortSignal | undefined
 ): Promise<Answered[]> {
   const answered: Answered[] = []
   const asks = [...channels].map((channel) => {
-    const ask = exchange.ask(channel, workspaceId, located)
+    const ask = exchange.ask(channel, workspaceId, root, located)
     const settled = ask.answer.then((answer) => {
       if (answer) {
         answered.push({ channel, requestId: ask.requestId, answer })

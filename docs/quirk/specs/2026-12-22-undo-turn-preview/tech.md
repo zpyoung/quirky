@@ -25,15 +25,15 @@ type TurnChangesReview = {
 
 - **Hunk id:** the first 16 hex characters of SHA-256 over the path, old start, old lines and new lines. `src/shared/unified-patch-hunks.ts` parses a patch into hunks with ids, and both the host and the tab use it. The host recomputes ids from its own snapshots and never trusts line numbers from a client.
 - **Request:** `{ envelope, turnId, targets: ({ kind: 'hunks', path, hunkIds: string[] } | { kind: 'delete-created', path } | { kind: 'restore-path', path })[] }`
-- **Result:** `{ ok: true, files: FileOutcome[] } | { ok: false, reason: 'gone' | 'view-only' | 'busy' | 'write-failed', differs?: string[] }`
-- **FileOutcome:** `{ path, state: 'reverted' | 'left-alone', reason?: 'overlap' | 'unsaved-overlap' | 'window-silent' | 'changed-since' | 'path-taken' | 'unsupported', current?: string }`. `current` is the present text around an overlap, capped at 16 KiB.
+- **Result:** `{ ok: true, files: FileOutcome[] } | { ok: false, reason: 'gone' | 'view-only' | 'busy' | 'write-failed', differs?: string[] }`. A client reads a reason it doesn't know as `unrecognized`.
+- **FileOutcome:** `{ path, state: 'reverted' | 'left-alone', reason?: 'overlap' | 'unsaved-overlap' | 'window-silent' | 'combined-diff-unsaved' | 'changed-since' | 'path-taken' | 'unsupported', current?: string }`. `current` is the present text around an overlap, capped at 16 KiB.
 - **Capability:** `agent-session.turn-revert.v1`. Clients show Review and Revert only when the host has it. Mobile doesn't get the method.
 
 ## Snapshots
 
 - The host takes the start snapshot before it dispatches the user's message and waits up to five seconds. On a timeout it dispatches anyway and marks the turn `snapshot-late`. Turns Pi starts by itself are `agent-started`. A message sent into a running turn doesn't restart the snapshot.
 - Other agents keep today's timing and pay no new wait.
-- Start and end trees are kept with hidden refs under a new prefix next to the checkpoint refs, using the checkpoint Git helpers. Deleting the chat deletes them. Each chat keeps its latest 50 turns, and older cards then say the changes are no longer available.
+- Start and end trees are kept with hidden refs under a new prefix next to the checkpoint refs, using the checkpoint Git helpers. Deleting the chat deletes them. The host notes a purge before it commits, so the next start finishes one that stopped partway and keeps the snapshots of a chat that's still there. Each chat keeps its latest 50 turns, and older cards then say the changes are no longer available.
 - A folder inside a repository counts as Git. The snapshot covers that folder only, and paths stay relative to it.
 
 ## Applying a revert
@@ -50,14 +50,18 @@ Binary files, symbolic links, submodules and files over 5 MB are `unsupported` f
 
 ## Unsaved text
 
-Clients already tell the host which workspaces have unsaved files. Before a revert, the host asks each client that reported unsaved files in this workspace for its text for the paths involved, and waits three seconds. A client that doesn't answer, including an older one, makes every requested path `window-silent`, because the host can't tell which file it holds. A client holds autosave for those files until the host sends the result or ten seconds pass. It applies new unsaved text only if its buffer still holds the text it sent.
+Clients already tell the host which workspaces have unsaved files. Before a revert, the host asks each client that reported unsaved files in a workspace whose real folder is, holds or sits inside this one, or can't be found, for its text for the paths involved. It waits three seconds. An unsaved combined diff in any such folder blocks every path. A client that doesn't answer, including an older one, makes every requested path `window-silent`, because the host can't tell which file it holds. A client holds autosave for those files until the host sends the result or ten seconds pass. It applies new unsaved text only if its buffer still holds the text it sent.
 
 ```ts
 type UnsavedTextGateway = {
   collect(input: { workspaceId: string; paths: string[] }, signal?: AbortSignal): Promise<{
     texts: { clientId: string; path: string; text: string }[]
     silentPaths: string[]
-    release(updates: { clientId: string; path: string; expected: string; text: string }[]): Promise<void>
+    combinedDiffPaths: string[]
+    release(
+      updates: { clientId: string; path: string; expected: string; text: string }[],
+      writes: { path: string; before: FileVersionSignature | null; after: FileVersionSignature | null }[]
+    ): Promise<void>
   }>
 }
 ```
