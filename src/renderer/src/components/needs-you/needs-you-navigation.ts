@@ -67,7 +67,7 @@ function openPullRequest(entry: NeedsYouEntry): boolean {
       id: url,
       type: 'pr',
       number: link.number,
-      title: lines.join('\n').trim() || item.title || item.originalText,
+      title: lines[0]?.trim() || item.title || item.originalText,
       state: item.kind === 'pr-merged' ? 'merged' : 'open',
       url,
       labels: [],

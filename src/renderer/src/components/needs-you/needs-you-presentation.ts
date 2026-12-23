@@ -131,7 +131,7 @@ export function needsYouUpdateGlyph(kind: InboxItemKind): NeedsYouGlyph {
       return {
         Icon: GitPullRequest,
         className: 'text-primary',
-        label: translate('components.needsYou.glyph.ready', 'Ready to merge')
+        label: translate('components.needsYou.glyph.ready', 'Checks passed')
       }
     case 'workstream-decision':
     case 'workstream-escalation':
