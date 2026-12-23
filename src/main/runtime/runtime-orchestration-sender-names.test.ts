@@ -190,13 +190,55 @@ describe("a sender's name, from what Quirky shows for it", () => {
     expect(names().nameOf(terminalParty('term_worker'))).toBe('Build tab')
   })
 
-  it('names a worker by its task after its own accepted worker_done settled that dispatch', () => {
+  it('names an auto-titled worker by its task after its own worker_done settled it', () => {
     const { runId, taskId, dispatchId } = finishedWorker('build it')
+    session.tabsByWorktree = {
+      [WORKTREE]: [{ id: 'tab_term_worker', customTitle: `worker-${taskId}` }]
+    }
     const report = workerMessage(runId, 'worker_done', { taskId, dispatchId })
     // Settled synchronously at send, before the mail lane names who it is from.
     expect(reconcileLifecycleMessage(db, report).action).toBe('completed')
     expect(db.getDispatchContextById(dispatchId)?.status).toBe('completed')
     expect(announcedName([report])).toBe('build it')
+  })
+
+  it('uses the current task rather than an older worker_done report to recognize an auto-title', () => {
+    const old = finishedWorker('Old digest work')
+    const report = workerMessage(old.runId, 'worker_done', old)
+    expect(reconcileLifecycleMessage(db, report).action).toBe('completed')
+    const current = finishedWorker('Current digest work')
+    session.tabsByWorktree = {
+      [WORKTREE]: [{ id: 'tab_term_worker', customTitle: `worker-${current.taskId}` }]
+    }
+    expect(announcedName([report])).toBe('Current digest work')
+    session.tabsByWorktree = {
+      [WORKTREE]: [{ id: 'tab_term_worker', customTitle: `worker-${old.taskId}` }]
+    }
+    expect(announcedName([report])).toBe(`worker-${old.taskId}`)
+  })
+
+  it('does not mistake another task id or a real rename for the active worker auto-title', () => {
+    const { taskId } = finishedWorker('Mute a repository')
+    for (const title of ['My digest worker', 'worker-task_other']) {
+      session.tabsByWorktree = {
+        [WORKTREE]: [{ id: 'tab_term_worker', customTitle: title }]
+      }
+      expect(names().nameOf(terminalParty('term_worker'))).toBe(title)
+    }
+    session.tabsByWorktree = {
+      [WORKTREE]: [{ id: 'tab_term_worker', title: `worker-${taskId}` }]
+    }
+    expect(names().nameOf(terminalParty('term_worker'))).toBe('Mute a repository')
+  })
+
+  it('does not revive a finished task merely because its auto-title remains on the tab', () => {
+    const { runId, taskId, dispatchId } = finishedWorker('Old digest work')
+    session.tabsByWorktree = {
+      [WORKTREE]: [{ id: 'tab_term_worker', customTitle: `worker-${taskId}` }]
+    }
+    const report = workerMessage(runId, 'worker_done', { taskId, dispatchId })
+    expect(reconcileLifecycleMessage(db, report).action).toBe('completed')
+    expect(announcedName([workerMessage(runId, 'status')])).toBe(`worker-${taskId}`)
   })
 
   it('never names a worker by a task it never ran, nor by work it finished long ago', () => {
