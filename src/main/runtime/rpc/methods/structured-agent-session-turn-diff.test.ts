@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -121,6 +121,46 @@ describe('agentSession.turnDiff', () => {
     expect(result).toMatchObject({ ok: true, truncated: true })
     expect(result.ok && Buffer.byteLength(result.patch)).toBeLessThanOrEqual(TURN_DIFF_MAX_BYTES)
     expect(result.ok && result.patch.startsWith('diff --git')).toBe(true)
+  })
+
+  it('returns the patch of a turn that ran in a folder inside a repository', async () => {
+    const { dir } = await twoTurnRepo({})
+    const nested = join(dir, 'packages', 'web')
+    mkdirSync(nested, { recursive: true })
+    writeFileSync(join(nested, 'page.ts'), 'one\n')
+    const from = await snapshotWorkspaceTree(nested, { subfolder: true })
+    writeFileSync(join(nested, 'page.ts'), 'one\ntwo\n')
+    const to = await snapshotWorkspaceTree(nested, { subfolder: true })
+    if (!('tree' in from) || !('tree' in to)) {
+      throw new Error('snapshot failed')
+    }
+    const body = changesBody(from.tree, to.tree, [{ path: 'page.ts', status: 'modified' }])
+
+    const result = await readTurnDiff(sourceOf(body, nested), 't1', 'page.ts')
+
+    expect(result.ok && result.patch).toContain('+two')
+    expect(result.ok && result.patch).toContain('+++ b/page.ts')
+  })
+
+  it('is gone for a reviewed turn whose snapshots aged out, though git still holds them', async () => {
+    const { dir, fromTree, toTree } = await twoTurnRepo({ 'app.ts': 'two\n' })
+    const body: AgentJournalItemBody = {
+      kind: 'turn-changes',
+      turnId: 't1',
+      source: 'git-tree',
+      fromTree,
+      toTree,
+      files: [{ path: 'app.ts', status: 'modified' }],
+      review: { commandRan: false, otherWriters: [], reverted: [] }
+    }
+
+    const result = await readTurnDiff(
+      { ...sourceOf(body, dir), expired: async () => true },
+      't1',
+      'app.ts'
+    )
+
+    expect(result).toEqual({ ok: false, reason: 'gone' })
   })
 
   it('reads a path with pathspec characters literally', async () => {

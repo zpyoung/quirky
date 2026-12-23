@@ -119,11 +119,20 @@ export function useCombinedDiffViewRestore({
             scopeId: successionScopeId,
             isScopeOpen: isSuccessionScopeOpen
           }
-        : undefined
+        : undefined,
+      { rootPath: file.filePath, runtimeEnvironmentId: file.runtimeEnvironmentId }
     )
     memoryLeaseRef.current = lease
     return () => releaseCombinedDiffView(lease)
-  }, [isSuccessionScopeOpen, successionContentKey, successionScopeId, viewStateKey, worktreeId])
+  }, [
+    file.filePath,
+    file.runtimeEnvironmentId,
+    isSuccessionScopeOpen,
+    successionContentKey,
+    successionScopeId,
+    viewStateKey,
+    worktreeId
+  ])
 
   // Why: tab/worktree switches unmount this viewer; cache by pane key so remount restores sections+scroll before repaint.
   const initializedEntryStateRef = useRef<{

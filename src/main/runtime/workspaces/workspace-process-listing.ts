@@ -79,6 +79,10 @@ import {
   withoutHiddenHosts
 } from '../runtime-visible-catalog'
 import { isWorkspaceNotificationMuted } from '../workspace-notification-mute'
+import { createUnsavedTextGateway } from '../../native-chat/turn-review/unsaved-text/unsaved-text-gateway'
+import { parseWorkspaceKey } from '../../../shared/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import type { QuirkyRuntimeService } from '../quirky-runtime'
 import {
   chatWorkerDispatches,
   chatWorkerTurnStopReporter
@@ -302,6 +306,15 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
     )
   }
 
+  /** The folder behind the id a window's editor tabs carry, or null when unknown. */
+  protected editorWorkspaceRoot(workspaceId: string): string | null {
+    const scope = parseWorkspaceKey(workspaceId)
+    if (scope?.type === 'folder') {
+      return this.store?.getFolderWorkspace?.(scope.folderWorkspaceId)?.folderPath ?? null
+    }
+    return splitWorktreeIdForFilesystem(scope?.worktreeId ?? workspaceId)?.worktreePath ?? null
+  }
+
   listRepos(): Repo[] {
     return this.store?.getRepos() ?? []
   }
@@ -397,6 +410,11 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       resolveWorkspacePath: async (workspaceId) =>
         (await this.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path,
       hasWorkingTerminalAgent: (workspaceId) => this.hasWorkingTerminalAgent(workspaceId),
+      unsavedText: createUnsavedTextGateway({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this layer only runs as part of QuirkyRuntimeService, and windows are keyed by that object.
+        runtime: this as unknown as QuirkyRuntimeService,
+        workspaceRoot: (workspaceId) => this.editorWorkspaceRoot(workspaceId)
+      }),
       resolveWorkspacePortBlock: (workspaceId) =>
         ensurePortBlockForWorkspaceId(this.requireStore(), workspaceId, (change) =>
           this.notifyWorkspacePortBlockMirrored(change)

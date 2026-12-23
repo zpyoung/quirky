@@ -1,6 +1,7 @@
 import type { RecentlyClosedTabPosition } from '../../recently-closed-tabs'
 import type { EditorFileOperationProvenance } from '@/lib/editor-file-operation-owner'
 import type { GitGraphEditorView } from '@/components/editor/git-graph/open-git-graph'
+import type { TurnChangesTabSource } from '@/components/chat/turn-changes-tab/open-turn-changes-tab'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary,
@@ -93,7 +94,15 @@ export type OpenFile = {
   /** Why: explicit live tail, only meaningful for a read-only local log. */
   liveTail?: boolean
   gitGraph?: GitGraphEditorView
-  mode: 'edit' | 'diff' | 'conflict-review' | 'markdown-preview' | 'check-details' | 'git-graph'
+  turnChanges?: TurnChangesTabSource
+  mode:
+    | 'edit'
+    | 'diff'
+    | 'conflict-review'
+    | 'markdown-preview'
+    | 'check-details'
+    | 'git-graph'
+    | 'turn-changes'
 }
 
 export type ActivityBarPosition = 'top' | 'side'

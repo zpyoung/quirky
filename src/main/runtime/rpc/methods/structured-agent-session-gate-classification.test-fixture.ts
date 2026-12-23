@@ -207,6 +207,14 @@ export const WORK_METHODS = [
     method: 'agentSession.turnDiff',
     params: { sessionId: SESSION, turnId: 'turn-1', path: 'src/a.ts' }
   },
+  {
+    method: 'agentSession.turnRevert',
+    params: {
+      envelope: envelope(),
+      turnId: 'turn-1',
+      targets: [{ kind: 'delete-created', path: 'src/a.ts' }]
+    }
+  },
   { method: 'agentSession.view.get', params: { sessionId: SESSION, viewId: 'view-1' } },
   { method: 'agentSession.subscribe', params: { sessionId: SESSION } },
   { method: 'agentSession.hold', params: { sessionId: SESSION, holderId: 'surface-1' } },

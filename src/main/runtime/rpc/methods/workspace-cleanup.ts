@@ -48,12 +48,18 @@ export const WORKSPACE_CLEANUP_METHODS = [
     name: 'workspaceCleanup.reportUnsavedEditors',
     permission: 'workspace',
     params: WorkspaceCleanupReportUnsavedEditorsParams,
-    handler: (params, { runtime, connectionId, signal }) => {
+    handler: (params, { runtime, connectionId, pairedDeviceId, signal }) => {
       // Socket-scoped: without a live connection nothing would clear the report.
       if (!connectionId || signal?.aborted) {
         return { recorded: false }
       }
-      reportClientUnsavedEditors(runtime, connectionId, params.reporterId ?? '', params.worktreeIds)
+      reportClientUnsavedEditors(
+        runtime,
+        connectionId,
+        params.reporterId ?? '',
+        params.worktreeIds,
+        pairedDeviceId
+      )
       return { recorded: true }
     }
   })

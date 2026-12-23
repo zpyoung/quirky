@@ -1,6 +1,7 @@
 import { waitForPromiseWithSignal } from '../../../shared/abort-signal-reason'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session-journal-item-key'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session-rewind'
+import type { TurnChangesWriter } from '../../../shared/turn-changes-review'
 import { expireJournalRewindUndo } from '../agent-session-journal/journal-rewind-undo'
 import { isRewindUndoItemId } from './rewind-checkpoint-schema'
 import type {
@@ -54,6 +55,15 @@ export type StructuredAgentSessionRewindCheckpoints = {
   rewoundCheckpointIds: (sessionId: string, targetItemId: string) => Promise<string[]>
   drainDeletingCheckpoints: () => Promise<void>
   deleteSessionCheckpoints: (sessionId: string) => Promise<void>
+  /** Runs `task` as a file restore of `cwd`: overlapping restores wait their turn, and no send in
+   *  it reaches an agent until the task settles. */
+  runWithWorkspaceRestoreFence: <T>(
+    sessionId: string,
+    cwd: string,
+    task: () => Promise<T>
+  ) => Promise<T>
+  /** The other chats and terminal agents working in `cwd` right now, by name. */
+  listActiveWriters: (cwd: string, excludingSessionId: string) => Promise<TurnChangesWriter[]>
 }
 
 export function createStructuredAgentSessionRewindCheckpoints(
@@ -143,14 +153,12 @@ export function createStructuredAgentSessionRewindCheckpoints(
     }
   }
 
-  const isWorkspaceBusy = async (
+  /** Every other chat working in a folder that overlaps `cwd`; ends early once `signal` aborts. */
+  async function* workingChats(
     cwd: string,
     excludingSessionId: string,
     signal?: AbortSignal
-  ): Promise<boolean> => {
-    if (signal?.aborted) {
-      return false
-    }
+  ): AsyncGenerator<string> {
     const { deps, sessions, conversationDelivery, runtimeState, clientDelivery } = readHost()
     const targetRecord = deps.store.getRecord(excludingSessionId)
     const targetWorkspaceId = targetRecord?.location.workspaceId
@@ -158,7 +166,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
     const candidateSessionIds = new Set<string>([...sessions.keys(), ...inFlightSends.keys()])
     for (const otherId of candidateSessionIds) {
       if (signal?.aborted) {
-        return false
+        return
       }
       if (otherId === excludingSessionId) {
         continue
@@ -197,13 +205,47 @@ export function createStructuredAgentSessionRewindCheckpoints(
           otherId
         )?.working() === true
       if (active) {
-        return true
+        yield otherId
       }
     }
-    // A terminal agent edits the same files as the chat it shares a workspace with.
-    return targetWorkspaceId !== undefined && !signal?.aborted
-      ? ((await deps.hasWorkingTerminalAgent?.(targetWorkspaceId).catch(() => false)) ?? false)
+  }
+
+  // A terminal agent edits the same files as the chat it shares a workspace with.
+  const terminalAgentWorking = async (sessionId: string): Promise<boolean> => {
+    const { deps } = readHost()
+    const workspaceId = deps.store.getRecord(sessionId)?.location.workspaceId
+    return workspaceId !== undefined
+      ? ((await deps.hasWorkingTerminalAgent?.(workspaceId).catch(() => false)) ?? false)
       : false
+  }
+
+  const isWorkspaceBusy = async (
+    cwd: string,
+    excludingSessionId: string,
+    signal?: AbortSignal
+  ): Promise<boolean> => {
+    if (signal?.aborted) {
+      return false
+    }
+    for await (const _working of workingChats(cwd, excludingSessionId, signal)) {
+      return true
+    }
+    return !signal?.aborted && (await terminalAgentWorking(excludingSessionId))
+  }
+
+  const listActiveWriters = async (
+    cwd: string,
+    excludingSessionId: string
+  ): Promise<TurnChangesWriter[]> => {
+    const writers: TurnChangesWriter[] = []
+    for await (const sessionId of workingChats(cwd, excludingSessionId)) {
+      const name = readHost().deps.store.getRecord(sessionId)?.conversationName
+      writers.push({ kind: 'chat', name: name ?? 'Another chat' })
+    }
+    if (await terminalAgentWorking(excludingSessionId)) {
+      writers.push({ kind: 'terminal-agent', name: 'Terminal agent' })
+    }
+    return writers
   }
 
   const captureTurnBaseline = async (
@@ -255,6 +297,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
   }
 
   return {
+    listActiveWriters,
     captureTurnBaseline: async (sessionId, clientMessageId, signal, skipSnapshot) => {
       // Held before the fence wait, so no restore can start between the wait and the dispatch.
       const release = holdSend(sessionId)
@@ -300,6 +343,15 @@ export function createStructuredAgentSessionRewindCheckpoints(
       return (await storage.read({ kind: 'list-session', sessionId }))
         .filter((row) => row.capturedAt >= target.capturedAt && !isRewindUndoItemId(row.itemId))
         .map((row) => row.itemId)
+    },
+    runWithWorkspaceRestoreFence: (sessionId, cwd, task) => {
+      const workspaceId = readHost().deps.store.getRecord(sessionId)?.location.workspaceId
+      // no session owns the fence, so this chat's own sends wait too
+      return getService().runWorkspaceRestore(
+        cwd,
+        task,
+        workspaceId !== undefined ? { workspaceId } : {}
+      )
     },
     drainDeletingCheckpoints: () => getService().drainDeletingCheckpoints(),
     deleteSessionCheckpoints: (sessionId) => getService().deleteSessionCheckpoints(sessionId)

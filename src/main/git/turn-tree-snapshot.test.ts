@@ -56,6 +56,14 @@ describe('turn tree snapshots (real git)', () => {
     return snapshot.tree
   }
 
+  async function folderTreeOf(cwd: string): Promise<string> {
+    const snapshot = await snapshotWorkspaceTree(cwd, { subfolder: true })
+    if (!('tree' in snapshot)) {
+      throw new Error(`expected a tree, got ${JSON.stringify(snapshot)}`)
+    }
+    return snapshot.tree
+  }
+
   it('snapshots a branch checkout, untracked files included, without touching the real index', async () => {
     const context = repo()
     commitFile(context, 'tracked.txt', 'one\n')
@@ -119,6 +127,51 @@ describe('turn tree snapshots (real git)', () => {
     mkdirSync(join(context.dir, 'nested'))
 
     expect(await snapshotWorkspaceTree(join(context.dir, 'nested'))).toEqual({ notGit: true })
+  })
+
+  it('snapshots only a folder inside a repository when asked, with paths relative to it', async () => {
+    const context = repo()
+    commitFile(context, 'outside.txt', 'a\n')
+    const nested = join(context.dir, 'nested')
+    mkdirSync(nested)
+    writeFileSync(join(nested, 'inner.txt'), 'one\n')
+    const from = await folderTreeOf(nested)
+    writeFileSync(join(nested, 'inner.txt'), 'one\ntwo\n')
+    writeFileSync(join(nested, 'fresh.txt'), 'new\n')
+    writeFileSync(join(context.dir, 'outside.txt'), 'changed outside\n')
+    writeFileSync(join(context.dir, 'also-outside.txt'), 'new outside\n')
+    const to = await folderTreeOf(nested)
+
+    expect(await listTreeChanges(nested, from, to)).toEqual([
+      { path: 'fresh.txt', status: 'added', added: 1, removed: 0 },
+      { path: 'inner.txt', status: 'modified', added: 1, removed: 0 }
+    ])
+    expect(context.git('show', `${to}:outside.txt`)).toBe('a\n')
+    expect(context.git('diff', '--cached')).toBe('')
+  })
+
+  it('snapshots an empty folder inside a repository', async () => {
+    const context = repo()
+    commitFile(context, 'a.txt', 'a\n')
+    const nested = join(context.dir, 'empty')
+    mkdirSync(nested)
+
+    const from = await folderTreeOf(nested)
+    writeFileSync(join(nested, 'first.txt'), 'first\n')
+
+    expect(await listTreeChanges(nested, from, await folderTreeOf(nested))).toEqual([
+      { path: 'first.txt', status: 'added', added: 1, removed: 0 }
+    ])
+  })
+
+  it('reports a folder the repository ignores as notGit, since a snapshot would miss its files', async () => {
+    const context = repo()
+    commitFile(context, '.gitignore', 'scratch/\n')
+    const scratch = join(context.dir, 'scratch')
+    mkdirSync(scratch)
+    writeFileSync(join(scratch, 'notes.txt'), 'n\n')
+
+    expect(await snapshotWorkspaceTree(scratch, { subfolder: true })).toEqual({ notGit: true })
   })
 
   it('removes its scratch index directory and leaves no lock behind', async () => {

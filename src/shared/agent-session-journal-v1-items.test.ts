@@ -43,3 +43,41 @@ describe('v1 chat journal items', () => {
     expect(AgentJournalItemBodySchema.safeParse(unknown).success).toBe(true)
   })
 })
+
+describe('turn-changes review', () => {
+  const review = {
+    viewOnly: 'agent-started',
+    commandRan: true,
+    otherWriters: [{ kind: 'chat', name: 'Other chat' }],
+    reverted: ['0123456789abcdef']
+  }
+  const parsedReview = (value: unknown) => {
+    const parsed = AgentJournalItemBodySchema.parse({ ...BODIES['turn-changes'], review: value })
+    return 'review' in parsed ? parsed.review : undefined
+  }
+
+  it('keeps the review a host attached', () => {
+    expect(parsedReview(review)).toEqual(review)
+  })
+
+  it('reads past keys a newer host added inside the review', () => {
+    expect(parsedReview({ ...review, undo: { available: true } })).toEqual(review)
+  })
+
+  it.each([
+    ['not an object', 'yes'],
+    ['null', null],
+    ['missing a required member', { commandRan: true }],
+    ['holding a member of the wrong type', { ...review, reverted: 'all' }]
+  ])('stays readable without its review when the review is %s', (_label, malformed) => {
+    const body = { ...BODIES['turn-changes'], review: malformed }
+    expect(AgentJournalItemBodySchema.safeParse(body).success).toBe(true)
+    expect(parsedReview(malformed)).toBeUndefined()
+  })
+
+  it('reads a view-only reason from a newer host as view only', () => {
+    expect(parsedReview({ ...review, viewOnly: 'disk-full' })).toMatchObject({
+      viewOnly: 'snapshot-failed'
+    })
+  })
+})

@@ -1,4 +1,5 @@
 import type { VirtualizedScrollAnchor } from '@/hooks/useVirtualizedScrollAnchor'
+import { joinPath } from '@/lib/path'
 import type { DiffSection } from '../../diff-section-types'
 
 export type CachedCombinedDiffViewState = {
@@ -9,9 +10,25 @@ export type CachedCombinedDiffViewState = {
   loadedIndices: number[]
 }
 
+/** The folder a view's section paths start from, and the host that owns it. */
+export type CombinedDiffViewOwner = {
+  rootPath: string
+  runtimeEnvironmentId?: string | null
+}
+
+/** A file with an unsaved section edit in a combined diff. */
+export type CombinedDiffDraft = {
+  worktreeId: string
+  runtimeEnvironmentId?: string | null
+  filePath: string
+}
+
 type CombinedDiffViewMemory = {
   worktreeId: string
   succession?: CombinedDiffViewSuccessionTag
+  owner?: CombinedDiffViewOwner
+  /** Kept when `view` is dropped, since mounted sections still hold these edits. */
+  unsavedPaths?: readonly string[]
   view?: CachedCombinedDiffViewState
   scrollTop?: number
   scrollAnchor?: NonNullable<VirtualizedScrollAnchor>
@@ -32,6 +49,7 @@ export type CombinedDiffViewSuccession = CombinedDiffViewSuccessionTag & {
 export type CombinedDiffViewLease = {
   readonly viewKey: string
   readonly succession?: CombinedDiffViewSuccessionTag
+  readonly owner?: CombinedDiffViewOwner
   worktreeId: string
   revoked: boolean
 }
@@ -43,6 +61,48 @@ const MAX_INACTIVE_COMBINED_DIFF_BODY_CHARACTERS = 16_000_000
 const bodyCharactersBySections = new WeakMap<DiffSection[], number>()
 const memoryByViewKey = new Map<string, CombinedDiffViewMemory>()
 const mountedLeases = new Set<CombinedDiffViewLease>()
+const draftListeners = new Set<() => void>()
+let announcedDrafts = ''
+
+export function listCombinedDiffDrafts(): CombinedDiffDraft[] {
+  return [...memoryByViewKey.values()].flatMap(({ worktreeId, owner, unsavedPaths }) =>
+    owner && unsavedPaths
+      ? unsavedPaths.map((path) => ({
+          worktreeId,
+          ...(owner.runtimeEnvironmentId
+            ? { runtimeEnvironmentId: owner.runtimeEnvironmentId }
+            : {}),
+          filePath: joinPath(owner.rootPath, path)
+        }))
+      : []
+  )
+}
+
+/** Every view holding unsaved section edits, with the folder it shows. */
+export function listCombinedDiffDraftRoots(): (CombinedDiffViewOwner & { worktreeId: string })[] {
+  return [...memoryByViewKey.values()].flatMap(({ worktreeId, owner, unsavedPaths }) =>
+    owner && unsavedPaths?.length ? [{ ...owner, worktreeId }] : []
+  )
+}
+
+export function subscribeCombinedDiffDrafts(listener: () => void): () => void {
+  announcedDrafts = JSON.stringify(listCombinedDiffDrafts())
+  draftListeners.add(listener)
+  return () => draftListeners.delete(listener)
+}
+
+function announceDraftChanges(): void {
+  if (draftListeners.size === 0) {
+    return
+  }
+  const drafts = JSON.stringify(listCombinedDiffDrafts())
+  if (drafts !== announcedDrafts) {
+    announcedDrafts = drafts
+    for (const listener of draftListeners) {
+      listener()
+    }
+  }
+}
 
 function isMountedViewKey(viewKey: string): boolean {
   for (const lease of mountedLeases) {
@@ -74,8 +134,17 @@ function evictOldestReloadableViews(): void {
 
 function writeViewMemory(viewKey: string, memory: CombinedDiffViewMemory): void {
   memoryByViewKey.delete(viewKey)
-  memoryByViewKey.set(viewKey, memory)
+  memoryByViewKey.set(
+    viewKey,
+    memory.view
+      ? {
+          ...memory,
+          unsavedPaths: memory.view.sections.filter(hasUnsavedEdit).map((section) => section.path)
+        }
+      : memory
+  )
   evictOldestReloadableViews()
+  announceDraftChanges()
 }
 
 // Fresh tab IDs inherit only closed predecessors; inactive open tabs are unmounted too and must retain their own views.
@@ -118,7 +187,8 @@ export function readCombinedDiffViewMemory(
 export function claimCombinedDiffView(
   viewKey: string,
   worktreeId: string,
-  succession?: CombinedDiffViewSuccession
+  succession?: CombinedDiffViewSuccession,
+  owner?: CombinedDiffViewOwner
 ): CombinedDiffViewLease {
   if (memoryByViewKey.get(viewKey)?.worktreeId !== worktreeId) {
     memoryByViewKey.delete(viewKey)
@@ -127,6 +197,7 @@ export function claimCombinedDiffView(
   const lease: CombinedDiffViewLease = {
     viewKey,
     ...(tag ? { succession: tag } : {}),
+    ...(owner ? { owner } : {}),
     worktreeId,
     revoked: false
   }
@@ -142,6 +213,7 @@ export function claimCombinedDiffView(
       writeViewMemory(viewKey, { ...inherited, succession: tag })
     }
   }
+  announceDraftChanges()
   return lease
 }
 
@@ -150,6 +222,7 @@ export function releaseCombinedDiffView(lease: CombinedDiffViewLease): void {
   mountedLeases.delete(lease)
   evictOldestReloadableViews()
   trimInactiveDiffBodies()
+  announceDraftChanges()
 }
 
 export function rememberCombinedDiffView(
@@ -164,7 +237,8 @@ export function rememberCombinedDiffView(
   writeViewMemory(lease.viewKey, {
     ...owned,
     ...patch,
-    ...(lease.succession ? { succession: lease.succession } : {})
+    ...(lease.succession ? { succession: lease.succession } : {}),
+    ...(lease.owner ? { owner: lease.owner } : {})
   })
   trimInactiveDiffBodies()
 }
@@ -308,6 +382,7 @@ export function renameCombinedDiffViewOwner(oldWorktreeId: string, newWorktreeId
       lease.worktreeId = newWorktreeId
     }
   }
+  announceDraftChanges()
 }
 
 /** A deleted workspace cannot restore its cached file bodies. Ordinary tab closes keep them. */
@@ -324,9 +399,11 @@ export function forgetCombinedDiffViewsForWorktrees(worktreeIds: Iterable<string
       mountedLeases.delete(lease)
     }
   }
+  announceDraftChanges()
 }
 
 export function clearCombinedDiffViewMemory(): void {
   memoryByViewKey.clear()
   mountedLeases.clear()
+  announceDraftChanges()
 }

@@ -1,9 +1,11 @@
 import type { QuirkyRuntimeService } from './runtime/quirky-runtime'
 
+type ReporterReport = { worktreeIds: ReadonlySet<string>; pairedDeviceId?: string }
+
 // Per host runtime, per client socket, per reporting window: the workspaces holding unsaved editor buffers.
 const reportsByRuntime = new WeakMap<
   QuirkyRuntimeService,
-  Map<string, Map<string, ReadonlySet<string>>>
+  Map<string, Map<string, ReporterReport>>
 >()
 
 /** Replaces what one client window reported; every report on a socket goes away when it closes. */
@@ -11,7 +13,8 @@ export function reportClientUnsavedEditors(
   runtime: QuirkyRuntimeService,
   connectionId: string,
   reporterId: string,
-  worktreeIds: readonly string[]
+  worktreeIds: readonly string[],
+  pairedDeviceId?: string
 ): void {
   let reports = reportsByRuntime.get(runtime)
   if (!reports) {
@@ -31,18 +34,29 @@ export function reportClientUnsavedEditors(
       connectionId
     )
   }
-  byReporter.set(reporterId, new Set(worktreeIds))
+  byReporter.set(reporterId, { worktreeIds: new Set(worktreeIds), pairedDeviceId })
 }
 
 /** Workspaces any connected client has unsaved editor buffers in. */
 export function listClientUnsavedEditorWorktreeIds(runtime: QuirkyRuntimeService): Set<string> {
   const ids = new Set<string>()
   for (const byReporter of reportsByRuntime.get(runtime)?.values() ?? []) {
-    for (const reported of byReporter.values()) {
-      for (const id of reported) {
+    for (const { worktreeIds } of byReporter.values()) {
+      for (const id of worktreeIds) {
         ids.add(id)
       }
     }
   }
   return ids
+}
+
+/** Every client window whose last report holds unsaved editor buffers, and in which workspaces. */
+export function listClientUnsavedEditorReporters(
+  runtime: QuirkyRuntimeService
+): (ReporterReport & { connectionId: string; reporterId: string })[] {
+  return [...(reportsByRuntime.get(runtime) ?? [])].flatMap(([connectionId, byReporter]) =>
+    [...byReporter]
+      .filter(([, report]) => report.worktreeIds.size > 0)
+      .map(([reporterId, report]) => ({ connectionId, reporterId, ...report }))
+  )
 }
