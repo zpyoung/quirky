@@ -10,6 +10,23 @@ export type RevertLocation = {
   absolute: string
 }
 
+/** Whether the location's path still leads into its folder and, for a file that was opened from
+ *  it, still names that very file. */
+export async function isStillAtRevertLocation(
+  { folder, path, absolute }: RevertLocation,
+  opened?: { dev: bigint; ino: bigint }
+): Promise<boolean> {
+  // a folder since replaced by a link resolves somewhere else
+  if ((await locateRevertFile(folder, path))?.absolute !== absolute) {
+    return false
+  }
+  if (!opened) {
+    return true
+  }
+  const named = await lstat(absolute, { bigint: true }).catch(() => null)
+  return named?.dev === opened.dev && named.ino === opened.ino
+}
+
 /** Where `path` is inside `folder`, or null when it climbs out or passes through any link. A file
  *  that is not there yet still has a location. */
 export async function locateRevertFile(

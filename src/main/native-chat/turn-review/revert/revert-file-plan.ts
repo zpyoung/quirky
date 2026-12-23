@@ -123,6 +123,15 @@ function planDelete(
     : { state: 'reverted', changes: [], updates: [] }
 }
 
+/** The renamed file's mode, with the executable bit it had before the turn. */
+function modeBeforeRename(current: number, before: TreeVersion, left: TreeVersion): number {
+  if (before.executable === left.executable) {
+    return current
+  }
+  // whoever may read it may run it
+  return before.executable ? current | ((current & 0o444) >> 2) : current & ~0o111
+}
+
 /** Brings the old path back and, for a rename, takes the new one away; both or neither. */
 function planRestore(
   file: Extract<RevertFile, { kind: 'restore-path' }>,
@@ -146,14 +155,13 @@ function planRestore(
   if (restored) {
     return { state: 'reverted', changes: [], updates: [] }
   }
+  // a renamed file has a mode to keep; a deleted one gets what a checkout would give it
+  const permissions =
+    renamed && moved?.kind === 'file'
+      ? { mode: modeBeforeRename(moved.mode, restore, renamed.left), exactMode: true }
+      : { mode: restore.executable ? 0o777 : 0o666, exactMode: false }
   const changes: DiskChange[] = [
-    {
-      kind: 'create',
-      file: location,
-      after: restore.checkedOut,
-      mode: restore.executable ? 0o777 : 0o666,
-      exactMode: false
-    }
+    { kind: 'create', file: location, after: restore.checkedOut, ...permissions }
   ]
   // the old path is written first, so no moment has the content at neither
   if (renamed && moved?.kind === 'file') {
