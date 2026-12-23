@@ -43,6 +43,7 @@ vi.mock('../runtime/quirky-runtime', () => ({
   QuirkyRuntimeService: class {
     readonly sidebarFacts = null
     readonly publicEvents = { subscribe: () => () => {} }
+    readonly workspaceLayoutReads = { onLayoutOperationCommitted: () => () => {} }
     readonly agentTransitions = {
       seedRestoredRows() {},
       subscribe: () => () => {},

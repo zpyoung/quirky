@@ -136,11 +136,18 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
       const worktreeId = row.worktreeId ?? runtime.getTerminalWorktreeIdForPaneKey(row.paneKey)
       return worktreeId ? agentPaneWorkspace(worktreeId, row.connectionId) : null
     },
+    readTerminalName: (paneKey) => {
+      const handle = runtime.getTerminalHandleForPaneKey(paneKey)
+      return handle ? runtime.orchestrationSenderNames.sender(handle).name : null
+    },
     alertHooklessWait: (alert) => alertHooklessWait(runtime, alert),
     now: Date.now
   })
   setPermissionSource(permission)
   const stopPermission = runtime.agentTransitions.subscribe((change) => permission.observe(change))
+  const stopPermissionNames = runtime.workspaceLayoutReads.onLayoutOperationCommitted(() =>
+    permission.refreshNames()
+  )
   for (const row of runtime.getAgentStatusSnapshotFn?.() ?? []) {
     permission.itemFor(row.paneKey)
   }
@@ -168,6 +175,7 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
   return () => {
     clearTimeout(sweep)
     stopPermission()
+    stopPermissionNames()
     setPermissionSource(null)
     stopChatPrompts()
     setPullRequestSource(null)
