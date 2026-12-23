@@ -30,7 +30,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       async inspect() {
         return {
           found: true,
-          state: 'active',
+          state: 'ended',
           workspaceId: null,
           hostId: 'local',
           waitingReason: null
@@ -145,6 +145,10 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
         workstreamId: first.workstream.id
       })
       expect(restarted.ok).toBe(true)
+      const crashed = db.getWorkstream('project:p1', first.workstream.id)!
+      crashed.status = 'stopped'
+      crashed.revision += 1
+      db.updateWorkstreamCas(crashed, crashed.revision - 1)
     }
     const capped = await coord.restartOrchestrator({
       operationId: 'restart-4',

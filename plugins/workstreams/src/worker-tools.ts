@@ -48,6 +48,16 @@ export const WORKSTREAM_TOOL_CATALOG = [
     inputSchema: z.toJSONSchema(createWorkstreamArgs, { io: 'input' })
   },
   {
+    name: 'workstreams_restart',
+    description:
+      'Restart a stopped workstream with its saved goal. Read workstreams_show first and pass its revision as expectedRevision. Stops and verifies the previous coordinator before launching one replacement. Refuses when the old agent cannot be checked, or after three attempts. Do not create another workstream just because startup failed.',
+    inputSchema: {
+      type: 'object',
+      required: ['id', 'expectedRevision'],
+      properties: { id: { type: 'string' }, expectedRevision: { type: 'integer', minimum: 1 } }
+    }
+  },
+  {
     name: 'workstreams_member_attach',
     description:
       'Attach an existing CLI-created worktree or folder and its already-started worker sessions to a workstream. Read workstreams_show for expectedRevision. Include repoId and branch for PR/MR progress. Open agents in that workspace are discovered from the project session directory; optionally include workers with sessionId and agent to retain agents that have already ended or are remote. Repeat after starting agents later on the same workspace; existing members and sessions are not duplicated. If startedAt is unknown it defaults to registration time. This records associations; it does not launch or take ownership of the workspace or agents.',
@@ -211,7 +221,7 @@ export async function dispatchWorkstreamTool(
       skill: {
         name: 'quirky-workstreams',
         instructions:
-          'Create and inspect workstreams, start their coordinator with launchOrchestrator, and maintain todos, activity and summaries. When work is for a filed issue, read that issue and pass its tracker identity to workstreams_create. If a known issue already has a workstream with tracker null, verify the issue identity and repair it with workstreams_tracker_set before reporting progress. Do not file another issue or infer a link from a title alone. After creating worktrees or starting agents with the CLI, call workstreams_member_attach with the workstream id, current expectedRevision, workspace identity, repoId, branch and worker session identities. Do this for every worker, including reviewers started later. CLI launches alone do not register workstream progress. List and show return progress checked from live workspaces, PRs/MRs and sessions; join it to members by memberKey and sessions by sessionId. Use progress for current agent state and waitingReason; a saved summary or orchestratorSessionId does not prove work is running. Completed tracked work is automatically archived without deleting workspaces or stopping agents. Keep tasks updated and attach every work workspace so completion can be verified. Unavailable progress is unknown, not finished. Creation returns before the coordinator finishes starting, so orchestratorSessionId is null during startup. Use workstreams_show with the created workstream id to read orchestratorSessionId before messaging the coordinator. If the workstream is stopped, read stopReason instead of messaging.'
+          'Create and inspect workstreams, start their coordinator with launchOrchestrator, and maintain todos, activity and summaries. When work is for a filed issue, read that issue and pass its tracker identity to workstreams_create. If a known issue already has a workstream with tracker null, verify the issue identity and repair it with workstreams_tracker_set before reporting progress. Do not file another issue or infer a link from a title alone. After creating worktrees or starting agents with the CLI, call workstreams_member_attach with the workstream id, current expectedRevision, workspace identity, repoId, branch and worker session identities. Do this for every worker, including reviewers started later. CLI launches alone do not register workstream progress. List and show return progress checked from live workspaces, PRs/MRs and sessions; join it to members by memberKey and sessions by sessionId. Use progress for current agent state and waitingReason; a saved summary or orchestratorSessionId does not prove work is running. Completed tracked work is automatically archived without deleting workspaces or stopping agents. Keep tasks updated and attach every work workspace so completion can be verified. Unavailable progress is unknown, not finished. Creation returns before the coordinator finishes starting, so orchestratorSessionId is null during startup. Use workstreams_show with the created workstream id to read orchestratorSessionId before messaging the coordinator. If the workstream is stopped, read stopReason and offer workstreams_restart with its current revision. Use workstreams_close_preview then workstreams_close_commit to close it instead; leave removeMemberKeys empty to preserve all workspaces.'
       },
       tools: WORKSTREAM_TOOL_CATALOG
     }
@@ -258,6 +268,19 @@ export async function dispatchWorkstreamTool(
       return outcome.status === 'created'
         ? { ok: true, value: outcome.workstream }
         : { ok: false, code: outcome.code, message: outcome.reason }
+    }
+    case 'workstreams_restart': {
+      const parsed = z
+        .object({ id: z.string().min(1), expectedRevision: z.number().int().positive() })
+        .parse(args)
+      return toolOutcome(
+        await services.coordination.restartOrchestrator({
+          operationId: `restart:${parsed.id}:${parsed.expectedRevision}`,
+          projectKey: req.projectKey,
+          workstreamId: parsed.id,
+          expectedRevision: parsed.expectedRevision
+        })
+      )
     }
     case 'workstreams_tracker_set': {
       const { id, ...input } = setTrackerArgs.parse(args)
@@ -432,11 +455,15 @@ export async function dispatchWorkstreamTool(
         })
       )
     }
-    case 'workstreams_close_preview':
-      return services.closer.preview({
+    case 'workstreams_close_preview': {
+      const result = await services.closer.preview({
         projectKey: req.projectKey,
         workstreamId: z.string().parse(args.id)
       })
+      return result.ok
+        ? { ok: true, value: result.preview }
+        : { ok: false, code: result.code, message: result.reason }
+    }
     case 'workstreams_close_commit': {
       const parsed = z
         .object({
@@ -445,13 +472,16 @@ export async function dispatchWorkstreamTool(
           removeMemberKeys: z.array(z.string()).default([])
         })
         .parse(args)
-      return services.closer.commit({
+      const result = await services.closer.commit({
         operationId: `close_${randomUUID().slice(0, 10)}`,
         projectKey: req.projectKey,
         workstreamId: parsed.id,
         previewId: parsed.previewId,
         removeMemberKeys: parsed.removeMemberKeys
       })
+      return result.status === 'refused'
+        ? { ok: false, code: result.code, message: result.reason }
+        : { ok: true, value: result }
     }
     case 'workstreams_reopen':
       return services.lifecycle.reopen({

@@ -34,7 +34,8 @@ const actionInputSchema = z.object({
     'summary.markSeen',
     'close.preview',
     'close.commit',
-    'workstream.reopen'
+    'workstream.reopen',
+    'workstream.restart'
   ]),
   payload: z.record(z.string(), z.unknown()).default({})
 })
@@ -313,6 +314,16 @@ export async function handlePanelAction(
         .parse(p)
       return services.closer.commit({
         operationId: `close_${randomUUID().slice(0, 10)}`,
+        projectKey: input.projectKey,
+        ...parsed
+      })
+    }
+    case 'workstream.restart': {
+      const parsed = z
+        .object({ workstreamId: z.string().min(1), expectedRevision: z.number().int().positive() })
+        .parse(p)
+      return services.coordination.restartOrchestrator({
+        operationId: `restart:${parsed.workstreamId}:${parsed.expectedRevision}`,
         projectKey: input.projectKey,
         ...parsed
       })

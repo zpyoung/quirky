@@ -74,6 +74,18 @@ body {
   gap: 8px;
   flex-wrap: wrap;
 }
+.ws-restart {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.ws-restart:disabled {
+  opacity: 0.5;
+}
+.ws-restart:enabled:hover {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  filter: brightness(0.95);
+}
 .ws-list {
   display: flex;
   flex-direction: column;

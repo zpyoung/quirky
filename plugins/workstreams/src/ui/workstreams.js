@@ -24,6 +24,44 @@ const state = {
 let loadSequence = 0
 const progressVersions = new Map()
 const rowProgressById = new Map()
+const pendingActions = new Map()
+const actionErrors = new Map()
+
+async function workstreamAction(ws, action, payload, onSuccess) {
+  const projectKey = state.projectKey
+  const key = `${projectKey}:${ws.id}`
+  if (pendingActions.has(key)) {
+    return
+  }
+  pendingActions.set(key, action)
+  actionErrors.delete(key)
+  render()
+  try {
+    const result = await invoke('panel.action', {
+      projectKey,
+      action,
+      payload: { workstreamId: ws.id, ...payload }
+    })
+    if (result.ok === false || result.status === 'refused' || result.status === 'partial_failure') {
+      throw new Error(result.reason || 'The action could not be completed. Refresh and try again.')
+    }
+    if (projectKey === state.projectKey && ws.id === state.selectedId) {
+      await onSuccess(result)
+    }
+  } catch (error) {
+    if (
+      action === 'workstream.restart' &&
+      projectKey === state.projectKey &&
+      ws.id === state.selectedId
+    ) {
+      await loadProgress()
+    }
+    actionErrors.set(key, error instanceof Error ? error.message : String(error))
+  } finally {
+    pendingActions.delete(key)
+    render()
+  }
+}
 
 function nextProgressVersion(workstreamId) {
   const version = (progressVersions.get(workstreamId) ?? 0) + 1
@@ -341,7 +379,7 @@ function renderProgress(ws) {
           text: lastReport(ws)
         })
       : null,
-    ws.stopReason ? el('p', { className: 'ws-wait', text: ws.stopReason }) : null,
+    ws.stopReason ? el('p', { className: 'ws-wait', text: stoppedReason(ws) }) : null,
     ws.summary?.risks ? el('p', { text: `${p.risks}: ${ws.summary.risks}` }) : null,
     pending.length
       ? el('div', { className: 'ws-wait' }, [
@@ -386,9 +424,25 @@ function renderSession(session, progress) {
   ])
 }
 
+function stoppedReason(ws) {
+  if (
+    ws.stopReason?.includes('stale_generation') ||
+    ws.stopReason?.startsWith('Orchestrator startup was interrupted.')
+  ) {
+    return 'The agent could not finish starting. Restart agent will check for an old session before trying again.'
+  }
+  if (ws.stopReason?.includes('initial job was not delivered')) {
+    return 'The agent started but did not receive its job. Restart agent will stop the old session and send the saved brief to a new one.'
+  }
+  return ws.stopReason || 'The workstream stopped.'
+}
+
 function workstreamStatusText(ws) {
+  if (pendingActions.get(`${state.projectKey}:${ws.id}`) === 'workstream.restart') {
+    return t.restarting
+  }
   if (ws.status === 'stopped') {
-    return `Stopped · ${ws.stopReason || 'The workstream stopped.'}`
+    return `Stopped · ${stoppedReason(ws)}`
   }
   if (ws.id === state.selectedId && state.progress?.agentsIdle) {
     return `Active · ${t.progress.noAgentsWorking}`
@@ -594,8 +648,10 @@ function renderDetail(ws) {
     state.draftRule = e.target.value
   })
 
+  const actionKey = `${state.projectKey}:${ws.id}`
+  const disabled = pendingActions.has(actionKey) ? { disabled: '' } : {}
   const closeSection = state.closePreview
-    ? el('div', { className: 'ws-card' }, [
+    ? el('section', { 'aria-label': t.closePreview }, [
         el('strong', { text: `${t.closePreview} (${state.closePreview.members.length} members)` }),
         ...state.closePreview.members.map((m) =>
           el('div', { text: `${m.label} (${m.kind}): ${m.safetyReason}` })
@@ -603,21 +659,22 @@ function renderDetail(ws) {
         el('button', {
           type: 'button',
           text: t.confirmClose,
-          onClick: async () => {
-            await invoke('panel.action', {
-              projectKey: state.projectKey,
-              action: 'close.commit',
-              payload: {
-                workstreamId: ws.id,
+          ...disabled,
+          onClick: () =>
+            workstreamAction(
+              ws,
+              'close.commit',
+              {
                 previewId: state.closePreview.previewId,
                 removeMemberKeys: state.closePreview.members
                   .filter((m) => m.preselectedRemove)
                   .map((m) => m.memberKey)
+              },
+              async () => {
+                state.closePreview = null
+                await loadData()
               }
-            })
-            state.closePreview = null
-            await loadData()
-          }
+            )
         })
       ])
     : null
@@ -637,22 +694,38 @@ function renderDetail(ws) {
           await loadData()
         }
       }),
+      ws.status === 'stopped'
+        ? el('button', {
+            type: 'button',
+            className: 'ws-restart',
+            text: t.restart,
+            ...disabled,
+            onClick: () =>
+              workstreamAction(
+                ws,
+                'workstream.restart',
+                { expectedRevision: ws.revision },
+                async () => {
+                  state.closePreview = null
+                  await loadData()
+                }
+              )
+          })
+        : null,
       el('button', {
         type: 'button',
         text: t.closePreview,
-        onClick: async () => {
-          const res = await invoke('panel.action', {
-            projectKey: state.projectKey,
-            action: 'close.preview',
-            payload: { workstreamId: ws.id }
-          })
-          if (res.ok) {
+        ...disabled,
+        onClick: () =>
+          workstreamAction(ws, 'close.preview', {}, (res) => {
             state.closePreview = res.preview
-            render()
-          }
-        }
+          })
       })
     ]),
+    actionErrors.has(actionKey)
+      ? el('p', { role: 'alert', text: actionErrors.get(actionKey) })
+      : null,
+    closeSection,
     renderProgress(ws),
     el('p', { text: ws.goal || 'No goal specified.' }),
     el('p', {
@@ -721,8 +794,7 @@ function renderDetail(ws) {
         }
       })
     ]),
-    ...ws.rules.map((r) => el('div', { text: `• ${r.text}` })),
-    closeSection
+    ...ws.rules.map((r) => el('div', { text: `• ${r.text}` }))
   ])
 }
 

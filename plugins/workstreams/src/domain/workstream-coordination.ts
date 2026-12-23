@@ -3,14 +3,13 @@ import type { Context } from '@quirky/plugin-sdk'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 import {
   buildLiaisonPreamble,
-  buildOrchestratorPreamble,
   type TodoState,
   type TrackerLink,
   type WorkstreamRecord,
   type WorkstreamTodo
 } from './workstream-types'
 
-const MAX_ORCHESTRATOR_RESTARTS = 3
+import { restartWorkstreamOrchestrator } from './workstream-orchestrator-restart'
 
 export type CoordinationPorts = {
   workspaces?: Context['workspaces']
@@ -333,52 +332,12 @@ export class WorkstreamCoordination {
     operationId: string
     projectKey: string
     workstreamId: string
+    expectedRevision?: number
   }): Promise<
     | { ok: true; sessionId: string; workstream: WorkstreamRecord }
     | { ok: false; code: string; reason: string }
   > {
-    const ws = this.db.getWorkstream(input.projectKey, input.workstreamId)
-    if (!ws || ws.status === 'archived') {
-      return { ok: false, code: 'not_active', reason: 'Workstream is not open.' }
-    }
-    if (ws.orchestratorRestartCount >= MAX_ORCHESTRATOR_RESTARTS) {
-      const prevRev = ws.revision
-      ws.status = 'stopped'
-      ws.stopReason = `Orchestrator restart limit (${MAX_ORCHESTRATOR_RESTARTS}) reached; manual intervention required.`
-      ws.revision += 1
-      ws.updatedAt = this.nowMs()
-      this.db.updateWorkstreamCas(ws, prevRev)
-      return { ok: false, code: 'restart_cap_reached', reason: ws.stopReason }
-    }
-    if (!this.ports.sessions || !ws.homeWorkspaceId) {
-      return {
-        ok: false,
-        code: 'sessions_unavailable',
-        reason: 'Session host contract unavailable.'
-      }
-    }
-    const prevRev = ws.revision
-    const launched = await this.ports.sessions.launch({
-      operationId: input.operationId,
-      projectKey: ws.projectKey,
-      workspaceId: ws.homeWorkspaceId,
-      hostId: ws.ownerHostId,
-      agent: ws.orchestratorAgent,
-      model: ws.orchestratorModel,
-      title: `${ws.name} · Orchestrator`,
-      systemPrompt: buildOrchestratorPreamble(ws)
-    })
-    if (launched.status !== 'started') {
-      return { ok: false, code: launched.code, reason: launched.reason }
-    }
-    ws.orchestratorSessionId = launched.sessionId
-    ws.orchestratorRestartCount += 1
-    ws.status = 'active'
-    ws.stopReason = null
-    ws.revision += 1
-    ws.updatedAt = this.nowMs()
-    this.db.updateWorkstreamCas(ws, prevRev)
-    return { ok: true, sessionId: launched.sessionId, workstream: ws }
+    return restartWorkstreamOrchestrator(this.db, this.ports, this.nowMs, input)
   }
 
   async readDoc(input: {

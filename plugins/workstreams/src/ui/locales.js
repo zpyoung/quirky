@@ -23,6 +23,8 @@ export const WORKSTREAMS_LOCALES = {
     liaisonOff: 'Liaison disabled',
     closePreview: 'Safe close preview',
     confirmClose: 'Archive workstream',
+    restart: 'Restart agent',
+    restarting: 'Restarting agent…',
     reopen: 'Reopen',
     searchArchive: 'Search archive by name, tracker, or document text…'
   },
@@ -48,6 +50,8 @@ export const WORKSTREAMS_LOCALES = {
     liaisonOff: 'Enlace desactivado',
     closePreview: 'Vista previa de cierre',
     confirmClose: 'Archivar flujo',
+    restart: 'Reiniciar agente',
+    restarting: 'Reiniciando agente…',
     reopen: 'Reabrir',
     searchArchive: 'Buscar en archivo…'
   },
@@ -73,6 +77,8 @@ export const WORKSTREAMS_LOCALES = {
     liaisonOff: 'Liaison désactivée',
     closePreview: 'Aperçu de fermeture',
     confirmClose: 'Archiver le flux',
+    restart: 'Redémarrer l’agent',
+    restarting: 'Redémarrage de l’agent…',
     reopen: 'Rouvrir',
     searchArchive: 'Rechercher dans les archives…'
   },
@@ -98,6 +104,8 @@ export const WORKSTREAMS_LOCALES = {
     liaisonOff: 'リエゾン無効',
     closePreview: 'クローズ確認',
     confirmClose: 'アーカイブする',
+    restart: 'エージェントを再起動',
+    restarting: 'エージェントを再起動中…',
     reopen: '再開',
     searchArchive: 'アーカイブを検索…'
   },
@@ -123,6 +131,8 @@ export const WORKSTREAMS_LOCALES = {
     liaisonOff: '연락 담당 비활성화',
     closePreview: '안전 종료 미리보기',
     confirmClose: '보관하기',
+    restart: '에이전트 다시 시작',
+    restarting: '에이전트 다시 시작 중…',
     reopen: '다시 열기',
     searchArchive: '보관함 검색…'
   },
@@ -148,6 +158,8 @@ export const WORKSTREAMS_LOCALES = {
     liaisonOff: '联络官已停用',
     closePreview: '安全关闭预览',
     confirmClose: '归档工作流',
+    restart: '重启代理',
+    restarting: '正在重启代理…',
     reopen: '重新打开',
     searchArchive: '搜索归档…'
   }

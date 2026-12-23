@@ -602,6 +602,13 @@
       "artifacts": ["pipelines-release"]
     },
     {
+      "id": "workstreams-stopped-recovery",
+      "sourceSha": "40e444675568d9321459f367de8f2efa19e13bc1",
+      "runId": 51470941722,
+      "specs": ["tests/e2e/packaged-workstreams.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "workstreams-background-progress",
       "sourceSha": "87e10572bcc3dcc90d379b26f7ebe18407571315",
       "runId": 51454053185,

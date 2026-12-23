@@ -183,6 +183,8 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
   return {
     status: () => root.querySelector().textContent,
     text: () => root.text(),
+    actionError: () => root.find((node) => node.getAttribute('role') === 'alert')?.text(),
+    button: (text) => root.find((node) => node.tagName === 'button' && node.textContent === text),
     row: (id = 'ws-panel') =>
       root.find((node) => node.getAttribute('id') === `ws-current-${id}`)?.text(),
     selected: () => root.find((node) => node.getAttribute('aria-pressed') === 'true')?.text(),
@@ -747,6 +749,89 @@ it('moves completion discovered during startup polling out of Active', async () 
   expect(vi.getTimerCount()).toBe(0)
   await panel.tab('archive')
   expect(panel.text()).toContain('Panel workstream (archived')
+})
+
+it('restarts a stopped job from its detail without submitting twice', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.update({ status: 'stopped', stopReason: 'The agent did not receive its brief.' })
+  await panel.refresh()
+  expect(panel.button('Restart agent')).toBeTruthy()
+  const original = invoke.getMockImplementation()
+  const pending = Promise.withResolvers()
+  invoke.mockImplementation(async (command, input) => {
+    if (command === 'panel.action' && input.action === 'workstream.restart') {
+      await pending.promise
+      panel.update({ status: 'active', orchestratorSessionId: 'replacement', stopReason: null })
+      return { ok: true, sessionId: 'replacement' }
+    }
+    return original(command, input)
+  })
+  const button = panel.button('Restart agent')
+  const restarting = button.click()
+  expect(panel.button('Restart agent').getAttribute('disabled')).toBe('')
+  await button.click()
+  pending.resolve()
+  await restarting
+  expect(
+    invoke.mock.calls.filter(
+      ([command, input]) => command === 'panel.action' && input.action === 'workstream.restart'
+    )
+  ).toEqual([
+    [
+      'panel.action',
+      {
+        projectKey: 'folder:p1',
+        action: 'workstream.restart',
+        payload: { workstreamId: 'ws-panel', expectedRevision: 1 }
+      }
+    ]
+  ])
+  expect(panel.button('Restart agent')).toBeNull()
+  expect(panel.status()).toContain('Active')
+})
+
+it('keeps restart and close failures visible and places close confirmation before the long brief', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.update({
+    status: 'stopped',
+    stopReason: 'Initial job was not delivered.',
+    goal: 'A very long brief'
+  })
+  await panel.refresh()
+  const original = invoke.getMockImplementation()
+  invoke.mockImplementation(async (command, input) => {
+    if (command === 'panel.action' && input.action === 'workstream.restart') {
+      panel.update({ revision: 2 })
+      return { ok: false, reason: 'The old agent is still running.' }
+    }
+    if (command === 'panel.action' && input.action === 'close.commit') {
+      return { status: 'refused', reason: 'A pipeline is still running.' }
+    }
+    return original(command, input)
+  })
+  await panel.click('Restart agent')
+  expect(panel.actionError()).toBe('The old agent is still running.')
+  await panel.click('Restart agent')
+  expect(
+    invoke.mock.calls.findLast(
+      ([command, input]) => command === 'panel.action' && input.action === 'workstream.restart'
+    )[1].payload.expectedRevision
+  ).toBe(2)
+  await panel.click('Safe close preview')
+  expect(panel.text().indexOf('Archive workstream')).toBeLessThan(
+    panel.text().indexOf('A very long brief')
+  )
+  await panel.click('Archive workstream')
+  expect(panel.actionError()).toBe('A pipeline is still running.')
+  expect(panel.button('Archive workstream')).toBeTruthy()
+  invoke.mockImplementation(async (command, input) => {
+    if (command === 'panel.action') {
+      throw new Error('Host disconnected')
+    }
+    return original(command, input)
+  })
+  await panel.click('Safe close preview')
+  expect(panel.actionError()).toBe('Host disconnected')
 })
 
 it('does not expect an orchestrator without a home workspace', async () => {
