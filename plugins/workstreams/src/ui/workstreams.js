@@ -433,8 +433,8 @@ function renderDetail(ws) {
         }
       })
     ]),
-    el('p', { text: ws.goal || 'No goal specified.' }),
     renderProgress(ws),
+    el('p', { text: ws.goal || 'No goal specified.' }),
     el('strong', { text: t.todos }),
     el('div', { className: 'ws-row' }, [
       todoInput,
