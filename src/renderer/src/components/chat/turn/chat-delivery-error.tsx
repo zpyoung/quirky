@@ -1,4 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react'
+import { translate } from '@/i18n/i18n'
 import type { NativeChatDeliveryNotice } from '../../native-chat/structured-agent-session-delivery-notices'
 
 const NO_NOTICES: ReadonlyMap<string, NativeChatDeliveryNotice> = new Map()
@@ -15,12 +16,26 @@ export function useChatDeliveryError(itemId: string | undefined): string | undef
 /** The message whose reason is already drawn around this subtree. */
 const DrawnAroundContext = createContext<string | null>(null)
 
+/** A message's pending acknowledgement or rejection, drawn once even inside a custom chat view. */
 export function ChatDeliveryError({ itemId }: { itemId: string }): React.JSX.Element | null {
-  const text = useChatDeliveryError(itemId)
+  const notice = useContext(ChatDeliveryNoticesContext).get(itemId)
   const drawnAround = useContext(DrawnAroundContext) === itemId
-  return text === undefined || drawnAround ? null : (
+  if (notice === undefined || drawnAround) {
+    return null
+  }
+  if (notice.waiting) {
+    return (
+      <p role="status" className="text-xs text-chat-foreground-faint [overflow-wrap:anywhere]">
+        {translate(
+          'components.chat.turn.waitingForAcknowledgement',
+          'Waiting for the agent to acknowledge this message. It may wait for the current command to finish. Use Stop to interrupt.'
+        )}
+      </p>
+    )
+  }
+  return notice.text === undefined ? null : (
     <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">
-      {text}
+      {notice.text}
     </p>
   )
 }

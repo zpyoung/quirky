@@ -1,0 +1,9 @@
+{
+  "components": {
+    "chat": {
+      "turn": {
+        "waitingForAcknowledgement": "正在等待智能体确认收到此消息。它可能要等当前命令结束后才能处理。使用“停止”可中断当前工作。"
+      }
+    }
+  }
+}

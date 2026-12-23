@@ -1,0 +1,9 @@
+{
+  "components": {
+    "chat": {
+      "turn": {
+        "waitingForAcknowledgement": "En attente de confirmation de ce message par l’agent. Il peut attendre la fin de la commande en cours. Utilisez Arrêter pour l’interrompre."
+      }
+    }
+  }
+}
