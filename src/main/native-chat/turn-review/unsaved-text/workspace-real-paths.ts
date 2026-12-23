@@ -13,7 +13,16 @@ export async function realLocation(path: string, hops = 0): Promise<string | nul
   if (!isAbsolute(path)) {
     return null
   }
-  // Why never `resolve` here: a `..` after a link leaves the target's folder, not the link's.
+  const name = basename(path)
+  const parent = dirname(path)
+  // a `..` after a link leaves the target's folder; `resolve` and Bun's `realpath` leave the link's
+  if (path.split('/').includes('..')) {
+    const from = await realLocation(parent, hops)
+    if (from === null) {
+      return null
+    }
+    return name === '..' ? parentOfFolder(from) : realLocation(join(from, name), hops)
+  }
   try {
     return await realpath(path)
   } catch (error) {
@@ -21,9 +30,7 @@ export async function realLocation(path: string, hops = 0): Promise<string | nul
       return null
     }
   }
-  const name = basename(path)
-  const parent = dirname(path)
-  const realParent = name === '..' || parent === path ? null : await realLocation(parent, hops)
+  const realParent = parent === path ? null : await realLocation(parent, hops)
   if (realParent === null) {
     return null
   }
@@ -41,6 +48,15 @@ export async function realLocation(path: string, hops = 0): Promise<string | nul
     return null
   }
   return realLocation(isAbsolute(target) ? target : `${realParent}/${target}`, hops + 1)
+}
+
+/** Null when `path`, a real location, is not a folder that exists. */
+async function parentOfFolder(path: string): Promise<string | null> {
+  const isFolder = await lstat(path).then(
+    (entry) => entry.isDirectory(),
+    () => false
+  )
+  return isFolder ? dirname(path) : null
 }
 
 /**
