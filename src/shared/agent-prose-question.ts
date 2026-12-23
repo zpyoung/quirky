@@ -12,6 +12,92 @@ const CHECK_RESULT =
 const RESOLVED_CHOICE =
   /\b(?:i|we)(?:['’]ve| have)? (?:chose|chosen|picked|selected|went with|used|implemented|built|changed|made|set|switched|capped|added|removed|pushed|left\b[^.!?]*\bin place)\b|\b(?:i['’]m|we['’]re|i am|we are) going with\b|^going with\b|^done and pushed\b|\b(?:it['’]s|i['’]m|we['’]re|i am|we are|(?:it|this|that|everything|the (?:work|change|implementation|code|branch|pr)) (?:is|has been)) (?:done|pushed)\b/i
 const NON_PROSE_QUESTION = /^\s*(?:#{1,6}\s|>)/m
+const OPTION_HEADING = /^(#{1,6})[ \t]+option[ \t]+([a-z]|\d+)(?=[ \t:—–-]|$)[^\n]*(?:\n|$)/i
+const OPTION_DETAIL = /^(\w[\w ’'-]{0,40}):\s/
+
+type QuestionBlock = {
+  text: string
+  heading?: { level: number; label: string }
+}
+
+/** Keep a headed alternative's feature bullets from counting as separate choices. */
+function proseQuestionBlocks(paragraphs: string[]): QuestionBlock[] {
+  const sections = paragraphs.flatMap((paragraph) =>
+    paragraph.split(/\n(?=#{1,6}[ \t])/).flatMap((section) => {
+      const heading = OPTION_HEADING.exec(section)
+      return heading
+        ? [heading[0].trim(), section.slice(heading[0].length).trim()].filter(Boolean)
+        : [section]
+    })
+  )
+  const blocks: QuestionBlock[] = []
+  let precedingDetails = new Set<string>()
+  for (let index = 0; index < sections.length; index += 1) {
+    const paragraph = sections[index] ?? ''
+    const heading = OPTION_HEADING.exec(paragraph)
+    if (heading) {
+      const following = sections.slice(index + 1, index + 5)
+      const nextHeading = following.findIndex((section) => NON_PROSE_QUESTION.test(section))
+      const nextIsOption = nextHeading !== -1 && OPTION_HEADING.test(following[nextHeading] ?? '')
+      const content = following.slice(0, nextHeading === -1 ? 3 : nextHeading)
+      const listStart = content.slice(0, 2).findIndex((section) => ENUMERATED_CHOICE.test(section))
+      const list = content[listStart] ?? ''
+      const independentList = /^\s*\d+[.)]\s/.test(list)
+      let bodySize =
+        listStart === -1
+          ? nextIsOption
+            ? content.length
+            : Math.min(1, content.length)
+          : listStart + 1
+      while (bodySize > 0 && bodySize < Math.min(3, content.length)) {
+        const detail = OPTION_DETAIL.exec(
+          (content[bodySize] ?? '').replace(/[*_]/g, '')
+        )?.[1]?.toLowerCase()
+        if (!detail || (!nextIsOption && !precedingDetails.has(detail))) {
+          break
+        }
+        bodySize += 1
+      }
+      if (!independentList && bodySize >= 1 && bodySize <= 3) {
+        blocks.push({
+          text: [paragraph, ...content.slice(0, bodySize)].join('\n\n'),
+          heading: { level: heading[1]?.length ?? 0, label: heading[2]?.toLowerCase() ?? '' }
+        })
+        precedingDetails = new Set(
+          content.slice(0, bodySize).flatMap((section) => {
+            const detail = OPTION_DETAIL.exec(section.replace(/[*_]/g, ''))?.[1]?.toLowerCase()
+            return detail ? [detail] : []
+          })
+        )
+        index += bodySize
+        continue
+      }
+    }
+    precedingDetails.clear()
+    blocks.push(
+      ...paragraph
+        .split(ENUMERATED_CHOICE_LINE)
+        .map((text) => ({ text: text.trim() }))
+        .filter((block) => block.text.length > 0)
+    )
+  }
+  return blocks
+}
+
+function isChoiceBlock(block: QuestionBlock | undefined): boolean {
+  return block !== undefined && (block.heading !== undefined || ENUMERATED_CHOICE.test(block.text))
+}
+
+function hasAlternatives(choices: QuestionBlock[]): boolean {
+  if (choices.length < 2) {
+    return false
+  }
+  const level = choices[0]?.heading?.level
+  return level === undefined
+    ? choices.every((choice) => choice.heading === undefined)
+    : choices.every((choice) => choice.heading?.level === level) &&
+        new Set(choices.map((choice) => choice.heading?.label)).size === choices.length
+}
 
 function reportsCompletedWork(text: string): boolean {
   return text
@@ -49,43 +135,54 @@ export function finalProseQuestion(message: string | null | undefined): string |
       ? paragraph
       : null
   }
-  const blocks = paragraphs
-    .flatMap((part) => part.split(ENUMERATED_CHOICE_LINE))
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0)
+  const blocks = proseQuestionBlocks(paragraphs)
   let closingParagraphs = 0
-  let choicesAfter = 0
+  const choicesAfter: QuestionBlock[] = []
   for (let index = blocks.length - 1; index >= 0; index -= 1) {
-    const question = blocks[index] ?? ''
+    const block = blocks[index]
+    const question = block?.text ?? ''
     const plainText = question.replace(/[*_]/g, '')
+    if (block && isChoiceBlock(block)) {
+      choicesAfter.push(block)
+      continue
+    }
     if (NON_PROSE_QUESTION.test(question)) {
       return null
-    }
-    if (ENUMERATED_CHOICE.test(question)) {
-      choicesAfter += 1
-      continue
     }
     if (plainText.includes('?')) {
       if (!plainText.endsWith('?') || !INTERROGATIVE_CUE.test(plainText)) {
         return null
       }
-      if (choicesAfter >= 2) {
+      if (hasAlternatives(choicesAfter)) {
         return question
       }
       let before = index - 1
-      const gap = blocks[before] ?? ''
-      if (!ENUMERATED_CHOICE.test(gap)) {
-        if (NON_PROSE_QUESTION.test(gap) || reportsCompletedWork(gap) || gap.includes('?')) {
+      let gapParagraphs = 0
+      while (before >= 0 && !isChoiceBlock(blocks[before])) {
+        const gap = blocks[before]?.text ?? ''
+        gapParagraphs += 1
+        if (
+          gapParagraphs > 2 ||
+          NON_PROSE_QUESTION.test(gap) ||
+          reportsCompletedWork(gap) ||
+          gap.includes('?')
+        ) {
           return null
         }
         before -= 1
       }
-      let choicesBefore = 0
-      while (before >= 0 && ENUMERATED_CHOICE.test(blocks[before] ?? '')) {
-        choicesBefore += 1
+      if (gapParagraphs > (blocks[before]?.heading ? 2 : 1)) {
+        return null
+      }
+      const choicesBefore: QuestionBlock[] = []
+      while (before >= 0 && isChoiceBlock(blocks[before])) {
+        const choice = blocks[before]
+        if (choice) {
+          choicesBefore.push(choice)
+        }
         before -= 1
       }
-      return choicesBefore >= 2 ? question : null
+      return hasAlternatives(choicesBefore) ? question : null
     }
     if (reportsCompletedWork(question)) {
       return null
@@ -94,7 +191,7 @@ export function finalProseQuestion(message: string | null | undefined): string |
       continue
     }
     closingParagraphs += 1
-    if (choicesAfter > 0 || closingParagraphs > 2) {
+    if (choicesAfter.length > 0 || closingParagraphs > 2) {
       return null
     }
   }
