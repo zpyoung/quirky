@@ -13,6 +13,7 @@ import { AvatarGateError } from './avatar-gate-contract'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, isAvatarNotFoundError } from './avatar-rpc-port'
 import { inboxItemRuleContextFor } from './avatar-target-resolution'
+import { userSuppliedReply } from './avatar-user-request'
 
 const MESSAGE_ARGS = z.object({ target: AgentTargetSchema, text: z.string() })
 const ANSWER_ARGS = z.object({
@@ -68,11 +69,14 @@ export async function planAgentMessage(
   }
   const { target, text } = parsed.data
   await withCapability(svc, frame, () => requireAgentCapability(svc.deps.rpc, frame.hostId))
+  const ruleId = svc.applyActionRules(frame, NO_RULE_CONTEXT)
   const talking = await messenger(svc).userTalking(frame.hostId, target)
+  const relayed = frame.bot === undefined && userSuppliedReply(frame.turn, text)
   return {
     target,
     text,
-    reasons: talking ? ['user-talking'] : [],
+    reasons: talking && ruleId === null && !relayed ? ['user-talking'] : [],
+    ...(ruleId === null ? {} : { ruleId }),
     card: {
       summary: `Send to ${describeAgent(target)}`,
       commands: [],
@@ -155,12 +159,17 @@ export async function planQuestionAnswer(
   if (call.source.kind === 'agent-question') {
     await withCapability(svc, frame, () => requireAgentCapability(svc.deps.rpc, frame.hostId))
   }
+  svc.applyActionRules(frame, NO_RULE_CONTEXT)
   const refusal = await questions.ruleRefusal(call, frame.hostId)
+  const relayed =
+    frame.bot === undefined &&
+    call.answer.optionId === undefined &&
+    userSuppliedReply(frame.turn, call.answer.text ?? '')
   return {
     call,
     ruleCovers: refusal === null,
     ...(refusal === null && call.ruleId !== undefined ? { ruleId: call.ruleId } : {}),
-    reasons: refusal === null ? [] : ['no-rule'],
+    reasons: refusal === null || relayed ? [] : ['no-rule'],
     card: {
       summary: `Answer ${call.source.kind} ${JSON.stringify(call.source)}`,
       commands: [],

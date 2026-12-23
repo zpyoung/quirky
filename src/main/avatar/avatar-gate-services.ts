@@ -78,8 +78,15 @@ export type AvatarGateServices = {
   turnScope(turn: AvatarTurnContext | null): Promise<TurnScope | null>
   agentReadTargets(turn: AvatarTurnContext | null): readonly string[]
   resolveTarget(frame: CallFrame, target: AvatarTarget): Promise<ResolvedAvatarTarget>
-  /** Throws a refusal; otherwise the id of the allow rule that applies, or null. */
-  applyActionRules(frame: CallFrame, context: AvatarRuleContext): string | null
+  /**
+   * Throws a refusal; otherwise the id of the allow rule that applies, or null.
+   * `requestedByUser` requires a target-checked, pinned merge, not merely a user turn.
+   */
+  applyActionRules(
+    frame: CallFrame,
+    context: AvatarRuleContext,
+    requestedByUser?: boolean
+  ): string | null
   floor(frame: CallFrame, reasons: AvatarFloorReason[], card: AvatarHoldCard): Promise<void>
 }
 

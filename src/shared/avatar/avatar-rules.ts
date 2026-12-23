@@ -254,11 +254,12 @@ export function floorLiftingRule(
   return best !== null && refusedAt >= scopeSpecificity(best.scope) ? null : best
 }
 
-/** The gate's rule verdict for a verb, before the floor. `hostedReview.merge` needs an allow. */
+/** Refuse rules still apply to direct requests; autonomous merges need a confirmed allow rule. */
 export function actionRuleVerdict(
   rules: readonly AvatarRule[],
   verb: string,
-  context: AvatarRuleContext
+  context: AvatarRuleContext,
+  requestedByUser = false
 ):
   | { kind: 'pass'; ruleId: string | null }
   | { kind: 'refused'; ruleId: string }
@@ -267,7 +268,7 @@ export function actionRuleVerdict(
   if (rule?.action?.effect === 'refuse') {
     return { kind: 'refused', ruleId: rule.id }
   }
-  if (verb === 'hostedReview.merge' && rule?.action?.effect !== 'allow') {
+  if (verb === 'hostedReview.merge' && rule?.action?.effect !== 'allow' && !requestedByUser) {
     return { kind: 'merge-not-allowed' }
   }
   return { kind: 'pass', ruleId: rule?.id ?? null }
