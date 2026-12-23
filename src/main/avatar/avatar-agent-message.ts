@@ -9,6 +9,11 @@ import { AVATAR_AGENT_CAPABILITY } from '../../shared/avatar/avatar-capability'
 import { readTerminalSendAcknowledgment } from '../../shared/terminal-send-acknowledgment'
 import { TERMINAL_GUARDED_PROMPT_CAPABILITY } from '../../shared/terminal-guarded-prompt-capability'
 import { avatarAgentMessageText, type AgentSpeaker } from './avatar-agent-send'
+import {
+  avatarTerminalReportKey,
+  endAvatarChatReportWait,
+  waitForAvatarChatReport
+} from './avatar-chat-follow-up'
 import { AvatarGateError } from './avatar-gate-contract'
 import { mintAvatarOperationId } from './avatar-host-turns'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, type AvatarRpcPort } from './avatar-rpc-port'
@@ -116,29 +121,46 @@ export class AvatarAgentMessenger {
           operationId: mintAvatarOperationId(this.deps.now())
         })
         return
-      case 'terminal':
-        if (local) {
-          agent.noteTerminalWrite(target.handle, this.deps.now())
-        }
-        if (
-          speaker === undefined &&
-          (local ||
-            STATUS.parse(await rpc.call(hostId, 'status.get', {})).capabilities?.includes(
-              TERMINAL_GUARDED_PROMPT_CAPABILITY
-            ) === true)
-        ) {
-          await this.sendGuardedTerminal(hostId, target.handle, {
-            text: avatarAgentMessageText(text),
-            enter: true,
-            agentPrompt: true
-          })
-        } else {
-          await this.sendGuardedTerminal(hostId, target.handle, {
-            text: avatarAgentMessageText(text, speaker?.header)
-          })
-          await this.sendGuardedTerminal(hostId, target.handle, { enter: true })
+      case 'terminal': {
+        const requestedAt = this.deps.now()
+        const reportWait =
+          local && speaker === undefined
+            ? waitForAvatarChatReport(
+                avatarTerminalReportKey(target.handle),
+                mintAvatarOperationId(requestedAt),
+                requestedAt
+              )
+            : null
+        try {
+          if (local) {
+            agent.noteTerminalWrite(target.handle, requestedAt)
+          }
+          if (
+            speaker === undefined &&
+            (local ||
+              STATUS.parse(await rpc.call(hostId, 'status.get', {})).capabilities?.includes(
+                TERMINAL_GUARDED_PROMPT_CAPABILITY
+              ) === true)
+          ) {
+            await this.sendGuardedTerminal(hostId, target.handle, {
+              text: avatarAgentMessageText(text),
+              enter: true,
+              agentPrompt: true
+            })
+          } else {
+            await this.sendGuardedTerminal(hostId, target.handle, {
+              text: avatarAgentMessageText(text, speaker?.header)
+            })
+            await this.sendGuardedTerminal(hostId, target.handle, { enter: true })
+          }
+        } catch (error) {
+          if (reportWait !== null) {
+            endAvatarChatReportWait(reportWait)
+          }
+          throw error
         }
         return
+      }
       case 'worker':
         await rpc.call(hostId, 'orchestration.send', {
           to: `dispatch:${target.workerId}`,

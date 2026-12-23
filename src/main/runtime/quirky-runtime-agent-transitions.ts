@@ -1,4 +1,5 @@
 import { AgentTransitionDetector } from '../agent-hooks/agent-transition-detector'
+import { AvatarTerminalFollowUp } from '../avatar/avatar-terminal-follow-up'
 import { agentHookServer } from '../agent-hooks/server'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../shared/runtime-session-contracts'
 import { parsePaneKey } from '../../shared/stable-pane-id'
@@ -124,8 +125,20 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
       this.getTerminalAgentStatus(handle).then((reading) => reading.status)
   })
 
+  private readonly avatarTerminalFollowUp = new AvatarTerminalFollowUp({
+    readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
+    getHandle: (paneKey) => this.getTerminalHandleForPaneKey(paneKey),
+    getProcessIncarnation: (handle) => this.getTerminalProcessIncarnation(handle),
+    personInputAt: (handle) => {
+      const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
+      return ptyId ? this.terminalRunFacts.readLastDrivingInputAt(ptyId) : null
+    },
+    setTimer: unrefTimer
+  })
+
   constructor(...args: ConstructorParameters<typeof QuirkyRuntimeWithLedger>) {
     super(...args)
+    this.agentTransitions.subscribe((change) => this.avatarTerminalFollowUp.observe(change))
     this.agentTransitions.subscribe((change) => this.terminalAgentPhonePush.observe(change))
     this.agentTransitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))
     this.agentTransitions.subscribe((change) => this.workerAutoReleaseActivity.observePane(change))
@@ -166,6 +179,7 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
       }
       detachRows?.()
       detachTransitions()
+      this.avatarTerminalFollowUp.dispose()
     }
   }
 

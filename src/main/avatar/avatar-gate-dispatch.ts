@@ -1,6 +1,12 @@
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { makePaneKey } from '../../shared/stable-pane-id'
 import { isAgentLaunchResult } from '../../shared/agent-launch-intent'
-import { waitForAvatarChatReport } from './avatar-chat-follow-up'
+import {
+  avatarTerminalReportKey,
+  endAvatarChatReportWait,
+  waitForAvatarChatReport
+} from './avatar-chat-follow-up'
 import type { AvatarRpcVerb } from '../../shared/avatar/avatar-verb-definition'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { cancelChatTurn, respondToChatApproval } from './avatar-chat-requests'
@@ -117,9 +123,36 @@ export async function dispatchPlan(
   frame: CallFrame,
   plan: RpcPlan
 ): Promise<unknown> {
+  const requestedAt = svc.now()
+  const launchParams =
+    frame.bot === undefined &&
+    frame.hostId === AVATAR_LOCAL_HOST_ID &&
+    plan.call.method === 'agent.launch' &&
+    typeof plan.call.params === 'object' &&
+    plan.call.params !== null
+      ? plan.call.params
+      : null
+  // reserve the pane before launch: an argv prompt can finish before the launch reply arrives
+  const paneKey = launchParams === null ? null : makePaneKey(randomUUID(), randomUUID())
+  const reportWait =
+    paneKey === null
+      ? null
+      : waitForAvatarChatReport(avatarTerminalReportKey(paneKey), paneKey, requestedAt)
+  const dispatched =
+    paneKey === null
+      ? plan
+      : { ...plan, call: { ...plan.call, params: { ...launchParams, paneKey } } }
   try {
-    const requestedAt = svc.now()
-    const result = await runWire(svc, frame, plan)
+    const result = await runWire(svc, frame, dispatched)
+    if (
+      reportWait !== null &&
+      (!isAgentLaunchResult(result) ||
+        result.outcome.kind !== 'terminal' ||
+        result.prompt?.outcome !== 'handed-to-terminal' ||
+        result.prompt.delivery !== 'submit')
+    ) {
+      endAvatarChatReportWait(reportWait)
+    }
     if (
       frame.bot === undefined &&
       frame.hostId === AVATAR_LOCAL_HOST_ID &&
@@ -132,6 +165,9 @@ export async function dispatchPlan(
     }
     return result
   } catch (error) {
+    if (reportWait !== null) {
+      endAvatarChatReportWait(reportWait)
+    }
     if (error instanceof AvatarRpcCallError) {
       svc.deps.stores.log.append({
         kind: 'action',

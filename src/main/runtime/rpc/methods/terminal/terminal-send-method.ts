@@ -36,6 +36,7 @@ export async function sendTerminalInput(
   params: z.infer<typeof TerminalSend>,
   {
     runtime,
+    caller,
     clientId,
     pairedDeviceId,
     signal,
@@ -227,12 +228,13 @@ export async function sendTerminalInput(
           mobileFloorClaim.current = claim
         }
       : undefined
+  const inputKind = caller?.kind === 'avatar' ? 'orchestration' : 'driving'
   let result
   let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
   try {
     result = useSettledAgentPrompt
       ? await runtime.sendTerminalAgentPrompt(params.terminal, params.text!, {
-          inputKind: 'driving',
+          inputKind,
           beforeWrite,
           observationSignal: signal,
           ...(orchestrationMutation
@@ -261,8 +263,7 @@ export async function sendTerminalInput(
           {
             beforeWrite,
             signal,
-            // Why: a wire write carries no provenance beyond a client's own query reply.
-            inputKind: params.inputKind === 'query-reply' ? 'query-reply' : 'driving',
+            inputKind: params.inputKind === 'query-reply' ? 'query-reply' : inputKind,
             ...(params.requireWriteSettlement ? { requireWriteSettlement: true as const } : {}),
             ...(reserveWrite ? { reserveWrite } : {}),
             ...(params.inputKind !== 'query-reply' && mobileFloorClientId

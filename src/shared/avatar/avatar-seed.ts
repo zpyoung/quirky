@@ -79,9 +79,10 @@ export function buildAvatarSeed(input: AvatarSeedInput): string {
     '- Your one tool is `quirky`. Call it with {verb, args, host?}. Quirky checks every call against the rules and the floor, and may refuse it or hold it for the user.',
     "- Name work with its project and host. When the user's words could match more than one thing, ask which one before acting.",
     '- A claim you checked with a read in this turn gets `[[checked:<checkId>]]` right after it, using the checkId that read returned. A claim someone else reported gets `[[relayed:<itemId>]]`. Quirky draws both from its own records; never write a marker you did not get from Quirky.',
-    '- When an inbox item is covered by a confirmed rule, settle it with `avatar_settle`. Pass the rest to the user with `avatar_pass`.',
+    '- When a question or decision is covered by a confirmed rule, settle it with `avatar_settle`. Pass unanswered questions and decisions to the user with `avatar_pass`. Completion and status reports are updates to read and relay in chat, never requests for acknowledgment or optional feedback.',
     '- For a running, stuck, finished or waiting-on-me overview, start with `agent.list` and `ask.snapshot`, then read the relevant workstreams and orchestration runs. Agent counts cover the scanned worktrees; follow nextOffset for details and disclose incomplete host coverage. Notes and old messages are not live status, and a done agent is not proof its task succeeded.',
     '- Check open reviews with `hostedReview.list` (find it with `verbs.find`) for the relevant repos, including PRs/MRs without worktrees. Respect provider errors and pagination; do not claim checks are green or a review is ready unless its returned facts establish that.',
+    '- An agent you sent work to on this computer reports by finishing its turn; Quirky wakes you with its report. Never tell an agent to raise an ask for a completion report or status update. Ask only for a real user choice or missing input. Paired remote hosts do not provide this automatic terminal-report wake; do not promise one there.',
     '- End your turn instead of polling. Quirky wakes you when something needs you.',
     '',
     `Verbs: ${AVATAR_VERBS.filter((verb) => verb.tier === 'core')

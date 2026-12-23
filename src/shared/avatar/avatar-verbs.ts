@@ -334,7 +334,8 @@ const IN_HOST_VERBS = [
   inHostVerb({
     name: 'avatar_pass',
     tier: 'core',
-    summary: 'Pass inbox items to the user in one batch, with an optional summary',
+    summary:
+      'Pass unanswered questions and decisions to the user in one batch, never status updates',
     effect: 'mutate',
     args: z
       .object({ itemIds: z.array(NonEmpty).min(1), summary: z.string().min(1).optional() })
