@@ -4,6 +4,7 @@ import {
   structuredAgentSessionPaneKey,
   structuredAgentSessionTabId
 } from '../../shared/structured-agent-session-projection'
+import { TERMINAL_GUARDED_PROMPT_CAPABILITY } from '../../shared/terminal-guarded-prompt-capability'
 import { AvatarGateError } from './avatar-gate'
 import { CHAT_SESSION, REQUEST_ID, chatWithToolRequest } from './avatar-gate.approval-fixture'
 import {
@@ -192,7 +193,7 @@ describe('agent.message', () => {
     expect(harness.agent.sent).toEqual([])
   })
 
-  it('types into a terminal through the agent-only guard, noting its own write', async () => {
+  it('submits a terminal prompt through the agent-only guard, noting its own write', async () => {
     const harness = createGateHarness(userTurn('nudge the agent'))
     await harness.gate.invoke(SESSION_ID, {
       verb: 'agent.message',
@@ -204,28 +205,87 @@ describe('agent.message', () => {
       {
         terminal: 'term-1',
         text: 'From your avatar:\nrerun the eval',
+        enter: true,
+        agentPrompt: true,
         requireAgentStatus: 'sendable'
-      },
-      { terminal: 'term-1', enter: true, requireAgentStatus: 'sendable' }
+      }
     ])
   })
 
-  it('refuses, and never sends Enter, when the host does not accept the terminal text', async () => {
-    const harness = createGateHarness(userTurn('nudge the agent'))
-    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'terminal.send', () => ({
-      send: { accepted: false, bytesWritten: 0 }
-    }))
-    const error = await refusal(
-      harness.gate.invoke(SESSION_ID, {
+  it.each([AVATAR_LOCAL_HOST_ID, REMOTE_HOST])(
+    'refuses without a fallback when host %s does not accept verified prompt delivery',
+    async (host) => {
+      const harness = createGateHarness(userTurn('nudge the agent'))
+      harness.rpc.on(host, 'status.get', () => ({
+        capabilities: ['avatar-agent.v1', TERMINAL_GUARDED_PROMPT_CAPABILITY]
+      }))
+      harness.rpc.on(host, 'avatarAgent.presence', () => ({
+        lastPersonInputAt: null,
+        focused: false
+      }))
+      harness.rpc.on(host, 'terminal.send', () => ({
+        send: { accepted: false, bytesWritten: 0 }
+      }))
+      const error = await refusal(
+        harness.gate.invoke(SESSION_ID, {
+          verb: 'agent.message',
+          args: { target: { kind: 'terminal', handle: 'term-1' }, text: 'rerun the eval' },
+          host
+        })
+      )
+      expect(error.code).toBe('avatar_state_changed')
+      expect(
+        harness.rpc.mutations().filter((call) => call.method === 'terminal.send')
+      ).toHaveLength(1)
+    }
+  )
+
+  it.each([false, true])(
+    'messages a paired terminal using verified prompt support only when advertised: %s',
+    async (verified) => {
+      const harness = createGateHarness(userTurn('nudge the agent'))
+      harness.rpc.on(REMOTE_HOST, 'status.get', () => ({
+        capabilities: ['avatar-agent.v1', ...(verified ? [TERMINAL_GUARDED_PROMPT_CAPABILITY] : [])]
+      }))
+      harness.rpc.on(REMOTE_HOST, 'avatarAgent.presence', () => ({
+        lastPersonInputAt: null,
+        focused: false
+      }))
+      harness.rpc.on(REMOTE_HOST, 'terminal.send', (params) => ({
+        send: {
+          accepted:
+            verified ||
+            !z.object({ text: z.string(), enter: z.literal(true) }).safeParse(params).success,
+          bytesWritten: 1
+        }
+      }))
+
+      const { result } = await harness.gate.invoke(SESSION_ID, {
         verb: 'agent.message',
-        args: { target: { kind: 'terminal', handle: 'term-1' }, text: 'rerun the eval' }
+        args: { target: { kind: 'terminal', handle: 'term-1' }, text: 'rerun the eval' },
+        host: REMOTE_HOST
       })
-    )
-    expect(error.code).toBe('avatar_state_changed')
-    expect(harness.rpc.mutations().filter((call) => call.method === 'terminal.send')).toHaveLength(
-      1
-    )
-  })
+
+      expect(result).toEqual({ sent: true })
+      const sends = harness.rpc.mutations().filter((call) => call.method === 'terminal.send')
+      const guard = { terminal: 'term-1', requireAgentStatus: 'sendable' }
+      expect(sends.map((call) => call.params)).toEqual(
+        verified
+          ? [
+              {
+                ...guard,
+                text: 'From your avatar:\nrerun the eval',
+                enter: true,
+                agentPrompt: true
+              }
+            ]
+          : [
+              { ...guard, text: 'From your avatar:\nrerun the eval' },
+              { ...guard, enter: true }
+            ]
+      )
+    }
+  )
 
   it('says the agent stopped when it exits while the message was held', async () => {
     const harness = createGateHarness(userTurn('nudge the agent'))

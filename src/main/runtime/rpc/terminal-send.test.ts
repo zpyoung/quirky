@@ -778,7 +778,11 @@ describe('terminal send RPC', () => {
     expect(write).not.toHaveBeenCalled()
   })
 
-  it('refuses guarded combined text and submit sends before any PTY write', async () => {
+  it.each([
+    { enter: true },
+    { enter: true, interrupt: true, agentPrompt: true },
+    { enter: true, agentPrompt: true, client: { id: 'phone-1', type: 'mobile' } }
+  ])('refuses unverified guarded combined sends before any PTY write: %o', async (intent) => {
     const runtime = stubRuntime({
       resolveLiveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
       getDriver: vi.fn().mockReturnValue({ kind: 'desktop' }),
@@ -791,9 +795,9 @@ describe('terminal send RPC', () => {
       makeRequest('terminal.send', {
         terminal: 'terminal-1',
         text: 'notes',
-        enter: true,
         requireAgentStatus: 'sendable',
-        client: { id: 'desktop-1', type: 'desktop' }
+        client: { id: 'desktop-1', type: 'desktop' },
+        ...intent
       })
     )
 
