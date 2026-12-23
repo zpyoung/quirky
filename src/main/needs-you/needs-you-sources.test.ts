@@ -96,7 +96,7 @@ describe('Needs you host PR refreshes', () => {
       await vi.advanceTimersByTimeAsync(0)
 
       expect(ledger.snapshot()).toEqual([
-        expect.objectContaining({ kind: 'pr-ready', title: '#23 is ready to merge' })
+        expect.objectContaining({ kind: 'pr-ready', title: 'Checks passed on #23' })
       ])
       const candidate = vi.mocked(enqueuePRRefresh).mock.calls[0]?.[0]
       expect(candidate).toMatchObject({
