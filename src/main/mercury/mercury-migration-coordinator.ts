@@ -110,9 +110,8 @@ export class MercuryMigrationCoordinator {
   }
 
   /**
-   * New profiles start on Mercury after you migrated, or on a new install once Mercury is the
-   * approved default and this host can run its release; in both cases with no consent to spend,
-   * so nothing starts or charges until you allow it. Every other host keeps Claude until you move.
+   * New profiles keep Claude until you migrate to Mercury. After migration, new profiles use
+   * Mercury when this build can run its approved release, still with no consent to spend.
    */
   defaultEngine(): MercuryEngine {
     if (!this.deps.journal.readable()) {
@@ -123,13 +122,7 @@ export class MercuryMigrationCoordinator {
     if (decision === 'migrated') {
       return runnable ? 'mercury' : 'claude'
     }
-    // stable facts only, so a slot made later never lands on a different engine than the first
-    return decision === 'undecided' &&
-      runnable &&
-      this.stage() === 'default' &&
-      this.deps.installCohort() === 'fresh'
-      ? 'mercury'
-      : 'claude'
+    return 'claude'
   }
 
   status(): MercuryMigrationStatus {
