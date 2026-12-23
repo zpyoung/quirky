@@ -27,6 +27,7 @@ type RuntimeGitHubReviewMutationCommandsDeps = {
   resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   getLocalGitArgs: (repo: Repo) => LocalGitArgs
   getNotifier: () => Pick<RuntimeNotifier, 'gitHubWorkItemMutated'> | null
+  onMerged?: (repo: Repo, prNumber: number, prRepo?: GitHubOwnerRepo | null) => Promise<void>
 }
 
 export class RuntimeGitHubReviewMutationCommands {
@@ -159,7 +160,7 @@ export class RuntimeGitHubReviewMutationCommands {
     expectedHeadSha?: string | null
   ): Promise<Awaited<ReturnType<typeof mergePR>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return mergePR(
+    const result = await mergePR(
       repo.path,
       prNumber,
       method,
@@ -168,6 +169,14 @@ export class RuntimeGitHubReviewMutationCommands {
       expectedHeadSha ?? null,
       ...this.deps.getLocalGitArgs(repo)
     )
+    if (result.ok && this.deps.onMerged) {
+      void Promise.resolve()
+        .then(() => this.deps.onMerged?.(repo, prNumber, prRepo))
+        .catch((error) => {
+          console.error('[github] post-merge observation failed', error)
+        })
+    }
+    return result
   }
 
   async setRepoPRAutoMerge(
