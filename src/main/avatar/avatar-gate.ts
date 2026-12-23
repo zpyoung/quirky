@@ -56,6 +56,7 @@ import {
   type ResolvedAvatarTarget
 } from './avatar-target-resolution'
 import { agentReadLabel, buildTurnScope, TurnScopeCache } from './avatar-turn-scope'
+import { avatarHoldSummary } from './avatar-target-label'
 
 export {
   AVATAR_GATE_ERROR_CODES,
@@ -85,6 +86,7 @@ const NO_RULE_CONTEXT: AvatarRuleContext = { workstreamId: null, repoId: null, p
  */
 export class AvatarGate implements AvatarGateServices {
   private readonly scopes = new TurnScopeCache()
+  private readonly targetLabels = new Map<string, string>()
 
   constructor(readonly deps: AvatarGateDeps) {}
 
@@ -189,6 +191,7 @@ export class AvatarGate implements AvatarGateServices {
   /** Drops the cached scope of a finished turn. */
   endTurn(turnId: string): void {
     this.scopes.end(turnId)
+    this.targetLabels.clear()
   }
 
   now(): number {
@@ -280,7 +283,6 @@ export class AvatarGate implements AvatarGateServices {
 
   private async invokeAgentMessage(frame: CallFrame, rawArgs: unknown): Promise<AvatarGateResult> {
     const plan = await planAgentMessage(this, frame, rawArgs)
-    this.applyActionRules(frame, { workstreamId: null, repoId: null, projectId: null })
     await this.floor(frame, plan.reasons, plan.card)
     return { result: await runAgentMessage(this, frame, plan) }
   }
@@ -290,7 +292,6 @@ export class AvatarGate implements AvatarGateServices {
     rawArgs: unknown
   ): Promise<AvatarGateResult> {
     const plan = await planQuestionAnswer(this, frame, rawArgs)
-    this.applyActionRules(frame, { workstreamId: null, repoId: null, projectId: null })
     await this.floor(frame, plan.reasons, plan.card)
     return { result: await runQuestionAnswer(this, frame, plan) }
   }
@@ -343,8 +344,17 @@ export class AvatarGate implements AvatarGateServices {
     }
   }
 
-  applyActionRules(frame: CallFrame, context: AvatarRuleContext): string | null {
-    const verdict = actionRuleVerdict(this.deps.stores.rules.listActive(), frame.verb.name, context)
+  applyActionRules(
+    frame: CallFrame,
+    context: AvatarRuleContext,
+    requestedByUser = false
+  ): string | null {
+    const verdict = actionRuleVerdict(
+      this.deps.stores.rules.listActive(),
+      frame.verb.name,
+      context,
+      frame.bot === undefined && requestedByUser
+    )
     if (verdict.kind === 'refused') {
       throw this.refuse(frame, 'avatar_rule_refused', 'A rule refuses this.', {
         ruleId: verdict.ruleId
@@ -361,7 +371,11 @@ export class AvatarGate implements AvatarGateServices {
       return null
     }
     return this.scopes.get(turn, (ctx) =>
-      buildTurnScope(ctx, { rpc: this.deps.rpc, hostIds: () => this.deps.hostIds() })
+      buildTurnScope(ctx, {
+        rpc: this.deps.rpc,
+        hostIds: () => this.deps.hostIds(),
+        onTargetLabel: (target, label) => this.targetLabels.set(avatarTargetKey(target), label)
+      })
     )
   }
 
@@ -387,10 +401,11 @@ export class AvatarGate implements AvatarGateServices {
         ...(frame.bot === undefined ? {} : { bot: frame.bot.botId })
       }
     })
+    const summary = await avatarHoldSummary(this, frame, card, this.targetLabels)
     const outcome = await this.deps.holdForYou({
       sessionId: frame.sessionId,
       reasons,
-      summary: card.summary,
+      summary,
       commands: card.commands,
       prompts: card.prompts ?? [],
       originalText:
@@ -425,7 +440,10 @@ export class AvatarGate implements AvatarGateServices {
   summarize(frame: CallFrame): string {
     const bot =
       frame.bot === undefined ? '' : `${this.deps.bots?.botName(frame.bot.botId) ?? 'A bot'}: `
-    const on = frame.target === null ? '' : ` on ${frame.target.kind} ${frame.target.id}`
+    const label =
+      frame.target === null ? null : this.targetLabels.get(avatarTargetKey(frame.target))
+    const on =
+      frame.target === null ? '' : ` on ${label ?? `${frame.target.kind} ${frame.target.id}`}`
     const host = frame.hostId === AVATAR_LOCAL_HOST_ID ? '' : ` (host ${frame.hostId})`
     return `${bot}${frame.verb.summary}${on}${host}`
   }

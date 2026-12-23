@@ -1,8 +1,9 @@
 import { z } from 'zod'
-import { pinOutsiderMerge } from './avatar-gate-merge'
+import { pinOutsiderMerge, pinRequestedMerge } from './avatar-gate-merge'
 import { inboxItemTargetKeys } from '../../shared/avatar/avatar-hold-keys'
 import { LIFTABLE } from '../../shared/avatar/avatar-floor-lifting'
 import {
+  actionRuleVerdict,
   floorLiftingRule,
   ruleAddsIrreversible,
   type AvatarRuleContext,
@@ -44,6 +45,7 @@ import {
   type ResolvedAvatarTarget
 } from './avatar-target-resolution'
 import { targetInTurnScope } from './avatar-turn-scope'
+import { requestedMergeForTarget } from './avatar-user-request'
 
 export const OPEN_ITEM_STATES: readonly InboxItemState[] = [
   'held',
@@ -302,7 +304,16 @@ export async function planRpcCall(
   }
   const context: AvatarRuleContext =
     frame.bot === undefined ? baseContext : { ...baseContext, botId: frame.bot.botId }
-  const actionRuleId = svc.applyActionRules(frame, context)
+  const verdict = actionRuleVerdict(deps.stores.rules.listActive(), verb.name, context)
+  const requestedMerge =
+    frame.bot === undefined && resolved !== null && verdict.kind === 'merge-not-allowed'
+      ? await requestedMergeForTarget(frame.turn, deps.rpc, resolved)
+      : null
+  if (requestedMerge !== null) {
+    call = (await pinRequestedMerge(svc, frame, call, requestedMerge)).call
+  }
+  const actionRuleId = svc.applyActionRules(frame, context, requestedMerge !== null)
+  const delegated = frame.bot === undefined && actionRuleId !== null
   const scope = await svc.turnScope(frame.turn)
   const releaseItem =
     frame.bot === undefined ? openItemCheck(svc, frame, call, resolved, scope) : null
@@ -312,7 +323,8 @@ export async function planRpcCall(
 
   const reasons: AvatarFloorReason[] = []
   const methodDestructive =
-    verb.name !== 'approval.respond' && deps.isDestructive(call.method, call.params)
+    verb.name !== 'approval.respond' &&
+    deps.isDestructive(prepared.call.method, prepared.call.params)
   if (methodDestructive || call.destructive) {
     reasons.push('destructive')
   }
@@ -331,6 +343,7 @@ export async function planRpcCall(
     !AUTHORITY_JUDGED_BY_REASON.has(verb.name) &&
     (frame.bot === undefined
       ? !call.stopsWork &&
+        !delegated &&
         (resolved === null || !(scope !== null && targetInTurnScope(scope, resolved)))
       : !botMayAct(svc, frame.bot.botId, call, resolved))
   ) {
@@ -344,7 +357,7 @@ export async function planRpcCall(
   }
   const inboxStartsWork =
     frame.bot === undefined && call.startsWork && (frame.turn?.origin ?? 'inbox') === 'inbox'
-  if (inboxStartsWork) {
+  if (inboxStartsWork && !delegated) {
     reasons.push('inbox-starts-work')
   }
   if (
