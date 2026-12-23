@@ -38,7 +38,7 @@ export type AvatarPluginCreation = {
   actionDetails: string[]
 }
 
-/** Uses reviewed creation declarations, live input schemas and the owning host's project scope. */
+/** Validates avatar plugin writes before consent; only reviewed creations gain project scope. */
 export async function planPluginCreation(
   svc: AvatarGateServices,
   frame: CallFrame,
@@ -65,14 +65,14 @@ export async function planPluginCreation(
           candidate.version === params.version
       )
     : undefined
-  if (action?.createSummary === undefined) {
+  if (action === undefined) {
     return null
   }
   if (action.generation !== params.generation) {
     throw svc.refuse(
       frame,
       'invalid_args',
-      'Nothing was created. Refresh plugins.listActions on this host and retry with its current generation and input schema.'
+      'No action ran. Refresh plugins.listActions on this host and retry with its current generation and input schema.'
     )
   }
   let inputSchema: z.ZodType
@@ -89,8 +89,11 @@ export async function planPluginCreation(
     throw svc.refuse(
       frame,
       'invalid_args',
-      `Nothing was created. Fix the fields before retrying: ${fields.join('; ')}`
+      `No action ran. Fix the fields before retrying: ${fields.join('; ')}`
     )
+  }
+  if (action.createSummary === undefined) {
+    return null
   }
   const identity = await creationProject(svc, frame, params.projectKey)
   const title = typeof params.input.title === 'string' ? params.input.title : params.name
