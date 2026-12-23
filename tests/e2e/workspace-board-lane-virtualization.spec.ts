@@ -1,5 +1,8 @@
+import { mkdirSync } from 'node:fs'
 import type { Page } from '@stablyai/playwright-test'
 import type { AppState } from '../../src/renderer/src/store/types'
+import type { Worktree } from '../../src/shared/worktree/types'
+import { getHostedReviewCacheKey } from '../../src/renderer/src/store/slices/hosted-review-cache-identity'
 import { test, expect } from './helpers/quirky-app'
 import {
   waitForActiveWorktree,
@@ -46,6 +49,147 @@ test.describe('Workspace board lane virtualization', () => {
     await waitForActiveWorktree(quirkyPage)
     await waitForSettledWorktreeRecords(quirkyPage)
     await holdWorktreeRefetches(quirkyPage)
+  })
+
+  test('shows merged work in Done and live work before old worktrees', async ({
+    quirkyPage
+  }, testInfo) => {
+    await quirkyPage.setViewportSize({ width: 1600, height: 1000 })
+    const repo = await quirkyPage.evaluate(() => window.__store!.getState().repos[0])
+    if (!repo) {
+      throw new Error('Expected a seeded e2e repo')
+    }
+    const reviewKey = getHostedReviewCacheKey(
+      repo.path,
+      'board-digest',
+      null,
+      repo.id,
+      repo.connectionId,
+      repo.executionHostId,
+      true
+    )
+    await quirkyPage.evaluate(
+      ({ repoId, reviewKey }) => {
+        const store = window.__store!
+        const state = store.getState()
+        const original = state.worktreesByRepo[repoId]?.[0]
+        if (!original) {
+          throw new Error('Expected a seeded e2e workspace')
+        }
+        const merged: Worktree = {
+          ...original,
+          id: `${repoId}::/board-digest`,
+          displayName: 'Daily digest already merged',
+          branch: 'refs/heads/board-digest',
+          workspaceStatus: 'in-review',
+          isMainWorktree: false,
+          isArchived: false,
+          isPinned: false,
+          linkedPR: 7,
+          linkedGitLabMR: null
+        }
+        const live: Worktree = {
+          ...merged,
+          id: `${repoId}::/board-live`,
+          displayName: 'Live job needing you',
+          branch: 'refs/heads/board-live',
+          workspaceStatus: 'in-progress',
+          linkedPR: null,
+          smartTier: 'needs-you',
+          smartAt: 20,
+          lastActivityAt: 10
+        }
+        const old: Worktree = {
+          ...live,
+          id: `${repoId}::/board-old`,
+          displayName: 'Old retained worktree',
+          branch: 'refs/heads/board-old',
+          smartTier: undefined,
+          lastActivityAt: 100
+        }
+        state.setShowSleepingWorkspaces(true)
+        state.setHideDefaultBranchWorkspace(false)
+        state.setFilterRepoIds([])
+        store.setState({
+          sortBy: 'smart',
+          workspaceActivityWindow: 'all',
+          hideCompletedReviewWorkspaces: false,
+          hidePassingCheckWorkspaces: false,
+          fetchHostedReviewForBranch: async () => null,
+          worktreesByRepo: { [repoId]: [old, merged, live] },
+          prCache: {},
+          hostedReviewCache: {
+            [reviewKey]: {
+              fetchedAt: Date.now(),
+              linkedReviewHintKey: 'github:7',
+              data: {
+                provider: 'github',
+                number: 7,
+                title: 'Daily digest',
+                state: 'merged',
+                url: 'https://github.com/example/repo/pull/7',
+                status: 'success',
+                updatedAt: '',
+                mergeable: 'MERGEABLE',
+                headSha: merged.head
+              }
+            }
+          }
+        })
+      },
+      { repoId: repo.id, reviewKey }
+    )
+
+    await quirkyPage.getByRole('button', { name: 'Workspace board' }).click()
+    const done = quirkyPage.locator('[data-workspace-status="completed"]')
+    const progress = quirkyPage.locator('[data-workspace-status="in-progress"]')
+    await expect(done.getByText('Daily digest already merged', { exact: true })).toBeVisible()
+    await expect(progress.getByText('Daily digest already merged', { exact: true })).toHaveCount(0)
+    const cards = progress.locator('[data-workspace-board-card-id]')
+    await expect(cards).toHaveCount(2)
+    await expect(cards.nth(0)).toContainText('Live job needing you')
+    await expect(cards.nth(1)).toContainText('Old retained worktree')
+    const screenshotDirectory = testInfo.outputPath('appearance-screenshots')
+    mkdirSync(screenshotDirectory, { recursive: true })
+    const screenshot = testInfo.outputPath('appearance-screenshots/workspace-board-progress.png')
+    await quirkyPage.screenshot({ path: screenshot, animations: 'disabled' })
+    await testInfo.attach('workspace-board-progress', {
+      path: screenshot,
+      contentType: 'image/png'
+    })
+
+    const source = await done.locator('[data-workspace-board-card-id]').boundingBox()
+    const target = await progress.locator('[data-workspace-board-lane-scroll]').boundingBox()
+    if (!source || !target) {
+      throw new Error('Expected the merged card and In progress drop target')
+    }
+    await quirkyPage.mouse.move(source.x + source.width / 2, source.y + source.height / 2)
+    await quirkyPage.mouse.down()
+    await quirkyPage.mouse.move(target.x + target.width / 2, target.y + 30, { steps: 8 })
+    await quirkyPage.mouse.up()
+    await expect(progress.getByText('Daily digest already merged', { exact: true })).toBeVisible()
+    await expect(done.getByText('Daily digest already merged', { exact: true })).toHaveCount(0)
+    await expect
+      .poll(() =>
+        quirkyPage.evaluate((repoId) => {
+          const worktree = window
+            .__store!.getState()
+            .worktreesByRepo[repoId]?.find((item) => item.id === `${repoId}::/board-digest`)
+          return {
+            status: worktree?.workspaceStatus,
+            overridden: Boolean(worktree?.workspaceStatusReviewOverride)
+          }
+        }, repo.id)
+      )
+      .toEqual({ status: 'in-progress', overridden: true })
+    const movedScreenshot = testInfo.outputPath(
+      'appearance-screenshots/workspace-board-merged-move.png'
+    )
+    await quirkyPage.screenshot({ path: movedScreenshot, animations: 'disabled' })
+    await testInfo.attach('workspace-board-merged-move', {
+      path: movedScreenshot,
+      contentType: 'image/png'
+    })
   })
 
   test('mounts a window of cards for a large lane and keeps lane indexes', async ({

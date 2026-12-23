@@ -171,6 +171,7 @@ export const WorktreeSet = WorktreeSelector.extend({
   sparsePresetId: OptionalString,
   baseRef: OptionalString,
   workspaceStatus: OptionalString,
+  workspaceStatusReviewOverride: z.string().max(4096).nullable().optional(),
   pushTarget: z
     .object({
       remoteName: z.string(),

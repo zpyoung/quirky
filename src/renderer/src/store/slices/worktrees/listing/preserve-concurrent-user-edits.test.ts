@@ -13,6 +13,11 @@ it.each([
   ['a pin', { isPinned: false }, { isPinned: true }],
   ['an unpin', { isPinned: true }, { isPinned: false }],
   ['a status', { workspaceStatus: 'in-progress' }, { workspaceStatus: 'completed' }],
+  [
+    'a manual move out of merged Done',
+    { workspaceStatus: 'in-progress', workspaceStatusReviewOverride: null },
+    { workspaceStatus: 'in-progress', workspaceStatusReviewOverride: 'merged-revision' }
+  ],
   ['a comment', { comment: '' }, { comment: 'Waiting on review' }],
   ['an archive', { isArchived: false }, { isArchived: true }]
 ])('keeps %s made while an older listing was in flight', (_edit, before, after) => {

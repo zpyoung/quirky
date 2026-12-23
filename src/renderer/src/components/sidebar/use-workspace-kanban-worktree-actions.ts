@@ -1,6 +1,10 @@
 import { useCallback } from 'react'
 import { useAppStore } from '@/store'
-import { getWorkspaceStatus } from './workspace-status'
+import {
+  getWorkspaceKanbanReviewContext,
+  getWorkspaceKanbanReviewStatus,
+  getWorkspaceKanbanStatusUpdates
+} from './workspace-kanban-review-status'
 import { switchSortToManualAfterDrop } from './manual-sort-switch-toast'
 import { resolveFullLaneDropIndex } from './workspace-kanban-filtered-drop-index'
 import {
@@ -33,6 +37,10 @@ export function useWorkspaceKanbanWorktreeActions(args: {
   manualOrderCatalog: WorktreeManualOrderCatalog
   worktreesByStatus: ReadonlyMap<string, readonly Worktree[]>
 }) {
+  const getReviewContext = useCallback(
+    () => getWorkspaceKanbanReviewContext(useAppStore.getState()),
+    []
+  )
   const recordInteraction = (): void => {
     useAppStore.getState().recordFeatureInteraction('workspace-board-actions')
   }
@@ -40,9 +48,11 @@ export function useWorkspaceKanbanWorktreeActions(args: {
     (worktreeIds: readonly string[]): WorkspaceStatus[] =>
       worktreeIds.flatMap((worktreeId) => {
         const worktree = args.worktreeById.get(worktreeId)
-        return worktree ? [getWorkspaceStatus(worktree, args.workspaceStatuses)] : []
+        return worktree
+          ? [getWorkspaceKanbanReviewStatus(worktree, args.workspaceStatuses, getReviewContext())]
+          : []
       }),
-    [args.workspaceStatuses, args.worktreeById]
+    [args.workspaceStatuses, args.worktreeById, getReviewContext]
   )
   const shouldWriteDropManualOrder = useCallback(
     (worktreeIds: readonly string[], status: WorkspaceStatus): boolean =>
@@ -53,49 +63,88 @@ export function useWorkspaceKanbanWorktreeActions(args: {
       }),
     [args.sortBy, getSourceStatusKeys]
   )
-  const moveWorktreeToStatus = useCallback(
-    (worktreeId: string, status: WorkspaceStatus) => {
-      const current = args.worktreeById.get(worktreeId)
-      if (!current || getWorkspaceStatus(current, args.workspaceStatuses) === status) {
-        return
+  const applyBoardUpdates = useCallback(
+    async (updates: WorktreeMetaBatchUpdate[], status: WorkspaceStatus) => {
+      const ordinary = updates.filter((entry) => !entry.updates.workspaceStatusReviewOverride)
+      const overrides = updates.filter((entry) => entry.updates.workspaceStatusReviewOverride)
+      const movedIds = ordinary
+        .filter((entry) => entry.updates.workspaceStatus !== undefined)
+        .map((entry) => entry.worktreeId)
+      await Promise.all([
+        ...(ordinary.length > 0 ? [args.updateWorktreesMeta(ordinary)] : []),
+        ...overrides.map(async (entry) => {
+          const result = await args.updateWorktreeMeta(entry.worktreeId, entry.updates, {
+            executionHostId: entry.executionHostId
+          })
+          if (result.ok) {
+            movedIds.push(entry.worktreeId)
+          }
+        })
+      ])
+      if (movedIds.length > 0) {
+        args.maybeSyncTaskStatuses(movedIds, status)
       }
-      recordInteraction()
-      void args.updateWorktreeMeta(
-        worktreeId,
-        { workspaceStatus: status },
-        { executionHostId: current.hostId ?? 'local' }
-      )
-      args.maybeSyncTaskStatuses([worktreeId], status)
     },
     [args]
   )
+  const moveWorktreeToStatus = useCallback(
+    async (worktreeId: string, status: WorkspaceStatus) => {
+      const current = args.worktreeById.get(worktreeId)
+      if (!current || !isWorkspaceStatusAllowedOnHost(useAppStore.getState(), current, status)) {
+        return
+      }
+      const updates = getWorkspaceKanbanStatusUpdates(
+        current,
+        status,
+        args.workspaceStatuses,
+        getReviewContext()
+      )
+      if (Object.keys(updates).length === 0) {
+        return
+      }
+      recordInteraction()
+      const result = await args.updateWorktreeMeta(worktreeId, updates, {
+        executionHostId: current.hostId ?? 'local'
+      })
+      if (result.ok) {
+        args.maybeSyncTaskStatuses([worktreeId], status)
+      }
+    },
+    [args, getReviewContext]
+  )
   const moveWorktreesToStatus = useCallback(
-    (worktreeIds: readonly string[], status: WorkspaceStatus) => {
+    async (worktreeIds: readonly string[], status: WorkspaceStatus) => {
       const updates: WorktreeMetaBatchUpdate[] = []
-      const changedIds: string[] = []
       for (const worktreeId of worktreeIds) {
         const current = args.worktreeById.get(worktreeId)
-        if (!current || getWorkspaceStatus(current, args.workspaceStatuses) === status) {
+        if (!current || !isWorkspaceStatusAllowedOnHost(useAppStore.getState(), current, status)) {
           continue
         }
-        changedIds.push(worktreeId)
+        const statusUpdates = getWorkspaceKanbanStatusUpdates(
+          current,
+          status,
+          args.workspaceStatuses,
+          getReviewContext()
+        )
+        if (Object.keys(statusUpdates).length === 0) {
+          continue
+        }
         updates.push({
           worktreeId,
-          updates: { workspaceStatus: status },
+          updates: statusUpdates,
           executionHostId: current.hostId ?? 'local'
         })
       }
-      if (changedIds.length === 0) {
+      if (updates.length === 0) {
         return
       }
       recordInteraction()
-      void args.updateWorktreesMeta(updates)
-      args.maybeSyncTaskStatuses(changedIds, status)
+      await applyBoardUpdates(updates, status)
     },
-    [args]
+    [args, applyBoardUpdates, getReviewContext]
   )
   const dropWorktreesInStatus = useCallback(
-    (requestedDrop: {
+    async (requestedDrop: {
       worktreeIds: readonly string[]
       status: WorkspaceStatus
       dropIndex: number
@@ -130,10 +179,12 @@ export function useWorkspaceKanbanWorktreeActions(args: {
         if (!current) {
           continue
         }
-        const next: Partial<WorktreeMeta> = {}
-        if (getWorkspaceStatus(current, args.workspaceStatuses) !== drop.status) {
-          next.workspaceStatus = drop.status
-        }
+        const next: Partial<WorktreeMeta> = getWorkspaceKanbanStatusUpdates(
+          current,
+          drop.status,
+          args.workspaceStatuses,
+          getReviewContext()
+        )
         updates.push({
           worktreeId,
           updates: next,
@@ -163,14 +214,13 @@ export function useWorkspaceKanbanWorktreeActions(args: {
         switchSortToManualAfterDrop()
       }
       recordInteraction()
-      void args.updateWorktreesMeta(changed)
-      args.maybeSyncTaskStatuses(drop.worktreeIds, drop.status)
+      await applyBoardUpdates(changed, drop.status)
     },
-    [args, shouldWriteDropManualOrder]
+    [args, applyBoardUpdates, getReviewContext, shouldWriteDropManualOrder]
   )
   const dropPointerDraggedWorktreesInStatus = useCallback(
     (drop: { worktreeIds: readonly string[]; status: WorkspaceStatus; dropIndex: number }) => {
-      dropWorktreesInStatus({
+      return dropWorktreesInStatus({
         ...drop,
         dropIndex: resolveFullLaneDropIndex({
           fullLaneIds: args.laneFullWorktreeIds.get(drop.status) ?? [],
@@ -183,7 +233,7 @@ export function useWorkspaceKanbanWorktreeActions(args: {
   )
   const dropWorktreesAtEndOfStatus = useCallback(
     (worktreeIds: readonly string[], status: WorkspaceStatus) => {
-      dropWorktreesInStatus({
+      return dropWorktreesInStatus({
         worktreeIds,
         status,
         dropIndex: args.worktreesByStatus.get(status)?.length ?? 0,

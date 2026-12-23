@@ -154,6 +154,62 @@ describe('groupWorkspaceKanbanWorktrees', () => {
     expect(grouped.get('doing')?.map((item) => item.id)).toEqual(['b', 'a'])
   })
 
+  it('uses Smart attention stamps to keep live jobs above old worktrees', () => {
+    const worktrees = [
+      worktree({ id: 'old', displayName: 'Old', lastActivityAt: 900 }),
+      worktree({
+        id: 'working',
+        displayName: 'Working',
+        smartTier: 'working',
+        smartAt: 30,
+        lastActivityAt: 10
+      }),
+      worktree({
+        id: 'needs-you',
+        displayName: 'Needs you',
+        smartTier: 'needs-you',
+        smartAt: 20,
+        lastActivityAt: 5
+      }),
+      worktree({
+        id: 'unread-done',
+        displayName: 'Finished',
+        smartTier: 'done',
+        smartAt: 25,
+        isUnread: true
+      })
+    ]
+    const grouped = groupWorkspaceKanbanWorktrees({
+      worktrees,
+      visibleWorktreeIds: visibleIdentities(worktrees),
+      workspaceStatuses: statuses,
+      sortBy: 'smart'
+    })
+
+    expect(grouped.get('todo')?.map((item) => item.id)).toEqual([
+      'needs-you',
+      'unread-done',
+      'working',
+      'old'
+    ])
+  })
+
+  it('keeps pinned cards first in Smart sort and treats missing stamps as rest', () => {
+    const worktrees = [
+      worktree({ id: 'pinned', displayName: 'Pinned', isPinned: true }),
+      worktree({ id: 'old-host', displayName: 'Old host', lastActivityAt: 50 }),
+      worktree({ id: 'active', displayName: 'Active', smartTier: 'working', smartAt: 10 })
+    ]
+    const grouped = groupWorkspaceKanbanWorktrees({
+      worktrees,
+      visibleWorktreeIds: visibleIdentities(worktrees),
+      workspaceStatuses: statuses,
+      sortBy: 'smart'
+    })
+
+    expect(grouped.get('todo')?.map((item) => item.id)).toEqual(['pinned', 'active', 'old-host'])
+  })
+
   it('does not admit another host row that shares the visible workspace id', () => {
     const local = worktree({ id: 'same', displayName: 'Local', hostId: 'local' })
     const ssh = worktree({ id: 'same', displayName: 'SSH', hostId: 'ssh:box' })

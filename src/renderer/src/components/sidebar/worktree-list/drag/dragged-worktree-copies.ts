@@ -10,6 +10,10 @@ import type { AppState } from '../../../../store/types'
 import type { WorktreeMetaBatchUpdate } from '../../../../store/slices/worktree-helpers'
 import { getAllWorktreesFromState } from '../../../../store/selectors'
 import { getWorkspaceStatus } from '../../workspace-status'
+import {
+  getWorkspaceKanbanStatusUpdates,
+  type WorkspaceKanbanReviewContext
+} from '../../workspace-kanban-review-status'
 
 /** The cards a drag picked up, by host: a twin on another host shares each card's id. */
 export type DraggedWorktreeCopies = readonly Pick<Worktree, 'id' | 'hostId'>[]
@@ -67,6 +71,8 @@ export function collectDropWrites(args: {
   status: WorkspaceStatus | null
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   orderUpdates: ReadonlyMap<string, { manualOrder: number }>
+  reviewContext?: WorkspaceKanbanReviewContext
+  statusSurface?: 'board' | 'sidebar'
 }): WorktreeMetaBatchUpdate[] {
   const writes = new Map<string, WorktreeMetaBatchUpdate>()
   const write = (row: Worktree, updates: Partial<WorktreeMeta>): void => {
@@ -83,8 +89,19 @@ export function collectDropWrites(args: {
   if (status !== null) {
     for (const worktreeId of args.statusIds) {
       for (const row of args.rowsFor.status(worktreeId)) {
-        if (getWorkspaceStatus(row, args.workspaceStatuses) !== status) {
-          write(row, { workspaceStatus: status })
+        const updates = args.reviewContext
+          ? getWorkspaceKanbanStatusUpdates(
+              row,
+              status,
+              args.workspaceStatuses,
+              args.reviewContext,
+              args.statusSurface
+            )
+          : getWorkspaceStatus(row, args.workspaceStatuses) !== status
+            ? { workspaceStatus: status }
+            : {}
+        if (Object.keys(updates).length > 0) {
+          write(row, updates)
         }
       }
     }
