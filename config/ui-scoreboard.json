@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "agent-board-job-labels",
+      "sourceSha": "c4ec2dbb8ac9b4e5a7d62c44a7f2f0d91f285bb4",
+      "runId": 51423636359,
+      "specs": ["tests/e2e/agent-dashboard-job-labels.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "terminal-permission-needs-you",
       "sourceSha": "e0374fa34afc2751a212f4bb2d3034b9273a9013",
       "runId": 51409827520,
