@@ -8,6 +8,7 @@ import {
   type TurnEndDisposition
 } from '../../shared/agent-status-types'
 import type { AgentProviderSessionMetadata } from '../../shared/agent-session-resume'
+import { terminalProseQuestion } from '../../shared/agent-prose-question'
 import type { ProgramStatusFacet } from '../../shared/program-status/facet'
 import type { RuntimeTerminalAgentStatus } from '../../shared/runtime-types'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from './runtime-worktree-status-projection'
@@ -57,7 +58,10 @@ export function selectFreshExplicitAgentStatusRow(args: HookRowJoin): AgentStatu
     if (!row.state || !isLiveObservation(row) || typeof row.receivedAt !== 'number') {
       continue
     }
-    if (now - (row.evidenceObservedAt ?? row.receivedAt) > AGENT_STATUS_STALE_AFTER_MS) {
+    if (
+      now - (row.evidenceObservedAt ?? row.receivedAt) > AGENT_STATUS_STALE_AFTER_MS &&
+      terminalProseQuestion(row) === null
+    ) {
       continue
     }
     if (
@@ -109,7 +113,8 @@ export function selectFreshAgentRowForMobileTab(args: {
   for (const row of args.hookRows) {
     if (
       !isLiveObservation(row) ||
-      now - (row.evidenceObservedAt ?? row.receivedAt) > AGENT_STATUS_STALE_AFTER_MS
+      (now - (row.evidenceObservedAt ?? row.receivedAt) > AGENT_STATUS_STALE_AFTER_MS &&
+        terminalProseQuestion(row) === null)
     ) {
       continue
     }

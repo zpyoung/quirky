@@ -5,9 +5,11 @@ import {
   pickHostTurnEnd,
   pickParsedAgentStatusPayload,
   type AgentStatusEntry,
-  type AgentStatusIpcPayload
+  type AgentStatusIpcPayload,
+  type ParsedAgentStatusPayload
 } from '../../shared/agent-status-types'
 import type { AgentProviderSessionMetadata } from '../../shared/agent-session-resume'
+import { terminalProseQuestion } from '../../shared/agent-prose-question'
 import { terminalTitleBlocksExplicitAgentStatus } from './runtime-worktree-status-projection'
 import type { HookLiveAgentRow } from './runtime-terminal-contracts'
 import type { RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
@@ -34,6 +36,20 @@ function workingHookOwnsIdleTitleInterval(
           pty.lastAgentStatusStartedAtEpochMs ?? 0
         )) &&
     Date.now() - observedAt <= AGENT_STATUS_STALE_AFTER_MS
+  )
+}
+
+function proseQuestionOwnsAgentTitle(
+  status: ParsedAgentStatusPayload,
+  observedAt: number,
+  pty: RuntimePtyWorktreeRecord | null
+): boolean {
+  return (
+    pty !== null &&
+    terminalProseQuestion(status) !== null &&
+    observedAt > (pty.providerGenerationResetAtEpochMs ?? 0) &&
+    pty.lastAgentStatus !== null &&
+    !terminalTitleBlocksExplicitAgentStatus(pty.lastOscTitle)
   )
 }
 
@@ -101,6 +117,9 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
   options: { preserveQuestionUnderShellTitle?: boolean } = {}
 ): AgentStatusEntry | null {
   if (!status || !pty) {
+    return status
+  }
+  if (proseQuestionOwnsAgentTitle(status, agentStatusAuthorityObservedAt(status), pty)) {
     return status
   }
   // Same-class Claude title repaints can postdate a fresh permission hook without
@@ -230,6 +249,8 @@ export function selectRuntimeHookAgentRowForPane(
   // Unverifiable lasts as long as hydration keeps the row; going quiet is not exit evidence.
   const restoredAfter = now - AGENT_STATUS_HYDRATE_MAX_AGE_MS
   for (const entry of rows) {
+    const awaitingAnswer =
+      entry.restoredUnconfirmed !== true && terminalProseQuestion(entry) !== null
     if (entry.providerSession && (!session || entry.receivedAt > session.receivedAt)) {
       session = entry
     }
@@ -237,7 +258,7 @@ export function selectRuntimeHookAgentRowForPane(
       entry.agentType &&
       (entry.providerSessionOnly !== true ||
         (entry.agentType === 'pi' && entry.providerSession != null)) &&
-      (entry.evidenceObservedAt ?? entry.receivedAt) >= freshAfter &&
+      ((entry.evidenceObservedAt ?? entry.receivedAt) >= freshAfter || awaitingAnswer) &&
       (!agent || entry.receivedAt > agent.receivedAt)
     ) {
       agent = entry
@@ -249,7 +270,7 @@ export function selectRuntimeHookAgentRowForPane(
       entry.providerSessionOnly !== true &&
       // Restored rows cannot prove liveness because the turn may have ended while offline (#12346).
       entry.restoredUnconfirmed !== true &&
-      (entry.evidenceObservedAt ?? entry.receivedAt) >= freshAfter &&
+      ((entry.evidenceObservedAt ?? entry.receivedAt) >= freshAfter || awaitingAnswer) &&
       (!live || entry.receivedAt > live.receivedAt)
     ) {
       live = entry
@@ -299,7 +320,10 @@ export function resolveRuntimeHookLiveAgentRow(
   if (!live) {
     return null
   }
-  if (live.payload.interactivePrompt != null) {
+  if (
+    live.payload.interactivePrompt != null ||
+    proseQuestionOwnsAgentTitle(live.payload, agentStatusAuthorityObservedAt(live), pty)
+  ) {
     return live
   }
   if (workingHookOwnsIdleTitleInterval(live.payload, agentStatusAuthorityObservedAt(live), pty)) {
