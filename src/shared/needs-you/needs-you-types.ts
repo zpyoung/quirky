@@ -52,6 +52,9 @@ export const CHAT_PROMPT_QUESTION_SOURCE_KIND = 'chat-question'
 /** A terminal question with host-stamped choices and a guarded answer channel. */
 export const TERMINAL_QUESTION_SOURCE_KIND = 'terminal-question'
 
+/** A complete terminal Bash permission with a guarded, one-time Yes/No answer channel. */
+export const TERMINAL_APPROVAL_SOURCE_KIND = 'terminal-approval'
+
 const UPDATE_KINDS: ReadonlySet<InboxItemKind> = new Set([
   'finished',
   'failed',
@@ -78,8 +81,7 @@ export function needsYouGroupOf(kind: InboxItemKind, blocked = false): NeedsYouG
 
 /**
  * How a row answers an item. `reopened` takes a free-text note, which is why it has the options
- * shape with no fixed options; a prompt that needs its source (a workflow step, a terminal
- * agent's permission prompt) and every update have none.
+ * shape with no fixed options; a prompt without a guarded answer channel and every update have none.
  */
 export function needsYouAnswerShapeOf(
   item: Pick<InboxItem, 'kind' | 'source' | 'answerOptions'>
@@ -108,6 +110,9 @@ export function needsYouAnswerShapeOf(
       }
       return item.source.kind === CHAT_PROMPT_APPROVAL_SOURCE_KIND ? 'allow-deny' : 'options'
     case 'permission':
+      if (item.source.kind === TERMINAL_APPROVAL_SOURCE_KIND && item.answerOptions?.length) {
+        return 'allow-deny'
+      }
       return item.source.kind === TERMINAL_QUESTION_SOURCE_KIND && item.answerOptions?.length
         ? 'options'
         : 'none'
