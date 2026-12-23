@@ -6,6 +6,9 @@ import type {
 } from '../../shared/avatar/avatar-verb-definition'
 import type { AvatarRpcPort } from './avatar-rpc-port'
 import type { ResolvedAvatarTarget } from './avatar-target-resolution'
+import { approvalDisplayLines } from './avatar-approval-judgment'
+import type { ReadApproval } from './avatar-gate-rpc-plan'
+import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
 
 const MAX_VALUE_CHARS = 200
 
@@ -61,4 +64,35 @@ export async function removalOrSettingsDisplay(
     )
   }
   return lines
+}
+
+/** Refuses a hold when its action's current effects cannot be shown. */
+export async function verifiedDisplay(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  verbName: string,
+  call: PreparedAvatarCall,
+  resolved: ResolvedAvatarTarget | null,
+  state: { unmergedCommitCount?: number | null },
+  approval: ReadApproval | null
+): Promise<string[]> {
+  if (approval?.kind === 'chat') {
+    const decision = z.looseObject({ decision: z.string() }).parse(call.params).decision
+    return approvalDisplayLines(approval.request, decision)
+  }
+  if (approval?.kind === 'heimdall') {
+    return [`Plan approval for watcher ${approval.watcherId}`, approval.inputDigest]
+  }
+  try {
+    return await removalOrSettingsDisplay(
+      svc.deps.rpc,
+      frame.hostId,
+      verbName,
+      call.params,
+      resolved,
+      state
+    )
+  } catch {
+    throw svc.refuse(frame, 'avatar_state_changed', "Couldn't read what this would change.")
+  }
 }

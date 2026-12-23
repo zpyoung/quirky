@@ -1,4 +1,3 @@
-import { toolName } from './plugin-tools'
 import { isQualifiedPluginKey } from './plugin-tab-key'
 import { chatContribution, chatScopes } from './chat-workflow'
 import { workflowKey, workflowCapabilities } from './plugin-workflows'
@@ -22,6 +21,7 @@ import {
   panelContributionSchema,
   commandContributionSchema,
   requestContributions,
+  pluginActionContributions,
   validRequestTargets,
   pluginCommandIdSchema,
   pluginIdSchema,
@@ -119,9 +119,7 @@ const pluginManifestObject = z.object({
   contributes: z
     .object({
       tools: pluginCommandIdSchema.optional(),
-      botActions: z.array(toolName).min(1).max(16).optional(),
-      avatarActions: z.array(toolName).min(1).max(16).optional(),
-      avatarReadActions: z.array(toolName).min(1).max(16).optional(),
+      ...pluginActionContributions,
       chatWorkflows: z.array(chatContribution).min(1).max(CHAT_WORKFLOW_LIMIT).optional(),
       slots: z.array(nativeSlot).max(16).optional(),
       jobs: z
@@ -220,6 +218,7 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
       manifest.contributes.botActions ||
       manifest.contributes.avatarActions ||
       manifest.contributes.avatarReadActions ||
+      manifest.contributes.avatarCreateActions ||
       manifest.contributes.provides ||
       manifest.contributes.requests ||
       pluginAgents.usesPluginAgentFamilies(manifest) ||

@@ -5,7 +5,7 @@ import {
   type TurnScope
 } from '../../shared/avatar/avatar-types'
 import type { AvatarTurnContext } from './avatar-gate-contract'
-import type { AvatarRpcPort } from './avatar-rpc-port'
+import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
 import { resolveAvatarTarget, type ResolvedAvatarTarget } from './avatar-target-resolution'
 
 export type TurnScopeLookups = {
@@ -165,7 +165,7 @@ async function addUserTurnHost(
   const projectNames = catalog.projects.map((project) => project.displayName)
   const text = ctx.userText ?? ''
   const screenWorktreeId =
-    ctx.screenContext !== null && (ctx.screenContext.hostId ?? hostId) === hostId
+    ctx.screenContext !== null && (ctx.screenContext.hostId ?? AVATAR_LOCAL_HOST_ID) === hostId
       ? ctx.screenContext.worktreeId
       : null
   for (const repo of catalog.repos) {
