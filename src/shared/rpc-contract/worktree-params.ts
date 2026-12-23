@@ -201,6 +201,8 @@ export const WorktreeRemove = WorktreeSelector.extend({
   hostId: OptionalExecutionHostId,
   force: OptionalBoolean,
   dirtyConfirmationToken: z.uuid().optional(),
+  /** One-shot lossless cleanup consent; requires a fresh matching owner-host scan. */
+  cleanupFingerprint: z.string().min(1).max(32768).optional(),
   // Why (#11960): the CLI's --force is an unambiguous force affordance, but the
   // desktop sets `force` for an ordinary confirmed delete too, so the PTY-stop
   // waiver travels on its own field.

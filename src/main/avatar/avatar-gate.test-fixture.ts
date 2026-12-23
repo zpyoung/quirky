@@ -96,6 +96,7 @@ const READ_METHODS = new Set([
   'worktree.list',
   'worktree.show',
   'worktree.ps',
+  'workspaceCleanup.scan',
   'terminal.list',
   'terminal.agentStatus',
   'loops:get',

@@ -39,6 +39,8 @@ import { WORKTREE_CATALOG_METHODS } from './worktree-catalog-methods'
 import { WORKTREE_PROVISIONED_ROOT_METHOD } from './worktree-provisioned-root-method'
 import { waitsForWorktreeRemoval } from '../worktree-removal-marker-projection'
 import { mobileWorktreeRemovalConfirmation } from './mobile-worktree-removal-confirmation'
+import { assertReviewedWorkspaceRemoval } from '../../../workspace-cleanup-reviewed-removal'
+import { errorMessage } from '../../../../shared/error-message'
 
 export const WORKTREE_METHODS = [
   ...WORKTREE_CATALOG_METHODS,
@@ -337,6 +339,30 @@ export const WORKTREE_METHODS = [
             throw error
           }
         }
+      }
+      if (params.cleanupFingerprint !== undefined) {
+        if (
+          params.force ||
+          params.runHooks ||
+          params.allowUnverifiedPtyStop ||
+          params.allowFailedArchiveHook
+        ) {
+          throw new InvalidArgumentError(
+            'Reviewed cleanup cannot waive removal checks or run hooks.'
+          )
+        }
+        try {
+          await assertReviewedWorkspaceRemoval(
+            runtime,
+            params.worktree,
+            resolvedHostId,
+            params.cleanupFingerprint,
+            context.signal
+          )
+        } catch (error) {
+          throw new InvalidArgumentError(errorMessage(error))
+        }
+        context.signal?.throwIfAborted()
       }
       // Why parsed, not resolved: an `id:` selector (what clients send) names its repo, and a second
       // resolution costs a scan and throws for an id two hosts share. Other selectors stay unstamped.

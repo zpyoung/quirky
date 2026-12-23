@@ -8,10 +8,11 @@ export function callRuntimeEnvironment(
   selector: string,
   method: string,
   params: unknown,
-  timeoutMs?: number
+  timeoutMs?: number,
+  signal?: AbortSignal
 ): ReturnType<typeof callPairedRuntimeEnvironment> {
   const envelope = orchestrationEnvelope(method, params)
-  if (envelope === undefined) {
+  if (envelope === undefined && signal === undefined) {
     return callPairedRuntimeEnvironment(userDataPath, selector, method, params, timeoutMs)
   }
   return callPairedRuntimeEnvironment(
@@ -21,7 +22,8 @@ export function callRuntimeEnvironment(
     params,
     timeoutMs,
     undefined,
-    envelope
+    envelope,
+    ...(signal === undefined ? [] : [{ signal }])
   )
 }
 

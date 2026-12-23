@@ -118,6 +118,8 @@ export type WorkspaceCleanupCandidate = {
     atRiskLocalFiles?: WorktreeAtRiskLocalFiles | null
   }
   fingerprint: string
+  /** Targeted removal scans also checked host-side editors, agents and terminal activity. */
+  removalSafetyChecked?: true
 }
 
 export type WorkspaceCleanupScanArgs = {
@@ -131,6 +133,8 @@ export type WorkspaceCleanupScanArgs = {
   includeAllWorkspaces?: boolean
   /** Re-stat activity for targeted rows; removal preflight needs fresh, batched evidence scans do not. */
   refreshActivity?: boolean
+  /** Targeted, lossless removal review; absent on hosts that cannot verify it. */
+  forRemoval?: boolean
 }
 
 export const WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT = 500
