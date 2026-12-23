@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { setImmediate } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 
@@ -17,6 +18,7 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
   const dir = mkdtempSync(join(tmpdir(), 'ws-release-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const mod = await import(pathToFileURL(join(path, manifest.main)).href)
+  t.after(() => mod.default.dispose())
   const invoke = await preparePlugin(mod.default, commands)
   const projectKey = 'project:release-check'
   const ctx = {
@@ -34,6 +36,12 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
     },
     profile: { directory: async () => ({ path: dir, generation: hash }) },
     availability: { check: async () => ({ available: false, reason: 'not_enabled' }) }
+  }
+
+  for (const command of ['slot.open', 'slot.workspace']) {
+    await t.test(`${command} opens the Workstreams dashboard`, async () => {
+      assert.deepEqual(await invoke(command, ctx, {}), { panelId: 'workstreams' })
+    })
   }
 
   const projects = await invoke('panel.projects', ctx, {})
@@ -54,5 +62,317 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
   await assert.rejects(
     invoke('panel.read', ctx, { projectKey: 'project:denied', view: 'overview' }),
     /scope_denied/
+  )
+
+  const launches = []
+  const providerContext = (consumer, name) => ({
+    ...ctx,
+    invocation: {
+      kind: 'plugin',
+      subject: consumer,
+      authority: `authority:${consumer}`,
+      projectKeys: [projectKey]
+    },
+    requests: {
+      verify: async (query) => {
+        assert.deepEqual(query, {
+          consumer,
+          projectKey,
+          name,
+          version: 1,
+          authority: `authority:${consumer}`
+        })
+        return true
+      }
+    },
+    workspaces: {
+      createFolder: async () => ({
+        status: 'created',
+        workspaceId: 'folder:issue-home',
+        hostId: 'local',
+        path: join(dir, 'issue-home')
+      })
+    },
+    sessions: {
+      launch: async (request) => {
+        launches.push(request)
+        return {
+          status: 'started',
+          sessionId: `session-${launches.length}`,
+          agent: request.agent,
+          model: request.model ?? null,
+          surface: 'chat',
+          startedAt: new Date().toISOString()
+        }
+      }
+    }
+  })
+
+  await t.test(
+    'an Issues start uses host invocation authority and creates one workstream and agent',
+    async () => {
+      const request = {
+        operationId: 'issue-start',
+        workspace: 'worktree:issue-source',
+        brief: 'Copy a week as Markdown',
+        tracker: {
+          namespace: 'quirky.issues',
+          projectKey,
+          uid: 'issue-uid',
+          id: 'QRK-1',
+          revision: 1
+        },
+        approval: {
+          subject: 'owner',
+          digest: '1'.repeat(64),
+          expiresAt: Date.now() + 60_000
+        }
+      }
+      const caller = providerContext('quirky.issues', 'work.create')
+      const started = await invoke('provide.work.create', caller, request)
+      assert.equal(started.status, 'committed')
+      assert.equal(launches.length, 1)
+      assert.equal(launches[0].workspaceId, 'folder:issue-home')
+      assert.equal(launches[0].prompt, request.brief)
+      assert.deepEqual(await invoke('provide.work.create', caller, request), started)
+      assert.equal(launches.length, 1)
+      assert.deepEqual(
+        await invoke('provide.operations.get', providerContext('quirky.issues', 'operations.get'), {
+          operationId: request.operationId
+        }),
+        started
+      )
+      const persisted = await invoke('panel.read', ctx, { projectKey, view: 'overview' })
+      assert.equal(persisted.active.length, 2)
+      assert.ok(persisted.active.some((ws) => `workstream:${ws.id}` === started.reference))
+    }
+  )
+
+  await t.test(
+    'Pipelines can acquire a scope and launch a worker through the same host contract',
+    async () => {
+      const acquired = await invoke(
+        'provide.scope.acquire',
+        providerContext('quirky.pipelines', 'scope.acquire'),
+        {
+          mode: 'restricted-one-off',
+          operationId: 'pipeline-start',
+          workspaceId: 'worktree:pipeline-source',
+          hostId: 'local',
+          workspaceLabel: 'Pipeline source',
+          goal: 'Search saved formations',
+          workerLimit: 1
+        }
+      )
+      assert.equal(acquired.status, 'acquired')
+      assert.equal(acquired.snapshot.members[0].workspaceId, 'worktree:pipeline-source')
+      const started = await invoke(
+        'provide.scope.startWorker',
+        providerContext('quirky.pipelines', 'scope.startWorker'),
+        {
+          operationId: 'pipeline-worker',
+          leaseId: acquired.lease.leaseId,
+          token: acquired.lease.token,
+          scopeId: acquired.snapshot.scopeId,
+          expectedEpoch: acquired.snapshot.lifecycleEpoch,
+          expectedMembershipRevision: acquired.snapshot.membershipRevision,
+          memberKey: acquired.snapshot.members[0].memberKey,
+          hostId: 'local',
+          role: 'work',
+          agent: 'claude',
+          prompt: 'Search saved formations',
+          interactive: false
+        }
+      )
+      assert.equal(started.status, 'started')
+      assert.equal(launches.length, 2)
+      assert.equal(launches[1].workspaceId, 'worktree:pipeline-source')
+      assert.equal(launches[1].leaseId, acquired.lease.leaseId)
+      const released = await invoke(
+        'provide.scope.release',
+        providerContext('quirky.pipelines', 'scope.release'),
+        {
+          operationId: 'pipeline-release',
+          leaseId: acquired.lease.leaseId,
+          token: acquired.lease.token,
+          scopeId: acquired.snapshot.scopeId,
+          outcome: 'finished'
+        }
+      )
+      assert.equal(released.status, 'released')
+      assert.equal(released.workspacePreserved, true)
+    }
+  )
+
+  await t.test(
+    'provider authority cannot be supplied in the body or used after access is revoked',
+    async () => {
+      const caller = providerContext('quirky.issues', 'operations.get')
+      const forgedEnvelope = {
+        consumer: 'quirky.issues',
+        projectKey,
+        authority: 'authority:quirky.issues',
+        input: { operationId: 'issue-start' }
+      }
+      const denied = [
+        { invocation: undefined },
+        { invocation: ctx.invocation },
+        { invocation: { ...caller.invocation, authority: undefined } },
+        { invocation: { ...caller.invocation, projectKeys: [] } },
+        { invocation: { ...caller.invocation, projectKeys: [projectKey, 'project:other'] } },
+        { requests: { verify: async () => false } },
+        { projects: { catalog: async () => ({ approved: [] }) } }
+      ]
+      for (const override of denied) {
+        const deniedCaller = {
+          ...caller,
+          ...override,
+          profile: { directory: async () => assert.fail('Denied callers must not open storage') }
+        }
+        await assert.rejects(
+          invoke('provide.operations.get', deniedCaller, forgedEnvelope),
+          /scope_denied/
+        )
+      }
+      assert.equal(launches.length, 2)
+    }
+  )
+
+  await t.test(
+    'creation returns while startup is pending and its database stays open for completion',
+    async () => {
+      let pending = Promise.withResolvers()
+      let launches = 0
+      const launchingContext = {
+        ...ctx,
+        workspaces: {
+          createFolder: async ({ name }) => ({
+            status: 'created',
+            workspaceId: `quirky.workstreams:folder:${name}`,
+            hostId: 'local',
+            path: join(dir, name),
+            createdFiles: []
+          })
+        },
+        sessions: {
+          launch: () => {
+            launches += 1
+            return pending.promise
+          }
+        }
+      }
+      const request = {
+        projectKey,
+        action: 'workstream.create',
+        payload: { operationId: 'release-slow-launch', name: 'Slow launch', goal: 'Keep working' }
+      }
+      const created = await invoke('panel.action', launchingContext, request)
+      assert.equal(created.status, 'created')
+      assert.equal(created.workstream.orchestratorSessionId, null)
+      assert.deepEqual(await invoke('panel.action', launchingContext, request), created)
+      assert.equal(launches, 1)
+      await invoke('panel.action', launchingContext, {
+        projectKey,
+        action: 'todo.add',
+        payload: { workstreamId: created.workstream.id, text: 'Edit during startup' }
+      })
+      pending.resolve({
+        status: 'started',
+        sessionId: 'release-orchestrator',
+        surface: 'chat',
+        agent: 'claude',
+        model: null,
+        startedAt: '2026-12-22T00:00:00.000Z'
+      })
+      await setImmediate()
+      const detail = await invoke('panel.read', ctx, {
+        projectKey,
+        view: 'detail',
+        workstreamId: created.workstream.id
+      })
+      assert.equal(detail.workstream.orchestratorSessionId, 'release-orchestrator')
+      assert.equal(detail.workstream.todos[0].text, 'Edit during startup')
+
+      pending = Promise.withResolvers()
+      const interrupted = await invoke('panel.action', launchingContext, {
+        projectKey,
+        action: 'workstream.create',
+        payload: { operationId: 'release-interrupted-launch', name: 'Interrupted launch' }
+      })
+      mod.default.dispose()
+      const reloaded = await preparePlugin(mod.default, commands)
+      const readInterrupted = () =>
+        reloaded('panel.read', ctx, {
+          projectKey,
+          view: 'detail',
+          workstreamId: interrupted.workstream.id
+        })
+      const stopped = await readInterrupted()
+      assert.equal(stopped.workstream.status, 'stopped')
+      assert.match(stopped.workstream.stopReason, /startup was interrupted/)
+      pending.resolve({
+        status: 'started',
+        sessionId: 'late-orchestrator',
+        surface: 'chat',
+        agent: 'claude',
+        model: null,
+        startedAt: '2026-12-22T00:00:00.000Z'
+      })
+      await setImmediate()
+      assert.deepEqual(await readInterrupted(), stopped)
+    }
+  )
+
+  await t.test(
+    'disposal during home creation lets the foreground command save its result without launching',
+    async () => {
+      const current = await preparePlugin(mod.default, commands)
+      const entered = Promise.withResolvers()
+      const home = Promise.withResolvers()
+      let launches = 0
+      const request = current(
+        'panel.action',
+        {
+          ...ctx,
+          workspaces: {
+            createFolder: () => {
+              entered.resolve()
+              return home.promise
+            }
+          },
+          sessions: {
+            launch: () => {
+              launches += 1
+              throw new Error('No launch is authorized after disposal')
+            }
+          }
+        },
+        {
+          projectKey,
+          action: 'workstream.create',
+          payload: { operationId: 'release-disposed-home', name: 'Home created during reload' }
+        }
+      )
+      await entered.promise
+      mod.default.dispose()
+      home.resolve({
+        status: 'created',
+        workspaceId: 'quirky.workstreams:folder:disposed-home',
+        hostId: 'local',
+        path: join(dir, 'disposed-home'),
+        createdFiles: []
+      })
+      const created = await request
+      assert.equal(created.status, 'created')
+      assert.equal(launches, 0)
+      const reloaded = await preparePlugin(mod.default, commands)
+      const detail = await reloaded('panel.read', ctx, {
+        projectKey,
+        view: 'detail',
+        workstreamId: created.workstream.id
+      })
+      assert.equal(detail.workstream.status, 'stopped')
+      assert.match(detail.workstream.stopReason, /startup was interrupted/)
+    }
   )
 })

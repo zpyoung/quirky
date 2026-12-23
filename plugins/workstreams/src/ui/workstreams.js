@@ -30,6 +30,10 @@ const statusEl = document.getElementById('ws-status')
 const rootEl = document.getElementById('ws-root')
 const refreshBtn = document.getElementById('ws-refresh')
 const tabBtns = Array.from(document.querySelectorAll('[role="tab"]'))
+let statusRefreshTimer
+let statusRefreshVersion = 0
+const startupDeadlines = new Map()
+const STARTUP_REFRESH_MS = 30_000
 
 titleEl.textContent = t.title
 refreshBtn.textContent = t.refresh
@@ -260,6 +264,78 @@ function renderSession(session, progress) {
   ])
 }
 
+function workstreamStatusText(ws) {
+  if (ws.status === 'stopped') {
+    return `Stopped · ${ws.stopReason || 'The workstream stopped.'}`
+  }
+  if (ws.orchestratorSessionId) {
+    return 'Active · Orchestrator session started.'
+  }
+  const deadline = startupDeadlines.get(ws.id)
+  if (!deadline) {
+    return 'Active · No orchestrator session.'
+  }
+  return Date.now() < deadline
+    ? 'Active · Orchestrator startup pending.'
+    : "Active · The orchestrator hasn't started. Refresh to check again."
+}
+
+function scheduleStatusRefresh() {
+  clearTimeout(statusRefreshTimer)
+  const version = ++statusRefreshVersion
+  const selected = state.active.find((ws) => ws.id === state.selectedId)
+  if (state.tab !== 'active' || selected?.status !== 'active' || selected.orchestratorSessionId) {
+    if (selected && (selected.status !== 'active' || selected.orchestratorSessionId)) {
+      startupDeadlines.delete(selected.id)
+    }
+    return
+  }
+  const deadline = startupDeadlines.get(selected.id)
+  if (!deadline || Date.now() >= deadline) {
+    const status = rootEl.querySelector('[data-workstream-status]')
+    if (status?.getAttribute('data-workstream-status') === selected.id) {
+      status.textContent = workstreamStatusText(selected)
+    }
+    return
+  }
+  const projectKey = state.projectKey
+  statusRefreshTimer = setTimeout(
+    async () => {
+      try {
+        const data = await invoke('panel.read', {
+          projectKey,
+          view: 'detail',
+          workstreamId: selected.id
+        })
+        if (
+          version !== statusRefreshVersion ||
+          projectKey !== state.projectKey ||
+          !data.workstream
+        ) {
+          return
+        }
+        const index = state.active.findIndex((ws) => ws.id === selected.id)
+        if (index === -1) {
+          return
+        }
+        state.active[index] = data.workstream
+        const status = rootEl.querySelector('[data-workstream-status]')
+        if (status?.getAttribute('data-workstream-status') === selected.id) {
+          status.textContent = workstreamStatusText(data.workstream)
+        }
+      } catch (error) {
+        if (version === statusRefreshVersion) {
+          statusEl.textContent = `Could not refresh workstream: ${error instanceof Error ? error.message : String(error)}`
+        }
+      }
+      if (version === statusRefreshVersion) {
+        scheduleStatusRefresh()
+      }
+    },
+    Math.min(1000, deadline - Date.now())
+  )
+}
+
 function renderActiveTab() {
   const createCard = el('div', { className: 'ws-card ws-create' }, [
     el('strong', { text: t.newWorkstream }),
@@ -290,20 +366,37 @@ function renderActiveTab() {
     el('button', {
       type: 'button',
       text: t.create,
-      onClick: async () => {
+      onClick: async (event) => {
         if (!state.draftName.trim()) {
           return
         }
-        const res = await invoke('panel.action', {
-          projectKey: state.projectKey,
-          action: 'workstream.create',
-          payload: { name: state.draftName.trim(), goal: state.draftGoal.trim() }
-        })
-        if (res.status === 'created') {
-          state.selectedId = res.workstream.id
-          state.draftName = ''
-          state.draftGoal = ''
-          await loadData()
+        const button = event.currentTarget
+        button.disabled = true
+        try {
+          const res = await invoke('panel.action', {
+            projectKey: state.projectKey,
+            action: 'workstream.create',
+            payload: { name: state.draftName.trim(), goal: state.draftGoal.trim() }
+          })
+          if (res.status === 'created') {
+            state.selectedId = res.workstream.id
+            if (
+              res.workstream.status === 'active' &&
+              res.workstream.homeWorkspaceId &&
+              !res.workstream.orchestratorSessionId
+            ) {
+              startupDeadlines.set(res.workstream.id, Date.now() + STARTUP_REFRESH_MS)
+            }
+            state.draftName = ''
+            state.draftGoal = ''
+            await loadData()
+          } else {
+            statusEl.textContent = res.reason || 'The workstream could not be created.'
+          }
+        } catch (error) {
+          statusEl.textContent = `Could not create workstream: ${error instanceof Error ? error.message : String(error)}`
+        } finally {
+          button.disabled = false
         }
       }
     })
@@ -435,6 +528,11 @@ function renderDetail(ws) {
     ]),
     renderProgress(ws),
     el('p', { text: ws.goal || 'No goal specified.' }),
+    el('p', {
+      role: 'status',
+      'data-workstream-status': ws.id,
+      text: workstreamStatusText(ws)
+    }),
     el('strong', { text: t.todos }),
     el('div', { className: 'ws-row' }, [
       todoInput,
@@ -594,6 +692,7 @@ function render() {
         ? renderArchiveTab()
         : renderActiveTab()
   rootEl.replaceChildren(view)
+  scheduleStatusRefresh()
 }
 
 for (const btn of tabBtns) {
