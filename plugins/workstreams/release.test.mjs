@@ -324,6 +324,86 @@ test('packed quirky.workstreams bundle prepares cleanly and serves scoped CRUD a
   )
 
   await t.test(
+    'an expired Issues replay stays pending across reload until creation finishes',
+    async () => {
+      const current = await preparePlugin(mod.default, commands)
+      const entered = Promise.withResolvers()
+      const home = Promise.withResolvers()
+      let folderCalls = 0
+      let launches = 0
+      const clock = Date.now
+      const request = {
+        operationId: 'issue-start-during-reload',
+        workspace: 'worktree:issue-source',
+        brief: 'Recover a start during reload',
+        tracker: {
+          namespace: 'quirky.issues',
+          projectKey,
+          uid: 'reload-issue',
+          id: 'QRK-2',
+          revision: 1
+        },
+        approval: { subject: 'owner', digest: '2'.repeat(64), expiresAt: clock() + 60_000 }
+      }
+      const caller = {
+        ...providerContext('quirky.issues', 'work.create'),
+        workspaces: {
+          createFolder: () => {
+            folderCalls += 1
+            entered.resolve()
+            return home.promise
+          }
+        },
+        sessions: {
+          launch: () => {
+            launches += 1
+            throw new Error('No launch is authorized after disposal')
+          }
+        }
+      }
+      const original = current('provide.work.create', caller, request)
+      let replay
+      try {
+        await entered.promise
+        mod.default.dispose()
+        const reloaded = await preparePlugin(mod.default, commands)
+        Date.now = () => request.approval.expiresAt
+        const lookup = () =>
+          reloaded('provide.operations.get', providerContext('quirky.issues', 'operations.get'), {
+            operationId: request.operationId
+          })
+        assert.deepEqual(await lookup(), { status: 'pending', operationId: request.operationId })
+        replay = reloaded('provide.work.create', caller, request)
+        home.resolve({
+          status: 'created',
+          workspaceId: 'quirky.workstreams:folder:reload-issue-home',
+          hostId: 'local',
+          path: join(dir, 'reload-issue-home'),
+          createdFiles: []
+        })
+        const committed = await original
+        assert.equal(committed.status, 'committed')
+        assert.deepEqual(await replay, committed)
+        assert.deepEqual(await lookup(), committed)
+        assert.deepEqual(await reloaded('provide.work.create', caller, request), committed)
+        assert.equal(folderCalls, 1)
+        assert.equal(launches, 0)
+        const detail = await reloaded('panel.read', ctx, {
+          projectKey,
+          view: 'detail',
+          workstreamId: committed.reference.slice('workstream:'.length)
+        })
+        assert.equal(detail.workstream.status, 'stopped')
+        assert.match(detail.workstream.stopReason, /startup was interrupted/)
+      } finally {
+        Date.now = clock
+        home.resolve({ status: 'refused', code: 'test_cleanup', reason: 'Test ended' })
+        await Promise.allSettled([original, replay])
+      }
+    }
+  )
+
+  await t.test(
     'disposal during home creation lets the foreground command save its result without launching',
     async () => {
       const current = await preparePlugin(mod.default, commands)

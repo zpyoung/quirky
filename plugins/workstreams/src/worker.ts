@@ -6,7 +6,10 @@ import { WorkstreamCoordination } from './domain/workstream-coordination'
 import { WorkstreamDecisions } from './domain/workstream-decisions'
 import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
-import { WorkstreamsWorkStartProvider } from './providers/work-start-provider'
+import {
+  WorkstreamsWorkStartProvider,
+  type PendingWorkStarts
+} from './providers/work-start-provider'
 import { WorkstreamsDb } from './store/workstreams-db'
 import { handlePanelAction, handlePanelRead } from './worker-panel'
 import { dispatchWorkstreamTool, type WorkstreamServices } from './worker-tools'
@@ -72,6 +75,7 @@ async function verifyConsumerRequest(
 
 let generation = 0
 const serviceClosers = new Set<() => void>()
+const pendingWorkStarts: PendingWorkStarts = new Map()
 
 export default definePlugin({
   prepare(registry) {
@@ -281,7 +285,9 @@ export default definePlugin({
           const provider = new WorkstreamsWorkStartProvider(
             services.db,
             services.lifecycle,
-            services.coordination
+            services.coordination,
+            undefined,
+            pendingWorkStarts
           )
           return fn(provider, req.projectKey, req.input, context)
         })

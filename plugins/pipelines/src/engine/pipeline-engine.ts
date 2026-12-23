@@ -10,7 +10,7 @@ import {
   type PipelineRunRecord,
   type StageSessionRole
 } from './run-state'
-import type { PipelineRunStore } from './run-store'
+import { pipelineRunId, type PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { findingsSignature, type SkipFacts } from './skip-evaluator'
 import { launchStageWorkerForRun } from './stage-launch'
@@ -55,16 +55,9 @@ export class PipelineEngine {
       preAcquired?: { snapshot: ScopeSnapshot; lease: NonNullable<PipelineRunRecord['lease']> }
     }
   ): Promise<PipelineRunRecord> {
-    const prior = this.deps.runs.getReceipt<{ runId: string }>(
-      projectKey,
-      input.operationId,
-      'engine.apply'
-    )
-    if (prior?.result?.runId) {
-      const existing = this.deps.runs.getRun(projectKey, prior.result.runId)
-      if (existing) {
-        return existing
-      }
+    const prior = this.deps.runs.getAppliedRun(projectKey, input.operationId)
+    if (prior) {
+      return prior
     }
 
     const storedDef = this.deps.library.get(projectKey, input.pipelineId)
@@ -97,7 +90,7 @@ export class PipelineEngine {
     }
 
     const nowIso = this.nowIso()
-    const runId = `run_${sha256Hex(`${projectKey}:${snapshot.scopeId}:${input.operationId}`).slice(0, 16)}`
+    const runId = pipelineRunId(projectKey, snapshot.scopeId, input.operationId)
     const definition = structuredClone(storedDef.definition)
     const stages = createInitialStagesMap(definition)
 

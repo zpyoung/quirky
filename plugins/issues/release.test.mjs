@@ -1,4 +1,5 @@
 import { workProviders } from './release-providers.mjs'
+import { checkStartRecovery } from './release-start-recovery.mjs'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -355,6 +356,7 @@ test('packed setup and worker run independently across invocations and reloads',
   assert.equal((await invoke('start.cancel', providers, canceled)).value.status, 'refused')
   assert.equal((await invoke('start.approve', providers, canceled)).value.status, 'refused')
   assert.equal(calls.length, beforeCancel)
+  await checkStartRecovery({ invoke, panel, planStart, providers, context, target, pipelineRun })
   const live = await planStart('build-on', task.value.issue, 'quirky.pipelines')
   const beforeStart = calls.length
   const ambiguous = await invoke('start.approve', providers, live)
@@ -378,7 +380,14 @@ test('packed setup and worker run independently across invocations and reloads',
   assert.equal(startedPipeline.value.status, 'applied')
   assert.deepEqual(JSON.parse(startedPipeline.value.reference), pipelineRun)
   assert.deepEqual(await invoke('start.approve', providers, live), startedPipeline)
-  assert.deepEqual(calls.slice(beforeStart), ['runs.start', ...Array(5).fill('operations.get')])
+  const expectedStartCalls = [
+    'runs.start',
+    'operations.get',
+    'runs.start',
+    'operations.get',
+    ...Array(4).fill('operations.get')
+  ]
+  assert.deepEqual(calls.slice(beforeStart), expectedStartCalls)
   const linkedPipeline = await invoke('show', context, { target, id: task.value.issue.id })
   assert.deepEqual(linkedPipeline.value.issue.linkedWork, [
     { kind: 'external', provider: 'quirky.pipelines', reference: startedPipeline.value.reference }
@@ -678,7 +687,7 @@ steps:
   assert.equal(savedDebate.activity.length, 1)
   assert.deepEqual(await next('export.outcome', consumer, { operationId: 'commit-1' }), started)
   assert.deepEqual(await next('start.approve', providers, live), startedPipeline)
-  assert.deepEqual(calls.slice(beforeStart), ['runs.start', ...Array(5).fill('operations.get')])
+  assert.deepEqual(calls.slice(beforeStart), expectedStartCalls)
   const detail = await next('show', context, ref)
   assert.equal(detail.value.activity.at(-1).body, 'Investigating')
   assert.equal(detail.value.issue.status, 'in_progress')

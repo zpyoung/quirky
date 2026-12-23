@@ -1,4 +1,5 @@
 import type { Context } from '@quirky/plugin-sdk'
+import { z } from 'zod'
 import {
   operationsGetParamsSchema,
   stepStatusSchema,
@@ -13,6 +14,7 @@ import {
   workflowsResumeParamsSchema,
   workflowsStatusParamsSchema,
   type StepStatus,
+  type WorkCreateParams,
   type WorkOperationOutcome,
   type WorkflowsCatalogResult,
   type WorkflowsFindResult,
@@ -22,31 +24,71 @@ import type { WorkstreamCoordination } from '../domain/workstream-coordination'
 import type { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 
+export type PendingWorkStarts = Map<string, Promise<WorkOperationOutcome>>
+
+const savedCreationSchema = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('created'), workstream: z.object({ id: z.string().min(1) }) }),
+  z.object({ status: z.literal('refused') })
+])
+
 /** Implements all 7 versioned work-start and workflow handlers consumed by quirky.issues (#1057). */
 export class WorkstreamsWorkStartProvider {
   constructor(
     private readonly db: WorkstreamsDb,
     private readonly lifecycle: WorkstreamLifecycle,
     private readonly coordination: WorkstreamCoordination,
-    private readonly nowMs: () => number = () => Date.now()
+    private readonly nowMs: () => number = () => Date.now(),
+    private readonly pending: PendingWorkStarts = new Map()
   ) {}
 
   async workCreate(projectKey: string, rawInput: unknown): Promise<WorkOperationOutcome> {
     const params = workCreateParamsSchema.parse(rawInput)
-    const prior = this.db.getReceipt(projectKey, `work.create:${params.operationId}`)
+    const key = JSON.stringify([projectKey, params.operationId])
+    const prior = this.pending.get(key)
     if (prior) {
-      return workOperationOutcomeSchema.parse(prior.result)
+      return prior
+    }
+    const completion = this.createWork(projectKey, params)
+    this.pending.set(key, completion)
+    try {
+      return await completion
+    } finally {
+      this.pending.delete(key)
+    }
+  }
+
+  private async createWork(
+    projectKey: string,
+    params: WorkCreateParams
+  ): Promise<WorkOperationOutcome> {
+    const prior = this.savedOutcome(projectKey, params.operationId)
+    if (prior) {
+      return prior
     }
     if (params.approval && params.approval.expiresAt <= this.nowMs()) {
-      const refused: WorkOperationOutcome = { status: 'refused', operationId: params.operationId }
-      this.db.saveReceipt(
-        projectKey,
-        `work.create:${params.operationId}`,
-        'work.create',
-        refused,
-        this.nowMs()
-      )
-      return refused
+      return this.db.transaction(() => {
+        const saved = this.savedOutcome(projectKey, params.operationId)
+        if (saved) {
+          return saved
+        }
+        const refused: WorkOperationOutcome = { status: 'refused', operationId: params.operationId }
+        // a replaced worker must not commit creation after this refusal releases the issue
+        this.db.saveReceipt(
+          projectKey,
+          `wc:${params.operationId}`,
+          'workstream.create',
+          { status: 'refused', code: 'approval_expired', reason: 'Start approval expired.' },
+          this.nowMs()
+        )
+        this.db.saveReceipt(
+          projectKey,
+          `work.create:${params.operationId}`,
+          'work.create',
+          refused,
+          this.nowMs()
+        )
+        return refused
+      })
     }
     const created = await this.lifecycle.create({
       operationId: `wc:${params.operationId}`,
@@ -57,7 +99,8 @@ export class WorkstreamsWorkStartProvider {
       launchOrchestrator: true
     })
     const outcome: WorkOperationOutcome =
-      created.status === 'created'
+      this.savedOutcome(projectKey, params.operationId) ??
+      (created.status === 'created'
         ? {
             status: 'committed',
             operationId: params.operationId,
@@ -66,7 +109,7 @@ export class WorkstreamsWorkStartProvider {
         : {
             status: 'refused',
             operationId: params.operationId
-          }
+          })
     this.db.saveReceipt(
       projectKey,
       `work.create:${params.operationId}`,
@@ -79,14 +122,33 @@ export class WorkstreamsWorkStartProvider {
 
   operationsGet(projectKey: string, rawInput: unknown): WorkOperationOutcome {
     const params = operationsGetParamsSchema.parse(rawInput)
-    const prior = this.db.getReceipt(projectKey, `work.create:${params.operationId}`)
-    if (!prior) {
-      return workOperationOutcomeSchema.parse({
+    if (this.pending.has(JSON.stringify([projectKey, params.operationId]))) {
+      return { status: 'pending', operationId: params.operationId }
+    }
+    return (
+      this.savedOutcome(projectKey, params.operationId) ?? {
         status: 'missing',
         operationId: params.operationId
-      })
+      }
+    )
+  }
+
+  private savedOutcome(projectKey: string, operationId: string): WorkOperationOutcome | null {
+    const prior = this.db.getReceipt(projectKey, `work.create:${operationId}`)
+    if (prior) {
+      return workOperationOutcomeSchema.parse(prior.result)
     }
-    return workOperationOutcomeSchema.parse(prior.result)
+    // creation and its lifecycle receipt commit together, before the provider receipt
+    const creation = this.db.getReceipt(projectKey, `wc:${operationId}`)
+    if (!creation) {
+      return null
+    }
+    const saved = savedCreationSchema.parse(creation.result)
+    return workOperationOutcomeSchema.parse(
+      saved.status === 'created'
+        ? { status: 'committed', operationId, reference: `workstream:${saved.workstream.id}` }
+        : { status: 'refused', operationId }
+    )
   }
 
   async workflowsCatalog(
