@@ -298,6 +298,7 @@ export async function startPluginWorker(
               (!invocation?.caller ||
                 (invocation.caller.kind === 'plugin' &&
                   !isGenericHostContractMethod(message.method) &&
+                  message.method !== 'executionSnapshots.readState' &&
                   (message.method !== 'requests.send' || !invocation.dependency)) ||
                 !message.params ||
                 typeof message.params !== 'object' ||
