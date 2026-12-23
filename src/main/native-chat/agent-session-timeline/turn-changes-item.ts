@@ -10,6 +10,17 @@ export function turnChangesIdentity(turnId: string): AgentJournalItemIdentity {
   return { provider: 'quirky', clientMessageId: `turn-changes:${turnId}` }
 }
 
+/** The turn's card with `reverted` added to what its review already records. */
+export function turnChangesWithReverted(
+  body: AgentJournalTurnChangesItem,
+  reverted: readonly string[]
+): AgentJournalTurnChangesItem {
+  const { review } = body
+  return review
+    ? { ...body, review: { ...review, reverted: [...new Set([...review.reverted, ...reverted])] } }
+    : body
+}
+
 /** The row a shell test run's result lives in, keyed by the call's own journal row so an id a
  *  provider reuses across turns still gets a row each. */
 export function testResultIdentity(toolItemId: string): AgentJournalItemIdentity {

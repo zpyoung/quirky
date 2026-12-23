@@ -3,6 +3,7 @@ import type { SubmissionRejectionFact } from '../../../shared/agent-session-fail
 import type { AgentSessionOwnerProbe } from '../../../shared/agent-session-lease-adjudication'
 import type { AgentJournalCursor } from '../../../shared/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import type { UnsavedTextGateway } from '../../../shared/turn-changes-review'
 import type {
   AgentSessionNamingError,
   AgentSessionStatusSummary,
@@ -167,8 +168,10 @@ export type StructuredAgentSessionHostDeps = {
   hasWorkingTerminalAgent?: (workspaceId: string) => Promise<boolean>
   /** Editor saves a reviewed turn names among its other writers; absent, none. */
   editorSavesDuring?: EditorSavesDuring
-  /** The note about reverted files a chat's next send carries; absent, none is owed. */
+  /** The note about reverted files a chat's next send carries; the host keeps its own. */
   attachFileChangeNote?: AttachFileChangeNote
+  /** Unsaved editor text in open windows; absent, this host reverts nothing. */
+  unsavedText?: Pick<UnsavedTextGateway, 'collect'>
   now?: () => number
   /** The idle sweep's period and window. Tests drive these; production takes the defaults. */
   idleSweep?: { intervalMs?: number; idleMs?: number }

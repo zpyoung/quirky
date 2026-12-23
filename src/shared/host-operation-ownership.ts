@@ -90,6 +90,7 @@ export const HOST_OPERATION_OWNERSHIP = {
   terminal: 'host',
   terminalDaemon: 'host',
   ui: 'host',
+  unsavedText: 'host',
   updater: 'host',
   workspaceCleanup: 'host',
   workspacePorts: 'host',

@@ -51,6 +51,8 @@ import { wireStructuredAgentSessionQueuedMessages } from './structured-agent-ses
 import * as sessionLogger from './structured-agent-session-logger'
 import { createHostTurnObserver } from './structured-agent-session-turn-observer'
 import { createHostTurnReview } from '../turn-review/snapshots/host-turn-review'
+import { FileChangeNotes } from '../turn-review/revert/file-change-notes'
+import { createHostTurnRevert } from '../turn-review/revert/turn-revert-host'
 import {
   createHostPlanObserver,
   observePlanPermissionOption
@@ -97,6 +99,14 @@ export class StructuredAgentSessionHost {
     () => this.deps,
     (cwd, sessionId) => this.rewindCheckpoints.listActiveWriters(cwd, sessionId)
   )
+  private readonly fileChangeNotes = new FileChangeNotes(() => this.deps.journalDatabase)
+  /** What `agentSession.turnRevert` calls. */
+  readonly turnRevert = createHostTurnRevert({
+    context: () => this.mutationContext(),
+    turnReview: this.turnReview,
+    restoreFence: () => this.rewindCheckpoints.runWithWorkspaceRestoreFence,
+    notes: this.fileChangeNotes
+  })
   private readonly turnObserver = createHostTurnObserver(() => this.deps, this.turnReview)
   private readonly planObserver = createHostPlanObserver(() => this.deps)
   private readonly visuals = createHostVisuals(() => this.deps)
@@ -170,7 +180,10 @@ export class StructuredAgentSessionHost {
 
   constructor(readonly deps: HostTypes.StructuredAgentSessionHostDeps) {
     // Every collaborator reads this copy, so a logger that throws cannot fail what it reports.
-    this.deps = deps = sessionLogger.withNeverThrowingLogger(deps)
+    this.deps = deps = {
+      attachFileChangeNote: this.fileChangeNotes.attach,
+      ...sessionLogger.withNeverThrowingLogger(deps)
+    }
     this.clientDelivery.watchAtRestCommands(deps.adapter)
     this.sharedSkills.start()
     this.backgroundTasks = new StructuredAgentSessionBackgroundTaskChannel(
@@ -257,7 +270,13 @@ export class StructuredAgentSessionHost {
       childWorkOpen: this.clientDelivery.childWorkOpen,
       reconcileLeases: (id) => this.reconcileLeases(id),
       forgetSubscribers: (id) => this.subscribers.forgetSession(id),
-      deleteTurnSnapshots: (id) => this.turnReview.deleteSession(id)
+      deleteTurnSnapshots: (id) => {
+        // also called before the purge, which may yet fail and leave the chat owing its note
+        if (!deps.store.getRecord(id) && !deps.store.isSessionUnreadable(id)) {
+          this.fileChangeNotes.forget(id)
+        }
+        return this.turnReview.deleteSession(id)
+      }
     })
     void this.turnReview.drainPendingDeletes()
     this.runtimeState.startLeaseRenewal()
