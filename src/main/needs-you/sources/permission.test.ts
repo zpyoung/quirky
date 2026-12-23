@@ -36,14 +36,15 @@ function moved(to: 'needs-you' | 'working' | 'done' | 'rest', at = 5_000): Agent
   }
 }
 
-function setup() {
+function setup(workspace = WORKSPACE, readTerminalName?: (paneKey: string) => string | null) {
   const { ledger, dispose } = sourceTestLedger(() => 9_000)
   const state: { row: AgentStatusIpcPayload | null } = { row: row() }
   const alerts: HooklessWaitAlert[] = []
   const source = new PermissionSource({
     ledger: () => ledger,
     readHookRow: () => state.row,
-    workspaceOfRow: () => WORKSPACE,
+    workspaceOfRow: () => workspace,
+    readTerminalName,
     alertHooklessWait: (alert) => alerts.push(alert),
     now: () => 9_000
   })
@@ -63,7 +64,7 @@ describe('PermissionSource', () => {
       workspaceLabel: 'invoice-rounding',
       workspaceKind: 'git'
     }))
-    const { source, open, dispose } = setup()
+    const { source, open, dispose } = setup(WORKSPACE, () => 'Rebuild the app')
 
     source.observe(moved('needs-you'))
 
@@ -133,31 +134,74 @@ describe('PermissionSource', () => {
     dispose()
   })
 
-  it('shows terminal-only trust context without an answer control or an assistant message', () => {
-    const { source, state, open, dispose } = setup()
+  it.each(['claude', 'codex'] as const)(
+    'shows %s terminal-only trust context without an answer control or an assistant message',
+    (agentType) => {
+      const { source, state, open, dispose } = setup()
+      state.row = row({
+        state: 'waiting',
+        agentType,
+        toolName: undefined,
+        toolInput: undefined,
+        lastAssistantMessage: undefined,
+        interactivePrompt: JSON.stringify({
+          questions: [{ title: 'Trust this folder?' }],
+          context: 'Folder access\n/work/untrusted-folder\n1. Trust and continue\n2. Quit'
+        })
+      })
+
+      source.observe(moved('needs-you'))
+
+      expect(open()).toEqual([
+        expect.objectContaining({
+          title: 'Trust this folder?',
+          context: 'Folder access\n/work/untrusted-folder\n1. Trust and continue\n2. Quit',
+          answerShape: 'none',
+          counted: true
+        })
+      ])
+      expect(open()[0]?.command).toBeUndefined()
+      dispose()
+    }
+  )
+
+  it('names a floating coordinator and refreshes a late rename without starting another wait', () => {
+    const workspace = { worktreeId: 'global-floating-terminal', sshHostId: null }
+    let name = 'Claude'
+    const { source, state, open, dispose } = setup(workspace, () => name)
     state.row = row({
+      worktreeId: workspace.worktreeId,
       state: 'waiting',
-      agentType: 'codex',
       toolName: undefined,
       toolInput: undefined,
       lastAssistantMessage: undefined,
       interactivePrompt: JSON.stringify({
         questions: [{ title: 'Trust this folder?' }],
-        context: 'Folder access\n/work/untrusted-folder\n1. Trust and continue\n2. Quit'
+        context: '/profile/plugin-workspaces/quirky.workstreams/notes-on-changes'
       })
     })
+    const item = source.itemFor(PANE)
+    expect(item?.origin?.workspaceLabel).toBe('Claude')
 
-    source.observe(moved('needs-you'))
+    name = 'Notes on changes · Orchestrator'
+    source.refreshNames()
 
     expect(open()).toEqual([
       expect.objectContaining({
+        id: item?.id,
+        holdKey: `perm:${PANE}:5000`,
         title: 'Trust this folder?',
-        context: 'Folder access\n/work/untrusted-folder\n1. Trust and continue\n2. Quit',
+        context: '/profile/plugin-workspaces/quirky.workstreams/notes-on-changes',
+        counted: true,
         answerShape: 'none',
-        counted: true
+        source: expect.objectContaining({ id: PANE, worktreeId: workspace.worktreeId }),
+        origin: expect.objectContaining({
+          workspaceLabel: 'Notes on changes · Orchestrator',
+          agentLabel: 'Claude',
+          paneKey: PANE
+        })
       })
     ])
-    expect(open()[0]?.command).toBeUndefined()
     dispose()
   })
 

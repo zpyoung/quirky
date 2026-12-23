@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import { DASHBOARD_MAX_LAUNCH_WORKTREES } from '../../../../shared/dashboard-snapshot'
 import type { DashboardCard, DashboardWorkspace } from '../../../../shared/dashboard-snapshot'
 import type { FolderWorkspace } from '../../../../shared/folder-workspace-types'
@@ -91,6 +92,32 @@ describe('buildDashboardWorktreeLaunchOptions', () => {
 
     expect(options).toEqual({ 'empty-worktree': ['claude', 'codex'] })
   })
+
+  it.each(['cards', 'workspaces', 'both'] as const)(
+    'excludes the floating workspace from launch choices supplied by %s',
+    (source) => {
+      const floatingCard = card({
+        repoId: FLOATING_TERMINAL_WORKTREE_ID,
+        worktreeId: FLOATING_TERMINAL_WORKTREE_ID
+      })
+      const floatingWorkspace: DashboardWorkspace = {
+        repoId: FLOATING_TERMINAL_WORKTREE_ID,
+        worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+        repoName: 'Floating workspace',
+        worktreeName: 'Floating workspace',
+        hostKind: 'local',
+        executionHostId: 'local',
+        workspaceKind: 'folder'
+      }
+      const options = buildDashboardWorktreeLaunchOptions(
+        state({ detectedAgentIds: ['claude'] }),
+        [...(source === 'workspaces' ? [] : [floatingCard]), card()],
+        source === 'cards' ? [] : [floatingWorkspace]
+      )
+
+      expect(options).toEqual({ 'worktree-1': ['claude', 'codex'] })
+    }
+  )
 
   it('uses each git workspace execution host instead of local detection', () => {
     const options = buildDashboardWorktreeLaunchOptions(
