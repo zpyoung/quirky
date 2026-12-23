@@ -85,7 +85,11 @@ afterEach(() => {
 })
 
 describe('Needs you source navigation', () => {
-  it.each([LOCAL, REMOTE])('opens the asking chat rather than a terminal on $hostKey', (host) => {
+  it.each(
+    [LOCAL, REMOTE].flatMap((host) =>
+      (['chat-prompt', 'finished', 'failed'] as const).map((kind) => ({ host, kind }))
+    )
+  )('opens $kind in its exact chat rather than a terminal on $host.hostKey', ({ host, kind }) => {
     const tab = chatTab(host)
     const state = useAppStore.getState()
     useAppStore.setState({
@@ -105,12 +109,19 @@ describe('Needs you source navigation', () => {
     })
     const prompt = entry(
       {
+        kind,
+        source: {
+          kind: kind === 'chat-prompt' ? 'chat-question' : 'agent-session',
+          id: tab.entityId,
+          worktreeId: worktree.id
+        },
         origin: {
           projectLabel: 'repo',
           workspaceLabel: 'feature',
           workspaceKind: 'git',
           worktreeId: worktree.id,
-          paneKey: structuredAgentSessionPaneKey(tab.id, tab.entityId),
+          paneKey:
+            kind === 'chat-prompt' ? structuredAgentSessionPaneKey(tab.id, tab.entityId) : null,
           workstreamId: null,
           workstreamLabel: null,
           loopLabel: null,

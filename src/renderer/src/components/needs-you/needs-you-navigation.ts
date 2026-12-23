@@ -102,6 +102,9 @@ export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
   const { item } = entry
   const store = useAppStore.getState()
   const worktreeId = item.origin?.worktreeId ?? item.source.worktreeId ?? null
+  if (item.source.kind === 'agent-session') {
+    return openChat(entry, worktreeId)
+  }
   const local = !isRemoteEntry(entry)
   if (item.source.kind === PLUGIN_CONSENT_SOURCE_KIND) {
     if (!local) {
