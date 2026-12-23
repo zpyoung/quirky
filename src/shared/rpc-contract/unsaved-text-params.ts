@@ -13,7 +13,9 @@ export const UnsavedTextSubscribeParams = z.object({ reporterId: ReporterId })
 export const UnsavedTextOpenFilesParams = z.object({
   requestId: RequestId,
   reporterId: ReporterId,
-  paths: z.array(FilePath).max(UNSAVED_TEXT_MAX_ENTRIES)
+  paths: z.array(FilePath).max(UNSAVED_TEXT_MAX_ENTRIES),
+  /** Folders of this window's unsaved combined diffs; the reply names those sharing files. */
+  folders: z.array(FilePath).max(UNSAVED_TEXT_MAX_ENTRIES).optional()
 })
 
 export const UnsavedTextAnswerParams = z.object({

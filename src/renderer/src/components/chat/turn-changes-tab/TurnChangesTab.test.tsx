@@ -339,7 +339,7 @@ describe('after a revert', () => {
     ['overlap', /lines changed again since this turn/],
     ['unsaved-overlap', /unsaved edits on the same or neighboring lines/],
     ['window-silent', /didn't answer/],
-    ['combined-diff-unsaved', /unsaved edits in View all changes/],
+    ['combined-diff-unsaved', /unsaved edits in View all changes.*Open it to save or discard them/],
     ['changed-since', /kept changing/],
     ['path-taken', /already at the old path/],
     ['unsupported', /binary files, links, submodules or files over 5 MB/],
@@ -419,7 +419,9 @@ describe('after a revert', () => {
       { ok: false, reason: 'write-failed', differs: ['a.ts', 'b.ts'] },
       /couldn't put back everything\. Check these files: a\.ts, b\.ts/
     ],
-    [{ ok: false, refusal: { code: 'x', message: 'y' } }, /Couldn't revert/]
+    [{ ok: false, refusal: { code: 'x', message: 'y' } }, /Couldn't revert/],
+    [{ ok: false, reason: 'quota' }, /doesn't know\. Check the files before you try again/],
+    [{ ok: false, reason: 'quota', differs: ['a.ts'] }, /doesn't know\. Check these files: a\.ts/]
   ]
 
   it.each(refusals)('explains a refusal and keeps the selection: %o', async (reply, words) => {

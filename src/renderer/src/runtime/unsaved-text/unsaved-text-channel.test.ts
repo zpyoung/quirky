@@ -83,6 +83,8 @@ let answers: Answer[]
 let acceptAnswers: boolean
 /** The host's view of which open file is which requested path. */
 let requested: Record<string, string>
+/** The folders the host says overlap the workspace it asks about. */
+let overlappingFolders: string[]
 
 function tab(id: string, filePath: string): OpenFile {
   return {
@@ -132,9 +134,9 @@ function sendUpdate(update: Partial<UnsavedTextUpdate>, text: string): void {
 }
 
 /** A combined diff of the repo, holding one section whose edit is unsaved or not. */
-function combinedDiff(path: string, dirty = true, worktreeId = 'wt-1') {
+function combinedDiff(path: string, dirty = true, worktreeId = 'wt-1', rootPath = '/repo') {
   const lease = claimCombinedDiffView(`${worktreeId}::all-diffs`, worktreeId, undefined, {
-    rootPath: '/repo'
+    rootPath
   })
   rememberCombinedDiffView(lease, {
     view: {
@@ -193,6 +195,7 @@ beforeEach(async () => {
   answers = []
   acceptAnswers = true
   requested = { [A]: 'a.ts' }
+  overlappingFolders = []
   mocks.subscribeRuntimeRpc
     .mockReset()
     .mockImplementation(
@@ -205,7 +208,11 @@ beforeEach(async () => {
   mocks.callRuntimeRpc
     .mockReset()
     .mockImplementation(
-      async (_target: unknown, method: string, params: Answer & { paths: string[] }) => {
+      async (
+        _target: unknown,
+        method: string,
+        params: Answer & { paths: string[]; folders?: string[] }
+      ) => {
         if (method === 'workspaceCleanup.reportUnsavedEditors') {
           return { recorded: true }
         }
@@ -214,7 +221,8 @@ beforeEach(async () => {
             accepted: true,
             files: params.paths
               .filter((openPath) => requested[openPath])
-              .map((openPath) => ({ openPath, path: requested[openPath] }))
+              .map((openPath) => ({ openPath, path: requested[openPath] })),
+            overlapping: params.folders?.filter((folder) => overlappingFolders.includes(folder))
           }
         }
         answers.push(params)
@@ -338,6 +346,34 @@ describe('unsaved combined diff sections', () => {
     expect(answers.flatMap((answer) => answer.texts).map((text) => text.path)).toEqual(['a.ts'])
     expect(answers.flatMap((answer) => answer.unavailable)).toEqual(['b.ts'])
     expect(answers.at(-1)).toMatchObject({ allUnavailable: false })
+  })
+
+  it('marks the whole request unavailable for a draft in a workspace sharing the folder', async () => {
+    overlappingFolders = ['/outer']
+    type('a', 'typed a')
+    releaseCombinedDiffView(combinedDiff('c.ts', true, 'wt-2', '/outer'))
+
+    await ask()
+
+    expect(answers.at(-1)).toMatchObject({ done: true, texts: [], allUnavailable: true })
+    await save().done
+  })
+
+  it('asks about a folder whose draft was typed while it was asking about another', async () => {
+    overlappingFolders = ['/outer']
+    type('a', 'typed a')
+    combinedDiff('c.ts', true, 'wt-2', '/unrelated')
+    const answerHost = mocks.callRuntimeRpc.getMockImplementation()!
+    mocks.callRuntimeRpc.mockImplementation(async (target, method, params) => {
+      if (params.folders?.includes('/unrelated')) {
+        combinedDiff('c.ts', true, 'wt-3', '/outer')
+      }
+      return answerHost(target, method, params)
+    })
+
+    await ask()
+
+    expect(answers.at(-1)).toMatchObject({ done: true, texts: [], allUnavailable: true })
   })
 
   it('counts the workspace as holding unsaved files for as long as the draft lasts', async () => {

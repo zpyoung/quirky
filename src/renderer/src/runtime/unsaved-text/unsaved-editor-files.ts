@@ -3,6 +3,7 @@ import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor'
 import { getRuntimeTargetForFileOwner } from '@/lib/file-owner-runtime-target'
 import {
+  listCombinedDiffDraftRoots,
   listCombinedDiffDrafts,
   type CombinedDiffDraft
 } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
@@ -55,6 +56,11 @@ export function unsavedFilesByHost(state: AppState): Map<string, OpenFile[]> {
 /** Files edited but not saved inside a combined diff, open or in a background tab. */
 export function unsavedCombinedDiffFilesByHost(state: AppState): Map<string, CombinedDiffDraft[]> {
   return groupByOwnerHost(state, listCombinedDiffDrafts())
+}
+
+/** The combined diffs with unsaved edits, with the folder each shows. */
+export function unsavedCombinedDiffRootsByHost(state: AppState) {
+  return groupByOwnerHost(state, listCombinedDiffDraftRoots())
 }
 
 /** The workspaces on each host where this window has any unsaved edit. */

@@ -134,7 +134,7 @@ function leftAloneWords(reason: FileOutcome['reason']): string {
     case 'combined-diff-unsaved':
       return translate(
         'components.chat.turnChanges.combinedDiffUnsaved',
-        'not reverted. You have unsaved edits in View all changes. Save or discard them, then try again.'
+        'not reverted. You have unsaved edits in View all changes, here or in a workspace that shares this folder. Open it to save or discard them, then try again.'
       )
     case 'changed-since':
       return translate(
@@ -243,6 +243,17 @@ export function refusalWords(
         : translate(
             'components.chat.turnChanges.refusedWrite',
             "Nothing was reverted. A file couldn't be written."
+          )
+    case 'unrecognized':
+      return 'differs' in reply && reply.differs?.length
+        ? translate(
+            'components.chat.turnChanges.refusedUnrecognizedDiffers',
+            "The computer running this chat didn't complete the revert, for a reason this Quirky doesn't know. Check these files: {{files}}",
+            { files: reply.differs.join(', ') }
+          )
+        : translate(
+            'components.chat.turnChanges.refusedUnrecognized',
+            "The computer running this chat didn't complete the revert, for a reason this Quirky doesn't know. Check the files before you try again."
           )
     case 'failed':
       return translate('components.chat.turnChanges.refusedFailed', "Couldn't revert. Try again.")

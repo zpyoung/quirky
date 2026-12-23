@@ -51,7 +51,12 @@ export const UNSAVED_TEXT_METHODS = [
     handler: async (params, context) => {
       const client = clientOf(context, params.reporterId)
       return client
-        ? unsavedTextExchangeOf(context.runtime).openFiles(client, params.requestId, params.paths)
+        ? unsavedTextExchangeOf(context.runtime).openFiles(
+            client,
+            params.requestId,
+            params.paths,
+            params.folders
+          )
         : { accepted: false, files: [] }
     }
   }),
