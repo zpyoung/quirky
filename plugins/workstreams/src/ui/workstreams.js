@@ -154,12 +154,17 @@ function updateProgress() {
   if (ws && section) {
     section.replaceWith(renderProgress(ws))
   }
+  const step = document.getElementById(`ws-current-${ws?.id}`)
+  if (ws && step) {
+    step.textContent = currentStep(ws)
+  }
 }
 
 function currentStep(ws) {
   return (
     ws.summary?.stand ||
     ws.todos.find((todo) => todo.state === 'in-progress')?.text ||
+    (ws.id === state.selectedId && t.progress[state.progress?.currentStep]) ||
     t.progress.noStep
   )
 }
@@ -177,7 +182,13 @@ function renderProgress(ws) {
   const memberRows = ws.members.map((member) => {
     const live = progress?.members.find((item) => item.memberKey === member.memberKey)
     const review = live?.review
-    const sessions = ws.sessions.filter((session) => session.memberKey === member.memberKey)
+    const sessions = [
+      ...ws.sessions,
+      ...(progress?.sessions.filter(
+        (session) =>
+          session.agent && !ws.sessions.some((saved) => saved.sessionId === session.sessionId)
+      ) ?? [])
+    ].filter((session) => session.memberKey === member.memberKey)
     return el('li', { className: 'ws-member' }, [
       el('strong', { text: member.label }),
       el('div', {
@@ -426,7 +437,11 @@ function renderActiveTab() {
                 className: 'ws-meta',
                 text: `${ws.tracker?.id || t.progress.noIssue} · ${t.progress[ws.status] || ws.status}`
               }),
-              el('span', { className: 'ws-meta', text: currentStep(ws) }),
+              el('span', {
+                id: `ws-current-${ws.id}`,
+                className: 'ws-meta',
+                text: currentStep(ws)
+              }),
               ws.decisions.some((decision) => decision.state !== 'settled')
                 ? el('span', { className: 'ws-wait', text: t.progress.waiting })
                 : null

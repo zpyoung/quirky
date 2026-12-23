@@ -22,18 +22,19 @@ it('lets a coordinator attach CLI worktrees and agents so the panel and avatar s
   const dir = mkdtempSync(join(tmpdir(), 'workstreams-cli-'))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
   const projectKey = 'project:digest'
+  const memberProjectKey = 'project:service'
   const worktreeId = 'digest-service::/worktrees/days-waiting'
   let openSessions: Awaited<ReturnType<Context['sessions']['list']>>['sessions'] = []
   let directoryOffline = false
   const listSessions = vi.fn<Context['sessions']['list']>(async (input) => {
-    expect(input.projectKey).toBe(projectKey)
+    expect([projectKey, memberProjectKey]).toContain(input.projectKey)
     if (directoryOffline) {
       throw new Error('peer_offline')
     }
-    return { sessions: openSessions }
+    return { sessions: input.projectKey === memberProjectKey ? openSessions : [] }
   })
   const inspectSession = vi.fn<Context['sessions']['inspect']>(async (input) => {
-    expect(input.projectKey).toBe(projectKey)
+    expect(input.projectKey).toBe(input.sessionId === 'coordinator' ? projectKey : memberProjectKey)
     return input.sessionId === 'coordinator'
       ? {
           found: true,
@@ -45,7 +46,7 @@ it('lets a coordinator attach CLI worktrees and agents so the panel and avatar s
       : { found: false, state: 'missing', workspaceId: null, hostId: null, waitingReason: null }
   })
   const inspectWorkspace = vi.fn<Context['workspaces']['inspect']>(async (input) => {
-    expect(input.projectKey).toBe(projectKey)
+    expect(input.projectKey).toBe(input.workspaceId === worktreeId ? memberProjectKey : projectKey)
     expect(input.hostId).toBe('local')
     return {
       exists: true,
@@ -62,7 +63,7 @@ it('lets a coordinator attach CLI worktrees and agents so the panel and avatar s
   })
   const inspectReview = vi.fn<Context['repositoryReviews']['inspect']>(async (input) => {
     expect(input).toEqual({
-      projectKey,
+      projectKey: memberProjectKey,
       repoId: 'digest-service',
       kind: 'review',
       branch: 'days-waiting-service',
@@ -85,7 +86,20 @@ it('lets a coordinator attach CLI worktrees and agents so the panel and avatar s
   // SAFETY: this fixture supplies the ports used by the plugin commands exercised here.
   const context = {
     invocation: { kind: 'local-cli', subject: 'coordinator', projectKeys: [projectKey] },
-    projects: { catalog: async () => ({ approved: [projectKey] }) },
+    projects: {
+      catalog: async () => ({
+        approved: [projectKey, memberProjectKey],
+        projects: [
+          { id: 'digest', displayName: 'Digest web', sourceRepoIds: ['digest-web'] },
+          { id: 'service', displayName: 'Digest service', sourceRepoIds: ['digest-service'] }
+        ],
+        repos: [{ id: 'digest-service', projectGroupId: null }],
+        worktrees: [{ id: worktreeId, repoId: 'digest-service', projectId: 'service' }],
+        folders: [],
+        groups: [],
+        detached: []
+      })
+    },
     profile: { directory: async () => ({ path: dir, generation: 'current' }) },
     workspaces: {
       createFolder: async () => ({
@@ -234,6 +248,21 @@ it('lets a coordinator attach CLI worktrees and agents so the panel and avatar s
     title: 'Review days waiting',
     state: 'waiting',
     unavailable: 'The agent is waiting for permission.'
+  })
+  expect(await call('workstreams_show', { id })).toMatchObject({
+    value: {
+      progress: {
+        currentStep: 'agents-waiting',
+        sessions: expect.arrayContaining([
+          expect.objectContaining({
+            sessionId: 'reviewer-cli',
+            role: 'worker',
+            agent: 'claude',
+            state: 'waiting'
+          })
+        ])
+      }
+    }
   })
   expect(
     await call('workstreams_member_attach', { ...attachment, expectedRevision: await revision() })

@@ -9,6 +9,7 @@ class PanelNode {
   listeners = new Map()
   textContent = ''
   value = ''
+  parent = null
 
   setAttribute(name, value) {
     this.attributes.set(name, value)
@@ -26,11 +27,26 @@ class PanelNode {
   }
 
   appendChild(child) {
+    child.parent = this
     this.children.push(child)
   }
 
   replaceChildren(...children) {
-    this.children = children
+    this.children = []
+    children.forEach((child) => this.appendChild(child))
+  }
+
+  replaceWith(node) {
+    const index = this.parent?.children.indexOf(this) ?? -1
+    if (index === -1) {
+      throw new Error('Node is not attached')
+    }
+    node.parent = this.parent
+    this.parent.children[index] = node
+  }
+
+  text() {
+    return [this.textContent, ...this.children.map((child) => child.text())].join(' ')
   }
 
   find(predicate) {
@@ -66,7 +82,8 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
   )
   vi.stubGlobal('navigator', { language: 'en' })
   vi.stubGlobal('document', {
-    getElementById: (id) => nodes.get(id),
+    getElementById: (id) =>
+      nodes.get(id) ?? nodes.get('ws-root').find((node) => node.getAttribute('id') === id),
     querySelectorAll: () => [],
     createElement: () => new PanelNode(),
     createTextNode: (text) => Object.assign(new PanelNode(), { textContent: text })
@@ -85,6 +102,7 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
     rules: [],
     decisions: []
   }
+  let progress = null
   let created = existing
   invoke.mockReset().mockImplementation(async (command, input) => {
     if (command === 'panel.projects') {
@@ -95,7 +113,7 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
       return { status: 'created', workstream }
     }
     if (input.view === 'detail') {
-      return { workstream }
+      return { workstream, progress }
     }
     return { active: created ? [workstream] : [], archived: [] }
   })
@@ -104,6 +122,10 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
   const root = nodes.get('ws-root')
   return {
     status: () => root.querySelector().textContent,
+    text: () => root.text(),
+    progress: (value) => {
+      progress = value
+    },
     refresh: () => nodes.get('ws-refresh').click(),
     update: (changes) => {
       workstream = { ...workstream, ...changes }
@@ -115,6 +137,60 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
     }
   }
 }
+
+it('shows live cross-project workers and inferred steps after Refresh without replacing reported intent', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.update({
+    members: [
+      {
+        memberKey: 'service',
+        label: 'Service',
+        workspaceId: 'service-tree',
+        hostId: 'local',
+        isFolder: false
+      }
+    ]
+  })
+  panel.progress({
+    checkedAt: Date.now(),
+    currentStep: 'agents-working',
+    members: [
+      {
+        memberKey: 'service',
+        workspace: 'git',
+        branch: 'ws/copy',
+        review: {
+          state: 'open',
+          identity: { provider: 'github', repo: 'owner/service', number: 19 }
+        }
+      }
+    ],
+    sessions: [
+      {
+        sessionId: 'late-worker',
+        memberKey: 'service',
+        role: 'worker',
+        agent: 'claude',
+        state: 'active'
+      }
+    ]
+  })
+  await panel.refresh()
+  expect(panel.text()).toContain('Agents are working')
+  expect(panel.text()).toContain('Worker · claude · Active')
+  expect(panel.text()).toContain('PR #19 · Open · owner/service')
+  expect(panel.text()).not.toContain('No recorded agents')
+  expect(panel.text()).not.toContain('No current step reported')
+
+  panel.progress({ checkedAt: Date.now(), currentStep: 'review-open', members: [], sessions: [] })
+  await panel.refresh()
+  expect(panel.text()).toContain('PR / MR open for review')
+
+  panel.update({ summary: { stand: 'Testing the copy button' } })
+  await panel.refresh()
+  expect(panel.text()).toContain('Testing the copy button')
+  expect(panel.text()).not.toContain('PR / MR open for review')
+})
 
 const detailReads = () =>
   invoke.mock.calls.filter(
