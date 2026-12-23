@@ -17,7 +17,12 @@ export function createHostTurnReview(
     listActiveWriters,
     editorSavesDuring: (workspaceId, from, to) =>
       deps().editorSavesDuring?.(workspaceId, from, to) ?? [],
-    retention: new TurnTreeRetention({ database: () => deps().journalDatabase, logger }),
+    retention: new TurnTreeRetention({
+      database: () => deps().journalDatabase,
+      chatExists: (sessionId) =>
+        deps().store.getRecord(sessionId) !== null || deps().store.isSessionUnreadable(sessionId),
+      logger
+    }),
     logger,
     now: () => deps().now?.() ?? Date.now()
   })

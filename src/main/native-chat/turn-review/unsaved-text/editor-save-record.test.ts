@@ -15,7 +15,8 @@ let now: number
 const gateway = createUnsavedTextGateway({
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: editor saves never reach the runtime.
   runtime: {} as QuirkyRuntimeService,
-  workspaceRoot: (workspaceId) => (workspaceId === 'ws' ? root : null)
+  workspaceRoot: (workspaceId) =>
+    workspaceId === 'ws' ? root : workspaceId === 'inner' ? join(root, 'src') : null
 })
 
 /** What an editor does: a write guarded by the text it loaded. */
@@ -64,6 +65,13 @@ describe('recent editor saves', () => {
     await editorSave(join(outside, 'alias/a.ts'), 'one')
 
     expect(savesSince(now)).toEqual([{ name: 'src/a.ts' }])
+  })
+
+  it('names a save for every workspace whose folder holds the file', async () => {
+    await editorSave(join(root, 'src/a.ts'), 'one')
+
+    expect(savesSince(now)).toEqual([{ name: 'src/a.ts' }])
+    expect(gateway.editorSavesDuring('inner', now, Date.now())).toEqual([{ name: 'a.ts' }])
   })
 
   it('leaves out writes that changed nothing or were not an editor’s guarded save', async () => {

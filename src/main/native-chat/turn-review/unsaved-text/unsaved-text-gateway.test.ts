@@ -3,7 +3,7 @@ import { constants } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, open, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDiskBaselineSignature } from '../../../../shared/disk-baseline-signature'
 import {
@@ -28,14 +28,26 @@ import { UNSAVED_TEXT_METHODS } from './unsaved-text-rpc-methods'
 const WORKSPACE = 'repo::/ws'
 
 /** A path ending this way never finishes resolving, as on a mount that stopped answering. */
-const stuck = vi.hoisted(() => ({ suffix: null as string | null }))
+const stuck = vi.hoisted(() => ({
+  suffix: null as string | null,
+  /** A path ending this way resolves only after a delay. */
+  slow: null as { suffix: string; ms: number } | null
+}))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   return {
     ...actual,
-    realpath: (path: string) =>
-      stuck.suffix && path.endsWith(stuck.suffix) ? new Promise(() => {}) : actual.realpath(path)
+    realpath: async (path: string) => {
+      if (stuck.suffix && path.endsWith(stuck.suffix)) {
+        return new Promise(() => {})
+      }
+      if (stuck.slow && path.endsWith(stuck.slow.suffix)) {
+        const { ms } = stuck.slow
+        await new Promise((resolve) => setTimeout(resolve, ms))
+      }
+      return actual.realpath(path)
+    }
   }
 })
 
@@ -49,6 +61,8 @@ const revertWrite = (path: string, before: string, after: string) => ({
 type Identity = { connectionId: string; reporterId: string; pairedDeviceId?: string }
 
 type WindowOptions = Partial<Identity> & {
+  /** The workspace its unsaved files are open in. */
+  workspaceId?: string
   /** The window's spelling of each unsaved file, and its buffer. */
   unsaved?: Record<string, string>
   /** `older` never subscribes; `mute` subscribes and never answers. */
@@ -108,11 +122,12 @@ async function openWindow(options: WindowOptions = {}) {
   const requested = new Promise<string>((resolve) => {
     requestSeen = resolve
   })
-  const openFiles = (requestId: string, paths = Object.keys(unsaved)) =>
+  const openFiles = (requestId: string, paths = Object.keys(unsaved), folders?: string[]) =>
     call<UnsavedTextOpenFilesResult>(identity, 'unsavedText.openFiles', {
       requestId,
       reporterId: identity.reporterId,
-      paths
+      paths,
+      folders
     })
   const answer = (
     requestId: string,
@@ -140,7 +155,7 @@ async function openWindow(options: WindowOptions = {}) {
   }
 
   await call(identity, 'workspaceCleanup.reportUnsavedEditors', {
-    worktreeIds: Object.keys(unsaved).length > 0 ? [WORKSPACE] : [],
+    worktreeIds: Object.keys(unsaved).length > 0 ? [options.workspaceId ?? WORKSPACE] : [],
     reporterId: identity.reporterId
   })
   const controller = new AbortController()
@@ -203,6 +218,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   stuck.suffix = null
+  stuck.slow = null
   vi.useRealTimers()
   await rm(root, { recursive: true, force: true })
   await rm(outside, { recursive: true, force: true })
@@ -789,5 +805,123 @@ describe('containment', () => {
         [join(root, 'src/new/deeper.ts')]: 'typed'
       })
     ).toEqual({ texts: ['src/gone.ts', 'src/new/deeper.ts'], silentPaths: [] })
+  })
+})
+
+describe('unsaved files open in another workspace', () => {
+  const OTHER = 'folder:other'
+
+  /** This workspace beside another that covers `folder`. */
+  const beside = (folder: string | null) =>
+    createUnsavedTextGateway({
+      runtime,
+      workspaceRoot: (workspaceId) => (workspaceId === WORKSPACE ? root : folder)
+    })
+
+  const elsewhere = (file: string, behaves: WindowOptions['behaves'] = 'answers') =>
+    openWindow({ workspaceId: OTHER, behaves, unsaved: { [file]: 'typed a' } })
+
+  const request = { workspaceId: WORKSPACE, paths: ['src/a.ts'] }
+
+  it.each([
+    ['contains this one', async () => ({ folder: dirname(root), seenAs: root })],
+    ['is inside this one', async () => ({ folder: join(root, 'src'), seenAs: root })],
+    ['is the same folder', async () => ({ folder: root, seenAs: root })],
+    [
+      'is a link to this folder',
+      async () => {
+        await symlink(root, join(outside, 'alias'))
+        return { folder: join(outside, 'alias'), seenAs: join(outside, 'alias') }
+      }
+    ],
+    ['has no folder this host knows', async () => ({ folder: null, seenAs: root })]
+  ])('asks, and releases, the window when that workspace %s', async (_how, arrange) => {
+    const { folder, seenAs } = await arrange()
+    const window = await elsewhere(join(seenAs, 'src/a.ts'))
+
+    const collected = await beside(folder).collect(request)
+
+    expect(collected.texts).toEqual([
+      { clientId: expect.any(String), path: 'src/a.ts', text: 'typed a' }
+    ])
+    expect(collected.silentPaths).toEqual([])
+    await collected.release(
+      [{ clientId: collected.texts[0].clientId, path: 'src/a.ts', expected: 'typed a', text: 'b' }],
+      []
+    )
+    await vi.waitFor(() =>
+      expect(window.events.at(-1)).toMatchObject({
+        type: 'released',
+        updates: [{ path: 'src/a.ts' }]
+      })
+    )
+  })
+
+  it('returns nothing from outside this workspace for a window it asks', async () => {
+    await writeFile(join(outside, 'secret.ts'), 'disk secret')
+    await openWindow({
+      workspaceId: OTHER,
+      unsaved: { [join(root, 'src/a.ts')]: 'typed a', [join(outside, 'secret.ts')]: 'private' }
+    })
+
+    const collected = await beside(dirname(root)).collect(request)
+
+    expect(collected.texts.map((entry) => entry.text)).toEqual(['typed a'])
+  })
+
+  it('neither asks nor waits for a window whose files are in an unrelated folder', async () => {
+    const listening = await elsewhere(join(outside, 'c.ts'))
+    await elsewhere(join(outside, 'd.ts'), 'older')
+
+    const collected = await beside(outside).collect(request)
+
+    expect(collected).toMatchObject({ texts: [], silentPaths: [] })
+    expect(listening.events).toEqual([])
+  })
+
+  it('leaves every file alone for an overlapping window too old to be asked', async () => {
+    await elsewhere(join(root, 'src/a.ts'), 'older')
+
+    const collected = await beside(dirname(root)).collect(request)
+
+    expect(collected.silentPaths).toEqual(['src/a.ts'])
+  })
+
+  it('takes a folder that never answers for overlapping, within three seconds', async () => {
+    await elsewhere(join(root, 'src/a.ts'))
+    stuck.suffix = 'stuck-mount'
+    const started = Date.now()
+
+    const collected = await beside(join(outside, 'stuck-mount')).collect(request)
+
+    expect(collected.texts.map((entry) => entry.text)).toEqual(['typed a'])
+    expect(Date.now() - started).toBeLessThan(3_000)
+  })
+
+  it('settles within three seconds when this folder is slow and another never answers', async () => {
+    await elsewhere(join(root, 'src/a.ts'))
+    stuck.slow = { suffix: basename(root), ms: 2_600 }
+    stuck.suffix = 'stuck-mount'
+    const started = Date.now()
+
+    const collected = await beside(join(outside, 'stuck-mount')).collect(request)
+
+    expect(collected.silentPaths).toEqual(['src/a.ts'])
+    expect(Date.now() - started).toBeLessThan(3_300)
+  })
+
+  it('tells a window which of its folders overlap this workspace', async () => {
+    const window = await elsewhere(join(root, 'src/a.ts'), 'mute')
+    await mkdir(join(outside, 'apart'))
+    await symlink(join(root, 'src'), join(outside, 'into'))
+    const folders = [dirname(root), join(root, 'src'), root, join(outside, 'into'), 'relative']
+
+    const collecting = beside(root).collect(request)
+    const requestId = await window.requested
+    const opened = await window.openFiles(requestId, [], [...folders, join(outside, 'apart')])
+    await window.answer(requestId, [])
+    await collecting
+
+    expect(opened.overlapping).toEqual(folders)
   })
 })

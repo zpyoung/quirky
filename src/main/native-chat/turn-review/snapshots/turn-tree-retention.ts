@@ -57,6 +57,8 @@ export class TurnTreeRetention {
   constructor(
     private readonly deps: {
       database: () => JournalHostDatabase
+      /** False only once the chat's record is gone; an unreadable record still counts. */
+      chatExists: (sessionId: string) => boolean
       logger: StructuredAgentSessionLogger
       limit?: number
       retryDelaysMs?: readonly number[]
@@ -120,13 +122,25 @@ export class TurnTreeRetention {
     }
   }
 
+  /**
+   * Drops a chat's snapshots once the chat is gone. While it is still there, as just before a
+   * purge, this only notes the purge, so a host that stops midway settles it at its next start.
+   */
   deleteSession(sessionId: string): Promise<void> {
-    this.deleted.add(sessionId)
+    const gone = !this.deps.chatExists(sessionId)
+    if (gone) {
+      this.deleted.add(sessionId)
+    }
     return this.serialize(sessionId, async () => {
-      if (this.store.writable) {
-        this.store.markDeleting(sessionId)
-        await this.deleteOwed(sessionId)
+      if (!this.store.writable) {
+        return
       }
+      if (!gone) {
+        this.store.notePurge(sessionId)
+        return
+      }
+      this.markPurged(sessionId)
+      await this.deleteOwed(sessionId)
     }).catch((error: unknown) => this.warn('deleting turn snapshots failed', sessionId, error))
   }
 
@@ -136,14 +150,35 @@ export class TurnTreeRetention {
       if (!this.store.writable) {
         return
       }
+      const purges = new Set(this.store.purgesNoted())
+      const sessions = new Set([...purges, ...this.store.sessionsOwingDeletion()])
       await Promise.all(
-        this.store
-          .sessionsOwingDeletion()
-          .map((sessionId) => this.serialize(sessionId, () => this.deleteOwed(sessionId)))
+        [...sessions].map((sessionId) =>
+          this.serialize(sessionId, async () => {
+            if (purges.has(sessionId)) {
+              this.settlePurge(sessionId)
+            }
+            await this.deleteOwed(sessionId)
+          })
+        )
       )
     } catch (error) {
       this.warn('deleting owed turn snapshots failed', undefined, error)
     }
+  }
+
+  private settlePurge(sessionId: string): void {
+    if (this.deps.chatExists(sessionId)) {
+      this.store.forgetPurge(sessionId)
+    } else {
+      this.markPurged(sessionId)
+    }
+  }
+
+  // The rows are marked first: a crash between the two leaves a note that settles the same way.
+  private markPurged(sessionId: string): void {
+    this.store.markDeleting(sessionId)
+    this.store.forgetPurge(sessionId)
   }
 
   dispose(): void {

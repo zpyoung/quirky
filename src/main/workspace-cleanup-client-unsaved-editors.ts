@@ -50,14 +50,13 @@ export function listClientUnsavedEditorWorktreeIds(runtime: QuirkyRuntimeService
   return ids
 }
 
-/** The client windows whose last report holds unsaved editor buffers in a workspace. */
+/** Every client window whose last report holds unsaved editor buffers, and in which workspaces. */
 export function listClientUnsavedEditorReporters(
-  runtime: QuirkyRuntimeService,
-  worktreeId: string
-): { connectionId: string; reporterId: string; pairedDeviceId?: string }[] {
+  runtime: QuirkyRuntimeService
+): (ReporterReport & { connectionId: string; reporterId: string })[] {
   return [...(reportsByRuntime.get(runtime) ?? [])].flatMap(([connectionId, byReporter]) =>
     [...byReporter]
-      .filter(([, report]) => report.worktreeIds.has(worktreeId))
-      .map(([reporterId, { pairedDeviceId }]) => ({ connectionId, reporterId, pairedDeviceId }))
+      .filter(([, report]) => report.worktreeIds.size > 0)
+      .map(([reporterId, report]) => ({ connectionId, reporterId, ...report }))
   )
 }

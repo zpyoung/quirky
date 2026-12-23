@@ -7,6 +7,7 @@ import {
   type UnsavedTextOpenFilesResult
 } from '../../../../shared/unsaved-text/unsaved-text-protocol'
 import type { QuirkyRuntimeService } from '../../../runtime/quirky-runtime'
+import { foldersMayOverlap } from './overlapping-workspaces'
 import { realLocation } from './workspace-real-paths'
 
 export type UnsavedTextClient = {
@@ -47,6 +48,8 @@ type Entry = { path: string; chunks: string[]; units: number }
 
 type Pending = {
   channel: UnsavedTextChannel
+  /** Real folder of the workspace asked about. */
+  root: string
   /** Real location → requested path. */
   requested: ReadonlyMap<string, string>
   paths: ReadonlySet<string>
@@ -93,6 +96,7 @@ class UnsavedTextExchange {
   ask(
     channel: UnsavedTextChannel,
     workspaceId: string,
+    root: string,
     requested: ReadonlyMap<string, string>
   ): UnsavedTextAsk {
     const requestId = randomUUID()
@@ -102,6 +106,7 @@ class UnsavedTextExchange {
     })
     this.pending.set(requestId, {
       channel,
+      root,
       requested,
       paths: new Set(requested.values()),
       entries: new Map(),
@@ -116,7 +121,8 @@ class UnsavedTextExchange {
   async openFiles(
     client: UnsavedTextClient,
     requestId: string,
-    openPaths: readonly string[]
+    openPaths: readonly string[],
+    folders: readonly string[] = []
   ): Promise<UnsavedTextOpenFilesResult> {
     const pending = this.pendingFor(client, requestId)
     if (!pending) {
@@ -130,7 +136,13 @@ class UnsavedTextExchange {
         files.push({ openPath, path })
       }
     }
-    return { accepted: true, files }
+    const overlapping: string[] = []
+    for (const folder of folders) {
+      if (foldersMayOverlap(await realLocation(folder), pending.root)) {
+        overlapping.push(folder)
+      }
+    }
+    return { accepted: true, files, overlapping }
   }
 
   answer(

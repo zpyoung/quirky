@@ -78,6 +78,13 @@ export function listCombinedDiffDrafts(): CombinedDiffDraft[] {
   )
 }
 
+/** Every view holding unsaved section edits, with the folder it shows. */
+export function listCombinedDiffDraftRoots(): (CombinedDiffViewOwner & { worktreeId: string })[] {
+  return [...memoryByViewKey.values()].flatMap(({ worktreeId, owner, unsavedPaths }) =>
+    owner && unsavedPaths?.length ? [{ ...owner, worktreeId }] : []
+  )
+}
+
 export function subscribeCombinedDiffDrafts(listener: () => void): () => void {
   announcedDrafts = JSON.stringify(listCombinedDiffDrafts())
   draftListeners.add(listener)

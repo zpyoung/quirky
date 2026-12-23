@@ -466,7 +466,11 @@ describe('turn observer for a chat whose turns can be reviewed', () => {
     const logger = { warn: vi.fn(), error: vi.fn() }
     const database = JournalHostDatabase.open(folder('quirky-turn-review-db-'))
     databases.push(database)
-    const retention = new TurnTreeRetention({ database: () => database, logger })
+    const retention = new TurnTreeRetention({
+      database: () => database,
+      chatExists: () => true,
+      logger
+    })
     const listActiveWriters = vi.fn(options.listActiveWriters ?? (async () => []))
     const review = new TurnReviewRecorder({
       provider: () => options.provider ?? pluginAgentId('quirky.pi-bolt', 'pi-bolt'),

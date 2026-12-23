@@ -104,7 +104,14 @@ export const FileOutcomeSchema: z.ZodType<FileOutcome> = z.object({
   current: z.string().optional()
 })
 
-export const TURN_REVERT_REFUSAL_REASONS = ['gone', 'view-only', 'busy', 'write-failed'] as const
+/** `unrecognized` is how a client reads a reason from a newer host. */
+export const TURN_REVERT_REFUSAL_REASONS = [
+  'gone',
+  'view-only',
+  'busy',
+  'write-failed',
+  'unrecognized'
+] as const
 export type TurnRevertRefusalReason = (typeof TURN_REVERT_REFUSAL_REASONS)[number]
 
 export type TurnRevertResult =
@@ -120,7 +127,7 @@ export const TurnRevertResultSchema: z.ZodType<TurnRevertResult> = z.discriminat
   z.object({ ok: z.literal(true), files: z.array(FileOutcomeSchema) }),
   z.object({
     ok: z.literal(false),
-    reason: openEnum(TURN_REVERT_REFUSAL_REASONS, 'write-failed'),
+    reason: openEnum(TURN_REVERT_REFUSAL_REASONS, 'unrecognized'),
     differs: z.array(z.string()).optional()
   })
 ])
