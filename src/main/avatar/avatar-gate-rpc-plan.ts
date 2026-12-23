@@ -46,6 +46,7 @@ import {
 } from './avatar-target-resolution'
 import { targetInTurnScope } from './avatar-turn-scope'
 import { requestedMergeForTarget } from './avatar-user-request'
+import { isReadOnlyPluginAction, pluginReadPlan } from './avatar-plugin-read-action'
 
 export const OPEN_ITEM_STATES: readonly InboxItemState[] = [
   'held',
@@ -278,6 +279,9 @@ export async function planRpcCall(
   frame.target = call.target
   if (call.refusal !== null) {
     throw svc.refuse(frame, 'avatar_verb_refused', call.refusal)
+  }
+  if (frame.bot === undefined && isReadOnlyPluginAction(call)) {
+    return pluginReadPlan(call, svc.summarize(frame))
   }
   if (REMOTE_AGENT_VERBS.has(verb.name) && frame.hostId !== AVATAR_LOCAL_HOST_ID) {
     await requireAgentCapability(deps.rpc, frame.hostId).catch((error: unknown) => {
