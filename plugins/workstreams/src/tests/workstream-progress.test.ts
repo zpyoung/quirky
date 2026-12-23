@@ -113,6 +113,49 @@ describe('Workstream progress reads', () => {
     expect(forbidden).not.toHaveBeenCalled()
   })
 
+  it('keeps another project unavailable to a phone without its read grant even when the plugin has access', async () => {
+    const ws = await createWork()
+    const api = ws.members[1]
+    if (!api) {
+      throw new Error('Missing API member')
+    }
+    ws.members = [api]
+    ws.sessions = [session('api-worker', api)]
+    const forbidden = vi.fn(async () => {
+      throw new Error('Must not read another device scope')
+    })
+    const progress = await readWorkstreamProgress(
+      {
+        invocation: {
+          kind: 'paired-device',
+          subject: 'phone',
+          projectKeys: [ws.projectKey],
+          readProjectKeys: [ws.projectKey]
+        },
+        projects: {
+          catalog: async () => ({
+            approved: [ws.projectKey, 'project:api'],
+            projects: [
+              { id: 'checkout', displayName: 'Checkout', sourceRepoIds: ['web'] },
+              { id: 'api', displayName: 'API', sourceRepoIds: ['api'] }
+            ],
+            repos: [],
+            worktrees: [],
+            folders: [],
+            groups: [],
+            detached: []
+          })
+        },
+        workspaces: { inspect: forbidden },
+        sessions: { inspect: forbidden, list: forbidden }
+      },
+      ws
+    )
+    expect(progress.members[0]?.review.state).toBe('not-granted')
+    expect(progress.sessions[0]?.state).toBe('not-granted')
+    expect(forbidden).not.toHaveBeenCalled()
+  })
+
   it('infers review progress from an open review even without summaries or in-progress tasks', async () => {
     const ws = await createWork()
     const progress = await readWorkstreamProgress(

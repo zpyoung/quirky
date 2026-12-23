@@ -20,6 +20,7 @@ import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel
 import { buildPluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { isGenericHostContractMethod } from './plugin-host-contract-dispatch'
+import { permitsRelatedProjectRead } from './plugin-related-project-reads'
 
 // Grace between the shutdown message and SIGKILL: long enough for plugin
 // cleanup, short enough that disable/quit never feels stuck.
@@ -304,7 +305,12 @@ export async function startPluginWorker(
                 typeof message.params !== 'object' ||
                 !('projectKey' in message.params) ||
                 typeof message.params.projectKey !== 'string' ||
-                !invocation.caller.projectKeys.includes(message.params.projectKey))) ||
+                (!invocation.caller.projectKeys.includes(message.params.projectKey) &&
+                  !permitsRelatedProjectRead(
+                    invocation.caller,
+                    message.method,
+                    message.params.projectKey
+                  )))) ||
               (invocation && options.prepare.workflows?.includes(invocation.commandId)) ||
               (readOnly &&
                 ![

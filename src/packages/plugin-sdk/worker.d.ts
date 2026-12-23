@@ -84,6 +84,7 @@ export type Invocation = {
   subject: string
   authority?: string
   projectKeys: string[]
+  readProjectKeys?: string[]
 }
 export type ReviewIdentity = { provider: 'github' | 'gitlab'; repo: string; number: number }
 export type RepositoryQuery = { projectKey: string; repoId: string } & (
