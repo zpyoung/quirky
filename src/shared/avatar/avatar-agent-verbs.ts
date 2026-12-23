@@ -5,11 +5,14 @@ import { inHostVerb, rpcVerb, targetOf } from './avatar-verb-definition'
 
 const AGENT_READ_LIMIT_MAX = 200
 
-const ChatTargetSchema = AgentTargetSchema.options[0]
+const InterruptTargetSchema = z.discriminatedUnion('kind', [
+  AgentTargetSchema.options[0],
+  AgentTargetSchema.options[1]
+])
 
-type AgentReadRoute = { method: string; params: Record<string, unknown> }
+type AgentRoute = { method: string; params: Record<string, unknown> }
 
-function agentReadRoute(args: { target: AgentTarget; limit?: number }): AgentReadRoute {
+function agentReadRoute(args: { target: AgentTarget; limit?: number }): AgentRoute {
   const limit = args.limit === undefined ? {} : { limit: args.limit }
   switch (args.target.kind) {
     case 'chat':
@@ -23,6 +26,22 @@ function agentReadRoute(args: { target: AgentTarget; limit?: number }): AgentRea
       return {
         method: 'orchestration.workerRead',
         params: { dispatch: args.target.workerId, ...limit }
+      }
+  }
+}
+
+function agentInterruptRoute(args: { target: z.infer<typeof InterruptTargetSchema> }): AgentRoute {
+  switch (args.target.kind) {
+    case 'chat':
+      return { method: 'agentSession.cancel', params: { sessionId: args.target.sessionId } }
+    case 'terminal':
+      return {
+        method: 'terminal.send',
+        params: {
+          terminal: args.target.handle,
+          interrupt: true,
+          requireAgentStatus: 'sendable'
+        }
       }
   }
 }
@@ -88,12 +107,14 @@ export const AVATAR_AGENT_VERBS = [
   }),
   rpcVerb({
     name: 'agent.interrupt',
-    method: 'agentSession.cancel',
-    summary: "Stop a chat's current turn",
+    summary:
+      'Interrupt a chat or terminal agent now; use this instead of a message when the user says stop, then read the agent to confirm it stopped',
     effect: 'mutate',
+    tier: 'core',
     stopsWork: true,
     keywords: ['cancel', 'stop', 'abort', 'halt', 'interrupt a turn', 'stop the agent'],
-    args: z.object({ target: ChatTargetSchema }).strict(),
-    toParams: (args) => ({ sessionId: args.target.sessionId })
+    args: z.object({ target: InterruptTargetSchema }).strict(),
+    methods: ['agentSession.cancel', 'terminal.send'],
+    routes: agentInterruptRoute
   })
 ] as const

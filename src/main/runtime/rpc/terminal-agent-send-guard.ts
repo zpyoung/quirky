@@ -6,6 +6,7 @@ const AGENT_STATUS_RECHECK_TIMEOUT_MS = 1_050
 type AssertTerminalAgentSendableOptions = {
   runtime: QuirkyRuntimeService
   handle: string
+  allowPermission?: boolean
   assertWritable: () => void
 }
 
@@ -26,7 +27,7 @@ export async function assertTerminalAgentSendable(
     }
     options.assertWritable()
     if (agentStatus.isRunningAgent) {
-      if (agentStatus.status === 'permission') {
+      if (agentStatus.status === 'permission' && options.allowPermission !== true) {
         throw new Error('terminal_guard_permission')
       }
       return
