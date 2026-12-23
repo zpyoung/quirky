@@ -1,8 +1,13 @@
 import type { ScopeLease } from '../contracts/workstreams-scope-v1'
 import type { PipelineDefinition } from '../domain/pipeline-schema'
 import { RunHistoryStore } from '../history/run-history'
-import type { PipelinesDb } from '../store/pipelines-db'
+import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
 import type { OneOffMetadata, PipelineRunRecord } from './run-state'
+
+/** Identifies an applied run even when its operation receipt could not be saved. */
+export function pipelineRunId(projectKey: string, scopeId: string, operationId: string): string {
+  return `run_${sha256Hex(`${projectKey}:${scopeId}:${operationId}`).slice(0, 16)}`
+}
 
 type RawRunRow = {
   project_key: string
@@ -79,6 +84,26 @@ export class PipelineRunStore {
       .prepare('SELECT * FROM runs WHERE project_key = ? AND run_id = ?')
       .get(projectKey, runId) as RawRunRow | undefined
     return row ? hydrateRunRow(row) : null
+  }
+
+  /** Recovers a committed apply, including a run whose receipt write failed. */
+  getAppliedRun(projectKey: string, operationId: string): PipelineRunRecord | null {
+    const receipt = this.getReceipt<{ runId: string }>(projectKey, operationId, 'engine.apply')
+    if (receipt?.result) {
+      const run = this.getRun(projectKey, receipt.result.runId)
+      if (run) {
+        return run
+      }
+    }
+    const rows = this.store.db
+      .prepare('SELECT run_id, scope_id FROM runs WHERE project_key = ?')
+      .all(projectKey)
+    const match = rows.find(
+      (row) =>
+        typeof row.scope_id === 'string' &&
+        row.run_id === pipelineRunId(projectKey, row.scope_id, operationId)
+    )
+    return match && typeof match.run_id === 'string' ? this.getRun(projectKey, match.run_id) : null
   }
 
   getActiveRunByScope(projectKey: string, scopeId: string): PipelineRunRecord | null {

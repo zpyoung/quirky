@@ -12,6 +12,42 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1223.0] - 2026-12-23
+
+### Added
+
+- **See what changed during a Pi-Bolt turn, and undo parts of it.** After a turn that changed files, the chat shows a card for it. On desktop you can open the changes in a tab, select some or all of them and revert them, and Pi is told with your next message. Quirky won't revert over unsaved edits. Folders that aren't Git repositories and chats on a computer running an older Quirky are view only. The phone shows the card too.
+- **Issues is now a bundled plugin with more in it.** You can start an agent on an issue or send the work to an open session, see which issues have live work, and answer plugin approvals and workflow decisions in Needs you. Servers carry the plugin as well, and a server with no window has `quirky plugin turn-on`.
+- **Plugins can do more.** They can start, list and message real agent sessions, open their panel as a dialog from a command, and run profile setup before their worker starts. You choose which projects each plugin can use in Settings or the CLI.
+
+### Changed
+
+- **The built-in issue tracker was replaced by the Issues plugin.** Plugins are still off by default. If you never turned them on, enable plugins, choose projects for Issues and approve it, or you won't have a local tracker. The first start imports your old issues and only reads the old files. If the import can't run, it says which record stopped it and tries again next time. Enabled rules and unfinished work stay held for your review.
+- **The desktop app now has a single owner for your window layout,** and uses the same calls for this computer as for paired servers. A newer server sends paired clients its layout directly, and older servers keep working. Older clients now show numbered terminal titles such as "Terminal 1".
+- **Settings, GitHub pull requests and work-item details look alike everywhere.** Tasks and Project views open the same pull request page, and settings rows share one layout.
+- **A lot of unused and duplicated code is gone** from the desktop app, the phone app and the tests. Copy buttons now do nothing when there's only whitespace to copy.
+
+### Removed
+
+- **Moving SSH projects from the old setup to a Quirky server.** A host whose projects were never moved is now refused on connect, and the message names them. Nothing is deleted. Connect once with Quirky 2026.1222.0 to move them, or remove them here and add them on the host. This can also affect SSH projects imported from Orca, or a host you removed with **Stop and remove server** or **Forget**.
+- **The old SSH relay.** Terminals still running in a 1.4.224 relay keep running on the host but no longer appear in their tabs.
+- **The remaining Windows and WSL code.** Windows SSH hosts are now refused. In a shell that doesn't report command boundaries, an agent's icon can stay on a pane after the agent exits.
+
+### Fixed
+
+- **Needs you catches more waiting agents.** It now shows repository and folder trust prompts, which you answer in the terminal, and Codex replies that end in a question. It also stops saying a pull request is ready after you've merged it.
+- **Agents that are waiting say so.** The agents board shows the question or requested action instead of JSON, and an issue's marker no longer reads as working while its agent waits for you.
+- **The avatar keeps up.** It learns what you answered in Needs you, follows up once when a chat it's waiting on reports, and remembers requests and promises after its context refreshes. It can find and start plugin agents such as Pi-Bolt, only says a terminal answer was sent once it's submitted, and its transcript follows along again after you send.
+- **Workstreams start and show up.** New workstreams appear right away and launch their orchestrator, Workstreams and pipeline starts no longer fail on permissions, the Workstreams commands open a visible panel, and owner decisions reach the avatar again.
+- **Merging a pull request on its page closes the linked issue.**
+- **You can send follow-up work to terminal agents after restarting Quirky.**
+- **Plugin panels stay as you left them** when you switch pages, instead of needing a reload.
+- **Keys typed while a new paired or SSH terminal connects are delivered** once it does. Keys typed at a pane that's launching or resuming an agent are still dropped.
+- **Terminals and tabs hold their place.** A hidden terminal keeps following output after a resize, a recovered terminal keeps its tab position, exited split panes close, and a tab you pick while a server creates another keeps focus.
+- **Sidebar and workspace changes stick.** A pin, status, comment or archive set during a refresh is no longer undone, worktrees made outside Quirky are found on first use, and the workspace board opens beside the sidebar instead of over it.
+- **Git acts on the file you picked** when its name contains a backslash, and large folders show which files are ignored.
+- **Smaller fixes:** removing a paired device by editing a server's device file now sticks, a blocked certificate always shows its warning, a failed agent CLI update keeps its Retry button, and the Spanish labels in the browser's Find bar are corrected.
+
 ## [2026.1222.0] - 2026-12-22
 
 ### Added
