@@ -44,11 +44,19 @@ const IGNORED_DIRECTORIES = new Set([
   // Full snapshots of older releases; their bind sites are not this tree's to fix.
   '.cross-version-checkouts'
 ])
+// dependency-resolving test fixtures can disappear between enumeration and reading.
+const TEST_SCRATCH_DIRECTORIES = [
+  /^config\/scripts\/\.anti-slop-scope-[A-Za-z0-9]{6}$/,
+  /^(?:config|mobile)\/casting-lint-test-[A-Za-z0-9]{6}$/,
+  /^config\/anti-slop-directive-test-[A-Za-z0-9]{6}$/,
+  /^mobile\/\.max-lines-test-[A-Za-z0-9]{6}$/,
+  /^mobile\/\.tmp$/
+]
 const SCANNED_EXTENSIONS = /\.(?:ts|tsx|mts|cts)$/
 const SCANNED_ROOTS = ['src', 'mobile', 'config', 'tests']
 const WS_IMPORT_HINT = /from\s*['"]ws['"]/
 
-function collectSourceFiles(root: string, found: string[] = []): string[] {
+function collectSourceFiles(repoRoot: string, root: string, found: string[] = []): string[] {
   let entries: ReturnType<typeof readdirSync<{ withFileTypes: true }>>
   try {
     entries = readdirSync(root, { withFileTypes: true })
@@ -61,7 +69,11 @@ function collectSourceFiles(root: string, found: string[] = []): string[] {
     }
     const full = join(root, entry.name)
     if (entry.isDirectory()) {
-      collectSourceFiles(full, found)
+      const directory = relative(repoRoot, full).split('\\').join('/')
+      if (TEST_SCRATCH_DIRECTORIES.some((pattern) => pattern.test(directory))) {
+        continue
+      }
+      collectSourceFiles(repoRoot, full, found)
     } else if (SCANNED_EXTENSIONS.test(entry.name)) {
       found.push(full)
     }
@@ -129,7 +141,9 @@ function classify(
 }
 
 export function scanWebSocketServerBinds(repoRoot: string): WebSocketServerBindScan {
-  const files = SCANNED_ROOTS.flatMap((directory) => collectSourceFiles(join(repoRoot, directory)))
+  const files = SCANNED_ROOTS.flatMap((directory) =>
+    collectSourceFiles(repoRoot, join(repoRoot, directory))
+  )
   const scan: WebSocketServerBindScan = {
     filesScanned: files.length,
     constructions: 0,
