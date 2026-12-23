@@ -114,7 +114,7 @@ export class PipelineEngine {
     const startingCommitByMember = await readPipelineStartingCommits(
       { ...this.deps, nowMs: this.nowMs },
       projectKey,
-      { operationId: input.operationId, snapshot, lease, ownsLease: !input.preAcquired }
+      { operationId: input.operationId, runId, snapshot, lease, ownsLease: !input.preAcquired }
     )
 
     const run: PipelineRunRecord = {

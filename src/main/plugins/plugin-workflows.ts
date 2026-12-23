@@ -1,9 +1,6 @@
 import { dispatchScopedAgentUsage, type AgentUsagePort } from './plugin-agent-usage'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
-import {
-  dispatchScopedExecutionSnapshot,
-  type ExecutionSnapshotsPort
-} from './plugin-execution-snapshots'
+import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import {
   dispatchGenericHostContractMethod,
   isGenericHostContractMethod,
@@ -14,12 +11,7 @@ import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-al
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
 import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
 import { canReadExport, readPluginExport } from './plugin-exports'
-import {
-  checkAvailability,
-  sendPluginRequest,
-  verifyPluginRequest,
-  type RequestScope
-} from './plugin-requests'
+import { checkAvailability, verifyPluginRequest, type RequestScope } from './plugin-requests'
 import {
   approvedCatalog,
   eventProject,
@@ -33,6 +25,7 @@ import { type Completion, workflowKey } from '../../shared/plugins/plugin-workfl
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { jobClaim, operationDigest, type WorkflowIdentity } from './plugin-workflow-store'
 import { PluginWorkflowClient } from './plugin-workflow-client'
+import { PluginWorkstreamReads } from './plugin-workstream-reads'
 
 export type WorkflowPorts = {
   completed: (project: string) => Completion[]
@@ -60,6 +53,7 @@ export class PluginWorkflows {
   private timer?: ReturnType<typeof setInterval>
   private readonly leases: PluginExecutionLeaseRegistry
   private readonly approvals: PluginOwnerApprovalBroker
+  private readonly workstreamReads: PluginWorkstreamReads
   constructor(
     private readonly directory: string,
     private ports: WorkflowPorts | undefined,
@@ -72,7 +66,7 @@ export class PluginWorkflows {
     private readonly inspectRepository?: InspectRepository,
     private readonly dispatchProjectAlert?: DispatchProjectAlert,
     private readonly botItems?: PluginServiceOptions['botItems'],
-    private readonly executionSnapshots?: ExecutionSnapshotsPort,
+    executionSnapshots?: ExecutionSnapshotsPort,
     private readonly agentUsage?: AgentUsagePort,
     private readonly genericHostPorts?: GenericHostPorts
   ) {
@@ -80,6 +74,13 @@ export class PluginWorkflows {
     this.db = new PluginWorkflowClient(directory)
     this.leases = genericHostPorts?.executionLeases ?? new PluginExecutionLeaseRegistry()
     this.approvals = genericHostPorts?.ownerApprovals ?? new PluginOwnerApprovalBroker()
+    this.workstreamReads = new PluginWorkstreamReads(this.leases, {
+      catalog,
+      executionSnapshots,
+      ensure,
+      approved,
+      find: (key) => this.active.get(key)?.plugin
+    })
   }
   private identity(
     plugin: ValidDiscoveredPlugin,
@@ -149,6 +150,7 @@ export class PluginWorkflows {
       old.abort.abort()
       this.active.delete(key)
       this.leases.revokePlugin(key)
+      this.workstreamReads.revokePlugin(key)
     }
   }
   reconcile(plugins: ValidDiscoveredPlugin[]) {
@@ -293,6 +295,7 @@ export class PluginWorkflows {
     return async (method: string, input: unknown) => {
       const active = this.require(pluginKey, generation)
       const check = () => {
+        scope?.check()
         this.require(pluginKey, generation)
       }
       const args = z.record(z.string(), z.unknown()).parse(input)
@@ -310,7 +313,8 @@ export class PluginWorkflows {
             sessions: ports?.sessions,
             leases: this.leases,
             approvals: this.approvals,
-            ownerApprovalsPort: ports?.ownerApprovalsPort
+            ownerApprovalsPort: ports?.ownerApprovalsPort,
+            authorizeSessionLaunch: scope?.authorizeSessionLaunch
           },
           check
         )
@@ -326,12 +330,10 @@ export class PluginWorkflows {
           return sendProjectAlert(active.plugin, input, call, check, this.dispatchProjectAlert)
         case 'executionSnapshots.readState':
         case 'executionSnapshots.run':
-          return dispatchScopedExecutionSnapshot(
+          return this.workstreamReads.dispatch(
             active.plugin,
             method,
             input,
-            this.catalog,
-            this.executionSnapshots,
             check,
             active.abort.signal
           )
@@ -339,7 +341,14 @@ export class PluginWorkflows {
         case 'agentUsage.session':
           return dispatchScopedAgentUsage(active.plugin, method, input, this.agentUsage, check)
         case 'repositoryReviews.inspect':
-          return inspectScopedRepository(plugin, input, this.catalog, this.inspectRepository, check)
+          return inspectScopedRepository(
+            active.plugin,
+            input,
+            this.catalog,
+            this.inspectRepository,
+            check,
+            (query) => this.workstreamReads.authorizeRepository(active.plugin, query, check)
+          )
         case 'projects.catalog': {
           if (
             !this.catalog ||
@@ -376,14 +385,7 @@ export class PluginWorkflows {
             this.approved
           )
         case 'requests.send': {
-          return sendPluginRequest(
-            active.plugin,
-            args,
-            (key) => this.active.get(key)?.plugin,
-            this.approved,
-            this.ensure,
-            scope
-          )
+          return this.workstreamReads.send(active.plugin, args, scope)
         }
         case 'plugins.call': {
           const target = z.string().parse(args.pluginKey)

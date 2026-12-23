@@ -46,7 +46,7 @@ export class ProviderUnavailableError extends Error {
 }
 
 /** Calls the real `quirky.workstreams` API 2 plugin through declared scoped requests. */
-export function createRequestScopePort(context: Context): WorkstreamsScopePort {
+export function createRequestScopePort(context: Pick<Context, 'requests'>): WorkstreamsScopePort {
   const send = async (projectKey: string, name: string, input: Record<string, unknown>) => {
     const res = await context.requests.send({
       pluginKey: 'quirky.workstreams',

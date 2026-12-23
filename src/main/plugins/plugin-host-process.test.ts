@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
+import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
 import type { PluginWorkerParentMessage } from '../../shared/plugins/plugin-host-protocol'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { readScopedExecutionState, type ExecutionSnapshotsPort } from './plugin-execution-snapshots'
@@ -142,13 +143,63 @@ describe('startPluginWorker', () => {
     expect(executeHostCall).toHaveBeenCalledOnce()
   })
 
+  it('carries launch authorization only on its live host-witnessed provider invocation', async () => {
+    const child = new FakeChild()
+    const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+    const commands = ['scope.startWorker']
+    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
+      ok: true,
+      value: null
+    }))
+    const pending = start(child, {
+      prepare: { activationId, commands, events: [], contracts: { sessions: 1 } },
+      executeHostCall
+    })
+    child.emit('message', { type: 'ready', activationId, commands })
+    const worker = await pending
+    const caller = {
+      kind: 'plugin' as const,
+      subject: 'quirky.pipelines',
+      projectKeys: ['project:service']
+    }
+    const authorizeSessionLaunch = vi.fn(async (params: SessionLaunchParams) => params)
+    const check = vi.fn()
+    const command = worker.invokeCommand('scope.startWorker', {}, caller, undefined, {
+      check,
+      authorizeSessionLaunch
+    })
+    expect(child.send).toHaveBeenLastCalledWith({
+      type: 'invokeCommand',
+      callId: 0,
+      commandId: 'scope.startWorker',
+      args: {},
+      invocation: caller
+    })
+    child.emit('message', {
+      type: 'hostCall',
+      callId: 10,
+      invocationId: 0,
+      method: 'sessions.launch',
+      params: { projectKey: 'project:service', workspaceId: 'worktree:web' }
+    })
+    expect(executeHostCall).toHaveBeenCalledOnce()
+    const scope = executeHostCall.mock.calls[0]![2]!
+    expect(scope.authorizeSessionLaunch).toBe(authorizeSessionLaunch)
+    scope.check()
+    expect(check).toHaveBeenCalledOnce()
+    child.emit('message', { type: 'commandResult', callId: 0, ok: true, value: {} })
+    await command
+    expect(scope.check).toThrow('stale_generation')
+  })
+
   it.each([
     'approved',
     'no capability',
     'other workspace',
     'other project',
     'cross-project member with owner key',
-    'cross-project member with member key'
+    'cross-project member with member key',
+    'cross-project member with run scope'
   ] as const)(
     'reads initial Pipeline state through a provider invocation with %s access',
     async (access) => {
@@ -208,7 +259,12 @@ describe('startPluginWorker', () => {
         branch: 'main',
         activeSessions: 0
       }))
-      const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async (method, params) => {
+      const authorizeWorkstreamRead = vi.fn(async () => ({
+        projectKey: 'project:web',
+        workspaceId: 'worktree:web-tree',
+        hostId: 'peer-web'
+      }))
+      const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async (method, params, scope) => {
         if (method !== 'executionSnapshots.readState') {
           throw new Error(`Unexpected method: ${method}`)
         }
@@ -233,7 +289,8 @@ describe('startPluginWorker', () => {
               ]
             }),
             { readState, run: vi.fn() },
-            () => {}
+            () => scope?.check(),
+            authorizeWorkstreamRead
           )
           return { ok: true, value }
         } catch (error) {
@@ -267,7 +324,17 @@ describe('startPluginWorker', () => {
           ? 'worktree:web-tree'
           : access === 'other workspace'
             ? 'worktree:unapproved'
-            : workspaceId
+            : workspaceId,
+        ...(access === 'cross-project member with run scope'
+          ? {
+              scope: {
+                scopeId: 'ws-digest',
+                leaseId: 'lease-digest',
+                token: 'token-digest',
+                runId: 'run-digest'
+              }
+            }
+          : {})
       }
       child.emit('message', {
         type: 'hostCall',
@@ -279,9 +346,17 @@ describe('startPluginWorker', () => {
       expect(await response.promise).toMatchObject({
         type: 'hostResult',
         callId: 10,
-        ok: access === 'approved'
+        ok: access === 'approved' || access === 'cross-project member with run scope'
       })
-      if (access === 'approved') {
+      if (access === 'cross-project member with run scope') {
+        expect(authorizeWorkstreamRead).toHaveBeenCalledWith(query)
+        expect(readState).toHaveBeenCalledWith({
+          projectKey: 'project:web',
+          workspaceId: 'worktree:web-tree',
+          hostId: 'peer-web'
+        })
+        expect(executeHostCall.mock.calls[0]![2]!.check).not.toThrow()
+      } else if (access === 'approved') {
         expect(readState).toHaveBeenCalledWith(query)
         expect(child.send).toHaveBeenLastCalledWith({
           type: 'hostResult',
@@ -304,6 +379,9 @@ describe('startPluginWorker', () => {
       }
       child.emit('message', { type: 'commandResult', callId: 0, ok: true })
       await invocation
+      if (access === 'cross-project member with run scope') {
+        expect(executeHostCall.mock.calls[0]![2]!.check).toThrow('stale_generation')
+      }
       child.emit('message', {
         type: 'hostCall',
         callId: 11,

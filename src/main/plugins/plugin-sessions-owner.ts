@@ -163,7 +163,8 @@ export function sessionsOwner(
   const runLaunch = async (
     key: string,
     pluginKey: string,
-    params: SessionLaunchParams
+    params: SessionLaunchParams,
+    custodyProjectKey: string
   ): Promise<SessionLaunchResult> => {
     const recorded = await launches.get(key)
     if (recorded?.session) {
@@ -191,7 +192,8 @@ export function sessionsOwner(
     }
     const row: LaunchRow = recorded ?? {
       pluginKey,
-      projectKey: params.projectKey,
+      // the requesting workstream retains custody; workspace grants are checked against its actual project.
+      projectKey: custodyProjectKey,
       workspaceId: params.workspaceId,
       hostId: params.hostId ?? 'local',
       launchId: `${Date.now()}-${digest(key).slice(0, 32)}`
@@ -287,13 +289,15 @@ export function sessionsOwner(
     openSessions(host, store, scope, await launchedBy(pluginKey, projectKey))
 
   return {
-    launch(pluginKey, params) {
-      const key = operationKey(pluginKey, params.projectKey, params.operationId)
+    launch(pluginKey, params, custodyProjectKey = params.projectKey) {
+      const key = operationKey(pluginKey, custodyProjectKey, params.operationId)
       const active = launching.get(key)
       if (active) {
         return active
       }
-      const promise = runLaunch(key, pluginKey, params).finally(() => launching.delete(key))
+      const promise = runLaunch(key, pluginKey, params, custodyProjectKey).finally(() =>
+        launching.delete(key)
+      )
       launching.set(key, promise)
       return promise
     },

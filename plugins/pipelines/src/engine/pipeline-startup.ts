@@ -36,6 +36,7 @@ export async function readPipelineStartingCommits(
   projectKey: string,
   input: {
     operationId: string
+    runId: string
     snapshot: ScopeSnapshot
     lease: ScopeLease
     ownsLease: boolean
@@ -49,7 +50,17 @@ export async function readPipelineStartingCommits(
         const st = await deps.gates.readWorkspaceState({
           projectKey,
           workspaceId: member.workspaceId,
-          hostId: member.hostId
+          hostId: member.hostId,
+          ...(deps.gates.supportsScopeReads
+            ? {
+                scope: {
+                  runId: input.runId,
+                  scopeId: input.snapshot.scopeId,
+                  leaseId: input.lease.leaseId,
+                  token: input.lease.token
+                }
+              }
+            : {})
         })
         if (st.state === 'git' && st.headOid) {
           startingCommitByMember[member.memberKey] = st.headOid

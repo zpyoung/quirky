@@ -16,8 +16,11 @@ import type {
   StageRunState
 } from '../engine/run-state'
 import { evaluateReviewerGateMembers } from './reviewer-gate'
+import { scopeGateExecution } from './scoped-gate-execution'
 
 export type GateExecutionPorts = {
+  supportsScopeReads?: true
+  supportsScopeExecution?: true
   readWorkspaceState(query: ExecutionSnapshotStateQuery): Promise<ExecutionSnapshotStateResult>
   runSnapshot(request: ExecutionSnapshotRunRequest): Promise<ExecutionSnapshotRunResult>
   inspectRepository?: (query: RepositoryQuery) => Promise<RepositoryResult>
@@ -101,11 +104,12 @@ export async function evaluateStageGate(
     }
   }
 
+  const scopedPorts = scopeGateExecution(run, ports)
   if (stage.gate.kind === 'reviewer') {
-    return evaluateReviewerGateMembers(run, stageState, members, ports.readWorkspaceState, at)
+    return evaluateReviewerGateMembers(run, stageState, members, scopedPorts.readWorkspaceState, at)
   }
 
-  return evaluateEvidenceGate(run, stage, stageState, members, ports, at)
+  return evaluateEvidenceGate(run, stage, stageState, members, scopedPorts, at)
 }
 
 async function evaluateEvidenceGate(
@@ -208,13 +212,46 @@ async function evaluateEvidenceGate(
         )
         continue
       }
-      const review = await ports.inspectRepository({
-        projectKey: run.projectKey,
-        repoId: member.repoId,
-        kind: 'review',
-        branch: state.branch,
-        headCommit: state.headOid
-      })
+      const review = await ports
+        .inspectRepository({
+          projectKey: run.projectKey,
+          repoId: member.repoId,
+          kind: 'review',
+          branch: state.branch,
+          headCommit: state.headOid,
+          ...(ports.supportsScopeExecution && run.lease
+            ? {
+                scope: {
+                  workspaceId: member.workspaceId,
+                  hostId: member.hostId,
+                  scope: {
+                    runId: run.runId,
+                    scopeId: run.scopeId,
+                    leaseId: run.lease.leaseId,
+                    token: run.lease.token
+                  }
+                }
+              }
+            : {})
+        })
+        .catch(() => null)
+      if (!review) {
+        degradedReasons.push(`review-unavailable:${member.memberKey}`)
+        results.push(
+          makeResult(
+            member,
+            gate.check,
+            null,
+            'unavailable',
+            'repository_review_unavailable',
+            'Cannot inspect the review for this workspace; refresh its grants and run lease, then retry.',
+            null,
+            stageState,
+            at
+          )
+        )
+        continue
+      }
       if (review.state === 'draft' || review.state === 'open') {
         prUrl = `https://${review.identity.provider === 'github' ? 'github.com' : 'gitlab.com'}/${review.identity.repo}/pull/${review.identity.number}`
         results.push(

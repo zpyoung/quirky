@@ -62,6 +62,8 @@ export type OpenedPluginContext = {
 
 export function buildExecutionPorts(context: Context): GateExecutionPorts {
   return {
+    supportsScopeReads: context.executionSnapshots.supportsScopeReads,
+    supportsScopeExecution: context.executionSnapshots.supportsScopeExecution,
     readWorkspaceState: (q) => context.executionSnapshots.readState(q),
     runSnapshot: (req) => context.executionSnapshots.run(req),
     inspectRepository: context.repositoryReviews
