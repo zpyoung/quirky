@@ -53,13 +53,23 @@ type Wait = {
 type InteractivePrompt = {
   questions?: { question?: unknown; title?: unknown }[]
   context?: unknown
+  approval?: { tool?: unknown; summary?: unknown }
 }
 
 function promptPresentationOf(
   interactivePrompt: string
-): { title: string | null; context: string | null } | null {
+): { title: string | null; context: string | null; command?: string } | null {
   try {
     const parsed: InteractivePrompt = JSON.parse(interactivePrompt)
+    if (typeof parsed.approval?.tool === 'string' && parsed.approval.tool.trim() !== '') {
+      const command =
+        typeof parsed.approval.summary === 'string' ? parsed.approval.summary.trim() : ''
+      return {
+        title: toolWaitTitle(parsed.approval.tool, command),
+        context: null,
+        command: command || parsed.approval.tool
+      }
+    }
     const first = parsed.questions?.[0]
     const text = typeof first?.question === 'string' ? first.question : first?.title
     return {
@@ -101,8 +111,14 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
     return {
       startedAt: row.stateStartedAt,
       agentLabel,
-      title: presentation?.title ?? `${agentLabel} is asking you a question`,
-      command: null,
+      title:
+        presentation?.title ??
+        (row.toolName
+          ? toolWaitTitle(row.toolName, row.toolInput)
+          : `${agentLabel} is asking you a question`),
+      command:
+        presentation?.command ??
+        (presentation?.title || !row.toolName ? null : row.toolInput || row.toolName),
       context: presentation?.context ?? context,
       hookless: false
     }

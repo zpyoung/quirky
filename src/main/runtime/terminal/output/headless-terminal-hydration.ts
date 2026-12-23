@@ -248,6 +248,11 @@ export abstract class QuirkyRuntimeWithMaybeHydrateHeadlessFromRenderer extends 
   ): void {
     const state = this.getOrCreateHeadlessTerminal(ptyId)
     const outputObservedAt = Date.now()
+    const ptyAtIngestion = this.ptysById.get(ptyId)
+    const permissionBaseline =
+      this.onClaudeTerminalEvidence && ptyAtIngestion
+        ? this.readPtyAgentStatusRow(ptyId, ptyAtIngestion)
+        : undefined
     const completion = state.writeChain.then(async () => {
       // Why: the ingestion-time ownership decision is closed over this
       // chain link; async scheduling cannot retroactively change it.
@@ -276,6 +281,17 @@ export abstract class QuirkyRuntimeWithMaybeHydrateHeadlessFromRenderer extends 
         if (pty && !pty.connectionId && this.headlessTerminals.get(ptyId) === state) {
           const command = this.terminalSpawnCommandsByPtyId.get(ptyId)
           this.trustDialogStatus.observe(ptyId, state.emulator, chunk)
+          if (
+            permissionBaseline?.agentType === 'claude' &&
+            permissionBaseline.state === 'waiting' &&
+            !state.emulator.isSynchronizedOutput
+          ) {
+            this.observeClaudeTerminalEvidence(ptyId, {
+              kind: 'screen',
+              lines: state.emulator.getVisibleLines(),
+              baseline: permissionBaseline
+            })
+          }
           const payload =
             observeCodexCapacityTerminalStatus(
               state.emulator,
