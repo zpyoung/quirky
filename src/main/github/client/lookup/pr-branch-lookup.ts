@@ -21,6 +21,7 @@ import { getPRByNumber } from './pr-number-lookup'
 import { revalidateGitHubRestJson } from '../../github-rest-revalidation'
 import { noteRepositoryRateLimitSpend } from '../../rate-limit'
 import { readPullRequestCheckRollup } from './pull-request-sidebar-query'
+import { derivePRCheckStatusFromRollup } from '../../../../shared/pr-check-status'
 
 // Why: GitHub lists a branch's PRs newest first, so with a page of one a closed PR opened after
 // the live one wins. Fetch a page and prefer the open PR; fall back to the newest one.
@@ -89,7 +90,14 @@ export async function hydrateBranchLookupWithExactPR(
     (await getPRByNumber(ownerRepo, branchData.number, ghOptions, executionScope, branchData).catch(
       () => null
     )) ?? branchData
-  if (data.checksUnavailable !== true || !data.headRefOid || data.state.toLowerCase() !== 'open') {
+  const needsAccountReason =
+    !data.checksAccountBlockerChecked &&
+    derivePRCheckStatusFromRollup(data.statusCheckRollup) === 'failure'
+  if (
+    (data.checksUnavailable !== true && !needsAccountReason) ||
+    !data.headRefOid ||
+    data.state.toLowerCase() !== 'open'
+  ) {
     return data
   }
   const rollup = await readPullRequestCheckRollup(
@@ -98,7 +106,14 @@ export async function hydrateBranchLookupWithExactPR(
     data.headRefOid,
     ghOptions
   ).catch(() => undefined)
-  return rollup ? { ...data, statusCheckRollup: rollup, checksUnavailable: false } : data
+  return rollup
+    ? {
+        ...data,
+        statusCheckRollup: rollup,
+        checksUnavailable: false,
+        checksAccountBlockerChecked: true
+      }
+    : data
 }
 
 export async function lookupPRByBranchName(args: {

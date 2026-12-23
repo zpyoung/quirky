@@ -8,6 +8,8 @@ import {
 } from './pull-request'
 import { sourceTestLedger } from './source-test-ledger.test-fixture'
 
+const BILLING_REASON =
+  "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
 const REPO = { id: 'repo-1', path: '/work/quirky', displayName: 'quirky' }
 type TestWorktree = {
   id: string
@@ -95,6 +97,121 @@ describe('PullRequestSource', () => {
     ])
     dispose()
   })
+
+  it('promotes a failed-check update in place when GitHub reveals a billing blocker, including after restart', async () => {
+    const { source, make, ledger, open, dispose } = setup()
+    await source.observe(cacheOf(pr({ checksStatus: 'failure' })))
+    const id = open()[0]?.id
+    const restarted = make()
+
+    await restarted.observe(
+      cacheOf(pr({ checksStatus: 'failure', checksAccountBlocker: BILLING_REASON }))
+    )
+
+    expect(open()).toEqual([
+      expect.objectContaining({
+        id,
+        kind: 'ci-failing',
+        blocked: true,
+        informational: false,
+        group: 'blocking',
+        counted: true,
+        answerShape: 'none',
+        title: 'GitHub payment or spending limit blocks #812',
+        context: `${BILLING_REASON}\nNative picker\nhttps://github.com/acme/quirky/pull/812`
+      })
+    ])
+    expect(ledger.clearUpdates({ all: true }, 'you', 'desktop')).toBe(0)
+    expect(open()).toHaveLength(1)
+
+    await restarted.observe(cacheOf(pr({ checksStatus: 'failure', checksAccountBlocker: null })))
+    expect(open()).toEqual([
+      expect.objectContaining({ id, group: 'update', counted: false, blocked: false })
+    ])
+    dispose()
+  })
+
+  it('retains a confirmed same-head blocker through degraded or older-client refreshes', async () => {
+    const { source, open, dispose } = setup()
+    await source.observe(
+      cacheOf(pr({ checksStatus: 'failure', checksAccountBlocker: BILLING_REASON }))
+    )
+
+    await source.observe(cacheOf(pr({ checksStatus: 'neutral' })))
+    await source.observe(cacheOf(pr({ checksStatus: 'failure' })))
+    expect(open()).toEqual([
+      expect.objectContaining({ counted: true, context: expect.stringContaining(BILLING_REASON) })
+    ])
+
+    await source.observe(cacheOf(pr({ checksStatus: 'failure', headSha: 'new-head' })))
+    expect(open()).toEqual([expect.objectContaining({ counted: false, group: 'update' })])
+    dispose()
+  })
+
+  it('retains blockers across cache aliases until a newer authoritative result clears them', async () => {
+    const { source, open, dispose } = setup()
+    await source.observe({
+      [CANDIDATE.cacheKey]: {
+        data: pr({ checksStatus: 'failure', checksAccountBlocker: BILLING_REASON }),
+        fetchedAt: 20
+      }
+    })
+    await source.observe({
+      [`${REPO.path}::feature/picker`]: {
+        data: pr({ checksStatus: 'failure' }),
+        fetchedAt: 30
+      }
+    })
+    expect(open()).toEqual([expect.objectContaining({ counted: true })])
+
+    await source.observe({
+      [`${REPO.path}::feature/picker`]: {
+        data: pr({ checksStatus: 'failure', checksAccountBlocker: null }),
+        fetchedAt: 40
+      }
+    })
+    await source.observe({
+      [CANDIDATE.cacheKey]: { data: pr({ checksStatus: 'failure' }), fetchedAt: 50 }
+    })
+    expect(open()).toEqual([expect.objectContaining({ counted: false, group: 'update' })])
+    dispose()
+  })
+
+  it('raises a newly discovered account blocker even if its ordinary failure update was cleared', async () => {
+    const { source, ledger, open, dispose } = setup()
+    await source.observe(cacheOf(pr({ checksStatus: 'failure' })))
+    ledger.clearUpdates({ all: true }, 'you', 'desktop')
+
+    await source.observe(
+      cacheOf(pr({ checksStatus: 'failure', checksAccountBlocker: BILLING_REASON }))
+    )
+
+    expect(open()).toEqual([expect.objectContaining({ counted: true })])
+    dispose()
+  })
+
+  it.each(['pending', 'success', 'closed', 'merged'] as const)(
+    'ends the billing wait when checks resume or the PR ends: %s',
+    async (next) => {
+      const { source, open, ended, dispose } = setup()
+      await source.observe(
+        cacheOf(pr({ checksStatus: 'failure', checksAccountBlocker: BILLING_REASON }))
+      )
+      await source.observe(
+        cacheOf(
+          pr({
+            ...(next === 'closed' || next === 'merged'
+              ? { state: next, checksStatus: 'failure' }
+              : { checksStatus: next }),
+            checksAccountBlocker: BILLING_REASON
+          })
+        )
+      )
+      expect(open().filter((item) => item.counted)).toEqual([])
+      expect(ended()).toContainEqual(expect.objectContaining({ kind: 'ci-failing' }))
+      dispose()
+    }
+  )
 
   it('keeps that one item across a new push that is still red, and ends it when checks pass', async () => {
     const { source, open, ended, dispose } = setup()
@@ -401,6 +518,21 @@ describe('PullRequestSource', () => {
       }
     )
     expect(open().map((item) => item.kind)).toEqual(['pr-merged'])
+    dispose()
+  })
+
+  it('counts an account blocker returned by its owning remote host', async () => {
+    const remote = { ...REPO, connectionId: 'remote', executionHostId: 'ssh:remote' as const }
+    const { source, open, dispose } = setup([WORKTREE], [remote])
+    await source.observeOutcome(
+      { ...CANDIDATE, connectionId: 'remote', executionHostId: 'ssh:remote' },
+      {
+        kind: 'found',
+        pr: pr({ checksStatus: 'failure', checksAccountBlocker: BILLING_REASON }),
+        fetchedAt: 20
+      }
+    )
+    expect(open()).toEqual([expect.objectContaining({ group: 'blocking', counted: true })])
     dispose()
   })
 

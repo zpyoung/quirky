@@ -69,7 +69,10 @@ const COUNTED_STATES: ReadonlySet<InboxItemState> = new Set([
   'delivered-direct'
 ])
 
-export function needsYouGroupOf(kind: InboxItemKind): NeedsYouGroup {
+export function needsYouGroupOf(kind: InboxItemKind, blocked = false): NeedsYouGroup {
+  if (kind === 'ci-failing' && blocked) {
+    return 'blocking'
+  }
   return UPDATE_KINDS.has(kind) ? 'update' : 'blocking'
 }
 
@@ -120,7 +123,7 @@ export function needsYouAnswerShapeOf(
 
 /** The item with its group, answer shape, whether it counts, and when its wait began. Pure, so host and clients agree. */
 export function needsYouItemView(item: InboxItem): NeedsYouItem {
-  const group = needsYouGroupOf(item.kind)
+  const group = needsYouGroupOf(item.kind, item.blocked)
   return {
     ...item,
     group,

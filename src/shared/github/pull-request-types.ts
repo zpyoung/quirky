@@ -55,6 +55,8 @@ export type PRInfo = {
   url: string
   checksStatus: CheckStatus
   checksSummary?: ProviderCheckSummary
+  /** GitHub's billing refusal; null when checked and absent, undefined when not read or on older hosts. */
+  checksAccountBlocker?: string | null
   updatedAt: string
   mergeable: PRMergeableState
   reviewDecision?: PRReviewDecision | null
