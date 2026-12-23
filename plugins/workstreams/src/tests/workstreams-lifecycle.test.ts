@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Context } from '@quirky/plugin-sdk'
 import { WorkstreamClose } from '../domain/workstream-close'
 import { WorkstreamCoordination } from '../domain/workstream-coordination'
@@ -83,6 +83,77 @@ function createFakeHostPorts() {
 }
 
 describe('Workstream lifecycle, multi-repo/remote membership, archive search, and reopen', () => {
+  it('launches an orchestrator by default, persists its session, and does not launch again on retry', async () => {
+    const db = new WorkstreamsDb(':memory:')
+    const { workspaces } = createFakeHostPorts()
+    const launch = vi.fn<Context['sessions']['launch']>(async () => ({
+      status: 'started',
+      sessionId: 'session-orchestrator',
+      surface: 'chat',
+      agent: 'claude',
+      model: null,
+      startedAt: '2026-12-22T00:00:00.000Z'
+    }))
+    const sessions: Context['sessions'] = {
+      launch,
+      stop: vi.fn(),
+      inspect: vi.fn(),
+      setTitle: vi.fn(),
+      agents: vi.fn(),
+      list: vi.fn(),
+      send: vi.fn()
+    }
+    const lifecycle = new WorkstreamLifecycle(db, { workspaces, sessions })
+    const input = {
+      operationId: 'create-with-agent',
+      projectKey: 'folder:p1',
+      name: 'Fix checkout',
+      goal: 'Resolve checkout failures'
+    }
+
+    try {
+      const created = await lifecycle.create(input)
+      expect(created.status).toBe('created')
+      if (created.status !== 'created') {
+        throw new Error(created.reason)
+      }
+      const ws = created.workstream
+      expect(launch).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          projectKey: input.projectKey,
+          workspaceId: ws.homeWorkspaceId,
+          agent: ws.orchestratorAgent,
+          prompt: input.goal,
+          systemPrompt: expect.stringContaining(ws.id)
+        })
+      )
+      expect(ws.orchestratorSessionId).toBe('session-orchestrator')
+      expect(ws.sessions).toEqual([
+        expect.objectContaining({
+          sessionId: ws.orchestratorSessionId,
+          role: 'orchestrator',
+          memberKey: ws.members[0]?.memberKey
+        })
+      ])
+      expect(db.getWorkstream(input.projectKey, ws.id)).toEqual(ws)
+      expect(await lifecycle.create(input)).toEqual(created)
+      expect(launch).toHaveBeenCalledTimes(1)
+
+      const optedOut = await lifecycle.create({
+        ...input,
+        operationId: 'create-without-agent',
+        launchOrchestrator: false
+      })
+      expect(optedOut).toMatchObject({
+        status: 'created',
+        workstream: { orchestratorSessionId: null, sessions: [] }
+      })
+      expect(launch).toHaveBeenCalledTimes(1)
+    } finally {
+      db.close()
+    }
+  })
+
   it('creates multi-repo + folder + remote workstream, resolves branch collisions, searches archive by doc text, and reopens at epoch 2', async () => {
     const db = new WorkstreamsDb(':memory:')
     const { files, workspaces } = createFakeHostPorts()

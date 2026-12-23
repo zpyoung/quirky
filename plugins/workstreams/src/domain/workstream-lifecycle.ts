@@ -318,7 +318,7 @@ export class WorkstreamLifecycle {
     }
 
     // Launch orchestrator session after persistence; failure leaves a recoverable stopped state.
-    if (input.launchOrchestrator && this.ports.sessions && record.homeWorkspaceId) {
+    if (input.launchOrchestrator !== false && this.ports.sessions && record.homeWorkspaceId) {
       const launched = await this.ports.sessions.launch({
         operationId: `${input.operationId}:orchestrator`,
         projectKey: record.projectKey,
