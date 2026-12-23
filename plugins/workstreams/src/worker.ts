@@ -11,13 +11,6 @@ import { WorkstreamsDb } from './store/workstreams-db'
 import { handlePanelAction, handlePanelRead } from './worker-panel'
 import { dispatchWorkstreamTool, type WorkstreamServices } from './worker-tools'
 
-const providerEnvelopeSchema = z.object({
-  consumer: z.string().min(1),
-  projectKey: z.string().min(1),
-  authority: z.string().min(1),
-  input: z.unknown()
-})
-
 async function requireProject(context: Context, projectKey: string): Promise<void> {
   const caller = context.invocation
   if (!caller || !caller.projectKeys.includes(projectKey)) {
@@ -58,18 +51,23 @@ async function verifyConsumerRequest(
   version: number,
   raw: unknown
 ): Promise<{ consumer: string; projectKey: string; input: unknown }> {
-  const env = providerEnvelopeSchema.parse(raw)
+  const caller = context.invocation
+  if (!caller || caller.kind !== 'plugin' || !caller.authority || caller.projectKeys.length !== 1) {
+    throw new Error('scope_denied')
+  }
+  const projectKey = caller.projectKeys[0]!
+  await requireProject(context, projectKey)
   const verified = await context.requests.verify({
-    consumer: env.consumer,
-    projectKey: env.projectKey,
+    consumer: caller.subject,
+    projectKey,
     name,
     version,
-    authority: env.authority
+    authority: caller.authority
   })
   if (!verified) {
     throw new Error('scope_denied')
   }
-  return { consumer: env.consumer, projectKey: env.projectKey, input: env.input }
+  return { consumer: caller.subject, projectKey, input: raw }
 }
 
 let disposed = false
