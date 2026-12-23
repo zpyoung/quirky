@@ -180,7 +180,7 @@ export async function answerTerminalQuestion(
         terminal.handle,
         { text, enter: false, interrupt: false },
         {
-          inputKind: 'driving',
+          inputKind: 'orchestration',
           requireWriteSettlement: true,
           signal,
           beforeWrite: async (writePtyId) => {
