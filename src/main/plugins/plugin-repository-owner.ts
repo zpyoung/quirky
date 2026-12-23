@@ -19,6 +19,7 @@ export function repositoryInspector(
           repoSelector: `id:${repo.id}`,
           branch,
           currentHeadOid: headCommit,
+          active: true,
           ...(known?.provider === 'github' ? { linkedGitHubPR: known.number } : {}),
           ...(known?.provider === 'gitlab' ? { linkedGitLabMR: known.number } : {})
         })

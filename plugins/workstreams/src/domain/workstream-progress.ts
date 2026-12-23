@@ -1,5 +1,6 @@
 import type { Context, ReviewIdentity } from '@quirky/plugin-sdk'
-import type { WorkstreamRecord } from './workstream-types'
+import { memberProjectKey, workspaceIdentity } from './member-project'
+import type { WorkstreamRecord, WorkstreamSessionRecord } from './workstream-types'
 
 export type MemberProgress = {
   memberKey: string
@@ -7,22 +8,24 @@ export type MemberProgress = {
   branch: string | null
   review:
     | { state: 'open' | 'draft' | 'closed' | 'merged'; identity: ReviewIdentity }
-    | { state: 'none' | 'unavailable' | 'not-applicable' }
+    | { state: 'none' | 'unavailable' | 'not-applicable' | 'not-granted' }
 }
 
 export type SessionProgress = {
   sessionId: string
-  state: 'active' | 'idle' | 'waiting' | 'ended' | 'missing' | 'unavailable'
+  state: 'active' | 'idle' | 'waiting' | 'ended' | 'missing' | 'unavailable' | 'not-granted'
   waitingReason: string | null
-}
+} & Partial<Pick<WorkstreamSessionRecord, 'memberKey' | 'role' | 'agent' | 'model'>>
 
 export type WorkstreamProgress = {
   checkedAt: number
   members: MemberProgress[]
   sessions: SessionProgress[]
+  currentStep: 'agents-working' | 'review-open' | 'agents-waiting' | 'decision-waiting' | null
 }
 
 type ProgressPorts = {
+  projects?: Pick<Context['projects'], 'catalog'>
   workspaces?: Pick<Context['workspaces'], 'inspect'>
   sessions?: Pick<Context['sessions'], 'inspect'> & Partial<Pick<Context['sessions'], 'list'>>
   repositoryReviews?: Context['repositoryReviews']
@@ -41,6 +44,21 @@ export async function readWorkstreamProgress(
   context: ProgressPorts,
   ws: WorkstreamRecord
 ): Promise<WorkstreamProgress> {
+  const catalog = await context.projects?.catalog().catch(() => null)
+  const projectKeys = new Map(
+    ws.members.map((member) => [member.memberKey, memberProjectKey(catalog, ws.projectKey, member)])
+  )
+  type Directory = Awaited<ReturnType<Context['sessions']['list']>>
+  const directories = new Map<string, Promise<Directory | null>>()
+  const directoryFor = (projectKey: string): Promise<Directory | null> => {
+    let directory = directories.get(projectKey)
+    if (!directory) {
+      directory =
+        context.sessions?.list?.({ projectKey }).catch(() => null) ?? Promise.resolve(null)
+      directories.set(projectKey, directory)
+    }
+    return directory
+  }
   const members = await readInBatches(ws.members, async (member): Promise<MemberProgress> => {
     const unavailable: MemberProgress = {
       memberKey: member.memberKey,
@@ -52,9 +70,13 @@ export async function readWorkstreamProgress(
     if (!context.workspaces || member.hostId !== 'local') {
       return unavailable
     }
+    const projectKey = projectKeys.get(member.memberKey)
+    if (!projectKey) {
+      return { ...unavailable, review: { state: 'not-granted' } }
+    }
     try {
       const workspace = await context.workspaces.inspect({
-        projectKey: ws.projectKey,
+        projectKey,
         workspaceId: member.workspaceId,
         hostId: member.hostId
       })
@@ -77,7 +99,7 @@ export async function readWorkstreamProgress(
       }
       try {
         const review = await context.repositoryReviews?.inspect({
-          projectKey: ws.projectKey,
+          projectKey,
           repoId: member.repoId,
           kind: 'review',
           branch: workspace.branch,
@@ -88,15 +110,18 @@ export async function readWorkstreamProgress(
         } else if (review?.state === 'none') {
           progress.review = { state: 'none' }
         }
-      } catch {
-        // keep the workspace facts when review access is unavailable
+      } catch (error) {
+        if (error instanceof Error && error.message === 'scope_denied') {
+          progress.review = { state: 'not-granted' }
+        }
       }
       return progress
-    } catch {
-      return unavailable
+    } catch (error) {
+      return error instanceof Error && error.message === 'scope_denied'
+        ? { ...unavailable, review: { state: 'not-granted' } }
+        : unavailable
     }
   })
-  let directory: Promise<Awaited<ReturnType<Context['sessions']['list']>> | null> | undefined
   const sessions = await readInBatches(ws.sessions, async (session): Promise<SessionProgress> => {
     if (session.stoppedAt) {
       return { sessionId: session.sessionId, state: 'ended', waitingReason: null }
@@ -106,14 +131,16 @@ export async function readWorkstreamProgress(
       state: 'unavailable',
       waitingReason: null
     }
-    if (!context.sessions) {
+    if (!context.sessions || session.hostId !== 'local') {
       return unavailable
     }
+    const member = ws.members.find((item) => item.memberKey === session.memberKey)
+    const projectKey = member ? projectKeys.get(member.memberKey) : ws.projectKey
+    if (!projectKey) {
+      return { ...unavailable, state: 'not-granted' }
+    }
     try {
-      const live = await context.sessions.inspect({
-        projectKey: ws.projectKey,
-        sessionId: session.sessionId
-      })
+      const live = await context.sessions.inspect({ projectKey, sessionId: session.sessionId })
       if (live.found) {
         return {
           sessionId: session.sessionId,
@@ -123,22 +150,16 @@ export async function readWorkstreamProgress(
       }
       // sessions.inspect only recognizes plugin launches; CLI workers live in the project directory.
       if (context.sessions.list) {
-        directory ??= context.sessions.list({ projectKey: ws.projectKey }).catch(() => null)
-        const page = await directory
+        const page = await directoryFor(projectKey)
         if (!page) {
           return unavailable
         }
-        const member = ws.members.find((m) => m.memberKey === session.memberKey)
-        const external = page.sessions.find((s) => s.sessionId === session.sessionId)
+        const external = page.sessions.find((item) => item.sessionId === session.sessionId)
         if (
           external &&
           member &&
-          external.workspaceId.replace(/^(worktree|folder):/, '') ===
-            member.workspaceId.replace(/^(worktree|folder):/, '')
+          workspaceIdentity(external.workspaceId) === workspaceIdentity(member.workspaceId)
         ) {
-          if (session.hostId !== 'local') {
-            return unavailable
-          }
           return {
             sessionId: session.sessionId,
             state: external.state,
@@ -147,12 +168,42 @@ export async function readWorkstreamProgress(
           }
         }
       }
-      return session.hostId !== 'local'
-        ? unavailable
-        : { sessionId: session.sessionId, state: 'missing', waitingReason: null }
+      return { sessionId: session.sessionId, state: 'missing', waitingReason: null }
     } catch {
       return unavailable
     }
   })
-  return { checkedAt: Date.now(), members, sessions }
+  // a worker may start after attachment, so live reads must not depend on another registration.
+  const discovered = await readInBatches(ws.members, async (member): Promise<SessionProgress[]> => {
+    const projectKey = projectKeys.get(member.memberKey)
+    if (!projectKey || member.hostId !== 'local' || ws.status !== 'active') {
+      return []
+    }
+    const directory = await directoryFor(projectKey)
+    return (directory?.sessions ?? [])
+      .filter(
+        (item) =>
+          workspaceIdentity(item.workspaceId) === workspaceIdentity(member.workspaceId) &&
+          !ws.sessions.some((recorded) => recorded.sessionId === item.sessionId)
+      )
+      .map((item): SessionProgress => ({
+        sessionId: item.sessionId,
+        memberKey: member.memberKey,
+        role: 'worker',
+        agent: item.agent ?? 'unknown',
+        state: item.state,
+        waitingReason: item.state === 'waiting' ? (item.unavailable ?? 'Waiting for input.') : null
+      }))
+  })
+  sessions.push(...discovered.flat())
+  const currentStep = ws.decisions.some((decision) => decision.state !== 'settled')
+    ? 'decision-waiting'
+    : sessions.some((session) => session.state === 'waiting')
+      ? 'agents-waiting'
+      : sessions.some((session) => session.state === 'active')
+        ? 'agents-working'
+        : members.some((member) => member.review.state === 'open')
+          ? 'review-open'
+          : null
+  return { checkedAt: Date.now(), members, sessions, currentStep }
 }

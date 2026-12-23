@@ -6,6 +6,7 @@ import type { WorkstreamCoordination } from './domain/workstream-coordination'
 import type { WorkstreamDecisions } from './domain/workstream-decisions'
 import type { WorkstreamLifecycle } from './domain/workstream-lifecycle'
 import { readWorkstreamProgress, type WorkstreamProgress } from './domain/workstream-progress'
+import { memberProjectKey, workspaceIdentity } from './domain/member-project'
 import type { WorkstreamRecord } from './domain/workstream-types'
 import type { WorkstreamsDb } from './store/workstreams-db'
 
@@ -293,14 +294,16 @@ export async function dispatchWorkstreamTool(
     case 'workstreams_member_attach': {
       const { id, ...input } = attachMemberArgs.parse(args)
       const ws = services.db.getWorkstream(req.projectKey, id)
-      const directory = await context.sessions
-        ?.list?.({ projectKey: req.projectKey })
-        .catch(() => null)
+      const catalog = await context.projects?.catalog().catch(() => null)
+      const memberProject = memberProjectKey(catalog, req.projectKey, input)
+      const directory =
+        memberProject && input.hostId === 'local'
+          ? await context.sessions?.list?.({ projectKey: memberProject }).catch(() => null)
+          : null
       const discovered = (directory?.sessions ?? [])
         .filter(
           (session) =>
-            session.workspaceId.replace(/^(worktree|folder):/, '') ===
-              input.workspaceId.replace(/^(worktree|folder):/, '') &&
+            workspaceIdentity(session.workspaceId) === workspaceIdentity(input.workspaceId) &&
             !ws?.sessions.some((registered) => registered.sessionId === session.sessionId)
         )
         .map((session) => ({ sessionId: session.sessionId, agent: session.agent ?? 'unknown' }))

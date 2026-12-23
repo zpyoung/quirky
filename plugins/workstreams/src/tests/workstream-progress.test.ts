@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import { readWorkstreamProgress } from '../domain/workstream-progress'
 import type { WorkstreamMember, WorkstreamSessionRecord } from '../domain/workstream-types'
@@ -79,6 +79,58 @@ function session(
 }
 
 describe('Workstream progress reads', () => {
+  it('reports a missing project grant without inspecting the member or its agents', async () => {
+    const ws = await createWork()
+    const api = ws.members[1]
+    if (!api) {
+      throw new Error('Missing API member')
+    }
+    ws.members = [api]
+    ws.sessions = [session('api-worker', api)]
+    const forbidden = vi.fn(async () => {
+      throw new Error('Must not read an ungranted project')
+    })
+    const progress = await readWorkstreamProgress(
+      {
+        projects: {
+          catalog: async () => ({
+            approved: [ws.projectKey],
+            projects: [{ id: 'checkout', displayName: 'Checkout', sourceRepoIds: ['web'] }],
+            repos: [],
+            worktrees: [],
+            folders: [],
+            groups: [],
+            detached: []
+          })
+        },
+        workspaces: { inspect: forbidden },
+        sessions: { inspect: forbidden, list: forbidden }
+      },
+      ws
+    )
+    expect(progress.members[0]?.review.state).toBe('not-granted')
+    expect(progress.sessions[0]?.state).toBe('not-granted')
+    expect(forbidden).not.toHaveBeenCalled()
+  })
+
+  it('infers review progress from an open review even without summaries or in-progress tasks', async () => {
+    const ws = await createWork()
+    const progress = await readWorkstreamProgress(
+      {
+        workspaces: { inspect: async () => ({ ...inspectableGit, dirtyPaths: [] }) },
+        repositoryReviews: {
+          inspect: async () => ({
+            state: 'open',
+            identity: { provider: 'gitlab', repo: 'shop/api', number: 19 },
+            headSha: 'b'.repeat(40)
+          })
+        }
+      },
+      ws
+    )
+    expect(progress.currentStep).toBe('review-open')
+  })
+
   it('joins each workspace and agent to its live branch review without rewriting issue or membership history', async () => {
     const ws = await createWork()
     const [web, api] = ws.members
@@ -166,6 +218,7 @@ describe('Workstream progress reads', () => {
     ])
     expect(ws).toEqual(before)
     expect(db.getWorkstream(ws.projectKey, ws.id)?.tracker?.id).toBe('QRK-42')
+    expect(progress.currentStep).toBe('agents-waiting')
   })
 
   it('keeps remote paths off local inspection and distinguishes no review from unavailable or ended work', async () => {
@@ -231,7 +284,7 @@ describe('Workstream progress reads', () => {
     expect(denied.members[0]).toMatchObject({
       workspace: 'git',
       branch: 'feature/current',
-      review: { state: 'unavailable' }
+      review: { state: 'not-granted' }
     })
     const olderHost = await readWorkstreamProgress({}, ws)
     expect(olderHost.members.every((item) => item.workspace === 'unavailable')).toBe(true)

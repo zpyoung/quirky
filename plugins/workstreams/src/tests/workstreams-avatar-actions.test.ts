@@ -78,7 +78,17 @@ it('lets the avatar discover, create, start and maintain a scoped workstream thr
   // SAFETY: this partial test context supplies every port used by the registered tools exercised below.
   const context = {
     invocation: { kind: 'avatar', subject: 'a'.repeat(64), projectKeys: [projectKey] },
-    projects: { catalog: async () => ({ approved: [projectKey] }) },
+    projects: {
+      catalog: async () => ({
+        approved: [projectKey],
+        projects: [{ id: 'avatar', displayName: 'Avatar', sourceRepoIds: ['web'] }],
+        repos: [{ id: 'web', projectGroupId: null }],
+        worktrees: [{ id: 'worktree:web', repoId: 'web', projectId: 'avatar' }],
+        folders: [{ id: 'home', name: 'Home', projectGroupId: null }],
+        groups: [],
+        detached: []
+      })
+    },
     profile: { directory: async () => ({ path: dir, generation: 'current' }) },
     workspaces: {
       inspect: inspectWorkspace,
