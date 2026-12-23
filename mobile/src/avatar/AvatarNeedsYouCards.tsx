@@ -23,7 +23,7 @@ export const AVATAR_ITEM_KIND_LABELS: Readonly<Record<AvatarCoverableKind, strin
   approval: 'Approval',
   'agent-finished': 'Agent finished',
   'ci-failing': 'Checks failing',
-  'pr-ready': 'PR ready to merge',
+  'pr-ready': 'PR checks passed',
   'pr-merged': 'PR merged',
   'orchestration-gate': 'Orchestration gate',
   'agent-tool-request': 'Agent tool request'

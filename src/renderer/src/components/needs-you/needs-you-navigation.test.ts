@@ -234,7 +234,13 @@ describe('Needs you source navigation', () => {
     const update = entry({
       kind,
       source: { kind: 'pull-request', id: '35', repoId: worktree.repoId, worktreeId: worktree.id },
-      context: 'Hide stores from future searches\nhttps://github.com/owner/shop/pull/35'
+      context: [
+        'Hide stores from future searches',
+        ...(kind === 'pr-ready'
+          ? ["Agent reviews aren't checked here. Read the review before merging."]
+          : []),
+        'https://github.com/owner/shop/pull/35'
+      ].join('\n')
     })
 
     expect(goToNeedsYouSource(update)).toBe(true)

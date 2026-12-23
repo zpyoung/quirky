@@ -288,6 +288,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pull-request-checks-needs-you",
+      "sourceSha": "8297054e205e10acb15438776109c823392d1cce",
+      "runId": 51428843933,
+      "specs": ["tests/e2e/pull-request-checks-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "mercury-spend-settings",
       "sourceSha": "ba7262c50698ad520652b8cd36a8ebe11de2e00e",
       "runId": 49144674132,

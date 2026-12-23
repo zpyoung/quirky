@@ -105,7 +105,7 @@
       "glyph": {
         "failed": "실패",
         "merged": "병합됨",
-        "ready": "병합 준비됨",
+        "ready": "검사 통과",
         "finished": "완료됨"
       },
       "cancel": {

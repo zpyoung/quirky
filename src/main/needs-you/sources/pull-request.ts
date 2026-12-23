@@ -68,7 +68,7 @@ function factsOf(pr: PRInfo): PullRequestFacts {
 
 const TITLES: Record<PullRequestKind, (pr: PRInfo) => string> = {
   'ci-failing': (pr) => `Checks failing on #${pr.number}`,
-  'pr-ready': (pr) => `#${pr.number} is ready to merge`,
+  'pr-ready': (pr) => `Checks passed on #${pr.number}`,
   'pr-merged': (pr) => `#${pr.number} was merged`
 }
 
@@ -80,6 +80,10 @@ function pullRequestInput(
   pr: PRInfo
 ): InboxItemInput {
   const title = TITLES[kind](pr)
+  const reviewNotice =
+    kind === 'pr-ready'
+      ? "Agent reviews aren't checked here. Read the review before merging."
+      : null
   return {
     kind,
     source: {
@@ -88,7 +92,7 @@ function pullRequestInput(
       repoId: worktree.repoId,
       worktreeId: worktree.id
     },
-    originalText: `${title}: ${pr.title}`,
+    originalText: [`${title}: ${pr.title}`, reviewNotice].filter(Boolean).join('\n'),
     floor: null,
     blocked: false,
     informational: true,
@@ -96,7 +100,7 @@ function pullRequestInput(
     directNotice: null,
     origin: describeItemOrigin({ worktreeId: worktree.id }),
     title,
-    context: `${pr.title}\n${pr.url}`
+    context: [pr.title, reviewNotice, pr.url].filter(Boolean).join('\n')
   }
 }
 
@@ -105,7 +109,7 @@ function branchName(branch: string): string {
 }
 
 /**
- * Updates from the PRs of this host's git worktrees: checks failing, ready to merge, and merged.
+ * Updates from the PRs of this host's git worktrees: checks failing, checks passed, and merged.
  * Both persisted window caches and host refresh outcomes feed the same facts. Outstanding updates
  * can be rechecked through the shared refresh queue without a visible PR sidebar. Folders have no PR.
  *
@@ -288,8 +292,15 @@ export class PullRequestSource {
 
       const ready = track('pr-ready')
       if (facts.ready) {
-        if (!open.has(ready) && isNewlyTrue(before?.ready, () => dismissed(ready))) {
-          raise('pr-ready')
+        const existing = open.get(ready)
+        const input = pullRequestInput('pr-ready', repo.id, worktree, branch, pr)
+        const changed = existing
+          ? existing.title !== input.title ||
+            existing.context !== input.context ||
+            existing.originalText !== input.originalText
+          : isNewlyTrue(before?.ready, () => dismissed(ready))
+        if (changed) {
+          ledger.record(input)
         }
       } else if (open.has(ready)) {
         end(ready, 'withdrawn')

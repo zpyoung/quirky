@@ -112,14 +112,21 @@ describe('PullRequestSource', () => {
     dispose()
   })
 
-  it('raises ready to merge when an open PR is green and mergeable, and withdraws it when it is not', async () => {
+  it('reports passing checks without claiming the agent review is done, and withdraws on requested changes', async () => {
     const { source, open, ended, dispose } = setup()
     await source.observe(cacheOf(pr({ checksStatus: 'pending' })))
     expect(open()).toEqual([])
 
     await source.observe(cacheOf(pr({ checksStatus: 'success' })))
     expect(open()).toEqual([
-      expect.objectContaining({ kind: 'pr-ready', title: '#812 is ready to merge' })
+      expect.objectContaining({
+        kind: 'pr-ready',
+        title: 'Checks passed on #812',
+        originalText:
+          "Checks passed on #812: Native picker\nAgent reviews aren't checked here. Read the review before merging.",
+        context:
+          "Native picker\nAgent reviews aren't checked here. Read the review before merging.\nhttps://github.com/acme/quirky/pull/812"
+      })
     ])
 
     await source.observe(
@@ -127,6 +134,54 @@ describe('PullRequestSource', () => {
     )
     expect(open()).toEqual([])
     expect(ended()[0]?.resolution).toMatchObject({ by: 'source', reason: 'withdrawn' })
+    dispose()
+  })
+
+  it('repairs an outstanding merge recommendation in place after restart without repeating it', async () => {
+    const { source, make, ledger, open, dispose } = setup()
+    await source.observe(cacheOf(pr({ checksStatus: 'success' })))
+    const existing = open()[0]
+    if (!existing) {
+      throw new Error('Expected an outstanding PR update')
+    }
+    ledger.record({
+      ...existing,
+      title: '#812 is ready to merge',
+      originalText: '#812 is ready to merge: Native picker',
+      context: 'Native picker\nhttps://github.com/acme/quirky/pull/812'
+    })
+    let changes = 0
+    const unsubscribe = ledger.onChange(() => {
+      changes++
+    })
+    const restarted = make()
+
+    await restarted.observe(cacheOf(pr({ checksStatus: 'success' })))
+    await restarted.observe(cacheOf(pr({ checksStatus: 'success' })))
+
+    expect(open()).toEqual([
+      expect.objectContaining({
+        id: existing.id,
+        holdKey: existing.holdKey,
+        waitStartAt: existing.waitStartAt,
+        title: 'Checks passed on #812',
+        originalText: expect.stringContaining("Agent reviews aren't checked here."),
+        context: expect.stringContaining("Agent reviews aren't checked here.")
+      })
+    ])
+    expect(changes).toBe(1)
+    unsubscribe()
+    dispose()
+  })
+
+  it('does not revive a cleared passing-checks update after restart', async () => {
+    const { source, make, ledger, open, dispose } = setup()
+    await source.observe(cacheOf(pr({ checksStatus: 'success' })))
+    ledger.clearUpdates({ all: true }, 'you', 'desktop')
+
+    await make().observe(cacheOf(pr({ checksStatus: 'success' })))
+
+    expect(open()).toEqual([])
     dispose()
   })
 
@@ -192,7 +247,7 @@ describe('PullRequestSource', () => {
       fetchedAt: 40
     })
     expect(open()).toEqual([
-      expect.objectContaining({ kind: 'pr-ready', title: '#813 is ready to merge' })
+      expect.objectContaining({ kind: 'pr-ready', title: 'Checks passed on #813' })
     ])
     dispose()
   })
