@@ -336,8 +336,21 @@ export function useCombinedDiffViewRestore({
   ])
 
   const invalidateViewStateCache = useCallback((): void => {
-    rememberCombinedDiffView(memoryLeaseRef.current, { view: undefined })
-  }, [])
+    const unsavedSections = sectionsRef.current.filter(hasUnsavedEdit)
+    rememberCombinedDiffView(memoryLeaseRef.current, {
+      view:
+        unsavedSections.length === 0
+          ? undefined
+          : {
+              // Why empty: no list matches it, so a remount rebuilds and only carries these edits over.
+              entrySignature: '',
+              gitStatusSignature: '',
+              sections: unsavedSections,
+              sectionHeights: {},
+              loadedIndices: []
+            }
+    })
+  }, [sectionsRef])
 
   return {
     invalidateViewStateCache,

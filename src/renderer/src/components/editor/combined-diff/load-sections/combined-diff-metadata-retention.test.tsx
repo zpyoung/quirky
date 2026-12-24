@@ -305,6 +305,28 @@ it.each(listChanges)(
   }
 )
 
+it('keeps an unsaved edit when another file reloads just before the tab goes to the background', async () => {
+  mocks.fetch.mockResolvedValue(textResult())
+  const review: Review = { status: entries(2), file, viewStateKey: 'sibling-reload' }
+  const hook = renderReview(review)
+  await visitAll(hook, 2)
+  act(() => hook.result.current.setSections((prev) => prev.map(edit('file-0.ts'))))
+  act(() => hook.result.current.retry.requestSectionReload(1))
+  hook.unmount()
+  mocks.fetch.mockClear()
+  mocks.fetch.mockResolvedValue(textResult('changed on disk'))
+
+  const reopened = renderReview(review)
+  await visitAll(reopened, 2)
+
+  expect(
+    reopened.result.current.sections.map(({ dirty, modifiedContent }) => [dirty, modifiedContent])
+  ).toEqual([
+    [true, 'draft'],
+    [false, 'changed on disk']
+  ])
+})
+
 it('keeps an unsaved edit in a snapshot review when its file is staged', async () => {
   mocks.fetch.mockResolvedValue(textResult())
   const status = entries(2)
