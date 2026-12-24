@@ -1,8 +1,13 @@
 import { useMemo, useState, type ComponentPropsWithoutRef } from 'react'
 import type { ExtraProps } from 'streamdown'
 import type { ChatMarkdownExtension } from '../../chat/markdown'
+import { getAgentCatalog } from '@/lib/agent-catalog'
 import { useAvatarChat } from './avatar-chat-context'
 import { ClaimChip } from './ClaimChip'
+import { useAvatarTerminalName } from './avatar-terminal-name'
+import { useChatTurnEnv } from '../../native-chat/chat-turn-env-context'
+import { parseExecutionHostId } from '../../../../../shared/execution-host'
+import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import {
   CLAIM_PLACEHOLDER_PROPERTIES,
   CLAIM_PLACEHOLDER_TAG,
@@ -21,6 +26,24 @@ function attribute(props: DataProps, name: string): unknown {
   return name in props ? Reflect.get(props, name) : undefined
 }
 
+function TerminalName({
+  id,
+  children
+}: {
+  id: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  const { target } = useChatTurnEnv()
+  const avatar = useAvatarChat()
+  const sources = avatar?.state?.items.filter((item) => item.source.id.startsWith(id)) ?? []
+  const source = sources.length === 1 ? sources[0] : undefined
+  const host = parseExecutionHostId(source?.hostId ?? 'local')
+  const readTarget: RuntimeClientTarget =
+    host?.kind === 'runtime' ? { kind: 'environment', environmentId: host.environmentId } : target
+  const name = useAvatarTerminalName(readTarget, source?.source.id ?? id)
+  return <>{name ?? children}</>
+}
+
 function createExtension(nonce: string, turnId: string | null): ChatMarkdownExtension {
   function ClaimPlaceholder({ node: _node, children, ...props }: DataProps): React.JSX.Element {
     const kind = attribute(props, 'data-avatar-claim-kind')
@@ -30,10 +53,13 @@ function createExtension(nonce: string, turnId: string | null): ChatMarkdownExte
     // only this reply's parser stamps the nonce, so raw html in the reply can't pose as a claim
     if (
       attribute(props, 'data-avatar-claim') !== nonce ||
-      (kind !== 'checked' && kind !== 'relayed') ||
+      (kind !== 'checked' && kind !== 'relayed' && kind !== 'terminal') ||
       typeof id !== 'string'
     ) {
       return <>{children}</>
+    }
+    if (kind === 'terminal') {
+      return <TerminalName id={id}>{children}</TerminalName>
     }
     return (
       <ClaimChip
@@ -46,7 +72,17 @@ function createExtension(nonce: string, turnId: string | null): ChatMarkdownExte
     )
   }
   return {
-    remarkPlugins: [createRemarkClaimMarkers(nonce)],
+    remarkPlugins: [
+      createRemarkClaimMarkers(
+        nonce,
+        getAgentCatalog().flatMap((agent) => [
+          agent.id,
+          agent.label,
+          ...(agent.searchAliases ?? []),
+          ...(agent.id === 'claude' ? ['Claude Code'] : [])
+        ])
+      )
+    ],
     sanitize: {
       tagNames: [CLAIM_PLACEHOLDER_TAG],
       attributes: { [CLAIM_PLACEHOLDER_TAG]: [...CLAIM_PLACEHOLDER_PROPERTIES] }

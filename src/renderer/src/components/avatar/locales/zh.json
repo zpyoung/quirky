@@ -52,6 +52,7 @@
           "workstream_other": "{{count}} 个工作流"
         },
         "claim": {
+          "agent": "代理",
           "checked": "{{label}} · {{state}} · {{time}} 已核实",
           "relayed": "据 {{source}} · {{age}}"
         },

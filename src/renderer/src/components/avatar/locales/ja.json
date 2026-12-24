@@ -52,6 +52,7 @@
           "workstream_other": "ワークストリーム {{count}} 件"
         },
         "claim": {
+          "agent": "Agent",
           "checked": "{{label}} · {{state}} · {{time}} に確認",
           "relayed": "{{source}} による · {{age}}"
         },
