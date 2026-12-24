@@ -1,5 +1,8 @@
+import type { Context } from '@quirky/plugin-sdk'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { isCoordinatorStarting } from '../domain/coordinator-launch'
 import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
+import { reconcileWorkstreamCompletion } from '../domain/workstream-completion'
 import { readWorkstreamProgress } from '../domain/workstream-progress'
 import type { WorkstreamMember, WorkstreamSessionRecord } from '../domain/workstream-types'
 import { WorkstreamsDb } from '../store/workstreams-db'
@@ -334,5 +337,151 @@ describe('Workstream progress reads', () => {
     const olderHost = await readWorkstreamProgress({}, ws)
     expect(olderHost.members.every((item) => item.workspace === 'unavailable')).toBe(true)
     expect(olderHost.sessions[0]?.state).toBe('unavailable')
+  })
+
+  it('keeps a starting coordinator out of the worker list until its launch is saved', async () => {
+    // the packaged-startup failure listed this unsaved coordinator as "Worker · claude · Idle".
+    const homeId = 'quirky.workstreams:folder:checkout-cutover'
+    const terminalId = 'term_b7884300-2141-4d25-a919-87fb6affc17c'
+    const pendingLaunch: {
+      finish?: (result: Awaited<ReturnType<Context['sessions']['launch']>>) => void
+    } = {}
+    const launch = vi.fn<Context['sessions']['launch']>(
+      () =>
+        new Promise((resolve) => {
+          pendingLaunch.finish = resolve
+        })
+    )
+    const directory = {
+      sessions: [
+        {
+          sessionId: terminalId,
+          workspaceId: homeId,
+          workspaceName: 'checkout-cutover',
+          agent: 'claude',
+          title: 'claude',
+          state: 'idle' as const,
+          unavailable: null
+        }
+      ]
+    }
+    const workspaces: Context['workspaces'] = {
+      createWorktree: vi.fn(),
+      removeWorktree: vi.fn(),
+      async createFolder() {
+        return {
+          status: 'created',
+          workspaceId: homeId,
+          hostId: 'local',
+          path: '/home/checkout-cutover',
+          createdFiles: []
+        }
+      },
+      deleteFolder: vi.fn(),
+      async inspect() {
+        return { ...inspectableGit, kind: 'folder', branch: null, headOid: null, dirtyPaths: [] }
+      },
+      readFile: vi.fn(),
+      writeFile: vi.fn(),
+      copyFile: vi.fn()
+    }
+    const sessions: Context['sessions'] = {
+      launch,
+      stop: vi.fn(),
+      async inspect() {
+        return {
+          found: false,
+          state: 'missing',
+          workspaceId: null,
+          hostId: null,
+          waitingReason: null
+        }
+      },
+      setTitle: vi.fn(),
+      agents: vi.fn(),
+      async list() {
+        return directory
+      },
+      send: vi.fn()
+    }
+    const ports = { workspaces, sessions }
+    const lifecycle = new WorkstreamLifecycle(db, ports)
+    const created = await lifecycle.create({
+      operationId: 'create-checkout-cutover',
+      projectKey: 'folder:workstreams-proof',
+      name: 'Checkout Cutover',
+      goal: 'Ship Workstreams plugin cleanly'
+    })
+    if (created.status !== 'created') {
+      throw new Error(created.reason)
+    }
+    const read = () => {
+      const ws = db.getWorkstream('folder:workstreams-proof', created.workstream.id)
+      if (!ws) {
+        throw new Error('Missing workstream')
+      }
+      return ws
+    }
+
+    expect(isCoordinatorStarting(created.workstream.id)).toBe(true)
+    const starting = await reconcileWorkstreamCompletion(ports, db, read())
+    expect(starting.workstream.status).toBe('active')
+    expect(starting.progress.members[0]?.review.state).toBe('not-applicable')
+    expect(starting.progress.sessions).toEqual([])
+    expect(starting.progress.agentsIdle).toBe(false)
+
+    pendingLaunch.finish?.({
+      status: 'started',
+      sessionId: terminalId,
+      surface: 'terminal',
+      agent: 'claude',
+      model: null,
+      startedAt: '2026-12-24T04:27:14.000Z'
+    })
+    await lifecycle.whenIdle()
+    expect(isCoordinatorStarting(created.workstream.id)).toBe(false)
+    const started = await reconcileWorkstreamCompletion(ports, db, read())
+    expect(started.workstream.sessions).toMatchObject([
+      { sessionId: terminalId, role: 'orchestrator' }
+    ])
+    expect(started.progress.sessions).toEqual([
+      { sessionId: terminalId, state: 'idle', waitingReason: null }
+    ])
+  })
+
+  it('still lists an unregistered agent in the home folder when no coordinator is starting', async () => {
+    const ws = await createWork()
+    const home = ws.members[2]
+    if (!home) {
+      throw new Error('Missing folder member')
+    }
+    home.kind = 'home'
+    ws.members = [home]
+    const list = async () => ({
+      sessions: [
+        {
+          sessionId: 'term_manual',
+          workspaceId: home.workspaceId,
+          workspaceName: 'design',
+          agent: 'claude',
+          title: 'claude',
+          state: 'idle' as const,
+          unavailable: null
+        }
+      ]
+    })
+    const ports: Parameters<typeof readWorkstreamProgress>[0] = {
+      sessions: {
+        async inspect() {
+          throw new Error('No recorded sessions')
+        },
+        list
+      }
+    }
+    expect((await readWorkstreamProgress(ports, ws)).sessions).toMatchObject([
+      { sessionId: 'term_manual', role: 'worker', agent: 'claude', state: 'idle' }
+    ])
+    ws.orchestratorRestart = { ownerId: 'restarting', lifecycleEpoch: ws.lifecycleEpoch }
+    expect((await readWorkstreamProgress(ports, ws)).sessions).toEqual([])
   })
 })

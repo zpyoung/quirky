@@ -97,7 +97,7 @@ export async function exerciseIssuePanel(
   page: Page,
   root: string,
   first: { hash: string },
-  rebuild: () => Promise<{ hash: string }>,
+  rebuild: (edit?: string | RegExp) => Promise<{ hash: string }>,
   archive: Archive = 'empty'
 ) {
   const frame = page.frameLocator('iframe[title="Issues"]')
@@ -148,7 +148,8 @@ export async function exerciseIssuePanel(
       originalHtml.replace('Refresh issues', 'Refresh tracker').replace('>Refresh<', '>Reload<')
     )
     await writeFile(triage, originalTriage.replace('now - staleDays * DAY_MS', 'now + DAY_MS'))
-    const changed = await rebuild()
+    // the bundle may rename DAY_MS where several modules declare it.
+    const changed = await rebuild(/\bnow \+ DAY_MS\d*\b/)
     expect(changed.hash).not.toBe(first.hash)
     await expect(frame.getByRole('button', { name: 'Reload', exact: true })).toBeVisible({
       timeout: 30000

@@ -1,4 +1,5 @@
 import type { Context, ReviewIdentity } from '@quirky/plugin-sdk'
+import { isCoordinatorStarting } from './coordinator-launch'
 import { memberProjectKey, workspaceIdentity } from './member-project'
 import { withinSyncDeadline } from './workstream-sync-deadline'
 import type { WorkstreamRecord, WorkstreamSessionRecord } from './workstream-types'
@@ -43,12 +44,16 @@ async function readInBatches<T, R>(items: T[], read: (item: T) => Promise<R>): P
   return results
 }
 
-/** Reads live progress without changing workstream state; unreachable hosts remain unknown. */
+/**
+ * Reads live progress without changing workstream state; unreachable hosts remain unknown.
+ * While the coordinator is starting, agents in the home workspace are not reported as workers.
+ */
 export async function readWorkstreamProgress(
   context: ProgressPorts,
   ws: WorkstreamRecord,
   deadline?: number
 ): Promise<WorkstreamProgress> {
+  const homeSessionsPending = isCoordinatorStarting(ws.id) || Boolean(ws.orchestratorRestart)
   const read = <T>(fn: () => Promise<T>) => withinSyncDeadline(deadline, fn)
   const catalog = await read(async () => context.projects?.catalog()).catch(() => null)
   const readProjects = context.invocation?.readProjectKeys
@@ -227,6 +232,10 @@ export async function readWorkstreamProgress(
   const discovered = await readInBatches(ws.members, async (member): Promise<SessionProgress[]> => {
     const projectKey = projectKeys.get(member.memberKey)
     if (!projectKey || member.hostId !== 'local' || ws.status !== 'active') {
+      return []
+    }
+    // the coordinator's session is saved only after its launch returns, so it would read as a worker.
+    if (homeSessionsPending && member.kind === 'home') {
       return []
     }
     const directory = await directoryFor(projectKey)
