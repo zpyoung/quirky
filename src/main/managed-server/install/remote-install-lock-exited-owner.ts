@@ -4,6 +4,7 @@
  */
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
+import { posixExclusiveMkdir } from './remote-exclusive-mkdir'
 import {
   posixStateMutationGroupRecord,
   posixStateMutationPidRecord
@@ -54,7 +55,7 @@ function posixMutationAdmission(
   const ownerPath = quotePosixShell(`${lockDir.replace(/\/+$/u, '')}/${exitedOwner.fileName}`)
   return [
     'if [ "$current_exited" = 1 ]; then current_exited=0;',
-    `if mkdir ${quotePosixShell(exitedOwner.mutationLock)} 2>/dev/null; then held_mutation=${quotePosixShell(exitedOwner.mutationLock)};`,
+    `if ${posixExclusiveMkdir(quotePosixShell(exitedOwner.mutationLock))}; then held_mutation=${quotePosixShell(exitedOwner.mutationLock)};`,
     `owns_mutation=1; ${posixStateMutationPidRecord('"$held_mutation"', 'owns_mutation=0;')}`,
     posixStateMutationGroupRecord('"$held_mutation"'),
     `[ "$owns_mutation" = 1 ] && [ "$(cat ${ownerPath} 2>/dev/null)" = ${quotePosixShell(exitedOwner.token)} ] &&`,

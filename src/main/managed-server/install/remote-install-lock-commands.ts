@@ -1,6 +1,7 @@
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import type { RemoteHostPlatform } from '../../ssh/ssh-remote-platform'
 import * as exitedOwnerSteal from './remote-install-lock-exited-owner'
+import { posixExclusiveMkdir } from './remote-exclusive-mkdir'
 
 const INSTALL_LOCK_BOOT_ID_NAME = '.boot-id'
 
@@ -99,11 +100,6 @@ function posixStealInstallLockCommand(
     'else echo BUSY; fi;',
     'else echo BUSY; fi; fi'
   ].join(' ')
-}
-
-function posixExclusiveMkdir(escapedDirectory: string): string {
-  // uutils 0.2.2 mkdir can report success after losing an EEXIST race.
-  return `mkdir ${escapedDirectory} 2>/dev/null && (set -C; : > ${escapedDirectory}/.mkdir-owner) 2>/dev/null`
 }
 
 function posixCurrentBootIdentityAssignment(

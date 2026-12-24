@@ -25,6 +25,7 @@ import {
 } from '../activation/quirkyd-activation-fence-scope'
 import { quotePosixShell } from '../../../shared/shell-argument-quoting'
 import { joinRemotePath } from '../../ssh/ssh-remote-platform'
+import { posixExclusiveMkdir } from '../install/remote-exclusive-mkdir'
 import { pruneQuirkydSnapshotsScript } from './quirkyd-state-snapshot-space'
 import {
   QUIRKYD_SNAPSHOT_FAILURE,
@@ -76,7 +77,7 @@ export function serializedStateMutationCommand(
   const guarded = [
     `lock=${lock};`,
     `mkdir -p ${quotePosixShell(baseDir)} 2>/dev/null;`,
-    'if ! mkdir "$lock" 2>/dev/null; then',
+    `if ! { ${posixExclusiveMkdir('"$lock"')}; }; then`,
     'holder=$(cat "$lock/pid" 2>/dev/null); group=$(cat "$lock/pgid" 2>/dev/null);',
     // No pid yet: no work began, and the pid write is exclusive, so a late writer backs off.
     'if [ -z "$holder" ]; then',
@@ -86,7 +87,7 @@ export function serializedStateMutationCommand(
     // No group recorded: a live pid, or a beat within three, still holds; past that it is gone.
     `elif kill -0 "$holder" 2>/dev/null || [ -z "$(find "$lock" -maxdepth 0 -mmin +${staleMinutes} 2>/dev/null)" ]; then ${busy}`,
     'fi;',
-    `rm -rf "$lock"; mkdir "$lock" 2>/dev/null || { ${busy} }; fi;`,
+    `rm -rf "$lock"; ${posixExclusiveMkdir('"$lock"')} || { ${busy} }; fi;`,
     posixStateMutationPidRecord('"$lock"', busy),
     // Rechecked once the lock is held: an exited-owner steal holds it across the fence takeover.
     owned
