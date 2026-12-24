@@ -237,6 +237,24 @@ describe('a call waiting on an unwatched card', () => {
     expect(String(outcome?.message)).toContain('may have run anyway')
     expect(String(outcome?.message)).toContain('socket hang up')
   })
+
+  it('tells the avatar to leave an unanswered card alone until the user writes', async () => {
+    const { harness, answers, nextTurn } = unwatchedCards()
+    await harness.gate.invoke(SESSION_ID, {
+      verb: 'worktree.rm',
+      args: { worktree: BILLING_WORKTREE }
+    })
+
+    nextTurn()
+    answers[0]?.('timed-out')
+    await settle()
+
+    expect(harness.rpc.mutations()).toEqual([])
+    const [outcome] = heldOutcomes(harness)
+    expect(outcome).toMatchObject({ outcome: 'unanswered', code: 'avatar_floor_timed_out' })
+    expect(String(outcome?.message)).toContain('No answer within 600 s.')
+    expect(String(outcome?.message)).toContain("Don't ask again until the user writes")
+  })
 })
 
 const READ_WORKER = {

@@ -6,7 +6,11 @@
         "avatarReport": "已转给头像：{{report}}",
         "avatarAnswered": "你的回答：{{answer}}",
         "avatarActedOnCard": "你处理了一张卡片",
-        "avatarRulesSent": "已将你当前的规则发给头像"
+        "avatarRulesSent": "已将你当前的规则发给头像",
+        "avatarHeldCallRan": "你在卡片上批准的操作已运行",
+        "avatarHeldCallUnanswered": "卡片无人回答，因此其操作未运行",
+        "avatarHeldCallFailed": "你在卡片上批准的操作失败了",
+        "avatarHeldCallNotRun": "卡片上的操作未运行"
       }
     }
   }

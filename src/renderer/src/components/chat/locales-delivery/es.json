@@ -6,7 +6,11 @@
         "avatarReport": "Enviado al avatar: {{report}}",
         "avatarAnswered": "Respondiste: {{answer}}",
         "avatarActedOnCard": "Actuaste sobre una tarjeta",
-        "avatarRulesSent": "El avatar recibió tus reglas actuales"
+        "avatarRulesSent": "El avatar recibió tus reglas actuales",
+        "avatarHeldCallRan": "Se ejecutó una acción que aprobaste en una tarjeta",
+        "avatarHeldCallUnanswered": "Una tarjeta no recibió respuesta, así que su acción no se ejecutó",
+        "avatarHeldCallFailed": "Falló una acción que aprobaste en una tarjeta",
+        "avatarHeldCallNotRun": "Una acción de una tarjeta no se ejecutó"
       }
     }
   }

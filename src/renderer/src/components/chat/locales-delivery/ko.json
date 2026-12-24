@@ -6,7 +6,11 @@
         "avatarReport": "아바타에게 전달됨: {{report}}",
         "avatarAnswered": "내 답변: {{answer}}",
         "avatarActedOnCard": "카드에서 작업을 했습니다",
-        "avatarRulesSent": "아바타에게 현재 규칙을 전달했습니다"
+        "avatarRulesSent": "아바타에게 현재 규칙을 전달했습니다",
+        "avatarHeldCallRan": "카드에서 승인한 작업이 실행되었습니다",
+        "avatarHeldCallUnanswered": "카드에 답이 없어 작업이 실행되지 않았습니다",
+        "avatarHeldCallFailed": "카드에서 승인한 작업이 실패했습니다",
+        "avatarHeldCallNotRun": "카드의 작업이 실행되지 않았습니다"
       }
     }
   }

@@ -57,7 +57,7 @@ export type AvatarAuthorityOptions = {
   /** The avatar's verbs that draft and message bots. */
   botVerbs?: AvatarBotVerbPort
   /** The avatar's own gate only: where its cards' ask ids are remembered. */
-  ownHolds?: Pick<AvatarGateHoldIds, 'remember' | 'markApproved'>
+  ownHolds?: Pick<AvatarGateHoldIds, 'remember' | 'markApproved' | 'markReleased'>
 }
 
 /** True when the method is destructive or needs approval, so the gate always holds it for you. */

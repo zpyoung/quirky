@@ -6,11 +6,14 @@ import {
 } from '../../shared/avatar/avatar-types'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { AVATAR_BATCH_ID_PREFIX } from './avatar-inbox'
+import type { AvatarGateHoldIds } from './avatar-gate-hold-ids'
 import { AVATAR_HELD_CALL_METHOD } from './avatar-held-call-reply'
+import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
 
 type AvatarItemAnswerDeliveryDeps = {
   stores: Pick<AvatarStores, 'log' | 'inbox'>
+  ownHolds?: Pick<AvatarGateHoldIds, 'isReleased'>
   canDeliver(): boolean
   serialized(task: () => Promise<void>): Promise<void>
   steerUserActions(userActions: InboxBatch['userActions']): Promise<boolean>
@@ -34,6 +37,14 @@ async function deliverItemAnswer(
   const item = deps.stores.inbox.get(itemId)
   // the agent already has this answer, and its text is the agent's, so it never reaches a turn
   if (item === null || item.kind === 'permission' || item.kind === 'chat-prompt') {
+    return
+  }
+  // its avatar.heldCall outcome carries this answer once the call has run, so it must not arrive twice
+  if (
+    item.source.kind === 'ask' &&
+    item.hostId === AVATAR_LOCAL_HOST_ID &&
+    deps.ownHolds?.isReleased(item.source.id) === true
+  ) {
     return
   }
   const answer = entry.body.answer

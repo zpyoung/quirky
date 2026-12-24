@@ -117,7 +117,7 @@ export type AvatarRuntimeDeps = {
   setTimer?: (run: () => void, delayMs: number) => () => void
   logger?: AvatarRuntimeLogger
   /** The ask ids of the avatar gate's own cards, so an approval of one can be told from any other. */
-  ownHolds?: Pick<AvatarGateHoldIds, 'targetKeyOf' | 'approvedTargetKeyOf'>
+  ownHolds?: Pick<AvatarGateHoldIds, 'targetKeyOf' | 'approvedTargetKeyOf' | 'isReleased'>
 }
 
 export type AvatarThread = { sessionId: string; tabId: string; worktreeId: string }

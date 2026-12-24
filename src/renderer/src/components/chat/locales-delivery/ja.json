@@ -6,7 +6,11 @@
         "avatarReport": "アバターに伝えました: {{report}}",
         "avatarAnswered": "あなたの回答: {{answer}}",
         "avatarActedOnCard": "カードを操作しました",
-        "avatarRulesSent": "アバターに現在のルールを渡しました"
+        "avatarRulesSent": "アバターに現在のルールを渡しました",
+        "avatarHeldCallRan": "カードで承認した操作が実行されました",
+        "avatarHeldCallUnanswered": "カードに回答がなかったため、その操作は実行されませんでした",
+        "avatarHeldCallFailed": "カードで承認した操作が失敗しました",
+        "avatarHeldCallNotRun": "カードの操作は実行されませんでした"
       }
     }
   }

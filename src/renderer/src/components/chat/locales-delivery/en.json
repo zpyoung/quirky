@@ -6,7 +6,11 @@
         "avatarReport": "Passed to the avatar: {{report}}",
         "avatarAnswered": "You answered: {{answer}}",
         "avatarActedOnCard": "You acted on a card",
-        "avatarRulesSent": "The avatar was given your current rules"
+        "avatarRulesSent": "The avatar was given your current rules",
+        "avatarHeldCallRan": "An action you approved on a card ran",
+        "avatarHeldCallUnanswered": "A card got no answer, so its action didn't run",
+        "avatarHeldCallFailed": "An action you approved on a card failed",
+        "avatarHeldCallNotRun": "An action from a card didn't run"
       }
     }
   }

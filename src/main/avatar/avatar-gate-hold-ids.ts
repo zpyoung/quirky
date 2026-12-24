@@ -10,11 +10,14 @@ const REMEMBERED_HOLDS = 256
  * row an agent, bot or outsider raised can never grant it, whatever its id, kind or text says.
  */
 export class AvatarGateHoldIds {
-  private readonly targets = new Map<string, { targetKey: string; approved: boolean }>()
+  private readonly targets = new Map<
+    string,
+    { targetKey: string; approved: boolean; released: boolean }
+  >()
 
   remember(askId: string, targetKey: string): void {
     this.targets.delete(askId)
-    this.targets.set(askId, { targetKey, approved: false })
+    this.targets.set(askId, { targetKey, approved: false, released: false })
     if (this.targets.size > REMEMBERED_HOLDS) {
       const oldest = this.targets.keys().next()
       if (!oldest.done) {
@@ -31,6 +34,19 @@ export class AvatarGateHoldIds {
     }
   }
 
+  /** The call behind this card gave the avatar its turn back; its outcome reaches the avatar itself. */
+  markReleased(askId: string): void {
+    const hold = this.targets.get(askId)
+    if (hold !== undefined) {
+      hold.released = true
+    }
+  }
+
+  /** True only for a card the gate raised whose call was released before it was answered. */
+  isReleased(askId: string): boolean {
+    return this.targets.get(askId)?.released === true
+  }
+
   /** The `avatarTargetKey` of the card the gate raised under this ask, or null for any other ask. */
   targetKeyOf(askId: string): string | null {
     return this.targets.get(askId)?.targetKey ?? null
@@ -44,12 +60,13 @@ export class AvatarGateHoldIds {
 }
 
 /**
- * Remembers the card under its ask id when the avatar's own gate raises it, and on your yes marks
- * it approved and ties it to the call, so a released call's outcome can carry it. A bot's never is.
+ * Remembers the card under its ask id when the avatar's own gate raises it, and whether its call
+ * was released, and on your yes marks it approved and ties it to the call, so a released call's
+ * outcome can carry it. A bot's never is.
  */
 export function ownHoldRegistration(
-  ownHolds: Pick<AvatarGateHoldIds, 'remember' | 'markApproved'> | undefined,
-  frame: Pick<CallFrame, 'bot' | 'target' | 'hostId' | 'approvedHoldAskId'>,
+  ownHolds: Pick<AvatarGateHoldIds, 'remember' | 'markApproved' | 'markReleased'> | undefined,
+  frame: Pick<CallFrame, 'bot' | 'target' | 'hostId' | 'approvedHoldAskId' | 'heldReply'>,
   card: Pick<AvatarHoldCard, 'worktreeId'>
 ): Pick<AvatarFloorHoldInput, 'onRegistered' | 'onApproved'> {
   if (ownHolds === undefined || frame.bot !== undefined) {
@@ -69,7 +86,10 @@ export function ownHoldRegistration(
   }
   const targetKey = avatarTargetKey(target)
   return {
-    onRegistered: (askId) => ownHolds.remember(askId, targetKey),
+    onRegistered: (askId) => {
+      ownHolds.remember(askId, targetKey)
+      frame.heldReply?.onRelease(() => ownHolds.markReleased(askId))
+    },
     onApproved: (askId) => {
       ownHolds.markApproved(askId)
       frame.approvedHoldAskId = askId

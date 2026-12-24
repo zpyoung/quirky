@@ -45,6 +45,12 @@ const RULES_AND_CODEX_CLEANUP = [
   '<inbox-batch id="abat_01MAGFEMHVH8KHEDT7KH57NKJ5">{"items":[],"userActions":[{"itemId":"itm_01MAGFDCSPA8T5J5YXDF7N2AQF","kind":"ask","actions":["ask.answer"],"answer":{"optionId":"ok"},"method":"avatar.answer","originalText":"I closed the two leftover Codex terminals that were stuck at a prompt.","source":{"kind":"ask","id":"ask_d487767b-2dcc-47dc-8c51-ce2ee7bde9e8","worktreeId":"4d49ca4f-daa7-4c0b-bf17-453fa6bc7f6d::/Users/zpyoung/.workday-copy/home/quirky/workspaces/workday-shopscout/ci-pr-checks"},"hostId":"local","state":"resolved","answerLabel":"Got it, nothing more","target":null,"at":1797996892730}]}</inbox-batch>'
 ].join('\n')
 
+// the outcomes Quirky sends once a removal card from round 16 waited past its turn
+const UNANSWERED_REMOVAL =
+  '<inbox-batch id="abat_01MAKB2T8Q4N6V0J3W5X7Y9Z1A">{"items":[],"userActions":[{"method":"avatar.heldCall","verb":"worktree.rm","host":"local","outcome":"unanswered","code":"avatar_floor_timed_out","message":"No answer within 600 s. Don\'t ask again until the user writes: they may be away, and a new card would only wait the same way.","target":null,"at":1798101234567}]}</inbox-batch>'
+const APPROVED_REMOVAL =
+  '<inbox-batch id="abat_01MAKB2T8Q4N6V0J3W5X7Y9Z1B">{"items":[],"userActions":[{"method":"avatar.heldCall","verb":"worktree.rm","host":"local","approvedAskId":"ask_515ca753-068f-4db5-8e37-83c4f66999e7","outcome":"ran","result":"{\\"removed\\":true}","target":null,"at":1798101234567}]}</inbox-batch>'
+
 const HOST_SENT = new Set(['item-1'])
 
 function envWith(hostSent: ReadonlySet<string> | null): ChatTurnEnv {
@@ -174,6 +180,22 @@ describe("Quirky's notes to the avatar", () => {
     expect(screen.queryByLabelText('Your message')).toBeNull()
     expect(screen.getByText("You answered: Update now, I'll approve it")).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/inbox-batch|abat_|originalText/)
+  })
+
+  it('says a card got no answer without claiming the user acted on it', () => {
+    renderUserText(UNANSWERED_REMOVAL)
+
+    expect(screen.queryByLabelText('Your message')).toBeNull()
+    expect(screen.getByText("A card got no answer, so its action didn't run")).toBeInTheDocument()
+    expect(screen.queryByText(/^You acted on a card|^You answered:/)).toBeNull()
+  })
+
+  it('shows one line when an approved card action ran', () => {
+    renderUserText(APPROVED_REMOVAL)
+
+    expect(screen.getByText('An action you approved on a card ran')).toBeInTheDocument()
+    expect(screen.queryByText(/^You acted on a card/)).toBeNull()
+    expect(document.body.textContent).not.toMatch(/inbox-batch|approvedAskId/)
   })
 
   it('folds a rules list sent with a batch into short lines', () => {

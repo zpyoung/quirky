@@ -1,3 +1,4 @@
+import { AVATAR_HELD_CALL_METHOD } from '../../shared/avatar/avatar-envelopes'
 import type { AvatarFloorOutcome, AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError, type AvatarGateResult } from './avatar-gate-contract'
 import { isCallFrameCurrent, type AvatarGateServices, type CallFrame } from './avatar-gate-services'
@@ -6,8 +7,7 @@ import type { AvatarStores } from './avatar-stores'
 /** How long a call waits on its card before the avatar gets its turn back. */
 export const AVATAR_HELD_CALL_REPLY_MS = 15_000
 
-/** The `method` of the log entry that tells the avatar how a released call ended. */
-export const AVATAR_HELD_CALL_METHOD = 'avatar.heldCall'
+export { AVATAR_HELD_CALL_METHOD }
 
 /** What the avatar's tool call returns once its card has waited past the reply window. */
 export const AVATAR_HELD_CALL_RESULT = {
@@ -133,6 +133,19 @@ export function assertReleasedCallCurrent(
 const FAILED_AFTER_YES =
   'It failed after the yes and may have run anyway. Check its current state before retrying.'
 
+/** Told to the avatar when a released card got no answer, so it doesn't put the card up again unasked. */
+const UNANSWERED_CARD =
+  "Don't ask again until the user writes: they may be away, and a new card would only wait the same way."
+
+function heldErrorOutcome(error: unknown, message: string): Record<string, unknown> {
+  if (!(error instanceof AvatarGateError)) {
+    return { outcome: 'failed', message: `${FAILED_AFTER_YES} ${message}` }
+  }
+  return error.code === 'avatar_floor_timed_out'
+    ? { outcome: 'unanswered', code: error.code, message: `${message} ${UNANSWERED_CARD}` }
+    : { outcome: 'not-run', code: error.code, message }
+}
+
 // the outcome entry must stay under the log's body cap, or it loses the method that routes it
 const HELD_OUTCOME_PREVIEW_CHARS = 4000
 
@@ -203,13 +216,7 @@ export async function invokeUntilHeld(
         0,
         HELD_OUTCOME_PREVIEW_CHARS
       )
-      logHeldOutcome(
-        log,
-        frame,
-        error instanceof AvatarGateError
-          ? { outcome: 'not-run', code: error.code, message }
-          : { outcome: 'failed', message: `${FAILED_AFTER_YES} ${message}` }
-      )
+      logHeldOutcome(log, frame, heldErrorOutcome(error, message))
     }
   )
   return { result: AVATAR_HELD_CALL_RESULT }

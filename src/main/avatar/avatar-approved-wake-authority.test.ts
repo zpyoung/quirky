@@ -621,6 +621,67 @@ describe('standing rules in the turn a released call outcome opens', () => {
     expect(harness.floor.holds).toEqual([])
   })
 
+  it('sends one message for an approval after the reply window, and the next launch still asks', async () => {
+    const holds = new AvatarGateHoldIds()
+    const harness = world(inboxTurn([]), holds)
+    const rig = await running({ stores: harness.stores, ownHolds: holds })
+    rigs.push(rig)
+    allow(harness, 'agent.launch')
+    harness.gate.deps.heldCallReplyMs = 5
+    let finishLaunch: () => void = () => {}
+    harness.rpc.on(
+      AVATAR_LOCAL_HOST_ID,
+      'agent.launch',
+      () =>
+        new Promise((resolve) => {
+          finishLaunch = () => resolve({ sessionId: 'reviewer' })
+        })
+    )
+    let approve: () => void = () => {}
+    const fixtureHold = harness.gate.deps.holdForYou
+    harness.gate.deps.holdForYou = (input) => {
+      harness.floor.holds.push(input)
+      input.onRegistered?.(SHOPSCOUT_ASK)
+      return new Promise((resolve) => {
+        approve = () => {
+          input.onApproved?.(SHOPSCOUT_ASK)
+          resolve('approved')
+        }
+      })
+    }
+    await expect(harness.gate.invoke(SESSION_ID, launch)).resolves.toEqual({
+      result: AVATAR_HELD_CALL_RESULT
+    })
+
+    // you press Approve in Needs you after the call was released, while the start is still running
+    rig.stores.inbox.save(approvalRow(SHOPSCOUT_ASK))
+    rig.stores.log.append({
+      kind: 'user-acted',
+      target: null,
+      body: { method: 'needsYou.answer', itemId: ITEM_ID, answer: { optionId: 'approve' } }
+    })
+    approve()
+    await vi.waitFor(() =>
+      expect(harness.rpc.calls.filter((call) => call.method === 'agent.launch')).toHaveLength(1)
+    )
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(rig.host.sent).toEqual([])
+
+    harness.gate.deps.holdForYou = fixtureHold
+    harness.floor.holds.length = 0
+    await expect(harness.gate.invoke(SESSION_ID, launch)).rejects.toMatchObject({
+      code: 'avatar_floor_declined'
+    })
+    expect(harness.floor.holds[0]?.reasons).toEqual(expect.arrayContaining(['out-of-scope']))
+
+    finishLaunch()
+    await vi.waitFor(() => expect(rig.host.sent).toHaveLength(1))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(rig.host.sent).toHaveLength(1)
+    expect(rig.host.sent[0]?.text).toContain(AVATAR_HELD_CALL_METHOD)
+    expect(rig.host.sent[0]?.text).not.toContain('"method":"avatar.answer"')
+  })
+
   it('gives nothing from an outcome naming an ask the gate never saw approved', async () => {
     const holds = new AvatarGateHoldIds()
     holds.remember(SHOPSCOUT_ASK, `worktree:${AVATAR_LOCAL_HOST_ID}:${SHOPSCOUT}`)

@@ -8,6 +8,9 @@ import {
 } from './avatar-types'
 import { AVATAR_RULES_UPDATE_HEADER, isRulesUpdateText } from './avatar-visible-rules'
 
+/** The `method` of the log entry that tells the avatar how a released call ended. */
+export const AVATAR_HELD_CALL_METHOD = 'avatar.heldCall'
+
 const SCREEN_CONTEXT_OPEN = '<screen-context>'
 const SCREEN_CONTEXT_CLOSE = '</screen-context>'
 const SCREEN_CONTEXT_LABEL_MAX = 200
@@ -56,6 +59,15 @@ export type AvatarHostNote = {
   reports: string[]
   /** What the user chose on each card they acted on; null when the card gave no label. */
   answers: (string | null)[]
+  /** How each call that outlived its turn on a card ended, which no user action may have caused. */
+  heldCalls: AvatarHeldCallNote[]
+}
+
+export type AvatarHeldCallNote = 'ran' | 'unanswered' | 'not-run' | 'failed'
+
+function heldCallNote(action: Record<string, unknown>): AvatarHeldCallNote {
+  const { outcome } = action
+  return outcome === 'ran' || outcome === 'unanswered' || outcome === 'failed' ? outcome : 'not-run'
 }
 
 function firstLine(value: unknown): string | null {
@@ -98,7 +110,9 @@ function parseJson(text: string): unknown {
   }
 }
 
-function readInboxBatchEnvelope(text: string): Pick<AvatarHostNote, 'reports' | 'answers'> | null {
+function readInboxBatchEnvelope(
+  text: string
+): Pick<AvatarHostNote, 'reports' | 'answers' | 'heldCalls'> | null {
   const match = INBOX_BATCH_ENVELOPE.exec(text)
   if (!match || typeof parseJson(match[1] ?? '') !== 'string') {
     return null
@@ -117,7 +131,12 @@ function readInboxBatchEnvelope(text: string): Pick<AvatarHostNote, 'reports' | 
       const line = firstLine(item.originalText)
       return line === null ? [] : [line]
     }),
-    answers: userActions.map(userActionAnswer)
+    answers: userActions.flatMap((action) =>
+      action.method === AVATAR_HELD_CALL_METHOD ? [] : [userActionAnswer(action)]
+    ),
+    heldCalls: userActions.flatMap((action) =>
+      action.method === AVATAR_HELD_CALL_METHOD ? [heldCallNote(action)] : []
+    )
   }
 }
 
@@ -135,12 +154,17 @@ export function readAvatarHostNote(text: string): AvatarHostNote | null {
   }
   const batch =
     batchAt === -1
-      ? { reports: [], answers: [] }
+      ? { reports: [], answers: [], heldCalls: [] }
       : readInboxBatchEnvelope(text.slice(rulesChanged ? batchAt + 2 : 0))
   if (batch === null) {
     return null
   }
-  if (!rulesChanged && batch.reports.length === 0 && batch.answers.length === 0) {
+  if (
+    !rulesChanged &&
+    batch.reports.length === 0 &&
+    batch.answers.length === 0 &&
+    batch.heldCalls.length === 0
+  ) {
     return null
   }
   return { rulesChanged, ...batch }

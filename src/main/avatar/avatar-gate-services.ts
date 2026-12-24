@@ -50,7 +50,7 @@ export type AvatarGateDeps = {
    */
   heldCallReplyMs?: number
   /** Set on the avatar's gate: where its own cards' ask ids are remembered. */
-  ownHolds?: Pick<AvatarGateHoldIds, 'remember' | 'markApproved'>
+  ownHolds?: Pick<AvatarGateHoldIds, 'remember' | 'markApproved' | 'markReleased'>
 }
 
 /** One verb call as the gate is handling it. A dry run logs and holds nothing. */

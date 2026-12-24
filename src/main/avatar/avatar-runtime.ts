@@ -172,6 +172,7 @@ export class AvatarRuntime implements AvatarSessionPort {
     })
     this.stopAnswerWatch = watchAvatarItemAnswers({
       stores: deps.stores,
+      ...(deps.ownHolds === undefined ? {} : { ownHolds: deps.ownHolds }),
       canDeliver: () =>
         !this.lifecycle.switching && this.current.status === 'running' && !this.unmeteredMercury(),
       serialized: (task) => this.serialized(task),

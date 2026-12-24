@@ -5,9 +5,35 @@ import type {
 } from '../../../../../shared/agent-session-journal-types'
 import {
   readAvatarHostNote,
+  type AvatarHeldCallNote,
   type AvatarHostNote
 } from '../../../../../shared/avatar/avatar-envelopes'
 import { translate } from '@/i18n/i18n'
+
+function heldCallLine(note: AvatarHeldCallNote): string {
+  switch (note) {
+    case 'ran':
+      return translate(
+        'components.chat.turn.avatarHeldCallRan',
+        'An action you approved on a card ran'
+      )
+    case 'unanswered':
+      return translate(
+        'components.chat.turn.avatarHeldCallUnanswered',
+        "A card got no answer, so its action didn't run"
+      )
+    case 'failed':
+      return translate(
+        'components.chat.turn.avatarHeldCallFailed',
+        'An action you approved on a card failed'
+      )
+    case 'not-run':
+      return translate(
+        'components.chat.turn.avatarHeldCallNotRun',
+        "An action from a card didn't run"
+      )
+  }
+}
 
 function avatarHostNoteLines(note: AvatarHostNote): string[] {
   return [
@@ -21,6 +47,7 @@ function avatarHostNoteLines(note: AvatarHostNote): string[] {
         ? translate('components.chat.turn.avatarActedOnCard', 'You acted on a card')
         : translate('components.chat.turn.avatarAnswered', 'You answered: {{answer}}', { answer })
     ),
+    ...note.heldCalls.map(heldCallLine),
     ...(note.rulesChanged
       ? [
           translate(
