@@ -75,6 +75,7 @@ describe('Needs you host PR refreshes', () => {
         getProjectGroups: () => []
       }
       const runtime = {
+        getAskServices: () => ({ registry: { listOpen: () => [], settleOvertaken: () => {} } }),
         agentTransitions: { subscribe: () => () => {} },
         workspaceLayoutReads: { onLayoutOperationCommitted: () => () => {} },
         listManagedWorktrees: async () => ({

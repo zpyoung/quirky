@@ -59,8 +59,14 @@ export type AskQuestion =
   | AskDateQuestion
   | AskConfirmQuestion
 
+/**
+ * The pull request whose merge the ask decides. Once that pull request is merged or closed the
+ * host settles the ask as overtaken, so the asker stops waiting on a question that is already answered.
+ */
+export type AskAbout = { pullRequest: number; decision: 'merge' }
+
 /** Flat question set for one `quirky ask` invocation; no conditional branching (logic.md § Question schema). */
-export type AskSpec = { questions: AskQuestion[] }
+export type AskSpec = { questions: AskQuestion[]; about?: AskAbout }
 
 export type AskValidationError = { path: string; message: string }
 export type AskSpecValidationResult =
@@ -152,9 +158,36 @@ export function validateAskSpec(input: unknown): AskSpecValidationResult {
   const questions = questionsRaw.map((raw, index) =>
     validateQuestion(raw, `questions[${index}]`, errors, seenIds)
   )
+  const about = input.about === undefined ? undefined : validateAbout(input.about, errors)
   return errors.length > 0
     ? { ok: false, errors }
-    : { ok: true, spec: { questions: questions as AskQuestion[] } }
+    : {
+        ok: true,
+        spec: {
+          questions: questions as AskQuestion[],
+          ...(about === undefined ? {} : { about })
+        }
+      }
+}
+
+function validateAbout(raw: unknown, errors: AskValidationError[]): AskAbout | undefined {
+  if (!isPlainObject(raw)) {
+    errors.push({ path: 'about', message: 'about must be an object' })
+    return undefined
+  }
+  const { pullRequest, decision } = raw
+  if (typeof pullRequest !== 'number' || !Number.isSafeInteger(pullRequest) || pullRequest <= 0) {
+    errors.push({
+      path: 'about.pullRequest',
+      message: 'pullRequest must be a positive whole number'
+    })
+  }
+  if (decision !== 'merge') {
+    errors.push({ path: 'about.decision', message: 'decision must be "merge"' })
+  }
+  return typeof pullRequest === 'number' && decision === 'merge'
+    ? { pullRequest, decision }
+    : undefined
 }
 
 function validateQuestion(
