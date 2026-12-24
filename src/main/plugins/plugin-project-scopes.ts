@@ -105,20 +105,42 @@ export function approvedCatalog(
   }
 }
 
+/** The owner can withdraw a project while a plugin still runs, so the stored grant counts too. */
+export function holdsProjectGrant(
+  plugin: { pluginKey: string; projectScopes?: string[] },
+  source: ProjectGrantsSource | undefined,
+  projectKey: string
+): boolean {
+  const granted = source
+    ? (currentProjectGrants(source)[plugin.pluginKey] ?? [])
+    : (plugin.projectScopes ?? [])
+  return !!plugin.projectScopes?.includes(projectKey) && granted.includes(projectKey)
+}
+
+/** Every workspace that the approved catalog says belongs to this project or folder. */
+export function projectWorkspaceIds(approved: PluginProjectCatalog, projectKey: string): string[] {
+  if (projectKey.startsWith('folder:')) {
+    return approved.folders.some((folder) => `folder:${folder.id}` === projectKey)
+      ? [projectKey]
+      : []
+  }
+  const owner = approved.projects.find((project) => `project:${project.id}` === projectKey)
+  return owner
+    ? approved.worktrees
+        .filter((tree) =>
+          tree.projectId ? tree.projectId === owner.id : owner.sourceRepoIds.includes(tree.repoId)
+        )
+        .map((tree) => `worktree:${tree.id}`)
+    : []
+}
+
 /** Throws unless the approved catalog says this workspace belongs to this project. */
 export function requireApprovedWorkspace(
   approved: PluginProjectCatalog,
   projectKey: string,
   workspaceId: string
 ): void {
-  const owner = approved.projects.find((p) => `project:${p.id}` === projectKey)
-  const tree = approved.worktrees.find((w) => `worktree:${w.id}` === workspaceId)
-  const belongs = workspaceId.startsWith('folder:')
-    ? projectKey === workspaceId && approved.folders.some((f) => `folder:${f.id}` === workspaceId)
-    : owner &&
-      tree &&
-      (tree.projectId ? tree.projectId === owner.id : owner.sourceRepoIds.includes(tree.repoId))
-  if (!belongs) {
+  if (!projectWorkspaceIds(approved, projectKey).includes(workspaceId)) {
     throw new Error('scope_denied')
   }
 }

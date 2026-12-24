@@ -831,7 +831,11 @@ describe('startPluginWorker', () => {
       { invocationId: 0, method: 'sourceSnapshots.unknown' },
       { invocationId: 0, method: 'sourceSnapshots.read', params: { projectKey: 'folder:other' } },
       { invocationId: 3, method: 'sourceSnapshots.open' },
-      { eventId: 0, method: 'sourceSnapshots.open' }
+      { eventId: 0, method: 'sourceSnapshots.open' },
+      // Another plugin acting for someone never reaches this Mac's screen.
+      { invocationId: 0, method: 'fileReferences.open' },
+      { invocationId: 0, method: 'fileReferences.pick' },
+      { invocationId: 0, method: 'fileReferences.inspect', params: { projectKey: 'folder:other' } }
     ]
     for (const attempt of attempts) {
       child.emit('message', {

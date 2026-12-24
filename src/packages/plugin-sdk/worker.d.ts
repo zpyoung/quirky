@@ -1,6 +1,7 @@
 import type { ChatHandler } from './chat.js'
 import type {
   ExecutionLeasesContext,
+  FileReferencesContext,
   OwnerApprovalsContext,
   SessionsContext,
   SourceSnapshotsContext,
@@ -214,6 +215,7 @@ export type Context = {
     run(input: ExecutionSnapshotRunRequest): Promise<ExecutionSnapshotRunResult>
   }
   sourceSnapshots: SourceSnapshotsContext
+  fileReferences: FileReferencesContext
   agentUsage: {
     changes(input: {
       projectKey: string

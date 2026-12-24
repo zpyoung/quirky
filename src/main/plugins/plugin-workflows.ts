@@ -4,7 +4,9 @@ import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import {
   dispatchGenericHostContractMethod,
   isGenericHostContractMethod,
-  type GenericHostPorts
+  workspaceSourceOwners,
+  type GenericHostPorts,
+  type WorkspaceSourceOwners
 } from './plugin-host-contract-dispatch'
 import { PluginOwnerApprovalBroker } from './plugin-owner-approvals'
 import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-alerts'
@@ -19,7 +21,6 @@ import {
   type ProjectIdentities
 } from './plugin-project-scopes'
 import type { PluginServiceOptions } from './plugin-service-options'
-import { PluginSourceSnapshots } from './plugin-source-snapshots'
 import type { PluginWorkerController } from './plugin-worker-controller'
 import { z } from 'zod'
 import { type Completion, workflowKey } from '../../shared/plugins/plugin-workflows'
@@ -55,7 +56,7 @@ export class PluginWorkflows {
   private readonly leases: PluginExecutionLeaseRegistry
   private readonly approvals: PluginOwnerApprovalBroker
   private readonly workstreamReads: PluginWorkstreamReads
-  private readonly sources: PluginSourceSnapshots
+  private readonly sourceOwners: WorkspaceSourceOwners
   constructor(
     private readonly directory: string,
     private ports: WorkflowPorts | undefined,
@@ -76,7 +77,7 @@ export class PluginWorkflows {
     this.db = new PluginWorkflowClient(directory)
     this.leases = genericHostPorts?.executionLeases ?? new PluginExecutionLeaseRegistry()
     this.approvals = genericHostPorts?.ownerApprovals ?? new PluginOwnerApprovalBroker()
-    this.sources = new PluginSourceSnapshots(catalog, genericHostPorts)
+    this.sourceOwners = workspaceSourceOwners(catalog, genericHostPorts)
     this.workstreamReads = new PluginWorkstreamReads(this.leases, {
       catalog,
       executionSnapshots,
@@ -154,7 +155,8 @@ export class PluginWorkflows {
       this.active.delete(key)
       this.leases.revokePlugin(key)
       this.workstreamReads.revokePlugin(key)
-      this.sources.revokePlugin(key)
+      this.sourceOwners.sources.revokePlugin(key)
+      this.sourceOwners.files.revokePlugin(key)
     }
   }
   reconcile(plugins: ValidDiscoveredPlugin[]) {
@@ -315,7 +317,7 @@ export class PluginWorkflows {
             catalog: this.catalog,
             leases: this.leases,
             approvals: this.approvals,
-            sources: this.sources,
+            ...this.sourceOwners,
             authorizeSessionLaunch: scope?.authorizeSessionLaunch
           },
           check

@@ -25,6 +25,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'editorLocation:read',
   'executionSnapshots:run',
   'sourceSnapshots:read',
+  'fileReferences:use',
   'agentUsage:read',
   'workspaces:manage',
   'sessions:manage',
@@ -63,13 +64,15 @@ export const workflowCapabilities = {
   'projectAlerts:send':
     'Display project notifications on this desktop and paired devices with access to the project',
   'editorLocation:read':
-    'Receive the active file’s relative path and line when you run an editor command in an approved local project',
+    'Receive the active file’s relative path, and the line or lines you selected, when you run an editor command in an approved local project',
   'toolSource:read':
     'Identify the agent, session, workspace, branch and commit that called a tool in an approved project',
   'executionSnapshots:run':
     'Inspect workspaces and run bounded commands in isolated temporary snapshots for approved projects',
   'sourceSnapshots:read':
     'Read source files, without changing or running them, in approved projects. Files that look like secrets, ignored files and build output are left out',
+  'fileReferences:use':
+    'Keep and open references to files and folders in approved projects, and to others you choose. The plugin learns whether one moved or changed, but never its contents or where it is on this Mac',
   'agentUsage:read': 'Read session usage and cost metrics for approved projects',
   'workspaces:manage':
     'Create, inspect, read/write scoped files, and remove owned workspaces in approved projects',

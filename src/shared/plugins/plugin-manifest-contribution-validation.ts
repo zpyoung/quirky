@@ -197,6 +197,7 @@ export function validateApi2HostContracts(
         action?: string
         openPanel?: string
         presentation?: 'dialog'
+        selection?: string
       }[]
       panelCommands?: { id: string; access: string }[]
       exports?: { command: string }[]
@@ -258,6 +259,7 @@ export function validateApi2HostContracts(
   for (const [contract, cap] of [
     ['executionSnapshots', 'executionSnapshots:run'],
     ['sourceSnapshots', 'sourceSnapshots:read'],
+    ['fileReferences', 'fileReferences:use'],
     ['agentUsage', 'agentUsage:read'],
     ['workspaces', 'workspaces:manage'],
     ['sessions', 'sessions:manage'],
@@ -277,6 +279,7 @@ export function validateApi2HostContracts(
   }
   for (const [extension, contract] of [
     ['projects.relatedReads', 'projects'],
+    ['editorLocation.range', 'editorLocation'],
     ['sessions.directory', 'sessions'],
     ['ownerApprovals.updates', 'ownerApprovals']
   ] as const) {
@@ -295,6 +298,15 @@ export function validateApi2HostContracts(
   }
   validatePluginAgentDeclarations(manifest, has, reject)
   const { commands, panelCommands, slots } = manifest.contributes
+  if (has('editorLocation:read') !== commands.some((c) => c.selection?.startsWith('editor'))) {
+    reject('Editor locations require a dedicated panel command and explicit permission')
+  }
+  if (
+    (manifest.requires?.['editorLocation.range'] === 1) !==
+    commands.some((c) => c.selection === 'editorRange')
+  ) {
+    reject('Editor ranges require editorLocation.range@1')
+  }
   if (
     commands.some((command) => command.presentation) !==
       (manifest.requires?.['panels.dialog'] === 1) ||

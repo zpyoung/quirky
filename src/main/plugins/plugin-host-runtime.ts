@@ -147,6 +147,11 @@ export function createPluginWorkerRuntime(
             read: method('sourceSnapshots.read'),
             close: method('sourceSnapshots.close')
           },
+          fileReferences: {
+            pick: method('fileReferences.pick'),
+            inspect: method('fileReferences.inspect'),
+            open: method('fileReferences.open')
+          },
           agentUsage: {
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')

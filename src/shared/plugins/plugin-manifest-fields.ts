@@ -86,7 +86,7 @@ export const commandContributionSchema = z.object({
   openPanel: pluginIdSchema.optional(),
   /** Opens the panel over the current view instead of in a tab. */
   presentation: z.literal('dialog').optional(),
-  selection: z.enum(['project', 'editor']).optional(),
+  selection: z.enum(['project', 'editor', 'editorRange']).optional(),
   /** Built-in action aliases remain declarative and do not activate a worker. */
   internal: z.literal(true).optional(),
   action: pluginCommandIdSchema.optional()
@@ -196,8 +196,10 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['projectAlerts', 1],
   ['toolSource', 1],
   ['editorLocation', 1],
+  ['editorLocation.range', 1],
   ['executionSnapshots', 1],
   ['sourceSnapshots', 1],
+  ['fileReferences', 1],
   ['agentUsage', 1],
   ['workspaces', 1],
   ['sessions', 1],

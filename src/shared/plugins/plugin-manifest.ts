@@ -291,9 +291,6 @@ export const pluginManifestSchema = pluginManifestObject.superRefine((manifest, 
     }
   }
   const { tools, consultExports } = manifest.contributes
-  if (has('editorLocation:read') !== commands.some((c) => c.selection === 'editor')) {
-    reject('Editor locations require a dedicated panel command and explicit permission')
-  }
   for (const command of commands) {
     if (
       command.selection &&

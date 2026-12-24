@@ -19,7 +19,7 @@ import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
 import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel-bridge'
 import { buildPluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
-import { isGenericHostContractMethod } from './plugin-host-contract-dispatch'
+import { DESKTOP_HOST_METHODS, isGenericHostContractMethod } from './plugin-host-contract-dispatch'
 import { permitsRelatedProjectRead } from './plugin-related-project-reads'
 
 // Grace between the shutdown message and SIGKILL: long enough for plugin
@@ -298,8 +298,11 @@ export async function startPluginWorker(
               message.method.startsWith('sessions.') ||
               message.method.startsWith('executionLeases.') ||
               message.method.startsWith('ownerApprovals.') ||
-              message.method.startsWith('sourceSnapshots.')) &&
+              message.method.startsWith('sourceSnapshots.') ||
+              message.method.startsWith('fileReferences.')) &&
               (!invocation?.caller ||
+                (invocation.caller.kind !== 'desktop' &&
+                  DESKTOP_HOST_METHODS.has(message.method)) ||
                 (invocation.caller.kind === 'plugin' &&
                   !isGenericHostContractMethod(message.method) &&
                   message.method !== 'executionSnapshots.readState' &&
@@ -337,6 +340,7 @@ export async function startPluginWorker(
                   'sourceSnapshots.list',
                   'sourceSnapshots.read',
                   'sourceSnapshots.close',
+                  'fileReferences.inspect',
                   'workspaces.inspect',
                   'workspaces.readFile',
                   'sessions.inspect',
@@ -382,6 +386,7 @@ export async function startPluginWorker(
               message.method === 'executionSnapshots.run' ||
               message.method === 'sessions.launch' ||
               message.method.startsWith('sourceSnapshots.') ||
+              message.method.startsWith('fileReferences.') ||
               message.method === 'repositoryReviews.inspect') &&
             invocation &&
             invocationId !== undefined
@@ -396,7 +401,8 @@ export async function startPluginWorker(
                       exited ||
                       !child.connected ||
                       ((message.method === 'requests.send' ||
-                        message.method.startsWith('sourceSnapshots.')) &&
+                        message.method.startsWith('sourceSnapshots.') ||
+                        message.method.startsWith('fileReferences.')) &&
                         pendingCommands.get(invocationId) !== invocation)
                     ) {
                       throw new Error('stale_generation')
