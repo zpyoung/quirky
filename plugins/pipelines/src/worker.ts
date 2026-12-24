@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { pipelineDefinitionSchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
 import type { RunHistoryStore } from './history/run-history'
-import { DefinitionLibrary } from './library/definition-library'
+import { DefinitionLibrary, LibraryError } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
 import {
   buildRuntimeCoordinators,
@@ -119,6 +119,7 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         'definition',
         'revisions',
         'diff',
+        'external-edit',
         'runs',
         'run-detail',
         'settings',
@@ -182,6 +183,9 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         throw new Error('invalid_request')
       }
       return library.diffRevisions(projectKey, input.id, input.fromRevision, input.toRevision)
+    }
+    if (input.view === 'external-edit') {
+      return { edit: library.readExternalEdit(projectKey, z.string().parse(input.id)) }
     }
     if (input.view === 'runs') {
       await syncProjectUsage(context, history, projectKey)
@@ -260,7 +264,7 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
           expectedRevision: z.number().int().positive().parse(p.expectedRevision),
           actor: caller.subject,
           summary: z.string().optional().parse(p.summary),
-          forceOverwriteExternal: z.boolean().optional().parse(p.forceOverwriteExternal)
+          reviewedFileDigest: z.string().optional().parse(p.reviewedFileDigest)
         })
       case 'definition.saveDefinition':
         return library.saveDefinition(projectKey, {
@@ -345,6 +349,9 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         return await engine.stopRun(projectKey, z.string().parse(p.runId), 'stopped')
       }
     }
+  } catch (error) {
+    // Only an error's message reaches the panel.
+    throw error instanceof LibraryError ? new Error(`${error.code}: ${error.message}`) : error
   } finally {
     db.close()
   }

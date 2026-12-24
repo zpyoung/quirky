@@ -20,6 +20,10 @@ Reading manifests runs nothing. If a workspace has no command, several, or files
 
 The built-in Feature pipeline has no `command`. Projects that already have it keep the `pnpm test` line in their copy; delete that line to use each project's own command.
 
+## Editing pipeline files
+
+Each pipeline is also a YAML file in the plugin's profile folder. Runs use the version saved in Quirky, so an edit made in the file has no effect until the owner reviews it in the Library and chooses **Use the file**. Until then Quirky refuses to save over the file or restore an older version. A new pipeline can't take the id of a file that already exists.
+
 ## Independent Build & Verification
 
 ```sh

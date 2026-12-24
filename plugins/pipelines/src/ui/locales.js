@@ -31,7 +31,26 @@ export const PIPELINES_LOCALES = {
     testCommandSave: 'Save command',
     testCommandUseDetected: 'Use detected command',
     testCommandSaveFailed:
-      'The command was not saved. Check that the folder is inside the workspace, then try again.'
+      'The command was not saved. Check that the folder is inside the workspace, then try again.',
+    compareRevision: 'Compare r{revision}',
+    diffUnchanged: 'This matches the current version.',
+    restoreChanges: 'Restoring r{revision} makes these changes:',
+    restoreUnarchives: 'It also takes the pipeline out of the archive.',
+    fileChanged: "This pipeline's file was changed outside Quirky. New runs still use r{revision}.",
+    fileShowChanges: 'Show changes',
+    fileChanges: 'Changes in the file:',
+    fileUse: 'Use the file',
+    fileReplace: 'Replace the file with r{revision}',
+    draftStale: 'This pipeline is now at r{revision}. Your unsaved edits started from r{base}.',
+    draftKeep: 'Keep my edits',
+    draftDiscard: 'Discard my edits',
+    definitionChanged:
+      'This pipeline changed before your action finished, so nothing was saved. Check the latest version, then try again.',
+    definitionFileChanged:
+      "This pipeline's file was changed outside Quirky, so nothing was saved. Review the file's changes first.",
+    definitionExists: 'That id already belongs to a pipeline or a file. Choose another id.',
+    definitionInvalid: "This version can't be used: {reason}",
+    definitionFailed: "That didn't work. Press Refresh, then try again."
   },
   es: {
     title: 'Pipelines',
@@ -66,7 +85,28 @@ export const PIPELINES_LOCALES = {
     testCommandSave: 'Guardar comando',
     testCommandUseDetected: 'Usar el comando detectado',
     testCommandSaveFailed:
-      'El comando no se guardó. Comprueba que la carpeta esté dentro del espacio de trabajo y vuelve a intentarlo.'
+      'El comando no se guardó. Comprueba que la carpeta esté dentro del espacio de trabajo y vuelve a intentarlo.',
+    compareRevision: 'Comparar r{revision}',
+    diffUnchanged: 'Coincide con la versión actual.',
+    restoreChanges: 'Restaurar r{revision} hace estos cambios:',
+    restoreUnarchives: 'También desarchiva el pipeline.',
+    fileChanged:
+      'El archivo de este pipeline se modificó fuera de Quirky. Las ejecuciones nuevas siguen usando r{revision}.',
+    fileShowChanges: 'Mostrar cambios',
+    fileChanges: 'Cambios en el archivo:',
+    fileUse: 'Usar el archivo',
+    fileReplace: 'Reemplazar el archivo por r{revision}',
+    draftStale:
+      'Este pipeline está ahora en r{revision}. Tus cambios sin guardar partieron de r{base}.',
+    draftKeep: 'Conservar mis cambios',
+    draftDiscard: 'Descartar mis cambios',
+    definitionChanged:
+      'El pipeline cambió antes de que terminara la acción, así que no se guardó nada. Revisa la última versión y vuelve a intentarlo.',
+    definitionFileChanged:
+      'El archivo de este pipeline se modificó fuera de Quirky, así que no se guardó nada. Revisa primero los cambios del archivo.',
+    definitionExists: 'Ese id ya pertenece a un pipeline o a un archivo. Elige otro id.',
+    definitionInvalid: 'Esta versión no se puede usar: {reason}',
+    definitionFailed: 'No funcionó. Pulsa Actualizar y vuelve a intentarlo.'
   },
   fr: {
     title: 'Pipelines',
@@ -101,7 +141,29 @@ export const PIPELINES_LOCALES = {
     testCommandSave: 'Enregistrer la commande',
     testCommandUseDetected: 'Utiliser la commande détectée',
     testCommandSaveFailed:
-      'La commande n’a pas été enregistrée. Vérifiez que le dossier se trouve dans l’espace de travail, puis réessayez.'
+      'La commande n’a pas été enregistrée. Vérifiez que le dossier se trouve dans l’espace de travail, puis réessayez.',
+    compareRevision: 'Comparer r{revision}',
+    diffUnchanged: 'Identique à la version actuelle.',
+    restoreChanges: 'La restauration de r{revision} apporte ces modifications :',
+    restoreUnarchives: 'Elle sort aussi le pipeline des archives.',
+    fileChanged:
+      'Le fichier de ce pipeline a été modifié en dehors de Quirky. Les nouvelles exécutions utilisent toujours r{revision}.',
+    fileShowChanges: 'Afficher les modifications',
+    fileChanges: 'Modifications dans le fichier :',
+    fileUse: 'Utiliser le fichier',
+    fileReplace: 'Remplacer le fichier par r{revision}',
+    draftStale:
+      'Ce pipeline est maintenant à r{revision}. Vos modifications non enregistrées partaient de r{base}.',
+    draftKeep: 'Garder mes modifications',
+    draftDiscard: 'Abandonner mes modifications',
+    definitionChanged:
+      'Ce pipeline a changé avant la fin de l’action, rien n’a donc été enregistré. Vérifiez la dernière version, puis réessayez.',
+    definitionFileChanged:
+      'Le fichier de ce pipeline a été modifié en dehors de Quirky, rien n’a donc été enregistré. Examinez d’abord les modifications du fichier.',
+    definitionExists:
+      'Cet identifiant appartient déjà à un pipeline ou à un fichier. Choisissez-en un autre.',
+    definitionInvalid: 'Cette version est inutilisable : {reason}',
+    definitionFailed: 'L’action a échoué. Cliquez sur Actualiser, puis réessayez.'
   },
   ja: {
     title: 'パイプライン',
@@ -136,7 +198,29 @@ export const PIPELINES_LOCALES = {
     testCommandSave: 'コマンドを保存',
     testCommandUseDetected: '検出されたコマンドを使用',
     testCommandSaveFailed:
-      'コマンドは保存されませんでした。フォルダーがワークスペース内にあることを確認して、もう一度お試しください。'
+      'コマンドは保存されませんでした。フォルダーがワークスペース内にあることを確認して、もう一度お試しください。',
+    compareRevision: 'r{revision} と比較',
+    diffUnchanged: '現在のバージョンと同じです。',
+    restoreChanges: 'r{revision} を復元すると、次のように変わります:',
+    restoreUnarchives: 'パイプラインのアーカイブも解除されます。',
+    fileChanged:
+      'このパイプラインのファイルが Quirky の外で変更されました。新しい実行では引き続き r{revision} を使います。',
+    fileShowChanges: '変更を表示',
+    fileChanges: 'ファイルの変更:',
+    fileUse: 'ファイルを使う',
+    fileReplace: 'ファイルを r{revision} で置き換える',
+    draftStale:
+      'このパイプラインは現在 r{revision} です。未保存の編集は r{base} から始めたものです。',
+    draftKeep: '編集を残す',
+    draftDiscard: '編集を破棄',
+    definitionChanged:
+      '操作が終わる前にパイプラインが変更されたため、何も保存されませんでした。最新のバージョンを確認して、もう一度お試しください。',
+    definitionFileChanged:
+      'このパイプラインのファイルが Quirky の外で変更されたため、何も保存されませんでした。先にファイルの変更を確認してください。',
+    definitionExists:
+      'この ID はすでにパイプラインまたはファイルで使われています。別の ID を選んでください。',
+    definitionInvalid: 'このバージョンは使えません: {reason}',
+    definitionFailed: 'うまくいきませんでした。更新を押して、もう一度お試しください。'
   },
   ko: {
     title: '파이프라인',
@@ -170,7 +254,29 @@ export const PIPELINES_LOCALES = {
     testCommandSave: '명령 저장',
     testCommandUseDetected: '감지된 명령 사용',
     testCommandSaveFailed:
-      '명령이 저장되지 않았습니다. 폴더가 워크스페이스 안에 있는지 확인한 후 다시 시도하세요.'
+      '명령이 저장되지 않았습니다. 폴더가 워크스페이스 안에 있는지 확인한 후 다시 시도하세요.',
+    compareRevision: 'r{revision}와 비교',
+    diffUnchanged: '현재 버전과 같습니다.',
+    restoreChanges: 'r{revision}을 복원하면 다음과 같이 바뀝니다:',
+    restoreUnarchives: '파이프라인 보관도 해제됩니다.',
+    fileChanged:
+      '이 파이프라인의 파일이 Quirky 밖에서 변경되었습니다. 새 실행은 계속 r{revision}을 사용합니다.',
+    fileShowChanges: '변경 사항 보기',
+    fileChanges: '파일의 변경 사항:',
+    fileUse: '파일 사용',
+    fileReplace: '파일을 r{revision}으로 바꾸기',
+    draftStale:
+      '이 파이프라인은 현재 r{revision}입니다. 저장하지 않은 편집은 r{base}에서 시작했습니다.',
+    draftKeep: '내 편집 유지',
+    draftDiscard: '내 편집 버리기',
+    definitionChanged:
+      '작업이 끝나기 전에 파이프라인이 변경되어 아무것도 저장되지 않았습니다. 최신 버전을 확인한 후 다시 시도하세요.',
+    definitionFileChanged:
+      '이 파이프라인의 파일이 Quirky 밖에서 변경되어 아무것도 저장되지 않았습니다. 먼저 파일의 변경 사항을 확인하세요.',
+    definitionExists:
+      '이 ID는 이미 다른 파이프라인이나 파일에서 사용 중입니다. 다른 ID를 선택하세요.',
+    definitionInvalid: '이 버전은 사용할 수 없습니다: {reason}',
+    definitionFailed: '작업에 실패했습니다. 새로고침을 누른 후 다시 시도하세요.'
   },
   zh: {
     title: '流水线',
@@ -203,7 +309,25 @@ export const PIPELINES_LOCALES = {
     testCommandFolderLabel: '文件夹（可选）',
     testCommandSave: '保存命令',
     testCommandUseDetected: '使用检测到的命令',
-    testCommandSaveFailed: '命令未保存。请检查文件夹是否在工作区内，然后重试。'
+    testCommandSaveFailed: '命令未保存。请检查文件夹是否在工作区内，然后重试。',
+    compareRevision: '与 r{revision} 比较',
+    diffUnchanged: '与当前版本相同。',
+    restoreChanges: '恢复 r{revision} 将带来以下更改：',
+    restoreUnarchives: '同时会取消归档此流水线。',
+    fileChanged: '此流水线的文件在 Quirky 之外被修改。新的运行仍使用 r{revision}。',
+    fileShowChanges: '显示更改',
+    fileChanges: '文件中的更改：',
+    fileUse: '使用该文件',
+    fileReplace: '用 r{revision} 替换文件',
+    draftStale: '此流水线现在是 r{revision}。您未保存的编辑基于 r{base}。',
+    draftKeep: '保留我的编辑',
+    draftDiscard: '放弃我的编辑',
+    definitionChanged: '操作完成前流水线已更改，因此未保存任何内容。请查看最新版本，然后重试。',
+    definitionFileChanged:
+      '此流水线的文件在 Quirky 之外被修改，因此未保存任何内容。请先查看文件中的更改。',
+    definitionExists: '该 ID 已被其他流水线或文件使用。请选择其他 ID。',
+    definitionInvalid: '无法使用此版本：{reason}',
+    definitionFailed: '操作失败。请点击刷新，然后重试。'
   }
 }
 

@@ -1,0 +1,29 @@
+import { readFileSync } from 'node:fs'
+
+const read = (name: string) => readFileSync(`plugins/pipelines/src/ui/${name}`, 'utf8')
+
+type Invoke = (command: string, input: never) => unknown
+type Navigate = (target: Record<string, string>) => Promise<void>
+type Restore = (saved: Record<string, string>) => void
+
+/** Runs the real panel script in the test document, as the packed bundle does. */
+export function openPipelinesPanel(invoke: Invoke): { navigate: Navigate; restore: Restore } {
+  const source = ['locales', 'test-commands-view', 'definition-changes-view', 'pipelines']
+    .map((name) => read(`${name}.js`))
+    .join('\n')
+    .replace(/^import [^']*'[^']*'\n/gm, '')
+    .replace(/^export /gm, '')
+  let navigate: Navigate = async () => {}
+  let restore: Restore = () => {}
+  document.body.innerHTML = read('pipelines.html')
+  new Function('invoke', 'onPanelSlot', 'registerView', source)(
+    invoke,
+    (handler: Navigate) => {
+      navigate = handler
+    },
+    (_version: number, _capture: () => unknown, handler: Restore) => {
+      restore = handler
+    }
+  )
+  return { navigate, restore }
+}

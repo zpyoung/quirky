@@ -10,18 +10,13 @@ import { createFakeScopePort } from '../../plugins/pipelines/src/engine/scope-po
 import type { GateExecutionPorts } from '../../plugins/pipelines/src/gates/gate-evaluator'
 import { DefinitionLibrary } from '../../plugins/pipelines/src/library/definition-library'
 import { PipelinesDb } from '../../plugins/pipelines/src/store/pipelines-db'
+import { openPipelinesPanel } from './helpers/pipelines-panel-document'
 
-const source = ['locales', 'test-commands-view', 'pipelines']
-  .map((name) => readFileSync(`plugins/pipelines/src/ui/${name}.js`, 'utf8'))
-  .join('\n')
-  .replace(/^import .*\n/gm, '')
-  .replace(/^export /gm, '')
-const html = readFileSync('plugins/pipelines/src/ui/pipelines.html', 'utf8')
 const workspaceId = 'worktree:shopscout::/workspaces/used-near-me'
 const goal = 'a button that copies an answer, with its links and prices'
 const invoke = vi.fn()
-let navigate: (target: Record<string, string>) => Promise<void>
-let restore: (saved: Record<string, string>) => void
+let navigate: ReturnType<typeof openPipelinesPanel>['navigate']
+let restore: ReturnType<typeof openPipelinesPanel>['restore']
 let activeRunId: string | null = null
 let refuse = false
 let oneOff = false
@@ -29,16 +24,7 @@ let stopped = false
 let testChecks: unknown[] = []
 
 async function open() {
-  document.body.innerHTML = html
-  new Function('invoke', 'onPanelSlot', 'registerView', source)(
-    invoke,
-    (handler: typeof navigate) => {
-      navigate = handler
-    },
-    (_version: number, _capture: () => unknown, handler: typeof restore) => {
-      restore = handler
-    }
-  )
+  ;({ navigate, restore } = openPipelinesPanel(invoke))
   await vi.waitFor(() => expect(document.querySelectorAll('.list-item')).toHaveLength(2))
 }
 

@@ -718,6 +718,34 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
     db.close()
   })
 
+  it('keeps a running pipeline on its own version and starts the next one on the restored version', async () => {
+    const { db, engine, library, ws } = setupEngine()
+    ws.seedScope({ scopeId: 'ws_2', projectKey: 'project:p1', members: [] })
+    const original = library.get('project:p1', 'feature')!
+    const edited = library.saveYaml('project:p1', {
+      id: 'feature',
+      rawYaml: original.rawYaml.replace('name: Feature', 'name: Edited'),
+      expectedRevision: 1,
+      actor: 'owner'
+    })
+    const start = (scopeId: string) =>
+      engine.apply('project:p1', { scopeId, pipelineId: 'feature', operationId: `run-${scopeId}` })
+    const running = await start('ws_1')
+    library.restoreRevision('project:p1', {
+      id: 'feature',
+      targetRevision: 1,
+      expectedRevision: 2,
+      actor: 'owner'
+    })
+
+    const next = await start('ws_2')
+    expect(next).toMatchObject({ definitionRevision: 3, definitionDigest: original.digest })
+    const restarted = new PipelineRunStore(db).getRun('project:p1', running.runId)!
+    expect(restarted).toMatchObject({ definitionRevision: 2, definitionDigest: edited.digest })
+    expect([restarted.definition.name, next.definition.name]).toEqual(['Edited', 'Feature'])
+    db.close()
+  })
+
   // the owner approved "Discovery: stage-approval / Stage requires explicit owner approval." blind
   it('files a Discovery approval that says what the stage did and what a yes starts', async () => {
     const { db, engine, scope } = setupEngine()
