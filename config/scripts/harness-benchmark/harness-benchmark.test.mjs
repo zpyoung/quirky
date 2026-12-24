@@ -1,7 +1,8 @@
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { defaultArms, parseArm } from './arms/arm-registry.mjs'
 import { openCostLedger, planAttempts, runHarnessBenchmark } from './harness-benchmark.mjs'
+import { readRunRecordsExport } from './run-records-v1.ts'
 import { buildReport } from './run-report.mjs'
 
 const OPTIONS = { runId: 'test-run', seed: 1, repetitions: 2 }
@@ -43,6 +44,35 @@ describe('live arms', () => {
       [10, 0]
     ])
   })
+})
+
+describe('a run that cannot be recorded', () => {
+  const arms = defaultArms({ standin: false })
+  it.each([
+    ['a run id with a space', { runId: 'baseline 1' }, 'run.runId'],
+    ['two arms with one configuration', { arms: ['a=codex', 'b=codex'].map(parseArm) }, 'share'],
+    ['two arms with one id', { arms: ['a=codex', 'a=claude-code'].map(parseArm) }, 'share'],
+    ['no repetitions', { repetitions: 0 }, 'run.repetitions']
+  ])('is refused before its first attempt: %s', async (_name, changes, problem) => {
+    const onAttempt = vi.fn()
+    await expect(runHarnessBenchmark({ ...OPTIONS, arms, ...changes, onAttempt })).rejects.toThrow(
+      problem
+    )
+    expect(onAttempt).not.toHaveBeenCalled()
+  })
+})
+
+it('hands over a valid export of every planned attempt as each one ends', async () => {
+  const planned = []
+  await runHarnessBenchmark({
+    ...OPTIONS,
+    arms: [parseArm('durable=pi-durable')],
+    onAttempt(_record, soFar) {
+      expect(readRunRecordsExport(soFar).ok).toBe(true)
+      planned.push(buildReport(soFar).arms[0].planned)
+    }
+  })
+  expect(planned).toEqual(Array.from({ length: 10 }, () => 10))
 })
 
 describe('the plan', () => {

@@ -123,7 +123,7 @@ export const piBoltArm = {
     costSource: 'harness-reported'
   }),
   plan: (context) => ({
-    environment: { PI_CODING_AGENT_DIR: context.signInFolder },
+    environment: { HOME: context.folder, PI_CODING_AGENT_DIR: context.signInFolder },
     args: sessionArgs(context)
   }),
   open: openPiBoltSession

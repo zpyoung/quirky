@@ -42,7 +42,7 @@ function readTask(corpusFolder, entry) {
 
 /**
  * Loads the pinned tasks. The result holds hidden checks and reference edits, so only the runner
- * may read it. Workers get `worker-workspace.mjs`'s copy.
+ * may read it. Workers get a copy of the snapshot from `task-snapshot.mjs`.
  */
 export function loadCorpus({ corpusFolder = CORPUS_FOLDER, taskIds } = {}) {
   const { corpusId, corpusVersion, tasks } = JSON.parse(

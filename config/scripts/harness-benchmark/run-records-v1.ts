@@ -95,6 +95,7 @@ export const RUN_REASONS = [
   // canceled
   'operator-canceled',
   'cost-ceiling',
+  'runner-stopped',
   // timed-out
   'attempt-timeout',
   // failed

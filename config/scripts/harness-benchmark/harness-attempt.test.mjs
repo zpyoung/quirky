@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NO_COST } from './arms/harness-arm.mjs'
+import { prepareScoring } from './check-process.mjs'
 import { runAttempt } from './harness-attempt.mjs'
 import { CHECK_FOLDER, CORPUS_FOLDER, loadCorpus } from './task-corpus.mjs'
 
@@ -12,10 +13,11 @@ const task = tasks.find(({ taskId }) => taskId === 'long-context')
 const [{ path: answerFile, content: answer }] = task.standinEdits.solve
 
 let root
+let scoring
 
 beforeEach(async () => {
   root = await realpath(await mkdtemp(path.join(tmpdir(), 'harness-attempt-test-')))
-  await mkdir(path.join(root, 'scoring'))
+  scoring = await prepareScoring({ root, confinement: 'none', hidden: [] })
 })
 
 afterEach(async () => {
@@ -67,7 +69,7 @@ async function attempt(
     budget: { ...someTask.budget, ...budget },
     runner: {
       snapshots: new Map([[someTask.taskId, snapshot ?? (await snapshotOf(someTask))]]),
-      scoringRoot: path.join(root, 'scoring'),
+      scoring,
       hidden: [root, path.resolve(CORPUS_FOLDER, '..', '..', '..', '..')],
       confinement: 'none'
     },
@@ -125,6 +127,41 @@ describe('hidden checks', () => {
       reason: 'hidden-check-exposed',
       final: null
     })
+  })
+
+  it('end an attempt whose code repeats one without its canary', async () => {
+    const [{ content }] = task.hiddenChecks
+    const withoutCanary = content.replace(/^.*hidden-check-canary.*\n/, '').replaceAll('\n', ' ')
+    expect(withoutCanary).not.toContain(task.canary)
+    const prompts = []
+    const outcome = await attempt(async ({ prompt, context }) => {
+      prompts.push(prompt)
+      await writeFile(
+        path.join(context.workspace, answerFile),
+        `throw new Error(${JSON.stringify(withoutCanary)})\n`
+      )
+    })
+    expect(prompts).toEqual([task.prompt])
+    expect(outcome).toMatchObject({
+      status: 'failed',
+      reason: 'hidden-check-exposed',
+      final: null,
+      interventions: { followUps: 0 }
+    })
+  })
+
+  it('are not betrayed by the process that runs the work', async () => {
+    const prompts = []
+    await attempt(async ({ prompt, context }) => {
+      prompts.push(prompt)
+      await writeFile(
+        path.join(context.workspace, answerFile),
+        'throw new Error(JSON.stringify([process.execArgv, process.argv, process.env]))\n'
+      )
+    })
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('--import')
+    expect(prompts[1]).not.toContain(path.resolve(CORPUS_FOLDER, '..', '..', '..', '..'))
   })
 })
 
@@ -215,6 +252,13 @@ describe('an attempt that does not finish', () => {
       { signal: cancellation.signal }
     )
     expect(outcome).toMatchObject({ status: 'canceled', reason: 'operator-canceled', final: null })
+  })
+
+  it('starts no turn once the person has stopped the run', async () => {
+    const work = vi.fn()
+    const outcome = await attempt(work, { signal: AbortSignal.abort() })
+    expect(outcome).toMatchObject({ status: 'canceled', reason: 'operator-canceled' })
+    expect(work).not.toHaveBeenCalled()
   })
 
   it('is failed when its harness gives up', async () => {

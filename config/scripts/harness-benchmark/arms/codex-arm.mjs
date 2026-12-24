@@ -132,7 +132,11 @@ export const codexArm = {
   }),
   plan: (context) => ({
     // Its databases keep every prompt, so each attempt gets its own
-    environment: { CODEX_HOME: context.signInFolder, CODEX_SQLITE_HOME: context.folder },
+    environment: {
+      HOME: context.folder,
+      CODEX_HOME: context.signInFolder,
+      CODEX_SQLITE_HOME: context.folder
+    },
     args: turnArgs(context, null)
   }),
   open: async (context) => openSession(context)

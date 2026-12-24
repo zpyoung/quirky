@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { prepareArm } from './arm-preparation.mjs'
 import { NO_COST } from './arms/harness-arm.mjs'
+import { prepareScoring } from './check-process.mjs'
 import { runAttempt } from './harness-attempt.mjs'
 import {
   RUN_RECORDS_CONTRACT,
@@ -14,7 +15,7 @@ import {
 } from './run-records-v1.ts'
 import { exportBudget, exportTask, loadCorpus, toMicros } from './task-corpus.mjs'
 import { prepareSnapshots } from './task-snapshot.mjs'
-import { confinementKind, foldersToHide } from './worker-confinement.mjs'
+import { confinementKind, repositoryFolders } from './worker-confinement.mjs'
 import { workerEnvironment } from './worker-environment.mjs'
 
 const NOT_RUN = {
@@ -26,6 +27,10 @@ const NOT_RUN = {
   cost: NO_COST,
   observation: { startedAt: null, elapsedMs: null }
 }
+const notRun = (status, reason) => ({ status, reason, ...NOT_RUN })
+/** Holds an attempt's place until it ends, so that an interrupted run keeps its denominators. */
+const notReached = ({ arm }) =>
+  arm.unavailable ? notRun('unavailable', arm.unavailable) : notRun('canceled', 'runner-stopped')
 
 /** Every planned attempt in an order that the seed fixes, so that no arm always runs first. */
 export function planAttempts({ tasks, arms, repetitions, seed }) {
@@ -61,8 +66,8 @@ const SERVED_NAME = /^[A-Za-z0-9][A-Za-z0-9:._/@[\]-]{0,199}$/
 const safeModelNames = (names) =>
   [...new Set(names.map((name) => (SERVED_NAME.test(name) ? name : 'unrecognized')))].toSorted()
 
-function toRecord({ runId, attempt, budget, outcome }) {
-  const { task, arm, repetition } = attempt
+function toRecord({ runId, attempt, outcome }) {
+  const { task, arm, repetition, budget } = attempt
   const { armId, configurationDigest } = arm.exported
   const identity = {
     configurationDigest,
@@ -88,6 +93,9 @@ function toRecord({ runId, attempt, budget, outcome }) {
  * @param {object} options
  * @param {object[]} options.arms From `parseArm`.
  * @param {number | null} options.maxCostUsd Required when `live` is true.
+ * @param {(record: object, runRecords: object) => void | Promise<void>} [options.onAttempt]
+ *   Gets each finished record and a valid export of the run so far. Save that one, because an error
+ *   ends the run without a result.
  */
 export async function runHarnessBenchmark({
   arms,
@@ -110,9 +118,8 @@ export async function runHarnessBenchmark({
   const corpus = loadCorpus({ taskIds })
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'harness-runner-')))
   try {
-    const scoringRoot = path.join(root, 'scoring')
-    await mkdir(scoringRoot)
-    const hidden = await foldersToHide(root)
+    const repository = await repositoryFolders()
+    const hidden = [...repository, root]
     const confinement = confinementKind()
     const options = {
       live,
@@ -124,64 +131,76 @@ export async function runHarnessBenchmark({
       tools: [...new Set(corpus.tasks.flatMap(({ allowedTools }) => allowedTools))]
     }
     const prepared = await Promise.all(arms.map((arm) => prepareArm(arm, options)))
+    const planned = planAttempts({ ...corpus, arms: prepared, repetitions, seed }).map(
+      (attempt) => {
+        const script = { taskId: attempt.task.taskId, repetition: attempt.repetition }
+        const { budget } = attempt.task
+        return { ...attempt, budget: attempt.arm.adapter?.budgetFor?.(budget, script) ?? budget }
+      }
+    )
+    const run = {
+      runId,
+      seed,
+      repetitions,
+      live,
+      maxCostMicros: maxCostUsd === null ? null : toMicros(maxCostUsd)
+    }
+    const exportOf = (records) => checkedExport({ corpus, run, arms: prepared, records })
+    let records = planned.map((attempt) =>
+      toRecord({ runId, attempt, outcome: notReached(attempt) })
+    )
+    // Before anything is spent, because the contract refuses some names and equal arms
+    let runRecords = exportOf(records)
     const canRun = prepared.some(({ unavailable }) => unavailable === null)
     const snapshots = await prepareSnapshots(canRun ? corpus.tasks : [], {
       root: path.join(root, 'snapshots'),
       cacheFolder: cacheFolder ?? path.join(root, 'source.git')
     })
-    const runner = { snapshots, scoringRoot, hidden, confinement }
+    const scoring = await prepareScoring({ root, confinement, hidden: repository })
+    const runner = { snapshots, scoring, hidden, confinement }
     const ledger = openCostLedger(maxCostUsd ?? 0)
-    const records = []
-    for (const attempt of planAttempts({ ...corpus, arms: prepared, repetitions, seed })) {
-      const { task, arm, repetition } = attempt
+    for (const [index, attempt] of planned.entries()) {
+      const { task, arm, repetition, budget } = attempt
       const isLive = arm.exported.configuration.evidence === 'live'
-      const script = { taskId: task.taskId, repetition }
-      const budget = arm.adapter?.budgetFor?.(task.budget, script) ?? task.budget
       let outcome
       if (arm.unavailable) {
-        outcome = { status: 'unavailable', reason: arm.unavailable, ...NOT_RUN }
+        outcome = notRun('unavailable', arm.unavailable)
       } else if (signal.aborted) {
-        outcome = { status: 'canceled', reason: 'operator-canceled', ...NOT_RUN }
+        outcome = notRun('canceled', 'operator-canceled')
       } else if (isLive && !ledger.canAfford(budget.maxCostUsd)) {
-        outcome = { status: 'canceled', reason: 'cost-ceiling', ...NOT_RUN }
+        outcome = notRun('canceled', 'cost-ceiling')
       } else {
         outcome = await runAttempt({ task, prepared: arm, repetition, budget, runner, signal })
         if (isLive) {
           ledger.settle(outcome.cost, budget.maxCostUsd)
         }
       }
-      const record = toRecord({ runId, attempt, budget, outcome })
-      records.push(record)
-      onAttempt(record)
+      const record = toRecord({ runId, attempt, outcome })
+      records = records.with(index, record)
+      runRecords = exportOf(records)
+      await onAttempt(record, runRecords)
     }
-    return checkedExport({
-      contract: RUN_RECORDS_CONTRACT,
-      version: RUN_RECORDS_CONTRACT_VERSION,
-      corpus: {
-        corpusId: corpus.corpusId,
-        corpusVersion: corpus.corpusVersion,
-        corpusDigest: corpus.corpusDigest,
-        tasks: corpus.tasks.map(exportTask)
-      },
-      run: {
-        runId,
-        seed,
-        repetitions,
-        live,
-        maxCostMicros: maxCostUsd === null ? null : toMicros(maxCostUsd)
-      },
-      arms: prepared.map(({ exported }) => exported),
-      records
-    })
+    return runRecords
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 3 })
   }
 }
 
-function checkedExport(value) {
-  const reading = readRunRecordsExport(value)
+const PROBLEMS_SHOWN = 5
+
+function checkedExport({ corpus, run, arms, records }) {
+  const { corpusId, corpusVersion, corpusDigest, tasks } = corpus
+  const reading = readRunRecordsExport({
+    contract: RUN_RECORDS_CONTRACT,
+    version: RUN_RECORDS_CONTRACT_VERSION,
+    corpus: { corpusId, corpusVersion, corpusDigest, tasks: tasks.map(exportTask) },
+    run,
+    arms: arms.map(({ exported }) => exported),
+    records
+  })
   if (!reading.ok) {
-    throw new Error(`The run produced an invalid export:\n${reading.problems.join('\n')}`)
+    const problems = reading.problems.slice(0, PROBLEMS_SHOWN).join('\n')
+    throw new Error(`This run cannot be recorded:\n${problems}`)
   }
   return reading.export
 }

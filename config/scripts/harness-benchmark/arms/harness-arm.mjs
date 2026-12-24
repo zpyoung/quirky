@@ -9,6 +9,8 @@
  * @property {string} program The command to look for when no `--binary` names one.
  * @property {string[]} [traceFolders]
  *   Where it keeps conversations inside its sign-in folder. Each attempt's are removed after it.
+ * @property {string[]} [homeFolders]
+ *   Folders of the home folder that it cannot sign in without. The rest is out of a worker's reach.
  * @property {(binary: string, environment: object) => Promise<{ harnessVersion: string, engineVersion: string | null } | null>} readVersion
  * @property {(options: { tools: string[] }) => object} describe
  *   `{ extensionSet, tools, settings, costSource }`, which go into the configuration digest.

@@ -126,6 +126,8 @@ export const claudeCodeArm = {
   evidence: 'live',
   program: 'claude',
   traceFolders: ['projects'],
+  // It keeps its sign-in in the keychain. The arm has no shell that could ask for another secret.
+  homeFolders: ['Library/Keychains'],
   adapterVersion: 1,
   async readVersion(binary, environment) {
     const found = /^(\d+\.\d+\.\d+[\w.+-]*)/.exec(

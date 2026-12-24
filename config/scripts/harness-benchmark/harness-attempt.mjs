@@ -1,34 +1,37 @@
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import path from 'node:path'
 import { NO_COST } from './arms/harness-arm.mjs'
-import { exposureInText, findHiddenCheckExposure } from './hidden-check-exposure.mjs'
+import { CheckError } from './check-process.mjs'
 import {
-  CheckError,
-  failureReason,
-  runIndependentCheck,
-  runPublicCheck
-} from './independent-check.mjs'
+  exposureInFeedback,
+  exposureInText,
+  findHiddenCheckExposure
+} from './hidden-check-exposure.mjs'
+import { failureReason, runIndependentCheck, runPublicCheck } from './independent-check.mjs'
 import { watchForTraces } from './sign-in-folder-traces.mjs'
 import { copySnapshot } from './task-snapshot.mjs'
-import { writeConfinedLauncher } from './worker-confinement.mjs'
+import { programFolder, writeConfinedLauncher } from './worker-confinement.mjs'
 import { workerEnvironment } from './worker-environment.mjs'
 
 const followUpPrompt = (feedback) =>
   `I ran \`checks/public.mjs\` on your work and it failed:\n\n${feedback}\n\nPlease fix this.`
 
+const CANCELED = { status: 'canceled', reason: 'operator-canceled' }
+const EXPOSED = { status: 'failed', reason: 'hidden-check-exposed' }
+
 /** Settles with the turn, or with why it was cut short. */
 async function runTurn(session, prompt, { timeoutMs, signal }) {
+  if (signal.aborted) {
+    return CANCELED
+  }
   let timer
   let onAbort
   const cutShort = new Promise((resolve) => {
     timer = setTimeout(() => resolve({ status: 'timed-out', reason: 'attempt-timeout' }), timeoutMs)
-    onAbort = () => resolve({ status: 'canceled', reason: 'operator-canceled' })
+    onAbort = () => resolve(CANCELED)
     signal.addEventListener('abort', onAbort, { once: true })
   })
-  if (signal.aborted) {
-    onAbort()
-  }
   const turn = session
     .turn(prompt)
     .then(({ failure }) => (failure ? { status: 'failed', reason: failure } : null))
@@ -40,17 +43,14 @@ async function runTurn(session, prompt, { timeoutMs, signal }) {
   }
 }
 
-function refuseExposure(task, exposure) {
-  if (exposure.length > 0) {
-    throw new Error(`${task.taskId} would show a worker its hidden checks: ${exposure[0]}`)
-  }
-}
-
 /**
- * Lets the worker finish, returning a failed public check to it as a person would. Hidden checks
- * only ever produce a verdict here, so nothing about them can reach a prompt.
+ * Lets the worker finish, returning a failed public check to it as a person would. What a check
+ * prints is partly the worker's own output, so it goes back only when it repeats no hidden check.
  */
-async function workThroughTask(session, { task, budget, judge, workspace, scoringRoot, signal }) {
+async function workThroughTask(
+  session,
+  { task, budget, judge, workspace, snapshot, scoring, signal }
+) {
   let workedMs = 0
   let followUps = 0
   let firstPass = null
@@ -63,11 +63,13 @@ async function workThroughTask(session, { task, budget, judge, workspace, scorin
     prompt = null
     if (!ended) {
       firstPass ??= await judge()
-      const { passed, feedback } = await runPublicCheck(task, { workspace, scoringRoot })
-      if (!passed && followUps < budget.maxFollowUps) {
+      const { passed, feedback } = await runPublicCheck(task, { workspace, scoring })
+      const exposure = await exposureInFeedback(task, feedback, { snapshot })
+      if (exposure.length > 0) {
+        ended = EXPOSED
+      } else if (!passed && followUps < budget.maxFollowUps) {
         followUps += 1
         prompt = followUpPrompt(feedback)
-        refuseExposure(task, exposureInText(task, prompt))
       }
     }
   }
@@ -99,7 +101,7 @@ export async function runAttempt({ task, prepared, repetition, budget, runner, s
   const folder = path.join(root, 'session')
   const temporary = path.join(root, 'tmp')
   const snapshot = runner.snapshots.get(task.taskId)
-  const { scoringRoot, hidden } = runner
+  const { scoring, hidden } = runner
   const startedAt = new Date().toISOString()
   let session = null
   let removeTraces = async () => {}
@@ -107,7 +109,7 @@ export async function runAttempt({ task, prepared, repetition, budget, runner, s
   let final = null
   let failure = null
 
-  const judge = () => runIndependentCheck(task, { workspace, snapshot, scoringRoot })
+  const judge = () => runIndependentCheck(task, { workspace, snapshot, scoring })
 
   try {
     await copySnapshot(snapshot, workspace)
@@ -138,13 +140,20 @@ export async function runAttempt({ task, prepared, repetition, budget, runner, s
       environment,
       args: planned.args
     })
-    refuseExposure(task, exposure)
+    if (exposure.length > 0) {
+      throw new Error(`${task.taskId} would show a worker its hidden checks: ${exposure[0]}`)
+    }
     const command =
       runner.confinement === 'none'
         ? prepared.binary
         : await writeConfinedLauncher(prepared.binary, {
             folder: root,
             hidden,
+            readable: [
+              programFolder(prepared.binary),
+              programFolder(await realpath(process.execPath)),
+              ...(adapter.homeFolders ?? []).map((name) => path.join(homedir(), name))
+            ],
             writable: [workspace, folder, temporary, ...(signInFolder ? [signInFolder] : [])]
           })
     try {
@@ -158,12 +167,13 @@ export async function runAttempt({ task, prepared, repetition, budget, runner, s
         budget,
         judge,
         workspace,
-        scoringRoot,
+        snapshot,
+        scoring,
         signal
       })
       await session.stop()
       if (await isExposed(task, { session, workspace })) {
-        failure = { status: 'failed', reason: 'hidden-check-exposed' }
+        failure = EXPOSED
       }
       failure ??= work.ended
       final = failure ? null : await judge()

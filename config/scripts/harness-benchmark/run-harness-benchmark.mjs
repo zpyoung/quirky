@@ -1,4 +1,5 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
+import { constants } from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { defaultArms, parseArm } from './arms/arm-registry.mjs'
@@ -22,7 +23,7 @@ const USAGE = `Usage: node config/scripts/harness-benchmark/run-harness-benchmar
   --seed <number>                 Decides the order of the attempts. 1 by default.
   --run-id <name>                 A name for this run.
   --cache <folder>                Where to keep pinned revisions that this checkout lacks.
-  --out <folder>                  Where to write the records and the report.`
+  --out <folder>                  Where to write the records, after each attempt, and the report.`
 
 function pairsOf(option, texts = []) {
   return Object.fromEntries(
@@ -104,33 +105,63 @@ function readOptions(args) {
   }
 }
 
+/** Replaces the file in one step, so that a crash cannot leave half of it. */
+async function saveJson(file, value) {
+  await writeFile(`${file}.tmp`, `${JSON.stringify(value, null, 2)}\n`)
+  await rename(`${file}.tmp`, file)
+}
+
+/** Workers run in groups of their own, so they would outlive a runner that just ended. */
+function cancelOnSignal() {
+  const cancellation = new AbortController()
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.on(signal, () => {
+      console.error('Stopping the current attempt. What has run so far will be reported.')
+      process.exitCode ??= 128 + constants.signals[signal]
+      cancellation.abort()
+    })
+  }
+  // A closed terminal cannot show this either, which must not end the runner early
+  process.stdout.on('error', () => {})
+  process.stderr.on('error', () => {})
+  return cancellation.signal
+}
+
+async function runAndReport({ out, benchmark }) {
+  if (out) {
+    await mkdir(out, { recursive: true })
+  }
+  let runRecords = null
+  try {
+    await runHarnessBenchmark({
+      ...benchmark,
+      signal: cancelOnSignal(),
+      async onAttempt({ armId, taskId, repetition, status, reason }, soFar) {
+        runRecords = soFar
+        if (status !== 'unavailable') {
+          console.error(
+            `${armId} ${taskId} ${repetition}: ${status}${reason ? ` (${reason})` : ''}`
+          )
+        }
+        if (out) {
+          await saveJson(path.join(out, 'run-records.json'), soFar)
+        }
+      }
+    })
+  } finally {
+    if (runRecords) {
+      const report = buildReport(runRecords)
+      if (out) {
+        await saveJson(path.join(out, 'report.json'), report)
+      }
+      console.log(formatReport(report))
+    }
+  }
+}
+
 const options = readOptions(process.argv.slice(2))
 if (options) {
-  const cancellation = new AbortController()
-  process.once('SIGINT', () => {
-    console.error('Stopping. What has run so far will be reported.')
-    cancellation.abort()
-  })
-  const runRecords = await runHarnessBenchmark({
-    ...options.benchmark,
-    signal: cancellation.signal,
-    onAttempt({ armId, taskId, repetition, status, reason }) {
-      if (status !== 'unavailable') {
-        console.error(`${armId} ${taskId} ${repetition}: ${status}${reason ? ` (${reason})` : ''}`)
-      }
-    }
-  })
-  const report = buildReport(runRecords)
-  if (options.out) {
-    await mkdir(options.out, { recursive: true })
-    const save = (name, value) =>
-      writeFile(path.join(options.out, name), `${JSON.stringify(value, null, 2)}\n`)
-    await Promise.all([save('run-records.json', runRecords), save('report.json', report)])
-  }
-  console.log(formatReport(report))
-  if (cancellation.signal.aborted) {
-    process.exitCode = 130
-  }
+  await runAndReport(options)
 } else {
   console.log(USAGE)
 }

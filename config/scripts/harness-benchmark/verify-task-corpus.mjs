@@ -3,9 +3,11 @@ import { cp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { prepareScoring } from './check-process.mjs'
 import { runIndependentCheck, runPublicCheck } from './independent-check.mjs'
 import { loadCorpus } from './task-corpus.mjs'
 import { buildTaskSnapshot, openTaskSource } from './task-snapshot.mjs'
+import { confinementKind, repositoryFolders } from './worker-confinement.mjs'
 
 /** Applies one of a task's reference edits, as the stand-in model would ask for them. */
 export async function applyEdits(workspace, edits) {
@@ -27,7 +29,7 @@ export async function applyEdits(workspace, edits) {
 }
 
 /** Proves that a task can fail: its checks must reject the start and accept the reference work. */
-async function verifyTask(task, { root, gitDir }) {
+async function verifyTask(task, { root, gitDir, scoring }) {
   const problems = []
   const snapshot = path.join(root, `${task.taskId}-snapshot`)
   const digest = await buildTaskSnapshot(task, { gitDir, folder: snapshot })
@@ -36,8 +38,8 @@ async function verifyTask(task, { root, gitDir }) {
   }
   const isControl = task.kind === 'clean-control'
   const judge = async (workspace) => ({
-    check: await runIndependentCheck(task, { workspace, snapshot, scoringRoot: root }),
-    public: await runPublicCheck(task, { workspace, scoringRoot: root })
+    check: await runIndependentCheck(task, { workspace, snapshot, scoring }),
+    public: await runPublicCheck(task, { workspace, scoring })
   })
   const start = await judge(snapshot)
   if (start.check.regressionPassed !== task.expectedTests.regression) {
@@ -65,9 +67,18 @@ const cacheFolder = values.cache ? path.resolve(values.cache) : path.join(root, 
 try {
   mkdirSync(path.dirname(cacheFolder), { recursive: true })
   const { tasks } = loadCorpus()
+  const scoring = await prepareScoring({
+    root,
+    confinement: confinementKind(),
+    hidden: await repositoryFolders()
+  })
   const sourceFor = await openTaskSource(tasks, { cacheFolder })
   for (const task of tasks) {
-    const problems = await verifyTask(task, { root, gitDir: sourceFor(task.revision) })
+    const problems = await verifyTask(task, {
+      root,
+      gitDir: sourceFor(task.revision),
+      scoring
+    })
     console.log(`${problems.length === 0 ? 'ok' : 'FAILED'} ${task.taskId}`)
     for (const problem of problems) {
       console.log(`  ${problem}`)
