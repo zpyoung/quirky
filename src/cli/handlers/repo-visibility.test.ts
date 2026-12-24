@@ -4,7 +4,7 @@ import { dispatch } from '../dispatch'
 import { RuntimeClient } from '../runtime-client'
 import { CORE_COMMAND_SPECS } from '../specs/core'
 
-describe('repo set worktree visibility', () => {
+describe('repo set', () => {
   const client = new RuntimeClient('/tmp/quirky-visibility-test', 60_000, null, null)
   const reply = {
     id: 'repo-update',
@@ -50,6 +50,28 @@ describe('repo set worktree visibility', () => {
       expect(console.log).toHaveBeenCalledExactlyOnceWith(JSON.stringify(reply, null, 2))
     }
   )
+
+  it('changes only the named tags once the host says it can hold them', async () => {
+    vi.spyOn(client, 'call').mockImplementation(async (method) =>
+      method === 'status.get' ? { ...reply, result: { capabilities: ['project-tags.v1'] } } : reply
+    )
+    await run(['--repo', 'id:repo-1', '--tag', 'backend', '--tag', 'api', '--untag', 'legacy'])
+    expect(client.call).toHaveBeenLastCalledWith('repo.update', {
+      repo: 'id:repo-1',
+      updates: { addTags: ['backend', 'api'], removeTags: ['legacy'] }
+    })
+  })
+
+  it('refuses to tag through a host that would drop the tags', async () => {
+    vi.spyOn(client, 'call').mockResolvedValue({
+      ...reply,
+      result: { capabilities: ['worktree-tags.v1'] }
+    })
+    await expect(run(['--repo', 'id:repo-1', '--tag', 'backend'])).rejects.toMatchObject({
+      code: 'incompatible_runtime'
+    })
+    expect(client.call).toHaveBeenCalledExactlyOnceWith('status.get')
+  })
 
   it.each([
     { args: ['--repo', 'id:repo-1'], message: 'Missing required --external-worktree-visibility' },
