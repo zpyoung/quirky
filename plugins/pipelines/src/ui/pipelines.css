@@ -166,6 +166,10 @@
   color: var(--destructive);
 }
 
+.test-commands-slot {
+  display: contents;
+}
+
 .test-commands,
 .test-command {
   display: flex;

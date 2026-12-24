@@ -542,9 +542,63 @@ it('shows each project command before the run and saves a command for the projec
   type('Folder (optional)', 'services/search')
   save()
   await vi.waitFor(() => expect(section().querySelector('[role="alert"]')).toBeNull())
+  await vi.waitFor(() => expect(button('Archive').disabled).toBe(false))
   expect(invoke).toHaveBeenCalledWith('panel.action', {
     projectKey: 'project:shopscout',
     action: 'settings.saveTestCommand',
     payload: { repoKey: 'search-repo', command: 'pytest', cwd: 'services/search' }
   })
+})
+
+it('keeps the cursor in the request while test commands load, and drops them with the workstream', async () => {
+  testChecks = [
+    {
+      stageId: 'implement',
+      stageName: 'Implement',
+      members: [
+        {
+          label: 'web',
+          repoKey: 'web-repo',
+          command: {
+            status: 'resolved',
+            command: 'pnpm test',
+            cwd: null,
+            source: 'discovered',
+            evidence: 'pnpm-lock.yaml'
+          }
+        }
+      ]
+    }
+  ]
+  let answer = () => {}
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  const implementation = invoke.getMockImplementation()!
+  invoke.mockImplementation(async (command, input) => {
+    if (input.view === 'test-commands') {
+      await answered
+    }
+    return implementation(command, input)
+  })
+  await open()
+  const chooseWorkstream = (scopeId: string) => {
+    const target = document.querySelector<HTMLSelectElement>('[aria-label="Run on"]')!
+    target.value = scopeId
+    target.dispatchEvent(new Event('change'))
+  }
+  const section = () => document.querySelector('[aria-label="Test commands"]')
+  chooseWorkstream('ws_fea51022d66d')
+  expect(section()?.textContent).toContain('Checking test commands')
+  const request = document.querySelector<HTMLTextAreaElement>('textarea')!
+  request.focus()
+  typeGoal('Keep the filters')
+
+  answer()
+  await vi.waitFor(() => expect(section()?.textContent).toContain('pnpm test'))
+  expect(document.activeElement).toBe(request)
+  expect(document.querySelector('textarea')!.value).toBe('Keep the filters')
+
+  chooseWorkstream('')
+  expect(section()).toBeNull()
 })

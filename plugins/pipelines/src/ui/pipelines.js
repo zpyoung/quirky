@@ -135,15 +135,32 @@ async function loadOverview() {
   void loadTestCommands()
 }
 
+function testCommandsView() {
+  return renderTestCommands({
+    el,
+    t,
+    preview: state.testCommands,
+    busy: state.busy,
+    drafts: state.testCommandDrafts,
+    onSave: saveTestCommand
+  })
+}
+
+// Only this part is redrawn: the answer can arrive while the owner types in the same form.
+function showTestCommands(testCommands) {
+  state.testCommands = testCommands
+  const view = testCommandsView()
+  viewRoot.querySelector('.test-commands-slot')?.replaceChildren(...(view ? [view] : []))
+}
+
 async function loadTestCommands() {
   const version = ++testCommandsVersion
   const target = state.target === WORKSPACE_TARGET ? state.workspaceId : state.target
   if (!state.selectedId || !target || !state.workstreams.available) {
-    state.testCommands = null
+    showTestCommands(null)
     return
   }
-  state.testCommands = { status: 'loading' }
-  render()
+  showTestCommands({ status: 'loading' })
   const next = await invoke('panel.read', {
     projectKey: state.projectKey,
     view: 'test-commands',
@@ -154,8 +171,7 @@ async function loadTestCommands() {
     () => ({ status: 'failed' })
   )
   if (version === testCommandsVersion) {
-    state.testCommands = next
-    render()
+    showTestCommands(next)
   }
 }
 
@@ -173,6 +189,7 @@ async function saveTestCommand(payload) {
     })
     state.busy = false
     state.testCommandDrafts.delete(payload.repoKey)
+    render()
     await loadTestCommands()
   } catch {
     state.busy = false
@@ -385,14 +402,7 @@ function renderLaunch(selected) {
       ...(onWorkspace && !blocked
         ? (state.preflight.warnings || []).map((warning) => el('p', { text: warning }))
         : []),
-      renderTestCommands({
-        el,
-        t,
-        preview: state.testCommands,
-        busy: state.busy,
-        drafts: state.testCommandDrafts,
-        onSave: saveTestCommand
-      }),
+      el('div', { className: 'test-commands-slot' }, [testCommandsView()]),
       !state.workspaceId && state.scopes.length === 0
         ? el('p', {
             text: 'Create a workstream with your request in Workstreams, then refresh this page.'
