@@ -327,7 +327,7 @@ describe('listWorkItems', () => {
         '--state',
         'all',
         '--json',
-        'number,title,state,url,labels,createdAt,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests',
+        'number,title,state,url,labels,createdAt,updatedAt,mergedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests',
         '--repo',
         'acme/widgets',
         '--search',
@@ -515,7 +515,7 @@ describe('listWorkItems', () => {
         '--state',
         'all',
         '--json',
-        'number,title,state,url,labels,createdAt,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests',
+        'number,title,state,url,labels,createdAt,updatedAt,mergedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests',
         '--repo',
         'acme/widgets',
         '--search',
@@ -575,7 +575,7 @@ describe('listWorkItems', () => {
         '--state',
         'all',
         '--json',
-        'number,title,state,url,labels,createdAt,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests',
+        'number,title,state,url,labels,createdAt,updatedAt,mergedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests',
         '--repo',
         'acme/widgets',
         '--search',
@@ -591,6 +591,44 @@ describe('listWorkItems', () => {
         state: 'merged'
       }
     ])
+  })
+
+  it("lists the avatar's merged-since query with each PR's merge time, merged by anyone", async () => {
+    getIssueOwnerRepoMock.mockResolvedValueOnce({ owner: 'zpyoung', repo: 'workday-pando' })
+    getOwnerRepoMock.mockResolvedValueOnce({ owner: 'zpyoung', repo: 'workday-pando' })
+    ghExecFileAsyncMock.mockResolvedValueOnce({
+      stdout: JSON.stringify([
+        {
+          number: 28,
+          title: 'pando add --open',
+          state: 'MERGED',
+          url: 'https://github.com/zpyoung/workday-pando/pull/28',
+          labels: [],
+          updatedAt: '2026-12-23T15:12:00Z',
+          mergedAt: '2026-12-23T15:11:40Z',
+          author: { login: 'zpyoung' },
+          isDraft: false,
+          headRefName: 'pando-add-open',
+          headRefOid: 'head-28',
+          baseRefName: 'main'
+        }
+      ])
+    })
+
+    const { items } = await listWorkItems(
+      '/repo-root',
+      20,
+      'is:pr is:merged merged:>=2026-12-23T09:00:00-06:00'
+    )
+
+    expect(ghExecFileAsyncMock).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        '--search',
+        'is:merged merged:>=2026-12-23T09:00:00-06:00 sort:created-desc'
+      ]),
+      { cwd: '/repo-root' }
+    )
+    expect(items).toMatchObject([{ number: 28, state: 'merged', mergedAt: '2026-12-23T15:11:40Z' }])
   })
 
   it('passes state:all through to gh instead of using the default open state', async () => {
@@ -749,7 +787,7 @@ describe('listWorkItems', () => {
         '--state',
         'all',
         '--json',
-        'number,title,state,url,labels,createdAt,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests',
+        'number,title,state,url,labels,createdAt,updatedAt,mergedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests',
         '--repo',
         'acme/widgets',
         '--search',
