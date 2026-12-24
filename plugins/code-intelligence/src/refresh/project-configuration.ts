@@ -8,28 +8,30 @@ import {
 import { linkedProjectPaths } from '../resolution/typescript-project'
 import type { IndexContext } from './index-context'
 import type { IndexRequest } from './index-request'
-import { READS_AT_ONCE, WorkspaceSource } from './workspace-source'
+import { isSourcePath, READS_AT_ONCE, WorkspaceSource } from './workspace-source'
 
 export type ProjectConfiguration = {
   files: Map<string, ConfigurationFile>
   /** Paths and digests of the files that are not part of the index's own snapshot. */
   outside: [relativePath: string, contentDigest: string][]
+  /** Settings outside the index's own snapshot that exist but could not be read. */
+  outsideUnread: number
 }
 
-/** How far to follow `extends` and `references` out of the captured folder. */
+/** `unavailable` is left out: most of the names asked for don't exist. */
+const UNREAD = [
+  'binary',
+  'oversized',
+  'link',
+  'unsupported',
+  'changed',
+  'unreadable',
+  'limit'
+] as const
+
+/** How far to follow `extends` and `references` out of the captured folder, one snapshot each. */
 const MAX_ROUNDS = 4
 const MAX_SELECTED = 500
-
-/** Settings are data someone else wrote, so a path the host would refuse is left out here. */
-function canSelect(relativePath: string): boolean {
-  return (
-    relativePath.length <= 512 &&
-    !/[\\\0\r\n]/.test(relativePath) &&
-    relativePath
-      .split('/')
-      .every((segment) => segment !== '..' && segment !== '' && segment.toLowerCase() !== '.git')
-  )
-}
 
 function ancestorCandidates(within: string): string[] {
   const found: string[] = []
@@ -56,6 +58,7 @@ export async function readProjectConfiguration(
 ): Promise<ProjectConfiguration> {
   const files = new Map<string, ConfigurationFile>()
   const outside: ProjectConfiguration['outside'] = []
+  let outsideUnread = 0
   const captured = new Map(entries.map((entry) => [entry.relativePath, entry]))
   const read = async (from: WorkspaceSource, listed: readonly SourceManifestEntry[]) => {
     for (let at = 0; at < listed.length; at += READS_AT_ONCE) {
@@ -72,14 +75,14 @@ export async function readProjectConfiguration(
     ...[...captured.keys()].filter(isConfigurationPath),
     ...(within ? ancestorCandidates(within) : [])
   ]
-  for (let round = 0; round < MAX_ROUNDS && wanted.length > 0; round += 1) {
+  for (let round = 0; wanted.length > 0 && (!within || round < MAX_ROUNDS); round += 1) {
     wanted.forEach((path) => asked.add(path))
     await read(
       source,
       wanted.flatMap((path) => captured.get(path) ?? [])
     )
     const elsewhere = wanted
-      .filter((path) => !captured.has(path) && !path.startsWith(`${within}/`) && canSelect(path))
+      .filter((path) => !captured.has(path) && !path.startsWith(`${within}/`) && isSourcePath(path))
       .slice(0, MAX_SELECTED)
     // A snapshot of the whole workspace already holds every file there is.
     if (within && elsewhere.length > 0) {
@@ -87,6 +90,8 @@ export async function readProjectConfiguration(
         kind: 'files',
         files: elsewhere.map((relativePath) => ({ relativePath }))
       })
+      const { omitted } = snapshot.opened.coverage
+      outsideUnread += UNREAD.reduce((total, reason) => total + omitted[reason], 0)
       try {
         const listed = await snapshot.entries(context())
         await read(snapshot, listed)
@@ -103,5 +108,5 @@ export async function readProjectConfiguration(
     )
     wanted = [...new Set(linked)].filter((path) => !asked.has(path)).sort()
   }
-  return { files, outside: outside.sort(([a], [b]) => (a < b ? -1 : 1)) }
+  return { files, outside: outside.sort(([a], [b]) => (a < b ? -1 : 1)), outsideUnread }
 }

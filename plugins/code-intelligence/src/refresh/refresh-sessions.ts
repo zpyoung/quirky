@@ -173,10 +173,12 @@ export class RefreshSessions {
   }
 
   private async limitSessions(context: IndexContext, newest: Session): Promise<void> {
-    const idle = [...this.sessions]
+    // The host only lets a caller close snapshots of its own project.
+    const own = [...this.sessions].filter(([, one]) => one.projectKey === newest.projectKey)
+    const idle = own
       .filter(([, session]) => session !== newest && !session.running)
       .sort(([, a], [, b]) => a.usedAt - b.usedAt)
-    for (const [key, session] of idle.slice(0, Math.max(0, this.sessions.size - MAX_SESSIONS))) {
+    for (const [key, session] of idle.slice(0, Math.max(0, own.length - MAX_SESSIONS))) {
       await this.end(context, key, session)
     }
   }

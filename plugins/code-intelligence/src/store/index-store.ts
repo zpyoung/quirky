@@ -15,10 +15,8 @@ export type Build = { partition: number; key: PartitionKey; ticket: number; pins
 
 export type StoredModule = { path: string; contentDigest: string; facts: number; links: number }
 
-export type Approval = {
-  projectKeys: ReadonlySet<string>
-  workspaceIds: ReadonlySet<string>
-}
+/** The workspaces of each granted project. A workspace can move from one project to another. */
+export type Approval = ReadonlyMap<string, ReadonlySet<string>>
 
 const INDEX_QUOTA_BYTES = 100 * 1024 * 1024
 
@@ -67,6 +65,14 @@ const moduleRow = z.object({
 
 const UNREFERENCED = `NOT EXISTS (SELECT 1 FROM modules WHERE facts = shards.id)
   AND NOT EXISTS (SELECT 1 FROM modules WHERE links = shards.id)`
+
+function storedRecord(value: string): GenerationRecord | null {
+  try {
+    return generationRecordSchema.parse(JSON.parse(value))
+  } catch {
+    return null
+  }
+}
 
 /** Keeps generations and the shards they share. Nothing here is the only copy of anything. */
 export class IndexStore {
@@ -295,11 +301,11 @@ export class IndexStore {
   }
 
   /** Drops everything outside today's grants, and what interrupted refreshes left behind. */
-  purge({ projectKeys, workspaceIds }: Approval): void {
+  purge(approval: Approval): void {
     const rows = this.db.prepare('SELECT id, project_key, workspace_id FROM partitions').all()
     const stale = rows
       .map((row) => scopeRow.parse(row))
-      .filter((row) => !projectKeys.has(row.project_key) || !workspaceIds.has(row.workspace_id))
+      .filter((row) => !approval.get(row.project_key)?.has(row.workspace_id))
     const abandoned = this.db
       .prepare(`SELECT id FROM shards WHERE created_at < ? AND ${UNREFERENCED}`)
       .all(this.now() - ORPHAN_AGE_MS)
@@ -307,7 +313,7 @@ export class IndexStore {
       .prepare('SELECT DISTINCT project_key FROM shards')
       .all()
       .map((row) => text.parse(row.project_key))
-      .filter((key) => !projectKeys.has(key))
+      .filter((key) => !approval.has(key))
     inTransaction(this.db, () => {
       for (const { id } of stale) {
         this.dropPartition(id)
@@ -413,13 +419,13 @@ export class IndexStore {
     if (!row?.record) {
       return null
     }
-    const record = generationRecordSchema.safeParse(JSON.parse(row.record))
-    if (!record.success) {
+    const record = storedRecord(row.record)
+    if (!record) {
       this.retract(row.id)
       return null
     }
     this.db.prepare('UPDATE partitions SET used_at = ? WHERE id = ?').run(this.now(), row.id)
-    return { partition: row.id, record: record.data }
+    return { partition: row.id, record }
   }
 
   private retract(partition: number): void {

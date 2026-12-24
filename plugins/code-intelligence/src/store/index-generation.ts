@@ -4,7 +4,8 @@ import { digestSchema } from '../content-digest'
 const count = z.int().nonnegative()
 const digest = z.string()
 
-const sourceIdentity = z.strictObject({
+/** Not strict, so a host that adds a field doesn't make every stored generation unreadable. */
+const sourceIdentity = z.object({
   hostId: z.string(),
   projectKey: z.string(),
   workspaceId: z.string(),
@@ -19,7 +20,7 @@ const sourceIdentity = z.strictObject({
 const coverage = z.strictObject({
   /** False when anything that belongs in the index is missing or was only partly read. */
   complete: z.boolean(),
-  source: z.strictObject({
+  source: z.object({
     state: z.enum(['complete', 'incomplete']),
     files: count,
     bytes: count,

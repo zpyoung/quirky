@@ -37,7 +37,7 @@ const TURN_MS = 50
 export function generationId(
   { opened }: WorkspaceSource,
   { within }: IndexRequest,
-  { outside }: Pick<ProjectConfiguration, 'outside'>
+  { outside, outsideUnread }: ProjectConfiguration
 ): string {
   const { source, coverage } = opened
   return digestOf([
@@ -47,7 +47,8 @@ export function generationId(
     source,
     coverage,
     within ?? null,
-    outside
+    outside,
+    outsideUnread
   ])
 }
 
@@ -232,14 +233,15 @@ export class IndexRefresh {
     { opened }: WorkspaceSource,
     entries: readonly SourceManifestEntry[],
     modules: ReadonlyMap<string, CapturedModule>,
-    { files }: ProjectConfiguration,
+    { files, outsideUnread }: ProjectConfiguration,
     calls: CallCounts
   ): GenerationRecord['coverage'] {
     const counts = { indexed: 0, partial: 0, failed: 0 }
     for (const { outline } of modules.values()) {
       counts[outline.state] += 1
     }
-    const unreadable = [...files.values()].filter(({ kind }) => kind === 'unreadable').length
+    const unreadable =
+      outsideUnread + [...files.values()].filter(({ kind }) => kind === 'unreadable').length
     return {
       complete:
         opened.coverage.state === 'complete' && counts.partial + counts.failed + unreadable === 0,

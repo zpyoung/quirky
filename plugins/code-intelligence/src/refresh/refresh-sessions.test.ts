@@ -8,6 +8,7 @@ import { sourceHost } from '../fixtures/source-host'
 import { openIndexDb } from '../store/index-db'
 import type { GenerationRecord } from '../store/index-generation'
 import { IndexStore } from '../store/index-store'
+import type { IndexContext } from './index-context'
 import type { IndexRequest } from './index-request'
 import { RefreshSessions } from './refresh-sessions'
 
@@ -338,6 +339,34 @@ it('indexes one folder with the settings above it', async () => {
   // Without the alias, `@app/index` names a package.
   expect(next.generation.coverage.calls).toMatchObject({ resolved: 2, outside: 5 })
   expect(host.state.pinned.size).toBe(0)
+})
+
+it('says when settings above the folder could not be read', async () => {
+  const host = sourceHost(SAMPLE_WORKSPACE)
+  const index = indexAt()
+  const plain = host.context(index.directory)
+  const context: IndexContext = {
+    ...plain,
+    sourceSnapshots: {
+      ...plain.sourceSnapshots,
+      async open(input) {
+        const opened = await plain.sourceSnapshots.open(input)
+        if (opened.status !== 'open' || input.select?.kind !== 'files') {
+          return opened
+        }
+        const { coverage } = opened
+        const omitted = { ...coverage.omitted, changed: 1, unavailable: 2 }
+        return { ...opened, coverage: { ...coverage, state: 'incomplete', omitted } }
+      }
+    }
+  }
+  const request: IndexRequest = { ...REQUEST, within: 'src' }
+  expect(await index.sessions.advance(context, request, 'operation-a')).toMatchObject({
+    status: 'ready',
+    generation: { coverage: { complete: false, configuration: { files: 1, unreadable: 1 } } }
+  })
+  expect(await index.sessions.status(context, request)).toMatchObject({ status: 'current' })
+  expect(await index.sessions.status(plain, request)).toMatchObject({ status: 'outdated' })
 })
 
 it('keeps unsaved buffers in an index of their own', async () => {

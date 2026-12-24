@@ -35,6 +35,17 @@ const LIST_PAGE = 500
 /** The host answers up to 16 reads of one snapshot at once and refuses more. */
 export const READS_AT_ONCE = 8
 
+/** Whether the host accepts this path. Settings and callers can name anything. */
+export function isSourcePath(relativePath: string): boolean {
+  return (
+    relativePath.length <= 512 &&
+    !/[\\\0]/.test(relativePath) &&
+    relativePath
+      .split('/')
+      .every((segment) => !['', '.', '..', '.git'].includes(segment.toLowerCase()))
+  )
+}
+
 /** One pinned snapshot. Every command that uses it passes its own access to the host. */
 export class WorkspaceSource {
   private constructor(

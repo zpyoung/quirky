@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -141,10 +141,7 @@ it('purges projects and workspaces that are no longer granted', () => {
   publish(store, partition('project:a'), 'a')
   publish(store, partition('project:a', 'worktree:gone'), 'gone')
   publish(store, partition('project:b'), 'b')
-  store.purge({
-    projectKeys: new Set(['project:a']),
-    workspaceIds: new Set(['worktree:w1'])
-  })
+  store.purge(new Map([['project:a', new Set(['worktree:w1'])]]))
   const db = new DatabaseSync(join(directory, 'code-intelligence.db'), { readOnly: true })
   onTestFinished(() => db.close())
   expect(db.prepare('SELECT DISTINCT key FROM shards').all()).toEqual([{ key: 'a' }])
@@ -156,10 +153,7 @@ it('purges projects and workspaces that are no longer granted', () => {
 it('keeps the shards of a running refresh and drops abandoned ones after an hour', () => {
   let time = 0
   const store = openStore(temporaryDirectory(), undefined, () => time)
-  const approval = {
-    projectKeys: new Set(['project:a']),
-    workspaceIds: new Set(['worktree:w1'])
-  }
+  const approval = new Map([['project:a', new Set(['worktree:w1'])]])
   const build = store.begin(partition('project:a'))
   moduleOf(store, build, 'kept')
   time += 2 * 60 * 60 * 1000
@@ -168,6 +162,26 @@ it('keeps the shards of a running refresh and drops abandoned ones after an hour
   store.end(build)
   store.purge(approval)
   expect(store.usedBytes()).toBe(0)
+})
+
+it('never lets a refresh whose rows were purged publish into rows that came later', () => {
+  const store = openStore(temporaryDirectory())
+  const [withdrawn, granted] = [partition('project:a'), partition('project:b')]
+  const build = store.begin(withdrawn)
+  const module = moduleOf(store, build, 'withdrawn')
+  store.purge(new Map([['project:b', new Set(['worktree:w1'])]]))
+  const later = store.begin(granted)
+  moduleOf(store, later, 'later')
+  expect(store.publish(build, [module], record('withdrawn', withdrawn))).toBe('superseded')
+  expect(store.published(granted)).toBeNull()
+})
+
+it('starts over when the file on disk is damaged', () => {
+  const directory = temporaryDirectory()
+  const file = join(directory, 'code-intelligence.db')
+  writeFileSync(file, 'x'.repeat(8192))
+  const store = openStore(directory)
+  expect(publish(store, partition('project:a'), 'first')).toBe('published')
 })
 
 it('refuses data of a newer version and rebuilds data of an older one', () => {

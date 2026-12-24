@@ -1,13 +1,14 @@
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 /** Raise this when stored rows change shape. An index can be rebuilt, so old ones are dropped. */
 export const INDEX_SCHEMA_VERSION = 1
 
+/** IDs are never used twice, so a refresh can't publish into rows that replaced the ones it knew. */
 const SCHEMA_SQL = `
 CREATE TABLE partitions (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   host_id TEXT NOT NULL,
   project_key TEXT NOT NULL,
   workspace_id TEXT NOT NULL,
@@ -21,7 +22,7 @@ CREATE TABLE partitions (
 ) STRICT;
 
 CREATE TABLE shards (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   host_id TEXT NOT NULL,
   project_key TEXT NOT NULL,
   kind TEXT NOT NULL,
@@ -57,14 +58,43 @@ export class UnsupportedIndexVersion extends Error {
   }
 }
 
+class DamagedIndex extends Error {}
+
+/** SQLITE_CORRUPT or SQLITE_NOTADB, or a check that found the same. */
+function isDamaged(error: unknown): boolean {
+  return (
+    error instanceof DamagedIndex ||
+    (error instanceof Error && 'errcode' in error && [11, 26].includes(Number(error.errcode)))
+  )
+}
+
 export function openIndexDb(profileDirectory: string): DatabaseSync {
   mkdirSync(profileDirectory, { recursive: true, mode: 0o700 })
-  const db = new DatabaseSync(join(profileDirectory, 'code-intelligence.db'))
+  const file = join(profileDirectory, 'code-intelligence.db')
+  try {
+    return openFile(file)
+  } catch (error) {
+    if (!isDamaged(error)) {
+      throw error
+    }
+    // Every index can be built again, so a damaged file must not disable the plugin for good.
+    for (const suffix of ['', '-wal', '-shm']) {
+      rmSync(`${file}${suffix}`, { force: true })
+    }
+    return openFile(file)
+  }
+}
+
+function openFile(file: string): DatabaseSync {
+  const db = new DatabaseSync(file)
   try {
     db.exec('PRAGMA busy_timeout = 2000')
     const version = Number(db.prepare('PRAGMA user_version').get()?.user_version)
     if (version > INDEX_SCHEMA_VERSION) {
       throw new UnsupportedIndexVersion(version)
+    }
+    if (db.prepare('PRAGMA quick_check(1)').get()?.quick_check !== 'ok') {
+      throw new DamagedIndex()
     }
     // Purged names and digests must not linger in free pages.
     db.exec('PRAGMA secure_delete = ON')

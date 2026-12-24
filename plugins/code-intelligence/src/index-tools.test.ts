@@ -150,6 +150,33 @@ it('removes everything about a project as soon as its grant is gone', async () =
   }
 })
 
+it('stops answering for a workspace that moved to another granted project', async () => {
+  const { directory, host, run, refresh } = setup()
+  const generationId = await refresh()
+  const context = host.context(directory)
+  const moved: IndexContext = {
+    ...context,
+    projects: {
+      catalog: async () => {
+        const catalog = await context.projects.catalog()
+        const other = { id: 'p2', displayName: 'Other', sourceRepoIds: ['r1'] }
+        return {
+          ...catalog,
+          approved: [...catalog.approved, 'project:p2'],
+          projects: [...catalog.projects, other],
+          worktrees: catalog.worktrees.map((tree) => ({ ...tree, projectId: other.id }))
+        }
+      }
+    }
+  }
+  const { projectKey } = host
+  const list = { method: 'call', projectKey, name: 'list_modules', input: { generationId } }
+  expect(await run(list)).toMatchObject({ ok: true })
+  expect(await run(list, moved)).toMatchObject({ ok: false, code: 'generation_unavailable' })
+})
+
+const BUFFER = { relativePath: 'src/main.ts', version: 'buffer-1', content: '' }
+
 it.each([
   ['refresh_index', { operationId: 'short', workspaceId: 'worktree:w1' }],
   ['refresh_index', { operationId: 'operation-1', workspaceId: '/etc' }],
@@ -157,6 +184,10 @@ it.each([
   ['index_status', { workspaceId: 'worktree:w1', base: 'a'.repeat(40) }],
   ['index_status', { workspaceId: 'worktree:w1', within: '../other' }],
   ['index_status', { workspaceId: 'worktree:w1', within: 'src/../../other' }],
+  ['index_status', { workspaceId: 'worktree:w1', within: '.' }],
+  ['index_status', { workspaceId: 'worktree:w1', within: 'src/.GIT' }],
+  ['index_status', { workspaceId: 'worktree:w1', tree: 'head', overlays: [BUFFER] }],
+  ['index_status', { workspaceId: 'worktree:w1', overlays: [BUFFER, BUFFER] }],
   ['read_module', { generationId: 'x', path: 'src/main.ts', section: 'calls' }]
 ])('refuses %s with input %j', async (name, input) => {
   const { host, call } = setup()

@@ -75,7 +75,8 @@ projects and can't delete.
 
 The quota is 100 MiB. When it is full, the least recently used index of another view or workspace is
 removed first. Data of a project or workspace that is no longer granted is removed by the next tool
-call or the hourly sweep. If the owner withdraws the _last_ project, the host stops the plugin, so the
+call or the hourly sweep. The same goes for a workspace that moved to another project. A database file that
+is damaged when the plugin starts is replaced by an empty one. If the owner withdraws the _last_ project, the host stops the plugin, so the
 file stays until a project is granted again or the plugin's data is deleted.
 
 ## Tools
