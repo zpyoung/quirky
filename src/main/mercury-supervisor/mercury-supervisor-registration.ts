@@ -6,6 +6,7 @@ import { getMercuryProfiles } from '../mercury/mercury-profiles-host'
 import {
   bindMercuryChatBinder,
   bindMercuryChatToolRevoker,
+  bindMercuryChatUse,
   getMercurySessionService
 } from '../mercury/mercury-session-service'
 import {
@@ -39,6 +40,11 @@ export const MERCURY_SUPERVISOR_RUNTIME_REGISTRATION: StructuredAgentRuntimeRegi
           : {}),
         logger: context.deps.logger
       })
+      bindMercuryChatUse(
+        (sessionId) =>
+          resolveMercurySupervisorSession(sessionId) !== null ||
+          adapter.hasOwnedAcquisition(sessionId)
+      )
       bindMercuryAdmissionLookup((sessionId, clientMessageId) =>
         adapter.admission(sessionId, clientMessageId)
       )
