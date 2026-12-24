@@ -78,6 +78,7 @@
         "resolved": "Résolu"
       },
       "cancelFailed": "Impossible d’annuler à la source.",
+      "goToFailed": "Impossible d’ouvrir l’origine dans cette fenêtre.",
       "moreActions": "Plus d’actions",
       "count": {
         "none": "Rien ne vous attend",

@@ -1,4 +1,4 @@
-import { invoke, registerView } from '@quirky/plugin-sdk/panel'
+import { invoke, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
 import { pickLocale } from './locales.js'
 
 const t = pickLocale(navigator.language)
@@ -26,6 +26,10 @@ const progressVersions = new Map()
 const rowProgressById = new Map()
 const pendingActions = new Map()
 const actionErrors = new Map()
+/** The project and decision Needs you asked to show; kept until the project's workstreams load. */
+let target = null
+let targeted = false
+let projectsLoaded = false
 
 async function workstreamAction(ws, action, payload, onSuccess) {
   const projectKey = state.projectKey
@@ -122,7 +126,12 @@ registerView(
     if (!saved || typeof saved !== 'object') {
       return
     }
-    Object.assign(state, saved)
+    // a target from Needs you outranks whatever the tab showed last
+    Object.assign(
+      state,
+      saved,
+      targeted ? { projectKey: state.projectKey, tab: state.tab, selectedId: state.selectedId } : {}
+    )
     render()
   }
 )
@@ -151,6 +160,7 @@ async function loadData() {
   state.active = data.active || []
   state.archived = data.archived || []
   state.liaisonPolicy = data.liaisonPolicy || null
+  selectTargetWorkstream()
   if (!state.selectedId || !state.active.some((ws) => ws.id === state.selectedId)) {
     state.selectedId = state.active[0]?.id ?? null
   }
@@ -979,6 +989,46 @@ projectEl.addEventListener('change', () => {
   void loadData()
 })
 
+/** Switches to the target's project when it is granted; otherwise the page opens as it would anyway. */
+function applyTarget() {
+  if (!target || !projectsLoaded) {
+    return false
+  }
+  if (!state.projects.some((p) => p.key === target.projectKey)) {
+    target = null
+    targeted = false
+    return false
+  }
+  state.projectKey = target.projectKey
+  state.tab = 'active'
+  state.selectedId = null
+  projectEl.value = state.projectKey
+  return true
+}
+
+function selectTargetWorkstream() {
+  if (!target || target.projectKey !== state.projectKey) {
+    return
+  }
+  const decisionId = target.decisionId
+  target = null
+  const owner = state.active.find((ws) => ws.decisions?.some((dec) => dec.id === decisionId))
+  if (owner) {
+    state.selectedId = owner.id
+  }
+}
+
+onPanelSlot(({ slotId, projectKey, resourceId }) => {
+  if (slotId !== 'workstreams-workspace' || !projectKey || !resourceId) {
+    return
+  }
+  target = { projectKey, decisionId: resourceId }
+  targeted = true
+  if (applyTarget()) {
+    void loadData()
+  }
+})
+
 async function init() {
   const res = await invoke('panel.projects', {})
   state.projects = res.projects || []
@@ -988,6 +1038,8 @@ async function init() {
   if (!state.projectKey || !state.projects.some((p) => p.key === state.projectKey)) {
     state.projectKey = state.projects[0]?.key || ''
   }
+  projectsLoaded = true
+  applyTarget()
   projectEl.value = state.projectKey
   await loadData()
 }

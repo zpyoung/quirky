@@ -17,6 +17,7 @@ import {
   Terminal,
   Workflow
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -99,6 +100,17 @@ function OriginLine({ entry }: { entry: NeedsYouEntry }): React.JSX.Element {
   )
 }
 
+function goToOrExplain(entry: NeedsYouEntry): void {
+  if (!goToNeedsYouSource(entry)) {
+    toast.error(
+      translate(
+        'components.needsYou.goToFailed',
+        "Couldn't open where this came from in this window."
+      )
+    )
+  }
+}
+
 function RowMenu({
   entry,
   onError
@@ -149,7 +161,7 @@ function RowMenu({
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => goToNeedsYouSource(entry)}>
+        <DropdownMenuItem onSelect={() => goToOrExplain(entry)}>
           {goToLabelFor(entry.item)}
         </DropdownMenuItem>
         {cancelLabel === null ? null : (
@@ -267,7 +279,7 @@ export function NeedsYouRow({
                   type="button"
                   variant="ghost"
                   size="xs"
-                  onClick={() => goToNeedsYouSource(entry)}
+                  onClick={() => goToOrExplain(entry)}
                 >
                   {goToLabelFor(item)}
                   <ExternalLink aria-hidden="true" />

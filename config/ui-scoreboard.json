@@ -86,6 +86,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "workstream-go-to-target",
+      "sourceSha": "ae0221e62aa5cef5c8c6417225381992263b25ad",
+      "runId": 51582615122,
+      "specs": ["tests/e2e/needs-you-workstream-go-to.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "w-175-terminal-approval-review",
       "sourceSha": "0bb2dc5176f3c3c76516efa5ecd4e3b6387f8961",
       "runId": 51501204861,
@@ -212,6 +219,13 @@
         "tests/e2e/issue-tools.spec.ts",
         "tests/e2e/paired-issues.spec.ts"
       ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "needs-you-workstream-go-to",
+      "sourceSha": "807106de9219e9316d5a005921f4b50cec2a00bf",
+      "runId": 51573337187,
+      "specs": ["tests/e2e/needs-you-workstream-go-to.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {

@@ -1,7 +1,17 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }))
-vi.mock('@quirky/plugin-sdk/panel', () => ({ invoke, registerView: vi.fn() }))
+const { invoke, panelSlot, registerView } = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  panelSlot: { handler: null },
+  registerView: vi.fn()
+}))
+vi.mock('@quirky/plugin-sdk/panel', () => ({
+  invoke,
+  registerView,
+  onPanelSlot: (handler) => {
+    panelSlot.handler = handler
+  }
+}))
 
 class PanelNode {
   children = []
@@ -95,7 +105,13 @@ class PanelNode {
   }
 }
 
-async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } = {}) {
+async function openPanel({
+  existing = false,
+  homeWorkspaceId = 'folder:home',
+  projects = [{ key: 'folder:p1', label: 'Project' }],
+  activeByProject = null,
+  targetDuringProjects = null
+} = {}) {
   vi.resetModules()
   vi.useFakeTimers()
   const nodes = new Map(
@@ -140,7 +156,16 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
   let created = existing
   invoke.mockReset().mockImplementation(async (command, input) => {
     if (command === 'panel.projects') {
-      return { projects: [{ key: 'folder:p1', label: 'Project' }] }
+      if (targetDuringProjects) {
+        panelSlot.handler(targetDuringProjects)
+      }
+      return { projects }
+    }
+    if (activeByProject && command === 'panel.read') {
+      const active = activeByProject[input.projectKey] ?? []
+      return input.view === 'detail'
+        ? { workstream: active.find((ws) => ws.id === input.workstreamId), progress: null }
+        : { active, archived: [] }
     }
     if (command === 'panel.action') {
       if (input.action === 'close.preview') {
@@ -181,6 +206,20 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
   await vi.dynamicImportSettled()
   const root = nodes.get('ws-root')
   return {
+    project: () => nodes.get('ws-project').value,
+    pickProject: async (key) => {
+      nodes.get('ws-project').value = key
+      nodes.get('ws-project').listeners.get('change')()
+      await vi.advanceTimersByTimeAsync(0)
+    },
+    openFromNeedsYou: async (target) => {
+      panelSlot.handler(target)
+      await vi.advanceTimersByTimeAsync(0)
+    },
+    restoreView: async (saved) => {
+      registerView.mock.calls.at(-1)[2](saved)
+      await vi.advanceTimersByTimeAsync(0)
+    },
     status: () => root.querySelector().textContent,
     text: () => root.text(),
     actionError: () => root.find((node) => node.getAttribute('role') === 'alert')?.text(),
@@ -253,6 +292,97 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
     }
   }
 }
+
+describe('opening from a Needs you question', () => {
+  // the project picker and workstreams of the person's own round, WRK2-12 listed first
+  const projects = [
+    'workday-digest-service',
+    'workday-digest-web',
+    'workday-group-chat',
+    'workday-pando',
+    'workday-runewright',
+    'workday-shopscout'
+  ].map((name) => ({ key: `project:${name}`, label: name }))
+  const decisionId = 'dec_3f9a1c2b7e'
+  const workstream = (id, name, decisions = []) => ({
+    id,
+    name,
+    status: 'active',
+    homeWorkspaceId: 'folder:home',
+    orchestratorSessionId: null,
+    lifecycleEpoch: 1,
+    revision: 1,
+    members: [],
+    sessions: [],
+    todos: [],
+    rules: [],
+    decisions
+  })
+  const activeByProject = {
+    'project:workday-digest-service': [
+      workstream(
+        'ws-wrk2-12',
+        'WRK2-12: Search finds day notes and change notes, and says which matched'
+      ),
+      workstream('ws-wrk2-11', 'WRK2-11: Compare this week with last week on the week page', [
+        {
+          id: decisionId,
+          state: 'pending',
+          question: 'What should the week page compare with last week?',
+          options: [
+            { id: 'a', label: 'A' },
+            { id: 'b', label: 'B' }
+          ]
+        }
+      ]),
+      workstream('ws-wrk2-10', 'WRK2-10: Write a line about my day at the top of the digest')
+    ],
+    'project:workday-group-chat': [workstream('ws-chat', 'Group chat threads')]
+  }
+  const target = {
+    slotId: 'workstreams-workspace',
+    projectKey: 'project:workday-digest-service',
+    resourceId: decisionId
+  }
+
+  it('selects the workstream that asked, in a new tab', async () => {
+    const panel = await openPanel({ projects, activeByProject, targetDuringProjects: target })
+
+    expect(panel.project()).toBe('project:workday-digest-service')
+    expect(panel.selected()).toContain('WRK2-11')
+  })
+
+  it('switches a tab already showing another project', async () => {
+    const panel = await openPanel({ projects, activeByProject })
+    await panel.pickProject('project:workday-group-chat')
+    expect(panel.selected()).toContain('Group chat threads')
+
+    await panel.openFromNeedsYou(target)
+
+    expect(panel.project()).toBe('project:workday-digest-service')
+    expect(panel.selected()).toContain('WRK2-11')
+  })
+
+  it('keeps the target when the tab restores its older view afterwards', async () => {
+    const panel = await openPanel({ projects, activeByProject, targetDuringProjects: target })
+
+    await panel.restoreView({ projectKey: 'project:workday-group-chat', selectedId: 'ws-chat' })
+
+    expect(panel.project()).toBe('project:workday-digest-service')
+    expect(panel.selected()).toContain('WRK2-11')
+  })
+
+  it('opens as usual when the project is not granted to Workstreams', async () => {
+    const panel = await openPanel({
+      projects,
+      activeByProject,
+      targetDuringProjects: { ...target, projectKey: 'project:not-granted' }
+    })
+
+    expect(panel.project()).toBe('project:workday-digest-service')
+    expect(panel.selected()).toContain('WRK2-12')
+  })
+})
 
 it('shows live cross-project workers and keeps reported intent separate from current status', async () => {
   const panel = await openPanel({ existing: true })
