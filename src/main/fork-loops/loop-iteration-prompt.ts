@@ -60,6 +60,8 @@ export async function deliverIterationPrompt(args: {
   signal: AbortSignal
   stopped(): boolean
   onPhase(phase: IterationPhase): void
+  /** Runs once the prompt is saved and before any of it reaches the agent. */
+  onSending?(): Promise<void>
 }): Promise<PromptDelivery> {
   const { deps, ctx, item, pane, signal } = args
   const { loop } = ctx
@@ -90,6 +92,7 @@ export async function deliverIterationPrompt(args: {
         ctx.uncheckedSince = uncheckedSince(deps.store.listIterations(loop.id))
       }
       try {
+        await args.onSending?.()
         await sendAgentPrompt(deps.runtime, deps.inputAttribution, pane, prompt, now, idleAt)
         return { kind: 'sent', sentAt }
       } catch (error) {

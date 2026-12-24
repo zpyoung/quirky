@@ -117,6 +117,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./fork-loops/handlers.js')).LOOP_HANDLERS
   },
   {
+    name: 'loop checkpoints',
+    keys: ['loop checkpoints', 'loop restore', 'loop keep', 'loop effect'],
+    load: async () => (await import('./fork-loops/checkpoint-handlers.js')).LOOP_CHECKPOINT_HANDLERS
+  },
+  {
     name: 'ledger',
     keys: [
       'ledger file',

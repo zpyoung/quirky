@@ -6,7 +6,8 @@ import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-object
 import type { NewLoopObservation } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import Database from '../sqlite/sync-database'
-import { LOOP_SCHEMA_V1_SQL, LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
+import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
+import { LoopDatabase, LoopStoreError, type LoopInsert } from './loop-database'
 import { OBSERVATION_ROUNDS_KEPT } from './loop-objective-records'
 import { LoopStore } from './loop-store'
 

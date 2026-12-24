@@ -24,12 +24,12 @@ records it before the effect and refuses to repeat an effect whose answer it doe
 
 ## Four things that recover separately
 
-| What               | What recovers it                                                                                                                                                                                                                  | What it doesn't restore                                     |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Conversation       | The provider's own resume, and Quirky's journal of the chat                                                                                                                                                                       | A tool that was running, or files                           |
-| Paused workflow    | The run, Workstream, job, Bot delivery or Loop row in its owner's database                                                                                                                                                        | The agent session, unless the row recorded it               |
-| Tool invocation    | Nothing. A tool in flight is closed as `interrupted` or `unverifiable` and never run again ([stale-state settlement](../../src/main/native-chat/agent-session-wire/structured-agent-session-stale-state-settlement.ts)). **Read** | Any partial effect it had                                   |
-| Workspace contents | A Git [checkpoint](../../src/main/native-chat/checkpoints/git-checkpoint-env.ts) or [turn tree](../../src/main/native-chat/turn-review/snapshots/turn-tree-refs.ts), only when a person rewinds. **Read**                         | Anything in a plain folder in a Loop, which has no snapshot |
+| What               | What recovers it                                                                                                                                                                                                                                                                                                                                       | What it doesn't restore                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Conversation       | The provider's own resume, and Quirky's journal of the chat                                                                                                                                                                                                                                                                                            | A tool that was running, or files                                                |
+| Paused workflow    | The run, Workstream, job, Bot delivery or Loop row in its owner's database                                                                                                                                                                                                                                                                             | The agent session, unless the row recorded it                                    |
+| Tool invocation    | Nothing. A tool in flight is closed as `interrupted` or `unverifiable` and never run again ([stale-state settlement](../../src/main/native-chat/agent-session-wire/structured-agent-session-stale-state-settlement.ts)). **Read**                                                                                                                      | Any partial effect it had                                                        |
+| Workspace contents | A Git [checkpoint](../../src/main/native-chat/checkpoints/git-checkpoint-env.ts) or [turn tree](../../src/main/native-chat/turn-review/snapshots/turn-tree-refs.ts), only when a person rewinds. A Loop [checkpoint](../../src/main/fork-loops/loop-checkpoints.ts), when a person applies it or the loop's policy allows automatic recovery. **Test** | Anything in a plain folder in a Loop, except outputs its checkpoint policy names |
 
 Resuming one of these says nothing about the others. A resumed conversation can describe an edit that
 is no longer on disk.
@@ -163,8 +163,8 @@ Lease takeover: [lease-store.test.ts](../../src/main/fork-heimdall/lease-store.t
 | Storage owner       | `fork-loops/loops.db` ([database](../../src/main/fork-loops/loop-database.ts))                                                                                                                                                                                                                                                                                                                                                                     |
 | Stable key          | `(loop_id, n, attempt)`. It isn't passed to the agent or the runtime as an operation id                                                                                                                                                                                                                                                                                                                                                            |
 | Write order         | Queue item taken → iteration row with an empty prompt → relaunch if needed → prompt text saved → send → check and checkpoint → iteration ended → queue item done ([driver](../../src/main/fork-loops/loop-driver.ts)). An adaptive loop adds: signals measured → observations saved → decision saved → acted on, and an item with its own evidence is done only after that decision ([runner](../../src/main/fork-loops/loop-objective-runner.ts)) |
-| Lease or generation | None                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Recovery entry      | `start` in [loop-service.ts](../../src/main/fork-loops/loop-service.ts). It closes open iterations as `interrupted` and pauses the loop                                                                                                                                                                                                                                                                                                            |
+| Lease or generation | None for iterations. A restore holds the [workspace restore fence](../../src/main/native-chat/checkpoints/workspace-restore-fence.ts) that native chat rewind uses, and raises the loop's `restore_epoch`                                                                                                                                                                                                                                          |
+| Recovery entry      | `start` in [loop-service.ts](../../src/main/fork-loops/loop-service.ts). It closes open iterations as `interrupted` and pauses the loop. A restore left at `applying` is put back before anything else touches the loop                                                                                                                                                                                                                            |
 | Observations        | Terminal activity and whether the process is alive. Adaptive loops also store each measurement with the workspace state it describes; a state no one can confirm after a restart is measured again                                                                                                                                                                                                                                                 |
 | Terminal states     | `completed`, `stopped`. `paused` can be resumed                                                                                                                                                                                                                                                                                                                                                                                                    |
 
@@ -176,6 +176,37 @@ it, and checks what every attempt since the last settled iteration touched.
 after a restart" in
 [loop-objective-runner.test.ts](../../src/main/fork-loops/loop-objective-runner.test.ts). While the host is running, a crashed
 iteration is retried once, and a send that fails after writing counts as a crash.
+
+#### Loop checkpoints
+
+An adaptive loop with `config.checkpoints` files a checkpoint for each state it measures, and names three
+of them per objective revision and evidence scope: the baseline, the latest, and the best that met every
+constraint. A commit by itself never makes a result the best. The policy is off unless someone sets it.
+
+- **What a checkpoint holds.** In Git, a tree kept by a ref under `refs/quirky/loop-checkpoints/`, so
+  untracked files are included and ignored ones are not. Files the policy names as `outputs` are copied to
+  `fork-loops/artifacts/`, which also works in a plain folder. Each entry says what it can't bring back,
+  such as links, submodules and files over 5 MB.
+- **Who owns a change.** A file is the loop's own when every change since the checkpoint fell inside a
+  finished iteration with no other agent, loop or Quirky editor save seen in the workspace. Quirky can't
+  tell a save from another editor, or a command in a plain terminal, from the agent's work during an
+  iteration. The state before an automatic restore is itself a checkpoint, so such an edit can be brought back.
+- **Write order of a restore.** Take the fence → read everything again and compare it with the preview →
+  copy each file about to change → save the restore as `applying` → write each file only if it still holds
+  what was read → save `applied`, the new epoch and the step together. The index and `HEAD` are never written.
+- **When it stops.** A file that someone else shares, a protected path, unsaved editor text, or anyone at
+  work in the workspace means nothing is written, and the restore is filed as `conflict` with its diff. A
+  failure part-way puts every file back.
+- **After an exit.** A restore still `applying` is undone, except in files edited since. Those are listed in
+  `differs`, and their earlier content stays in `fork-loops/artifacts/`.
+- **After a restore.** Measurements from before it are refused, the state is measured again, and spent
+  iterations, time and money still count. If the same files no longer measure as well, that checkpoint is
+  withdrawn. Commits and reported effects are listed, not undone.
+- **Retention.** A loop keeps the files of the baseline and best of its current objective and of its last 20
+  checkpoints. Thirty days after a loop ends, its files go and the records stay. A loop left paused keeps its
+  files. `quirky loop restore --export` writes to `fork-loops/restored/`, which Quirky never cleans up.
+
+**Test**: [loop-checkpoints.test.ts](../../src/main/fork-loops/loop-checkpoints.test.ts).
 
 ## What providers can do
 

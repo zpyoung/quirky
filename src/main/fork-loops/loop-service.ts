@@ -3,7 +3,6 @@ import type { IterationDetail } from '../../shared/fork-loops/api'
 import {
   COMPETING_DONE_SIGNALS,
   hasCompetingDoneSignals,
-  LOOP_RECENT_ITERATIONS_LIMIT,
   LoopConfigSchema,
   type LoopConfig,
   type LoopCreateInput,
@@ -13,12 +12,15 @@ import {
   type QueueOp
 } from '../../shared/fork-loops/loop-types'
 import type { RuntimeTerminalFocus } from '../../shared/runtime-terminal-contracts'
+import { CHECKPOINTS_NEED_OBJECTIVE } from '../../shared/fork-loops/loop-checkpoint-policy'
 import { relaunchAgentInNewTab, requireLaunchedTabIdentity } from './agent-session-relaunch'
+import { LoopCheckpointControls } from './loop-checkpoint-controls'
 import { LoopStoreError, type LoopPatch, type StoredLoop } from './loop-database'
 import { resolvePane } from './loop-agent-session'
 import { LoopDriver, type LoopDriverDeps, type LoopDriverRuntime } from './loop-driver'
 import { isLoopEvaluatorAvailable } from './loop-evaluator'
 import { ensureLoopNotesFile } from './loop-notes-file'
+import { loopSnapshotOf } from './loop-snapshot'
 import type { LoopStore } from './loop-store'
 
 export type LoopServiceRuntime = LoopDriverRuntime & {
@@ -69,7 +71,29 @@ export class LoopService {
   private started = false
   private readonly pruned = new Set<string>()
 
-  constructor(private readonly deps: LoopServiceDeps) {}
+  private readonly checkpointControls: LoopCheckpointControls | null
+
+  constructor(private readonly deps: LoopServiceDeps) {
+    const { store, driverDeps } = deps
+    this.checkpointControls = driverDeps.checkpoints
+      ? new LoopCheckpointControls({
+          loops: store,
+          recording: driverDeps.checkpoints,
+          isDriving: (loopId) => this.drivers.get(loopId)?.isRunning() ?? false,
+          publish: (loopId) => {
+            this.publish(loopId)
+          }
+        })
+      : null
+  }
+
+  checkpoints(): LoopCheckpointControls {
+    this.start()
+    return (
+      this.checkpointControls ??
+      fail('loop_checkpoint_unavailable', 'This host does not keep loop checkpoints')
+    )
+  }
 
   /** Idempotent. Never resumes anything: interrupted loops come back paused. */
   start(): void {
@@ -96,6 +120,7 @@ export class LoopService {
       })
       this.publish(loop.id)
     }
+    this.checkpointControls?.start()
   }
 
   onChange(listener: LoopListener): () => void {
@@ -225,6 +250,9 @@ export class LoopService {
   }
 
   async resume(loopId: string, opts: { addIterations?: number } = {}): Promise<LoopSnapshot> {
+    if (this.getOrThrow(loopId).state === 'paused' && this.checkpointControls?.mustSettle(loopId)) {
+      await this.checkpointControls.readyToRun(loopId)
+    }
     const loop = this.getOrThrow(loopId)
     if (loop.state !== 'paused') {
       fail('loop_invalid_transition', `Loop ${loopId} is ${loop.state}, not paused`)
@@ -233,6 +261,9 @@ export class LoopService {
     if (loop.pauseReason === 'protected-path') {
       patch.reviewedHitsThrough =
         this.deps.store.listIterations(loopId, { limit: 1 }).at(-1)?.n ?? loop.reviewedHitsThrough
+    }
+    if (loop.pauseReason === 'checkpoint-recovery') {
+      patch.exploredThrough = this.checkpointControls?.exploredThrough(loopId)
     }
     if (opts.addIterations) {
       const base = Math.max(loop.config.caps.maxIterations ?? 0, loop.iterationsCompleted)
@@ -272,13 +303,18 @@ export class LoopService {
 
   async edit(loopId: string, patch: LoopEditPatch): Promise<LoopSnapshot> {
     const loop = this.getOpenOrThrow(loopId)
-    const { name, adaptive = loop.config.adaptive, ...configPatch } = patch
+    const { name, ...configPatch } = patch
+    const { adaptive = loop.config.adaptive, checkpoints = loop.config.checkpoints } = patch
+    if (patch.checkpoints && !adaptive) {
+      fail('loop_invalid_transition', CHECKPOINTS_NEED_OBJECTIVE)
+    }
     const config = LoopConfigSchema.parse({
       ...loop.config,
       ...configPatch,
-      adaptive: adaptive ?? undefined
+      adaptive: adaptive ?? undefined,
+      checkpoints: (adaptive && checkpoints) || undefined
     })
-    if (configPatch.done || patch.adaptive) {
+    if (configPatch.done || patch.adaptive || patch.checkpoints) {
       this.validateConfig(loop.agent, config)
     }
     this.deps.store.updateLoop(loopId, { config, ...(name ? { name } : {}) })
@@ -360,6 +396,9 @@ export class LoopService {
   private validateConfig(agent: LoopCreateInput['agent'], config: LoopConfig): void {
     if (hasCompetingDoneSignals(config)) {
       fail('loop_invalid_transition', COMPETING_DONE_SIGNALS)
+    }
+    if (config.checkpoints && !this.checkpointControls) {
+      fail('loop_checkpoint_unavailable', 'This host does not keep loop checkpoints')
     }
     const objective = config.adaptive?.objective
     const evaluates =
@@ -449,70 +488,11 @@ export class LoopService {
   }
 
   private snapshot(loop: StoredLoop, warnings?: string[]): LoopSnapshot {
-    const { store } = this.deps
-    const iterations = store.listIterations(loop.id, { limit: LOOP_RECENT_ITERATIONS_LIMIT })
-    const marker =
-      loop.state === 'paused' &&
-      (loop.pauseReason === 'agent-blocked' || loop.pauseReason === 'agent-decide')
-        ? iterations.at(-1)?.markers.find((m) => m.kind === 'blocked' || m.kind === 'decide')
-        : undefined
-    const driver = this.drivers.get(loop.id)
-    const current = driver?.current()
-    const unverifiableSince = driver?.unverifiableSince() ?? null
-    const decision = loop.objective ? store.listDecisions(loop.id, 1).at(-1) : undefined
-    return {
-      id: loop.id,
-      worktreeId: loop.worktreeId,
-      name: loop.name,
-      agent: loop.agent,
-      preset: loop.preset,
-      config: loop.config,
-      state: loop.state,
-      ...(loop.pauseReason ? { pauseReason: loop.pauseReason } : {}),
-      ...(loop.pauseDetail ? { pauseDetail: loop.pauseDetail } : {}),
-      ...(!loop.detached && loop.tabId && loop.paneKey
-        ? { tab: { tabId: loop.tabId, paneKey: loop.paneKey } }
-        : {}),
-      iterationsCompleted: loop.iterationsCompleted,
-      ...(current ? { currentIteration: current } : {}),
-      detached: loop.detached,
-      skippedTicks: loop.skippedTicks,
-      activeMs: loop.activeMs,
-      ...(loop.costUsd === null ? {} : { costUsd: loop.costUsd }),
-      ...(loop.nextIterationAt === null ? {} : { nextIterationAt: loop.nextIterationAt }),
-      ...(unverifiableSince === null ? {} : { unverifiableSince }),
-      ...(marker && marker.kind !== 'done'
-        ? { pendingQuestion: { kind: marker.kind, text: marker.text ?? '' } }
-        : {}),
-      queue: store.listQueue(loop.id).map((item) => ({
-        id: item.id,
-        position: item.position,
-        body: item.body,
-        state: item.state
-      })),
-      recentIterations: iterations.map((row) => ({
-        n: row.n,
-        attempt: row.attempt,
-        startedAt: row.startedAt,
-        endedAt: row.endedAt,
-        endReason: row.endReason,
-        checkPass: row.check ? row.check.pass : null,
-        evaluatorVerdict: row.evaluator?.verdict ?? null,
-        added: row.diff?.added ?? null,
-        removed: row.diff?.removed ?? null,
-        costUsd: row.costUsd
-      })),
-      ...(warnings && warnings.length > 0 ? { warnings } : {}),
-      ...(loop.objective
-        ? {
-            objective: {
-              revision: loop.objective.revision,
-              ...(decision
-                ? { decision: { at: decision.at, explanation: decision.explanation } }
-                : {})
-            }
-          }
-        : {})
-    }
+    return loopSnapshotOf({
+      loop,
+      store: this.deps.store,
+      driver: this.drivers.get(loop.id),
+      warnings
+    })
   }
 }

@@ -18,6 +18,7 @@ import type { AgentRelaunchRuntime } from './agent-session-relaunch'
 import type { InputAttribution } from './input-attribution'
 import type { IterationObserver } from './iteration-observer'
 import type { LoopCheckTarget } from './loop-check'
+import type { LoopCheckpointRecording } from './loop-checkpoint-recorder'
 import type { StoredLoop } from './loop-database'
 import type { LoopEvaluationArgs } from './loop-evaluator'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
@@ -103,6 +104,7 @@ export type LoopDriverDeps = {
   inputAttribution: Pick<InputAttribution, 'noteLoopWrite' | 'userIdleFor'> &
     Partial<Pick<InputAttribution, 'userInputSince'>>
   tools: LoopEvidenceTools
+  checkpoints?: LoopCheckpointRecording
   targets(worktreeId: string): Promise<LoopTargets>
   changed(loopId: string): void
   notify(loop: StoredLoop, event: LoopNotifyEvent, detail?: string): void
