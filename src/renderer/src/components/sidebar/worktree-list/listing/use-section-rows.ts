@@ -37,6 +37,7 @@ import {
   orderHostSectionOptions
 } from '../../../../../../shared/sidebar-list/host-section-order'
 import type { ExecutionHostRegistryEntry } from '../../../../../../shared/execution-host-registry'
+import { useInheritedTagIndex } from '../../worktree-tags/inherited-tag-index'
 import { buildSidebarHostOptions } from '../../sidebar-host-options'
 import { selectPendingWorktreeCreationKeys } from './pending-worktree-creation-keys'
 
@@ -72,6 +73,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const { repos, worktrees, repoMap, defaultHostId } = args
   const projectGroupsForRows = args.visibleProjectGroupsForRows
   const folderWorkspacesForRows = args.visibleFolderWorkspacesForRows
+  const workspaceTags = useInheritedTagIndex()
   const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
@@ -165,6 +167,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         prGroupOf: createSidebarPRGroupReader(repoMap, args.prCache),
         repoOrder,
         workspaceStatuses: args.workspaceStatuses,
+        workspaceTags,
         projectOrderBy: args.projectOrderBy,
         lineageById: args.worktreeLineageById,
         worktreeMap: args.worktreeMap,
@@ -189,6 +192,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       defaultHostId,
       repoOrder,
       args.workspaceStatuses,
+      workspaceTags,
       args.projectOrderBy,
       args.worktreeLineageById,
       args.worktreeMap,
@@ -219,6 +223,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     worktreeLineageById: args.worktreeLineageById,
     prCache: args.prCache,
     workspaceStatuses: args.workspaceStatuses,
+    workspaceTags,
     projectGroups: projectGroupsForRows,
     projectGrouping: args.projectGrouping,
     folderWorkspaces: folderWorkspacesForRows,

@@ -10,6 +10,7 @@ import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shar
 import { getHostSectionCollapseKey } from '../../../../../../shared/sidebar-list/host-section-collapse'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { getWorktreeLineageGroupKey } from '../../../../../../shared/sidebar-list/group-keys'
+import type { WorkspaceTagReader } from '../../../../../../shared/worktree-tags/inherited-tags'
 import type { ProjectGroupingModel } from '../../../../../../shared/project-section-grouping'
 import type { WorktreeOccurrencePlan } from '../../../../../../shared/worktree-occurrence-plan'
 import type {
@@ -34,6 +35,7 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   prCache: AppState['prCache'] | null
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
+  workspaceTags?: WorkspaceTagReader
   projectGroups: readonly ProjectGroup[]
   projectGrouping?: ProjectGroupingModel
 }): string[] {
@@ -50,6 +52,7 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
       repoMap: args.repoMap,
       prGroupOf: createSidebarPRGroupReader(args.repoMap, args.prCache),
       workspaceStatuses: args.workspaceStatuses,
+      workspaceTags: args.workspaceTags,
       projectOrderBy: 'manual',
       lineageById: { ...args.worktreeLineageById },
       worktreeMap: new Map(args.worktrees.map((row) => [row.id, row])),
