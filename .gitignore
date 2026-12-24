@@ -126,6 +126,7 @@ docs/**
 !docs/reference/cross-platform-support.md
 !docs/reference/git-workflow.md
 !docs/reference/harness-benchmark.md
+!docs/reference/pi-durable-decision.md
 !docs/reference/plugin-platform-qualification.md
 !docs/reference/recovery-guarantees.md
 !docs/reference/test-antipatterns.md
