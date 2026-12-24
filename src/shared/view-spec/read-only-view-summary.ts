@@ -52,7 +52,8 @@ function choiceRows(
     : [{ key: 'Options', value: actions.map((action) => action.label).join(' / ') }]
 }
 
-function answerText({ value, optionLabels }: ViewReplyField): string {
+/** An answer as a person reads it: its option labels, never their stored values. */
+export function viewAnswerText({ value, optionLabels }: ViewReplyField): string {
   if (typeof value === 'boolean') {
     return value ? 'Yes' : 'No'
   }
@@ -62,7 +63,7 @@ function answerText({ value, optionLabels }: ViewReplyField): string {
 function answerRows(reply: NonNullable<StoredViewInteraction['reply']>): KeyValue[] {
   return [
     { key: 'Answer', value: reply.actionLabel },
-    ...reply.fields.map((field) => ({ key: field.question, value: answerText(field) }))
+    ...reply.fields.map((field) => ({ key: field.question, value: viewAnswerText(field) }))
   ]
 }
 

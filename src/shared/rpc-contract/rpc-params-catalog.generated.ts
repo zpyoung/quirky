@@ -130,6 +130,7 @@ import {
 import { CurrentRequestsParams } from './agent-session-current-requests-params'
 import { CreateAgentSessionParams, EnsureAgentSessionParams } from './agent-session-params'
 import { ReadSkillFileParams } from './agent-session-read-skill-file-params'
+import { AgentSessionViewReplyParams } from './agent-session-view-reply-params'
 import { ReadVisualParams } from './agent-session-visual-params'
 import {
   WorkflowActParams,
@@ -1075,6 +1076,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.view.get': AgentSessionViewGetParams,
   'agentSession.view.open': AgentSessionViewOpenParams,
   'agentSession.view.patch': AgentSessionViewPatchParams,
+  'agentSession.view.reply': AgentSessionViewReplyParams,
   'agentSession.view.update': AgentSessionViewUpdateParams,
   'agentSession.workflow.act': WorkflowActParams,
   'agentSession.workflow.artifact': WorkflowArtifactParams,

@@ -8,6 +8,10 @@
 // host, or has no session at all is refused with `session-refused` before anything is written.
 // Errors travel as `LedgerError`, the one error type the dispatcher forwards with an arbitrary
 // code and details.
+//
+// `agentSession.view.reply` is the other side: the person's answer, from a client of the chat. An
+// agent can never submit it, so it stays off the session-caller list, and it answers with a
+// `ViewReplyResult` rather than an error, since every device needs the outcome.
 
 import {
   AgentSessionViewCloseParams,
@@ -16,15 +20,24 @@ import {
   AgentSessionViewPatchParams,
   AgentSessionViewUpdateParams
 } from '../../../../shared/rpc-contract/structured-agent-session-params'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session-journal-types'
+import { AgentSessionViewReplyParams } from '../../../../shared/rpc-contract/agent-session-view-reply-params'
 import type {
   AgentSessionViewCloseResult,
   AgentSessionViewGetResult,
   AgentSessionViewReceipt
 } from '../../../../shared/rpc-contract/agent-session-view-results'
+import type { ViewReplyResult } from '../../../../shared/view-spec/view-interaction-types'
 import { AgentSessionViewError } from '../../../native-chat/agent-session-wire/agent-session-view-error'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 import { defineMethod, type RpcContext } from '../core'
-import { requireInstalledStructuredHost } from './structured-agent-session-gate'
+import { requireChatOwner } from './chat-owner-caller'
+import { markMercuryOwnerSend } from './mercury-owner-send-origin'
+import {
+  requireInstalledStructuredHost,
+  structuredCallerFor
+} from './structured-agent-session-gate'
+import { recordPersonsHomeInstruction } from './structured-agent-session-send-compatibility'
 
 /** The caller's own session on a host that can write to it; anything else is `session-refused`. */
 async function callerSessionHost(
@@ -73,6 +86,28 @@ export const STRUCTURED_AGENT_SESSION_VIEW_METHODS = [
     handler: async (params, ctx): Promise<AgentSessionViewCloseResult> => {
       const host = await callerSessionHost(ctx, params.envelope.sessionId)
       return { ok: true, ...(await host.views.close(params)) }
+    }
+  }),
+  defineMethod({
+    name: 'agentSession.view.reply',
+    permission: 'workspace',
+    params: AgentSessionViewReplyParams,
+    handler: async (params, ctx): Promise<ViewReplyResult> => {
+      const { sessionId, clientOperationId: messageId } = params.envelope
+      const host = await requireInstalledStructuredHost(ctx, sessionId)
+      requireChatOwner(ctx)
+      let message: AgentJournalMessageItem | undefined
+      const result = await host.replyToView(structuredCallerFor(ctx), {
+        ...params,
+        accepting: (body) => {
+          message = body
+          markMercuryOwnerSend(ctx, { sessionId, messageId, body })
+        }
+      })
+      if (result.ok && !result.replayed && message) {
+        recordPersonsHomeInstruction(ctx, sessionId, message)
+      }
+      return result
     }
   }),
   defineMethod({

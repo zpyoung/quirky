@@ -26,6 +26,7 @@ import {
   type StructuredAgentSessionMutationContext
 } from './structured-agent-session-mutation-context'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
+import { isViewSuperseded } from './structured-agent-session-view-superseded'
 import {
   createHostVisuals,
   visualStanding,
@@ -117,23 +118,28 @@ export function createHostViews(context: () => StructuredAgentSessionMutationCon
         visuals.close(params.envelope.sessionId, journal, params, operation)
       ),
     read: async (sessionId: string, viewId: string): Promise<AgentSessionViewGetResult> => {
-      const { journal } = await context().conversation(sessionId)
+      const host = context()
+      const { journal } = await host.conversation(sessionId)
       const read = visuals.read(journal, { viewId })
       if (!read.ok) {
         throw viewRefusalError(read)
       }
-      return { ...viewReport(read.view), spec: read.spec }
+      const superseded = isViewSuperseded(journal, host.deps.store.getRecord(sessionId), viewId)
+      return { ...viewReport(read.view, superseded), spec: read.spec }
     }
   }
 }
 
-function viewReport({ viewId, version, closed, status }: VisualStanding): AgentSessionViewReport {
+function viewReport(
+  { viewId, version, closed, status }: VisualStanding,
+  superseded = false
+): AgentSessionViewReport {
   const answers = viewInteractionSupport(AGENT_SESSION_RUNTIME_CAPABILITIES) === 'reply'
   return {
     viewId,
     version,
     closed,
-    interaction: status && { status, answerable: status === 'available' && answers }
+    interaction: status && { status, answerable: status === 'available' && answers && !superseded }
   }
 }
 

@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type Database from '../../sqlite/sync-database'
 import { readAgentSessionRefusalReference } from '../../../shared/agent-session-wire-refusals'
+import { AcceptedViewReplySchema } from '../../../shared/view-spec/view-interaction-record'
 
 export const commandReceiptScopeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('global') }),
@@ -62,6 +63,13 @@ export const commandReceiptResultSchema = z.discriminatedUnion('kind', [
     closed: z.boolean(),
     /** Null for a view that asks for nothing. */
     status: z.enum(['available', 'answered', 'closed']).nullable()
+  }),
+  /** A person's accepted answer to a view, kept whole, so no rewind or resend changes its replay.
+   *  Where its message stands is read from the chat. */
+  z.strictObject({
+    kind: z.literal('view-reply'),
+    viewId: z.string().min(1),
+    reply: AcceptedViewReplySchema
   }),
   z.strictObject({
     kind: z.literal('no-op'),

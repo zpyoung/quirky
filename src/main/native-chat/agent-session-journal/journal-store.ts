@@ -74,6 +74,7 @@ import type { JournalStepWriter } from './journal-step-writer'
 import type { JournalStopMarks } from './journal-stop-marks'
 import type { JournalContextController } from './journal-context-controller'
 import type { JournalStopAcceptor } from './journal-stop-acceptance'
+import type { JournalViewReplyAcceptor } from './journal-view-reply-acceptance'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import { assertJournalWritable } from './journal-write-guards'
 import {
@@ -110,6 +111,8 @@ export class AgentSessionJournal {
   readonly stopMarks: JournalStopMarks
   /** A person's Stop accepted (`journal-stop-acceptance.ts`). */
   readonly stops: JournalStopAcceptor
+  /** A person's answer to a view accepted (`journal-view-reply-acceptance.ts`). */
+  readonly viewReplies: JournalViewReplyAcceptor
   readonly context: JournalContextController
 
   constructor(options: AgentSessionJournalOptions) {
@@ -153,6 +156,7 @@ export class AgentSessionJournal {
     this.queuedMessages = collaborators.queuedMessages
     this.stopMarks = collaborators.stopMarks
     this.stops = collaborators.stops
+    this.viewReplies = collaborators.viewReplies
     this.restore = collaborators.restore
     this.context = collaborators.context
   }

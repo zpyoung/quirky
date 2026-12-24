@@ -266,7 +266,7 @@ export class StructuredAgentSessionVisuals {
   }
 }
 
-function isVisual(body: AgentJournalItemBody | null): body is VisualBody {
+export function isVisual(body: AgentJournalItemBody | null): body is VisualBody {
   return body?.kind === 'visual'
 }
 
@@ -372,7 +372,7 @@ function visualBody(input: {
 }
 
 /** The parsed payload of a stored view, or undefined when it was cut or is not JSON. */
-function storedContent(body: VisualBody): unknown {
+export function storedContent(body: VisualBody): unknown {
   if (body.spec.truncated) {
     return undefined
   }

@@ -12,6 +12,7 @@ import { buildJournalQueueClearRow } from './journal-stop-and-resume-rows'
 import { journalQueuePauseRestatement } from './queued-message-pause'
 import type { JournalQueuedMessages } from './journal-queued-messages'
 import type { JournalRow } from './journal-row-schema'
+import { withoutOpenDecision } from './journal-replayed-view'
 
 export async function rewindJournalContext(input: {
   state: () => JournalReducerState
@@ -82,6 +83,7 @@ export async function rewindJournalContext(input: {
           ...buildJournalItemRow({
             state,
             ...item,
+            body: withoutOpenDecision(item.body),
             linkage: item,
             seq,
             ts: item.observedAt ?? ts,
