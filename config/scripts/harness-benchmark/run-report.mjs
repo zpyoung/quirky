@@ -1,4 +1,5 @@
 import { summarizeBenchmarkSamples } from '../benchmark-sample-summary.mjs'
+import { isScored } from './run-records-v1.ts'
 
 const REPORT_VERSION = 1
 const SYNTHETIC_NOTICE =
@@ -17,8 +18,6 @@ const share = (numerator, denominator) => ({
   rate: denominator === 0 ? null : Number((numerator / denominator).toFixed(4))
 })
 
-/** An attempt that never got its chance says nothing about its arm, so it is not scored. */
-const isScored = ({ status }) => status !== 'unavailable' && status !== 'canceled'
 const isVerified = ({ final }) => final?.verified === true
 const hasWholeCost = ({ cost }) => cost.quality === 'reported' || cost.quality === 'estimated'
 const sum = (numbers) => numbers.reduce((total, number) => total + number, 0)

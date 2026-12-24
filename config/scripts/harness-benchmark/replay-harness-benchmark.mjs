@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises'
 import { parseArgs } from 'node:util'
+import { readJson } from './json-file.mjs'
 import { canonicalJson, readRunRecordsExport } from './run-records-v1.ts'
 import { buildReport, formatReport } from './run-report.mjs'
 
@@ -7,8 +7,6 @@ const USAGE = `Usage: node config/scripts/harness-benchmark/replay-harness-bench
 
   --expect <report.json>              Fail unless the replay gives this report.
   --same-outcomes-as <records.json>   Fail unless every attempt of this other run ended the same.`
-
-const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'))
 
 async function readRecords(file) {
   const reading = readRunRecordsExport(await readJson(file))
