@@ -110,6 +110,16 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
     return node
   })
   vi.stubGlobal('navigator', { language: 'en' })
+  const visibility = []
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback) {
+        visibility.push(callback)
+      }
+      observe() {}
+    }
+  )
   vi.stubGlobal('document', {
     getElementById: (id) =>
       nodes.get(id) ?? nodes.get('ws-root').find((node) => node.getAttribute('id') === id),
@@ -243,6 +253,11 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
       await nodes.get('ws-refresh').click()
       await vi.advanceTimersByTimeAsync(0)
     },
+    setTabShown: async (isIntersecting) => {
+      visibility.forEach((callback) => callback([{ isIntersecting }]))
+      await vi.advanceTimersByTimeAsync(0)
+    },
+    statusLine: () => nodes.get('ws-status').textContent,
     update: (changes) => {
       workstream = { ...workstream, ...changes }
     },
@@ -842,4 +857,63 @@ it('does not expect an orchestrator without a home workspace', async () => {
   await vi.advanceTimersByTimeAsync(300_000)
   expect(detailReads() - reads).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('brings a Workstreams tab left open up to date when it is shown again', async () => {
+  // the owner's words: "It showed three workstreams, last checked at 08:13, although it was
+  // 08:38 and I'd started a fourth. Refresh fixed it."
+  const panel = await openPanel({ existing: true })
+  const earlier = Date.parse('2026-12-23T08:13:26')
+  const later = Date.parse('2026-12-23T08:39:00')
+  panel.update({ name: 'Snooze a change' })
+  panel.addWorkstream({
+    id: 'today',
+    name: 'Bring today up to date',
+    summary: {
+      stand:
+        'Service PR #13 is open and green. The web worker is building the button and page age.',
+      updatedAt: earlier
+    }
+  })
+  panel.addWorkstream({
+    id: 'notes',
+    name: 'Notes on changes',
+    summary: {
+      stand:
+        'Both PRs are open and green: workday-digest-service #12 and workday-digest-web #12. Notes show in full, as the user chose.',
+      updatedAt: earlier
+    }
+  })
+  panel.progress({ checkedAt: earlier, members: [], sessions: [] })
+  await panel.refresh()
+  expect(panel.text()).toContain('Active (3)')
+  expect(panel.text()).toContain(`Checked: ${new Date(earlier).toLocaleString()}`)
+  await panel.setTabShown(true)
+  panel.focusDraft()
+  await panel.click('Safe close preview')
+
+  await panel.setTabShown(false)
+  panel.addWorkstream({
+    id: 'days',
+    name: 'Days waiting for me',
+    summary: {
+      stand:
+        'Two implementers running, one per repo (worktrees days-waiting-service and days-waiting-web).',
+      updatedAt: Date.parse('2026-12-23T08:33:05')
+    }
+  })
+  panel.progress({ checkedAt: later, members: [], sessions: [] })
+  const release = panel.holdNextDetail()
+  await panel.setTabShown(true)
+
+  expect(panel.text()).toContain('Active (4)')
+  expect(panel.text()).toContain('Days waiting for me')
+  expect(panel.statusLine()).toBe('4 active · 0 archived')
+  expect(panel.text()).toContain(`Checked: ${new Date(earlier).toLocaleString()}`)
+  release()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(panel.text()).toContain(`Checked: ${new Date(later).toLocaleString()}`)
+  expect(panel.selected()).toContain('Snooze a change')
+  expect(panel.text()).toContain('Archive workstream')
+  expect(panel.focusedDraft()).toEqual({ value: 'Keep typing', start: 3, end: 5 })
 })

@@ -127,18 +127,26 @@ registerView(
   }
 )
 
-async function loadData() {
+/**
+ * Reloads the open tab. `inPlace` keeps the current progress on screen while the new reads
+ * run, so a background refresh never flashes Loading or drops what the person is doing.
+ */
+async function loadData({ inPlace = false } = {}) {
   const sequence = ++loadSequence
-  progressVersions.clear()
-  state.progress = null
-  state.progressStatus = 'loading'
-  rowProgressById.clear()
+  if (!inPlace) {
+    progressVersions.clear()
+    state.progress = null
+    state.progressStatus = 'loading'
+    rowProgressById.clear()
+  }
   if (!state.projectKey) {
     statusEl.textContent = 'No approved projects granted to Workstreams.'
     rootEl.replaceChildren()
     return
   }
-  statusEl.textContent = 'Loading…'
+  if (!inPlace) {
+    statusEl.textContent = 'Loading…'
+  }
   const data = await invoke('panel.read', {
     projectKey: state.projectKey,
     view: 'overview',
@@ -153,11 +161,44 @@ async function loadData() {
   state.liaisonPolicy = data.liaisonPolicy || null
   if (!state.selectedId || !state.active.some((ws) => ws.id === state.selectedId)) {
     state.selectedId = state.active[0]?.id ?? null
+    state.closePreview = null
+    state.progress = null
+    state.progressStatus = 'loading'
   }
   updateCounts()
+  const scroller = document.scrollingElement
+  const scrollTop = scroller?.scrollTop
   render()
+  if (scroller && typeof scrollTop === 'number') {
+    scroller.scrollTop = scrollTop
+  }
   void loadOtherProgress(sequence)
-  await loadProgress()
+  await loadProgress({ inPlace })
+}
+
+async function refreshInPlace() {
+  if (!state.projectKey || pendingActions.size > 0) {
+    return
+  }
+  try {
+    await loadData({ inPlace: true })
+  } catch (error) {
+    statusEl.textContent = `Could not refresh workstreams: ${error instanceof Error ? error.message : String(error)}`
+  }
+}
+
+function refreshWhenShownAgain() {
+  if (typeof IntersectionObserver !== 'function') {
+    return
+  }
+  let hidden = false
+  new IntersectionObserver((entries) => {
+    const visible = entries.some((entry) => entry.isIntersecting)
+    if (visible && hidden) {
+      void refreshInPlace()
+    }
+    hidden = !visible
+  }).observe(rootEl)
 }
 
 async function loadOtherProgress(sequence) {
@@ -201,7 +242,7 @@ function updateCounts() {
   }`
 }
 
-async function loadProgress() {
+async function loadProgress({ inPlace = false } = {}) {
   const sequence = loadSequence
   const projectKey = state.projectKey
   const workstreamId = state.selectedId
@@ -209,9 +250,11 @@ async function loadProgress() {
     return
   }
   const version = nextProgressVersion(workstreamId)
-  state.progress = null
-  state.progressStatus = 'loading'
-  updateProgress()
+  if (!inPlace) {
+    state.progress = null
+    state.progressStatus = 'loading'
+    updateProgress()
+  }
   try {
     const data = await invoke('panel.read', { projectKey, view: 'detail', workstreamId })
     if (
@@ -942,6 +985,7 @@ async function init() {
     state.projectKey = state.projects[0]?.key || ''
   }
   projectEl.value = state.projectKey
+  refreshWhenShownAgain()
   await loadData()
 }
 

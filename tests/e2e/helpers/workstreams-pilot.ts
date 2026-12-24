@@ -89,6 +89,13 @@ export async function exerciseWorkstreamsPanel(
     if (!workstream) {
       throw new Error('Created workstream was not found')
     }
+    const panelFrame = page.locator('iframe[title="Workstreams"]')
+    const setTabShown = (shown: boolean) =>
+      panelFrame.evaluate((node, shown) => {
+        node.style.display = shown ? '' : 'none'
+      }, shown)
+    // the panel must catch up on its own when its tab is shown again, without Refresh
+    await setTabShown(false)
     for (const update of [
       {
         action: 'summary.set',
@@ -126,7 +133,7 @@ export async function exerciseWorkstreamsPanel(
         )
       ).toMatchObject({ ok: true })
     }
-    await click('Refresh')
+    await setTabShown(true)
     const progress = frame.getByRole('region', { name: 'Work progress', exact: true })
     await expect(progress).toContainText('No linked issue')
     await expect(progress).toContainText('Checking checkout changes')
