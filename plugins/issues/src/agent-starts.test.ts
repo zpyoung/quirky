@@ -214,6 +214,8 @@ describe('agent starts', () => {
     const retry = uncertainStartRequest(store.connection(), QUIRKY_KEY, pending[0]?.digest ?? '')
     expect(retry).toEqual(input)
     await expect(service.reserveStart({ id }, HUMAN)).rejects.toMatchObject({
+      message:
+        "The last start of this issue isn't confirmed yet. Press Check outcome in Reviews, or release the issue there if no agent is running.",
       details: { reason: 'start_in_progress' }
     })
     await service.setSettings({ projectKey: QUIRKY_KEY, prefix: 'QK' }, HUMAN)
