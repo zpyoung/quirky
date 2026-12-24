@@ -1,4 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import {
+  CLEANUP_CANDIDATES,
+  CLEANUP_REPO,
+  CLEANUP_REQUEST
+} from '../../../tests/fixtures/avatar-cleanup-round22'
+import { AVATAR_ORIGINAL_TEXT_MAX } from '../../shared/avatar/avatar-types'
 import type { AvatarWorktreeRemovalCandidate } from '../../shared/avatar/avatar-worktree-removal'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from './avatar-rpc-port'
 import {
@@ -40,7 +46,7 @@ afterEach(() => {
 })
 
 function setup(hostId = AVATAR_LOCAL_HOST_ID) {
-  const harness = createGateHarness(userTurn('Remove the finished worktrees'))
+  const harness = createGateHarness(userTurn(CLEANUP_REQUEST))
   opened.push(harness)
   const candidates = [candidate(BILLING_WORKTREE), candidate(WEB_WORKTREE)]
   harness.destructive.add('worktree.rm')
@@ -75,6 +81,40 @@ function removals(harness: ReturnType<typeof createGateHarness>) {
 }
 
 describe('avatar worktree batch removal', () => {
+  it('keeps the round 22 safety, 23 names and all 8 kept reasons inside the Needs you context', async () => {
+    const { harness, candidates, invoke } = setup()
+    candidates.splice(0, candidates.length, ...CLEANUP_CANDIDATES)
+    await invoke(candidates.map((row) => row.worktreeId))
+    const display = harness.floor.holds[0]?.verified?.display.join('\n') ?? ''
+    expect(display.length).toBeLessThan(AVATAR_ORIGINAL_TEXT_MAX - 200)
+    expect(display).toMatch(/^Checked as merged, with no unsaved or unique local files at risk\./)
+    expect(display.indexOf('Keeping 8 worktrees')).toBeLessThan(display.indexOf('Remove only'))
+    const [kept, approved] = display.split('Remove only these worktrees:')
+    const removedLines = (approved ?? '').split('\n').filter((line) => line.startsWith('- '))
+    expect(removedLines).toHaveLength(23)
+    const baseLine = removedLines.find((line) => line.includes('wrk17-sim/base'))
+    expect(baseLine).toBe(
+      '- workday-runewright / workday-runewright (/Users/zpyoung/.workday-copy/home/quirky/workspaces/workday-runewright/wrk17-sim/base)'
+    )
+    for (const row of CLEANUP_CANDIDATES.slice(0, 22)) {
+      expect(removedLines).toContain(`- ${row.repoName} / ${row.displayName}`)
+    }
+    for (const line of removedLines.filter((line) => line !== baseLine)) {
+      expect(line).not.toContain('/Users/zpyoung')
+      expect(line).not.toContain(CLEANUP_REPO)
+    }
+    for (const row of CLEANUP_CANDIDATES.slice(23)) {
+      expect(kept).toContain(row.displayName)
+      expect(approved).not.toContain(row.displayName)
+    }
+    expect(kept).toContain('.memsearch/')
+    expect(kept).toContain('packages/web/test-results/')
+    expect(kept).toContain('The avatar still has an unresolved item about it')
+    expect(display).not.toContain(CLEANUP_REPO)
+    expect(kept).not.toContain('/Users/zpyoung')
+    expect(removals(harness)).toHaveLength(23)
+  })
+
   it.each([AVATAR_LOCAL_HOST_ID, REMOTE_HOST])(
     'holds once for exact named worktrees on %s',
     async (hostId) => {
@@ -84,8 +124,8 @@ describe('avatar worktree batch removal', () => {
       const display = harness.floor.holds[0]?.verified?.display.join('\n')
       expect(display).toContain('Finished billing')
       expect(display).toContain('Finished web')
-      expect(display).toContain(BILLING_WORKTREE)
-      expect(display).toContain(WEB_WORKTREE)
+      expect(display).not.toContain(BILLING_WORKTREE)
+      expect(display).not.toContain(WEB_WORKTREE)
       expect(display).toContain('Ignored build output and logs are deleted without being listed.')
       expect(result.result).toMatchObject({
         rows: [
@@ -138,8 +178,9 @@ describe('avatar worktree batch removal', () => {
     const display = harness.floor.holds[0]?.verified?.display.join('\n')
     expect(display).toContain('Keeping 1 worktree')
     expect(display).toContain('Finished billing')
-    expect(display).toContain(BILLING_WORKTREE)
-    expect(display).toContain('uncommitted changes or untracked files')
+    expect(display).toContain(
+      'Runewright / Finished billing\n  It has uncommitted changes or untracked files'
+    )
     expect(removals(harness)).toHaveLength(1)
   })
 
@@ -157,7 +198,7 @@ describe('avatar worktree batch removal', () => {
       ])
     })
     const display = harness.floor.holds[0]?.verified?.display.join('\n') ?? ''
-    expect(display.split('Keeping 1 worktree')[1]).toContain('Finished billing')
+    expect(display.split('Keeping these worktrees and why:')[1]).toContain('Finished billing')
     expect(display).toContain('2 review notes you left')
     expect(removals(harness).map((call) => call.params)).toEqual([
       expect.objectContaining({ worktree: `id:${WEB_WORKTREE}` })
@@ -174,8 +215,12 @@ describe('avatar worktree batch removal', () => {
     }
     harness.floor.whileHeld = () => {
       expect(removals(harness)).toHaveLength(0)
-      expect(harness.floor.holds[0]?.verified?.display.at(-1)).toBe(
-        `Runewright / Finished billing\n${BILLING_WORKTREE}\nIt may hold local files that Git does not save\nLocal files Git does not save would be lost:\n  .memsearch/\nCould not finish checking local files Git ignores; more files may be lost.`
+      expect(
+        harness.floor.holds[0]?.verified?.display.find((line) =>
+          line.startsWith('- Runewright / Finished billing')
+        )
+      ).toBe(
+        '- Runewright / Finished billing\n  It may hold local files that Git does not save\nLocal files Git does not save would be lost:\n  .memsearch/\nCould not finish checking local files Git ignores; more files may be lost.'
       )
     }
     await invoke()
@@ -191,7 +236,7 @@ describe('avatar worktree batch removal', () => {
     }))
     await invoke()
     const display = harness.floor.holds[0]?.verified?.display.join('\n') ?? ''
-    const [approved, kept] = display.split('Keeping 1 worktree')
+    const [kept, approved] = display.split('Remove only these worktrees:')
     expect(approved).not.toContain(WEB_WORKTREE)
     expect(kept).toContain(WEB_WORKTREE)
     expect(kept).toContain(

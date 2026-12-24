@@ -79,6 +79,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "cleanup-safety-first",
+      "sourceSha": "03802b457c57c55514dfd50769cefb97f0f81864",
+      "runId": 51561111923,
+      "specs": ["tests/e2e/avatar-cleanup-card.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "w-175-terminal-approval-review",
       "sourceSha": "0bb2dc5176f3c3c76516efa5ecd4e3b6387f8961",
       "runId": 51501204861,
