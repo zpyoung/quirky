@@ -1,4 +1,5 @@
 import { expect, type ElectronApplication } from '@stablyai/playwright-test'
+import type { AgentProcessIdentity } from '../../../src/shared/agent-process-presence'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import {
@@ -128,7 +129,7 @@ export async function emitGrokHookPayload(
 /** One raw Claude hook event for a pane, as the agent's hook script posts it. */
 export async function postClaudeHook(
   endpoint: AgentHookEndpoint,
-  pane: { paneKey: string; worktreeId: string },
+  pane: { paneKey: string; worktreeId: string; agentProcess?: AgentProcessIdentity },
   payload: Record<string, unknown>
 ): Promise<void> {
   const response = await fetch(`http://127.0.0.1:${endpoint.port}/hook/claude`, {
@@ -140,6 +141,7 @@ export async function postClaudeHook(
       worktreeId: pane.worktreeId,
       env: endpoint.env,
       version: endpoint.version,
+      ...(pane.agentProcess ? { agentProcess: JSON.stringify(pane.agentProcess) } : {}),
       payload: { session_id: 'e2e-claude-session', ...payload }
     })
   })

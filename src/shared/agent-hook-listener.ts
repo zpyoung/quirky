@@ -1,5 +1,6 @@
 import { readAgentProcessIdentity } from './agent-process-presence'
 import { readCodexAsyncChoiceReplies } from './codex-async-question-input'
+import { isHookFromOtherClaudeProcess } from './agent-hook-owner-presence'
 import { resolveAgentStatusIdentity } from './agent-status-identity'
 import { sameAgentStatusTerminalOwner } from './agent-status-terminal-owner'
 import { normalizeAgentStatusPayload, type AgentMainAgentStatus } from './agent-status-types'
@@ -72,6 +73,17 @@ export function normalizeHookPayload(
     launchToken: stampedLaunchToken
   } = envelope
   if (source === 'claude') {
+    const previous = state.lastStatusByPaneKey.get(stampedPaneKey)
+    const session = readString(hookPayloadRecord, 'session_id')
+    if (
+      !previous?.agentPresence?.suspended &&
+      previous?.providerSession?.id &&
+      session &&
+      previous.providerSession.id !== session &&
+      isHookFromOtherClaudeProcess(previous, envelope)
+    ) {
+      return null
+    }
     state.claudeUnconfirmedRestoredStatusPaneKeys.delete(stampedPaneKey)
   }
   const eventName =
