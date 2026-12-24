@@ -8,7 +8,7 @@ import {
 import { linkedProjectPaths } from '../resolution/typescript-project'
 import type { IndexContext } from './index-context'
 import type { IndexRequest } from './index-request'
-import { WorkspaceSource } from './workspace-source'
+import { READS_AT_ONCE, WorkspaceSource } from './workspace-source'
 
 export type ProjectConfiguration = {
   files: Map<string, ConfigurationFile>
@@ -55,49 +55,53 @@ export async function readProjectConfiguration(
   operationId: string
 ): Promise<ProjectConfiguration> {
   const files = new Map<string, ConfigurationFile>()
+  const outside: ProjectConfiguration['outside'] = []
+  const captured = new Map(entries.map((entry) => [entry.relativePath, entry]))
   const read = async (from: WorkspaceSource, listed: readonly SourceManifestEntry[]) => {
-    for (const entry of listed) {
-      const { relativePath } = entry
-      files.set(
-        relativePath,
-        readConfigurationFile(relativePath, await from.text(context(), entry))
+    for (let at = 0; at < listed.length; at += READS_AT_ONCE) {
+      const batch = listed.slice(at, at + READS_AT_ONCE)
+      const texts = await Promise.all(batch.map((entry) => from.text(context(), entry)))
+      batch.forEach(({ relativePath }, index) =>
+        files.set(relativePath, readConfigurationFile(relativePath, texts[index]!))
       )
     }
   }
-  await read(
-    source,
-    entries.filter(({ relativePath }) => isConfigurationPath(relativePath))
-  )
-  const outside: ProjectConfiguration['outside'] = []
   const { within } = request
-  if (!within) {
-    return { files, outside }
-  }
-  const asked = new Set(entries.map(({ relativePath }) => relativePath))
-  const linked = () =>
-    [...files].flatMap(([path, file]) =>
+  const asked = new Set<string>()
+  let wanted = [
+    ...[...captured.keys()].filter(isConfigurationPath),
+    ...(within ? ancestorCandidates(within) : [])
+  ]
+  for (let round = 0; round < MAX_ROUNDS && wanted.length > 0; round += 1) {
+    wanted.forEach((path) => asked.add(path))
+    await read(
+      source,
+      wanted.flatMap((path) => captured.get(path) ?? [])
+    )
+    const elsewhere = wanted
+      .filter((path) => !captured.has(path) && !path.startsWith(`${within}/`) && canSelect(path))
+      .slice(0, MAX_SELECTED)
+    // A snapshot of the whole workspace already holds every file there is.
+    if (within && elsewhere.length > 0) {
+      const snapshot = await WorkspaceSource.open(context(), request, `${operationId}.${round}`, {
+        kind: 'files',
+        files: elsewhere.map((relativePath) => ({ relativePath }))
+      })
+      try {
+        const listed = await snapshot.entries(context())
+        await read(snapshot, listed)
+        outside.push(
+          ...listed.map((one): [string, string] => [one.relativePath, one.contentDigest])
+        )
+      } finally {
+        await snapshot.close(context())
+      }
+    }
+    // A project can extend or reference a file of any name.
+    const linked = [...files].flatMap(([path, file]) =>
       file.kind === 'project' ? linkedProjectPaths(path, file) : []
     )
-  for (let round = 0; round < MAX_ROUNDS; round += 1) {
-    const wanted = [...new Set([...(round === 0 ? ancestorCandidates(within) : []), ...linked()])]
-      .filter((path) => !asked.has(path) && !path.startsWith(`${within}/`) && canSelect(path))
-      .sort()
-      .slice(0, MAX_SELECTED)
-    if (wanted.length === 0) {
-      break
-    }
-    wanted.forEach((path) => asked.add(path))
-    const snapshot = await WorkspaceSource.open(context(), request, `${operationId}.${round}`, {
-      kind: 'files',
-      files: wanted.map((relativePath) => ({ relativePath }))
-    })
-    try {
-      const listed = await snapshot.entries(context())
-      await read(snapshot, listed)
-      outside.push(...listed.map((one): [string, string] => [one.relativePath, one.contentDigest]))
-    } finally {
-      await snapshot.close(context())
-    }
+    wanted = [...new Set(linked)].filter((path) => !asked.has(path)).sort()
   }
   return { files, outside: outside.sort(([a], [b]) => (a < b ? -1 : 1)) }
 }

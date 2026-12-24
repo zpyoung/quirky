@@ -32,6 +32,8 @@ export class RefreshCancelled extends Error {
 /** Long enough for a refresh that takes several commands. */
 const SNAPSHOT_SECONDS = 900
 const LIST_PAGE = 500
+/** The host answers up to 16 reads of one snapshot at once and refuses more. */
+export const READS_AT_ONCE = 8
 
 /** One pinned snapshot. Every command that uses it passes its own access to the host. */
 export class WorkspaceSource {

@@ -13,7 +13,7 @@ import type { IndexContext } from './index-context'
 import { partitionKey, type IndexRequest } from './index-request'
 import { ModuleLinking, type CapturedModule } from './module-linking'
 import { readProjectConfiguration, type ProjectConfiguration } from './project-configuration'
-import { RefreshCancelled, WorkspaceSource } from './workspace-source'
+import { READS_AT_ONCE, RefreshCancelled, WorkspaceSource } from './workspace-source'
 
 export type RefreshProgress = {
   phase: 'capture' | 'read' | 'link'
@@ -32,8 +32,6 @@ export type RefreshOutcome =
   | { status: 'ready'; generation: GenerationRecord; unchanged: boolean; stats: RefreshStats }
   | { status: 'superseded' }
 
-/** The host answers up to 16 reads at once, which leaves room for other work on the handle. */
-const READS_AT_ONCE = 8
 const TURN_MS = 50
 
 export function generationId(

@@ -1,0 +1,165 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { expect, it, onTestFinished } from 'vitest'
+import { z } from 'zod'
+import { SAMPLE_WORKSPACE } from './fixtures/sample-workspace'
+import { sourceHost } from './fixtures/source-host'
+import { runTool } from './index-tools'
+import type { IndexContext } from './refresh/index-context'
+import { RefreshSessions } from './refresh/refresh-sessions'
+import { openIndexDb } from './store/index-db'
+import { IndexStore } from './store/index-store'
+
+const readyResult = z.object({
+  ok: z.literal(true),
+  value: z.object({ status: z.literal('ready'), generation: z.object({ id: z.string() }) })
+})
+const pageResult = z.object({
+  ok: z.literal(true),
+  value: z.object({ items: z.array(z.record(z.string(), z.json())), cursor: z.string().nullable() })
+})
+
+function setup(files: Record<string, string> = SAMPLE_WORKSPACE) {
+  const directory = mkdtempSync(join(tmpdir(), 'code-intelligence-tools-'))
+  const store = new IndexStore(openIndexDb(directory))
+  onTestFinished(() => {
+    store.close()
+    rmSync(directory, { recursive: true, force: true })
+  })
+  const sessions = new RefreshSessions(store)
+  const host = sourceHost(files)
+  const run = (input: unknown, context: IndexContext = host.context(directory)) =>
+    runTool(context, input, async () => ({ store, sessions }))
+  const call = (name: string, input: Record<string, unknown>) =>
+    run({ method: 'call', projectKey: host.projectKey, name, input })
+  const refresh = async () => {
+    const answer = await call('refresh_index', {
+      operationId: 'operation-1',
+      workspaceId: host.workspaceId
+    })
+    return readyResult.parse(answer).value.generation.id
+  }
+  return { directory, host, run, call, refresh }
+}
+
+it('reads a file with its names resolved', async () => {
+  const { call, refresh } = setup()
+  const generationId = await refresh()
+  const modules = pageResult.parse(await call('list_modules', { generationId, limit: 4 })).value
+  expect(modules.items.map(({ path }) => path)).toEqual([
+    'src/alias/index.ts',
+    'src/format.ts',
+    'src/index.ts',
+    'src/main.ts'
+  ])
+  const rest = pageResult.parse(
+    await call('list_modules', { generationId, cursor: modules.cursor })
+  ).value
+  expect(rest.items.map(({ path }) => path)).toEqual(['src/start.test.ts', 'src/store.ts'])
+  expect(rest.cursor).toBeNull()
+
+  const calls = await call('read_module', { generationId, path: 'src/main.ts', section: 'calls' })
+  expect(pageResult.parse(calls).value.items).toMatchObject([
+    { owner: 'start', target: { to: 'symbol', path: 'src/store.ts', symbol: 'load' } },
+    { owner: 'start', target: { to: 'symbol', path: 'src/format.ts', symbol: 'format' } },
+    { owner: 'start', target: { to: 'unresolved', reason: 'module_not_found' } }
+  ])
+  const tests = await call('read_module', {
+    generationId,
+    path: 'src/start.test.ts',
+    section: 'tests'
+  })
+  expect(pageResult.parse(tests).value.items).toMatchObject([{ kind: 'case', certain: true }])
+})
+
+it('pages a long section without losing or repeating a row', async () => {
+  const count = 600
+  const text = Array.from({ length: count }, (_, at) => `run(${at})`).join('\n')
+  const { call, refresh } = setup({ 'long.ts': text })
+  const generationId = await refresh()
+  const seen: unknown[] = []
+  let cursor: string | null = null
+  let pages = 0
+  do {
+    const { value } = pageResult.parse(
+      await call('read_module', {
+        generationId,
+        path: 'long.ts',
+        section: 'calls',
+        ...(cursor === null ? {} : { cursor })
+      })
+    )
+    seen.push(...value.items.map(({ index }) => index))
+    cursor = value.cursor
+    pages += 1
+  } while (cursor !== null)
+  expect(pages).toBeGreaterThan(1)
+  expect(seen).toEqual(Array.from({ length: count }, (_, at) => at))
+})
+
+it('stops answering for a generation once it was replaced', async () => {
+  const { host, call, refresh } = setup()
+  const old = await refresh()
+  host.state.disk.set('src/format.ts', 'export const format = 1')
+  const read = { path: 'src/main.ts', section: 'calls' }
+  const next = await refresh()
+  expect(await call('read_module', { ...read, generationId: old })).toMatchObject({
+    ok: false,
+    code: 'generation_unavailable'
+  })
+  expect(await call('read_module', { ...read, generationId: next })).toMatchObject({ ok: true })
+  expect(await call('read_module', { ...read, generationId: next, path: 'gone.ts' })).toMatchObject(
+    { ok: false, code: 'module_not_indexed' }
+  )
+})
+
+it('answers only the project the host checked for this caller', async () => {
+  const { directory, host, run } = setup()
+  const list = { method: 'list', projectKey: host.projectKey }
+  const catalog = z
+    .object({ tools: z.array(z.object({ name: z.string() })) })
+    .parse(await run(list))
+  expect(catalog.tools.map(({ name }) => name)).toEqual([
+    'refresh_index',
+    'index_status',
+    'cancel_refresh',
+    'list_modules',
+    'read_module'
+  ])
+  const context = host.context(directory)
+  await expect(run(list, host.context(directory, 'plugin'))).rejects.toThrow('scope_denied')
+  await expect(run({ ...list, projectKey: 'project:p2' })).rejects.toThrow('scope_denied')
+  const both = { kind: 'desktop' as const, subject: 'test', projectKeys: ['project:p1', 'x'] }
+  await expect(run(list, { ...context, invocation: both })).rejects.toThrow('scope_denied')
+  await expect(
+    run({ method: 'call', projectKey: host.projectKey, name: 'drop', input: {} })
+  ).rejects.toThrow('scope_denied')
+})
+
+it('removes everything about a project as soon as its grant is gone', async () => {
+  const { directory, host, call, refresh } = setup()
+  const generationId = await refresh()
+  host.state.granted = false
+  await expect(call('list_modules', { generationId })).rejects.toThrow('scope_denied')
+  const db = new DatabaseSync(join(directory, 'code-intelligence.db'), { readOnly: true })
+  onTestFinished(() => db.close())
+  for (const table of ['partitions', 'shards', 'modules']) {
+    expect(db.prepare(`SELECT COUNT(*) AS total FROM ${table}`).get()).toEqual({ total: 0 })
+  }
+})
+
+it.each([
+  ['refresh_index', { operationId: 'short', workspaceId: 'worktree:w1' }],
+  ['refresh_index', { operationId: 'operation-1', workspaceId: '/etc' }],
+  ['index_status', { workspaceId: 'worktree:w1', tree: 'base' }],
+  ['index_status', { workspaceId: 'worktree:w1', base: 'a'.repeat(40) }],
+  ['index_status', { workspaceId: 'worktree:w1', within: '../other' }],
+  ['index_status', { workspaceId: 'worktree:w1', within: 'src/../../other' }],
+  ['read_module', { generationId: 'x', path: 'src/main.ts', section: 'calls' }]
+])('refuses %s with input %j', async (name, input) => {
+  const { host, call } = setup()
+  expect(await call(name, input)).toMatchObject({ ok: false, code: 'invalid_argument' })
+  expect(host.state.opened).toBe(0)
+})

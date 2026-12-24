@@ -96,6 +96,16 @@ class ReferenceWalk {
     }
   }
 
+  /** Ends a walk that comes back to where it has been. A null symbol stands for the whole module. */
+  private repeated(path: string, symbol: number | null, rest: readonly Access[]) {
+    const state = JSON.stringify([path, symbol, rest])
+    if (this.visited.has(state)) {
+      return unresolved('cycle', rest)
+    }
+    this.visited.add(state)
+    return this.visited.size > MAX_HOPS ? dynamic('long_path', rest) : null
+  }
+
   private import(view: View, index: number, rest: readonly Access[]): LinkTarget {
     const { specifier } = view.imports[index]!
     if (specifier === null) {
@@ -115,6 +125,10 @@ class ReferenceWalk {
   }
 
   private module(path: string, rest: readonly Access[]): LinkTarget {
+    const repeated = this.repeated(path, null, rest)
+    if (repeated) {
+      return repeated
+    }
     const view = this.view(path)
     if (!view) {
       return unresolved('unindexed_module', rest)
@@ -220,14 +234,10 @@ class ReferenceWalk {
   }
 
   private symbol(view: View, index: number, rest: readonly Access[]): LinkTarget {
-    const state = JSON.stringify([view.path, index, rest])
-    if (this.visited.has(state)) {
-      return unresolved('cycle', rest)
+    const repeated = this.repeated(view.path, index, rest)
+    if (repeated) {
+      return repeated
     }
-    if (this.visited.size >= MAX_HOPS) {
-      return dynamic('long_path', rest)
-    }
-    this.visited.add(state)
     const symbol = view.symbols[index]!
     if (symbol.alias && !symbol.reassigned) {
       return this.reference(view, symbol.alias, rest)

@@ -222,11 +222,12 @@ export async function runTool(
   }
   const { projectKey } = params
   const approval = approvalOf(await context.projects.catalog())
+  const { store, sessions } = await open()
+  // Before the check, so a call that comes too late still removes what it can't read any more.
+  store.purge(approval)
   if (!approval.projectKeys.has(projectKey)) {
     throw new Error('scope_denied')
   }
-  const { store, sessions } = await open()
-  store.purge(approval)
   await sessions.endIdle(context)
   const indexRequest = (input: z.output<(typeof inputs)['index_status']>): IndexRequest | null =>
     // The host refuses a workspace of another project, and answers the same for one that isn't there.
