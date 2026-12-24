@@ -20,6 +20,7 @@ import {
   type TraceScopeRecord,
   type TraceScopeSettings
 } from './trace-control-store'
+import { staleReason } from './trace-event-time'
 import { TraceEventStore, type TraceTally } from './trace-event-store'
 import {
   createTraceSanitizer,
@@ -40,7 +41,6 @@ import { TraceStoreDispatch } from './trace-store-dispatch'
 import { describeTraceScope, isObserving } from './trace-observation-status'
 
 const SWEEP_INTERVAL_MS = 5 * 60_000
-const CLOCK_SKEW_MS = 5 * 60_000
 const DAY_MS = 24 * 60 * 60_000
 
 export class TraceObservationError extends Error {
@@ -88,7 +88,10 @@ export type TraceEnableRequest = TraceScopeSettings & { project: string; agent: 
 
 export type TraceObservationDeps = {
   directory: string
+  /** Names this host in events. */
   hostId: () => Promise<string>
+  /** What consent is bound to. It changes when the data is copied to another machine. */
+  consentHost: () => Promise<string>
   catalog: TraceCatalogSource
   now?: () => number
   callTimeoutMs?: number
@@ -249,6 +252,10 @@ export class TraceObservationService {
     }
     // Consent can end while `admit` waits. The key goes with it, and nothing below waits.
     const key = this.requireKey(collection)
+    const openedAt = control.collections(grant.id).find(({ id }) => id === collection)?.openedAt
+    if (openedAt === undefined) {
+      throw new TraceObservationError('collection_closed')
+    }
     const handles = scopeHandles(key, hostId, place)
     const sanitize = createTraceSanitizer(key, handles)
     const receive = (): TraceReceipt[] => {
@@ -268,10 +275,15 @@ export class TraceObservationService {
         const tag = control.tombstoneTag(grant.project, id)
         const stale = control.isTombstoned(tag)
           ? 'erased'
-          : staleReason(read.event, grant.erasedThrough, this.now())
-        return stale
-          ? { status: 'rejected', reason: stale }
-          : events.hold(collection, sanitize(read.event), tag, this.now())
+          : staleReason(read.event, { erasedThrough: grant.erasedThrough, openedAt }, this.now())
+        if (stale) {
+          return { status: 'rejected', reason: stale }
+        }
+        const event = sanitize(read.event)
+        // Redaction can make a raw name equal a handle, and one unreadable row would block every read.
+        return readTrajectoryEvent(event).status === 'read'
+          ? events.hold(collection, event, tag, this.now())
+          : { status: 'rejected', reason: 'malformed_event' }
       })
       events.countRefused(
         collection,
@@ -476,10 +488,10 @@ export class TraceObservationService {
         return null
       }
       this.opening ??= this.deps
-        .hostId()
-        .then((hostId) => {
+        .consentHost()
+        .then((consentHost) => {
           if (!this.closed) {
-            this.control = TraceControlStore.open(path, hostId, this.now())
+            this.control = TraceControlStore.open(path, consentHost, this.now())
           }
         })
         .finally(() => {
@@ -527,22 +539,6 @@ function scopeHandles(key: Buffer, hostId: string, place: TraceSessionPlace): Tr
     host: traceFingerprint(key, hostId),
     session: traceFingerprint(key, place.sessionId)
   }
-}
-
-/** The tombstone of an event that a store erased while offline doesn't exist yet, but its time does. */
-function staleReason(
-  event: TrajectoryEvent,
-  erasedThrough: number | null,
-  now: number
-): 'erased' | 'time_unproven' | null {
-  if (erasedThrough === null) {
-    return null
-  }
-  const observedAt = typeof event.observedAt === 'string' ? Date.parse(event.observedAt) : null
-  if (observedAt === null || observedAt > now + CLOCK_SKEW_MS) {
-    return 'time_unproven'
-  }
-  return observedAt <= erasedThrough ? 'erased' : null
 }
 
 function cursorPosition(cursor: string, collection: string): number | null {

@@ -24,15 +24,15 @@ is being collected. Phones can't call these methods.
 
 ## What a grant covers
 
-| Part              | Meaning                                                                              |
-| ----------------- | ------------------------------------------------------------------------------------ |
-| Host              | A profile copied to another machine keeps its history, but Observe is off there      |
-| Project and agent | One grant for each pair                                                              |
-| `--workspace`     | Only these workspaces. Without it, every workspace of the project                    |
-| `--branch`        | Only sessions on these branches                                                      |
-| `--hold-out`      | Never these workspaces, for example the ones an evaluation is scored on              |
-| `--export-to`     | Connected stores that may get a copy. None by default                                |
-| Limits            | 14 days and 32 MB by default, at most 90 days and 512 MB. The oldest events go first |
+| Part              | Meaning                                                                                        |
+| ----------------- | ---------------------------------------------------------------------------------------------- |
+| Host              | A profile or data folder copied to another machine keeps its history, but Observe is off there |
+| Project and agent | One grant for each pair                                                                        |
+| `--workspace`     | Only these workspaces. Without it, every workspace of the project                              |
+| `--branch`        | Only sessions on these branches                                                                |
+| `--hold-out`      | Never these workspaces, for example the ones an evaluation is scored on                        |
+| `--export-to`     | Connected stores that may get a copy. None by default                                          |
+| Limits            | 14 days and 32 MB by default, at most 90 days and 512 MB. The oldest events go first           |
 
 Each time, the host takes the project, agent, workspace and branch from its own session record, not
 from the request. A session must hold its own caller proof, and it can read only the open collection
@@ -60,8 +60,10 @@ are then off and show as `needs-consent`.
 3. Read the receipt for each event. Don't resend one that is `rejected` or `skipped`. On
    `collection_closed` or `not_enabled`, drop what you have queued.
 
-After an erase, an event needs an `observedAt` later than the erase (`erased`, or `time_unproven`
-without a usable time).
+An event needs an `observedAt` inside the open collection. One from before it is refused as
+`before_consent`, or `erased` if it is from before an erase, and one without a usable time as
+`time_unproven`. The event has no Git branch, so with `--branch` the host checks the branch the
+session is on at delivery. Send or drop what you have queued before a checkout.
 
 ## Erasing
 

@@ -94,7 +94,8 @@ export class TraceStoreDispatch {
   }
 
   async settled(): Promise<void> {
-    await Promise.all([...this.stores.values()].map((store) => store.running))
+    const stores = [...this.stores.values()]
+    await Promise.all(stores.flatMap(({ running }) => (running ? [running] : [])))
   }
 
   private async run(store: ConnectedStore): Promise<void> {

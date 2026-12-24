@@ -49,7 +49,7 @@ function leaves(value: unknown, path = '', rebuild = (next: unknown): unknown =>
 }
 
 /** What the graph says about outcomes and order, without the names. */
-function shape(events: TrajectoryEvent[]) {
+function graphFacts(events: TrajectoryEvent[]) {
   return projectTrajectory(events).attempts.map(({ origin, outcome, nodes, gaps }) => ({
     origin: origin && 'kind' in origin ? origin.kind : origin,
     outcome,
@@ -102,7 +102,7 @@ describe('trace event sanitizer', () => {
     expect(sanitized.map((event) => readTrajectoryEvent(event).status)).toEqual(
       deliveries.map(() => 'read')
     )
-    expect(shape(sanitized)).toEqual(shape(deliveries))
+    expect(graphFacts(sanitized)).toEqual(graphFacts(deliveries))
   })
 
   it('matches equal values inside one collection only', () => {

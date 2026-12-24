@@ -3,7 +3,7 @@ import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../shared/ex
 import { getFolderWorkspaceHostId } from '../../shared/folder-workspace-execution-host'
 import type { Store } from '../persistence'
 import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
-import { loadOrCreateHostInstallationId } from '../runtime/host-descriptor'
+import { loadHostDescriptor, loadOrCreateHostInstallationId } from '../runtime/host-descriptor'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { TraceProjectCatalog } from './trace-session-scope'
 import { TraceObservationService } from './trace-observation-service'
@@ -47,6 +47,15 @@ async function localCatalog(
   }
 }
 
+/** A copied data folder brings its installation ID along, so consent needs the machine too. */
+async function consentHost(userDataPath: string): Promise<string> {
+  const host = await loadHostDescriptor(userDataPath)
+  if (!host) {
+    throw new Error('host_identity_unavailable')
+  }
+  return host.machineBinding ?? host.installationId
+}
+
 /**
  * Desktop main and each quirkyd observe only the projects whose files are on their own machine.
  * Observe is opt-in, so a failure here never blocks app readiness.
@@ -59,6 +68,7 @@ export function startTraceObservation(
     const service = new TraceObservationService({
       directory: join(store.getProfileStorageDirectory(), 'trace-observation'),
       hostId: () => loadOrCreateHostInstallationId(getProfileUserDataPath()),
+      consentHost: () => consentHost(getProfileUserDataPath()),
       catalog: () => localCatalog(runtime, store)
     })
     setTraceObservation(runtime, service)

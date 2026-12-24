@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TRAJECTORY_CAPABILITIES } from '../../packages/plugin-sdk/trajectory'
+import { TRAJECTORY_SCENARIOS } from '../../packages/plugin-sdk/trajectory-fixtures'
 import { TRACE_LIMITS, type TraceObservationScope } from '../../shared/trace-observation'
 import {
   TraceObservationError,
@@ -53,6 +54,7 @@ async function startService(): Promise<void> {
   service = new TraceObservationService({
     directory: directory(),
     hostId: async () => hostId,
+    consentHost: async () => hostId,
     catalog: async () => TRACE_CATALOG,
     now: () => now
   })
@@ -202,6 +204,37 @@ describe('what is kept', () => {
     }
   })
 
+  it('rejects an event that its own redaction would make unreadable, so reads keep working', async () => {
+    await enable()
+    const { collection, scope } = await service.openCollection(session(), TRAJECTORY_CAPABILITIES)
+    const launch = TRAJECTORY_SCENARIOS.flatMap(({ deliveries }) => deliveries).find(
+      (event) => event.type === 'launch'
+    )!
+    const { run, attempt } = launch.scope
+    // Valid as sent. Redaction gives the raw host ID this host's handle, so the attempt becomes its own parent.
+    const ownParent = {
+      ...launch,
+      observedAt: new Date(now).toISOString(),
+      origin: {
+        kind: 'fork',
+        parent: { host: hostId, session: 'another', run, attempt },
+        at: { unknown: 'not_reported' }
+      },
+      scope: { ...launch.scope, ...scope }
+    }
+
+    expect(
+      await service.ingest(session(), collection, [ownParent, toolEvent('call-1', scope, now)])
+    ).toEqual([
+      { status: 'rejected', reason: 'malformed_event' },
+      { status: 'accepted', reason: null }
+    ])
+    expect(await service.readAsPerson(ALPHA, 'pi', PAGE)).toMatchObject({
+      events: [{ type: 'tool' }],
+      coverage: { refused: 1 }
+    })
+  })
+
   it('stays within the age and byte limits and reports what it dropped', async () => {
     await enable({ limits: { maxAgeDays: 1, maxBytes: TRACE_LIMITS.maxBytes.minimum } })
     const first = await send(['old-call'])
@@ -261,6 +294,28 @@ describe('stop and erase', () => {
     expect(await service.readAsPerson(ALPHA, 'pi', PAGE)).toMatchObject({ events: [{}] })
     await enable()
     expect((await send(['call-2'])).collection).not.toBe(collection)
+  })
+
+  it('refuses what a producer saw while Observe was off, or can’t date', async () => {
+    await enable()
+    now += 1000
+    await service.stopCollecting(ALPHA, 'pi')
+    const seenWhileOff = now + 1000
+    now += 2000
+    await enable()
+
+    const { collection, scope } = await service.openCollection(session(), TRAJECTORY_CAPABILITIES)
+    expect(
+      await service.ingest(session(), collection, [
+        toolEvent('while-off', scope, seenWhileOff),
+        toolEvent('undated', scope, now, { observedAt: { unknown: 'not_reported' } }),
+        toolEvent('while-on', scope, now)
+      ])
+    ).toEqual([
+      { status: 'rejected', reason: 'before_consent' },
+      { status: 'rejected', reason: 'time_unproven' },
+      { status: 'accepted', reason: null }
+    ])
   })
 
   it('refuses erased events that a producer sends again after a restart', async () => {

@@ -123,9 +123,9 @@ export class TraceControlStore {
   }
 
   /** A profile copied to another host keeps its history but not its consent. */
-  static open(path: string, hostId: string, now: number): TraceControlStore {
+  static open(path: string, consentHost: string, now: number): TraceControlStore {
     const store = new TraceControlStore(openTraceDatabase(path, 1, SCHEMA))
-    const host = createHash('sha256').update(hostId).digest()
+    const host = createHash('sha256').update(consentHost).digest()
     store.transact(() => {
       if (!store.identity('host')?.equals(host)) {
         for (const scope of store.scopes()) {

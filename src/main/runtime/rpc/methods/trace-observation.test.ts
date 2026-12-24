@@ -82,6 +82,7 @@ async function startHost({ offline = false } = {}): Promise<void> {
   service = new TraceObservationService({
     directory: join(root, 'trace-observation'),
     hostId: async () => 'host-1',
+    consentHost: async () => 'host-1',
     catalog: async () => TRACE_CATALOG
   })
   service.connectStore(exporter)

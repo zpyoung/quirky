@@ -81,7 +81,9 @@ export type TraceReceipt = {
     | 'scope_mismatch'
     /** Erased or expired before. It can't come back. */
     | 'erased'
-    /** History was erased, and nothing shows that this event happened afterwards. */
+    /** It happened before this collection opened. */
+    | 'before_consent'
+    /** Nothing shows that it happened while this collection was open. */
     | 'time_unproven'
     | null
 }
