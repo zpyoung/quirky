@@ -163,6 +163,10 @@ export class DeclarationCollector {
       : { name: `${this.recorder.nameOf(parent)}.${name}`, parent, member: name }
   }
 
+  private isPlaced(symbol: number, name: string, frame: Frame, place: Place): boolean {
+    return this.recorder.nameOf(symbol) === this.named(name, frame, place).name
+  }
+
   private export(name: string, symbol: number, { parent, lasting }: Place): void {
     if (lasting && parent === null) {
       this.moduleNames.set(name, [...(this.moduleNames.get(name) ?? []), symbol])
@@ -251,7 +255,13 @@ export class DeclarationCollector {
         signature: null
       })
       if (at === place) {
-        this.bind(name, symbol, frame, place)
+        const merged = frame.scope.find(name)?.binding.target
+        // A namespace adds to a function or class of the same name, which the name still means.
+        if (merged?.to === 'symbol' && this.isPlaced(merged.symbol, name, frame, place)) {
+          this.export(name, symbol, place)
+        } else {
+          this.bind(name, symbol, frame, place)
+        }
       }
       at = { parent: symbol, lasting: true }
     }

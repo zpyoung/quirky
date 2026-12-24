@@ -208,13 +208,9 @@ class ReferenceWalk {
   }
 
   /** One name can stand for a function, a namespace and a type at once. */
-  private declarations(
-    view: View,
-    symbols: readonly number[],
-    rest: readonly Access[]
-  ): LinkTarget {
+  declarations(view: View, symbols: readonly number[], rest: readonly Access[]): LinkTarget {
     const values = symbols.filter((symbol) => !TYPES.has(view.symbols[symbol]!.kind))
-    const usable = values.length > 0 ? values : symbols
+    const usable = values.length > 0 ? values : symbols.slice(0, 1)
     const [first] = rest
     const fitting = first
       ? usable.filter((symbol) => this.members(view, symbol, first).length > 0)
@@ -340,9 +336,7 @@ export function linkModule(
         case 'reference':
           return intern(read(entry.target))
         case 'symbols':
-          return intern(
-            combined(entry.symbols.map((symbol) => read({ to: 'symbol', symbol, members: [] })))
-          )
+          return intern(new ReferenceWalk(modules, view).declarations(own, entry.symbols, []))
       }
     }),
     calls: facts.calls.map(({ target, passes }) => {

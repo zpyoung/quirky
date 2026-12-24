@@ -110,6 +110,28 @@ it('labels every target that code can change or that no file defines', () => {
   ])
 })
 
+it('treats a value, its type and its namespace as one export', () => {
+  const files = {
+    'shape.ts': `export interface Shape { size: number }
+      export interface Shape { color: string }
+      export function draw() {}
+      export namespace draw { export function fast() {} }
+      export type draw = string`,
+    'main.ts': "import { draw } from './shape'\ndraw(); draw.fast()"
+  }
+  expect(linked(files, 'shape.ts').exports).toEqual([
+    'shape.ts:Shape exact',
+    'shape.ts:Shape exact',
+    'shape.ts:draw exact',
+    'shape.ts:draw exact',
+    'shape.ts:draw exact'
+  ])
+  expect(linked(files, 'main.ts').calls).toEqual([
+    'shape.ts:draw exact',
+    'shape.ts:draw#2.fast exact'
+  ])
+})
+
 it('reads default and named imports from CommonJS', () => {
   const files = {
     'whole.cjs': 'function start() {}\nstart.now = 1\nmodule.exports = { start }',
