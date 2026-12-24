@@ -13,6 +13,11 @@ import { selectRuntimeAgentOrchestrationBatch } from '../sidebar/worktree-agent-
 import { selectRuntimeAgentOrchestrationForWorktree } from '../sidebar/worktree-agent-row-selectors'
 import type * as DashboardSnapshotWorkspacesModule from './dashboard-snapshot-workspaces'
 import type * as AgentRowLineageModule from './agent-row-lineage'
+import {
+  AVATAR_BOARD_DELIVERIES,
+  BOARD_USER_REQUEST,
+  ROLE_BOARD_DELIVERIES
+} from '../../../../../tests/fixtures/agent-board-delivery-text'
 
 const mapMetadataCalls = vi.hoisted(() => ({
   hostKind: vi.fn(),
@@ -295,6 +300,71 @@ describe('buildDashboardSnapshot', () => {
         })
       ])
     )
+  })
+
+  it.each(AVATAR_BOARD_DELIVERIES)(
+    'keeps the avatar identity and reply when its latest delivery is $prompt',
+    ({ prompt, message }) => {
+      const snapshot = buildDashboardSnapshot(
+        baseState({
+          repos: [],
+          worktreesByRepo: {},
+          tabsByWorktree: {},
+          folderWorkspaces: [
+            {
+              id: 'avatar-home',
+              projectGroupId: 'avatar',
+              name: 'Avatar',
+              folderPath: '/profile/fork-avatar/home',
+              linkedTask: null,
+              comment: '',
+              isArchived: false,
+              isUnread: false,
+              isPinned: false,
+              sortOrder: 0,
+              lastActivityAt: NOW,
+              createdAt: NOW,
+              updatedAt: NOW
+            }
+          ],
+          agentStatusByPaneKey: {
+            [PANE_KEY]: entry({
+              worktreeId: 'folder:avatar-home',
+              prompt,
+              terminalTitle: prompt,
+              chatProvider: true,
+              lastAssistantMessage: message
+            })
+          }
+        }),
+        NOW
+      )
+      expect(snapshot.cards).toHaveLength(1)
+      expect(snapshot.cards[0]).toMatchObject({
+        conversationName: 'Avatar',
+        task: '',
+        lastUserMessage: undefined,
+        lastAgentMessage: message
+      })
+    }
+  )
+
+  it.each([
+    ...ROLE_BOARD_DELIVERIES.map((delivery) => ({ ...delivery, preview: undefined })),
+    { ...BOARD_USER_REQUEST, preview: BOARD_USER_REQUEST.prompt }
+  ])('keeps the job $title and only previews a user request', ({ title, prompt, preview }) => {
+    const snapshot = buildDashboardSnapshot(
+      baseState({
+        tabsByWorktree: { w1: [{ ...tab(), title }] },
+        agentStatusByPaneKey: { [PANE_KEY]: entry({ prompt }) }
+      }),
+      NOW
+    )
+    expect(snapshot.cards[0]).toMatchObject({
+      conversationName: title,
+      task: preview ?? '',
+      lastUserMessage: preview
+    })
   })
 
   it('keeps monitoring in the working bucket with a passive dot state', () => {
