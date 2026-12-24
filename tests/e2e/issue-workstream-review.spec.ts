@@ -168,6 +168,7 @@ test('reviews readable instructions and starts two issue coordinators in the sam
   await click('Start work…')
   const dialog = frame.getByRole('dialog', { name: 'Start work on ARC-41' })
   await expect(dialog.getByRole('button', { name: 'Start', exact: true })).toBeVisible()
+  await expect(dialog.getByText('Starts in Runewright', { exact: true })).toBeVisible()
   await expect(dialog.getByLabel('Prompt', { exact: true })).toHaveValue(
     new RegExp('If I already have this, tell me and stop.')
   )
@@ -277,4 +278,34 @@ test('reviews readable instructions and starts two issue coordinators in the sam
   expect(next?.goal).toContain(waitingDescription)
   expect(next?.goal).toContain('/workspace-10')
   await expect.poll(received, { timeout: 30000 }).toContain(next!.goal)
+  const merged = {
+    kind: 'pr',
+    provider: 'github',
+    number: 25,
+    url: 'https://github.com/acme/runewright/pull/25',
+    title: 'ARC-41 Say which enemy got the most damage through',
+    state: 'merged',
+    checks: 'success',
+    via: 'started'
+  }
+  expect(await command(tracker, 'link', { id: 'ARC-41', work: merged })).toMatchObject({
+    ok: true
+  })
+  await click(/^Issues/)
+  await click(/ARC-41.*Review the archive/)
+  const details = frame.getByRole('region', { name: 'Issue details' })
+  // the merged PR shows in the issue's top line, where the reader looks first
+  await expect(
+    details
+      .getByText('PR #25 merged · ARC-41 Say which enemy got the most damage through', {
+        exact: true
+      })
+      .first()
+  ).toBeVisible()
+  const shot = await page.context().newCDPSession(page)
+  try {
+    await captureIssuePanel(page, shot, 'issues-merged-pr-link')
+  } finally {
+    await shot.detach()
+  }
 })

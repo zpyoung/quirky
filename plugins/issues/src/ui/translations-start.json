@@ -67,7 +67,8 @@
     "Create and open": "Crear y abrir",
     "Create more": "Crear y seguir",
     "The agent started but did not receive the prompt. Open the session and send it.": "El agente se inició, pero no recibió las instrucciones. Abre la sesión y envíalas.",
-    "Still starting. This can take a few minutes.": "Aún se está iniciando. Puede tardar unos minutos."
+    "Still starting. This can take a few minutes.": "Aún se está iniciando. Puede tardar unos minutos.",
+    "Starts in {project}": "Empieza en {project}"
   },
   "fr": {
     "Workstream": "Flux de travail",
@@ -137,7 +138,8 @@
     "Create and open": "Créer et ouvrir",
     "Create more": "Créer et continuer",
     "The agent started but did not receive the prompt. Open the session and send it.": "L’agent a démarré, mais n’a pas reçu la consigne. Ouvrez la session et envoyez-la.",
-    "Still starting. This can take a few minutes.": "Démarrage toujours en cours. Cela peut prendre quelques minutes."
+    "Still starting. This can take a few minutes.": "Démarrage toujours en cours. Cela peut prendre quelques minutes.",
+    "Starts in {project}": "Démarre dans {project}"
   },
   "ja": {
     "Workstream": "ワークストリーム",
@@ -207,7 +209,8 @@
     "Create and open": "作成して開く",
     "Create more": "作成して続ける",
     "The agent started but did not receive the prompt. Open the session and send it.": "エージェントは起動しましたが、プロンプトを受け取っていません。セッションを開いて送信してください。",
-    "Still starting. This can take a few minutes.": "まだ開始処理中です。数分かかることがあります。"
+    "Still starting. This can take a few minutes.": "まだ開始処理中です。数分かかることがあります。",
+    "Starts in {project}": "{project} で開始します"
   },
   "ko": {
     "Workstream": "워크스트림",
@@ -277,7 +280,8 @@
     "Create and open": "만들고 열기",
     "Create more": "만들고 계속",
     "The agent started but did not receive the prompt. Open the session and send it.": "에이전트가 시작되었지만 프롬프트를 받지 못했습니다. 세션을 열어 보내세요.",
-    "Still starting. This can take a few minutes.": "아직 시작하는 중입니다. 몇 분 걸릴 수 있습니다."
+    "Still starting. This can take a few minutes.": "아직 시작하는 중입니다. 몇 분 걸릴 수 있습니다.",
+    "Starts in {project}": "{project}에서 시작합니다"
   },
   "zh": {
     "Workstream": "工作流",
@@ -347,6 +351,7 @@
     "Create and open": "创建并打开",
     "Create more": "创建并继续",
     "The agent started but did not receive the prompt. Open the session and send it.": "代理已启动，但未收到提示词。请打开会话并发送。",
-    "Still starting. This can take a few minutes.": "仍在启动，可能需要几分钟。"
+    "Still starting. This can take a few minutes.": "仍在启动，可能需要几分钟。",
+    "Starts in {project}": "将在 {project} 中开始"
   }
 }

@@ -759,6 +759,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "issues-merged-pr-link",
+      "sourceSha": "ce8779c4a92c712e3a87a3f14e816f4699ce8d9f",
+      "runId": 51605271267,
+      "specs": ["tests/e2e/issue-workstream-review.spec.ts"],
+      "artifacts": ["issues-merged-pr-link", "issues-readable-workstream-review"]
+    },
+    {
       "id": "issues-panel-language",
       "sourceSha": "3f979263c9f89fb6cd6e0ad1744891e2b5e3542e",
       "runId": 49366161188,
