@@ -2,7 +2,7 @@ import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { pipelineDefinitionSchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
-import { RunHistoryStore } from './history/run-history'
+import type { RunHistoryStore } from './history/run-history'
 import { DefinitionLibrary } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
 import {
@@ -11,6 +11,8 @@ import {
   type OpenedPluginContext
 } from './worker-providers'
 import { dispatchPipelineTools } from './worker-tools'
+import { syncScopeEvents, syncScopeEventsBeforeAnswer } from './worker-scope-events'
+import { withinScopeSyncDeadline } from './scope-sync-deadline'
 
 let disposed = false
 
@@ -75,13 +77,17 @@ async function checkWorkstreamsAvailable(
 async function syncProjectUsage(
   context: Context,
   history: RunHistoryStore,
-  projectKey: string
+  projectKey: string,
+  deadline = Number.POSITIVE_INFINITY
 ): Promise<void> {
   if (!context.agentUsage) {
     return
   }
   let cursor = history.getUsageCursor(projectKey) ?? undefined
   for (let pageCount = 0; pageCount < 10; pageCount++) {
+    if (Date.now() >= deadline) {
+      break
+    }
     let page
     try {
       page = await context.agentUsage.changes({ projectKey, cursor, limit: 100 })
@@ -268,14 +274,14 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         return library.setTierOverrides(projectKey, p.overrides as Record<string, never>)
       case 'oneOff.preflight': {
         const { oneOff } = buildRuntimeCoordinators(context, opened)
-        return oneOff.preflight(projectKey, {
+        return await oneOff.preflight(projectKey, {
           workspaceId: z.string().parse(p.workspaceId),
           hostId: z.string().optional().parse(p.hostId)
         })
       }
       case 'oneOff.start': {
         const { oneOff } = buildRuntimeCoordinators(context, opened)
-        return oneOff.start(projectKey, {
+        return await oneOff.start(projectKey, {
           operationId: z.string().parse(p.operationId),
           workspaceId: z.string().parse(p.workspaceId),
           hostId: z.string().optional().parse(p.hostId),
@@ -287,11 +293,11 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
       }
       case 'oneOff.stop': {
         const { oneOff } = buildRuntimeCoordinators(context, opened)
-        return oneOff.stop(projectKey, z.string().parse(p.runId))
+        return await oneOff.stop(projectKey, z.string().parse(p.runId))
       }
       case 'run.apply': {
         const { engine } = buildRuntimeCoordinators(context, opened)
-        return engine.apply(projectKey, {
+        return await engine.apply(projectKey, {
           scopeId: z.string().parse(p.scopeId),
           pipelineId: z.string().parse(p.pipelineId),
           operationId: z.string().parse(p.operationId),
@@ -300,7 +306,7 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
       }
       case 'run.switch': {
         const { engine } = buildRuntimeCoordinators(context, opened)
-        return engine.switchPipeline(projectKey, {
+        return await engine.switchPipeline(projectKey, {
           scopeId: z.string().parse(p.scopeId),
           pipelineId: z.string().parse(p.pipelineId),
           operationId: z.string().parse(p.operationId),
@@ -308,8 +314,9 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         })
       }
       case 'run.advance': {
+        await syncScopeEventsBeforeAnswer(context, opened, projectKey)
         const { engine } = buildRuntimeCoordinators(context, opened)
-        return engine.advanceStage(projectKey, {
+        return await engine.advanceStage(projectKey, {
           runId: z.string().parse(p.runId),
           stageId: z.string().parse(p.stageId),
           handoffNote: z.string().optional().parse(p.handoffNote)
@@ -317,7 +324,7 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
       }
       case 'run.stop': {
         const { engine } = buildRuntimeCoordinators(context, opened)
-        return engine.stopRun(projectKey, z.string().parse(p.runId), 'stopped')
+        return await engine.stopRun(projectKey, z.string().parse(p.runId), 'stopped')
       }
     }
   } finally {
@@ -373,27 +380,77 @@ export default definePlugin({
       if (!parsed.success || disposed) {
         return { ok: true }
       }
-      const catalog = await context.projects.catalog().catch(() => null)
-      if (catalog && context.agentUsage) {
-        const { path, generation } = await context.profile.directory()
-        if (generation && !disposed) {
-          const db = new PipelinesDb(path)
-          try {
-            const history = new RunHistoryStore(db)
-            for (const projectKey of catalog.approved) {
-              await syncProjectUsage(context, history, projectKey)
-            }
-          } finally {
-            db.close()
-          }
-        }
-      }
+      const deadline = Date.now() + 20_000
       await context.jobs.checkpoint({
         lease: parsed.data.lease,
         checkpoint: { lastTickAt: Date.now() },
         status: 'queued',
         dueAt: Date.now() + 60_000
       })
+      const syncContext: Context = {
+        ...context,
+        requests: {
+          ...context.requests,
+          send: (input) => withinScopeSyncDeadline(deadline, () => context.requests.send(input))
+        },
+        agentUsage: context.agentUsage
+          ? {
+              ...context.agentUsage,
+              changes: (input) =>
+                withinScopeSyncDeadline(deadline, () => context.agentUsage.changes(input))
+            }
+          : context.agentUsage
+      }
+      const catalog = await withinScopeSyncDeadline(deadline, () =>
+        context.projects.catalog()
+      ).catch(() => null)
+      if (catalog) {
+        const { path, generation } = await withinScopeSyncDeadline(deadline, () =>
+          context.profile.directory()
+        )
+        if (generation && !disposed) {
+          const db = new PipelinesDb(path, {
+            checkFence: () => {
+              if (disposed) {
+                throw new Error('stale_generation')
+              }
+            }
+          })
+          try {
+            const runs = new PipelineRunStore(db)
+            const opened = {
+              db,
+              runs,
+              history: runs.history,
+              library: new DefinitionLibrary(db),
+              approved: new Set(catalog.approved)
+            }
+            const { engine, scope } = buildRuntimeCoordinators(syncContext, opened)
+            for (let index = 0; index < catalog.approved.length; index += 2) {
+              if (Date.now() >= deadline) {
+                break
+              }
+              await Promise.all(
+                catalog.approved.slice(index, index + 2).map(async (projectKey) => {
+                  try {
+                    await syncScopeEvents(projectKey, { runs, engine, scope }, deadline)
+                  } catch (error) {
+                    console.error('Could not sync pipeline scope events', projectKey, error)
+                  }
+                })
+              )
+            }
+            for (const projectKey of catalog.approved) {
+              if (Date.now() >= deadline) {
+                break
+              }
+              await syncProjectUsage(syncContext, runs.history, projectKey, deadline)
+            }
+          } finally {
+            db.close()
+          }
+        }
+      }
       return { ok: true }
     })
     registerProviderCommands(registry, {

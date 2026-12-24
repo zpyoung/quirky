@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import { sha256Hex, type WorkstreamsDb } from '../store/workstreams-db'
+import { withdrawLeaseDecisions } from './workstream-decision-withdrawal'
 import type {
   DecisionFloor,
+  ScopeLeaseRecord,
   WorkstreamDecision,
   WorkstreamDecisionOption,
   WorkstreamRecord,
@@ -360,6 +362,16 @@ export class WorkstreamDecisions {
       await this.deliverSettlements(input.projectKey)
     }
     return result
+  }
+
+  /** Withdraws a consumer's unanswered questions when its exclusive scope lease ends. */
+  async withdrawRequestedDecisions(
+    projectKey: string,
+    workstreamId: string,
+    lease: ScopeLeaseRecord
+  ): Promise<void> {
+    withdrawLeaseDecisions(this.db, projectKey, workstreamId, lease, this.nowMs())
+    await this.deliverSettlements(projectKey)
   }
 
   /** Retries saved answers without reopening cards or launching another coordinator. */

@@ -128,6 +128,27 @@ export class PipelineRunStore {
     return null
   }
 
+  /** Lists terminal runs whose scope release has not been acknowledged. */
+  listPendingFinalizations(projectKey: string): PipelineRunRecord[] {
+    const rows = this.store.db
+      .prepare(
+        `SELECT r.run_id FROM runs r
+         LEFT JOIN effect_receipts e ON e.project_key = r.project_key
+           AND e.operation_id = r.run_id AND e.kind = 'engine.finalize'
+         WHERE r.project_key = ? AND r.status <> 'running'
+           AND (e.status IS NULL OR e.status = 'pending')
+         ORDER BY COALESCE(e.updated_at, 0), r.started_at LIMIT 25`
+      )
+      .all(projectKey)
+    return rows.flatMap((row) => {
+      if (typeof row.run_id !== 'string') {
+        return []
+      }
+      const run = this.getRun(projectKey, row.run_id)
+      return run && run.status !== 'running' ? [run] : []
+    })
+  }
+
   /** Atomically writes run state, stage history projections, and resumable run event. */
   commitRun(run: PipelineRunRecord, expectedRevision?: number): PipelineRunRecord {
     return this.store.transaction(() => {
@@ -237,6 +258,20 @@ export class PipelineRunStore {
             optionId: d.optionId
           }))
         })
+      }
+      if (
+        run.status !== 'running' &&
+        !this.getReceipt(run.projectKey, run.runId, 'engine.finalize')
+      ) {
+        this.saveReceipt(
+          run.projectKey,
+          run.runId,
+          'engine.finalize',
+          'pending',
+          {},
+          null,
+          Date.now()
+        )
       }
       this.history.appendRunEvent(
         run.projectKey,
