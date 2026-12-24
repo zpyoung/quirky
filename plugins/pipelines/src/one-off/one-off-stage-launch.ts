@@ -4,6 +4,7 @@ import type { PipelineEngine } from '../engine/pipeline-engine'
 import type { PipelineRunRecord, StageRunState, StageSessionRole } from '../engine/run-state'
 import type { PipelineRunStore } from '../engine/run-store'
 import type { WorkstreamsScopePort } from '../engine/scope-port'
+import { sendStageFiling } from '../engine/stage-decision-filing'
 import { sha256Hex } from '../store/pipelines-db'
 
 // the plugin host exposes no agent catalog, so stages get the same default agent as a workstream's coordinator.
@@ -171,7 +172,8 @@ export async function launchOneOffStageAgent(
 /**
  * Starts the agent each running one-off run's current stage is waiting for, after an approval or
  * a hand-over moved it on. Runs from the background tick only, because starting the next agent
- * ends the earlier one, which may be the caller of a tool request.
+ * ends the earlier one, which may be the caller of a tool request. A saved question is sent again
+ * first, since a stage waiting on it may have no agent left to retry.
  */
 export async function startWaitingOneOffStageAgents(
   projectKey: string,
@@ -183,7 +185,20 @@ export async function startWaitingOneOffStageAgents(
       return
     }
     const stage = run.definition.stages.find((candidate) => candidate.id === run.currentStageId)
-    if (!stage || !oneOffStageAgentRole(run, stage)) {
+    if (!stage) {
+      continue
+    }
+    const filing = run.stages[stage.id]?.filing
+    if (filing) {
+      const nowIso = new Date().toISOString()
+      await sendStageFiling(deps.runs, deps.scope, run, stage, filing, nowIso).catch(
+        (error: unknown) => {
+          console.error('Could not send the saved one-off stage question', run.runId, error)
+        }
+      )
+      continue
+    }
+    if (!oneOffStageAgentRole(run, stage)) {
       continue
     }
     const fetched = await deps.scope.get(projectKey, run.scopeId).catch((error: unknown) => {
