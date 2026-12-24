@@ -33,6 +33,8 @@ export type StructuredLaunchState = StructuredLaunchRecoveryState & {
   identity: string
   /** Fixed by the caller that opened this launch so coalesced prompts use one delivery mode. */
   promptDelivery: StructuredAgentLaunchOptions['promptDelivery']
+  /** The composer's text while only this launch has written it. */
+  seededDraft?: string
   callers: StructuredLaunchCallerGroup
   /** The host's refusal behind the last failed attempt, worded beside Retry. Absent when the
    *  failure named none. */
