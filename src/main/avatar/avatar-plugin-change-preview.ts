@@ -46,7 +46,12 @@ function inputLine([key, value]: [string, unknown]): string {
 }
 
 /** The change a plugin would save, as its owning host read it just now, and the record it lands on. */
-export type ReviewedPluginChange = { display: string[]; review: AskReviewedChange }
+export type ReviewedPluginChange = {
+  display: string[]
+  review: AskReviewedChange
+  /** The call to send once approved; the plugin host runs a previewed write only with this mark. */
+  params: RunActionParams
+}
 
 /**
  * Plans a write whose change the owner always reviews: the plugin's own comparison becomes the
@@ -154,7 +159,11 @@ async function previewPluginChange(
       .replace(/[“”]/gu, "'")
       .slice(0, TITLE_MAX)}”`,
     actionDetails: [`${pluginKey} ${params.name}`, ...Object.entries(params.input).map(inputLine)],
-    reviewed: { display, review: { pluginKey, projectKey, recordId: recordId ?? null } }
+    reviewed: {
+      display,
+      review: { pluginKey, projectKey, recordId: recordId ?? null },
+      params: { ...params, reviewed: true }
+    }
   }
 }
 

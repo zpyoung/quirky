@@ -390,6 +390,7 @@ export async function planRpcCall(
   }
   if (creation?.reviewed !== undefined) {
     reasons.push('reviewed-change')
+    call = { ...call, params: creation.reviewed.params }
   }
   if (approval !== null && approvalHolds(call, approval)) {
     reasons.push('approved-action')

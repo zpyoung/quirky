@@ -231,6 +231,11 @@ it('previews a definition change without saving it, and refuses what the library
     ])
   )
 
+  const endings = await save(rawYaml.replace('name: Feature', 'name: Mine').replace(/\n/g, '\r\n'))
+  expect(LINES_OF.parse(endings).value.lines).toEqual(
+    expect.arrayContaining(['+name: Mine', 'Line endings change too.'])
+  )
+
   for (const [refused, code, message] of [
     [save(rawYaml), 'no_change', 'already has this YAML'],
     [save(rawYaml, 2), 'revision_conflict', 'is at revision 1, not 2'],

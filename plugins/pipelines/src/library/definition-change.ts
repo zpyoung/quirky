@@ -133,9 +133,12 @@ function validated(
 
 function yamlLines(before: string, after: string): string[] {
   const changed = changedYamlLines(before, after)
-  return changed.length > 0
+  if (changed.length === 0) {
+    return [before === after ? 'No change.' : 'Only line endings change.']
+  }
+  return before.includes('\r') === after.includes('\r')
     ? changed
-    : [before === after ? 'No change.' : 'Only line endings change.']
+    : [...changed, 'Line endings change too.']
 }
 
 function commandLines(

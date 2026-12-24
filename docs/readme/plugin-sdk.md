@@ -230,7 +230,8 @@ on the approval card. Before asking, the host calls the preview read with
 where `lines` describe the whole change, or `{ ok: false, code, message }` to refuse it before
 the owner is asked. The host shows control and formatting characters as code points and refuses
 a preview over 24,000 characters. It reads the preview again after approval and runs nothing if
-the lines differ. Standing allow rules don't skip this review. Bind the write to the record's
+the lines differ. Standing allow rules don't skip this review, and the write is refused with
+`review_required` when Quirky can't prepare it. Bind the write to the record's
 revision, because the record can still change between that read and the write. Choosing the
 answered card under **Recent** in Needs you opens the plugin's main panel with `slotId` set to
 `record` and `resourceId` set to `recordId`.

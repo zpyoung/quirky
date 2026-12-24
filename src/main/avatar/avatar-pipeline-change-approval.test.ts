@@ -9,7 +9,7 @@ import {
   AVATAR_VERIFIED_HOLD_CAPABILITY
 } from '../../shared/avatar/avatar-capability'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
-import type { listAvatarActions } from '../plugins/plugin-avatar-actions'
+import { listAvatarActions } from '../plugins/plugin-avatar-actions'
 import { invokePluginCommand } from '../plugins/plugin-command-invocation'
 import type { PluginService } from '../plugins/plugin-service'
 import { eraseRpcMethods, type RpcContext } from '../runtime/rpc/core'
@@ -519,4 +519,72 @@ it('keeps asking under an allow rule, and never asks under a refuse rule', async
   expect(refused.message).toContain('A rule refuses this.')
   expect(host.askDb.listPending()).toEqual([])
   expect((await read('feature')).revision).toBe(1)
+})
+
+it.each([
+  ['fails', () => Promise.reject(new Error('listing unavailable'))],
+  ['leaves the project out', () => []]
+])('never saves unreviewed under an allow rule when the listing %s', async (_case, listing) => {
+  const { harness, run, read } = await setup()
+  const { rawYaml } = await read('feature')
+  harness.stores.rules.add(
+    {
+      text: 'allow plugin actions',
+      kind: 'action',
+      action: { verb: 'plugins.runAction', effect: 'allow' },
+      scope: { kind: 'global', id: null }
+    },
+    'user'
+  )
+  harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'plugins.listActions', listing)
+
+  const edit = { id: 'feature', expectedRevision: 1, yaml: edited(rawYaml) }
+  await expect(run('definitions_save', edit)).rejects.toThrow('review_required')
+  const forged = await refusal(
+    harness.gate.invoke(SESSION_ID, {
+      verb: 'plugins.runAction',
+      args: {
+        pluginKey: PLUGIN.pluginKey,
+        generation: GENERATION,
+        projectKey: PROJECT,
+        version: 1,
+        name: 'definitions_save',
+        input: edit,
+        reviewed: true
+      }
+    })
+  )
+  expect(forged.code).toBe('invalid_args')
+  expect(host.askDb.listPending()).toEqual([])
+  expect((await read('feature')).revision).toBe(1)
+})
+
+it('lists writes you review first before others when they do not all fit, since only those need the listing', async () => {
+  const { avatarPreviewActions: _previews, ...contributes } = PLUGIN.manifest.contributes
+  const other = {
+    ...PLUGIN,
+    pluginKey: 'quirky.other',
+    manifest: { ...PLUGIN.manifest, contributes }
+  }
+  const host: Parameters<typeof listAvatarActions>[0] = {
+    options: { projectId: PROJECT },
+    whenReady: async () => {},
+    getDiscovered: () => [other, PLUGIN],
+    findValidPlugin: () => null,
+    activationState: () => 'approved',
+    invokeCommand: async () => ({
+      skill: { name: 'tools', instructions: 'Tools.' },
+      tools: [
+        {
+          name: 'definitions_save',
+          description: 'Save',
+          inputSchema: { type: 'object', properties: {}, note: 'x'.repeat(300_000) }
+        }
+      ]
+    })
+  }
+
+  expect((await listAvatarActions(host, SESSION_ID)).map(({ pluginKey }) => pluginKey)).toEqual([
+    PLUGIN.pluginKey
+  ])
 })
