@@ -1,0 +1,9 @@
+{
+  "components": {
+    "workspace": {
+      "cleanup": {
+        "prStateUnknown": "Impossible de vérifier l’état de la pull request"
+      }
+    }
+  }
+}

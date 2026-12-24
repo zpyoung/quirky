@@ -1,0 +1,9 @@
+{
+  "components": {
+    "workspace": {
+      "cleanup": {
+        "prStateUnknown": "无法检查拉取请求状态"
+      }
+    }
+  }
+}

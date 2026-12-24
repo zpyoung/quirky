@@ -91,16 +91,20 @@ export async function fetchPullRequestReviewFields(
   }
 }
 
+/** Reads one PR; cancellation never starts a fallback request. */
 export async function fetchPullRequestWorkItem(
   repoPath: string,
   ownerRepo: GitHubApiRepository | null,
   number: number,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  signal?: AbortSignal
 ): Promise<MainWorkItem | null> {
+  signal?.throwIfAborted()
   const ghOptions = {
     ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
-    ...githubHostExecOptions(ownerRepo)
+    ...githubHostExecOptions(ownerRepo),
+    ...(signal ? { signal } : {})
   }
   if (ownerRepo) {
     try {
@@ -150,9 +154,11 @@ export async function fetchPullRequestWorkItem(
           ...(mergeMethodSettings ? { mergeMethodSettings } : {})
         }
       } catch {
+        signal?.throwIfAborted()
         return mapped
       }
     } catch {
+      signal?.throwIfAborted()
       const { stdout } = await ghExecFileAsync(
         ['api', `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${number}`],
         ghOptions

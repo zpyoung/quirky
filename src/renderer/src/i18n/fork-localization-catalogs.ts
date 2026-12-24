@@ -77,6 +77,7 @@ import { avatarCatalogs } from '../components/avatar/localization-catalog'
 import { mercuryChangesCatalogs } from '../components/settings/fork-mercury-changes/localization-catalog'
 import { needsYouCatalogs } from '../components/needs-you/localization-catalog'
 import { appRailCatalogs } from '../app-shell/app-rail/localization-catalog'
+import { workspaceCleanupCatalogs } from '../components/workspace-cleanup/localization-catalog'
 import launchFieldsEN from '../components/fork-automation-launch-settings/locales/en.json'
 import launchFieldsES from '../components/fork-automation-launch-settings/locales/es.json'
 import launchFieldsJA from '../components/fork-automation-launch-settings/locales/ja.json'
@@ -132,6 +133,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     mercuryChangesCatalogs.en,
     needsYouCatalogs.en,
     appRailCatalogs.en,
+    workspaceCleanupCatalogs.en,
     askQuestionToolEN,
     launchFieldsEN,
     automationLaunchEN,
@@ -159,6 +161,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     mercuryChangesCatalogs.es,
     needsYouCatalogs.es,
     appRailCatalogs.es,
+    workspaceCleanupCatalogs.es,
     askQuestionToolES,
     launchFieldsES,
     automationLaunchES,
@@ -171,7 +174,8 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     avatarCatalogs.fr,
     mercuryChangesCatalogs.fr,
     needsYouCatalogs.fr,
-    appRailCatalogs.fr
+    appRailCatalogs.fr,
+    workspaceCleanupCatalogs.fr
   ],
   ja: [
     worktreeGroupsJA,
@@ -195,6 +199,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     mercuryChangesCatalogs.ja,
     needsYouCatalogs.ja,
     appRailCatalogs.ja,
+    workspaceCleanupCatalogs.ja,
     askQuestionToolJA,
     launchFieldsJA,
     automationLaunchJA,
@@ -222,6 +227,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     mercuryChangesCatalogs.ko,
     needsYouCatalogs.ko,
     appRailCatalogs.ko,
+    workspaceCleanupCatalogs.ko,
     askQuestionToolKO,
     launchFieldsKO,
     automationLaunchKO,
@@ -249,6 +255,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     mercuryChangesCatalogs.zh,
     needsYouCatalogs.zh,
     appRailCatalogs.zh,
+    workspaceCleanupCatalogs.zh,
     askQuestionToolZH,
     launchFieldsZH,
     automationLaunchZH,

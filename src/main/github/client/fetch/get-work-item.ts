@@ -142,13 +142,15 @@ export async function getWorkItemWithRepository(
   }
 }
 
+/** Reads one item from its configured repository, without probing other projects. */
 export async function getWorkItemByOwnerRepo(
   repoPath: string,
   ownerRepo: GitHubApiRepository,
   number: number,
   type: 'issue' | 'pr',
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  signal?: AbortSignal
 ): Promise<MainWorkItem | null> {
   const { item } = await getWorkItemWithExactRepository(
     repoPath,
@@ -156,7 +158,8 @@ export async function getWorkItemByOwnerRepo(
     number,
     type,
     connectionId,
-    localGitOptions
+    localGitOptions,
+    { signal }
   )
   return item
 }
@@ -169,12 +172,14 @@ export async function getWorkItemWithExactRepository(
   type: 'issue' | 'pr',
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  options: { includeIssueDetails?: boolean } = {}
+  options: { includeIssueDetails?: boolean; signal?: AbortSignal } = {}
 ): Promise<WorkItemRepositoryLookup> {
+  options.signal?.throwIfAborted()
   const requestedHost = ownerRepo.host?.trim().toLowerCase()
   const requestedRepository = requestedHost
     ? { ...ownerRepo, host: requestedHost }
     : await resolveGitHubApiRepository(repoPath, ownerRepo, connectionId, localGitOptions)
+  options.signal?.throwIfAborted()
   if (!requestedRepository) {
     return { item: null, repository: null }
   }
@@ -183,6 +188,7 @@ export async function getWorkItemWithExactRepository(
     connectionId,
     localGitOptions
   )
+  options.signal?.throwIfAborted()
   const requestedKey = githubRepoIdentityKey(requestedRepository)
   const matchedRepository = candidates.find(
     (candidate) => githubRepoIdentityKey(candidate) === requestedKey
@@ -192,7 +198,7 @@ export async function getWorkItemWithExactRepository(
   if (!matchedRepository) {
     return { item: null, repository: null }
   }
-  await acquire()
+  await acquire(options.signal)
   try {
     if (type === 'issue') {
       const issueDetails = options.includeIssueDetails
@@ -225,7 +231,8 @@ export async function getWorkItemWithExactRepository(
         matchedRepository,
         number,
         connectionId,
-        localGitOptions
+        localGitOptions,
+        options.signal
       ),
       repository: matchedRepository
     }

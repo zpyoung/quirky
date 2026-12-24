@@ -1,0 +1,9 @@
+{
+  "components": {
+    "workspace": {
+      "cleanup": {
+        "prStateUnknown": "Pull request state couldn't be checked"
+      }
+    }
+  }
+}
