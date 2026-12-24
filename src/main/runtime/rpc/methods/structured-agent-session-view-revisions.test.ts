@@ -30,7 +30,7 @@ import {
 } from './structured-agent-session-view-calls.test-fixture'
 
 const DECISION = INTERACTIVE_VIEW_EXAMPLES.action
-const OPEN_FOR_ANSWER = { status: 'available', answerable: false }
+const OPEN_FOR_ANSWER = { status: 'available', answerable: true }
 
 const titled = (title: string) => ({ ...DECISION, title })
 const retitle = (value: string) => ({ ops: [{ op: 'replace', path: '/title', value }] })
@@ -184,7 +184,13 @@ describe('revising a view that asks for a decision', () => {
       ...body,
       interaction: {
         ...body.interaction,
-        reply: { viewVersion: 1, actionId: 'keep', actionLabel: 'Keep it as chosen', fields: [] }
+        reply: {
+          viewVersion: 1,
+          messageId: 'message-1',
+          actionId: 'keep',
+          actionLabel: 'Keep it as chosen',
+          fields: []
+        }
       }
     }))
     const answered = await onlyView()

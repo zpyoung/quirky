@@ -71,6 +71,7 @@ describe('readOnlyViewSummary', () => {
         ...interaction,
         reply: {
           viewVersion: 1,
+          messageId: 'message-1',
           actionId: 'save',
           actionLabel: 'Use this plan',
           fields: [

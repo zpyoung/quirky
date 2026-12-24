@@ -1,8 +1,14 @@
+import { randomUUID } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { expect } from './helpers/quirky-app'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
 import type { AgentSessionHistoryResult } from '../../src/shared/agent-session-wire'
+import {
+  createStructuredAgentSessionOperationId,
+  structuredAgentSessionPayloadFingerprint
+} from '../../src/shared/structured-agent-session-mutation'
+import { ViewReplyResultSchema } from '../../src/shared/view-spec/view-interaction-record'
 import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
 import { pairMobileClient } from './helpers/paired-mobile-client'
@@ -12,7 +18,7 @@ import { createChatOnHost, test } from './helpers/structured-claude-stub'
 
 type CliRun = { code: number; stdout: string; stderr: string }
 
-test('a revised decision card stays one readable row while the next draft is typed', async ({
+test('a decision card stays one readable row while a draft is typed, and takes one answer from two devices', async ({
   quirkyPage: page,
   claudeStub
 }, testInfo) => {
@@ -80,6 +86,58 @@ test('a revised decision card stays one readable row while the next draft is typ
       ok: false,
       error: { code: 'forbidden' }
     })
+
+    // Both devices answer at once, then the one that lost its reply asks again.
+    const answer = (actionId: string) => {
+      const method = 'agentSession.view.reply'
+      const fields = { viewId, expectedVersion: 2, actionId, values: {} }
+      return {
+        method,
+        params: {
+          ...fields,
+          envelope: {
+            sessionId,
+            clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+            expectedRuntimeFence: history.page.fence,
+            payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+              method,
+              sessionId,
+              fields
+            })
+          }
+        }
+      }
+    }
+    const [ship, wait] = [answer('ship'), answer('wait')]
+    const answered = await Promise.all([
+      page.evaluate((request) => window.api.runtime.call(request), ship),
+      phone.request(wait.method, wait.params)
+    ])
+    const outcomes = answered.map((response) =>
+      ViewReplyResultSchema.parse('result' in response ? response.result : null)
+    )
+    const accepted = outcomes.find((outcome) => outcome.ok)?.reply
+    expect(outcomes.filter((outcome) => outcome.ok)).toHaveLength(1)
+    expect(outcomes.find((outcome) => !outcome.ok)).toMatchObject({
+      reason: 'answered',
+      reply: accepted
+    })
+    const won = accepted?.actionId === 'ship' ? ship : wait
+    expect(await phone.call(won.method, won.params)).toMatchObject({
+      ok: true,
+      replayed: true,
+      reply: accepted
+    })
+
+    const sent = `My answer to "Latest plan": ${accepted?.actionLabel}`
+    const answers = chat.locator('[data-chat-row="user"]').filter({ hasText: 'My answer to' })
+    await expect(answers).toHaveCount(1)
+    await expect(answers).toContainText(sent)
+    await expect(card.getByText('Answer in a message.')).toHaveCount(0)
+    await expect(card.getByText(accepted?.actionLabel ?? '', { exact: true })).toBeVisible()
+    await expect(card.getByRole('button')).toHaveCount(0)
+    await expect(composer).toHaveText('Keep this draft')
+    await capture(page, testInfo, 'decision-card-answered')
   } finally {
     phone.dispose()
   }

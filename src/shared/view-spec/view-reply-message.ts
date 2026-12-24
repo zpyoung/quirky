@@ -15,10 +15,11 @@ export function viewReplyMessage(
   view: { viewId: string; title: string },
   reply: ResolvedViewReply
 ): AgentJournalMessageItem {
-  const answers = reply.fields.map(
-    (field) =>
-      `- ${oneLine(field.question)}: ${field.optionLabels ? oneLine(viewAnswerText(field)) : viewAnswerText(field)}`
-  )
+  const answers = reply.fields.map((field) => {
+    const question = oneLine(field.question)
+    const answer = viewAnswerText(field)
+    return `- ${question}${/[?:]$/u.test(question) ? '' : ':'} ${field.optionLabels ? oneLine(answer) : answer}`
+  })
   const text = [
     `My answer to "${oneLine(view.title)}": ${oneLine(reply.actionLabel)}`,
     ...(answers.length > 0 ? ['', ...answers] : [])

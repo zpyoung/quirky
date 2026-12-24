@@ -169,10 +169,10 @@ describe.each([
 
     expect(opened).toMatchObject({
       version: 1,
-      interaction: { status: 'available', answerable: false },
-      operationId: expect.stringMatching(/^\d{13}-[0-9a-f]{32}$/),
-      nextSteps: [expect.stringContaining('also ask in your message')]
+      interaction: { status: 'available', answerable: true },
+      operationId: expect.stringMatching(/^\d{13}-[0-9a-f]{32}$/)
     })
+    expect(opened).not.toHaveProperty('nextSteps')
     expect(read).toMatchObject({ version: 1, spec: DECISION })
     expect(updated).toMatchObject({ viewId: id, version: 2 })
     expect(stale).toMatchObject({ code: 'stale-version', data: { viewId: id, version: 2 } })

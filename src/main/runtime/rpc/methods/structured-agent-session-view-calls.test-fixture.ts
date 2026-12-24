@@ -2,7 +2,13 @@
 
 import { vi } from 'vitest'
 import type { AgentJournalVisualItem } from '../../../../shared/agent-session-journal-v1-items'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-runtime-capabilities'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/structured-agent-session-mutation'
+import { ViewReplyResultSchema } from '../../../../shared/view-spec/view-interaction-record'
+import type {
+  ViewReply,
+  ViewReplyResult
+} from '../../../../shared/view-spec/view-interaction-types'
 import { AgentSessionViewError } from '../../../native-chat/agent-session-wire/agent-session-view-error'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 import {
@@ -68,6 +74,42 @@ export function writeView(
     },
     options.ctx ?? viewCallContext(sessionId)
   )
+}
+
+type OwnerContext = Pick<RpcContext, 'caller' | 'clientKind' | 'clientCapabilities'>
+
+export const DESKTOP_OWNER: OwnerContext = { caller: { kind: 'desktop' } }
+export const PHONE_OWNER: OwnerContext = {
+  caller: { kind: 'paired-device', deviceId: 'phone-1' },
+  clientKind: 'mobile',
+  clientCapabilities: [STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY]
+}
+
+/** Answers a view as its owner does, from a client of the chat rather than from `quirky view`. */
+export async function replyToView(
+  fields: ViewReply,
+  options: { operationId?: string; sessionId?: string; as?: OwnerContext; ctx?: RpcContext } = {}
+): Promise<ViewReplyResult> {
+  const method = 'agentSession.view.reply'
+  const sessionId = options.sessionId ?? HOST_TEST_SESSION
+  const answered = await callViewMethod(
+    method,
+    {
+      envelope: {
+        sessionId,
+        clientOperationId: options.operationId ?? viewOperationId(),
+        expectedRuntimeFence: 1,
+        payloadFingerprint: structuredAgentSessionPayloadFingerprint({
+          method,
+          sessionId,
+          fields: { ...fields }
+        })
+      },
+      ...fields
+    },
+    options.ctx ?? { ...viewCallContext(null), ...(options.as ?? DESKTOP_OWNER) }
+  )
+  return ViewReplyResultSchema.parse(answered)
 }
 
 export function readView(viewId: string, sessionId = HOST_TEST_SESSION): Promise<unknown> {
