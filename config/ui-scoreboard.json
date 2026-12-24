@@ -1109,6 +1109,16 @@
         "tests/e2e/pipeline-approval-lifecycle.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "plan-panel-beside-chat",
+      "sourceSha": "611f511eaa391e855d2c96b4d39c327d2d9b7aa3",
+      "runId": 51680245013,
+      "specs": [
+        "tests/e2e/native-chat-interaction-mode.spec.ts",
+        "tests/e2e/terminal-search-results.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
