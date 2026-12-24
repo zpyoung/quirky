@@ -27,9 +27,9 @@ import { gitExecFileAsync } from '../git/runner'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import {
   snapshotWorkspaceResolver,
-  type ResolvedSnapshotWorkspace,
   type SnapshotWorkspaceSources
 } from './plugin-snapshot-workspace'
+import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
 import { ensureContainedPath, resolveSnapshotCwd } from './snapshot-contained-path'
 import { listUntrackedPaths, untrackedContentDigest } from './untracked-content-digest'
 
