@@ -2,20 +2,6 @@
   "schemaVersion": 1,
   "entries": [
     {
-      "id": "chat-steering-acknowledgement",
-      "sourceSha": "027e931b8fd856b732d14f2d10358d6b6bc82b8a",
-      "runId": 51478178836,
-      "specs": ["tests/e2e/native-chat-steering-acknowledgement.spec.ts"],
-      "artifacts": ["appearance-screenshots"]
-    },
-    {
-      "id": "avatar-confirmation-needs-you",
-      "sourceSha": "80752c4c25bdca0e7ea7654157a36feec37c3034",
-      "runId": 51451061362,
-      "specs": ["tests/e2e/avatar-confirmation-needs-you.spec.ts"],
-      "artifacts": ["appearance-screenshots"]
-    },
-    {
       "id": "needs-you-explicit-choice",
       "sourceSha": "c7ee341a81f1b3c50150ce91ffde4e039431a546",
       "runId": 51447030254,
@@ -34,6 +20,20 @@
       "sourceSha": "38a6fae4bb8f04e88ffd4eb7d3f3ab07174767aa",
       "runId": 51454119915,
       "specs": ["tests/e2e/workspace-board-lane-virtualization.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "chat-steering-acknowledgement",
+      "sourceSha": "027e931b8fd856b732d14f2d10358d6b6bc82b8a",
+      "runId": 51478178836,
+      "specs": ["tests/e2e/native-chat-steering-acknowledgement.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "avatar-confirmation-needs-you",
+      "sourceSha": "80752c4c25bdca0e7ea7654157a36feec37c3034",
+      "runId": 51451061362,
+      "specs": ["tests/e2e/avatar-confirmation-needs-you.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {
