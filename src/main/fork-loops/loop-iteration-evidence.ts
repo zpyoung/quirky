@@ -3,6 +3,7 @@ import { protectedPathHits } from '../../shared/fork-loops/loop-progress'
 import type {
   CheckOutcome,
   EvaluatorVerdict,
+  IterationEndReason,
   IterationPhase,
   IterationRecord,
   LoopRuntimeState
@@ -11,7 +12,7 @@ import { errorMessage } from './loop-agent-session'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverRuntime, LoopEvidenceTools } from './loop-driver-types'
 import type { IterationSettlement } from './iteration-observer'
-import type { LoopWorkspaceTarget } from './loop-notes-file'
+import { appendLoopLogLine, type LoopWorkspaceTarget } from './loop-notes-file'
 import { usageDelta } from './loop-usage'
 
 export const MS_PER_MINUTE = 60_000
@@ -57,7 +58,8 @@ export function toRecord(row: StoredIteration): IterationRecord | null {
     costUsd: row.costUsd,
     markers: row.markers,
     protectedPathHits: row.protectedPathHits,
-    checkpointCommit: row.checkpointCommit
+    checkpointCommit: row.checkpointCommit,
+    ...(row.queueClaim === null ? {} : { queueClaim: row.queueClaim })
   }
 }
 
@@ -109,7 +111,7 @@ export function buildRuntimeState(
   }
 }
 
-function isLoopFile(path: string): boolean {
+export function isLoopFile(path: string): boolean {
   return path === LOOP_FILES_DIRECTORY || path.startsWith(`${LOOP_FILES_DIRECTORY}/`)
 }
 
@@ -157,6 +159,26 @@ export function iterationEvidenceOf(gathered: GatheredEvidence | null, ctx: Iter
   }
 }
 
+/** Adds the attempt's line to the loop's log file; a workspace that is gone has no log to write. */
+export async function logIteration(
+  ctx: IterationContext,
+  evidence: ReturnType<typeof iterationEvidenceOf>,
+  endReason: IterationEndReason,
+  skippedTicks: number
+): Promise<void> {
+  if (ctx.targets) {
+    await appendLoopLogLine(ctx.targets.workspace, ctx.loop.slug, {
+      n: ctx.n,
+      endReason,
+      checkPass: evidence.check ? evidence.check.pass : null,
+      added: evidence.diff?.added ?? null,
+      removed: evidence.diff?.removed ?? null,
+      costUsd: evidence.costUsd,
+      skippedTicks
+    })
+  }
+}
+
 export type GatherArgs = {
   ctx: IterationContext
   tools: LoopEvidenceTools
@@ -195,8 +217,10 @@ export async function gatherIterationEvidence(args: GatherArgs): Promise<Gathere
   const diff = ctx.before && after && ws ? await tools.diffTrees(ctx.before, after, ws) : null
   const protectedPaths = config.protectedPaths ?? []
   // keyed off the loop row so a failed target resolution cannot read as "nothing protected was touched"
+  // an adaptive result is accepted by the host, so a folder it cannot diff is unverified too
+  const mustVerify = ctx.loop.workspaceKind === 'git' || config.adaptive !== undefined
   const hits =
-    ctx.loop.workspaceKind === 'git' && protectedPaths.length > 0 && diff === null
+    mustVerify && protectedPaths.length > 0 && diff === null
       ? [PROTECTED_PATHS_UNVERIFIED]
       : protectedPathHits(diff?.files ?? [], protectedPaths)
   const check = config.done.check

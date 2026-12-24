@@ -123,4 +123,6 @@ export type IterationContext = {
   usageBefore: UsageTotals | null
   error: string | null
   promptSent?: string
+  /** What the host last verified about an adaptive objective. */
+  objectiveStatus?: string[]
 }

@@ -29,6 +29,7 @@ export function composeLoopPrompt(args: {
     iteration: ctx.n,
     maxIterations: config.caps.maxIterations ?? null,
     previousCheck: history.at(-1)?.check ?? null,
+    ...(ctx.objectiveStatus ? { objectiveStatus: ctx.objectiveStatus } : {}),
     steerNotes: notes,
     body,
     notesPath: ctx.targets
