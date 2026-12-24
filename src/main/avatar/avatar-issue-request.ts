@@ -108,6 +108,44 @@ export function requestsWorkstreamIssue(frame: CallFrame): boolean {
   )
 }
 
+/** Recognizes a direct follow-up instruction independently of the avatar's proposed title. */
+export function requestsIssueFollowUp(frame: CallFrame): boolean {
+  const text = frame.turn?.userText ?? ''
+  const sentences = text.split(/(?<=[.!?])\s+/u).map((sentence) => sentence.trim())
+  if (
+    frame.bot !== undefined ||
+    frame.turn?.origin !== 'user' ||
+    /\b(?:do not|don't|never|not)\s+(?:file|create|fix|change|add|remove|show|make|update)\b/iu.test(
+      text
+    ) ||
+    /\b(?:says?|said|suggests?|suggested|reports?|reported)\s*:/iu.test(text) ||
+    sentences.some((sentence) => FILING_CONDITION.test(sentence)) ||
+    !sentences.some(
+      (sentence) =>
+        unconditionalIssueRequest(sentence) &&
+        /^(?:please\s+)?(?:fix|change|add|remove|show|make|update)\b/iu.test(sentence)
+    )
+  ) {
+    return false
+  }
+  return true
+}
+
+/** Copied subject and instruction chunks may form a title without adding work to the request. */
+export function issueTitleCopiedFromRequest(
+  frame: CallFrame,
+  input: Record<string, unknown>
+): boolean {
+  if (typeof input.title !== 'string') {
+    return false
+  }
+  const request = ` ${words(frame.turn?.userText ?? '').join(' ')} `
+  return input.title.split(/[:–—]/u).every((part) => {
+    const title = words(part)
+    return title.length >= 2 && request.includes(` ${title.join(' ')} `)
+  })
+}
+
 function clauses(turn: AvatarTurnContext | null): string[] {
   if (turn?.origin !== 'user') {
     return []
