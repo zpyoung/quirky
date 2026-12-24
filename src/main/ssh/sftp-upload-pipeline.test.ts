@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
-import { mkdtemp, mkdir, readdir, readlink, rm, writeFile } from 'node:fs/promises'
+import type * as FsPromisesModule from 'node:fs/promises'
+import { mkdtemp, mkdir, open, readdir, readlink, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import type { SFTPWrapper, WriteStreamOptions } from 'ssh2'
@@ -7,6 +8,31 @@ import { SFTP } from 'ssh2/lib/protocol/SFTP.js'
 import { describe, expect, it, vi } from 'vitest'
 import { uploadSshDirectory } from './connection/ssh-connection-file-transfers'
 import { uploadDirectory } from './sftp-upload'
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromisesModule>()
+  return { ...actual, open: vi.fn(actual.open) }
+})
+
+async function holdNextLocalClose(): Promise<{ asked: () => boolean; release: () => void }> {
+  const actual = await vi.importActual<typeof FsPromisesModule>('node:fs/promises')
+  let asked = false
+  let release = (): void => {}
+  const released = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  vi.mocked(open).mockImplementationOnce(async (path, flags, mode) => {
+    const handle = await actual.open(path, flags, mode)
+    const close = handle.close.bind(handle)
+    handle.close = async () => {
+      asked = true
+      await released
+      await close()
+    }
+    return handle
+  })
+  return { asked: () => asked, release: () => release() }
+}
 
 function uploadSession(options?: {
   stalledCloses?: boolean
@@ -254,10 +280,11 @@ describe('directory upload pipeline', () => {
     }
   })
 
-  it('stops admission and closes local handles on abort', async () => {
+  it('stops admission and reports the abort only after its local files close', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'quirky-sftp-pipeline-'))
     const fixture = uploadSession({ stalledCloses: true })
     const controller = new AbortController()
+    const heldClose = await holdNextLocalClose()
     try {
       for (let index = 0; index < 12; index++) {
         await writeFile(join(dir, `${index}.bin`), Buffer.alloc(1024))
@@ -266,13 +293,31 @@ describe('directory upload pipeline', () => {
         (error: unknown) => error
       )
       await vi.waitFor(() => expect(fixture.closes.size).toBe(4))
+      // Why: a runner stalled past the 5s teardown grace reports the abort unconfirmed while a close is still running.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      let reported = false
+      void outcome.then(() => {
+        reported = true
+      })
       controller.abort()
+      await vi.waitFor(() => expect(heldClose.asked()).toBe(true))
+      for (let turn = 0; turn < 5; turn++) {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+      }
+      expect(reported).toBe(false)
+      heldClose.release()
 
-      expect(await outcome).toMatchObject({ name: 'AbortError', sshChannelCloseConfirmed: true })
+      expect(await outcome).toMatchObject({
+        name: 'AbortError',
+        sshChannelCloseConfirmed: true,
+        sshTransferTeardownConfirmed: true
+      })
       expect(fixture.opened).toHaveLength(4)
       await expectLocalFilesClosed(dir)
     } finally {
+      heldClose.release()
       fixture.releaseCloses()
+      vi.useRealTimers()
       await rm(dir, { recursive: true, force: true })
     }
   })
