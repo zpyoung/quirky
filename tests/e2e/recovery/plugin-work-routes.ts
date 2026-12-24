@@ -1,12 +1,6 @@
 import { z } from 'zod'
-import { PipelineEngine } from '../../../plugins/pipelines/src/engine/pipeline-engine'
-import { PipelineRunStore } from '../../../plugins/pipelines/src/engine/run-store'
-import { createRequestScopePort } from '../../../plugins/pipelines/src/engine/scope-port'
-import { DefinitionLibrary } from '../../../plugins/pipelines/src/library/definition-library'
-import { PipelinesDb } from '../../../plugins/pipelines/src/store/pipelines-db'
 import { hotBugs } from '../../../plugins/issues/src/workflows/workflow-engine-fixtures'
 import { serializeWorkflow } from '../../../plugins/issues/src/workflows/workflow-yaml'
-import { responseSchema } from '../../../src/shared/plugins/plugin-workflows'
 import {
   FOLDER_PROJECT,
   GIT_PROJECT,
@@ -16,7 +10,6 @@ import {
   type PluginRecoveryHost
 } from './plugin-recovery-host'
 import type { PluginCaller } from '../../../src/shared/plugins/plugin-host-protocol'
-import { readRuns } from './work-counters'
 
 export const PIPELINE = 'recovery-check'
 
@@ -159,8 +152,8 @@ const oneOffStart = z.object({
   value: z.looseObject({ status: z.string(), code: z.string().optional() })
 })
 
-/** A person starts a one-off from the pipeline library, through the installed tool. */
-export async function startOneOffByHand(
+/** Starts a one-off through the installed tool. Pipelines then starts its first stage's agent. */
+export async function startOneOff(
   host: PluginRecoveryHost,
   target: WorkTarget,
   operationId: string,
@@ -188,93 +181,18 @@ export async function startOneOffByHand(
   return value
 }
 
-/**
- * Asks for the first stage's worker the way a coordinator must. No worker command calls
- * `launchStageWorker` yet, so the test process runs the real engine on the plugin's own database
- * and sends through the plugin's own host binding.
- */
-export async function launchStageWorker(
-  host: PluginRecoveryHost,
-  projectKey: string,
-  operationId: string
-): Promise<{ status: string }> {
-  const db = new PipelinesDb(host.dataDirectory('pipelines'))
-  try {
-    const send = host.bind('pipelines')
-    const engine = new PipelineEngine({
-      runs: new PipelineRunStore(db),
-      library: new DefinitionLibrary(db),
-      scope: createRequestScopePort({
-        requests: {
-          verify: async () => false,
-          send: async (request) => {
-            const response = responseSchema.parse(await send('requests.send', request))
-            return response.available
-              ? {
-                  available: true,
-                  result: z.record(z.string(), z.unknown()).parse(response.result)
-                }
-              : response
-          }
-        }
-      }),
-      gates: {
-        readWorkspaceState: async () => ({ state: 'folder', activeSessions: 0 }),
-        runSnapshot: async () => {
-          throw new Error('No fixture runs a gate command')
-        }
-      }
-    })
-    const [run] = readRuns(host, projectKey)
-    const memberKey = run ? await firstMember(send, projectKey, run.scopeId) : null
-    if (!run || !memberKey) {
-      throw new Error('No running one-off with a member')
-    }
-    return await engine.launchStageWorker(projectKey, {
-      runId: run.runId,
-      stageId: run.currentStageId ?? 'work',
-      memberKey,
-      role: 'work',
-      operationId,
-      enabledAgents: [{ agent: 'codex', isStructuredNativeChat: true }],
-      skillAvailability: { existsOnHost: true, forAgent: () => ({ canLoad: true }) }
-    })
-  } finally {
-    db.db.close()
-  }
-}
-
-/** Calls a Workstreams tool as the CLI does. */
+/** Calls a Workstreams tool, as the CLI unless told otherwise. */
 export function callWorkstreams(
   host: PluginRecoveryHost,
   projectKey: string,
   name: string,
-  input: unknown
+  input: unknown,
+  caller = CLI
 ): Promise<unknown> {
   return host.invoke(
     'workstreams',
     'tools.dispatch',
     { method: 'call', projectKey, name, input },
-    CLI
+    caller
   )
-}
-
-async function firstMember(
-  send: ReturnType<PluginRecoveryHost['bind']>,
-  projectKey: string,
-  scopeId: string
-): Promise<string | null> {
-  const response = responseSchema.parse(
-    await send('requests.send', {
-      pluginKey: 'quirky.workstreams',
-      name: 'scope.get',
-      version: 1,
-      projectKey,
-      input: { scopeId }
-    })
-  )
-  const scope = z
-    .object({ snapshot: z.object({ members: z.array(z.object({ memberKey: z.string() })) }) })
-    .parse(response.available ? response.result : {})
-  return scope.snapshot.members[0]?.memberKey ?? null
 }

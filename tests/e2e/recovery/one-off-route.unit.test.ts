@@ -1,16 +1,15 @@
 import { expect, it } from 'vitest'
 import {
   approveIssueWork,
+  callWorkstreams,
   createPipeline,
-  launchStageWorker,
   LOCAL_FOLDER,
   LOCAL_WORKTREE,
   offerIssueWork,
-  PIPELINE,
   readIssueRun,
   runBackgroundWork,
   runIssuesJob,
-  startOneOffByHand,
+  startOneOff,
   WORK_TARGETS
 } from './plugin-work-routes'
 import { recoveryHosts } from './plugin-recovery-host'
@@ -19,7 +18,7 @@ import { assertStartedWorkHasOneSession, countWork, readRuns } from './work-coun
 
 const openHost = recoveryHosts()
 
-it('counts an Issues one-off that reports started but has no session as a failure', async () => {
+it('starts one bound worker for an Issues one-off in a folder', async () => {
   const host = await openHost()
   const { projectKey, name: owner } = LOCAL_FOLDER
   await createPipeline(host, projectKey)
@@ -32,37 +31,64 @@ it('counts an Issues one-off that reports started but has no session as a failur
     run: { state: 'active' },
     step: 'active'
   })
-  const unbound = countWork(host, projectKey)
-  expect(unbound).toMatchObject({ runsCreated: 1, launchRequests: 0, sessionsStarted: 0 })
-  expect(() => assertStartedWorkHasOneSession('started', unbound)).toThrow(
-    'Reported started with 1 run, 0 bound and 0 started sessions'
-  )
+  const counters = countWork(host, projectKey)
+  expect(() => assertStartedWorkHasOneSession('started', counters)).not.toThrow()
+  expect(counters).toMatchObject({ runsCreated: 1, launchRequests: 1 })
   recordObservation({
     request: 'Issues one-off',
     owner,
     exit: 'none',
     lost: 'none',
-    outcome: 'reported active, no session',
-    counters: unbound
+    outcome: 'reported active, one bound session',
+    counters
   })
-
-  // The same counters pass once a coordinator binds a worker, so the failure above is the gap.
-  await launchStageWorker(host, projectKey, 'stage-1')
-  const bound = countWork(host, projectKey)
-  expect(() => assertStartedWorkHasOneSession('started', bound)).not.toThrow()
-  expect(bound).toMatchObject({ runsCreated: 1, launchRequests: 1, sessionsStarted: 1 })
 })
 
-it.each(WORK_TARGETS)('starts no worker for a manual run in a $name', async (target) => {
+it('reports an Issues one-off as active with no session after the launch answer is lost', async () => {
   const host = await openHost()
-  await createPipeline(host, target.projectKey)
-  expect(await startOneOffByHand(host, target, 'start-1')).toMatchObject({ status: 'started' })
+  const { projectKey, name: owner } = LOCAL_FOLDER
+  await createPipeline(host, projectKey)
+  const { offerId } = await offerIssueWork(host, projectKey, { action: 'worktree_run' })
+  await approveIssueWork(host, offerId)
+  const lost = host.boundaries.arm('quirky.workstreams sessions.launch answered', 'reply')
+  await runIssuesJob(host)
+  await lost
   await runBackgroundWork(host)
-  expect(await startOneOffByHand(host, target, 'start-1')).toMatchObject({ status: 'started' })
+
+  expect(await readIssueRun(host, projectKey)).toMatchObject({ step: 'active' })
+  const counters = countWork(host, projectKey)
+  expect(() => assertStartedWorkHasOneSession('started', counters)).toThrow(
+    'Reported started with 1 run, 0 bound and 1 started sessions'
+  )
+  recordObservation({
+    request: 'Issues one-off',
+    owner,
+    exit: 'before acknowledgement',
+    lost: 'reply',
+    outcome: 'reported active, one session runs unbound',
+    counters
+  })
+})
+
+it.each(WORK_TARGETS)('starts nothing for a manual Workstream in a $name', async (target) => {
+  const host = await openHost()
+  await callWorkstreams(
+    host,
+    target.projectKey,
+    'workstreams_create',
+    {
+      operationId: 'create-1',
+      name: 'Manual',
+      goal: 'Check recovery',
+      launchOrchestrator: false
+    },
+    target.caller
+  )
+  await runBackgroundWork(host)
 
   const counters = countWork(host, target.projectKey)
   expect(counters).toEqual({
-    runsCreated: 1,
+    runsCreated: 0,
     sessionsBoundToRuns: 0,
     sessionsBoundToWorkstreams: 0,
     launchRequests: 0,
@@ -70,30 +96,30 @@ it.each(WORK_TARGETS)('starts no worker for a manual run in a $name', async (tar
     promptsDelivered: 0
   })
   recordObservation({
-    request: 'manual one-off',
+    request: 'manual Workstream',
     owner: target.name,
     exit: 'none',
     lost: 'none',
-    outcome: 'one run, no automated worker',
+    outcome: 'no automated start',
     counters
   })
 })
 
-it('leaves a peer to start its own worker', async () => {
+it('refuses and stops a one-off that a peer would have to run', async () => {
   const host = await openHost()
   const { projectKey } = LOCAL_WORKTREE
   await createPipeline(host, projectKey)
-  await startOneOffByHand(host, LOCAL_WORKTREE, 'start-1', 'runtime:peer')
-
-  await expect(launchStageWorker(host, projectKey, 'stage-1')).rejects.toThrow(
-    'worker_start_refused:peer_unreachable'
-  )
+  expect(await startOneOff(host, LOCAL_WORKTREE, 'start-1', 'runtime:peer')).toMatchObject({
+    status: 'refused',
+    code: 'one_off_stage_agent_refused'
+  })
+  await runBackgroundWork(host)
   expect(host.boundaries.trace).toContain('quirky.workstreams sessions.launch requested')
+  expect(readRuns(host, projectKey)).toMatchObject([{ status: 'stopped' }])
   expect(countWork(host, projectKey)).toMatchObject({ launchRequests: 0, sessionsStarted: 0 })
 })
 
-// The three tests below hold known gaps still. A fix should change them, not work around them.
-
+// Holds a known gap still. A fix should change this test, not work around it.
 it('holds an Issues one-off for a Git project as unconfirmed, with no run', async () => {
   const host = await openHost()
   const { projectKey, name: owner } = LOCAL_WORKTREE
@@ -120,30 +146,4 @@ it('holds an Issues one-off for a Git project as unconfirmed, with no run', asyn
     outcome: 'held as unconfirmed, no run',
     counters
   })
-})
-
-it('loses its database when the Pipelines panel starts a one-off', async () => {
-  const host = await openHost()
-  const { projectKey, workspaceId } = LOCAL_WORKTREE
-  await createPipeline(host, projectKey)
-  await expect(
-    host.invoke('pipelines', 'panel.action', {
-      projectKey,
-      action: 'oneOff.start',
-      payload: { operationId: 'start-1', workspaceId, pipelineId: PIPELINE, goal: 'Check recovery' }
-    })
-  ).rejects.toThrow('database is not open')
-  expect(countWork(host, projectKey)).toMatchObject({ runsCreated: 0, sessionsStarted: 0 })
-})
-
-it('lists one worker twice when its stage launch is repeated', async () => {
-  const host = await openHost()
-  const { projectKey } = LOCAL_FOLDER
-  await createPipeline(host, projectKey)
-  await startOneOffByHand(host, LOCAL_FOLDER, 'start-1')
-  const first = await launchStageWorker(host, projectKey, 'stage-1')
-  expect(await launchStageWorker(host, projectKey, 'stage-1')).toEqual(first)
-
-  expect(countWork(host, projectKey)).toMatchObject({ launchRequests: 1, sessionsStarted: 1 })
-  expect(readRuns(host, projectKey)[0]?.stages.work?.sessions).toHaveLength(2)
 })

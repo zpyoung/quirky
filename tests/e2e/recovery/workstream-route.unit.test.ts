@@ -6,16 +6,15 @@ import {
   approveIssueWork,
   callWorkstreams,
   createPipeline,
-  launchStageWorker,
   LOCAL_WORKTREE,
   offerIssueWork,
   readIssueRun,
   runBackgroundWork,
   runIssuesJob,
-  startOneOffByHand
+  startOneOff
 } from './plugin-work-routes'
 import { recordObservation } from './recovery-observation'
-import { countWork, readRuns, readWorkstreams } from './work-counters'
+import { countWork, readAnswerCursor, readRuns, readWorkstreams } from './work-counters'
 
 const openHost = recoveryHosts()
 const { projectKey, caller } = LOCAL_WORKTREE
@@ -132,6 +131,54 @@ it.each(LAUNCH_EXITS)(
   }
 )
 
+/** The owner presses Restart on a Workstream whose first orchestrator runs but was never recorded. */
+async function restartUnrecordedOrchestrator(boundary: string) {
+  const host = await openHost()
+  const lost = host.boundaries.arm(boundary, 'host')
+  const creating = createWorkstream(host).catch(() => null)
+  await lost
+  host.restart()
+  await creating
+  await runBackgroundWork(host)
+  expect(countWork(host, projectKey)).toMatchObject({ launchRequests: 1, sessionsStarted: 1 })
+  const { id, revision } = onlyWorkstream(host)
+  const reply = await callWorkstreams(host, projectKey, 'workstreams_restart', {
+    id,
+    expectedRevision: revision
+  })
+  return { reply, counters: countWork(host, projectKey) }
+}
+
+it('refuses an owner restart while the unrecorded orchestrator is listed by its title', async () => {
+  const { reply, counters } = await restartUnrecordedOrchestrator(
+    'quirky.workstreams sessions.launch answered'
+  )
+  expect(JSON.stringify(reply)).toContain('A coordinator is still listed in Agent sessions')
+  expect(counters).toMatchObject({ launchRequests: 1, sessionsStarted: 1 })
+  recordObservation({
+    request: 'Workstream restarted by its owner',
+    owner,
+    exit: 'before acknowledgement',
+    lost: 'host',
+    outcome: 'refused, the running session is found by title',
+    counters
+  })
+})
+
+// Holds a known gap still. A fix should change this test, not work around it.
+it('starts a second orchestrator on an owner restart when the host exited before titling the first', async () => {
+  const { counters } = await restartUnrecordedOrchestrator('agent.launchReplay performed')
+  expect(counters).toMatchObject({ sessionsStarted: 2, sessionsBoundToWorkstreams: 1 })
+  recordObservation({
+    request: 'Workstream restarted by its owner',
+    owner,
+    exit: 'after the side effect',
+    lost: 'host',
+    outcome: 'KNOWN GAP: a second session starts beside the untitled first one',
+    counters
+  })
+})
+
 it('stops a direct Workstream whose launch answer is lost, and names the doubt', async () => {
   const host = await openHost()
   const lost = host.boundaries.arm('agent.launchReplay performed', 'reply')
@@ -173,23 +220,26 @@ async function askedWorkstream(): Promise<PluginRecoveryHost> {
   return host
 }
 
-it('loses an accepted answer when the host exits before Workstreams reads it', async () => {
+it('asks again after a host exit loses an answer nobody had read', async () => {
   const host = await askedWorkstream()
   expect(answer(host, 'yes')).toMatchObject({ ok: true })
   host.restart()
   await runBackgroundWork(host)
 
+  // The answer itself is gone, but the question is back and takes one again.
   expect(onlyDecision(host)).toMatchObject({ state: 'waiting-on-you', answerOptionId: null })
-  // Nothing files the question again, so the owner has no card to answer either.
-  expect(answer(host, 'yes')).toEqual({ ok: false, reason: 'not_found' })
+  expect(countWork(host, projectKey).promptsDelivered).toBe(0)
+  expect(answer(host, 'yes')).toMatchObject({ ok: true })
+  await runBackgroundWork(host)
+  expect(onlyDecision(host)).toMatchObject({ state: 'settled', answerOptionId: 'yes' })
   const counters = countWork(host, projectKey)
-  expect(counters.promptsDelivered).toBe(0)
+  expect(counters.promptsDelivered).toBe(1)
   recordObservation({
     request: 'owner answer',
     owner,
     exit: 'after acceptance, before consumption',
     lost: 'host',
-    outcome: 'answer lost, question still open with no card',
+    outcome: 'answer lost, question asked again, second answer delivered once',
     counters
   })
 })
@@ -245,38 +295,89 @@ it.each(SEND_EXITS)(
   }
 )
 
-// The two tests below hold known gaps still. A fix should change them, not work around them.
-
-it('settles a Pipeline gate in Workstreams without moving the run', async () => {
+async function gatedOneOff(): Promise<PluginRecoveryHost> {
   const host = await openHost()
   await createPipeline(host, projectKey)
-  await startOneOffByHand(host, LOCAL_WORKTREE, 'start-1')
-  await launchStageWorker(host, projectKey, 'stage-1')
-  const runId = readRuns(host, projectKey)[0]?.runId
+  await startOneOff(host, LOCAL_WORKTREE, 'start-1')
   await host.invoke(
     'pipelines',
     'tools.dispatch',
-    { method: 'call', projectKey, name: 'stage_advance', input: { runId, stageId: 'work' } },
+    {
+      method: 'call',
+      projectKey,
+      name: 'stage_advance',
+      input: { runId: readRuns(host, projectKey)[0]?.runId, stageId: 'work' }
+    },
     caller
   )
-  const [waiting] = readRuns(host, projectKey)
-  expect(waiting?.stages.work?.status).toBe('waiting-on-you')
+  expect(readRuns(host, projectKey)[0]?.stages.work?.status).toBe('waiting-on-you')
+  return host
+}
 
-  expect(answer(host, 'approve')).toMatchObject({ ok: true })
-  await runBackgroundWork(host)
+it.each(['none', 'host'] as const)(
+  'moves the run once for a Pipeline gate answer, with %s lost before it is read',
+  async (lost) => {
+    const host = await gatedOneOff()
+    if (lost === 'host') {
+      host.restart()
+      await runBackgroundWork(host)
+    }
+    expect(answer(host, 'approve')).toMatchObject({ ok: true })
+    await runBackgroundWork(host)
 
-  expect(onlyDecision(host)).toMatchObject({ state: 'settled', answerOptionId: 'approve' })
-  expect(readRuns(host, projectKey)).toEqual([waiting])
-  recordObservation({
-    request: 'Pipeline gate answer',
-    owner: LOCAL_WORKTREE.name,
-    exit: 'none',
-    lost: 'none',
-    outcome: 'settled in Workstreams, run still waiting',
-    counters: countWork(host, projectKey)
-  })
-})
+    expect(onlyDecision(host)).toMatchObject({ state: 'settled', answerOptionId: 'approve' })
+    const [run] = readRuns(host, projectKey)
+    expect(run?.status).toBe('completed')
+    await runBackgroundWork(host)
+    expect(readRuns(host, projectKey)).toEqual([run])
+    recordObservation({
+      request: 'Pipeline gate answer',
+      owner: LOCAL_WORKTREE.name,
+      exit: lost === 'host' ? 'before the answer' : 'none',
+      lost,
+      outcome: 'answer moves the run once',
+      counters: countWork(host, projectKey)
+    })
+  }
+)
 
+it.each(['worker', 'host'] as const)(
+  'moves the run once when the %s exits after the run is saved and before its cursor is',
+  async (loss) => {
+    const host = await gatedOneOff()
+    const before = readRuns(host, projectKey)[0]
+    expect(answer(host, 'approve')).toMatchObject({ ok: true })
+    host.advance(61_000)
+    await host.runJob('workstreams')
+    const cursor = readAnswerCursor(host, projectKey)
+    // The finished run reports to its scope between the two writes.
+    const lost = host.boundaries.arm('quirky.pipelines requests.send scope.report requested', loss)
+    const interrupted = host.runJob('pipelines').catch(() => null)
+    await lost
+    if (loss === 'host') {
+      host.restart()
+    }
+    await interrupted
+    const saved = readRuns(host, projectKey)[0]
+    expect(saved).toMatchObject({ status: 'completed', revision: (before?.revision ?? 0) + 1 })
+    expect(readAnswerCursor(host, projectKey)).toBe(cursor)
+
+    await runBackgroundWork(host)
+    expect(readAnswerCursor(host, projectKey)).not.toBe(cursor)
+    expect(readRuns(host, projectKey)).toEqual([saved])
+    expect(countWork(host, projectKey)).toMatchObject({ launchRequests: 1, sessionsStarted: 1 })
+    recordObservation({
+      request: 'Pipeline gate answer',
+      owner: LOCAL_WORKTREE.name,
+      exit: 'after the run is saved, before its cursor',
+      lost: loss,
+      outcome: 'answer read again, run moved once',
+      counters: countWork(host, projectKey)
+    })
+  }
+)
+
+// Holds a known gap still. A fix should change this test, not work around it.
 it('holds a Workstream started from Issues as unconfirmed, with nothing created', async () => {
   const host = await openHost()
   await createPipeline(host, projectKey)

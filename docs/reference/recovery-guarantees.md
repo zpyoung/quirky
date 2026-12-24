@@ -3,7 +3,7 @@
 What survives when Quirky, a plugin worker or a reply is lost part way through a request, and which
 component decides what happens next.
 
-Traced at `0549dbc6`. Every claim about behavior carries one of these labels:
+Traced at `7647ad3e`. Every claim about behavior carries one of these labels:
 
 - **Fixture**: the [recovery fixtures](../../tests/e2e/recovery) interrupt the real code and check it.
 - **Test**: an existing test, linked beside the claim, checks it.
@@ -19,8 +19,8 @@ records it before the effect and refuses to repeat an effect whose answer it doe
 - **Native Loops is an exception.** If a send writes the prompt and then fails, the driver opens a fresh
   session and sends it again, once. **Fixture**:
   [loop-send-exits.unit.test.ts](../../tests/e2e/recovery/loop-send-exits.unit.test.ts).
-- **Not sending twice is not the same as recovering.** A one-off Pipeline can't start a worker again
-  after its host restarts, and an owner's answer can be lost. See [Known gaps](#known-gaps).
+- **Not sending twice is not the same as recovering.** A one-off Pipeline can report `started` with no bound
+  worker, and after a host restart nothing can give it one. See [Known gaps](#known-gaps).
 
 ## Four things that recover separately
 
@@ -100,15 +100,15 @@ A manual start is sent again under the same id only when the provider answers `m
 
 ### Pipelines
 
-|                     |                                                                                                                                                             |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Storage owner       | The Pipelines plugin's runs and effect receipts ([run store](../../plugins/pipelines/src/engine/run-store.ts))                                              |
-| Stable key          | `(project_key, operation_id, kind)`                                                                                                                         |
-| Write order         | One-off receipt lookup → validation → Workstreams scope → run applied → receipt ([coordinator](../../plugins/pipelines/src/one-off/one-off-coordinator.ts)) |
-| Lease or generation | Run revision, and the Workstreams scope lease                                                                                                               |
-| Recovery entry      | Repeating the same operation. The [worker](../../plugins/pipelines/src/worker.ts) has no job that starts or binds a stage's worker                          |
-| Observations        | None in production. `handleScopeEvent` exists and nothing calls it                                                                                          |
-| Terminal states     | Completed, stopped                                                                                                                                          |
+|                     |                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage owner       | The Pipelines plugin's runs and effect receipts ([run store](../../plugins/pipelines/src/engine/run-store.ts))                                                                                                                                                                                                                                                                |
+| Stable key          | `(project_key, operation_id, kind)`. A stage's agent launches under an id hashed from its run, stage, attempt, round and role                                                                                                                                                                                                                                                 |
+| Write order         | One-off receipt lookup → validation → Workstreams scope → run applied → stage agent launched → session saved on the run → receipt ([coordinator](../../plugins/pipelines/src/one-off/one-off-coordinator.ts), [stage launch](../../plugins/pipelines/src/one-off/one-off-stage-launch.ts)). For an answer: run saved → scope report and release if it finished → cursor saved |
+| Lease or generation | Run revision, and the Workstreams scope lease                                                                                                                                                                                                                                                                                                                                 |
+| Recovery entry      | `job.tick` in the [worker](../../plugins/pipelines/src/worker.ts). It starts the agent a running one-off still lacks, under the same launch id, and reads new answers                                                                                                                                                                                                         |
+| Observations        | [Scope events](../../plugins/pipelines/src/worker-scope-events.ts) from Workstreams, read from a saved cursor. Nothing looks up a launch whose answer was lost except by asking again                                                                                                                                                                                         |
+| Terminal states     | Completed, stopped                                                                                                                                                                                                                                                                                                                                                            |
 
 ### Workstreams
 
@@ -118,7 +118,7 @@ A manual start is sent again under the same id only when the provider answers `m
 | Stable key          | The operation id. A stage worker launches as `scope-worker:<operation>` and an orchestrator as `<operation>:orchestrator`                                                                                                                                            |
 | Write order         | For a stage worker: receipt lookup → lease and worker limit → launch → session saved → receipt ([scope provider](../../plugins/workstreams/src/providers/scope-provider.ts)). For a new Workstream: the row and receipt commit first, then the orchestrator launches |
 | Lease or generation | 60-minute [scope lease](../../plugins/workstreams/src/providers/scope-lease-ops.ts) and the host's execution lease, which is only in memory                                                                                                                          |
-| Recovery entry      | `job.tick`, which delivers settled answers again under a stable delivery id                                                                                                                                                                                          |
+| Recovery entry      | `job.tick`, which delivers settled answers again under a stable delivery id and asks open questions again after a restart                                                                                                                                            |
 | Observations        | The host's session records and the approval broker's events                                                                                                                                                                                                          |
 | Terminal states     | Closed. A decision ends as `settled`                                                                                                                                                                                                                                 |
 
@@ -206,50 +206,68 @@ real plugin host, with a temporary profile, a fake clock and a counted agent run
 | After the side effect  | The session is running and its result isn't recorded |
 | Before acknowledgement | The result is recorded and the caller hasn't heard   |
 
-All results below are **Fixture**. "Sessions" is how many actually started across the first try, the
-restart and one retry.
+All results below are **Fixture**. "Sessions" is how many actually started across the first try, any restart,
+two rounds of every background job, and the owner repeating the same start.
 
-| Request                                                                     | Lost          | Before intent                       | After intent                        | After the side effect                                        | Before acknowledgement          |
-| --------------------------------------------------------------------------- | ------------- | ----------------------------------- | ----------------------------------- | ------------------------------------------------------------ | ------------------------------- |
-| [One-off worker](../../tests/e2e/recovery/worker-launch-exits.unit.test.ts) | Host          | 0 sessions, retry refused           | 0 sessions, retry refused           | 1 session, not bound to the run                              | 1 session, not bound to the run |
-| One-off worker                                                              | Plugin worker | 1 session, bound by the retry       | Not simulated                       | Not simulated                                                | 1 session, retry refused        |
-| One-off worker                                                              | Reply         | Not applicable                      | Not applicable                      | 1 session, held as unknown, bound when evidence arrives late | 1 session, retry refused        |
-| One-off worker                                                              | Scope lease   | Not applicable                      | Not applicable                      | 1 session, not bound even with late evidence                 | Not applicable                  |
-| [Direct Workstream](../../tests/e2e/recovery/workstream-route.unit.test.ts) | Host          | 0 sessions, still reads as starting | 0 sessions, still reads as starting | 1 session, not bound                                         | 1 session, not bound            |
-| Direct Workstream                                                           | Reply         | Not applicable                      | Not applicable                      | 1 session, stopped with a request to check running sessions  | Not simulated                   |
-| Owner's answer, already read by Workstreams                                 | Host          | 1 prompt                            | 1 prompt                            | 1 prompt                                                     | 1 prompt                        |
-| [Plugin job](../../tests/e2e/recovery/plugin-job-exits.unit.test.ts)        | Host          | 1 session, started by the retry     | 0 sessions, held as unknown         | 1 session, held as unknown                                   | 1 session, reused by the retry  |
+| Request                                                                     | Lost          | Before intent                       | After intent                        | After the side effect                                       | Before acknowledgement         |
+| --------------------------------------------------------------------------- | ------------- | ----------------------------------- | ----------------------------------- | ----------------------------------------------------------- | ------------------------------ |
+| [One-off worker](../../tests/e2e/recovery/worker-launch-exits.unit.test.ts) | Host          | 0 sessions, none can start          | 0 sessions, none can start          | 1 session, not bound                                        | 1 session, not bound           |
+| One-off worker                                                              | Plugin worker | 1 session, bound by the job         | Not simulated                       | Not simulated                                               | 1 session, not bound           |
+| One-off worker                                                              | Reply         | 1 session, bound by the job         | 1 session, bound by the job         | 1 session, held, bound when evidence arrives late           | 1 session, not bound           |
+| One-off worker                                                              | Scope lease   | Not applicable                      | Not applicable                      | 1 session, not bound even with late evidence                | Not applicable                 |
+| [Direct Workstream](../../tests/e2e/recovery/workstream-route.unit.test.ts) | Host          | 0 sessions, still reads as starting | 0 sessions, still reads as starting | 1 session, not bound                                        | 1 session, not bound           |
+| Direct Workstream                                                           | Reply         | Not simulated                       | Not simulated                       | 1 session, stopped with a request to check running sessions | Not simulated                  |
+| Owner's answer, already read by Workstreams                                 | Host          | 1 prompt                            | 1 prompt                            | 1 prompt                                                    | 1 prompt                       |
+| [Plugin job](../../tests/e2e/recovery/plugin-job-exits.unit.test.ts)        | Host          | 1 session, started by the retry     | 0 sessions, held as unknown         | 1 session, held as unknown                                  | 1 session, reused by the retry |
 
 The one-off worker's host rows run for a local folder, a local worktree and a simulated remote owner, with
-the same results. No row in this table has two sessions or two prompts. The Loops fixture does: a send that
-fails after writing delivers two prompts, and one that fails before writing delivers one. Temporarily breaking the host's receipt check,
-launch id or send id made these tests fail with a second session or prompt, or a rejected retry.
+the same results. Nothing in this table has two sessions or two prompts, although the background job asks for a
+held launch again by itself. Giving each request a new launch or send id, or skipping the host's receipt check,
+made these tests fail with a second session or prompt.
+
+Two results sit outside the table:
+
+- **Loops.** A send that fails after writing delivers two prompts. One that fails before writing delivers one.
+- **Restart, pressed by the owner.** If the host exits before a direct Workstream's first session is titled,
+  Restart starts a second one. Once it has its title, Restart finds it and refuses.
+
+### An owner's answer
+
+| Lost                                                                                  | What happens                                                                                 |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Host, after it accepts the answer and before Workstreams reads it                     | The answer is gone. The question comes back by itself, and the next answer is delivered once |
+| Host, while a Pipeline gate is waiting                                                | The next answer moves the run once                                                           |
+| Worker or host, after Pipelines saves the finished run and before it saves its cursor | The answer is read again and the run doesn't move twice                                      |
 
 ### The installed Issues to Pipeline to Workstreams path
 
 [one-off-route.unit.test.ts](../../tests/e2e/recovery/one-off-route.unit.test.ts) counts runs separately from
 sessions.
 
-| Route                              | Runs | Sessions | What it reports                 |
-| ---------------------------------- | ---- | -------- | ------------------------------- |
-| Issues one-off, local folder       | 1    | **0**    | `active`                        |
-| Issues one-off, Git project        | 0    | 0        | `reconciling`                   |
-| Manual one-off, each kind of owner | 1    | 0        | No automated start, as intended |
-| Direct Workstream                  | 0    | 1        | One bound orchestrator          |
+| Route                                            | Runs       | Sessions | Bound | What it reports                 |
+| ------------------------------------------------ | ---------- | -------- | ----- | ------------------------------- |
+| Issues one-off, local folder                     | 1          | 1        | 1     | `active`                        |
+| Issues one-off, local folder, launch answer lost | 1          | 1        | **0** | `active`                        |
+| Issues one-off, Git project                      | 0          | 0        | 0     | `reconciling`                   |
+| Direct Workstream                                | 0          | 1        | 1     | One orchestrator                |
+| Manual Workstream, each kind of owner            | 0          | 0        | 0     | No automated start, as intended |
+| One-off for a paired host                        | 1, stopped | 0        | 0     | Refused with a reason           |
 
-The first row is the failing control: the coordinator reports success and no session exists.
+The second row is the failing control: the coordinator reports success and no session is bound.
 `assertStartedWorkHasOneSession` in [work-counters.ts](../../tests/e2e/recovery/work-counters.ts) rejects it,
-and accepts the same run once a worker is bound.
+and accepts the first row.
 
 ### Reusing the counters
 
-FAB-168 and FAB-169 can use the same fixture. `countWork` returns runs created, launch requests, sessions
-started, sessions bound to a run or a Workstream, and prompts delivered, each counted by distinct id.
+FAB-123, FAB-126, FAB-168 and FAB-169 can use the same fixture. `countWork` returns runs created, launch
+requests, sessions started, sessions bound to a run or a Workstream, and prompts delivered. Sessions are counted
+by distinct id. `readAnswerCursor` returns how far Pipelines has read.
 
-- For FAB-168, replace `launchStageWorker` in
-  [plugin-work-routes.ts](../../tests/e2e/recovery/plugin-work-routes.ts) with the production caller, then
-  expect the first row above to pass `assertStartedWorkHasOneSession`.
-- For FAB-169, change the expectation in "settles a Pipeline gate in Workstreams without moving the run".
+- FAB-168 is done when every row that says "not bound" passes `assertStartedWorkHasOneSession`, or its start stops
+  reporting `started`.
+- FAB-169 can add its cases beside "moves the run once when the worker exits after the run is saved and before
+  its cursor is". That test covers a run that finishes. A run that moves to another stage makes no host call
+  between the two writes, so these fixtures can't interrupt it there.
 
 ## What the fixtures simulate
 
@@ -257,8 +275,6 @@ started, sessions bound to a run or a Workstream, and prompts delivered, each co
   files inside the test process, so a torn write in the operating system isn't covered.
 - **Agent runtime.** Launches and prompts are counted in memory, following the rules of the launch ledger. No
   provider or agent process starts.
-- **One-off stage launch.** No production code starts a stage's worker, so the test calls `PipelineEngine`
-  itself. The rows show what the host and Workstreams do with that request, not a shipped path.
 - **Remote owner.** A second host profile called as a paired device. The network between two hosts isn't
   simulated.
 - **Plugin jobs.** The scheduler and store are real. The path to the store's thread is redirected so it can
@@ -283,25 +299,21 @@ ledger's keys contain, so existing ledger tests fail.
 
 Observed by a fixture or test and left as they are:
 
-- **An Issues one-off reports `active` with no session** (FAB-168), and an answered Pipeline gate never moves
-  its run (FAB-169).
-- **A host restart strands a running one-off.** The execution lease is only in memory and nothing takes it
-  again, so even the owner's retry is refused.
-- **A retry after a lost launch reply is refused by the worker limit** before the recorded launch is looked up,
-  so the session stays unbound.
-- **An owner's answer is lost** if the host exits after accepting it and before Workstreams reads it. The
-  question stays open with no card, because Workstreams doesn't submit open approvals again.
-- **A Workstream whose host exits during startup** reads as active, with no session and no reason.
-- **Issues can't start a Workstream.** It sends `worktreeName` and `branchName`, which the
-  [work-start contract](../../plugins/workstreams/src/contracts/work-start-v1.ts) rejects.
-- **Issues can't start a one-off for a Git project.** The plan carries no workspace.
-- **The Pipelines panel can't start a one-off.** `handlePanelAction` in
-  [worker.ts](../../plugins/pipelines/src/worker.ts) closes its database before the work finishes.
-- **Repeating a stage launch lists the same session twice** on the stage
-  ([stage-launch.ts](../../plugins/pipelines/src/engine/stage-launch.ts)).
+- **A one-off can report `started` with no bound worker** (FAB-168). After a lost launch answer the worker limit
+  refuses the job's retry before the recorded launch is looked up. After an expired lease nothing retries.
+- **A one-off can't start an agent after a host restart.** The execution lease is only in memory and nothing takes
+  it again. A worker that was already bound stays bound.
+- **An owner's answer is lost** if the host exits after accepting it and before Workstreams reads it. The owner has
+  to answer again.
+- **A Workstream whose host exits during startup** reads as active, with no session and no reason, until its owner
+  restarts it. That restart can start a second session, as described above.
+- **A saved Issues workflow can't start a Workstream.** It sends `worktreeName` and `branchName`, which the
+  [work-start contract](../../plugins/workstreams/src/contracts/work-start-v1.ts) rejects. The Start work picker
+  uses another request and isn't affected.
+- **A saved Issues workflow can't start a one-off for a Git project.** The plan carries no workspace.
 - **Native Loops can send a prompt twice** when a send fails after writing. The Loop sends no operation id, and
-  [the driver](../../src/main/fork-loops/loop-agent-session.ts) treats a
-  send error as a crash, unless the prompt only stalled or a person was typing.
+  [the driver](../../src/main/fork-loops/loop-agent-session.ts) treats a send
+  error as a crash, unless the prompt only stalled or a person was typing.
 
 ## Unknowns
 
@@ -319,5 +331,6 @@ Nobody has shown these either way. Don't build on them.
 - Native Loops: what a kill between two steps of an iteration leaves, including lost steering notes and an agent with no loop.
 - Native Loops: whether quitting during a check marks its queue item done.
 - Pipelines: whether a changed run revision after a launch leaves the session unbound.
+- Pipelines: what an exit leaves between saving a run that moves to another stage and saving its cursor.
 - Remote owners: what a dropped connection between two real hosts leaves. The fixtures call a second host directly.
 - All plugin stores: whether a power loss, rather than a process exit, keeps the last committed write.

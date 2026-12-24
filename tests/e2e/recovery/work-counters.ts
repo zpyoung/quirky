@@ -29,6 +29,21 @@ export function readRuns(host: PluginRecoveryHost, projectKey: string) {
   }
 }
 
+/** Where Pipelines has read to in the Workstreams answers, or null before it saves a place. */
+export function readAnswerCursor(host: PluginRecoveryHost, projectKey: string): string | null {
+  const db = new PipelinesDb(host.dataDirectory('pipelines'))
+  try {
+    const saved = new PipelineRunStore(db).getReceipt<{ cursor: string }>(
+      projectKey,
+      'scope-events',
+      'scope.events.cursor'
+    )
+    return saved?.result?.cursor ?? null
+  } finally {
+    db.db.close()
+  }
+}
+
 export function readWorkstreams(host: PluginRecoveryHost, projectKey: string) {
   const db = new WorkstreamsDb(join(host.dataDirectory('workstreams'), 'workstreams.db'))
   try {

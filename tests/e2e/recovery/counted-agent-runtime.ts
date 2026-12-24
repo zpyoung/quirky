@@ -141,7 +141,12 @@ export class CountedAgentRuntime implements PluginSessionRuntime {
   chats = async (): Promise<PluginChatSession[]> => [...this.sessions.values()]
   unservedReason = async (): Promise<string | null> => null
   paneHandle = (): string | null => null
-  renameChat = async (): Promise<void> => {}
+  renameChat = async (sessionId: string, title: string): Promise<void> => {
+    const session = this.sessions.get(sessionId)
+    if (session) {
+      session.name = title
+    }
+  }
   stopChat = async (sessionId: string): Promise<void> => {
     const session = this.sessions.get(sessionId)
     if (session) {

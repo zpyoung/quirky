@@ -136,7 +136,12 @@ export class PluginRecoveryHost {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: START_TIME })
     vi.stubEnv(
       'QUIRKY_PLUGIN_DEVICE_SCOPES',
-      JSON.stringify({ [PAIRED_DEVICE]: { 'quirky.pipelines': [GIT_PROJECT] } })
+      JSON.stringify({
+        [PAIRED_DEVICE]: {
+          'quirky.pipelines': [GIT_PROJECT],
+          'quirky.workstreams': [GIT_PROJECT]
+        }
+      })
     )
     const bundled = await workerBundles()
     const profile = await mkdtemp(join(tmpdir(), 'quirky-recovery-'))
@@ -409,11 +414,6 @@ export class PluginRecoveryHost {
       { kind: 'job', subject: claimed.job.jobId }
     )
     return true
-  }
-
-  /** A plugin's host binding, for a coordinator that no worker command reaches yet. */
-  bind(name: PluginName) {
-    return this.running().workflows.bind(this.plugin(name))
   }
 
   get approvals(): PluginOwnerApprovalBroker {
