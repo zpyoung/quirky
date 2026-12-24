@@ -823,6 +823,13 @@
       "artifacts": ["pipelines-release"]
     },
     {
+      "id": "issues-batch-start",
+      "sourceSha": "62e041f9c3e08726ab99f0fddf0c8e7257799e87",
+      "runId": 51518844107,
+      "specs": ["tests/e2e/issues-cutover.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "workstreams-stopped-recovery",
       "sourceSha": "40e444675568d9321459f367de8f2efa19e13bc1",
       "runId": 51470941722,

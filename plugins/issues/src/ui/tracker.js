@@ -196,7 +196,15 @@ const listPane = createListPane({
   go,
   render,
   open,
-  message
+  message,
+  context: () => ({
+    owner: session.owner,
+    project: active(),
+    call,
+    perform,
+    render,
+    drafts: state.drafts
+  })
 })
 const workbench = createWorkbench(listPane.node, state)
 const isSplit = (page) => page === 'Issues' || page === 'Detail'

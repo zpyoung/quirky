@@ -28,7 +28,7 @@ export function layoutPicker(board, select) {
   return picker
 }
 
-export function issueBoard(items, open, move) {
+export function issueBoard(items, open, move, selection = () => null) {
   const board = group('issue-board')
   const columns = new Map()
   for (const status of statuses) {
@@ -132,7 +132,11 @@ export function issueBoard(items, open, move) {
         grip.onpointerup = grip.onpointermove = grip.onlostpointercapture = null
       }
     })
-    card.append(title, group('actions', grip, select), cancel)
+    card.append(
+      group('selectable-issue', selection(issue), title),
+      group('actions', grip, select),
+      cancel
+    )
     columns.get(issue.status).append(card)
   }
   return board
