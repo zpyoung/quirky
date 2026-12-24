@@ -4,6 +4,7 @@ import type {
   AttemptEntry,
   AttemptResolvedEntry,
   EscalationEntry,
+  LedgerEntry,
   WatcherLedger
 } from './ledger-types'
 
@@ -149,6 +150,20 @@ export function getCurrentEscalationOccurrence(
     revisions.push(entry)
   }
   return revisions
+}
+
+/** The disarm or terminal entry after `eventId`, which ended whatever was waiting there. */
+export function findStopAfter(ledger: WatcherLedger, eventId: string): LedgerEntry | null {
+  const from = ledger.entries.findIndex((entry) => entry.eventId === eventId)
+  return (
+    ledger.entries
+      .slice(from + 1)
+      .find(
+        (entry) =>
+          entry.kind === 'terminal' ||
+          (entry.kind === 'escalation' && entry.escalationKind === 'control-disarm')
+      ) ?? null
+  )
 }
 
 /** A later park proves a re-arm, so only a disarm no park has followed still holds. */

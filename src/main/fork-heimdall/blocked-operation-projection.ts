@@ -9,6 +9,7 @@ import {
   type BlockedOperationStep
 } from '../../shared/fork-heimdall/blocked-operation'
 import {
+  findStopAfter,
   getCurrentEscalationOccurrence,
   getLatestEscalations,
   getUnresolvedAttempts,
@@ -55,19 +56,6 @@ export function heimdallBlockedOperationScope(
     sourceEngine: HEIMDALL_SOURCE_ENGINE,
     runId: enrollment.watcherId
   }
-}
-
-/** When a disarm or terminal entry after this position ended whatever was waiting there. */
-function stoppedAtAfter(ledger: WatcherLedger, eventId: string): number | null {
-  const from = ledger.entries.findIndex((entry) => entry.eventId === eventId)
-  const stop = ledger.entries
-    .slice(from + 1)
-    .find(
-      (entry) =>
-        entry.kind === 'terminal' ||
-        (entry.kind === 'escalation' && entry.escalationKind === 'control-disarm')
-    )
-  return stop?.atMs ?? null
 }
 
 /** Disarm resolves every open row and then writes its marker, with nothing else in between. */
@@ -199,7 +187,7 @@ function fold(
   }
   const operation = foldBlockedOperation(identity, [first, ...rest])
   const last = rest.at(-1) ?? first
-  const atMs = stoppable ? (stoppedAtAfter(ledger, last.ref) ?? terminalAtMs) : null
+  const atMs = stoppable ? (findStopAfter(ledger, last.ref)?.atMs ?? terminalAtMs) : null
   if (operation.settled !== null || atMs === null) {
     return operation
   }

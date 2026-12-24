@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { parseHoldKey } from '../../../shared/avatar/avatar-hold-keys'
 import type { BlockedOperation } from '../../../shared/fork-heimdall/blocked-operation'
 import {
+  findStopAfter,
   getCurrentEscalationOccurrence,
   getLatestEscalations
 } from '../../../shared/fork-heimdall/ledger-queries'
@@ -222,15 +223,7 @@ export type DeviationRecordDependencies = {
 
 /** Older releases left an escalated row in place on disarm; it no longer waits for anyone. */
 export function isStillEscalated(ledger: WatcherLedger, entry: EscalationEntry): boolean {
-  return (
-    entry.status === 'escalated' &&
-    !ledger.entries
-      .slice(ledger.entries.findIndex((candidate) => candidate.eventId === entry.eventId) + 1)
-      .some(
-        (candidate) =>
-          candidate.kind === 'escalation' && candidate.escalationKind === 'control-disarm'
-      )
-  )
+  return entry.status === 'escalated' && findStopAfter(ledger, entry.eventId) === null
 }
 
 /**
