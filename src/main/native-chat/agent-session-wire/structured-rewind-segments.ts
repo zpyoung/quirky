@@ -8,9 +8,11 @@ import {
 } from '../../../shared/agent-chat-permission-mode'
 import {
   agentJournalItemKey,
-  agentJournalSubmissionKey
+  agentJournalSubmissionKey,
+  parseAgentJournalItemKey
 } from '../../../shared/agent-session-journal-item-key'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session-provider-handle'
+import { isAgentSessionContextClear } from '../../../shared/agent-session-context-clear'
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
@@ -30,6 +32,7 @@ import {
   carriedSubmissionKeys
 } from '../agent-session-journal/journal-carried-items'
 import type { JournalReplacementItem } from '../agent-session-journal/journal-epoch-replacement'
+import { isConversationalHandoffSend } from '../harness-switch/harness-switch-handoff-delivery'
 import {
   newSegmentId,
   nextSwitchOrdinal,
@@ -289,10 +292,51 @@ async function moveToSegment(
   return { switchItemId, switchRow }
 }
 
+/** Whether a native cut at `itemId` drops earlier history: a handoff rides in front of the first
+ *  words its conversation was sent, and once sent it is not owed again. */
+function cutDropsSentHandoff(
+  journal: AgentSessionJournal,
+  record: AgentSessionRecord,
+  itemId: string
+): boolean {
+  const { items, submissions } = journal.snapshot()
+  const { providerKey } = carriedSubmissionKeys(submissions)
+  // A message the provider never named may not have carried it.
+  const couldCarry = (item: AgentJournalRenderItem) =>
+    isRootAgentJournalItem(item) &&
+    item.body.kind === 'message' &&
+    isConversationalHandoffSend(item.body, undefined) &&
+    parseAgentJournalItemKey(providerKey(item.itemId))?.provider !== 'quirky'
+  const before = items.slice(
+    0,
+    items.findIndex((item) => item.itemId === itemId)
+  )
+  const context = before.slice(
+    before.findLastIndex(({ body }) => isAgentSessionContextClear(body)) + 1
+  )
+  const start = context.findLastIndex(({ body }) => body.kind === 'switch')
+  const opening = context[start]?.body
+  if (
+    opening?.kind !== 'switch' ||
+    opening.handoff.state !== 'sent' ||
+    context.slice(start + 1).some(couldCarry)
+  ) {
+    return false
+  }
+  const history = context.slice(0, start)
+  // A resumed conversation that heard the last words before the switch missed nothing.
+  const heard = opening.resumed ? history.findLast(couldCarry) : undefined
+  return (
+    history.some((item) => isRootAgentJournalItem(item) && item.body.kind === 'message') &&
+    !(heard && segmentOfItem(items, record, heard.itemId)?.segmentId === opening.toSegmentId)
+  )
+}
+
 /**
  * Where the chat's own provider conversation cuts for a rewind to `itemId`. `outside`: that
- * conversation never held the target, as after an undone rewind moved the chat to a fresh one, so
- * only another fresh start can cut there. Null when the chat cannot be cut there at all.
+ * conversation never held the target, as after an undone rewind moved the chat to a fresh one, or
+ * holds the history before it only as that message's handoff, so only another fresh start can cut
+ * there. Null when the chat cannot be cut there at all.
  */
 export function providerRewindCut(
   journal: AgentSessionJournal,
@@ -305,7 +349,7 @@ export function providerRewindCut(
   // The provider has not been given what precedes a handoff the chat still owes it.
   const handedOver = position(record.pendingHandoff?.switchItemId) <= position(itemId)
   const cut =
-    head && handedOver
+    head && handedOver && !cutDropsSentHandoff(journal, record, itemId)
       ? structuredRewindCut(journal, {
           itemId,
           provider: record.provider,

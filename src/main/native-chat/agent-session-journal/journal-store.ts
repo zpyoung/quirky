@@ -468,10 +468,15 @@ export class AgentSessionJournal {
     return restoreJournalRewindUndo(this.database.db, this.identity.sessionId, undo)
   }
 
-  consumeRewindUndo(receipt: JournalOperationReceipt): JournalOperationReceipt {
+  consumeRewindUndo(
+    submissions: readonly AgentJournalSubmission[],
+    receipt: JournalOperationReceipt
+  ): JournalOperationReceipt {
     return {
       write: (db, row) => {
         receipt.write(db, row)
+        // An older build's rewind linked none, and the restored rows carry provider keys.
+        linkRewindCheckpointProviderItems(db, this.identity.sessionId, submissions)
         forgetJournalRewindUndo(db, this.identity.sessionId)
       },
       committed: () => receipt.committed()

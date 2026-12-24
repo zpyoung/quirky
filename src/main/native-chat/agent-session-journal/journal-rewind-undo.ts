@@ -8,7 +8,10 @@ import {
   decodePersistedAgentSessionRecord,
   encodeAgentSessionRecord
 } from '../../../shared/agent-session-record-stored-form'
-import type { AgentJournalCursor } from '../../../shared/agent-session-journal-types'
+import type {
+  AgentJournalCursor,
+  AgentJournalSubmission
+} from '../../../shared/agent-session-journal-types'
 import { rewindUndoItemId } from '../checkpoints/rewind-checkpoint-schema'
 import { carriedJournalItem, carriedSubmissionKeys } from './journal-carried-items'
 import type { JournalHostDatabase } from './journal-host-database'
@@ -188,7 +191,11 @@ export function restoreJournalRewindUndo(
   db: Database.Database,
   sessionId: string,
   undo: JournalRewindUndoArchive
-): { record: AgentSessionRecord; items: JournalReplacementItem[] } | null {
+): {
+  record: AgentSessionRecord
+  items: JournalReplacementItem[]
+  submissions: AgentJournalSubmission[]
+} | null {
   const raw: unknown = JSON.parse(undo.recordJson)
   if (!isPersistedAgentSessionRecord(raw) || raw.sessionId !== sessionId) {
     return null
@@ -221,5 +228,9 @@ export function restoreJournalRewindUndo(
     ...segment,
     endedAfterItemId: segment.endedAfterItemId && providerKey(segment.endedAfterItemId)
   }))
-  return { record: dormantSegments ? { ...record, dormantSegments } : record, items }
+  return {
+    record: dormantSegments ? { ...record, dormantSegments } : record,
+    items,
+    submissions: [...state.submissions.values()]
+  }
 }
