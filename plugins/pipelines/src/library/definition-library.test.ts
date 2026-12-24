@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -18,13 +18,25 @@ afterEach(() => {
   }
 })
 
+const project = 'project:p1'
+
+function refusal(work: () => unknown): string | null {
+  try {
+    work()
+    return null
+  } catch (error) {
+    if (error instanceof LibraryError) {
+      return error.code
+    }
+    throw error
+  }
+}
+
 describe('DefinitionLibrary (#1014 revisions, comments, external edits)', () => {
   it('seeds starters once, preserves YAML comments across form edits, and supports revision diffs + restore', () => {
     const dir = tempProfile()
     const db = new PipelinesDb(dir)
     const lib = new DefinitionLibrary(db)
-    const project = 'project:p1'
-
     const initial = lib.list(project)
     expect(initial.map((d) => d.id)).toEqual(['bug-fix', 'feature'])
     expect(initial.every((d) => d.valid && d.revision === 1)).toBe(true)
@@ -98,5 +110,106 @@ describe('DefinitionLibrary (#1014 revisions, comments, external edits)', () => 
     const reopenedLib = new DefinitionLibrary(reopened)
     expect(reopenedLib.get(project, 'feature')!.revision).toBe(4)
     reopened.close()
+  })
+
+  it('refuses a restore that would lose an outside edit, claim a taken default or fail the schema', () => {
+    const db = new PipelinesDb(tempProfile())
+    const lib = new DefinitionLibrary(db)
+    const feature = lib.get(project, 'feature')!
+    const save = (rawYaml: string, expectedRevision: number, id = 'feature') =>
+      lib.saveYaml(project, { id, rawYaml, expectedRevision, actor: 'owner' })
+    const restore = (targetRevision: number, expectedRevision: number) =>
+      refusal(() =>
+        lib.restoreRevision(project, {
+          id: 'feature',
+          targetRevision,
+          expectedRevision,
+          actor: 'owner'
+        })
+      )
+    save('stages: nope\n', 1)
+    save(feature.rawYaml.replace('name: Feature', 'name: Two'), 2)
+    const kept = () => ({
+      actions: lib.listRevisions(project, 'feature').map((entry) => entry.action),
+      file: readFileSync(lib.yamlPath(project, 'feature'), 'utf8')
+    })
+    const before = kept()
+
+    expect(restore(2, 3)).toBe('invalid_definition')
+    expect(restore(9, 3)).toBe('not_found')
+    expect(restore(1, 2)).toBe('revision_conflict')
+    expect(kept()).toEqual(before)
+
+    writeFileSync(lib.yamlPath(project, 'feature'), '# typed in an editor\n')
+    expect(restore(1, 3)).toBe('external_edit_conflict')
+    expect(kept().file).toBe('# typed in an editor\n')
+    writeFileSync(lib.yamlPath(project, 'feature'), before.file)
+
+    lib.archive(project, { id: 'feature', expectedRevision: 3, actor: 'owner' })
+    const mine = lib.create(project, { id: 'mine', starter: 'blank', actor: 'owner' })
+    save(mine.rawYaml.replace('defaultFor: []', 'defaultFor: [task]'), 1, 'mine')
+    expect(restore(1, 4)).toBe('invalid_definition')
+    expect(lib.get(project, 'feature')!.archivedAt).not.toBeNull()
+    lib.archive(project, { id: 'mine', expectedRevision: 2, actor: 'owner' })
+    expect(restore(1, 4)).toBeNull()
+    db.close()
+  })
+
+  it('lets one of two open libraries win an edit, and recovers an archived pipeline after restart', () => {
+    const dir = tempProfile()
+    const [first, second] = [new PipelinesDb(dir), new PipelinesDb(dir)]
+    const [mine, theirs] = [new DefinitionLibrary(first), new DefinitionLibrary(second)]
+    const seen = theirs.get(project, 'feature')!
+    const edit = (lib: DefinitionLibrary, name: string) =>
+      refusal(() =>
+        lib.saveYaml(project, {
+          id: 'feature',
+          rawYaml: seen.rawYaml.replace('name: Feature', `name: ${name}`),
+          expectedRevision: seen.revision,
+          actor: name
+        })
+      )
+    expect(edit(mine, 'Mine')).toBeNull()
+    expect(edit(theirs, 'Theirs')).toBe('revision_conflict')
+    expect(theirs.listRevisions(project, 'feature').map((entry) => entry.actor)).toEqual([
+      'Mine',
+      'system'
+    ])
+    mine.archive(project, { id: 'feature', expectedRevision: 2, actor: 'owner' })
+    first.close()
+    second.close()
+
+    const reopened = new PipelinesDb(dir)
+    const lib = new DefinitionLibrary(reopened)
+    expect(lib.list(project).map((entry) => entry.id)).toEqual(['bug-fix'])
+    const restored = lib.restoreRevision(project, {
+      id: 'feature',
+      targetRevision: 2,
+      expectedRevision: 3,
+      actor: 'owner'
+    })
+    expect(restored).toMatchObject({ revision: 4, name: 'Mine', archivedAt: null })
+    expect(readFileSync(lib.yamlPath(project, 'feature'), 'utf8')).toBe(restored.rawYaml)
+    reopened.close()
+  })
+
+  it('keeps YAML already on disk when Quirky has no record of it', () => {
+    const dir = tempProfile()
+    const db = new PipelinesDb(dir)
+    const lib = new DefinitionLibrary(db)
+    mkdirSync(lib.yamlDir(project), { recursive: true })
+    writeFileSync(lib.yamlPath(project, 'feature'), '# mine\nname: broken\n')
+    writeFileSync(lib.yamlPath(project, 'custom'), '# mine\n')
+
+    expect(lib.get(project, 'feature')).toMatchObject({
+      rawYaml: '# mine\nname: broken\n',
+      valid: false,
+      externalEditDetected: false
+    })
+    expect(
+      refusal(() => lib.create(project, { id: 'custom', starter: 'blank', actor: 'owner' }))
+    ).toBe('already_exists')
+    expect(readFileSync(lib.yamlPath(project, 'custom'), 'utf8')).toBe('# mine\n')
+    db.close()
   })
 })

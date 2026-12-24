@@ -6,9 +6,11 @@ import {
 } from '../domain/pipeline-schema'
 import {
   definitionYamlPath,
+  isEditedOutside,
   projectYamlDir,
   readDefinitionYamlFile,
-  writeDefinitionYamlAtomic
+  writeDefinitionYamlAtomic,
+  type DefinitionYamlFile
 } from './definition-yaml-files'
 import {
   blankStarterYaml,
@@ -17,7 +19,11 @@ import {
   INITIAL_STARTERS,
   type StarterKind
 } from '../domain/pipeline-starters'
-import { applyPipelinePatchToYaml, parsePipelineYaml } from '../domain/pipeline-yaml'
+import {
+  applyPipelinePatchToYaml,
+  diffYamlRevisions,
+  parsePipelineYaml
+} from '../domain/pipeline-yaml'
 import type { TierOverrides } from '../domain/model-families'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
 import {
@@ -27,8 +33,12 @@ import {
   restoreDefinitionRevision,
   type DefinitionRevisionEntry
 } from './definition-revisions'
+import { LibraryError } from './library-error'
+import { TestCommandOverrides } from './test-command-overrides'
+import { readTierOverrides, saveTierOverrides } from './tier-overrides'
 
 export type { DefinitionRevisionEntry } from './definition-revisions'
+export { LibraryError } from './library-error'
 
 export type StoredDefinition = {
   id: string
@@ -44,23 +54,6 @@ export type StoredDefinition = {
   archivedAt: number | null
   updatedAt: number
   externalEditDetected: boolean
-}
-
-export class LibraryError extends Error {
-  constructor(
-    readonly code:
-      | 'invalid_id'
-      | 'not_found'
-      | 'already_exists'
-      | 'revision_conflict'
-      | 'external_edit_conflict'
-      | 'invalid_definition',
-    message: string,
-    readonly details?: Record<string, unknown>
-  ) {
-    super(message)
-    this.name = 'LibraryError'
-  }
 }
 
 type DefinitionRow = {
@@ -80,6 +73,7 @@ type DefinitionRow = {
 }
 
 export class DefinitionLibrary {
+  readonly testCommands: TestCommandOverrides
   private readonly persistFiles: boolean
   private readonly nowMs: () => number
 
@@ -89,6 +83,7 @@ export class DefinitionLibrary {
   ) {
     this.persistFiles = options?.persistFiles ?? true
     this.nowMs = options?.nowMs ?? Date.now
+    this.testCommands = new TestCommandOverrides(store)
   }
 
   yamlDir(projectKey: string): string {
@@ -190,6 +185,12 @@ export class DefinitionLibrary {
       if (existing) {
         throw new LibraryError('already_exists', `Pipeline "${input.id}" already exists.`)
       }
+      if (this.readFile(projectKey, input.id).status !== 'missing') {
+        throw new LibraryError(
+          'already_exists',
+          `A file for "${input.id}" already exists. Move or rename ${this.yamlPath(projectKey, input.id)}, or choose another id.`
+        )
+      }
       const now = this.nowMs()
       this.insertInitialDefinition(projectKey, input.id, rawYaml, 'create', input.actor, now)
       return this.get(projectKey, input.id)!
@@ -205,7 +206,8 @@ export class DefinitionLibrary {
       expectedRevision: number
       actor: string
       summary?: string
-      forceOverwriteExternal?: boolean
+      /** Digest of the outside edit the caller reviewed and agreed to replace. */
+      reviewedFileDigest?: string
     }
   ): StoredDefinition {
     this.ensureSeeded(projectKey)
@@ -223,16 +225,12 @@ export class DefinitionLibrary {
           { currentRevision: row.revision }
         )
       }
-      const diskYaml = this.readDiskYaml(projectKey, input.id)
-      if (
-        diskYaml !== null &&
-        sha256Hex(diskYaml) !== row.file_sha256 &&
-        !input.forceOverwriteExternal
-      ) {
+      const file = this.readFile(projectKey, input.id)
+      const reviewed = file.status === 'read' && file.digest === input.reviewedFileDigest
+      if (isEditedOutside(file, row.file_sha256) && !reviewed) {
         throw new LibraryError(
           'external_edit_conflict',
-          'Pipeline file changed on disk since last load.',
-          { diskYaml }
+          'Pipeline file changed on disk since last load.'
         )
       }
       const { definition, issues } = parsePipelineYaml(input.id, input.rawYaml)
@@ -369,6 +367,26 @@ export class DefinitionLibrary {
     return diff
   }
 
+  /** The file's text and how it differs from Quirky's version, or null when they match. */
+  readExternalEdit(
+    projectKey: string,
+    id: string
+  ): { digest: string; rawYaml: string; diff: string } | null {
+    const current = this.get(projectKey, id)
+    const file = this.readFile(projectKey, id)
+    if (!current?.externalEditDetected || file.status === 'missing') {
+      return null
+    }
+    if (file.status === 'unreadable') {
+      throw new LibraryError('external_edit_conflict', 'Pipeline file could not be read.')
+    }
+    return {
+      digest: file.digest,
+      rawYaml: file.rawYaml,
+      diff: diffYamlRevisions(current.rawYaml, file.rawYaml)
+    }
+  }
+
   /** Restores a prior revision as a new validated revision, unarchiving if needed (#1014). */
   restoreRevision(
     projectKey: string,
@@ -392,44 +410,28 @@ export class DefinitionLibrary {
   }
 
   getTierOverrides(projectKey: string): TierOverrides {
-    const row = this.store.db
-      .prepare("SELECT value_json FROM settings WHERE project_key = ? AND key = 'tier_overrides'")
-      .get(projectKey) as { value_json: string } | undefined
-    if (!row) {
-      return {}
-    }
-    try {
-      return JSON.parse(row.value_json) as TierOverrides
-    } catch {
-      return {}
-    }
+    return readTierOverrides(this.store, projectKey)
   }
 
   setTierOverrides(projectKey: string, overrides: TierOverrides): TierOverrides {
-    const now = this.nowMs()
-    this.store.transaction(() => {
-      this.store.db
-        .prepare(
-          `INSERT INTO settings(project_key, key, value_json, updated_at)
-           VALUES(?, 'tier_overrides', ?, ?)
-           ON CONFLICT(project_key, key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
-        )
-        .run(projectKey, JSON.stringify(overrides), now)
-    })
-    return overrides
+    return saveTierOverrides(this.store, projectKey, overrides, this.nowMs())
   }
 
   private insertInitialDefinition(
     projectKey: string,
     id: string,
-    rawYaml: string,
+    starterYaml: string,
     action: 'seed' | 'create',
     actor: string,
     now: number
   ): void {
+    const file = this.readFile(projectKey, id)
+    const rawYaml = file.status === 'read' ? file.rawYaml : starterYaml
     const { definition, issues } = parsePipelineYaml(id, rawYaml)
     const digest = sha256Hex(rawYaml)
-    this.writeYamlAtomically(projectKey, id, rawYaml)
+    if (file.status === 'missing') {
+      this.writeYamlAtomically(projectKey, id, rawYaml)
+    }
     this.store.db
       .prepare(
         `INSERT INTO definitions(
@@ -458,7 +460,11 @@ export class DefinitionLibrary {
       rawYaml,
       action,
       actor,
-      action === 'seed' ? 'Seeded built-in starter' : 'Created pipeline',
+      file.status === 'read'
+        ? 'Kept the existing file'
+        : action === 'seed'
+          ? 'Seeded built-in starter'
+          : 'Created pipeline',
       now
     )
   }
@@ -487,8 +493,7 @@ export class DefinitionLibrary {
   }
 
   private hydrateRow(projectKey: string, row: DefinitionRow): StoredDefinition {
-    const diskYaml = this.readDiskYaml(projectKey, row.id)
-    const externalEditDetected = diskYaml !== null && sha256Hex(diskYaml) !== row.file_sha256
+    const externalEditDetected = isEditedOutside(this.readFile(projectKey, row.id), row.file_sha256)
     const parsed = parsePipelineYaml(row.id, row.raw_yaml)
     return {
       id: row.id,
@@ -507,8 +512,10 @@ export class DefinitionLibrary {
     }
   }
 
-  private readDiskYaml(projectKey: string, id: string): string | null {
-    return this.persistFiles ? readDefinitionYamlFile(this.store.profileDir, projectKey, id) : null
+  private readFile(projectKey: string, id: string): DefinitionYamlFile {
+    return this.persistFiles
+      ? readDefinitionYamlFile(this.store.profileDir, projectKey, id)
+      : { status: 'missing' }
   }
 
   private writeYamlAtomically(projectKey: string, id: string, rawYaml: string): void {

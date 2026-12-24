@@ -10,7 +10,7 @@ import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { MemberGateCheckResult, StageRunState } from '../engine/run-state'
 import { sha256Hex } from '../store/pipelines-db'
-import { evidenceGateCommand, reviewVerdictDigest } from './gate-member-results'
+import { evidenceGateCommand, reviewVerdictDigest, type GateCommand } from './gate-member-results'
 
 /** What the engine can't see for itself; null means unknown (environment) or none (grant). */
 export type GateCheckBindings = Pick<CheckExpectation, 'environment' | 'grant'>
@@ -53,7 +53,7 @@ function baseOid(stage: PipelineStage, stageState: StageRunState, memberKey: str
 function testDigest(
   stage: PipelineStage,
   stageState: StageRunState,
-  command: string | null
+  command: GateCommand | null
 ): string {
   if (stage.gate.kind === 'reviewer') {
     const { skill, prompt, cast, rounds } = stage
@@ -64,7 +64,13 @@ function testDigest(
       ? stageState.lockedTest
       : null
   return sha256Hex(
-    JSON.stringify([command, locked?.testFilePath ?? null, locked?.contentsSha256 ?? null])
+    JSON.stringify([
+      command?.command ?? null,
+      locked?.testFilePath ?? null,
+      locked?.contentsSha256 ?? null,
+      // Only when set, so results recorded before members had folders keep their digest.
+      ...(command?.cwd ? [command.cwd] : [])
+    ])
   )
 }
 
@@ -99,7 +105,7 @@ export function gateCheckExpectation(
   const { stage, stageState, member } = input
   const command =
     stage.gate.kind === 'evidence' && stage.gate.check !== 'draft-pr-open'
-      ? evidenceGateCommand(stage.gate, stageState)
+      ? evidenceGateCommand(stage.gate, stageState, member.memberKey)
       : null
   const check = checkName(stage)
   // Per member, so another member's failure doesn't supersede an unchanged result.
@@ -193,7 +199,11 @@ export function gateCheckResult(
       input.observed,
       baseOid(stage, stageState, result.memberKey)
     ),
-    testDigest: testDigest(stage, stageState, result.command),
+    testDigest: testDigest(
+      stage,
+      stageState,
+      result.command === null ? null : { command: result.command, cwd: result.cwd ?? null }
+    ),
     configDigest: configDigest(stage, result.round, result.reviewVerdictDigest),
     environment: input.environment,
     requirementRevision: null,

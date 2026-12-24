@@ -260,6 +260,29 @@ describe('a Pipeline gate result as a shared check result', () => {
     ).toEqual(stale('test_changed'))
   })
 
+  it("stops certifying when the member's own test command or folder changes", async () => {
+    const stage = stageWith({ gate: { kind: 'evidence', check: 'tests-pass' } })
+    const chosen = {
+      status: 'resolved' as const,
+      command: 'pytest',
+      cwd: 'services/api',
+      source: 'override' as const,
+      evidence: null
+    }
+    const stageState = { ...createInitialStageState(stage), testCommands: { service: chosen } }
+    const { summary, assess } = await runGate({ stage, stageState })
+
+    expect(summary.results).toMatchObject([{ command: 'pytest', cwd: 'services/api' }])
+    expect(assess()).toEqual(applies)
+    for (const changed of [{ cwd: null }, { command: 'uv run pytest' }]) {
+      expect(
+        assess({
+          stageState: { ...stageState, testCommands: { service: { ...chosen, ...changed } } }
+        })
+      ).toEqual(stale('test_changed'))
+    }
+  })
+
   it("keeps a member's pass when another member fails, until its own check runs again", async () => {
     const web = scopeMember('web')
     const { summary, stageState, assess } = await runGate({
