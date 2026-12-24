@@ -214,27 +214,46 @@ export async function planQuestionAnswer(
       call.answer.text ?? '',
       frame.dryRun
     )
+  const item = questions.itemOf(call.source)
   return {
     call,
     ruleCovers: refusal === null,
     ...(refusal === null && call.ruleId !== undefined ? { ruleId: call.ruleId } : {}),
     reasons: refusal === null || relayed ? [] : ['no-rule'],
     card: {
-      summary: `Answer ${call.source.kind} ${JSON.stringify(call.source)}`,
+      summary:
+        item === null
+          ? `Answer ${call.source.kind} ${JSON.stringify(call.source)}`
+          : `Answer: ${item.title ?? item.originalText.split('\n')[0]}`,
       commands: [],
       prompts:
-        call.answer.answers === undefined ? [call.answer.text ?? call.answer.optionId ?? ''] : [],
+        call.answer.answers === undefined && call.answer.text !== undefined
+          ? [call.answer.text]
+          : [],
       ...(call.answer.answers === undefined
-        ? {}
+        ? choiceDetails(item, call.answer.optionId)
         : {
             actionDetails: await askAnswerDetails(
               (hostId, method, params) => svc.deps.rpc.call(hostId, method, params),
-              questions.itemOf(call.source),
+              item,
               call.answer
             )
           }),
       worktreeId: null
     }
+  }
+}
+
+function choiceDetails(
+  item: InboxItem | null,
+  optionId: string | undefined
+): { actionDetails?: string[] } {
+  if (optionId === undefined) {
+    return {}
+  }
+  const label = item?.answerOptions?.find((option) => option.id === optionId)?.label
+  return {
+    actionDetails: [`It would pick: ${label === undefined ? optionId : `${label} (${optionId})`}`]
   }
 }
 

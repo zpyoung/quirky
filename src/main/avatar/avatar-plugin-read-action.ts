@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { PluginRunActionParams } from '../../shared/rpc-contract/plugins-params'
 import type { PreparedAvatarCall } from '../../shared/avatar/avatar-verb-definition'
 import type { RpcPlan } from './avatar-gate-rpc-plan'
@@ -51,6 +52,78 @@ export async function declaredPluginReadCall(
     // unavailable or older hosts cannot establish a read declaration
   }
   return null
+}
+
+const STATUS_ONLY_KEYS = new Set(['id', 'status', 'ifRevision'])
+const SHOWN_ISSUE = z.looseObject({
+  ok: z.literal(true),
+  value: z.looseObject({ issue: z.looseObject({ id: z.string(), status: z.string() }) })
+})
+
+/**
+ * Turns a status-only issue update into a read of that issue when it already has that status, so
+ * closing an issue someone else closed asks nothing and fails nothing.
+ */
+async function alreadySetIssueStatusRead(
+  rpc: AvatarRpcPort,
+  frame: Pick<CallFrame, 'hostId' | 'bot'>,
+  call: PreparedAvatarCall
+): Promise<PreparedAvatarCall | null> {
+  if (frame.bot !== undefined || call.method !== 'plugins.runAction') {
+    return null
+  }
+  const parsed = PluginRunActionParams.safeParse(call.params)
+  if (!parsed.success || parsed.data.readOnly === true) {
+    return null
+  }
+  const { pluginKey, projectKey, name, input } = parsed.data
+  const { id, status } = input
+  if (
+    typeof id !== 'string' ||
+    typeof status !== 'string' ||
+    typeof input.ifRevision !== 'number' ||
+    Object.keys(input).some((key) => !STATUS_ONLY_KEYS.has(key))
+  ) {
+    return null
+  }
+  try {
+    const catalog = actionCatalog.parse(await rpc.call(frame.hostId, 'plugins.listActions', {}))
+    const inProject = catalog.filter(
+      (action) => action.pluginKey === pluginKey && action.projectKey === projectKey
+    )
+    const update = inProject.find((action) => action.name === name)
+    const show = inProject.find((action) => action.name === 'show' && action.readOnly === true)
+    if (update === undefined || typeof update.statusSummary !== 'string' || show === undefined) {
+      return null
+    }
+    const read = {
+      pluginKey,
+      generation: show.generation,
+      projectKey,
+      version: show.version,
+      name: show.name,
+      readOnly: true,
+      input: { id }
+    }
+    const shown = SHOWN_ISSUE.safeParse(await rpc.call(frame.hostId, 'plugins.runAction', read))
+    return shown.success &&
+      shown.data.value.issue.id === id &&
+      shown.data.value.issue.status === status
+      ? { ...call, params: read }
+      : null
+  } catch {
+    return null
+  }
+}
+
+/** Plans the read that replaces a status update the issue already has, or null. */
+export async function planAlreadySetIssueStatus(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  call: PreparedAvatarCall
+): Promise<RpcPlan | null> {
+  const read = await alreadySetIssueStatusRead(svc.deps.rpc, frame, call)
+  return read === null ? null : planPluginRead(svc, frame, read)
 }
 
 /** Plugin reads retain action refusals, including when the host cannot resolve their project. */

@@ -140,7 +140,7 @@ function addWorktree(sets: ScopeSets, worktree: HostCatalog['worktrees'][number]
   }
 }
 
-function normalizedName(text: string): string {
+export function normalizedName(text: string): string {
   return text
     .replace(/[-_/]+/gu, ' ')
     .replace(/\s+/gu, ' ')

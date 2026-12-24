@@ -60,10 +60,10 @@ function goAhead(spec: AskSpec, hostId = 'local') {
     }
     return { committed: true }
   })
-  const settle = (optionId = 'build') =>
+  const settle = (answer: { optionId?: string; text?: string } = { optionId: 'build' }) =>
     settlement.run(
       'avatar_settle',
-      { itemId: item.id, ruleId: rule.id, answer: { optionId } },
+      { itemId: item.id, ruleId: rule.id, answer },
       { sessionId: 'avatar-session', turn: null }
     )
   return { stores, rpc, release, item, rule, settle }
@@ -138,7 +138,15 @@ describe('settling a go-ahead with optional notes', () => {
 
   it('does not substitute an option when the supplied answer does not fit', async () => {
     const { rpc, settle } = goAhead({ questions: [BUILD_QUESTION, OPTIONAL_NOTES] })
-    await expect(settle('yes')).rejects.toMatchObject({
+    await expect(settle({ optionId: 'yes' })).rejects.toMatchObject({
+      detail: { reason: 'answer-does-not-fit' }
+    })
+    expect(rpc.mutations()).toEqual([])
+  })
+
+  it('never sends words of its own as the answer to a choice under a rule', async () => {
+    const { rpc, settle } = goAhead({ questions: [BUILD_QUESTION, OPTIONAL_NOTES] })
+    await expect(settle({ text: 'something else' })).rejects.toMatchObject({
       detail: { reason: 'answer-does-not-fit' }
     })
     expect(rpc.mutations()).toEqual([])

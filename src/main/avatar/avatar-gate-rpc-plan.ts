@@ -42,7 +42,7 @@ import {
 } from './avatar-target-resolution'
 import { targetInTurnScope } from './avatar-turn-scope'
 import { wakeCoversTarget, wakeScopeCoversTarget } from './avatar-user-request'
-import { planPluginRead } from './avatar-plugin-read-action'
+import { planAlreadySetIssueStatus, planPluginRead } from './avatar-plugin-read-action'
 import { planPluginCreation } from './avatar-plugin-create-action'
 import { readAvatarWorktreeLocalFiles } from './avatar-worktree-local-files'
 import { avatarWorktreeLocalFilesDisplay } from '../../shared/avatar/avatar-worktree-removal'
@@ -303,12 +303,12 @@ export async function planRpcCall(
     frame.target = resolved.target
   }
   const creation = await planPluginCreation(svc, frame, call)
+  const alreadySet = creation === null ? null : await planAlreadySetIssueStatus(svc, frame, call)
+  if (alreadySet !== null) {
+    return alreadySet
+  }
   const baseContext: AvatarRuleContext = creation?.context ??
-    resolved?.context ?? {
-      workstreamId: null,
-      repoId: null,
-      projectId: null
-    }
+    resolved?.context ?? { workstreamId: null, repoId: null, projectId: null }
   const context: AvatarRuleContext =
     frame.bot === undefined ? baseContext : { ...baseContext, botId: frame.bot.botId }
   const verdict = actionRuleVerdict(deps.stores.rules.listActive(), verb.name, context)

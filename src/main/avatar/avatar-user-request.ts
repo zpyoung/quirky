@@ -191,3 +191,56 @@ export function userSuppliedReply(turn: AvatarTurnContext | null, reply: string)
     request.slice(separator + 2) === answer
   )
 }
+
+/**
+ * Who the user's message sends a reply to: any waiting agent, a Claude (also one of unknown type),
+ * or the agent with that name.
+ */
+export type UserReplyRecipient =
+  | { kind: 'any' }
+  | { kind: 'claude' }
+  | { kind: 'named'; name: string }
+
+/** How the user's message addresses a reply: the project it names, and the agent. */
+export type UserReplyAddress = { project: string | null; recipient: UserReplyRecipient }
+
+const ADDRESSED_INSTRUCTION =
+  /^(?:for\s+([^,]+?),\s*)?(?:please\s+)?(?:tell|message|reply to|send to|pass to)\s+(that\s+|the\s+|this\s+)?([\p{L}\p{N}_.:@/-]+)$/iu
+
+function addressedRecipient(article: string | undefined, word: string): UserReplyRecipient {
+  const generic = article === undefined ? null : word.normalize('NFKC').toLowerCase()
+  if (generic === 'agent') {
+    return { kind: 'any' }
+  }
+  return generic === 'claude' ? { kind: 'claude' } : { kind: 'named', name: word }
+}
+
+/**
+ * Reads a reply that is the user's own words, as `userSuppliedReply` does, and also accepts
+ * "For <project>, tell that Claude: <reply>". Null when the reply isn't exactly their words.
+ */
+export function addressedUserReply(
+  turn: AvatarTurnContext | null,
+  reply: string
+): UserReplyAddress | null {
+  const text = userText(turn)
+  if (text === null) {
+    return null
+  }
+  const supplied = normalized(reply)
+  const request = normalized(text)
+  const answer = supplied.replace(/^(?:From (?:the )?user|User['’]s answers): /u, '')
+  if (answer.length === 0) {
+    return null
+  }
+  const separator = request.indexOf(': ')
+  const match = separator > 0 ? ADDRESSED_INSTRUCTION.exec(request.slice(0, separator)) : null
+  const address: UserReplyAddress = {
+    project: match?.[1]?.trim() ?? null,
+    recipient: match === null ? { kind: 'any' } : addressedRecipient(match[2], match[3])
+  }
+  if (request === supplied || request === answer) {
+    return address
+  }
+  return match !== null && request.slice(separator + 2) === answer ? address : null
+}

@@ -22,6 +22,13 @@ import {
   issueActionCalls as actionCalls
 } from './avatar-issue-create.test.fixture'
 
+// the gate reads an issue before a status-only update, so count only the writes
+function writeCalls(harness: ReturnType<typeof createGateHarness>) {
+  return actionCalls(harness).filter(
+    ({ params }) => PluginRunActionParams.parse(params).readOnly !== true
+  )
+}
+
 async function workstreamCatalog(
   harness: ReturnType<typeof createGateHarness>,
   host: Parameters<typeof runAvatarAction>[0],
@@ -617,7 +624,7 @@ describe('filing requested issues through the avatar', () => {
     const input = { id: 'TEST-14', status: 'done', ifRevision: 1 }
     await harness.gate.invoke(SESSION_ID, { ...update, args: { ...update.args, input } })
     expect(harness.floor.holds).toHaveLength(1)
-    expect(actionCalls(harness)).toHaveLength(1)
+    expect(writeCalls(harness)).toHaveLength(1)
     expect(saved).toEqual([{ id: 'update', input: { ...input, target: { project: projectKey } } }])
   })
 
@@ -908,7 +915,7 @@ describe('filing requested issues through the avatar', () => {
       })
     ).rejects.toMatchObject({ code: 'avatar_state_changed' })
     expect(harness.floor.holds).toHaveLength(1)
-    expect(actionCalls(harness)).toEqual([])
+    expect(writeCalls(harness)).toEqual([])
     expect(saved).toEqual([])
   })
 
