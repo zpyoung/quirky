@@ -1,0 +1,462 @@
+import { randomUUID } from 'node:crypto'
+import { cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { build } from 'esbuild'
+import { afterAll, afterEach, vi } from 'vitest'
+import { setup as setUpIssues } from '../../../plugins/issues/src/import/setup.mjs'
+import { invokePluginCommand } from '../../../src/main/plugins/plugin-command-invocation'
+import type { ValidDiscoveredPlugin } from '../../../src/main/plugins/plugin-discovery'
+import { PluginExecutionLeaseRegistry } from '../../../src/main/plugins/plugin-execution-leases'
+import {
+  startPluginWorker,
+  type PluginWorkerHandle
+} from '../../../src/main/plugins/plugin-host-process'
+import { PluginOwnerApprovalBroker } from '../../../src/main/plugins/plugin-owner-approvals'
+import type { ProjectIdentities } from '../../../src/main/plugins/plugin-project-scopes'
+import type { RequestScope } from '../../../src/main/plugins/plugin-requests'
+import { sessionsOwner } from '../../../src/main/plugins/plugin-sessions-owner'
+import { buildPluginWorkerSpawnSpec } from '../../../src/main/plugins/plugin-worker-spawn-spec'
+import {
+  jobClaim,
+  operationDigest,
+  PluginWorkflowStore,
+  type WorkflowIdentity
+} from '../../../src/main/plugins/plugin-workflow-store'
+import { PluginWorkflows } from '../../../src/main/plugins/plugin-workflows'
+import { workspacesOwner } from '../../../src/main/plugins/plugin-workspaces-owner'
+import type { PluginCaller } from '../../../src/shared/plugins/plugin-host-protocol'
+import { pluginManifestSchema } from '../../../src/shared/plugins/plugin-manifest'
+import { CountedAgentRuntime } from './counted-agent-runtime'
+import { EXITED, ExitBoundaries } from './exit-boundaries'
+
+export const PLUGINS = ['issues', 'pipelines', 'workstreams'] as const
+export type PluginName = (typeof PLUGINS)[number]
+
+export const PAIRED_DEVICE = 'paired-client'
+export const FOLDER_PROJECT = 'folder:notes'
+export const GIT_PROJECT = 'project:service'
+export const GIT_WORKTREE = 'service-repo::/work/service'
+
+const START_TIME = Date.parse('2026-12-01T10:00:00Z')
+const DESKTOP: PluginCaller = { kind: 'desktop', subject: 'owner' }
+
+// A worker has its own Date, so it reads the fixture's clock from the file beside it.
+const CLOCK_BANNER = `import { readFileSync as __readClock } from 'node:fs'
+const __now = () => Number(__readClock(new URL('./clock', import.meta.url), 'utf8'))
+globalThis.Date = class extends Date {
+  constructor(...args) { super(...(args.length ? args : [__now()])) }
+  static now() { return __now() }
+}`
+
+let bundles: Promise<string> | null = null
+
+/** Bundles the real worker entries once per test file; each host copies them. */
+function workerBundles(): Promise<string> {
+  bundles ??= (async () => {
+    const out = await mkdtemp(join(tmpdir(), 'quirky-recovery-bundles-'))
+    await Promise.all([
+      build({
+        entryPoints: [resolve('src/main/plugins/plugin-host-entry.ts')],
+        outfile: join(out, 'host.cjs'),
+        bundle: true,
+        platform: 'node',
+        format: 'cjs',
+        logLevel: 'silent'
+      }),
+      ...PLUGINS.map((name) =>
+        build({
+          entryPoints: [resolve(`plugins/${name}/src/worker.ts`)],
+          outfile: join(out, name, 'worker.mjs'),
+          bundle: true,
+          // The options `quirky plugin build` packs a release with.
+          platform: 'neutral',
+          external: ['node:*'],
+          format: 'esm',
+          target: 'es2022',
+          banner: { js: CLOCK_BANNER },
+          alias: { '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js') },
+          logLevel: 'silent'
+        })
+      )
+    ])
+    return out
+  })()
+  return bundles
+}
+
+async function readManifest(name: PluginName) {
+  const text = await readFile(resolve(`plugins/${name}/quirky-plugin.json`), 'utf8')
+  return pluginManifestSchema.parse(JSON.parse(text.replace('__FIRST_V2_HOST__', '2.0.0')))
+}
+
+const catalog: ProjectIdentities = {
+  projects: [{ id: 'service', displayName: 'Service', sourceRepoIds: ['service-repo'] }],
+  repos: [{ id: 'service-repo', projectGroupId: null }],
+  groups: [],
+  folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }],
+  worktrees: [{ id: GIT_WORKTREE, repoId: 'service-repo', projectId: 'service' }]
+}
+
+type Processes = {
+  workflows: PluginWorkflows
+  approvals: PluginOwnerApprovalBroker
+  jobs: PluginWorkflowStore
+  plugins: Map<string, ValidDiscoveredPlugin>
+  workers: Map<string, Promise<PluginWorkerHandle>>
+}
+
+/**
+ * One Quirky host on a temporary profile: the packaged Issues, Pipelines and Workstreams workers in
+ * real child processes, behind the real request broker, session owner, lease registry and approval
+ * broker. Only the agent runtime is replaced, by a counter.
+ *
+ * `worker` loss kills the child that made the call. `host` loss kills every child and discards all
+ * host memory; `restart()` then rebuilds the host from the same files.
+ */
+export class PluginRecoveryHost {
+  readonly boundaries = new ExitBoundaries((loss, worker) =>
+    loss === 'host' ? this.exitHost() : this.killWorker(worker)
+  )
+  readonly agents: CountedAgentRuntime
+  readonly logs: string[] = []
+  private live: Processes | null = null
+
+  private constructor(
+    readonly name: string,
+    readonly profile: string,
+    private readonly manifests: Map<string, ReturnType<typeof pluginManifestSchema.parse>>
+  ) {
+    this.agents = new CountedAgentRuntime(name, this.boundaries)
+  }
+
+  static async open(name = 'host'): Promise<PluginRecoveryHost> {
+    // The scheduler's own timer stays still, so a test decides when each job runs.
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: START_TIME })
+    vi.stubEnv(
+      'QUIRKY_PLUGIN_DEVICE_SCOPES',
+      JSON.stringify({
+        [PAIRED_DEVICE]: {
+          'quirky.pipelines': [GIT_PROJECT],
+          'quirky.workstreams': [GIT_PROJECT]
+        }
+      })
+    )
+    const bundled = await workerBundles()
+    const profile = await mkdtemp(join(tmpdir(), 'quirky-recovery-'))
+    const manifests = new Map(
+      await Promise.all(
+        PLUGINS.map(async (id) => [`quirky.${id}`, await readManifest(id)] as const)
+      )
+    )
+    await cp(bundled, join(profile, 'plugins'), { recursive: true })
+    await mkdir(join(profile, 'folders', 'notes'), { recursive: true })
+    await setUpIssues({ profile, action: 'empty', approval: undefined })
+    const host = new PluginRecoveryHost(name, profile, manifests)
+    host.writeClock()
+    host.restart()
+    return host
+  }
+
+  private writeClock(): void {
+    for (const id of PLUGINS) {
+      writeFileSync(join(this.profile, 'plugins', id, 'clock'), String(Date.now()))
+    }
+  }
+
+  advance(ms: number): void {
+    vi.setSystemTime(Date.now() + ms)
+    this.writeClock()
+  }
+
+  /** Starts a new host process on whatever the last one left on disk. */
+  restart(): void {
+    if (this.live) {
+      this.exitHost()
+    }
+    const plugins = new Map(
+      [...this.manifests].map(([pluginKey, manifest]): [string, ValidDiscoveredPlugin] => [
+        pluginKey,
+        {
+          pluginKey,
+          manifest,
+          projectId: FOLDER_PROJECT,
+          projectScopes: [FOLDER_PROJECT, GIT_PROJECT],
+          rootDir: join(this.profile, 'plugins', manifest.id),
+          isDev: false,
+          contentHash: null,
+          consentFingerprint: pluginKey,
+          generation: randomUUID()
+        }
+      ])
+    )
+    const folders = [
+      { id: 'notes', name: 'Notes', folderPath: join(this.profile, 'folders', 'notes') }
+    ]
+    // SAFETY: the two owners below read only these members of the store.
+    const store = {
+      getSettings: () => ({ disabledTuiAgents: [] }),
+      getFolderWorkspaces: () => folders,
+      getAllWorktreeMeta: () => ({}),
+      getWorkspaceSession: () => ({ tabsByWorktree: {} })
+    } as never
+    // SAFETY: agent calls use the counted runtime, and no test creates or removes a worktree.
+    const runtime = { showTerminalWorkspaceLaunchScope: async () => ({}) } as never
+    const approvals = new PluginOwnerApprovalBroker()
+    const workflows = new PluginWorkflows(
+      this.profile,
+      undefined,
+      async () => null,
+      (plugin) => this.live?.plugins.get(plugin.pluginKey)?.generation === plugin.generation,
+      async () => {},
+      async () => catalog,
+      (plugin) => this.ensure(plugin),
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      {
+        readState: async ({ workspaceId }) =>
+          workspaceId.startsWith('folder:')
+            ? { state: 'folder', activeSessions: 0 }
+            : {
+                state: 'git',
+                headOid: 'a'.repeat(40),
+                dirty: false,
+                dirtyPaths: [],
+                branch: 'feature',
+                activeSessions: 0
+              },
+        run: async () => {
+          throw new Error('No fixture runs a gate command')
+        }
+      },
+      undefined,
+      {
+        workspaces: workspacesOwner(store, runtime, this.profile),
+        sessions: sessionsOwner(store, runtime, this.profile, this.agents),
+        executionLeases: new PluginExecutionLeaseRegistry(),
+        ownerApprovals: approvals
+      }
+    )
+    this.live = {
+      workflows,
+      approvals,
+      jobs: new PluginWorkflowStore(this.profile),
+      plugins,
+      workers: new Map()
+    }
+    workflows.reconcile([...plugins.values()])
+  }
+
+  private exitHost(): void {
+    const { live } = this
+    if (!live) {
+      return
+    }
+    this.live = null
+    for (const key of live.workers.keys()) {
+      void this.kill(live, key)
+    }
+    live.workflows.close()
+    live.jobs.close()
+  }
+
+  private async kill(live: Processes, key: string): Promise<void> {
+    const starting = live.workers.get(key)
+    live.workers.delete(key)
+    const handle = await starting?.catch(() => null)
+    if (handle) {
+      handle.kill()
+      await new Promise<void>((done) => handle.onExit(() => done()))
+    }
+  }
+
+  killWorker(key: string | undefined): void {
+    if (!key || !this.live) {
+      throw new Error('No worker made this call')
+    }
+    void this.kill(this.live, key)
+  }
+
+  private running(): Processes {
+    if (!this.live) {
+      throw new Error(`Host ${this.name} is not running`)
+    }
+    return this.live
+  }
+
+  plugin(name: PluginName): ValidDiscoveredPlugin {
+    const plugin = this.running().plugins.get(`quirky.${name}`)
+    if (!plugin) {
+      throw new Error(`Missing plugin ${name}`)
+    }
+    return plugin
+  }
+
+  private ensure(plugin: ValidDiscoveredPlugin): Promise<PluginWorkerHandle> {
+    const live = this.running()
+    let worker = live.workers.get(plugin.pluginKey)
+    if (!worker) {
+      worker = startPluginWorker({
+        ...buildPluginWorkerSpawnSpec(
+          plugin,
+          plugin.manifest.capabilities.map(({ kind }) => kind)
+        ),
+        pluginId: plugin.pluginKey,
+        entryPath: join(this.profile, 'plugins', 'host.cjs'),
+        log: (level, line) => this.logs.push(`${plugin.pluginKey} ${level}: ${line}`),
+        executeHostCall: async (method, params, scope) => {
+          try {
+            return { ok: true, value: await this.hostCall(live, plugin, method, params, scope) }
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            return { ok: false, code: 'action_failed', error: message }
+          }
+        }
+      })
+      live.workers.set(plugin.pluginKey, worker)
+    }
+    return worker
+  }
+
+  private async hostCall(
+    live: Processes,
+    plugin: ValidDiscoveredPlugin,
+    method: string,
+    params: unknown,
+    scope?: RequestScope
+  ): Promise<unknown> {
+    const route =
+      method === 'requests.send' && params && typeof params === 'object' && 'name' in params
+        ? `${method} ${params.name}`
+        : method
+    const boundary = `${plugin.pluginKey} ${route}`
+    await this.untilExited(live)
+    await this.boundaries.cross(`${boundary} requested`, plugin.pluginKey)
+    const value = method.startsWith('jobs.')
+      ? live.jobs.run(this.jobIdentity(plugin), method, params)
+      : await live.workflows.bind(plugin, scope)(method, params)
+    await this.untilExited(live)
+    await this.boundaries.cross(`${boundary} answered`, plugin.pluginKey)
+    return value
+  }
+
+  /** Work already running in an exited host stops here instead of finishing after its restart. */
+  private async untilExited(live: Processes): Promise<void> {
+    if (this.live !== live) {
+      await EXITED
+    }
+  }
+
+  private jobIdentity(plugin: ValidDiscoveredPlugin): WorkflowIdentity {
+    const guard = new Int32Array(new SharedArrayBuffer(4))
+    Atomics.store(guard, 0, 1)
+    return {
+      scope: operationDigest(['installed', plugin.pluginKey, plugin.projectId]),
+      pluginKey: plugin.pluginKey,
+      projectId: FOLDER_PROJECT,
+      generation: plugin.generation ?? '',
+      launchLimit: 0,
+      guard,
+      schema: 1,
+      handlers: plugin.manifest.contributes.jobs ?? []
+    }
+  }
+
+  /** Runs a plugin command the way the app, the CLI or a paired client does. */
+  invoke(
+    name: PluginName,
+    commandId: string,
+    args: unknown,
+    caller: PluginCaller = DESKTOP
+  ): Promise<unknown> {
+    const live = this.running()
+    const key = `quirky.${name}`
+    return invokePluginCommand(
+      { ensure: (plugin) => this.ensure(plugin) },
+      () => live.plugins.get(key) ?? null,
+      key,
+      commandId,
+      args,
+      caller
+    )
+  }
+
+  /** Runs the plugin's background job once if it is due, as `PluginWorkflows.advance` does. */
+  async runJob(name: PluginName): Promise<boolean> {
+    const { jobs } = this.running()
+    const plugin = this.plugin(name)
+    const identity = this.jobIdentity(plugin)
+    const [job] = plugin.manifest.contributes.jobs ?? []
+    if (!job) {
+      throw new Error(`${name} has no job`)
+    }
+    jobs.run(identity, 'jobs.enqueue', {
+      operationId: `activate:${operationDigest([job.id, job.version])}`,
+      handler: job.id,
+      version: job.version,
+      checkpoint: null,
+      dueAt: 0
+    })
+    const claimed = jobClaim.parse(jobs.run(identity, 'claim', {}))
+    if (!claimed) {
+      return false
+    }
+    const live = this.running()
+    await invokePluginCommand(
+      { ensure: (target) => this.ensure(target) },
+      () => live.plugins.get(plugin.pluginKey) ?? null,
+      plugin.pluginKey,
+      job.command,
+      claimed,
+      { kind: 'job', subject: claimed.job.jobId }
+    )
+    return true
+  }
+
+  get approvals(): PluginOwnerApprovalBroker {
+    return this.running().approvals
+  }
+
+  /** The plugin's own durable folder, as `profile.directory` gives it. */
+  dataDirectory(name: PluginName): string {
+    return join(this.profile, 'plugin-data', `quirky.${name}`)
+  }
+
+  async close(): Promise<void> {
+    const { live } = this
+    this.live = null
+    if (live) {
+      await Promise.all([...live.workers.keys()].map((key) => this.kill(live, key)))
+      live.workflows.close()
+      live.jobs.close()
+    }
+    await rm(this.profile, { recursive: true, force: true })
+    this.boundaries.assertDisarmed()
+  }
+}
+
+/** Opens hosts for one test file and removes everything they made. */
+export function recoveryHosts(): (name?: string) => Promise<PluginRecoveryHost> {
+  const hosts: PluginRecoveryHost[] = []
+  afterEach(async () => {
+    try {
+      await Promise.all(hosts.splice(0).map((host) => host.close()))
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllEnvs()
+    }
+  })
+  afterAll(async () => {
+    if (bundles) {
+      await rm(await bundles, { recursive: true, force: true })
+    }
+  })
+  return async (name) => {
+    const host = await PluginRecoveryHost.open(name)
+    hosts.push(host)
+    return host
+  }
+}
