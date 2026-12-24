@@ -219,6 +219,83 @@ it('keeps retrying a prolonged outage with a capped delay and one timer', async 
   expect(vi.getTimerCount()).toBe(0)
 })
 
+it('stops reloading the whole list when one plugin stays errored for days', async () => {
+  const rows: PluginHostListEntry[] = [{ ...plugin(), status: 'errored' }]
+  const list = vi.fn<List>().mockResolvedValue(rows)
+  const { store } = await harness(list)
+  await store.getState().fetchPlugins()
+  for (const delayMs of [250, 500, 1000, 2000]) {
+    expect(vi.getTimerCount()).toBe(1)
+    await vi.advanceTimersByTimeAsync(delayMs)
+  }
+  expect(list).toHaveBeenCalledTimes(5)
+  expect(vi.getTimerCount()).toBe(0)
+  const snapshot = store.getState()
+  const updates = vi.fn()
+  const unsubscribe = store.subscribe(updates)
+
+  await vi.advanceTimersByTimeAsync(3 * 24 * 60 * 60 * 1000)
+
+  expect(store.getState()).toBe(snapshot)
+  expect(view(store)).toEqual({ plugins: rows, panelErrors: {}, fetchStatus: 'ready' })
+  expect(updates).not.toHaveBeenCalled()
+  expect(list).toHaveBeenCalledTimes(5)
+  unsubscribe()
+})
+
+it.each(['idle', 'errored'] as const)(
+  'refreshes a change push after exhausting errored retries when the plugin becomes %s',
+  async (status) => {
+    const rows: PluginHostListEntry[] = [{ ...plugin(), status: 'errored' }]
+    const list = vi.fn<List>().mockResolvedValue(rows)
+    const { store, ensure, change } = await harness(list)
+    ensure()
+    await vi.advanceTimersByTimeAsync(3750)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(list).toHaveBeenCalledTimes(5)
+    const changedRows: PluginHostListEntry[] = [{ ...plugin(), status }]
+    list.mockResolvedValue(changedRows)
+
+    change()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(store.getState().plugins).toBe(changedRows)
+    expect(store.getState().fetchStatus).toBe('ready')
+    expect(list).toHaveBeenCalledTimes(6)
+    if (status === 'errored') {
+      await vi.advanceTimersByTimeAsync(3750)
+      expect(list).toHaveBeenCalledTimes(10)
+    }
+    expect(vi.getTimerCount()).toBe(0)
+  }
+)
+
+it('keeps retrying a failed list call even after exhausting errored-plugin retries', async () => {
+  const rows: PluginHostListEntry[] = [{ ...plugin(), status: 'errored' }]
+  const list = vi.fn<List>().mockResolvedValue(rows)
+  const { store } = await harness(list)
+  await store.getState().fetchPlugins()
+  await vi.advanceTimersByTimeAsync(3750)
+  expect(vi.getTimerCount()).toBe(0)
+  const failure = new Error('transport unavailable')
+  list.mockRejectedValue(failure)
+
+  await store.getState().fetchPlugins()
+  await vi.advanceTimersByTimeAsync(30_000)
+
+  expect(list.mock.calls.length).toBeGreaterThan(10)
+  expect(view(store)).toEqual(empty('error'))
+  expect(vi.getTimerCount()).toBe(1)
+  expect(console.error).toHaveBeenCalledExactlyOnceWith(
+    'Failed to load plugins; retrying:',
+    failure
+  )
+  list.mockResolvedValue(rows)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(view(store)).toEqual({ plugins: rows, panelErrors: {}, fetchStatus: 'ready' })
+  expect(vi.getTimerCount()).toBe(0)
+})
+
 it('keeps an authoritative replacement made reentrantly during loading above the older failure', async () => {
   const gate = Promise.withResolvers<PluginHostListEntry[]>()
   const rows = [plugin()]
