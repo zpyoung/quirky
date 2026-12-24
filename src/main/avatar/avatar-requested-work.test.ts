@@ -1,3 +1,5 @@
+import { BLOCKED_OPERATION_HANDOFF_FIXTURE } from '../../shared/fork-heimdall/blocked-operation-handoff-fixture'
+import { HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY } from '../../shared/fork-heimdall/capability'
 import { describe, expect, it } from 'vitest'
 import type { RuleScope } from '../../shared/avatar/avatar-types'
 import {
@@ -533,6 +535,65 @@ describe('relaying the user’s words', () => {
       })
     }
   )
+
+  it('pins a relayed escalation answer on a host with guarded answers', async () => {
+    const reply = 'Use main.'
+    const operation = BLOCKED_OPERATION_HANDOFF_FIXTURE.afterTransfer
+    const harness = createGateHarness(userTurn(reply))
+    harness.stores.inbox.save(
+      inboxItem({
+        kind: 'heimdall-escalation',
+        holdKey: `heimdall:run-1:${operation.subjectId}`,
+        createdAt: 3_000
+      })
+    )
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'heimdall:detail', () => ({
+      watcher: {
+        ownerFence: {
+          executionHostId: 'local',
+          schedulerOwner: 'local_host_service',
+          workspaceKey: 'local::/repos/web',
+          revision: 4
+        },
+        entry: { enrollment: { watcherId: 'run-1', repoId: 'repo-web', worktreeId: null } }
+      },
+      ledger: { entries: [] }
+    }))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'status.get', () => ({
+      capabilities: [HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY]
+    }))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'heimdall:blockedOperations', () => ({
+      operations: [operation]
+    }))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'heimdall:answerBlockedOperation', () => ({
+      status: 'applied',
+      operationId: 'op-1',
+      appliedAtMs: 1
+    }))
+    await harness.gate.invoke(SESSION_ID, {
+      verb: 'question.answer',
+      args: {
+        source: {
+          kind: 'heimdall-escalation',
+          watcherId: 'run-1',
+          escalationId: operation.subjectId
+        },
+        answer: { text: reply }
+      }
+    })
+    expect(harness.rpc.mutations()).toMatchObject([
+      {
+        method: 'heimdall:answerBlockedOperation',
+        params: {
+          command: {
+            occurrenceId: operation.occurrenceId,
+            expectedRevision: operation.revision,
+            body: reply
+          }
+        }
+      }
+    ])
+  })
 
   it('does not relay even literal user text to decisions reserved for the user', async () => {
     const harness = createGateHarness(userTurn('Yes'))

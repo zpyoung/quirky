@@ -1,3 +1,8 @@
+import type {
+  BlockedOperation,
+  BlockedOperationCommand,
+  BlockedOperationOutcome
+} from '../../shared/fork-heimdall/blocked-operation'
 import type { EnrollInput, EnrollResult } from '../../shared/fork-heimdall/watcher-types'
 import { heimdallEnrollmentRefusalError } from '../../shared/fork-heimdall/enrollment-refusal-error'
 import type { EnrollSuccess, HeimdallRemoteOwner } from '../../shared/fork-heimdall/api'
@@ -19,6 +24,10 @@ import {
   type FleetEnvironmentTransport
 } from './fleet-environment-transport'
 import { buildFleetSnapshot } from './fleet-projection'
+import {
+  answerRemoteBlockedOperation,
+  readRemoteBlockedOperations
+} from './fleet-remote-blocked-operations'
 import { HeimdallRemoteFleetMirrors } from './fleet-remote-mirrors'
 
 export type HeimdallFleetKernel = {
@@ -27,6 +36,8 @@ export type HeimdallFleetKernel = {
   detail(target: WatcherTarget): Promise<WatcherDetail>
   command(request: WatcherCommandRequest): Promise<WatcherCommandResult>
   debugReport(watcherId: string): Promise<HeimdallDebugReport>
+  blockedOperations(watcherId: string): Promise<BlockedOperation[]>
+  answerBlockedOperation(command: BlockedOperationCommand): Promise<BlockedOperationOutcome>
   subscribe(listener: () => void): () => void
 }
 
@@ -99,6 +110,24 @@ export class HeimdallFleetTransport {
     return request.target.connectionId === null
       ? this.kernel.command(request)
       : this.remote.command(request)
+  }
+
+  /** Null when the watcher's owner predates the blocked-operation contract. */
+  async blockedOperations(target: WatcherTarget): Promise<BlockedOperation[] | null> {
+    assertWellFormedTarget(target)
+    return target.connectionId === null
+      ? this.kernel.blockedOperations(target.watcherId)
+      : readRemoteBlockedOperations(this.environments, this.remote.mirror(target), target)
+  }
+
+  async answerBlockedOperation(
+    target: WatcherTarget,
+    command: BlockedOperationCommand
+  ): Promise<BlockedOperationOutcome> {
+    assertWellFormedTarget(target)
+    return target.connectionId === null
+      ? this.kernel.answerBlockedOperation(command)
+      : answerRemoteBlockedOperation(this.environments, this.remote.mirror(target), target, command)
   }
 
   async debugReport(target: WatcherTarget): Promise<unknown> {

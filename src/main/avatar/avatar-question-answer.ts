@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   AVATAR_UNSETTLEABLE_KINDS,
   type AvatarCoverableKind,
@@ -17,6 +18,7 @@ import {
   type AvatarHoldPort,
   type AvatarTurnContext
 } from './avatar-gate-contract'
+import { answerWaitingEscalation } from './avatar-escalation-answer'
 import { AvatarItemActionError, runItemAction, type AvatarItemAnswer } from './avatar-item-actions'
 import type { AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarSettlement } from './avatar-settle'
@@ -286,11 +288,7 @@ export class AvatarQuestionAnswerer {
           body
         })
       case 'heimdall-escalation':
-        return this.heimdallCommand(hostId, source.watcherId, {
-          kind: 'answer-escalation',
-          escalationId: source.escalationId,
-          body
-        })
+        return this.answerEscalation(hostId, source.watcherId, source.escalationId, body)
       case 'orchestration-gate':
         throw new AvatarGateError('avatar_verb_refused', GATE_NOT_ANSWERABLE, {
           gateId: source.gateId
@@ -307,6 +305,48 @@ export class AvatarQuestionAnswerer {
         return respondToChatQuestion(this.deps.rpc, hostId, source.sessionId, request, answer)
       }
     }
+  }
+
+  private async answerEscalation(
+    hostId: string,
+    watcherId: string,
+    escalationId: string,
+    body: string
+  ): Promise<unknown> {
+    if (body !== '') {
+      const shown = this.deps.stores.inbox
+        .listByState(['held', 'batched', 'direct', 'delivered-direct'])
+        .find((item) => {
+          const key = parseHoldKey(item.holdKey)
+          return (
+            item.hostId === hostId &&
+            key?.kind === 'heimdall' &&
+            key.watcherId === watcherId &&
+            key.entryId === escalationId
+          )
+        })
+      const guarded = await answerWaitingEscalation(
+        (method, params) => this.deps.rpc.call(hostId, method, params),
+        {
+          watcherId,
+          escalationId,
+          body,
+          operationId: `avatar:${randomUUID()}`,
+          shownAtMs: shown?.createdAt ?? null
+        }
+      )
+      if (guarded.status === 'not-waiting') {
+        throw new AvatarGateError('avatar_verb_refused', guarded.detail, { watcherId })
+      }
+      if (guarded.status === 'sent') {
+        return guarded.outcome
+      }
+    }
+    return this.heimdallCommand(hostId, watcherId, {
+      kind: 'answer-escalation',
+      escalationId,
+      body
+    })
   }
 
   private async heimdallCommand(

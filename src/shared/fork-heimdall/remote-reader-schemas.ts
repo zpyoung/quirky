@@ -1,5 +1,10 @@
 import type { z } from 'zod'
-import { EnrollSuccessSchema, HeimdallSubscriptionEventSchema } from './api'
+import {
+  BlockedOperationsResultSchema,
+  EnrollSuccessSchema,
+  HeimdallSubscriptionEventSchema
+} from './api'
+import { BlockedOperationOutcomeSchema } from './blocked-operation'
 import { WatcherCommandResultSchema, WatcherDetailSchema } from './fleet-types'
 
 type TraversableDefinition = z.ZodType['def'] & {
@@ -147,3 +152,5 @@ export const WatcherCommandResultReaderSchema = remoteReaderSchema(WatcherComman
 export const HeimdallSubscriptionEventReaderSchema = remoteReaderSchema(
   HeimdallSubscriptionEventSchema
 )
+export const BlockedOperationsResultReaderSchema = remoteReaderSchema(BlockedOperationsResultSchema)
+export const BlockedOperationOutcomeReaderSchema = remoteReaderSchema(BlockedOperationOutcomeSchema)

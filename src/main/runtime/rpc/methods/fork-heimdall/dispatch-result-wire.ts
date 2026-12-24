@@ -1,7 +1,12 @@
 import {
+  HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY,
   HEIMDALL_DISPATCH_RESULT_PRE_DISPATCH_FAILURE_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_ANSWER_ESCALATION_RUNTIME_CAPABILITY
 } from '../../../../../shared/fork-heimdall/capability'
+import {
+  redactBlockedOperation,
+  type BlockedOperation
+} from '../../../../../shared/fork-heimdall/blocked-operation'
 import type { WatcherDetail } from '../../../../../shared/fork-heimdall/fleet-types'
 import type { LedgerEntry, WatcherLedger } from '../../../../../shared/fork-heimdall/ledger-types'
 import type { RuntimeCapability } from '../../../../../shared/protocol-version'
@@ -85,4 +90,14 @@ export function projectHeimdallDetailForClient(
 ): WatcherDetail {
   const ledger = projectHeimdallLedgerForClient(detail.ledger, context)
   return ledger === detail.ledger ? detail : { ...detail, ledger }
+}
+
+/** Only a connection that negotiated the blocked-operation capability sees reasons and evidence. */
+export function projectBlockedOperationsForClient(
+  operations: BlockedOperation[],
+  context: HeimdallWireProjectionContext
+): BlockedOperation[] {
+  return needsProjection(context, HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY)
+    ? operations.map(redactBlockedOperation)
+    : operations
 }

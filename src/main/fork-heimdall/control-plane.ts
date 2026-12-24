@@ -1,3 +1,7 @@
+import type {
+  BlockedOperationCommand,
+  BlockedOperationOutcome
+} from '../../shared/fork-heimdall/blocked-operation'
 import { ApprovalScopeSchema } from '../../shared/fork-heimdall/gate'
 import {
   WatcherCommandRequestSchema,
@@ -15,6 +19,12 @@ import {
   voidUnanswerableQuestion,
   type QuestionLedgerAccess
 } from './question-resolution'
+import {
+  answerEscalationCommand,
+  resumeAnsweredRunner,
+  settleBlockedOperationCommand,
+  type EscalationAnswerDependencies
+} from './escalation-answer-settlement'
 import { WatcherEnrollmentControlLifecycle } from './control-enrollment-lifecycle'
 import { WatcherDeletionLifecycle } from './control-delete-lifecycle'
 import { WatcherControlEscalationLifecycle } from './control-escalation-lifecycle'
@@ -110,19 +120,25 @@ export class WatcherControlPlane {
     return this.serialized(request.target.watcherId, () => this.apply(request))
   }
 
+  answerBlockedOperation(command: BlockedOperationCommand): Promise<BlockedOperationOutcome> {
+    return this.serialized(String(command.scope?.runId), async () =>
+      settleBlockedOperationCommand(this.answerPath, command)
+    )
+  }
+
   hasPendingOperation(watcherId: string): boolean {
     return this.operationTails.has(watcherId)
   }
 
-  private serialized(
+  private serialized<TResult>(
     watcherId: string,
-    operation: () => Promise<WatcherCommandResult>
-  ): Promise<WatcherCommandResult> {
+    operation: () => Promise<TResult>
+  ): Promise<TResult | { status: 'indeterminate'; detail: string }> {
     const previous = this.operationTails.get(watcherId) ?? Promise.resolve()
-    const result: Promise<WatcherCommandResult> = previous
+    const result = previous
       .catch(() => undefined)
       .then(operation)
-      .catch((error: unknown) => ({ status: 'indeterminate', detail: errorText(error) }))
+      .catch((error: unknown) => ({ status: 'indeterminate' as const, detail: errorText(error) }))
     const tail = result.then(
       () => undefined,
       () => undefined
@@ -186,53 +202,14 @@ export class WatcherControlPlane {
       case 'stop-worker':
         return await this.stopWorker(enrollment, request.expectedOwner, request.command.dispatchId)
       case 'answer-escalation':
-        return this.answerEscalation(
+        return answerEscalationCommand(
+          this.answerPath,
           enrollment,
           request.expectedOwner,
           request.command.escalationId,
           request.command.body
         )
     }
-  }
-
-  private answerEscalation(
-    enrollment: WatcherEnrollment,
-    expectedOwner: WatcherOwnerFence,
-    escalationId: string,
-    body: string
-  ): WatcherCommandResult {
-    const preparation = this.escalations.prepareAnswerEscalation(
-      enrollment.watcherId,
-      escalationId,
-      body
-    )
-    if (preparation.status === 'refused') {
-      return refused('invalid-state', preparation.detail)
-    }
-    const commit = this.commit(
-      enrollment.watcherId,
-      expectedOwner,
-      { enabled: true },
-      preparation.apply
-    )
-    if (commit.status === 'refused') {
-      return commit
-    }
-    const updated = this.requireValidCommit(commit)
-    const runner = this.dependencies.runner(updated.watcherId)
-    if (runner) {
-      runner.enrollment = updated
-      runner.status = {
-        ...runner.status,
-        enabled: true,
-        state: 'watching',
-        phase: 'operator-answered',
-        reason: null,
-        parkReason: null
-      }
-      this.dependencies.runnerLoop.schedule(runner, 0)
-    }
-    return this.applied()
   }
 
   private approve(
@@ -420,6 +397,26 @@ export class WatcherControlPlane {
       this.dependencies.runnerLoop.schedule(runner, 0)
     }
     return this.applied()
+  }
+
+  private get answerPath(): EscalationAnswerDependencies {
+    return {
+      readEnrollment: (watcherId) => this.dependencies.enrollments.get(watcherId),
+      owns: this.dependencies.owns,
+      readLedger: (watcherId) => this.dependencies.ledger.read(watcherId),
+      escalations: this.escalations,
+      commit: (watcherId, expectedOwner, apply) =>
+        this.commit(watcherId, expectedOwner, { enabled: true }, apply),
+      resumed: (commit) => {
+        const updated = this.requireValidCommit(commit)
+        const runner = this.dependencies.runner(updated.watcherId)
+        if (runner) {
+          resumeAnsweredRunner(runner, updated)
+          this.dependencies.runnerLoop.schedule(runner, 0)
+        }
+      },
+      now: this.dependencies.now
+    }
   }
 
   private get questionLedger(): QuestionLedgerAccess {

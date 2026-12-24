@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto'
+import type {
+  BlockedOperation,
+  BlockedOperationCommand,
+  BlockedOperationOutcome
+} from '../../shared/fork-heimdall/blocked-operation'
 import { HEIMDALL_BUDGET_GENERATION_EVIDENCE_KIND } from '../../shared/fork-heimdall/budget'
-import { hasPendingAttemptOutcome } from '../../shared/fork-heimdall/ledger-queries'
 import type {
   KernelAction,
   SubmissionPreflightResult,
@@ -51,6 +55,7 @@ import {
 import { bootHeimdallKernelService } from './kernel-service-boot'
 import { shutdownHeimdallKernel } from './kernel-shutdown'
 import { setHeimdallMailboxWake } from './mailbox-wake-registry'
+import { restoredRunnerNeedsPulse } from './owner/owner-handoff-recovery'
 import {
   clearForcedHandoffPolicy,
   installForcedHandoffPolicy
@@ -203,6 +208,19 @@ export class HeimdallKernelServiceImpl implements HeimdallKernelService {
       throw new Error('Heimdall control plane is unavailable')
     }
     return this.controlPlane.command(request)
+  }
+
+  async blockedOperations(watcherId: string): Promise<BlockedOperation[]> {
+    this.ensureLoaded()
+    return this.requireReadModel().blockedOperations(this.requireEnrollmentRecord(watcherId))
+  }
+
+  answerBlockedOperation(command: BlockedOperationCommand): Promise<BlockedOperationOutcome> {
+    this.ensureLoaded()
+    if (!this.controlPlane) {
+      throw new Error('Heimdall control plane is unavailable')
+    }
+    return this.controlPlane.answerBlockedOperation(command)
   }
 
   subscribe(listener: () => void): () => void {
@@ -404,14 +422,7 @@ export class HeimdallKernelServiceImpl implements HeimdallKernelService {
     }
     const runner = this.requireRunnerLoop().createRunner(enrollment, kind)
     this.runners.set(enrollment.watcherId, runner)
-    const hasPendingOutcome = hasPendingAttemptOutcome(
-      this.requireRunnerLedger().read(enrollment.watcherId)
-    )
-    if (
-      schedule &&
-      enrollment.terminalAtMs === null &&
-      ((!enrollment.paused && enrollment.enabled) || hasPendingOutcome)
-    ) {
+    if (schedule && restoredRunnerNeedsPulse(this.requireRunnerLedger(), enrollment)) {
       this.requireRunnerLoop().schedule(runner, 0)
     }
     return runner

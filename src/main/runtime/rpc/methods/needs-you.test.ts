@@ -330,6 +330,8 @@ describe('needsYou.* methods', () => {
       }
     })
     expect(calls).toEqual([
+      // asks whether the host takes a guarded answer; this one predates it
+      { hostId: 'local', method: 'status.get', params: {} },
       {
         hostId: 'local',
         method: 'heimdall:detail',
@@ -513,7 +515,7 @@ describe('needsYou.* methods', () => {
         }
       }
     })
-    expect(calls).toHaveLength(2)
+    expect(calls).toHaveLength(3)
   })
 
   it('leaves the item open and answerable when its action fails', async () => {

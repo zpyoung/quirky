@@ -1,5 +1,6 @@
 import { HEIMDALL_CHANNELS } from '../../shared/fork-heimdall/api'
 import {
+  HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY,
   HEIMDALL_COMMANDS_RUNTIME_CAPABILITY,
   HEIMDALL_ENROLL_OWNER_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY,
@@ -44,6 +45,7 @@ export class RemoteFleetMirrorState {
   deleteSupport: HeimdallCommandSupport = 'unknown'
   answerEscalationSupport: HeimdallCommandSupport = 'unknown'
   enrollOwnerSupport: HeimdallCommandSupport = 'unknown'
+  blockedOperationSupport: HeimdallCommandSupport = 'unknown'
   parallelExecutionSupport: HeimdallCommandSupport = 'unknown'
   roleLaunchSupport: HeimdallCommandSupport = 'unknown'
   mergeCheckScopeSupport: HeimdallCommandSupport = 'unknown'
@@ -76,6 +78,7 @@ export class RemoteFleetMirrorState {
     this.deleteSupport = 'unknown'
     this.answerEscalationSupport = 'unknown'
     this.enrollOwnerSupport = 'unknown'
+    this.blockedOperationSupport = 'unknown'
     this.parallelExecutionSupport = 'unknown'
     this.roleLaunchSupport = 'unknown'
     this.mergeCheckScopeSupport = 'unknown'
@@ -118,6 +121,11 @@ export class RemoteFleetMirrorState {
     this.answerEscalationSupport = statusCapabilitySupport(
       status,
       HEIMDALL_WATCHER_ANSWER_ESCALATION_RUNTIME_CAPABILITY
+    )
+    // no published row depends on it, so it never needs its own change notification
+    this.blockedOperationSupport = statusCapabilitySupport(
+      status,
+      HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY
     )
     this.enrollOwnerSupport = statusCapabilitySupport(
       status,

@@ -1,5 +1,6 @@
 import { defineMethod, defineStreamingMethod } from '../../core'
 import {
+  BlockedOperationAnswerRequestSchema,
   EmptyHeimdallRequestSchema,
   HEIMDALL_CHANNELS,
   HeimdallEnrollRequestSchema,
@@ -9,6 +10,7 @@ import {
   type HeimdallFleetSnapshot,
   type WatcherDetail
 } from '../../../../../shared/fork-heimdall/api'
+import type { BlockedOperationOutcome } from '../../../../../shared/fork-heimdall/blocked-operation'
 import { heimdallEnrollmentRefusalError } from '../../../../../shared/fork-heimdall/enrollment-refusal-error'
 import { requireHeimdallKernel, requireHeimdallTransport } from './kernel-binding'
 import { HEIMDALL_OBJECTIVE_METHODS } from '../fork-heimdall-objective/objective-detail-method'
@@ -19,7 +21,10 @@ import {
   projectLegacyDebugReport,
   projectLegacyEnrollResult
 } from './legacy-wire'
-import { projectHeimdallDetailForClient } from './dispatch-result-wire'
+import {
+  projectBlockedOperationsForClient,
+  projectHeimdallDetailForClient
+} from './dispatch-result-wire'
 import {
   projectHeimdallDetailParkReasonForClient,
   projectHeimdallFleetSnapshotForClient,
@@ -112,6 +117,47 @@ export const HEIMDALL_METHODS = [
         return requireHeimdallKernel(runtime).command(request)
       }
       return requireHeimdallTransport(runtime).command(request)
+    }
+  }),
+  defineMethod({
+    name: HEIMDALL_CHANNELS.blockedOperations,
+    permission: 'workspace',
+    params: WatcherTargetSchema,
+    handler: async (target, context) => {
+      const { runtime, clientKind } = context
+      let operations
+      if (clientKind === 'runtime') {
+        assertLocalTarget(target)
+        operations = await requireHeimdallKernel(runtime).blockedOperations(target.watcherId)
+      } else {
+        operations = await requireHeimdallTransport(runtime).blockedOperations(target)
+      }
+      return {
+        operations: operations && projectBlockedOperationsForClient(operations, context)
+      }
+    }
+  }),
+  // no capability gate: the envelope is strictly narrower than `answer-escalation`
+  defineMethod({
+    name: HEIMDALL_CHANNELS.answerBlockedOperation,
+    permission: 'workspace',
+    params: BlockedOperationAnswerRequestSchema,
+    handler: async (
+      { target, command },
+      { runtime, clientKind }
+    ): Promise<BlockedOperationOutcome> => {
+      if (command.scope.runId !== target.watcherId) {
+        return {
+          status: 'refused',
+          reason: 'wrong-scope',
+          detail: 'The command names a different watcher than its target'
+        }
+      }
+      if (clientKind === 'runtime') {
+        assertLocalTarget(target)
+        return requireHeimdallKernel(runtime).answerBlockedOperation(command)
+      }
+      return requireHeimdallTransport(runtime).answerBlockedOperation(target, command)
     }
   }),
   defineMethod({

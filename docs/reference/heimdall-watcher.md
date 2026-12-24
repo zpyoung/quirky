@@ -293,8 +293,8 @@ re-wake; canonical intervention text is never silently shortened into validity.
 
 **You can answer in its place.** The `answer-escalation` command carries your reply while the
 watcher is parked on that exact escalation (`heimdall:command`, same path as every other watcher
-command). It reopens the deviation with a fresh retry-once budget, records the reply on the
-escalation entry, unparks the watcher, and schedules it immediately. The owner's next brief includes
+command). It reopens the deviation with a fresh retry-once budget and a new wake token and report
+path, records the reply on the escalation entry, unparks the watcher, and schedules it immediately. The owner's next brief includes
 an "Operator answer" section with your text. Answering the wrong escalation, or answering after the
 watcher has moved on, is refused as `invalid-state`. Older hosts that have not negotiated
 `heimdall.watcher-answer-escalation.v1` refuse the command as `unsupported-capability` instead of
@@ -313,6 +313,69 @@ bounded reader.
 > intent as much as of shipped behaviour, and re-read the code before relying on any detail.
 > `heimdall.enroll-owner.v1` is the wire capability a client must see advertised before it may send
 > owner fields to a remote host; `owner-intervention` is the separate per-enrollment action gate.
+
+### Blocked operations: who can move it forward
+
+A **blocked operation** is a versioned, read-only view of one thing a watcher is waiting on. It is
+derived from the ledger on every read; there is no second store or queue. The contract is in
+`src/shared/fork-heimdall/blocked-operation.ts` and is not specific to Heimdall.
+
+| Kind                | Heimdall source                           | Responder                    | Allowed actions                             |
+| ------------------- | ----------------------------------------- | ---------------------------- | ------------------------------------------- |
+| `owner-decision`    | an open owner deviation                   | the owner agent              | `intervene`                                 |
+| `owner-decision`    | an escalated deviation                    | you (answering in its place) | `answer`, only while parked on it           |
+| `owner-decision`    | any other park                            | you                          | `resume`, `reply-to-worker`, `raise-budget` |
+| `user-approval`     | an approval gate                          | you                          | `approve`                                   |
+| `automatic-retry`   | an attempt whose outcome is not yet known | the engine                   | none                                        |
+| `intentional-pause` | a paused watcher                          | you                          | `resume`                                    |
+
+Each operation carries the host, project, engine, run, occurrence, generation, revision, reason,
+evidence references, its one responder, the allowed actions, a wait policy, a fallback and its
+history. The **occurrence** changes when the same subject blocks again, the **generation** when the
+responder changes, and the **revision** with every durable change. A wait on a person is
+`indefinite` by policy. A pause has no recorded start time, so its wait age is unknown. Disarming a
+watcher or finishing it cancels what was waiting; nothing resumes it automatically.
+
+Only `answer` is settled through this contract. Every other action stays on its existing command,
+with that command's approval and capability checks. Seeing or holding an operation grants no write,
+spend or merge authority.
+
+**Reading and answering.** `heimdall:blockedOperations` returns the unsettled operations of one
+watcher. `heimdall:answerBlockedOperation` takes the target and a command naming the scope,
+occurrence, generation, revision, responder and an `operationId`. The host checks all of them in the
+same transaction that records the answer. A repeated `operationId` with the same body returns the
+first outcome; with a different body it is `operation-conflict`. Otherwise a command that is behind
+is refused: `wrong-scope`, `stale-occurrence`, `stale-generation`, `stale-revision`,
+`displaced-responder`, `already-settled` or `not-permitted`.
+
+**Handoff.** The ledger entry that moves a deviation to you also records that you are still to be
+told and, when it applies, that the watcher is still to be parked. After a crash in between, a later
+tick finishes both, once. So a plain Resume of a different park can be followed by an
+owner-escalation park.
+
+**Mixed versions.** Both methods are gated by `heimdall.blocked-operation.v1`:
+
+- The CLI and the Avatar use them when the host advertises the capability, and send
+  `answer-escalation` to a host that does not. That older command has no occurrence, so it can apply
+  to a later recurrence of the same escalation.
+- A desktop forwarding to an older owner does the same. An unreachable or unverified owner is an
+  error, never a reason to fall back.
+- A connection that did not negotiate the capability reads identity and state only: no reason,
+  evidence or operation ids.
+- Older clients keep `answer-escalation` unchanged. No ledger schema changed. An older host ignores
+  the new keys, and may drop them if it rewrites an entry.
+
+An Avatar answer to an inbox item is also refused when the waiting occurrence opened after the item
+was recorded. The CLI, and an Avatar answer with no item, pin what they read when sending, not what
+you saw earlier.
+
+**In the trace.** Each tick trace lists, under `snapshot.blockedOperations`, every current
+occurrence's kind, responder, wait age, number of transfers and disposition (`waiting`, `resolved`,
+`resumed` or `cancelled`). A disarmed or terminal watcher does not tick, so that final cancellation
+is visible in the operation itself and not in a trace.
+
+`blocked-operation-handoff-fixture.ts`, beside the contract, is data for other consumers: one
+occurrence read before and after a transfer, the next occurrence, and the verdict for each replay.
 
 ### Stalled and idle workers
 

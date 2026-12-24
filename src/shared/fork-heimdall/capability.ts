@@ -6,6 +6,10 @@ export const HEIMDALL_WATCHER_DELETE_RUNTIME_CAPABILITY = 'heimdall.watcher-dele
 // answer-escalation to an older host, and servers must strip humanReply from readers that lack it.
 export const HEIMDALL_WATCHER_ANSWER_ESCALATION_RUNTIME_CAPABILITY =
   'heimdall.watcher-answer-escalation.v1' as const
+// Why: the blocked-operation read and guarded answer are new methods. Clients must not call them on
+// an older host, and servers redact the read for connections that did not negotiate it.
+export const HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY =
+  'heimdall.blocked-operation.v1' as const
 // Why: a new DispatchResult refusal reason is persisted inside ledger rows. Servers must project
 // that optional result away unless the paired reader explicitly advertises the expanded enum.
 export const HEIMDALL_DISPATCH_RESULT_PRE_DISPATCH_FAILURE_RUNTIME_CAPABILITY =
@@ -50,5 +54,6 @@ export const HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY =
 export const HEIMDALL_REMOTE_CLIENT_CAPABILITIES = [
   HEIMDALL_DISPATCH_RESULT_PRE_DISPATCH_FAILURE_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_PARK_REASON_V2_RUNTIME_CAPABILITY,
-  HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY
+  HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY,
+  HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY
 ] as const

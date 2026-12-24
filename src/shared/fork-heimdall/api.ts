@@ -12,6 +12,7 @@ import {
   type WatcherTarget
 } from './fleet-types'
 import { EnrollInputSchema, WatcherListEntrySchema, type EnrollInput } from './watcher-types'
+import { BlockedOperationCommandSchema, BlockedOperationSchema } from './blocked-operation'
 import type { ObjectiveDetail } from '../fork-heimdall-objective/detail-types'
 
 export const HEIMDALL_CHANNELS = {
@@ -21,6 +22,8 @@ export const HEIMDALL_CHANNELS = {
   objectiveDetail: 'heimdall:objectiveDetail',
   command: 'heimdall:command',
   debugReport: 'heimdall:debugReport',
+  blockedOperations: 'heimdall:blockedOperations',
+  answerBlockedOperation: 'heimdall:answerBlockedOperation',
   subscribe: 'heimdall:subscribe',
   unsubscribe: 'heimdall:unsubscribe'
 } as const
@@ -57,6 +60,17 @@ export const HeimdallSubscriptionEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('end') }).strict()
 ])
 export type HeimdallSubscriptionEvent = z.infer<typeof HeimdallSubscriptionEventSchema>
+
+/** `operations` is null when the watcher's owner predates the contract. */
+export const BlockedOperationsResultSchema = z
+  .object({ operations: z.array(BlockedOperationSchema).nullable() })
+  .strict()
+export type BlockedOperationsResult = z.infer<typeof BlockedOperationsResultSchema>
+
+export const BlockedOperationAnswerRequestSchema = z
+  .object({ target: WatcherTargetSchema, command: BlockedOperationCommandSchema })
+  .strict()
+export type BlockedOperationAnswerRequest = z.infer<typeof BlockedOperationAnswerRequestSchema>
 
 export const EnrollSuccessSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('enrolled'), entry: WatcherListEntrySchema }).strict(),

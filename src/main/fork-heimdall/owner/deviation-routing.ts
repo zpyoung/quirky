@@ -146,7 +146,8 @@ export async function driveOwnerDeviation(
       deps.ledgerRecord,
       enrollment.watcherId,
       pending,
-      'undecodable-deviation-record'
+      'undecodable-deviation-record',
+      { parks: true }
     )
     deps.park({
       kind: 'owner-escalation',
@@ -322,16 +323,7 @@ async function handleUnreachable(
     markOwnerTurnSent(deps.ledgerRecord, enrollment.watcherId, rewoken)
     return 'handled'
   }
-  closeOwnerInterval(deps.budgetClock, runner)
-  escalateDeviationToHuman(deps.ledgerRecord, enrollment.watcherId, pending, decision.reason)
-  if (!deviationIsDispatchScoped(deviation, runner, ledger)) {
-    deps.park({
-      kind: 'owner-escalation',
-      escalationId: pending.escalationId,
-      reason: decision.reason
-    })
-  }
-  return 'handled'
+  return handOwnerDeviationToHuman(deps, runner, ledger, deviation, pending, decision.reason)
 }
 
 async function handleActionGate(
@@ -377,12 +369,7 @@ async function handleRejection(
 ): Promise<DriveOwnerDeviationOutcome> {
   const enrollment = runner.enrollment
   if (deviationRetriesExhausted(pending)) {
-    closeOwnerInterval(deps.budgetClock, runner)
-    escalateDeviationToHuman(deps.ledgerRecord, enrollment.watcherId, pending, reason)
-    if (!deviationIsDispatchScoped(deviation, runner, ledger)) {
-      deps.park({ kind: 'owner-escalation', escalationId: pending.escalationId, reason })
-    }
-    return 'handled'
+    return handOwnerDeviationToHuman(deps, runner, ledger, deviation, pending, reason)
   }
   const rewoken = reRaiseDeviation(deps.ledgerRecord, enrollment.watcherId, pending, reason)
   const failure = await sendOwnerBrief(
@@ -413,8 +400,9 @@ function handOwnerDeviationToHuman(
   const watcherId = runner.enrollment.watcherId
   closeOwnerInterval(deps.budgetClock, runner)
   clearOwnerSubmissionRejection(runner, current)
-  escalateDeviationToHuman(deps.ledgerRecord, watcherId, current, reason)
-  if (!deviationIsDispatchScoped(deviation, runner, ledger)) {
+  const parks = !deviationIsDispatchScoped(deviation, runner, ledger)
+  escalateDeviationToHuman(deps.ledgerRecord, watcherId, current, reason, { parks })
+  if (parks) {
     deps.park({ kind: 'owner-escalation', escalationId: current.escalationId, reason })
   }
   return 'handled'
@@ -491,14 +479,26 @@ async function applyAgnosticMove(
     if (!runner.leaseGuard) {
       throw new Error('Owner worker stop reached a durable outcome without a lease')
     }
-    await applyOwnerWorkerStop({
+    const deviation = decodeOwnerDeviation(pending)
+    const parks =
+      !deviation ||
+      !deviationIsDispatchScoped(
+        deviation,
+        runner,
+        deps.ledgerRecord.ledgerStore.read(enrollment.watcherId)
+      )
+    const failure = await applyOwnerWorkerStop({
       watcherId: enrollment.watcherId,
       pending,
       move,
+      parks,
       ledgerRecord: deps.ledgerRecord,
       lease: runner.leaseGuard,
       stopWorker: deps.stopWorker
     })
+    if (failure !== null && parks) {
+      deps.park({ kind: 'owner-escalation', escalationId: pending.escalationId, reason: failure })
+    }
     return
   }
   if (move.kind === 'continue') {
@@ -515,10 +515,11 @@ async function applyAgnosticMove(
   } else {
     reason = move.kind === 'ask-human' ? move.question : move.rationale
   }
-  escalateDeviationToHuman(deps.ledgerRecord, enrollment.watcherId, pending, reason)
   const deviation = decodeOwnerDeviation(pending)
   const ledger = deps.ledgerRecord.ledgerStore.read(enrollment.watcherId)
-  if (!deviation || !deviationIsDispatchScoped(deviation, runner, ledger)) {
+  const parks = !deviation || !deviationIsDispatchScoped(deviation, runner, ledger)
+  escalateDeviationToHuman(deps.ledgerRecord, enrollment.watcherId, pending, reason, { parks })
+  if (parks) {
     deps.park({ kind: 'owner-escalation', escalationId: pending.escalationId, reason })
   }
 }

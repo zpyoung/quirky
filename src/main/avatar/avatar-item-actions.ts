@@ -7,6 +7,7 @@ import { validateAskAnswerSubmission } from '../../shared/fork-ask-question-tool
 import { buildResultSummary } from '../../shared/fork-ask-question-tool/ask-answer-value-parsing'
 import { validateAskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
 import { ApprovalScopeSchema } from '../../shared/fork-heimdall/ledger-types'
+import { answerWaitingEscalation } from './avatar-escalation-answer'
 import {
   AvatarItemActionError,
   type AvatarItemActionRunner,
@@ -253,6 +254,28 @@ async function answerEscalation(
   const body = (answer.text ?? answer.optionId ?? '').trim()
   if (body.length === 0) {
     fail('answer-does-not-fit', 'An escalation needs a written answer.')
+  }
+  // a rejected approval reuses this command but names no owner escalation
+  if (item.kind === 'heimdall-escalation') {
+    const guarded = await answerWaitingEscalation(
+      (method, params) => run(item.hostId, method, params),
+      {
+        watcherId: key.watcherId,
+        escalationId: key.entryId,
+        body,
+        operationId: `avatar:${item.id}`,
+        shownAtMs: item.createdAt
+      }
+    )
+    if (guarded.status === 'not-waiting') {
+      fail('escalation-gone', guarded.detail)
+    }
+    if (guarded.status === 'sent') {
+      if (guarded.outcome.status !== 'applied') {
+        fail('escalation-gone', guarded.outcome.detail)
+      }
+      return ['heimdall:answerBlockedOperation']
+    }
   }
   const detail = await watcherDetail(run, item, key.watcherId)
   await run(item.hostId, 'heimdall:command', {

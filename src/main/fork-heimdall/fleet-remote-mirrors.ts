@@ -180,6 +180,10 @@ export class HeimdallRemoteFleetMirrors {
     }
   }
 
+  mirror(target: WatcherTarget): RemoteFleetMirrorState | undefined {
+    return this.mirrors.get(target.connectionId!)
+  }
+
   command(request: WatcherCommandRequest): Promise<WatcherCommandResult> {
     return commandRemoteWatcher(
       this.environments,

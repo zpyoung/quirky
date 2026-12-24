@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { holdKeyOf } from '../../shared/avatar/avatar-hold-keys'
+import { BLOCKED_OPERATION_HANDOFF_FIXTURE } from '../../shared/fork-heimdall/blocked-operation-handoff-fixture'
+import { HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY } from '../../shared/fork-heimdall/capability'
 import { inboxItem } from './avatar-gate.test-fixture'
 import { AvatarItemActionError } from './avatar-item-action-errors'
 import { runItemAction, type AvatarItemActionRunner } from './avatar-item-actions'
@@ -63,5 +65,49 @@ describe('runItemAction for a choice question', () => {
       answers: { watch: { value: 'only the ones I tap', source: 'other' } },
       skipped: []
     })
+  })
+})
+
+describe('runItemAction for a watcher escalation on a host with guarded answers', () => {
+  const operation = BLOCKED_OPERATION_HANDOFF_FIXTURE.afterTransfer
+  const host = () =>
+    vi.fn<AvatarItemActionRunner>(async (_hostId, method) => {
+      switch (method) {
+        case 'status.get':
+          return { capabilities: [HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY] }
+        case 'heimdall:blockedOperations':
+          return { operations: [operation] }
+        default:
+          return { status: 'applied', operationId: 'avatar:itm_1', appliedAtMs: 1 }
+      }
+    })
+  const item = (createdAt: number) =>
+    inboxItem({
+      kind: 'heimdall-escalation',
+      holdKey: `heimdall:run-1:${operation.subjectId}`,
+      createdAt
+    })
+
+  it('answers the occurrence that was open when the item was shown', async () => {
+    const run = host()
+    await runItemAction(run, item(3_000), { text: 'Use main.' }, 'user')
+    expect(run).toHaveBeenLastCalledWith('local', 'heimdall:answerBlockedOperation', {
+      target: { watcherId: 'run-1', connectionId: null, pairingRevision: null },
+      command: expect.objectContaining({
+        occurrenceId: operation.occurrenceId,
+        expectedRevision: operation.revision
+      })
+    })
+  })
+
+  it('sends nothing for an item recorded before the waiting occurrence opened', async () => {
+    const run = host()
+    await expect(
+      runItemAction(run, item(500), { text: 'Use main.' }, 'user')
+    ).rejects.toMatchObject({ reason: 'escalation-gone' })
+    expect(run.mock.calls.map(([, method]) => method)).toEqual([
+      'status.get',
+      'heimdall:blockedOperations'
+    ])
   })
 })

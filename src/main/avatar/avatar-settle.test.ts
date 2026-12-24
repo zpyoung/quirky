@@ -94,6 +94,7 @@ function recordingRunner(): {
           ![
             'ask.snapshot',
             'heimdall:detail',
+            'status.get',
             'loops:get',
             'project.list',
             'worktree.show'

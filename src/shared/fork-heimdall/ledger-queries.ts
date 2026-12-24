@@ -125,6 +125,27 @@ export function getLatestEscalations(ledger: WatcherLedger): readonly Escalation
   return [...latestById.values()]
 }
 
+/** Revisions of `escalationId` since it was last reopened after settling. */
+export function getCurrentEscalationOccurrence(
+  ledger: WatcherLedger,
+  escalationId: string
+): readonly EscalationEntry[] {
+  let revisions: EscalationEntry[] = []
+  let settled = false
+  for (const entry of ledger.entries) {
+    if (entry.kind !== 'escalation' || entry.escalationId !== escalationId) {
+      continue
+    }
+    const unsettled = entry.status === 'open' || entry.status === 'escalated'
+    if (settled && unsettled) {
+      revisions = []
+    }
+    settled = !unsettled
+    revisions.push(entry)
+  }
+  return revisions
+}
+
 export function getLatestUnresolvedAwaitingApprovalEscalation(
   ledger: WatcherLedger,
   scope: ApprovalScope
