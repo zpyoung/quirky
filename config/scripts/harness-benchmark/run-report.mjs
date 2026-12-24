@@ -71,7 +71,12 @@ function outcomes(records) {
 }
 
 const modelId = (name) => name?.split('/').at(-1) ?? null
-const isSameModel = (chosen, served) => served.startsWith(chosen) || chosen.startsWith(served)
+/** Providers add the date of a release to a model's name. Any other addition is another model. */
+const RELEASE_DATE = /^-(?:\d{8}|\d{4}-\d{2}-\d{2})$/
+/** A context size in brackets asks the same model for more room. */
+const withoutContextSize = (name) => name.replace(/\[\w+\]$/, '')
+const isSameModel = (chosen, served) =>
+  served === chosen || (served.startsWith(chosen) && RELEASE_DATE.test(served.slice(chosen.length)))
 
 /** Whether a difference between two arms can be put down to their harness. */
 function cohortOf(left, right, recordsOf) {
@@ -88,11 +93,17 @@ function cohortOf(left, right, recordsOf) {
   if (first.effort !== second.effort) {
     return { cohort: 'mixed-model', why: 'different-effort' }
   }
+  const chosen = withoutContextSize(modelId(first.model) ?? '')
   const served = [left, right].map(({ armId }) =>
-    recordsOf(armId).flatMap(({ modelsServed }) => modelsServed.map(modelId))
+    recordsOf(armId).flatMap(({ modelsServed }) =>
+      modelsServed.map((name) => withoutContextSize(modelId(name)))
+    )
   )
-  if (served.flat().some((name) => !isSameModel(modelId(first.model), name))) {
+  if (served.flat().some((name) => !isSameModel(chosen, name))) {
     return { cohort: 'mixed-model', why: 'another-model-answered' }
+  }
+  if (new Set(served.flat().filter((name) => name !== chosen)).size > 1) {
+    return { cohort: 'mixed-model', why: 'different-releases-answered' }
   }
   return {
     cohort: 'model-matched',

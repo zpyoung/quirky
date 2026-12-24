@@ -118,6 +118,18 @@ describe('comparisons', () => {
     ])
   })
 
+  it('does not take a sibling with a longer name for the chosen model', () => {
+    for (const sibling of ['model-a-mini', 'model-a-2', 'model-a5', 'model']) {
+      expect(cohort(comparator(served(sibling)))).toEqual(['mixed-model', 'another-model-answered'])
+    }
+  })
+
+  it('keeps two dated releases of one model apart', () => {
+    expect(
+      cohort(comparator(served('model-a-2026-01-01')), control(served('model-a-2025-01-01')))
+    ).toEqual(['mixed-model', 'different-releases-answered'])
+  })
+
   it('says when a harness did not report its model', () => {
     expect(cohort(comparator(served()))).toEqual(['model-matched', 'model-not-reported'])
   })
