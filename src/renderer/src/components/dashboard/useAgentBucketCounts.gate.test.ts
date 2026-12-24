@@ -15,6 +15,7 @@ function storeState(): AppState {
   return {
     repos: [],
     worktreesByRepo: {},
+    detectedWorktreesByRepo: {},
     tabsByWorktree: {},
     unifiedTabsByWorktree: {},
     agentStatusByPaneKey: {},
@@ -136,6 +137,15 @@ describe('agent bucket count input gate', () => {
     expect(second.agentStatusEpoch).toBe(1)
   })
 
+  it('invalidates when the detected checkout inventory changes without a status ping', () => {
+    const state = storeState()
+    const first = selectAgentBucketCountState(state)
+    const detectedWorktreesByRepo = {}
+    const next = selectAgentBucketCountState({ ...state, detectedWorktreesByRepo })
+    expect(next).not.toBe(first)
+    expect(next.detectedWorktreesByRepo).toBe(detectedWorktreesByRepo)
+  })
+
   it('carries every slice the counts read, and settings pinned to null', () => {
     const state = storeState()
     const inputs = selectAgentBucketCountState(state)
@@ -143,6 +153,7 @@ describe('agent bucket count input gate', () => {
     for (const key of [
       'repos',
       'worktreesByRepo',
+      'detectedWorktreesByRepo',
       'tabsByWorktree',
       'unifiedTabsByWorktree',
       'agentStatusByPaneKey',

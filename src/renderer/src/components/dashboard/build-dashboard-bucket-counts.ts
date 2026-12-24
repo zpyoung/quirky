@@ -1,10 +1,10 @@
 import type { DashboardBucket } from '../../../../shared/dashboard-snapshot'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 import type { DashboardSnapshotState } from './build-dashboard-snapshot'
+import { dashboardSessionWorkspaceIds } from './dashboard-session-workspaces'
 import {
   collectActiveDashboardWorkspaces,
-  type ActiveDashboardWorkspace,
-  type DashboardWorkspaceState
+  type ActiveDashboardWorkspace
 } from './dashboard-snapshot-workspaces'
 import { selectDashboardOrchestration } from './dashboard-orchestration-selection'
 import {
@@ -36,6 +36,8 @@ type ActiveWorkspacesMemo = {
   projectGroups: unknown
   floatingTabs: unknown
   floatingUnifiedTabs: unknown
+  detectedWorktreesByRepo: unknown
+  sessionWorkspaceIds: readonly string[]
   workspaces: ActiveDashboardWorkspace[]
 }
 
@@ -71,9 +73,10 @@ export function createDashboardBucketCountsCache(): DashboardBucketCountsCache {
  * including floating tab buckets for agents outside registered workspaces.
  */
 function selectActiveDashboardWorkspaces(
-  state: DashboardWorkspaceState,
+  state: DashboardSnapshotState,
   cache: DashboardBucketCountsCache | undefined
 ): ActiveDashboardWorkspace[] {
+  const sessionWorkspaceIds = dashboardSessionWorkspaceIds(state)
   const memo = cache?.activeWorkspaces
   if (
     memo &&
@@ -82,11 +85,14 @@ function selectActiveDashboardWorkspaces(
     memo.folderWorkspaces === state.folderWorkspaces &&
     memo.projectGroups === state.projectGroups &&
     memo.floatingTabs === state.tabsByWorktree?.[FLOATING_TERMINAL_WORKTREE_ID] &&
-    memo.floatingUnifiedTabs === state.unifiedTabsByWorktree?.[FLOATING_TERMINAL_WORKTREE_ID]
+    memo.floatingUnifiedTabs === state.unifiedTabsByWorktree?.[FLOATING_TERMINAL_WORKTREE_ID] &&
+    memo.detectedWorktreesByRepo === state.detectedWorktreesByRepo &&
+    memo.sessionWorkspaceIds.length === sessionWorkspaceIds.length &&
+    memo.sessionWorkspaceIds.every((id, index) => id === sessionWorkspaceIds[index])
   ) {
     return memo.workspaces
   }
-  const workspaces = collectActiveDashboardWorkspaces(state, false)
+  const workspaces = collectActiveDashboardWorkspaces(state, false, sessionWorkspaceIds)
   if (cache) {
     cache.activeWorkspaces = {
       repos: state.repos,
@@ -95,6 +101,8 @@ function selectActiveDashboardWorkspaces(
       projectGroups: state.projectGroups,
       floatingTabs: state.tabsByWorktree?.[FLOATING_TERMINAL_WORKTREE_ID],
       floatingUnifiedTabs: state.unifiedTabsByWorktree?.[FLOATING_TERMINAL_WORKTREE_ID],
+      detectedWorktreesByRepo: state.detectedWorktreesByRepo,
+      sessionWorkspaceIds,
       workspaces
     }
   }
