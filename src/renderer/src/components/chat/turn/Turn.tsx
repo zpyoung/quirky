@@ -60,6 +60,7 @@ import { TurnFooter } from './TurnFooter'
 import { TurnStub } from './TurnStub'
 import { VisualBlock } from './VisualBlock'
 import { parseScreenContextEnvelope } from '../../../../../shared/avatar/avatar-envelopes'
+import { AvatarHostNoteRow, hostNoteOf } from './AvatarHostNoteRow'
 import { AvatarContextChip } from '../../avatar/AvatarContextChip'
 import { readNativeChatReply } from '../../../../../shared/native-chat-reply'
 import { ChatReplyAction } from './ChatReply'
@@ -81,14 +82,17 @@ function userCopyText(message: AgentJournalMessageItem): string {
 }
 
 /** The turn as plain text for Copy: the owner's message (a ping's own words), then the agent's prose. */
-function turnCopyText(turn: ChatTurn): string {
-  const user = turn.user?.body.kind === 'message' ? userCopyText(turn.user.body) : ''
+function turnCopyText(turn: ChatTurn, hostSentItemIds?: ReadonlySet<string>): string {
+  const user =
+    turn.user?.body.kind === 'message' && !hostNoteOf(turn.user, hostSentItemIds)
+      ? userCopyText(turn.user.body)
+      : ''
   const prose = turn.blocks.flatMap((block) => (block.type === 'prose' ? [block.text] : []))
   return [user, ...prose].filter((part) => part !== '').join('\n\n')
 }
 
 function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
-  const { rewind, onReply } = useChatTurnEnv()
+  const { rewind, onReply, hostSentItemIds } = useChatTurnEnv()
   const user = turn.user
   if (!user || user.body.kind !== 'message') {
     return null
@@ -99,6 +103,15 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
     return (
       <>
         <PingTurnMessage ping={ping} />
+        <ChatDeliveryError itemId={user.itemId} />
+      </>
+    )
+  }
+  const hostNote = hostNoteOf(user, hostSentItemIds)
+  if (hostNote) {
+    return (
+      <>
+        <AvatarHostNoteRow note={hostNote} />
         <ChatDeliveryError itemId={user.itemId} />
       </>
     )
@@ -153,7 +166,7 @@ function UserMessage({ turn }: { turn: ChatTurn }): React.JSX.Element | null {
             onReply={onReply}
           />
           {turn.switched ? (
-            <TurnActionsMenu turn={turn} copyText={turnCopyText(turn)} />
+            <TurnActionsMenu turn={turn} copyText={turnCopyText(turn, hostSentItemIds)} />
           ) : canRewind ? (
             <NativeChatRewindAction itemId={user.itemId} rewind={rewind} />
           ) : null}

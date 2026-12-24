@@ -426,6 +426,13 @@
       "artifacts": ["appearance-screenshots-plugins"]
     },
     {
+      "id": "avatar-host-note-lines",
+      "sourceSha": "cfd9cd04b3cc7d3d51048250c492f113786b7b37",
+      "runId": 51599883746,
+      "specs": ["tests/e2e/avatar-queued-reply-context.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-data-purge",
       "sourceSha": "67b1ba4f2a275599880cc9634ed3b4b1047b4d17",
       "runId": 49113357239,

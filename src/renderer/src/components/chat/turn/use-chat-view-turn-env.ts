@@ -7,6 +7,7 @@ import type {
   useStructuredAgentSession
 } from '../../native-chat/use-structured-agent-session'
 import type { ChatTurnEnv } from './chat-turn-env'
+import { hostSentItemIds } from './AvatarHostNoteRow'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
 
@@ -21,17 +22,25 @@ type Supplied = Omit<
   | 'onSendComments'
   | 'hostServesV1ChatMethods'
   | 'harnessCapabilities'
+  | 'hostSentItemIds'
 >
 
 /** What a transcript's rows act through, built from the chat's session and what its mount adds. */
 export function useChatViewTurnEnv(
   controller: Pick<
     Controller,
-    'prompts' | 'send' | 'respond' | 'cancel' | 'turnId' | 'rewind' | 'subagentRoster'
+    | 'prompts'
+    | 'send'
+    | 'respond'
+    | 'cancel'
+    | 'turnId'
+    | 'rewind'
+    | 'subagentRoster'
+    | 'submissions'
   >,
   supplied: Supplied
 ): ChatTurnEnv {
-  const { prompts, send, respond, cancel, turnId, rewind, subagentRoster } = controller
+  const { prompts, send, respond, cancel, turnId, rewind, subagentRoster, submissions } = controller
   const {
     sessionId,
     target,
@@ -59,6 +68,7 @@ export function useChatViewTurnEnv(
     [harnesses]
   )
   const answerableAskIds = useMemo(() => new Set(prompts.map((prompt) => prompt.itemId)), [prompts])
+  const hostSent = useMemo(() => hostSentItemIds(submissions), [submissions])
   return useMemo<ChatTurnEnv>(
     () => ({
       sessionId,
@@ -66,6 +76,7 @@ export function useChatViewTurnEnv(
       roster: subagentRoster,
       rewind: rewind.surface,
       answerableAskIds,
+      hostSentItemIds: hostSent,
       respond,
       cancelAsk: (item: StructuredPromptItem) => {
         void cancel(turnId ?? undefined, { itemId: item.itemId, expectedRevision: item.revision })
@@ -94,6 +105,7 @@ export function useChatViewTurnEnv(
       consult,
       watchAgentsCard,
       answerableAskIds,
+      hostSent,
       cancel,
       harnessCapabilities,
       fork,

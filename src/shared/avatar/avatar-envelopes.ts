@@ -6,6 +6,7 @@ import {
   type InboxBatch,
   type ScreenContext
 } from './avatar-types'
+import { AVATAR_RULES_UPDATE_HEADER, isRulesUpdateText } from './avatar-visible-rules'
 
 const SCREEN_CONTEXT_OPEN = '<screen-context>'
 const SCREEN_CONTEXT_CLOSE = '</screen-context>'
@@ -43,6 +44,106 @@ export function formatInboxBatchEnvelope(
     userActions: batch.userActions.map(userActionOf)
   }
   return `<inbox-batch id=${escapedJson(batch.batchId)}>${escapedJson(payload)}</inbox-batch>`
+}
+
+const INBOX_BATCH_OPEN = '<inbox-batch id='
+const INBOX_BATCH_ENVELOPE = /^<inbox-batch id=("(?:[^"\\\n<>]|\\.)*")>([^<>]*)<\/inbox-batch>\s*$/
+
+/** A message Quirky wrote to the avatar, reduced to what the user would want to read of it. */
+export type AvatarHostNote = {
+  rulesChanged: boolean
+  /** First line of each item Quirky passed on. */
+  reports: string[]
+  /** What the user chose on each card they acted on; null when the card gave no label. */
+  answers: (string | null)[]
+}
+
+function firstLine(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null
+  }
+  const line = value
+    .split('\n')
+    .map((part) => part.trim())
+    .find((part) => part !== '')
+  return line ?? null
+}
+
+function records(value: unknown): Record<string, unknown>[] | null {
+  if (!Array.isArray(value)) {
+    return null
+  }
+  return value.every((entry) => typeof entry === 'object' && entry !== null)
+    ? value.filter(
+        (entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null
+      )
+    : null
+}
+
+function userActionAnswer(action: Record<string, unknown>): string | null {
+  if (typeof action.answerLabel === 'string' && action.answerLabel.trim() !== '') {
+    return action.answerLabel.trim()
+  }
+  const answer = action.answer
+  return typeof answer === 'object' && answer !== null && 'text' in answer
+    ? firstLine(answer.text)
+    : null
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+function readInboxBatchEnvelope(text: string): Pick<AvatarHostNote, 'reports' | 'answers'> | null {
+  const match = INBOX_BATCH_ENVELOPE.exec(text)
+  if (!match || typeof parseJson(match[1] ?? '') !== 'string') {
+    return null
+  }
+  const payload = parseJson(match[2] ?? '')
+  if (typeof payload !== 'object' || payload === null) {
+    return null
+  }
+  const items = records('items' in payload ? payload.items : undefined)
+  const userActions = records('userActions' in payload ? payload.userActions : undefined)
+  if (items === null || userActions === null) {
+    return null
+  }
+  return {
+    reports: items.flatMap((item) => {
+      const line = firstLine(item.originalText)
+      return line === null ? [] : [line]
+    }),
+    answers: userActions.map(userActionAnswer)
+  }
+}
+
+/**
+ * Reads a message that is wholly Quirky's own note to the avatar: an inbox-batch envelope, a
+ * rules update, or a rules update then an envelope, exactly as Quirky writes them. Null when
+ * anything else is in the text or nothing would be shown, so other words always stay visible.
+ */
+export function readAvatarHostNote(text: string): AvatarHostNote | null {
+  const rulesChanged = text.startsWith(AVATAR_RULES_UPDATE_HEADER)
+  const batchAt = rulesChanged ? text.indexOf(`\n\n${INBOX_BATCH_OPEN}`) : 0
+  const rules = rulesChanged ? (batchAt === -1 ? text : text.slice(0, batchAt)) : ''
+  if (rulesChanged && !isRulesUpdateText(rules)) {
+    return null
+  }
+  const batch =
+    batchAt === -1
+      ? { reports: [], answers: [] }
+      : readInboxBatchEnvelope(text.slice(rulesChanged ? batchAt + 2 : 0))
+  if (batch === null) {
+    return null
+  }
+  if (!rulesChanged && batch.reports.length === 0 && batch.answers.length === 0) {
+    return null
+  }
+  return { rulesChanged, ...batch }
 }
 
 function boundedScreenContext(ctx: ScreenContext): ScreenContext {
