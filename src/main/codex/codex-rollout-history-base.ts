@@ -112,6 +112,7 @@ function historyBase(line: string | null): HistoryBase | null {
   if (!base) {
     return null
   }
+  // Codex stores a rollout ID here; it differs from the thread ID once the parent was reverted.
   const threadId = base.thread_id
   const endOrdinalExclusive = base.end_ordinal_exclusive
   const endByteOffset = base.end_byte_offset

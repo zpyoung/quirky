@@ -164,6 +164,20 @@ describe('a fork whose rollout holds only its own records', () => {
     )
   })
 
+  it('moves a reverted parent, which the fork names by rollout ID', async () => {
+    const rolloutId = '019a3333-3333-7333-8333-333333333333'
+    const day = join('sessions', '2026', '10', '04')
+    const reverted = join(day, `rollout-2026-10-04T11-00-00-${parentId}_${rolloutId}.jsonl`)
+    const original = join(day, parentName)
+    writeFileSync(transcriptPath, meta(sessionId, rolloutId))
+    write(homes.original, reverted, meta(parentId, parentId))
+    write(homes.original, original, meta(parentId))
+
+    expect(await restartOnSelectedAccount()).toMatchObject({ codexHomePath: homes.selected })
+    expect(readFileSync(join(homes.selected, reverted), 'utf8')).toBe(meta(parentId, parentId))
+    expect(readFileSync(join(homes.selected, original), 'utf8')).toBe(meta(parentId))
+  })
+
   it('accepts an identical copy of the parent in the selected home', async () => {
     const parentRollout = join('sessions', '2026', '10', '04', parentName)
     write(homes.original, parentRollout, meta(parentId))
