@@ -121,7 +121,7 @@ quirky worktree rm --worktree id:<worktreeId> --force --json
 
 `view list` prints the workspace views saved on a host, plus the built-in All (`all`) and Needs you (`needs-you`). Name a view by its id or its name. If several views share a name, the command fails with `view_ambiguous` and lists their ids.
 
-`worktree list --view` returns the git worktrees and folder workspaces the view matches, in the view's order. It uses the view as saved, so unsaved filter changes in an open window don't apply. It only reads: no window changes its view. Each host answers with its own saved views, so pass `--environment <name>` to use the ones saved on a paired server.
+`worktree list --view` returns the git worktrees and folder workspaces the view matches, in the view's order. It uses the view as saved, so unsaved filter changes in an open window don't apply. It only reads: no window changes its view. A workspace stays in the result when the host hasn't loaded its pull or merge request, even if the view hides completed or passing ones. Each host answers with its own saved views, so pass `--environment <name>` to use the ones saved on a paired server.
 
 The result's `view` field names tags the filter could not use: `deletedTags` are ignored, and `unresolvedTags` may still exist on a paired server.
 

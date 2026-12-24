@@ -1,5 +1,7 @@
 import { parseExecutionHostId, type ExecutionHostId } from '../../../shared/execution-host'
+import { withoutAvatarHomeFolders } from '../../../shared/avatar/avatar-home-paths'
 import { folderWorkspaceToWorktree } from '../../../shared/folder-workspace-worktree'
+import { worktreeKeysWaiting } from '../../../shared/needs-you/needs-you-types'
 import type { RuntimeListingHostScope } from '../../../shared/runtime-listing-host-scope'
 import type {
   RuntimeWorktreeListResult,
@@ -10,6 +12,7 @@ import type {
   WorkspaceViewSummary,
   WorkspaceViewWorktreesResult
 } from '../../../shared/workspace-view/workspace-view-listing'
+import { getNeedsYouLedger } from '../../needs-you/needs-you-ledger'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
 import { DEFAULT_WORKTREE_LIST_LIMIT } from '../quirky-runtime-postlude'
 import { withoutWorktreeLineage } from '../runtime-worktree-path-identity'
@@ -79,17 +82,18 @@ export async function listWorkspaceViewWorktrees(
   const psRowIds = new Set(psRows.map((row) => row.worktreeId))
   const folders: RuntimeWorktreeRecord[] = repo
     ? []
-    : runtime
-        .listVisibleFolderWorkspaces()
+    : withoutAvatarHomeFolders(runtime.listVisibleFolderWorkspaces())
         .map((folder) => withoutWorktreeLineage(folderWorkspaceToWorktree(folder)))
         // ps leaves out a folder workspace whose project folder is gone, as the sidebar does.
         .filter((folder) => psRowIds.has(folder.id))
         .map((folder) => ({ ...folder, linkedItems: getWorkspaceAttachments(folder) }))
+  const ledger = view.kind === 'needs-you' ? getNeedsYouLedger() : null
   const rows = selectWorkspaceViewRows(view, {
     worktrees: [...git.worktrees, ...folders],
     psRows,
     repos: runtime.listVisibleRepos(),
     prCache: runtime.getGitHubPRCache(),
+    waitingWorktreeIds: ledger && worktreeKeysWaiting(ledger.snapshot()),
     visitStampsOf: (hostId) =>
       runtime.getWorkspaceSessionForHost(hostId)?.lastVisitedAtByWorktreeId,
     now: Date.now()

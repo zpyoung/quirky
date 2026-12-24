@@ -31,6 +31,12 @@ vi.mock('../../../../shared/app-environment', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getAppEnvironment: () => ({ getPath: () => '/tmp/quirky-user-data' })
 }))
+const needsYou = vi.hoisted(() => ({
+  items: null as { counted: boolean; source: { worktreeId: string } }[] | null
+}))
+vi.mock('../../../needs-you/needs-you-ledger', () => ({
+  getNeedsYouLedger: () => needsYou.items && { snapshot: () => needsYou.items }
+}))
 
 const DAY_MS = 86_400_000
 const REPO: Repo = {
@@ -220,6 +226,7 @@ async function matched(host: Host, params: { view: string; repo?: string }): Pro
 
 beforeEach(() => {
   paired.ids = []
+  needsYou.items = null
 })
 
 describe('workspaceView.list and workspaceView.show', () => {
@@ -301,6 +308,15 @@ describe('workspaceView.worktrees', () => {
   it('leaves out a folder workspace whose project folder is gone', async () => {
     await expect(
       matched({ folders: [folderWorkspace()], ps: [] }, { view: 'all' })
+    ).resolves.toEqual([])
+  })
+
+  it("leaves out the avatar's home folder, which the sidebar never lists", async () => {
+    await expect(
+      matched(
+        { folders: [folderWorkspace({ folderPath: '/data/fork-avatar/home' })] },
+        { view: 'all' }
+      )
     ).resolves.toEqual([])
   })
 
@@ -444,6 +460,63 @@ describe('workspaceView.worktrees', () => {
         { view: 'needs you' }
       )
     ).resolves.toEqual(['blocked', 'notes'])
+  })
+
+  it("takes who waits from this machine's Needs you list, and from ps on an SSH host", async () => {
+    const rows = [
+      worktree('asked'),
+      worktree('cleared'),
+      worktree('update'),
+      worktree('remote', { hostId: 'ssh:box' })
+    ]
+    needsYou.items = [
+      { counted: true, source: { worktreeId: rows[0].id } },
+      { counted: false, source: { worktreeId: rows[2].id } }
+    ]
+
+    await expect(
+      matched(
+        {
+          worktrees: rows,
+          repos: [REPO, { ...REPO, connectionId: 'box' }],
+          ps: [
+            psRow(rows[0].id),
+            psRow(rows[1].id, { status: 'permission' }),
+            psRow(rows[2].id),
+            psRow(rows[3].id, { hostId: 'ssh:box', status: 'permission' })
+          ]
+        },
+        { view: 'needs-you' }
+      )
+    ).resolves.toEqual(['asked', 'remote'])
+  })
+
+  it('keeps failing checks in Needs you only while the review is current', async () => {
+    const failing = {
+      number: 7,
+      title: 'Broken',
+      state: 'open',
+      url: 'https://github.com/acme/api/pull/7',
+      checksStatus: 'failure',
+      updatedAt: '2026-01-01T00:00:00Z',
+      mergeable: 'UNKNOWN'
+    } as const
+
+    await expect(
+      matched(
+        {
+          worktrees: [worktree('failing'), worktree('reused')],
+          prCache: {
+            'repo-1::failing': { data: failing, fetchedAt: 1 },
+            'repo-1::reused': {
+              data: { ...failing, state: 'merged', headSha: 'older-head' },
+              fetchedAt: 1
+            }
+          }
+        },
+        { view: 'needs-you' }
+      )
+    ).resolves.toEqual(['failing'])
   })
 
   it('counts every match past the limit and reports only the hosts the view shows', async () => {
