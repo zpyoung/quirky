@@ -74,8 +74,10 @@ export type WorkstreamDecision = {
   /** Saved before the owner is asked, so a retry after a crash submits under the same ids. */
   submitOperationId?: string
   lifecycleEpoch?: number
-  ownerRefusedAt?: number
+  unsentReason?: UnsentReason
 }
+
+export type UnsentReason = 'refused' | 'no_inbox' | 'unreachable'
 
 export const LIAISON_ROUTING_POLICY = {
   batchWindowMs: 180_000,

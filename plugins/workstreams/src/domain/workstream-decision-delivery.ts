@@ -87,9 +87,7 @@ export async function deliverDecisionSettlements(
         `Question (${decision.id}): ${decision.question}`,
         ...(decision.answerOptionId ? [`Choice: ${option?.label ?? decision.answerOptionId}`] : []),
         ...(decision.answerText ? [`Answer: ${decision.answerText}`] : []),
-        decision.ownerRefusedAt === undefined
-          ? 'Use this saved answer and continue the work. Read the workstream for any other outstanding decisions; do not ask this question again.'
-          : 'This is not approval. Do not carry out what the question asks; report that the owner could not be asked.'
+        'Use this saved answer and continue the work. Read the workstream for any other outstanding decisions; do not ask this question again.'
       ].join('\n\n')
       try {
         const result = await ports.sessions.send({

@@ -6,6 +6,7 @@ import { WorkstreamClose } from './domain/workstream-close'
 import { WorkstreamCoordination } from './domain/workstream-coordination'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
 import { applyOwnerResolutions } from './domain/workstream-approval-sync'
+import { retryRefusedAsks } from './domain/workstream-decision-dispatch'
 import { WorkstreamDecisions } from './domain/workstream-decisions'
 import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
 import { withinSyncDeadline } from './domain/workstream-sync-deadline'
@@ -227,6 +228,9 @@ export default definePlugin({
       const catalog = await withinSyncDeadline(approvalDeadline, () =>
         context.projects.catalog()
       ).catch(() => null)
+      if (catalog) {
+        retryRefusedAsks(catalog.approved)
+      }
       await withServices(syncContext, async (services) => {
         const projects = catalog?.approved ?? []
         await Promise.all(

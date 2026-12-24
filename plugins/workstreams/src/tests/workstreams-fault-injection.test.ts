@@ -534,30 +534,111 @@ describe('Workstreams owner question recovery', () => {
     f.db.close()
   })
 
-  it('withdraws the earlier card of a decision reopened by the previous release', async () => {
-    const f = await approvalFixture()
+  async function reopenedByPreviousRelease(f: Awaited<ReturnType<typeof approvalFixture>>) {
     const decision = await filed(f)
-    const ws = f.db.getWorkstream(projectKey, f.workstreamId)!
-    const stored = ws.decisions[0]!
-    stored.reopenCount = 1
-    delete stored.submitOperationId
-    delete stored.lifecycleEpoch
-    f.db.updateWorkstreamCas(ws, ws.revision)
+    const stored = (edit: (entry: typeof decision) => void) => {
+      const ws = f.db.getWorkstream(projectKey, f.workstreamId)!
+      const entry = ws.decisions[0]!
+      edit(entry)
+      delete entry.submitOperationId
+      delete entry.lifecycleEpoch
+      f.db.updateWorkstreamCas(ws, ws.revision)
+    }
+    stored(() => {})
+    f.broker.answer(projectKey, decision.id)
+    // settling saves the plain card's withdraw receipt
+    expect(await f.sync()).toMatchObject({ settled: 1 })
+    stored((entry) => {
+      entry.state = 'waiting-on-you'
+      entry.answerText = null
+      entry.answeredBy = null
+      entry.answeredAt = null
+      entry.reopenCount += 1
+    })
+    f.broker.restart()
+    await f.broker.submit({
+      operationId: `decision:${decision.id}:1:ask`,
+      projectKey,
+      correlationId: decision.id,
+      question: decision.question,
+      batchWindowMs: 0
+    })
+    return decision
+  }
+
+  it('replaces the card the previous release showed for a reopened decision', async () => {
+    const f = await approvalFixture()
+    const decision = await reopenedByPreviousRelease(f)
     await f.worker().dispatchOpenQuestions(projectKey)
-    expect(f.broker.shown).toEqual([decision.id, `${decision.id}:g1`])
+    await f.worker().dispatchOpenQuestions(projectKey)
+    expect(f.broker.shown).toEqual([decision.id, decision.id, `${decision.id}:g1`])
     expect(() => f.broker.answer(projectKey, decision.id)).toThrow('No open question')
+    f.broker.answer(projectKey, `${decision.id}:g1`)
+    expect(await f.sync()).toMatchObject({ settled: 1 })
     f.db.close()
   })
 
-  it('does not apply an answer from an earlier lifecycle of the workstream', async () => {
+  it.each(['settled in the panel', 'closed'])(
+    'withdraws the card of a decision reopened by the previous release when it is %s',
+    async (ending) => {
+      const f = await approvalFixture()
+      const decision = await reopenedByPreviousRelease(f)
+      if (ending === 'closed') {
+        const closer = new WorkstreamClose(f.db, { ownerApprovals: f.broker })
+        const preview = await closer.preview({ projectKey, workstreamId: f.workstreamId })
+        if (!preview.ok) {
+          throw new Error(preview.reason)
+        }
+        await closer.commit({
+          operationId: 'close',
+          projectKey,
+          workstreamId: f.workstreamId,
+          previewId: preview.preview.previewId,
+          removeMemberKeys: []
+        })
+      } else {
+        await f.worker().settleDecision({
+          projectKey,
+          workstreamId: f.workstreamId,
+          decisionId: decision.id,
+          text: 'From the panel.',
+          actor: 'owner',
+          role: 'owner'
+        })
+      }
+      expect(() => f.broker.answer(projectKey, decision.id)).toThrow('No open question')
+      f.db.close()
+    }
+  )
+
+  it('asks an open question again when its stopped workstream is reopened', async () => {
     const f = await approvalFixture()
     const decision = await filed(f)
     f.broker.answer(projectKey, decision.id)
     const ws = f.db.getWorkstream(projectKey, f.workstreamId)!
-    ws.lifecycleEpoch += 1
+    ws.status = 'stopped'
     f.db.updateWorkstreamCas(ws, ws.revision)
+    await new WorkstreamLifecycle(f.db, {}).reopen({ projectKey, workstreamId: f.workstreamId })
+    // the answer given before the reopen belongs to the old epoch
     expect(await f.sync()).toMatchObject({ settled: 0, cursor: '1.1' })
-    expect(f.decisions()[0]?.state).toBe('waiting-on-you')
+    await f.worker().dispatchOpenQuestions(projectKey)
+    await f.worker().dispatchOpenQuestions(projectKey)
+    expect(f.broker.shown).toEqual([decision.id, `${decision.id}:g1`])
+    f.broker.answer(projectKey, `${decision.id}:g1`)
+    expect(await f.sync()).toMatchObject({ settled: 1 })
+    expect(f.settledEvents()).toBe(1)
+    f.db.close()
+  })
+
+  it('withdraws the unanswered card from before a reopen', async () => {
+    const f = await approvalFixture()
+    const decision = await filed(f)
+    const ws = f.db.getWorkstream(projectKey, f.workstreamId)!
+    ws.status = 'stopped'
+    f.db.updateWorkstreamCas(ws, ws.revision)
+    await new WorkstreamLifecycle(f.db, {}).reopen({ projectKey, workstreamId: f.workstreamId })
+    await f.worker().dispatchOpenQuestions(projectKey)
+    expect(() => f.broker.answer(projectKey, decision.id)).toThrow('No open question')
     f.db.close()
   })
 
@@ -572,30 +653,58 @@ describe('Workstreams owner question recovery', () => {
     f.db.close()
   })
 
-  it('ends a saved question, without approving it, when the tick is refused', async () => {
+  it('refuses a first request, storing nothing, when the host has no owner inbox', async () => {
     const f = await approvalFixture()
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const delivered = await filed(f)
-    const submit = f.broker.submit
     f.broker.submit = async () => {
-      throw new Error('host is busy')
+      throw new Error('owner_approvals_unavailable')
     }
-    const added = await f.worker().requestDecision({
-      operationId: 'days',
-      projectKey,
-      workstreamId: f.workstreamId,
-      question: 'Which days should be compared?',
-      requestedBy: 'coordinator'
+    await expect(f.request()).rejects.toThrow('owner_approvals_unavailable')
+    expect(f.decisions()).toEqual([])
+    log.mockRestore()
+    f.db.close()
+  })
+
+  it('does not report a host loss when two asks of a new question overlap', async () => {
+    const f = await approvalFixture()
+    const submit = f.broker.submit
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
     })
-    expect(added).toMatchObject({ ok: true, decision: { approvalId: null } })
-    f.broker.submit = submit
-    f.broker.revoked = true
+    let asks = 0
+    f.broker.submit = async (input) => {
+      asks += 1
+      const first = asks === 1
+      const result = await submit(input)
+      if (first) {
+        await held
+      }
+      return result
+    }
+    const requesting = f.request()
+    await vi.waitFor(() => expect(asks).toBe(1))
     await f.worker().dispatchOpenQuestions(projectKey)
-    expect(f.decisions()).toMatchObject([
-      { id: delivered.id, state: 'waiting-on-you' },
-      { state: 'settled', answeredBy: 'system', ownerRefusedAt: expect.any(Number) }
-    ])
-    expect(f.settledEvents()).toBe(0)
+    release()
+    await requesting
+    expect(
+      f.db
+        .getWorkstream(projectKey, f.workstreamId)!
+        .activity.filter((entry) => entry.payload?.delivery === 'unconfirmed')
+    ).toEqual([])
+    f.db.close()
+  })
+
+  it('files a shared request again after a refusal discarded it', async () => {
+    const f = await approvalFixture()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    f.broker.revoked = true
+    const results = await Promise.allSettled([f.request('a'), f.request('b')])
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected'])
+    f.broker.revoked = false
+    const decision = await filed(f, 'b')
+    expect(f.decisions()).toMatchObject([{ id: decision.id }])
+    expect(f.broker.shown).toEqual([decision.id])
     log.mockRestore()
     f.db.close()
   })

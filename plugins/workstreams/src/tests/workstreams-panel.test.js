@@ -661,6 +661,28 @@ it('shows a decision waiting as Next when it was asked after the last report', a
   )
 })
 
+it('says a saved question has not been sent to the owner, and why', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.update({
+    decisions: [
+      {
+        id: 'd1',
+        state: 'waiting-on-you',
+        question: 'Ship it?',
+        approvalId: null,
+        submitOperationId: 'request:approval',
+        unsentReason: 'refused',
+        requestedAt: 1,
+        answeredAt: null
+      }
+    ]
+  })
+  await panel.refresh()
+  expect(panel.fact('Next')).toBe('Not sent to you yet (the host refused it): Ship it?')
+  await panel.tab('decisions')
+  expect(panel.text()).toContain('[Not sent to you yet (the host refused it)] ')
+})
+
 it('keeps the reported Next while nothing changed after the report', async () => {
   const panel = await openPanel({ existing: true })
   const reportedAt = Date.parse('2026-12-23T18:30:00Z')

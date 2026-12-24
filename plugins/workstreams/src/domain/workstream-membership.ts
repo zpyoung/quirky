@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import type { WorkstreamsDb } from '../store/workstreams-db'
+import { carryOpenQuestions } from './workstream-decision-dispatch'
 import { memberProjectKey, workspaceIdentity } from './member-project'
 import type { WorkstreamMember, WorkstreamRecord } from './workstream-types'
 
@@ -295,6 +296,7 @@ export async function reopenWorkstreamRecord(
     ws.stopReason = null
     ws.archivedAt = null
     ws.lifecycleEpoch += 1
+    carryOpenQuestions(ws)
     ws.membershipRevision += 1
     ws.revision += 1
     const completedAutomatically = ws.activity.findLast((item) => item.kind === 'lifecycle')

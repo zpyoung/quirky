@@ -1,4 +1,5 @@
 import type { Context, ReviewIdentity } from '@quirky/plugin-sdk'
+import { isFirstAskInFlight } from './workstream-decision-dispatch'
 import { isCoordinatorStarting } from './coordinator-launch'
 import { memberProjectKey, workspaceIdentity } from './member-project'
 import { withinSyncDeadline } from './workstream-sync-deadline'
@@ -303,7 +304,9 @@ export async function readWorkstreamProgress(
       (member) => settledMembers.has(member.memberKey) && checkedDirectories.has(member.memberKey)
     ) &&
     ws.todos.every((todo) => todo.state === 'done') &&
-    !ws.decisions.some((decision) => decision.state !== 'settled') &&
+    !ws.decisions.some(
+      (decision) => decision.state !== 'settled' && !isFirstAskInFlight(decision.id)
+    ) &&
     agentsIdle &&
     (tasksDone || reviewsDone)
   const completion: WorkstreamProgress['completion'] = complete

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { attachMemberArgs, createWorkstreamArgs, setTrackerArgs } from './workstream-tool-inputs'
 import type { WorkstreamClose } from './domain/workstream-close'
 import type { WorkstreamCoordination } from './domain/workstream-coordination'
+import { noteUndelivered } from './domain/workstream-decision-dispatch'
 import type { WorkstreamDecisions } from './domain/workstream-decisions'
 import type { WorkstreamLifecycle } from './domain/workstream-lifecycle'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
@@ -382,25 +383,27 @@ export async function dispatchWorkstreamTool(
         })
         .parse(args)
       return toolOutcome(
-        await services.decisions.requestDecision({
-          operationId: parsed.operationId
-            ? `dec_${sha256Hex(
-                JSON.stringify([
-                  parsed.id,
-                  parsed.operationId,
-                  parsed.question,
-                  parsed.options ?? [],
-                  parsed.floor ?? null
-                ])
-              )}`
-            : `dec_${randomUUID().slice(0, 10)}`,
-          projectKey: req.projectKey,
-          workstreamId: parsed.id,
-          question: parsed.question,
-          floor: parsed.floor,
-          options: parsed.options,
-          requestedBy: actor
-        })
+        noteUndelivered(
+          await services.decisions.requestDecision({
+            operationId: parsed.operationId
+              ? `dec_${sha256Hex(
+                  JSON.stringify([
+                    parsed.id,
+                    parsed.operationId,
+                    parsed.question,
+                    parsed.options ?? [],
+                    parsed.floor ?? null
+                  ])
+                )}`
+              : `dec_${randomUUID().slice(0, 10)}`,
+            projectKey: req.projectKey,
+            workstreamId: parsed.id,
+            question: parsed.question,
+            floor: parsed.floor,
+            options: parsed.options,
+            requestedBy: actor
+          })
+        )
       )
     }
     case 'workstreams_decision_settle': {

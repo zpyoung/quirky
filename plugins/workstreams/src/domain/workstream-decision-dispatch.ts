@@ -3,15 +3,91 @@ import type { Context } from '@quirky/plugin-sdk'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 import {
   LIAISON_ROUTING_POLICY,
+  type UnsentReason,
   type WorkstreamDecision,
   type WorkstreamRecord
 } from './workstream-types'
 
-type DecisionGeneration = Pick<WorkstreamDecision, 'id' | 'reopenCount'>
+type DecisionGeneration = Pick<WorkstreamDecision, 'id' | 'reopenCount' | 'submitOperationId'>
 
-/** The first opening keeps the plain decision id, which saved decisions already use. */
-export function decisionCorrelationId({ id, reopenCount }: DecisionGeneration): string {
-  return reopenCount === 0 ? id : `${id}:g${reopenCount}`
+/** First openings, and reopens saved before generations had ids, use the plain decision id. */
+export function decisionCorrelationId(decision: DecisionGeneration): string {
+  const { id, reopenCount, submitOperationId } = decision
+  return reopenCount === 0 || !submitOperationId ? id : `${id}:g${reopenCount}`
+}
+
+/** Later generations must not reuse the `<id>:<n>:ask` ids the previous release registered. */
+export function askOperationId(decisionId: string, generation: number): string {
+  return `decision:${decisionId}:${generation === 0 ? 0 : `g${generation}`}:ask`
+}
+
+const firstAsks = new Set<string>()
+const refusedAsks = new Set<string>()
+
+/** Lets completion ignore a new request the host has not answered yet; a crash forgets it. */
+export async function trackFirstAsk<T>(decisionId: string, ask: () => Promise<T>): Promise<T> {
+  firstAsks.add(decisionId)
+  try {
+    return await ask()
+  } finally {
+    firstAsks.delete(decisionId)
+  }
+}
+
+export function isFirstAskInFlight(decisionId: string): boolean {
+  return firstAsks.has(decisionId)
+}
+
+function refusalKey(projectKey: string, decisionId: string, generation: number): string {
+  return `${projectKey}\n${decisionId}:${generation}`
+}
+
+export function isAskRefused(projectKey: string, decision: DecisionGeneration): boolean {
+  return refusedAsks.has(refusalKey(projectKey, decision.id, decision.reopenCount))
+}
+
+/** A project that lost its grant is asked again once it returns; a restart forgets every refusal. */
+export function retryRefusedAsks(approvedProjects: readonly string[]): void {
+  for (const key of refusedAsks) {
+    if (!approvedProjects.includes(key.slice(0, key.indexOf('\n')))) {
+      refusedAsks.delete(key)
+    }
+  }
+}
+
+/** Tells a tool caller that the owner has not received a question it just filed. */
+export function noteUndelivered<T extends { ok: boolean; decision?: WorkstreamDecision }>(
+  filed: T
+): T & { notice?: string } {
+  const decision = filed.decision
+  return decision?.state === 'waiting-on-you' && !decision.approvalId && decision.submitOperationId
+    ? {
+        ...filed,
+        notice:
+          'Not delivered to the owner yet. The question is saved; do not ask it again or treat it as seen.'
+      }
+    : filed
+}
+
+/** A reopened workstream rejects answers from its old epoch, so open questions are asked anew. */
+export function carryOpenQuestions(ws: WorkstreamRecord): void {
+  for (const decision of ws.decisions) {
+    if (
+      decision.state !== 'waiting-on-you' ||
+      !(decision.approvalId || decision.submitOperationId)
+    ) {
+      continue
+    }
+    decision.reopenCount += 1
+    decision.lifecycleEpoch = ws.lifecycleEpoch
+    delete decision.withdrawnByCloseAt
+    delete decision.unsentReason
+    // without an id the previous release's plain card still has to be withdrawn first
+    if (decision.submitOperationId) {
+      decision.submitOperationId = askOperationId(decision.id, decision.reopenCount)
+      decision.approvalId = null
+    }
+  }
 }
 
 export function parseDecisionCorrelationId(correlationId: string): {
@@ -46,19 +122,22 @@ export async function withdrawDecisionGeneration(
   }
 }
 
-/** A refusal the host will repeat for the same request; every other failure is worth retrying. */
-function isDefinitiveRefusal(error: unknown): boolean {
+/** `refused` is what the host will repeat for the same request; the others are worth retrying. */
+function unsentReasonOf(error: unknown): UnsentReason {
   if (!(error instanceof Error)) {
-    return false
+    return 'unreachable'
   }
   const code = 'code' in error ? error.code : undefined
-  return (
+  if (
     error.message === 'scope_denied' ||
     code === 'capability_denied' ||
     code === 'invalid_params' ||
     code === 'invalid_request' ||
     code === 'unknown_method'
-  )
+  ) {
+    return 'refused'
+  }
+  return error.message === 'owner_approvals_unavailable' ? 'no_inbox' : 'unreachable'
 }
 
 function openOwnerQuestion(
@@ -81,29 +160,46 @@ function openOwnerQuestion(
   return decision
 }
 
-function appendDeliveryNote(
-  db: WorkstreamsDb,
-  ws: WorkstreamRecord,
-  decisionId: string,
-  delivery: 'pending' | 'unconfirmed',
-  now: number
-): void {
+function appendForgottenNote(ws: WorkstreamRecord, decisionId: string, now: number): void {
   ws.activity.push({
     id: `act_${randomUUID().slice(0, 8)}`,
     kind: 'decision',
     actor: 'system',
-    summary:
-      delivery === 'pending'
-        ? `Decision ${decisionId} has not reached the owner yet; it will be sent again.`
-        : `Asked the owner about decision ${decisionId} again: the host no longer had it, so an earlier answer cannot be confirmed.`,
-    payload: { decisionId, delivery },
+    summary: `Asked the owner about decision ${decisionId} again: the host no longer had it, so an earlier answer cannot be confirmed.`,
+    payload: { decisionId, delivery: 'unconfirmed' },
     createdAt: now
   })
 }
 
+type QuestionTarget = { projectKey: string; workstreamId: string; decisionId: string }
+
+/** Saves `edit` if this generation of the question is still open; false once it is not. */
+function editOpenQuestion(
+  db: WorkstreamsDb,
+  nowMs: () => number,
+  { projectKey, workstreamId, decisionId }: QuestionTarget,
+  generation: number,
+  edit: (ws: WorkstreamRecord, decision: WorkstreamDecision) => boolean
+): boolean {
+  return db.transaction(() => {
+    const ws = db.getWorkstream(projectKey, workstreamId)
+    const open = openOwnerQuestion(ws, decisionId)
+    if (!ws || !open || open.reopenCount !== generation) {
+      return false
+    }
+    const prevRev = ws.revision
+    if (edit(ws, open)) {
+      ws.revision += 1
+      ws.updatedAt = nowMs()
+      db.updateWorkstreamCas(ws, prevRev)
+    }
+    return true
+  })
+}
+
 export type AskOwnerOutcome =
-  | { status: 'asked' | 'not_open' | 'pending' }
-  | { status: 'refused'; delivered: boolean; error: unknown }
+  | { status: 'asked' | 'not_open' }
+  | { status: 'failed'; reason: UnsentReason; error: unknown }
 
 /**
  * Puts a saved question in front of the owner. The host drops a repeat of a question it still holds,
@@ -113,7 +209,7 @@ export type AskOwnerOutcome =
 export async function askOwner(
   db: WorkstreamsDb,
   ownerApprovals: Pick<Context['ownerApprovals'], 'submit' | 'withdraw'> | undefined,
-  target: { projectKey: string; workstreamId: string; decisionId: string },
+  target: QuestionTarget,
   nowMs: () => number
 ): Promise<AskOwnerOutcome> {
   const { projectKey, workstreamId, decisionId } = target
@@ -123,26 +219,37 @@ export async function askOwner(
     return { status: 'not_open' }
   }
   const generation = decision.reopenCount
-  // decisions reopened before generations had ids may still show the owner the earlier card
-  if (generation > 0 && (!decision.approvalId || !decision.submitOperationId)) {
-    await withdrawDecisionGeneration(
-      db,
-      ownerApprovals,
-      projectKey,
-      { id: decisionId, reopenCount: generation - 1 },
-      nowMs
-    )
-    // an answer or close may have landed during the await
+  const askId = askOperationId(decisionId, generation)
+  let delivered = Boolean(decision.approvalId)
+  let correlationId: string
+  let submitted: Awaited<ReturnType<Context['ownerApprovals']['submit']>>
+  try {
+    if (generation > 0 && !decision.submitOperationId) {
+      // the previous release showed this reopen under the plain id, whatever the receipts say
+      await ownerApprovals.withdraw({ projectKey, correlationId: decisionId })
+      editOpenQuestion(db, nowMs, target, generation, (_ws, open) => {
+        open.approvalId = null
+        open.submitOperationId = askId
+        return true
+      })
+    } else if (generation > 0 && !decision.approvalId) {
+      for (let earlier = 0; earlier < generation; earlier += 1) {
+        await withdrawDecisionGeneration(
+          db,
+          ownerApprovals,
+          projectKey,
+          { id: decisionId, reopenCount: earlier, submitOperationId: askId },
+          nowMs
+        )
+      }
+    }
+    // an answer or close may have landed during an await
     decision = read()
     if (!decision || decision.reopenCount !== generation) {
       return { status: 'not_open' }
     }
-  }
-  const delivered = Boolean(decision.approvalId)
-  const askId = `decision:${decisionId}:${generation}:ask`
-  const correlationId = decisionCorrelationId(decision)
-  let submitted: Awaited<ReturnType<Context['ownerApprovals']['submit']>>
-  try {
+    delivered = Boolean(decision.approvalId)
+    correlationId = decisionCorrelationId(decision)
     submitted = await ownerApprovals.submit({
       operationId: delivered ? askId : (decision.submitOperationId ?? askId),
       projectKey,
@@ -153,47 +260,35 @@ export async function askOwner(
       batchWindowMs: decision.floor ? 0 : LIAISON_ROUTING_POLICY.batchWindowMs
     })
   } catch (error) {
-    if (isDefinitiveRefusal(error)) {
-      return { status: 'refused', delivered, error }
-    }
     console.error('Could not ask the owner', decisionId, error)
+    const reason = unsentReasonOf(error)
+    if (reason === 'refused') {
+      refusedAsks.add(refusalKey(projectKey, decisionId, generation))
+    }
     if (!delivered) {
-      db.transaction(() => {
-        const ws = db.getWorkstream(projectKey, workstreamId)
-        const noted = `decision:${decisionId}:${generation}:unsent`
-        if (!ws || !openOwnerQuestion(ws, decisionId) || db.getReceipt(projectKey, noted)) {
-          return
+      editOpenQuestion(db, nowMs, target, generation, (_ws, open) => {
+        if (open.approvalId || open.unsentReason === reason) {
+          return false
         }
-        const prevRev = ws.revision
-        appendDeliveryNote(db, ws, decisionId, 'pending', nowMs())
-        ws.revision += 1
-        ws.updatedAt = nowMs()
-        db.updateWorkstreamCas(ws, prevRev)
-        db.saveReceipt(projectKey, noted, 'decision.unsent', {}, nowMs())
+        open.unsentReason = reason
+        return true
       })
     }
-    return { status: 'pending' }
+    return { status: 'failed', reason, error }
   }
-  const recorded = db.transaction(() => {
-    const ws = db.getWorkstream(projectKey, workstreamId)
-    const open = openOwnerQuestion(ws, decisionId)
-    if (!ws || !open || open.reopenCount !== generation) {
+  refusedAsks.delete(refusalKey(projectKey, decisionId, generation))
+  const recorded = editOpenQuestion(db, nowMs, target, generation, (ws, open) => {
+    // v1 hosts acknowledge nothing durably, so a forgotten question is all the proof there is
+    const forgotten = delivered && submitted.status === 'pending'
+    if (open.approvalId && open.submitOperationId && !forgotten) {
       return false
     }
-    // v1 hosts acknowledge nothing durably, so a forgotten question is all the proof there is
-    const forgotten = Boolean(open.approvalId) && submitted.status === 'pending'
-    if (open.approvalId && open.submitOperationId && !forgotten) {
-      return true
-    }
-    const prevRev = ws.revision
     open.approvalId = submitted.approvalId
     open.submitOperationId ??= askId
+    delete open.unsentReason
     if (forgotten) {
-      appendDeliveryNote(db, ws, decisionId, 'unconfirmed', nowMs())
+      appendForgottenNote(ws, decisionId, nowMs())
     }
-    ws.revision += 1
-    ws.updatedAt = nowMs()
-    db.updateWorkstreamCas(ws, prevRev)
     return true
   })
   if (recorded) {

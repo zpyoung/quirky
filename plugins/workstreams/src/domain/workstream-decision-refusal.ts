@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import type { WorkstreamsDb } from '../store/workstreams-db'
-import { queueDecisionDelivery } from './workstream-decision-delivery'
 import type { WorkstreamActivity, WorkstreamDecision, WorkstreamRecord } from './workstream-types'
 
 function refusalActivity(decisionId: string, now: number): WorkstreamActivity {
@@ -37,11 +36,13 @@ function editUndeliveredDecision(
   })
 }
 
-export function discardRefusedRequest(
+/** Removes a request that never reached the owner; `outcome` is what a retry is told instead. */
+export function discardRequest(
   db: WorkstreamsDb,
   nowMs: () => number,
   input: { operationId: string; projectKey: string; workstreamId: string },
-  decisionId: string
+  decisionId: string,
+  outcome?: { ok: false; code: string; reason: string }
 ): void {
   editUndeliveredDecision(
     db,
@@ -51,8 +52,12 @@ export function discardRefusedRequest(
     decisionId,
     (ws, decision, now) => {
       ws.decisions = ws.decisions.filter((entry) => entry !== decision)
-      ws.activity.push(refusalActivity(decisionId, now))
       db.deleteReceipt(input.projectKey, input.operationId)
+      if (outcome) {
+        db.saveReceipt(input.projectKey, input.operationId, 'decision.request', outcome, now)
+      } else {
+        ws.activity.push(refusalActivity(decisionId, now))
+      }
     }
   )
 }
@@ -74,28 +79,9 @@ export function returnToLiaison(
       dec.question = before.question
       dec.options = before.options
       delete dec.submitOperationId
+      delete dec.unsentReason
       ws.activity.push(refusalActivity(dec.id, now))
       db.deleteReceipt(input.projectKey, input.operationId)
     }
   )
-}
-
-/** Ends a question that can never reach the owner, without recording it as approval. */
-export function endRefusedQuestion(
-  db: WorkstreamsDb,
-  nowMs: () => number,
-  projectKey: string,
-  workstreamId: string,
-  decisionId: string
-): void {
-  editUndeliveredDecision(db, nowMs, projectKey, workstreamId, decisionId, (ws, decision, now) => {
-    decision.state = 'settled'
-    decision.answerText = 'The owner could not be asked, so there is no answer.'
-    decision.answeredBy = 'system'
-    decision.answeredAt = now
-    decision.ownerRefusedAt = now
-    delete decision.submitOperationId
-    ws.activity.push(refusalActivity(decisionId, now))
-    queueDecisionDelivery(db, ws, decision, now)
-  })
 }
