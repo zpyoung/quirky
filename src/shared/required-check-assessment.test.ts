@@ -83,9 +83,34 @@ describe('assessRequiredChecks', () => {
     const broken = { ...passed(service), observedAt: { toString: 1, valueOf: 1 } }
 
     expect(assessRequiredChecks([service, web], [...records, broken])).toMatchObject([
-      { applicability: 'applies' },
+      { applicability: 'unavailable', reasons: ['malformed_result'] },
       { applicability: 'applies' }
     ])
+  })
+
+  it('lets the record that does not certify win when two share a time', () => {
+    const failed = { ...passed(service), status: 'failed', reason: 'check_failed' }
+
+    expect(assessRequiredChecks([service], [passed(service), failed])[0]).toMatchObject({
+      applicability: 'not-certifying',
+      reasons: ['status_failed', 'check_failed']
+    })
+  })
+
+  it('blocks a pass with a record for these inputs whose time cannot be read', () => {
+    const failed = { ...passed(service, 'later'), status: 'failed', reason: 'check_failed' }
+    const edited = {
+      ...service,
+      input: { kind: 'folder-manifest' as const, manifest: digest('d') }
+    }
+
+    expect(assessRequiredChecks([service], [passed(service), failed])[0]).toMatchObject({
+      applicability: 'unavailable',
+      reasons: ['malformed_result']
+    })
+    expect(
+      assessRequiredChecks([service], [passed(service), passed(edited, 'later')])[0]
+    ).toMatchObject({ applicability: 'applies' })
   })
 
   it('never certifies a check no harness recorded', () => {

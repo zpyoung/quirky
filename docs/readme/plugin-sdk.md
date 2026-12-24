@@ -711,7 +711,9 @@ received. It never throws on a bad value.
 
 A result recorded as `stale` reads `stale`. Its reason is `marked_stale` when it's about the
 current bindings, and otherwise names what differs. A consumer picking among records lets a newest
-`marked_stale` one withdraw an older pass.
+`marked_stale` one withdraw an older pass. When two records have the same `observedAt`, the one
+that doesn't certify wins. A record for the same check, member and inputs whose time can't be read
+blocks a pass as `unavailable`.
 
 Only `applies` certifies. An owner who approves an unavailable or waived check makes a decision
 in that engine. The result stays `unavailable` or `skipped` and never becomes `passed`.
@@ -738,8 +740,9 @@ their expected answers. Run them in each consumer.
 ### Current producers
 
 Pipelines maps a gate result in `plugins/pipelines/src/gates/gate-check-result.ts`. A review
-result also binds the stage's prompt, skill, cast and rounds, the review round and the latest
-verdict, so it doesn't carry to another revision, definition, round or verdict. A relayed review
+result also binds the stage's prompt, skill, cast and rounds, the review round, the latest
+verdict and whether its reviewer now counts as an author, so it doesn't carry to another revision,
+definition, round or verdict, or outlive the reviewer modifying files. A relayed review
 pass is `unavailable` with `reviewer_pass_relayed`. A `draft-pr-open` result is `unavailable` with
 `review_state_unbound`, because nothing binds the pull request's state. The attempt to expect is
 the member's own latest recorded one, so another member's failure doesn't supersede it. The host

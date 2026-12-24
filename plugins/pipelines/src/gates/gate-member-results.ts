@@ -46,8 +46,29 @@ export function currentReviewVerdict(
   )
 }
 
-export function reviewVerdictDigest(verdict: StageVerdict | undefined): string {
-  return sha256Hex(JSON.stringify(verdict ?? null))
+/** A reviewer who authored or modified workspace files can't approve them. */
+export function isAuthorVerdict(
+  stageState: StageRunState,
+  authorSessionIds: readonly string[],
+  verdict: StageVerdict
+): boolean {
+  return (
+    authorSessionIds.includes(verdict.bySessionId) ||
+    stageState.sessions.some(
+      (session) => session.sessionId === verdict.bySessionId && session.taintedAsAuthor
+    )
+  )
+}
+
+/** Covers the author state too, which can change after the verdict was read. */
+export function reviewVerdictDigest(
+  stageState: StageRunState,
+  authorSessionIds: readonly string[],
+  memberKey: string
+): string {
+  const verdict = currentReviewVerdict(stageState, memberKey)
+  const byAuthor = !!verdict && isAuthorVerdict(stageState, authorSessionIds, verdict)
+  return sha256Hex(JSON.stringify([verdict ?? null, byAuthor]))
 }
 
 /** The command an evidence gate runs: the stage's declared or locked test, else its own. */

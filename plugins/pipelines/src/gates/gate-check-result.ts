@@ -10,11 +10,7 @@ import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { MemberGateCheckResult, StageRunState } from '../engine/run-state'
 import { sha256Hex } from '../store/pipelines-db'
-import {
-  currentReviewVerdict,
-  evidenceGateCommand,
-  reviewVerdictDigest
-} from './gate-member-results'
+import { evidenceGateCommand, reviewVerdictDigest } from './gate-member-results'
 
 /** What the engine can't see for itself; null means unknown (environment) or none (grant). */
 export type GateCheckBindings = Pick<CheckExpectation, 'environment' | 'grant'>
@@ -95,6 +91,7 @@ export function gateCheckExpectation(
   input: GateCheckBindings & {
     stage: PipelineStage
     stageState: StageRunState
+    authorSessionIds: readonly string[]
     member: ScopeMember
     observed: ExecutionSnapshotStateResult
   }
@@ -123,7 +120,7 @@ export function gateCheckExpectation(
     configDigest: configDigest(
       stage,
       stageState.round,
-      reviewVerdictDigest(currentReviewVerdict(stageState, member.memberKey))
+      reviewVerdictDigest(stageState, input.authorSessionIds, member.memberKey)
     ),
     environment: input.environment,
     requirementRevision: null,

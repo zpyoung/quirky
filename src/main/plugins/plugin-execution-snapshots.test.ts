@@ -292,7 +292,12 @@ describe('executionSnapshots@1', () => {
     expect(result).toMatchObject({ status: 'completed', sourceChanged: false })
   })
 
-  async function runNow(repoDir: string, command: string, overlays = [] as Overlay[]) {
+  async function runNow(
+    repoDir: string,
+    command: string,
+    overlays = [] as Overlay[],
+    cwdRelative?: string
+  ) {
     const host = createExecutionSnapshotsHost({
       profileDirectory: await makeTempDir('quirky-snap-profile-'),
       async resolveWorkspace() {
@@ -308,6 +313,7 @@ describe('executionSnapshots@1', () => {
         workspaceId: 'worktree:wt-1',
         overlays,
         command,
+        cwdRelative,
         timeoutSeconds: 30
       },
       new AbortController().signal
@@ -343,6 +349,19 @@ describe('executionSnapshots@1', () => {
       ])
     ).toMatchObject({ status: 'completed', exitCode: 0, stdout: `${target}\noverlay\n` })
     expect(await readFile(target, 'utf8')).toBe('outside\n')
+  })
+
+  it('refuses a working folder that links out of the snapshot', async () => {
+    const { repoDir } = await createRepo()
+    await mkdir(join(repoDir, 'pkg'))
+    await writeFile(join(repoDir, 'pkg', 'f'), 'orig\n', 'utf8')
+    await symlink(join(repoDir, 'pkg'), join(repoDir, 'alias'))
+
+    expect(await runNow(repoDir, 'echo changed > f', [], 'alias')).toEqual({
+      status: 'unavailable',
+      reason: 'snapshot_failed'
+    })
+    expect(await readFile(join(repoDir, 'pkg', 'f'), 'utf8')).toBe('orig\n')
   })
 
   it('never reports untracked content too large to hash as unchanged', async () => {

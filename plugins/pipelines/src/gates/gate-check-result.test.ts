@@ -189,6 +189,7 @@ async function runGate(setup: GateSetup = {}) {
       ...bindings,
       stage,
       stageState,
+      authorSessionIds: run.authorSessionIds,
       member: members[0]!,
       observed: state,
       ...current
@@ -382,6 +383,14 @@ describe('a Pipeline gate result as a shared check result', () => {
       applicability: 'not-certifying',
       reasons: ['status_failed', 'reviewer_rejected']
     })
+  })
+
+  it('stops an earlier review pass once its reviewer counts as an author', async () => {
+    const stage = reviewStage()
+    const stageState = { ...createInitialStageState(stage), verdicts: [verdict()] }
+    const { assess } = await runGate({ stage, stageState })
+
+    expect(assess({ authorSessionIds: ['reviewer-session'] })).toEqual(stale('config_changed'))
   })
 
   it('never certifies a review record that does not say which verdict it read', async () => {

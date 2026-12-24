@@ -7,14 +7,13 @@ import {
   readdir,
   readFile,
   readlink,
-  realpath,
   rm,
   symlink,
   unlink,
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { dirname, join } from 'node:path'
 import type {
   ExecutionSnapshotRunRequest,
   ExecutionSnapshotRunResult,
@@ -28,6 +27,7 @@ import { gitExecFileAsync } from '../git/runner'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
+import { ensureContainedPath, resolveSnapshotCwd } from './snapshot-contained-path'
 import { listUntrackedPaths, untrackedContentDigest } from './untracked-content-digest'
 
 const MAX_OUTPUT_BYTES = 32 * 1024
@@ -134,32 +134,6 @@ async function gitFingerprint(cwd: string): Promise<string | null> {
   } catch {
     return null
   }
-}
-
-async function ensureContainedPath(rootDir: string, relativePath: string): Promise<string> {
-  const realRoot = await realpath(rootDir)
-  const candidate = resolve(realRoot, relativePath)
-  const rel = relative(realRoot, candidate)
-  if (!rel || rel.startsWith('..') || rel.includes(`${sep}.git${sep}`) || rel === '.git') {
-    throw new Error('path_escape')
-  }
-  // Verify existing ancestor symlinks do not escape realRoot.
-  let parent = dirname(candidate)
-  while (parent !== realRoot && parent.startsWith(realRoot + sep)) {
-    try {
-      const realParent = await realpath(parent)
-      if (realParent !== realRoot && !realParent.startsWith(realRoot + sep)) {
-        throw new Error('path_escape')
-      }
-      break
-    } catch (error) {
-      if (error instanceof Error && error.message === 'path_escape') {
-        throw error
-      }
-      parent = dirname(parent)
-    }
-  }
-  return candidate
 }
 
 async function applyWorkingTreeToSnapshot(sourcePath: string, snapshotPath: string): Promise<void> {
@@ -453,9 +427,7 @@ export function createExecutionSnapshotsHost(deps: {
           }
           await writeFile(target, overlay.content, 'utf8')
         }
-        const cwd = request.cwdRelative
-          ? await ensureContainedPath(snapshotPath, request.cwdRelative)
-          : snapshotPath
+        const cwd = await resolveSnapshotCwd(snapshotPath, request.cwdRelative)
         if (signal.aborted) {
           return { status: 'unavailable', reason: 'cancelled' }
         }

@@ -1,7 +1,7 @@
 import type { ExecutionSnapshotStateQuery, ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import { redactDiagnostic } from '../history/usage-cost-rollup'
-import { currentReviewVerdict, reviewVerdictDigest } from './gate-member-results'
+import { currentReviewVerdict, isAuthorVerdict, reviewVerdictDigest } from './gate-member-results'
 import type { MemberGateCheckResult, PipelineRunRecord, StageRunState } from '../engine/run-state'
 
 export async function evaluateReviewerGateMembers(
@@ -18,7 +18,6 @@ export async function evaluateReviewerGateMembers(
 }> {
   const results: MemberGateCheckResult[] = []
   const degradedReasons: string[] = []
-  const authorSet = new Set(run.authorSessionIds)
   let independenceUnchecked = false
 
   const push = (
@@ -39,7 +38,7 @@ export async function evaluateReviewerGateMembers(
       inputFingerprint: fingerprint,
       attempt: stageState.attempts + 1,
       round: stageState.round,
-      reviewVerdictDigest: reviewVerdictDigest(currentReviewVerdict(stageState, member.memberKey)),
+      reviewVerdictDigest: reviewVerdictDigest(stageState, run.authorSessionIds, member.memberKey),
       at
     })
   }
@@ -57,8 +56,7 @@ export async function evaluateReviewerGateMembers(
       )
       continue
     }
-    const session = stageState.sessions.find((s) => s.sessionId === verdict.bySessionId)
-    if (authorSet.has(verdict.bySessionId) || session?.taintedAsAuthor) {
+    if (isAuthorVerdict(stageState, run.authorSessionIds, verdict)) {
       push(
         member,
         'failed',
