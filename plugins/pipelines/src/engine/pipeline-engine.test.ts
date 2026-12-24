@@ -125,6 +125,67 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
     }
   )
 
+  // round 29: "The pipeline did not start" then "This workstream could not be reserved" on WRK2-30.
+  it.each(['acquire reply lost', 'run not saved'] as const)(
+    'lets the next Run pipeline start after the first start failed (%s)',
+    async (failure) => {
+      const { db, engine, runs, scope } = setupEngine()
+      if (failure === 'acquire reply lost') {
+        const acquire = scope.acquire.bind(scope)
+        vi.spyOn(scope, 'acquire').mockImplementationOnce(async (projectKey, request) => {
+          await acquire(projectKey, request)
+          throw new Error('request reply lost')
+        })
+      } else {
+        vi.spyOn(runs, 'commitRun').mockImplementationOnce(() => {
+          throw new Error('database is locked')
+        })
+      }
+      try {
+        await expect(
+          engine.apply('project:p1', {
+            scopeId: 'ws_1',
+            pipelineId: 'feature',
+            operationId: 'first-press'
+          })
+        ).rejects.toThrow(
+          failure === 'acquire reply lost' ? 'request reply lost' : 'database is locked'
+        )
+        const run = await engine.apply('project:p1', {
+          scopeId: 'ws_1',
+          pipelineId: 'feature',
+          operationId: 'second-press'
+        })
+        expect(run.status).toBe('running')
+      } finally {
+        db.close()
+      }
+    }
+  )
+
+  it('hands the owner request to the workstream with the applied pipeline', async () => {
+    const { db, engine, scope } = setupEngine()
+    const report = vi.spyOn(scope, 'report')
+    try {
+      await engine.apply('project:p1', {
+        scopeId: 'ws_1',
+        pipelineId: 'feature',
+        operationId: 'with-goal',
+        goal: 'Save this day as a text file from the day page'
+      })
+      expect(report).toHaveBeenCalledWith(
+        'project:p1',
+        expect.objectContaining({
+          kind: 'pipeline-applied',
+          summary:
+            'Applied pipeline Feature. The owner wants: Save this day as a text file from the day page'
+        })
+      )
+    } finally {
+      db.close()
+    }
+  })
+
   it('keeps reviewer state reads bound to the same run lease as startup', async () => {
     const readWorkspaceState = vi.fn<GateExecutionPorts['readWorkspaceState']>(async () => ({
       state: 'git',

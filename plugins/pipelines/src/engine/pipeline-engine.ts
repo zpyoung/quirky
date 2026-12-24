@@ -1,5 +1,5 @@
 import type { ScopeEvent, ScopeLease, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
-import type { PipelineStage } from '../domain/pipeline-schema'
+import type { PipelineDefinition, PipelineStage } from '../domain/pipeline-schema'
 import { evaluateStageGate, type GateExecutionPorts } from '../gates/gate-evaluator'
 import type { DefinitionLibrary } from '../library/definition-library'
 import { sha256Hex } from '../store/pipelines-db'
@@ -53,6 +53,7 @@ export class PipelineEngine {
       pipelineId: string
       operationId: string
       startStageId?: string
+      goal?: string
       skipFacts?: SkipFacts
       oneOff?: OneOffMetadata | null
       preAcquired?: { snapshot: ScopeSnapshot; lease: NonNullable<PipelineRunRecord['lease']> }
@@ -95,14 +96,25 @@ export class PipelineEngine {
       if (!fetched.found) {
         throw new Error(`scope_${fetched.reason}`)
       }
-      const acquired = await this.deps.scope.acquire(projectKey, {
-        mode: 'attach',
+      const acquireRequest = {
+        mode: 'attach' as const,
         // a released acquisition receipt cannot be reused for a new startup attempt.
         operationId: `acq_${sha256Hex(rollback?.result ? `${input.operationId}:${rollback.result.leaseId}` : input.operationId).slice(0, 24)}`,
         scopeId: input.scopeId,
         expectedEpoch: fetched.snapshot.lifecycleEpoch,
         expectedMembershipRevision: fetched.snapshot.membershipRevision
-      })
+      }
+      let acquired: Awaited<ReturnType<WorkstreamsScopePort['acquire']>>
+      try {
+        acquired = await this.deps.scope.acquire(projectKey, acquireRequest)
+      } catch (error) {
+        // the provider may have kept a lease whose reply was lost; asking again returns it.
+        const kept = await this.deps.scope.acquire(projectKey, acquireRequest).catch(() => null)
+        if (kept?.status === 'acquired') {
+          await this.rollBackStart(projectKey, input.operationId, kept.lease)
+        }
+        throw error
+      }
       if (acquired.status !== 'acquired') {
         throw new Error(`scope_acquire_refused:${acquired.code}`)
       }
@@ -110,16 +122,58 @@ export class PipelineEngine {
       lease = acquired.lease
     }
 
+    try {
+      return await this.commitAppliedRun(
+        projectKey,
+        input,
+        storedDef,
+        storedDef.definition,
+        snapshot,
+        lease
+      )
+    } catch (error) {
+      if (!input.preAcquired && !this.deps.runs.getAppliedRun(projectKey, input.operationId)) {
+        await this.rollBackStart(projectKey, input.operationId, lease)
+      }
+      throw error
+    }
+  }
+
+  private async rollBackStart(
+    projectKey: string,
+    operationId: string,
+    lease: ScopeLease
+  ): Promise<void> {
+    this.deps.runs.saveReceipt(
+      projectKey,
+      operationId,
+      'engine.apply.rollback',
+      'pending',
+      { scopeId: lease.scopeId },
+      lease,
+      this.nowMs()
+    )
+    await releaseFailedPipelineStart(this.deps.scope, projectKey, operationId, lease)
+  }
+
+  private async commitAppliedRun(
+    projectKey: string,
+    input: Parameters<PipelineEngine['apply']>[1],
+    storedDef: NonNullable<ReturnType<DefinitionLibrary['get']>>,
+    pinned: PipelineDefinition,
+    snapshot: ScopeSnapshot,
+    lease: NonNullable<PipelineRunRecord['lease']>
+  ): Promise<PipelineRunRecord> {
+    const definition = structuredClone(pinned)
     const nowIso = this.nowIso()
     const runId = pipelineRunId(projectKey, snapshot.scopeId, input.operationId)
-    const definition = structuredClone(storedDef.definition)
     const stages = createInitialStagesMap(definition)
 
-    const startingCommitByMember = await readPipelineStartingCommits(
-      { ...this.deps, nowMs: this.nowMs },
-      projectKey,
-      { operationId: input.operationId, runId, snapshot, lease, ownsLease: !input.preAcquired }
-    )
+    const startingCommitByMember = await readPipelineStartingCommits(this.deps, projectKey, {
+      runId,
+      snapshot,
+      lease
+    })
 
     const run: PipelineRunRecord = {
       projectKey,
@@ -198,7 +252,9 @@ export class PipelineEngine {
       this.deps.scope,
       committed,
       'pipeline-applied',
-      `Applied pipeline ${definition.name}`
+      input.goal
+        ? `Applied pipeline ${definition.name}. The owner wants: ${input.goal}`
+        : `Applied pipeline ${definition.name}`
     )
     return committed
   }

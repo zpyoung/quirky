@@ -435,3 +435,67 @@ it('opens workspace history without requiring a launch and drops the workspace o
   button('Library').click()
   expect(document.querySelector('#pipeline-goal')).toBeNull()
 })
+
+it('keeps Feature across a project change and sends what I want with the run (round 29)', async () => {
+  const implementation = invoke.getMockImplementation()!
+  const wrk230 = 'WRK2-30: "Save this day" button on the day page keeps that day as a text file'
+  invoke.mockImplementation(async (command, input) => {
+    const data = await implementation(command, input)
+    return input?.view === 'overview' && input.projectKey === 'project:digest'
+      ? { ...data, scopes: [{ scopeId: 'ws_wrk2_30', name: wrk230 }] }
+      : data
+  })
+  await open()
+  await navigate({
+    slotId: 'workspace-run-pipeline',
+    projectKey: 'project:shopscout',
+    resourceId: 'worktree:shopscout::/workspaces/wrk6-30-save-picked-offers'
+  })
+  await vi.waitFor(() => expect(button('Feature (r1)').getAttribute('aria-current')).toBe('true'))
+  expect(document.querySelector('.launch-form textarea')).not.toBeNull()
+  const project = document.querySelector<HTMLSelectElement>('#project-scope')!
+  project.value = 'project:digest'
+  project.dispatchEvent(new Event('change'))
+  await vi.waitFor(() =>
+    expect(document.querySelector('[aria-label="Run on"]')?.textContent).toContain(wrk230)
+  )
+  expect(button('Feature (r1)').getAttribute('aria-current')).toBe('true')
+  const target = document.querySelector<HTMLSelectElement>('[aria-label="Run on"]')!
+  target.value = 'ws_wrk2_30'
+  target.dispatchEvent(new Event('change'))
+  const request = document.querySelector<HTMLTextAreaElement>('.launch-form textarea')!
+  request.value = 'Save this day as a text file from the day page'
+  request.dispatchEvent(new Event('input'))
+  button('Run pipeline').click()
+  await vi.waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith('panel.action', {
+      projectKey: 'project:digest',
+      action: 'run.apply',
+      payload: {
+        scopeId: 'ws_wrk2_30',
+        pipelineId: 'feature',
+        operationId: expect.any(String),
+        goal: 'Save this day as a text file from the day page'
+      }
+    })
+  )
+})
+
+it('says why a workstream start failed instead of asking for a refresh', async () => {
+  const implementation = invoke.getMockImplementation()!
+  const reason =
+    'This workstream has a workspace Pipelines can\'t read: "wrk2-30". It is probably in another project. Start one run per project with "Run pipeline…" on a new workspace in each project.'
+  invoke.mockImplementation(async (command, input) => {
+    if (input?.action === 'run.apply') {
+      throw new Error(reason)
+    }
+    return implementation(command, input)
+  })
+  await open()
+  button('Feature (r1)').click()
+  const target = document.querySelector<HTMLSelectElement>('[aria-label="Run on"]')!
+  target.value = 'ws_fea51022d66d'
+  target.dispatchEvent(new Event('change'))
+  button('Run pipeline').click()
+  await vi.waitFor(() => expect(document.querySelector('[role="alert"]')?.textContent).toBe(reason))
+})

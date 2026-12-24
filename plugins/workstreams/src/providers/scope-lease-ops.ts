@@ -133,24 +133,53 @@ export async function acquireScopeLease(
     }
   }
   const expectedMembershipRevision = ws.membershipRevision
-  const refusal = db.transaction(() => {
-    const current = db.getWorkstream(projectKey, leaseRecord.scopeId)
-    const code =
-      current?.status !== 'active'
-        ? 'scope_inactive'
-        : current.lifecycleEpoch !== leaseRecord.lifecycleEpoch
-          ? 'epoch_mismatch'
-          : current.membershipRevision !== expectedMembershipRevision
-            ? 'membership_mismatch'
-            : db.getActiveLeaseForScope(current.id, nowMs())
-              ? 'already_leased'
-              : null
-    if (code) {
-      return code
-    }
-    db.saveLease(leaseRecord)
-    return null
-  })
+  let result: ScopeAcquireResult
+  let refusal: string | null
+  try {
+    // validate the reply before saving, so a lease never outlives a start that failed to hear of it.
+    result = scopeAcquireResult.parse({
+      status: 'acquired',
+      operationId: params.operationId,
+      lease: {
+        leaseId,
+        token,
+        scopeId: ws.id,
+        lifecycleEpoch: ws.lifecycleEpoch,
+        membershipRevision: ws.membershipRevision,
+        restricted: ws.restricted,
+        expiresAt
+      },
+      snapshot: lifecycle.toScopeSnapshot(ws)
+    })
+    refusal = db.transaction(() => {
+      const current = db.getWorkstream(projectKey, leaseRecord.scopeId)
+      const code =
+        current?.status !== 'active'
+          ? 'scope_inactive'
+          : current.lifecycleEpoch !== leaseRecord.lifecycleEpoch
+            ? 'epoch_mismatch'
+            : current.membershipRevision !== expectedMembershipRevision
+              ? 'membership_mismatch'
+              : db.getActiveLeaseForScope(current.id, nowMs())
+                ? 'already_leased'
+                : null
+      if (code) {
+        return code
+      }
+      db.saveLease(leaseRecord)
+      db.saveReceipt(
+        projectKey,
+        `scope.acquire:${params.operationId}`,
+        'scope.acquire',
+        result,
+        now
+      )
+      return null
+    })
+  } catch (error) {
+    await executionLeases?.release({ projectKey, leaseId })
+    throw error
+  }
   if (refusal) {
     await executionLeases?.release({ projectKey, leaseId })
     return scopeAcquireResult.parse({
@@ -160,21 +189,6 @@ export async function acquireScopeLease(
       reason: 'Scope changed while acquiring its execution lease.'
     })
   }
-  const result: ScopeAcquireResult = scopeAcquireResult.parse({
-    status: 'acquired',
-    operationId: params.operationId,
-    lease: {
-      leaseId,
-      token,
-      scopeId: ws.id,
-      lifecycleEpoch: ws.lifecycleEpoch,
-      membershipRevision: ws.membershipRevision,
-      restricted: ws.restricted,
-      expiresAt
-    },
-    snapshot: lifecycle.toScopeSnapshot(ws)
-  })
-  db.saveReceipt(projectKey, `scope.acquire:${params.operationId}`, 'scope.acquire', result, now)
   return result
 }
 

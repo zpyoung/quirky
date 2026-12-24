@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { WorkstreamCoordination } from '../domain/workstream-coordination'
 import { WorkstreamDecisions } from '../domain/workstream-decisions'
 import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
@@ -158,6 +158,41 @@ describe('Workstreams inter-plugin v1 providers (quirky.pipelines, quirky.issues
         expectedMembershipRevision: 1
       })
     ).toMatchObject({ status: 'refused', code: 'already_leased' })
+    db.close()
+  })
+
+  it('keeps no lease when building the acquire reply fails, so the next Run pipeline is not refused', async () => {
+    const db = new WorkstreamsDb(':memory:')
+    const lifecycle = new WorkstreamLifecycle(db, {})
+    const scope = new WorkstreamsScopeProvider(
+      db,
+      lifecycle,
+      new WorkstreamCoordination(db, {}),
+      new WorkstreamDecisions(db, {}),
+      {}
+    )
+    const created = await lifecycle.create({
+      operationId: 'ws-wrk2-30',
+      projectKey: 'project:p1',
+      name: 'WRK2-30: "Save this day" button on the day page keeps that day as a text file'
+    })
+    if (created.status !== 'created') {
+      throw new Error(created.reason)
+    }
+    const attach = (operationId: string) =>
+      scope.acquire('project:p1', 'quirky.pipelines', {
+        mode: 'attach',
+        operationId,
+        scopeId: created.workstream.id,
+        expectedEpoch: 1,
+        expectedMembershipRevision: 1
+      })
+    // a reply that fails validation must not leave the lease behind.
+    vi.spyOn(lifecycle, 'toScopeSnapshot').mockImplementationOnce(() => {
+      throw new Error('invalid snapshot')
+    })
+    await expect(attach('acq-first-press')).rejects.toThrow('invalid snapshot')
+    expect(await attach('acq-second-press')).toMatchObject({ status: 'acquired' })
     db.close()
   })
 
