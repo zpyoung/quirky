@@ -46,7 +46,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
     }
     if (take.overflowed) {
       // Why: overflow dropped records (log has a hole); only a full snapshot can re-anchor it.
-      return await this.replaceLogWithFullCheckpoint(sessionId)
+      return await this.replaceLogWithFullCheckpoint(sessionId, take)
     }
     if (take.records.length === 0) {
       return 'done'
@@ -61,13 +61,18 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
     )
     if (appendResult === 'needs-checkpoint') {
       // Why dropping take.records is lossless: applied to the emulator before the take, so the snapshot below contains them.
-      return await this.replaceLogWithFullCheckpoint(sessionId)
+      return await this.replaceLogWithFullCheckpoint(sessionId, take)
     }
     return 'done'
   }
 
-  private async replaceLogWithFullCheckpoint(sessionId: string): Promise<'done' | 'deferred'> {
+  private async replaceLogWithFullCheckpoint(
+    sessionId: string,
+    take: TakePendingOutputResult
+  ): Promise<'done' | 'deferred'> {
     if (this.isFullCheckpointCoolingDown(sessionId)) {
+      // Why: the daemon already dropped this batch and disk lacks it, so the postponed checkpoint must account for it.
+      this.deferredCheckpointTakes.set(sessionId, take)
       this.sessionsNeedingFullCheckpoint.add(sessionId)
       return 'deferred'
     }
@@ -95,21 +100,34 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       includeSnapshot: true,
       teardownSnapshot: opts.teardown
     })
+    const deferredTake = this.deferredCheckpointTakes.get(sessionId)
+    this.deferredCheckpointTakes.delete(sessionId)
     if (take?.snapshot && this.historyManager) {
       // Why require drainedRecords: an older daemon still empties the pending
       // queue on includeSnapshot but omits the field. Treating absence as []
       // would compact stale disk history and reset the log.
       // Why drained only: a teardown take's records repeat held bytes Session.prepareForFinalSnapshot
       // already emitted, so they are in drainedRecords and the live snapshot too.
+      // Why not at seq 1: a respawned daemon restarts the sequence from what disk held, without the deferred batch.
+      const carried = take.seq === 1 ? undefined : deferredTake
+      const hasUnrecoverableGap =
+        take.overflowed ||
+        (carried !== undefined && (carried.overflowed || carried.seq !== take.seq - 1))
+      const firstSeq = carried?.seq ?? take.seq
       const durable =
-        take.drainedRecords === undefined || opts.forceLiveSnapshot === true || take.overflowed
+        take.drainedRecords === undefined || opts.forceLiveSnapshot === true || hasUnrecoverableGap
           ? take.snapshot
-          : await this.buildDurableHistorySnapshot(sessionId, take.snapshot, take.drainedRecords, {
-              isFirstTake: take.seq === 1,
-              ...(opts.requireContinuityProof === true
-                ? { requiredPreviousPendingOutputSeq: take.seq - 1 }
-                : {})
-            })
+          : await this.buildDurableHistorySnapshot(
+              sessionId,
+              take.snapshot,
+              [...(carried?.records ?? []), ...take.drainedRecords],
+              {
+                isFirstTake: firstSeq === 1,
+                ...(opts.requireContinuityProof === true
+                  ? { requiredPreviousPendingOutputSeq: firstSeq - 1 }
+                  : {})
+              }
+            )
       const sleepCwd = opts.teardown ? this.sleepShellCwds.get(sessionId) : undefined
       const snapshot = sleepCwd ? { ...durable, cwd: sleepCwd } : durable
       const checkpoint = await this.historyManager.checkpoint(sessionId, snapshot, {

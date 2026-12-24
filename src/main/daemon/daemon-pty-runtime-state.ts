@@ -133,6 +133,8 @@ export abstract class DaemonPtyRuntimeState {
   protected sessionsNeedingFullCheckpoint = new Set<string>()
   protected sessionsNeedingLiveCheckpoint = new Set<string>()
   protected sessionsNeedingContinuityCheckpoint = new Set<string>()
+  /** The one drained batch per session that a cooling-down checkpoint kept off disk. */
+  protected deferredCheckpointTakes = new Map<string, TakePendingOutputResult>()
   protected checkpointTimer: ReturnType<typeof setTimeout> | null = null
   protected checkpointInFlight: Promise<void> | null = null
   protected checkpointQueue = new CheckpointSessionQueue()
@@ -187,6 +189,7 @@ export abstract class DaemonPtyRuntimeState {
     this.sessionsNeedingFullCheckpoint.delete(sessionId)
     this.sessionsNeedingLiveCheckpoint.delete(sessionId)
     this.sessionsNeedingContinuityCheckpoint.delete(sessionId)
+    this.deferredCheckpointTakes.delete(sessionId)
     this.overlayDeadlineWarnedSessionIds.delete(sessionId)
     this.periodicDeadlineWarnedSessionIds.delete(sessionId)
     this.nonFinalAdmissionDeniedSessionIds.delete(sessionId)
