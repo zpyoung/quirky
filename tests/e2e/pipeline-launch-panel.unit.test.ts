@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { pluginManifestSchema } from './plugin-manifest'
-import { FakeWorkstreamsProvider } from '../../../plugins/pipelines/src/contracts/fake-workstreams-provider'
-import { PipelineEngine } from '../../../plugins/pipelines/src/engine/pipeline-engine'
-import { PipelineRunStore } from '../../../plugins/pipelines/src/engine/run-store'
-import { createFakeScopePort } from '../../../plugins/pipelines/src/engine/scope-port'
-import type { GateExecutionPorts } from '../../../plugins/pipelines/src/gates/gate-evaluator'
-import { DefinitionLibrary } from '../../../plugins/pipelines/src/library/definition-library'
-import { OneOffCoordinator } from '../../../plugins/pipelines/src/one-off/one-off-coordinator'
-import { PipelinesDb } from '../../../plugins/pipelines/src/store/pipelines-db'
+import { pluginManifestSchema } from '../../src/shared/plugins/plugin-manifest'
+import { FakeWorkstreamsProvider } from '../../plugins/pipelines/src/contracts/fake-workstreams-provider'
+import { PipelineEngine } from '../../plugins/pipelines/src/engine/pipeline-engine'
+import { OneOffCoordinator } from '../../plugins/pipelines/src/one-off/one-off-coordinator'
+import { PipelineRunStore } from '../../plugins/pipelines/src/engine/run-store'
+import { createFakeScopePort } from '../../plugins/pipelines/src/engine/scope-port'
+import type { GateExecutionPorts } from '../../plugins/pipelines/src/gates/gate-evaluator'
+import { DefinitionLibrary } from '../../plugins/pipelines/src/library/definition-library'
+import { PipelinesDb } from '../../plugins/pipelines/src/store/pipelines-db'
 
 const source = readFileSync('plugins/pipelines/src/ui/pipelines.js', 'utf8').replace(
   /^import .*\n/gm,
@@ -153,8 +153,14 @@ it.each(['pipelines', 'workstreams'])(
   }
 )
 
+function typeGoal(text: string) {
+  const box = document.querySelector<HTMLTextAreaElement>('textarea')!
+  box.value = text
+  box.dispatchEvent(new Event('input'))
+}
+
 it.each(['git', 'folder', 'unavailable'] as const)(
-  `does not claim a %s workspace for the recorded request "${goal}" without worker dispatch`,
+  `starts "${goal}" on the right-clicked %s workspace only when it can run there`,
   async (kind) => {
     const db = new PipelinesDb(':memory:', { inMemory: true })
     try {
@@ -172,8 +178,8 @@ it.each(['git', 'folder', 'unavailable'] as const)(
           return {
             state: 'git',
             headOid: 'b'.repeat(40),
-            dirty: false,
-            dirtyPaths: [],
+            dirty: true,
+            dirtyPaths: ['src/search.ts'],
             branch: 'shopscout-used-local',
             activeSessions: 0
           }
@@ -186,14 +192,27 @@ it.each(['git', 'folder', 'unavailable'] as const)(
       const coordinator = new OneOffCoordinator({ runs, library, scope, gates, engine })
       const preflight = vi.spyOn(coordinator, 'preflight')
       const start = vi.spyOn(coordinator, 'start')
-      const acquire = vi.spyOn(scope, 'acquire')
+      const stop = vi.spyOn(coordinator, 'stop')
+      const startWorker = vi.spyOn(scope, 'startWorker')
       const implementation = invoke.getMockImplementation()!
       invoke.mockImplementation((command, input) => {
         if (input?.action === 'oneOff.preflight') {
           return coordinator.preflight(input.projectKey, input.payload)
         }
         if (input?.action === 'oneOff.start') {
-          return coordinator.start(input.projectKey, input.payload)
+          return coordinator.start(input.projectKey, { ...input.payload, startedBy: 'user' })
+        }
+        if (input?.action === 'oneOff.stop') {
+          return coordinator.stop(input.projectKey, input.payload.runId)
+        }
+        if (input?.view === 'overview') {
+          return Promise.resolve(implementation(command, input)).then((data) => ({
+            ...data,
+            runs: runs.history.listRuns(input.projectKey, { limit: 25 })
+          }))
+        }
+        if (input?.view === 'run-detail') {
+          return runs.history.getRunDetail(input.projectKey, input.runId)
         }
         return implementation(command, input)
       })
@@ -207,69 +226,92 @@ it.each(['git', 'folder', 'unavailable'] as const)(
       expect(document.querySelector<HTMLSelectElement>('#project-scope')?.value).toBe(
         'project:shopscout'
       )
-      expect(document.querySelector('option[value="workspace"]')).toBeNull()
-      expect(document.querySelector('#pipeline-goal')).toBeNull()
-      expect(document.body.textContent).toContain(
-        "A pipeline can't start directly in used-near-me from here yet."
-      )
+      const target = document.querySelector<HTMLSelectElement>('[aria-label="Run on"]')!
+      expect(target.value).toBe('workspace')
+      expect(target.selectedOptions[0]?.textContent).toBe('used-near-me')
+      expect(document.body.textContent).not.toContain("can't start directly")
+      expect(button('Feature (r1)').getAttribute('aria-current')).toBe('true')
+      expect(button('Run pipeline').disabled).toBe(true)
+      typeGoal(goal)
       if (kind === 'unavailable') {
         expect(document.body.textContent).toContain("This workspace can't be reached from here.")
       }
-      expect(button('Feature (r1)').getAttribute('aria-current')).toBe('true')
-      button('Run pipeline').click()
-      expect(start).not.toHaveBeenCalled()
-      expect(acquire).not.toHaveBeenCalled()
-      expect(runs.getActiveOneOffByWorkspace('project:shopscout', workspaceId)).toBeNull()
-      expect(button('Run pipeline').disabled).toBe(true)
-      if (kind === 'git') {
-        const existing = await coordinator.start('project:shopscout', {
-          operationId: 'recorded-copy-answer-request',
-          workspaceId,
-          workspaceLabel: 'used-near-me',
-          pipelineId: 'feature',
-          goal,
-          startedBy: 'user'
-        })
-        expect(existing.status).toBe('started')
-        if (existing.status !== 'started') {
-          throw new Error('Expected the existing workspace run')
-        }
-        const stop = vi.spyOn(coordinator, 'stop')
-        invoke.mockImplementation((command, input) => {
-          if (input?.view === 'overview') {
-            return Promise.resolve(implementation(command, input)).then((data) => ({
-              ...data,
-              runs: runs.history.listRuns(input.projectKey, { limit: 25 })
-            }))
-          }
-          if (input?.view === 'run-detail') {
-            return runs.history.getRunDetail(input.projectKey, input.runId)
-          }
-          if (input?.action === 'oneOff.stop') {
-            return coordinator.stop(input.projectKey, input.payload.runId)
-          }
-          return implementation(command, input)
-        })
-        await navigate({
-          slotId: 'workspace-pipeline-runs',
-          projectKey: 'project:shopscout',
-          resourceId: workspaceId
-        })
-        document.querySelector<HTMLButtonElement>('.list-item')!.click()
-        await vi.waitFor(() => expect(button('Stop pipeline').disabled).toBe(false))
-        button('Stop pipeline').click()
-        await vi.waitFor(() =>
-          expect(runs.getRun('project:shopscout', existing.run.runId)?.status).toBe('stopped')
+      if (kind === 'folder') {
+        expect(document.body.textContent).toContain(
+          'Feature needs a git worktree, and used-near-me is a folder. Choose another pipeline.'
         )
-        expect(stop).toHaveBeenCalledWith('project:shopscout', existing.run.runId)
-        expect(runs.getActiveOneOffByWorkspace('project:shopscout', workspaceId)).toBeNull()
-        await vi.waitFor(() => expect(document.body.textContent).not.toContain('Stop pipeline'))
       }
+      if (kind !== 'git') {
+        expect(button('Run pipeline').disabled).toBe(true)
+        button('Run pipeline').click()
+        expect(start).not.toHaveBeenCalled()
+        expect(startWorker).not.toHaveBeenCalled()
+        expect(runs.getActiveOneOffByWorkspace('project:shopscout', workspaceId)).toBeNull()
+        return
+      }
+      expect(document.body.textContent).toContain('Workspace has 1 uncommitted file(s).')
+      expect(button('Run pipeline').disabled).toBe(false)
+      button('Run pipeline').click()
+      await vi.waitFor(() => expect(button('Stop pipeline').disabled).toBe(false))
+      expect(start).toHaveBeenCalledWith('project:shopscout', {
+        operationId: expect.any(String),
+        pipelineId: 'feature',
+        workspaceId,
+        workspaceLabel: 'used-near-me',
+        goal,
+        startedBy: 'user'
+      })
+      const started = runs.getActiveOneOffByWorkspace('project:shopscout', workspaceId)
+      expect(started?.oneOff?.goal).toBe(goal)
+      expect(startWorker).toHaveBeenCalledTimes(1)
+      expect(startWorker.mock.calls[0]![1]).toMatchObject({ role: 'work', agent: 'claude' })
+      expect(startWorker.mock.calls[0]![1].prompt).toContain(goal)
+      expect(started?.stages.discovery?.sessions).toMatchObject([{ outcome: 'running' }])
+      button('Library').click()
+      expect(document.body.textContent).toContain(
+        'A pipeline is already running in used-near-me. Open Run History to see it.'
+      )
+      expect(button('Run pipeline').disabled).toBe(true)
+      button('Run History').click()
+      button('Stop pipeline').click()
+      await vi.waitFor(() =>
+        expect(runs.getRun('project:shopscout', started!.runId)?.status).toBe('stopped')
+      )
+      expect(stop).toHaveBeenCalledWith('project:shopscout', started!.runId)
+      expect(runs.getActiveOneOffByWorkspace('project:shopscout', workspaceId)).toBeNull()
+      await vi.waitFor(() => expect(document.body.textContent).not.toContain('Stop pipeline'))
     } finally {
       db.close()
     }
   }
 )
+
+it('shows why the workspace refused a run and lets me press Run pipeline again', async () => {
+  const implementation = invoke.getMockImplementation()!
+  invoke.mockImplementation((command, input) =>
+    input?.action === 'oneOff.start'
+      ? Promise.resolve({
+          status: 'refused',
+          code: 'one_off_run_active',
+          reason: 'Workspace already has an active one-off run.'
+        })
+      : implementation(command, input)
+  )
+  await open()
+  await navigate({
+    slotId: 'workspace-run-pipeline',
+    projectKey: 'project:shopscout',
+    resourceId: workspaceId
+  })
+  typeGoal(goal)
+  button('Run pipeline').click()
+  await vi.waitFor(() =>
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+      'A pipeline is already running in used-near-me. Open Run History to see it.'
+    )
+  )
+  expect(button('Run pipeline').disabled).toBe(false)
+})
 
 it('applies Feature to the held Mute a repository workstream and displays a refused launch', async () => {
   refuse = true
@@ -317,9 +359,8 @@ it('names folder workspaces without exposing their ids', async () => {
     projectKey: 'folder:notes',
     resourceId: 'folder:notes'
   })
-  expect(document.body.textContent).toContain(
-    "A pipeline can't start directly in Notes from here yet."
-  )
+  const target = document.querySelector<HTMLSelectElement>('[aria-label="Run on"]')!
+  expect(target.selectedOptions[0]?.textContent).toBe('Notes')
   expect(document.body.textContent).not.toContain('folder:notes')
 })
 
