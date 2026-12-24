@@ -14,6 +14,15 @@ const flag = z.literal(true).optional()
 /** First line, first column, last line, last column. Lines start at 1, columns at 0. */
 const range = z.tuple([index, index, index, index])
 
+/** Why only running the code can tell what an expression is. */
+export const referenceReason = z.enum([
+  'local_value',
+  'computed_member',
+  'expression',
+  'this_value',
+  'long_path'
+])
+
 /** What an expression names, before other modules are looked at. */
 const reference = z.discriminatedUnion('to', [
   z.strictObject({
@@ -30,12 +39,12 @@ const reference = z.discriminatedUnion('to', [
   z.strictObject({ to: z.literal('global'), members }),
   z.strictObject({
     to: z.literal('dynamic'),
-    reason: z.enum(['local_value', 'computed_member', 'expression', 'this_value', 'long_path']),
+    reason: referenceReason,
     members
   })
 ])
 
-const symbolKind = z.enum([
+export const symbolKind = z.enum([
   'function',
   'callback',
   'class',
