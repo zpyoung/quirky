@@ -13,6 +13,7 @@ import {
 import { holdKeyOf, parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import { createTimeOrderedId } from '../time-ordered-id'
 import type { AvatarHoldPort } from './avatar-gate-contract'
+import { isAvatarChatReport } from './avatar-chat-follow-up'
 
 /**
  * The avatar's presence on this host: items are held for it until `expiresAt`. `holderDeviceId` is the paired device subject that took the
@@ -107,7 +108,8 @@ function defaultSetTimer(run: () => void, delayMs: number): () => void {
  * One host's hold. While the avatar's presence lease is live, judgment items offered here are
  * kept for it; past their deadline, or when the lease ends, each goes to you directly from its
  * persisted notice. Without a lease an offer is recorded as `direct` and the caller notifies as it
- * always has, which is what keeps the avatar off by default.
+ * always has, which is what keeps the avatar off by default. Chat reports are only wake signals:
+ * they resolve quietly whenever they cannot reach the avatar.
  */
 export class AvatarHold implements AvatarHoldPort {
   private readonly listeners = new Set<AvatarHoldListener>()
@@ -157,18 +159,24 @@ export class AvatarHold implements AvatarHoldPort {
   /**
    * Records a judgment item: `held` with a live lease, otherwise `direct`. `direct` tells the
    * caller to notify as it does today. Kinds outside the judgment set are not recorded, and an
-   * item already open under the same `holdKey` keeps its first record.
+   * item already open under the same `holdKey` keeps its first record. A chat report needs no
+   * direct notice and resolves immediately without a lease.
    */
   offer(input: InboxItemInput): 'held' | 'direct' {
     if (!JUDGMENT_KINDS.has(input.kind)) {
       return 'direct'
     }
     try {
-      const existing = this.deps.persistence.findByHoldKey(input.holdKey, OPEN_STATES)
+      const report = isAvatarChatReport(input)
+      const existing = this.deps.persistence.findByHoldKey(
+        input.holdKey,
+        report ? INBOX_ITEM_STATE_VALUES : OPEN_STATES
+      )
       if (existing !== null) {
         return HELD_STATES.includes(existing.state) ? 'held' : 'direct'
       }
-      const holds = !input.informational && input.directNotice !== null && this.liveLease() !== null
+      const holds =
+        !input.informational && (input.directNotice !== null || report) && this.liveLease() !== null
       const at = this.now()
       const item = this.deps.persistence.save({
         ...input,
@@ -178,7 +186,7 @@ export class AvatarHold implements AvatarHoldPort {
         remoteItemId: null,
         summary: null,
         deadlineAt: at + (input.blocked ? AVATAR_BLOCKED_DEADLINE_MS : AVATAR_DELIVERY_DEADLINE_MS),
-        state: holds ? 'held' : 'direct',
+        state: holds ? 'held' : report ? 'resolved' : 'direct',
         batchId: null,
         settledBy: null,
         createdAt: at,
@@ -285,12 +293,14 @@ export class AvatarHold implements AvatarHoldPort {
   }
 
   /** Whether an open item of this host is about this worktree, so the avatar still needs it. */
-  holdsWorktree(worktreeId: string): boolean {
+  holdsWorktree(worktreeId: string, ignoreFinishedReports = false): boolean {
     return this.deps.persistence
       .listByState(OPEN_STATES)
       .some(
         (item) =>
           item.hostId === this.deps.hostId &&
+          (!ignoreFinishedReports ||
+            (item.kind !== 'finished' && item.kind !== 'agent-finished')) &&
           (item.source.worktreeId === worktreeId || item.origin?.worktreeId === worktreeId)
       )
   }
@@ -464,7 +474,7 @@ export class AvatarHold implements AvatarHoldPort {
     )
   }
 
-  /** Moves held items to `delivered-direct` in one step, so a pass can never take them too, then notifies. */
+  /** Ends held reports quietly; claims other items for direct delivery before notifying. */
   private deliverHeld(items: InboxItem[], reason: AvatarDirectDeliveryReason): void {
     if (items.length === 0) {
       return
@@ -472,11 +482,16 @@ export class AvatarHold implements AvatarHoldPort {
     const moved = this.deps.persistence.transition(
       items.map((item) => item.id),
       ['held'],
-      (current) => ({ ...current, state: 'delivered-direct' })
+      (current) => ({
+        ...current,
+        state: isAvatarChatReport(current) ? 'resolved' : 'delivered-direct'
+      })
     )
     for (const item of moved) {
       this.emit(item)
-      void this.notify(item, reason)
+      if (item.state === 'delivered-direct') {
+        void this.notify(item, reason)
+      }
     }
   }
 
@@ -503,7 +518,9 @@ export class AvatarHold implements AvatarHoldPort {
 
   private retryUnreceipted(): void {
     for (const item of this.items(['delivered-direct'])) {
-      if (!this.deps.hasReceipt(item.id)) {
+      if (isAvatarChatReport(item)) {
+        this.releaseOwn(item, 'resolved-elsewhere')
+      } else if (!this.deps.hasReceipt(item.id)) {
         void this.notify(item, item.deadlineAt <= this.now() ? 'deadline' : 'lease-end')
       }
     }

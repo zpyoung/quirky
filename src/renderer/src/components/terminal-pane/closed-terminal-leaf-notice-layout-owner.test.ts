@@ -1,7 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CLOSE_TERMINAL_PANE_EVENT } from '@/constants/terminal'
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('@/store', () => ({ useAppStore: { getState: () => ({}) } }))
 
 import { applyClosedTerminalLeafNotice } from './closed-terminal-leaf-notice'
@@ -16,7 +14,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('a pane main closed before its tab mounted, in a layout-owner build', () => {
+describe('a pane main closed before its tab mounted', () => {
   // Main writes and starts every split itself, so no split waits in the window to mount the pane:
   // the tab mounts from main's layout, which no longer holds it.
   it('leaves nothing waiting to mount it, and drops it from a mounted tab as before', () => {

@@ -13,7 +13,6 @@ import { resolveTerminalPtyOwner } from '@/lib/terminal-worktree-route'
 import { resolveTerminalTeardownOwner } from './terminal-teardown-owner'
 import { createTerminalShutdownGuardController } from './terminal-shutdown-guards'
 import { commitTerminalShutdownState } from './terminal-shutdown-state'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
 
 type ExactTerminalStopResult = {
@@ -175,10 +174,8 @@ export function createTerminalShutdownActions(
       }
 
       guards.commitHandlerSnapshots()
-      // Switch point: main records a sleep's resumes once the terminals stopped (none on removal).
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-        recordPaneSleepThroughLayoutOwner(get(), worktreeId, sleepingAgentSessionRecords)
-      }
+      // Main records a sleep's resumes once the terminals stopped (none on removal).
+      recordPaneSleepThroughLayoutOwner(get(), worktreeId, sleepingAgentSessionRecords)
       commitTerminalShutdownState({
         exitGuardPtyIds,
         get,

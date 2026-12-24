@@ -4,6 +4,7 @@ import type { AgentPaneChange } from '../../agent-hooks/agent-transition-detecto
 import { setWorkspaceLabelReader } from './item-origin'
 import { PermissionSource, type HooklessWaitAlert } from './permission'
 import { sourceTestLedger } from './source-test-ledger.test-fixture'
+import { deriveInteractivePrompt } from '../../../shared/agent-hook-listener/interactive-tool'
 
 const WORKSPACE = { worktreeId: 'repo-1::/work/invoice-rounding', sshHostId: null }
 const PANE = 'tab-1:11111111-1111-4111-8111-111111111111'
@@ -36,14 +37,15 @@ function moved(to: 'needs-you' | 'working' | 'done' | 'rest', at = 5_000): Agent
   }
 }
 
-function setup() {
+function setup(workspace = WORKSPACE, readTerminalName?: (paneKey: string) => string | null) {
   const { ledger, dispose } = sourceTestLedger(() => 9_000)
   const state: { row: AgentStatusIpcPayload | null } = { row: row() }
   const alerts: HooklessWaitAlert[] = []
   const source = new PermissionSource({
     ledger: () => ledger,
     readHookRow: () => state.row,
-    workspaceOfRow: () => WORKSPACE,
+    workspaceOfRow: () => workspace,
+    readTerminalName,
     alertHooklessWait: (alert) => alerts.push(alert),
     now: () => 9_000
   })
@@ -63,7 +65,7 @@ describe('PermissionSource', () => {
       workspaceLabel: 'invoice-rounding',
       workspaceKind: 'git'
     }))
-    const { source, open, dispose } = setup()
+    const { source, open, dispose } = setup(WORKSPACE, () => 'Rebuild the app')
 
     source.observe(moved('needs-you'))
 
@@ -84,6 +86,77 @@ describe('PermissionSource', () => {
         })
       })
     ])
+    dispose()
+  })
+
+  it('shows the approval command rather than calling a tool permission an unnamed question', () => {
+    const { source, state, open, dispose } = setup()
+    const command = 'rm "$S"/{day,week,narrow}.png'
+    state.row = row({
+      state: 'waiting',
+      toolInput: command,
+      interactivePrompt: deriveInteractivePrompt('Bash', { command }, 'PermissionRequest')
+    })
+
+    source.observe(moved('needs-you'))
+
+    expect(open()[0]).toMatchObject({
+      title: `Run ${command}`,
+      command,
+      answerShape: 'allow-deny',
+      answerOptions: [
+        { id: 'allow', label: 'Yes' },
+        { id: 'deny', label: 'No' }
+      ],
+      context: 'I need to rebuild before the tests.'
+    })
+    dispose()
+  })
+
+  it('keeps the whole approval command and ends the old item when its command changes', () => {
+    const { source, state, open, ended, dispose } = setup()
+    const command = `printf '%s' '${'a'.repeat(240)}'`
+    state.row = row({
+      state: 'waiting',
+      interactivePrompt: deriveInteractivePrompt('Bash', { command }, 'PermissionRequest')
+    })
+    source.observe(moved('needs-you'))
+    const first = open()[0]
+    expect(first).toMatchObject({ command, answerShape: 'allow-deny' })
+    state.row = row({
+      state: 'waiting',
+      interactivePrompt: deriveInteractivePrompt('Bash', { command: 'pwd' }, 'PermissionRequest')
+    })
+    source.observe(moved('needs-you'))
+    expect(open()).toHaveLength(1)
+    expect(open()[0]).toMatchObject({ command: 'pwd', answerShape: 'allow-deny' })
+    expect(open()[0]?.id).not.toBe(first?.id)
+    expect(ended()[0]?.id).toBe(first?.id)
+    dispose()
+  })
+
+  it.each([
+    JSON.stringify({ approval: { tool: 'Bash', summary: 'pwd' } }),
+    deriveInteractivePrompt('Edit', { file_path: '/work/file' }, 'PermissionRequest'),
+    deriveInteractivePrompt('Bash', { command: 'a'.repeat(4001) }, 'PermissionRequest')
+  ])('keeps incomplete and unsupported approvals terminal-only', (interactivePrompt) => {
+    const { source, state, open, dispose } = setup()
+    state.row = row({ state: 'waiting', interactivePrompt })
+    source.observe(moved('needs-you'))
+    expect(open()[0]?.answerShape).toBe('none')
+    dispose()
+  })
+
+  it('keeps the tool description when an older host sends an unrecognized prompt envelope', () => {
+    const { source, state, open, dispose } = setup()
+    state.row = row({ state: 'waiting', interactivePrompt: '{"approval":{}}' })
+
+    source.observe(moved('needs-you'))
+
+    expect(open()[0]).toMatchObject({
+      title: 'Run rm -rf dist && pnpm build',
+      command: 'rm -rf dist && pnpm build'
+    })
     dispose()
   })
 
@@ -130,6 +203,77 @@ describe('PermissionSource', () => {
     source.observe(moved('needs-you'))
 
     expect(open()[0]).toMatchObject({ title: 'Pick a region' })
+    dispose()
+  })
+
+  it.each(['claude', 'codex'] as const)(
+    'shows %s terminal-only trust context without an answer control or an assistant message',
+    (agentType) => {
+      const { source, state, open, dispose } = setup()
+      state.row = row({
+        state: 'waiting',
+        agentType,
+        toolName: undefined,
+        toolInput: undefined,
+        lastAssistantMessage: undefined,
+        interactivePrompt: JSON.stringify({
+          questions: [{ title: 'Trust this folder?' }],
+          context: 'Folder access\n/work/untrusted-folder\n1. Trust and continue\n2. Quit'
+        })
+      })
+
+      source.observe(moved('needs-you'))
+
+      expect(open()).toEqual([
+        expect.objectContaining({
+          title: 'Trust this folder?',
+          context: 'Folder access\n/work/untrusted-folder\n1. Trust and continue\n2. Quit',
+          answerShape: 'none',
+          counted: true
+        })
+      ])
+      expect(open()[0]?.command).toBeUndefined()
+      dispose()
+    }
+  )
+
+  it('names a floating coordinator and refreshes a late rename without starting another wait', () => {
+    const workspace = { worktreeId: 'global-floating-terminal', sshHostId: null }
+    let name = 'Claude'
+    const { source, state, open, dispose } = setup(workspace, () => name)
+    state.row = row({
+      worktreeId: workspace.worktreeId,
+      state: 'waiting',
+      toolName: undefined,
+      toolInput: undefined,
+      lastAssistantMessage: undefined,
+      interactivePrompt: JSON.stringify({
+        questions: [{ title: 'Trust this folder?' }],
+        context: '/profile/plugin-workspaces/quirky.workstreams/notes-on-changes'
+      })
+    })
+    const item = source.itemFor(PANE)
+    expect(item?.origin?.workspaceLabel).toBe('Claude')
+
+    name = 'Notes on changes · Orchestrator'
+    source.refreshNames()
+
+    expect(open()).toEqual([
+      expect.objectContaining({
+        id: item?.id,
+        holdKey: `perm:${PANE}:5000`,
+        title: 'Trust this folder?',
+        context: '/profile/plugin-workspaces/quirky.workstreams/notes-on-changes',
+        counted: true,
+        answerShape: 'none',
+        source: expect.objectContaining({ id: PANE, worktreeId: workspace.worktreeId }),
+        origin: expect.objectContaining({
+          workspaceLabel: 'Notes on changes · Orchestrator',
+          agentLabel: 'Claude',
+          paneKey: PANE
+        })
+      })
+    ])
     dispose()
   })
 

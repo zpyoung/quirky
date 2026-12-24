@@ -6,6 +6,11 @@ export const MonacoEditor = lazy(() => import('./MonacoEditor'))
 export const DiffViewer = lazy(() => import('./DiffViewer'))
 export const CombinedDiffViewer = lazy(() => import('./combined-diff/CombinedDiffViewer'))
 export const GitGraphTab = lazy(() => import('./git-graph/git-graph-tab'))
+export const TurnChangesTab = lazy(() =>
+  import('@/components/chat/turn-changes-tab/TurnChangesTab').then((module) => ({
+    default: module.TurnChangesTab
+  }))
+)
 export const RichMarkdownEditor = lazy(() => import('./RichMarkdownEditor'), {
   reloadKey: 'rich-markdown-editor'
 })

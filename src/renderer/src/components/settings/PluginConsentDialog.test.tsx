@@ -236,11 +236,14 @@ describe('PluginConsentDialog', () => {
     )
   })
 
-  it('labels re-consent generically and enables only after an explicit action', async () => {
+  it('explains missing approval history and enables only after an explicit action', async () => {
     const onDecision = vi.fn().mockResolvedValue(undefined)
     await renderConsent({ ...plugin, needsReconsent: true }, onDecision)
     expect(document.body.textContent).toContain(
       'Permissions, the worker trust tier, or instructional content changed'
+    )
+    expect(document.body.textContent).toContain(
+      'Your earlier approval did not save a permission list, so Quirky cannot identify which permissions changed.'
     )
     const enable = Array.from(document.querySelectorAll('button')).find(
       (button) => button.textContent?.trim() === 'Enable plugin'
@@ -252,6 +255,32 @@ describe('PluginConsentDialog', () => {
     await act(async () => enable.dispatchEvent(new MouseEvent('click', { bubbles: true })))
 
     expect(onDecision).toHaveBeenCalledWith(plugin.pluginKey, plugin.consentFingerprint, 'approve')
+  })
+
+  it('separates newly requested permissions from those already approved', async () => {
+    await renderConsent(
+      {
+        ...plugin,
+        needsReconsent: true,
+        consentSnapshot: { capabilities: ['worker'], services: [] },
+        capabilities: [
+          ...plugin.capabilities,
+          { kind: 'projects:read', description: 'Read approved projects' }
+        ]
+      },
+      vi.fn().mockResolvedValue(undefined)
+    )
+
+    const newGroup = Array.from(document.querySelectorAll('p')).find(
+      (element) => element.textContent === 'New'
+    )?.parentElement
+    const allowedGroup = Array.from(document.querySelectorAll('p')).find(
+      (element) => element.textContent === 'Already allowed'
+    )?.parentElement
+    expect(newGroup?.textContent).toContain('(projects:read)')
+    expect(newGroup?.textContent).not.toContain('(worker)')
+    expect(allowedGroup?.textContent).toContain('(worker)')
+    expect(document.body.textContent).not.toContain('Your earlier approval did not save')
   })
 
   it('explains how to recover when the reviewed plugin changed', async () => {

@@ -5,6 +5,8 @@ import {
   type DashboardSnapshot,
   type DashboardWorkspace
 } from '../../../../shared/dashboard-snapshot'
+import { dashboardAskSummary } from './dashboard-ask-summary'
+import { dashboardSessionWorkspaceIds } from './dashboard-session-workspaces'
 import type { RepoIcon } from '../../../../shared/repo-icon'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import {
@@ -34,6 +36,8 @@ import {
 import {
   boundedLabel,
   boundedLabelOrUndefined,
+  dashboardAgentMessage,
+  dashboardPromptText,
   nonEmpty,
   rowConversationName,
   rowTask
@@ -100,7 +104,14 @@ export function buildDashboardSnapshot(
   const generatedTitlesEnabled = state.settings?.tabAutoGenerateTitle === true
   const showIdle = state.settings?.experimentalAgentDashboardShowIdle === true
   const turnRecords = readAgentRowTurnRecords(state)
-  const activeWorktrees = collectActiveDashboardWorkspaces(state, includeCardDetails)
+  const activeWorktrees = collectActiveDashboardWorkspaces(
+    state,
+    includeCardDetails,
+    dashboardSessionWorkspaceIds(state)
+  )
+  const sessionOnlyWorkspaceIds = new Set(
+    activeWorktrees.filter((workspace) => workspace.sessionOnly).map(({ worktree }) => worktree.id)
+  )
   const filterOptions =
     options.includeFilterOptions === false
       ? undefined
@@ -231,21 +242,29 @@ export function buildDashboardSnapshot(
         hasReview: context ? context.hasReview || context.review !== undefined : undefined,
         review: context?.review,
         subagents: subagentsByParentPaneKey?.get(row.paneKey),
-        lastUserMessage: isTitleDerived ? undefined : nonEmpty(row.entry.prompt),
-        lastAgentMessage: isTitleDerived ? undefined : nonEmpty(row.entry.lastAssistantMessage),
+        lastUserMessage: isTitleDerived ? undefined : nonEmpty(dashboardPromptText(row.entry)),
+        lastAgentMessage: isTitleDerived ? undefined : dashboardAgentMessage(row.entry),
         startedAt: row.startedAt,
         finishedAt,
         stateChangedAt: row.entry.stateStartedAt || row.startedAt,
         statusUpdatedAt: row.entry.updatedAt,
         // `isAgentSubjectUnread`, the rule the sidebar card bolds by too.
         unseen,
-        askSummary: bucket === 'attention' ? (row.entry.interactivePrompt ?? undefined) : undefined,
+        askSummary:
+          bucket === 'attention'
+            ? dashboardAskSummary(row.entry.interactivePrompt, row.entry.toolName)
+            : undefined,
         conversationName: boundedLabelOrUndefined(
           rowConversationName(
             row,
             generatedTitlesEnabled,
             terminalLayoutsByTabId[row.tab.id],
-            paneTitlesByTabId[row.tab.id]
+            paneTitlesByTabId[row.tab.id],
+            {
+              worktreeName: worktree.displayName,
+              repoName: workspace.projectName,
+              path: worktree.path
+            }
           )
         ),
         ...(terminalInput ? { terminalInput } : {})
@@ -269,8 +288,8 @@ export function buildDashboardSnapshot(
       ? {
           launchableAgentsByWorktreeId: buildDashboardWorktreeLaunchOptions(
             state,
-            cards,
-            workspaces
+            cards.filter((card) => !sessionOnlyWorkspaceIds.has(card.worktreeId)),
+            workspaces?.filter((workspace) => !sessionOnlyWorkspaceIds.has(workspace.worktreeId))
           )
         }
       : {}),

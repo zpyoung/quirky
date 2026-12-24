@@ -27,7 +27,13 @@ function hydrateFixtureStore(): { store: Store; workspaceIds: string[] } {
   expect(fixture.workspaceIds).toHaveLength(HYDRATED_WORKSPACE_COUNT)
   expect(fixture.tabCount).toBe(HYDRATED_TAB_COUNT)
   const store = createTestStore()
-  store.setState(fixture.state)
+  store.setState({
+    ...fixture.state,
+    // Reconciliation writes only where the window builds the tree from a server's `session.tabs`.
+    contestedPrimaryHostBySessionKey: Object.fromEntries(
+      fixture.workspaceIds.map((id) => [id, 'runtime:older-server' as const])
+    )
+  })
   return { store, workspaceIds: fixture.workspaceIds }
 }
 

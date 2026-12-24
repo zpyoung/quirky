@@ -17,7 +17,40 @@ import type { GateExecutionPorts } from './gates/gate-evaluator'
 import type { RunHistoryStore } from './history/run-history'
 import type { DefinitionLibrary } from './library/definition-library'
 import { OneOffCoordinator } from './one-off/one-off-coordinator'
-import type { PipelinesDb } from './store/pipelines-db'
+import { checkPipelineScopeProject } from './pipeline-project-boundary'
+import { sha256Hex, type PipelinesDb } from './store/pipelines-db'
+
+function startOutcome(runs: PipelineRunStore, projectKey: string, operationId: string) {
+  const receipt = runs.getReceipt<Record<string, unknown>>(projectKey, operationId, 'oneoff.start')
+  const applied = runs.getAppliedRun(projectKey, `apply_${sha256Hex(operationId).slice(0, 20)}`)
+  if (applied) {
+    return {
+      status: 'committed' as const,
+      operationId,
+      reference: { kind: 'pipeline-run' as const, runId: applied.runId, scopeId: applied.scopeId }
+    }
+  }
+  if (!receipt?.result) {
+    return { status: 'missing' as const, operationId }
+  }
+  if (receipt.result.status === 'started' && typeof receipt.result.runId === 'string') {
+    const run = runs.getRun(projectKey, receipt.result.runId)
+    return {
+      status: 'committed' as const,
+      operationId,
+      reference: {
+        kind: 'pipeline-run' as const,
+        runId: receipt.result.runId,
+        ...(run ? { scopeId: run.scopeId } : {})
+      }
+    }
+  }
+  return {
+    status: 'refused' as const,
+    operationId,
+    reason: typeof receipt.result.reason === 'string' ? receipt.result.reason : undefined
+  }
+}
 
 export type OpenedPluginContext = {
   db: PipelinesDb
@@ -29,6 +62,8 @@ export type OpenedPluginContext = {
 
 export function buildExecutionPorts(context: Context): GateExecutionPorts {
   return {
+    supportsScopeReads: context.executionSnapshots.supportsScopeReads,
+    supportsScopeExecution: context.executionSnapshots.supportsScopeExecution,
     readWorkspaceState: (q) => context.executionSnapshots.readState(q),
     runSnapshot: (req) => context.executionSnapshots.run(req),
     inspectRepository: context.repositoryReviews
@@ -44,7 +79,9 @@ export function buildRuntimeCoordinators(context: Context, opened: OpenedPluginC
     runs: opened.runs,
     library: opened.library,
     scope,
-    gates
+    gates,
+    checkScopeProject: (projectKey, snapshot) =>
+      checkPipelineScopeProject(context, projectKey, snapshot)
   })
   const oneOff = new OneOffCoordinator({
     runs: opened.runs,
@@ -201,32 +238,17 @@ export function registerProviderCommands(
     }
   })
 
+  const pendingStarts = new Map<string, Promise<unknown>>()
+
   registry.command('provide.operations.get', async (context, rawInput) => {
     const { operationId } = operationsGetParams.parse(rawInput)
     const opened = await deps.openContextDb(context)
     try {
       const projectKey = singleProject(context, opened.approved)
-      const receipt = opened.runs.getReceipt<Record<string, unknown>>(
-        projectKey,
-        operationId,
-        'oneoff.start'
-      )
-      if (!receipt?.result) {
-        return { status: 'missing', operationId }
+      if (pendingStarts.has(JSON.stringify([projectKey, operationId]))) {
+        return { status: 'pending', operationId }
       }
-      if (receipt.result.status === 'started' && typeof receipt.result.runId === 'string') {
-        const run = opened.runs.getRun(projectKey, receipt.result.runId)
-        return {
-          status: 'committed',
-          operationId,
-          reference: { kind: 'pipeline-run', runId: receipt.result.runId, scopeId: run?.scopeId }
-        }
-      }
-      return {
-        status: 'refused',
-        operationId,
-        reason: typeof receipt.result.reason === 'string' ? receipt.result.reason : undefined
-      }
+      return startOutcome(opened.runs, projectKey, operationId)
     } finally {
       opened.db.close()
     }
@@ -237,43 +259,80 @@ export function registerProviderCommands(
     const opened = await deps.openContextDb(context)
     try {
       const projectKey = singleProject(context, opened.approved)
-      if (req.approval.expiresAt <= Date.now()) {
-        return { status: 'refused', operationId: req.operationId, reason: 'approval_expired' }
+      const key = JSON.stringify([projectKey, req.operationId])
+      const pending = pendingStarts.get(key)
+      if (pending) {
+        return await pending
       }
-      const pipelineId = req.definition?.id ?? 'feature'
-      if (req.definition) {
-        const current = opened.library.get(projectKey, req.definition.id)
-        if (!current || current.digest !== req.definition.digest) {
-          return { status: 'refused', operationId: req.operationId, reason: 'definition_mismatch' }
+      const start = async () => {
+        const prior = startOutcome(opened.runs, projectKey, req.operationId)
+        if (prior.status !== 'missing') {
+          return prior
+        }
+        const refuse = (reason: string) => {
+          opened.runs.saveReceipt(
+            projectKey,
+            req.operationId,
+            'oneoff.start',
+            'refused',
+            req,
+            { status: 'refused', code: reason, reason },
+            Date.now()
+          )
+          return { status: 'refused' as const, operationId: req.operationId, reason }
+        }
+        if (req.approval.expiresAt <= Date.now()) {
+          return refuse('approval_expired')
+        }
+        const pipelineId = req.definition?.id ?? 'feature'
+        if (req.definition) {
+          const current = opened.library.get(projectKey, req.definition.id)
+          if (!current || current.digest !== req.definition.digest) {
+            return refuse('definition_mismatch')
+          }
+        }
+        try {
+          const { oneOff } = buildRuntimeCoordinators(context, opened)
+          const started = await oneOff.start(projectKey, {
+            operationId: req.operationId,
+            workspaceId: req.workspace,
+            workspaceLabel: req.workspace,
+            pipelineId,
+            goal: req.brief,
+            startedBy: 'plugin',
+            trackerRef: req.tracker
+          })
+          if (started.status !== 'started') {
+            return { status: 'refused', operationId: req.operationId, reason: started.reason }
+          }
+          return {
+            status: 'committed',
+            operationId: req.operationId,
+            reference: {
+              kind: 'pipeline-run',
+              runId: started.run.runId,
+              scopeId: started.run.scopeId
+            }
+          }
+        } catch (error) {
+          if (error instanceof ProviderUnavailableError) {
+            return refuse(error.reason)
+          }
+          throw error
         }
       }
-      const { oneOff } = buildRuntimeCoordinators(context, opened)
-      const started = await oneOff.start(projectKey, {
-        operationId: req.operationId,
-        workspaceId: req.workspace,
-        workspaceLabel: req.workspace,
-        pipelineId,
-        goal: req.brief,
-        startedBy: 'plugin',
-        trackerRef: req.tracker
-      })
-      if (started.status !== 'started') {
-        return { status: 'refused', operationId: req.operationId, reason: started.reason }
+      const completion = start()
+      pendingStarts.set(key, completion)
+      try {
+        return await completion
+      } finally {
+        pendingStarts.delete(key)
       }
-      return {
-        status: 'committed',
-        operationId: req.operationId,
-        reference: {
-          kind: 'pipeline-run',
-          runId: started.run.runId,
-          scopeId: started.run.scopeId
-        }
-      }
-    } catch (error) {
+    } catch {
       return {
         status: 'refused',
         operationId: req.operationId,
-        reason: error instanceof ProviderUnavailableError ? error.reason : 'start_failed'
+        reason: 'start_failed'
       }
     } finally {
       opened.db.close()

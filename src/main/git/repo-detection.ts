@@ -274,3 +274,8 @@ export function getGitRepoRootAsync(path: string): Promise<string> {
 export function getLinkedWorktreeMainRepoRoot(path: string): string | null {
   return runGitRepoCommandsSync(getLinkedWorktreeMainRepoRootCommands(path))
 }
+
+/** Resolves a linked worktree's main checkout without blocking the execution host. */
+export function getLinkedWorktreeMainRepoRootAsync(path: string): Promise<string | null> {
+  return runGitRepoCommands(getLinkedWorktreeMainRepoRootCommands(path))
+}

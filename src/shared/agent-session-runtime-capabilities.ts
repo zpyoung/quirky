@@ -178,6 +178,10 @@ export const AGENT_LAUNCH_CHAT_PROVIDER_RUNTIME_CAPABILITY =
 // lacks it keeps getting a chat under its engine.
 export const CHAT_PROVIDER_IDENTITY_CLIENT_CAPABILITY = 'agent-identity.chat-provider.v1' as const
 
+// Why: a host advertising this serves `agentSession.turnRevert`; clients show Review and Revert only
+// then. Desktop only: the method is not on the mobile allowlist.
+export const AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY = 'agent-session.turn-revert.v1' as const
+
 export const ANTIGRAVITY_ISOLATED_CHAT_RUNTIME_CAPABILITY =
   'agent-session.antigravity-isolated.v1' as const
 export const AGENT_SESSION_HOST_ACCOUNT_SWITCH_RUNTIME_CAPABILITY =
@@ -227,6 +231,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = [
   AGENT_SESSION_ATTACHMENT_RANGES_CAPABILITY,
   AGENT_SESSION_TURN_ITEM_CAPABILITY,
   AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY,
   AGENT_SESSION_COMPLETED_FORK_RUNTIME_CAPABILITY,
   AGENT_SESSION_SWITCH_HARNESS_RUNTIME_CAPABILITY,
   AGENT_SESSION_HOST_ACCOUNT_SWITCH_RUNTIME_CAPABILITY,

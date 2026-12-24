@@ -16,14 +16,7 @@ import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspac
 import { layoutCommandsOf } from '@/runtime/layout-apply-test-double'
 
 const mocks = vi.hoisted(() => ({
-  layoutOwnerIsMain: true,
   callRuntimeRpc: vi.fn(async (..._args: unknown[]) => ({ ok: true, result: {} }))
-}))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
 }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('sonner', () => ({
@@ -58,12 +51,11 @@ function storeWithWorktree() {
 }
 
 beforeEach(() => {
-  mocks.layoutOwnerIsMain = true
   mocks.callRuntimeRpc.mockClear()
   provideLayoutFrameTerminalPanes({ holdsTerminalPane: () => false, terminalTab: () => undefined })
 })
 
-describe('createTab in a layout-owner build', () => {
+describe('createTab', () => {
   it('sends main the tab it drew, under its ids and in its group', () => {
     const store = storeWithWorktree()
 
@@ -194,15 +186,6 @@ describe('createTab in a layout-owner build', () => {
         worktreesByRepo: { repo1: [worktree] }
       })
     )
-
-    store.getState().createTab(WORKTREE)
-
-    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
-  })
-
-  it('sends nothing in a window-owned build', () => {
-    mocks.layoutOwnerIsMain = false
-    const store = storeWithWorktree()
 
     store.getState().createTab(WORKTREE)
 

@@ -14,8 +14,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
+import { cn } from '@/lib/utils'
 import { DOCK_SLOTS } from './dock-layout'
-import type { RailPageItem, RailToolItem } from './rail-items'
+import { railItemAriaLabel, type RailPageItem, type RailToolItem } from './rail-items'
 import type { RailsProps } from './AppRails'
 
 export function RailMore({
@@ -47,7 +48,13 @@ export function RailMore({
 }) {
   const hasFolded = foldedTools.length > 0 || foldedPages.length > 0
   const allTools = DOCK_SLOTS.flatMap((slot) => groups[slot])
-  const label = translate('appRail.more', 'More')
+  // a tool that is folded or hidden has no button of its own to show its failure
+  const failed = [...foldedTools, ...hiddenTools].some((tool) => tool.failed)
+  const label = railItemAriaLabel({
+    icon: Ellipsis,
+    label: translate('appRail.more', 'More'),
+    failed
+  })
   return (
     <DropdownMenu modal={false}>
       <Tooltip>
@@ -60,9 +67,12 @@ export function RailMore({
               aria-label={label}
             >
               <Ellipsis />
-              {hasFolded ? (
+              {hasFolded || failed ? (
                 <span
-                  className="absolute right-1 top-1 size-1.5 rounded-full bg-primary"
+                  className={cn(
+                    'absolute right-1 top-1 size-1.5 rounded-full',
+                    failed ? 'bg-destructive' : 'bg-primary'
+                  )}
                   data-rail-folded-dot=""
                 />
               ) : null}

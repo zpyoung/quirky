@@ -16,8 +16,6 @@ import {
   surfaceRuntime
 } from './terminal-surface-replies.test-fixture'
 
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
 const golden = (name: string): string =>
   recordedSurfaceReplies(path.join(__dirname, '__fixtures__', name))
 
@@ -28,9 +26,9 @@ const MOUNTED = Object.keys(SURFACE_PTYS).map((leafId, index) => ({
   paneTitle: null
 }))
 
-// Layout-owner build: main answers from its own layout and terminal bindings.
-describe('terminal replies from main (switch on)', () => {
-  it('match the window-owned build when the window sends only what it mounts', async () => {
+// Main answers from its own layout and terminal bindings.
+describe('terminal replies from main', () => {
+  it('match the recorded desktop replies when the window sends only what it mounts', async () => {
     const { runtime } = surfaceRuntime()
     runtime.attachWindow(1)
     runtime.syncWindowGraph(1, { tabs: [], leaves: [], mountedLeaves: MOUNTED })

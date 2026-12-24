@@ -1,0 +1,329 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import {
+  makeCreatedAgentWorktree,
+  seedAlreadyActiveWorktree
+} from '@/lib/worktree-activation-created-agent.test-fixture'
+import type { NeedsYouEntry } from '@/store/slices/needs-you/needs-you-view'
+import type { NeedsYouHostRef } from '@/store/slices/needs-you/needs-you-host-state'
+import type { InboxItem } from '../../../../shared/avatar/avatar-types'
+import { needsYouItemView } from '../../../../shared/needs-you/needs-you-types'
+import {
+  structuredAgentSessionPaneKey,
+  structuredAgentSessionTabId
+} from '../../../../shared/structured-agent-session-projection'
+import type { Tab } from '../../../../shared/tab-types'
+import type * as runtimeRpcClient from '@/runtime/runtime-rpc-client'
+
+const mocks = vi.hoisted(() => ({ callRuntimeRpc: vi.fn(async () => ({ ok: true })) }))
+vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof runtimeRpcClient>()),
+  callRuntimeRpc: mocks.callRuntimeRpc
+}))
+
+import { goToNeedsYouSource } from './needs-you-navigation'
+
+const initialState = useAppStore.getState()
+const worktree = makeCreatedAgentWorktree()
+const LOCAL: NeedsYouHostRef = { hostKey: 'local', environmentId: null, label: 'This computer' }
+const REMOTE: NeedsYouHostRef = {
+  hostKey: 'runtime:build-box',
+  environmentId: 'build-box',
+  label: 'build-box'
+}
+
+function entry(overrides: Partial<InboxItem>, host = LOCAL): NeedsYouEntry {
+  const item = needsYouItemView({
+    id: 'item-1',
+    kind: 'chat-prompt',
+    source: { kind: 'chat-question', id: 'session-1', worktreeId: worktree.id },
+    originalText: 'Which one?',
+    floor: null,
+    blocked: true,
+    informational: false,
+    holdKey: 'chat-prompt:session-1:question-1',
+    directNotice: null,
+    hostId: host.hostKey,
+    remoteItemId: null,
+    summary: null,
+    deadlineAt: 0,
+    state: 'direct',
+    batchId: null,
+    settledBy: null,
+    createdAt: 1000,
+    updatedAt: 1000,
+    ...overrides
+  })
+  return { key: `${host.hostKey}:${item.id}`, host, item, legacyAsk: null }
+}
+
+function chatTab(host = LOCAL): Tab {
+  return {
+    id: structuredAgentSessionTabId('session-1'),
+    entityId: 'session-1',
+    worktreeId: worktree.id,
+    groupId: 'chat-group',
+    executionHostId: host.hostKey,
+    contentType: 'agent-session',
+    label: 'The chat asking a question',
+    customLabel: null,
+    color: null,
+    sortOrder: 1,
+    createdAt: 1
+  }
+}
+
+beforeEach(() => {
+  seedAlreadyActiveWorktree(worktree)
+  useAppStore.setState({ prefetchWorkItems: vi.fn() })
+  mocks.callRuntimeRpc.mockClear()
+})
+
+afterEach(() => {
+  useAppStore.setState(initialState, true)
+  vi.restoreAllMocks()
+})
+
+describe('Needs you source navigation', () => {
+  it.each(
+    [LOCAL, REMOTE].flatMap((host) =>
+      (['chat-prompt', 'finished', 'failed'] as const).map((kind) => ({ host, kind }))
+    )
+  )('opens $kind in its exact chat rather than a terminal on $host.hostKey', ({ host, kind }) => {
+    const tab = chatTab(host)
+    const state = useAppStore.getState()
+    useAppStore.setState({
+      activeView: 'settings',
+      activeWorktreeId: null,
+      repos: state.repos.map((repo) => ({ ...repo, executionHostId: host.hostKey })),
+      worktreesByRepo: { [worktree.repoId]: [{ ...worktree, hostId: host.hostKey }] },
+      unifiedTabsByWorktree: {
+        [worktree.id]: [...state.unifiedTabsByWorktree[worktree.id], tab]
+      },
+      groupsByWorktree: {
+        [worktree.id]: [
+          ...state.groupsByWorktree[worktree.id],
+          { id: tab.groupId, worktreeId: worktree.id, activeTabId: tab.id, tabOrder: [tab.id] }
+        ]
+      }
+    })
+    const prompt = entry(
+      {
+        kind,
+        source: {
+          kind: kind === 'chat-prompt' ? 'chat-question' : 'agent-session',
+          id: tab.entityId,
+          worktreeId: worktree.id
+        },
+        origin: {
+          projectLabel: 'repo',
+          workspaceLabel: 'feature',
+          workspaceKind: 'git',
+          worktreeId: worktree.id,
+          paneKey:
+            kind === 'chat-prompt' ? structuredAgentSessionPaneKey(tab.id, tab.entityId) : null,
+          workstreamId: null,
+          workstreamLabel: null,
+          loopLabel: null,
+          agentLabel: 'Claude'
+        }
+      },
+      host
+    )
+
+    expect(goToNeedsYouSource(prompt)).toBe(true)
+
+    const opened = useAppStore.getState()
+    expect(opened.activeView).toBe('terminal')
+    expect(opened.activeWorktreeId).toBe(worktree.id)
+    expect(opened.activeTabTypeByWorktree[worktree.id]).toBe('agent-session')
+    expect(opened.activeGroupIdByWorktree[worktree.id]).toBe(tab.groupId)
+    expect(
+      opened.groupsByWorktree[worktree.id].find((group) => group.id === tab.groupId)?.activeTabId
+    ).toBe(tab.id)
+    expect(opened.tabsByWorktree[worktree.id]).toHaveLength(1)
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(
+      host.environmentId
+        ? { kind: 'environment', environmentId: host.environmentId }
+        : { kind: 'local' },
+      'session.tabs.activate',
+      { worktree: `id:${worktree.id}`, tabId: 'agent-session:session-1' }
+    )
+  })
+
+  it('does not substitute a local chat with the same identity for a remote chat', () => {
+    const state = useAppStore.getState()
+    useAppStore.setState({
+      activeView: 'settings',
+      activeWorktreeId: null,
+      repos: state.repos.map((repo) => ({ ...repo, executionHostId: REMOTE.hostKey })),
+      worktreesByRepo: { [worktree.repoId]: [{ ...worktree, hostId: REMOTE.hostKey }] },
+      unifiedTabsByWorktree: { [worktree.id]: [chatTab()] }
+    })
+
+    expect(goToNeedsYouSource(entry({}, REMOTE))).toBe(true)
+
+    const opened = useAppStore.getState()
+    expect(opened.activeView).toBe('terminal')
+    expect(opened.activeWorktreeId).toBe(worktree.id)
+    expect(opened.activeWorkspaceExecutionHostId).toBe(REMOTE.hostKey)
+    expect(opened.activeTabTypeByWorktree[worktree.id]).toBe('terminal')
+    expect(opened.activeTabIdByWorktree[worktree.id]).not.toBe(chatTab().id)
+    expect(mocks.callRuntimeRpc).not.toHaveBeenCalledWith(
+      expect.anything(),
+      'session.tabs.activate',
+      expect.anything()
+    )
+  })
+
+  it.each([LOCAL, REMOTE])(
+    'opens the workspace when chat tabs are not mirrored on $hostKey',
+    (host) => {
+      const state = useAppStore.getState()
+      useAppStore.setState({
+        activeView: 'settings',
+        activeWorktreeId: null,
+        repos: state.repos.map((repo) => ({ ...repo, executionHostId: host.hostKey })),
+        worktreesByRepo: { [worktree.repoId]: [{ ...worktree, hostId: host.hostKey }] }
+      })
+
+      expect(goToNeedsYouSource(entry({}, host))).toBe(true)
+
+      const opened = useAppStore.getState()
+      expect(opened.activeView).toBe('terminal')
+      expect(opened.activeWorktreeId).toBe(worktree.id)
+      expect(opened.activeWorkspaceExecutionHostId).toBe(host.hostKey)
+      expect(opened.activeTabTypeByWorktree[worktree.id]).toBe('terminal')
+      expect(mocks.callRuntimeRpc).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'session.tabs.activate',
+        expect.anything()
+      )
+    }
+  )
+
+  it('does not open a local workspace in place of a remote workspace with missing chat tabs', () => {
+    useAppStore.setState({ activeView: 'settings', activeWorktreeId: null })
+
+    expect(goToNeedsYouSource(entry({}, REMOTE))).toBe(false)
+    expect(useAppStore.getState().activeView).toBe('settings')
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
+  it('does not open a remote workspace in place of a local workspace with missing chat tabs', () => {
+    const state = useAppStore.getState()
+    useAppStore.setState({
+      activeView: 'settings',
+      activeWorktreeId: null,
+      repos: state.repos.map((repo) => ({ ...repo, executionHostId: REMOTE.hostKey })),
+      worktreesByRepo: { [worktree.repoId]: [{ ...worktree, hostId: REMOTE.hostKey }] }
+    })
+
+    expect(goToNeedsYouSource(entry({}))).toBe(false)
+    expect(useAppStore.getState().activeView).toBe('settings')
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['pr-ready', 'conversation', 'open'],
+    ['pr-merged', 'conversation', 'merged'],
+    ['ci-failing', 'checks', 'open']
+  ] as const)('opens the full PR page for %s', (kind, initialTab, expectedState) => {
+    const update = entry({
+      kind,
+      source: { kind: 'pull-request', id: '35', repoId: worktree.repoId, worktreeId: worktree.id },
+      context: [
+        'Hide stores from future searches',
+        ...(kind === 'pr-ready'
+          ? ["Agent reviews aren't checked here. Read the review before merging."]
+          : []),
+        'https://github.com/owner/shop/pull/35'
+      ].join('\n')
+    })
+
+    expect(goToNeedsYouSource(update)).toBe(true)
+
+    const opened = useAppStore.getState()
+    expect(opened.activeView).toBe('tasks')
+    expect(opened.taskPageData.openGitHubInitialTab).toBe(initialTab)
+    expect(opened.taskPageData.openGitHubWorkItem).toMatchObject({
+      type: 'pr',
+      number: 35,
+      title: 'Hide stores from future searches',
+      state: expectedState,
+      url: 'https://github.com/owner/shop/pull/35',
+      repoId: worktree.repoId,
+      repoHostId: 'local'
+    })
+    expect(opened.tabsByWorktree[worktree.id]).toHaveLength(1)
+  })
+
+  it('keeps a remote PR host and URL even after its workspace disappears', () => {
+    useAppStore.setState({
+      repos: useAppStore
+        .getState()
+        .repos.map((repo) => ({ ...repo, executionHostId: REMOTE.hostKey })),
+      worktreesByRepo: {},
+      prCache: {}
+    })
+    const update = entry(
+      {
+        kind: 'pr-ready',
+        source: {
+          kind: 'pull-request',
+          id: '35',
+          repoId: worktree.repoId,
+          worktreeId: worktree.id
+        },
+        context: 'Hide stores\nhttps://github.example.com/owner/shop/pull/35'
+      },
+      REMOTE
+    )
+
+    expect(goToNeedsYouSource(update)).toBe(true)
+    expect(useAppStore.getState().taskPageData.openGitHubWorkItem).toMatchObject({
+      number: 35,
+      url: 'https://github.example.com/owner/shop/pull/35',
+      repoHostId: REMOTE.hostKey
+    })
+  })
+
+  it('falls back to Checks when the PR repository is unknown', () => {
+    const update = entry({
+      kind: 'pr-ready',
+      source: { kind: 'pull-request', id: '35', repoId: 'missing-repo', worktreeId: worktree.id },
+      context: 'Hide stores\nhttps://github.com/owner/shop/pull/35'
+    })
+
+    expect(goToNeedsYouSource(update)).toBe(true)
+    expect(useAppStore.getState().activeView).toBe('terminal')
+    expect(useAppStore.getState().rightSidebarTab).toBe('checks')
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+  })
+
+  it('returns false when neither the PR repository nor its workspace can be opened', () => {
+    useAppStore.setState({ activeView: 'settings', repos: [], worktreesByRepo: {} })
+    const update = entry({
+      kind: 'pr-ready',
+      source: { kind: 'pull-request', id: '35', repoId: worktree.repoId, worktreeId: worktree.id },
+      context: 'Hide stores\nhttps://github.com/owner/shop/pull/35'
+    })
+
+    expect(goToNeedsYouSource(update)).toBe(false)
+    expect(useAppStore.getState().activeView).toBe('settings')
+  })
+
+  it('keeps the Checks fallback for an older PR item without a URL', () => {
+    const update = entry({
+      kind: 'pr-ready',
+      source: { kind: 'pull-request', id: '35', worktreeId: worktree.id }
+    })
+
+    expect(goToNeedsYouSource(update)).toBe(true)
+    expect(useAppStore.getState().activeView).toBe('terminal')
+    expect(useAppStore.getState().rightSidebarTab).toBe('checks')
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+  })
+})

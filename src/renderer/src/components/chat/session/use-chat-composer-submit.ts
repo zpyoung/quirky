@@ -226,7 +226,7 @@ export function useChatComposerSubmit(input: ChatComposerSubmitInput): {
         })
       )
     }
-    const steer = avatar === undefined && working && options?.intent === 'steer'
+    const steer = working && options?.intent === 'steer'
     const skills = hostSharesSkills ? skillPicksIn(text, commands) : []
     const command = reply ? nativeChatReplyCommand(text) : undefined
     const quoted =

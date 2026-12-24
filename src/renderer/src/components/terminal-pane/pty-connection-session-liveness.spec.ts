@@ -1,5 +1,4 @@
 import { bindPtyConnectionTestMocks } from './pty-connection-mocks.spec'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { expectMainFrameClosesExitedSplitPaneOnce } from './pty-connection-test-exited-split-pane-close'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushAsyncTicks } from './pty-connection-test-async'
@@ -108,12 +107,8 @@ export function registerPtyConnectionSessionLivenessTests(): void {
         await flushAsyncTicks()
 
         expect(hasPty).toHaveBeenCalledWith('pty-pane-2')
-        // Switch on: the host's authoritative absence is a confirmed end; main closes, the frame shows it.
-        if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-          await expectMainFrameClosesExitedSplitPaneOnce(manager)
-        } else {
-          expect(manager.closePane).toHaveBeenCalledWith(2)
-        }
+        // The host's authoritative absence is a confirmed end; main closes, the frame shows it.
+        await expectMainFrameClosesExitedSplitPaneOnce(manager)
       })
 
       it('does not close when targeted liveness is live or unknown', async () => {
@@ -235,11 +230,7 @@ export function registerPtyConnectionSessionLivenessTests(): void {
         binding.reconcileIfSessionMissing(async () => false, afterSpawn + 1)
         await flushAsyncTicks()
 
-        if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-          await expectMainFrameClosesExitedSplitPaneOnce(manager)
-        } else {
-          expect(manager.closePane).toHaveBeenCalledWith(2)
-        }
+        await expectMainFrameClosesExitedSplitPaneOnce(manager)
       })
 
       it('routes the last pane through onPtyExitRef when its session is dead', async () => {
@@ -360,12 +351,7 @@ export function registerPtyConnectionSessionLivenessTests(): void {
         transport.getPtyId.mockReturnValue('pty-pane-2-restarted')
         onPtyExit?.('pty-pane-2-restarted')
 
-        if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-          await expectMainFrameClosesExitedSplitPaneOnce(manager)
-        } else {
-          expect(manager.closePane).toHaveBeenCalledTimes(1)
-          expect(manager.closePane).toHaveBeenCalledWith(2)
-        }
+        await expectMainFrameClosesExitedSplitPaneOnce(manager)
       })
 
       it('closes a split pane exactly once across reconcile + a racing real exit', async () => {
@@ -397,14 +383,9 @@ export function registerPtyConnectionSessionLivenessTests(): void {
         // A racing real/synthetic pty:exit for the SAME id must not close twice.
         onPtyExit?.('pty-pane-2')
 
-        if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-          // The racing exit must not re-run the teardown that registered main's close.
-          expect(deps.clearExitedPanePtyLayoutBinding).toHaveBeenCalledTimes(1)
-          await expectMainFrameClosesExitedSplitPaneOnce(manager)
-        } else {
-          expect(manager.closePane).toHaveBeenCalledTimes(1)
-          expect(manager.closePane).toHaveBeenCalledWith(2)
-        }
+        // The racing exit must not re-run the teardown that registered main's close.
+        expect(deps.clearExitedPanePtyLayoutBinding).toHaveBeenCalledTimes(1)
+        await expectMainFrameClosesExitedSplitPaneOnce(manager)
       })
 
       it('closes a genuinely-dead non-suppressed pane once (not misread as suppressed)', async () => {
@@ -437,13 +418,8 @@ export function registerPtyConnectionSessionLivenessTests(): void {
         onPtyExit?.('pty-pane-2')
 
         // Observable outcome: single close, pane was treated as dead (closed).
-        if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-          expect(deps.clearExitedPanePtyLayoutBinding).toHaveBeenCalledTimes(1)
-          await expectMainFrameClosesExitedSplitPaneOnce(manager)
-        } else {
-          expect(manager.closePane).toHaveBeenCalledTimes(1)
-          expect(manager.closePane).toHaveBeenCalledWith(2)
-        }
+        expect(deps.clearExitedPanePtyLayoutBinding).toHaveBeenCalledTimes(1)
+        await expectMainFrameClosesExitedSplitPaneOnce(manager)
       })
     })
 

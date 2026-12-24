@@ -40,7 +40,10 @@ import {
   isFrameDrawnServerWorkspace,
   resetFrameDrawnServerWorkspacesForTests
 } from './web-session-tabs-sync/frame-drawn-server-workspaces'
-import { resetMirroredTerminalHandlesForTests } from './web-session-tabs-sync/mirrored-terminal-handle-index'
+import {
+  forgetMirroredTerminalHandles,
+  resetMirroredTerminalHandlesForTests
+} from './web-session-tabs-sync/mirrored-terminal-handle-index'
 import { resetWebSessionTabsSyncTestState } from './web-session-tabs-sync-test-harness'
 
 type Subscribe = (...args: never[]) => { close: () => void }
@@ -55,8 +58,6 @@ const hoisted = vi.hoisted(
     subscribe: null
   })
 )
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/lib/agent-status', async (importOriginal) => {
   const actual = await importOriginal<typeof AgentStatusModule>()
@@ -241,6 +242,8 @@ describe('a terminal handle and the frame that binds its pane, in either order',
     const bound = toRemoteRuntimePtyId('terminal-2', ENV)
     expect(bindingOf(store.getState(), TAB_2, SECOND_LEAF_ID)).toBe(bound)
     expect(bindingChanges(recorded.states, TAB_2, SECOND_LEAF_ID)).toBe(1)
+    // Parking reads the row: it names the pane's terminal though its pane never mounted.
+    expect(store.getState().tabsByWorktree[WT]?.[1]?.ptyId).toBe(bound)
     for (const state of recorded.states) {
       expect((state.tabsByWorktree[WT] ?? []).map((tab) => tab.id)).toEqual(tabsBefore)
       expect(state.terminalLayoutsByTabId[TAB_2]?.root).toEqual(pending?.root)
@@ -293,14 +296,31 @@ describe('a terminal handle and the frame that binds its pane, in either order',
       toRemoteRuntimePtyId('terminal-1b', ENV)
     )
     expect(bindingChanges(recorded.states, TAB_1, LEAF_ID)).toBe(1)
+    expect(store.getState().tabsByWorktree[WT]?.[0]?.ptyId).toBe(
+      toRemoteRuntimePtyId('terminal-1b', ENV)
+    )
     for (const state of recorded.states) {
       expect((state.tabsByWorktree[WT] ?? []).map((tab) => tab.id)).toEqual([TAB_1])
     }
   })
+
+  it('keeps a pane bound while its handle is forgotten with the connection', async () => {
+    const { store, stream, frames } = await frameDrawnStore()
+    const recorded = recordStates(store)
+
+    forgetMirroredTerminalHandles(ENV)
+    await settle()
+    streams.send(stream, senderSnapshot(frames, { [WT]: SERVER_LAYOUT }, 2))
+    await settle()
+    recorded.stop()
+
+    expect(bindingOf(store.getState(), TAB_1, LEAF_ID)).toBe(REMOTE_1)
+    expect(bindingChanges(recorded.states, TAB_1, LEAF_ID)).toBe(0)
+  })
 })
 
-describe('a workspace handed back to the mirror', () => {
-  it('is not drawn from the stopped stream’s frames while the stream reconnects', async () => {
+describe('a server workspace while its stream reconnects', () => {
+  it('stays as its frames drew it, whatever session.tabs lists', async () => {
     const other = 'repo::/other-worktree'
     hoisted.owners.set(other, ENV)
     const store = mirroredStore()
@@ -318,7 +338,6 @@ describe('a workspace handed back to the mirror', () => {
     stream.onStatus({ state: 'connecting' })
     await settle()
 
-    // The mirror's first snapshot of the other workspace, after it took it back.
     mirrorSnapshot(store, ENV, {
       ...sessionTabs([surface('host-tab-8', LEAF_ID, 'terminal-8')], 1),
       worktree: other
@@ -326,7 +345,7 @@ describe('a workspace handed back to the mirror', () => {
     await settle()
 
     expect((store.getState().tabsByWorktree[other] ?? []).map((tab) => tab.id)).toEqual([
-      toWebTerminalSurfaceTabId('host-tab-8')
+      toWebTerminalSurfaceTabId('host-tab-9')
     ])
   })
 })

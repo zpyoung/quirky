@@ -18,8 +18,6 @@ const mocks = vi.hoisted(() => {
   }
   return held
 })
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('@/components/tab-group/tab-group-layout-owner-commands', () => ({
   dropTabThroughLayoutOwner: mocks.drop
 }))
@@ -48,7 +46,7 @@ beforeEach(() => {
 
 const WT = 'repo1::/path/wt1'
 
-describe('a paired client tab move in a layout-owner build', () => {
+describe('a paired client tab move', () => {
   it('goes to main first, as a tab-bar drop does', () => {
     mocks.drop.mockReturnValue(true)
 

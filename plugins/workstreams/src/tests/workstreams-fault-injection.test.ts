@@ -30,7 +30,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       async inspect() {
         return {
           found: true,
-          state: 'active',
+          state: 'ended',
           workspaceId: null,
           hostId: 'local',
           waitingReason: null
@@ -103,15 +103,16 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       name: 'Crash Test',
       attachedWorkspaces: [
         { workspaceId: 'worktree:wt-shared', hostId: 'local', label: 'Shared', isFolder: false }
-      ],
-      launchOrchestrator: true
+      ]
     })
     expect(first.status).toBe('created')
     if (first.status !== 'created') {
       return
     }
-    expect(first.workstream.status).toBe('stopped')
-    expect(first.workstream.stopReason).toContain('Agent binary crashed')
+    await lifecycle.whenIdle()
+    const stopped = db.getWorkstream('project:p1', first.workstream.id)
+    expect(stopped?.status).toBe('stopped')
+    expect(stopped?.stopReason).toContain('Agent binary crashed')
 
     // Duplicate create with same operationId returns exact original receipt
     const dup = await lifecycle.create({
@@ -120,8 +121,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       name: 'Crash Test',
       attachedWorkspaces: [
         { workspaceId: 'worktree:wt-shared', hostId: 'local', label: 'Shared', isFolder: false }
-      ],
-      launchOrchestrator: true
+      ]
     })
     expect(dup).toEqual(first)
 
@@ -145,6 +145,10 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
         workstreamId: first.workstream.id
       })
       expect(restarted.ok).toBe(true)
+      const crashed = db.getWorkstream('project:p1', first.workstream.id)!
+      crashed.status = 'stopped'
+      crashed.revision += 1
+      db.updateWorkstreamCas(crashed, crashed.revision - 1)
     }
     const capped = await coord.restartOrchestrator({
       operationId: 'restart-4',
@@ -191,7 +195,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
     expect(irr.decision.state).toBe('waiting-on-you')
     // Liaison cannot settle an irreversible decision
     expect(
-      decisions.settleDecision({
+      await decisions.settleDecision({
         projectKey: 'project:p1',
         workstreamId: wsId,
         decisionId: irr.decision.id,
@@ -204,7 +208,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
 
     // Owner answers from phone; duplicate desktop answer is rejected
     expect(
-      decisions.settleDecision({
+      await decisions.settleDecision({
         projectKey: 'project:p1',
         workstreamId: wsId,
         decisionId: irr.decision.id,
@@ -214,7 +218,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       })
     ).toMatchObject({ ok: true })
     expect(
-      decisions.settleDecision({
+      await decisions.settleDecision({
         projectKey: 'project:p1',
         workstreamId: wsId,
         decisionId: irr.decision.id,
@@ -241,7 +245,7 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
     })
     if (routine.ok && rule.ok) {
       expect(
-        decisions.settleDecision({
+        await decisions.settleDecision({
           projectKey: 'project:p1',
           workstreamId: wsId,
           decisionId: routine.decision.id,

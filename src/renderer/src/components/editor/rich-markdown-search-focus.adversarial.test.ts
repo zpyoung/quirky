@@ -4,7 +4,10 @@ import StarterKit from '@tiptap/starter-kit'
 import { TableKit } from '@tiptap/extension-table'
 import { CellSelection } from '@tiptap/pm/tables'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { focusRichMarkdownEditorFromSearch } from './rich-markdown-search-focus'
+import {
+  focusRichMarkdownEditorFromSearch,
+  syncRichMarkdownSelectionOnSearchFocus
+} from './rich-markdown-search-focus'
 
 function findTextPosition(editor: Editor, text: string): number {
   let position: number | null = null
@@ -35,6 +38,11 @@ function createSurface(content: string) {
   root.addEventListener('mousedown', (event) => {
     if (event instanceof MouseEvent) {
       focusRichMarkdownEditorFromSearch(event, editor.view)
+    }
+  })
+  root.addEventListener('focusout', (event) => {
+    if (event instanceof FocusEvent) {
+      syncRichMarkdownSelectionOnSearchFocus(event, editor.view)
     }
   })
   return { editor, input }
@@ -85,6 +93,31 @@ describe('Find focus with editor-owned selection', () => {
       expect(editor.state.selection).toBe(selection)
       expect(editor.state.doc).toBe(originalDoc)
       expect(updates).not.toHaveBeenCalled()
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('keeps a caret the editor had not read yet when focus moves to Find', () => {
+    const { editor, input } = createSurface('<p>match</p><p>lower caret</p>')
+    try {
+      const match = findTextPosition(editor, 'match')
+      editor.commands.setTextSelection({ from: match, to: match + 5 })
+      const text = editor.view.dom.querySelector('p:last-child')?.firstChild
+      if (!text) {
+        throw new Error('Expected lower paragraph text')
+      }
+      // unfocused, so ProseMirror ignores this the way it ignores a late selectionchange
+      input.focus()
+      document.getSelection()?.setBaseAndExtent(text, 6, text, 6)
+
+      editor.view.dom.dispatchEvent(
+        new FocusEvent('focusout', { bubbles: true, relatedTarget: input })
+      )
+
+      const caret = findTextPosition(editor, 'lower caret') + 6
+      expect(editor.state.selection.anchor).toBe(caret)
+      expect(editor.state.selection.head).toBe(caret)
     } finally {
       editor.destroy()
     }

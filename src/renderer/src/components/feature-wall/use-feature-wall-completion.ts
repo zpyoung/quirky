@@ -19,6 +19,7 @@ import {
 import { hasFeatureWallUsageTracking } from './feature-wall-usage-tracking'
 import { usePersistedFeatureWallCompletion } from './use-persisted-feature-wall-completion'
 import { useFeatureWallSessionDepth } from './use-feature-wall-session-depth'
+import { readOwnProviderAccountRosters } from '@/runtime/runtime-provider-accounts-client'
 import { useMountedRef } from '@/hooks/useMountedRef'
 
 export type FeatureWallCompletionState = {
@@ -89,10 +90,7 @@ export function useFeatureWallCompletion(
   } = persistedCompletion
 
   const readUsageAccountState = useCallback(async (): Promise<boolean> => {
-    const [claude, codex] = await Promise.all([
-      window.api.claudeAccounts.list().catch(() => null),
-      window.api.codexAccounts.list().catch(() => null)
-    ])
+    const { claude, codex } = await readOwnProviderAccountRosters()
     return hasFeatureWallUsageTracking({
       claudeManagedAccountCount: claude?.accounts.length ?? 0,
       codexManagedAccountCount: codex?.accounts.length ?? 0,

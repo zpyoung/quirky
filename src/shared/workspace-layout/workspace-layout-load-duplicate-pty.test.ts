@@ -1,7 +1,7 @@
 // One terminal bound in two panes of one tab: with main owning the layout, the Loader keeps one
 // pane as the window does, so main's frames never draw the duplicate.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host'
 import type { WorkspaceSessionState } from '../workspace-session-state-types'
 import { loadWorkspaceLayout } from './workspace-layout-load'
@@ -14,13 +14,6 @@ import {
   leaf,
   SSH_KEY
 } from './workspace-layout-session.test-fixture'
-
-const layoutOwner = vi.hoisted(() => ({ isMain: true }))
-vi.mock('../layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
 
 const SSH_HOST: ExecutionHostId = 'ssh:box'
 
@@ -65,10 +58,6 @@ function load(hostId: ExecutionHostId, session: WorkspaceSessionState) {
 }
 
 describe('Loader: one terminal in two panes of one tab', () => {
-  beforeEach(() => {
-    layoutOwner.isMain = true
-  })
-
   it.each<[string, ExecutionHostId, string]>([
     ['git worktree', LOCAL_EXECUTION_HOST_ID, GIT_KEY],
     ['folder workspace', LOCAL_EXECUTION_HOST_ID, FOLDER_KEY],
@@ -102,15 +91,5 @@ describe('Loader: one terminal in two panes of one tab', () => {
     })
     expect(workspace.leaves?.[leaf(2)]?.ptyId).toBe('pty-a')
     expect(loaded.desktopView.panes['tab-a']?.activeLeafId).toBe(leaf(2))
-  })
-
-  it('leaves both panes in place while the window owns the layout', () => {
-    layoutOwner.isMain = false
-    const loaded = load(LOCAL_EXECUTION_HOST_ID, duplicatePtySession(GIT_KEY))
-    const workspace = loaded.layout.workspaces[GIT_KEY]!
-    const tab = workspace.tabs.find((candidate) => candidate.id === 'tab-a')
-    expect(tab?.kind === 'terminal' ? tab.panes.root?.type : undefined).toBe('split')
-    expect(workspace.leaves?.[leaf(1)]?.ptyId).toBe('pty-a')
-    expect(workspace.leaves?.[leaf(2)]?.ptyId).toBeUndefined()
   })
 })

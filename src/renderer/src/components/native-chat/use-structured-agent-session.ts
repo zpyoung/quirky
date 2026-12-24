@@ -66,6 +66,8 @@ export function useStructuredAgentSession(args: {
   target: RuntimeClientTarget
   agent: AgentType
   isVisible: boolean
+  /** The avatar's refresh changes provider context, never the visible conversation. */
+  avatarThread?: boolean
   transportEnabled?: boolean
   /** The host has published the session but its provider has not answered startup yet. */
   providerStarting?: boolean
@@ -114,6 +116,7 @@ export function useStructuredAgentSession(args: {
     target,
     isVisible,
     enabled: transportEnabled,
+    avatarThread: args.avatarThread,
     agentName
   })
   const commandPending = useRef(false)
@@ -224,7 +227,11 @@ export function useStructuredAgentSession(args: {
     () => pendingSendsOutsideQueuedCards(pending, queuedMessageIds, isWorking),
     [isWorking, pending, queuedMessageIds]
   )
-  const contextClear = useNativeChatContextClearFloor(state.epoch, transportState.journalItems)
+  const contextClear = useNativeChatContextClearFloor(
+    state.epoch,
+    transportState.journalItems,
+    args.avatarThread
+  )
   const accountEngine = isNativeChatSavedAccountEngine(agent) ? agent : null
   const hostCanSwitchAccounts =
     useStructuredAgentSessionHostCapabilityState(
@@ -288,8 +295,6 @@ export function useStructuredAgentSession(args: {
           }
         }
       : null
-  // What the transcript reads: the journal since the latest /clear, plus the one notice a cut turn
-  // with no row gets.
   const transcriptItems = useMemo(
     () => withNativeChatCutTurnNotices(contextClear.rows, { agentName }),
     [agentName, contextClear.rows]

@@ -129,10 +129,16 @@ export function buildRuntimeTerminalOrphanSession(args: {
         ? existingGroups
             .map((group) => {
               const proposed = proposedGroups.find((candidate) => candidate.id === group.id)
+              // A client claims only the panes it lost, so a tab this group lists keeps its place.
               const tabOrder = proposed
                 ? [
-                    ...group.tabOrder.filter((tabId) => !adoptedTabIds.includes(tabId)),
-                    ...proposed.tabOrder
+                    ...new Set([
+                      ...group.tabOrder.filter(
+                        (tabId) =>
+                          !adoptedTabIds.includes(tabId) || proposed.tabOrder.includes(tabId)
+                      ),
+                      ...proposed.tabOrder
+                    ])
                   ]
                 : group.id === targetGroupId && proposedGroups.length === 0
                   ? [...new Set([...group.tabOrder, ...adoptedTabIds])]

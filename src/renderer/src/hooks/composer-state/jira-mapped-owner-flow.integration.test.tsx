@@ -17,7 +17,8 @@ import { useJiraProjectInventory } from '@/components/use-jira-project-inventory
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/project-host-workspace-target'
 import { makeWorktree } from '@/store/slices/worktrees-slice-test-fixtures'
 import { clearRuntimeCompatibilityCacheForTests } from '@/runtime/runtime-rpc-client'
-import type { JiraIssue, JiraProject } from '../../../../shared/jira-types'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
+import type { JiraConnectionStatus, JiraIssue, JiraProject } from '../../../../shared/jira-types'
 import type { Repo } from '../../../../shared/repo-types'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
@@ -71,9 +72,9 @@ const issue: JiraIssue = {
   updatedAt: '2026-01-01T00:00:00Z',
   createdAt: '2026-01-01T00:00:00Z'
 }
-const status = vi.fn<Window['api']['jira']['status']>()
-const projects = vi.fn<Window['api']['jira']['listProjects']>()
-const search = vi.fn<Window['api']['jira']['searchIssues']>()
+const status = vi.fn<() => Promise<JiraConnectionStatus>>()
+const projects = vi.fn<(args: { siteId?: string }) => Promise<JiraProject[]>>()
+const search = vi.fn<(args: { jql: string }) => Promise<JiraIssue[]>>()
 const update = vi.fn<Window['api']['repos']['update']>()
 const create = vi.fn<Window['api']['worktrees']['create']>()
 const runtimeCall = vi.fn<Window['api']['runtimeEnvironments']['call']>()
@@ -197,15 +198,12 @@ beforeEach(() => {
   Object.defineProperty(window, 'api', {
     configurable: true,
     value: {
-      jira: {
-        status,
-        readStatus: status,
-        listProjects: projects,
-        searchIssues: search,
-        cancelSearchIssues: vi
-          .fn<Window['api']['jira']['cancelSearchIssues']>()
-          .mockResolvedValue(undefined)
-      },
+      runtime: localRuntimeApi({
+        'jira.status': () => status(),
+        'jira.readStatus': () => status(),
+        'jira.listProjects': projects,
+        'jira.searchIssues': search
+      }),
       repos: { update },
       worktrees: {
         create,

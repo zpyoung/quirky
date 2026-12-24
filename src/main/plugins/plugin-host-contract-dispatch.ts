@@ -1,3 +1,4 @@
+import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import {
   dispatchScopedExecutionLease,
@@ -91,6 +92,7 @@ export type GenericHostContractDeps = {
   leases: PluginExecutionLeaseRegistry
   approvals: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
+  authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch']
 }
 
 export function isGenericHostContractMethod(method: string): boolean {
@@ -130,7 +132,8 @@ export function dispatchGenericHostContractMethod(
       deps.catalog,
       deps.sessions,
       deps.leases,
-      check
+      check,
+      deps.authorizeSessionLaunch
     )
   }
   const leaseMethod = asLeaseMethod(method)

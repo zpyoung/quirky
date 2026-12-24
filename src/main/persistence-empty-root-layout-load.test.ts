@@ -33,7 +33,29 @@ function oldSession(layout: TerminalLayoutSnapshot): WorkspaceSessionState {
     tabsByWorktree: {
       [WORKTREE_ID]: [makeTerminalTab({ id: 'tab-1', worktreeId: WORKTREE_ID, ptyId: null })]
     },
-    terminalLayoutsByTabId: { 'tab-1': layout }
+    terminalLayoutsByTabId: { 'tab-1': layout },
+    // The tab bar lists the tab; a load sweeps an unbound terminal it does not list.
+    unifiedTabs: {
+      [WORKTREE_ID]: [
+        {
+          id: 'tab-1',
+          entityId: 'tab-1',
+          groupId: 'group-1',
+          worktreeId: WORKTREE_ID,
+          contentType: 'terminal',
+          label: 'Terminal',
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1
+        }
+      ]
+    },
+    tabGroups: {
+      [WORKTREE_ID]: [
+        { id: 'group-1', worktreeId: WORKTREE_ID, activeTabId: 'tab-1', tabOrder: ['tab-1'] }
+      ]
+    }
   }
 }
 

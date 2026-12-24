@@ -10,6 +10,7 @@ import {
 } from '../../runtime/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from '../../runtime/runtime-rpc-client'
 import { createTestStore } from './store-test-helpers'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 const folderWorkspacesUpdate = vi.fn()
 const folderWorkspacesList = vi.fn()
@@ -86,13 +87,13 @@ function stubFolderWorkspaceApis(): void {
     return createCompatibleRuntimeStatusResponseIfNeeded(args) ?? runtimeEnvironmentCall(args)
   })
   vi.stubGlobal('window', {
-    api: {
+    api: answerLocalCatalogCalls({
       folderWorkspaces: {
         update: folderWorkspacesUpdate,
         list: folderWorkspacesList
       },
       runtimeEnvironments: { call: runtimeEnvironmentTransportCall }
-    }
+    })
   })
 }
 
@@ -319,9 +320,7 @@ describe('folder workspace generic activation and activity', () => {
       expect(store.getState().folderWorkspaces[0]?.lastActivityAt).toBe(1_100)
 
       rejectFirst(new Error('persist failed'))
-      await Promise.resolve()
-      await Promise.resolve()
-      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(0)
 
       expect(folderWorkspacesList).toHaveBeenCalled()
       expect(store.getState().folderWorkspaces[0]?.lastActivityAt).toBe(1_100)

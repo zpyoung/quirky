@@ -1,8 +1,16 @@
 import { basename } from 'node:path'
+import { addPRRefreshOutcomeObserver } from '../github/pr-refresh-observers'
+import { enqueuePRRefresh } from '../github/pr-refresh-coordinator'
+import { validateAutomaticPRRefreshCandidate } from '../ipc/github-repo-routing'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { splitWorktreeId } from '../../shared/worktree/id'
 import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
 import { agentPaneWorkspace } from '../agent-hooks/agent-transition-detector'
+import { getAvatarHold } from '../avatar/avatar-hold'
+import {
+  createAvatarTerminalQuestionReader,
+  offerAvatarTerminalQuestion
+} from '../avatar/avatar-terminal-questions'
 import { getActiveNotificationDeliveryService } from '../notifications/notification-delivery-service'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
@@ -11,6 +19,7 @@ import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wi
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import {
   describeWorkspace,
+  setItemAgentNameReader,
   setWorkspaceLabelReader,
   type WorkspaceLabels
 } from './sources/item-origin'
@@ -128,6 +137,14 @@ function followChatPrompts(chatPrompts: ChatPromptSource): () => void {
  */
 export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store): () => void {
   setWorkspaceLabelReader(createWorkspaceLabelReader(store))
+  setItemAgentNameReader((subject) => {
+    const address = subject.sessionId
+      ? `quirky_session_id:${subject.sessionId}`
+      : subject.paneKey
+        ? runtime.getTerminalHandleForPaneKey(subject.paneKey)
+        : null
+    return address ? runtime.orchestrationSenderNames.sender(address).name : null
+  })
 
   const permission = new PermissionSource({
     ledger: readHostLedger,
@@ -136,11 +153,29 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
       const worktreeId = row.worktreeId ?? runtime.getTerminalWorktreeIdForPaneKey(row.paneKey)
       return worktreeId ? agentPaneWorkspace(worktreeId, row.connectionId) : null
     },
+    readTerminalName: (paneKey) => {
+      const handle = runtime.getTerminalHandleForPaneKey(paneKey)
+      return handle ? runtime.orchestrationSenderNames.sender(handle).name : null
+    },
     alertHooklessWait: (alert) => alertHooklessWait(runtime, alert),
     now: Date.now
   })
   setPermissionSource(permission)
-  const stopPermission = runtime.agentTransitions.subscribe((change) => permission.observe(change))
+  const terminalQuestions = {
+    read: createAvatarTerminalQuestionReader({
+      row: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
+      handle: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey)
+    })
+  }
+  const stopPermission = runtime.agentTransitions.subscribe((change) => {
+    permission.observe(change)
+    if (getAvatarHold()?.liveLease()?.avatarHostId === runtime.getRuntimeId()) {
+      offerAvatarTerminalQuestion(permission.itemFor(change.paneKey), terminalQuestions)
+    }
+  })
+  const stopPermissionNames = runtime.workspaceLayoutReads.onLayoutOperationCommitted(() =>
+    permission.refreshNames()
+  )
   for (const row of runtime.getAgentStatusSnapshotFn?.() ?? []) {
     permission.itemFor(row.paneKey)
   }
@@ -155,22 +190,38 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
   })
   const stopChatPrompts = followChatPrompts(chatPrompts)
 
-  setPullRequestSource(
-    new PullRequestSource({
-      ledger: readHostLedger,
-      listWorktrees: async () =>
-        (await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)).worktrees,
-      readRepos: () => store.getRepos(),
-      now: Date.now
+  const pullRequests = new PullRequestSource({
+    ledger: readHostLedger,
+    listWorktrees: async () =>
+      (await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)).worktrees,
+    readRepos: () => store.getRepos(),
+    now: Date.now
+  })
+  setPullRequestSource(pullRequests)
+  const stopPullRequests = addPRRefreshOutcomeObserver((candidate, outcome) => {
+    void pullRequests.observeOutcome(candidate, outcome)
+  })
+  const refreshPullRequests = (): void =>
+    pullRequests.refresh((candidate) => {
+      const validated = validateAutomaticPRRefreshCandidate(candidate, store)
+      if (validated.kind === 'ok') {
+        enqueuePRRefresh(validated.candidate, 'watched', 20)
+      }
     })
-  )
+  void pullRequests.observe(store.getGitHubCache().pr).then(refreshPullRequests)
+  const prSweep = setInterval(refreshPullRequests, 2 * 60_000)
+  prSweep.unref()
 
   return () => {
     clearTimeout(sweep)
     stopPermission()
+    stopPermissionNames()
     setPermissionSource(null)
     stopChatPrompts()
+    clearInterval(prSweep)
+    stopPullRequests()
     setPullRequestSource(null)
     setWorkspaceLabelReader(null)
+    setItemAgentNameReader(null)
   }
 }

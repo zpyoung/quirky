@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeRpcResponse } from '../../../shared/runtime-rpc-envelope'
+import { MAX_QUICK_COMMAND_AGENT_PROMPT_MESSAGE_BYTES } from '../../../shared/terminal-quick-command-prompt-limit'
 import {
   installApi,
   installBrowserGlobals,
@@ -72,6 +73,29 @@ describe('web settings preload API', () => {
     const settings = await globals.window.api.settings.get()
     expect(settings.terminalCursorStyle).toBe('bar')
     expect(settings.terminalCursorStyleDefaultedToBlock).toBe(true)
+  })
+
+  it('refuses a quick command no host may store before writing anything', async () => {
+    const globals = installBrowserGlobals('Linux')
+    const { installWebPreloadApi } = await import('./web-preload-api')
+    installWebPreloadApi()
+    const before = globals.storage.getItem('quirky.web.settings.v1')
+
+    await expect(
+      globals.window.api.settings.set({
+        terminalQuickCommands: [
+          {
+            id: 'review',
+            label: 'review',
+            action: 'agent-prompt',
+            agent: 'claude',
+            prompt: 'x'.repeat(MAX_QUICK_COMMAND_AGENT_PROMPT_MESSAGE_BYTES),
+            scope: { type: 'global' }
+          }
+        ]
+      })
+    ).rejects.toThrow(/Quick command prompts can be up to/)
+    expect(globals.storage.getItem('quirky.web.settings.v1')).toBe(before)
   })
 
   it('normalizes terminal cursor style before web settings writes return or persist', async () => {

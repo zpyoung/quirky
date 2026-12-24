@@ -1,11 +1,14 @@
+import { stat } from 'node:fs/promises'
 import { QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../terminal/launch/terminal-workspace-scope'
+import { RESOLVED_WORKTREE_CACHE_TTL_MS } from '../quirky-runtime-postlude'
 import type { ResolvedWorktree } from '../runtime-worktree-path-identity'
 import { splitWorktreeIdForFilesystem, worktreeIdentityKey } from '../../../shared/worktree/id'
 import { branchSelectorMatches, runtimePathsEqual } from '../runtime-worktree-path-identity'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId,
-  getWorktreeExecutionHostId
+  getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host'
 import {
   runtimeRepoSelectorHostId,
@@ -39,6 +42,41 @@ export abstract class RuntimeWorkspaceSelectors extends QuirkyRuntimeWithResolve
   protected abstract listResolvedWorktrees(
     ...args: Parameters<RuntimeWorkspaceCatalog['listResolvedWorktrees']>
   ): ReturnType<RuntimeWorkspaceCatalog['listResolvedWorktrees']>
+
+  protected abstract invalidateWorktreeCatalog(repoId: string): void
+
+  /**
+   * An id the cached scans lack whose folder exists on this machine: `git worktree add` outside
+   * Quirky made it since, and the window, which scans for itself, may already show it.
+   */
+  private async rescanForUnlistedCheckout(worktreeId: string): Promise<ResolvedWorktree | null> {
+    const parsed = splitWorktreeIdForFilesystem(worktreeId)
+    const owner = this.store
+      ?.getRepos()
+      .find(
+        (repo) =>
+          repo.id === parsed?.repoId && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+      )
+    if (!parsed || !owner) {
+      return null
+    }
+    const scannedAt = this.worktreeScanCache.get(
+      `${owner.id}\0${LOCAL_EXECUTION_HOST_ID}`
+    )?.scannedAt
+    // A leftover folder of a removed worktree stays unlisted, so it may not cost a scan per call.
+    if (scannedAt !== undefined && Date.now() - scannedAt < RESOLVED_WORKTREE_CACHE_TTL_MS) {
+      return null
+    }
+    const isCheckout = await stat(parsed.worktreePath).then(
+      (entry) => entry.isDirectory(),
+      () => false
+    )
+    if (!isCheckout) {
+      return null
+    }
+    this.invalidateWorktreeCatalog(owner.id)
+    return this.resolveExplicitWorktreeIdScoped(worktreeId, LOCAL_EXECUTION_HOST_ID)
+  }
 
   protected async resolveWorktreeSelector(selector: string): Promise<ResolvedWorktree> {
     const explicitWorktreeId = this.getValidatedExplicitWorktreeIdSelector(selector)
@@ -77,8 +115,9 @@ export abstract class RuntimeWorkspaceSelectors extends QuirkyRuntimeWithResolve
           repo && getRepoRoutingConnectionId(repo) && this.store?.getWorktreeMeta(worktreeId)
             ? this.buildResolvedWorktreeFromId(worktreeId)
             : null
-        if (fallback !== null) {
-          candidates = [fallback]
+        const found = fallback ?? (await this.rescanForUnlistedCheckout(worktreeId))
+        if (found !== null) {
+          candidates = [found]
         }
       }
     } else if (selector.startsWith('path:')) {

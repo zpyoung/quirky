@@ -152,8 +152,7 @@ const ENTRY_FIELDS = {
   isPreview: tab('isPreview'),
   agentSessionAgent: tab('agentSessionAgent'),
   lastFocusedAt: own('view', 'lastFocusedAt'),
-  // fork terminal dock state: the layout model has no field for it yet
-  terminalDockByPaneKey: 'unwritten'
+  terminalDockByPaneKey: tab('terminalDockByPaneKey')
 } as const
 
 const TERMINAL_ENTRY = {
@@ -204,9 +203,9 @@ const FILE = {
   lastKnownDiskSignature: own('editorDraft', 'lastKnownDiskSignature'),
   readOnly: own('file', 'readOnly'),
   liveTail: own('file', 'liveTail'),
-  // Keep-name sends no layout command, so main's record would keep a stale flag.
-  isUntitled: 'unwritten',
-  deleteUntouchedOnClose: 'unwritten'
+  // The window's to say: Keep name clears them without a layout command.
+  isUntitled: own('editorDraft', 'isUntitled'),
+  deleteUntouchedOnClose: own('editorDraft', 'deleteUntouchedOnClose')
 } as const satisfies Record<keyof PersistedOpenFile, DiskFieldWritten>
 
 const BROWSER = {

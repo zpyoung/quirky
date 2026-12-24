@@ -108,7 +108,7 @@ export async function splitActiveTerminalPane(
         throw new Error('splitActiveTerminalPane: active pane manager not ready')
       }
       // Why: Electron key delivery to the terminal pane layer is flaky in E2E. The pane menu's
-      // split request takes the user's split path, which a layout-owner build sends to main.
+      // split request takes the user's split path, which the window sends to main.
       window.dispatchEvent(new CustomEvent(splitEvent, { detail: { tabId, direction } }))
     },
     { tabId, direction, splitEvent: REQUEST_ACTIVE_TERMINAL_PANE_SPLIT_EVENT }
@@ -125,8 +125,8 @@ export async function closeActiveTerminalPane(page: Page): Promise<void> {
 
 /**
  * Closes one of a tab's split panes the way the user's close does (pane menu, shortcut), then waits
- * for it to go. A bare `PaneManager.closePane` skips the close command main applies first in a
- * layout-owner build, so main keeps a pane whose terminal had not attached yet.
+ * for it to go. A bare `PaneManager.closePane` skips the close command main applies first,
+ * so main keeps a pane whose terminal had not attached yet.
  */
 export async function requestTerminalPaneClose(
   page: Page,

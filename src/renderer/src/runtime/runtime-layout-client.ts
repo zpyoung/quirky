@@ -1,6 +1,6 @@
 // The one layout client (design 3.1): the `layout.subscribe` stream over the same transport-agnostic
 // RPC path for the local runtime and a remote server. It holds no layout; frames go to the caller's
-// read-only cache. Unused until the switch.
+// read-only cache.
 
 import { hasRuntimeRpcErrorCode } from '../../../shared/runtime-rpc-error-code'
 import {

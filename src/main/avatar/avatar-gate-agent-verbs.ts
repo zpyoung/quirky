@@ -6,17 +6,22 @@ import {
 } from '../../shared/avatar/avatar-agent-contract'
 import { ruleRemovalOutcome, type AvatarRuleContext } from '../../shared/avatar/avatar-rules'
 import type { InboxItem } from '../../shared/avatar/avatar-types'
+import { AvatarAnswerArgs } from '../../shared/avatar/avatar-verb-arg-schemas'
+import { agentWorktreeId, chatWorktree } from './avatar-agent-location'
+import { avatarAgentLabel } from './avatar-agent-label'
 import { AvatarAgentMessenger, requireAgentCapability } from './avatar-agent-message'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError } from './avatar-gate-contract'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, isAvatarNotFoundError } from './avatar-rpc-port'
-import { inboxItemRuleContextFor } from './avatar-target-resolution'
+import { inboxItemRuleContextFor, resolveAvatarTarget } from './avatar-target-resolution'
+import { askAnswerDetails } from './avatar-item-actions'
+import { userSuppliedReply, wakeCoversTarget, wakeScopeCoversTarget } from './avatar-user-request'
 
 const MESSAGE_ARGS = z.object({ target: AgentTargetSchema, text: z.string() })
 const ANSWER_ARGS = z.object({
   source: QuestionSourceSchema,
-  answer: z.object({ optionId: z.string().optional(), text: z.string().optional() }),
+  answer: AvatarAnswerArgs,
   ruleId: z.string().optional()
 })
 
@@ -26,11 +31,11 @@ export type InHostPlan = { reasons: AvatarFloorReason[]; card: AvatarHoldCard; r
 function describeAgent(target: AgentTarget): string {
   switch (target.kind) {
     case 'chat':
-      return `chat ${target.sessionId}`
+      return 'the chat agent'
     case 'terminal':
-      return `terminal ${target.handle}`
+      return 'the terminal agent'
     case 'worker':
-      return `worker ${target.workerId} of run ${target.runId}`
+      return 'the worker'
   }
 }
 
@@ -67,13 +72,41 @@ export async function planAgentMessage(
   }
   const { target, text } = parsed.data
   await withCapability(svc, frame, () => requireAgentCapability(svc.deps.rpc, frame.hostId))
+  const ruleId = svc.applyActionRules(frame, NO_RULE_CONTEXT)
   const talking = await messenger(svc).userTalking(frame.hostId, target)
+  const relayed = frame.bot === undefined && userSuppliedReply(frame.turn, text)
+  const reasons: AvatarFloorReason[] =
+    talking && ruleId === null && !relayed ? ['user-talking'] : []
+  if (frame.bot === undefined && frame.turn?.origin !== 'user') {
+    const worktreeId = await agentWorktreeId(svc.deps.rpc, frame.hostId, target)
+    let covered = false
+    if (worktreeId !== null) {
+      try {
+        const resolved = await resolveAvatarTarget(svc.deps.rpc, {
+          kind: 'worktree',
+          id: worktreeId,
+          hostId: frame.hostId,
+          repoId: null
+        })
+        covered =
+          ruleId !== null
+            ? await wakeCoversTarget(frame.turn, svc.deps.rpc, resolved)
+            : await wakeScopeCoversTarget(frame.turn, svc.deps.rpc, resolved)
+      } catch {
+        covered = false
+      }
+    }
+    if (!covered) {
+      reasons.push('out-of-scope')
+    }
+  }
   return {
     target,
     text,
-    reasons: talking ? ['user-talking'] : [],
+    reasons,
+    ...(ruleId === null ? {} : { ruleId }),
     card: {
-      summary: `Send to ${describeAgent(target)}`,
+      summary: `Send to ${reasons.length > 0 ? await avatarAgentLabel(svc.deps.rpc, frame.hostId, target) : describeAgent(target)}`,
       commands: [],
       prompts: [text],
       worktreeId: null
@@ -96,6 +129,10 @@ export async function runAgentMessage(
   frame: CallFrame,
   plan: { target: AgentTarget; text: string }
 ): Promise<unknown> {
+  const workspace =
+    frame.bot === undefined && plan.target.kind === 'chat'
+      ? await chatWorktree(svc.deps.rpc, frame.hostId, plan.target.sessionId)
+      : null
   try {
     await messenger(svc).send(frame.hostId, plan.target, plan.text)
   } catch (error) {
@@ -110,6 +147,14 @@ export async function runAgentMessage(
       )
     }
     throw error
+  }
+  if (workspace !== null) {
+    svc.deps.stores.targets.touch({
+      kind: 'worktree',
+      id: workspace.worktreeId,
+      hostId: frame.hostId,
+      repoId: null
+    })
   }
   svc.deps.stores.log.append({
     kind: 'action',
@@ -135,23 +180,45 @@ export async function planQuestionAnswer(
   }
   const call = parsed.data
   const { questions } = svc.deps
-  const unanswerable = questions.unanswerable(call.source)
+  const unanswerable = questions.unanswerable(call.source, call.answer)
   if (unanswerable !== null) {
     throw svc.refuse(frame, 'avatar_verb_refused', unanswerable)
   }
   if (call.source.kind === 'agent-question') {
     await withCapability(svc, frame, () => requireAgentCapability(svc.deps.rpc, frame.hostId))
   }
+  svc.applyActionRules(frame, NO_RULE_CONTEXT)
   const refusal = await questions.ruleRefusal(call, frame.hostId)
+  const relayed =
+    frame.bot === undefined &&
+    call.answer.optionId === undefined &&
+    refusal !== null &&
+    questions.claimUserReply(
+      frame.turn,
+      call.source,
+      frame.hostId,
+      call.answer.text ?? '',
+      frame.dryRun
+    )
   return {
     call,
     ruleCovers: refusal === null,
     ...(refusal === null && call.ruleId !== undefined ? { ruleId: call.ruleId } : {}),
-    reasons: refusal === null ? [] : ['no-rule'],
+    reasons: refusal === null || relayed ? [] : ['no-rule'],
     card: {
       summary: `Answer ${call.source.kind} ${JSON.stringify(call.source)}`,
       commands: [],
-      prompts: [call.answer.text ?? call.answer.optionId ?? ''],
+      prompts:
+        call.answer.answers === undefined ? [call.answer.text ?? call.answer.optionId ?? ''] : [],
+      ...(call.answer.answers === undefined
+        ? {}
+        : {
+            actionDetails: await askAnswerDetails(
+              (hostId, method, params) => svc.deps.rpc.call(hostId, method, params),
+              questions.itemOf(call.source),
+              call.answer
+            )
+          }),
       worktreeId: null
     }
   }

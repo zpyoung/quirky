@@ -12,10 +12,6 @@ import type {
 } from '../../shared/agent-launch-tab-publication'
 import type { TerminalRevealIdentity } from '../../shared/terminal-reveal-identity'
 import type { TerminalPaneRevealTarget } from '../../shared/terminal-pane-reveal'
-import type {
-  TerminalLeafMoveResult,
-  TerminalPaneMoveToNewTabRequest
-} from '../../shared/terminal-leaf-move'
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { PluginApprovalDecision } from '../../shared/plugins/plugin-approval'
 import type { RuntimeNavigationTarget } from '../../shared/runtime-navigation'
@@ -44,13 +40,18 @@ export type RuntimeNotifier = {
     reason?: 'definition' | 'run' | 'usage'
   }): void
   mcpServersChanged?(): void
+  gitHubWorkItemMutated?(
+    payload: { repoPath: string; repoId: string; type: 'issue' | 'pr'; number: number },
+    originWebContentsId: number | undefined
+  ): void
   /** Tells the window a plugin approval is waiting, without showing or focusing it. */
   openPluginApproval?(request: PluginApprovalDialogRequest): void
   worktreesChanged(
     repoId: string,
     renamed?: { oldWorktreeId: string; newWorktreeId: string },
     // Why: false for metadata-only changes (sort order) that leave Git scan results valid.
-    options?: { invalidateGitScans?: boolean }
+    // `originWebContentsId` is the window that made the change and already shows it.
+    options?: { invalidateGitScans?: boolean; originWebContentsId?: number }
   ): void
   worktreeBaseStatus?(event: WorktreeBaseStatusEvent): void
   worktreeRemoteBranchConflict?(event: WorktreeRemoteBranchConflictEvent): void
@@ -143,10 +144,6 @@ export type RuntimeNotifier = {
   focusEditorTab?(tabId: string, worktreeId: string): void
   closeSessionTab?(tabId: string, worktreeId: string): void | Promise<void>
   moveSessionTab?(worktreeId: string, move: RuntimeMobileSessionTabMove): void
-  /** The window moves a client's pane to a new tab, since it owns the layout; rejects when it cannot answer. */
-  movePaneToNewTab?(
-    move: Omit<TerminalPaneMoveToNewTabRequest, 'requestId'>
-  ): Promise<TerminalLeafMoveResult>
   /**
    * Acts only on the host's own window: 'host'/'all' move it, 'caller'/'clients' open without moving
    * it, absent keeps the original switch. Paired clients are never navigated (intended; 'all' == 'host').

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,7 +59,12 @@ describe('assignee panel metadata source selection', () => {
     byPath.mockReset().mockResolvedValue([])
     Object.defineProperty(window, 'api', {
       configurable: true,
-      value: { gh: { listAssignableUsersBySlug: bySlug, listAssignableUsers: byPath } }
+      value: {
+        runtime: localRuntimeApi({
+          'github.project.listAssignableUsersBySlug': bySlug,
+          'github.listAssignableUsers': byPath
+        })
+      }
     })
     const container = document.createElement('div')
     document.body.append(container)
@@ -85,14 +91,14 @@ describe('assignee panel metadata source selection', () => {
   it('retains path loading when the item has no repository slug', async () => {
     await render('path-only', '', '/folder')
 
-    expect(byPath).toHaveBeenCalledExactlyOnceWith({ repoId: 'path-only', repoPath: '/folder' })
+    expect(byPath).toHaveBeenCalledExactlyOnceWith({ repo: 'path:/folder' })
     expect(bySlug).not.toHaveBeenCalled()
   })
 
   it('retains repo-id loading without a checkout path or slug', async () => {
     await render('id-only', '', null)
 
-    expect(byPath).toHaveBeenCalledExactlyOnceWith({ repoId: 'id-only', repoPath: '' })
+    expect(byPath).toHaveBeenCalledExactlyOnceWith({ repo: 'id:id-only' })
     expect(bySlug).not.toHaveBeenCalled()
   })
 })

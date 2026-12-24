@@ -26,6 +26,8 @@ export type PullRequestLookupData = {
   statusCheckRollup: unknown[]
   /** True when the rollup was not read (REST or list reads), so it cannot back a check breakdown. */
   checksUnavailable?: boolean
+  /** Whether this rollup includes the provider annotations needed to rule out account blockers. */
+  checksAccountBlockerChecked?: boolean
   updatedAt: string
   isDraft?: boolean
   mergeable: string

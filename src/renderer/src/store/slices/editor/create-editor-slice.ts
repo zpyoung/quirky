@@ -29,6 +29,7 @@ import { createEditorRevealFocusState } from './actions/editor-reveal-focus-stat
 import { createMarkdownLinkAction } from './actions/markdown-link-action'
 import { createHydrateEditorSession } from './actions/hydrate-editor-session'
 import { createEditorBufferIdentityActions } from './actions/editor-buffer-identity-actions'
+import { createOpenTurnChangesTabAction } from '@/components/chat/turn-changes-tab/open-turn-changes-tab'
 
 export const createEditorSlice: StateCreator<AppState, [], [], EditorSlice> = (set, get) => ({
   ...createEditorDraftState(set, get),
@@ -58,5 +59,6 @@ export const createEditorSlice: StateCreator<AppState, [], [], EditorSlice> = (s
   ...createEditorRevealFocusState(set, get),
   ...createMarkdownLinkAction(set, get),
   ...createHydrateEditorSession(set, get),
-  ...createEditorBufferIdentityActions(set, get)
+  ...createEditorBufferIdentityActions(set, get),
+  ...createOpenTurnChangesTabAction(set, get)
 })

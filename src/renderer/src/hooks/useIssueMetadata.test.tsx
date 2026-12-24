@@ -26,21 +26,20 @@ vi.mock('@/runtime/runtime-linear-project-client', () => ({
   linearTeamMembers: linearMocks.linearTeamMembers
 }))
 
-vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: runtimeMocks.callRuntimeRpc }))
+vi.mock('@/runtime/runtime-rpc-client', () => ({
+  callRuntimeRpc: (target: { kind: string }, method: string, params: unknown, options: unknown) => {
+    if (target.kind !== 'local') {
+      return runtimeMocks.callRuntimeRpc(target, method, params, options)
+    }
+    return Promise.resolve(
+      method === 'github.listLabels'
+        ? githubMocks.listLabels(params)
+        : githubMocks.listAssignableUsers(params)
+    )
+  }
+}))
 
 const roots: Root[] = []
-
-function installWindowApi(): void {
-  Object.defineProperty(window, 'api', {
-    configurable: true,
-    value: {
-      gh: {
-        listLabels: githubMocks.listLabels,
-        listAssignableUsers: githubMocks.listAssignableUsers
-      }
-    }
-  })
-}
 
 async function flushEffects(): Promise<void> {
   await act(async () => {
@@ -68,7 +67,6 @@ describe('useIssueMetadata hooks', () => {
     runtimeMocks.callRuntimeRpc.mockReset()
     githubMocks.listLabels.mockReset()
     githubMocks.listAssignableUsers.mockReset()
-    installWindowApi()
   })
 
   afterEach(() => {
@@ -78,7 +76,7 @@ describe('useIssueMetadata hooks', () => {
     document.body.replaceChildren()
   })
 
-  it('routes repo-id-only folder metadata through local IPC', async () => {
+  it('routes repo-id-only folder metadata to this machine', async () => {
     let labels: string[] = []
     githubMocks.listLabels.mockResolvedValue(['folder'])
 
@@ -91,10 +89,7 @@ describe('useIssueMetadata hooks', () => {
     await flushEffects()
 
     expect(labels).toEqual(['folder'])
-    expect(githubMocks.listLabels).toHaveBeenCalledExactlyOnceWith({
-      repoPath: '',
-      repoId: 'folder-repo-id'
-    })
+    expect(githubMocks.listLabels).toHaveBeenCalledExactlyOnceWith({ repo: 'id:folder-repo-id' })
     expect(runtimeMocks.callRuntimeRpc).not.toHaveBeenCalled()
   })
 

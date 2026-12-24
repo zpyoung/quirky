@@ -26,6 +26,7 @@ import type { StructuredAgentId } from '../../../shared/agent-session-provider-h
 import type { GlobalSettings } from '../../../shared/global-settings-types'
 import { structuredAgentProxyOverlay } from '../structured-agent-shell-environment'
 import { enrichMissingRepoGitRemoteIdentities } from '../../repo-git-remote-identity-enrichment'
+import { enrichRepoGitUsernames } from '../../repo-git-username-enrichment'
 import {
   ensureStructuredAgentSessionHost as installStructuredAgentSessionHost,
   onNativeChatUnsharedSkillPathsChange
@@ -78,6 +79,10 @@ import {
   withoutHiddenHosts
 } from '../runtime-visible-catalog'
 import { isWorkspaceNotificationMuted } from '../workspace-notification-mute'
+import { createUnsavedTextGateway } from '../../native-chat/turn-review/unsaved-text/unsaved-text-gateway'
+import { parseWorkspaceKey } from '../../../shared/workspace-scope'
+import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import type { QuirkyRuntimeService } from '../quirky-runtime'
 import {
   chatWorkerDispatches,
   chatWorkerTurnStopReporter
@@ -166,15 +171,22 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
   async getWorktreePs(
     limit = DEFAULT_WORKTREE_PS_LIMIT,
     sourceDefaultsSupported = true,
-    includeAgentWait = false
+    includeAgentWait = false,
+    removalWorktreeIds: readonly string[] = []
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
-    const { worktrees: resolvedWorktrees, platformByRepoId } = this.visibleResolvedWorktreeSnapshot(
-      await this.listResolvedWorktreeSnapshot(),
-      sourceDefaultsSupported
+    const snapshot = await this.listResolvedWorktreeSnapshot()
+    const visible = this.visibleResolvedWorktreeSnapshot(snapshot, sourceDefaultsSupported)
+    const visibleWorktrees = new Set(visible.worktrees)
+    const removalIds = new Set(removalWorktreeIds)
+    const resolvedWorktrees = snapshot.worktrees.filter(
+      (worktree) =>
+        visibleWorktrees.has(worktree) ||
+        (worktree.hostId === LOCAL_EXECUTION_HOST_ID && removalIds.has(worktree.id))
     )
+    const { platformByRepoId } = snapshot
     const freshPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(resolvedWorktrees)
     const repoById = new Map((this.store?.getRepos() ?? []).map((repo) => [repo.id, repo]))
     const summaries = buildRuntimeWorktreePsSummaries({
@@ -301,6 +313,15 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
     )
   }
 
+  /** The folder behind the id a window's editor tabs carry, or null when unknown. */
+  protected editorWorkspaceRoot(workspaceId: string): string | null {
+    const scope = parseWorkspaceKey(workspaceId)
+    if (scope?.type === 'folder') {
+      return this.store?.getFolderWorkspace?.(scope.folderWorkspaceId)?.folderPath ?? null
+    }
+    return splitWorktreeIdForFilesystem(scope?.worktreeId ?? workspaceId)?.worktreePath ?? null
+  }
+
   listRepos(): Repo[] {
     return this.store?.getRepos() ?? []
   }
@@ -320,6 +341,20 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
         this.notifyReposChanged()
       }
     })
+  }
+
+  enrichRepoGitUsernames(): void {
+    const store = this.store
+    if (!store?.setResolvedRepoGitUsername) {
+      return
+    }
+    enrichRepoGitUsernames(
+      {
+        getRepos: () => store.getRepos(),
+        setResolvedRepoGitUsername: store.setResolvedRepoGitUsername.bind(store)
+      },
+      { onChanged: () => this.notifyReposChanged() }
+    )
   }
 
   /** The host pushes no phone notification for this workspace; see the module. */
@@ -382,6 +417,11 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       resolveWorkspacePath: async (workspaceId) =>
         (await this.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path,
       hasWorkingTerminalAgent: (workspaceId) => this.hasWorkingTerminalAgent(workspaceId),
+      unsavedText: createUnsavedTextGateway({
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this layer only runs as part of QuirkyRuntimeService, and windows are keyed by that object.
+        runtime: this as unknown as QuirkyRuntimeService,
+        workspaceRoot: (workspaceId) => this.editorWorkspaceRoot(workspaceId)
+      }),
       resolveWorkspacePortBlock: (workspaceId) =>
         ensurePortBlockForWorkspaceId(this.requireStore(), workspaceId, (change) =>
           this.notifyWorkspacePortBlockMirrored(change)

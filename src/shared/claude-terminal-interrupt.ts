@@ -1,12 +1,18 @@
 import { CLAUDE_IDLE, containsAgentSpinnerGlyph } from './agent-title-glyphs'
 import type { AgentHookEventPayload } from './agent-hook-listener/listener-event'
 import type { AgentStatus } from './agent-title-core'
+import type { AgentStatusIpcPayload } from './agent-status-ipc-payload'
 
 export type ClaudeTerminalEvidence =
   | { kind: 'input'; data: string }
   | { kind: 'title'; title: string; staleWorkingTitleClear?: boolean }
   /** Claude's OSC 7501 activity; null once it stops reporting. Its titles then carry no glyph. */
   | { kind: 'activity'; status: AgentStatus | null }
+  | {
+      kind: 'screen'
+      lines: readonly string[]
+      baseline: Pick<AgentStatusIpcPayload, 'receivedAt' | 'stateStartedAt' | 'observation'>
+    }
   | { kind: 'reset' }
 
 const TITLE_CONFIRMATION_WINDOW_MS = 5_000
@@ -82,6 +88,9 @@ export class ClaudeTerminalInterruptTracker<Row extends AgentHookEventPayload> {
   }
 
   observe(paneKey: string, evidence: ClaudeTerminalEvidence, now = Date.now()): void {
+    if (evidence.kind === 'screen') {
+      return
+    }
     if (evidence.kind === 'reset') {
       this.forget(paneKey)
       return

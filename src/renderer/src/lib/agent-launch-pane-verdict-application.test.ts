@@ -4,7 +4,7 @@ import type { AgentLaunchPaneVerdict } from '../../../shared/agent-launch-pane-v
 import { createTabsSliceMockApi } from '../store/slices/tabs-slice-test-harness'
 import { createTestStore } from '../store/slices/store-test-helpers'
 
-// Main's answer to the window's layout commands, as a switch-on build sends them.
+// Main's answer to the window's layout commands.
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
     await import('@/runtime/layout-apply-test-transport.test-fixture')

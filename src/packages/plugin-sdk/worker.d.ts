@@ -84,9 +84,14 @@ export type Invocation = {
   subject: string
   authority?: string
   projectKeys: string[]
+  readProjectKeys?: string[]
 }
 export type ReviewIdentity = { provider: 'github' | 'gitlab'; repo: string; number: number }
-export type RepositoryQuery = { projectKey: string; repoId: string } & (
+export type RepositoryQuery = {
+  projectKey: string
+  repoId: string
+  scope?: Omit<ExecutionSnapshotStateQuery, 'projectKey'>
+} & (
   | { kind: 'review'; branch: string; headCommit: string | null; known?: ReviewIdentity | null }
   | { kind: 'head'; branch: string }
   | { kind: 'contains'; commit: string; baseRef: string }
@@ -125,6 +130,7 @@ export type ExecutionSnapshotStateQuery = {
   projectKey: string
   workspaceId: string
   hostId?: string
+  scope?: { scopeId: string; leaseId: string; token: string; runId: string }
 }
 export type ExecutionSnapshotStateResult =
   | {
@@ -138,13 +144,14 @@ export type ExecutionSnapshotStateResult =
   | { state: 'folder'; activeSessions: number }
   | {
       state: 'unavailable'
-      reason: 'not_found' | 'peer_offline' | 'peer_unsupported' | 'git_unreadable'
+      reason: 'not_found' | 'peer_offline' | 'peer_unsupported' | 'git_unreadable' | 'scope_denied'
     }
 export type ExecutionSnapshotRunRequest = {
   operationId: string
   projectKey: string
   workspaceId: string
   hostId?: string
+  scope?: ExecutionSnapshotStateQuery['scope']
   baseRef?: string
   overlays?: ExecutionSnapshotOverlay[]
   command: string
@@ -173,6 +180,7 @@ export type ExecutionSnapshotRunResult =
         | 'peer_unsupported'
         | 'git_unreadable'
         | 'snapshot_failed'
+        | 'scope_denied'
         | 'cancelled'
     }
 export type AgentUsageSample = {
@@ -199,6 +207,8 @@ export type Context = {
     execute(input: BotItemAction): Promise<BotItemStatus | null>
   }
   executionSnapshots: {
+    supportsScopeReads?: true
+    supportsScopeExecution?: true
     readState(input: ExecutionSnapshotStateQuery): Promise<ExecutionSnapshotStateResult>
     run(input: ExecutionSnapshotRunRequest): Promise<ExecutionSnapshotRunResult>
   }

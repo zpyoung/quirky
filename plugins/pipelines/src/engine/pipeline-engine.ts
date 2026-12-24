@@ -1,4 +1,4 @@
-import type { ScopeEvent, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
+import type { ScopeEvent, ScopeLease, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { evaluateStageGate, type GateExecutionPorts } from '../gates/gate-evaluator'
 import type { DefinitionLibrary } from '../library/definition-library'
@@ -10,7 +10,8 @@ import {
   type PipelineRunRecord,
   type StageSessionRole
 } from './run-state'
-import type { PipelineRunStore } from './run-store'
+import { pipelineRunId, type PipelineRunStore } from './run-store'
+import { readPipelineStartingCommits, releaseFailedPipelineStart } from './pipeline-startup'
 import type { WorkstreamsScopePort } from './scope-port'
 import { findingsSignature, type SkipFacts } from './skip-evaluator'
 import { launchStageWorkerForRun } from './stage-launch'
@@ -28,6 +29,7 @@ export type PipelineEngineDeps = {
   library: DefinitionLibrary
   scope: WorkstreamsScopePort
   gates: GateExecutionPorts
+  checkScopeProject?: (projectKey: string, snapshot: ScopeSnapshot) => Promise<void>
   nowMs?: () => number
 }
 
@@ -55,16 +57,23 @@ export class PipelineEngine {
       preAcquired?: { snapshot: ScopeSnapshot; lease: NonNullable<PipelineRunRecord['lease']> }
     }
   ): Promise<PipelineRunRecord> {
-    const prior = this.deps.runs.getReceipt<{ runId: string }>(
+    const prior = this.deps.runs.getAppliedRun(projectKey, input.operationId)
+    if (prior) {
+      return prior
+    }
+
+    const rollback = this.deps.runs.getReceipt<ScopeLease>(
       projectKey,
       input.operationId,
-      'engine.apply'
+      'engine.apply.rollback'
     )
-    if (prior?.result?.runId) {
-      const existing = this.deps.runs.getRun(projectKey, prior.result.runId)
-      if (existing) {
-        return existing
-      }
+    if (rollback?.result) {
+      await releaseFailedPipelineStart(
+        this.deps.scope,
+        projectKey,
+        input.operationId,
+        rollback.result
+      )
     }
 
     const storedDef = this.deps.library.get(projectKey, input.pipelineId)
@@ -84,7 +93,8 @@ export class PipelineEngine {
       }
       const acquired = await this.deps.scope.acquire(projectKey, {
         mode: 'attach',
-        operationId: `acq_${sha256Hex(input.operationId).slice(0, 24)}`,
+        // a released acquisition receipt cannot be reused for a new startup attempt.
+        operationId: `acq_${sha256Hex(rollback?.result ? `${input.operationId}:${rollback.result.leaseId}` : input.operationId).slice(0, 24)}`,
         scopeId: input.scopeId,
         expectedEpoch: fetched.snapshot.lifecycleEpoch,
         expectedMembershipRevision: fetched.snapshot.membershipRevision
@@ -97,23 +107,15 @@ export class PipelineEngine {
     }
 
     const nowIso = this.nowIso()
-    const runId = `run_${sha256Hex(`${projectKey}:${snapshot.scopeId}:${input.operationId}`).slice(0, 16)}`
+    const runId = pipelineRunId(projectKey, snapshot.scopeId, input.operationId)
     const definition = structuredClone(storedDef.definition)
     const stages = createInitialStagesMap(definition)
 
-    const startingCommitByMember: Record<string, string> = {}
-    for (const member of snapshot.members) {
-      if (member.kind === 'git') {
-        const st = await this.deps.gates.readWorkspaceState({
-          projectKey,
-          workspaceId: member.workspaceId,
-          hostId: member.hostId
-        })
-        if (st.state === 'git' && st.headOid) {
-          startingCommitByMember[member.memberKey] = st.headOid
-        }
-      }
-    }
+    const startingCommitByMember = await readPipelineStartingCommits(
+      { ...this.deps, nowMs: this.nowMs },
+      projectKey,
+      { operationId: input.operationId, runId, snapshot, lease, ownsLease: !input.preAcquired }
+    )
 
     const run: PipelineRunRecord = {
       projectKey,
@@ -366,13 +368,13 @@ export class PipelineEngine {
     if (
       !fetched.found ||
       !fetched.snapshot.active ||
-      fetched.snapshot.lifecycleEpoch !== initial.scopeEpoch ||
-      fetched.snapshot.membershipRevision !== initial.membershipRevision
+      fetched.snapshot.lifecycleEpoch !== initial.scopeEpoch
     ) {
       return { outcome: 'stale-discarded', run: initial }
     }
 
     const preRevision = initial.revision
+    initial.membershipRevision = fetched.snapshot.membershipRevision
     if (input.declaredTest) {
       initialStage.declaredTest = input.declaredTest
     }
@@ -426,6 +428,10 @@ export class PipelineEngine {
       postScope.snapshot.lifecycleEpoch !== origin.scopeEpoch ||
       postScope.snapshot.membershipRevision !== origin.membershipRevision
     ) {
+      latestStage.status = 'open'
+      latest.revision += 1
+      latest.updatedAt = this.nowIso()
+      this.deps.runs.commitRun(latest, origin.runRevision)
       return { outcome: 'stale-discarded', run: latest }
     }
 

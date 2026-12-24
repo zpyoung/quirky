@@ -9,21 +9,25 @@ import {
 describe('Git status retry barrier', () => {
   it('holds the target interactive request and restores the real handler on cleanup', async () => {
     const original = vi.fn(async (_event: unknown, args: unknown) => args)
-    const handlers = new Map([['git:status', original]])
+    const handlers = new Map([['runtime:call', original]])
     const app = {
       evaluate: (callback: (electron: unknown, arg?: unknown) => unknown, arg?: unknown) =>
         Promise.resolve(callback({ ipcMain: { _invokeHandlers: handlers } }, arg))
     } as unknown as ElectronApplication
     await installGitStatusRetryBarrier(app, 'target-repo')
     try {
-      const handler = handlers.get('git:status')!
-      const background = { worktreePath: 'target-repo', admissionTier: 'background' }
-      const otherRepo = { worktreePath: 'another-repo', admissionTier: 'interactive' }
+      const handler = handlers.get('runtime:call')!
+      const status = (worktree: string, admissionTier: string) => ({
+        method: 'git.status',
+        params: { worktree, admissionTier }
+      })
+      const background = status('id:repo::target-repo', 'background')
+      const otherRepo = status('id:repo::another-repo', 'interactive')
       await expect(handler({}, background)).resolves.toEqual(background)
       await expect(handler({}, otherRepo)).resolves.toEqual(otherRepo)
       expect(await hasCapturedGitStatusRetry(app)).toBe(false)
 
-      const retry = { worktreePath: 'target-repo', admissionTier: 'interactive' }
+      const retry = status('id:repo::target-repo', 'interactive')
       const event = {}
       const pending = handler(event, retry)
       expect(await hasCapturedGitStatusRetry(app)).toBe(true)
@@ -31,7 +35,7 @@ describe('Git status retry barrier', () => {
       await restoreGitStatusRetryHandler(app)
       await expect(pending).resolves.toEqual(retry)
       expect(original).toHaveBeenLastCalledWith(event, retry)
-      expect(handlers.get('git:status')).toBe(original)
+      expect(handlers.get('runtime:call')).toBe(original)
     } finally {
       await restoreGitStatusRetryHandler(app)
     }

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 test('switches the host server for just the open folder workspace', async ({
   quirkyPage: page,
@@ -16,11 +17,16 @@ test('switches the host server for just the open folder workspace', async ({
     if (!state) {
       throw new Error('Workspace store is unavailable')
     }
-    const group = await window.api.projectGroups.create({
-      name: 'MCP folders',
-      parentPath: folderPath,
-      createdFrom: 'folder-scan'
-    })
+    const group = await window.api.runtime
+      .call({
+        method: 'projectGroup.create',
+        params: {
+          name: 'MCP folders',
+          parentPath: folderPath,
+          createdFrom: 'folder-scan'
+        }
+      })
+      .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
     await state.fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
     const folder = await state.createFolderWorkspace(
       { projectGroupId: group.id, name: 'MCP folder', folderPath },

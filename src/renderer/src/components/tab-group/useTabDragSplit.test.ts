@@ -6,7 +6,6 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Tab, TabGroup, TabGroupLayoutNode } from '../../../../shared/tab-types'
 import { useAppStore } from '../../store'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import type { TabDragItemData } from './useTabDragSplit'
 import { shouldActivateTabDragFromDistanceSample } from './tab-drag-pointer-sensor'
 import {
@@ -27,7 +26,7 @@ vi.mock('../../runtime/web-runtime-session-environment', () => ({
   isWebRuntimeSessionActive: vi.fn(() => false)
 }))
 vi.mock('../../runtime/web-runtime-session-tab-move', () => ({ moveWebRuntimeSessionTab: vi.fn() }))
-// A layout-owner build sends the drop to main, whose frame draws it (tab-moves-drawn-from-frames).
+// The window sends the drop to main, whose frame draws it (tab-moves-drawn-from-frames).
 const layoutOwner = vi.hoisted(() => ({ drop: vi.fn(() => true) }))
 vi.mock('./tab-group-layout-owner-commands', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -36,22 +35,15 @@ vi.mock('./tab-group-layout-owner-commands', async (importOriginal) => ({
 
 const WT = 'wt-1'
 
-/** The drop split tab-1 off beside group-2: through main in a layout-owner build, else here. */
+/** The drop split tab-1 off beside group-2, through main. */
 function expectSplitBesideGroup2(dropUnifiedTab: ReturnType<typeof vi.fn>): void {
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    expect(layoutOwner.drop).toHaveBeenCalledWith(WT, {
-      kind: 'split',
-      tabId: 'tab-1',
-      groupId: 'group-2',
-      direction: 'right'
-    })
-    expect(dropUnifiedTab).not.toHaveBeenCalled()
-    return
-  }
-  expect(dropUnifiedTab).toHaveBeenCalledWith('tab-1', {
+  expect(layoutOwner.drop).toHaveBeenCalledWith(WT, {
+    kind: 'split',
+    tabId: 'tab-1',
     groupId: 'group-2',
-    splitDirection: 'right'
+    direction: 'right'
   })
+  expect(dropUnifiedTab).not.toHaveBeenCalled()
 }
 const mounted: { container: HTMLDivElement; root: Root }[] = []
 

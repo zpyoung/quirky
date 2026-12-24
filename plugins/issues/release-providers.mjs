@@ -35,6 +35,13 @@ export function workProviders(context, project) {
         }
         assert.equal(input.tracker.namespace, 'quirky.issues')
         assert.equal(input.workspace, 'worktree:t1')
+        if (submitted.has(operationId)) {
+          assert.deepEqual(input, submitted.get(operationId))
+          return {
+            available: true,
+            result: { status: 'refused', operationId, reason: 'start_failed' }
+          }
+        }
         submitted.set(operationId, input)
         assert.equal(providerResults.has(operationId), false)
         const reference = name === 'runs.start' ? pipelineRun : `run:${operationId}`

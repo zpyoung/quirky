@@ -7,6 +7,7 @@ import {
   createIsolatedManyFileStagedDiffRepo,
   createIsolatedStagedLocaleDiffRepo
 } from './large-diff-repro-fixtures'
+import { installGitStatusReader } from './helpers/desktop-git-status'
 
 async function addAndActivateRepo(quirkyPage: Page, repoPath: string): Promise<string> {
   const repoId = await quirkyPage.evaluate(async (pathToRepo: string) => {
@@ -69,13 +70,14 @@ test.describe('Combined diff invalidation freeze repro (STA-3420)', () => {
     try {
       const worktreeId = await addAndActivateRepo(quirkyPage, fixture.repoPath)
 
+      await installGitStatusReader(quirkyPage)
       const opened = await quirkyPage.evaluate(
         async ({ wId, repoPath }) => {
           const store = window.__store
           if (!store) {
             throw new Error('window.__store is not available')
           }
-          const status = await window.api.git.status({ worktreePath: repoPath })
+          const status = await window.__readGitStatus(repoPath)
           store.getState().setGitStatus(wId, status)
           const staged = status.entries.filter((entry) => entry.area === 'staged')
           if (staged.length === 0) {
@@ -109,6 +111,7 @@ test.describe('Combined diff invalidation freeze repro (STA-3420)', () => {
         stdio: 'pipe'
       })
 
+      await installGitStatusReader(quirkyPage)
       const measurement = await quirkyPage.evaluate(
         async ({ wId, repoPath }) => {
           const store = window.__store
@@ -133,7 +136,7 @@ test.describe('Combined diff invalidation freeze repro (STA-3420)', () => {
             // Why: the file watcher pushes several status refreshes while git
             // rewrites the index; replay that churn instead of a single update.
             for (let round = 0; round < 3; round += 1) {
-              const status = await window.api.git.status({ worktreePath: repoPath })
+              const status = await window.__readGitStatus(repoPath)
               store.getState().setGitStatus(wId, status)
               await new Promise((resolve) => window.setTimeout(resolve, 700))
             }
@@ -181,13 +184,14 @@ test.describe('Combined diff invalidation freeze repro (STA-3420)', () => {
     try {
       const worktreeId = await addAndActivateRepo(quirkyPage, fixture.repoPath)
 
+      await installGitStatusReader(quirkyPage)
       const opened = await quirkyPage.evaluate(
         async ({ wId, repoPath }) => {
           const store = window.__store
           if (!store) {
             throw new Error('window.__store is not available')
           }
-          const status = await window.api.git.status({ worktreePath: repoPath })
+          const status = await window.__readGitStatus(repoPath)
           store.getState().setGitStatus(wId, status)
           const staged = status.entries.filter((entry) => entry.area === 'staged')
           store.getState().openAllDiffs(wId, repoPath, undefined, 'staged', staged)

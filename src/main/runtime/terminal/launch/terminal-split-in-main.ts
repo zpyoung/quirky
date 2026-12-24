@@ -3,7 +3,6 @@
 import { QuirkyRuntimeWithSplitPtyBackedTerminal } from './terminal-split-surface'
 import type { RuntimeTerminalSplit } from '../../../../shared/runtime-types'
 import { parseExecutionHostId } from '../../../../shared/execution-host'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { recordPtySurface, spawnSurfaceClaimSequence } from '../../pty-recorded-surface-topology'
 import { runtimeSplitPlacement } from '../../runtime-terminal-spawn-placement'
 import { spawnInAdmittedPane } from '../../runtime-pane-admission'
@@ -76,8 +75,8 @@ export abstract class QuirkyRuntimeWithSplitPaneInMain extends QuirkyRuntimeWith
     source: SplitPaneSource,
     opts: SplitPaneInMainOptions
   ): Promise<RuntimeTerminalSplit> {
-    if (!QUIRKY_LAYOUT_OWNER_IS_MAIN || !this.ownsTabLayout(source.worktreeId, source.tabId)) {
-      // The window then splits it as before (a paired server's tab, or the window-owned build).
+    if (!this.ownsTabLayout(source.worktreeId, source.tabId)) {
+      // The window then splits it as before (a paired server's tab).
       throw new Error('host_not_owned')
     }
     return this.splitPaneInMain(source, opts)

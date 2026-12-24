@@ -55,6 +55,8 @@ import type { StructuredAgentSessionRanRecorder } from './structured-agent-sessi
 import type { HarnessHandoffDelivery } from '../harness-switch/harness-switch-handoff-delivery'
 import { sameProviderChild } from './structured-agent-session-provider-child'
 import type { StructuredAgentSessionAcquireAborts } from './structured-agent-session-acquire-aborts'
+import type { AttachFileChangeNote } from '../turn-review/snapshots/file-change-note'
+import type { TurnReviewRecorder } from '../turn-review/snapshots/turn-review-recorder'
 
 export type StructuredAgentSessionDeliveryLoopDeps = {
   deliveryOrder: StructuredAgentSessionDeliveryOrder
@@ -104,6 +106,9 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
     signal?: AbortSignal,
     skipSnapshot?: boolean
   ) => Promise<(() => void) | void>
+  /** Takes the tree a reviewable chat's turn may be reverted to, before its send is dispatched. */
+  turnReview?: Pick<TurnReviewRecorder, 'captureStart'>
+  attachFileChangeNote?: AttachFileChangeNote
 }
 
 type Prepared =
@@ -360,6 +365,17 @@ export class StructuredAgentSessionDeliveryLoop {
           ? {
               captureTurnBaseline: this.deps.captureTurnBaseline.bind(undefined, sessionId)
             }
+          : {}),
+        ...(this.deps.turnReview
+          ? {
+              captureTurnStart: this.deps.turnReview.captureStart.bind(
+                this.deps.turnReview,
+                sessionId
+              )
+            }
+          : {}),
+        ...(this.deps.attachFileChangeNote
+          ? { attachFileChangeNote: this.deps.attachFileChangeNote }
           : {})
       },
       next,

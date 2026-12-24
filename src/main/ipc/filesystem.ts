@@ -1,23 +1,12 @@
 import type { Store } from '../persistence'
-import type { CommitMessageAgentEnvironmentResolvers } from '../text-generation/commit-message-agent-environment'
 import { registerLocalLogTailHandlers } from './local-log-tail'
-import { createSenderScopedRequestCancellations } from './sender-scoped-request-cancellation'
 import {
   createFilesystemHandlerContext,
   type FilesystemHandlerContext
 } from './filesystem/filesystem-handler-context'
 import { registerFilesystemReadHandlers } from './filesystem/filesystem-read-handlers'
 import { registerFilesystemDownloadHandlers } from './filesystem/filesystem-download-handlers'
-import { registerFilesystemSearchHandlers } from './filesystem/filesystem-search-handlers'
-import { registerFilesystemGitStatusHandlers } from './filesystem/filesystem-git-status-handlers'
-import { registerFilesystemGitCommitHandlers } from './filesystem/filesystem-git-commit-handlers'
-import { registerFilesystemGitCommitGenerationHandlers } from './filesystem/filesystem-git-commit-generation-handlers'
-import { registerFilesystemGitModelDiscoveryHandlers } from './filesystem/filesystem-git-model-discovery-handlers'
-import { registerFilesystemGitPullRequestGenerationHandlers } from './filesystem/filesystem-git-pull-request-generation-handlers'
-import { registerFilesystemGitRemoteHandlers } from './filesystem/filesystem-git-remote-handlers'
-import { registerFilesystemGitDiffHandlers } from './filesystem/filesystem-git-diff-handlers'
-import { registerFilesystemGitIndexHandlers } from './filesystem/filesystem-git-index-handlers'
-import { registerFilesystemGitUrlHandlers } from './filesystem/filesystem-git-url-handlers'
+import { registerLocalGitUpkeepHandlers } from './filesystem/local-git-upkeep-handlers'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 
 const FILE_MUTATION_CHANNELS = [
@@ -35,17 +24,8 @@ const FILE_MUTATION_CHANNELS = [
   'fs:uploadPathsToAgentSessionAttachments'
 ]
 
-export function registerFilesystemHandlers(
-  store: Store,
-  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
-): void {
-  const context: FilesystemHandlerContext = createFilesystemHandlerContext(
-    store,
-    commitMessageAgentEnv,
-    createSenderScopedRequestCancellations(),
-    createSenderScopedRequestCancellations(),
-    createSenderScopedRequestCancellations()
-  )
+export function registerFilesystemHandlers(store: Store): void {
+  const context: FilesystemHandlerContext = createFilesystemHandlerContext(store)
 
   registerFilesystemReadHandlers(context)
   registerFilesystemDownloadHandlers(context)
@@ -55,16 +35,6 @@ export function registerFilesystemHandlers(
       await import('./filesystem/filesystem-write-handlers')
     registerFilesystemWriteHandlers(context, ipc)
   })
-  // Install search cancellation before a sender can navigate or disappear.
-  registerFilesystemSearchHandlers(context)
-  registerFilesystemGitStatusHandlers(context)
-  registerFilesystemGitCommitHandlers(context)
-  registerFilesystemGitCommitGenerationHandlers(context)
-  registerFilesystemGitModelDiscoveryHandlers(context)
-  registerFilesystemGitPullRequestGenerationHandlers(context)
-  registerFilesystemGitRemoteHandlers(context)
-  registerFilesystemGitDiffHandlers(context)
-  registerFilesystemGitIndexHandlers(context)
-  registerFilesystemGitUrlHandlers(context)
+  registerLocalGitUpkeepHandlers(context)
   registerLocalLogTailHandlers(store)
 }

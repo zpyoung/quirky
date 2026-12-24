@@ -10,6 +10,7 @@ import type { StructuredAgentLaunchSettlement } from '@/lib/structured-agent-lau
 import type { ProvisionalLaunchArgs } from './structured-agent-session-provisional-tab'
 import { insertUnifiedTabAfterAnchor } from './unified-tab-anchor-insertion'
 import { useAppStore } from '@/store'
+import { recordLayoutApply } from '@/runtime/layout-apply-send'
 import {
   notifyHostDeclined,
   openDeclinedStructuredLaunchTerminal,
@@ -131,13 +132,30 @@ export async function openTerminalForDeclinedChat(
     activate: false,
     recordInteraction: false
   })
-  if (Boolean(current.isPinned) !== Boolean(replacement.isPinned)) {
+  const pinChanges = Boolean(current.isPinned) !== Boolean(replacement.isPinned)
+  if (pinChanges) {
     const setPinned = current.isPinned ? state.pinTab : state.unpinTab
     setPinned(replacement.id, { recordInteraction: false })
   }
   insertUnifiedTabAfterAnchor(worktreeId, replacement.id, current.id)
   const placed = useAppStore.getState()
   const group = (placed.groupsByWorktree[worktreeId] ?? []).find((g) => g.id === current.groupId)
+  // Drawn above without a command, so main's next frame would put the tab back where it opened.
+  if (group?.tabOrder.includes(replacement.id)) {
+    recordLayoutApply(placed, worktreeId, {
+      type: 'moveTab',
+      tabId: replacement.id,
+      toGroupId: group.id,
+      index: group.tabOrder.indexOf(replacement.id)
+    })
+  }
+  if (pinChanges) {
+    recordLayoutApply(placed, worktreeId, {
+      type: 'setTabProps',
+      tabId: replacement.id,
+      isPinned: Boolean(current.isPinned)
+    })
+  }
   if (
     !group ||
     group.tabOrder.indexOf(replacement.id) !== group.tabOrder.indexOf(current.id) + 1 ||

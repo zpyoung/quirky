@@ -5,6 +5,10 @@ import {
 import type { RuntimeFileListResult } from '../../../../shared/runtime-types'
 import type { SearchOptions, SearchResult } from '../../../../shared/code-search-types'
 import {
+  isFileNameFilterQueryTooLarge,
+  splitFileNameFilterTokens
+} from '../../../../shared/file-name-filter-tokens'
+import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/abort-signal-reason'
@@ -197,6 +201,8 @@ export class RuntimeFileSearch {
       excludePaths?: string[]
       maxContentBytes?: number
       maxResults?: number
+      /** Keep paths containing every whitespace-separated word, applied before `maxResults`. */
+      nameFilter?: string
       signal?: AbortSignal
     } = {}
   ): Promise<string[]> {
@@ -206,6 +212,9 @@ export class RuntimeFileSearch {
       // Why: quick-open listings degrade to empty for an `ssh:` host rather than throwing.
       return []
     }
+    if (options.nameFilter !== undefined && isFileNameFilterQueryTooLarge(options.nameFilter)) {
+      return []
+    }
     return listQuickOpenFiles(
       target.worktree.path,
       this.host.requireStore(),
@@ -213,7 +222,7 @@ export class RuntimeFileSearch {
       options.signal,
       options.maxResults,
       options.maxContentBytes,
-      undefined,
+      options.nameFilter ? splitFileNameFilterTokens(options.nameFilter) : [],
       options
     )
   }

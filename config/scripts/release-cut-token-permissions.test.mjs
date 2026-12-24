@@ -5,13 +5,14 @@ import { parse } from 'yaml'
 
 const RELEASE_WORKFLOW = '.github/workflows/release-cut.yml'
 const EXPECTED_MATRIX = {
-  '.github/workflows/e2e.yml#build': { contents: 'read' },
-  '.github/workflows/e2e.yml#changed-e2e': { contents: 'read' },
-  '.github/workflows/e2e.yml#e2e': { contents: 'read' },
-  '.github/workflows/e2e.yml#quirkyd-glibc-slot': { contents: 'read' },
-  '.github/workflows/e2e.yml#quirkyd-serve-mode-switch': { contents: 'read' },
-  '.github/workflows/e2e.yml#quirkyd-ssh-docker': { contents: 'read' },
-  '.github/workflows/e2e.yml#ssh-browser-network-route': { contents: 'read' },
+  '.github/workflows/e2e.yml#build': { actions: 'read', contents: 'read' },
+  '.github/workflows/e2e.yml#changed-e2e': { actions: 'read', contents: 'read' },
+  '.github/workflows/e2e.yml#e2e': { actions: 'read', contents: 'read' },
+  '.github/workflows/e2e.yml#plan': { actions: 'read', contents: 'read' },
+  '.github/workflows/e2e.yml#quirkyd-glibc-slot': { actions: 'read', contents: 'read' },
+  '.github/workflows/e2e.yml#quirkyd-serve-mode-switch': { actions: 'read', contents: 'read' },
+  '.github/workflows/e2e.yml#quirkyd-ssh-docker': { actions: 'read', contents: 'read' },
+  '.github/workflows/e2e.yml#ssh-browser-network-route': { actions: 'read', contents: 'read' },
   '.github/workflows/release-mac-build.yml#build-mac': { actions: 'read', contents: 'write' },
   '.github/workflows/release-mac-build.yml#qualification-template': {
     actions: 'read',
@@ -272,7 +273,10 @@ describe('release-cut token permissions', () => {
 
     const e2eWorkflow = readWorkflow('.github/workflows/e2e.yml')
     for (const jobName of Object.keys(e2eWorkflow.jobs)) {
-      expect(matrix[`.github/workflows/e2e.yml#${jobName}`]).toEqual({ contents: 'read' })
+      expect(matrix[`.github/workflows/e2e.yml#${jobName}`]).toEqual({
+        actions: 'read',
+        contents: 'read'
+      })
     }
   })
 })

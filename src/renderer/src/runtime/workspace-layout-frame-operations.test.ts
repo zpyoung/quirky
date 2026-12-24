@@ -229,7 +229,8 @@ describe('the apply check on a flush that built one workspace in full', () => {
         fullBuilt: ['repo-other::/elsewhere'],
         workspaceBuilt: [GIT_KEY],
         rowFieldsTaken: new Map(),
-        selectTakenMovedTabs: (state) => state
+        selectTakenMovedTabs: (state) => state,
+        nameServerRows: (state) => state
       })
     // Precondition: the store as booted is what the full build shows.
     expect(observe(shown)).toEqual([])
@@ -262,7 +263,8 @@ describe('the apply check on a flush that built one workspace in full', () => {
         fullBuilt: ['repo-other::/elsewhere'],
         workspaceBuilt: [GIT_KEY],
         rowFieldsTaken: new Map(),
-        selectTakenMovedTabs: (state) => withMovedTabsSelected(state, [moved])
+        selectTakenMovedTabs: (state) => withMovedTabsSelected(state, [moved]),
+        nameServerRows: (state) => state
       })
     // Precondition: the flush's selection changes what the workspace shows.
     expect(shown.activeGroupIdByWorktree[GIT_KEY]).not.toBe(

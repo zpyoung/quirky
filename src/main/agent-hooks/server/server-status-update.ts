@@ -52,7 +52,8 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
     origin: AgentStatusObservationOrigin = 'hook',
     observedAt?: number,
     mutationBefore?: EnrichedAgentHookEventPayload,
-    newRun = false
+    newRun = false,
+    resumedPermission?: AgentHookEventPayload
   ): EnrichedAgentHookEventPayload | undefined {
     // Older relays can still forward a child's own session as the pane's resume identity.
     const rootIdentityIncoming =
@@ -247,7 +248,11 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
       return previous
     }
     const effectivePayload = latch.event
-    if (previous && shouldKeepClaudePermissionVisible(previous, effectivePayload)) {
+    if (
+      previous &&
+      previous !== resumedPermission &&
+      shouldKeepClaudePermissionVisible(previous, effectivePayload)
+    ) {
       const held = withHeldChildWaitMainAgent(previous, effectivePayload)
       // Why: a child's prompt leaves the main agent running, so the held row takes its `mainAgent` and
       // must take the same event's background evidence; a main agent's own prompt blocks it, so not there.
@@ -283,6 +288,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
     const {
       claudeRunningNonAgentTask: _unpaired,
       claudeSettledRequests: _settled,
+      codexQuestionReplies,
       ...unpairedPayload
     } = effectivePayload
     const runningNonAgentTask = pairedClaudeNonAgentWork(previous, effectivePayload)
@@ -325,11 +331,11 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusA
       this.scheduleStatusPersist()
     }
     this.notifyStatusChangeListeners()
-    this.emitEnrichedStatus(
-      authorityRestartId && payload.isReplay !== true
-        ? { ...enriched, authorityRestartId }
-        : enriched
-    )
+    this.emitEnrichedStatus({
+      ...enriched,
+      ...(authorityRestartId && payload.isReplay !== true ? { authorityRestartId } : {}),
+      ...(codexQuestionReplies && payload.isReplay !== true ? { codexQuestionReplies } : {})
+    })
     return enriched
   }
 }

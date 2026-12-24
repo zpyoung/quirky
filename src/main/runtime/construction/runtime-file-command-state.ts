@@ -13,6 +13,7 @@ import { recordGitLabProjectRecent } from '../../gitlab/gitlab-project-recents'
 import { RuntimeGitLabMutationCommands } from '../runtime-gitlab-mutation-commands'
 import { RuntimeGitHubReviewQueryCommands } from '../runtime-github-review-query-commands'
 import { RuntimeGitHubReviewMutationCommands } from '../runtime-github-review-mutation-commands'
+import { observeMergedPullRequest } from '../../github/merged-pr-observation'
 import { RuntimeGitHubIssueCommentCommands } from '../runtime-github-issue-comment-commands'
 import { RuntimeGitHubProjectCommands } from '../runtime-github-project-commands'
 import { RuntimeRepositoryHooksCommands } from '../runtime-repository-hooks-commands'
@@ -63,7 +64,7 @@ export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPre
     localGitOptions?: {}
   }>
   protected abstract resolveHostedReviewTarget(args: {
-    repoSelector: string
+    repoSelector: RuntimeRepoSelector
     worktreeSelector?: string
   }): Promise<{
     repo: Repo
@@ -264,7 +265,10 @@ export abstract class QuirkyRuntimeWithFileCommands extends QuirkyRuntimeWithPre
 
   protected readonly gitHubReviewMutations = new RuntimeGitHubReviewMutationCommands({
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
-    getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo)
+    getLocalGitArgs: (repo) => this.getLocalGitExecutionOptionArgs(repo),
+    getNotifier: () => this.notifier,
+    onMerged: (repo, prNumber, prRepo) =>
+      observeMergedPullRequest(repo, prNumber, prRepo, () => this.listResolvedWorktrees())
   })
 
   protected readonly gitHubIssueComments = new RuntimeGitHubIssueCommentCommands({

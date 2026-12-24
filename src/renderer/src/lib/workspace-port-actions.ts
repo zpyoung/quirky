@@ -334,9 +334,6 @@ export async function killWorkspacePortForTarget(
   if (!target) {
     return { ok: false, reason: WORKSPACE_PORT_TARGET_UNAVAILABLE_REASON }
   }
-  if (target.kind === 'local') {
-    return window.api.workspacePorts.kill(args)
-  }
   try {
     return await callRuntimeRpc<WorkspacePortKillResult>(target, 'workspacePorts.kill', args, {
       timeoutMs: 15_000

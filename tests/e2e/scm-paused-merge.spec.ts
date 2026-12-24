@@ -48,7 +48,10 @@ test('Changes completes a paused merge after the last conflict is staged', async
     state?.setRightSidebarTab('explorer')
     state?.setRightSidebarOpen(true)
   })
-  await quirkyPage.getByRole('button', { name: /Source Control/ }).click()
+  await quirkyPage
+    .getByRole('navigation', { name: 'Right stripe' })
+    .getByRole('button', { name: 'Source control', exact: true })
+    .click()
   await expect(quirkyPage.getByText('Merge paused', { exact: true })).toBeVisible()
   await quirkyPage.getByRole('button', { name: 'Complete merge' }).click()
   await expect(quirkyPage.getByText('Merge paused', { exact: true })).toHaveCount(0)

@@ -1,4 +1,4 @@
-// A paired desktop's view of a switch-on server's terminal tab: the handles session.tabs gives
+// A paired desktop's view of a server's terminal tab: the handles session.tabs gives
 // its panes, and the desktop panes bound to them.
 import type { RuntimeMobileSessionTabsResult } from '../../../src/shared/runtime-types'
 import { toRemoteRuntimePtyId } from '../../../src/shared/remote-runtime-pty-id'

@@ -171,7 +171,7 @@ test.describe('Setup script import prompt', () => {
 
     const review = await openSetupImportReview(quirkyPage, 'Superset (.superset/config.json +1)')
     await expect(review.getByText(/^Not imported:/)).toBeVisible()
-    await review.getByRole('button', { name: 'Save scripts' }).click()
+    await review.getByRole('button', { name: 'Save local setup' }).click()
 
     await expect(
       quirkyPage.getByText('2 unsupported fields skipped. Saved the setup command.')
@@ -195,7 +195,7 @@ test.describe('Setup script import prompt', () => {
     const repoId = await addAndActivateRepo(quirkyPage, repoPath)
 
     const review = await openSetupImportReview(quirkyPage, 'cmux (.cmux/cmux.json)')
-    await review.getByRole('button', { name: 'Save scripts' }).click()
+    await review.getByRole('button', { name: 'Save local setup' }).click()
 
     await expect(
       quirkyPage.getByRole('button', { name: "project's settings", exact: true })

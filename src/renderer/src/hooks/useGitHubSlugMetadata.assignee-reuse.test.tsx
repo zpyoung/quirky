@@ -5,13 +5,17 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GitHubAssignableUser } from '../../../shared/github/pull-request-types'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import { clearGitHubSlugMetadataCache, useRepoAssigneesBySlug } from './useGitHubSlugMetadata'
 import type { MetadataListState } from './useMetadataListRequest'
 
-vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: vi.fn() }))
+const listUsers = vi.hoisted(() => vi.fn())
+const pairedCall = vi.hoisted(() => vi.fn())
 
-const listUsers = vi.fn()
+vi.mock('@/runtime/runtime-rpc-client', () => ({
+  callRuntimeRpc: (target: { kind: string }, method: string, params: unknown, options: unknown) =>
+    target.kind === 'local' ? listUsers(params) : pairedCall(target, method, params, options)
+}))
+
 const baseUser = { login: 'member', name: 'Member Name', avatarUrl: 'https://example.test/a' }
 const results = new Map<string, MetadataListState<GitHubAssignableUser>>()
 let root: Root
@@ -56,13 +60,7 @@ describe('repository assignee reuse across row seeds', () => {
           users: [baseUser, ...extras.map((login) => ({ login, name: null, avatarUrl: '' }))]
         }
       })
-    vi.mocked(callRuntimeRpc)
-      .mockReset()
-      .mockResolvedValue({ ok: true, users: [baseUser] })
-    Object.defineProperty(window, 'api', {
-      configurable: true,
-      value: { gh: { listAssignableUsersBySlug: listUsers } }
-    })
+    pairedCall.mockReset().mockResolvedValue({ ok: true, users: [baseUser] })
     results.clear()
     const container = document.createElement('div')
     document.body.append(container)
@@ -144,8 +142,8 @@ describe('repository assignee reuse across row seeds', () => {
       repo: 'orca',
       host: 'ghe.example.test'
     })
-    expect(callRuntimeRpc).toHaveBeenCalledTimes(2)
-    expect(callRuntimeRpc).toHaveBeenLastCalledWith(
+    expect(pairedCall).toHaveBeenCalledTimes(2)
+    expect(pairedCall).toHaveBeenLastCalledWith(
       { kind: 'environment', environmentId: 'remote-b' },
       'github.project.listAssignableUsersBySlug',
       { owner: 'stablyai', repo: 'orca', host: 'github.com' },

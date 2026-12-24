@@ -55,6 +55,8 @@ export type PRInfo = {
   url: string
   checksStatus: CheckStatus
   checksSummary?: ProviderCheckSummary
+  /** GitHub's billing refusal; null when checked and absent, undefined when not read or on older hosts. */
+  checksAccountBlocker?: string | null
   updatedAt: string
   mergeable: PRMergeableState
   reviewDecision?: PRReviewDecision | null
@@ -164,3 +166,6 @@ export type GitHubPRFileContents = {
 // Aliased as `OwnerRepo` in `src/main/github/gh-utils.ts` so main call sites
 // can continue using the short local name.
 export type GitHubOwnerRepo = GitHubRepositoryIdentity
+
+/** Outcome of a GitHub write that returns nothing on success. */
+export type GitHubPRActionResult = { ok: true } | { ok: false; error: string }

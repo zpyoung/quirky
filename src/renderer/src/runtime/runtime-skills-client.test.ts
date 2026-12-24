@@ -6,6 +6,7 @@ import {
 } from './runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCacheForTests } from './runtime-rpc-client'
 import { discoverSkillsForRuntimeTarget } from './runtime-skills-client'
+import { localRuntimeApi } from './local-runtime-call.test-fixture'
 
 function discoveryResult(skillName: string): SkillDiscoveryResult {
   return {
@@ -38,7 +39,7 @@ beforeEach(() => {
   runtimeEnvironmentCall.mockReset()
   vi.stubGlobal('window', {
     api: {
-      skills: { discover },
+      runtime: localRuntimeApi({ 'skills.discover': discover }),
       runtimeEnvironments: {
         call: (args: RuntimeEnvironmentCallRequest) =>
           createCompatibleRuntimeStatusResponseIfNeeded(args) ?? runtimeEnvironmentCall(args)
@@ -52,7 +53,7 @@ afterEach(() => {
 })
 
 describe('discoverSkillsForRuntimeTarget', () => {
-  it('scans the local host through the skills IPC for a local target', async () => {
+  it('scans this machine with the whole target for a local target', async () => {
     const result = discoveryResult('orchestration')
     discover.mockResolvedValueOnce(result)
     const target: SkillDiscoveryTarget = { runtime: 'host' }

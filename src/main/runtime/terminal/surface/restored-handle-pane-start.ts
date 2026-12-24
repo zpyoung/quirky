@@ -1,7 +1,6 @@
 // Layout-owner builds: a CLI or orchestration send, wait or read on a handle whose pane main holds
 // with no terminal yet (a saved pane not started since restore) starts it through main's one
 // starter, then acts on the started terminal.
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { QuirkyRuntimeWithGetTerminalInteractiveWait } from '../wait/terminal-interactive-wait'
 import { startedMainTerminalSurfaces } from './main-terminal-surfaces'
 import { MOBILE_TERMINAL_SURFACE_TIMEOUT_MS } from '../../quirky-runtime-core'
@@ -34,7 +33,7 @@ export abstract class QuirkyRuntimeWithRestoredHandlePaneStart extends QuirkyRun
   }
 
   private restoredPaneToStart(handle: string): RestoredPane | null {
-    if (!QUIRKY_LAYOUT_OWNER_IS_MAIN || this.getLivePtyForHandle(handle)) {
+    if (this.getLivePtyForHandle(handle)) {
       return null
     }
     let leaf

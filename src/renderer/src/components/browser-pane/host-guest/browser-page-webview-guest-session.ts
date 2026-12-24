@@ -204,15 +204,24 @@ export function createBrowserPageWebviewGuestSession({
     onRecoverySucceeded: clearGuestRecoveryError
   })
 
+  const isSupersededGuest = (webContentsId: number | null): boolean =>
+    // why: an unreadable id owns nothing yet, but still has to start validation retries
+    webContentsId === null
+      ? guestRecovery.isDisposed() || webviewRef.current !== webview
+      : !ownsGuest(webContentsId)
+
   const handleDidAttach = (): void => {
     // Why: register at attach since cert failures can precede dom-ready; the dom-ready path stays an idempotent fallback.
     const webContentsId = readWebContentsId()
     void registerGuest(webContentsId).then((registered) => {
-      if (!ownsGuest(webContentsId)) {
+      if (isSupersededGuest(webContentsId)) {
         return
       }
       if (registered === true) {
         guestRecovery.confirmRegistration()
+      } else {
+        // Why: a load blocked before it commits never reaches dom-ready, so nothing else would retry.
+        guestRecovery.validateAfterResume()
       }
       syncBrowserAnnotationViewportBridge()
     })
@@ -234,7 +243,7 @@ export function createBrowserPageWebviewGuestSession({
       liveWebContentsId === null || registeredWebContentsIds.get(browserTabId) !== liveWebContentsId
     if (queuedAnnotationViewportBridgeSync) {
       void registerGuest(liveWebContentsId).then((registered) => {
-        if (!ownsGuest(liveWebContentsId)) {
+        if (isSupersededGuest(liveWebContentsId)) {
           return
         }
         const completedRecovery = guestRecovery.finish()

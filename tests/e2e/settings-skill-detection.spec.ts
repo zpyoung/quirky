@@ -45,13 +45,23 @@ async function installMockSkillDiscovery(
   await app.evaluate((electron, initialResult) => {
     const global = globalThis as MockSkillDiscoveryGlobal
     global.__quirkySettingsSkillDiscoveryResult = initialResult
-    electron.ipcMain.removeHandler('skills:discover')
-    electron.ipcMain.handle('skills:discover', () => {
+    type InvokeHandler = (event: unknown, args: { method: string }) => unknown
+    const runtimeCall = (
+      electron.ipcMain as unknown as { _invokeHandlers?: Map<string, InvokeHandler> }
+    )._invokeHandlers?.get('runtime:call')
+    if (!runtimeCall) {
+      throw new Error('Missing runtime:call IPC handler')
+    }
+    electron.ipcMain.removeHandler('runtime:call')
+    electron.ipcMain.handle('runtime:call', (event, args: { method: string }) => {
+      if (args.method !== 'skills.discover') {
+        return runtimeCall(event, args)
+      }
       const latest = (globalThis as MockSkillDiscoveryGlobal).__quirkySettingsSkillDiscoveryResult
       if (!latest) {
         throw new Error('Missing mocked skill discovery result')
       }
-      return latest
+      return { id: 'e2e', ok: true, result: latest, _meta: { runtimeId: 'e2e' } }
     })
     electron.ipcMain.removeHandler('skills:freshnessInventory')
     electron.ipcMain.handle('skills:freshnessInventory', () => ({

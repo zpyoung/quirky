@@ -5,6 +5,7 @@ import { defineMethod, type RpcContext } from '../../core'
 import { isUntypedTerminalInput } from '../../../../../shared/terminal-untyped-input'
 import { assertTerminalAgentSendable } from '../../terminal-agent-send-guard'
 import { TerminalSend } from '../../../../../shared/rpc-contract/terminal-unary-params'
+import { avatarTerminalWriteLog } from '../../../../avatar/avatar-agent-presence'
 import {
   assertTerminalSendExactPtyBinding,
   assertTerminalSendTextWithinLimit,
@@ -28,7 +29,15 @@ export const TERMINAL_SEND_METHODS = [
     name: 'terminal.send',
     permission: 'workspace',
     params: TerminalSend,
-    handler: sendTerminalInput
+    handler: (params, context) =>
+      sendTerminalInput(
+        params,
+        context,
+        undefined,
+        context.caller?.kind === 'avatar'
+          ? (ptyId) => avatarTerminalWriteLog().noteAvatarWrite(ptyId, Date.now())
+          : undefined
+      )
   })
 ]
 
@@ -36,6 +45,7 @@ export async function sendTerminalInput(
   params: z.infer<typeof TerminalSend>,
   {
     runtime,
+    caller,
     clientId,
     pairedDeviceId,
     signal,
@@ -44,7 +54,8 @@ export async function sendTerminalInput(
     markMutationEffectPossible,
     replayedMutationReceipt
   }: RpcContext,
-  agentSession?: { id: string; recordPrompt: (send: RuntimeTerminalSend) => void }
+  agentSession?: { id: string; recordPrompt: (send: RuntimeTerminalSend) => void },
+  noteAvatarWrite?: (ptyId: string) => void
 ): Promise<{ send: RuntimeTerminalSend }> {
   await assertTerminalSendTextWithinLimit(params.text)
   await assertTerminalSendTextWithinLimit(params.resolvedLaunchDraft?.text)
@@ -133,8 +144,15 @@ export async function sendTerminalInput(
   }
   const hasText = typeof params.text === 'string' && params.text.length > 0
   const hasSuffix = params.enter === true || params.interrupt === true
-  if (params.requireAgentStatus === 'sendable' && hasText && hasSuffix) {
-    // Why: guarded sends are two-phase; reject combined payload + submit so a guard flip can't cause partial delivery.
+  const guardedAgentPrompt =
+    params.requireAgentStatus === 'sendable' &&
+    params.agentPrompt === true &&
+    params.client?.type !== 'mobile' &&
+    hasText &&
+    params.enter === true &&
+    params.interrupt !== true
+  if (params.requireAgentStatus === 'sendable' && hasText && hasSuffix && !guardedAgentPrompt) {
+    // raw guarded writes stay two-phase; prompt delivery rechecks the guard before paste and Enter.
     return {
       send: {
         handle: params.terminal,
@@ -150,6 +168,7 @@ export async function sendTerminalInput(
           await assertTerminalAgentSendable({
             runtime,
             handle: params.terminal,
+            allowPermission: params.interrupt === true && !hasText && params.enter !== true,
             assertWritable: () => {
               if (agentSession) {
                 if (!runtime.matchesTerminalAgentSession(params.terminal, agentSession.id)) {
@@ -194,21 +213,30 @@ export async function sendTerminalInput(
   }
   const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
   const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
-  const beforeWrite =
+  const checkBeforeWrite =
     orchestrationMutation && params.agentPrompt === true
       ? async (ptyId?: string): Promise<void> => {
           await assertSendPreconditions?.(ptyId)
           markMutationEffectPossible?.()
         }
       : assertSendPreconditions
+  const beforeWrite = noteAvatarWrite
+    ? async (ptyId?: string): Promise<void> => {
+        await checkBeforeWrite?.(ptyId)
+        if (ptyId) {
+          noteAvatarWrite(ptyId)
+        }
+      }
+    : checkBeforeWrite
   const useSettledAgentPrompt =
-    params.agentPrompt === true &&
-    hasText &&
-    params.enter === true &&
-    params.interrupt !== true &&
-    params.client?.type === 'desktop' &&
-    (agentSession !== undefined ||
-      (await runtime.isTerminalRunningSettledPromptAgent(params.terminal)))
+    guardedAgentPrompt ||
+    (params.agentPrompt === true &&
+      hasText &&
+      params.enter === true &&
+      params.interrupt !== true &&
+      params.client?.type === 'desktop' &&
+      (agentSession !== undefined ||
+        (await runtime.isTerminalRunningSettledPromptAgent(params.terminal))))
   const reserveWrite =
     params.inputKind !== 'query-reply' && leaf?.ptyId && mobileFloorClientId
       ? (ptyId: string): void => {
@@ -219,12 +247,13 @@ export async function sendTerminalInput(
           mobileFloorClaim.current = claim
         }
       : undefined
+  const inputKind = caller?.kind === 'avatar' || noteAvatarWrite ? 'orchestration' : 'driving'
   let result
   let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
   try {
     result = useSettledAgentPrompt
       ? await runtime.sendTerminalAgentPrompt(params.terminal, params.text!, {
-          inputKind: 'driving',
+          inputKind,
           beforeWrite,
           observationSignal: signal,
           ...(orchestrationMutation
@@ -253,8 +282,7 @@ export async function sendTerminalInput(
           {
             beforeWrite,
             signal,
-            // Why: a wire write carries no provenance beyond a client's own query reply.
-            inputKind: params.inputKind === 'query-reply' ? 'query-reply' : 'driving',
+            inputKind: params.inputKind === 'query-reply' ? 'query-reply' : inputKind,
             ...(params.requireWriteSettlement ? { requireWriteSettlement: true as const } : {}),
             ...(reserveWrite ? { reserveWrite } : {}),
             ...(params.inputKind !== 'query-reply' && mobileFloorClientId

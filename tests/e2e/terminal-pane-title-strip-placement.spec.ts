@@ -219,9 +219,11 @@ test.describe('Terminal Panes', () => {
     expect(titleTopHit?.pointerEvents).toBe('auto')
     expect(Math.abs((titleTopHit?.handleTop ?? 0) - (titleTopHit?.titleTop ?? 0))).toBeLessThan(1)
 
-    await quirkyPage.locator('.pane-title-bar', { hasText: title }).click({
-      position: { x: 20, y: 18 }
-    })
+    // a split pane's strip starts with its status icon, so aim at the title itself
+    await quirkyPage
+      .locator('.pane-title-bar', { hasText: title })
+      .locator('.pane-title-text')
+      .click({ position: { x: 4, y: 18 } })
     await expect(quirkyPage.locator('.pane-title-input')).toBeVisible()
   })
 

@@ -10,10 +10,12 @@ import {
   type PairedUiState
 } from '../../../../shared/pairing-local-ui-fields'
 import type { PersistedUIState } from '../../../../shared/persisted-ui-state-types'
+import { desktopRendererWebContentsId } from '../../../../shared/desktop-renderer-connection'
 import { defineMethod, type RpcContext } from '../core'
 import { isHostOwnPhone } from '../host-own-phone'
 import {
   NativeChatSessionOptionsMutation,
+  OwnWindowSettingsUpdate,
   PRBotAuthorOverrideUpdate,
   SettingsUpdate
 } from '../../../../shared/rpc-contract/client-settings-params'
@@ -105,6 +107,13 @@ export const CLIENT_UI_METHODS = [
     handler: async (params, { runtime, recordChangedSettings }) => ({
       settings: await runtime.updateClientSettings(params, recordChangedSettings)
     })
+  }),
+  defineMethod({
+    name: 'settings.updateOwnWindow',
+    permission: 'own-window',
+    params: OwnWindowSettingsUpdate,
+    handler: (params, { runtime, connectionId }) =>
+      runtime.updateOwnWindowSettings(params, desktopRendererWebContentsId(connectionId))
   }),
   defineMethod({
     name: 'settings.getTerminalQuickCommands',

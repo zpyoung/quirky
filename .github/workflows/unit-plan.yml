@@ -11,7 +11,7 @@ on:
       shard_count:
         description: Full shard width for this run. default uses the repository variable.
         type: choice
-        options: ['default', '14', '20', '22', '24']
+        options: ['default', '8', '10', '14', '20', '22', '24']
         default: default
 
 permissions:

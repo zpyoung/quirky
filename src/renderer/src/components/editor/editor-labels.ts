@@ -33,7 +33,7 @@ export function getEditorDisplayLabel(
     return file.checkRunDetails?.check.name ?? getBaseLabel(file, variant)
   }
 
-  if (file.mode === 'git-graph') {
+  if (file.mode === 'git-graph' || file.mode === 'turn-changes') {
     return file.relativePath
   }
 

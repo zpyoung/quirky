@@ -300,20 +300,27 @@ export async function commitGateEvaluation(deps: {
   }
 
   if (evaluation.outcome === 'needs-approval') {
-    st.status = 'waiting-on-you'
+    st.status = stage.rounds ? 'in-round' : 'open'
     run.revision += 1
     run.updatedAt = nowIso
     runs.commitRun(run, expectedRevision)
-    await fileStageDecision(
-      runs,
-      scope,
-      run,
-      stage,
-      'stage-approval',
-      evaluation.reason,
-      evaluation.degradedReasons,
-      nowIso
-    )
+    try {
+      await fileStageDecision(
+        runs,
+        scope,
+        run,
+        stage,
+        'stage-approval',
+        evaluation.reason,
+        evaluation.degradedReasons,
+        nowIso
+      )
+    } catch (error) {
+      if (!evaluation.results.some((result) => result.outcome === 'unavailable')) {
+        throw error
+      }
+      return { outcome: 'check-error', run: runs.getRun(run.projectKey, run.runId) }
+    }
     return { outcome: 'needs-approval', run: runs.getRun(run.projectKey, run.runId) }
   }
 

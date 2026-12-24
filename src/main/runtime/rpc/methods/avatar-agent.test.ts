@@ -97,6 +97,13 @@ describe('avatarAgent methods', () => {
         )
       ).rejects.toMatchObject({ code: 'unauthorized', reason: 'caller_not_allowed' })
       await expect(
+        call(
+          'avatarAgent.message',
+          { terminal: 'term-workstream', text: 'hi', operationId: 'op-1' },
+          context
+        )
+      ).rejects.toMatchObject({ code: 'unauthorized', reason: 'caller_not_allowed' })
+      await expect(
         call('avatarAgent.presence', { target: { kind: 'chat', sessionId: SESSION } }, context)
       ).rejects.toMatchObject({ code: 'unauthorized', reason: 'caller_not_allowed' })
 

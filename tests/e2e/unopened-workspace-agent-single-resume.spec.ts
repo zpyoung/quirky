@@ -1,7 +1,7 @@
 /**
  * The first visit to a never-opened workspace resumes its sleeping agent once, in its own pane.
  *
- * A CLI-started agent's tab lives only in main's layout. After a quit with its resume record on
+ * A CLI-started agent's workspace was never shown. After a quit with its resume record on
  * disk and the terminal daemon gone (as after a reboot), showing that workspace must resume the
  * agent in the pane that owns the record, and must not also launch it in a new tab: two resumes
  * put two agents on one transcript.
@@ -121,16 +121,11 @@ test('a sleeping agent in a never-opened workspace resumes once, in its own pane
     const paneKey = makePaneKey(cli.tabId, cli.leafId)
     const sessionId = `unopened-${Date.now()}`
     session.seedCodexResumeRollout(sessionId, repoPath)
-    // The precondition: the window never held the tab, so only main's layout has the pane.
-    expect(
-      await page.evaluate(
-        ({ worktreeId, tabId }) =>
-          (window.__store!.getState().tabsByWorktree[worktreeId] ?? []).some(
-            (tab) => tab.id === tabId
-          ),
-        { worktreeId: unopened, tabId: cli.tabId }
-      )
-    ).toBe(false)
+    // a background CLI create mounts its pane hidden, without showing the workspace
+    await expect
+      .poll(() => page.evaluate((tabId) => window.__paneManagers?.has(tabId) ?? false, cli.tabId))
+      .toBe(true)
+    expect(await page.evaluate(() => window.__store!.getState().activeWorktreeId)).toBe(active)
 
     const daemonPid = readDaemonPid(session.userDataDir)
     await session.close(app)

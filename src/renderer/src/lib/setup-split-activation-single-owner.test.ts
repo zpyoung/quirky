@@ -4,14 +4,13 @@ import type { AppState } from '@/store'
 import { useAppStore } from '@/store'
 import { registerTerminalPresentationIpcBridge } from '@/hooks/ipc-events/terminal-presentation-ipc-bridge'
 import { getDefaultSettings } from '../../../shared/constants'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import type { RuntimeTerminalSummary } from '../../../shared/runtime-types'
 import type { TerminalPaneLayoutNode } from '../../../shared/terminal-tab-types'
 import { activateAndRevealWorktree } from './worktree-activation'
 import { gateWorktreeAgentActivation } from './worktree-agent-activation-gate'
 import { makeCreatedAgentWorktree as makeWorktree } from './worktree-activation-created-agent.test-fixture'
 
-// Main's answer to the window's layout commands, as a switch-on build sends them.
+// Main's answer to the window's layout commands.
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
     await import('@/runtime/layout-apply-test-transport.test-fixture')
@@ -267,32 +266,29 @@ describe('old-host split of an unmounted tab, then first activation', () => {
   })
 
   // The window alone, as above; the odd runs mint the duplicate. Main owning the create fixes it.
-  ;(QUIRKY_LAYOUT_OWNER_IS_MAIN ? it : it.fails)(
-    'stays duplicate-free across 8 create-then-activate cycles, with or without the reveal',
-    async () => {
-      let duplicates = 0
-      for (let run = 0; run < 8; run++) {
-        const worktree = makeWorktree()
-        const primaryPtyId = `${worktree.id}@@primary-${run}`
-        const setupPtyId = `${worktree.id}@@setup-${run}`
-        useAppStore.setState(initialState, true)
-        useAppStore.setState(baseState())
-        const host = stubHost(primaryPtyId, setupPtyId)
-        registerTerminalPresentationIpcBridge([])
-        seedRevealedPrimaryTab(worktree.id, primaryPtyId)
-        // Odd runs lose the reveal, as the natural repro did.
-        if (run % 2 === 0) {
-          host.reveal()(setupSplitReveal(`reveal-${run}`, worktree.id, setupPtyId))
-        }
-        await activateFirstTime(worktree.id)
-        duplicates += [...ownersByPty(worktree.id).values()].filter(
-          (owners) => owners.length > 1
-        ).length
-        duplicates += (useAppStore.getState().tabsByWorktree[worktree.id] ?? []).length - 1
+  it('stays duplicate-free across 8 create-then-activate cycles, with or without the reveal', async () => {
+    let duplicates = 0
+    for (let run = 0; run < 8; run++) {
+      const worktree = makeWorktree()
+      const primaryPtyId = `${worktree.id}@@primary-${run}`
+      const setupPtyId = `${worktree.id}@@setup-${run}`
+      useAppStore.setState(initialState, true)
+      useAppStore.setState(baseState())
+      const host = stubHost(primaryPtyId, setupPtyId)
+      registerTerminalPresentationIpcBridge([])
+      seedRevealedPrimaryTab(worktree.id, primaryPtyId)
+      // Odd runs lose the reveal, as the natural repro did.
+      if (run % 2 === 0) {
+        host.reveal()(setupSplitReveal(`reveal-${run}`, worktree.id, setupPtyId))
       }
-      expect(duplicates).toBe(0)
+      await activateFirstTime(worktree.id)
+      duplicates += [...ownersByPty(worktree.id).values()].filter(
+        (owners) => owners.length > 1
+      ).length
+      duplicates += (useAppStore.getState().tabsByWorktree[worktree.id] ?? []).length - 1
     }
-  )
+    expect(duplicates).toBe(0)
+  })
 
   it('rejects a split into a tab it lacks without switching to that workspace', () => {
     const worktree = makeWorktree()

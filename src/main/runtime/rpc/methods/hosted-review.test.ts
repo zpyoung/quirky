@@ -242,4 +242,30 @@ describe('hosted review RPC methods', () => {
     })
     expect(response).toMatchObject({ ok: true, result: { ok: true, stackNumber: 60 } })
   })
+
+  it('accepts a detached HEAD and narrows the repo to the named host', async () => {
+    const getHostedReviewForBranch = vi.fn().mockResolvedValue(null)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method reaches only the two supplied operations.
+    const runtime = {
+      getRuntimeId: () => 'test-runtime',
+      getHostedReviewForBranch
+    } as unknown as QuirkyRuntimeService
+    const dispatcher = new RpcDispatcher({ runtime, methods: HOSTED_REVIEW_METHODS })
+
+    await dispatcher.dispatch(
+      makeRequest('hostedReview.forBranch', {
+        repo: 'id:repo-1',
+        repoHostId: 'ssh:builder',
+        branch: '',
+        linkedGitLabMR: 8
+      })
+    )
+
+    expect(getHostedReviewForBranch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        repoSelector: { selector: 'id:repo-1', hostId: 'ssh:builder' },
+        branch: ''
+      })
+    )
+  })
 })

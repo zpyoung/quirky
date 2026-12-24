@@ -1,5 +1,5 @@
-import { useLayoutEffect, useMemo } from 'react'
-import type { useAppStore } from '@/store'
+import { useEffect, useLayoutEffect, useMemo } from 'react'
+import { useAppStore } from '@/store'
 import { useVisibleWorkspaceKanbanWorktreeIds } from './use-visible-workspace-kanban-worktree-ids'
 import { groupWorkspaceKanbanWorktrees } from './workspace-kanban-worktree-groups'
 import { buildWorkspaceKanbanLaneViews } from './workspace-kanban-search'
@@ -28,15 +28,40 @@ export function useWorkspaceKanbanBoardProjection(args: {
     allWorktrees: args.allWorktrees,
     repoMap: args.repoMap
   })
+  const repos = useAppStore((state) => state.repos)
+  const prCache = useAppStore((state) => state.prCache)
+  const hostedReviewCache = useAppStore((state) => state.hostedReviewCache)
+  const localWorkspaceStatuses = useAppStore((state) => state.workspaceStatuses)
+  const hostWorkspaceStatuses = useAppStore((state) => state.hostWorkspaceStatuses)
+  const removedRuntimeEnvironmentIds = useAppStore((state) => state.removedRuntimeEnvironmentIds)
   const worktreesByStatus = useMemo(
     () =>
       groupWorkspaceKanbanWorktrees({
         worktrees: args.allWorktrees,
         visibleWorktreeIds,
         workspaceStatuses: args.workspaceStatuses,
-        sortBy: args.sortBy
+        sortBy: args.sortBy,
+        reviewContext: {
+          repos,
+          prCache,
+          hostedReviewCache,
+          workspaceStatuses: localWorkspaceStatuses,
+          hostWorkspaceStatuses,
+          removedRuntimeEnvironmentIds
+        }
       }),
-    [args.allWorktrees, args.sortBy, args.workspaceStatuses, visibleWorktreeIds]
+    [
+      args.allWorktrees,
+      args.sortBy,
+      args.workspaceStatuses,
+      hostedReviewCache,
+      hostWorkspaceStatuses,
+      localWorkspaceStatuses,
+      prCache,
+      repos,
+      removedRuntimeEnvironmentIds,
+      visibleWorktreeIds
+    ]
   )
   const worktreeById = useMemo(
     () => buildUnambiguousWorktreeIdIndex(args.allWorktrees),
@@ -46,6 +71,21 @@ export function useWorkspaceKanbanBoardProjection(args: {
     () => args.workspaceStatuses.flatMap((status) => worktreesByStatus.get(status.id) ?? []),
     [args.workspaceStatuses, worktreesByStatus]
   )
+  const publishReviewWorktrees = useAppStore((state) => state.setVisibleReviewBoardWorktreeIds)
+  const reviewWorktreeIds = useMemo(
+    () => [
+      ...new Set(
+        ['in-progress', 'in-review', 'todo'].flatMap((status) =>
+          (worktreesByStatus.get(status) ?? []).map((worktree) => worktree.id)
+        )
+      )
+    ],
+    [worktreesByStatus]
+  )
+  useEffect(() => {
+    publishReviewWorktrees(args.open ? reviewWorktreeIds : [])
+  }, [args.open, publishReviewWorktrees, reviewWorktreeIds])
+  useEffect(() => () => publishReviewWorktrees([]), [publishReviewWorktrees])
   const boardDragGroups = useMemo<WorktreeDragGroup[]>(
     () =>
       args.workspaceStatuses.map((status) => ({

@@ -73,8 +73,9 @@ import { resolveNativeChatVisualsSkillLocation } from '../native-chat/native-cha
 import type { StructuredAgentSessionSharedSkillsDeps } from '../native-chat/agent-session-wire/structured-agent-session-shared-skills'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { DirectoryEnvironmentResolver } from './direnv-directory-environment'
+import type { HostUnsavedTextGateway } from '../native-chat/turn-review/unsaved-text/unsaved-text-gateway'
 import { switchAccountHomeResolves } from './structured-agent-switch-account'
-import { offerFailedAvatarTurn } from '../avatar/avatar-started-work'
+import { offerAvatarTurnCompletion } from '../avatar/avatar-started-work'
 import type {
   AgentSessionStatusSummary,
   AgentSessionTurnCompletionEvent
@@ -90,6 +91,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   hasWorkingTerminalAgent?: (workspaceId: string) => Promise<boolean>
+  /** Unsaved text and editor saves in open windows; see `StructuredAgentSessionHostDeps`. */
+  unsavedText?: HostUnsavedTextGateway
   /** The workspace's reserved port block; see `StructuredAgentLaunchSources`. */
   resolveWorkspacePortBlock?: (workspaceId: string) => WorktreePortBlock | null
   resolveCodexCommand?: (options?: { pathEnv?: string | null; homePath?: string }) => string
@@ -301,6 +304,18 @@ async function hostSharedSkillsDeps(
   }
 }
 
+function unsavedTextHostDeps(
+  gateway: HostUnsavedTextGateway | undefined
+): Pick<StructuredAgentSessionHostDeps, 'unsavedText' | 'editorSavesDuring'> {
+  return gateway
+    ? {
+        unsavedText: gateway,
+        editorSavesDuring: (workspaceId, from, to) =>
+          gateway.editorSavesDuring(workspaceId, from, to).map(({ name }) => name)
+      }
+    : {}
+}
+
 async function install(deps: StructuredAgentSessionRuntimeDeps): Promise<InstalledRuntime> {
   // A default policy could attribute sign-in failures to the wrong account.
   if (typeof deps.resolveClaudeAuthPolicy !== 'function') {
@@ -407,6 +422,7 @@ async function installOnJournal(
       ? { hasWorkingTerminalAgent: deps.hasWorkingTerminalAgent }
       : {}),
     logger: deps.logger,
+    ...unsavedTextHostDeps(deps.unsavedText),
     ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
     ...(deps.statusSink ? { statusSink: deps.statusSink } : {}),
     ...(deps.conversationNaming ? { conversationNaming: deps.conversationNaming } : {}),
@@ -442,7 +458,13 @@ async function installOnJournal(
       emit: (event) => onTurnAttention(event, installed.readStatusSummary)
     })
   }
-  host.subscribeTurnCompletions({ id: 'avatar-failed-turns', emit: offerFailedAvatarTurn })
+  const reportingHost = host
+  reportingHost.subscribeTurnCompletions({
+    id: 'avatar-started-turns',
+    emit: (event) => {
+      void offerAvatarTurnCompletion(event, (sessionId) => reportingHost.journalSnapshot(sessionId))
+    }
+  })
   // The host starts with its runtime, local or remote, so this is the runtime-start listing.
   const modelCatalog = host.deps.modelCatalog
   void modelCatalog?.prewarm()

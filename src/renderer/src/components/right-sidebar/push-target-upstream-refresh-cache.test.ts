@@ -6,6 +6,7 @@ import {
   refreshGitStatusForWorktreeStrict,
   type GitStatusRefreshDeps
 } from './git-status-refresh'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import {
   getCachedAutomaticPushTargetUpstreamStatus,
   invalidateAutomaticPushTargetUpstreamStatusCache,
@@ -41,26 +42,24 @@ function makeDeps(): GitStatusRefreshDeps {
   }
 }
 
-function stubGitStatus(statuses: GitStatusResult[]): ReturnType<typeof vi.fn> {
+function stubGitStatus(statuses: GitStatusResult[]): { upstreamStatus: ReturnType<typeof vi.fn> } {
   const gitStatus = vi.fn()
   for (const status of statuses) {
     gitStatus.mockResolvedValueOnce(status)
   }
   gitStatus.mockResolvedValue(statuses.at(-1) ?? unchangedStatus)
+  const upstreamStatus = vi.fn().mockResolvedValue({
+    hasUpstream: true,
+    upstreamName: 'fork/feature/pr-head',
+    ahead: 9,
+    behind: 0
+  } satisfies GitUpstreamStatus)
   vi.stubGlobal('window', {
     api: {
-      git: {
-        status: gitStatus,
-        upstreamStatus: vi.fn().mockResolvedValue({
-          hasUpstream: true,
-          upstreamName: 'fork/feature/pr-head',
-          ahead: 9,
-          behind: 0
-        } satisfies GitUpstreamStatus)
-      }
+      runtime: localRuntimeApi({ 'git.status': gitStatus, 'git.upstreamStatus': upstreamStatus })
     }
   })
-  return gitStatus
+  return { upstreamStatus }
 }
 
 async function refreshAutomatically(options: {
@@ -226,7 +225,7 @@ describe('push-target upstream refresh cache', () => {
   })
 
   it('does not reuse automatic push-target cache for strict refreshes', async () => {
-    stubGitStatus([unchangedStatus])
+    const { upstreamStatus } = stubGitStatus([unchangedStatus])
     const deps = makeDeps()
 
     await refreshAutomatically({ deps })
@@ -239,11 +238,7 @@ describe('push-target upstream refresh cache', () => {
     })
 
     expect(deps.fetchUpstreamStatus).toHaveBeenCalledTimes(1)
-    expect(window.api.git.upstreamStatus).toHaveBeenCalledWith({
-      worktreePath: '/repo',
-      connectionId: undefined,
-      pushTarget
-    })
+    expect(upstreamStatus).toHaveBeenCalledWith({ worktree: 'id:wt-1', pushTarget })
     expect(deps.setUpstreamStatus).toHaveBeenLastCalledWith('wt-1', {
       hasUpstream: true,
       upstreamName: 'fork/feature/pr-head',

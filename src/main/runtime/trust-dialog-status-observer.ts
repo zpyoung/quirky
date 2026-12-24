@@ -1,6 +1,7 @@
-import type {
-  AgentStatusIpcPayload,
-  ParsedAgentStatusPayload
+import {
+  AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH,
+  type AgentStatusIpcPayload,
+  type ParsedAgentStatusPayload
 } from '../../shared/agent-status-types'
 import type { TuiAgent } from '../../shared/tui-agent'
 import type { HeadlessEmulator } from '../daemon/headless-emulator'
@@ -13,9 +14,9 @@ const TRUST_KEYWORD_CARRY_CHARS = 'trust'.length - 1
 const TRUST_DIALOG_PAINT_BYTES = 4096
 // A live dialog ends on its key footer with the trust choice just above; quoted dialog text in a reply does not.
 const TRUST_DIALOG_FOOTER_RE =
-  /^(?:enter to confirm \u00b7 esc to cancel|enter continue \u00b7 esc (?:quit|back))$/
+  /^(?:enter to confirm \u00b7 esc to cancel|enter continue \u00b7 esc (?:quit|back)(?: \u00b7 \^c quit)?)$/
 const TRUST_DIALOG_CHOICE_RE =
-  /^(?:[\u276f\u203a]\s*)?(?:\d+\.\s*)?(?:yes, i trust this folder|trust and continue)$/
+  /^(?:[\u276f\u203a]\s*)?(?:\d+\.\s*)?(?:yes, i trust this (folder|repository)|trust and continue)$/
 const TRUST_DIALOG_CHOICE_ROWS = 6
 /** Screen reads while our row is up are throttled to this; a working agent's output cannot hold the row. */
 const TRUST_DIALOG_READ_INTERVAL_MS = 400
@@ -45,19 +46,29 @@ type TrustDialogStatusDeps = {
   publish: (ptyId: string, payload: ParsedAgentStatusPayload) => void
 }
 
-function isTrustDialogOnScreen(emulator: HeadlessEmulator): boolean {
+type TrustDialog = { question: string; context: string }
+
+function readTrustDialogOnScreen(emulator: HeadlessEmulator): TrustDialog | null {
   const lines = emulator
     .getVisibleLines()
-    .map((line) => line.trim().toLowerCase())
+    .map((line) => line.trim())
     .filter(Boolean)
-  if (
-    !TRUST_DIALOG_FOOTER_RE.test(lines.at(-1) ?? '') ||
-    !lines.slice(-TRUST_DIALOG_CHOICE_ROWS, -1).some((line) => TRUST_DIALOG_CHOICE_RE.test(line))
-  ) {
-    return false
+  const normalized = lines.map((line) => line.toLowerCase())
+  const choice = normalized
+    .slice(-TRUST_DIALOG_CHOICE_ROWS, -1)
+    .map((line) => TRUST_DIALOG_CHOICE_RE.exec(line))
+    .find((match) => match !== null)
+  if (!TRUST_DIALOG_FOOTER_RE.test(normalized.at(-1) ?? '') || !choice) {
+    return null
   }
-  const reason = findTerminalWaitBlockedSignal(lines.join('\n'))?.reason
-  return reason === 'agent-trust-workspace' || reason === 'codex-trust-workspace'
+  const reason = findTerminalWaitBlockedSignal(normalized.join('\n'))?.reason
+  if (reason !== 'agent-trust-workspace' && reason !== 'codex-trust-workspace') {
+    return null
+  }
+  return {
+    question: `Trust this ${choice[1] ?? 'folder'}?`,
+    context: lines.join('\n').slice(0, AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH)
+  }
 }
 
 /** Projects a Claude/Codex folder-trust dialog into the pane's status row; hooks only start after trust. */
@@ -93,14 +104,15 @@ export class TrustDialogStatusObserver {
     if (pane.pendingBytes <= 0 || pane.resolvingAgent || emulator.isSynchronizedOutput) {
       return
     }
-    if (!isTrustDialogOnScreen(emulator)) {
+    const dialog = readTrustDialogOnScreen(emulator)
+    if (!dialog) {
       pane.pendingBytes -= chunk.length
       return
     }
     pane.pendingBytes = 0
     const agent = this.deps.getPaneAgent(ptyId)
     if (agent) {
-      this.publishWaiting(ptyId, pane, agent)
+      this.publishWaiting(ptyId, pane, agent, dialog)
       return
     }
     // An agent typed into a shell paints its dialog before the foreground-process probe names it.
@@ -108,8 +120,12 @@ export class TrustDialogStatusObserver {
     const resolved = () => {
       pane.resolvingAgent = false
       const current = this.deps.getEmulator(ptyId)
-      if (this.panes.get(ptyId) === pane && current && isTrustDialogOnScreen(current)) {
-        this.publishWaiting(ptyId, pane, this.deps.getPaneAgent(ptyId))
+      if (this.panes.get(ptyId) !== pane || !current) {
+        return
+      }
+      const currentDialog = readTrustDialogOnScreen(current)
+      if (currentDialog) {
+        this.publishWaiting(ptyId, pane, this.deps.getPaneAgent(ptyId), currentDialog)
       }
     }
     void this.deps.refreshForegroundAgent(ptyId).then(resolved, resolved)
@@ -120,7 +136,12 @@ export class TrustDialogStatusObserver {
     this.panes.delete(ptyId)
   }
 
-  private publishWaiting(ptyId: string, pane: PaneScan, agent: TuiAgent | null): void {
+  private publishWaiting(
+    ptyId: string,
+    pane: PaneScan,
+    agent: TuiAgent | null,
+    dialog: TrustDialog
+  ): void {
     // Only Claude's and Codex's dialogs are verified to precede their hooks and repaint without flicker.
     if (agent !== 'claude' && agent !== 'codex') {
       return
@@ -129,7 +150,16 @@ export class TrustDialogStatusObserver {
     if (before?.observation?.origin === 'hook' && !before.providerSessionOnly) {
       return
     }
-    this.deps.publish(ptyId, { state: 'waiting', agentType: agent, prompt: '' })
+    this.deps.publish(ptyId, {
+      state: 'waiting',
+      agentType: agent,
+      prompt: '',
+      // title-only metadata keeps trust out of chat answer cards and assistant-message heuristics
+      interactivePrompt: JSON.stringify({
+        questions: [{ title: dialog.question }],
+        context: dialog.context
+      })
+    })
     const row = this.deps.readStatus(ptyId)
     if (row?.state === 'waiting' && row.agentType === agent) {
       pane.owned = { agent, receivedAt: row.receivedAt }
@@ -173,7 +203,7 @@ export class TrustDialogStatusObserver {
     if (emulator.isSynchronizedOutput) {
       return true
     }
-    if (!isTrustDialogOnScreen(emulator)) {
+    if (!readTrustDialogOnScreen(emulator)) {
       pane.misses += 1
       if (pane.misses < TRUST_DIALOG_CLEAR_AFTER_MISSES) {
         return true

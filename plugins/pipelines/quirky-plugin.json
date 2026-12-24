@@ -20,6 +20,7 @@
     "jobs": 1,
     "schedules": 1,
     "tools": 1,
+    "avatarActions": 1,
     "panels.project": 1,
     "ui.slots": 1,
     "executionSnapshots": 1,
@@ -130,6 +131,19 @@
       }
     ],
     "tools": "tools.dispatch",
+    "avatarActions": [
+      "definitions_list",
+      "definitions_get",
+      "definitions_revisions",
+      "definitions_create",
+      "runs_list",
+      "runs_get",
+      "runs_apply",
+      "one_off_preflight",
+      "one_off_start",
+      "stage_advance",
+      "runs_stop"
+    ],
     "jobs": [
       {
         "id": "pipelines.tick",

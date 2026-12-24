@@ -1,6 +1,5 @@
 import { QuirkyRuntimeWithPickMostRecentActor } from './terminal-layout-queue'
 import type { ApplyLayoutResult, PtyLayoutState, PtyLayoutTarget } from '../../quirky-runtime-core'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../../runtime-layout-apply'
 import { PaneGridRecorder } from './pane-grid-recording'
@@ -12,9 +11,6 @@ export abstract class QuirkyRuntimeWithApplyLayout extends QuirkyRuntimeWithPick
 
   /** Layout-owner build: remembers a resized terminal's grid on the pane showing it. */
   protected notePaneGrid(ptyId: string, cols: number, rows: number): void {
-    if (!QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      return
-    }
     this.paneGrids ??= new PaneGridRecorder({
       sessions: () =>
         (this.store?.getWorkspaceSessionHostIds?.() ?? []).flatMap((hostId) => {

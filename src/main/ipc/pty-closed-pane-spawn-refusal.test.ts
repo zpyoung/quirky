@@ -4,7 +4,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import type { WorkspaceSessionState } from '../../shared/workspace-session-state-types'
 import {
   _resetClosedPaneFencesForTests,
-  fencedIfLayoutOwner,
+  fencedTopologyMutation,
   partitionsFence
 } from '../persistence/terminal-topology/closed-pane-binding-fence'
 import { Store } from '../persistence'
@@ -45,7 +45,6 @@ vi.mock('../codex/codex-pane-account-registry', () =>
 vi.mock('../codex/codex-state-db-backfill-recovery', () =>
   import('./pty-ipc-mock-registry').then((m) => m.codexBackfillRecoveryModuleMock())
 )
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 const TAB = 'tab-1'
 const KEPT = '11111111-1111-4111-8111-111111111111'
@@ -78,7 +77,7 @@ describe('a window spawn for a pane main took back while it waited', () => {
 
   it('is refused before the provider spawns anything', async () => {
     const current = { value: sessionWith([KEPT, TAKEN]) }
-    fencedIfLayoutOwner(
+    fencedTopologyMutation(
       () => partitionsFence(['local'], () => current.value, true),
       () => ((current.value = sessionWith([KEPT])), { value: null })
     )()

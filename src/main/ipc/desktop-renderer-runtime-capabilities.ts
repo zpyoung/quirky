@@ -1,3 +1,4 @@
+import { AVATAR_VERIFIED_HOLD_CAPABILITY } from '../../shared/avatar/avatar-capability'
 import { AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY } from '../../shared/agent-session-agent-data'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from '../../shared/agent-session-current-requests-capability'
 import {
@@ -57,6 +58,8 @@ import {
  * copies, and a capability added to one and missed on the other is invisible until a user hits it.
  */
 export const DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES: readonly RuntimeCapability[] = [
+  // the desktop AskCard shows the verified target and consequences before the user approves.
+  AVATAR_VERIFIED_HOLD_CAPABILITY,
   AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY,
   AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY,
   AGENT_SESSION_BACKGROUND_TASK_STOP_CAPABILITY,

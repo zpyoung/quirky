@@ -5,7 +5,6 @@ import { resolveEditorOpenTargetGroupId } from './editor-open-target-group'
 import { areEditorPreviewTabsEnabled } from './editor-preview-tab-setting'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
 import { getOpenFileExecutionHostId } from '@/lib/unified-tab-host-ownership'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
 import { recordOpenedEditorTabInLayoutOwner } from './editor-tab-layout-owner'
 
 export function openWorkspaceEditorItem(
@@ -51,8 +50,8 @@ export function openWorkspaceEditorItem(
     ...(selection === 'none' ? { activate: false } : {}),
     ...(selection === 'background' ? { recordFocus: false } : {})
   })
-  // Switch point: main records the tab the window just drew, under its ids.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN && created) {
+  // Main records the tab the window just drew, under its ids.
+  if (created) {
     recordOpenedEditorTabInLayoutOwner(state, created)
   }
   return created?.id ?? fileId

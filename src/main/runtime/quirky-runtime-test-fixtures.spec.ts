@@ -588,7 +588,7 @@ function makeRuntimeStoreWithWorkspaceSession(
       getWorkspaceSession: (hostId?: string) =>
         hostId === undefined || hostId === ownerHostId ? session : getDefaultWorkspaceSession(),
       setWorkspaceSession: vi.fn(setSession),
-      // Main's `layout.apply` on this partition, as the Store applies it (switch-on writes).
+      // Main's `layout.apply` on this partition, as the Store applies it.
       applyLayoutCommand: vi.fn(async (command: LayoutCommand, hostIds?: readonly string[]) => {
         const change = applyCommandToSession(
           resolveHostId(hostIds?.[0] ?? ownerHostId),

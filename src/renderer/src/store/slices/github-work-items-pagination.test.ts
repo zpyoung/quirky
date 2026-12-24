@@ -321,8 +321,7 @@ describe('createGitHubSlice.fetchWorkItems source/error envelope', () => {
     expect(result).toEqual({ totalCount: 7, totalPages: 1 })
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     expect(mockApi.gh.countWorkItems).toHaveBeenCalledWith({
-      repoPath: '/local/repo',
-      repoId: 'repo-id',
+      repo: 'path:/local/repo',
       query: undefined
     })
   })

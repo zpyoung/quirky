@@ -25,14 +25,15 @@ const annotateGuestChord: { keyCode: string; modifiers: GuestModifier[] } =
     ? { keyCode: 'C', modifiers: [guestModifier, 'shift'] }
     : { keyCode: 'N', modifiers: ['alt', 'shift'] }
 
-function grabBanner(page: Page, browserTabId: string) {
-  return browserOverlay(page, browserTabId).getByText(/Click or hover an element|Grab failed/)
+function armedTool(page: Page, browserTabId: string, name: 'Grab' | 'Annotate') {
+  return annotationTools(page, browserTabId).getByRole('button', { name, pressed: true })
 }
 
-function annotateBanner(page: Page, browserTabId: string) {
-  return browserOverlay(page, browserTabId).getByText(
-    'Click an element to add feedback for the agent.'
-  )
+// Why: the palette renders only while a tool is armed, so a hidden one means this split is idle.
+function annotationTools(page: Page, browserTabId: string) {
+  return browserOverlay(page, browserTabId).getByRole('toolbar', {
+    name: 'Browser annotation tools'
+  })
 }
 
 function reloadButton(page: Page, browserTabId: string) {
@@ -86,8 +87,8 @@ test.describe('browser split grab shortcut', () => {
     await waitForFocusedGroup(quirkyPage, fixture.firstBrowserGroupId)
     await quirkyPage.keyboard.press(copyChord)
 
-    await expect(grabBanner(quirkyPage, fixture.firstBrowserTabId)).toBeVisible()
-    await expect(grabBanner(quirkyPage, fixture.secondBrowserTabId)).toBeHidden()
+    await expect(armedTool(quirkyPage, fixture.firstBrowserTabId, 'Grab')).toBeVisible()
+    await expect(annotationTools(quirkyPage, fixture.secondBrowserTabId)).toBeHidden()
   })
 
   test('annotate chord typed in one guest arms annotate only in that split', async ({
@@ -112,7 +113,7 @@ test.describe('browser split grab shortcut', () => {
       annotateGuestChord.modifiers
     )
 
-    await expect(annotateBanner(quirkyPage, fixture.firstBrowserTabId)).toBeVisible()
-    await expect(annotateBanner(quirkyPage, fixture.secondBrowserTabId)).toBeHidden()
+    await expect(armedTool(quirkyPage, fixture.firstBrowserTabId, 'Annotate')).toBeVisible()
+    await expect(annotationTools(quirkyPage, fixture.secondBrowserTabId)).toBeHidden()
   })
 })

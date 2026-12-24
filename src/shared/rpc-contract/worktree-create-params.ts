@@ -1,4 +1,5 @@
 import { AgentLaunchOptionSelectionParam } from './agent-launch-option-selection'
+import { AgentLaunchPaneKey } from './agent-launch-pane-key'
 import { z } from 'zod'
 import { WorkspaceAttachmentsSchema } from '../workspace-attachment-schema'
 import { WorkspaceLinkedItemSchema } from '../workspace-linked-item-schema'
@@ -118,6 +119,8 @@ export const WorktreeCreate = z
     // workspaces execute in a different shell than the client process.
     startupAgent: OptionalTuiAgent,
     startupPrompt: OptionalString,
+    /** Reserves the startup agent's pane before its first hook or report can arrive. */
+    startupPaneKey: AgentLaunchPaneKey.optional(),
     // Which surface asked for the agent the host launches from `startupAgent` or `startupDraft`.
     launchSource: LaunchSourceParam.optional(),
     // Why: task-driven mobile creates need desktop parity: the host chooses

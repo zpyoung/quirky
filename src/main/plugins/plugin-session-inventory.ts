@@ -1,11 +1,17 @@
 import { z } from 'zod'
 import type { SessionListResult } from '../../shared/plugins/session-operations'
 import { formatAgentTypeLabel } from '../../shared/agent-type-label'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
 import { basename } from 'node:path'
 import type { Store } from '../persistence'
 import type { LaunchRow } from './plugin-session-launches'
 import type { PluginSessionRuntime } from './plugin-session-runtime'
-import { rawWorkspaceId, type ProjectWorkspaces } from './plugin-session-workspaces'
+import {
+  pluginFolderPath,
+  rawWorkspaceId,
+  sessionWorkspace,
+  type ProjectWorkspaces
+} from './plugin-session-workspaces'
 
 type ListRow = SessionListResult['sessions'][number]
 
@@ -14,6 +20,8 @@ export type OpenSession = { row: ListRow; address: string | null; offline: boole
 
 const terminal = z.object({
   handle: z.string(),
+  tabId: z.string().optional(),
+  ptyId: z.string().nullable().optional(),
   quirkySessionId: z.string().optional(),
   worktreeId: z.string(),
   worktreePath: z.string(),
@@ -88,12 +96,20 @@ export async function openSessions(
   host: PluginSessionRuntime,
   store: Store,
   scope: ProjectWorkspaces,
-  launched: LaunchRow[]
+  launched: LaunchRow[],
+  profileDirectory?: string
 ): Promise<OpenSession[]> {
   const granted = new Set([...scope.worktreeIds, ...scope.folderIds])
   const terminals = await readTerminals(host)
   const own = new Map<string, LaunchRow>()
+  const uncertainFolders = new Map<string, LaunchRow>()
   for (const row of launched) {
+    if (!row.session && profileDirectory) {
+      const workspace = sessionWorkspace(row.pluginKey, row.workspaceId, scope)
+      if (workspace?.kind === 'plugin-folder') {
+        uncertainFolders.set(pluginFolderPath(profileDirectory, row.pluginKey, workspace.name), row)
+      }
+    }
     const match =
       row.session?.surface === 'terminal'
         ? launchedTerminal(host, row.session, terminals)
@@ -104,11 +120,34 @@ export async function openSessions(
   }
   const found: OpenSession[] = []
   for (const t of terminals) {
-    const launch = own.get(t.handle)
+    if (t.exitCause) {
+      continue
+    }
+    const confirmedLaunch = own.get(t.handle)
+    let startupPath = t.worktreePath
+    if (
+      !confirmedLaunch &&
+      uncertainFolders.size > 0 &&
+      t.worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+    ) {
+      const saved = store
+        .getWorkspaceSession()
+        .tabsByWorktree[t.worktreeId]?.find(
+          (tab) => tab.id === t.tabId || (t.ptyId != null && tab.ptyId === t.ptyId)
+        )
+      if (!saved) {
+        throw new Error(
+          'A terminal from an unconfirmed launch could not be checked. Check Agent sessions before restarting.'
+        )
+      }
+      startupPath = saved.startupCwd ?? t.worktreePath
+    }
+    const uncertainLaunch = confirmedLaunch ? undefined : uncertainFolders.get(startupPath)
+    const launch = confirmedLaunch ?? uncertainLaunch
     const workspaceId = rawWorkspaceId(t.worktreeId)
     const inScope =
       granted.has(workspaceId) || launch?.workspaceId.startsWith(`${launch.pluginKey}:`)
-    if (!inScope || !(t.agentIdentity || t.quirkySessionId) || t.exitCause) {
+    if (!inScope || (!t.agentIdentity && !t.quirkySessionId && !uncertainLaunch)) {
       continue
     }
     const offline = t.verdict === 'unverifiable'
@@ -116,18 +155,20 @@ export async function openSessions(
     const status = offline
       ? { isRunningAgent: true, status: null }
       : await readTerminalAgent(host, t.handle)
-    if (!status?.isRunningAgent) {
+    if (!status?.isRunningAgent && !uncertainLaunch) {
       continue
     }
-    const unavailable = offline
-      ? 'The host running this terminal is offline.'
-      : !t.quirkySessionId
-        ? 'Quirky did not start this agent, so it cannot be sent a prompt.'
-        : status.status === 'permission'
-          ? 'The agent is waiting for permission.'
-          : t.writable
-            ? null
-            : 'The terminal cannot take input right now.'
+    const unavailable = uncertainLaunch
+      ? 'An earlier agent launch in this workspace has not been confirmed.'
+      : offline
+        ? 'The host running this terminal is offline.'
+        : !t.quirkySessionId
+          ? 'Quirky did not start this agent, so it cannot be sent a prompt.'
+          : status?.status === 'permission'
+            ? 'The agent is waiting for permission.'
+            : t.writable
+              ? null
+              : 'The terminal cannot take input right now.'
     const agent = t.agentIdentity ?? launch?.session?.agent ?? null
     found.push({
       address: t.quirkySessionId ?? null,
@@ -141,9 +182,9 @@ export async function openSessions(
         agent,
         title: safeTitle(t.paneTitle ?? t.title, agent),
         state:
-          status.status === 'permission'
+          status?.status === 'permission'
             ? 'waiting'
-            : status.status === 'working'
+            : status?.status === 'working'
               ? 'active'
               : 'idle',
         unavailable

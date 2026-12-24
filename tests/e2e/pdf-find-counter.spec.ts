@@ -4,6 +4,7 @@ import path from 'node:path'
 import { expect, test } from './helpers/quirky-app'
 import { createPdfFindFixture } from './helpers/pdf-find-fixture'
 import { pressShortcut } from './helpers/shortcuts'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 test('PDF counter follows navigation, new queries, and reopening', async ({
   quirkyPage,
@@ -124,11 +125,16 @@ test.describe('PDF in a folder workspace', () => {
         if (!state) {
           throw new Error('Missing fixture store')
         }
-        const group = await window.api.projectGroups.create({
-          name: 'PDF fixture',
-          parentPath: folderPath,
-          createdFrom: 'folder-scan'
-        })
+        const group = await window.api.runtime
+          .call({
+            method: 'projectGroup.create',
+            params: {
+              name: 'PDF fixture',
+              parentPath: folderPath,
+              createdFrom: 'folder-scan'
+            }
+          })
+          .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
         await state.fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
         const folder = await state.createFolderWorkspace(
           {

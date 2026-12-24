@@ -17,7 +17,6 @@ import { resolveTerminalPtyOwner } from '@/lib/terminal-worktree-route'
 import { resolveTerminalTeardownOwner } from './terminal-teardown-owner'
 import { removePanesAttention } from '../slices/workspace-attention/subject-attention-transitions'
 import { settleAttentionRemovedBy } from '../slices/workspace-attention/attention-removal-follow-up'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
 
 export function createTerminalPaneHibernationActions(
@@ -190,10 +189,8 @@ export function createTerminalPaneHibernationActions(
           snapshot.commit?.()
         }
       }
-      // Switch point: main records the sleep this window decided, once the stop settled.
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-        recordPaneSleepThroughLayoutOwner(get(), worktreeId, sleepingAgentSessionRecords)
-      }
+      // Main records the sleep this window decided, once the stop settled.
+      recordPaneSleepThroughLayoutOwner(get(), worktreeId, sleepingAgentSessionRecords)
       settleAttentionRemovedBy(set, get, () =>
         set((s) => {
           const existingPtyIds = s.ptyIdsByTabId[opts.tabId] ?? []

@@ -1,4 +1,4 @@
-// A window's session save in a layout-owner build: every tab and pane change reaches main as a
+// A window's session save: every tab and pane change reaches main as a
 // layout command, so main keeps its own layout and takes from the save only what the window owns:
 // its view (selection, focus, drafts), the facts its views report (titles, scrollback, page
 // state) and the fields passed through untouched. A paired server's partition is the server's
@@ -104,7 +104,7 @@ function withMainLayoutFields<T extends WorkspaceSessionPatch>(
 }
 
 /**
- * A full save main applies in a layout-owner build (`session:set`, the shutdown stage): the
+ * A full save main applies (`session:set`, the shutdown stage): the
  * window's own fields as sent, and main's layout fields with the window's view and facts in them.
  */
 export function windowViewSaveForMain(
@@ -155,7 +155,7 @@ function withReconnectFacts<T extends WorkspaceSessionPatch>(
 }
 
 /**
- * A `session:patch` in a layout-owner build: its own fields as sent, and each layout field it
+ * A `session:patch`: its own fields as sent, and each layout field it
  * carries comes back as main's with the window's view and facts in it. A patch carrying none
  * skips the layout entirely, as today's scalar patch skips terminal normalization.
  */

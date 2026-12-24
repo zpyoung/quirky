@@ -1,6 +1,5 @@
 // Layout-owner build: main's starts publish their status on the pane, and a start main could not
 // make leaves its pane showing why, whether it failed before the pane was written or after.
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type * as dependencies from '../../quirky-runtime-create-terminal-dependencies'
 import { PaneStartStatuses, paneStartFailure } from '../../pane-start-statuses'
@@ -32,10 +31,8 @@ export abstract class QuirkyRuntimeWithFailedStartPanes extends QuirkyRuntimeWit
   protected abstract markPaneLiveTitlesDirty(): void
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
 
-  /** Switch point: main's starts into panes it already holds, published until each binds. */
-  protected readonly paneStartStatuses = QUIRKY_LAYOUT_OWNER_IS_MAIN
-    ? new PaneStartStatuses(() => this.markPaneLiveTitlesDirty())
-    : null
+  /** Main's starts into panes it already holds, published until each binds. */
+  protected readonly paneStartStatuses = new PaneStartStatuses(() => this.markPaneLiveTitlesDirty())
 
   protected paneStartStatusArgs: dependencies.PaneStartArgsOf = (opts) => {
     const sink = this.paneStartStatuses
@@ -50,12 +47,8 @@ export abstract class QuirkyRuntimeWithFailedStartPanes extends QuirkyRuntimeWit
     opts: dependencies.TerminalCreateOptions = {},
     created?: dependencies.Worktree
   ): Promise<dependencies.RuntimeTerminalCreate> {
-    // Switch point: a start main could not make leaves its pane showing why, whatever failed.
-    if (
-      QUIRKY_LAYOUT_OWNER_IS_MAIN &&
-      opts.keepPaneOnStartFailure &&
-      worktreeSelector !== undefined
-    ) {
+    // A start main could not make leaves its pane showing why, whatever failed.
+    if (opts.keepPaneOnStartFailure && worktreeSelector !== undefined) {
       return startKeepingFailedPane(
         opts,
         (pane) => super.createTerminal(worktreeSelector, { ...opts, ...pane }, created),

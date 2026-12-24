@@ -3,15 +3,8 @@ import { preparePendingSplitClose } from './pending-split-close-test-fixture'
 import type { sendLayoutCommandToOwner } from '@/runtime/layout-owner-command'
 
 const mocks = vi.hoisted(() => ({
-  layoutOwnerIsMain: false,
   commitTerminalSurfaceClose: vi.fn(),
   sendLayoutCommandToOwner: vi.fn<typeof sendLayoutCommandToOwner>()
-}))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
 }))
 vi.mock('@/runtime/layout-owner-command', () => ({
   sendLayoutCommandToOwner: mocks.sendLayoutCommandToOwner
@@ -23,18 +16,17 @@ vi.mock('@/store/terminals/terminal-surface-close-intent', () => ({
 const LEAF = '11111111-1111-4111-8111-111111111111'
 
 beforeEach(() => {
-  mocks.layoutOwnerIsMain = false
   mocks.commitTerminalSurfaceClose.mockReset()
   mocks.sendLayoutCommandToOwner.mockReset()
   mocks.sendLayoutCommandToOwner.mockReturnValue(true)
 })
 
-it('a window-owned build closes the pane at once and reports it to main', async () => {
+it('closes the pane at once where a paired server owns the workspace', async () => {
+  mocks.sendLayoutCommandToOwner.mockReturnValue(false)
   const p = await preparePendingSplitClose()
 
   p.actions.executeClosePane(1, 'user')
 
-  expect(mocks.sendLayoutCommandToOwner).not.toHaveBeenCalled()
   expect(mocks.commitTerminalSurfaceClose).toHaveBeenCalledWith('workspace', {
     kind: 'pane',
     tabId: 'tab-parent',
@@ -43,8 +35,7 @@ it('a window-owned build closes the pane at once and reports it to main', async 
   expect(p.transports.has(1)).toBe(false)
 })
 
-it('a layout-owner build removes the pane only once main’s frame drops it', async () => {
-  mocks.layoutOwnerIsMain = true
+it('removes the pane only once main’s frame drops it', async () => {
   const p = await preparePendingSplitClose()
   const intents = await import('@/runtime/layout-owner-pane-intents')
   ;(await import('@/runtime/layout-frame-position')).noteLayoutFramePosition(1)
@@ -71,8 +62,7 @@ it('a layout-owner build removes the pane only once main’s frame drops it', as
   expect(mocks.commitTerminalSurfaceClose).not.toHaveBeenCalled()
 })
 
-it('a layout-owner build closes the pane itself when main closed it and no frame is coming', async () => {
-  mocks.layoutOwnerIsMain = true
+it('closes the pane itself when main closed it and no frame is coming', async () => {
   const p = await preparePendingSplitClose()
   ;(await import('@/runtime/layout-frame-position')).endLayoutFramePositions()
 
@@ -83,8 +73,7 @@ it('a layout-owner build closes the pane itself when main closed it and no frame
   expect(mocks.commitTerminalSurfaceClose).not.toHaveBeenCalled()
 })
 
-it('a layout-owner build closes the pane itself when main holds no such pane, so no frame drops it', async () => {
-  mocks.layoutOwnerIsMain = true
+it('closes the pane itself when main holds no such pane, so no frame drops it', async () => {
   const p = await preparePendingSplitClose()
   ;(await import('@/runtime/layout-frame-position')).noteLayoutFramePosition(1)
 
@@ -97,8 +86,7 @@ it('a layout-owner build closes the pane itself when main holds no such pane, so
   expect(mocks.commitTerminalSurfaceClose).not.toHaveBeenCalled()
 })
 
-it('a layout-owner build closes as today, forgetting its close, when main lacks the pane', async () => {
-  mocks.layoutOwnerIsMain = true
+it('closes as today, forgetting its close, when main lacks the pane', async () => {
   const p = await preparePendingSplitClose()
 
   p.actions.executeClosePane(1, 'user')
@@ -110,8 +98,7 @@ it('a layout-owner build closes as today, forgetting its close, when main lacks 
   expect(p.transports.has(1)).toBe(false)
 })
 
-it('a layout-owner build closes the tab when main refuses a second close as the last pane', async () => {
-  mocks.layoutOwnerIsMain = true
+it('closes the tab when main refuses a second close as the last pane', async () => {
   const p = await preparePendingSplitClose()
   p.actions.executeClosePane(1, 'user')
   p.actions.executeClosePane(2, 'user')
@@ -125,8 +112,7 @@ it('a layout-owner build closes the tab when main refuses a second close as the 
   expect(p.controller.onCloseTab).toHaveBeenCalledOnce()
 })
 
-it('a layout-owner build leaves an unmounted tab alone when main refuses its last pane', async () => {
-  mocks.layoutOwnerIsMain = true
+it('leaves an unmounted tab alone when main refuses its last pane', async () => {
   const p = await preparePendingSplitClose()
   p.actions.executeClosePane(1, 'user')
   p.controller.managerRef.current = null
@@ -136,8 +122,7 @@ it('a layout-owner build leaves an unmounted tab alone when main refuses its las
   expect(p.controller.onCloseTab).not.toHaveBeenCalled()
 })
 
-it('a layout-owner build closes as today when main calls it the last pane but the window has more', async () => {
-  mocks.layoutOwnerIsMain = true
+it('closes as today when main calls it the last pane but the window has more', async () => {
   const p = await preparePendingSplitClose()
   p.actions.executeClosePane(1, 'user')
 

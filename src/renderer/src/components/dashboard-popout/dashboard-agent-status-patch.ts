@@ -5,12 +5,22 @@ import {
   type DashboardCardSubagent,
   type DashboardSnapshot
 } from '../../../../shared/dashboard-snapshot'
+import { dashboardAskSummary } from '../dashboard/dashboard-ask-summary'
+import {
+  dashboardAgentMessage,
+  dashboardPromptText,
+  dashboardTaskText,
+  nonEmpty
+} from '../dashboard/dashboard-card-labels'
 import { dashboardBucketForDotState } from '../dashboard/dashboard-card-bucket'
 import { dashboardCardDotState } from '../dashboard/dashboard-row-bucket'
 import { isAgentTurnUnacknowledged } from '@/attention/agent-attention-acknowledgement'
+import { isQuirkyDispatchPrompt } from '@/lib/agent-row-primary-text'
+import { isKnownHarnessInjectedUserTurnText } from '../../../../shared/harness-injected-user-turns'
 
 export type DashboardAgentStatusPatchResult = {
   matched: boolean
+  needsSnapshotRefresh?: boolean
   snapshot: DashboardSnapshot
 }
 
@@ -59,12 +69,21 @@ export function patchDashboardSnapshotFromAgentStatus(
   const bucket = dashboardBucketForDotState(
     dashboardCardDisplayState({ dotState, workingMode, unseen })
   )
+  // dispatch labels belong to the owner snapshot when hooks omit orchestration metadata
+  const canPatchTask =
+    !isKnownHarnessInjectedUserTurnText(event.prompt) &&
+    (event.orchestration !== undefined || !isQuirkyDispatchPrompt(event.prompt))
   const nextCard: DashboardCard = {
     ...card,
     ...(event.agentType ? { agentType: event.agentType } : {}),
-    ...(event.prompt ? { task: event.prompt, lastUserMessage: event.prompt } : {}),
-    ...(event.lastAssistantMessage !== undefined
-      ? { lastAgentMessage: event.lastAssistantMessage || undefined }
+    ...(canPatchTask && (event.prompt || event.orchestration)
+      ? {
+          task: dashboardTaskText(event),
+          ...(event.prompt ? { lastUserMessage: nonEmpty(dashboardPromptText(event)) } : {})
+        }
+      : {}),
+    ...(event.lastAssistantMessage !== undefined || event.lastAssistantMessageIsToolOutput === true
+      ? { lastAgentMessage: dashboardAgentMessage(event) }
       : {}),
     ...(event.orchestration?.parentPaneKey
       ? { parentPaneKey: event.orchestration.parentPaneKey }
@@ -80,7 +99,7 @@ export function patchDashboardSnapshotFromAgentStatus(
     askSummary:
       bucket === 'attention'
         ? event.interactivePrompt !== undefined
-          ? event.interactivePrompt || undefined
+          ? dashboardAskSummary(event.interactivePrompt, event.toolName)
           : card.askSummary
         : undefined,
     subagents: patchedSubagents(card, event)
@@ -89,6 +108,9 @@ export function patchDashboardSnapshotFromAgentStatus(
   cards[index] = nextCard
   return {
     matched: true,
+    // only the owning renderer can resolve a heading without overwriting a chosen name
+    needsSnapshotRefresh:
+      nextCard.task !== card.task || nextCard.lastUserMessage !== card.lastUserMessage,
     snapshot: { ...snapshot, generatedAt: Math.max(snapshot.generatedAt, event.receivedAt), cards }
   }
 }

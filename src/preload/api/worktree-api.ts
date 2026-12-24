@@ -13,11 +13,6 @@ import type { ExecutionHostId } from '../../shared/execution-host'
 import type { DiffCommentChanges } from '../../shared/diff-comment-changes'
 import type { RetiredNameRegistry } from '../../shared/worktree/retired-name-registry'
 import type {
-  FolderWorkspacePathStatus,
-  FolderWorkspacePathStatusRequest
-} from '../../shared/folder-workspace-path-status'
-import type { FolderWorkspace } from '../../shared/folder-workspace-types'
-import type {
   WorktreeBaseStatusEvent,
   WorktreeRemoteBranchConflictEvent
 } from '../../shared/worktree/base-ref-drift-types'
@@ -29,8 +24,7 @@ import type {
   ForceDeleteWorktreeBranchResult,
   RemoveWorktreeResult,
   RunApprovedWorktreeSetupArgs,
-  RunApprovedWorktreeSetupResult,
-  SparsePreset
+  RunApprovedWorktreeSetupResult
 } from '../../shared/worktree/create-types'
 import type { WorkspaceLineage, WorktreeLineage } from '../../shared/worktree/lineage-types'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
@@ -157,60 +151,4 @@ export type WorktreeApi = {
   onRemoteBranchConflict: (
     callback: (data: WorktreeRemoteBranchConflictEvent) => void
   ) => () => void
-}
-
-export type FolderWorkspacesApi = {
-  list: () => Promise<FolderWorkspace[]>
-  getPathStatus: (args: FolderWorkspacePathStatusRequest) => Promise<FolderWorkspacePathStatus>
-  create: (args: {
-    projectGroupId: string
-    name?: string
-    folderPath?: string | null
-    connectionId?: string | null
-    linkedTask?: FolderWorkspace['linkedTask']
-    createdWithAgent?: FolderWorkspace['createdWithAgent']
-    pendingFirstAgentMessageRename?: boolean
-  }) => Promise<FolderWorkspace>
-  update: (args: {
-    folderWorkspaceId: string
-    updates: Partial<
-      Pick<
-        FolderWorkspace,
-        | 'name'
-        | 'folderPath'
-        | 'linkedTask'
-        | 'comment'
-        | 'isArchived'
-        | 'isUnread'
-        | 'unreadSource'
-        | 'isPinned'
-        | 'sortOrder'
-        | 'manualOrder'
-        | 'workspaceStatus'
-        | 'createdWithAgent'
-        | 'pendingFirstAgentMessageRename'
-        | 'firstAgentMessageRenameError'
-        | 'lastActivityAt'
-        | 'diffComments'
-      >
-    > &
-      WorktreeTagMutation & { diffCommentChanges?: DiffCommentChanges }
-  }) => Promise<FolderWorkspace | null>
-  delete: (args: {
-    folderWorkspaceId: string
-    approvedArchiveHash?: string
-    includeArchiveResult?: boolean
-  }) => Promise<boolean | ({ deleted: boolean } & RemoveWorktreeResult)>
-}
-
-export type SparsePresetsApi = {
-  list: (args: { repoId: string }) => Promise<SparsePreset[]>
-  save: (args: {
-    repoId: string
-    id?: string
-    name: string
-    directories: string[]
-  }) => Promise<SparsePreset>
-  remove: (args: { repoId: string; presetId: string }) => Promise<void>
-  onChanged: (callback: (data: { repoId: string }) => void) => () => void
 }

@@ -466,7 +466,7 @@ h1 .editable {
   font-size: 0.75rem;
   color: var(--muted-foreground);
 }
-.live[data-live='agent'],
+.live[data-live='active'],
 .live[data-live='pending'] {
   color: var(--primary);
 }

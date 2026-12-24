@@ -15,8 +15,6 @@ import {
   openTopologyStore,
   reopenTopologyStore
 } from './terminal-topology-profile-fixture'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('../../ssh/config/ssh-config-parser', () => ({
   loadUserSshConfig: () => ({ hosts: [] }),
   sshConfigHostsToTargets: () => []

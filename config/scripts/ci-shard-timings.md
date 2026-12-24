@@ -51,7 +51,7 @@ No retries, assertions, coverage exclusions, runner classes or shard counts chan
 
 The fallback comes from [run 49804576250, attempt 2](https://github.com/zpyoung/quirky/actions/runs/49804576250/attempts/2).
 All five Linux x64 reports passed on Node 24.23.0 and Bun 1.4.3. Their assignments
-cover 13,987 files exactly once. E2E weights are unchanged.
+cover 13,987 files exactly once.
 
 The scheduled full suite refreshes the median per file from up to five successful
 nightly runs on `main` in the last 14 days. A partial retry never replaces the last complete sample. The
@@ -59,11 +59,24 @@ planner pins the weights alongside the plan, so retrying a shard after a nightly
 refresh cannot move tests between jobs. Without a usable snapshot the planner
 uses the checked-in fallback.
 
-A full run defaults to 14 Linux shards, and pull requests use 24. One runs
+A full run defaults to 14 Linux shards. Pull requests plan 8, 10 or 14 from the hosted
+Linux jobs other work leaves free, and use 14 when that can't be measured. Their ordinary
+shards run on ARM; the nightly full run and both integration lanes stay on x64. One shard runs
 failure-prone integrations separately so a manual retry doesn't repeat an entire
-ordinary shard. Set `QUIRKY_UNIT_FULL_SHARD_COUNT` to `5`, `10` or `14` in
-repository variables to reduce concurrency everywhere. Affected runs size their matrix from estimated worker time, capped
+ordinary shard. Set `QUIRKY_UNIT_FULL_SHARD_COUNT` to `5`, `8`, `10`, `14`, `20`, `22` or `24` in
+repository variables to pin the width everywhere. Affected runs size their matrix from estimated worker time, capped
 at the full count. The same test discovery and coverage checks apply at every width.
+
+## Current E2E weights
+
+They come from the shard logs of [run 50961252463](https://github.com/zpyoung/quirky/actions/runs/50961252463).
+One of its 14 shards was cancelled at the 30-minute cap, so a file from that shard keeps its
+previous weight when that is the larger one. Three files that failed there are weighted from
+passing runs instead: `workspace-layout-oracle-latency` and `artificial-opencode-terminal-load`
+from run 50967423683, and `paired-remote-terminal-materialization-reconnect` from run 50968623758.
+
+A shard's job takes its measured load plus about two minutes of setup and one or two of overhead.
+Fourteen shards came within five minutes of the cap even when balanced, so the suite uses 16.
 
 ## Historical unit refresh: October 14, 2026
 
@@ -200,7 +213,7 @@ are retained for investigation but cannot replace the scheduling baseline.
 
 For older unit runs without reporter artifacts, and E2E refreshes, download
 `log-JOB_ID.txt` files into one directory from
-exactly one eight-shard unit run and one fourteen-shard general E2E run. Use the
+exactly one eight-shard unit run and one complete general E2E run. Use the
 job IDs from the Actions jobs API and fetch each with
 `gh api repos/stablyai/orca/actions/jobs/JOB_ID/logs`. Do not include dedicated
 lanes or multiple attempts. Then run:

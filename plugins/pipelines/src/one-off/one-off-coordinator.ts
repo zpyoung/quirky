@@ -4,7 +4,7 @@ import type { DefinitionLibrary } from '../library/definition-library'
 import { sha256Hex } from '../store/pipelines-db'
 import type { PipelineEngine } from '../engine/pipeline-engine'
 import type { PipelineRunRecord } from '../engine/run-state'
-import type { PipelineRunStore } from '../engine/run-store'
+import { pipelineRunId, type PipelineRunStore } from '../engine/run-store'
 import type { WorkstreamsScopePort } from '../engine/scope-port'
 import type { SkipFacts } from '../engine/skip-evaluator'
 
@@ -138,6 +138,12 @@ export class OneOffCoordinator {
       }
     }
 
+    const applyOperationId = `apply_${sha256Hex(input.operationId).slice(0, 20)}`
+    const appliedRun = this.deps.runs.getAppliedRun(projectKey, applyOperationId)
+    if (appliedRun) {
+      return this.recordStarted(projectKey, input.operationId, appliedRun)
+    }
+
     if (!input.goal.trim() && !input.trackerRef) {
       return this.recordRefusal(
         projectKey,
@@ -187,11 +193,12 @@ export class OneOffCoordinator {
       return this.recordRefusal(projectKey, input.operationId, acquired.code, acquired.reason)
     }
 
+    let run: PipelineRunRecord
     try {
-      const run = await this.deps.engine.apply(projectKey, {
+      run = await this.deps.engine.apply(projectKey, {
         scopeId: acquired.snapshot.scopeId,
         pipelineId: input.pipelineId,
-        operationId: `apply_${sha256Hex(input.operationId).slice(0, 20)}`,
+        operationId: applyOperationId,
         skipFacts: input.skipFacts,
         oneOff: {
           workspaceId: input.workspaceId,
@@ -205,20 +212,13 @@ export class OneOffCoordinator {
         },
         preAcquired: { snapshot: acquired.snapshot, lease: acquired.lease }
       })
-      this.deps.runs.saveReceipt(
-        projectKey,
-        input.operationId,
-        'oneoff.start',
-        'committed',
-        { workspaceId: input.workspaceId, pipelineId: input.pipelineId },
-        { status: 'started', runId: run.runId },
-        this.nowMs()
-      )
-      return { status: 'started', run }
     } catch (error) {
-      // Roll back acquired scope without touching the user's attached workspace.
-      await this.deps.scope
-        .release(projectKey, {
+      const saved = this.deps.runs.getRun(
+        projectKey,
+        pipelineRunId(projectKey, acquired.snapshot.scopeId, applyOperationId)
+      )
+      if (!saved) {
+        const released = await this.deps.scope.release(projectKey, {
           operationId: `rel_rollback_${sha256Hex(input.operationId).slice(0, 20)}`,
           leaseId: acquired.lease.leaseId,
           token: acquired.lease.token,
@@ -226,9 +226,36 @@ export class OneOffCoordinator {
           outcome: 'failed',
           prUrl: null
         })
-        .catch(() => {})
-      throw error
+        if (released.status !== 'released' && released.status !== 'already_released') {
+          throw error
+        }
+        return this.recordRefusal(
+          projectKey,
+          input.operationId,
+          'one_off_start_failed',
+          'Pipeline did not start. Try again.'
+        )
+      }
+      run = saved
     }
+    return this.recordStarted(projectKey, input.operationId, run)
+  }
+
+  private recordStarted(
+    projectKey: string,
+    operationId: string,
+    run: PipelineRunRecord
+  ): { status: 'started'; run: PipelineRunRecord } {
+    this.deps.runs.saveReceipt(
+      projectKey,
+      operationId,
+      'oneoff.start',
+      'committed',
+      { workspaceId: run.oneOff?.workspaceId, pipelineId: run.pipelineId },
+      { status: 'started', runId: run.runId },
+      this.nowMs()
+    )
+    return { status: 'started', run }
   }
 
   async stop(projectKey: string, runId: string): Promise<PipelineRunRecord | null> {

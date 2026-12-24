@@ -1,7 +1,7 @@
 /**
- * Invariant: a fresh profile discovers the managed official marketplace and
- * completes the Phase 1 language, VM-recipe, and keybinding journey through
- * production Git paths.
+ * Invariant: a fresh profile that adds the official marketplace completes the
+ * Phase 1 language, VM-recipe, and keybinding journey through production Git
+ * paths.
  */
 
 import { execFile } from 'node:child_process'
@@ -170,6 +170,18 @@ async function openPluginSettings(page: Page): Promise<void> {
   await expect(page.locator('[data-settings-section="plugins"]')).toBeVisible()
 }
 
+async function addOfficialMarketplaceThroughUi(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Add marketplace' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Marketplace sources' })
+  await dialog
+    .getByRole('textbox', { name: 'Git URL' })
+    .fill('https://github.com/zpyoung/quirky-plugins.git')
+  await dialog.getByRole('button', { name: 'Add source' }).click()
+  await expect(dialog.getByText('Official', { exact: true })).toBeVisible({ timeout: 30_000 })
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+}
+
 async function installMarketplacePluginThroughUi(
   page: Page,
   pluginKey: string,
@@ -228,6 +240,9 @@ async function runMarketplaceJourney(page: Page): Promise<void> {
   const pluginSystem = page.getByRole('switch', { name: 'Plugin system' })
   await pluginSystem.click()
   await expect(pluginSystem).toBeChecked()
+  // Quirky ships no default marketplace, so the official one is the user's to add
+  expect(await page.evaluate(() => window.api.plugins.listMarketplaces())).toEqual([])
+  await addOfficialMarketplaceThroughUi(page)
   await expect
     .poll(
       () =>

@@ -8,6 +8,9 @@ import type { PluginWorkerHandle } from './plugin-host-process'
 import { PluginService } from './plugin-service'
 import type { PluginWorkerFactory } from './plugin-worker-manager'
 import { isInvalidDiscoveredPlugin } from './plugin-discovery'
+import { PluginContentVerifier } from './plugin-content-integrity'
+import { buildPluginList } from './plugin-list-projection'
+import { emptyPluginLockfile } from '../../shared/plugins/plugin-install-lockfile'
 
 const roots: string[] = []
 const services: PluginService[] = []
@@ -55,7 +58,7 @@ function testWorker(): PluginWorkerHandle & { dispose: ReturnType<typeof vi.fn> 
   }
 }
 
-function createHarness(root: string) {
+function createHarness(root: string, projectId?: string, userDataPath = root) {
   let enabled = true
   let disabled: string[] = []
   let devPaths = [root]
@@ -67,8 +70,9 @@ function createHarness(root: string) {
     return handle
   })
   const service = new PluginService({
-    userDataPath: root,
+    userDataPath,
     hostVersion: '1.4.0',
+    projectId,
     isPluginSystemEnabled: () => enabled,
     getDisabledPlugins: () => disabled,
     getPluginConsents: () => consents,
@@ -97,7 +101,9 @@ async function approveFolders(service: PluginService, consents: Record<string, s
   await service.initialize()
   for (const plugin of service.getDiscovered()) {
     if (isInvalidDiscoveredPlugin(plugin) || !plugin.grantKey) {
-      throw new Error('Expected a development folder with a source-specific grant')
+      throw new Error(
+        `Expected a development folder with a source-specific grant: ${JSON.stringify(plugin)}`
+      )
     }
     consents[plugin.grantKey] = plugin.consentFingerprint
   }
@@ -111,11 +117,102 @@ async function activate(service: PluginService, consents: Record<string, string>
 
 afterEach(async () => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
   await Promise.all(services.splice(0).map((service) => service.dispose()))
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
 describe('PluginService worker reconciliation', () => {
+  it('"I expected only Roundtable to stop": isolates a pending update from peer activations', async () => {
+    const peers = await Promise.all(
+      ['Issues', 'Pipelines', 'Workstreams'].map(async (name) => ({
+        key: `quirky.${name.toLowerCase()}`,
+        root: await pluginRoot({ ...manifest(), publisher: 'quirky', id: name.toLowerCase(), name })
+      }))
+    )
+    const roundtableManifest = pluginManifestSchema.parse({
+      ...manifest(),
+      pluginApi: 2,
+      requires: { commands: 1, pullRequests: 1 },
+      publisher: 'workday',
+      id: 'roundtable',
+      name: 'Roundtable'
+    })
+    const roundtableRoot = await pluginRoot(roundtableManifest)
+    const profile = await mkdtemp(join(tmpdir(), 'quirky-incident-profile-'))
+    roots.push(profile)
+    const harness = createHarness(roundtableRoot, 'w-107', profile)
+    const { service, consents, factory, workers } = harness
+    harness.setDevPaths([...peers.map((peer) => peer.root), roundtableRoot])
+    await approveFolders(service, consents)
+    for (const key of [...peers.map((peer) => peer.key), 'workday.roundtable']) {
+      await service.invokeCommand(key, 'run')
+    }
+    const issues = await service.panels.open('owner', 'quirky.issues', 'panel')
+    expect(issues).not.toBeNull()
+    const originalVerify = PluginContentVerifier.prototype.verify
+    const verifications = new Map(peers.map(({ key }) => [key, Promise.withResolvers<void>()]))
+    const started = new Map(peers.map(({ key }) => [key, Promise.withResolvers<void>()]))
+    vi.spyOn(PluginContentVerifier.prototype, 'verify').mockImplementation(async function (
+      this: PluginContentVerifier,
+      plugin
+    ) {
+      await originalVerify.call(this, plugin)
+      const verification = verifications.get(plugin.pluginKey)
+      if (verification) {
+        started.get(plugin.pluginKey)?.resolve()
+        await verification.promise
+      }
+    })
+    const invoking = peers.map(({ key }) => service.invokeCommand(key, 'run'))
+    await Promise.all([...started.values()].map((gate) => gate.promise))
+    await writeFile(
+      join(roundtableRoot, 'quirky-plugin.json'),
+      JSON.stringify(
+        pluginManifestSchema.parse({
+          ...roundtableManifest,
+          capabilities: [{ kind: 'pullRequests:read' }]
+        })
+      )
+    )
+    const reconciling = Promise.withResolvers<void>()
+    const releaseRefresh = Promise.withResolvers<void>()
+    const reconcile = service.contentPacks.reconcile.bind(service.contentPacks)
+    vi.spyOn(service.contentPacks, 'reconcile').mockImplementationOnce(async (...args) => {
+      reconciling.resolve()
+      await releaseRefresh.promise
+      await reconcile(...args)
+    })
+    const refreshing = service.refresh()
+    await reconciling.promise
+    const rejected = invoking.map((invocation) =>
+      expect(invocation).rejects.toThrow('no longer approved')
+    )
+    for (const gate of verifications.values()) {
+      gate.resolve()
+    }
+    await Promise.all(rejected)
+    releaseRefresh.resolve()
+    await refreshing
+
+    const entries = await buildPluginList(service, emptyPluginLockfile())
+    for (const peer of peers) {
+      expect(entries.find((entry) => entry.pluginKey === peer.key)).toMatchObject({
+        status: 'running',
+        needsReconsent: false
+      })
+      expect(service.activationError(peer.key)).toBeNull()
+    }
+    expect(entries.find((entry) => entry.pluginKey === 'workday.roundtable')).toMatchObject({
+      status: 'pending',
+      needsReconsent: true,
+      capabilities: [expect.objectContaining({ kind: 'pullRequests:read' })]
+    })
+    expect(service.panels.isCurrent('owner', issues!.sessionToken)).toBe(true)
+    expect(factory).toHaveBeenCalledTimes(4)
+    expect(workers.slice(0, 3).every((worker) => worker.dispose.mock.calls.length === 0)).toBe(true)
+  })
+
   it('retires only changed code and rotates panel authority even on rollback', async () => {
     const root = await pluginRoot()
     const peer = await pluginRoot({ ...manifest(), id: 'peer' })

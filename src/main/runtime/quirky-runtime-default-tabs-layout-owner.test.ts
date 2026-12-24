@@ -1,13 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createWorktreeDefaultTabTerminals } from './runtime-worktree-terminal-provisioning'
 import {
   setupLayoutOwnerRuntime as setup,
   WORKTREE_ID
 } from './quirky-runtime-layout-owner-start-fixture'
 
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
-describe('layout-owner build: a worktree’s default tabs start in main', () => {
+describe('a worktree’s default tabs start in main', () => {
   it('writes the tabs with their titles and colours in main, then starts each in its pane', async () => {
     const { runtime, spawn, renameTerminal, session } = setup()
 

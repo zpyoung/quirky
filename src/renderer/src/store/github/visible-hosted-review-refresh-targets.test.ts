@@ -76,7 +76,7 @@ describe('visible hosted review refresh targets', () => {
     expect(await targets(store)[0].refresh()).toBe(true)
     expect(mockApi.hostedReview.forBranch).toHaveBeenCalledTimes(1)
     expect(targets(store)).toEqual([])
-    expect(mockApi.gh.prForBranch).not.toHaveBeenCalled()
+    expect(mockApi.gh.refreshPRNow).not.toHaveBeenCalled()
     store.setState({
       hostedReviewCache: {},
       prCache: { [prKey]: { data: null, fetchedAt: Date.now() } }
@@ -95,7 +95,7 @@ describe('visible hosted review refresh targets', () => {
     expect(await rows[0].refresh()).toBe(true)
     expect(mockApi.hostedReview.forBranch).toHaveBeenCalledWith(
       expect.objectContaining({
-        repoOwnerExecutionHostId: 'local',
+        repoHostId: 'local',
         linkedGitLabMR: 8,
         force: true,
         currentHeadOid: worktree.head,
@@ -136,12 +136,12 @@ describe('visible hosted review refresh targets', () => {
         expect.objectContaining({
           branch: '',
           linkedGitLabMR: 8,
-          repoOwnerExecutionHostId: 'local',
+          repoHostId: 'local',
           currentHeadOid: null
         })
       )
       expect(store.getState().hostedReviewCache[exactKey]?.data).toEqual(result)
-      expect(mockApi.gh.prForBranch).not.toHaveBeenCalled()
+      expect(mockApi.gh.refreshPRNow).not.toHaveBeenCalled()
     }
   )
 
@@ -192,7 +192,7 @@ describe('visible hosted review refresh targets', () => {
     })
     expect(await targets(local)[0].refresh()).toBe(true)
     expect(mockApi.hostedReview.forBranch).toHaveBeenCalledWith(
-      expect.objectContaining({ repoPath: '/repo', repoOwnerExecutionHostId: 'local' })
+      expect.objectContaining({ repo: `id:${repo.id}`, repoHostId: 'local' })
     )
   })
 
@@ -411,7 +411,7 @@ describe('visible hosted review refresh targets', () => {
     expect(rows[0].key).toBe(`ssh:ssh-1::${repo.id}::${worktree.branch}`)
     await rows[0].refresh()
     expect(mockApi.hostedReview.forBranch).toHaveBeenCalledWith(
-      expect.objectContaining({ repoOwnerExecutionHostId: 'ssh:ssh-1' })
+      expect.objectContaining({ repoHostId: 'ssh:ssh-1' })
     )
   })
 
@@ -468,7 +468,7 @@ describe('visible hosted review refresh targets', () => {
     expect(
       getVisibleHostedReviewRefreshTargets(store.getState(), store.getState, { selectedOnly: true })
     ).toEqual([])
-    expect(mockApi.gh.prForBranch).not.toHaveBeenCalled()
+    expect(mockApi.gh.refreshPRNow).not.toHaveBeenCalled()
     expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
   })
 

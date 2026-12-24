@@ -8,6 +8,7 @@ import type {
 import type { RuntimeGitCheckoutResult, RuntimeGitLocalBranches } from '../../shared/runtime-types'
 import type { GitProviderStatusOptions } from '../providers/git-provider-contract'
 import {
+  normalizeRuntimeGitRelativePath,
   requireLocalRuntimeGitRoute,
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost
@@ -58,7 +59,10 @@ export class RuntimeGitStatusCommands {
     relativePaths: string[]
   ): Promise<string[]> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    return requireRuntimeGitProvider(target).checkIgnoredPaths(target.worktree.path, relativePaths)
+    return requireRuntimeGitProvider(target).checkIgnoredPaths(
+      target.worktree.path,
+      relativePaths.map((path) => normalizeRuntimeGitRelativePath(path, target.worktree.path))
+    )
   }
 
   async getRuntimeGitHistory(

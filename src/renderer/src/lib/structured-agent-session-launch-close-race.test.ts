@@ -180,13 +180,22 @@ describe('a close that races a structured launch', () => {
     startStructuredAgentLaunch(worktreeId, 'codex', { requestId: 'request-1' })
     await vi.waitFor(() => expect(refreshLocalStructuredSessionTabs).toHaveBeenCalledOnce())
     expect(cancelStructuredAgentLaunch(worktreeId, intent.sessionId)).toBe(true)
-    expect(hasStructuredAgentSessionLaunchCancellationTombstone(worktreeId, intent.sessionId)).toBe(
-      true
+    // This machine's host is told to close the chat at once, so no tombstone is kept.
+    await vi.waitFor(() =>
+      expect(mocks.callRuntimeRpc).toHaveBeenCalledWith({ kind: 'local' }, 'session.tabs.close', {
+        worktree: `id:${worktreeId}`,
+        tabId: `agent-session:${intent.sessionId}`,
+        reason: 'user'
+      })
     )
-    const persistedTombstones =
-      localStorage.getItem('quirky:structuredAgentLaunchCancelledSessions:v1') ?? ''
-    expect(persistedTombstones).toContain(JSON.stringify(intent.sessionId))
-    expect(persistedTombstones).not.toContain(worktreeId)
+    expect(mocks.callStructuredAgentSession).toHaveBeenCalledWith(
+      { kind: 'local' },
+      'agentSession.close',
+      { sessionId: intent.sessionId }
+    )
+    expect(hasStructuredAgentSessionLaunchCancellationTombstone(worktreeId, intent.sessionId)).toBe(
+      false
+    )
     resolveRefresh([])
     await flushLaunchSettlement()
 
@@ -222,7 +231,9 @@ describe('a close that races a structured launch', () => {
     await flushLaunchSettlement()
 
     // Neither sent nor given back to the closed chat's composer.
-    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
+    expect(mocks.callRuntimeRpc.mock.calls.map(([, method]) => method)).toEqual([
+      'session.tabs.close'
+    ])
     expect(readNativeChatDraftCache(structuredAgentSessionDraftScopeKey(intent.sessionId))).toBe('')
   })
 

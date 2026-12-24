@@ -16,6 +16,7 @@ import type { DispatchContextRow, OrchestrationDb } from './db'
 import { CURRENT_CONTRACT_VERSION } from './db/contract-constants'
 import { replaceDispatchCapabilities } from './worker-terminal-redaction'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal-control-character-escape'
+import { claudePermissionDialogVisible } from '../../../shared/claude-terminal-permission'
 
 export const CLAUDE_TERMINAL_APPROVAL_PREFIX = 'terminal-approval:'
 const SCREEN_POLL_MS = 500
@@ -370,15 +371,7 @@ export class TerminalWorkerApprovals implements ClaudePermissionHolds {
     ) {
       return false
     }
-    const lines = screen.tail.filter((line) => line.trim()).slice(-14)
-    // A plan or question can show a selection list too; neither has this Yes/No permission pair.
-    return (
-      lines.some((line) => /^\s*(?:❯\s*)?1\. Yes\s*$/.test(line)) &&
-      lines.some((line) => /^\s*(?:❯\s*)?[23]\. No\s*$/.test(line)) &&
-      lines.some((line) =>
-        /Esc to cancel|Enter to select|automatically block this request/.test(line)
-      )
-    )
+    return claudePermissionDialogVisible(screen.tail)
   }
 
   private remove(hold: Approval): void {

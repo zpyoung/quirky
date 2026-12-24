@@ -38,7 +38,11 @@ async function openFloatingBrowser(
       if (!store) {
         throw new Error('Store unavailable')
       }
-      store.setState({ settings: { ...store.getState().settings, floatingTerminalEnabled: true } })
+      const { settings } = store.getState()
+      if (!settings) {
+        throw new Error('Settings unavailable')
+      }
+      store.setState({ settings: { ...settings, floatingTerminalEnabled: true } })
       const state = store.getState()
       const tab = state.createBrowserTab(worktreeId, initialUrl, {
         activate: true,
@@ -69,10 +73,10 @@ function findInput(page: Page, browserTabId: string) {
   return browserOverlay(page, browserTabId).getByPlaceholder('Find in page...')
 }
 
-function cancelGrabButton(page: Page, browserTabId: string) {
-  return browserOverlay(page, browserTabId).getByRole('button', {
-    name: 'Cancel',
-    exact: true
+// Why: the palette renders only while a tool is armed, so a hidden one means this pane is idle.
+function annotationTools(page: Page, browserTabId: string) {
+  return browserOverlay(page, browserTabId).getByRole('toolbar', {
+    name: 'Browser annotation tools'
   })
 }
 
@@ -96,6 +100,10 @@ test.describe('floating browser shortcut scope', () => {
   })
 
   test('chrome shortcuts act only in the pane that owns the key press', async ({ quirkyPage }) => {
+    // the floating panel covers the split pane's lower half, where the palette sits by default
+    await quirkyPage.evaluate(() =>
+      localStorage.setItem('quirky.browser.annotate-palette-position', '{"x":1,"y":0}')
+    )
     const server = await startBrowserSplitPageServer()
     try {
       const split = await createTerminalBrowserSplit(quirkyPage, server.pageUrl('split', 1))
@@ -149,13 +157,16 @@ test.describe('floating browser shortcut scope', () => {
           await focusChrome(quirkyPage, owner)
           await quirkyPage.keyboard.press(`${shortcutModifier}+l`)
           await expect(browserAddressBar(quirkyPage, owner)).toBeFocused()
+          // Why: the bar re-takes focus for a few frames; a pointer press on the pane ends that.
+          await browserAddressBar(quirkyPage, owner).click()
 
           await focusChrome(quirkyPage, owner)
           await quirkyPage.keyboard.press(`${shortcutModifier}+c`)
-          await expect(cancelGrabButton(quirkyPage, owner)).toBeVisible()
-          await expect(cancelGrabButton(quirkyPage, other)).toBeHidden()
-          await cancelGrabButton(quirkyPage, owner).click()
-          await expect(cancelGrabButton(quirkyPage, owner)).toBeHidden()
+          const tools = annotationTools(quirkyPage, owner)
+          await expect(tools.getByRole('button', { name: 'Grab', pressed: true })).toBeVisible()
+          await expect(annotationTools(quirkyPage, other)).toBeHidden()
+          await tools.getByRole('button', { name: 'Close annotation tools' }).click()
+          await expect(tools).toBeHidden()
         })
       }
 

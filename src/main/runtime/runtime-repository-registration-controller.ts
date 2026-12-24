@@ -10,7 +10,7 @@ import {
 import type { Repo } from '../../shared/repo-types'
 import { isFolderRepo } from '../../shared/repo-kind'
 import { gitExecFileAsync } from '../git/runner'
-import { getRepoName, inspectGitRepoForRegistrationAsync } from '../git/repo'
+import { getGitRepoRootAsync, getRepoName, inspectGitRepoForRegistrationAsync } from '../git/repo'
 import { invalidateAuthorizedRootsCache } from '../ipc/registered-worktree-roots-cache'
 import { isENOENT } from '../ipc/filesystem-path-containment'
 import { findProjectAtSameRealPath } from '../project-realpath-identity'
@@ -62,6 +62,22 @@ export class RuntimeRepositoryRegistrationController {
     if (existing) {
       return this.reuseExisting(store, existing, executionHostId, kind)
     }
+    // Why: a linked worktree is its own toplevel, so the path checks miss the tracked repo it belongs
+    // to, and adding it would give one project two run targets on the same host.
+    const mainRepoRoot = gitInfo?.mainRepoPath
+      ? await getGitRepoRootAsync(gitInfo.mainRepoPath)
+      : null
+    // a folder record at that path projects onto another project, so it never stands in
+    const findMainCheckout = (): Repo | undefined =>
+      mainRepoRoot
+        ? sameHostRepos().find(
+            (repo) => !isFolderRepo(repo) && runtimePathsEqual(repo.path, mainRepoRoot)
+          )
+        : undefined
+    const mainCheckout = findMainCheckout()
+    if (mainCheckout) {
+      return this.reuseExisting(store, mainCheckout, executionHostId, 'git')
+    }
     // Local on purpose, whatever `executionHostId` stamps on the row: this controller already
     // validated and will read `path` in this process. A `runtime:` stamp is how a paired client
     // addresses the row, not a second machine holding the files.
@@ -71,7 +87,7 @@ export class RuntimeRepositoryRegistrationController {
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
     // A concurrent add of the same folder can finish while the awaits above are pending.
-    const raceWinner = findAtPath()
+    const raceWinner = findAtPath() ?? findMainCheckout()
     if (raceWinner) {
       return this.reuseExisting(store, raceWinner, executionHostId, kind)
     }
@@ -84,10 +100,16 @@ export class RuntimeRepositoryRegistrationController {
       ...detected,
       addedAt: Date.now(),
       kind,
-      ...(kind === 'git' ? { externalWorktreeVisibilityLegacy: false } : {})
+      ...(kind === 'git'
+        ? {
+            externalWorktreeVisibilityLegacy: false,
+            projectHostSetupMethod: 'imported-existing-folder' as const
+          }
+        : {})
     }
     store.addRepo(repo)
     await prepareLocalWorktreeRootForRepo(store, repo)
+    invalidateAuthorizedRootsCache()
     this.invalidate(repo.id)
     return store.getRepo(repo.id) ?? repo
   }
@@ -98,6 +120,9 @@ export class RuntimeRepositoryRegistrationController {
     executionHostId: ExecutionHostId | null | undefined,
     kind: 'git' | 'folder'
   ): Promise<Repo> {
+    // Why: re-adding a project is how a user repairs a missing worktree root or a stale roots cache.
+    await prepareLocalWorktreeRootForRepo(store, existing)
+    invalidateAuthorizedRootsCache()
     if (kind === 'folder' && !isFolderRepo(existing)) {
       const reopened = await reopenProjectAsFolder(store, existing)
       if (isFolderRepo(reopened)) {
@@ -177,6 +202,11 @@ export class RuntimeRepositoryRegistrationController {
         createdDir = true
       }
     } catch (error) {
+      // a concurrent create of the same project won the mkdir
+      const winner = findLocalAtTarget()
+      if (winner) {
+        return { repo: winner }
+      }
       const message = error instanceof Error ? error.message : String(error)
       return { error: `Failed to prepare directory: ${message}` }
     }
@@ -205,7 +235,12 @@ export class RuntimeRepositoryRegistrationController {
       ...detected,
       addedAt: Date.now(),
       kind: repoKind,
-      ...(repoKind === 'git' ? { externalWorktreeVisibilityLegacy: false } : {})
+      ...(repoKind === 'git'
+        ? {
+            externalWorktreeVisibilityLegacy: false,
+            projectHostSetupMethod: 'imported-existing-folder' as const
+          }
+        : {})
     }
     store.addRepo(repo)
     await prepareLocalWorktreeRootForRepo(store, repo)

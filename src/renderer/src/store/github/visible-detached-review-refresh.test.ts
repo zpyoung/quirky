@@ -66,7 +66,7 @@ it.each(providers)(
       expect(store.getState().hostedReviewCache[key]?.data).toBeNull()
     }
     expect(mockApi.hostedReview.forBranch).toHaveBeenCalledTimes(2)
-    expect(mockApi.gh.prForBranch).not.toHaveBeenCalled()
+    expect(mockApi.gh.refreshPRNow).not.toHaveBeenCalled()
   }
 )
 
@@ -115,7 +115,7 @@ it.each(['runtime:owner-server', 'ssh:owner-server'] as const)(
       expect(mockApi.hostedReview.forBranch).not.toHaveBeenCalled()
     } else {
       expect(mockApi.hostedReview.forBranch).toHaveBeenCalledWith(
-        expect.objectContaining({ repoOwnerExecutionHostId: executionHostId })
+        expect.objectContaining({ repoHostId: executionHostId })
       )
       expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
     }

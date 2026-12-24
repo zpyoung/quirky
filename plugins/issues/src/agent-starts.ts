@@ -1,5 +1,11 @@
 import type { Context } from '@quirky/plugin-sdk'
-import { readStart, startRequest, type StartRequest, type StartRow } from './agent-start-records'
+import {
+  readStart,
+  readStartRequest,
+  startRequest,
+  type StartRequest,
+  type StartRow
+} from './agent-start-records'
 import { projectRepos, sessionsUnavailable } from './agent-start-options'
 import { issueWorktreeName } from './issue-ids'
 import { scopedIssue } from './issue-exchange'
@@ -9,7 +15,7 @@ import { beginWork, releaseIssueStart, reserveIssueStart } from './issues-claim'
 import { IssuesError } from './issues-error'
 import { upsertLink } from './issues-relations'
 import { writeActivity } from './issues-activity'
-import { RELEASED_START_NOTE } from './issue-start-prompt'
+import { buildIssueAgentPrompt, RELEASED_START_NOTE } from './issue-start-prompt'
 import { requireIssue } from './issues-row-mapping'
 import { digest } from './profile.mjs'
 import type { ProjectCatalog } from './projects'
@@ -40,7 +46,7 @@ type Plan = { agent: string; workspaceId: string | null; hostId: string | null }
 /** Settles everything the host can be asked before the issue is reserved. */
 async function plan(
   context: StartHost,
-  catalog: ProjectCatalog,
+  _catalog: ProjectCatalog,
   request: StartRequest
 ): Promise<Plan | Refusal> {
   const { projectKey, mode } = request
@@ -90,7 +96,8 @@ function reserve(
   store: IssueStore,
   catalog: ProjectCatalog,
   request: StartRequest,
-  planned: Plan
+  planned: Plan,
+  dispatchPrompt: string
 ): void {
   const { projectKey, uid, operationId } = request
   store.write(Date.now(), (scope) => {
@@ -127,7 +134,7 @@ function reserve(
         operationId,
         digest(JSON.stringify(['agent', projectKey, operationId])),
         uid,
-        JSON.stringify(request),
+        JSON.stringify({ ...request, dispatchPrompt }),
         reservationId,
         planned.agent,
         reuse ? String(reuse.workspace_id) : planned.workspaceId,
@@ -221,7 +228,7 @@ async function dispatch(
   request: StartRequest,
   retry: boolean
 ): Promise<Outcome> {
-  const { projectKey, operationId, prompt } = request
+  const { projectKey, operationId } = request
   const read = (): StartRow => {
     const row = readStart(store.connection(), projectKey, operationId)
     if (!row) {
@@ -238,6 +245,7 @@ async function dispatch(
       : release(store, request, refused(code, reason))
   let row = read()
   const issue = scopedIssue(store.connection(), projectKey, request.uid)
+  const { prompt } = readStartRequest(row.request)
 
   if (request.mode === 'session') {
     const sessionId = request.sessionId ?? ''
@@ -321,7 +329,11 @@ export async function startAgent(
   inFlight.add(key)
   try {
     const prior = readStart(store.connection(), projectKey, operationId)
-    if (prior && prior.status !== 'refused' && prior.request !== JSON.stringify(request)) {
+    if (
+      prior &&
+      prior.status !== 'refused' &&
+      JSON.stringify(readStartRequest(prior.request).request) !== JSON.stringify(request)
+    ) {
       return refused('conflict', 'This operation is already bound to a different start.')
     }
     if (prior && prior.issue_uid !== request.uid) {
@@ -345,11 +357,19 @@ export async function startAgent(
     }
     const retry = prior?.status === 'uncertain'
     if (!retry) {
+      const issue = scopedIssue(store.connection(), projectKey, request.uid)
+      const prompt = buildIssueAgentPrompt(issue, request.prompt)
+      if (prompt.length > 65_536) {
+        return refused(
+          'invalid_argument',
+          'Shorten the prompt to leave room for the issue context.'
+        )
+      }
       const planned = await plan(context, catalog, request)
       if ('status' in planned) {
         return planned
       }
-      reserve(store, catalog, request, planned)
+      reserve(store, catalog, request, planned, prompt)
     }
     const outcome = await dispatch(store, context, catalog, request, retry)
     return outcome.status === 'applied' ? applied() : outcome

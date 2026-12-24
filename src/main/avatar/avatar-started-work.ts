@@ -2,8 +2,17 @@ import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session-turn-completion-wire'
 import type { AutomationRun, AutomationRunStatus } from '../../shared/automations-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import { isRootAgentJournalItem } from '../../shared/agent-session-journal-producer'
+import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
+import { endAvatarChatReportWait, pendingAvatarChatReport } from './avatar-chat-follow-up'
+import { sendOpenedTurn, type AvatarJournalPage } from './avatar-turn-reading'
 import { offerToAvatar } from './avatar-offer'
-import { automationRunOfferInput, failedTurnOfferInput } from './avatar-offer-inputs'
+import {
+  automationRunOfferInput,
+  failedTurnOfferInput,
+  finishedTurnOfferInput
+} from './avatar-offer-inputs'
+import { isAvatarSession } from './avatar-session-identity'
 import type { AvatarTargetStore } from './avatar-target-store'
 
 let targets: Pick<AvatarTargetStore, 'findActive'> | null = null
@@ -30,22 +39,61 @@ export function isAvatarStartedTarget(
 }
 
 /**
- * Records a failed turn of a session working in a worktree the avatar started, for its recap.
- * Never held: the turn's own notification still fires.
+ * Offers one report for the avatar's awaited message, even when a person adds a follow-up.
+ * Failures keep their existing recap and notification path.
  */
-export function offerFailedAvatarTurn(event: AgentSessionTurnCompletionEvent): void {
-  if (event.type !== 'completion' || event.completion.outcome !== 'failure') {
+export async function offerAvatarTurnCompletion(
+  event: AgentSessionTurnCompletionEvent,
+  readPage?: (sessionId: string) => Promise<AvatarJournalPage>
+): Promise<void> {
+  if (event.type !== 'completion') {
     return
   }
-  const { sessionId, turnId, scope } = event.completion
-  if (
-    isAvatarStartedTarget({
-      kind: 'worktree',
-      id: scope.workspaceId,
-      hostId: LOCAL_EXECUTION_HOST_ID
+  const { sessionId, turnId, scope, outcome, awaitingUser, completedAt } = event.completion
+  if (isAvatarSession(sessionId) || (outcome !== 'success' && outcome !== 'failure')) {
+    return
+  }
+  const turn = { sessionId, turnId, workspaceId: scope.workspaceId }
+  if (outcome === 'failure') {
+    if (
+      isAvatarStartedTarget({
+        kind: 'worktree',
+        id: scope.workspaceId,
+        hostId: LOCAL_EXECUTION_HOST_ID
+      })
+    ) {
+      offerToAvatar(failedTurnOfferInput(turn))
+    }
+    return
+  }
+  const wait = pendingAvatarChatReport(sessionId)
+  if (awaitingUser === true || wait === null || completedAt < wait.requestedAt || !readPage) {
+    return
+  }
+  try {
+    const page = await readPage(sessionId)
+    if (pendingAvatarChatReport(sessionId) !== wait) {
+      return
+    }
+    const awaited = page.submissions.find(
+      (submission) =>
+        submission.clientMessageId === wait.messageId ||
+        (wait.queuedMessageId !== undefined && submission.queuedMessageId === wait.queuedMessageId)
+    )
+    const reported = page.items.some((item) => {
+      const lifecycle = isRootAgentJournalItem(item) ? readAgentJournalTurn(item.body) : null
+      return (
+        lifecycle?.turnId === turnId &&
+        awaited !== undefined &&
+        sendOpenedTurn(lifecycle, awaited.clientMessageId, page.submissions)
+      )
     })
-  ) {
-    offerToAvatar(failedTurnOfferInput({ sessionId, turnId, workspaceId: scope.workspaceId }))
+    if (reported) {
+      endAvatarChatReportWait(wait)
+      offerToAvatar(finishedTurnOfferInput(turn))
+    }
+  } catch (error) {
+    console.warn('[avatar] could not read the awaited chat report', error)
   }
 }
 

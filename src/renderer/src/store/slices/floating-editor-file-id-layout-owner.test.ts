@@ -10,19 +10,12 @@ import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/workspa
 import { asLoaded } from '../../../../shared/workspace-layout/workspace-layout-command.test-fixture'
 
 const mocks = vi.hoisted(() => ({
-  layoutOwnerIsMain: true,
   callRuntimeRpc: vi.fn(
     async (_target: unknown, _method: string, _params: { command: LayoutCommand }) => ({
       ok: true,
       result: {}
     })
   )
-}))
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
 }))
 vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 
@@ -53,8 +46,7 @@ beforeEach(() => {
 })
 
 describe('floating workspace editor file ids', () => {
-  it('opens a floating file under the id restoring main’s copy gives it, with the switch on', () => {
-    mocks.layoutOwnerIsMain = true
+  it('opens a floating file under the id restoring main’s copy gives it', () => {
     const fileId = openFloatingFile()
 
     let main: WorkspaceLayoutModel = {
@@ -81,10 +73,5 @@ describe('floating workspace editor file ids', () => {
     const restored = buildHydratedEditorSessionState(saved, new Set([WT]), null)
     expect(restored.state.openFiles.map((file) => file.id)).toEqual([fileId])
     expect(saved.unifiedTabs?.[WT]?.map((tab) => tab.entityId)).toEqual([fileId])
-  })
-
-  it('keeps the bare path id with the switch off', () => {
-    mocks.layoutOwnerIsMain = false
-    expect(openFloatingFile()).toBe('/notes/a.md')
   })
 })

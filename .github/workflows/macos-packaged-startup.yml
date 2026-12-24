@@ -87,7 +87,8 @@ jobs:
 
   packaged-startup:
     name: packaged-startup${{ inputs.module_experiment && format(' ({0})', matrix.lane.name) || '' }}
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    needs: [stock-javascript, companion-javascript]
+    if: ${{ !cancelled() && !failure() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: macos-15
     timeout-minutes: ${{ inputs.module_experiment && 120 || 45 }}
     strategy:
@@ -103,7 +104,6 @@ jobs:
           {"name":"integration","stages":["integration"],"routes":"1/2"}]') }}
     permissions:
       contents: read
-      actions: read
     steps:
       - name: Set up local modules qualification evidence
         id: module-evidence
@@ -130,13 +130,22 @@ jobs:
       - name: Choose where the portable JavaScript is built
         id: portable
         env:
-          PORTABLE: *portable
           MODULES: ${{ inputs.module_experiment }}
           NEEDS_STOCK: ${{ contains(matrix.lane.stages, 'stock') }}
+          STOCK_SUPPORTED: ${{ needs.stock-javascript.outputs.supported }}
+          COMPANION_SUPPORTED: ${{ needs.companion-javascript.outputs.supported }}
+          STOCK_SHA: ${{ needs.stock-javascript.outputs.source_sha }}
+          COMPANION_SHA: ${{ needs.companion-javascript.outputs.source_sha }}
+          EXPECTED_SHA: ${{ github.sha }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           variant=
           stock=false
-          if [ "$PORTABLE" = true ]; then
+          if [ "$RUN_ATTEMPT" = 1 ] && [ "$STOCK_SUPPORTED" = true ] && [ "$COMPANION_SUPPORTED" = true ]; then
+            if [ "$STOCK_SHA" != "$EXPECTED_SHA" ] || [ "$COMPANION_SHA" != "$EXPECTED_SHA" ]; then
+              echo "::error::Linux JavaScript source differs from this run ($STOCK_SHA / $COMPANION_SHA != $EXPECTED_SHA)."
+              exit 1
+            fi
             variant=startup
             if [ "$MODULES" = true ]; then
               variant=candidate
@@ -306,55 +315,10 @@ jobs:
           else
             build_startup_package
           fi
-      - name: Wait for this run's stock JavaScript
-        if: *joins
-        timeout-minutes: 20
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT: &stock-artifact stock-javascript-${{ github.run_attempt }}
-          PRODUCER: stock-javascript / bundle
-        run: &await-javascript |
-          # polled because `needs` would hold the native build until the producer finished
-          started=$(date +%s)
-          run="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          missing=0
-          while true; do
-            state="$(gh api "$run/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
-              --jq ".jobs[] | select(.name == \"$PRODUCER\" or (.name | endswith(\" / $PRODUCER\"))) | .conclusion // .status")" || {
-              echo '::error::Could not read the producer job from the GitHub API.'
-              exit 1
-            }
-            case "$state" in
-              success) break ;;
-              queued | in_progress | waiting | pending | requested) ;;
-              '')
-                missing=$((missing + 1))
-                if [ "$missing" -ge 3 ]; then
-                  echo "::error::No producer job '$PRODUCER' in run attempt $GITHUB_RUN_ATTEMPT."
-                  exit 1
-                fi
-                ;;
-              *)
-                echo "::error::Producer job '$PRODUCER' ended as $state."
-                exit 1
-                ;;
-            esac
-            sleep 5
-          done
-          count="$(gh api "$run/artifacts?name=$ARTIFACT" --jq .total_count)" || {
-            echo '::error::Could not list run artifacts from the GitHub API.'
-            exit 1
-          }
-          if [ "$count" != 1 ]; then
-            echo "::error::Producer succeeded without one '$ARTIFACT' artifact (found $count): unsupported ref, or not rebuilt in this attempt, so re-run all jobs."
-            exit 1
-          fi
-          printf 'Waited for `%s`: %s s.\n\n' "$ARTIFACT" "$(($(date +%s) - started))" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/download-artifact@v8
         if: *joins
         with:
-          name: *stock-artifact
+          name: stock-javascript-${{ github.run_attempt }}
           path: ${{ runner.temp }}/stock-javascript
           digest-mismatch: error
       - name: Package the stock control
@@ -377,19 +341,10 @@ jobs:
             }
           } 2>&1 | tee "$QUIRKY_LAB_REPORT_DIR/stock-package.log"
           test -x "$QUIRKY_LAB_STOCK_EXECUTABLE"
-      - name: Wait for this run's local module companion
-        if: *joins
-        timeout-minutes: 20
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          ARTIFACT: &companion-artifact companion-javascript-${{ github.run_attempt }}
-          PRODUCER: companion-javascript / bundle
-        run: *await-javascript
       - uses: actions/download-artifact@v8
         if: *joins
         with:
-          name: *companion-artifact
+          name: companion-javascript-${{ github.run_attempt }}
           path: ${{ runner.temp }}/companion-javascript
           digest-mismatch: error
       - name: Join the portable JavaScript

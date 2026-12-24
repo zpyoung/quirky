@@ -11,7 +11,7 @@ import type { ClaudeTerminalEvidence } from '../../../shared/claude-terminal-int
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status-types'
 import type { StructuredAgentSessionStatusSink } from '../../native-chat/agent-session-wire/structured-agent-session-status-feed'
 import type { ObservedAgentStatusPaneIdentity } from '../../ipc/agent-status-ipc-boundary'
-import type { AgentHookAuthorityAttestation } from '../../agent-hooks/server'
+import type { AgentHookAuthorityAttestation, AgentHookServer } from '../../agent-hooks/server'
 import type {
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult
@@ -48,7 +48,9 @@ export type RuntimeConstructionDependencies = {
     paneKey: string,
     exitedSince?: number
   ) => Promise<'live' | 'unverifiable' | 'exited' | null>
-  reconcileAgentStatusForEndedProcess?: (paneKeys: Iterable<string>) => void
+  reconcileAgentStatusForEndedProcess?: (
+    ...args: Parameters<AgentHookServer['reconcileEndedProcessForPaneKeys']>
+  ) => void
   /** A worker attached to these panes; an exit the hook store proved before then is not its own. */
   forgetHookAgentExit?: (paneKeys: Iterable<string>) => void
   dropAgentStatusForRemovedWorktree?: (worktreeId: string, host?: ExecutionHostScope) => void

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FakeWorkstreamsProvider } from '../contracts/fake-workstreams-provider'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import { DefinitionLibrary } from '../library/definition-library'
@@ -53,10 +53,216 @@ function setupOneOff(customGates?: Partial<GateExecutionPorts>) {
     gates,
     nowMs: () => 1_700_000_000_000
   })
-  return { db, library, runs, ws, engine, coordinator }
+  return { db, library, runs, ws, scope, engine, coordinator }
 }
 
 describe('OneOffCoordinator lifecycle and isolation invariants', () => {
+  it('refuses a failed pre-run check, releases its scope, and permits a fresh start', async () => {
+    let disconnected = true
+    const { db, coordinator, runs, scope } = setupOneOff({
+      async readWorkspaceState() {
+        if (disconnected) {
+          throw new Error('connection lost')
+        }
+        return {
+          state: 'git',
+          headOid: 'b'.repeat(40),
+          dirty: false,
+          dirtyPaths: [],
+          branch: 'feat/oneoff',
+          activeSessions: 0
+        }
+      }
+    })
+    try {
+      const release = vi.spyOn(scope, 'release')
+      const input = {
+        operationId: 'op-check-failed',
+        workspaceId: 'worktree:wt-1',
+        workspaceLabel: 'feat/oneoff',
+        pipelineId: 'feature',
+        goal: 'Fix search',
+        startedBy: 'plugin' as const
+      }
+
+      const refused = await coordinator.start('project:p1', input)
+
+      expect(refused).toMatchObject({ status: 'refused', code: 'one_off_start_failed' })
+      expect(runs.getReceipt('project:p1', input.operationId, 'oneoff.start')?.result).toEqual(
+        refused
+      )
+      expect(runs.getActiveOneOffByWorkspace('project:p1', input.workspaceId)).toBeNull()
+      const released = release.mock.results[0]
+      expect(released?.type).toBe('return')
+      if (released?.type === 'return') {
+        expect(await released.value).toMatchObject({ status: 'released' })
+      }
+      disconnected = false
+      expect(await coordinator.start('project:p1', input)).toEqual(refused)
+      expect(
+        (await coordinator.start('project:p1', { ...input, operationId: 'op-check-retry' })).status
+      ).toBe('started')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('keeps a lost acquisition reply uncertain so replay can recover the same scope', async () => {
+    const { db, coordinator, ws, runs } = setupOneOff()
+    try {
+      ws.faults.failNextAcquireWithTimeout = true
+      const input = {
+        operationId: 'op-lost-acquire',
+        workspaceId: 'worktree:wt-1',
+        workspaceLabel: 'feat/oneoff',
+        pipelineId: 'feature',
+        goal: 'Fix search',
+        startedBy: 'plugin' as const
+      }
+
+      await expect(coordinator.start('project:p1', input)).rejects.toThrow(
+        'simulated_timeout_after_commit'
+      )
+      expect(runs.getReceipt('project:p1', input.operationId, 'oneoff.start')).toBeNull()
+      expect((await coordinator.start('project:p1', input)).status).toBe('started')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('keeps failed scope cleanup uncertain instead of issuing a false terminal refusal', async () => {
+    const { db, coordinator, scope, runs } = setupOneOff({
+      async readWorkspaceState() {
+        throw new Error('connection lost')
+      }
+    })
+    try {
+      vi.spyOn(scope, 'release').mockRejectedValueOnce(new Error('rollback reply lost'))
+      const input = {
+        operationId: 'op-rollback-failed',
+        workspaceId: 'worktree:wt-1',
+        workspaceLabel: 'feat/oneoff',
+        pipelineId: 'feature',
+        goal: 'Fix search',
+        startedBy: 'plugin' as const
+      }
+
+      await expect(coordinator.start('project:p1', input)).rejects.toThrow('rollback reply lost')
+      expect(runs.getReceipt('project:p1', input.operationId, 'oneoff.start')).toBeNull()
+    } finally {
+      db.close()
+    }
+  })
+
+  it('keeps a persisted run and its lease when reporting the start fails', async () => {
+    const { db, coordinator, scope, runs } = setupOneOff()
+    try {
+      vi.spyOn(scope, 'report').mockRejectedValueOnce(new Error('reply lost'))
+      const release = vi.spyOn(scope, 'release')
+      const input = {
+        operationId: 'op-report-failed',
+        workspaceId: 'worktree:wt-1',
+        workspaceLabel: 'feat/oneoff',
+        pipelineId: 'feature',
+        goal: 'Fix search',
+        startedBy: 'plugin' as const
+      }
+
+      const started = await coordinator.start('project:p1', input)
+
+      expect(started.status).toBe('started')
+      if (started.status !== 'started') {
+        throw new Error('Expected the persisted run')
+      }
+      expect(runs.getReceipt('project:p1', input.operationId, 'oneoff.start')?.result).toEqual({
+        status: 'started',
+        runId: started.run.runId
+      })
+      expect(runs.getActiveOneOffByWorkspace('project:p1', input.workspaceId)?.runId).toBe(
+        started.run.runId
+      )
+      expect(release).not.toHaveBeenCalled()
+      expect(await scope.get('project:p1', started.run.scopeId)).toMatchObject({
+        found: true,
+        snapshot: { active: true }
+      })
+      expect(await coordinator.start('project:p1', input)).toEqual(started)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('recovers a saved run even when the apply receipt could not be written', async () => {
+    const { db, coordinator, scope, runs } = setupOneOff()
+    try {
+      db.db.exec(`CREATE TEMP TRIGGER fail_apply_receipt BEFORE INSERT ON effect_receipts
+        WHEN NEW.kind = 'engine.apply' BEGIN SELECT RAISE(FAIL, 'receipt write failed'); END`)
+      const release = vi.spyOn(scope, 'release')
+      const input = {
+        operationId: 'op-apply-receipt-failed',
+        workspaceId: 'worktree:wt-1',
+        workspaceLabel: 'feat/oneoff',
+        pipelineId: 'feature',
+        goal: 'Fix search',
+        startedBy: 'plugin' as const
+      }
+
+      const started = await coordinator.start('project:p1', input)
+
+      expect(started.status).toBe('started')
+      if (started.status !== 'started') {
+        throw new Error('Expected the persisted run')
+      }
+      expect(runs.getReceipt('project:p1', input.operationId, 'oneoff.start')?.result).toEqual({
+        status: 'started',
+        runId: started.run.runId
+      })
+      expect(release).not.toHaveBeenCalled()
+      expect(await coordinator.start('project:p1', input)).toEqual(started)
+    } finally {
+      db.close()
+    }
+  })
+
+  it.each([false, true])(
+    'recovers a lost start receipt after the run ended, with apply receipt also lost: %s',
+    async (loseApplyReceipt) => {
+      const { db, coordinator, scope, runs } = setupOneOff()
+      try {
+        db.db.exec(`CREATE TEMP TRIGGER fail_start_receipt BEFORE INSERT ON effect_receipts
+        WHEN NEW.kind = 'oneoff.start' ${loseApplyReceipt ? "OR NEW.kind = 'engine.apply'" : ''}
+        BEGIN SELECT RAISE(FAIL, 'receipt write failed'); END`)
+        const acquire = vi.spyOn(scope, 'acquire')
+        const input = {
+          operationId: 'op-start-receipt-failed',
+          workspaceId: 'worktree:wt-1',
+          workspaceLabel: 'feat/oneoff',
+          pipelineId: 'feature',
+          goal: 'Fix search',
+          startedBy: 'plugin' as const
+        }
+
+        await expect(coordinator.start('project:p1', input)).rejects.toThrow('receipt write failed')
+        const run = runs.getActiveOneOffByWorkspace('project:p1', input.workspaceId)
+        if (!run) {
+          throw new Error('Expected the persisted run')
+        }
+        await coordinator.stop('project:p1', run.runId)
+        db.db.exec('DROP TRIGGER fail_start_receipt')
+        const recovered = await coordinator.start('project:p1', input)
+
+        expect(recovered).toMatchObject({
+          status: 'started',
+          run: { runId: run.runId, status: 'stopped' }
+        })
+        expect(acquire).toHaveBeenCalledTimes(1)
+        expect(await coordinator.start('project:p1', input)).toEqual(recovered)
+      } finally {
+        db.close()
+      }
+    }
+  )
+
   it('surfaces dirty-tree and live-agent warnings, blocks folder git-only pipelines, and prevents duplicate starts', async () => {
     const { db, coordinator, ws } = setupOneOff()
 

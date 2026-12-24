@@ -10,9 +10,17 @@ type RegisterAskOutcome = { askId: string } | { error: string; retryable: boolea
  * own layout on a slow host, so an `unavailable` answer is retried until the deadline. */
 export async function registerAsk(
   page: Page,
-  args: { paneKey: string; worktreeId: string; questionId: string; question: string }
+  args: {
+    paneKey: string
+    worktreeId: string
+    questionId: string
+    question: string
+    questionType?: 'text' | 'confirm'
+    requestId?: string
+    followUps?: string[]
+  }
 ): Promise<string> {
-  const requestId = `e2e-ask-${randomUUID()}`
+  const requestId = args.requestId ?? `e2e-ask-${randomUUID()}`
   const deadline = Date.now() + 15_000
   let outcome: RegisterAskOutcome
   do {
@@ -22,6 +30,8 @@ export async function registerAsk(
         worktreeId,
         questionId,
         question,
+        questionType,
+        followUps,
         requestId
       }): Promise<RegisterAskOutcome> => {
         const call = (method: string, params: unknown) =>
@@ -31,7 +41,16 @@ export async function registerAsk(
         }>
         const terminalHandle = active.ok ? (active.result.handle ?? undefined) : undefined
         const response = (await call('ask.register', {
-          spec: { questions: [{ id: questionId, type: 'text', question }] },
+          spec: {
+            questions: [
+              { id: questionId, type: questionType ?? 'text', question },
+              ...(followUps ?? []).map((followUp, index) => ({
+                id: `${questionId}-${index}`,
+                type: 'text',
+                question: followUp
+              }))
+            ]
+          },
           requestId,
           paneKey,
           ...(terminalHandle ? { terminalHandle } : {}),

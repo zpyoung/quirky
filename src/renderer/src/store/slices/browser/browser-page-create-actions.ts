@@ -18,7 +18,6 @@ import { QUIRKY_BROWSER_BLANK_URL } from '../../../../../shared/constants'
 import { closeRemoteBrowserPageInOwningEnvironment } from './browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/doc-preview-grants'
 import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/browser-page-mount-admission'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 import { recordLayoutApply } from '@/runtime/layout-apply-send'
 
 export function createBrowserPageCreateActions(
@@ -94,14 +93,12 @@ export function createBrowserPageCreateActions(
         }
       })
 
-      // Switch point: main records the page under its id before any later command names it.
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-        recordLayoutApply(get(), workspace.worktreeId, {
-          type: 'openBrowserPage',
-          browserTabId: workspaceId,
-          pageId: page.id
-        })
-      }
+      // Main records the page under its id before any later command names it.
+      recordLayoutApply(get(), workspace.worktreeId, {
+        type: 'openBrowserPage',
+        browserTabId: workspaceId,
+        pageId: page.id
+      })
       const nextWorkspace = findWorkspace(get().browserTabsByWorktree, workspaceId)
       if (nextWorkspace?.activePageId === page.id) {
         const item = Object.values(get().unifiedTabsByWorktree)
@@ -216,8 +213,8 @@ export function createBrowserPageCreateActions(
         return
       }
       const workspace = findWorkspace(get().browserTabsByWorktree, closedWorkspaceId)
-      // Switch point: main drops the page from its tab.
-      if (QUIRKY_LAYOUT_OWNER_IS_MAIN && workspace) {
+      // Main drops the page from its tab.
+      if (workspace) {
         recordLayoutApply(get(), workspace.worktreeId, {
           type: 'closeBrowserPage',
           browserTabId: closedWorkspaceId,

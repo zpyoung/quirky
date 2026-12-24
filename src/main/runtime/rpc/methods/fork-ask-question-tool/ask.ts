@@ -10,6 +10,10 @@ import {
 } from '../../../../../shared/fork-ask-question-tool/ask-question-schema'
 import type { AskDb } from '../../../../fork-ask-question-tool/ask-db'
 import { isApprovalRequestId } from '../../../approvals/approval-gate'
+import { askHoldKey } from '../../../../avatar/avatar-offer-inputs'
+import { getNeedsYouLedger } from '../../../../needs-you/needs-you-ledger'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
+import { recordAvatarUserAnswer } from '../avatar'
 import {
   AVATAR_FLOOR_REQUEST_ID_PREFIX,
   AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX
@@ -112,6 +116,23 @@ export const ASK_METHODS = [
     // C3/C4 own attribution and capability gating: register never blocks, and an ask is never
     // durably inserted for a surface no attached client can render.
     handler: async (params, { runtime, orchestrationCaller }) => {
+      if (
+        isApprovalRequestId(params.requestId) ||
+        params.requestId.startsWith(AVATAR_FLOOR_REQUEST_ID_PREFIX)
+      ) {
+        throw new PublicRpcError(
+          'invalid_argument',
+          'reserved_request_id',
+          [
+            {
+              command: 'use a different requestId',
+              why: 'approval- and avatar-floor- are reserved'
+            }
+          ],
+          undefined,
+          "Request IDs starting with approval- or avatar-floor- are reserved for Quirky's own approval gates."
+        )
+      }
       const validation = validateAskSpec(params.spec)
       if (!validation.ok) {
         throw new Error(formatSpecErrors(validation.errors))
@@ -237,7 +258,20 @@ export const ASK_METHODS = [
           validation.skipped
         )
       }
-      return registry.answer(params.askId, validation.answers, validation.skipped)
+      const item = hasUserTransportProvenance(caller, clientKind)
+        ? getNeedsYouLedger()?.openItemForHoldKey(askHoldKey(LOCAL_EXECUTION_HOST_ID, params.askId))
+        : null
+      const result = registry.answer(params.askId, validation.answers, validation.skipped)
+      // outer answer handlers claim first and own their avatar notification
+      if (result.committed && item && (item.resolution ?? null) === null) {
+        recordAvatarUserAnswer(
+          runtime,
+          item.id,
+          { askId: params.askId, answers: validation.answers, skipped: validation.skipped },
+          'ask.answer'
+        )
+      }
+      return result
     }
   }),
 

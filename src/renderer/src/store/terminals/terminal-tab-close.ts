@@ -15,7 +15,6 @@ import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from './termin
 import { startTerminalTabProviderRetirement } from './terminal-tab-close-providers'
 import { commitTerminalSurfaceClose } from './terminal-surface-close-intent'
 import { recordTerminalTabCloseThroughLayoutOwner } from './terminal-tab-close-layout-owner'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { omitUnverifiedPtyLossTabIds } from './terminal-unverified-pty-loss'
 import { removePaneKeysByTabPrefix } from '../slices/agent-status-pane-keyed-records'
 import { removeTabsAttention } from '../slices/workspace-attention/subject-attention-transitions'
@@ -246,9 +245,8 @@ export function createTerminalTabCloseActions(
         })
       )
       if (intentReason && closingWorktreeId && opts?.remoteCloseOwnedByHost !== true) {
-        // Switch point: main records the close through layout.apply.
+        // Main records the close through layout.apply.
         if (
-          !QUIRKY_LAYOUT_OWNER_IS_MAIN ||
           !recordTerminalTabCloseThroughLayoutOwner(get(), closingWorktreeId, tabId, intentReason)
         ) {
           commitTerminalSurfaceClose(closingWorktreeId, { kind: 'tab', tabId }, intentReason)

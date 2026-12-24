@@ -13,6 +13,7 @@ import {
 } from './runtime-jira-client'
 import { clearRuntimeCompatibilityCacheForTests } from './runtime-rpc-client'
 import { createCompatibleRuntimeStatusResponse } from './runtime-compatibility-test-fixture'
+import { localRuntimeApi } from './local-runtime-call.test-fixture'
 import { RuntimeRpcCallError } from './runtime-rpc-result'
 
 const runtimeCall = vi.fn()
@@ -36,7 +37,11 @@ beforeEach(() => {
   }
   vi.stubGlobal('window', {
     api: {
-      jira: localMethods,
+      runtime: localRuntimeApi(
+        Object.fromEntries(
+          Object.entries(localMethods).map(([name, method]) => [`jira.${name}`, method])
+        )
+      ),
       runtimeEnvironments: { call: runtimeCall, subscribe: runtimeSubscribe }
     }
   })
@@ -45,7 +50,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('captured Jira detail owners', () => {
-  it('reuses local IPC request arguments for every target entry point', async () => {
+  it('sends the same request arguments to the local runtime for every entry point', async () => {
     const owner = { kind: 'local' } as const
     await jiraGetIssueForTarget(owner, 'ENG-1', 'site-1')
     await jiraIssueCommentsForTarget(owner, 'ENG-1', 'site-1')

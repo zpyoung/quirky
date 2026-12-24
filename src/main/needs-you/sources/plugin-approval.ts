@@ -3,6 +3,7 @@ import {
   parseHoldKey,
   PLUGIN_APPROVAL_SOURCE_KIND,
   PLUGIN_CHOICE_SOURCE_KIND,
+  PLUGIN_CONSENT_SOURCE_KIND,
   type ParsedHoldKey
 } from '../../../shared/avatar/avatar-hold-keys'
 import {
@@ -12,6 +13,7 @@ import {
   type InboxItemOrigin
 } from '../../../shared/avatar/avatar-types'
 import type { OwnerApprovalSubmitParams } from '../../../shared/plugins/owner-approvals'
+import { needsReconsent } from '../../../shared/plugins/plugin-consent-state'
 import { AVATAR_LOCAL_HOST_ID } from '../../avatar/avatar-rpc-port'
 import { getActiveNotificationDeliveryService } from '../../notifications/notification-delivery-service'
 import {
@@ -23,6 +25,7 @@ import {
   type OwnerApprovalsPort,
   type PluginOwnerApprovalBroker
 } from '../../plugins/plugin-owner-approvals'
+import { isInvalidDiscoveredPlugin } from '../../plugins/plugin-discovery'
 import type { PluginService } from '../../plugins/plugin-service'
 import type { RuntimeConstructionServices } from '../../runtime/construction/runtime-construction-services'
 import type { QuirkyRuntimeService } from '../../runtime/quirky-runtime'
@@ -100,8 +103,14 @@ function revokeIfWithdrawn(broker: PluginOwnerApprovalBroker, pluginKey: string)
     return
   }
   broker.expirePlugin(pluginKey)
-  getNeedsYouLedger()?.resolveWhere(
-    (holdKey) => pluginApprovalKeyOf(holdKey)?.pluginKey === pluginKey,
+  const ledger = getNeedsYouLedger()
+  if (!ledger) {
+    return
+  }
+  ledger.resolveWhere(
+    (holdKey) =>
+      pluginApprovalKeyOf(holdKey)?.pluginKey === pluginKey &&
+      ledger.openItemForHoldKey(holdKey)?.source.kind !== PLUGIN_CONSENT_SOURCE_KIND,
     { by: 'source', reason: 'source-gone', at: Date.now() }
   )
 }
@@ -124,6 +133,75 @@ export function followPluginApprovalOwners(
     }
   }
   // an empty list before discovery would read as every plugin uninstalled
+  if (plugins.getDiscovered().length > 0) {
+    sweep()
+  }
+  return plugins.onChanged(sweep)
+}
+
+/** Keeps changed approvals visible even though the plugin cannot run to ask for them itself. */
+export function followPluginConsentReviews(
+  runtime: Pick<PluginApprovalRuntime, 'dispatchMobileNotification'>,
+  plugins: PluginApprovalOwners
+): () => void {
+  const sweep = (): void => {
+    const ledger = getNeedsYouLedger()
+    if (!ledger) {
+      return
+    }
+    const lists = snapshotPluginConsentLists(plugins.options)
+    const reviews = new Map<string, InboxItemInput>()
+    for (const plugin of plugins.getDiscovered()) {
+      if (
+        isInvalidDiscoveredPlugin(plugin) ||
+        pluginActivationState(plugins.options.isPluginSystemEnabled(), plugin, lists) !==
+          'pending' ||
+        !needsReconsent(plugin.grantKey ?? plugin.pluginKey, plugin.consentFingerprint, lists)
+      ) {
+        continue
+      }
+      const name = plugin.manifest.name
+      const holdKey = holdKeyOf({
+        kind: 'plugin-approval',
+        hostId: AVATAR_LOCAL_HOST_ID,
+        pluginKey: plugin.pluginKey,
+        // host consent cannot collide with a plugin's project: or folder: approvals
+        projectKey: 'host',
+        correlationId: `consent:${plugin.consentFingerprint}`
+      })
+      const title = `${name} is paused until you review its update`
+      const context =
+        'Its access or content changed since your last approval. Open Plugins on this host to review the changes and enable it again, or keep it disabled.'
+      reviews.set(holdKey, {
+        kind: 'approval',
+        source: { kind: PLUGIN_CONSENT_SOURCE_KIND, id: plugin.pluginKey },
+        holdKey,
+        title,
+        context,
+        originalText: `${title}\n${context}`,
+        floor: 'approval',
+        blocked: true,
+        informational: false,
+        directNotice: null,
+        origin: originOf(name, null)
+      })
+    }
+    for (const item of ledger.snapshot()) {
+      if (item.source.kind === PLUGIN_CONSENT_SOURCE_KIND && !reviews.has(item.holdKey)) {
+        ledger.resolve(item.holdKey, { by: 'source', reason: 'withdrawn', at: Date.now() })
+      }
+    }
+    for (const [holdKey, input] of reviews) {
+      if (ledger.openItemForHoldKey(holdKey)) {
+        continue
+      }
+      const delivery = ledger.record(input)
+      const item = ledger.openItemForHoldKey(holdKey)
+      if (item && delivery !== 'held') {
+        alert(runtime, item, input, input.origin?.workspaceLabel ?? input.source.id)
+      }
+    }
+  }
   if (plugins.getDiscovered().length > 0) {
     sweep()
   }
@@ -157,6 +235,7 @@ function originOf(pluginName: string, projectLabel: string | null): InboxItemOri
 }
 
 function itemOf(
+  pluginKey: string,
   holdKey: string,
   params: OwnerApprovalSubmitParams,
   origin: InboxItemOrigin
@@ -195,19 +274,31 @@ function itemOf(
       informational: true
     }
   }
+  const workstreamDecision = pluginKey === 'quirky.workstreams'
   return {
     ...shared,
-    kind: 'approval',
+    kind: workstreamDecision ? 'workstream-decision' : 'approval',
     floor: params.floor ?? null,
     blocked: true,
     informational: false,
-    answerOptions
+    answerOptions,
+    directNotice: workstreamDecision
+      ? {
+          channel: 'delivery-service',
+          request: {
+            source: 'needs-you',
+            title: shared.title,
+            body: origin.workspaceLabel ?? pluginKey,
+            attentionKey: holdKey
+          }
+        }
+      : null
   }
 }
 
 /** Announces a new wait through the desktop's delivery service, else straight to paired phones. */
 function alert(
-  runtime: PluginApprovalRuntime,
+  runtime: Pick<PluginApprovalRuntime, 'dispatchMobileNotification'>,
   item: { id: string },
   input: InboxItemInput,
   pluginName: string
@@ -267,6 +358,7 @@ export function pluginApprovalAttention(
       const holdKey = holdKeyFor(pluginKey, params.projectKey, params.correlationId)
       const pluginName = owners.get(broker)?.findValidPlugin(pluginKey)?.manifest.name ?? pluginKey
       const input = itemOf(
+        pluginKey,
         holdKey,
         params,
         originOf(pluginName, projectLabelOf(runtime, params.projectKey))
@@ -280,12 +372,12 @@ export function pluginApprovalAttention(
       if (open && !same) {
         ledger.resolve(holdKey, { by: 'source', reason: 'withdrawn', at: Date.now() })
       }
-      ledger.record(input)
+      const delivery = ledger.record(input)
       const recorded = ledger.openItemForHoldKey(holdKey)
       if (!recorded) {
         throw new Error('owner_approvals_unavailable')
       }
-      if (!same && !params.informational) {
+      if (!same && !params.informational && delivery !== 'held') {
         alert(runtime, recorded, input, pluginName)
       }
     },

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { resolveGitHubItemUrlRepository } from '@/components/github/github-work-item-identity'
 import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-work-item-identity'
 import { canUseGitHubRepoContext } from '@/lib/github-source-runtime-context'
@@ -157,19 +165,37 @@ export function useGitHubWorkItemDetails({
   }, [workItem, detailsCacheKey, cachedEntry])
 
   const fetchDetails = useCallback(
-    (userRefresh = false) => {
+    (userRefresh = false, showRefreshing = true) => {
       if (!workItem || !effectiveRepoId || !detailsCacheKey) {
         return
       }
-      if (workItem.id !== prevItemIdRef.current) {
+      const openingItem = workItem.id !== prevItemIdRef.current
+      if (openingItem) {
         optimisticCommentsRef.current.clear()
       }
       prevItemIdRef.current = workItem.id
 
       const cached = workItemDetailsCache.get(detailsCacheKey)
+      const rowIsNewer =
+        cached?.details &&
+        Date.parse(workItem.updatedAt) > Date.parse(cached.details.item.updatedAt)
       const hasFreshData =
-        cached?.details && Date.now() - cached.fetchedAt <= WORK_ITEM_DETAILS_FRESH_MS
-      if (cached?.pendingUserRefresh || (!userRefresh && (hasFreshData || cached?.pending))) {
+        cached?.details &&
+        !rowIsNewer &&
+        Date.now() - cached.fetchedAt <= WORK_ITEM_DETAILS_FRESH_MS
+      const stalePullRequest = workItem.type === 'pr' && Boolean(cached?.details) && !hasFreshData
+      const bypassCache = userRefresh || Boolean(rowIsNewer) || stalePullRequest
+      if (cached?.pendingUserRefresh) {
+        if (
+          showRefreshing &&
+          (userRefresh || rowIsNewer || (openingItem && stalePullRequest)) &&
+          !cached.showRefreshing
+        ) {
+          touchWorkItemDetailsCache(detailsCacheKey, { ...cached, showRefreshing: true })
+        }
+        return
+      }
+      if (!userRefresh && (hasFreshData || cached?.pending)) {
         return
       }
 
@@ -182,13 +208,14 @@ export function useGitHubWorkItemDetails({
         number: workItem.number,
         type: workItem.type,
         ownerRepo: issueRepository,
-        userRefresh
+        userRefresh: bypassCache
       })
       touchWorkItemDetailsCache(detailsCacheKey, {
         details: cached?.details ?? null,
         fetchedAt: cached?.fetchedAt ?? 0,
         pending: inflight,
-        pendingUserRefresh: userRefresh,
+        pendingUserRefresh: bypassCache,
+        showRefreshing: showRefreshing && bypassCache,
         error: cached?.error
       })
       settleDetailsFetch(detailsCacheKey, inflight)
@@ -202,13 +229,40 @@ export function useGitHubWorkItemDetails({
 
   const refreshDetails = useCallback(() => fetchDetails(true), [fetchDetails])
 
-  const displayWorkItem = useMemo<GitHubWorkItem | null>(
-    () =>
-      workItem && details?.item
-        ? { ...workItem, ...details.item, repoId: workItem.repoId }
-        : workItem,
-    [details?.item, workItem]
-  )
+  const displayWorkItem = useMemo<GitHubWorkItem | null>(() => {
+    if (!workItem || !details?.item) {
+      return workItem
+    }
+    const rowIsNewer = Date.parse(workItem.updatedAt) > Date.parse(details.item.updatedAt)
+    return rowIsNewer
+      ? { ...details.item, ...workItem }
+      : { ...workItem, ...details.item, repoId: workItem.repoId }
+  }, [details?.item, workItem])
+
+  const fetchDetailsRef = useRef(fetchDetails)
+  useLayoutEffect(() => {
+    fetchDetailsRef.current = fetchDetails
+  }, [fetchDetails])
+  const pollOpenPullRequest = displayWorkItem?.type === 'pr' && displayWorkItem.state === 'open'
+  useEffect(() => {
+    if (!pollOpenPullRequest || !detailsCacheKey) {
+      return
+    }
+    const refreshVisibleDetails = (): void => {
+      if (
+        document.visibilityState !== 'hidden' &&
+        !workItemDetailsCache.get(detailsCacheKey)?.pending
+      ) {
+        fetchDetailsRef.current(true, false)
+      }
+    }
+    const timer = setInterval(refreshVisibleDetails, WORK_ITEM_DETAILS_FRESH_MS)
+    document.addEventListener('visibilitychange', refreshVisibleDetails)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshVisibleDetails)
+    }
+  }, [detailsCacheKey, pollOpenPullRequest])
 
   const appendOptimisticComment = useCallback(
     (comment: PRComment) => {
@@ -258,8 +312,8 @@ export function useGitHubWorkItemDetails({
   const [localLabels, setLocalLabels] = useState<string[]>(workItem?.labels ?? [])
   const workItemId = workItem?.id
   const workItemLabels = workItem?.labels
-  // Why: the opening list row can be stale; the detail payload has authoritative state, so refresh the local edit UI from it.
-  const resolvedState = details?.item.state ?? workItem?.state
+  // prefer the newer source so reopening cannot turn a merged PR back into an open one.
+  const resolvedState = displayWorkItem?.state
   useEffect(() => {
     if (resolvedState) {
       setLocalState(resolvedState)
@@ -274,7 +328,7 @@ export function useGitHubWorkItemDetails({
     detailsCacheKey,
     details,
     loading: !!cachedEntry?.pending && !cachedEntry.details,
-    refreshing: cachedEntry?.pendingUserRefresh === true,
+    refreshing: cachedEntry?.showRefreshing === true,
     error: cachedEntry?.error && !cachedEntry.details ? cachedEntry.error : null,
     detailsLoaded: Boolean(cachedEntry?.details),
     displayWorkItem,

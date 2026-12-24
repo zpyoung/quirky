@@ -3,20 +3,20 @@ import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { WorkstreamClose } from './domain/workstream-close'
 import { WorkstreamCoordination } from './domain/workstream-coordination'
+import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
 import { WorkstreamDecisions } from './domain/workstream-decisions'
 import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
+import { withinSyncDeadline } from './domain/workstream-sync-deadline'
+import { recoverInterruptedOrchestratorRestarts } from './domain/workstream-orchestrator-restart'
+import { publishWorkstreamUpdates } from './domain/workstream-updates'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
-import { WorkstreamsWorkStartProvider } from './providers/work-start-provider'
+import {
+  WorkstreamsWorkStartProvider,
+  type PendingWorkStarts
+} from './providers/work-start-provider'
 import { WorkstreamsDb } from './store/workstreams-db'
 import { handlePanelAction, handlePanelRead } from './worker-panel'
 import { dispatchWorkstreamTool, type WorkstreamServices } from './worker-tools'
-
-const providerEnvelopeSchema = z.object({
-  consumer: z.string().min(1),
-  projectKey: z.string().min(1),
-  authority: z.string().min(1),
-  input: z.unknown()
-})
 
 async function requireProject(context: Context, projectKey: string): Promise<void> {
   const caller = context.invocation
@@ -32,7 +32,9 @@ async function requireProject(context: Context, projectKey: string): Promise<voi
 async function openServices(context: Context): Promise<WorkstreamServices> {
   const dir = await context.profile.directory()
   const db = new WorkstreamsDb(join(dir.path, 'workstreams.db'))
+  recoverInterruptedOrchestratorRestarts(db, context.invocation?.projectKeys ?? [])
   const lifecycle = new WorkstreamLifecycle(db, {
+    projects: context.projects,
     workspaces: context.workspaces,
     sessions: context.sessions,
     executionLeases: context.executionLeases
@@ -42,7 +44,8 @@ async function openServices(context: Context): Promise<WorkstreamServices> {
     sessions: context.sessions
   })
   const decisions = new WorkstreamDecisions(db, {
-    ownerApprovals: context.ownerApprovals
+    ownerApprovals: context.ownerApprovals,
+    sessions: context.sessions
   })
   const closer = new WorkstreamClose(db, {
     workspaces: context.workspaces,
@@ -58,38 +61,74 @@ async function verifyConsumerRequest(
   version: number,
   raw: unknown
 ): Promise<{ consumer: string; projectKey: string; input: unknown }> {
-  const env = providerEnvelopeSchema.parse(raw)
+  const caller = context.invocation
+  if (!caller || caller.kind !== 'plugin' || !caller.authority || caller.projectKeys.length !== 1) {
+    throw new Error('scope_denied')
+  }
+  const projectKey = caller.projectKeys[0]!
+  await requireProject(context, projectKey)
   const verified = await context.requests.verify({
-    consumer: env.consumer,
-    projectKey: env.projectKey,
+    consumer: caller.subject,
+    projectKey,
     name,
     version,
-    authority: env.authority
+    authority: caller.authority
   })
   if (!verified) {
     throw new Error('scope_denied')
   }
-  return { consumer: env.consumer, projectKey: env.projectKey, input: env.input }
+  return { consumer: caller.subject, projectKey, input: raw }
 }
 
-let disposed = false
+let generation = 0
+const serviceClosers = new Set<() => void>()
+const pendingWorkStarts: PendingWorkStarts = new Map()
 
 export default definePlugin({
   prepare(registry) {
-    disposed = false
+    const activation = ++generation
 
     const withServices = async <T>(
       context: Context,
       fn: (services: WorkstreamServices) => Promise<T> | T
     ): Promise<T> => {
-      if (disposed) {
+      if (activation !== generation) {
         throw new Error('stale_generation')
       }
       const services = await openServices(context)
+      if (activation !== generation) {
+        services.db.close()
+        throw new Error('stale_generation')
+      }
+      let foregroundSettled = false
+      let closed = false
+      const close = () => {
+        if (closed) {
+          return
+        }
+        try {
+          services.lifecycle.dispose()
+        } finally {
+          if (foregroundSettled) {
+            closed = true
+            serviceClosers.delete(close)
+            services.db.close()
+          }
+        }
+      }
+      serviceClosers.add(close)
       try {
         return await fn(services)
       } finally {
-        services.db.close()
+        foregroundSettled = true
+        if (activation !== generation) {
+          close()
+        } else {
+          void services.lifecycle
+            .whenIdle()
+            .then(close)
+            .catch((error: unknown) => console.error('Could not close Workstreams services', error))
+        }
       }
     }
 
@@ -138,58 +177,123 @@ export default definePlugin({
     )
 
     // UI slot commands
-    registry.command('slot.open', async () => ({ opened: true }))
-    registry.command('slot.workspace', async () => ({ opened: true }))
+    registry.command('slot.open', async () => ({ panelId: 'workstreams' }))
+    registry.command('slot.workspace', async () => ({ panelId: 'workstreams' }))
 
     // Background job reconciling resolved owner approvals back into pending workstream decisions
     registry.command('job.tick', async (context, rawInput) => {
-      if (disposed) {
+      if (activation !== generation) {
         throw new Error('stale_generation')
       }
+      const deadline = Date.now() + 20_000
       const claim = z
-        .object({ lease: z.object({ jobId: z.string(), token: z.string() }) })
+        .object({
+          lease: z.object({ jobId: z.string(), token: z.string() }),
+          job: z.object({ checkpoint: z.unknown() }).optional()
+        })
         .safeParse(rawInput)
       if (!claim.success) {
         return { ok: true }
       }
-      const catalog = await context.projects.catalog().catch(() => null)
-      if (catalog && context.ownerApprovals) {
-        await withServices(context, async (services) => {
-          for (const projectKey of catalog.approved) {
-            const page = await context.ownerApprovals
-              .changes({ projectKey, limit: 50 })
-              .catch(() => null)
-            if (!page) {
-              continue
-            }
-            const list = services.db.listWorkstreams(projectKey, { includeRestricted: true })
-            for (const item of page.items) {
-              if (item.state !== 'answered') {
-                continue
-              }
-              const ownerWs = list.find((ws) =>
-                ws.decisions.some((d) => d.id === item.correlationId && d.state !== 'settled')
-              )
-              if (ownerWs) {
-                services.decisions.settleDecision({
-                  projectKey,
-                  workstreamId: ownerWs.id,
-                  decisionId: item.correlationId,
-                  optionId: item.optionId,
-                  text: item.text,
-                  actor: item.actor ?? 'owner',
-                  role: 'owner'
-                })
-              }
-            }
-          }
+      const saved = z
+        .object({
+          reconciledId: z.string().nullable().optional(),
+          approvalCursors: z.record(z.string(), z.string().nullable()).optional()
         })
+        .safeParse(claim.data.job?.checkpoint)
+      const approvalCursors = saved.success ? (saved.data.approvalCursors ?? {}) : {}
+      const approvalDeadline = Math.min(deadline, Date.now() + 10_000)
+      const syncContext: Context = {
+        ...context,
+        ownerApprovals: {
+          ...context.ownerApprovals,
+          changes: (input) =>
+            withinSyncDeadline(approvalDeadline, () => context.ownerApprovals.changes(input)),
+          withdraw: (input) =>
+            withinSyncDeadline(approvalDeadline, () => context.ownerApprovals.withdraw(input))
+        },
+        sessions: {
+          ...context.sessions,
+          send: (input) => withinSyncDeadline(approvalDeadline, () => context.sessions.send(input))
+        }
       }
-      await context.jobs.checkpoint({
-        lease: claim.data.lease,
-        checkpoint: { lastSyncAt: Date.now() },
-        status: 'queued',
-        dueAt: Date.now() + 60_000
+      const catalog = await withinSyncDeadline(approvalDeadline, () =>
+        context.projects.catalog()
+      ).catch(() => null)
+      await withServices(syncContext, async (services) => {
+        const projects = catalog?.approved ?? []
+        await Promise.all(
+          projects.map(async (projectKey) => {
+            try {
+              let cursor: string | undefined = approvalCursors[projectKey] ?? undefined
+              while (true) {
+                const page = await syncContext.ownerApprovals
+                  ?.changes({ projectKey, cursor, limit: 50 })
+                  .catch(() => null)
+                if (!page) {
+                  break
+                }
+                if (page.items.length === 0) {
+                  approvalCursors[projectKey] = null
+                  break
+                }
+                for (const item of page.items) {
+                  if (item.state !== 'answered') {
+                    continue
+                  }
+                  const ownerWs = services.db
+                    .listWorkstreams(projectKey, { includeRestricted: true })
+                    .find((ws) =>
+                      ws.decisions.some((d) => d.id === item.correlationId && d.state !== 'settled')
+                    )
+                  if (ownerWs) {
+                    await services.decisions.settleDecision({
+                      projectKey,
+                      workstreamId: ownerWs.id,
+                      decisionId: item.correlationId,
+                      optionId: item.optionId,
+                      text: item.text,
+                      actor: item.actor ?? 'owner',
+                      role: 'owner'
+                    })
+                  }
+                }
+                if (!page.cursor || page.cursor === cursor) {
+                  approvalCursors[projectKey] = null
+                  break
+                }
+                cursor = page.cursor
+                approvalCursors[projectKey] = cursor
+              }
+              await services.decisions.deliverSettlements(projectKey)
+            } catch (error) {
+              console.error('Could not sync Workstream answers', projectKey, error)
+            }
+          })
+        )
+        const candidates = projects
+          .flatMap((projectKey) =>
+            services.db
+              .listWorkstreams(projectKey)
+              .filter((ws) => ws.status === 'active' && !ws.restricted)
+          )
+          .sort((a, b) => a.id.localeCompare(b.id))
+        const lastId = saved.success ? (saved.data.reconciledId ?? null) : null
+        const next =
+          candidates.find((ws) => lastId === null || ws.id.localeCompare(lastId) > 0) ??
+          candidates[0]
+        await context.jobs.checkpoint({
+          lease: claim.data.lease,
+          checkpoint: { lastSyncAt: Date.now(), reconciledId: next?.id ?? null, approvalCursors },
+          status: 'queued',
+          dueAt: Date.now() + 60_000
+        })
+        if (next) {
+          await reconcileWorkstreamCompletion(context, services.db, next, deadline)
+        }
+        for (const projectKey of projects) {
+          await publishWorkstreamUpdates(context, services.db, projectKey, deadline)
+        }
       })
       return { ok: true }
     })
@@ -253,7 +357,9 @@ export default definePlugin({
           const provider = new WorkstreamsWorkStartProvider(
             services.db,
             services.lifecycle,
-            services.coordination
+            services.coordination,
+            undefined,
+            pendingWorkStarts
           )
           return fn(provider, req.projectKey, req.input, context)
         })
@@ -261,6 +367,13 @@ export default definePlugin({
     }
   },
   dispose() {
-    disposed = true
+    generation += 1
+    for (const close of serviceClosers) {
+      try {
+        close()
+      } catch (error) {
+        console.error('Could not dispose Workstreams services', error)
+      }
+    }
   }
 })

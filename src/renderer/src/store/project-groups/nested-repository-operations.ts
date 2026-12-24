@@ -81,21 +81,19 @@ export function createNestedRepositoryActions(
     importNestedRepos: async (args) => {
       try {
         const target = runtimeTargetForOwnerEnvironment(args.runtimeEnvironmentId)
-        const result =
-          target.kind === 'local'
-            ? await window.api.projectGroups.importNested(args)
-            : await callRuntimeRpc<ProjectGroupImportResult>(
-                target,
-                'projectGroup.importNested',
-                {
-                  parentPath: args.parentPath,
-                  groupName: args.groupName,
-                  projectPaths: args.projectPaths,
-                  scanId: args.scanId,
-                  mode: args.mode
-                },
-                { timeoutMs: 60_000 }
-              )
+        const result = await callRuntimeRpc<ProjectGroupImportResult>(
+          target,
+          'projectGroup.importNested',
+          {
+            parentPath: args.parentPath,
+            groupName: args.groupName,
+            projectPaths: args.projectPaths,
+            scanId: args.scanId,
+            connectionId: args.connectionId,
+            mode: args.mode
+          },
+          { timeoutMs: 60_000 }
+        )
         const catalogOptions = { runtimeEnvironmentId: args.runtimeEnvironmentId }
         await get().fetchProjectGroups(catalogOptions)
         await get().fetchFolderWorkspaces(catalogOptions)

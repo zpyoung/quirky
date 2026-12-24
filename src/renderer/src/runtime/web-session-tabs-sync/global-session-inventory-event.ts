@@ -2,7 +2,7 @@ import { toRuntimeExecutionHostId } from '../../../../shared/execution-host'
 import type { RuntimeMobileSessionTabsResult } from '../../../../shared/runtime-types'
 import { recheckUnconfirmedStructuredAgentLaunches } from '../../lib/structured-agent-session-launch-unconfirmed-recheck'
 import { useAppStore } from '../../store'
-import { recoverMirroredTerminalOrphansBeforeApply } from './mirror-terminal-orphan-recovery'
+import { recoverMirroredTerminalOrphansBeforeApply } from '../session-tabs-layout-compat/mirror-terminal-orphan-recovery'
 import { queueAcceptedWebSessionTerminalSnapshot } from '../web-session-terminal-handle-events'
 import {
   recordReceivedWebSessionTabsInventory,

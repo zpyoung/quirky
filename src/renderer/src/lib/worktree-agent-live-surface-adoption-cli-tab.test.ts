@@ -1,5 +1,4 @@
-// A CLI-started terminal the window never mounted reads as unowned to the host's census. With the
-// layout-owner switch on, main shows it (placeUnshownLiveTerminals) and names its pane; every path
+// A CLI-started terminal the window never mounted reads as unowned to the host's census. Main shows it (placeUnshownLiveTerminals) and names its pane; every path
 // that finds it shows exactly main's one tab for it, and the window never asks main to adopt it.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,8 +27,6 @@ import { createTestStore } from '../store/slices/store-test-helpers'
 import { adoptLiveWorkspacePtySurfaces } from './worktree-agent-live-surface-adoption'
 import { runWorktreeAgentActivationGate } from './worktree-agent-activation-gate'
 import type { LiveTerminalSurfaceOwnerIndex } from './worktree-live-terminal-surface-owners'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
 
 type StreamDouble = {
@@ -90,7 +87,7 @@ function frameOf(model: WorkspaceLayoutModel): WorkspaceLayoutChangeFrame {
   }
 }
 
-describe('a CLI terminal the window never mounted, layout-owner build', () => {
+describe('a CLI terminal the window never mounted', () => {
   let sync: WorkspaceLayoutFrameSync | null = null
   let model: WorkspaceLayoutModel
   let streamUp: boolean

@@ -23,6 +23,7 @@ description: >-
 - Use it when the answer is a real judgment call only the user can make — choosing between two valid approaches, deciding whether to proceed with something destructive, or a value that genuinely isn't discoverable in the repo or environment.
 - Do not use it for something you can determine by reading code, config, docs, or running a command. Read first; ask second.
 - Do not use it to ask permission to proceed with what the user already asked for.
+- Report completion, status, and what to try in your normal response. Do not register an ask just to offer "Got it", "It works", "I'll check later", or optional feedback. Ask only when work actually waits for the user's decision or missing input.
 - Even inside an orchestration worker with no attached UI, call `quirky ask` — not `orchestration ask` — for a human decision. With the Quirky desktop app open, every local pane counts as having an attached UI, so the card shows there. The ask hands off to the coordinator only when no UI can render it (for example a remote host with no ask-capable client) or when the run's policy forces hand-off, and returns `unavailable` only when there's truly nowhere for the question to go.
 
 ## The Three Commands

@@ -3,7 +3,6 @@ import type { ClaudeAccountService } from '../claude-accounts/service'
 import type { ClaudeAccountSelectionTarget } from '../claude-accounts/runtime-selection'
 
 export function registerClaudeAccountHandlers(claudeAccounts: ClaudeAccountService): void {
-  ipcMain.handle('claudeAccounts:list', () => claudeAccounts.listAccounts())
   ipcMain.handle(
     'claudeAccounts:add',
     (_event, args?: ClaudeAccountSelectionTarget & { copyLink?: boolean }) =>
@@ -16,12 +15,4 @@ export function registerClaudeAccountHandlers(claudeAccounts: ClaudeAccountServi
       claudeAccounts.reauthenticateAccount(args.accountId, args.copyLink)
   )
   ipcMain.handle('claudeAccounts:waitForSignInLink', () => claudeAccounts.waitForSignInLink())
-  ipcMain.handle('claudeAccounts:remove', (_event, args: { accountId: string }) =>
-    claudeAccounts.removeAccount(args.accountId)
-  )
-  ipcMain.handle(
-    'claudeAccounts:select',
-    (_event, args: { accountId: string | null } & ClaudeAccountSelectionTarget) =>
-      claudeAccounts.selectAccount(args.accountId)
-  )
 }

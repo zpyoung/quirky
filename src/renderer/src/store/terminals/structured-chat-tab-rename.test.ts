@@ -2,9 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Tab } from '../../../../shared/tab-types'
 import { createTestStore, makeWorktree, seedStore } from '../slices/store-test-helpers'
 import { layoutApplyTestTransport } from '@/runtime/layout-apply-test-transport.test-fixture'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 
-// Main's answer to the window's layout commands, as a switch-on build sends them.
+// Main's answer to the window's layout commands.
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
     await import('@/runtime/layout-apply-test-transport.test-fixture')
@@ -64,27 +63,11 @@ function storeWithStructuredTab(): ReturnType<typeof createTestStore> {
   return store
 }
 
-function labelOf(store: ReturnType<typeof createTestStore>): string | null | undefined {
-  return store
-    .getState()
-    .unifiedTabsByWorktree[WORKTREE]?.find((tab) => tab.id === STRUCTURED_TAB_ID)?.customLabel
-}
-
-function colorOf(store: ReturnType<typeof createTestStore>): string | null | undefined {
-  return store
-    .getState()
-    .unifiedTabsByWorktree[WORKTREE]?.find((tab) => tab.id === STRUCTURED_TAB_ID)?.color
-}
-
-/** A layout-owner build sends the change to main, whose frame draws it; otherwise the window does. */
-function expectChange(windowShows: () => void, mainGets: Record<string, unknown>): void {
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    expect(layoutApplyTestTransport.sent.at(-1)).toEqual(
-      expect.objectContaining({ workspace: WORKTREE, ...mainGets })
-    )
-  } else {
-    windowShows()
-  }
+/** The change goes to main, whose frame draws it. */
+function expectChange(mainGets: Record<string, unknown>): void {
+  expect(layoutApplyTestTransport.sent.at(-1)).toEqual(
+    expect.objectContaining({ workspace: WORKTREE, ...mainGets })
+  )
 }
 
 describe('renaming a terminal tab still resolves', () => {
@@ -103,10 +86,7 @@ describe('renaming a terminal tab still resolves', () => {
     await layoutApplyTestTransport.settle()
 
     const tabs = store.getState().unifiedTabsByWorktree[WORKTREE] ?? []
-    expectChange(
-      () => expect(tabs.find((t) => t.id === TERMINAL_UNIFIED_ID)?.customLabel).toBe('Build logs'),
-      { type: 'renameTab', tabId: TERMINAL_UNIFIED_ID, title: 'Build logs' }
-    )
+    expectChange({ type: 'renameTab', tabId: TERMINAL_UNIFIED_ID, title: 'Build logs' })
     expect(tabs.find((t) => t.id === STRUCTURED_TAB_ID)?.customLabel).toBeNull()
   })
 })
@@ -116,7 +96,7 @@ describe('recoloring a structured chat tab', () => {
     const store = storeWithStructuredTab()
     store.getState().setTabColor(STRUCTURED_TAB_ID, 'red')
     await layoutApplyTestTransport.settle()
-    expectChange(() => expect(colorOf(store)).toBe('red'), {
+    expectChange({
       type: 'setTabProps',
       tabId: STRUCTURED_TAB_ID,
       color: 'red'
@@ -131,14 +111,14 @@ describe('renaming a structured chat tab', () => {
     await layoutApplyTestTransport.settle()
     // Guard: without the intermediate assertion this case passes on a rename
     // that never wrote anything, since the label starts out null too.
-    expectChange(() => expect(labelOf(store)).toBe('Flaky retry test'), {
+    expectChange({
       type: 'renameTab',
       tabId: STRUCTURED_TAB_ID,
       title: 'Flaky retry test'
     })
     store.getState().setTabCustomTitle(STRUCTURED_TAB_ID, null)
     await layoutApplyTestTransport.settle()
-    expectChange(() => expect(labelOf(store)).toBeNull(), {
+    expectChange({
       type: 'renameTab',
       tabId: STRUCTURED_TAB_ID,
       title: null

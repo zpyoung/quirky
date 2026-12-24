@@ -1,4 +1,5 @@
 import type { AgentStatusEntry } from '../../../../shared/agent-status-types'
+import { terminalProseQuestion } from '../../../../shared/agent-prose-question'
 import { parsePaneKey, makePaneKey, isTerminalLeafId } from '../../../../shared/stable-pane-id'
 import { isClientAuthoritativeAgentStatusPane } from '@/components/terminal-pane/renderer-owned-agent-status-registry'
 import { normalizeCompatibleAgentStatusEntryForOwner } from '../../../../shared/agent-title-owner'
@@ -74,14 +75,14 @@ export function isMirroredAgentPaneKeyForTabs(
   return parsed !== null && tabIds.has(parsed.tabId)
 }
 
-/** Host states the client's byte pipeline cannot observe: permission blocks and
- *  interactive question cards reach the host over its HTTP agent hook, never
- *  through PTY bytes, so they must pierce the client-authority fence. */
+/** Host-only permission blocks, question cards and final prose questions outrank byte-derived status. */
 export function hostAgentStatusPiercesClientAuthority(entry: AgentStatusEntry): boolean {
   // Why: a row restored across a host restart is unverifiable, so it never outranks live bytes.
   return (
     entry.restoredUnconfirmed !== true &&
-    (entry.state === 'blocked' || entry.interactivePrompt != null)
+    (entry.state === 'blocked' ||
+      entry.interactivePrompt != null ||
+      terminalProseQuestion(entry) !== null)
   )
 }
 

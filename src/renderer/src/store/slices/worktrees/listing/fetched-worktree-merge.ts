@@ -65,6 +65,53 @@ export function preserveConcurrentManualOrder<T extends Worktree>(
   })
 }
 
+const USER_SET_FIELDS = [
+  'isPinned',
+  'workspaceStatus',
+  'workspaceStatusReviewOverride',
+  'comment',
+  'isArchived'
+] as const
+
+function withLatestUserEdit<T extends Worktree, K extends (typeof USER_SET_FIELDS)[number]>(
+  listed: T,
+  started: Worktree,
+  latest: Worktree,
+  field: K
+): T {
+  return latest[field] !== started[field] && listed[field] === started[field]
+    ? { ...listed, [field]: latest[field] }
+    : listed
+}
+
+/** Keeps what the user set on a workspace while a listing that still reports the old value was in flight. */
+export function preserveConcurrentUserEdits<T extends Worktree>(
+  incoming: readonly T[],
+  requestStarted: readonly Worktree[] | undefined,
+  current: readonly Worktree[] | undefined,
+  matchesRefreshHost: (worktree: Worktree) => boolean
+): T[] {
+  if (!requestStarted || !current) {
+    return [...incoming]
+  }
+  const startedById = new Map(
+    requestStarted.filter(matchesRefreshHost).map((worktree) => [worktree.id, worktree])
+  )
+  const currentById = new Map(
+    current.filter(matchesRefreshHost).map((worktree) => [worktree.id, worktree])
+  )
+  return incoming.map((worktree) => {
+    const started = startedById.get(worktree.id)
+    const latest = currentById.get(worktree.id)
+    return started && latest
+      ? USER_SET_FIELDS.reduce(
+          (listed, field) => withLatestUserEdit(listed, started, latest, field),
+          worktree
+        )
+      : worktree
+  })
+}
+
 export function preserveConcurrentDisplayName<T extends Worktree>(
   incoming: readonly T[],
   requestStarted: readonly Worktree[] | undefined,
@@ -188,8 +235,13 @@ export function mergeFetchedWorktrees(
     const refreshResult = {
       ...args.refresh.result,
       worktrees: preserveConcurrentDisplayName(
-        preserveConcurrentManualOrder(
-          args.refresh.result.worktrees,
+        preserveConcurrentUserEdits(
+          preserveConcurrentManualOrder(
+            args.refresh.result.worktrees,
+            args.requestStartedWorktrees,
+            currentWorktrees,
+            (worktree) => worktreeMatchesHost(worktree, args.hostId, matchOptions)
+          ),
           args.requestStartedWorktrees,
           currentWorktrees,
           (worktree) => worktreeMatchesHost(worktree, args.hostId, matchOptions)

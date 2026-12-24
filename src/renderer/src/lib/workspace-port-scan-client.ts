@@ -102,9 +102,6 @@ export async function runWorkspacePortScanForTarget(
   repoId?: string
 ): Promise<WorkspacePortScanResult> {
   const params = repoId ? { repoId } : {}
-  if (target.kind === 'local') {
-    return requireWorkspacePortScanResult(await window.api.workspacePorts.scan(params))
-  }
   try {
     const result = await callRuntimeRpc<WorkspacePortScanResult>(
       target,
@@ -224,9 +221,6 @@ export async function probeWorkspacePortPageForTarget(
   target: RuntimeClientTarget,
   request: WorkspacePortPageProbeRequest
 ): Promise<WorkspacePortPageProbeResult | null> {
-  if (target.kind === 'local') {
-    return window.api.workspacePorts.probePage(request)
-  }
   try {
     return await callRuntimeRpc<WorkspacePortPageProbeResult>(
       target,

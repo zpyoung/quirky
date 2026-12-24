@@ -1,7 +1,6 @@
 // Which file an editor tab shows. The window keys a file by its path, or by its owned id when
 // another owner holds the path, it is floating, or it moved to its file's workspace.
 
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { ownedEditorFileId } from '../workspace-session-pane-ownership'
 import type { LayoutEditorFile } from './workspace-layout-model'
 
@@ -10,22 +9,18 @@ type FileOwner = Pick<LayoutEditorFile, 'filePath' | 'runtimeEnvironmentId'>
 export function editorTabShowsFile(entityId: string, file: FileOwner, worktreeId: string): boolean {
   return (
     entityId === file.filePath ||
-    // Why the switch: a headless host saves through this code in shipped builds too.
-    (QUIRKY_LAYOUT_OWNER_IS_MAIN &&
-      entityId === ownedEditorFileId(file.filePath, worktreeId, file.runtimeEnvironmentId))
+    entityId === ownedEditorFileId(file.filePath, worktreeId, file.runtimeEnvironmentId)
   )
 }
 
 /**
- * A file record's key among its workspace's records in this process: its path, and in a
- * layout-owner build its runtime owner too, since a local and a runtime-environment file can share
- * a path. A layout frame's records keep one key in every build (workspace-layout-records.ts).
+ * A file record's key among its workspace's records in this process: its path and
+ * its runtime owner, since a local and a runtime-environment file can share
+ * a path. A layout frame's records keep one key (workspace-layout-records.ts).
  */
 export function editorFileKey(file: FileOwner): string {
   // Why no worktree: every record keyed here belongs to one workspace, or moves between two.
-  return QUIRKY_LAYOUT_OWNER_IS_MAIN
-    ? ownedEditorFileId(file.filePath, '', file.runtimeEnvironmentId)
-    : file.filePath
+  return ownedEditorFileId(file.filePath, '', file.runtimeEnvironmentId)
 }
 
 export function sameEditorFile(a: FileOwner, b: FileOwner): boolean {
@@ -49,16 +44,12 @@ type EditorWorkspace<F> = {
   editorFiles?: readonly F[]
 }
 
-/** The record an editor tab shows; in a layout-owner build a bare path skips owned-id tabs' records. */
+/** The record an editor tab shows; a bare path skips owned-id tabs' records. */
 export function editorTabFile<F extends FileOwner>(
   workspace: EditorWorkspace<F>,
   entityId: string
 ): F | undefined {
-  return QUIRKY_LAYOUT_OWNER_IS_MAIN
-    ? editorTabFiles(workspace, entityId)[0]
-    : workspace.editorFiles?.find((file) =>
-        editorTabShowsFile(entityId, file, workspace.worktreeId)
-      )
+  return editorTabFiles(workspace, entityId)[0]
 }
 
 /** Whether an editor file id names this record, as `editorTabFile` resolves it. */
@@ -67,9 +58,7 @@ export function editorTabNamesFile<F extends FileOwner>(
   entityId: string,
   file: F
 ): boolean {
-  return QUIRKY_LAYOUT_OWNER_IS_MAIN
-    ? editorTabFile(workspace, entityId) === file
-    : editorTabShowsFile(entityId, file, workspace.worktreeId)
+  return editorTabFile(workspace, entityId) === file
 }
 
 /**

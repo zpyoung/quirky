@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AvatarAnswerFields } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { ruleScopeSchema, avatarTargetSchema } from '../../shared/avatar/avatar-schema'
 import {
   AVATAR_RULE_CONDITION_VALUES,
@@ -7,10 +8,7 @@ import {
 import {
   ruleLimitSuffix,
   ruleProposalSuffix,
-  scopeNeedsItemHost,
-  settleRefusal,
-  settleableKinds,
-  type AvatarRuleContext
+  settleableKinds
 } from '../../shared/avatar/avatar-rules'
 import {
   ACTION_RULE_EFFECT_VALUES,
@@ -45,7 +43,8 @@ import {
 import { confirmedRuleAction, scopeNarrowsOrEquals } from './avatar-rule-confirmation'
 import { AVATAR_LOCAL_HOST_ID, isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
-import { resolveInboxItemRuleContext } from './avatar-target-resolution'
+import { avatarSettlementRuleRefusal } from './avatar-settlement-rules'
+import type { AvatarTerminalQuestionPort } from './avatar-terminal-questions'
 
 /** A refusal of one of your `avatar.*` calls; the RPC layer turns it into a wire error. */
 export class AvatarSettlementError extends Error {
@@ -71,6 +70,7 @@ export type AvatarSettlementDeps = {
   /** Where a repo sits on this host's disk, so a confirmed command pattern can record its script. */
   repoPath?: (repoId: string) => string | null
   now?: () => number
+  terminalQuestions?: AvatarTerminalQuestionPort
 }
 
 /** The hold's deadline or lease end can move a claimed item between these while its action runs. */
@@ -84,7 +84,8 @@ const ANSWERABLE_STATES: readonly InboxItemState[] = [
 const SettleArgs = z.object({
   itemId: z.string(),
   ruleId: z.string(),
-  answer: z.object({ optionId: z.string().optional(), text: z.string().optional() })
+  expectedQuestionDigest: z.string().optional(),
+  answer: AvatarAnswerFields
 })
 const PassArgs = z.object({ itemIds: z.array(z.string()), summary: z.string().optional() })
 const RuleAddArgs = z.object({
@@ -166,6 +167,7 @@ export class AvatarSettlement implements AvatarInHostPort {
   /**
    * Answers an open item under a confirmed rule the avatar cites. Your kinds and floor items are
    * never settled, and a remote item's action is forwarded only for kinds the settle table lists.
+   * Live terminal prose questions use question rules and keep their original Needs you receipt.
    * On a failed action the item stays as it was.
    */
   async settle(args: z.infer<typeof SettleArgs>): Promise<{ item: InboxItem }> {
@@ -191,30 +193,49 @@ export class AvatarSettlement implements AvatarInHostPort {
       throw cannotSettle('not-forwarded', { itemId: item.id })
     }
     const resolution: NeedsYouResolution = { by: 'rule', ruleId: rule.id, at: this.now() }
-    if (!this.claimItem(item.id, ['held', 'batched'], resolution)) {
+    const terminalQuestion = item.kind === 'permission'
+    if (
+      !this.claimItem(
+        item.id,
+        terminalQuestion ? ANSWERABLE_STATES : ['held', 'batched'],
+        resolution
+      )
+    ) {
       throw cannotSettle('item-not-open', { itemId: item.id })
     }
     let actions: string[]
     try {
-      actions = await runItemAction(
-        (hostId, method, params) => this.deps.rpc.call(hostId, method, params),
-        item,
-        args.answer,
-        'settle'
-      )
+      if (terminalQuestion) {
+        const port = this.deps.terminalQuestions
+        if (port === undefined) {
+          throw cannotSettle('terminal-question-unavailable', { itemId: item.id })
+        }
+        actions = await port.answer(item, args.answer, args.expectedQuestionDigest)
+      } else {
+        actions = await runItemAction(
+          (hostId, method, params) => this.deps.rpc.call(hostId, method, params),
+          item,
+          args.answer,
+          'settle'
+        )
+      }
     } catch (error) {
-      this.releaseClaim(item.id, resolution)
+      this.releaseClaim(item.id, resolution, terminalQuestion)
       if (error instanceof AvatarItemActionError) {
         throw cannotSettle(error.reason, { itemId: item.id })
       }
       throw error
     }
-    const [settled] = stores.inbox.transition([item.id], ANSWERABLE_STATES, (current) => ({
-      ...current,
-      state: 'settled',
-      settledBy: { ruleId: rule.id, actions },
-      resolution: current.resolution ?? resolution
-    }))
+    const [settled] = stores.inbox.transition(
+      [item.id],
+      terminalQuestion ? [...ANSWERABLE_STATES, 'resolved'] : ANSWERABLE_STATES,
+      (current) => ({
+        ...current,
+        state: 'settled',
+        settledBy: { ruleId: rule.id, actions },
+        resolution: current.resolution ?? resolution
+      })
+    )
     await this.deps.hold.release([item.id], 'settled')
     getNeedsYouLedger()?.publish(item.id)
     if (stores.inbox.get(item.id) === null) {
@@ -230,17 +251,7 @@ export class AvatarSettlement implements AvatarInHostPort {
 
   /** `settleRefusal`, reading the item's repo and project from its host when a repo or project rule needs them. */
   async settleRefusalOnHost(rule: AvatarRule, item: InboxItem): Promise<string | null> {
-    const refusal = settleRefusal(rule, item)
-    if (refusal !== 'rule-out-of-scope' || !scopeNeedsItemHost(rule.scope)) {
-      return refusal
-    }
-    let context: AvatarRuleContext
-    try {
-      context = await resolveInboxItemRuleContext(this.deps.rpc, item)
-    } catch {
-      return 'rule-scope-unresolved'
-    }
-    return settleRefusal(rule, item, context)
+    return avatarSettlementRuleRefusal(this.deps.rpc, rule, item, this.deps.terminalQuestions)
   }
 
   private addRule(
@@ -523,11 +534,21 @@ export class AvatarSettlement implements AvatarInHostPort {
    * Gives back a claim whose action failed, so the item can be answered or settled again. Matches
    * the item in any open state because the hold may have delivered it directly meanwhile.
    */
-  private releaseClaim(itemId: string, resolution: NeedsYouResolution): void {
-    this.deps.stores.inbox.transition([itemId], ANSWERABLE_STATES, (current) =>
-      current.resolution?.by === resolution.by && current.resolution.at === resolution.at
-        ? { ...current, resolution: null }
-        : current
+  private releaseClaim(
+    itemId: string,
+    resolution: NeedsYouResolution,
+    sourceMayHaveEnded = false
+  ): void {
+    this.deps.stores.inbox.transition(
+      [itemId],
+      sourceMayHaveEnded ? [...ANSWERABLE_STATES, 'resolved'] : ANSWERABLE_STATES,
+      (current) =>
+        current.resolution?.by === resolution.by && current.resolution.at === resolution.at
+          ? {
+              ...current,
+              resolution: current.state === 'resolved' ? { by: 'source', at: this.now() } : null
+            }
+          : current
     )
   }
 

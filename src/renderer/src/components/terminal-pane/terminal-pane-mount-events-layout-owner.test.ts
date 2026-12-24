@@ -14,8 +14,6 @@ import {
   endLayoutFramePositions,
   layoutFramesFlowing
 } from '@/runtime/layout-frame-position'
-
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 const sendLayoutApply = vi.hoisted(() => vi.fn())
 vi.mock('@/runtime/layout-apply-send', () => ({
   sendLayoutApply,
@@ -70,7 +68,7 @@ function install(manager: PaneManager, ptyDeps: { startup?: unknown } = {}): () 
   })
 }
 
-describe('a split main asked for, mounted in a layout-owner build', () => {
+describe('a split main asked for, mounted', () => {
   afterEach(() => {
     sendLayoutApply.mockReset()
     _resetTerminalPaneSplitRequestRoutingForTests()

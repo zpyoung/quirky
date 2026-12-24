@@ -135,6 +135,33 @@ describe('AvatarHold', () => {
     vi.useRealTimers()
   })
 
+  it('keeps finished reports for automatic cleanup but lets a requested cleanup ignore them', () => {
+    const { hold, stores } = desktopHold()
+    const worktreeId = 'repo::/work/finished'
+    try {
+      hold.setPresence(lease())
+      hold.offer(
+        input({
+          kind: 'finished',
+          source: { kind: 'terminal', id: 'terminal-1', worktreeId },
+          holdKey: 'done:workspace:1'
+        })
+      )
+      expect(hold.holdsWorktree(worktreeId)).toBe(true)
+      expect(hold.holdsWorktree(worktreeId, true)).toBe(false)
+      hold.offer(
+        input({
+          source: { kind: 'ask', id: 'question-1', worktreeId },
+          holdKey: 'ask:local:question-1'
+        })
+      )
+      expect(hold.holdsWorktree(worktreeId, true)).toBe(true)
+    } finally {
+      hold.dispose()
+      stores.database.close()
+    }
+  })
+
   it('records an offer as direct while no lease is live, so the caller notifies as today', () => {
     const { hold, stores, dispatched } = desktopHold()
 

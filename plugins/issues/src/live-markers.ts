@@ -6,7 +6,7 @@ import { hydrateIssues, loadIssueRows } from './issues-row-mapping'
 
 export type LiveMarker =
   | { kind: 'pr'; number: number; checks: 'success' | 'failure' | 'pending' | null }
-  | { kind: 'agent'; agent: string }
+  | { kind: 'agent'; agent: string; state: 'active' | 'idle' | 'waiting' | 'unknown' }
 
 const SESSIONS_PER_TICK = 5
 
@@ -35,15 +35,53 @@ function liveMarker(db: DatabaseSync, issue: IssueRecord): LiveMarker | null {
   const { agentSessionId } = worker.session
   return agentSessionId && sessionEnded(db, issue.uid, agentSessionId)
     ? null
-    : { kind: 'agent', agent: worker.tool }
+    : { kind: 'agent', agent: worker.tool, state: 'unknown' }
 }
 
 export function withLiveMarker(db: DatabaseSync, issue: IssueRecord) {
   return { ...issue, live: liveMarker(db, issue) }
 }
 
+/** Projects current host states without treating a launch receipt as evidence of work. */
+export async function withLiveMarkers(
+  db: DatabaseSync,
+  context: Pick<Context, 'sessions' | 'contracts'>,
+  issues: IssueRecord[]
+) {
+  const marked = issues.map((issue) => withLiveMarker(db, issue))
+  if (context.contracts?.['sessions.directory'] !== 1) {
+    return marked
+  }
+  const projects = new Set(
+    marked.filter((issue) => issue.live?.kind === 'agent').map((issue) => issue.projectKey)
+  )
+  await Promise.all(
+    [...projects].map(async (projectKey) => {
+      try {
+        const { sessions } = await context.sessions.list({ projectKey })
+        const states = new Map(sessions.map((session) => [session.sessionId, session.state]))
+        for (const issue of marked) {
+          if (issue.projectKey !== projectKey || issue.live?.kind !== 'agent') {
+            continue
+          }
+          const worker = issue.workedBy
+          const sessionId = worker?.kind === 'agent' ? worker.session.agentSessionId : null
+          issue.live.state = sessionId ? (states.get(sessionId) ?? 'unknown') : 'unknown'
+        }
+      } catch {
+        // unreachable or older hosts cannot prove the agent is working
+      }
+    })
+  )
+  return marked
+}
+
 /** Adds markers to the summary rows the panel inbox reads, which carry only a uid. */
-export function withRowMarkers<T extends Record<string, unknown>>(db: DatabaseSync, rows: T[]) {
+export async function withRowMarkers<T extends Record<string, unknown>>(
+  db: DatabaseSync,
+  context: Pick<Context, 'sessions' | 'contracts'>,
+  rows: T[]
+) {
   const issues = hydrateIssues(
     db,
     loadIssueRows(
@@ -51,7 +89,8 @@ export function withRowMarkers<T extends Record<string, unknown>>(db: DatabaseSy
       rows.map((row) => String(row.uid))
     )
   )
-  const markers = new Map(issues.map((issue) => [issue.uid, liveMarker(db, issue)]))
+  const marked = await withLiveMarkers(db, context, issues)
+  const markers = new Map(marked.map((issue) => [issue.uid, issue.live]))
   return rows.map((row) => ({ ...row, live: markers.get(String(row.uid)) ?? null }))
 }
 

@@ -28,6 +28,8 @@ export type AvatarTurnTrackerDeps = {
   record(turnId: string, origin: AvatarTurnOriginRecord, pendingWakes: Record<string, string>): void
   /** Inbox items in these states, for a batch whose targets this process didn't see woken. */
   inboxItems(states: InboxItem['state'][]): InboxItem[]
+  /** A wake has reached a running turn, so report-only items no longer need a hold. */
+  onBatchDelivered?: (items: readonly InboxItem[]) => void
   warn(message: string, fields: Record<string, unknown>): void
 }
 
@@ -45,7 +47,7 @@ export class AvatarTurnTracker {
   private reading: Promise<void> | null = null
   private reread = false
   private launchSeedPending = false
-  private readonly batchTargets = new Map<string, string[]>()
+  private readonly batches = new Map<string, readonly InboxItem[]>()
 
   constructor(private readonly deps: AvatarTurnTrackerDeps) {}
 
@@ -59,7 +61,7 @@ export class AvatarTurnTracker {
   }
 
   rememberBatch(batch: Pick<InboxBatch, 'batchId' | 'items'>): void {
-    this.batchTargets.set(batch.batchId, inboxBatchTargetKeys(batch.items))
+    this.batches.set(batch.batchId, batch.items)
   }
 
   reset(): void {
@@ -149,6 +151,9 @@ export class AvatarTurnTracker {
       { origin: context.origin, batchId: context.batchId },
       pendingWakes
     )
+    if (wake && context.batchId !== null) {
+      this.deps.onBatchDelivered?.(this.batches.get(context.batchId) ?? [])
+    }
   }
 
   private inboxTurn(turnId: string, batchId: string | null): AvatarTurnContext {
@@ -163,9 +168,9 @@ export class AvatarTurnTracker {
   }
 
   private targetsOf(batchId: string): string[] {
-    const known = this.batchTargets.get(batchId)
+    const known = this.batches.get(batchId)
     if (known) {
-      return known
+      return inboxBatchTargetKeys(known)
     }
     const items = this.deps
       .inboxItems(['batched', 'held', 'settled'])

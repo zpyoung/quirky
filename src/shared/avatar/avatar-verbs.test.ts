@@ -26,6 +26,7 @@ const NEVER_PREFIXES = [
 // methods under a never prefix that a catalog verb reaches by design: reads, one chat's cancel and approval
 const OPENED_UNDER_NEVER_PREFIXES = new Set([
   'terminal.read',
+  'terminal.send',
   'settings.get',
   'settings.update',
   'jira.getIssue',
@@ -35,6 +36,7 @@ const OPENED_UNDER_NEVER_PREFIXES = new Set([
   'linear.agentIssueList',
   'linear.agentSearchIssues',
   'agentSession.history',
+  'agentSession.agents',
   'agentSession.cancel',
   'agentSession.respondToApproval'
 ])

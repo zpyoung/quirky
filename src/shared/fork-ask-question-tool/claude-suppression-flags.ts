@@ -7,4 +7,4 @@ export const CLAUDE_ASK_SUPPRESSION_DISALLOWED_TOOLS_FLAG = '--disallowedTools'
 export const CLAUDE_ASK_SUPPRESSION_DISALLOWED_TOOLS_VALUE = 'AskUserQuestion'
 export const CLAUDE_ASK_SUPPRESSION_SYSTEM_PROMPT_FLAG = '--append-system-prompt'
 export const CLAUDE_ASK_SUPPRESSION_SYSTEM_PROMPT_VALUE =
-  'When you need to ask the user a question, run the quirky ask CLI (see the quirky-ask skill) instead of asking in chat.'
+  'Use the quirky ask CLI (see the quirky-ask skill) only for a real decision or missing input that needs the user before work can continue. Report completion, status, and what to try in your normal response. Never turn a report into an acknowledgment or optional-feedback question such as "Got it", "It works", or "I will check later".'

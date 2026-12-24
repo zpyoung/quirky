@@ -604,16 +604,32 @@ describe('ChatSessionComposer engine choice', () => {
   describe('the avatar composer (SC-10)', () => {
     const avatar = (prefix: string | null) => ({ takeMessagePrefix: vi.fn(() => prefix) })
 
-    it('never steers: a steer while a turn runs queues the message and leaves the turn alone', async () => {
-      const controller = baseController({ send: vi.fn(() => 'queued') })
-      renderComposer(controller, { avatar: avatar(null), working: true })
+    it('steers an explicit correction with its screen context while a turn runs', async () => {
+      const controller = baseController()
+      const screen = avatar('<screen-context>{}</screen-context>')
+      renderComposer(controller, { avatar: screen, working: true })
 
-      const result = await mocks.composer.current?.onSubmit('also pause billing', [], {
+      const result = await mocks.composer.current?.onSubmit("Wait, don't start a second one", [], {
         intent: 'steer'
       })
 
-      expect(result).toBe('queued')
-      expect(controller.send).toHaveBeenCalledWith('also pause billing', [])
+      expect(result).toBe(true)
+      expect(controller.send).toHaveBeenCalledExactlyOnceWith(
+        "<screen-context>{}</screen-context>\nWait, don't start a second one",
+        [],
+        { steer: true }
+      )
+      expect(screen.takeMessagePrefix).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps an ordinary avatar follow-up on the queue path', async () => {
+      const controller = baseController({ send: vi.fn(() => 'queued') })
+      renderComposer(controller, { avatar: avatar(null), working: true })
+
+      expect(
+        await mocks.composer.current?.onSubmit('also pause billing', [], { intent: 'send' })
+      ).toBe('queued')
+      expect(controller.send).toHaveBeenCalledExactlyOnceWith('also pause billing', [])
     })
 
     it('Stop interrupts the running turn through the chat stop', () => {

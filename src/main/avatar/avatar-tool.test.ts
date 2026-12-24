@@ -111,6 +111,38 @@ describe('createAvatarToolServer', () => {
     })
   })
 
+  it('carries MCP cancellation to an in-flight gate call', async () => {
+    const controller = new AbortController()
+    const invoke = vi.fn(async (_sessionId: string, _call: unknown, signal?: AbortSignal) => {
+      controller.abort()
+      if (signal?.aborted) {
+        throw new AvatarGateError('avatar_floor_cancelled', 'Cleanup stopped.')
+      }
+      return { result: { removed: true } }
+    })
+    const server = createAvatarToolServer('avatar-session', fakeGate(invoke))
+    const result = ToolCallResult.parse(
+      await mcpHandler(server, 'tools/call')(
+        {
+          method: 'tools/call',
+          params: {
+            name: 'quirky',
+            arguments: {
+              verb: 'worktree.rmBatch',
+              args: { worktrees: ['finished'] }
+            }
+          }
+        },
+        { signal: controller.signal }
+      )
+    )
+    expect(result.isError).toBe(true)
+    expect(JSON.parse(result.content[0]?.text ?? '')).toMatchObject({
+      ok: false,
+      error: { code: 'avatar_floor_cancelled' }
+    })
+  })
+
   it('returns a gate refusal as an error result', async () => {
     const invoke = vi.fn(async () => {
       throw new AvatarGateError('avatar_merge_not_allowed', 'Merging needs a rule that allows it.')

@@ -11,8 +11,6 @@ import { createMobileCreateTestNotifier } from '../../quirky-runtime-test-scenar
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-pane-tree'
 import { ProvisioningRuntime } from '../../quirky-runtime-layout-owner-start-fixture'
 
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
 const TAB_ID = 'host-tab'
 const NEW_LEAF_ID = '22222222-2222-4222-8222-222222222222'
 
@@ -40,7 +38,7 @@ function graph() {
   }
 }
 
-describe('a split of a pane the window draws, in a layout-owner build', () => {
+describe('a split of a pane the window draws', () => {
   function setup() {
     const store = makeRuntimeStoreWithWorkspaceSession(makeWorkspaceSessionWithHeadlessTerminal())
     const notifier = { ...createMobileCreateTestNotifier(vi.fn()), closeTerminalPane: vi.fn() }

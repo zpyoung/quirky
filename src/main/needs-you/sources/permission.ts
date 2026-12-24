@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { holdKeyOf } from '../../../shared/avatar/avatar-hold-keys'
 import {
   AVATAR_ORIGINAL_TEXT_MAX,
@@ -5,9 +6,23 @@ import {
   type InboxItemInput
 } from '../../../shared/avatar/avatar-types'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
+import { terminalProseQuestion } from '../../../shared/agent-prose-question'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status-ipc-payload'
 import { hookRowAgentPhase, type AgentPhase } from '../../../shared/agent-transitions'
-import type { NeedsYouItem } from '../../../shared/needs-you/needs-you-types'
+import {
+  TERMINAL_APPROVAL_SOURCE_KIND,
+  TERMINAL_QUESTION_SOURCE_KIND,
+  type NeedsYouItem
+} from '../../../shared/needs-you/needs-you-types'
+import {
+  CODEX_ASYNC_QUESTION_TOOL,
+  parseCodexAsyncChoice,
+  type CodexAsyncChoice
+} from '../../../shared/codex-async-question-input'
+import {
+  CLAUDE_PERMISSION_OPTIONS,
+  parseClaudeBashApproval
+} from '../../../shared/claude-terminal-permission'
 import type {
   AgentPaneChange,
   AgentPaneWorkspace
@@ -21,6 +36,8 @@ export type PermissionSourceDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   /** The workspace a hook row's pane belongs to, for a lookup made outside a detector change. */
   workspaceOfRow: (row: AgentStatusIpcPayload) => AgentPaneWorkspace | null
+  /** The terminal's conversation name, for a pane with no named workspace. */
+  readTerminalName?: (paneKey: string) => string | null
   /**
    * Alerts you to a wait that has no alert of its own: a hookless agent's title is the only sign
    * of it, and no other path announces that. Hook rows alert through the paths they always had.
@@ -45,16 +62,36 @@ type Wait = {
   command: string | null
   context: string | null
   hookless: boolean
+  question?: CodexAsyncChoice
+  approval?: string
 }
 
-type InteractivePrompt = { questions?: { question?: unknown; title?: unknown }[] }
+type InteractivePrompt = {
+  questions?: { question?: unknown; title?: unknown }[]
+  context?: unknown
+  approval?: { tool?: unknown; summary?: unknown }
+}
 
-function firstQuestionOf(interactivePrompt: string): string | null {
+function promptPresentationOf(
+  interactivePrompt: string
+): { title: string | null; context: string | null; command?: string } | null {
   try {
     const parsed: InteractivePrompt = JSON.parse(interactivePrompt)
+    if (typeof parsed.approval?.tool === 'string' && parsed.approval.tool.trim() !== '') {
+      const command =
+        typeof parsed.approval.summary === 'string' ? parsed.approval.summary.trim() : ''
+      return {
+        title: toolWaitTitle(parsed.approval.tool, command),
+        context: null,
+        command: command || parsed.approval.tool
+      }
+    }
     const first = parsed.questions?.[0]
     const text = typeof first?.question === 'string' ? first.question : first?.title
-    return typeof text === 'string' && text.trim() !== '' ? text.trim() : null
+    return {
+      title: typeof text === 'string' && text.trim() !== '' ? text.trim() : null,
+      context: typeof parsed.context === 'string' ? parsed.context.trim() || null : null
+    }
   } catch {
     return null
   }
@@ -74,14 +111,43 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
   }
   const agentLabel = formatAgentTypeLabel(row.agentType)
   const context = row.lastAssistantMessage?.trim() || null
-  if (row.interactivePrompt) {
+  const question = terminalProseQuestion(row)
+  if (question !== null) {
     return {
       startedAt: row.stateStartedAt,
       agentLabel,
-      title: firstQuestionOf(row.interactivePrompt) ?? `${agentLabel} is asking you a question`,
+      title: question,
       command: null,
       context,
       hookless: false
+    }
+  }
+  if (row.interactivePrompt) {
+    const choice =
+      row.agentType === 'codex' && row.toolName === CODEX_ASYNC_QUESTION_TOOL
+        ? parseCodexAsyncChoice(row.interactivePrompt)
+        : null
+    const approval =
+      row.agentType === 'claude' && row.toolName === 'Bash'
+        ? parseClaudeBashApproval(row.interactivePrompt)
+        : null
+    const presentation = promptPresentationOf(row.interactivePrompt)
+    return {
+      startedAt: row.stateStartedAt,
+      agentLabel,
+      title:
+        (approval ? toolWaitTitle('Bash', approval) : presentation?.title) ??
+        (row.toolName
+          ? toolWaitTitle(row.toolName, row.toolInput)
+          : `${agentLabel} is asking you a question`),
+      command:
+        approval ??
+        presentation?.command ??
+        (presentation?.title || !row.toolName ? null : row.toolInput || row.toolName),
+      context: presentation?.context ?? context,
+      hookless: false,
+      ...(choice ? { question: choice } : {}),
+      ...(approval ? { approval } : {})
     }
   }
   if (row.toolName) {
@@ -109,6 +175,17 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
   return null
 }
 
+/** Fences an answer to this episode and its exact, complete prompt. */
+export function permissionWaitStamp(wait: Wait): string {
+  if (wait.question) {
+    return `${wait.startedAt}-${encodeURIComponent(wait.question.id)}`
+  }
+  if (wait.approval) {
+    return `${wait.startedAt}-${createHash('sha256').update(wait.approval).digest('hex')}`
+  }
+  return String(wait.startedAt)
+}
+
 function titleWait(at: number): Wait {
   return {
     startedAt: at,
@@ -123,8 +200,9 @@ function titleWait(at: number): Wait {
 /**
  * Items for terminal agents waiting on you: a tool permission or a question asked in the agent's
  * TUI, one per waiting episode. Hook rows say what the agent asks; a hookless agent's title only
- * says it asks, so its item carries no command. The terminal is the answer channel, so the item
- * offers Go to terminal and ends when the agent moves on or its pane goes away.
+ * says it asks, so its item carries no command. Supported single Codex questions carry their
+ * choices, and complete Claude Bash permissions offer Yes/No; other waits offer Go to terminal.
+ * Items end when the agent moves on or its pane goes away.
  */
 export class PermissionSource {
   private readonly open = new Map<string, OpenWait>()
@@ -165,6 +243,13 @@ export class PermissionSource {
     )
   }
 
+  /** Refreshes open hook-backed waits after saved terminal names change. */
+  refreshNames(): void {
+    for (const paneKey of this.open.keys()) {
+      this.itemFor(paneKey)
+    }
+  }
+
   /**
    * Ends every open item no pane is tracking, such as ones a previous run left open. Called once
    * the hook rows of a restart have settled.
@@ -198,7 +283,12 @@ export class PermissionSource {
     const keepsHooklessWait = current !== undefined && current.hookless && wait?.hookless === true
     const holdKey = keepsHooklessWait
       ? current.holdKey
-      : wait && holdKeyOf({ kind: 'permission', paneKey, startedAt: String(wait.startedAt) })
+      : wait &&
+        holdKeyOf({
+          kind: 'permission',
+          paneKey,
+          startedAt: permissionWaitStamp(wait)
+        })
     if (current && current.holdKey === holdKey) {
       this.record(paneKey, workspace, wait)
       return
@@ -237,21 +327,38 @@ export class PermissionSource {
       return
     }
     const title = wait.title.slice(0, INBOX_ITEM_TITLE_MAX)
+    const origin = describeItemOrigin({
+      worktreeId: workspace.worktreeId,
+      paneKey,
+      agentLabel: wait.agentLabel
+    })
     const input: InboxItemInput = {
       kind: 'permission',
-      source: { kind: 'terminal-agent', id: paneKey, worktreeId: workspace.worktreeId },
+      source: {
+        kind: wait.approval
+          ? TERMINAL_APPROVAL_SOURCE_KIND
+          : wait.question
+            ? TERMINAL_QUESTION_SOURCE_KIND
+            : 'terminal-agent',
+        id: paneKey,
+        worktreeId: workspace.worktreeId
+      },
       originalText: (wait.command ?? wait.title).slice(0, AVATAR_ORIGINAL_TEXT_MAX),
       floor: null,
       blocked: true,
       informational: false,
       holdKey: held.holdKey,
       directNotice: null,
-      origin: describeItemOrigin({
-        worktreeId: workspace.worktreeId,
-        paneKey,
-        agentLabel: wait.agentLabel
-      }),
+      origin: {
+        ...origin,
+        workspaceLabel: origin.workspaceLabel ?? this.deps.readTerminalName?.(paneKey) ?? null
+      },
       title,
+      ...(wait.approval
+        ? { answerOptions: CLAUDE_PERMISSION_OPTIONS }
+        : wait.question
+          ? { answerOptions: wait.question.options }
+          : {}),
       ...(wait.command === null ? {} : { command: wait.command }),
       ...(wait.context === null ? {} : { context: wait.context })
     }

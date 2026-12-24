@@ -22,7 +22,6 @@ const state = vi.hoisted(() => {
   const value: {
     root: string
     store: Store | null
-    layoutOwnerIsMain: boolean
     rekeyWorkerTerminalResourcePaneKey: Mock<() => number>
     /** What a startup step saw on disk; set by a test that watches the order. */
     onStartupStep: ((step: string) => void) | null
@@ -31,19 +30,12 @@ const state = vi.hoisted(() => {
   } = {
     root: '',
     store: null,
-    layoutOwnerIsMain: true,
     rekeyWorkerTerminalResourcePaneKey: vi.fn(() => 1),
     onStartupStep: null,
     placementRejects: false
   }
   return value
 })
-
-vi.mock('../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return state.layoutOwnerIsMain
-  }
-}))
 // Why: startup reconciles the user-global agent configs; keep it off this machine's real home.
 vi.mock('../codex/codex-hook-reconcile', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -195,7 +187,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  state.layoutOwnerIsMain = true
   state.onStartupStep = null
   state.placementRejects = false
   state.rekeyWorkerTerminalResourcePaneKey.mockClear()
@@ -277,20 +268,6 @@ it('repairs a stored duplicate-terminal pane at quirkyd startup, moving owners b
   } finally {
     await host.stop()
   }
-})
-
-it('leaves the stored panes alone when the build keeps the window as layout owner', async () => {
-  state.layoutOwnerIsMain = false
-  const profileDirectory = await seedDuplicatePtyProfile()
-  const transfer = vi.spyOn(agentHookServer, 'transferPaneAuthority')
-
-  const { startQuirkyd } = await import('./quirkyd-entry')
-  const host = await startQuirkyd({ noPairing: true, json: true })
-  await host.stop()
-
-  expect(transfer).not.toHaveBeenCalled()
-  expect(state.rekeyWorkerTerminalResourcePaneKey).not.toHaveBeenCalled()
-  expect(storedLeafIds(profileDirectory)).toEqual([KEPT, DUPLICATE])
 })
 
 it('writes the repair before reconcile and RPC even when a profile write is in flight', async () => {

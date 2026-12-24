@@ -93,45 +93,71 @@ type ActivationCollision = {
   runtimeWorktreeId: string
 }
 
-export async function installFinalActivationGate(page: Page, targetPath: string): Promise<void> {
-  await page.evaluate((pathToGate) => {
+declare global {
+  // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- merging into Window needs an interface
+  interface Window {
+    __pr11346ActivationGate?: {
+      release: () => void
+      released: Promise<void>
+      targetPath: string | null
+      waiting: boolean
+    }
+  }
+}
+
+async function waitForStartupHydration(page: Page): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => window.__store?.getState().startupWorktreeRefreshCompleted), {
+      timeout: 60_000
+    })
+    .toBe(true)
+}
+
+/** Wraps fetchWorktrees once per client, so a later gate can hold one repo's final refresh. */
+export async function installActivationGateSeam(page: Page): Promise<void> {
+  await waitForStartupHydration(page)
+  await page.evaluate(() => {
     const store = window.__store
     if (!store) {
       throw new Error('Renderer store unavailable')
     }
-    const originalFetchWorktrees = store.getState().fetchWorktrees
-    let release!: () => void
-    const released = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    const gateWindow = window as typeof window & {
-      __pr11346ActivationGate?: {
-        originalFetchWorktrees: typeof originalFetchWorktrees
-        release: () => void
-        waiting: boolean
-      }
-    }
-    gateWindow.__pr11346ActivationGate = {
-      originalFetchWorktrees,
-      release,
-      waiting: false
-    }
+    const originalFetchWorktrees: AppState['fetchWorktrees'] = store.getState().fetchWorktrees
+    // why: a new action identity reruns startup hydration, whose catalog refetch drops unbacked local rows
     store.setState({
-      fetchWorktrees: async (...args: Parameters<typeof originalFetchWorktrees>) => {
+      startupWorktreeRefreshCompleted: false,
+      fetchWorktrees: async (...args: Parameters<AppState['fetchWorktrees']>) => {
         const result = await originalFetchWorktrees(...args)
+        const gate = window.__pr11346ActivationGate
         const targetRepo = store
           .getState()
           .repos.find(
             (repo) =>
-              repo.path === pathToGate && repo.executionHostId?.startsWith('runtime:') === true
+              repo.path === gate?.targetPath &&
+              repo.executionHostId?.startsWith('runtime:') === true
           )
-        if (targetRepo?.id === args[0]) {
-          gateWindow.__pr11346ActivationGate!.waiting = true
-          await released
+        if (gate && targetRepo?.id === args[0]) {
+          gate.waiting = true
+          await gate.released
         }
         return result
       }
     })
+  })
+  await waitForStartupHydration(page)
+}
+
+export async function installFinalActivationGate(page: Page, targetPath: string): Promise<void> {
+  await page.evaluate((pathToGate) => {
+    let release!: () => void
+    const released = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    window.__pr11346ActivationGate = {
+      release,
+      released,
+      targetPath: pathToGate,
+      waiting: false
+    }
   }, targetPath)
 }
 
@@ -141,30 +167,15 @@ export async function injectSameIdLocalActivationCollision(
   localPath: string
 ): Promise<ActivationCollision> {
   await expect
-    .poll(
-      () =>
-        page.evaluate(
-          () =>
-            (
-              window as typeof window & {
-                __pr11346ActivationGate?: { waiting: boolean }
-              }
-            ).__pr11346ActivationGate?.waiting ?? false
-        ),
-      { timeout: 60_000 }
-    )
+    .poll(() => page.evaluate(() => window.__pr11346ActivationGate?.waiting ?? false), {
+      timeout: 60_000
+    })
     .toBe(true)
 
   return page.evaluate(
     ({ localCollisionPath, runtimePath }) => {
       const store = window.__store
-      const gateWindow = window as typeof window & {
-        __pr11346ActivationGate?: {
-          originalFetchWorktrees: AppState['fetchWorktrees']
-          release: () => void
-        }
-      }
-      const gate = gateWindow.__pr11346ActivationGate
+      const gate = window.__pr11346ActivationGate
       if (!store || !gate) {
         throw new Error('Activation gate unavailable')
       }
@@ -206,11 +217,10 @@ export async function injectSameIdLocalActivationCollision(
         worktreesByRepo: {
           ...state.worktreesByRepo,
           [localRepoId]: [localWorktree]
-        },
-        fetchWorktrees: gate.originalFetchWorktrees
+        }
       })
       gate.release()
-      delete gateWindow.__pr11346ActivationGate
+      delete window.__pr11346ActivationGate
       return {
         localWorktreeId: localWorktree.id,
         runtimeWorktreeId: runtimeWorktree.id

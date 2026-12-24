@@ -39,6 +39,9 @@ export function attachRuntimeWorktreeAgentRows(args: {
     const orchestration = args.orchestrationByPaneKey?.[source.paneKey]
     const row: RuntimeWorktreeAgentRow = {
       paneKey: source.paneKey,
+      ...(source.ptyId !== undefined && source.terminalHandle
+        ? { terminalHandle: source.terminalHandle }
+        : {}),
       parentPaneKey: orchestration?.parentPaneKey ?? null,
       state: source.state,
       ...(source.workingMode ? { workingMode: source.workingMode } : {}),

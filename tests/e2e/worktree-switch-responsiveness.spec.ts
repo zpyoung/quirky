@@ -64,9 +64,9 @@ test.describe('Worktree switch responsiveness', () => {
     const result = await quirkyPage.evaluate(
       async ({ firstId, secondId, timerDelayMs }) => {
         const option = (id: string): HTMLElement => {
-          const element = [...document.querySelectorAll<HTMLElement>('[data-worktree-id]')].find(
-            (candidate) => candidate.dataset.worktreeId === id
-          )
+          const element = [
+            ...document.querySelectorAll<HTMLElement>('[role="option"][data-worktree-id]')
+          ].find((candidate) => candidate.dataset.worktreeId === id)
           if (!element) {
             throw new Error(`Missing worktree option for ${id}`)
           }

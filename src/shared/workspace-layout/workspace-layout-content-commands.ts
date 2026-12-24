@@ -1,7 +1,6 @@
 // Opening editor, browser and agent-session tabs: the tab and its content record in one apply.
 
 import type { EditorTabView } from '../editor-tab-view-types'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { applied, refuse, workspaceOrEmpty, type Applied } from './workspace-layout-command-steps'
 import type { CommandOf, LayoutContext } from './workspace-layout-command-types'
 import { editorOpenFileId } from './workspace-layout-editor-open-file-id'
@@ -90,7 +89,7 @@ export function openEditorTab(
     entityId: fileId,
     ...(command.preview ? { isPreview: true } : {})
   })
-  const placed = placeContentTab(target, key, tab, command, context)
+  const placed = placeContentTab(target, key, tab, command)
   const next = withEditorFile(placed.model, key, command.file)
   return applied(withEditorView(next, key, tab.id, command.view), {
     tabId: tab.id,
@@ -151,7 +150,7 @@ export function openBrowserTab(
     entityId: browserTabId,
     ...(command.createdAt !== undefined ? { createdAt: command.createdAt } : {})
   })
-  const next = placeContentTab(model, key, tab, command, context).model
+  const next = placeContentTab(model, key, tab, command).model
   const workspace = next.workspaces[key]!
   const browserTab = {
     id: browserTabId,
@@ -218,8 +217,8 @@ export function openAgentSessionTab(
     command.workspace,
     command.tabId,
     (tab) => tab.kind === 'agent-session' && tab.entityId === command.sessionId,
-    // Switch point: shipped builds still save a chat tab whose id another tab holds.
-    QUIRKY_LAYOUT_OWNER_IS_MAIN
+    // Shipped builds still save a chat tab whose id another tab holds.
+    true
   )
   if (drawn) {
     return drawn
@@ -232,7 +231,7 @@ export function openAgentSessionTab(
     agentSessionAgent: command.agent
   })
   const target = withSendersGroup(model, command.workspace, command.groupId)
-  return applied(placeContentTab(target, command.workspace, tab, command, context).model, {
+  return applied(placeContentTab(target, command.workspace, tab, command).model, {
     tabId: tab.id
   })
 }

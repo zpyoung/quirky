@@ -18,13 +18,6 @@ import {
   structuredAgentSessionClosedBeforeCreate
 } from './structured-agent-session-close-before-create'
 
-const mocks = vi.hoisted(() => ({ layoutOwnerIsMain: true }))
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwnerIsMain
-  }
-}))
-
 const CLIENT = {
   clientId: 'device-1',
   clientKind: 'runtime' as const,
@@ -38,7 +31,6 @@ let rig: RestTestRig
 const retireTab = vi.fn(() => true)
 
 beforeEach(async () => {
-  mocks.layoutOwnerIsMain = true
   resetStructuredAgentSessionClosesBeforeCreateForTests()
   retireTab.mockClear()
   rig = await createRestTestRig({ idleSweep: { intervalMs: 60_000 } })
@@ -155,13 +147,5 @@ describe('a close that reaches main before its create', () => {
     expect(rig.store.getRecord(SESSION)).not.toBeNull()
     expect(retireTab).toHaveBeenCalledWith(SESSION)
     expect(rig.host.hasSession(SESSION)).toBe(false)
-  })
-
-  it('switch off: a close before the create is not remembered', async () => {
-    mocks.layoutOwnerIsMain = false
-    await close()
-    mocks.layoutOwnerIsMain = true
-
-    expect(await create()).toMatchObject({ ok: true, result: { ok: true } })
   })
 })

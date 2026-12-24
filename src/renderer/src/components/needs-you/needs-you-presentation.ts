@@ -3,6 +3,11 @@ import { CircleCheck, CircleX, GitMerge, GitPullRequest } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import type { InboxItemKind } from '../../../../shared/avatar/avatar-types'
+import { PLUGIN_CONSENT_SOURCE_KIND } from '../../../../shared/avatar/avatar-hold-keys'
+import {
+  NEEDS_YOU_ORIGIN_LABELS,
+  needsYouOriginNames
+} from '../../../../shared/needs-you/needs-you-origin'
 import type {
   NeedsYouAnswerer,
   NeedsYouItem,
@@ -94,15 +99,10 @@ export type NeedsYouOriginPath = {
 /** The row's origin path, `place › agent · project`, with the host named when it isn't this computer. */
 export function needsYouOriginPath(entry: NeedsYouEntry): NeedsYouOriginPath {
   const { item } = entry
-  const origin = item.origin
-  const place =
-    origin?.workstreamLabel ??
-    origin?.loopLabel ??
-    origin?.workspaceLabel ??
-    item.source.workstreamId ??
-    item.source.id
-  const agent = origin?.agentLabel ?? null
-  const project = origin?.projectLabel ?? null
+  const { place, agent, project } = needsYouOriginNames(
+    item,
+    translate(`components.needsYou.origin.${item.kind}`, NEEDS_YOU_ORIGIN_LABELS[item.kind])
+  )
   const host = isRemoteEntry(entry) ? entry.host.label : null
   const full = [host, place, agent, project].filter(Boolean).join(' · ')
   return { icon: originIconFor(item), place, agent, project, host, full }
@@ -130,7 +130,7 @@ export function needsYouUpdateGlyph(kind: InboxItemKind): NeedsYouGlyph {
       return {
         Icon: GitPullRequest,
         className: 'text-primary',
-        label: translate('components.needsYou.glyph.ready', 'Ready to merge')
+        label: translate('components.needsYou.glyph.ready', 'Checks passed')
       }
     case 'workstream-decision':
     case 'workstream-escalation':
@@ -185,6 +185,9 @@ export function cancelLabelFor(kind: InboxItemKind): string | null {
 
 /** The label of the "Go to" link: where the item's source lives. */
 export function goToLabelFor(item: NeedsYouItem): string {
+  if (item.source.kind === PLUGIN_CONSENT_SOURCE_KIND) {
+    return translate('components.needsYou.goTo.pluginReview', 'Review plugin update')
+  }
   switch (item.kind) {
     case 'workstream-decision':
     case 'workstream-escalation':

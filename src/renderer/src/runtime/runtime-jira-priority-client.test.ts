@@ -1,44 +1,43 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { jiraListPriorities } from './runtime-jira-client'
 import { jiraListPrioritiesForTarget } from './runtime-jira-detail-client'
 import { defaultScopeSource } from '@/lib/default-creation-host'
 
-const transport = vi.hoisted(() => ({ rpc: vi.fn(), local: vi.fn() }))
+const transport = vi.hoisted(() => ({ rpc: vi.fn() }))
 vi.mock('./runtime-rpc-client', () => ({ callRuntimeRpc: transport.rpc }))
 
 beforeEach(() => {
   vi.clearAllMocks()
   transport.rpc.mockResolvedValue([])
-  transport.local.mockResolvedValue([])
-  vi.stubGlobal('window', { api: { jira: { listPriorities: transport.local } } })
 })
-afterEach(() => vi.unstubAllGlobals())
 
 describe('Jira priority owner transport', () => {
-  it('keeps local site selection and returned priorities intact', async () => {
-    const priorities = [{ id: 'custom', name: 'Immediate' }]
-    transport.local.mockResolvedValue(priorities)
-    await expect(jiraListPrioritiesForTarget({ kind: 'local' }, 'site-1')).resolves.toBe(priorities)
-    expect(transport.local).toHaveBeenCalledWith({ siteId: 'site-1' })
-    expect(transport.rpc).not.toHaveBeenCalled()
-  })
+  it.each([{ kind: 'local' as const }, { kind: 'environment' as const, environmentId: 'owner' }])(
+    'sends the captured $kind owner the selected site and returns its priorities',
+    async (target) => {
+      const priorities = [{ id: 'custom', name: 'Immediate' }]
+      transport.rpc.mockResolvedValue(priorities)
+      await expect(jiraListPrioritiesForTarget(target, 'site-1')).resolves.toBe(priorities)
+      expect(transport.rpc).toHaveBeenCalledWith(
+        target,
+        'jira.listPriorities',
+        { siteId: 'site-1' },
+        { timeoutMs: 30_000 }
+      )
+    }
+  )
 
   it('keeps absent site selection absent', async () => {
     await jiraListPrioritiesForTarget({ kind: 'local' }, null)
-    expect(transport.local).toHaveBeenCalledWith(undefined)
-  })
-
-  it('sends the captured remote owner, selected site, and existing deadline', async () => {
-    const target = { kind: 'environment' as const, environmentId: 'owner' }
-    await jiraListPrioritiesForTarget(target, 'site-1')
     expect(transport.rpc).toHaveBeenCalledWith(
-      target,
+      { kind: 'local' },
       'jira.listPriorities',
-      { siteId: 'site-1' },
-      { timeoutMs: 30_000 }
+      undefined,
+      {
+        timeoutMs: 30_000
+      }
     )
-    expect(transport.local).not.toHaveBeenCalled()
   })
 
   it('preserves the settings compatibility entry point', async () => {
@@ -64,11 +63,11 @@ describe('Jira priority owner transport', () => {
     )
   })
 
-  it('propagates remote failure without querying the local account', async () => {
+  it('propagates remote failure without retrying elsewhere', async () => {
     transport.rpc.mockRejectedValue(new Error('Owner unavailable'))
     await expect(
       jiraListPrioritiesForTarget({ kind: 'environment', environmentId: 'owner' }, 'site-1')
     ).rejects.toThrow('Owner unavailable')
-    expect(transport.local).not.toHaveBeenCalled()
+    expect(transport.rpc).toHaveBeenCalledTimes(1)
   })
 })

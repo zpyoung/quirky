@@ -183,6 +183,132 @@ describe('useDashboardSnapshot', () => {
     })
   })
 
+  it.each([
+    { heading: 'Old job', resolvedHeading: 'Share layouts' },
+    { heading: 'Chosen name', resolvedHeading: 'Chosen name' }
+  ])('refreshes job headings through the owner: $heading', ({ heading, resolvedHeading }) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000)
+    const { result } = renderHook(() => useDashboardSnapshot())
+    act(() =>
+      apply(snapshot([card({ task: 'Old job', conversationName: heading, statusUpdatedAt: 100 })]))
+    )
+    requestSnapshot.mockClear()
+
+    act(() => {
+      applyStatus({
+        paneKey: 'pk',
+        state: 'working',
+        prompt: `From the user's avatar. The user asked: "Share layouts"`,
+        connectionId: null,
+        receivedAt: 1_000,
+        stateStartedAt: 1_000
+      })
+      vi.advanceTimersByTime(250)
+    })
+
+    expect(result.current.cards[0]).toMatchObject({
+      conversationName: heading,
+      task: 'Share layouts',
+      lastUserMessage: 'Share layouts'
+    })
+    expect(requestSnapshot).toHaveBeenCalledTimes(1)
+
+    act(() => apply(snapshot([card({ conversationName: resolvedHeading, task: 'Share layouts' })])))
+    expect(result.current.cards[0].conversationName).toBe(resolvedHeading)
+    vi.useRealTimers()
+  })
+
+  it('does not refresh headings for repeated status and assistant updates', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_000)
+    renderHook(() => useDashboardSnapshot())
+    act(() => apply(snapshot([card({ task: 'Share layouts', lastUserMessage: 'Share layouts' })])))
+    requestSnapshot.mockClear()
+
+    act(() => {
+      for (let index = 0; index < 3; index += 1) {
+        applyStatus({
+          paneKey: 'pk',
+          state: 'working',
+          prompt: 'Share layouts',
+          lastAssistantMessage: `Step ${index}`,
+          connectionId: null,
+          receivedAt: 1_000 + index,
+          stateStartedAt: 1_000
+        })
+      }
+      vi.advanceTimersByTime(1_000)
+    })
+
+    expect(requestSnapshot).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
+  it.each(['task-1', 'task-2'])(
+    'keeps owner-resolved dispatch labels until the next snapshot for %s',
+    (taskId) => {
+      vi.useFakeTimers()
+      vi.setSystemTime(1_000)
+      const { result } = renderHook(() => useDashboardSnapshot())
+      act(() =>
+        apply(
+          snapshot([
+            card({
+              conversationName: 'Snooze a change, web page',
+              task: 'Snooze a change, web page',
+              lastUserMessage: 'Snooze a change, web page',
+              statusUpdatedAt: 100
+            })
+          ])
+        )
+      )
+      requestSnapshot.mockClear()
+
+      for (let index = 0; index < 3; index += 1) {
+        act(() => {
+          applyStatus({
+            paneKey: 'pk',
+            state: 'working',
+            prompt: `You are working inside Quirky, a multi-agent IDE. Your task ID is: ${taskId} === TASK === Build the snooze page`,
+            lastAssistantMessage: `Step ${index}`,
+            connectionId: null,
+            receivedAt: 1_000 + index,
+            stateStartedAt: 1_000
+          })
+          vi.advanceTimersByTime(300)
+        })
+
+        expect(result.current.cards[0]).toMatchObject({
+          conversationName: 'Snooze a change, web page',
+          task: 'Snooze a change, web page',
+          lastUserMessage: 'Snooze a change, web page',
+          lastAgentMessage: `Step ${index}`,
+          statusUpdatedAt: 1_000 + index
+        })
+        expect(requestSnapshot).not.toHaveBeenCalled()
+      }
+
+      act(() =>
+        apply(
+          snapshot([
+            card({
+              conversationName: 'Updated job',
+              task: 'Updated job',
+              lastUserMessage: 'Updated job'
+            })
+          ])
+        )
+      )
+      expect(result.current.cards[0]).toMatchObject({
+        conversationName: 'Updated job',
+        task: 'Updated job',
+        lastUserMessage: 'Updated job'
+      })
+      vi.useRealTimers()
+    }
+  )
+
   it('trailing-debounces an unknown-pane burst into one topology refresh', () => {
     vi.useFakeTimers()
     renderHook(() => useDashboardSnapshot())

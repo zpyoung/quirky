@@ -1,7 +1,10 @@
 // A headless host never loads `ipc/worktrees`, the desktop module that registers the scan-generation
 // bump, so this suite deliberately does not import it: the runtime itself must make a worktree change
 // reach the generation its listing witnesses and the scan cache that listing reads through.
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Repo } from '../../shared/repo-types'
 import type { DetectedWorktreeListResult } from '../../shared/worktree/types'
 
@@ -119,6 +122,33 @@ describe('runtime worktree change invalidation', () => {
     expect(listWorktreesStrictMock).toHaveBeenCalledTimes(2)
   })
 
+  it('tells paired clients to re-list once when the window finds a checkout the cached scan lacks', async () => {
+    const runtime = makeRuntimeService()
+    const events: string[] = []
+    runtime.onClientEvent((event) => events.push(event.type))
+    const list = () => runtime.listDetectedManagedWorktrees(`id:${REPO_ID}`)
+    const before = await list()
+    runtime.noteWindowWorktreeListing(before)
+    expect(events).toEqual([])
+
+    const [main] = before.worktrees
+    if (!main) {
+      throw new Error('the seeded checkout was not listed')
+    }
+    const windowListing = { ...before, worktrees: [main, { ...main, path: CREATED_PATH }] }
+    listWorktreesStrictMock.mockResolvedValue([row(REPO_PATH), row(CREATED_PATH)])
+    runtime.noteWindowWorktreeListing(windowListing)
+    expect(events).toEqual(['worktreesChanged'])
+
+    const after = await list()
+    expect(after.worktrees.map((worktree) => worktree.path).sort()).toEqual([
+      REPO_PATH,
+      CREATED_PATH
+    ])
+    runtime.noteWindowWorktreeListing(windowListing)
+    expect(events).toEqual(['worktreesChanged'])
+  })
+
   it('re-lists a scan a worktree change overtook and publishes the rows that include the change', async () => {
     const list = makeRuntime()
     listWorktreesStrictMock
@@ -137,5 +167,35 @@ describe('runtime worktree change invalidation', () => {
       REPO_PATH,
       CREATED_PATH
     ])
+  })
+
+  it('finds a checkout made outside Quirky since the last scan, without rescanning per call for a leftover folder', async () => {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'quirky-unlisted-checkout-')))
+    const clock = vi.spyOn(Date, 'now')
+    onTestFinished(async () => {
+      clock.mockRestore()
+      await rm(dir, { recursive: true, force: true })
+    })
+    const created = join(dir, 'created')
+    const leftover = join(dir, 'leftover')
+    await mkdir(created)
+    await mkdir(leftover)
+    const scannedAt = Date.now()
+    clock.mockReturnValue(scannedAt)
+    const runtime = makeRuntimeService()
+    await runtime.listDetectedManagedWorktrees(`id:${REPO_ID}`)
+    listWorktreesStrictMock.mockResolvedValue([row(REPO_PATH), row(created)])
+    clock.mockReturnValue(scannedAt + 2_000)
+
+    const shown = await runtime.showManagedWorktree(`id:${REPO_ID}::${created}`)
+    expect(shown.path).toBe(created)
+
+    const scans = listWorktreesStrictMock.mock.calls.length
+    for (let call = 0; call < 2; call += 1) {
+      await expect(runtime.showManagedWorktree(`id:${REPO_ID}::${leftover}`)).rejects.toThrow(
+        'selector_not_found'
+      )
+    }
+    expect(listWorktreesStrictMock).toHaveBeenCalledTimes(scans)
   })
 })

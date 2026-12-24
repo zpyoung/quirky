@@ -50,7 +50,7 @@ export type HostedReviewForBranchArgs = {
   repoPath: string
   repoId?: string
   admissionTier?: 'interactive' | 'status' | 'background'
-  /** Desktop IPC-only owner guard; runtime RPC callers omit this field. */
+  /** Which host holds the repo, for this machine's runtime; never sent to a paired server. */
   repoOwnerExecutionHostId?: string
   branch: string
   linkedGitHubPR?: number | null
@@ -82,19 +82,7 @@ export type CreateHostedReviewInput = {
   useTemplate?: boolean
 }
 
-export type CreateHostedReviewArgs = CreateHostedReviewInput & {
-  repoPath: string
-  repoId?: string
-  connectionId?: string | null
-}
-
 export type CreateStackedHostedReviewInput = CreateHostedReviewInput
-
-export type CreateStackedHostedReviewArgs = CreateStackedHostedReviewInput & {
-  repoPath: string
-  repoId?: string
-  connectionId?: string | null
-}
 
 export type CreateHostedReviewErrorCode =
   | 'auth_required'
@@ -182,7 +170,7 @@ export type HostedReviewCreationEligibility = {
 export type HostedReviewCreationEligibilityArgs = {
   repoPath: string
   repoId?: string
-  /** Desktop IPC-only owner guard; runtime RPC callers omit this field. */
+  /** Which host holds the repo, for this machine's runtime; never sent to a paired server. */
   repoOwnerExecutionHostId?: string
   worktreePath?: string
   connectionId?: string | null

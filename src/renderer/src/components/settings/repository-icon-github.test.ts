@@ -1,3 +1,4 @@
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../shared/repo-types'
 import { githubAvatarIcon } from '../../../../shared/repo-icon'
@@ -6,15 +7,21 @@ import {
   resolveRepositoryGitHubAvatar
 } from './repository-icon-github'
 
-vi.mock('@/runtime/runtime-rpc-client', () => ({ callRuntimeRpc: vi.fn() }))
-
 const apiMocks = {
   repoSlug: vi.fn(),
   repoUpstream: vi.fn()
 }
 
-// @ts-expect-error test window mock
-globalThis.window = { api: { gh: apiMocks } }
+Object.assign(globalThis, {
+  window: {
+    api: {
+      runtime: localRuntimeApi({
+        'github.repoSlug': apiMocks.repoSlug,
+        'github.repoUpstream': apiMocks.repoUpstream
+      })
+    }
+  }
+})
 
 function makeRepo(overrides: Partial<Repo> = {}): Repo {
   return {
@@ -52,8 +59,7 @@ describe('repository GitHub avatar resolution', () => {
     expect(apiMocks.repoUpstream).not.toHaveBeenCalled()
     // Only the origin slug is consulted (for the renamed-fork check).
     expect(apiMocks.repoSlug).toHaveBeenCalledExactlyOnceWith({
-      repoPath: '/workspace/quirky',
-      repoId: 'repo-1'
+      repo: 'path:/workspace/quirky'
     })
   })
 
@@ -115,12 +121,10 @@ describe('repository GitHub avatar resolution', () => {
       upstream: null
     })
     expect(apiMocks.repoUpstream).toHaveBeenCalledExactlyOnceWith({
-      repoPath: '/workspace/quirky',
-      repoId: 'repo-1'
+      repo: 'path:/workspace/quirky'
     })
     expect(apiMocks.repoSlug).toHaveBeenCalledExactlyOnceWith({
-      repoPath: '/workspace/quirky',
-      repoId: 'repo-1'
+      repo: 'path:/workspace/quirky'
     })
     // upstream stays null (unchanged); only the avatar advances to the new owner.
     expect(buildRepositoryGitHubAvatarUpdate(repo, resolution)).toEqual({

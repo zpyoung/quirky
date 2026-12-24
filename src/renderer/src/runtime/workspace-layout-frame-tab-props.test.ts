@@ -1,5 +1,5 @@
-// Tab properties in a layout-owner build: main's pin, color or rename, drawn from its frame, must
-// look as the window's own action does today, and must restart the same.
+// Tab properties: main's pin, color or rename, drawn from its frame, must look as the window's
+// own action does, and must restart the same.
 
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type * as AgentStatusModule from '@/lib/agent-status'
@@ -21,6 +21,7 @@ import {
 } from '../app-shell/startup-window-view.test-fixture'
 import { createStoreSessionMockApi } from '../store/slices/store-session-test-harness'
 import { createTestStore } from '../store/slices/store-test-helpers'
+import { createTerminalTabAppearanceActions } from '../store/terminals/terminal-tab-appearance'
 import { withLayoutOwnerTabProps } from '../components/tab-bar/tab-bar-layout-owner-props'
 import { useAppStore } from '@/store'
 import type { AppState } from '../store/types'
@@ -28,15 +29,7 @@ import { layoutApplyTestTransport } from './layout-apply-test-transport.test-fix
 import { openWorkspaceLayoutFrameSync } from './workspace-layout-frame-sync'
 import { installLayoutFrameApplyCheck } from './workspace-layout-frame-apply-check.test-fixture'
 
-// Today's window acts with the switch off; the layout-owner window, with it on.
-const layoutOwner = vi.hoisted(() => ({ isMain: false }))
-vi.mock('../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
-
-// Main's answer to the window's layout commands, as a switch-on build sends them.
+// Main's answer to the window's layout commands, as the running app gets them.
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
     await import('@/runtime/layout-apply-test-transport.test-fixture')
@@ -260,17 +253,18 @@ describe('tab properties through main', () => {
     async (_, entry) => {
       const stored = (entry.session ?? localDesktopSession)()
 
-      // Today: the window acts on its own copy.
-      layoutOwner.isMain = false
+      // The window acts on its own copy, with the actions that do not ask main first.
       const today = await boot(stored)
-      entry.windowAction(today.getState())
+      entry.windowAction({
+        ...today.getState(),
+        ...createTerminalTabAppearanceActions(today.setState, today.getState)
+      })
       await layoutApplyTestTransport.settle()
       const todayTabs = shownTabs(today.getState())
       expect(todayTabs).not.toEqual(shownTabs((await boot(stored)).getState()))
       const expected = { ...todayTabs, ...entry.mainShows }
 
-      // Layout-owner build: main applies first and the window draws main's frame.
-      layoutOwner.isMain = true
+      // Main applies first and the window draws main's frame.
       const afterMain = mainApplies(stored, entry.command)
       const drawn = await boot(stored)
       const sync = openWorkspaceLayoutFrameSync(drawn)
@@ -297,12 +291,10 @@ describe('tab properties through main', () => {
 describe('the tab bar’s pin through main', () => {
   it('pins a preview file as today’s pin does: main’s frame, the window’s preview end, and a use', async () => {
     const stored = previewSession()
-    layoutOwner.isMain = false
     const today = await boot(stored)
     today.getState().pinFile(APP_FILE, 'editor:src/app.ts')
     const expected = shownTabs(today.getState())
 
-    layoutOwner.isMain = true
     const recordFeatureInteraction = vi.fn()
     const previousRecord = useAppStore.getState().recordFeatureInteraction
     useAppStore.setState({ recordFeatureInteraction })

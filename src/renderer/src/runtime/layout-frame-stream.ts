@@ -2,6 +2,7 @@
 // window's ids. Only the local stream's positions answer this window's layout.apply replies.
 
 import type { AppState } from '@/store/types'
+import type { LayoutFrameOwnView } from './workspace-layout-frame-builds'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import type { WorkspaceLayoutChangeFrame } from '../../../shared/workspace-layout/workspace-layout-stream-frames'
 import {
@@ -18,6 +19,8 @@ export type LayoutFrameSource = {
   draws: (state: AppState) => (key: string) => boolean
   /** Frames under this window's ids; the local stream's already are. */
   translate?: (frame: WorkspaceLayoutChangeFrame) => WorkspaceLayoutChangeFrame
+  /** Built slices as this window shows them, where the window keeps a view of its own. */
+  withOwnView?: LayoutFrameOwnView
   onStatus?: (status: RuntimeLayoutStreamStatus) => void
 }
 

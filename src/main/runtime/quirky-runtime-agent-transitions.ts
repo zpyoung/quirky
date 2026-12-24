@@ -1,4 +1,5 @@
 import { AgentTransitionDetector } from '../agent-hooks/agent-transition-detector'
+import { AvatarTerminalFollowUp } from '../avatar/avatar-terminal-follow-up'
 import { agentHookServer } from '../agent-hooks/server'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../shared/runtime-session-contracts'
 import { parsePaneKey } from '../../shared/stable-pane-id'
@@ -124,11 +125,49 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
       this.getTerminalAgentStatus(handle).then((reading) => reading.status)
   })
 
+  private readonly avatarTerminalFollowUp = new AvatarTerminalFollowUp({
+    readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
+    getHandle: (paneKey) => this.getTerminalHandleForPaneKey(paneKey),
+    getProcessIncarnation: (handle) => this.getTerminalProcessIncarnation(handle),
+    personInputAt: (handle) => {
+      const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
+      return ptyId ? this.terminalRunFacts.readLastDrivingInputAt(ptyId) : null
+    },
+    setTimer: unrefTimer
+  })
+
   constructor(...args: ConstructorParameters<typeof QuirkyRuntimeWithLedger>) {
     super(...args)
+    this.terminalRunFacts.onInput((ptyId, at, inputKind, data) => {
+      if (inputKind !== 'driving') {
+        return
+      }
+      const handle = this.handleByPtyId.get(ptyId)
+      const paneKey = handle === undefined ? null : this.getTerminalPaneKey(handle)
+      if (paneKey !== null) {
+        this.avatarTerminalFollowUp.notePersonInput(paneKey, data, at)
+      }
+    })
+    this.agentTransitions.subscribe((change) => this.avatarTerminalFollowUp.observe(change))
     this.agentTransitions.subscribe((change) => this.terminalAgentPhonePush.observe(change))
     this.agentTransitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))
     this.agentTransitions.subscribe((change) => this.workerAutoReleaseActivity.observePane(change))
+  }
+
+  /** Routes a terminal's explicit finish signal through the avatar's report-only inbox. */
+  receiveAvatarTerminalReport(
+    handle: string,
+    report: { messageId: string; result: string }
+  ): boolean {
+    const paneKey = this.getTerminalPaneKey(handle)
+    const workspaceId = paneKey === null ? null : this.getTerminalWorktreeIdForPaneKey(paneKey)
+    if (paneKey === null || workspaceId === null) {
+      console.info(
+        `[avatar-terminal-follow-up] dropped ${JSON.stringify({ handle, messageId: report.messageId, reason: 'terminal is unavailable' })}`
+      )
+      return false
+    }
+    return this.avatarTerminalFollowUp.receiveReport({ paneKey, handle, workspaceId, ...report })
   }
 
   /** Whether a worker's agent is in a turn now, working or waiting on the user; an automatic close never takes one. */
@@ -166,6 +205,7 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
       }
       detachRows?.()
       detachTransitions()
+      this.avatarTerminalFollowUp.dispose()
     }
   }
 

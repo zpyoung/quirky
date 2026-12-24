@@ -3,6 +3,7 @@ import { writeDurableSecureJsonFile, writeSecureJsonFile } from '../../shared/se
 import type { DeviceEntry } from './device-entry'
 import { isMissingFileError, quarantineCorruptRegistry } from './device-registry-corruption'
 import { readDeviceRegistryFile, type DeviceRegistryFileRead } from './device-registry-file-read'
+import { ReplacedDeviceRegistryFile } from './device-registry-replaced-file'
 
 // Phones recheck auth on every frame and request; one stat a second bounds a disk revoke's lag.
 const EXTERNAL_EDIT_CHECK_INTERVAL_MS = 1000
@@ -24,7 +25,7 @@ const TORN_READ_RETRY_MS = 25
 export function mergeDeviceRegistrySave(
   before: readonly DeviceEntry[],
   next: readonly DeviceEntry[],
-  disk: DeviceRegistryFileRead,
+  disk: Pick<DeviceRegistryFileRead, 'devices'>,
   removed: ReadonlySet<string> = new Set()
 ): DeviceEntry[] {
   const known = new Set([...before.map((device) => device.deviceId), ...removed])
@@ -110,7 +111,8 @@ export class DeviceRegistryWriter {
    * Returns what was written. Security transitions pass `durable`. The merge is published only if
    * the file is still exactly what it was read from (compare-and-swap); otherwise another writer
    * landed in between, so the save re-reads and re-merges. Without that, a save that read the file
-   * before an admin's revoke and renamed after it would put the revoked row back.
+   * before an admin's revoke and renamed after it would put the revoked row back. An in-place edit
+   * that slips between that last check and the rename is found in the replaced file and merged too.
    */
   write(
     before: readonly DeviceEntry[],
@@ -125,39 +127,91 @@ export class DeviceRegistryWriter {
     }
     // Stat after our rename can't tell our write from one right after it; re-read once instead.
     this.readStamp = null
+    let pending = next
     for (let attempt = 1; ; attempt++) {
-      const lastAttempt = attempt >= MAX_WRITE_ATTEMPTS
-      const snapshot = readRawRegistry(this.registryPath)
-      const disk = readDeviceRegistryFile(this.registryPath)
-      if (
-        disk.corruptFilePending &&
-        !lastAttempt &&
-        snapshot !== readRawRegistry(this.registryPath)
-      ) {
-        // Still being written by someone else; a torn read proves nothing, so wait and re-read.
-        sleepSync(TORN_READ_RETRY_MS)
-        continue
+      const result = this.tryWrite(before, pending, options, attempt >= MAX_WRITE_ATTEMPTS)
+      if (result.published) {
+        return result.published
       }
-      // After our own quarantine the file's absence is no removal evidence, but rows another writer
-      // (the pairing CLI) added since are still kept: merge with no known baseline.
-      const baseline = this.quarantinedUntilWritten ? [] : before
-      const merged =
-        disk.unreadable || disk.corruptFilePending
-          ? [...next]
-          : mergeDeviceRegistrySave(baseline, next, disk, this.removedIds)
-      let unchanged = true
-      const write = options.durable ? writeDurableSecureJsonFile : writeSecureJsonFile
-      write(this.registryPath, merged, {
-        // Last check before the rename; a lost race discards the stage and merges again.
-        shouldPublish: () =>
-          (unchanged = lastAttempt || readRawRegistry(this.registryPath) === snapshot)
-      })
-      if (unchanged) {
-        this.quarantinedUntilWritten = false
-        return merged
-      }
+      pending = result.retryWith
     }
   }
+
+  private tryWrite(
+    before: readonly DeviceEntry[],
+    next: readonly DeviceEntry[],
+    options: { durable?: boolean },
+    lastAttempt: boolean
+  ): { published: DeviceEntry[] } | { published: null; retryWith: readonly DeviceEntry[] } {
+    const snapshot = readRawRegistry(this.registryPath)
+    const disk = readDeviceRegistryFile(this.registryPath)
+    if (
+      disk.corruptFilePending &&
+      !lastAttempt &&
+      snapshot !== readRawRegistry(this.registryPath)
+    ) {
+      // Still being written by someone else; a torn read proves nothing, so wait and re-read.
+      sleepSync(TORN_READ_RETRY_MS)
+      return { published: null, retryWith: next }
+    }
+    // After our own quarantine the file's absence is no removal evidence, but rows another writer
+    // (the pairing CLI) added since are still kept: merge with no known baseline.
+    const baseline = this.quarantinedUntilWritten ? [] : before
+    const merged =
+      disk.unreadable || disk.corruptFilePending
+        ? [...next]
+        : mergeDeviceRegistrySave(baseline, next, disk, this.removedIds)
+    let unchanged = true
+    let replaced: ReplacedDeviceRegistryFile | null = null
+    let overwritten: DeviceEntry[] | null = null
+    const write = options.durable ? writeDurableSecureJsonFile : writeSecureJsonFile
+    try {
+      write(this.registryPath, merged, {
+        // Last check before the rename; a lost race discards the stage and merges again.
+        shouldPublish: () => {
+          replaced = lastAttempt ? null : ReplacedDeviceRegistryFile.open(this.registryPath)
+          const latest = replaced ? replaced.readText() : readRawRegistry(this.registryPath)
+          return (unchanged = lastAttempt || latest === snapshot)
+        }
+      })
+      if (!unchanged) {
+        return { published: null, retryWith: next }
+      }
+      overwritten = editedAfterCheck(replaced, snapshot)
+    } finally {
+      closeReplaced(replaced)
+    }
+    this.quarantinedUntilWritten = false
+    if (!overwritten) {
+      return { published: merged }
+    }
+    const kept = new Set(overwritten.map((device) => device.deviceId))
+    for (const { deviceId } of disk.devices) {
+      if (!kept.has(deviceId)) {
+        this.removedIds.add(deviceId)
+      }
+    }
+    return {
+      published: null,
+      retryWith: mergeDeviceRegistrySave(
+        disk.devices,
+        merged,
+        { devices: overwritten },
+        this.removedIds
+      )
+    }
+  }
+}
+
+function editedAfterCheck(
+  replaced: ReplacedDeviceRegistryFile | null,
+  snapshot: string | null
+): DeviceEntry[] | null {
+  return replaced?.editedSince(snapshot, () => sleepSync(TORN_READ_RETRY_MS)) ?? null
+}
+
+function closeReplaced(replaced: ReplacedDeviceRegistryFile | null): void {
+  replaced?.close()
 }
 
 /** Raw file text for compare-and-swap; null when absent, and a marker no file can equal when unreadable. */

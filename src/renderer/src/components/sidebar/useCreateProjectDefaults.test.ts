@@ -95,12 +95,14 @@ describe('useCreateProjectDefaults', () => {
     vi.stubGlobal('window', {
       api: {
         repos: {
-          isGitAvailable: mocks.isGitAvailable,
           getDefaultCreateProjectParent: mocks.getDefaultCreateProjectParent
         }
       }
     })
     mocks.getDefaultCreateProjectParent.mockResolvedValue('/Users/alice/quirky/projects')
+    mocks.callRuntimeRpc.mockImplementation(async () => ({
+      available: await mocks.isGitAvailable()
+    }))
   })
 
   it('auto-fills the local default parent and reports Git availability', async () => {
@@ -113,7 +115,12 @@ describe('useCreateProjectDefaults', () => {
     expect(mocks.stateValues[DEFAULT_PARENT_STATE]).toBe('/Users/alice/quirky/projects')
     expect(mocks.stateValues[GIT_AVAILABILITY_STATE]).toBe('available')
     expect(mocks.getDefaultCreateProjectParent).toHaveBeenCalled()
-    expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledExactlyOnceWith(
+      { kind: 'local' },
+      'repo.gitAvailable',
+      undefined,
+      {}
+    )
   })
 
   it('keeps the local default marker after the auto-filled parent rerenders the hook', async () => {

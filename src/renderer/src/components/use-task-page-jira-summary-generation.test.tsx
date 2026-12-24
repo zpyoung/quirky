@@ -78,12 +78,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.cancel.mockResolvedValue(undefined)
   vi.stubGlobal('api', undefined)
-  Object.defineProperty(window, 'api', {
-    configurable: true,
-    value: {
-      jira: { generateIssueSummary: mocks.generate, cancelGenerateIssueSummary: mocks.cancel }
-    }
-  })
+  Object.defineProperty(window, 'api', { configurable: true, value: {} })
 })
 afterEach(() => {
   cleanup()

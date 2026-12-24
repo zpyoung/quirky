@@ -5,7 +5,8 @@ const SHORT_NAME = 'synthetic-short-prompt-demo'
 const RESIZE_NAME = 'synthetic-resize-prompt-demo'
 const LONG_NAME = 'visual-proof-long-prompt-demo'
 const END_MARKER = 'SYNTHETIC-END-MARKER'
-const RESIZE_PROMPT = `Synthetic resize focus validation. ${'placeholder '.repeat(24)}`
+// over four lines in the narrow window and under them in the wide one; rail pages have no sidebar
+const RESIZE_PROMPT = `Synthetic resize focus validation. ${'placeholder '.repeat(40)}`
 
 test('automation detail keeps short prompts readable and reveals a very long prompt at narrow width', async ({
   quirkyPage

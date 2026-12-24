@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import type { ScopeSnapshot } from '../contracts/scope-v1'
 import type { WorkstreamsDb } from '../store/workstreams-db'
+import { orchestratorLaunchFailure } from './workstream-launch-failure'
 import {
   attachWorkstreamMember,
   detachWorkstreamMember,
@@ -17,7 +18,11 @@ import {
   type WorkstreamRecord
 } from './workstream-types'
 
+const ORCHESTRATOR_STARTUP_INTERRUPTED =
+  'Orchestrator startup was interrupted. A session may still be running; check running sessions before restarting.'
+
 export type LifecyclePorts = {
+  projects?: Pick<Context['projects'], 'catalog'>
   workspaces?: Context['workspaces']
   sessions?: Context['sessions']
   executionLeases?: Context['executionLeases']
@@ -55,6 +60,9 @@ export type CreateWorkstreamOutcome =
 
 /** Owns Workstream creation, home seeding, membership, branch allocation, restricted scopes, and reopen. */
 export class WorkstreamLifecycle {
+  private readonly pendingLaunches = new Map<WorkstreamRecord, Promise<void>>()
+  private disposed = false
+
   constructor(
     private readonly db: WorkstreamsDb,
     private readonly ports: LifecyclePorts,
@@ -115,6 +123,9 @@ export class WorkstreamLifecycle {
   }
 
   async create(input: CreateWorkstreamInput): Promise<CreateWorkstreamOutcome> {
+    if (this.disposed) {
+      throw new Error('stale_generation')
+    }
     const prior = this.db.getReceipt(input.projectKey, input.operationId)
     if (prior) {
       return prior.result as CreateWorkstreamOutcome
@@ -123,20 +134,18 @@ export class WorkstreamLifecycle {
     const now = this.nowMs()
     const id = `ws_${randomUUID().replace(/-/g, '').slice(0, 12)}`
     const slug = this.uniqueSlug(input.projectKey, input.name)
-    const ownerHostId = input.ownerHostId ?? 'local'
     const branchPrefix = input.branchPrefix ?? 'ws'
-    const workerCap = Math.max(1, Math.min(input.workerCap ?? 4, 32))
     const goal = input.goal ?? ''
     const tracker = input.tracker ?? null
 
     // Check attached workspace claims before creating any external resources.
     for (const attached of input.attachedWorkspaces ?? []) {
-      const holder = this.db.findWorkspaceHolder(attached.workspaceId)
+      const holder = this.db.findActiveWorkspaceHolder(attached.workspaceId)
       if (holder) {
         const refused: CreateWorkstreamOutcome = {
           status: 'refused',
           code: 'workspace_claimed',
-          reason: `Workspace ${attached.workspaceId} is already active in workstream ${holder}.`
+          reason: `Workspace ${attached.workspaceId} is already active in workstream ${holder.name} (${holder.id}).`
         }
         this.db.saveReceipt(input.projectKey, input.operationId, 'workstream.create', refused, now)
         return refused
@@ -252,7 +261,7 @@ export class WorkstreamLifecycle {
       id,
       slug,
       projectKey: input.projectKey,
-      ownerHostId,
+      ownerHostId: input.ownerHostId ?? 'local',
       name: input.name,
       goal,
       status: 'active',
@@ -271,7 +280,7 @@ export class WorkstreamLifecycle {
       liaisonModel: input.liaisonModel ?? null,
       liaisonSessionId: null,
       branchPrefix,
-      workerCap,
+      workerCap: Math.max(1, Math.min(input.workerCap ?? 4, 32)),
       tracker,
       stopReason: null,
       createdResources,
@@ -296,17 +305,25 @@ export class WorkstreamLifecycle {
       archivedAt: null
     }
 
-    // Persist record & workspace claims atomically before launching agents.
+    const outcome: CreateWorkstreamOutcome = { status: 'created', workstream: record }
+    // the creation receipt must survive a slow or interrupted agent launch.
     const claimed = this.db.transaction(() => {
+      if (this.db.getReceipt(input.projectKey, input.operationId)) {
+        return 'replayed'
+      }
       for (const m of record.members) {
         if (!this.db.claimWorkspace(m.workspaceId, record.id, record.projectKey, now)) {
           return false
         }
       }
       this.db.insertWorkstream(record)
+      this.db.saveReceipt(input.projectKey, input.operationId, 'workstream.create', outcome, now)
       return true
     })
 
+    if (claimed === 'replayed') {
+      return this.create(input)
+    }
     if (!claimed) {
       const refused: CreateWorkstreamOutcome = {
         status: 'refused',
@@ -317,10 +334,47 @@ export class WorkstreamLifecycle {
       return refused
     }
 
-    // Launch orchestrator session after persistence; failure leaves a recoverable stopped state.
-    if (input.launchOrchestrator && this.ports.sessions && record.homeWorkspaceId) {
-      const launched = await this.ports.sessions.launch({
-        operationId: `${input.operationId}:orchestrator`,
+    if (input.launchOrchestrator !== false && this.ports.sessions && record.homeWorkspaceId) {
+      if (this.disposed) {
+        this.saveLaunchOutcome(record, null, ORCHESTRATOR_STARTUP_INTERRUPTED)
+      } else {
+        // send the host call before returning, while this invocation still authorizes it.
+        const completion = this.launchOrchestrator(input.operationId, record)
+          .catch((error: unknown) =>
+            console.error('Could not save orchestrator launch outcome', error)
+          )
+          .finally(() => this.pendingLaunches.delete(record))
+        this.pendingLaunches.set(record, completion)
+      }
+    }
+    return outcome
+  }
+
+  /** Keeps the store available until all already-started launches have settled. */
+  async whenIdle(): Promise<void> {
+    await Promise.all(this.pendingLaunches.values())
+  }
+
+  /** Records interrupted startup before the owning worker closes its store. */
+  dispose(): void {
+    if (this.disposed) {
+      return
+    }
+    this.disposed = true
+    for (const record of this.pendingLaunches.keys()) {
+      this.saveLaunchOutcome(record, null, ORCHESTRATOR_STARTUP_INTERRUPTED)
+    }
+  }
+
+  private async launchOrchestrator(operationId: string, record: WorkstreamRecord): Promise<void> {
+    if (!this.ports.sessions || !record.homeWorkspaceId) {
+      return
+    }
+    let launched: Awaited<ReturnType<Context['sessions']['launch']>> | null = null
+    let reason: string | null = null
+    try {
+      launched = await this.ports.sessions.launch({
+        operationId: `${operationId}:orchestrator`,
         projectKey: record.projectKey,
         workspaceId: record.homeWorkspaceId,
         hostId: record.ownerHostId,
@@ -330,30 +384,55 @@ export class WorkstreamLifecycle {
         systemPrompt: buildOrchestratorPreamble(record),
         prompt: record.goal || `Coordinate workstream ${record.name}.`
       })
-      if (launched.status === 'started') {
+      reason = orchestratorLaunchFailure(launched)
+    } catch (error) {
+      reason = `Orchestrator startup could not be confirmed. ${error instanceof Error ? error.message : String(error)} Check running sessions before restarting.`
+    }
+    if (!this.disposed) {
+      this.saveLaunchOutcome(record, launched, reason)
+    }
+  }
+
+  private saveLaunchOutcome(
+    initial: WorkstreamRecord,
+    launched: Awaited<ReturnType<Context['sessions']['launch']>> | null,
+    reason: string | null
+  ): void {
+    this.db.transaction(() => {
+      const record = this.db.getWorkstream(initial.projectKey, initial.id)
+      if (
+        !record ||
+        record.status !== 'active' ||
+        record.lifecycleEpoch !== initial.lifecycleEpoch ||
+        record.homeWorkspaceId !== initial.homeWorkspaceId ||
+        record.orchestratorSessionId
+      ) {
+        return
+      }
+      const revision = record.revision
+      if (launched?.status === 'started') {
         record.orchestratorSessionId = launched.sessionId
         record.sessions.push({
           sessionId: launched.sessionId,
           role: 'orchestrator',
-          memberKey: record.members[0]?.memberKey ?? null,
-          hostId: record.ownerHostId,
+          memberKey: initial.members[0]?.memberKey ?? null,
+          hostId: initial.ownerHostId,
           agent: launched.agent,
           model: launched.model,
           startedAt: launched.startedAt,
           stoppedAt: null
         })
-      } else {
+      }
+      if (reason) {
         record.status = 'stopped'
-        record.stopReason = `Orchestrator launch failed (${launched.code}): ${launched.reason}`
+        record.stopReason = reason
       }
       record.revision += 1
       record.updatedAt = this.nowMs()
-      this.db.updateWorkstreamCas(record, 1)
-    }
-
-    const outcome: CreateWorkstreamOutcome = { status: 'created', workstream: record }
-    this.db.saveReceipt(input.projectKey, input.operationId, 'workstream.create', outcome, now)
-    return outcome
+      if (!this.db.updateWorkstreamCas(record, revision)) {
+        throw new Error('Workstream changed while saving orchestrator startup.')
+      }
+    })
   }
 
   /** Creates a temporary restricted single-member execution scope (used by Pipelines one-off runs). */
@@ -401,14 +480,14 @@ export class WorkstreamLifecycle {
       createdResources: [],
       members: [
         {
-          memberKey: `attached:0:${input.workspaceId}`,
+          memberKey: 'attached:0',
           kind: 'attached',
           workspaceId: input.workspaceId,
           hostId: input.hostId,
           repoId: null,
           branch: null,
           label: input.workspaceLabel,
-          isFolder: false,
+          isFolder: input.workspaceId.startsWith('folder:'),
           attachedAt: now,
           createdByOpId: null
         }
@@ -450,6 +529,6 @@ export class WorkstreamLifecycle {
   }
 
   reopen(input: { projectKey: string; workstreamId: string }) {
-    return reopenWorkstreamRecord(this.db, this.ports.workspaces, this.nowMs, input)
+    return reopenWorkstreamRecord(this.db, this.ports, this.nowMs, input)
   }
 }

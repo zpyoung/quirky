@@ -354,6 +354,7 @@ export function askOfferInput(ask: {
   spec: AskSpec
   worktreeId: string | null
   paneKey: string | null
+  sessionId?: string
   botItemId?: string
 }): InboxItemInput {
   const answerOptions = askAnswerOptions(ask.spec)
@@ -382,9 +383,47 @@ export function askOfferInput(ask: {
         isActiveWorktree: false
       }
     },
-    origin: describeItemOrigin({ worktreeId: ask.worktreeId, paneKey: ask.paneKey }),
+    origin: describeItemOrigin({
+      worktreeId: ask.worktreeId,
+      paneKey: ask.paneKey,
+      sessionId: ask.sessionId
+    }),
     title: askTitle(ask.spec),
     ...(answerOptions.length === 0 ? {} : { answerOptions })
+  }
+}
+
+/** A report for the avatar alone, without a question or notification for the person. */
+export function finishedTurnOfferInput(
+  turn: { turnId: string; workspaceId: string } & (
+    | { sessionId: string }
+    | { terminalHandle: string; paneKey: string; lastAssistantMessage?: string }
+  )
+): InboxItemInput {
+  const chat = 'sessionId' in turn
+  const id = chat ? turn.sessionId : turn.terminalHandle
+  const body = chat
+    ? `Chat ${id} finished a turn. Read its report and follow up on any work waiting for it.`
+    : `Terminal ${id} finished a turn. Read its report and follow up on any work waiting for it.\n${turn.lastAssistantMessage ?? ''}`
+  return {
+    kind: 'finished',
+    source: { kind: chat ? 'agent-session' : 'terminal', id, worktreeId: turn.workspaceId },
+    originalText: verbatim(body),
+    floor: null,
+    blocked: false,
+    informational: false,
+    holdKey: holdKeyOf({
+      kind: 'session',
+      sessionId: chat ? id : `terminal-${id}`,
+      turnId: turn.turnId
+    }),
+    directNotice: null,
+    origin: describeItemOrigin({
+      worktreeId: turn.workspaceId,
+      agentLabel: chat ? 'Chat' : 'Terminal',
+      ...(!chat ? { paneKey: turn.paneKey } : {})
+    }),
+    title: 'An agent has a report ready'
   }
 }
 

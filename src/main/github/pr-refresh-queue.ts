@@ -158,10 +158,13 @@ export class PRRefreshQueue {
     candidateFor: (key: string, candidate: GitHubPRRefreshCandidate) => GitHubPRRefreshCandidate
   ): void {
     for (const entry of this.entries.values()) {
-      if (entry.reason !== 'visible' || !entry.followUp || entry.bypassBackgroundBudget) {
+      if (entry.reason !== 'visible') {
         continue
       }
       entry.candidate = candidateFor(entry.key, entry.candidate)
+      if (!entry.followUp || entry.bypassBackgroundBudget) {
+        continue
+      }
       entry.dueAt = Math.max(
         freshRetryAt(entry.candidate) ?? Date.now(),
         this.backgroundNotBefore.get(entry.key)?.until ?? 0
@@ -214,6 +217,9 @@ export class PRRefreshQueue {
     }
 
     setLiveAlias(existing.aliases, alias)
+    if (reason === 'visible' && existing.reason === 'visible') {
+      existing.candidate.isBoardOnly = candidate.isBoardOnly
+    }
     if (
       reason === 'visible' &&
       !shouldSkipFresh(candidate, reason) &&
@@ -327,7 +333,10 @@ export class PRRefreshQueue {
       const aReady = a.dueAt <= now
       const bReady = b.dueAt <= now
       if (aReady && bReady) {
-        return b.priority - a.priority || activeOrder(a, b) || a.dueAt - b.dueAt
+        const surfaceOrder =
+          Number(a.reason === 'visible' && a.candidate.isBoardOnly === true) -
+          Number(b.reason === 'visible' && b.candidate.isBoardOnly === true)
+        return b.priority - a.priority || activeOrder(a, b) || surfaceOrder || a.dueAt - b.dueAt
       }
       if (aReady !== bReady) {
         return aReady ? -1 : 1

@@ -6,6 +6,8 @@ import path from 'node:path'
 import { test, expect } from '../helpers/quirky-app'
 import { waitForSessionReady } from '../helpers/store'
 import type { Page } from '@stablyai/playwright-test'
+import type { ProjectGroup } from '../../../src/shared/project-group-types'
+import type { FolderWorkspace } from '../../../src/shared/folder-workspace-types'
 
 const tempRoots: string[] = []
 
@@ -193,16 +195,29 @@ async function seedFolderWorkspace(
       throw new Error('window.__store is not available')
     }
     store.getState().setGroupBy('repo')
-    const group = await window.api.projectGroups.create({
-      name: args.groupName,
-      parentPath: args.parentPath
-    })
+    const group = await window.api.runtime
+      .call({
+        method: 'projectGroup.create',
+        params: {
+          name: args.groupName,
+          parentPath: args.parentPath
+        }
+      })
+      .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
     await store.getState().fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
-    const workspace = await window.api.folderWorkspaces.create({
-      projectGroupId: group.id,
-      name: args.workspaceName,
-      folderPath: args.folderPath
-    })
+    const workspace = await window.api.runtime
+      .call({
+        method: 'folderWorkspace.create',
+        params: {
+          projectGroupId: group.id,
+          name: args.workspaceName,
+          folderPath: args.folderPath
+        }
+      })
+      .then(
+        (reply) =>
+          (reply as { result: { folderWorkspace: FolderWorkspace } }).result.folderWorkspace
+      )
     await store.getState().fetchFolderWorkspaces({ runtimeEnvironmentId: null, throwOnError: true })
     return { groupId: group.id, folderWorktreeId: `folder:${workspace.id}` }
   }, args)
@@ -323,6 +338,12 @@ async function chooseFromSubmenu(page: Page, triggerName: string, itemName: stri
   const item = page.getByRole('menuitem', { name: itemName, exact: true })
   await expect(item).toBeVisible()
   await item.click()
+}
+
+// Copy Path sits in the Copy submenu; reaching it proves the menu really opened.
+async function expectCopyPathOffered(page: Page): Promise<void> {
+  await page.getByRole('menuitem', { name: 'Copy', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: 'Copy Path', exact: true })).toBeVisible()
 }
 
 async function addWorktreeToGroupViaMenu(
@@ -448,7 +469,7 @@ test.describe('Cross-repo worktree groups', () => {
     await openWorktreeContextMenu(quirkyPage, folderWorktreeId)
 
     // Sanity: the menu actually opened, so the absence below is the gate — not a no-op menu.
-    await expect(quirkyPage.getByRole('menuitem', { name: 'Copy Path', exact: true })).toBeVisible()
+    await expectCopyPathOffered(quirkyPage)
     await expect(
       quirkyPage.getByRole('menuitem', { name: 'Add worktree to group', exact: true })
     ).toHaveCount(0)
@@ -869,7 +890,7 @@ test.describe('Cross-repo worktree groups', () => {
     await openWorktreeContextMenu(quirkyPage, folderWorktreeId)
 
     // Sanity: the menu actually opened, so the absence below is the gate — not a no-op menu.
-    await expect(quirkyPage.getByRole('menuitem', { name: 'Copy Path', exact: true })).toBeVisible()
+    await expectCopyPathOffered(quirkyPage)
     await expect(
       quirkyPage.getByRole('menuitem', { name: 'New group from worktree', exact: true })
     ).toHaveCount(0)

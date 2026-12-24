@@ -110,7 +110,16 @@ describe('closeBrowserTab with reason cleanup', () => {
 
     store.getState().closeBrowserTab(workspaceId, { reason: 'cleanup' })
 
-    expect(mockCallRuntimeRpc).not.toHaveBeenCalled()
+    // Main, the local target, still records the close in its own layout.
+    expect(mockCallRuntimeRpc).not.toHaveBeenCalledWith(
+      { kind: 'environment', environmentId: 'env-1' },
+      expect.anything(),
+      expect.anything(),
+      expect.anything()
+    )
+    expect(mockCallRuntimeRpc.mock.calls.map(([, method]) => method)).not.toContain(
+      'browser.tabClose'
+    )
   })
 
   it('asks the host to close the page on a real close', () => {

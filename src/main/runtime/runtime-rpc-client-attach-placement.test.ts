@@ -6,8 +6,6 @@ import type { QuirkyRuntimeService } from './quirky-runtime'
 import { QuirkyRuntimeRpcServer } from './runtime-rpc'
 import { authenticateMobileWsSession } from './runtime-rpc-mobile-ws-test-harness'
 
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
 /** A runtime that answers the auth path and records the placement pass. */
 function runtimeRecordingPlacement() {
   const placeUnshownLiveTerminals = vi.fn(async () => ({ placed: [], declined: [] }))
@@ -26,7 +24,7 @@ function runtimeRecordingPlacement() {
   return { runtime, placeUnshownLiveTerminals }
 }
 
-describe('a client attaching to a host, layout-owner build', () => {
+describe('a client attaching to a host', () => {
   it('runs main’s pass that shows live terminals no pane shows', async () => {
     const { runtime, placeUnshownLiveTerminals } = runtimeRecordingPlacement()
     const server = new QuirkyRuntimeRpcServer({

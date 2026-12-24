@@ -300,9 +300,9 @@ export async function probeMacosLoginSessionAlive(
  * CLIs like `op` otherwise re-prompt every launch because tccd attributes the grant
  * to Quirky and never persists it (#6996, #8985).
  *
- * A clean bash trampoline restores SHELL after login(1) overwrites it, then replaces
- * itself with the configured shell. Values stay positional so custom paths and
- * arguments are never interpreted as shell source.
+ * A clean bash trampoline restores SHELL and any custom HOME after login(1)
+ * overwrites them, then replaces itself with the configured shell. Values stay
+ * positional so custom paths and arguments are never interpreted as shell source.
  *
  * No-op off macOS, when already wrapped, when disabled via {@link DISABLE_ENV_VAR},
  * or when the login(1) PAM preflight rejects this process's user.
@@ -337,8 +337,11 @@ export function wrapShellSpawnForMacosTccAttribution(
   }
 
   let username: string
+  let accountHome: string
   try {
-    username = userInfo().username
+    const account = userInfo()
+    username = account.username
+    accountHome = account.homedir
   } catch {
     return { file, args }
   }
@@ -352,12 +355,16 @@ export function wrapShellSpawnForMacosTccAttribution(
   }
 
   const shellEnvValue = env?.SHELL || file
+  const homeEnvValue = env?.HOME
+  const homeArgs = homeEnvValue && homeEnvValue !== accountHome ? [homeEnvValue] : []
   // Why: Bash ignores --rcfile when argv[0] marks it as a login shell; Quirky's
   // rcfile already reproduces login startup and must remain the active wrapper.
-  const trampoline =
+  const shellTrampoline =
     basename(file).toLowerCase() === 'bash' && args.includes('--rcfile')
       ? DIRECT_SHELL_TRAMPOLINE
       : LOGIN_SHELL_TRAMPOLINE
+  // login(1) resets HOME even with -p; restore it before the shell reads its startup files.
+  const trampoline = (homeArgs.length ? 'export HOME="$1"; shift; ' : '') + shellTrampoline
 
   // Why: -p blocks login(1)-preserved BASH_ENV and imported functions before the fixed trampoline runs.
   return {
@@ -372,6 +379,7 @@ export function wrapShellSpawnForMacosTccAttribution(
       '-c',
       trampoline,
       'quirky-tcc-login',
+      ...homeArgs,
       shellEnvValue,
       file,
       ...args

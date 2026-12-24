@@ -1,5 +1,6 @@
 {
   "appRail": {
+    "pluginCatalogLoadFailed": "无法加载插件。Quirky 正在重试。",
     "tools": {
       "worktrees": "工作树",
       "needsYou": "待你处理",

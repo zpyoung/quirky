@@ -5,13 +5,11 @@ import {
 } from '../persistence/loading-store/profile-state-maintenance-fixture'
 
 const {
-  handleMock,
   setMainUiLanguageMock,
   rebuildSystemTrayMenuMock,
   applyElectronProxySettingsMock,
   applyAgentStatusHooksEnabledMock
 } = vi.hoisted(() => ({
-  handleMock: vi.fn(),
   setMainUiLanguageMock: vi.fn(),
   rebuildSystemTrayMenuMock: vi.fn(),
   applyElectronProxySettingsMock: vi.fn(),
@@ -21,7 +19,7 @@ const {
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => '/test/user-data') },
   BrowserWindow: { getAllWindows: vi.fn(() => []) },
-  ipcMain: { handle: handleMock, on: vi.fn() },
+  ipcMain: { handle: vi.fn(), on: vi.fn() },
   nativeTheme: { themeSource: 'system' }
 }))
 vi.mock('../ssh/config/ssh-config-parser', () => ({
@@ -53,10 +51,11 @@ vi.mock('../menu/register-app-menu', () => ({ rebuildAppMenu: vi.fn() }))
 vi.mock('../tray/system-tray', () => ({ rebuildSystemTrayMenu: rebuildSystemTrayMenuMock }))
 vi.mock('../i18n/main-i18n', () => ({ setMainUiLanguage: setMainUiLanguageMock }))
 
-import { registerSettingsHandlers } from './settings'
+import type { GlobalSettings } from '../../shared/global-settings-types'
+import { RuntimeClientSettingsController } from '../runtime/runtime-client-settings'
+import { createDesktopSettingsEffects } from './desktop-settings-effects'
 
 beforeEach(() => {
-  handleMock.mockClear()
   setMainUiLanguageMock.mockReset().mockResolvedValue('en')
   rebuildSystemTrayMenuMock.mockClear()
   applyElectronProxySettingsMock.mockReset().mockResolvedValue({ source: 'settings' })
@@ -65,20 +64,23 @@ beforeEach(() => {
 
 const event = { sender: { id: 1 } }
 
-function settingsWriter() {
-  const handler = handleMock.mock.calls.find(([channel]) => channel === 'settings:set')?.[1]
-  if (typeof handler !== 'function') {
-    throw new Error('Missing settings:set handler')
-  }
-  return handler
+type FixtureStore = Awaited<ReturnType<typeof createWorkerMaintenanceFixture>>['store']
+
+function settingsWriter(store: FixtureStore) {
+  const controller = new RuntimeClientSettingsController(
+    store,
+    undefined,
+    createDesktopSettingsEffects(store)
+  )
+  return (sender: typeof event, updates: Partial<GlobalSettings>) =>
+    controller.updateFromOwnWindow(updates, sender.sender.id)
 }
 
 it('returns current settings when a language change finishes after a newer theme write', async () => {
   const { store, readState } = await createWorkerMaintenanceFixture()
   store.updateSettings({ theme: 'system', uiLanguage: 'en' })
   await store.flushPendingOrThrowAsync()
-  registerSettingsHandlers(store)
-  const write = settingsWriter()
+  const write = settingsWriter(store)
   const started = maintenanceBarrier()
   const release = maintenanceBarrier()
   setMainUiLanguageMock.mockImplementationOnce(async () => {
@@ -98,15 +100,14 @@ it('returns current settings when a language change finishes after a newer theme
 
   expect(store.getSettings().theme).toBe('light')
   expect(readState().settings.theme).toBe('light')
-  expect(reply.theme).toBe('light')
+  expect(reply).toMatchObject({ theme: 'light' })
 })
 
 it('returns current settings when hook reconciliation finishes after a newer theme write', async () => {
   const { store, readState } = await createWorkerMaintenanceFixture()
   store.updateSettings({ theme: 'system', agentStatusHooksEnabled: false })
   await store.flushPendingOrThrowAsync()
-  registerSettingsHandlers(store)
-  const write = settingsWriter()
+  const write = settingsWriter(store)
   const started = maintenanceBarrier()
   const release = maintenanceBarrier()
   applyAgentStatusHooksEnabledMock.mockImplementationOnce(async () => {
@@ -124,7 +125,7 @@ it('returns current settings when hook reconciliation finishes after a newer the
 
   expect(store.getSettings().theme).toBe('light')
   expect(readState().settings.theme).toBe('light')
-  expect(reply.theme).toBe('light')
+  expect(reply).toMatchObject({ theme: 'light' })
   expect(applyAgentStatusHooksEnabledMock).toHaveBeenCalledWith(
     true,
     expect.objectContaining({ theme: 'dark' }),
@@ -136,8 +137,7 @@ it('returns current settings when proxy reconciliation finishes after a newer th
   const { store, readState } = await createWorkerMaintenanceFixture()
   store.updateSettings({ theme: 'system', httpProxyUrl: '' })
   await store.flushPendingOrThrowAsync()
-  registerSettingsHandlers(store)
-  const write = settingsWriter()
+  const write = settingsWriter(store)
   const started = maintenanceBarrier()
   const release = maintenanceBarrier()
   applyElectronProxySettingsMock.mockImplementationOnce(async () => {
@@ -155,5 +155,5 @@ it('returns current settings when proxy reconciliation finishes after a newer th
 
   expect(store.getSettings().theme).toBe('light')
   expect(readState().settings.theme).toBe('light')
-  expect(reply.theme).toBe('light')
+  expect(reply).toMatchObject({ theme: 'light' })
 })

@@ -119,6 +119,7 @@ export type WorkstreamRecord = {
   orchestratorModel: string | null
   orchestratorSessionId: string | null
   orchestratorRestartCount: number
+  orchestratorRestart?: { ownerId: string; lifecycleEpoch: number } | null
   liaisonEnabled: boolean
   liaisonAgent: string
   liaisonModel: string | null
@@ -244,9 +245,16 @@ export function buildOrchestratorPreamble(ws: WorkstreamRecord): string {
   return [
     `You are the Orchestrator for Workstream "${ws.name}" (${ws.id}, epoch ${ws.lifecycleEpoch}).`,
     `Goal: ${ws.goal || '(none)'}`,
+    ...(ws.tracker?.namespace === 'quirky.issues'
+      ? [
+          `Linked issue: ${ws.tracker.namespace} ${ws.tracker.id}, project ${ws.tracker.projectKey}. Read the full issue with that project's issue tools before starting. When the work is complete, update the issue to done using its current revision.`
+        ]
+      : []),
     `Worker cap: ${ws.workerCap}. Liaison: ${ws.liaisonEnabled ? 'enabled' : 'disabled'}.`,
     `Members:\n${memberLines || '- (home only)'}`,
-    `Coordinate workers within approved member workspaces, keep todos updated, and route decisions through workstream decision tools.`
+    `Coordinate workers within approved member workspaces, keep todos updated, and route decisions through workstream decision tools.`,
+    `Before starting work, record its tasks with workstreams_todo_add, including review and merge steps required by the goal. When the goal is achieved, mark those tasks done with workstreams_todo_update and report the final outcome with workstreams_summary_set. Register every work workspace below. Completed tasks and merged member reviews let Workstreams move finished work to Archive automatically without deleting files or stopping agents. Idle or ended agents alone do not prove completion.`,
+    `After each CLI worktree creation or agent launch, register it with workstreams_member_attach so the owner can see its agents and PR/MR. Discover the tool schema with quirky plugin tools quirky.workstreams --project ${JSON.stringify(ws.projectKey)} --json. Call it with quirky plugin call quirky.workstreams workstreams_member_attach --project ${JSON.stringify(ws.projectKey)} --input '<JSON>' --json. Use id=${ws.id}, expectedRevision from workstreams_show, workspaceId from the create result, hostId, label, isFolder, repoId and branch. Open agents on that workspace are registered automatically by the attachment tool. You can also include workers with sessionId and agent for ended or remote agents; use quirky agent list --json to find a terminal agent's session id, not its terminal handle. Register reviewers and later agents by calling the attachment tool again on the same member. On stale_revision, reread and retry the attachment, never relaunch the agent. CLI creation and launch alone do not populate Workstreams progress.`
   ].join('\n\n')
 }
 

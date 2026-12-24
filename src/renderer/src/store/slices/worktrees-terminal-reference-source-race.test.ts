@@ -9,6 +9,7 @@ import {
   resetRemoteRuntimeMocks,
   resetWorktreeSliceModuleMemory
 } from './worktrees-slice-test-harness'
+import { localHostedReviewRuntimeApi } from './local-hosted-review-runtime.test-fixture'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -52,9 +53,9 @@ it.each([
   }
   const pending = Promise.withResolvers<HostedReviewInfo | null>()
   const branchLookup = vi.fn(() => pending.promise)
-  Object.defineProperty(window.api, 'hostedReview', {
+  Object.defineProperty(window.api, 'runtime', {
     configurable: true,
-    value: { forBranch: branchLookup }
+    value: localHostedReviewRuntimeApi(() => ({ forBranch: branchLookup }))
   })
   store.setState({ repos: [repo], worktreesByRepo: { repo: [workspace] } })
   store.getState().observeTerminalGitHubPullRequestLink(workspace.id, {
@@ -62,9 +63,7 @@ it.each([
     url: review.url,
     slug: { owner: 'acme', repo: 'quirky' }
   })
-  for (let i = 0; i < 20; i++) {
-    await Promise.resolve()
-  }
+  await new Promise((resolve) => setTimeout(resolve, 0))
   expect(branchLookup).toHaveBeenCalledTimes(1)
   store.setState({
     repos:
@@ -112,9 +111,7 @@ it.each([
     bumpProviderRuntimeSessionGeneration()
   }
   pending.resolve(review)
-  for (let i = 0; i < 20; i++) {
-    await Promise.resolve()
-  }
+  await new Promise((resolve) => setTimeout(resolve, 0))
   if (change === 'label') {
     expect(mockApi.worktrees.updateMeta).toHaveBeenCalled()
   } else {

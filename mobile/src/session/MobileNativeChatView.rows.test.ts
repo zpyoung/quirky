@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentJournalItemBody } from '../../../src/shared/agent-session-journal-types'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem
+} from '../../../src/shared/agent-session-journal-types'
 import { projectStructuredItemToNativeChat } from '../../../src/shared/structured-agent-session-projection'
+import type { TurnChangesReview } from '../../../src/shared/turn-changes-review'
 import {
   installChatViewHooks,
   assistantTurn,
@@ -62,6 +66,37 @@ describe('MobileNativeChatView: rows and the streaming bubble', () => {
 
     expect(listIds()).toEqual(rows.map((row) => row.id))
     expect(rows).toHaveLength(bodies.length)
+  })
+
+  it("hands a turn's changes to its row only when the host says they can be reviewed", async () => {
+    const changes = (
+      itemId: string,
+      sequence: number,
+      review?: TurnChangesReview
+    ): AgentJournalRenderItem => ({
+      itemId,
+      revision: 1,
+      sequence,
+      observedAt: sequence,
+      body: {
+        kind: 'turn-changes',
+        turnId: itemId,
+        source: 'git-tree',
+        files: [{ path: 'a.ts', status: 'added' }],
+        ...(review ? { review } : {})
+      }
+    })
+    const review = { commandRan: false, otherWriters: [], reverted: [] }
+    const items = [changes('reviewable', 1, review), changes('plain', 2)]
+    const rows = items.flatMap((item) => projectStructuredItemToNativeChat(item) ?? [])
+
+    await render({ messages: rows, folded: rows, turnJournal: { items, submissions: [] } })
+
+    expect(renderedRow('reviewable').props.turnChanges).toEqual({
+      files: [{ path: 'a.ts', status: 'added' }],
+      review
+    })
+    expect(renderedRow('plain').props.turnChanges).toBeUndefined()
   })
 
   it('renders an accepted optimistic image send without a queued state', async () => {

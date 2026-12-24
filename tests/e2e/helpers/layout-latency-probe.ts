@@ -42,6 +42,14 @@ export type ArmOptions = {
 
 const PROBE_TIMEOUT_MS = 30_000
 
+// a mounted but hidden workspace keeps its own tab strip in the DOM, under an inert surface
+const SHOWN_TAB = `${SORTABLE_TAB}:not([inert] *)`
+
+/** How many tabs the shown workspace has drawn. */
+export function countShownTabs(page: Page): Promise<number> {
+  return page.evaluate((selector) => document.querySelectorAll(selector).length, SHOWN_TAB)
+}
+
 /** Arms the watch; call right before the command. */
 export function armLayoutLatencyProbe(
   page: Page,
@@ -135,7 +143,7 @@ export function armLayoutLatencyProbe(
       }
       window.__layoutLatencyProbe = probe
     },
-    { condition, startOn, confirmButton, tabSelector: SORTABLE_TAB, timeoutMs: PROBE_TIMEOUT_MS }
+    { condition, startOn, confirmButton, tabSelector: SHOWN_TAB, timeoutMs: PROBE_TIMEOUT_MS }
   )
 }
 

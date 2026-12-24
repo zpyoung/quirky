@@ -13,13 +13,6 @@ import {
 } from '../../shared/twin-repo-host-routing.test-fixture'
 import { RuntimeWorkspaceSessionController } from './runtime-workspace-session-controller'
 
-const layoutOwner = vi.hoisted(() => ({ isMain: true }))
-vi.mock('../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
-
 type Setup = {
   repos: TwinRepoRow[]
   catalog?: TwinCatalogRow[] | null
@@ -49,9 +42,8 @@ function controllerFor({ repos, catalog = null, saved = [], staleOn = [] }: Setu
 }
 
 // The window's save routing is checked against the same table in workspace-session-twin-repo-host.test.ts.
-describe('routing a repo id registered on two hosts, in a layout-owner build', () => {
+describe('routing a repo id registered on two hosts', () => {
   it.each(TWIN_REPO_HOST_CASES)('$name', ({ repos, catalog, saved, staleOn, expected }) => {
-    layoutOwner.isMain = true
     const { controller } = controllerFor({ repos, catalog, saved, staleOn })
     expect(controller.tryGetHostId(TWIN_WORKTREE_ID)).toBe(expected)
   })
@@ -61,12 +53,10 @@ describe('routing a repo id registered on two hosts, in a layout-owner build', (
     ['SSH', SSH_ROW, 'ssh:box'],
     ['runtime', RUNTIME_ROW, 'runtime:env-1']
   ])('leaves a %s-only repo on its own host', (_label, row, expected) => {
-    layoutOwner.isMain = true
     expect(controllerFor({ repos: [row] }).controller.tryGetHostId(TWIN_WORKTREE_ID)).toBe(expected)
   })
 
   it('hydrates a twin worktree from the partition the router picks, not the last repo row', () => {
-    layoutOwner.isMain = true
     const { controller, sessions } = controllerFor({
       repos: [RUNTIME_ROW, LOCAL_ROW],
       saved: ['runtime:env-1']
@@ -79,7 +69,6 @@ describe('routing a repo id registered on two hosts, in a layout-owner build', (
   it.each(['global-floating-terminal', 'removed-repo::/work/api'])(
     'routes %s without reading the repo inventory',
     (worktreeId) => {
-      layoutOwner.isMain = true
       const { controller, getRepos } = controllerFor({ repos: [RUNTIME_ROW, LOCAL_ROW] })
       expect(controller.tryGetHostId(worktreeId)).toBe('local')
       expect(getRepos).not.toHaveBeenCalled()
@@ -87,32 +76,11 @@ describe('routing a repo id registered on two hosts, in a layout-owner build', (
   )
 
   it('reads the repo inventory once per hydration pass, not once per saved worktree', () => {
-    layoutOwner.isMain = true
     const { controller, getRepos } = controllerFor({
       repos: [RUNTIME_ROW, LOCAL_ROW],
       saved: ['runtime:env-1', 'local']
     })
     controller.getHydrationTargets(true)
     expect(getRepos).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('routing twins with the layout-owner switch off', () => {
-  it.each<[string, TwinRepoRow[], ExecutionHostId]>([
-    ['local and SSH twins', [SSH_ROW, LOCAL_ROW], 'ssh:box'],
-    ['local and runtime twins', [RUNTIME_ROW, LOCAL_ROW], 'runtime:env-1'],
-    ['SSH and runtime twins', [RUNTIME_ROW, SSH_ROW], 'runtime:env-1']
-  ])('keeps the first catalog row for %s', (_label, repos, expected) => {
-    layoutOwner.isMain = false
-    expect(controllerFor({ repos }).controller.tryGetHostId(TWIN_WORKTREE_ID)).toBe(expected)
-  })
-
-  it('keeps hydrating from the last repo row', () => {
-    layoutOwner.isMain = false
-    const { controller } = controllerFor({
-      repos: [RUNTIME_ROW, LOCAL_ROW],
-      saved: ['runtime:env-1']
-    })
-    expect(controller.getHydrationTargets(true).has(TWIN_WORKTREE_ID)).toBe(false)
   })
 })

@@ -32,7 +32,13 @@ import {
   type RailPageId
 } from './dock-layout'
 import { railOverflow } from './rail-overflow'
-import { dockSlotLabel, type RailItem, type RailPageItem, type RailToolItem } from './rail-items'
+import {
+  dockSlotLabel,
+  type RailItem,
+  type RailPageItem,
+  type RailToolItem,
+  railItemAriaLabel
+} from './rail-items'
 import { RailMore } from './RailMore'
 
 const LEFT_TOOLS = ['left-top', 'left-bottom', 'bottom-left'] as const
@@ -72,7 +78,7 @@ function RailButton({
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
-          aria-label={item.badgeLabel ? `${item.label}, ${item.badgeLabel}` : item.label}
+          aria-label={railItemAriaLabel(item)}
           variant="ghost"
           size="icon-sm"
           className={cn(
@@ -82,6 +88,12 @@ function RailButton({
           {...props}
         >
           <Icon />
+          {item.failed ? (
+            <span
+              aria-hidden
+              className="pointer-events-none absolute bottom-0.5 right-0.5 size-1.5 rounded-full bg-destructive"
+            />
+          ) : null}
           {item.badge ? (
             <span
               aria-hidden

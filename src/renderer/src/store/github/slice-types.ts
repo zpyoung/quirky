@@ -55,12 +55,16 @@ export type GitHubSlice = {
   visibleReviewWorktreeIds: readonly string[]
   visibleReviewCardWorktreeIds: readonly string[]
   setVisibleReviewCardWorktreeIds: (ids: readonly string[]) => void
+  visibleReviewBoardWorktreeIds: readonly string[]
+  setVisibleReviewBoardWorktreeIds: (ids: readonly string[]) => void
   // Why: keyed by repoId + limit + query so same-path repos on different SSH targets don't share results.
   workItemsCache: Record<string, CacheEntry<readonly GitHubWorkItem[]>>
   fetchPRForBranch: (
     repoPath: string,
     branch: string,
     options?: RepoScopedFetchOptions & {
+      /** A confirmed mutation must not reuse a lookup started before it. */
+      supersede?: boolean
       worktreeId?: string
       linkedPRNumber?: number | null
       fallbackPRNumber?: number | null

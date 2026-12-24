@@ -1,3 +1,4 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import {
@@ -85,27 +86,21 @@ export function createReviewerRequestActions(args: ReviewerRequestActionsArgs): 
     args.setSubmitting(true)
     try {
       const runtimeRepo = getGitHubRuntimeRepoId(args.sourceContext, args.item.repoId)
-      const result =
-        target.kind === 'environment'
-          ? await callRuntimeRpc<{ ok: boolean; error?: string }>(
-              target,
-              'github.requestPRReviewers',
-              {
-                repo: runtimeRepo,
-                prNumber: args.item.number,
-                reviewers: logins,
-                prRepo: args.reviewRepo
-              },
-              { timeoutMs: 30_000 }
-            )
-          : await window.api.gh.requestPRReviewers({
-              repoPath: args.repoPath ?? '',
-              repoId: args.item.repoId,
-              sourceContext: args.sourceContext,
-              prNumber: args.item.number,
-              reviewers: logins,
-              prRepo: args.reviewRepo
-            })
+      const result = await callRuntimeRpc<{ ok: boolean; error?: string }>(
+        target,
+        'github.requestPRReviewers',
+        {
+          ...gitHubRepoParams(target, runtimeRepo, {
+            repoPath: args.repoPath ?? '',
+            repoId: args.item.repoId,
+            sourceContext: args.sourceContext
+          }),
+          prNumber: args.item.number,
+          reviewers: logins,
+          prRepo: args.reviewRepo
+        },
+        { timeoutMs: 30_000 }
+      )
       if (!args.reviewerPanelMountedRef.current) {
         return
       }
@@ -187,27 +182,21 @@ export function createReviewerRequestActions(args: ReviewerRequestActionsArgs): 
     args.setSubmitting(true)
     try {
       const runtimeRepo = getGitHubRuntimeRepoId(args.sourceContext, args.item.repoId)
-      const result =
-        target.kind === 'environment'
-          ? await callRuntimeRpc<{ ok: boolean; error?: string }>(
-              target,
-              'github.removePRReviewers',
-              {
-                repo: runtimeRepo,
-                prNumber: args.item.number,
-                reviewers: logins,
-                prRepo: args.reviewRepo
-              },
-              { timeoutMs: 30_000 }
-            )
-          : await window.api.gh.removePRReviewers({
-              repoPath: args.repoPath ?? '',
-              repoId: args.item.repoId,
-              sourceContext: args.sourceContext,
-              prNumber: args.item.number,
-              reviewers: logins,
-              prRepo: args.reviewRepo
-            })
+      const result = await callRuntimeRpc<{ ok: boolean; error?: string }>(
+        target,
+        'github.removePRReviewers',
+        {
+          ...gitHubRepoParams(target, runtimeRepo, {
+            repoPath: args.repoPath ?? '',
+            repoId: args.item.repoId,
+            sourceContext: args.sourceContext
+          }),
+          prNumber: args.item.number,
+          reviewers: logins,
+          prRepo: args.reviewRepo
+        },
+        { timeoutMs: 30_000 }
+      )
       if (!args.reviewerPanelMountedRef.current) {
         return
       }

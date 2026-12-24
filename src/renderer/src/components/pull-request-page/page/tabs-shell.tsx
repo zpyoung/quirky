@@ -155,11 +155,13 @@ export function PullRequestPageTabs({
                   <ChecksTab
                     item={displayWorkItem}
                     repoPath={repoPath}
-                    repoId={workItem.repoId}
+                    repoId={effectiveRepoId}
                     sourceContext={sourceContext}
                     headSha={details?.headSha}
                     checks={checks}
                     loading={checksLoading}
+                    refreshingDetails={refreshingDetails}
+                    onRefreshDetails={refreshDetails}
                     onChecksUpdated={handleChecksUpdated}
                   />
                 </aside>

@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { assertWorkspaceAttachmentWriteCapability } from '../../../../runtime/runtime-workspace-attachment-capabilities'
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachment-mutation'
 import { getLegacyWorkspaceReviewSelectionUpdates } from '../../../../../../shared/workspace-attachment-legacy'
@@ -12,7 +13,10 @@ import {
   WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY,
   WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY
 } from '../../../../../../shared/protocol-version'
-import { WORKTREE_TAGS_RUNTIME_CAPABILITY } from '../../../../../../shared/worktree-runtime-capabilities'
+import {
+  WORKTREE_TAGS_RUNTIME_CAPABILITY,
+  WORKTREE_STATUS_REVIEW_OVERRIDE_RUNTIME_CAPABILITY
+} from '../../../../../../shared/worktree-runtime-capabilities'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/runtime-worktree-selector'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
@@ -82,6 +86,36 @@ export function persistWorktreeMeta(
   return operation
 }
 
+function rejectUnsupportedReviewOverride(): never {
+  const message = translate(
+    'auto.workspaceBoard.updateRemoteToMoveMerged',
+    'Update the remote runtime to move merged work out of Done.'
+  )
+  toast.error(message)
+  throw new Error(message)
+}
+
+function verifyReviewOverrideSaved(
+  updates: Partial<WorktreeMeta>,
+  saved: { workspaceStatusReviewOverride?: string | null } | null | undefined,
+  target: RuntimeClientTarget
+): void {
+  if (
+    updates.workspaceStatusReviewOverride &&
+    saved?.workspaceStatusReviewOverride !== updates.workspaceStatusReviewOverride
+  ) {
+    if (target.kind === 'local') {
+      const message = translate(
+        'auto.workspaceBoard.saveMoveFailed',
+        'Couldn’t save this workspace’s status. It may have been removed.'
+      )
+      toast.error(message)
+      throw new Error(message)
+    }
+    rejectUnsupportedReviewOverride()
+  }
+}
+
 async function persistWorktreeMetaUntracked(
   target: RuntimeClientTarget,
   worktreeId: string,
@@ -90,12 +124,23 @@ async function persistWorktreeMetaUntracked(
   identityKey?: string
 ): Promise<void> {
   if (target.kind === 'local') {
-    await window.api.worktrees.updateMeta({
+    const saved = await window.api.worktrees.updateMeta({
       worktreeId,
       ...(executionHostId ? { executionHostId } : {}),
       updates: updates
     })
+    verifyReviewOverrideSaved(updates, saved, target)
     return
+  }
+  if (
+    target.kind === 'environment' &&
+    'workspaceStatusReviewOverride' in updates &&
+    !(await runtimeEnvironmentSupportsCapability(
+      target.environmentId,
+      WORKTREE_STATUS_REVIEW_OVERRIDE_RUNTIME_CAPABILITY
+    ))
+  ) {
+    rejectUnsupportedReviewOverride()
   }
   await assertWorkspaceAttachmentWriteCapability(target, updates)
   // Why: `worktree.set` parses in strip mode, so an older runtime drops the key
@@ -172,7 +217,10 @@ async function persistWorktreeMetaUntracked(
     }
   }
   const result = await callRuntimeRpc<{
-    worktree: { firstAgentMessageRenameError?: string | null }
+    worktree: {
+      firstAgentMessageRenameError?: string | null
+      workspaceStatusReviewOverride?: string | null
+    }
   }>(
     target,
     'worktree.set',
@@ -182,6 +230,7 @@ async function persistWorktreeMetaUntracked(
     },
     { timeoutMs: 15_000 }
   )
+  verifyReviewOverrideSaved(updates, result.worktree, target)
   if (
     updates.firstAgentMessageRenameError === null &&
     result.worktree.firstAgentMessageRenameError

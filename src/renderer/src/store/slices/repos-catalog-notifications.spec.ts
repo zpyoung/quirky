@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { FolderWorkspace } from '../../../../shared/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project-group-types'
 import { createTestStore } from './store-test-helpers'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 export function registerReposCatalogNotificationsTests(): void {
   const group: ProjectGroup = {
@@ -33,7 +34,7 @@ export function registerReposCatalogNotificationsTests(): void {
   }
   const groupsList = vi.fn<() => Promise<ProjectGroup[]>>()
   const foldersList = vi.fn<() => Promise<FolderWorkspace[]>>()
-  const folderUpdate = vi.fn<Window['api']['folderWorkspaces']['update']>()
+  const folderUpdate = vi.fn<(args: unknown) => Promise<FolderWorkspace | null>>()
   type TestStore = ReturnType<typeof createTestStore>
   type CatalogCase = {
     label: string
@@ -68,11 +69,11 @@ export function registerReposCatalogNotificationsTests(): void {
     foldersList.mockReset().mockImplementation(async () => structuredClone([folder]))
     folderUpdate.mockReset()
     vi.stubGlobal('window', {
-      api: {
+      api: answerLocalCatalogCalls({
         projectGroups: { list: groupsList },
         folderWorkspaces: { list: foldersList, update: folderUpdate },
         runtimeEnvironments: { list: async () => [] }
-      },
+      }),
       dispatchEvent: vi.fn()
     })
     vi.spyOn(console, 'error').mockImplementation(() => {})

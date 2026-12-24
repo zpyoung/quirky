@@ -1,9 +1,9 @@
 /**
- * A switch-on desktop paired to a switch-on `quirky serve` shows the server's held pane (a newer
+ * A desktop paired to a `quirky serve` shows the server's held pane (a newer
  * build's terminal service may still run it) on the desktop's existing newer-build banner, and its
  * Reopen goes to the server's main: the server stops that service and starts the pane, which binds.
  *
- * Run (switch-on build: QUIRKY_LAYOUT_OWNER=main ... --mode e2e):
+ * Run (--mode e2e build):
  *   pnpm exec playwright test tests/e2e/paired-desktop-server-held-pane-reopen.spec.ts \
  *     --config tests/playwright.config.ts --project electron-headless --workers=2
  */
@@ -39,9 +39,6 @@ import {
   waitForWorktree
 } from './helpers/paired-desktop-server-terminal-tab'
 
-const LAYOUT_OWNER_BUILD = existsSync(
-  path.join(process.cwd(), 'out', 'main', 'QUIRKY_LAYOUT_OWNER_MAIN')
-)
 const NEWER_PROTOCOL = PROTOCOL_VERSION + 1
 const BANNER_TITLE = 'This terminal was opened in a newer version of Quirky'
 
@@ -125,9 +122,7 @@ async function paneBannerText(
   )
 }
 
-test.describe("paired desktop reopens a switch-on server's held pane", () => {
-  test.skip(!LAYOUT_OWNER_BUILD, 'Needs a layout-owner build (QUIRKY_LAYOUT_OWNER=main)')
-
+test.describe("paired desktop reopens a server's held pane", () => {
   test('the server pane shows the banner, Reopen goes to the server, and the pane binds', async ({
     testRepoPath
   }, testInfo) => {

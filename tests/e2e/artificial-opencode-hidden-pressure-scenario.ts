@@ -21,7 +21,6 @@ import {
   waitForActivePanePtyId,
   waitForActiveTerminalManager
 } from './helpers/terminal'
-import { readActiveScreen } from './helpers/alt-screen-frame'
 
 type HiddenPressurePane = {
   ptyId: string
@@ -219,6 +218,7 @@ export async function runHiddenRealPtyPressureScenario<
     const restoreLatencyMs = await measureHiddenOutputRestoreLatency(
       quirkyPage,
       secondWorktreeId,
+      hiddenPanes[0]!.ptyId,
       runId
     )
     testInfo.annotations.push({
@@ -265,6 +265,7 @@ async function waitForMainHiddenDeliveryDrops<TMainPressure extends HiddenPressu
 async function measureHiddenOutputRestoreLatency(
   quirkyPage: Page,
   worktreeId: string,
+  panePtyId: string,
   runId: string
 ): Promise<number> {
   const restoreStart = performance.now()
@@ -272,15 +273,85 @@ async function measureHiddenOutputRestoreLatency(
   // Why resolve rather than read activeTabId: after a worktree switch the active tab can
   // still be the previous worktree's, or a non-terminal one; this picks the worktree's own.
   const tabId = (await resolveActiveTabId(quirkyPage)) ?? ''
-  await expect
-    .poll(async () => (await readActiveScreen(quirkyPage, tabId))?.rows.join('\n') ?? '', {
-      timeout: 20_000,
-      // One-second backoff can dominate the measured restore latency.
-      intervals: [50],
-      message: 'No restored output from main buffer on return (or no active terminal pane)'
-    })
-    .toContain(`OPENCODE_PRESSURE_DONE_${runId}_`)
+  const resolvedAt = await readRestoreTargetFacts(quirkyPage, worktreeId)
+  try {
+    await expect
+      .poll(() => readPaneViewport(quirkyPage, tabId, panePtyId), {
+        timeout: 20_000,
+        // One-second backoff can dominate the measured restore latency.
+        intervals: [50],
+        message: 'No restored output from main buffer on return (or no active terminal pane)'
+      })
+      .toContain(`OPENCODE_PRESSURE_DONE_${runId}_`)
+  } catch (error) {
+    const failedAt = await readRestoreTargetFacts(quirkyPage, worktreeId)
+    throw new Error(
+      `${String(error)}\nwanted ${worktreeId}, read tab "${tabId}"\nat read: ${resolvedAt}\nat failure: ${failedAt}`,
+      { cause: error }
+    )
+  }
   return performance.now() - restoreStart
+}
+
+/**
+ * The rows a pane shows, wrapped lines joined. Why not the active pane: each split halves the
+ * newest one, so after this many it is a sliver no output fits in.
+ */
+async function readPaneViewport(
+  quirkyPage: Page,
+  tabId: string,
+  panePtyId: string
+): Promise<string> {
+  return quirkyPage.evaluate(
+    ({ tabId, panePtyId }) => {
+      const terminal = window.__paneManagers
+        ?.get(tabId)
+        ?.getPanes()
+        .find((pane) => pane.container.dataset.ptyId === panePtyId)?.terminal
+      if (!terminal) {
+        return ''
+      }
+      const buffer = terminal.buffer.active
+      let text = ''
+      for (let row = 0; row < terminal.rows; row += 1) {
+        const line = buffer.getLine(buffer.viewportY + row)
+        text += `${line?.isWrapped ? '' : '\n'}${line?.translateToString(true) ?? ''}`
+      }
+      return text
+    },
+    { tabId, panePtyId }
+  )
+}
+
+// tells apart an unmounted pane, a missing tab row and a replaced tab id when restore fails
+async function readRestoreTargetFacts(quirkyPage: Page, worktreeId: string): Promise<string> {
+  return quirkyPage.evaluate((id) => {
+    const state = window.__store?.getState()
+    return JSON.stringify({
+      activeWorktreeId: state?.activeWorktreeId,
+      activeTabId: state?.activeTabId,
+      activeTabType: state?.activeTabType,
+      tabs: (state?.tabsByWorktree[id] ?? []).map((tab) => ({
+        id: tab.id,
+        generation: tab.generation,
+        ptyId: tab.ptyId
+      })),
+      paneManagers: [...(window.__paneManagers ?? [])].map(
+        ([tabId, manager]) =>
+          `${tabId}:${manager
+            .getPanes()
+            .map((pane) => `${pane.terminal.cols}x${pane.terminal.rows}`)
+            .join(',')}`
+      ),
+      paneElements: [
+        ...new Set(
+          [...document.querySelectorAll('[data-terminal-tab-id]')].map((element) =>
+            element.getAttribute('data-terminal-tab-id')
+          )
+        )
+      ]
+    })
+  }, worktreeId)
 }
 
 async function startHiddenPressureCommands({

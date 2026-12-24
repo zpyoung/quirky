@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { Pressable, Text, View, type LayoutChangeEvent } from 'react-native'
-import { isPluginApprovalSource } from '../../../src/shared/avatar/avatar-hold-keys'
+import {
+  isPluginApprovalSource,
+  PLUGIN_CONSENT_SOURCE_KIND
+} from '../../../src/shared/avatar/avatar-hold-keys'
 import type { InboxItem, InboxItemKind } from '../../../src/shared/avatar/avatar-types'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { NeedsYouAnswerControls } from './NeedsYouAnswerControls'
@@ -102,9 +105,9 @@ export function NeedsYouRow({
   const [menuOpen, setMenuOpen] = useState(false)
   const [confirmingCancel, setConfirmingCancel] = useState(false)
   const target = needsYouSourceTarget(row)
-  const cancelLabel = isPluginApprovalSource(item.source.kind)
-    ? undefined
-    : CANCEL_LABELS[item.kind]
+  const consentReview = item.source.kind === PLUGIN_CONSENT_SOURCE_KIND
+  const cancelLabel =
+    isPluginApprovalSource(item.source.kind) || consentReview ? undefined : CANCEL_LABELS[item.kind]
 
   const run = async (action: Promise<NeedsYouActionOutcome>): Promise<void> => {
     setBusy(true)
@@ -151,7 +154,11 @@ export function NeedsYouRow({
             {item.command}
           </Text>
         ) : null}
-        {item.kind === 'chat-prompt' && item.context && !row.ended ? (
+        {(item.kind === 'chat-prompt' ||
+          consentReview ||
+          (item.kind === 'ci-failing' && item.blocked)) &&
+        item.context &&
+        !row.ended ? (
           <Text style={styles.detailText} selectable>
             {item.context}
           </Text>

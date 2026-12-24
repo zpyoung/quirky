@@ -34,7 +34,8 @@ export const RepoBadgeColor = z
 export const RepoUpstream = z
   .object({
     owner: z.string().min(1),
-    repo: z.string().min(1)
+    repo: z.string().min(1),
+    host: z.string().optional()
   })
   .nullable()
   .optional()

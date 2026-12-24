@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 import { Terminal } from '@xterm/headless'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
@@ -112,9 +113,14 @@ describe('forkAgentSessionFromPane', () => {
     mockWriteClipboardText.mockResolvedValue(undefined)
     vi.stubGlobal('window', {
       api: {
-        hooks: {
-          check: async () => ({ status: 'ok', hasHooks: false, hooks: null, mayNeedUpdate: false })
-        },
+        runtime: localRuntimeApi({
+          'repo.hooksCheck': () => ({
+            status: 'ok',
+            hasHooks: false,
+            hooks: null,
+            mayNeedUpdate: false
+          })
+        }),
         ui: {
           writeTerminalClipboardText: mockWriteClipboardText
         },

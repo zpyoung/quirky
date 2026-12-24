@@ -61,7 +61,7 @@ export const AVATAR_ANSWER_VERBS = [
   inHostVerb({
     name: 'question.answer',
     summary:
-      'Answer an agent ask, a Heimdall question or escalation, or an orchestration gate, citing the rule that covers it',
+      'Answer an agent ask, a Heimdall question or escalation, or an orchestration gate, citing the rule that covers it; for a CLI ask card with several questions, supply answer.answers keyed by question id plus answer.skipped for skipped ids, using question ids and option values from ask.snapshot on the item’s host',
     effect: 'mutate',
     tier: 'core',
     keywords: ['reply', 'answer a question', 'respond to ask', 'gate', 'escalation', 'settle'],

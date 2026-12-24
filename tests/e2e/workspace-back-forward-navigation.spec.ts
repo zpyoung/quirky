@@ -3,11 +3,11 @@
  * Cmd/Ctrl+Alt+Arrow shortcuts.
  *
  * Covers edge cases that unit tests cannot exercise:
- *   - Button DOM disabled/hidden states across view transitions.
+ *   - Button DOM disabled states, and Back returning from a page to the workspace.
  *   - De-dup: re-activating the current worktree does not grow history.
  *   - Forward-stack truncation after a mid-history activation.
  *   - Keyboard shortcuts fire the same back/forward path as clicks.
- *   - Shortcuts no-op in non-terminal views (buttons also hidden there).
+ *   - Shortcuts no-op in non-terminal views.
  */
 
 import { test, expect } from './helpers/quirky-app'
@@ -91,23 +91,33 @@ test.describe('Workspace Back/Forward Navigation', () => {
     await ensureTerminalVisible(quirkyPage)
   })
 
-  test('buttons are hidden outside the terminal view', async ({ quirkyPage }) => {
-    await expect(await getBackButton(quirkyPage)).toBeVisible()
-    await expect(await getForwardButton(quirkyPage)).toBeVisible()
+  test('Back returns from a page to the workspace without walking history', async ({
+    quirkyPage
+  }) => {
+    const activeId = await getActiveWorktreeId(quirkyPage)
+    expect(activeId).not.toBeNull()
+    await resetNavHistory(quirkyPage)
+    await seedVisit(quirkyPage, activeId!)
 
-    // Why: Settings and other views outside the navigation history stack must
-    // not render the buttons at all, rather than merely disabling them.
+    const back = await getBackButton(quirkyPage)
+    const forward = await getForwardButton(quirkyPage)
+    await expect(back).toBeDisabled()
+
     await quirkyPage.evaluate(() => {
       window.__store!.getState().openSettingsPage()
     })
+    await expect(quirkyPage.getByPlaceholder('Search settings')).toBeVisible()
+    await expect(back).toBeEnabled()
+    await expect(forward).toBeDisabled()
 
-    await expect(await getBackButton(quirkyPage)).toHaveCount(0)
-    await expect(await getForwardButton(quirkyPage)).toHaveCount(0)
-
-    await quirkyPage.evaluate(() => {
-      window.__store!.getState().setActiveView('terminal')
-    })
-    await expect(await getBackButton(quirkyPage)).toBeVisible()
+    await back.click()
+    await expect(quirkyPage.getByPlaceholder('Search settings')).toBeHidden()
+    await expect
+      .poll(async () => quirkyPage.evaluate(() => window.__store!.getState().activeView))
+      .toBe('terminal')
+    expect(await getActiveWorktreeId(quirkyPage)).toBe(activeId)
+    expect(await getNavHistorySnapshot(quirkyPage)).toEqual({ history: [activeId], index: 0 })
+    await expect(back).toBeDisabled()
   })
 
   test('both buttons disabled at cold start with a single history entry', async ({

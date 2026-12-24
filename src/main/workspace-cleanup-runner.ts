@@ -26,6 +26,7 @@ import type {
   WorkspaceCleanupScanResult
 } from '../shared/workspace-cleanup'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
+import { verifyWorkspaceCleanupRemovalCandidates } from './workspace-cleanup-removal-evidence'
 import { measureRemovalSizes } from './workspace-cleanup-removal-sizes'
 import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
 import {
@@ -126,10 +127,24 @@ export class WorkspaceCleanupRunner {
     args: WorkspaceCleanupScanArgs,
     options: WorkspaceCleanupScanOptions
   ): Promise<WorkspaceCleanupScanResult> {
-    const result = await scanWorkspaceCleanup(this.deps.store, args, {
-      ...options,
-      getOrchestrationDb: () => this.deps.runtime.getExistingOrchestrationDb()
-    })
+    if (args.forRemoval && (!args.worktreeIds?.length || args.worktreeIds.length > 100)) {
+      throw new Error('Removal review requires 1 to 100 exact worktree ids.')
+    }
+    const result = await scanWorkspaceCleanup(
+      this.deps.store,
+      args.forRemoval ? { ...args, refreshActivity: true, skipGitWorktreeIds: [] } : args,
+      {
+        ...options,
+        getOrchestrationDb: () => this.deps.runtime.getExistingOrchestrationDb()
+      }
+    )
+    if (args.forRemoval) {
+      result.candidates = await verifyWorkspaceCleanupRemovalCandidates(
+        this.deps.store,
+        this.deps.runtime,
+        result.candidates
+      )
+    }
     // Persist only fleet scans: even empty targeted results would wipe the broad snapshot.
     if (!hasTargetedWorkspaceCleanupScan(args)) {
       void persistWorkspaceCleanupScanResult(this.deps.historyDirectory, args, result)

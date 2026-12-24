@@ -100,6 +100,7 @@ export function useChatSessionWiring(input: ChatSessionWiringInput) {
     isVisible,
     composerScopeKey: structuredAgentSessionDraftScopeKey(sessionId),
     queueFollowUps: avatar !== undefined || queueFollowUpsSetting,
+    avatarThread: avatar !== undefined,
     hostStopping: hostExecution.stopping,
     hostOptionStamp: hostExecution.optionStamp,
     providerStarting: hostExecution.phase === 'starting',
@@ -129,28 +130,20 @@ export function useChatSessionWiring(input: ChatSessionWiringInput) {
   const hostHeld = hostPermission.sendBlockedReason !== null
   const install = useNativeChatInstallSlot({ target, agent, isVisible }, agentLabel, 'strip')
 
-  const neverSteers = avatar !== undefined
   const queue = useMemo<StructuredAgentSessionQueuedMessagesController>(
     () =>
-      neverSteers
+      hostHeld
         ? {
             ...controller.queuedMessages,
             steer: async () => undefined,
+            resume: async () => false,
             steerFirst: () => false,
-            ...(hostHeld ? { resume: async () => false } : {})
+            ...(controller.queuedMessages.sendAll
+              ? { sendAll: { ...controller.queuedMessages.sendAll, enabled: false } }
+              : {})
           }
-        : hostHeld
-          ? {
-              ...controller.queuedMessages,
-              steer: async () => undefined,
-              resume: async () => false,
-              steerFirst: () => false,
-              ...(controller.queuedMessages.sendAll
-                ? { sendAll: { ...controller.queuedMessages.sendAll, enabled: false } }
-                : {})
-            }
-          : controller.queuedMessages,
-    [controller.queuedMessages, hostHeld, neverSteers]
+        : controller.queuedMessages,
+    [controller.queuedMessages, hostHeld]
   )
 
   const needsFailureFacts =

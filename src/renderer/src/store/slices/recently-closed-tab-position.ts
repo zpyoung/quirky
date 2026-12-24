@@ -1,5 +1,4 @@
 import { recordLayoutApply } from '@/runtime/layout-apply-send'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import type { AppState } from '../types'
 
 export type RecentlyClosedTabPosition = {
@@ -138,10 +137,8 @@ export function restoreRecentlyClosedTabPosition(
     return
   }
   restoreHere(getState, worktreeId, entityId, position)
-  // Switch point: main moves the reopened tab to where the window shows it, wherever that came from.
-  if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-    recordReopenedTabPosition(getState(), worktreeId, entityId, position.groupId)
-  }
+  // Main moves the reopened tab to where the window shows it, wherever that came from.
+  recordReopenedTabPosition(getState(), worktreeId, entityId, position.groupId)
 }
 
 function restoreHere(
@@ -182,7 +179,7 @@ function restoreHere(
       {
         recordInteraction: false,
         // Why: restoreRecentlyClosedTabPosition records the reopened tab's place as one move.
-        ...(QUIRKY_LAYOUT_OWNER_IS_MAIN ? { layoutOwnerHandled: true } : {})
+        layoutOwnerHandled: true
       }
     )
   }

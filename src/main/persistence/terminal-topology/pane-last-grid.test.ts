@@ -11,8 +11,6 @@ import {
   openTopologyStore,
   reopenTopologyStore
 } from './terminal-topology-profile-fixture'
-
-vi.mock('../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 vi.mock('../../ssh/config/ssh-config-parser', () => ({
   loadUserSshConfig: () => ({ hosts: [] }),
   sshConfigHostsToTargets: () => []
@@ -50,7 +48,7 @@ async function storeWithSplit(): Promise<{ store: Store; directory: string }> {
   return { store, directory }
 }
 
-describe("a pane's last grid (layout-owner build)", () => {
+describe("a pane's last grid", () => {
   it('is stored on its tab layout and survives a restart', async () => {
     const { store, directory } = await storeWithSplit()
     await apply(store, {

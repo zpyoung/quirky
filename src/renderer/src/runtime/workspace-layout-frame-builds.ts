@@ -6,7 +6,10 @@
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../shared/terminal-tab-types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout-cache'
-import { buildLayoutFrameSlices } from '@/store/workspace-layout-frame-slices'
+import {
+  buildLayoutFrameSlices,
+  type LayoutFrameSlices
+} from '@/store/workspace-layout-frame-slices'
 import { buildLayoutFrameStorePatch } from '@/store/workspace-layout-frame-store-patch'
 import type { HeldDrawnTabs } from '@/store/workspace-layout-frame-held-tabs'
 import { layoutViewAndFactsOfStore } from '@/store/workspace-layout-frame-store-view'
@@ -20,11 +23,18 @@ import type {
 import { loadWorkspaceLayoutWithoutReport } from '../../../shared/workspace-layout/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../shared/workspace-layout/workspace-layout-minted-ids'
 
+export type LayoutFrameOwnView = (
+  state: AppState,
+  built: LayoutFrameSlices,
+  keys: readonly string[]
+) => LayoutFrameSlices
+
 /** What the window's own commands hold as drawn; see buildLayoutFrameStorePatch. */
 export type LayoutFrameBuildHolds = {
   keepsTerminalLayout: (tabId: string) => boolean
   newRowFields: (tabId: string) => Partial<TerminalTab> | null
   held: HeldDrawnTabs
+  withOwnView?: LayoutFrameOwnView
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -48,7 +58,7 @@ function patchFromSlices(
   })
   return buildLayoutFrameStorePatch(
     state,
-    built,
+    holds.withOwnView?.(state, built, keys) ?? built,
     keys,
     holds.keepsTerminalLayout,
     holds.newRowFields,

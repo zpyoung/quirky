@@ -14,7 +14,6 @@ const listRuntimeFilesMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@/runtime/runtime-file-search-client', () => ({
   listRuntimeFiles: listRuntimeFilesMock,
-  cancelRuntimeFileList: vi.fn(),
   searchRuntimeFilePaths: vi.fn()
 }))
 

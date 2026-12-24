@@ -1,3 +1,4 @@
+import { gitHubRepoParams } from '@/runtime/github-repo-rpc-params'
 import type { ComposerModel } from './composer-model'
 
 export type ComposerProviderRuntimeSyncInput = Pick<
@@ -238,18 +239,12 @@ export function useComposerProviderRuntimeSync(input: ComposerProviderRuntimeSyn
       setSelectedRepoSlug(null)
       return
     }
-    const slugRequest =
-      target.kind === 'environment'
-        ? callRuntimeRpc<GitHubRepositoryIdentity | null>(
-            target,
-            'github.repoSlug',
-            { repo: repoId },
-            { timeoutMs: 30_000 }
-          )
-        : (window.api.gh.repoSlug({ repoPath: selectedRepoPath, repoId }) as Promise<{
-            owner: string
-            repo: string
-          } | null>)
+    const slugRequest = callRuntimeRpc<GitHubRepositoryIdentity | null>(
+      target,
+      'github.repoSlug',
+      gitHubRepoParams(target, repoId, { repoPath: selectedRepoPath, repoId }),
+      { timeoutMs: 30_000 }
+    )
     void slugRequest
       .then((result) => {
         if (cancelled) {

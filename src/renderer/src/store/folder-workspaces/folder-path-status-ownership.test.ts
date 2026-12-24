@@ -4,12 +4,18 @@ import type { ProjectGroup } from '../../../../shared/project-group-types'
 import type * as RuntimeRpcClient from '@/runtime/runtime-rpc-client'
 import { makeFolderWorkspace } from '@/components/worktree-jump-palette-test-fixtures'
 import { createTestStore } from '../slices/store-test-helpers'
+import { answerLocalCatalogCalls } from '../../runtime/local-catalog-runtime.test-fixture'
 
 const mocks = vi.hoisted(() => ({ getPathStatus: vi.fn(), callRuntimeRpc: vi.fn() }))
 
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) => {
   const original = await importOriginal<typeof RuntimeRpcClient>()
-  return { ...original, callRuntimeRpc: mocks.callRuntimeRpc }
+  // Each host's requests are counted apart, so only the server's go through the mock.
+  const callRuntimeRpc: typeof original.callRuntimeRpc = (target, ...request) =>
+    target.kind === 'local'
+      ? original.callRuntimeRpc(target, ...request)
+      : mocks.callRuntimeRpc(target, ...request)
+  return { ...original, callRuntimeRpc }
 })
 
 const owners = [
@@ -25,7 +31,7 @@ const request = { scope: 'folder-workspace', folderWorkspaceId: folders[0].id } 
 beforeEach(() => {
   vi.clearAllMocks()
   vi.stubGlobal('window', {
-    api: { folderWorkspaces: { getPathStatus: mocks.getPathStatus } }
+    api: answerLocalCatalogCalls({ folderWorkspaces: { getPathStatus: mocks.getPathStatus } })
   })
 })
 

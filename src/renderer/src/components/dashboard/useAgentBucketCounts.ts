@@ -15,6 +15,7 @@ export type AgentBucketCountState = Pick<
   AppState,
   | 'repos'
   | 'worktreesByRepo'
+  | 'detectedWorktreesByRepo'
   | 'tabsByWorktree'
   | 'unifiedTabsByWorktree'
   | 'agentStatusByPaneKey'
@@ -53,6 +54,7 @@ export function selectAgentBucketCountState(s: AppState): AgentBucketCountState 
     previous !== null &&
     previous.repos === s.repos &&
     previous.worktreesByRepo === s.worktreesByRepo &&
+    previous.detectedWorktreesByRepo === s.detectedWorktreesByRepo &&
     previous.tabsByWorktree === s.tabsByWorktree &&
     previous.unifiedTabsByWorktree === s.unifiedTabsByWorktree &&
     previous.agentStatusByPaneKey === s.agentStatusByPaneKey &&
@@ -72,6 +74,7 @@ export function selectAgentBucketCountState(s: AppState): AgentBucketCountState 
   previousState = {
     repos: s.repos,
     worktreesByRepo: s.worktreesByRepo,
+    detectedWorktreesByRepo: s.detectedWorktreesByRepo,
     tabsByWorktree: s.tabsByWorktree,
     unifiedTabsByWorktree: s.unifiedTabsByWorktree,
     agentStatusByPaneKey: s.agentStatusByPaneKey,

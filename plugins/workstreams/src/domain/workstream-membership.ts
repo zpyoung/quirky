@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import type { WorkstreamsDb } from '../store/workstreams-db'
+import { memberProjectKey, workspaceIdentity } from './member-project'
 import type { WorkstreamMember, WorkstreamRecord } from './workstream-types'
 
+/** Attaches a workspace and records its workers without launching or taking ownership of either. */
 export function attachWorkstreamMember(
   db: WorkstreamsDb,
   nowMs: () => number,
@@ -16,6 +18,7 @@ export function attachWorkstreamMember(
     isFolder: boolean
     repoId?: string | null
     branch?: string | null
+    workers?: { sessionId: string; agent: string; model?: string | null; startedAt?: string }[]
   }
 ): { ok: true; workstream: WorkstreamRecord } | { ok: false; code: string; reason: string } {
   const now = nowMs()
@@ -37,7 +40,35 @@ export function attachWorkstreamMember(
     if (ws.revision !== input.expectedRevision) {
       return { ok: false as const, code: 'stale_revision', reason: 'Workstream revision mismatch.' }
     }
-    if (ws.members.some((m) => m.workspaceId === input.workspaceId)) {
+    const existing = ws.members.find((m) => m.workspaceId === input.workspaceId)
+    if (existing && existing.hostId !== input.hostId) {
+      return {
+        ok: false as const,
+        code: 'host_mismatch',
+        reason: 'Member belongs to another host.'
+      }
+    }
+    const memberKey = existing?.memberKey ?? `attached:${ws.members.length}:${input.workspaceId}`
+    for (const worker of input.workers ?? []) {
+      const session = ws.sessions.find((s) => s.sessionId === worker.sessionId)
+      if (session && (session.memberKey !== memberKey || session.role !== 'worker')) {
+        return {
+          ok: false as const,
+          code: 'session_conflict',
+          reason: `Session ${worker.sessionId} is already associated with another member or role.`
+        }
+      }
+    }
+    const workers = (input.workers ?? []).filter(
+      (worker, index, all) =>
+        !ws.sessions.some((s) => s.sessionId === worker.sessionId) &&
+        all.findIndex((candidate) => candidate.sessionId === worker.sessionId) === index
+    )
+    const metadataChanged =
+      existing &&
+      ((input.repoId != null && input.repoId !== existing.repoId) ||
+        (input.branch != null && input.branch !== existing.branch))
+    if (existing && workers.length === 0 && !metadataChanged) {
       return { ok: true as const, workstream: ws }
     }
     if (!db.claimWorkspace(input.workspaceId, ws.id, ws.projectKey, now)) {
@@ -47,37 +78,56 @@ export function attachWorkstreamMember(
         reason: `Workspace ${input.workspaceId} is already active in another workstream.`
       }
     }
-    const memberKey = `attached:${ws.members.length}:${input.workspaceId}`
-    ws.members.push({
-      memberKey,
-      kind: 'attached',
-      workspaceId: input.workspaceId,
-      hostId: input.hostId,
-      repoId: input.repoId ?? null,
-      branch: input.branch ?? null,
-      label: input.label,
-      isFolder: input.isFolder,
-      attachedAt: now,
-      createdByOpId: null
-    })
-    ws.membershipRevision += 1
+    if (!existing) {
+      ws.members.push({
+        memberKey,
+        kind: 'attached',
+        workspaceId: input.workspaceId,
+        hostId: input.hostId,
+        repoId: input.repoId ?? null,
+        branch: input.branch ?? null,
+        label: input.label,
+        isFolder: input.isFolder,
+        attachedAt: now,
+        createdByOpId: null
+      })
+      ws.membershipRevision += 1
+    } else if (metadataChanged) {
+      existing.repoId = input.repoId ?? existing.repoId
+      existing.branch = input.branch ?? existing.branch
+      ws.membershipRevision += 1
+    }
+    for (const worker of workers) {
+      ws.sessions.push({
+        sessionId: worker.sessionId,
+        role: 'worker',
+        memberKey,
+        hostId: input.hostId,
+        agent: worker.agent,
+        model: worker.model ?? null,
+        startedAt: worker.startedAt ?? new Date(now).toISOString(),
+        stoppedAt: null
+      })
+    }
     ws.revision += 1
     ws.updatedAt = now
     db.updateWorkstreamCas(ws, input.expectedRevision)
-    db.appendScopeEvent(
-      ws.projectKey,
-      ws.id,
-      {
-        eventId: `ev_${randomUUID().slice(0, 10)}`,
-        scopeId: ws.id,
-        lifecycleEpoch: ws.lifecycleEpoch,
-        membershipRevision: ws.membershipRevision,
-        at: new Date(now).toISOString(),
-        kind: 'scope.member.changed',
-        memberKey
-      },
-      now
-    )
+    if (!existing || metadataChanged) {
+      db.appendScopeEvent(
+        ws.projectKey,
+        ws.id,
+        {
+          eventId: `ev_${randomUUID().slice(0, 10)}`,
+          scopeId: ws.id,
+          lifecycleEpoch: ws.lifecycleEpoch,
+          membershipRevision: ws.membershipRevision,
+          at: new Date(now).toISOString(),
+          kind: 'scope.member.changed',
+          memberKey
+        },
+        now
+      )
+    }
     return { ok: true as const, workstream: ws }
   })
 }
@@ -142,7 +192,10 @@ export function detachWorkstreamMember(
 
 export async function reopenWorkstreamRecord(
   db: WorkstreamsDb,
-  workspaces: Context['workspaces'] | undefined,
+  ports: {
+    workspaces?: Pick<Context['workspaces'], 'inspect'>
+    projects?: Pick<Context['projects'], 'catalog'>
+  },
   nowMs: () => number,
   input: { projectKey: string; workstreamId: string }
 ): Promise<
@@ -166,19 +219,42 @@ export async function reopenWorkstreamRecord(
       reason: `Workstream is already ${existing.status}.`
     }
   }
+  const { projects, workspaces } = ports
+  const catalog = await projects?.catalog()
   const validMembers: WorkstreamMember[] = []
   for (const member of existing.members) {
     if (!workspaces) {
       validMembers.push(member)
       continue
     }
-    const inspected = await workspaces.inspect({
-      projectKey: existing.projectKey,
-      workspaceId: member.workspaceId,
-      hostId: member.hostId
-    })
-    if (inspected.exists) {
-      validMembers.push(member)
+    const listed = member.isFolder
+      ? catalog?.folders.some((folder) => folder.id === workspaceIdentity(member.workspaceId))
+      : catalog?.worktrees.some(
+          (tree) => workspaceIdentity(tree.id) === workspaceIdentity(member.workspaceId)
+        )
+    const projectKey = memberProjectKey(catalog, existing.projectKey, member)
+    if (!projectKey) {
+      if (listed) {
+        validMembers.push(member)
+      }
+      continue
+    }
+    try {
+      const inspected = await workspaces.inspect({
+        projectKey,
+        workspaceId: member.workspaceId,
+        hostId: member.hostId
+      })
+      if (inspected.exists) {
+        validMembers.push(member)
+      }
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== 'scope_denied') {
+        throw error
+      }
+      if (listed) {
+        validMembers.push(member)
+      }
     }
   }
   const now = nowMs()
@@ -187,25 +263,56 @@ export async function reopenWorkstreamRecord(
     if (!ws) {
       return { ok: false as const, code: 'not_found', reason: 'Workstream not found.' }
     }
-    for (const m of validMembers) {
-      if (!db.claimWorkspace(m.workspaceId, ws.id, ws.projectKey, now)) {
+    if (ws.revision !== existing.revision) {
+      return {
+        ok: false as const,
+        code: 'stale_revision',
+        reason: 'Workstream changed while reopening.'
+      }
+    }
+    for (const member of validMembers) {
+      const holder = db.findActiveWorkspaceHolder(member.workspaceId)
+      if (holder && holder.id !== ws.id) {
         return {
           ok: false as const,
           code: 'workspace_claimed',
-          reason: `Workspace ${m.workspaceId} is claimed by another active workstream.`
+          reason: `Workspace ${member.workspaceId} is claimed by ${holder.name} (${holder.id}).`
         }
       }
     }
+    for (const member of validMembers) {
+      if (!db.claimWorkspace(member.workspaceId, ws.id, ws.projectKey, now)) {
+        throw new Error('Workspace claim changed while reopening.')
+      }
+    }
+    for (const member of ws.members) {
+      if (!validMembers.some((valid) => valid.memberKey === member.memberKey)) {
+        db.releaseWorkspaceClaim(member.workspaceId, ws.id)
+      }
+    }
     const prevRev = ws.revision
-    ws.members = validMembers
     ws.status = 'active'
     ws.stopReason = null
     ws.archivedAt = null
     ws.lifecycleEpoch += 1
     ws.membershipRevision += 1
     ws.revision += 1
-    ws.orchestratorSessionId = null
-    ws.liaisonSessionId = null
+    const completedAutomatically = ws.activity.findLast((item) => item.kind === 'lifecycle')
+      ?.payload?.completion
+    if (!completedAutomatically) {
+      ws.orchestratorSessionId = null
+      ws.liaisonSessionId = null
+    } else if (ws.summary) {
+      ws.summary = {
+        ...ws.summary,
+        version: ws.summary.version + 1,
+        stand: 'Reopened for more work.',
+        next: 'Update the tasks or continue with the coordinator.',
+        reason: 'owner_reopened',
+        updatedBy: 'owner',
+        updatedAt: now
+      }
+    }
     ws.orchestratorRestartCount = 0
     ws.updatedAt = now
     ws.activity.push({

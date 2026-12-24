@@ -37,7 +37,7 @@ export type TestStore = {
   removeWorktreeMeta: TargetStoreMock
   pruneSessionlessMissingLocalWorktreeMetadataForRepo: StoreMock
   removeWorkspaceSessionStateForWorktree: KeyedStoreMock
-  /** Read by main's switch-on layout purge after a listing. */
+  /** Read by main's layout purge after a listing. */
   getWorkspaceSessionHostIds: StoreMock
   getWorkspaceSession: StoreMock
   getAllWorktreeLineage: StoreMock

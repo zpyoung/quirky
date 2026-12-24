@@ -14,6 +14,10 @@ import { createAvatarRpcPort, createUserItemActionRunner } from './avatar-rpc-di
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { AvatarSettlement, type AvatarSettlementDeps } from './avatar-settle'
 import type { AvatarStores } from './avatar-stores'
+import {
+  createAvatarTerminalQuestionReader,
+  createAvatarTerminalQuestions
+} from './avatar-terminal-questions'
 
 /**
  * A hold port that phase-3 `AvatarHold` attaches to later. Until then nothing is held, so a
@@ -96,7 +100,18 @@ export function createAvatarAuthority(options: AvatarAuthorityOptions): {
         ? () => options.session.currentSessionId()
         : () => currentBotSession()
   })
+  const agent = createAvatarAgentPort(options.runtime, () => options.session.currentSessionId())
+  const terminalQuestions = createAvatarTerminalQuestions({
+    read: createAvatarTerminalQuestionReader({
+      row: (paneKey) => options.runtime.agentTransitions.latestRow(paneKey),
+      handle: (paneKey) => options.runtime.getTerminalHandleForPaneKey(paneKey)
+    }),
+    rpc,
+    agent,
+    now: Date.now
+  })
   const settlement = new AvatarSettlement({
+    ...(options.bots === undefined ? { terminalQuestions } : {}),
     stores: options.stores,
     rpc,
     hold: options.hold,
@@ -114,8 +129,9 @@ export function createAvatarAuthority(options: AvatarAuthorityOptions): {
       settlement,
       hold: options.hold
     }),
-    agent: createAvatarAgentPort(options.runtime, () => options.session.currentSessionId()),
-    holdForYou: (input) => holdForYou(options.runtime.getAskServices().registry, input),
+    agent,
+    holdForYou: (input, signal) =>
+      holdForYou(options.runtime.getAskServices().registry, input, signal),
     isDestructive: isDestructiveAvatarMethod,
     hostIds: () => [AVATAR_LOCAL_HOST_ID, ...rpc.pairedHostIds()],
     ...(options.bots === undefined ? {} : { bots: options.bots }),

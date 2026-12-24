@@ -5,10 +5,14 @@ import type {
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty-provider-contract'
 import { LocalPtyProvider } from '../../../providers/local-pty-provider'
-import { ptyOwnership } from '../provider/ownership-state'
+import { ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
+import { clearProviderPtyState } from '../provider/state-cleanup'
+import { SessionNotFoundError } from '../../../daemon/daemon-errors'
+import { UNVERIFIED_PROCESS_EXIT_CODE } from '../../../../shared/terminal-exit-cause'
 import { isRendererViewShowingPty, ptySizes } from '../delivery/visibility-state'
 import { isHiddenRendererPty } from '../../pty-hidden-delivery-gate'
 import { seedTerminalRestoreRecordsFromSpawnResult } from '../pane/agent-session-owners'
+import { admitProviderReattachLaunchIdentity } from '../pane/launch-authority'
 import { seedHeadlessTerminalFromSpawnResult } from '../pane/terminal-spawn-restore'
 import { hideRuntimeOwnedRendererDelivery } from './spawn-hidden-delivery'
 import { rendererSerializerReadiness } from '../pane/serializer-state'
@@ -120,8 +124,15 @@ export async function probePtyLivenessFromRuntimeController(
   }
 }
 
+/** Reattaches a local daemon stream, retiring a confirmed absent process so its waiters can finish. */
 export async function attachPtyFromRuntimeController(
-  deps: PtyRuntimeControllerDeps,
+  deps: Pick<
+    PtyRuntimeControllerDeps,
+    | 'runtime'
+    | 'transitionSpawnHiddenRendererPtyDeliveryState'
+    | 'syncPtyBackgroundedDelivery'
+    | 'sendPtyExitToRenderer'
+  >,
   ptyId: string
 ): Promise<boolean> {
   if (resolvePtyExecutionHost(ptyId) !== LOCAL_EXECUTION_HOST_ID) {
@@ -140,6 +151,7 @@ export async function attachPtyFromRuntimeController(
   if (!isRendererViewShowingPty(ptyId) && !isHiddenRendererPty(ptyId)) {
     hideRuntimeOwnedRendererDelivery(deps, ptyId)
   }
+  const incarnationId = ptyIncarnationById.get(ptyId)
   try {
     const sequenceBeforeProviderAttach = deps.runtime?.getPtyOutputSequence?.(ptyId) ?? 0
     const attachResult = await provider.attach(ptyId)
@@ -151,13 +163,33 @@ export async function attachPtyFromRuntimeController(
       )
     }
     if (attachResult) {
+      const identity = admitProviderReattachLaunchIdentity(attachResult)
+      if (identity && attachResult.id === ptyId && !attachResult.exitedBeforeSpawnReply) {
+        deps.runtime?.restoreProviderReattachLaunchIdentity(ptyId, identity)
+      }
       // A restarted runtime has never seen this screen; an idle agent may print nothing after attach.
       seedHeadlessTerminalFromSpawnResult(deps.runtime, attachResult, null)
       seedTerminalRestoreRecordsFromSpawnResult(deps.runtime, attachResult)
     }
     deps.syncPtyBackgroundedDelivery?.(ptyId, 'main-attach')
     return true
-  } catch {
+  } catch (error) {
+    if (
+      error instanceof SessionNotFoundError &&
+      provider === localProvider &&
+      ptyIncarnationById.get(ptyId) === incarnationId
+    ) {
+      clearProviderPtyState(ptyId)
+      ptyOwnership.delete(ptyId)
+      deps.runtime?.onPtyExit(ptyId, UNVERIFIED_PROCESS_EXIT_CODE, incarnationId, {
+        hostExitConfirmed: true
+      })
+      deps.sendPtyExitToRenderer({
+        id: ptyId,
+        code: UNVERIFIED_PROCESS_EXIT_CODE,
+        ...(incarnationId ? { incarnationId } : {})
+      })
+    }
     return false
   }
 }

@@ -5,8 +5,9 @@ import { collectUnitDependencyGraph } from './ci-unit-dependency-graph.mjs'
 import { discoverUnitFiles } from './ci-unit-files.mjs'
 import { findVitestPoolFiles } from './vitest-pool-files.mjs'
 import { unitPlanDigest } from './ci-unit-plan-evidence.mjs'
-import { FULL_SHARD_COUNT, planUnitSelection } from './ci-unit-selection.mjs'
-import { readTimingBaseline, writeAssignment } from './ci-shard-assignment.mjs'
+import { resolveFullShardCount } from './ci-unit-fanout.mjs'
+import { planUnitSelection } from './ci-unit-selection.mjs'
+import { rankFilesByDuration, readTimingBaseline, writeAssignment } from './ci-shard-assignment.mjs'
 
 const COMMIT_SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
 
@@ -70,16 +71,20 @@ function changedSourcePaths(baseSha, sourceSha) {
 }
 
 export function prepareUnitPlan(env = process.env) {
-  const requestedCount = env.QUIRKY_UNIT_FULL_SHARD_COUNT || String(FULL_SHARD_COUNT)
-  if (!['5', '10', '14', '20', '22', '24'].includes(requestedCount)) {
-    throw new Error('QUIRKY_UNIT_FULL_SHARD_COUNT must be 5, 10, 14, 20, 22 or 24')
-  }
   const sourceSha = commitSha('HEAD')
   const files = discoverUnitFiles()
   if (!files.length) {
     throw new Error('No root unit tests discovered')
   }
   const baseline = readTimingBaseline('unit', env.QUIRKY_UNIT_TIMING_WEIGHTS_PATH)
+  const fanout = resolveFullShardCount({
+    requested: env.QUIRKY_UNIT_FULL_SHARD_COUNT,
+    workMs: rankFilesByDuration(files, baseline.timings, baseline.overheadMs).weighted.reduce(
+      (sum, { durationMs }) => sum + durationMs,
+      0
+    ),
+    sharePath: env.QUIRKY_RUNNER_SHARE_PATH
+  })
   // Use workflow-provided event metadata; the event payload may be rewritten during background steps.
   const pullRequest = env.GITHUB_EVENT_NAME === 'pull_request'
   const ready = pullRequest && env.QUIRKY_PULL_REQUEST_DRAFT === 'false'
@@ -96,7 +101,7 @@ export function prepareUnitPlan(env = process.env) {
     event: { pull_request: { draft: !ready } },
     reference,
     mode: env.QUIRKY_UNIT_SELECTION_MODE || (ready ? 'selected' : 'full'),
-    fullShardCount: Number(requestedCount)
+    fullShardCount: fanout.count
   }
   let baseSha = null
   let selection
@@ -127,6 +132,7 @@ export function prepareUnitPlan(env = process.env) {
   }
   const plan = {
     ...selection,
+    fanout,
     poolFiles: findVitestPoolFiles(selection.executionFiles),
     sourceSha,
     runId: env.GITHUB_RUN_ID ?? null,
@@ -141,7 +147,7 @@ export function prepareUnitPlan(env = process.env) {
       `shards=${JSON.stringify(plan.shards)}\nmode=${plan.mode}\nsource_sha=${sourceSha}\nbase_sha=${baseSha ?? ''}\nplan_sha256=${planSha}\n`
     )
   }
-  const summary = `Unit selection: **${plan.mode}**; ${plan.candidateFiles.length}/${files.length} candidate files; ${plan.poolFiles.length} pool candidates; ${plan.shards.length} execution shards. ${plan.reason}`
+  const summary = `Unit selection: **${plan.mode}**; ${plan.candidateFiles.length}/${files.length} candidate files; ${plan.poolFiles.length} pool candidates; ${plan.shards.length} execution shards (width ${fanout.source}${fanout.share ? `, ${fanout.share.slots} free slots` : ''}). ${plan.reason}`
   console.log(summary)
   if (env.GITHUB_STEP_SUMMARY) {
     appendFileSync(env.GITHUB_STEP_SUMMARY, `${summary}\n`)

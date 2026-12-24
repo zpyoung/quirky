@@ -1,14 +1,19 @@
 // Layout-owner builds: the runtime graph carries main's own panes for every workspace main owns,
 // and main republishes them when the Store's layout changes, whether or not a window publishes.
-// Only switch-on code reaches this module, so a window-owned build bundles none of it.
 
 import type { PaneStartFactOf } from '../../pane-start-statuses'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/stable-pane-id'
 import type { MainPaneBinding } from './main-pane-verdict'
 import type { ExecutionHostId } from '../../../../shared/execution-host'
-import type { RuntimeSyncWindowGraph } from '../../../../shared/runtime-types'
+import {
+  HEADLESS_RUNTIME_WINDOW_ID,
+  type RuntimeSyncWindowGraph
+} from '../../../../shared/runtime-types'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/runtime-session-contracts'
-import { withMainSessionTabRows } from '../../session-tabs/main-session-tab-rows'
+import {
+  withMainSessionTabRows,
+  type MainSessionTabRows
+} from '../../session-tabs/main-session-tab-rows'
 import type { RuntimeStore } from '../../runtime-store-contract'
 import type { WorkspaceLayoutReads } from '../../workspace-layout-stream'
 import {
@@ -32,6 +37,8 @@ export type MainTerminalSurfacesHost = {
   readyGraphPublisher: () => number | null
   /** Installs a graph under the publisher's authority, as the window's own publication does. */
   publish: (windowId: number, graph: RuntimeSyncWindowGraph) => void
+  /** Puts a workspace's stored session tabs in main's order. */
+  reorderSessionTabs: (worktreeId: string, projected: MainSessionTabRows) => void
 }
 
 class MainSurfacePublisher {
@@ -42,6 +49,8 @@ class MainSurfacePublisher {
   private installed: MainTerminalSurfaces | null = null
   private scheduled = false
   private forceNext = false
+  /** The tab orders the stored session tabs were last put in. */
+  private storedOrders: ReadonlyMap<string, string> = new Map()
 
   constructor(private readonly host: MainTerminalSurfacesHost) {
     this.index = new TerminalSurfaceIndex({
@@ -141,6 +150,24 @@ class MainSurfacePublisher {
     })
   }
 
+  /** The window has nothing to publish when it already showed the order main just reached. */
+  private refreshSessionTabOrders(): void {
+    const windowId = this.host.readyGraphPublisher()
+    if (windowId === null || windowId === HEADLESS_RUNTIME_WINDOW_ID) {
+      return
+    }
+    const orders = this.index.tabOrdersByWorktree()
+    const previous = this.storedOrders
+    this.storedOrders = orders
+    for (const [worktreeId, order] of orders) {
+      const projected =
+        previous.get(worktreeId) === order ? null : this.index.sessionTabsOf(worktreeId)
+      if (projected) {
+        this.host.reorderSessionTabs(worktreeId, projected)
+      }
+    }
+  }
+
   /** Whether the window shows or parks the tab: what a reader of "the renderer lists it" asks. */
   windowListsTab(tabId: string): boolean {
     const windowId = this.host.readyGraphPublisher()
@@ -177,6 +204,7 @@ class MainSurfacePublisher {
       this.scheduled = false
       this.forceNext = false
       this.republish({ force })
+      this.refreshSessionTabOrders()
     })
   }
 }

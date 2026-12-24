@@ -1,7 +1,5 @@
 import type { Tab, TabContentType, TabGroup } from '../../../../shared/tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
-import { createBrowserUuid } from '@/lib/browser-uuid'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 import { workspaceRootGroupId } from '../../../../shared/workspace-layout/workspace-layout-minted-ids'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
 
@@ -93,10 +91,8 @@ export function ensureGroup(
   if (existing) {
     return { group: existing, groupsByWorktree, activeGroupIdByWorktree }
   }
-  // Switch point: the root group id main and the Loader mint for a workspace with no group.
-  const groupId = QUIRKY_LAYOUT_OWNER_IS_MAIN
-    ? workspaceRootGroupId(worktreeId)
-    : createBrowserUuid()
+  // The root group id main and the Loader mint for a workspace with no group.
+  const groupId = workspaceRootGroupId(worktreeId)
   const group: TabGroup = { id: groupId, worktreeId, activeTabId: null, tabOrder: [] }
   return {
     group,

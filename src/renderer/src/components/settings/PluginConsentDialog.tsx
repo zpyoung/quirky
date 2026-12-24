@@ -317,6 +317,14 @@ export function PluginConsentDialog({
                 {trustTierShort(plugin)}
               </span>
             </div>
+            {plugin.needsReconsent && !plugin.consentSnapshot ? (
+              <p className="text-sm leading-6 text-muted-foreground">
+                {translate(
+                  'components.needsYou.pluginConsent.previousPermissionsUnavailable',
+                  'Your earlier approval did not save a permission list, so Quirky cannot identify which permissions changed. All permissions requested by this update are listed below.'
+                )}
+              </p>
+            ) : null}
             <ConsentRows plugin={plugin} />
             <div className="flex items-start gap-2 rounded-md border border-border bg-muted/50 px-3.5 py-3 text-sm leading-6">
               <AlertTriangle className="mt-1 size-4 shrink-0" />

@@ -18,6 +18,9 @@ type SuppressionPair = {
   aliases: readonly string[]
 }
 
+const LEGACY_SYSTEM_PROMPT_VALUE =
+  'When you need to ask the user a question, run the quirky ask CLI (see the quirky-ask skill) instead of asking in chat.'
+
 const SUPPRESSION_PAIRS: readonly SuppressionPair[] = [
   {
     flag: CLAUDE_ASK_SUPPRESSION_DISALLOWED_TOOLS_FLAG,
@@ -134,11 +137,14 @@ export function applyClaudeSuppressionFlagsToResumeCommand(args: {
   if (verdict === 'pending') {
     return args.command
   }
+  const legacyPair = ` ${quoteStartupArg(CLAUDE_ASK_SUPPRESSION_SYSTEM_PROMPT_FLAG)} ${quoteStartupArg(LEGACY_SYSTEM_PROMPT_VALUE)}`
+  const currentPair = ` ${quoteStartupArg(CLAUDE_ASK_SUPPRESSION_SYSTEM_PROMPT_FLAG)} ${quoteStartupArg(CLAUDE_ASK_SUPPRESSION_SYSTEM_PROMPT_VALUE)}`
+  const command = args.command.replace(legacyPair, verdict?.length ? currentPair : '')
   if (verdict?.length) {
-    return appendPairs(args.command, pairsMissingFrom(args.command))
+    return appendPairs(command, pairsMissingFrom(command))
   }
   return SUPPRESSION_PAIRS.reduce(
-    (command, pair) => command.replace(` ${quotedPair(pair)}`, ''),
-    args.command
+    (captured, pair) => captured.replace(` ${quotedPair(pair)}`, ''),
+    command
   )
 }

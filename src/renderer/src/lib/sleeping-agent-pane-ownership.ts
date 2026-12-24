@@ -9,7 +9,6 @@ import type {
 import { parseAppSshPtyId } from '../../../shared/ssh-pty-id'
 import { parseLegacyNumericPaneKey, parsePaneKey } from '../../../shared/stable-pane-id'
 import { isWebTerminalSurfaceTabId } from '../../../shared/terminal-surface-id'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../shared/layout-owner-switch'
 import { isPaneResumingInPlace, isPaneSpawnDeferred } from './pane-spawn-deferral-registry'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
@@ -204,9 +203,9 @@ export function recordPaneIsOwnedByPreservedPane(
     if (sshPty && state.sshConnectionStates.get(sshPty.connectionId)?.status !== 'connected') {
       return true
     }
-    // Switch point: main clears a gone terminal's binding while the pane's own start resumes the
+    // Main clears a gone terminal's binding while the pane's own start resumes the
     // record, so the start, not the binding, says the pane owns it.
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN && isPaneResumingInPlace(record.paneKey)) {
+    if (isPaneResumingInPlace(record.paneKey)) {
       return true
     }
     // Why: active sessions rely on pane-level cold restore. A preserved leaf

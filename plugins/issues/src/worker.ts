@@ -1,7 +1,7 @@
 import { agentOptions } from './agent-start-options'
 import { pendingAgentStarts, uncertainStartRequest } from './agent-start-records'
 import { releaseAgentStart, startAgent } from './agent-starts'
-import { withLiveMarker, withRowMarkers } from './live-markers'
+import { withLiveMarkers, withRowMarkers } from './live-markers'
 import { recordConsult } from './consult-decisions'
 import { inspectHolds, resolveHold } from './import-holds'
 import { observePullRequests } from './pr-observations'
@@ -186,7 +186,7 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
       const page = inbox(store.connection(), key, input)
       return {
         ok: true,
-        value: { ...page, items: withRowMarkers(store.connection(), page.items) }
+        value: { ...page, items: await withRowMarkers(store.connection(), context, page.items) }
       }
     }
     const agentStart = agentStartInput(store, id, input)
@@ -226,7 +226,7 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
       const [key] = caller.projectKeys
       return { ok: true, value: await workflowOptions(store, context, catalog, key, input) }
     }
-    const actor = toolActor(caller, catalog)
+    const actor = toolActor(caller)
     const workflow = workflowCommands.find((command) => command.id === id)
     if (workflow) {
       const { target } = z.object({ target: IssueTargetSchema.optional() }).parse(input)
@@ -256,12 +256,12 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
     }
     if (id === 'show') {
       const detail = await service.get(params.IssueRefSchema.parse(input))
-      const issue = withLiveMarker(store.connection(), detail.issue)
+      const [issue] = await withLiveMarkers(store.connection(), context, [detail.issue])
       return { ok: true, value: { ...detail, issue } }
     }
     if (id === 'list') {
       const list = await service.list(params.IssueListQuerySchema.parse(input))
-      const issues = list.issues.map((issue) => withLiveMarker(store.connection(), issue))
+      const issues = await withLiveMarkers(store.connection(), context, list.issues)
       return { ok: true, value: { ...list, issues } }
     }
     const result = await actions[id](service, input, actor)

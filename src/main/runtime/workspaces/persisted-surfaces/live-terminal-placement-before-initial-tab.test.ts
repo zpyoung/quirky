@@ -11,8 +11,6 @@ import { QuirkyRuntimeService } from '../../quirky-runtime'
 import { FIRST_SURFACE_PLACEMENT_WAIT_MS } from './restored-terminal-placement'
 import type { ResolvedWorktree } from '../../runtime-worktree-path-identity'
 
-vi.mock('../../../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
-
 // A live terminal main has not placed yet, with no sleeping record: the window's activation
 // finds no tab and asks main for the workspace's first one while main's placement is still
 // reading the host census. The workspace must end with the live terminal's tab only.

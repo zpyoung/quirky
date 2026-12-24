@@ -1,4 +1,4 @@
-// A paired desktop and a layout-owner server: the server advertises that it takes layout
+// A paired desktop and a server: the server advertises that it takes layout
 // intents, serves the layout methods to the desktop but not to phones, and still serves an older
 // desktop every session.tabs mutation it sends today.
 
@@ -26,13 +26,6 @@ const LAYOUT_METHODS = [
   'layout.reportView'
 ] as const
 
-const layoutOwner = vi.hoisted(() => ({ isMain: true }))
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
-
 const Frame = z.object({ type: z.string(), subscriptionId: z.string().optional() })
 const StreamReply = z.object({ ok: z.literal(true), result: Frame })
 
@@ -45,7 +38,7 @@ function errorCode(response: RpcResponse): string | null {
 }
 
 describe('the layout intents capability', () => {
-  it('is advertised by a layout-owner build', () => {
+  it('is advertised by the server', () => {
     expect(new QuirkyRuntimeService().getStatus().capabilities).toEqual(
       expect.arrayContaining([
         LAYOUT_INTENTS_RUNTIME_CAPABILITY,
@@ -280,23 +273,4 @@ describe('an older desktop on a layout-owner server', () => {
     )
     expect(named?.title).toBe('Build')
   })
-})
-
-it('does not advertise or register owner-only layout intents on a window-owned build', async () => {
-  layoutOwner.isMain = false
-  // The registry captures the switch at module evaluation.
-  vi.resetModules()
-  try {
-    const [{ QuirkyRuntimeService: WindowOwnedRuntime }, { ALL_RPC_METHODS: windowMethods }] =
-      await Promise.all([import('../../quirky-runtime'), import('./index')])
-    const capabilities = new WindowOwnedRuntime().getStatus().capabilities
-    expect(capabilities).not.toContain(LAYOUT_INTENTS_RUNTIME_CAPABILITY)
-    expect(capabilities).not.toContain(LAYOUT_REOPEN_HELD_PANES_CAPABILITY)
-    const names = windowMethods.map((method) => method.name)
-    expect(names).not.toContain('layout.reopenHeldPanes')
-    expect(names).not.toContain('layout.reportView')
-  } finally {
-    layoutOwner.isMain = true
-    vi.resetModules()
-  }
 })

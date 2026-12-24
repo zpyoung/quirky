@@ -1,3 +1,4 @@
+import type { RuntimeRepoSelector } from './runtime-repo-selector'
 import './rpc/unused-default-rpc-methods.test-fixture'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../shared/repo-types'
@@ -33,7 +34,7 @@ describe('handling-host check detail query command', () => {
         connectionId: 'ssh-fixture',
         ghAccount: { host: 'github.enterprise.test', user: 'Alice' }
       }
-      const resolveRepo = vi.fn(async (selector: string) => {
+      const resolveRepo = vi.fn(async (selector: RuntimeRepoSelector) => {
         expect(selector).toBe('id:registered-folder')
         return repo
       })

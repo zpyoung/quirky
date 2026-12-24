@@ -10,6 +10,7 @@ export const WorkspaceCleanupScanParams = z.object({
   skipGitWorktreeIds: WorktreeIdList(20_000),
   includeAllWorkspaces: z.boolean().optional(),
   refreshActivity: z.boolean().optional(),
+  forRemoval: z.boolean().optional(),
   scanId: z.string().min(1).max(128).optional()
 })
 

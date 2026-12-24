@@ -1,5 +1,5 @@
 /**
- * A workspace's default tabs are applied once, even across a crash (layout-owner build only).
+ * A workspace's default tabs are applied once, even across a crash.
  *
  * The window marks a workspace's default tabs applied before its tabs' terminals start; the mark
  * reached disk only through the window's debounced save or a terminal's first start. The crash
@@ -7,16 +7,11 @@
  * hard. Default tabs are handed to the relaunched window again, as a repeated activation would.
  */
 
-import { existsSync } from 'node:fs'
-import path from 'node:path'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/quirky-restart'
 import { waitForSessionReady } from './helpers/store'
 
-const LAYOUT_OWNER_BUILD = existsSync(
-  path.join(process.cwd(), 'out', 'main', 'QUIRKY_LAYOUT_OWNER_MAIN')
-)
 const TEMPLATES = [{ title: 'p6-default-a' }, { title: 'p6-default-b' }]
 const TITLES = TEMPLATES.map((template) => template.title)
 
@@ -153,8 +148,6 @@ const countTitled = (tabs: { title: string | null }[], title: string) =>
   tabs.filter((tab) => tab.title === title).length
 
 test.describe('default tabs across a crash before the first terminal start', () => {
-  test.skip(!LAYOUT_OWNER_BUILD, 'layout-owner build only')
-
   test('a workspace that had no default tabs does not get ones added later', async ({
     testRepoPath
   }, testInfo) => {

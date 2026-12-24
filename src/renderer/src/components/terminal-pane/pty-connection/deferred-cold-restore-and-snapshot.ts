@@ -1,4 +1,3 @@
-import { paneResumeRecord } from './pane-resume-record'
 import { useAppStore } from '@/store'
 import type { PtyReplayDataMeta } from '../pty-transport-types'
 import { INITIAL_MODE_2031_REPLY_SCAN_STATE } from '../../../../../shared/terminal-color-scheme-protocol'
@@ -7,7 +6,6 @@ import { executeTerminalStartupCommandPaste } from '../terminal-startup-command-
 import { resolveTerminalPasteRuntime } from '../terminal-paste-runtime'
 import { CLIENT_PLATFORM } from '@/lib/new-workspace'
 import { recordPaneWakeThroughLayoutOwner } from '@/store/terminals/terminal-sleep-layout-owner'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
 
 import { shouldKeepHiddenStartupRendererQueriesLive } from './hidden-startup-renderer-query'
 import { createForegroundImmediateBudget } from './foreground-output-budgets'
@@ -16,6 +14,7 @@ import type { FreshSpawnOptions, ColdRestoreAgentResumeStartup } from './fresh-s
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import { bindCaptureTransportOutputCallbacks } from './transport-output-callbacks'
 
+import { paneResumeRecord } from './pane-resume-record'
 import { bindReplayDataDrain } from './replay-data-drain'
 import { bindStartFreshSpawn } from './fresh-spawn-start'
 
@@ -47,17 +46,14 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
       return
     }
     const state = useAppStore.getState()
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      // Switch point: main records the wake of this pane alone, the one this window resumed.
-      if (!startup.useLiveEntry && startup.sleepingRecordEntry) {
-        recordPaneWakeThroughLayoutOwner(state, session.deps.worktreeId, session.cacheKey)
-        session.clearSleepingRecordProviderDuplicates(state, startup.sleepingRecordEntry)
-      }
-      return
-    }
     const captured = startup.sleepingRecordEntry
     if (captured && state.sleepingAgentSessionsByPaneKey[captured.paneKey] !== captured.record) {
       return
+    }
+    const wokenRecord = startup.useLiveEntry ? null : captured
+    if (wokenRecord) {
+      // Main's wake must find the pane still sleeping, so it goes before the record changes.
+      recordPaneWakeThroughLayoutOwner(state, session.deps.worktreeId, session.cacheKey)
     }
     // Spawn proves a PTY exists, not that the agent has replaced its resume identity.
     const record = paneResumeRecord(session, startup)
@@ -67,10 +63,10 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
         captured && captured.paneKey === session.cacheKey ? captured.record : undefined
       )
     }
-    if (!startup.useLiveEntry && startup.sleepingRecordEntry) {
+    if (wokenRecord) {
       session.clearSleepingRecordProviderDuplicates(
         useAppStore.getState(),
-        startup.sleepingRecordEntry,
+        wokenRecord,
         session.cacheKey
       )
     }
@@ -94,10 +90,8 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
   ): Promise<string | null> => {
     session.applyColdRestoreAgentResumeStartup(startup)
     const spawned = session.startFreshSpawn(startup, options)
-    // Switch point: main's layout shows this pane unbound while the start runs.
-    if (QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-      holdInPlaceResumeUntilSettled(() => !session.disposed, startup, spawned)
-    }
+    // Main's layout shows this pane unbound while the start runs.
+    holdInPlaceResumeUntilSettled(() => !session.disposed, startup, spawned)
     return spawned
   }
   session.startFreshColdRestoreAgentResume = (

@@ -4,6 +4,14 @@ import type { QuirkyRuntimeService } from '../quirky-runtime'
 import type { RpcRequest } from './core'
 import { RpcDispatcher } from './dispatcher'
 import { TERMINAL_METHODS } from './methods/terminal'
+import type { AgentStatusIpcPayload } from '../../../shared/agent-status-types'
+import { presentTerminalProseQuestion } from '../../../shared/agent-prose-question'
+import {
+  selectFreshAgentRowForMobileTab,
+  selectFreshExplicitAgentStatus
+} from '../runtime-hook-agent-row-selection'
+import { hookRowAgentPhase } from '../../../shared/agent-transitions'
+import { permissionWaitOfRow } from '../../needs-you/sources/permission'
 
 function stubRuntime(overrides: Partial<QuirkyRuntimeService>): QuirkyRuntimeService {
   return {
@@ -29,6 +37,90 @@ function guardedSendRequest(): RpcRequest {
 describe('terminal agent send guard', () => {
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it.each<{
+    name: string
+    change: Partial<AgentStatusIpcPayload>
+    accepted: boolean
+  }>([
+    { name: 'a finished prose question', change: {}, accepted: true },
+    { name: 'a tool prompt', change: { toolName: 'Bash' }, accepted: false },
+    {
+      name: 'a trust prompt',
+      change: { interactivePrompt: '{"approval":{"tool":"Trust folder"}}' },
+      accepted: false
+    },
+    { name: 'an unfinished turn', change: { mainAgent: undefined }, accepted: false }
+  ])('guards a reply to $name using the presented hook row', async ({ change, accepted }) => {
+    const now = Date.now()
+    const question = 'Do I have your go-ahead to build WRK-23?'
+    const row: AgentStatusIpcPayload = {
+      ...presentTerminalProseQuestion(
+        { state: 'done', agentType: 'codex', prompt: 'Rename', lastAssistantMessage: question },
+        now
+      ),
+      paneKey: 'pane-1',
+      terminalHandle: 'terminal-1',
+      connectionId: null,
+      receivedAt: now,
+      stateStartedAt: now,
+      ...change
+    }
+    expect(row.state).toBe('waiting')
+    const getTerminalAgentStatus = vi.fn(async () => {
+      const selected = selectFreshExplicitAgentStatus({
+        handle: 'terminal-1',
+        paneKey: row.paneKey,
+        hookRows: [row]
+      })
+      return {
+        handle: 'terminal-1',
+        isRunningAgent: selected !== null,
+        status: selected?.status ?? null
+      }
+    })
+    const write = vi.fn()
+    const runtime = stubRuntime({
+      resolveLiveLeafForHandle: vi.fn().mockReturnValue({ ptyId: 'pty-1' }),
+      getDriver: vi.fn().mockReturnValue({ kind: 'desktop' }),
+      getTerminalAgentStatus,
+      sendTerminalAgentPrompt: async (_handle, _text, options) => {
+        await options?.beforeWrite?.('pty-1')
+        write()
+        return { handle: 'terminal-1', accepted: true, bytesWritten: 1 }
+      }
+    })
+    const request = guardedSendRequest()
+    const response = await new RpcDispatcher({ runtime, methods: TERMINAL_METHODS }).dispatch({
+      ...request,
+      params: {
+        terminal: 'terminal-1',
+        text: 'Yes, go ahead.',
+        enter: true,
+        agentPrompt: true,
+        requireAgentStatus: 'sendable'
+      }
+    })
+
+    expect(response).toMatchObject({ ok: true, result: { send: { accepted } } })
+    if (accepted) {
+      expect(write).toHaveBeenCalledOnce()
+      expect(getTerminalAgentStatus).toHaveBeenCalledTimes(2)
+      expect(await getTerminalAgentStatus()).toMatchObject({ status: 'idle' })
+      expect(hookRowAgentPhase(row)).toBe('needs-you')
+      expect(permissionWaitOfRow(row)).toMatchObject({ title: question, context: question })
+      expect(
+        selectFreshAgentRowForMobileTab({
+          paneKey: row.paneKey,
+          terminalHandle: 'terminal-1',
+          hookRows: [row]
+        })
+      ).toMatchObject({ payload: { state: 'waiting', mainAgent: { state: 'done' } } })
+    } else {
+      expect(response).toMatchObject({ result: { send: { refusedReason: 'permission' } } })
+      expect(write).not.toHaveBeenCalled()
+    }
   })
 
   it('rechecks a transient no-agent result before refusing a guarded send', async () => {

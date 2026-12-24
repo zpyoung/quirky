@@ -1,6 +1,5 @@
 import { classifyFilesystemDirectoryEntries } from '../filesystem-symlink-directory-entries'
 import { findSymlinkBelowRoot } from './filesystem-symlink-ancestor'
-import { markdownDocumentsFromRelativePaths } from '../../../shared/markdown-document-paths'
 import {
   capturePathExistence,
   validatePathExistenceBatch,
@@ -8,18 +7,16 @@ import {
 } from '../../../shared/path-existence-batch'
 import { ipcMain } from 'electron'
 import { readdir, stat } from 'node:fs/promises'
-import type { DirEntry, MarkdownDocument } from '../../../shared/filesystem-entry-types'
+import type { DirEntry } from '../../../shared/filesystem-entry-types'
 import type { PathStat } from '../../../shared/path-stat'
 import { sortDirEntries } from '../../../shared/file-name-sort'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
-import { resolveRegisteredWorktreePath } from '../registered-worktree-roots-cache'
 import type { LocalFileAccess } from '../../../shared/local-file-access'
 import {
   resolveDesktopAuthorizedPath,
   resolveLocalFileRequestPath
 } from '../local-file-access-resolution'
 import { isPathAbsentError } from '../filesystem-path-containment'
-import { listMarkdownDocuments } from '../markdown-documents'
 import { recordCrashBreadcrumb } from '../../crash-reporting/crash-breadcrumb-store'
 import { buildReadDirErrorBreadcrumb, type ReadDirThrowSite } from '../readdir-error-diagnostics'
 import type { FilesystemHandlerContext } from './filesystem-handler-context'
@@ -117,31 +114,6 @@ export function registerFilesystemReadHandlers(context: FilesystemHandlerContext
     }
     return grantRemoteFilePreview(event, remote, store)
   })
-
-  ipcMain.handle(
-    'fs:listMarkdownDocuments',
-    async (
-      _event,
-      args: { rootPath: string; connectionId?: string }
-    ): Promise<MarkdownDocument[]> => {
-      if (args.connectionId) {
-        throw new SshHostNotServedError(args.connectionId)
-      }
-      const isFolderRoot = store
-        .getFolderWorkspaces?.()
-        .some((workspace) => workspace.folderPath === args.rootPath)
-      const rootPath = isFolderRoot
-        ? await resolveDesktopAuthorizedPath(args.rootPath, store)
-        : await resolveRegisteredWorktreePath(args.rootPath, store)
-      const documents = await listMarkdownDocuments(rootPath)
-      return rootPath === args.rootPath
-        ? documents
-        : markdownDocumentsFromRelativePaths(
-            args.rootPath,
-            documents.map((document) => document.relativePath)
-          )
-    }
-  )
 
   ipcMain.handle(
     'fs:stat',

@@ -14,10 +14,7 @@ import { endLayoutFramePositions } from '@/runtime/layout-frame-position'
 
 const mocks = vi.hoisted(() => {
   const store: { current: ReturnType<typeof createTestStore> | null } = { current: null }
-  return {
-    store,
-    layoutOwner: { isMain: true }
-  }
+  return { store }
 })
 
 function testStore(): ReturnType<typeof createTestStore> {
@@ -28,12 +25,7 @@ function testStore(): ReturnType<typeof createTestStore> {
 }
 
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), success: vi.fn(), error: vi.fn() } }))
-vi.mock('../../../../shared/layout-owner-switch', () => ({
-  get QUIRKY_LAYOUT_OWNER_IS_MAIN() {
-    return mocks.layoutOwner.isMain
-  }
-}))
-// Main applies the window's layout commands and sends its frames, as a switch-on build does.
+// Main applies the window's layout commands and sends its frames, as the running app does.
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) =>
   (
     await import('@/runtime/layout-apply-test-transport.test-fixture')
@@ -62,8 +54,8 @@ const LEAF = '11111111-1111-4111-8111-111111111111'
 
 type Listener = (payload: Record<string, unknown>) => void
 
-/** A CLI terminal named "Build", revealed into a tab the window holds already or not; in a
- *  layout-owner build main applies the window's commands and its frames draw into the store. */
+/** A CLI terminal named "Build", revealed into a tab the window holds already or not; main
+ *  applies the window's commands and its frames draw into the store. */
 async function setup(windowHoldsTab: boolean) {
   const listeners = new Map<string, Listener>()
   const ui = new Proxy(
@@ -101,19 +93,17 @@ async function setup(windowHoldsTab: boolean) {
         }
       : {})
   })
-  if (mocks.layoutOwner.isMain) {
-    layoutApplyTestTransport.useMainModel(
-      loadMainLayoutModel('local', buildWorkspaceSessionPayload(store.getState()))
-    )
-    layoutApplyTestTransport.answerWith('apply')
-    const sync = openWorkspaceLayoutFrameSync(store)
-    sync.start()
-    await layoutApplyTestTransport.settle()
-    onTestFinished(() => {
-      sync.close()
-      endLayoutFramePositions()
-    })
-  }
+  layoutApplyTestTransport.useMainModel(
+    loadMainLayoutModel('local', buildWorkspaceSessionPayload(store.getState()))
+  )
+  layoutApplyTestTransport.answerWith('apply')
+  const sync = openWorkspaceLayoutFrameSync(store)
+  sync.start()
+  await layoutApplyTestTransport.settle()
+  onTestFinished(() => {
+    sync.close()
+    endLayoutFramePositions()
+  })
   registerTerminalPresentationIpcBridge([])
   listeners.get('onCreateTerminal')?.({
     requestId: 'request-1',
@@ -133,11 +123,7 @@ beforeEach(() => {
 })
 
 // A terminal's requested title is its tab's; main keeps pane titles for the names people give panes.
-describe('a revealed terminal’s title, in a layout-owner build', () => {
-  beforeEach(() => {
-    mocks.layoutOwner.isMain = true
-  })
-
+describe('a revealed terminal’s title', () => {
   it('names a new tab and writes no pane title main does not hold', async () => {
     const state = await setup(false)
 
@@ -157,20 +143,5 @@ describe('a revealed terminal’s title, in a layout-owner build', () => {
 
     expect(state.terminalLayoutsByTabId[TAB]?.ptyIdsByLeafId).toEqual({ [LEAF]: 'pty-1' })
     expect(state.terminalLayoutsByTabId[TAB]?.titlesByLeafId).toBeUndefined()
-  })
-})
-
-describe('a revealed terminal’s title, while the window owns the layout', () => {
-  beforeEach(() => {
-    mocks.layoutOwner.isMain = false
-  })
-
-  it.each([
-    ['a new tab', false],
-    ['a tab the window already holds', true]
-  ])('still writes it as the pane title of %s', async (_name, windowHoldsTab) => {
-    const state = await setup(windowHoldsTab)
-
-    expect(state.terminalLayoutsByTabId[TAB]?.titlesByLeafId).toEqual({ [LEAF]: 'Build' })
   })
 })

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isPluginAgentId } from '../plugins/plugin-agent-id'
 import { PluginRunActionParams } from '../rpc-contract/plugins-params'
 import { BOT_ONLY_RULE_VERBS } from '../bots/bot-rule-verbs'
 import { LoopPresetSchema } from '../fork-loops/loop-types'
@@ -80,7 +81,8 @@ const START_WORK_VERBS = [
     name: 'agent.launch',
     tier: 'core',
     method: 'agent.launch',
-    summary: 'Start an agent in an existing workspace, as a chat or a terminal',
+    summary:
+      'Start an agent in an existing workspace, as a chat or a terminal. Use agent.available for registered chat agent IDs; plugin agents default to chat.',
     effect: 'mutate',
     startsWork: true,
     args: z
@@ -88,12 +90,18 @@ const START_WORK_VERBS = [
         worktree: NonEmpty,
         agent: AgentIdArg,
         engine: AgentIdArg.optional(),
+        surface: z.enum(['chat', 'terminal']).optional(),
         prompt: PromptArg
       })
       .strict(),
     toParams: (args) => ({
       agent: args.agent,
       ...(args.engine === undefined ? {} : { engine: args.engine }),
+      ...(args.surface === undefined
+        ? isPluginAgentId(args.agent)
+          ? { surface: 'chat' as const }
+          : {}
+        : { surface: args.surface }),
       target: { kind: 'existing' as const, worktree: args.worktree },
       prompt: { text: args.prompt, delivery: 'submit' as const },
       presentation: 'background' as const
@@ -319,14 +327,23 @@ const IN_HOST_VERBS = [
   inHostVerb({
     name: 'avatar_settle',
     tier: 'core',
-    summary: 'Settle an inbox item under a confirmed rule, citing the rule',
+    summary:
+      'Settle an inbox item under a confirmed rule, citing the rule. For a CLI ask card with several questions, supply answer.answers keyed by question id plus answer.skipped for skipped ids; read ask.snapshot on the item’s host for question ids and option values. Single questions also accept answer.optionId or answer.text. For a terminal prose question, use its wake report’s itemId and expectedQuestionDigest with answer.text; tool and trust prompts stay in the terminal. A go-ahead covered by a confirmed rule does not need the user to answer its card',
     effect: 'mutate',
-    args: z.object({ itemId: NonEmpty, ruleId: NonEmpty, answer: AvatarAnswerArgs }).strict()
+    args: z
+      .object({
+        itemId: NonEmpty,
+        ruleId: NonEmpty,
+        answer: AvatarAnswerArgs,
+        expectedQuestionDigest: NonEmpty.optional()
+      })
+      .strict()
   }),
   inHostVerb({
     name: 'avatar_pass',
     tier: 'core',
-    summary: 'Pass inbox items to the user in one batch, with an optional summary',
+    summary:
+      'Pass unanswered questions and decisions to the user in one batch, never status updates',
     effect: 'mutate',
     args: z
       .object({ itemIds: z.array(NonEmpty).min(1), summary: z.string().min(1).optional() })
@@ -448,7 +465,16 @@ const IN_HOST_VERBS = [
  * listed verb accepts only its own args and builds its method's params from them.
  */
 export const AVATAR_VERBS = [
-  ...AVATAR_READ_VERBS,
+  ...AVATAR_READ_VERBS.map((verb) =>
+    verb.name === 'plugins.listActions'
+      ? {
+          ...verb,
+          summary:
+            'Discover plugin actions and input schemas to create, start or steer workstreams and pipelines in the selected project; use plugins.runAction to run a listed action',
+          keywords: [...verb.keywords, 'workstream', 'workstreams', 'pipeline', 'pipelines']
+        }
+      : verb
+  ),
   ...AVATAR_LOOKUP_READ_VERBS,
   ...AVATAR_AGENT_VERBS,
   ...AVATAR_ANSWER_VERBS,

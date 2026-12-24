@@ -21,6 +21,7 @@ import type {
 import type { AvatarQuestionAnswerer } from './avatar-question-answer'
 import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
+import type { AvatarIssueRequests } from './avatar-issue-request'
 import type { ResolvedAvatarTarget } from './avatar-target-resolution'
 
 export type AvatarGateDeps = {
@@ -31,7 +32,7 @@ export type AvatarGateDeps = {
   inHost: AvatarInHostPort
   questions: AvatarQuestionAnswerer
   agent: AvatarAgentPort
-  holdForYou(input: AvatarFloorHoldInput): Promise<AvatarFloorOutcome>
+  holdForYou(input: AvatarFloorHoldInput, signal?: AbortSignal): Promise<AvatarFloorOutcome>
   /** True when the method has a destructive spec or an approval category. */
   isDestructive(method: string, params: unknown): boolean
   /** This host first, then every connected paired host. */
@@ -51,6 +52,9 @@ export type CallFrame = {
   hostId: string
   target: AvatarTarget | null
   dryRun: boolean
+  signal?: AbortSignal
+  /** The batch owns file-loss review and binds its evidence to the host's final removal. */
+  reviewedWorktreeBatch?: true
   /** The bot whose session makes the call; absent for the avatar. */
   bot?: BotSessionRole
 }
@@ -67,6 +71,7 @@ export type AvatarHoldCard = {
 /** What the planning code of each verb kind needs from the gate. Internal to `avatar-gate*`. */
 export type AvatarGateServices = {
   readonly deps: AvatarGateDeps
+  readonly issueRequests: AvatarIssueRequests
   now(): number
   summarize(frame: CallFrame): string
   refuse(
@@ -78,8 +83,15 @@ export type AvatarGateServices = {
   turnScope(turn: AvatarTurnContext | null): Promise<TurnScope | null>
   agentReadTargets(turn: AvatarTurnContext | null): readonly string[]
   resolveTarget(frame: CallFrame, target: AvatarTarget): Promise<ResolvedAvatarTarget>
-  /** Throws a refusal; otherwise the id of the allow rule that applies, or null. */
-  applyActionRules(frame: CallFrame, context: AvatarRuleContext): string | null
+  /**
+   * Throws a refusal; otherwise the id of the allow rule that applies, or null.
+   * `requestedByUser` requires a target-checked, pinned merge, not merely a user turn.
+   */
+  applyActionRules(
+    frame: CallFrame,
+    context: AvatarRuleContext,
+    requestedByUser?: boolean
+  ): string | null
   floor(frame: CallFrame, reasons: AvatarFloorReason[], card: AvatarHoldCard): Promise<void>
 }
 

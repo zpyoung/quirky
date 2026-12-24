@@ -112,7 +112,7 @@ export async function trustFloatingWorkspaceDirectory(
 }
 
 export async function sanitizeFloatingWorkspaceDirectorySetting(
-  store: Store,
+  store: { getSettings(): FloatingTerminalSettings },
   dirPath: string
 ): Promise<string> {
   const trimmed = dirPath.trim()

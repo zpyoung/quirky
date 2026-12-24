@@ -38,8 +38,8 @@ describe('work-item cache for a repo id on this computer and over SSH', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     resetRemoteRuntimeMocks()
-    mockApi.gh.listWorkItems.mockImplementation(async (args: { repoPath: string }) => ({
-      items: [pr(args.repoPath === sshRow.path ? 2 : 1)],
+    mockApi.gh.listWorkItems.mockImplementation(async (args: { repo: string }) => ({
+      items: [pr(args.repo === `path:${sshRow.path}` ? 2 : 1)],
       sources
     }))
   })

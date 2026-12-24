@@ -28,6 +28,7 @@ import {
   closeDesktopRailPage,
   openDesktopRailPage,
   publishDesktopDockSlots,
+  selectDesktopRailPage,
   selectedRailPage,
   useDesktopDockRoutes
 } from './desktop-dock-navigation'
@@ -69,6 +70,7 @@ export function DesktopRailWorkspace({
     [pluginEnabled, panels]
   )
   const badges = usePluginPanelBadges(dockPanels, installed)
+  const panelErrors = usePluginPanelsStore((s) => s.panelErrors)
   const scrollOffsetRef = useRef(0)
   const scrollAnchorRef = useRef<VirtualizedScrollAnchor | null>(null)
   const pageOpen = activeView !== 'terminal'
@@ -96,13 +98,14 @@ export function DesktopRailWorkspace({
         icon: resolvePluginPanelIcon(panel.icon),
         canOpenAsPage: panel.dock,
         badge: badge?.badgeCount,
-        badgeLabel: badge?.badgeLabel
+        badgeLabel: badge?.badgeLabel,
+        failed: panelErrors[panel.tabKey] === true
       })
     }
     return builtin
     // Labels use translate(), so the language invalidates the resolved strings.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i18n.language, badges, needsYouAvailable, needsYouCount, dockPanels])
+  }, [i18n.language, badges, panelErrors, needsYouAvailable, needsYouCount, dockPanels])
   const pages = getBuiltinRailPages()
   if (pluginEnabled) {
     for (const panel of panels) {
@@ -143,7 +146,7 @@ export function DesktopRailWorkspace({
       activePage={activePage}
       pageOpen={pageOpen}
       onBackToWorkspace={closeDesktopRailPage}
-      onSelectRailPage={openDesktopRailPage}
+      onSelectRailPage={selectDesktopRailPage}
       onOpenToolPage={(id) => {
         const state = useAppStore.getState()
         if (isPluginPanelTabKey(id)) {

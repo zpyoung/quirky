@@ -81,7 +81,15 @@ test('paired client host-focus storm keeps the latest terminal @freeze-repro', a
       .toBe(true)
     const seeded = await seedHostFocusStormSessions(client.page, worktreeId, 6, environmentId)
     disposeSessions = seeded.dispose
+    // A busy host window keeps the first focus in flight, so the later ones overlap it.
+    const hostBusy = quirkyPage.evaluate(() => {
+      const until = performance.now() + 1_500
+      while (performance.now() < until) {
+        // hold the renderer thread
+      }
+    })
     const results = await runHostFocusStorm(client.page, seeded.sessions, environmentId)
+    await hostBusy
     const latest = results.at(-1)
     const expected = seeded.sessions.at(-1)
     expect(latest).toMatchObject({

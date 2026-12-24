@@ -4,7 +4,11 @@ import { resolve } from 'node:path'
 import { test, expect } from './helpers/quirky-app'
 import { addRepoWithWorkspaces, linkWorkspaces } from './helpers/repo-with-workspaces'
 import { SIDEBAR_INPUTS_BUILD } from './helpers/sidebar-inputs-build'
-import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
+import {
+  waitForActiveWorktree,
+  waitForSessionReady,
+  waitForSettledWorktreeRecords
+} from './helpers/store'
 import {
   markWorkspaceTerminalSlept,
   seedLineageScenario,
@@ -41,6 +45,7 @@ test.describe('Worktree Lineage', () => {
   test.beforeEach(async ({ quirkyPage }) => {
     await waitForSessionReady(quirkyPage)
     await waitForActiveWorktree(quirkyPage)
+    await waitForSettledWorktreeRecords(quirkyPage)
   })
 
   test('renders existing child lineage in the sidebar', async ({ quirkyPage }) => {
@@ -60,7 +65,7 @@ test.describe('Worktree Lineage', () => {
     const positions = await quirkyPage.evaluate(
       ({ parentId, childId }) => {
         const rowFor = (worktreeId: string) =>
-          [...document.querySelectorAll<HTMLElement>('[data-worktree-id]')].find(
+          [...document.querySelectorAll<HTMLElement>('[role="option"][data-worktree-id]')].find(
             (element) => element.dataset.worktreeId === worktreeId
           )
         const parent = rowFor(parentId)
@@ -183,7 +188,7 @@ test.describe('Worktree Lineage', () => {
     const positions = await quirkyPage.evaluate(
       ({ parentId, childId }) => {
         const rowFor = (worktreeId: string) =>
-          [...document.querySelectorAll<HTMLElement>('[data-worktree-id]')].find(
+          [...document.querySelectorAll<HTMLElement>('[role="option"][data-worktree-id]')].find(
             (element) => element.dataset.worktreeId === worktreeId
           )
         const parent = rowFor(parentId)
@@ -216,7 +221,7 @@ test.describe('Worktree Lineage', () => {
     await expect(childRow).toContainText('Active')
 
     await markWorkspaceTerminalSlept(quirkyPage, { worktreeId: childId, tabId: childTabId })
-    await expect(childRow).toContainText('Inactive')
+    await expect(childRow).toContainText('Sleeping')
   })
 
   test('sleeps a workspace and every descendant from the parent context menu', async ({

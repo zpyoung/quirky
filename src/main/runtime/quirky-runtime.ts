@@ -13,7 +13,6 @@ import {
 import { resolveStructuredWorkerIdentity } from './structured-worker-authority'
 import { QuirkyRuntimeWithAgentTransitions } from './quirky-runtime-agent-transitions'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-inputs-switch'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import type { RuntimeCommandSurfaceHost } from './quirky-runtime-core'
 import type {
   AgentLaunchTabPublished,
@@ -480,8 +479,7 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
         (move) => rekeyMovedPaneOwners(this, move)
       )
     // A window's sleep or wake lands after the hook statuses main accepted before it, as in the window.
-    const reply = await (QUIRKY_LAYOUT_OWNER_IS_MAIN &&
-    (command.type === 'sleep' || command.type === 'wake')
+    const reply = await (command.type === 'sleep' || command.type === 'wake'
       ? this.inResumeRecordOrder(apply)
       : (placing?.then(apply) ?? apply()))
     // Sent before the reply, so the window can wait for the frame that shows the change.

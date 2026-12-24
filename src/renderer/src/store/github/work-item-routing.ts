@@ -25,6 +25,7 @@ import {
   findRepoForGitHubRead,
   getRuntimeRepoTarget
 } from './repository-routing'
+import { localGitHubRepoParams, type GitHubRepoRpcParams } from '@/runtime/github-repo-rpc-params'
 
 export type GitHubWorkItemRequestContext = {
   repoId: string
@@ -214,50 +215,52 @@ export function getGitHubWorkItemRequestContext(
   }
 }
 
+/** Where a request context's call goes, and how that host names the repo. */
+export function gitHubRequestRoute(
+  context: GitHubWorkItemRequestContext,
+  sourceContext?: TaskSourceContext | null
+): { target: RuntimeClientTarget; repoParams: GitHubRepoRpcParams | { repo: string } } {
+  if (context.target.kind === 'environment') {
+    return {
+      target: { kind: 'environment', environmentId: context.target.environmentId },
+      repoParams: { repo: context.target.runtimeRepoId }
+    }
+  }
+  return {
+    target: { kind: 'local' },
+    repoParams: localGitHubRepoParams({
+      repoPath: context.repoPath,
+      repoId: context.repoId,
+      sourceContext,
+      ...context.owner
+    })
+  }
+}
+
 export function listGitHubWorkItemsForRepo(
   context: GitHubWorkItemRequestContext,
   args: GitHubWorkItemsListArgs
 ): Promise<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>> {
-  if (context.target.kind === 'environment') {
-    return callRuntimeRpc<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>>(
-      { kind: 'environment', environmentId: context.target.environmentId },
-      'github.listWorkItems',
-      {
-        repo: context.target.runtimeRepoId,
-        ...args
-      },
-      { timeoutMs: 30_000 }
-    )
-  }
-  return window.api.gh.listWorkItems({
-    repoPath: context.repoPath,
-    repoId: context.repoId,
-    ...context.owner,
-    ...args
-  })
+  const route = gitHubRequestRoute(context)
+  return callRuntimeRpc<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>>(
+    route.target,
+    'github.listWorkItems',
+    { ...route.repoParams, ...args },
+    { timeoutMs: 30_000 }
+  )
 }
 
 export function countGitHubWorkItemsForRepo(
   context: GitHubWorkItemRequestContext,
   args: { query?: string }
 ): Promise<number> {
-  if (context.target.kind === 'environment') {
-    return callRuntimeRpc<number>(
-      { kind: 'environment', environmentId: context.target.environmentId },
-      'github.countWorkItems',
-      {
-        repo: context.target.runtimeRepoId,
-        ...args
-      },
-      { timeoutMs: 30_000 }
-    )
-  }
-  return window.api.gh.countWorkItems({
-    repoPath: context.repoPath,
-    repoId: context.repoId,
-    ...context.owner,
-    ...args
-  })
+  const route = gitHubRequestRoute(context)
+  return callRuntimeRpc<number>(
+    route.target,
+    'github.countWorkItems',
+    { ...route.repoParams, ...args },
+    { timeoutMs: 30_000 }
+  )
 }
 
 export function isGitHubUnavailableWorkItemsError(error: unknown): boolean {

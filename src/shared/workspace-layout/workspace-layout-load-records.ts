@@ -66,13 +66,7 @@ export function loadEditorFiles(
       // Loaded tabs are fresh copies, so this touches no stored data.
       delete tab.isPreview
     }
-    return omitStoredFields(file, [
-      ...EDITOR_DRAFT_FIELDS,
-      'isPreview',
-      'worktreeId',
-      'isUntitled',
-      'deleteUntouchedOnClose'
-    ])
+    return omitStoredFields(file, [...EDITOR_DRAFT_FIELDS, 'isPreview', 'worktreeId'])
   })
 }
 

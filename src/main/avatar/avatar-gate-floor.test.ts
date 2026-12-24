@@ -32,6 +32,23 @@ const loopConfig = {
 }
 
 describe('avatar floor holds', () => {
+  it('reports cancellation without claiming the user said No, and never runs the action', async () => {
+    const harness = createGateHarness(userTurn('remove the billing worktree'))
+    harness.destructive.add('worktree.rm')
+    harness.floor.outcome = 'cancelled'
+
+    await expect(
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'worktree.rm',
+        args: { worktree: BILLING_WORKTREE }
+      })
+    ).rejects.toMatchObject({
+      code: 'avatar_floor_cancelled',
+      message: 'The confirmation was cancelled without an answer. The action did not run.'
+    })
+    expect(harness.rpc.mutations()).toEqual([])
+  })
+
   it('holds a loop whose done check runs a command, showing the command verbatim', async () => {
     const harness = createGateHarness(userTurn('start a loop on billing-api'))
     await harness.gate.invoke(SESSION_ID, {

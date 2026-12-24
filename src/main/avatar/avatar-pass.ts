@@ -4,6 +4,7 @@ import { AvatarGateError, type AvatarHoldPort } from './avatar-gate-contract'
 import { AVATAR_BATCH_ID_PREFIX } from './avatar-inbox'
 import { isLocalAvatarHost } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
+import { isAvatarChatReport } from './avatar-chat-follow-up'
 
 /** One notification per batch; the phone and an in-process banner replace by this id. */
 export function avatarBatchNotificationId(batchId: string): string {
@@ -44,13 +45,17 @@ export class AvatarPass {
 
   /**
    * Batches the named items that are still held, in one transaction, so a deadline can never
-   * deliver one of them too. Refused when none of them is held.
+   * deliver one of them too. Refused when none of them is held; avatar reports are never passed.
    */
   async pass(args: { itemIds: string[]; summary?: string }): Promise<{ batchId: string }> {
     const { stores } = this.deps
     const batchId = createTimeOrderedId(AVATAR_BATCH_ID_PREFIX, this.now())
     const batched = stores.database.write(() => {
-      const moved = stores.inbox.transition(args.itemIds, ['held'], (item) => ({
+      const itemIds = args.itemIds.filter((id) => {
+        const item = stores.inbox.get(id)
+        return item !== null && !isAvatarChatReport(item)
+      })
+      const moved = stores.inbox.transition(itemIds, ['held'], (item) => ({
         ...item,
         state: 'batched',
         batchId,
@@ -67,7 +72,7 @@ export class AvatarPass {
     if (batched.length === 0) {
       throw new AvatarGateError(
         'avatar_verb_refused',
-        'None of those items is still held, so there is nothing to pass.',
+        'None of those items is still held for the user. Read agent reports as updates, without asking for acknowledgment.',
         { itemIds: args.itemIds }
       )
     }

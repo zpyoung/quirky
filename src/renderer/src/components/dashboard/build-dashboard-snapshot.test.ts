@@ -13,6 +13,11 @@ import { selectRuntimeAgentOrchestrationBatch } from '../sidebar/worktree-agent-
 import { selectRuntimeAgentOrchestrationForWorktree } from '../sidebar/worktree-agent-row-selectors'
 import type * as DashboardSnapshotWorkspacesModule from './dashboard-snapshot-workspaces'
 import type * as AgentRowLineageModule from './agent-row-lineage'
+import {
+  AVATAR_BOARD_DELIVERIES,
+  BOARD_USER_REQUEST,
+  ROLE_BOARD_DELIVERIES
+} from '../../../../../tests/fixtures/agent-board-delivery-text'
 
 const mapMetadataCalls = vi.hoisted(() => ({
   hostKind: vi.fn(),
@@ -200,6 +205,166 @@ describe('buildDashboardSnapshot', () => {
     expect(card.stateChangedAt).toBe(NOW - 5000)
     // No ack yet → unseen, mirroring the sidebar's unvisited signal.
     expect(card.unseen).toBe(true)
+  })
+
+  it('distinguishes jobs with identical coordinator titles and omits tool-output previews', () => {
+    const secondTabId = 'tab2'
+    const secondPaneKey = makePaneKey(secondTabId, CHILD_LEAF_ID)
+    const title = 'Please carry out this task from my Quirky coordinator by following the brief...'
+    const snapshot = buildDashboardSnapshot(
+      baseState({
+        tabsByWorktree: {
+          w1: [
+            { ...tab(), title },
+            { ...tab(secondTabId), title }
+          ]
+        },
+        agentStatusByPaneKey: {
+          [PANE_KEY]: entry({
+            prompt:
+              'You are working inside Quirky, a multi-agent IDE. Your task ID is: task-web === TASK === Snooze a change, web page',
+            lastAssistantMessage: 'AGENTS.md ai-docs ARCHITECTURE.md CHANGELOG.md',
+            lastAssistantMessageIsToolOutput: true
+          }),
+          [secondPaneKey]: entry({
+            paneKey: secondPaneKey,
+            tabId: secondTabId,
+            prompt:
+              'You are working inside Quirky, a multi-agent IDE. Your task ID is: task-service === TASK === Snooze a change, service',
+            lastAssistantMessage: 'The snooze endpoint is ready.'
+          })
+        }
+      }),
+      NOW
+    )
+
+    expect(snapshot.cards).toHaveLength(2)
+    expect(snapshot.cards).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          conversationName: 'Snooze a change, web page',
+          task: 'Snooze a change, web page',
+          lastUserMessage: 'Snooze a change, web page',
+          lastAgentMessage: undefined
+        }),
+        expect.objectContaining({
+          conversationName: 'Snooze a change, service',
+          lastUserMessage: 'Snooze a change, service',
+          lastAgentMessage: 'The snooze endpoint is ready.'
+        })
+      ])
+    )
+  })
+
+  it('replaces pasted avatar and brief-file headings with the job or workspace', () => {
+    const secondTabId = 'brief-tab'
+    const secondPaneKey = makePaneKey(secondTabId, CHILD_LEAF_ID)
+    const avatarPrompt = `<pasted_content id="62ff"> From the user's avatar. WRK6-9 (project:github:zpyoung/workday-shopscout; don't file another). The user asked: "ShopScout: when I ask for something I asked for before, tell`
+    const briefPrompt =
+      'Read and carry out the brief at /workspace/workstreams/repository-names/brief.build.md'
+    const snapshot = buildDashboardSnapshot(
+      baseState({
+        tabsByWorktree: {
+          w1: [
+            { ...tab(), title: '<pasted_content id="62ff"> From the user\'s avatar. WRK6-9...' },
+            { ...tab(secondTabId), title: briefPrompt }
+          ]
+        },
+        agentStatusByPaneKey: {
+          [PANE_KEY]: entry({ prompt: avatarPrompt }),
+          [secondPaneKey]: entry({
+            paneKey: secondPaneKey,
+            tabId: secondTabId,
+            prompt: briefPrompt
+          })
+        }
+      }),
+      NOW
+    )
+
+    expect(snapshot.cards).toHaveLength(2)
+    expect(snapshot.cards).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          paneKey: PANE_KEY,
+          conversationName: 'ShopScout: when I ask for something I asked for before, tell',
+          task: 'ShopScout: when I ask for something I asked for before, tell',
+          lastUserMessage: 'ShopScout: when I ask for something I asked for before, tell'
+        }),
+        expect.objectContaining({
+          paneKey: secondPaneKey,
+          conversationName: undefined,
+          worktreeName: 'wt-one',
+          task: '',
+          lastUserMessage: undefined
+        })
+      ])
+    )
+  })
+
+  it.each(AVATAR_BOARD_DELIVERIES)(
+    'keeps the avatar identity and reply when its latest delivery is $prompt',
+    ({ prompt, message }) => {
+      const snapshot = buildDashboardSnapshot(
+        baseState({
+          repos: [],
+          worktreesByRepo: {},
+          tabsByWorktree: {},
+          folderWorkspaces: [
+            {
+              id: 'avatar-home',
+              projectGroupId: 'avatar',
+              name: 'Avatar',
+              folderPath: '/profile/fork-avatar/home',
+              linkedTask: null,
+              comment: '',
+              isArchived: false,
+              isUnread: false,
+              isPinned: false,
+              sortOrder: 0,
+              lastActivityAt: NOW,
+              createdAt: NOW,
+              updatedAt: NOW
+            }
+          ],
+          agentStatusByPaneKey: {
+            [PANE_KEY]: entry({
+              worktreeId: 'folder:avatar-home',
+              prompt,
+              terminalTitle: prompt,
+              chatProvider: true,
+              lastAssistantMessage: message
+            })
+          }
+        }),
+        NOW
+      )
+      expect(snapshot.cards).toHaveLength(1)
+      expect(snapshot.cards[0]).toMatchObject({
+        conversationName: 'Avatar',
+        task: '',
+        lastUserMessage: undefined,
+        lastAgentMessage: message
+      })
+    }
+  )
+
+  it.each([
+    ...ROLE_BOARD_DELIVERIES.map((delivery) => ({ ...delivery, preview: undefined })),
+    { ...BOARD_USER_REQUEST, preview: BOARD_USER_REQUEST.prompt }
+  ])('keeps the job $title and only previews a user request', ({ title, prompt, preview }) => {
+    const snapshot = buildDashboardSnapshot(
+      baseState({
+        tabsByWorktree: { w1: [{ ...tab(), title }] },
+        agentStatusByPaneKey: { [PANE_KEY]: entry({ prompt }) }
+      }),
+      NOW
+    )
+    expect(snapshot.cards[0]).toMatchObject({
+      conversationName: title,
+      task: preview ?? '',
+      lastUserMessage: preview
+    })
   })
 
   it('keeps monitoring in the working bucket with a passive dot state', () => {
@@ -532,6 +697,61 @@ describe('buildDashboardSnapshot', () => {
       expect(snapshot.cards[0].askSummary).toBe('Approve deploy?')
     }
   )
+
+  it.each([
+    {
+      kind: 'question',
+      toolName: 'AskUserQuestion',
+      interactivePrompt: JSON.stringify({
+        questions: [
+          {
+            header: 'Decision',
+            question: 'Approve deploy?',
+            title: 'Deployment',
+            options: [{ label: 'Yes' }, { label: 'No' }]
+          },
+          { question: 'Anything else?', options: [] }
+        ]
+      }),
+      summary: 'Approve deploy?'
+    },
+    {
+      kind: 'folder trust',
+      toolName: undefined,
+      interactivePrompt: JSON.stringify({
+        questions: [{ title: 'Do you trust the files in this folder?' }],
+        context: '/some/path'
+      }),
+      summary: 'Do you trust the files in this folder?'
+    },
+    {
+      kind: 'permission request',
+      toolName: 'Bash',
+      interactivePrompt: JSON.stringify({ approval: { tool: 'Bash', summary: 'pnpm install' } }),
+      summary: 'pnpm install'
+    },
+    {
+      kind: 'permission request without a summary',
+      toolName: 'Edit',
+      interactivePrompt: JSON.stringify({ approval: { tool: 'Edit', summary: '' } }),
+      summary: 'Edit'
+    }
+  ])('shows readable text for a $kind', ({ toolName, interactivePrompt, summary }) => {
+    const snapshot = buildDashboardSnapshot(
+      baseState({
+        agentStatusByPaneKey: {
+          [PANE_KEY]: entry({
+            state: 'waiting',
+            toolName,
+            interactivePrompt
+          })
+        }
+      }),
+      NOW
+    )
+
+    expect(snapshot.cards[0]).toMatchObject({ bucket: 'attention', askSummary: summary })
+  })
 
   it('decays a stale working agent to the idle bucket', () => {
     const snapshot = buildDashboardSnapshot(

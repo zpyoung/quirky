@@ -36,6 +36,7 @@ describe('reconcileMountedPanesToLayout', () => {
   let manager: InstanceType<typeof PaneManager>
   let onPaneCreated: Mock<NonNullable<PaneManagerOptions['onPaneCreated']>>
   const closePane = vi.fn()
+  const onGeometryApplied = vi.fn()
 
   const reconcile = (
     layout: TerminalPaneLayoutNode,
@@ -52,7 +53,8 @@ describe('reconcileMountedPanesToLayout', () => {
         ...(ptyIdsByLeafId ? { ptyIdsByLeafId } : {})
       },
       closePane,
-      isExpanded
+      isExpanded,
+      onGeometryApplied
     })
   const serialized = (): TerminalPaneLayoutNode | null => {
     const top = root.firstElementChild
@@ -63,6 +65,7 @@ describe('reconcileMountedPanesToLayout', () => {
   beforeEach(() => {
     _resetLayoutOwnerPaneIntentsForTests()
     closePane.mockReset()
+    onGeometryApplied.mockReset()
     vi.stubGlobal('requestAnimationFrame', () => 1)
     vi.stubGlobal('cancelAnimationFrame', () => {})
     root = document.createElement('div')
@@ -118,7 +121,7 @@ describe('reconcileMountedPanesToLayout', () => {
     expect(manager.getActivePane()?.leafId).toBe(C)
   })
 
-  it('leaves focus on the source pane for the window’s startup split, as switch-off does', () => {
+  it('leaves focus on the source pane for the window’s startup split', () => {
     manager.setActivePane(manager.getNumericIdForLeaf(A)!, { focus: false })
     expectPaneToMountUnfocused(TAB, C)
 
@@ -165,6 +168,15 @@ describe('reconcileMountedPanesToLayout', () => {
     expect(serialized()).toEqual(split('horizontal', leaf(B), leaf(A), 0.2))
     expect(manager.getPanes().map((pane) => pane.container)).toEqual(before)
     expect(onPaneCreated).not.toHaveBeenCalled()
+  })
+
+  it('reports another client’s swap of equal panes, which resizes neither', () => {
+    reconcile(split('vertical', leaf(A), leaf(B)))
+    expect(onGeometryApplied).not.toHaveBeenCalled()
+
+    reconcile(split('vertical', leaf(B), leaf(A)))
+
+    expect(onGeometryApplied).toHaveBeenCalledOnce()
   })
 
   it('leaves a zoomed tab’s shape for later, still mounting main’s new pane', () => {

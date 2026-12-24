@@ -46,6 +46,8 @@ export const WORKTREE_BACKGROUND_REMOVAL_RUNTIME_CAPABILITY =
 // Why: older hosts strip `tags`/`addTags`/`removeTags` and reject `worktreeTag.*`, so clients show
 // tag controls only on hosts that advertise this.
 export const WORKTREE_TAGS_RUNTIME_CAPABILITY = 'worktree-tags.v1' as const
+export const WORKTREE_STATUS_REVIEW_OVERRIDE_RUNTIME_CAPABILITY =
+  'worktree.status-review-override.v1' as const
 // Why: older hosts reject a saved view's `activityFilters` key, so clients drop it for them.
 export const WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY =
   'workspace-view-activity-filters.v1' as const
@@ -85,6 +87,7 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY,
   WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY,
   WORKTREE_TAGS_RUNTIME_CAPABILITY,
+  WORKTREE_STATUS_REVIEW_OVERRIDE_RUNTIME_CAPABILITY,
   WORKSPACE_VIEW_ACTIVITY_FILTERS_RUNTIME_CAPABILITY,
   WORKTREE_ARCHIVE_SLEEPS_RUNTIME_CAPABILITY,
   WORKTREE_PORT_BLOCKS_RUNTIME_CAPABILITY,

@@ -1,11 +1,5 @@
 import { translate } from '@/i18n/i18n'
 import type { PreloadApi } from '../../../../preload/api-types'
-import type {
-  ClaudeRateLimitAccountsState,
-  CodexRateLimitAccountsState
-} from '../../../../shared/managed-account-types'
-import { callRuntimeResult } from './web-runtime-calls'
-import { fetchAccountsSnapshot } from './web-rate-limits-api'
 
 export function createMiniMaxCredentialsApi(): NonNullable<
   Partial<PreloadApi>['minimaxCredentials']
@@ -94,9 +88,6 @@ export function createGrokAccountsApi(): NonNullable<Partial<PreloadApi>['grokAc
   }
 }
 
-// Why: select/remove await provider usage refreshes on the server; give an applied switch room.
-const ACCOUNT_MUTATION_TIMEOUT_MS = 30_000
-
 function rejectHostOnlySignIn(): Promise<never> {
   return Promise.reject(
     new Error(
@@ -108,34 +99,18 @@ function rejectHostOnlySignIn(): Promise<never> {
   )
 }
 
-// Why: the paired server owns Claude and Codex accounts; list, select and remove
-// use its accounts.* RPCs. Sign-in needs the host's own login flow.
+// Why: sign-in needs the host's own login flow.
 export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
   return {
-    list: async () => (await fetchAccountsSnapshot(false)).claude,
     add: rejectHostOnlySignIn,
     cancelPendingLogin: () => Promise.resolve(false),
     reauthenticate: rejectHostOnlySignIn,
-    waitForSignInLink: () => Promise.resolve(null),
-    remove: ({ accountId }) =>
-      callRuntimeResult<ClaudeRateLimitAccountsState>(
-        'accounts.removeClaude',
-        { accountId },
-        ACCOUNT_MUTATION_TIMEOUT_MS
-      ),
-    select: ({ accountId }) => {
-      return callRuntimeResult<ClaudeRateLimitAccountsState>(
-        'accounts.selectClaude',
-        { accountId },
-        ACCOUNT_MUTATION_TIMEOUT_MS
-      )
-    }
+    waitForSignInLink: () => Promise.resolve(null)
   }
 }
 
 export function createCodexAccountsApi(): PreloadApi['codexAccounts'] {
   return {
-    list: async () => (await fetchAccountsSnapshot(false)).codex,
     add: rejectHostOnlySignIn,
     cancelPendingLogin: () => Promise.resolve(false),
     // Why: the login runs on the desktop host that owns the browser, so a web
@@ -143,18 +118,6 @@ export function createCodexAccountsApi(): PreloadApi['codexAccounts'] {
     getPendingLoginUrl: () => Promise.resolve(null),
     onPendingLoginUrlChanged: () => () => {},
     reauthenticate: rejectHostOnlySignIn,
-    remove: ({ accountId }) =>
-      callRuntimeResult<CodexRateLimitAccountsState>(
-        'accounts.removeCodex',
-        { accountId },
-        ACCOUNT_MUTATION_TIMEOUT_MS
-      ),
-    select: ({ accountId }) =>
-      callRuntimeResult<CodexRateLimitAccountsState>(
-        'accounts.selectCodex',
-        { accountId },
-        ACCOUNT_MUTATION_TIMEOUT_MS
-      ),
     // Why: launch accounts are recorded on the host that owns the PTY, which the
     // web client never is — report no stale panes rather than reject the sweep.
     listStalePanes: () => Promise.resolve([]),

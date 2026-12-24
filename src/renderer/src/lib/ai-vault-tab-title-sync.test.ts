@@ -271,6 +271,58 @@ describe('AI Vault tab title sync', () => {
     stop()
   })
 
+  it.each(['fallback', undefined] as const)(
+    'refreshes an inactive workspace prompt seed (%s) until its job name arrives',
+    async (kind) => {
+      const store = makeState({
+        aiVaultTitle: { agent: 'codex', sessionId: 'codex-session', title: 'let me pin a', kind },
+        executionHostId: 'ssh:dev-box',
+        worktreeId: 'worktree-1',
+        path: '/workspace/pin-a-message'
+      })
+      store.getState().activeWorktreeId = 'another-worktree'
+      store.getState().repos = []
+      let clock = 0
+      let refresh: (() => void) | undefined
+      let refreshDelay: number | undefined
+      let named = false
+      const stop = startAiVaultTabTitleSync({
+        ...store,
+        resolveSessionTitles: async () => ({
+          titles: [
+            {
+              agent: 'codex',
+              sessionId: 'codex-session',
+              title: named ? 'Pin a message to chat' : 'let me pin a',
+              kind: named ? 'named' : kind
+            }
+          ]
+        }),
+        now: () => clock,
+        setTimer: (callback, delay) => {
+          refresh = callback
+          refreshDelay = delay
+          return 1
+        },
+        clearTimer: () => {}
+      })
+      try {
+        await vi.waitFor(() => expect(refreshDelay).toBe(20_000))
+        named = true
+        clock += 20_000
+        refresh?.()
+        await vi.waitFor(() => {
+          expect(store.getState().tabsByWorktree['worktree-1'][0].aiVaultTitle?.title).toBe(
+            'Pin a message to chat'
+          )
+          expect(refreshDelay).toBe(300_000)
+        })
+      } finally {
+        stop()
+      }
+    }
+  )
+
   it('retries a missing live title without waiting for the long refresh', async () => {
     const store = makeState({
       executionHostId: 'ssh:dev-box',

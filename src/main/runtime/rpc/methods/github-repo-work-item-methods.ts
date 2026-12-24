@@ -1,8 +1,10 @@
 import { defineMethod } from '../core'
-import { RepoSelector } from '../../../../shared/rpc-contract/github-repo-target-params'
+import { gitHubRepoSelector } from './github-repo-selector-param'
+import { GitHubRepoSelector } from '../../../../shared/rpc-contract/github-repo-target-params'
 import {
   IssuesList,
   RateLimit,
+  RepoMetadata,
   WorkItem,
   WorkItemByOwnerRepo,
   WorkItemDetails,
@@ -14,14 +16,14 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
   defineMethod({
     name: 'github.repoSlug',
     permission: 'workspace',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.getRepoSlug(params.repo)
+    params: GitHubRepoSelector,
+    handler: async (params, { runtime }) => runtime.getRepoSlug(gitHubRepoSelector(params))
   }),
   defineMethod({
     name: 'github.repoUpstream',
     permission: 'workspace',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.getRepoUpstream(params.repo)
+    params: GitHubRepoSelector,
+    handler: async (params, { runtime }) => runtime.getRepoUpstream(gitHubRepoSelector(params))
   }),
   defineMethod({
     name: 'github.rateLimit',
@@ -35,7 +37,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     params: WorkItemsList,
     handler: async (params, { runtime }) =>
       runtime.listRepoWorkItems(
-        params.repo,
+        gitHubRepoSelector(params),
         params.limit,
         params.query,
         params.page,
@@ -46,32 +48,40 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     name: 'github.listIssues',
     permission: 'workspace',
     params: IssuesList,
-    handler: async (params, { runtime }) => runtime.listRepoIssues(params.repo, params.limit)
+    handler: async (params, { runtime }) =>
+      runtime.listRepoIssues(gitHubRepoSelector(params), params.limit)
   }),
   defineMethod({
     name: 'github.countWorkItems',
     permission: 'workspace',
     params: WorkItemsCount,
-    handler: async (params, { runtime }) => runtime.countRepoWorkItems(params.repo, params.query)
+    handler: async (params, { runtime }) =>
+      runtime.countRepoWorkItems(gitHubRepoSelector(params), params.query)
   }),
   defineMethod({
     name: 'github.listLabels',
     permission: 'workspace',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.listRepoLabels(params.repo)
+    params: RepoMetadata,
+    handler: async (params, { runtime }) =>
+      params.ownerRepo
+        ? runtime.listRepoLabels(gitHubRepoSelector(params), params.ownerRepo)
+        : runtime.listRepoLabels(gitHubRepoSelector(params))
   }),
   defineMethod({
     name: 'github.listAssignableUsers',
     permission: 'workspace',
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.listRepoAssignableUsers(params.repo)
+    params: RepoMetadata,
+    handler: async (params, { runtime }) =>
+      params.ownerRepo
+        ? runtime.listRepoAssignableUsers(gitHubRepoSelector(params), params.ownerRepo)
+        : runtime.listRepoAssignableUsers(gitHubRepoSelector(params))
   }),
   defineMethod({
     name: 'github.workItem',
     permission: 'workspace',
     params: WorkItem,
     handler: async (params, { runtime }) =>
-      runtime.getRepoWorkItem(params.repo, params.number, params.type)
+      runtime.getRepoWorkItem(gitHubRepoSelector(params), params.number, params.type)
   }),
   defineMethod({
     name: 'github.workItemByOwnerRepo',
@@ -79,7 +89,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     params: WorkItemByOwnerRepo,
     handler: async (params, { runtime }) =>
       runtime.getRepoWorkItemByOwnerRepo(
-        params.repo,
+        gitHubRepoSelector(params),
         {
           owner: params.owner,
           repo: params.ownerRepo,
@@ -93,9 +103,15 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     name: 'github.workItemDetails',
     permission: 'workspace',
     params: WorkItemDetails,
-    handler: async (params, { runtime }) =>
-      params.userRefresh
-        ? runtime.getRepoWorkItemDetails(params.repo, params.number, params.type, true)
-        : runtime.getRepoWorkItemDetails(params.repo, params.number, params.type)
+    handler: async (params, { runtime }) => {
+      const repo = gitHubRepoSelector(params)
+      const { number, type, userRefresh, ownerRepo } = params
+      if (ownerRepo) {
+        return runtime.getRepoWorkItemDetails(repo, number, type, userRefresh, ownerRepo)
+      }
+      return userRefresh
+        ? runtime.getRepoWorkItemDetails(repo, number, type, true)
+        : runtime.getRepoWorkItemDetails(repo, number, type)
+    }
   })
 ]

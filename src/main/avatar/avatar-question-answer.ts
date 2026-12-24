@@ -12,12 +12,18 @@ import {
   respondToChatQuestion
 } from './avatar-chat-requests'
 import { chatWorktree } from './avatar-agent-location'
-import { AvatarGateError, type AvatarHoldPort } from './avatar-gate-contract'
+import {
+  AvatarGateError,
+  type AvatarHoldPort,
+  type AvatarTurnContext
+} from './avatar-gate-contract'
 import { AvatarItemActionError, runItemAction, type AvatarItemAnswer } from './avatar-item-actions'
 import type { AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarSettlement } from './avatar-settle'
 import type { AvatarStores } from './avatar-stores'
 import { resolveAvatarTarget } from './avatar-target-resolution'
+import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
+import { userSuppliedReply } from './avatar-user-request'
 
 export type AvatarQuestionDeps = {
   stores: Pick<AvatarStores, 'rules' | 'inbox' | 'log'>
@@ -53,7 +59,102 @@ function answerText(answer: AvatarItemAnswer): string {
  * question lets it run; the gate holds every other answer for you before `answer` is called.
  */
 export class AvatarQuestionAnswerer {
+  private readonly usedReplies = new Set<string>()
+
   constructor(private readonly deps: AvatarQuestionDeps) {}
+
+  /** Releases the one-use reply fence when its user turn ends. */
+  endTurn(turnId: string): void {
+    this.usedReplies.delete(turnId)
+  }
+
+  /** A typed reply selects one waiting question, never a guess among agents or a reusable yes. */
+  claimUserReply(
+    turn: AvatarTurnContext | null,
+    source: QuestionSource,
+    hostId: string,
+    reply: string,
+    dryRun: boolean
+  ): boolean {
+    if (
+      turn?.origin !== 'user' ||
+      this.usedReplies.has(turn.turnId) ||
+      !userSuppliedReply(turn, reply)
+    ) {
+      return false
+    }
+    const waiting = this.deps.stores.inbox
+      .listByState(['held', 'batched', 'direct', 'delivered-direct'])
+      .filter(
+        (item) =>
+          !item.informational && ['ask', 'chat-prompt', 'heimdall-escalation'].includes(item.kind)
+      )
+    const matches = (item: InboxItem): boolean => {
+      if (source.kind === 'inbox-item') {
+        return item.id === source.itemId
+      }
+      if (item.hostId !== hostId) {
+        return false
+      }
+      const key = parseHoldKey(item.holdKey)
+      if (source.kind === 'agent-question') {
+        return (
+          key?.kind === 'chat-prompt' &&
+          key.sessionId === source.sessionId &&
+          key.promptId === source.requestId
+        )
+      }
+      if (source.kind === 'heimdall-escalation') {
+        return (
+          key?.kind === 'heimdall' &&
+          key.watcherId === source.watcherId &&
+          key.entryId === source.escalationId
+        )
+      }
+      if (source.kind === 'heimdall-question') {
+        return (
+          key?.kind === 'heimdall' &&
+          key.watcherId === source.watcherId &&
+          key.entryId === source.messageId
+        )
+      }
+      return false
+    }
+    const selected = waiting.filter(matches)
+    if (selected.length !== 1) {
+      return false
+    }
+    const recipient =
+      /^(?:please\s+)?(?:tell|message|reply to|send to|pass to)\s+([\p{L}\p{N}_.:@/-]+):\s/iu.exec(
+        turn.userText?.trim() ?? ''
+      )?.[1]
+    const isRecipient = (name: string | null | undefined): boolean =>
+      recipient !== undefined &&
+      name !== null &&
+      name !== undefined &&
+      recipient.normalize('NFKC').toLowerCase() === name.trim().normalize('NFKC').toLowerCase()
+    const named = waiting.filter((item) => {
+      const label = item.origin?.agentLabel
+      const key = parseHoldKey(item.holdKey)
+      const id =
+        key?.kind === 'chat-prompt'
+          ? key.sessionId
+          : key?.kind === 'heimdall'
+            ? key.watcherId
+            : item.origin?.paneKey
+      return isRecipient(label) || isRecipient(id)
+    })
+    if (
+      (waiting.length !== 1 || recipient !== undefined) &&
+      (named.length !== 1 || named[0].id !== selected[0].id)
+    ) {
+      return false
+    }
+    if (!dryRun) {
+      this.usedReplies.add(turn.turnId)
+    }
+    return true
+  }
 
   /** The inbox item a source names, when it is one. */
   itemOf(source: QuestionSource): InboxItem | null {
@@ -61,7 +162,13 @@ export class AvatarQuestionAnswerer {
   }
 
   /** Why the avatar must never answer this source, or null. Your own decisions stay yours. */
-  unanswerable(source: QuestionSource): string | null {
+  unanswerable(source: QuestionSource, answer?: AvatarItemAnswer): string | null {
+    if (
+      answer?.answers !== undefined &&
+      (source.kind !== 'inbox-item' || this.itemOf(source)?.kind !== 'ask')
+    ) {
+      return 'Per-question answers are only for CLI ask cards.'
+    }
     if (source.kind === 'orchestration-gate') {
       return GATE_NOT_ANSWERABLE
     }

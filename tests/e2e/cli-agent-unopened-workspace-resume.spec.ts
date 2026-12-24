@@ -1,7 +1,7 @@
 /**
  * A CLI-started agent in a workspace the window never opened resumes after a quit and relaunch.
  *
- * Its status reaches only the app's own agent-status server; the window never shows its tab. The
+ * Its status reaches only the app's own agent-status server; the window never shows its workspace. The
  * quit must still leave the agent's resume record on disk, and showing the tab after a relaunch
  * (with the terminal daemon gone, as after a reboot) must resume the agent.
  *
@@ -137,7 +137,6 @@ test('a CLI agent in a never-opened workspace resumes after quit and relaunch', 
       prompt: 'keep working',
       sessionId
     })
-    // The precondition: the window never holds the tab, so only main can keep its record.
     await expect
       .poll(() =>
         page.evaluate(
@@ -146,15 +145,11 @@ test('a CLI agent in a never-opened workspace resumes after quit and relaunch', 
         )
       )
       .toBe(true)
-    expect(
-      await page.evaluate(
-        ({ worktreeId, tabId }) =>
-          (window.__store!.getState().tabsByWorktree[worktreeId] ?? []).some(
-            (tab) => tab.id === tabId
-          ),
-        { worktreeId: unopened, tabId: cli.tabId }
-      )
-    ).toBe(false)
+    // a background CLI create mounts its pane hidden, without showing the workspace
+    await expect
+      .poll(() => page.evaluate((tabId) => window.__paneManagers?.has(tabId) ?? false, cli.tabId))
+      .toBe(true)
+    expect(await page.evaluate(() => window.__store!.getState().activeWorktreeId)).toBe(active)
 
     const daemonPid = readDaemonPid(session.userDataDir)
     await session.close(app)

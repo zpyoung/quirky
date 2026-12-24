@@ -91,6 +91,7 @@ vi.mock('../../src/main/git/remote-name-listing', () => ({
 
 import { PRAssigneesPanel } from '../../src/renderer/src/components/github/PRAssigneesPanel'
 import { updateIssue } from '../../src/main/github/issue-update'
+import { localRuntimeApi } from '../../src/renderer/src/runtime/local-runtime-call.test-fixture'
 import { _resetOriginGitHubApiRepositoryCache } from '../../src/main/github/github-api-repository'
 
 const repoPath = join(tmpdir(), 'quirky-pr-assignee-repository-fixture')
@@ -120,13 +121,13 @@ beforeEach(() => {
   _resetOriginGitHubApiRepositoryCache()
   fixture.apiUpdate = vi.fn(
     (args: {
-      repoPath: string
+      repo: string
       number: number
       updates: GitHubIssueUpdate
       ownerRepo?: GitHubOwnerRepo
     }) =>
       updateIssue(
-        args.repoPath,
+        args.repo.slice('path:'.length),
         args.number,
         args.updates,
         null,
@@ -135,7 +136,13 @@ beforeEach(() => {
         args.ownerRepo
       )
   )
-  vi.stubGlobal('window', { api: { gh: { updateIssue: fixture.apiUpdate } } })
+  vi.stubGlobal('window', {
+    api: {
+      runtime: localRuntimeApi({
+        'github.updateIssue': (args: never) => Reflect.apply(fixture.apiUpdate, undefined, [args])
+      })
+    }
+  })
 })
 
 afterEach(() => vi.unstubAllGlobals())
@@ -189,8 +196,7 @@ it.each([
     ])
     expect(fixture.apiUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        repoPath,
-        repoId: item.repoId,
+        repo: `path:${repoPath}`,
         ownerRepo: { owner, repo: 'widgets', host: 'github.com' }
       })
     )

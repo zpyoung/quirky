@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { QuirkyRuntimeService } from '../quirky-runtime'
-import type { RpcRequest, RpcResponse } from './core'
+import { defineMethod, type RpcRequest, type RpcResponse } from './core'
+import { DESKTOP_RPC_CALLER } from './rpc-caller-identity'
 import { RpcDispatcher } from './dispatcher'
 import { ALL_RPC_METHODS } from './methods'
 import type { RpcCallerScope } from './rpc-caller-scope'
@@ -137,5 +138,28 @@ describe('a pinned in-process bridge dispatcher', () => {
       callerScope: { kind: 'owner' }
     })
     expect(errorCode(response)).toBe('forbidden')
+  })
+})
+
+describe('a method only this machine’s own window may call', () => {
+  const ownWindow = defineMethod({
+    name: 'test.ownWindow',
+    permission: 'own-window',
+    params: null,
+    handler: async () => 'done'
+  })
+  const dispatch = (options?: Parameters<RpcDispatcher['dispatch']>[1]): Promise<RpcResponse> =>
+    new RpcDispatcher({ runtime: new QuirkyRuntimeService(), methods: [ownWindow] }).dispatch(
+      request(ownWindow.name),
+      options
+    )
+
+  it('answers the window and refuses the CLI, a paired client and a phone', async () => {
+    expect((await dispatch({ caller: DESKTOP_RPC_CALLER, clientKind: 'runtime' })).ok).toBe(true)
+    expect(errorCode(await dispatch())).toBe('forbidden')
+    expect(errorCode(await dispatch({ callerScope: PAIRED, pairedDeviceId: 'd-1' }))).toBe(
+      'forbidden'
+    )
+    expect(errorCode(await dispatch({ callerScope: { kind: 'mobile' } }))).toBe('forbidden')
   })
 })

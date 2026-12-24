@@ -1,4 +1,5 @@
-import { getRepoRoutingConnectionId } from '../../../shared/execution-host'
+import { getRepoRoutingConnectionId, LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
+import type { DetectedWorktreeListResult } from '../../../shared/worktree/types'
 import type { QuirkyRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession } from '../session-tabs/mobile-session-hydration'
 import type { QuirkyRuntimeWithBuildHeadlessMobileSessionBrowserTabs } from '../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
 import type { QuirkyRuntimeWithScheduleMobileSessionTabsChanged } from '../session-tabs/session-tabs-change-publication'
@@ -180,6 +181,21 @@ export abstract class QuirkyRuntimeWithNotifySshStateChanged extends QuirkyRunti
       return
     }
     this.notifyWorktreesChangedForRemoteClients(repoId)
+  }
+
+  /**
+   * The desktop window scans for itself, so it can list a checkout made outside Quirky before this
+   * runtime's cached scan does. Paired clients read that scan, and nothing else tells them to re-list.
+   */
+  noteWindowWorktreeListing(listing: DetectedWorktreeListResult): void {
+    const scan = this.worktreeScanCache.get(`${listing.repoId}\0${LOCAL_EXECUTION_HOST_ID}`)
+    if (!listing.authoritative || !scan?.result.ok) {
+      return
+    }
+    const scanned = new Set(scan.result.worktrees.map((worktree) => worktree.path))
+    if (listing.worktrees.some((worktree) => !scanned.has(worktree.path))) {
+      this.notifyWorktreeCatalogChangedForRemoteClients(listing.repoId)
+    }
   }
 
   // Why: host-local repo IPC mutations never enter runtime methods, so paired

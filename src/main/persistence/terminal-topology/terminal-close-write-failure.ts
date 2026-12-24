@@ -1,4 +1,4 @@
-// A terminal close in a layout-owner build matches what the switch-off window shows: the tab or
+// A terminal close matches what the window shows: the tab or
 // pane is gone once closed. A failed profile write (unwritable profile, full disk) is logged and
 // written again later, never refused, so main's frame does not bring the tab back. A freeze
 // (`writesFrozen`, profile maintenance) refuses before the close changes anything.

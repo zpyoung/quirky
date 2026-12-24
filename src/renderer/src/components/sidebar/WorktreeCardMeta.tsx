@@ -85,7 +85,8 @@ export function WorktreeCardDetailsHover({
   onUnlinkReview,
   onOpenAutomation,
   onOpenAutomationRun,
-  hoverControl
+  hoverControl,
+  suppressed = false
 }: WorktreeCardDetailsHoverProps): React.JSX.Element {
   const internalHoverControl = useWorktreeCardDetailsHoverControl()
   const {
@@ -192,7 +193,7 @@ export function WorktreeCardDetailsHover({
 
   return (
     <HoverCard
-      open={hoverOpen || workspaceTitleEditing}
+      open={!suppressed && (hoverOpen || workspaceTitleEditing)}
       onOpenChange={handleEffectiveHoverOpenChange}
       openDelay={openDelay}
       closeDelay={closeDelay}

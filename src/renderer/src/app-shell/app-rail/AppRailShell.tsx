@@ -106,12 +106,16 @@ export function AppRailShell({
       dispatch({ type: 'close', slot })
       return true
     }
+    const focusedAtOpen = document.activeElement
     dispatch({ type: 'open', id })
-    requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>(`[data-dock-tool="${id}"]`)
-        ?.focus({ preventScroll: true })
-    )
+    requestAnimationFrame(() => {
+      // a late frame must not take focus from what the user has moved to since
+      if (document.activeElement === focusedAtOpen || document.activeElement === document.body) {
+        document
+          .querySelector<HTMLElement>(`[data-dock-tool="${id}"]`)
+          ?.focus({ preventScroll: true })
+      }
+    })
     return true
   }
 
@@ -130,7 +134,7 @@ export function AppRailShell({
         pageOpen={pageOpen}
         dispatch={dispatch}
         selectTool={toggleTool}
-        selectPage={(id) => (id === activePage ? onBackToWorkspace() : onSelectRailPage(id))}
+        selectPage={onSelectRailPage}
         configureShortcut={setShortcutTool}
         account={account}
       >

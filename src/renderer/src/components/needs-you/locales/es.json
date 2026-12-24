@@ -105,7 +105,7 @@
       "glyph": {
         "failed": "Falló",
         "merged": "Fusionado",
-        "ready": "Listo para fusionar",
+        "ready": "Comprobaciones superadas",
         "finished": "Terminado"
       },
       "cancel": {

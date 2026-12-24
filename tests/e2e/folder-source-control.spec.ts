@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test, expect } from './helpers/quirky-app'
 import { waitForSessionReady } from './helpers/store'
+import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 test.use({ seedTestRepo: false })
 
@@ -19,11 +20,16 @@ test('Source Control discovers two repositories and opens their graph in the fol
     if (!store) {
       throw new Error('Store unavailable')
     }
-    const group = await window.api.projectGroups.create({
-      name: 'SCM folder',
-      parentPath: folderPath,
-      createdFrom: 'folder-scan'
-    })
+    const group = await window.api.runtime
+      .call({
+        method: 'projectGroup.create',
+        params: {
+          name: 'SCM folder',
+          parentPath: folderPath,
+          createdFrom: 'folder-scan'
+        }
+      })
+      .then((reply) => (reply as { result: { group: ProjectGroup } }).result.group)
     await store.getState().fetchProjectGroups({ runtimeEnvironmentId: null, throwOnError: true })
     const folder = await store
       .getState()

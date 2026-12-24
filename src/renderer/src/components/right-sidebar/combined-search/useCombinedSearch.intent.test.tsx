@@ -19,6 +19,7 @@ import {
 } from './name-match-results'
 import { getInitialSearchDraft } from './use-search-draft-lifecycle'
 import { useCombinedSearch } from './useCombinedSearch'
+import { localRuntimeApi } from '@/runtime/local-runtime-call.test-fixture'
 
 const initial = useAppStore.getState()
 const WT = 'wt-intent'
@@ -50,13 +51,12 @@ beforeEach(() => {
   Object.assign(window, {
     api: {
       ...window.api,
-      fs: {
-        search: (options: { query: string; caseSensitive: boolean }) =>
+      runtime: localRuntimeApi({
+        'files.search': (options: { query: string; caseSensitive: boolean }) =>
           new Promise<SearchResult>((resolve) =>
             requests.push({ query: options.query, caseSensitive: options.caseSensitive, resolve })
-          ),
-        cancelSearch: async () => undefined
-      }
+          )
+      })
     }
   })
 })

@@ -11,7 +11,8 @@ import { findRepoForGitHubRead } from './repository-routing'
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
-  getGitHubWorkItemRequestContext
+  getGitHubWorkItemRequestContext,
+  gitHubRequestRoute
 } from './work-item-routing'
 
 export const createCommentFetchActions = (
@@ -59,28 +60,18 @@ export const createCommentFetchActions = (
           options?.sourceContext,
           repo
         )
-        let comments: PRComment[] =
-          requestContext.target.kind === 'environment'
-            ? await callRuntimeRpc<PRComment[]>(
-                { kind: 'environment', environmentId: requestContext.target.environmentId },
-                'github.prComments',
-                {
-                  repo: requestContext.target.runtimeRepoId,
-                  prNumber,
-                  prRepo: options?.prRepo ?? null,
-                  noCache: options?.force
-                },
-                { timeoutMs: 30_000 }
-              )
-            : await window.api.gh.prComments({
-                repoPath,
-                ...requestContext.owner,
-                repoId,
-                prNumber,
-                prRepo: options?.prRepo ?? null,
-                noCache: options?.force,
-                sourceContext: options?.sourceContext
-              })
+        const route = gitHubRequestRoute(requestContext, options?.sourceContext)
+        let comments: PRComment[] = await callRuntimeRpc<PRComment[]>(
+          route.target,
+          'github.prComments',
+          {
+            ...route.repoParams,
+            prNumber,
+            prRepo: options?.prRepo ?? null,
+            noCache: options?.force
+          },
+          { timeoutMs: 30_000 }
+        )
         if (postedComments.length > 0) {
           const currentById = new Map(
             (get().commentsCache[cacheKey]?.data ?? []).map((comment) => [comment.id, comment])

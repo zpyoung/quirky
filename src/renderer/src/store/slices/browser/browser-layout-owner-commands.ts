@@ -1,4 +1,4 @@
-// Browser tab and page changes in a layout-owner build (phase C5). The window still draws first
+// Browser tab and page changes (phase C5). The window still draws first
 // and saves its whole copy; main records each change under the window's own ids, so a later
 // command naming the tab or page finds it. Nothing to undo on any answer: the window's next save
 // carries the change when main cannot take it.

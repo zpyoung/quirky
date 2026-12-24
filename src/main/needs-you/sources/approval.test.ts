@@ -69,30 +69,31 @@ describe('ApprovalSource', () => {
     dispose()
   })
 
-  it("records a bot's floor hold so a timer chat's hold is seen, but not the avatar's own", () => {
-    const bot = setup('avatar-floor-bot-1')
-    bot.source.observe(
+  it.each([
+    ['avatar-floor-1', 'The avatar'],
+    ['avatar-floor-verified-1', 'The avatar'],
+    ['avatar-floor-bot-1', 'Shepherd'],
+    ['avatar-floor-verified-bot-1', 'Shepherd']
+  ])('records the confirmation %s as a counted approval', (requestId, requester) => {
+    const { source, open, dispose } = setup(requestId)
+    source.observe(
       event({
         spec: {
           questions: [
-            { ...SPEC.questions[0], id: 'allow', question: 'Shepherd wants to: merge PR 12' }
+            { ...SPEC.questions[0], id: 'allow', question: `${requester} wants to: merge PR 12` }
           ]
         }
       })
     )
-    expect(bot.open()).toEqual([
+    expect(open()).toEqual([
       expect.objectContaining({
         holdKey: 'approval:local:ask_1',
         answerShape: 'approve-reject',
-        origin: expect.objectContaining({ agentLabel: 'Shepherd' })
+        counted: true,
+        origin: expect.objectContaining({ agentLabel: requester })
       })
     ])
-    bot.dispose()
-
-    const avatar = setup('avatar-floor-1')
-    avatar.source.observe(event())
-    expect(avatar.open()).toEqual([])
-    avatar.dispose()
+    dispose()
   })
 
   it.each<[string, Partial<AskRegistryEvent>, NeedsYouResolution]>([
@@ -126,6 +127,21 @@ describe('ApprovalSource', () => {
 })
 
 describe('askEndResolution', () => {
+  it.each([
+    [true, 'Approved'],
+    [false, 'Rejected']
+  ] as const)('labels a floor confirmation answered %s as %s', (value, answerLabel) => {
+    expect(
+      askEndResolution(
+        {
+          status: 'answered',
+          result: { answers: { allow: { value, source: 'input' } }, skipped: [], summary: '' }
+        },
+        'approval'
+      )
+    ).toEqual({ by: 'you', reason: 'answered', answerLabel })
+  })
+
   it('labels an answered ask by the first line of its summary', () => {
     expect(
       askEndResolution(

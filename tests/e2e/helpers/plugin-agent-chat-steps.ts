@@ -27,7 +27,9 @@ export async function startQuirky(
   testInfo: TestInfo,
   standIn: PiBoltStandIn,
   /** Omitted: a computer whose only agent is the Pi-Bolt stand-in. */
-  claudeCommand?: string
+  claudeCommand?: string,
+  /** The Git repository to open; omitted, the one the specs share. */
+  repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
 ): Promise<Quirky> {
   // Only the stand-ins and the system tools: no installed agent can be picked up.
   const session = createRestartSession(testInfo, {
@@ -48,10 +50,7 @@ export async function startQuirky(
     return launched.page
   }
   const page = await launch()
-  const worktreeId = await attachRepoAndOpenTerminal(
-    page,
-    readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
-  )
+  const worktreeId = await attachRepoAndOpenTerminal(page, repoPath)
   await waitForSessionReady(page)
   await page.evaluate(
     async (claude) => {

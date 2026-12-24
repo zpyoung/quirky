@@ -124,6 +124,68 @@ describe('useStructuredAgentSessionRead history window', () => {
     })
   })
 
+  it('pages the journal across a refresh so the avatar can recover the earlier conversation', async () => {
+    const clear: AgentJournalRenderItem = {
+      ...message('clear', 40, 'assistant'),
+      body: {
+        kind: 'status',
+        text: 'Context cleared',
+        contextClear: { operationId: 'refresh', afterFence: 1, clearedAt: 40 }
+      }
+    }
+    mocks.call
+      .mockResolvedValueOnce({
+        ok: true,
+        page: page('tail', [clear, message('seed', 41, 'user')], true)
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        page: page(
+          'before',
+          [message('question', 1, 'user'), message('full-answer', 2, 'assistant')],
+          false
+        )
+      })
+    const { result } = renderHook(() =>
+      useStructuredAgentSessionRead({
+        sessionId: 'session-a',
+        target: LOCAL_TARGET,
+        avatarThread: true
+      })
+    )
+    await waitFor(() =>
+      expect(result.current.state.items.map((item) => item.itemId)).toEqual([
+        'question',
+        'full-answer',
+        'clear',
+        'seed'
+      ])
+    )
+    expect(result.current.state.hasOlder).toBe(false)
+  })
+
+  it('does not restore or request older pages behind an ordinary chat clear', async () => {
+    const clear: AgentJournalRenderItem = {
+      ...message('clear', 40, 'assistant'),
+      body: {
+        kind: 'status',
+        text: 'Context cleared',
+        contextClear: { operationId: 'clear', afterFence: 1, clearedAt: 40 }
+      }
+    }
+    mocks.call.mockResolvedValueOnce({
+      ok: true,
+      page: page('tail', [clear, message('next-question', 41, 'user')], true)
+    })
+    const { result } = renderHook(() =>
+      useStructuredAgentSessionRead({ sessionId: 'session-a', target: LOCAL_TARGET })
+    )
+    await waitFor(() => expect(result.current.state.status).toBe('ready'))
+    expect(result.current.state.hasOlder).toBe(false)
+    await expect(result.current.loadOlder()).resolves.toBe('exhausted')
+    expect(mocks.call).toHaveBeenCalledTimes(1)
+  })
+
   it('does not invent a writable fence for a mixed-version history page', async () => {
     mocks.call.mockResolvedValueOnce({ ok: true, page: page('tail', [], false) })
 

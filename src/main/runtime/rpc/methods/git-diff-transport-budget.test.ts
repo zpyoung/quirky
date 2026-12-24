@@ -11,6 +11,7 @@ import type { GitDiffResult } from '../../../../shared/git-diff-compare-types'
 import type { QuirkyRuntimeService } from '../../quirky-runtime'
 import type { RpcRequest, RpcResponse } from '../core'
 import { RpcDispatcher } from '../dispatcher'
+import { DESKTOP_RPC_CALLER } from '../rpc-caller-identity'
 import { GIT_METHODS } from './git'
 
 const OVERSIZED_BASE64 = 'A'.repeat(REMOTE_RPC_MAX_CONTENT_BYTES + 1024)
@@ -153,6 +154,22 @@ describe('remote git diff transport budget', () => {
       REMOTE_RPC_MAX_CONTENT_BYTES + 8 * 1024
     )
   })
+
+  it.each(CASES)(
+    'leaves $method uncapped for this machine’s own window',
+    async ({ method, runtimeMethod, params }) => {
+      const runtime = stubRuntime()
+      const dispatcher = new RpcDispatcher({ runtime, methods: GIT_METHODS })
+
+      const response = await dispatcher.dispatch(makeRequest(method, params), {
+        clientKind: 'runtime',
+        caller: DESKTOP_RPC_CALLER
+      })
+
+      expect(budgetArgument(runtime, runtimeMethod)).toBeUndefined()
+      expect(response.ok).toBe(true)
+    }
+  )
 
   // Why: the in-process/Unix-socket context sets no clientKind, so desktop-local diffs keep full fidelity.
   it.each(CASES)(

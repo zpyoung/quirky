@@ -14,9 +14,13 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host'
 import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspace-worktree'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
+import { floatingWorkspaceToWorktree } from '../../../../shared/floating-workspace-worktree'
 import { getHostDisplayLabelOverrides } from '../../../../shared/host-setting-overrides'
 import { isFolderRepo } from '../../../../shared/repo-kind'
 import { parseAppSshPtyId } from '../../../../shared/ssh-pty-id'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { dashboardSessionWorktree } from './dashboard-session-workspaces'
 
 export type ActiveDashboardWorkspace = {
   projectId: string
@@ -27,18 +31,23 @@ export type ActiveDashboardWorkspace = {
   workspaceKind: DashboardCardWorkspaceKind
   remoteHostKind: Extract<DashboardCardHostKind, 'ssh' | 'remote'> | null
   hostLabel?: string
+  sessionOnly?: true
 }
 
-/** With `includeMapMetadata: false`, `collectActiveDashboardWorkspaces` reads only
- *  `repos`, `worktreesByRepo`, `folderWorkspaces` and `projectGroups` — every other
- *  slice here sits behind a metadata gate. Callers memoize the result on exactly those
- *  four (see `build-dashboard-bucket-counts`), so widening the metadata-free read set
- *  means widening that key too. */
+/** Inventory and floating-tab inputs, plus detected metadata for session-backed locators.
+ *  The count-only workspace memo must cover these inputs and the supplied session ids. */
 export type DashboardWorkspaceState = Pick<AppState, 'repos' | 'worktreesByRepo'> &
   Partial<
     Pick<
       AppState,
-      'folderWorkspaces' | 'projectGroups' | 'runtimeEnvironments' | 'settings' | 'sshTargetLabels'
+      | 'folderWorkspaces'
+      | 'projectGroups'
+      | 'tabsByWorktree'
+      | 'unifiedTabsByWorktree'
+      | 'runtimeEnvironments'
+      | 'settings'
+      | 'sshTargetLabels'
+      | 'detectedWorktreesByRepo'
     >
   >
 
@@ -70,7 +79,8 @@ function remoteHostKind(
 
 export function collectActiveDashboardWorkspaces(
   state: DashboardWorkspaceState,
-  includeMapMetadata = true
+  includeMapMetadata = true,
+  sessionWorkspaceIds: readonly string[] = []
 ): ActiveDashboardWorkspace[] {
   const workspaces: ActiveDashboardWorkspace[] = []
   const seenWorkspaceIds = new Set<string>()
@@ -89,27 +99,57 @@ export function collectActiveDashboardWorkspaces(
       : label
   }
 
+  const addRepoWorktree = (
+    repo: AppState['repos'][number],
+    worktree: ActiveDashboardWorkspace['worktree'],
+    sessionOnly = false
+  ): void => {
+    seenWorkspaceIds.add(worktree.id)
+    if (worktree.isArchived) {
+      return
+    }
+    const executionHostId = includeMapMetadata
+      ? getWorktreeExecutionHostId(worktree, repo)
+      : undefined
+    const workspaceHostLabel = executionHostId ? resolveHostLabel(executionHostId) : undefined
+    workspaces.push({
+      projectId: repo.id,
+      projectName: repo.displayName,
+      repo,
+      repoIcon: repo.repoIcon ?? null,
+      worktree,
+      workspaceKind: includeMapMetadata && isFolderRepo(repo) ? 'folder' : 'worktree',
+      remoteHostKind: remoteHostKind(undefined, executionHostId),
+      ...(sessionOnly ? { sessionOnly: true as const } : {}),
+      ...(workspaceHostLabel ? { hostLabel: workspaceHostLabel } : {})
+    })
+  }
   for (const repo of state.repos ?? []) {
     for (const worktree of state.worktreesByRepo?.[repo.id] ?? []) {
-      if (worktree.isArchived) {
-        continue
-      }
-      seenWorkspaceIds.add(worktree.id)
-      const workspaceHostLabel = includeMapMetadata
-        ? resolveHostLabel(getWorktreeExecutionHostId(worktree, repo))
-        : undefined
-      workspaces.push({
-        projectId: repo.id,
-        projectName: repo.displayName,
-        repo,
-        repoIcon: repo.repoIcon ?? null,
-        worktree,
-        workspaceKind: includeMapMetadata && isFolderRepo(repo) ? 'folder' : 'worktree',
-        remoteHostKind: includeMapMetadata
-          ? remoteHostKind(repo.connectionId, worktree.hostId ?? repo.executionHostId)
-          : null,
-        ...(workspaceHostLabel ? { hostLabel: workspaceHostLabel } : {})
-      })
+      addRepoWorktree(repo, worktree)
+    }
+  }
+  for (const worktreeId of sessionWorkspaceIds) {
+    if (seenWorkspaceIds.has(worktreeId)) {
+      continue
+    }
+    const repoId = getRepoIdFromWorktreeId(worktreeId)
+    const repos = (state.repos ?? []).filter((repo) => repo.id === repoId)
+    if (repos.length !== 1) {
+      continue
+    }
+    const repo = repos[0]
+    const detected =
+      state.detectedWorktreesByRepo?.[repoId]?.worktrees.filter(
+        (worktree) => worktree.id === worktreeId
+      ) ?? []
+    const hosts = new Set(detected.map((worktree) => getWorktreeExecutionHostId(worktree, repo)))
+    if (hosts.size > 1) {
+      continue
+    }
+    const worktree = detected[0] ?? dashboardSessionWorktree(repo, worktreeId)
+    if (worktree) {
+      addRepoWorktree(repo, worktree, true)
     }
   }
 
@@ -139,6 +179,22 @@ export function collectActiveDashboardWorkspaces(
           )
         : null,
       ...(workspaceHostLabel ? { hostLabel: workspaceHostLabel } : {})
+    })
+  }
+  if (
+    !seenWorkspaceIds.has(FLOATING_TERMINAL_WORKTREE_ID) &&
+    (state.tabsByWorktree?.[FLOATING_TERMINAL_WORKTREE_ID] !== undefined ||
+      state.unifiedTabsByWorktree?.[FLOATING_TERMINAL_WORKTREE_ID] !== undefined)
+  ) {
+    const worktree = floatingWorkspaceToWorktree('')
+    workspaces.push({
+      projectId: FLOATING_TERMINAL_WORKTREE_ID,
+      projectName: worktree.displayName,
+      repo: null,
+      repoIcon: null,
+      worktree,
+      workspaceKind: 'folder',
+      remoteHostKind: null
     })
   }
   return workspaces

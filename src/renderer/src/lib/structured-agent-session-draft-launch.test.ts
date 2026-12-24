@@ -24,6 +24,7 @@ type MockState = {
   readDraft: ReturnType<typeof vi.fn>
   updateDraft: ReturnType<typeof vi.fn>
   deleteDraft: ReturnType<typeof vi.fn>
+  recordLayoutApply: ReturnType<typeof vi.fn>
 }
 
 const mocks = vi.hoisted((): MockState => ({
@@ -49,9 +50,11 @@ const mocks = vi.hoisted((): MockState => ({
   openTab: vi.fn(),
   readDraft: vi.fn(),
   updateDraft: vi.fn(),
-  deleteDraft: vi.fn()
+  deleteDraft: vi.fn(),
+  recordLayoutApply: vi.fn()
 }))
 
+vi.mock('@/runtime/layout-apply-send', () => ({ recordLayoutApply: mocks.recordLayoutApply }))
 vi.mock('@/store', () => ({ useAppStore: { getState: () => mocks.state } }))
 vi.mock('@/lib/structured-agent-session-launch', () => ({
   restoreStructuredDraftLaunch: mocks.restoreDraft,
@@ -287,6 +290,12 @@ describe('switching the engine of an unsent draft chat', () => {
     expect(mocks.state.pinTab).toHaveBeenCalledWith(replacementTabId, {
       recordInteraction: false
     })
+    // main draws the tab bar, so a pin it never hears of is undone by its next frame
+    expect(mocks.recordLayoutApply).toHaveBeenCalledWith(
+      expect.anything(),
+      'wt-1',
+      expect.objectContaining({ type: 'setTabProps', tabId: replacementTabId, isPinned: true })
+    )
   })
 
   it('leaves a background tab in the background', () => {

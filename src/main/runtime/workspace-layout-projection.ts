@@ -3,7 +3,6 @@
 // published from the partition that owns it.
 
 import type { ExecutionHostId } from '../../shared/execution-host'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../shared/layout-owner-switch'
 import { loadWorkspaceLayoutWithoutReport } from '../../shared/workspace-layout/workspace-layout-load'
 import { stableJson } from '../../shared/workspace-layout/workspace-layout-load-report'
 import type {
@@ -33,8 +32,7 @@ export function runtimeLayoutLoadContext(
   hostId: ExecutionHostId
 ): WorkspaceLayoutLoadContext {
   const generationOf = store?.getPtyBindingGeneration
-  // Switch point: a window-owned build publishes no generation.
-  return QUIRKY_LAYOUT_OWNER_IS_MAIN && generationOf
+  return generationOf
     ? {
         ...nameBasedLoadContext(),
         ptyGenerationOf: (leafId) => generationOf.call(store, hostId, leafId)
@@ -182,10 +180,6 @@ export class WorkspaceLayoutProjection {
     try {
       return this.deps.homeHostId(key)
     } catch (error) {
-      // Switch point: a window-owned build keeps failing the whole projection, as today.
-      if (!QUIRKY_LAYOUT_OWNER_IS_MAIN) {
-        throw error
-      }
       unroutable.add(key)
       if (!this.routingFailureLogged) {
         this.routingFailureLogged = true

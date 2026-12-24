@@ -8,6 +8,7 @@ export type RuntimeStore = {
   getSshTargets?: Store['getSshTargets']
   getRepo: Store['getRepo']
   addRepo: Store['addRepo']
+  setResolvedRepoGitUsername?: Store['setResolvedRepoGitUsername']
   updateRepo: Store['updateRepo']
   addRetiredWorktreeName?: Store['addRetiredWorktreeName']
   mergeRetiredWorktreeNames?: Store['mergeRetiredWorktreeNames']
@@ -202,5 +203,6 @@ export type RuntimeStore = {
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }
   ) => unknown
+  updateSettingsAndFlush?: Store['updateSettingsAndFlush']
   onSettingsChanged?: Store['onSettingsChanged']
 }

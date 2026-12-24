@@ -229,7 +229,7 @@ For every new mutate verb, the reasons are computed in this order, after the exi
   - `worktree.rm`: `destructive`, and `irreversible` only when `targetState.unmergedCommitCount === 0`, with `condition` checked against fresh state
   - `heimdall.remove`, `automation.remove`, `orchestration.abandon`, `heimdall:command` `disarm`: `destructive`, with `condition` checked
   - `approval.respond`: `approved-action` and `runs-command`, only when `pattern` matches and the script digest matches
-  - No rule lifts `settings`, `user-talking`, `unsolicited`, `out-of-scope`, `scope-change`, `uncapped-loop`, `inbox-starts-work`, `busy-folder` or `rule-removal`.
+  - No floor-lifting rule lifts `settings`, `user-talking`, `unsolicited`, `out-of-scope`, `scope-change`, `uncapped-loop`, `inbox-starts-work`, `busy-folder` or `rule-removal`. **2026-12-24 pending amendment:** a confirmed action allow rule may bypass scope and inbox-start holds only on the waking target or in its repository, on the same host; never for `plugins.runAction`. On typed user turns, existing action-rule coverage stays unchanged. See the [entry-point logic amendment](../2026-12-04-avatar-entry-point/logic.md) for the pending owner decision.
 - **Recheck after approval.** After `floor()` returns approved, and before `dispatch`, the gate:
   - calls `prepare` again on the original args and re-reads target state
   - refuses `avatar_state_changed` if `requestDigest` differs, if a lifted condition no longer holds, or if unknown state now appears

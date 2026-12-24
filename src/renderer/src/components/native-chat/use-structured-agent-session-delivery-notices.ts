@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -7,6 +7,7 @@ import { dispatchWasWithdrawn } from '../../../../shared/structured-agent-sessio
 import { structuredAgentSessionCommandItemIds } from '../../../../shared/structured-agent-session-message-projection'
 import {
   structuredAgentSessionDeliveryNotices,
+  structuredAgentSessionPendingSteer,
   type NativeChatDeliveryNotice
 } from './structured-agent-session-delivery-notices'
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
@@ -24,18 +25,18 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   startFailures?: readonly AgentSessionFailureFact[]
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
   const { agentName, pending, submissions } = args
-  // Only a chat with a message shown as not sent reads the journal's rows and loaded items, so in a
-  // chat with none a streaming turn rebuilds no notice.
   const hasRejected = submissions.some(
     (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
   )
-  const journalRows = hasRejected ? submissions : NO_SUBMISSIONS
+  const hasPending = submissions.some((submission) => submission.dispatchState === 'pending')
+  const journalRows = hasRejected || hasPending ? submissions : NO_SUBMISSIONS
   const loadedFailures = useStructuredAgentSessionStartFailureFacts(
     args.journalItems,
     hasRejected && args.startFailures === undefined
   )
   const startFailures = args.startFailures ?? loadedFailures
   const commandItemIds = useCommandItemIds(args.journalItems, hasRejected)
+  const delayedLegacyMessageIds = useDelayedLegacyMessages(journalRows, args.journalItems)
   const notices = useMemo(
     () =>
       structuredAgentSessionDeliveryNotices({
@@ -43,9 +44,19 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
         submissions: journalRows,
         agentName,
         startFailures,
-        commandItemIds
+        commandItemIds,
+        journalItems: args.journalItems,
+        delayedLegacyMessageIds
       }),
-    [pending, journalRows, agentName, startFailures, commandItemIds]
+    [
+      pending,
+      journalRows,
+      agentName,
+      startFailures,
+      commandItemIds,
+      args.journalItems,
+      delayedLegacyMessageIds
+    ]
   )
   // A submission batch rebuilds the map; one that says the same keeps the old, so no row re-renders.
   const previousRef = useRef(notices)
@@ -57,6 +68,54 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
 }
 
 const NO_COMMANDS: ReadonlySet<string> = new Set()
+
+function useDelayedLegacyMessages(
+  submissions: readonly AgentJournalSubmission[],
+  items: readonly AgentJournalRenderItem[]
+): ReadonlySet<string> {
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout> | null>())
+  const [elapsed, setElapsed] = useState<ReadonlySet<string>>(NO_COMMANDS)
+  useEffect(() => {
+    const unknown = new Set(
+      submissions
+        .filter((submission) => structuredAgentSessionPendingSteer(submission, items) === undefined)
+        .map((submission) => submission.clientMessageId)
+    )
+    for (const [id, timer] of timers.current) {
+      if (!unknown.has(id)) {
+        if (timer !== null) {
+          clearTimeout(timer)
+        }
+        timers.current.delete(id)
+      }
+    }
+    for (const id of unknown) {
+      if (!timers.current.has(id)) {
+        timers.current.set(
+          id,
+          setTimeout(() => {
+            timers.current.set(id, null)
+            setElapsed(
+              new Set([...timers.current].filter(([, timer]) => timer === null).map(([key]) => key))
+            )
+          }, 3_000)
+        )
+      }
+    }
+  }, [submissions, items])
+  useEffect(() => {
+    const current = timers.current
+    return () => {
+      for (const timer of current.values()) {
+        if (timer !== null) {
+          clearTimeout(timer)
+        }
+      }
+      current.clear()
+    }
+  }, [])
+  return elapsed
+}
 
 /** The loaded commands, read only while `enabled`, and held while unchanged so a streaming turn
  *  rebuilds no notice. */
@@ -93,6 +152,8 @@ function sameNoticesKept(
     const same =
       before !== undefined &&
       before.text === notice.text &&
+      before.sending === notice.sending &&
+      before.waiting === notice.waiting &&
       (before.onDismiss === undefined) === (notice.onDismiss === undefined)
     allKept &&= same
     kept.set(id, same ? before : notice)

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-const mocks = vi.hoisted(() => ({ list: vi.fn(), cancel: vi.fn() }))
+const mocks = vi.hoisted(() => ({ list: vi.fn() }))
 vi.mock('@/runtime/runtime-file-request-debounce', () => ({
   debounceRuntimeFileRequest: (
     _delay: number,
@@ -8,8 +8,7 @@ vi.mock('@/runtime/runtime-file-request-debounce', () => ({
   ) => request()
 }))
 vi.mock('@/runtime/runtime-file-search-client', () => ({
-  listRuntimeFiles: mocks.list,
-  cancelRuntimeFileList: mocks.cancel
+  listRuntimeFiles: mocks.list
 }))
 import {
   clearQuickOpenRecentCache,
@@ -50,9 +49,9 @@ it('shares pending eligibility across queries and rejects stale ordinary members
   release(['recent.ts'])
   expect(await first).toBeUndefined()
   expect(await second).toMatchObject({ files: ['ordinary.ts', 'recent.ts'] })
-  expect(mocks.cancel).not.toHaveBeenCalled()
+  const signal = mocks.list.mock.calls[0][1].signal
   clearQuickOpenRecentCache(cache)
-  expect(mocks.cancel).not.toHaveBeenCalled()
+  expect(signal.aborted).toBe(false)
 })
 it('cancels the producer on close and ignores its late result after reopening', async () => {
   const cache: QuickOpenRecentCache = { current: null }
@@ -79,7 +78,6 @@ it('cancels the producer on close and ignores its late result after reopening', 
   const signal = mocks.list.mock.calls[0][1].signal
   clearQuickOpenRecentCache(cache)
   expect(signal.aborted).toBe(true)
-  expect(mocks.cancel).toHaveBeenCalledOnce()
   const reopened = mergeQuickOpenRecentCandidates(args)
   expect(await reopened).toMatchObject({ files: [] })
   release(['deleted.ts'])

@@ -1,4 +1,5 @@
 import type { QuirkyRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../terminal/launch/terminal-workspace-scope'
+import type { RuntimeRepoSelector } from '../runtime-repo-selector'
 import { QuirkyRuntimeWithRestoreStructuredAgentSessionTabsOnce } from '../session-tabs/structured-session-tab-restoration'
 import { DEFAULT_WORKTREE_LIST_LIMIT } from '../quirky-runtime-postlude'
 import type {
@@ -103,7 +104,7 @@ export abstract class QuirkyRuntimeWithListManagedWorktrees extends QuirkyRuntim
   }
 
   protected resolveRepoSelectorForConnection(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     connectionId?: string | null
   ): Promise<Repo> {
     return this.managedWorktreeQueries.resolveRepoForConnection(repoSelector, connectionId)

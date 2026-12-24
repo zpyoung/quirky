@@ -1,10 +1,13 @@
 import { z } from 'zod'
-import { requiredString } from './rpc-param-primitives'
+import { requiredString, requiredStringAllowingEmpty } from './rpc-param-primitives'
+import { OptionalExecutionHostId } from './worktree-params'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
 
 export const HostedReviewForBranch = z.object({
   repo: requiredString('Missing repo selector'),
-  branch: requiredString('Missing branch'),
+  repoHostId: OptionalExecutionHostId,
+  // empty on a detached HEAD, where only a linked review id can resolve
+  branch: requiredStringAllowingEmpty('Missing branch'),
   force: z.boolean().optional(),
   admissionTier: OptionalGitAdmissionTier,
   currentHeadOid: z.string().nullable().optional(),
@@ -17,8 +20,10 @@ export const HostedReviewForBranch = z.object({
 
 export const HostedReviewCreationEligibility = z.object({
   repo: requiredString('Missing repo selector'),
+  repoHostId: OptionalExecutionHostId,
   worktree: z.string().min(1, 'Missing worktree selector').optional(),
-  branch: requiredString('Missing branch'),
+  // empty on a detached HEAD, where only a linked review id can resolve
+  branch: requiredStringAllowingEmpty('Missing branch'),
   base: z.string().nullable().optional(),
   hasUncommittedChanges: z.boolean().optional(),
   hasUpstream: z.boolean().optional(),
@@ -32,6 +37,7 @@ export const HostedReviewCreationEligibility = z.object({
 
 export const HostedReviewCreate = z.object({
   repo: requiredString('Missing repo selector'),
+  repoHostId: OptionalExecutionHostId,
   worktree: z.string().min(1, 'Missing worktree selector').optional(),
   // Open on purpose: the provider token is the host's own, and a client repeats back what a
   // newer host named in its eligibility reply. A closed enum rejects that create outright, so the

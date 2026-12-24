@@ -1,11 +1,9 @@
 /**
- * The window's layout stream from main ends mid-session and reopens (layout-owner build only).
+ * The window's layout stream from main ends mid-session and reopens.
  * The window keeps working through it: no tab or pane is lost or shown twice, main's own changes
  * show again once the stream is back, the window's later changes apply, and a relaunch keeps them.
  */
 
-import { existsSync } from 'node:fs'
-import path from 'node:path'
 import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/quirky-app'
 import { attachRepoAndOpenTerminal, createRestartSession } from './helpers/quirky-restart'
@@ -13,10 +11,6 @@ import { ensureTerminalVisible, switchToWorktree, waitForSessionReady } from './
 import { splitActiveTerminalPane, waitForActiveTerminalManager } from './helpers/terminal'
 import { leafIdsInOrder } from './helpers/workspace-layout-oracle-model'
 import { readMainLayout, type TerminalLayout } from './helpers/main-terminal-layout'
-
-const LAYOUT_OWNER_BUILD = existsSync(
-  path.join(process.cwd(), 'out', 'main', 'QUIRKY_LAYOUT_OWNER_MAIN')
-)
 
 type Launched = Awaited<ReturnType<ReturnType<typeof createRestartSession>['launch']>>
 
@@ -188,8 +182,6 @@ async function loseStreamAndChange(
 }
 
 test.describe('the window layout stream ends mid-session', () => {
-  test.skip(!LAYOUT_OWNER_BUILD, 'layout-owner build only: other builds open no layout stream')
-
   test('reopens with no tab or pane lost or doubled, and later changes apply', async ({
     testRepoPath
   }, testInfo) => {

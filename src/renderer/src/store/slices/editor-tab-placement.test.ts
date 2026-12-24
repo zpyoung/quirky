@@ -7,7 +7,6 @@ import {
 } from './editor-slice-test-harness'
 import type { AppState } from '../types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/constants'
-import { QUIRKY_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
 
 const { toastErrorMock } = vi.hoisted(() => ({
   toastErrorMock: vi.fn()
@@ -31,9 +30,7 @@ function fileIdOf(store: { getState: () => AppState }, filePath: string): string
 
 /** A floating file's id: its path, or an owned id when main owns the layout. */
 function expectedFileId(filePath: string): unknown {
-  return QUIRKY_LAYOUT_OWNER_IS_MAIN
-    ? ownedEditorFileId(filePath, FLOATING_TERMINAL_WORKTREE_ID, null)
-    : filePath
+  return ownedEditorFileId(filePath, FLOATING_TERMINAL_WORKTREE_ID, null)
 }
 
 describe('createEditorSlice floating editor activation', () => {

@@ -3,6 +3,9 @@ import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import type { InboxItem } from '../../shared/avatar/avatar-types'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import type { AskAnswer } from '../../shared/fork-ask-question-tool/ask-answer-envelope'
+import { validateAskAnswerSubmission } from '../../shared/fork-ask-question-tool/ask-answer-validation'
+import { buildResultSummary } from '../../shared/fork-ask-question-tool/ask-answer-value-parsing'
+import { validateAskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
 import { ApprovalScopeSchema } from '../../shared/fork-heimdall/ledger-types'
 import {
   AvatarItemActionError,
@@ -35,6 +38,7 @@ const ASK_SNAPSHOT = z.looseObject({
             z.looseObject({
               id: z.string(),
               type: z.string(),
+              required: z.boolean().optional(),
               options: z.array(z.looseObject({ value: z.string(), label: z.string() })).optional()
             })
           )
@@ -135,6 +139,46 @@ function askAnswerFor(question: SnapshotQuestion, answer: AvatarItemAnswer): Ask
   }
 }
 
+/** Describes every submitted pick or skip from the source host, falling back to the full submission. */
+export async function askAnswerDetails(
+  run: AvatarItemActionRunner,
+  item: InboxItem | null,
+  answer: AvatarItemAnswer
+): Promise<string[]> {
+  const fallback = [JSON.stringify(answer, null, 2)]
+  const key = item === null ? null : parseHoldKey(item.holdKey)
+  if (item === null || key?.kind !== 'ask' || answer.answers === undefined) {
+    return fallback
+  }
+  try {
+    const snapshot = ASK_SNAPSHOT.safeParse(await run(item.hostId, 'ask.snapshot', {}))
+    const ask = snapshot.success
+      ? snapshot.data.asks.find((row) => row.askId === key.askId)
+      : undefined
+    const spec = validateAskSpec(ask?.spec)
+    if (!spec.ok) {
+      return fallback
+    }
+    const submission = validateAskAnswerSubmission(spec.spec, answer.answers, answer.skipped ?? [])
+    if (!submission.ok) {
+      return fallback
+    }
+    return spec.spec.questions.map((question) => {
+      if (submission.skipped.includes(question.id)) {
+        return `${question.question}: skipped`
+      }
+      const line = buildResultSummary(
+        { questions: [{ ...question, header: undefined }] },
+        submission.answers
+      )
+      const pick = submission.answers[question.id]
+      return 'note' in pick && pick.note ? `${line} (note: ${pick.note})` : line
+    })
+  } catch {
+    return fallback
+  }
+}
+
 async function answerAsk(
   run: AvatarItemActionRunner,
   item: InboxItem,
@@ -147,16 +191,28 @@ async function answerAsk(
   if (ask === undefined) {
     fail('ask-gone', 'That question is no longer waiting.')
   }
-  const [question] = questions
-  if (question === undefined || questions.length !== 1) {
-    fail('ask-needs-its-card', 'Answer a multi-part question on its own card.')
-  }
-  const built = askAnswerFor(question, answer)
-  if (built === null) {
-    fail('answer-does-not-fit', `That answer doesn't fit a ${question.type} question.`)
+  let answers = answer.answers
+  let skipped = answer.skipped ?? []
+  if (answers === undefined) {
+    const [question, ...notes] = questions
+    if (
+      question === undefined ||
+      notes.some((note) => note.type !== 'text' || note.required === true)
+    ) {
+      fail(
+        'ask-needs-its-card',
+        'For a multi-part CLI ask, supply answers keyed by question id and optional skipped ids.'
+      )
+    }
+    const built = askAnswerFor(question, answer)
+    if (built === null) {
+      fail('answer-does-not-fit', `That answer doesn't fit a ${question.type} question.`)
+    }
+    answers = { [question.id]: built }
+    skipped = notes.map((note) => note.id)
   }
   const result = ASK_ANSWER_RESULT.safeParse(
-    await run(item.hostId, 'ask.answer', { askId, answers: { [question.id]: built }, skipped: [] })
+    await run(item.hostId, 'ask.answer', { askId, answers, skipped })
   )
   if (!result.success || !result.data.committed) {
     fail('ask-gone', 'That question is no longer waiting.')
@@ -347,6 +403,9 @@ export async function runItemAction(
   answer: AvatarItemAnswer,
   mode: 'settle' | 'user'
 ): Promise<string[]> {
+  if (answer.answers !== undefined && item.kind !== 'ask') {
+    return fail('answer-does-not-fit', 'Per-question answers are only for CLI ask cards.')
+  }
   // it borrows the approval and reopened kinds, so the kind alone would let another path end it
   if (parseHoldKey(item.holdKey)?.kind === 'plugin-approval') {
     return fail('kind-is-yours', 'A plugin approval is answered in Needs you.')

@@ -21,11 +21,8 @@ import type { RuntimeTerminalCreate } from '../../src/shared/runtime-terminal-co
 
 const PANE = '.pane[data-leaf-id]:visible'
 const TAB = '[data-testid="sortable-tab"]'
-// tab1 is the desktop's, tab2 the CLI's, tab3 serve's; the published orders seen after a restart.
-const RESTART_ORDERS = [
-  ['tab1', 'tab2', 'tab3'],
-  ['tab1', 'tab3', 'tab2']
-]
+// tab1 is the desktop's, tab2 the CLI's, tab3 serve's.
+const CREATION_ORDER = ['tab1', 'tab2', 'tab3']
 
 /** An untitled row is named by its list position ("Terminal 2"); kept, but position-free. */
 function positionalTitle(title: string, index: number): string {
@@ -65,6 +62,10 @@ test('serve-restart-keeps-@@-terminals: desktop, CLI and serve terminals survive
       // Opening an empty server workspace makes the desktop create its first terminal there.
       await page.evaluate((id) => window.__store?.getState().setActiveWorktree(id), worktreeId)
       await expect(page.locator(PANE)).toHaveCount(1, { timeout: 60_000 })
+      // The desktop draws its pane before the server holds the tab, and the CLI's could land first.
+      await expect
+        .poll(async () => (await readSessionTabs(host.client, worktree)).tabs.length)
+        .toBe(1)
       const cli = await host.client.call<{ terminal: RuntimeTerminalCreate }>('terminal.create', {
         worktree,
         title: 'cli-created'
@@ -103,26 +104,21 @@ test('serve-restart-keeps-@@-terminals: desktop, CLI and serve terminals survive
         })
         .toBe(before.terminals.length)
       const settled = await readSettled(read)
-      // Bug on main: the order changes on restart. Repeated macOS runs saw session.tabs.list in
-      // four of the six orders, and the published layout with the CLI's tab (tab2) second or
-      // last. So the list must hold the same tabs in any order, the published layout one of those
-      // two orders; both are recorded in creation order. Any other change still fails.
+      // The published layout keeps its order across the restart. session.tabs.list may not (a bug on
+      // main), so its list must hold the same tabs in any order. Any other change still fails.
       expect(settled.server.groups).toHaveLength(1)
       const canonicalSelection = before.server.groups[0]!.active
-      expect(settled.server.groups[0]!.tabs.toSorted()).toEqual(RESTART_ORDERS[0])
+      expect(settled.server.groups[0]!.tabs.toSorted()).toEqual(CREATION_ORDER)
       // The list's selected tab follows that order: it is whichever tab comes first. The group's
       // selection is the desktop's tab or, like the list's, the first listed.
       const firstListed = settled.server.groups[0]!.tabs[0]
       expect(settled.server.activeTab).toBe(firstListed)
       expect([canonicalSelection, firstListed]).toContain(settled.server.groups[0]!.active)
       const published = settled.published?.groups
-      expect(published).toHaveLength(1)
-      expect(
-        RESTART_ORDERS.some((order) => JSON.stringify(order) === JSON.stringify(published?.[0])),
-        `published order after the restart: ${JSON.stringify(published)}`
-      ).toBe(true)
+      expect(before.published?.groups).toEqual([CREATION_ORDER])
+      expect(published).toEqual([CREATION_ORDER])
       expect(settled.published?.tabs.map((tab) => tab.tab)).toEqual(published?.[0])
-      const canonical = RESTART_ORDERS[0]!
+      const canonical = CREATION_ORDER
       const byCanonical = (a: { tab: string | null }, b: { tab: string | null }) =>
         canonical.indexOf(a.tab ?? '') - canonical.indexOf(b.tab ?? '')
       const after = {

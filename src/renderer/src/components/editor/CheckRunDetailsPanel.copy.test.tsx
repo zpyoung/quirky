@@ -27,7 +27,6 @@ import {
 } from './check-details-reading-cache'
 
 const writeClipboardText = vi.fn<(text: string) => Promise<void>>()
-const prCheckDetails = vi.fn()
 const runtimeCall = vi.fn()
 
 vi.mock('@/i18n/i18n', () => ({
@@ -68,12 +67,10 @@ afterEach(() => {
 
 beforeEach(() => {
   writeClipboardText.mockReset().mockResolvedValue(undefined)
-  prCheckDetails.mockReset()
   runtimeCall.mockReset()
   Object.assign(window, {
     api: {
       ui: { writeClipboardText },
-      gh: { prCheckDetails },
       runtime: { call: runtimeCall },
       runtimeEnvironments: { call: runtimeCall, subscribe: runtimeCall }
     }
@@ -169,7 +166,6 @@ describe('CheckRunDetailsPanel card copy actions', () => {
     expect(writeClipboardText).toHaveBeenLastCalledWith(loaded.jobs[0].logTail)
     expect(normalize).toHaveBeenCalledOnce()
     expect(sanitize).toHaveBeenCalledOnce()
-    expect(prCheckDetails).not.toHaveBeenCalled()
     expect(runtimeCall).not.toHaveBeenCalled()
   })
 

@@ -1,4 +1,4 @@
-// A layout-owner build: a hook status main accepted before a workspace sleep must not replace the
+// A hook status main accepted before a workspace sleep must not replace the
 // sleep's record when its queued write lands after the sleep is saved.
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-ipc-payload'
@@ -6,8 +6,6 @@ import type { ExecutionHostId } from '../../shared/execution-host'
 import type { LayoutApplyOutcome } from '../../shared/workspace-layout/workspace-layout-command-types'
 import { applyCommandToSession } from '../persistence/terminal-topology/terminal-pane-admission'
 import type { WorktreeSleepResumeCapture } from './terminal/stop/worktree-sleep-resume-records'
-
-vi.mock('../../shared/layout-owner-switch', () => ({ QUIRKY_LAYOUT_OWNER_IS_MAIN: true }))
 
 // Fragments stay side-effect ordered: mocks, then lifecycle, then fixtures.
 const { QuirkyRuntimeService } = await import('./quirky-runtime-test-mocks.spec')

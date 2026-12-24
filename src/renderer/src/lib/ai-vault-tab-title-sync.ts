@@ -54,7 +54,9 @@ function titleRefreshPeriod(
   if (request.worktreeId === state.activeWorktreeId) {
     return ACTIVE_WORKSPACE_TITLE_REFRESH_MS
   }
-  return stored?.title.trim() ? LIVE_TITLE_REFRESH_MS : MISSING_TITLE_REFRESH_MS
+  return stored?.title.trim() && stored.kind === 'named'
+    ? LIVE_TITLE_REFRESH_MS
+    : MISSING_TITLE_REFRESH_MS
 }
 
 function titleReadKey(request: AiVaultTitleRequest): string {

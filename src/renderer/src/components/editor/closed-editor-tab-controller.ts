@@ -5,6 +5,7 @@ import { editorModelRegistry } from '@/lib/editor-model-registry'
 import {
   disposeClosedEditorModels,
   disposeClosedCheckDetailsReadingCache,
+  disposeClosedTurnChangesTabs,
   keptClosedEditorTabs,
   type ClosedEditorTab
 } from './closed-editor-tab-disposal'
@@ -120,6 +121,10 @@ export function attachClosedEditorTabCleanup(
         !store
           .getState()
           .openFiles.some((live) => live.id === file.id && live.mode === 'check-details')
+    )
+    disposeClosedTurnChangesTabs(
+      [...pendingFiles.values()],
+      (file) => !store.getState().openFiles.some((live) => live.id === file.id)
     )
     const currentRegistry = registry
     if (!currentRegistry) {

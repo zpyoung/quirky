@@ -8,6 +8,7 @@ import {
   type MonacoModelRegistry,
   type DisposableMonacoModel
 } from './diff-monaco-model-disposal'
+import { dropTurnChangesTab } from '@/components/chat/turn-changes-tab/turn-changes-tab-store'
 import { toEditorModelUri } from './editor-model-uri'
 import {
   isKeptEditorBufferView,
@@ -104,6 +105,17 @@ export function disposeClosedCheckDetailsReadingCache(
       if (key.startsWith(`${closedFile.id}::`)) {
         scrollTopCache.delete(key)
       }
+    }
+  }
+}
+
+export function disposeClosedTurnChangesTabs(
+  closedFiles: readonly ClosedEditorTab[],
+  isStillClosed: (file: ClosedEditorTab) => boolean
+): void {
+  for (const closedFile of closedFiles) {
+    if (closedFile.mode === 'turn-changes' && isStillClosed(closedFile)) {
+      dropTurnChangesTab(closedFile.id)
     }
   }
 }

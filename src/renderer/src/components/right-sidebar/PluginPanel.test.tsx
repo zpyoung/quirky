@@ -1,45 +1,61 @@
 // @vitest-environment happy-dom
 
 import { parsePanelView } from './plugin-panel-view'
+import type * as PanelWatchdogModule from './plugin-panel-watchdog'
+import type { PanelWatchdogOptions } from './plugin-panel-watchdog'
 
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ActivePluginPanel } from '@/store/plugin-panels'
+import type { ActivePluginPanel, PluginPanelsFetchStatus } from '@/store/plugin-panels'
 
 vi.mock('@/i18n/i18n', () => ({
   i18n: { language: 'fr-CA' },
   translate: (_key: string, fallback: string) => fallback
 }))
 
-const { usePluginPanelsMock, setPanelHealthMock } = vi.hoisted(() => ({
-  usePluginPanelsMock: vi.fn<() => ActivePluginPanel[]>(() => []),
-  setPanelHealthMock: vi.fn()
-}))
+const { usePluginPanelsMock, setPanelHealthMock, panelCatalogState } = vi.hoisted(() => {
+  const panelCatalogState: { fetchStatus: PluginPanelsFetchStatus } = { fetchStatus: 'ready' }
+  return {
+    usePluginPanelsMock: vi.fn<() => ActivePluginPanel[]>(() => []),
+    setPanelHealthMock: vi.fn(),
+    panelCatalogState
+  }
+})
 
 const { watchdogStartMock, watchdogStopMock, watchdogCallbacks } = vi.hoisted(() => ({
   watchdogStartMock: vi.fn(),
   watchdogStopMock: vi.fn(),
-  watchdogCallbacks: { onUnresponsive: null as (() => void) | null }
+  watchdogCallbacks: { onUnresponsive: null as (() => void) | null, useRealWatchdog: false }
 }))
 
 vi.mock('@/store/plugin-panels', () => ({
   usePluginPanels: usePluginPanelsMock,
   usePluginPanelsStore: (
-    selector: (state: { setPanelHealth: typeof setPanelHealthMock }) => unknown
-  ) => selector({ setPanelHealth: setPanelHealthMock })
+    selector: (state: {
+      setPanelHealth: typeof setPanelHealthMock
+      fetchStatus: PluginPanelsFetchStatus
+    }) => unknown
+  ) => selector({ setPanelHealth: setPanelHealthMock, fetchStatus: panelCatalogState.fetchStatus })
 }))
 
-vi.mock('./plugin-panel-watchdog', () => ({
-  createPanelWatchdog: (options: { onUnresponsive: () => void }) => {
-    watchdogCallbacks.onUnresponsive = options.onUnresponsive
-    return {
-      start: watchdogStartMock,
-      stop: watchdogStopMock,
-      handlePong: vi.fn()
+vi.mock('./plugin-panel-watchdog', async (importOriginal) => {
+  const actual = await importOriginal<typeof PanelWatchdogModule>()
+  return {
+    ...actual,
+    createPanelWatchdog: (options: PanelWatchdogOptions) => {
+      watchdogCallbacks.onUnresponsive = options.onUnresponsive
+      if (watchdogCallbacks.useRealWatchdog) {
+        return actual.createPanelWatchdog(options)
+      }
+      return {
+        start: watchdogStartMock,
+        stop: watchdogStopMock,
+        handlePong: vi.fn()
+      }
     }
   }
-}))
+})
 
 import PluginPanel from './PluginPanel'
 
@@ -80,7 +96,9 @@ beforeEach(() => {
   watchdogStartMock.mockReset()
   watchdogStopMock.mockReset()
   watchdogCallbacks.onUnresponsive = null
+  watchdogCallbacks.useRealWatchdog = false
   setPanelHealthMock.mockReset()
+  panelCatalogState.fetchStatus = 'ready'
   document.documentElement.classList.remove('dark')
   pluginChangedListener = null
   usePluginPanelsMock.mockReturnValue([dashboardPanel])
@@ -103,6 +121,7 @@ afterEach(async () => {
   container.remove()
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 async function renderPanel(tabKey: string): Promise<void> {
@@ -332,6 +351,71 @@ describe('PluginPanel', () => {
     )
   })
 
+  it.each([500, 30_000])(
+    'retains a panel hidden for %i ms and only suspends it after a fresh visible deadline',
+    async (hiddenMs) => {
+      vi.useFakeTimers()
+      watchdogCallbacks.useRealWatchdog = true
+      let notifyVisibility: (visible: boolean) => void = () => {
+        throw new Error('panel visibility observer was not installed')
+      }
+      const disconnect = vi.fn()
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+            notifyVisibility = (visible) => callback([{ isIntersecting: visible }])
+          }
+          observe = vi.fn()
+          disconnect = disconnect
+        }
+      )
+      readPanelEntryMock.mockResolvedValue({
+        html: '<h1>Hello plugin</h1>',
+        sessionToken: SESSION_TOKEN
+      })
+      await renderPanel('plugin:quirky-samples.my-plugin/dashboard')
+      const iframe = container.querySelector('iframe')
+      expect(iframe).not.toBeNull()
+      await act(async () => {
+        iframe?.dispatchEvent(new Event('load'))
+      })
+
+      await act(async () => {
+        vi.advanceTimersByTime(4_000)
+        container.style.display = 'none'
+        notifyVisibility(false)
+        vi.advanceTimersByTime(hiddenMs)
+      })
+      expect(container.querySelector('iframe')).toBe(iframe)
+      expect(setPanelHealthMock).not.toHaveBeenCalledWith(
+        'plugin:quirky-samples.my-plugin/dashboard',
+        'error'
+      )
+
+      await act(async () => {
+        container.style.display = ''
+        notifyVisibility(true)
+        vi.advanceTimersByTime(4_000)
+        const pong = new MessageEvent('message', {
+          data: { type: 'quirky-panel-pong', pingId: 1 }
+        })
+        Object.defineProperty(pong, 'source', { value: iframe?.contentWindow })
+        window.dispatchEvent(pong)
+        vi.advanceTimersByTime(5_000)
+      })
+      expect(container.querySelector('iframe')).toBe(iframe)
+      expect(readPanelEntryMock).toHaveBeenCalledTimes(1)
+
+      await act(async () => {
+        vi.advanceTimersByTime(6_000)
+      })
+      expect(container.querySelector('iframe')).toBeNull()
+      expect(container.textContent).toContain('stopped responding and was suspended')
+      expect(disconnect).toHaveBeenCalledOnce()
+    }
+  )
+
   it('publishes watchdog suspension to host-owned panel health state', async () => {
     readPanelEntryMock.mockResolvedValue({
       html: '<h1>Hello plugin</h1>',
@@ -364,6 +448,44 @@ describe('PluginPanel', () => {
       'plugin:quirky-samples.my-plugin/dashboard',
       'error'
     )
+  })
+
+  it('replaces the open Issues document with recovery status until the catalog returns', async () => {
+    const issuesPanel: ActivePluginPanel = {
+      id: 'home',
+      title: 'Issues',
+      tabKey: 'plugin:quirky.issues/home',
+      pluginKey: 'quirky.issues',
+      pluginName: 'Issues'
+    }
+    usePluginPanelsMock.mockReturnValue([issuesPanel])
+    readPanelEntryMock.mockResolvedValue({
+      html: '<h1>Issues</h1>',
+      sessionToken: SESSION_TOKEN
+    })
+    await renderPanel(issuesPanel.tabKey)
+    const initialFrame = container.querySelector('iframe')
+    expect(initialFrame).not.toBeNull()
+
+    usePluginPanelsMock.mockReturnValue([])
+    panelCatalogState.fetchStatus = 'error'
+    await renderPanel(issuesPanel.tabKey)
+
+    expect(container.querySelector('iframe')).toBeNull()
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      'Plugins could not be loaded. Quirky is trying again.'
+    )
+    expect(container.textContent).not.toContain('This plugin panel is no longer available.')
+    expect(readPanelEntryMock).toHaveBeenCalledOnce()
+
+    usePluginPanelsMock.mockReturnValue([issuesPanel])
+    panelCatalogState.fetchStatus = 'ready'
+    await renderPanel(issuesPanel.tabKey)
+
+    expect(container.querySelector('iframe')).not.toBeNull()
+    expect(container.querySelector('iframe')).not.toBe(initialFrame)
+    expect(container.querySelector('[role="status"]')).toBeNull()
+    expect(readPanelEntryMock).toHaveBeenCalledTimes(2)
   })
 
   it('shows an unavailable state for a tab whose plugin is gone', async () => {

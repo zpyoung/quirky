@@ -55,7 +55,7 @@ describe('QuirkyRuntimeService', () => {
     })
   })
 
-  it('reads SSH issue commands as absent and drops writes without touching any filesystem', async () => {
+  it('reports SSH issue commands as unreadable and refuses writes without touching any filesystem', async () => {
     const remoteStore = {
       ...store,
       getRepos: () => [
@@ -72,15 +72,16 @@ describe('QuirkyRuntimeService', () => {
     const runtime = new QuirkyRuntimeService(remoteStore as never)
 
     await expect(runtime.readRepoIssueCommand('id:repo-1')).resolves.toMatchObject({
+      status: 'error',
       localContent: null,
       sharedContent: null,
       effectiveContent: null,
       localFilePath: '/remote/repo/.quirky/issue-command',
       source: 'none'
     })
-    await expect(runtime.writeRepoIssueCommand('id:repo-1', '   ')).resolves.toEqual({
-      ok: true
-    })
+    await expect(runtime.writeRepoIssueCommand('id:repo-1', '   ')).rejects.toThrow(
+      'Remote filesystem unavailable'
+    )
   })
 
   it('allows host integration slug helpers for SSH repos through provider-aware GitHub clients', async () => {

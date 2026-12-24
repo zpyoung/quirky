@@ -189,6 +189,15 @@ export function DockFrame({
     bounds.width,
     bounds.height
   )
+  const centerLeft = geometry.center.left
+  useLayoutEffect(() => {
+    const frameLeft = frame.current?.getBoundingClientRect().left ?? 0
+    // Why: the workspace and agent boards portal to the body, so only this frame knows where they start.
+    document.documentElement.style.setProperty(
+      '--workspace-sidebar-live-width',
+      `${frameLeft + centerLeft}px`
+    )
+  }, [bounds.width, centerLeft])
   return (
     <main className="flex min-h-0 min-w-0 flex-1 pb-1" data-dock-frame="">
       <div className="relative min-h-0 min-w-0 flex-1" ref={frame}>

@@ -67,7 +67,7 @@ export const graphState = {
   publishedTerminalGroupGridSizesKey: '',
   /** Last sidebar Project catalog main accepted, so the graph carries it only when it changed. */
   publishedProjectSectionCatalog: noPublishedProjectSectionCatalog(),
-  /** Each workspace's active group as main last accepted it (layout-owner builds). */
+  /** Each workspace's active group as main last accepted it. */
   publishedActiveGroups: NO_PUBLISHED_ACTIVE_GROUPS
 }
 

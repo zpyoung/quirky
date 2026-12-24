@@ -39,8 +39,8 @@ export type ChatSessionProps = {
   isVisible: boolean
   /** This pane's split group holds focus; a revealed sibling column must not take the caret. */
   isFocusedGroup: boolean
-  /** The avatar's chat mounted in the sidebar: its own header and slots, sends that queue and never
-   *  steer, and a focus request in place of the reveal focus a sidebar mount must not run. */
+  /** The avatar's chat mounted in the sidebar: its own header and slots, follow-ups that queue
+   *  unless explicitly steered, and a focus request instead of tab reveal focus. */
   avatar?: AvatarChatMount
   /** Each new value focuses the composer, tabs included. */
   focusRequest?: number

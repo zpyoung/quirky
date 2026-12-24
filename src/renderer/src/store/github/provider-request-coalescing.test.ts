@@ -100,8 +100,7 @@ describe('GitHub provider request upgrade coalescing', () => {
     expect(settled).toHaveBeenCalledTimes(20)
     expect(settled.mock.calls.every(([rows]) => rows[0].title === 'fresh')).toBe(true)
     expect(mockApi.gh.listWorkItems).toHaveBeenLastCalledWith({
-      repoPath: '/repo',
-      repoId: 'repo-1',
+      repo: 'path:/repo',
       limit: 24,
       query: undefined,
       ...(options.noCache ? { noCache: true } : {})

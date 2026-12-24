@@ -76,6 +76,33 @@ const WORKTREE_VISIBILITY_INPUTS = [
   'worktreeVisibilitySourcePreferences'
 ] as const satisfies readonly (keyof RepositoryUpdates)[]
 
+// Why: the schema answers `undefined` for a value it rejected, which must not read as "reset".
+const REJECTABLE_UPDATES = [
+  'displayName',
+  'badgeColor',
+  'repoIcon',
+  'dictationTerms',
+  'ghAccount',
+  'defaultJiraProject',
+  'customWorktreeVisibilitySources',
+  'worktreeVisibilitySourcePreferences',
+  'sourceControlAi'
+] as const satisfies readonly (keyof RepositoryUpdates)[]
+
+/** The window's updates as written: an `undefined` it sent resets that field. */
+function windowRepoUpdates(updates: RepositoryUpdates): Partial<RepositoryUpdates> {
+  const written = { ...updates }
+  for (const key of REJECTABLE_UPDATES) {
+    if (written[key] === undefined) {
+      delete written[key]
+    }
+  }
+  if (written.externalWorktreeVisibility === null) {
+    written.externalWorktreeVisibility = undefined
+  }
+  return written
+}
+
 function omitUndefined<T extends Record<string, unknown>>(value: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(value).filter(([, entry]) => entry !== undefined)
@@ -104,10 +131,16 @@ export class RuntimeRepositorySettingsController {
     return updated
   }
 
-  async update(repoSelector: RuntimeRepoSelector, updates: RepositoryUpdates): Promise<Repo> {
+  async update(
+    repoSelector: RuntimeRepoSelector,
+    updates: RepositoryUpdates,
+    options?: { clearsOnUndefined?: boolean }
+  ): Promise<Repo> {
     const store = this.requireStore()
     const repo = await this.deps.resolveRepo(repoSelector)
-    const sanitizedUpdates = omitUndefined(updates)
+    const sanitizedUpdates = options?.clearsOnUndefined
+      ? windowRepoUpdates(updates)
+      : omitUndefined(updates)
     if ('worktreeBasePath' in updates && updates.worktreeBasePath === undefined) {
       sanitizedUpdates.worktreeBasePath = undefined
     }

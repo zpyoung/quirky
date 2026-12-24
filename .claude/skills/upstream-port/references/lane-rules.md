@@ -31,6 +31,8 @@ Follow the "Checks Run on GitHub Actions" section of `AGENTS.md` for what may ru
     -f 'test_files=["tests/e2e/headless-serve-mobile-markdown.spec.ts"]'
   ```
 
+- Put every spec for one commit in one dispatch, and use `-f repeat_each=5` to sample a flaky spec. A request identical to one that is running or passed stops with a link to it.
+
 - Batch pushes; every push queues several workflows.
 - Port an upstream test only when it guards behavior Quirky keeps.
 

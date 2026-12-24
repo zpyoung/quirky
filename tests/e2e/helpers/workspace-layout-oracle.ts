@@ -178,7 +178,9 @@ export class LayoutOracle {
     )
     // A pane keeps its binding after its terminal exits or sleeps; the window then draws none.
     const live = new Set(
-      clientViews.flatMap((view) => view.terminals.flatMap((terminal) => terminal.ptyId ?? []))
+      clientViews.flatMap((view) =>
+        view.terminals.flatMap((terminal) => (terminal.connected ? (terminal.ptyId ?? []) : []))
+      )
     )
     const drawn = page ? await readDrawnLayout(page) : null
     const view = drawn ? compareDrawnToRuntime(entries, drawn, live) : []

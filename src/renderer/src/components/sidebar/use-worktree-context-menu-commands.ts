@@ -20,6 +20,10 @@ import { activateAndRevealWorktree } from '@/lib/worktree-activation'
 import { resolveWorktreeDisplayName } from '@/lib/worktree-default-display-name'
 import { VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT } from '@/hooks/useVirtualizedScrollAnchor'
 import {
+  getWorkspaceKanbanReviewContext,
+  getWorkspaceKanbanStatusUpdates
+} from './workspace-kanban-review-status'
+import {
   planWorkspaceStatusAssignment,
   preserveDeleteSiblingPosition
 } from './worktree-context-menu-policy'
@@ -138,6 +142,7 @@ export function useWorktreeContextMenuCommands(args: {
   const handleAssignWorkspaceStatus = useCallback(
     (status: string) => {
       args.setMenuOpenState(false)
+      const reviewContext = getWorkspaceKanbanReviewContext(args.getState())
       const plan = planWorkspaceStatusAssignment(
         args.activeContextWorktrees,
         status,
@@ -155,7 +160,13 @@ export function useWorktreeContextMenuCommands(args: {
           .map((worktree) =>
             args.updateWorktreeMeta(
               worktree.id,
-              { workspaceStatus: status },
+              getWorkspaceKanbanStatusUpdates(
+                worktree,
+                status,
+                args.statusesForWorktree(worktree),
+                reviewContext,
+                'sidebar'
+              ),
               { executionHostId: worktree.hostId ?? 'local' }
             )
           )

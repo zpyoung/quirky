@@ -1,4 +1,5 @@
 import { isAskUserQuestionTool } from '../agent-question-answered-intent'
+import { claudeBashApprovalCommand } from '../claude-terminal-permission'
 import type { ToolSnapshot } from './listener-event'
 import { parseAgentHookJson } from './request-body'
 import { readString, toolUpdate } from './tool-input-preview'
@@ -61,7 +62,16 @@ export function deriveInteractivePrompt(
   if (eventName === 'PermissionRequest' && typeof toolName === 'string' && toolName.length > 0) {
     try {
       return JSON.stringify({
-        approval: { tool: toolName, summary: summarizeApprovalInput(toolInput) }
+        approval: {
+          tool: toolName,
+          summary: summarizeApprovalInput(toolInput),
+          ...(toolName === 'Bash' &&
+          toolInput &&
+          typeof toolInput === 'object' &&
+          'command' in toolInput
+            ? { command: claudeBashApprovalCommand(toolInput.command) ?? undefined }
+            : {})
+        }
       })
     } catch {
       return undefined

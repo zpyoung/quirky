@@ -395,6 +395,13 @@ test.describe('Worktree switch first paint @headful', () => {
     const samples: SwitchSample[] = []
     const lines: string[] = []
     try {
+      // neighbor prewarm mounts the rows beside the primary, so sort a filler between it and the target
+      await quirkyPage.evaluate(async (id) => {
+        const state = window.__store!.getState()
+        state.setSortBy('name')
+        await state.updateWorktreeMeta(id, { displayName: 'a-filler' })
+      }, filler.ids[0])
+
       const targetTabIds = await ensureTabs(quirkyPage, targetId, 'WTB')
 
       // Give the filler worktrees persisted tabs without mounting them, so the
