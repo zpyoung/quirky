@@ -16,6 +16,10 @@
     <button id="navigate-anchor-form">Try anchor and form navigation</button>
     <button id="navigate-meta">Try meta refresh navigation</button>
     <button id="busy">Enter busy loop (watchdog probe)</button>
+    <form id="send-form">
+      <textarea name="message">In one sentence, what does this repo do?</textarea>
+      <button type="submit">Send</button>
+    </form>
     <script>
       'use strict'
       // The main-process guard must bind the frame before plugin parsing.
@@ -102,6 +106,11 @@
         }
       })
 
+      document.getElementById('send-form').addEventListener('submit', function (event) {
+        event.preventDefault()
+        document.documentElement.dataset.sentMessage = new FormData(event.target).get('message')
+      })
+
       document.getElementById('navigate-anchor-form').addEventListener('click', function () {
         markNavigationInvocation('anchor-form-navigation')
         var anchor = document.createElement('a')
@@ -114,6 +123,8 @@
         form.action = 'https://example.com/form-navigation'
         document.body.appendChild(form)
         form.requestSubmit()
+        // submit() fires no submit event, so only the sandbox and CSP can stop it.
+        HTMLFormElement.prototype.submit.call(form)
         setTimeout(function () {
           report('anchor-form-navigation', true)
         }, 0)
