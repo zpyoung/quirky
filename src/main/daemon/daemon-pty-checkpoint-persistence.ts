@@ -60,25 +60,33 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       take.records
     )
     if (appendResult === 'needs-checkpoint') {
-      // Why dropping take.records is lossless: applied to the emulator before the take, so the snapshot below contains them.
-      return await this.replaceLogWithFullCheckpoint(sessionId)
+      return await this.replaceLogWithFullCheckpoint(sessionId, take)
     }
     return 'done'
   }
 
-  private async replaceLogWithFullCheckpoint(sessionId: string): Promise<'done' | 'deferred'> {
+  /** `unloggedTake` is a complete batch the log had no room for; omit it when records were lost. */
+  private async replaceLogWithFullCheckpoint(
+    sessionId: string,
+    unloggedTake?: TakePendingOutputResult
+  ): Promise<'done' | 'deferred'> {
     if (this.isFullCheckpointCoolingDown(sessionId)) {
       this.sessionsNeedingFullCheckpoint.add(sessionId)
       return 'deferred'
     }
+    // Why before the take: if it throws, the drained records are gone and only the live window can re-anchor.
+    this.sessionsNeedingFullCheckpoint.add(sessionId)
+    this.sessionsNeedingLiveCheckpoint.add(sessionId)
     const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
       teardown: false,
-      forceLiveSnapshot: true
+      forceLiveSnapshot: unloggedTake === undefined,
+      requireContinuityProof: true,
+      unloggedTake
     })
     if (checkpoint.checkpoint === 'retryable') {
-      this.sessionsNeedingFullCheckpoint.add(sessionId)
       return 'deferred'
     }
+    this.sessionsNeedingFullCheckpoint.delete(sessionId)
     return 'done'
   }
 
@@ -88,6 +96,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       teardown: boolean
       forceLiveSnapshot?: boolean
       requireContinuityProof?: boolean
+      unloggedTake?: TakePendingOutputResult
     }
   ): Promise<SnapshotCheckpointResult> {
     const take = await this.client.request<TakePendingOutputResult | null>('takePendingOutput', {
@@ -96,6 +105,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       teardownSnapshot: opts.teardown
     })
     if (take?.snapshot && this.historyManager) {
+      const firstUnloggedSeq = opts.unloggedTake?.seq ?? take.seq
       // Why require drainedRecords: an older daemon still empties the pending
       // queue on includeSnapshot but omits the field. Treating absence as []
       // would compact stale disk history and reset the log.
@@ -104,12 +114,17 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       const durable =
         take.drainedRecords === undefined || opts.forceLiveSnapshot === true || take.overflowed
           ? take.snapshot
-          : await this.buildDurableHistorySnapshot(sessionId, take.snapshot, take.drainedRecords, {
-              isFirstTake: take.seq === 1,
-              ...(opts.requireContinuityProof === true
-                ? { requiredPreviousPendingOutputSeq: take.seq - 1 }
-                : {})
-            })
+          : await this.buildDurableHistorySnapshot(
+              sessionId,
+              take.snapshot,
+              [...(opts.unloggedTake?.records ?? []), ...take.drainedRecords],
+              {
+                isFirstTake: firstUnloggedSeq === 1,
+                ...(opts.requireContinuityProof === true
+                  ? { requiredPreviousPendingOutputSeq: firstUnloggedSeq - 1 }
+                  : {})
+              }
+            )
       const sleepCwd = opts.teardown ? this.sleepShellCwds.get(sessionId) : undefined
       const snapshot = sleepCwd ? { ...durable, cwd: sleepCwd } : durable
       const checkpoint = await this.historyManager.checkpoint(sessionId, snapshot, {

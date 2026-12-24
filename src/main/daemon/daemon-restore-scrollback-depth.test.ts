@@ -1,6 +1,6 @@
 import './mock-descendant-sweep'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../shared/terminal-scrollback-policy'
@@ -25,9 +25,9 @@ const OLDEST_WRITTEN_LINE = 'LINE_00001'
 const NEWEST_WRITTEN_LINE = `LINE_${String(DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT).padStart(5, '0')}`
 const FRESH_AFTER_CHECKPOINT = 'FRESH_AFTER_CHECKPOINT'
 
-function numberedOutput(lineCount: number): string {
+function numberedOutput(lineCount: number, firstLine = 1): string {
   let output = ''
-  for (let index = 1; index <= lineCount; index += 1) {
+  for (let index = firstLine; index < firstLine + lineCount; index += 1) {
     output += `LINE_${String(index).padStart(5, '0')}\r\n`
   }
   return output
@@ -618,6 +618,78 @@ describe('STA-4091 previously recoverable restore depth', () => {
         ignoreCleanEnd: true
       })
       expect(snapshotText(restore ?? {})).toContain(FRESH_AFTER_CHECKPOINT)
+    })
+
+    it('keeps every durable row when the log reaches its size cap', async () => {
+      const { id } = await adapter.spawn({
+        cols: 80,
+        rows: 24,
+        sessionId: 'log-cap-depth',
+        cwd: '/tmp'
+      })
+      const internals = adapter as unknown as { checkpointDirtySessions: () => Promise<void> }
+      const checkpointPath = join(historyDir, getHistorySessionDirName(id), 'checkpoint.json')
+      // Three batches cross the 5 MB cap; each stays under the 2 MB pending-output cap.
+      const repaints = `${`\r${'x'.repeat(60)}`.repeat(30_000)}\r\x1b[K`
+      const rowsPerBatch = DAEMON_SESSION_SCROLLBACK_ROWS + 500
+      for (let batch = 0; batch < 3; batch += 1) {
+        expect(existsSync(checkpointPath)).toBe(false)
+        lastSubprocess.emitData(numberedOutput(rowsPerBatch, batch * rowsPerBatch + 1) + repaints)
+        // The mock swallows the write; it only marks the session dirty.
+        adapter.write(id, 'noop')
+        await internals.checkpointDirtySessions()
+      }
+      expect(existsSync(checkpointPath)).toBe(true)
+
+      const restore = await new HistoryReader(historyDir).detectColdRestore(id)
+      expect(restore?.snapshotAnsi.match(/LINE_\d{5}/g)).toEqual(
+        numberedOutput(rowsPerBatch * 3).match(/LINE_\d{5}/g)
+      )
+    })
+
+    it('reanchors from the live window when the log-cap snapshot reply is lost', async () => {
+      const { id } = await adapter.spawn({
+        cols: 80,
+        rows: 24,
+        sessionId: 'log-cap-lost-reply',
+        cwd: '/tmp'
+      })
+      const internals = adapter as unknown as {
+        client: { request: (method: string, params?: unknown) => Promise<unknown> }
+        historyManager: HistoryManager
+        checkpointDirtySessions: () => Promise<void>
+      }
+      const emitAndCheckpoint = async (data: string): Promise<void> => {
+        lastSubprocess.emitData(data)
+        adapter.write(id, 'noop')
+        await internals.checkpointDirtySessions()
+      }
+      await emitAndCheckpoint('BEFORE_CAP\r\n')
+
+      const request = internals.client.request.bind(internals.client)
+      let replyLost = false
+      vi.spyOn(internals.client, 'request').mockImplementation(async (method, params) => {
+        const result = await request(method, params)
+        if (!replyLost && (params as { includeSnapshot?: boolean } | undefined)?.includeSnapshot) {
+          replyLost = true
+          throw new Error('reply lost')
+        }
+        return result
+      })
+      vi.spyOn(internals.historyManager, 'appendIncrements').mockResolvedValueOnce(
+        'needs-checkpoint'
+      )
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        await emitAndCheckpoint('AT_CAP\r\n')
+      } finally {
+        warn.mockRestore()
+      }
+      expect(replyLost).toBe(true)
+      await emitAndCheckpoint('AFTER_CAP\r\n')
+
+      const restore = await new HistoryReader(historyDir).detectColdRestore(id)
+      expect(restore?.snapshotAnsi).toMatch(/BEFORE_CAP\s+AT_CAP\s+AFTER_CAP/)
     })
 
     it('reanchors after a retryable durable checkpoint', async () => {
