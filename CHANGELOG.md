@@ -12,6 +12,43 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1224.0] - 2026-12-24
+
+Issues, Workstreams and Pipelines have updates that need your approval, and they stay paused until
+you give it. Open Settings, then Plugins, to review them.
+
+### Added
+
+- **The avatar can run coordinated work for you.** It can create, start, restart and steer workstreams, apply pipelines, read Quirky's own issues, list open reviews, message or interrupt agents that run in a terminal, and clear several merged worktrees from one card that lists what stays and why.
+- **Answer Claude's command permissions in Needs you.** Yes and No work on desktop and phone. A long or multiline command has to be opened first, and a command Claude warns about can only be declined there.
+- **Codex questions show their choices in Needs you,** so you can pick one without opening the terminal. Questions that hold several parts can be answered through the avatar in one go.
+- **Workstreams shows the whole job.** The linked issue, current and next step, open decisions, worktrees, agents and pull requests sit together, including worktrees a coordinator made itself. Stopped workstreams have a Restart agent button.
+- **Pipelines can run across several granted projects** from one workstream.
+- **Plugin updates that need review now appear in Needs you** and on the phone.
+
+### Changed
+
+- **The avatar asks less.** It acts on requests you type, such as filing or closing an issue you name or merging a pull request you name, and reading through a plugin no longer needs a card. Rules you've confirmed now also cover work prompted by an agent's report, but only in the project the report came from, and never plugin writes. When reports from several projects arrive together it still asks. A rule for routine go-aheads now answers agents that ask in a terminal too.
+- **The avatar hears back.** It is told when an agent it started finishes, when you answer a question card, and when you reply in an agent's own terminal, so promised follow-up work carries on without "Got it" cards.
+- **The Workspace board shows current progress.** Merged work moves to Done, and reviews for sleeping active work are refreshed. Agent cards name the job instead of repeating launch instructions.
+- **Workstreams archive themselves** once their tracked work is positively complete. Agents and files are left alone.
+- **A new avatar stays on Claude** until you choose Mercury. Saved choices are unchanged.
+- **Messages you send to a busy chat say they are waiting** until the agent acknowledges them, and Cmd+Enter and Steer now work in the avatar chat again.
+- **A developer probe records what the installed Pi-Bolt supports.** Nothing changes in the app.
+
+### Fixed
+
+- **Needs you counts what is waiting on you.** It now includes the avatar's own confirmations and held questions, choices asked in plain prose, and GitHub refusing to run checks over billing. It names the job or agent instead of an internal code, opens the chat or full pull request that raised an item, and drops questions that have been answered or retired.
+- **Needs you no longer answers for you.** No choice is preselected, and "Checks passed" replaces "ready to merge" because agent reviews aren't checked there. A pull request you've already merged stops showing as waiting.
+- **Workstream answers reach the coordinator,** recent results show up in Needs you, and agents started from an issue know which issue and tracker they're on and can mark it done. A start that failed no longer leaves the issue locked.
+- **The agents board includes agents that were missing,** such as workstream coordinators and reviewers in worktrees made outside Quirky.
+- **New workstream and worktree agents no longer stop at a folder trust prompt** when you've turned on agent folder trust.
+- **Pull request state and checks stay current,** and going back from a pull request opened in Tasks returns to the list. The Issues panel stays on the open issue while badges refresh.
+- **Restarts and failures recover better.** Surviving agents accept messages after you reopen Quirky, loops no longer hang when their terminal service dies, a broken plugin stops reloading the whole catalog, and the avatar conversation stays visible across its refreshes. Plugin issue reads recover after a restart.
+- **SSH and server locks are safer.** Two clients can no longer both take over an abandoned install or state lock, and old lock folders are cleaned up. A workstream start no longer fails when its store is briefly busy.
+- **Terminals keep a custom HOME** on macOS.
+- **An agent's question can no longer pose as an approval** from Quirky, and the avatar's message approvals name where the message is going. A queued yes is tied to the offer you saw.
+
 ## [2026.1223.0] - 2026-12-23
 
 ### Added
