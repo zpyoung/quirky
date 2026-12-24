@@ -88,6 +88,9 @@ These contracts also have major 1. The
   `contributes.avatarActions`. Creations and status edits cannot also be reads.
 - `editorLocation` pairs `editorLocation:read` with an `openPanel` command that declares
   `"selection": "editor"`.
+- `editorLocation.range` extends it. A command that declares `"selection": "editorRange"` also gets
+  the exact `workspaceId`, the whole `lines` the owner selected, and `unsaved` when the buffer
+  differs from the file on disk.
 - `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
 - `projects.relatedReads` needs `projects@1`, `invocation@1` and `projects:read`.
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.
@@ -723,6 +726,42 @@ project grant.
 
 [`source-probe`](../../examples/plugins/source-probe/src/worker.ts) surveys a workspace, saves a
 citation and resolves it later.
+
+### File references
+
+`fileReferences@1` lets an API 2 worker keep a reference to a file, some lines or a folder, and open
+it later. Your plugin never gets a listing, any contents or the path of an item outside the project.
+To read source, use
+[source snapshots](#source-snapshots). Declare it with `projects@1`, `invocation@1`,
+`fileReferences:use` and `projects:read`. Every call needs a running command whose caller has access
+to the project, and the host checks the grant, the workspace's membership and the real path again
+each time.
+
+- `pick({ projectKey, operationId, item })` shows the owner a native chooser for a `file` or a
+  `folder`. While it is open, the answer is `choosing`: call again with the same `operationId`.
+  Something inside a workspace of the project comes back as `{ kind: "workspace", workspaceId,
+  path }`. Anything else comes back as an opaque `{ kind: "external", handle }`.
+- `inspect({ projectKey, references })` checks up to 50 references and returns a state for each.
+- `open({ projectKey, reference })` checks the reference again, then opens a file in the editor at
+  its first line, selects a folder in the explorer, or shows an external item in Finder. It never
+  runs anything.
+
+A reference is `{ place, item?, lines? }`. The place `{ kind: "project", path }` means the same path
+in whichever checkout of the project has it. Lines are `{ start, end, digest? }`. Leave the digest
+out to learn the one they have now, then store it to find out later whether they changed.
+
+| State         | Meaning                                                                                |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `available`   | It is there, and any lines read as they did.                                           |
+| `changed`     | `lines` differ or are gone, something else `replaced` it, or the path leads `outside`. |
+| `missing`     | It isn't there. The reason `workspace` means the checkout itself is gone.              |
+| `ambiguous`   | More than one checkout has it. Pick one of `workspaces` and use its `workspace` place. |
+| `offline`     | Its disk isn't connected, or didn't answer.                                            |
+| `unsupported` | The workspace is on another computer, or nothing here can open it.                     |
+
+A handle only works for the plugin and project it was made for, on the host that made it. A folder
+is one reference and grants nothing inside it. `pick` and `open` need the desktop app: a host
+without a window answers `unsupported`, and a paired device can only `inspect`.
 
 ### Durable session usage
 

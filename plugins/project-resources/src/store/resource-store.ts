@@ -100,15 +100,44 @@ export class ResourceStore {
     return checkRevision(this.require(id), expectedRevision)
   }
 
+  private idOf({ identity }: ResourceSource): string | null {
+    const row = this.scope.db
+      .prepare('SELECT id FROM resources WHERE host_id = ? AND project_key = ? AND identity = ?')
+      .get(OWNING_HOST, this.scope.projectKey, identity)
+    return row ? z.string().parse(row.id) : null
+  }
+
+  /** Points a resource somewhere else. Its ID, name, notes and collections stay. */
+  relink(
+    { id, expectedRevision }: { id: string; expectedRevision: number },
+    source: ResourceSource
+  ): void {
+    this.requireRevision(id, expectedRevision)
+    if (![null, id].includes(this.idOf(source))) {
+      throw new ReferenceRefusal('already_saved')
+    }
+    this.scope.db
+      .prepare(
+        `UPDATE resources SET identity = ?, source_json = ?, revision = revision + 1, updated_at = ?
+         WHERE host_id = ? AND project_key = ? AND id = ?`
+      )
+      .run(
+        source.identity,
+        JSON.stringify(source),
+        this.scope.now(),
+        OWNING_HOST,
+        this.scope.projectKey,
+        id
+      )
+  }
+
   /** Saving a source that is already here returns it unchanged, including its label. */
   save(input: { source: ResourceSource; label: string | null; savedFrom: 'desktop' }): Receipt {
     const { db, projectKey, now } = this.scope
     const { source } = input
-    const existing = db
-      .prepare('SELECT id FROM resources WHERE host_id = ? AND project_key = ? AND identity = ?')
-      .get(OWNING_HOST, projectKey, source.identity)
+    const existing = this.idOf(source)
     if (existing) {
-      return { subjectId: z.string().parse(existing.id), outcome: 'exists' }
+      return { subjectId: existing, outcome: 'exists' }
     }
     const id = `res_${randomUUID()}`
     const at = now()

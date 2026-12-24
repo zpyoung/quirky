@@ -13,6 +13,9 @@ export type RefusalCode =
   | 'already_in_collection'
   | 'name_in_use'
   | 'limit_reached'
+  | 'lines_changed'
+  | 'file_unavailable'
+  | 'already_saved'
 
 /** Messages never repeat the refused value, because it can hold a secret. */
 const MESSAGES: Record<RefusalCode, string> = {
@@ -29,7 +32,10 @@ const MESSAGES: Record<RefusalCode, string> = {
   already_removed: 'This resource was saved and then removed.',
   already_in_collection: 'This collection already has that resource.',
   name_in_use: 'Another collection in the project has this name.',
-  limit_reached: 'This would pass the limit for collections or their size.'
+  limit_reached: 'This would pass the limit for collections or their size.',
+  lines_changed: 'These lines changed after they were chosen.',
+  file_unavailable: 'The chosen file or folder is not there now.',
+  already_saved: 'The project already has this resource.'
 }
 
 export class ReferenceRefusal extends Error {

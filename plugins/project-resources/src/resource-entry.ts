@@ -1,14 +1,32 @@
 import { z } from 'zod'
 import { TRACKER_PROVIDERS } from './tracker-item'
 
-export const ENTRY_VERSION = 2
+export const ENTRY_VERSION = 3
 
 /** The owning host's own name. Records stay on the host that holds the project. */
 export const OWNING_HOST = 'local'
 
 const sourceFields = { identity: z.string().min(1), name: z.string().min(1) }
 
-/** What was referenced. Only a new save writes these fields, never a user's edit. */
+/** Whole lines, with a digest that tells whether they still read the same. Never their text. */
+export const savedLinesSchema = z
+  .strictObject({
+    start: z.int().positive(),
+    end: z.int().positive(),
+    digest: z.string().regex(/^[a-f0-9]{64}$/)
+  })
+  .refine(({ start, end }) => start <= end)
+export type SavedLines = z.infer<typeof savedLinesSchema>
+export const fileItemSchema = z.enum(['file', 'folder'])
+
+const pathFields = {
+  path: z.string().min(1),
+  /** Absent when it was saved as a path only, without checking what is there. */
+  item: fileItemSchema.optional(),
+  lines: savedLinesSchema.optional()
+}
+
+/** What was referenced. Only a save or a repair writes these fields, never a user's edit. */
 export const resourceSourceSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('link'), ...sourceFields, url: z.url() }),
   z.strictObject({
@@ -18,13 +36,21 @@ export const resourceSourceSchema = z.discriminatedUnion('kind', [
     provider: z.enum(TRACKER_PROVIDERS),
     itemType: z.enum(['issue', 'pr', 'mr'])
   }),
-  z.strictObject({ kind: z.literal('project-path'), ...sourceFields, path: z.string().min(1) }),
+  z.strictObject({ kind: z.literal('project-path'), ...sourceFields, ...pathFields }),
   z.strictObject({
     kind: z.literal('workspace-path'),
     ...sourceFields,
-    path: z.string().min(1),
+    ...pathFields,
     /** Desktop callers only, because a worktree key holds its absolute path. */
     workspaceKey: z.string().min(1).optional()
+  }),
+  /** Something outside the project that the user chose. */
+  z.strictObject({
+    kind: z.literal('external-item'),
+    ...sourceFields,
+    item: fileItemSchema,
+    /** Desktop callers only. Only the owning host can tell what it stands for. */
+    handle: z.string().min(1).optional()
   }),
   /** Text the user wrote. It is only ever shown and copied. */
   z.strictObject({ kind: z.literal('snippet'), ...sourceFields, text: z.string().min(1) })

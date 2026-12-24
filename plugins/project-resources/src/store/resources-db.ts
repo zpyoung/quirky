@@ -80,8 +80,11 @@ CREATE INDEX memberships_of_resource
   ON memberships(host_id, project_key, resource_id);
 `
 
+/** Files, folders and lines are in `source_json`. An older plugin must not read or rewrite them. */
+const FILES_V3 = 'UPDATE resources SET version = 3 WHERE version = 2;'
+
 /** Step `n` upgrades version `n`. A released step never changes, because it has already run. */
-const UPGRADES = [SCHEMA_V1, COLLECTIONS_V2]
+const UPGRADES = [SCHEMA_V1, COLLECTIONS_V2, FILES_V3]
 
 export type StoreScope = { db: DatabaseSync; projectKey: string; now: () => number }
 

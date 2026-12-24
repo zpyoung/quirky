@@ -1,13 +1,16 @@
 import { z } from 'zod'
 import { collectionCommands } from './collection-commands'
+import { fileCommands } from './file-commands'
+import { isFile, refusalToSave } from './file-reference-state'
 import { ReferenceRefusal } from './reference-refusal'
-import { resolveTarget, resourceTargetSchema } from './resource-target'
+import { fileTargetSchema, resolveTarget, resourceTargetSchema } from './resource-target'
 import {
   expectedRevision,
   id,
   operationId,
   pageInput,
   PlacementsChanged,
+  preparedWriteCommand,
   projectKey,
   readCommand,
   writeCommand,
@@ -46,6 +49,7 @@ const annotateInput = z.strictObject({
   assumption: assumptionSchema.nullable(),
   sourceRevision: sourceRevisionSchema.nullable()
 })
+const relinkInput = z.strictObject({ ...change, target: fileTargetSchema })
 const pinInput = z.strictObject({ ...change, pinned: z.boolean() })
 const unlinkInput = z.strictObject({
   ...change,
@@ -59,6 +63,7 @@ const describeEntry = ({ resources }: Stores, { subjectId }: { subjectId: string
 
 export const resourceCommands: Readonly<Record<string, Command>> = {
   ...collectionCommands,
+  ...fileCommands,
   'resources.list': readCommand(listInput, ({ resources, memberships, input, caller }) => {
     const { items, nextCursor } = resources.list(input)
     return {
@@ -67,13 +72,18 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
       nextCursor
     }
   }),
-  'resources.save': writeCommand(
+  'resources.save': preparedWriteCommand(
     'save',
     saveInput,
-    ({ resources, memberships, input, catalog }) => {
+    refusalToSave,
+    ({ resources, memberships, input, catalog, prepared: refusal }) => {
       refuseCredentials(input.label, input.addTo?.purpose ?? null)
+      const source = resolveTarget(input.target, catalog, input.projectKey)
+      if (refusal) {
+        throw refusal
+      }
       const receipt = resources.save({
-        source: resolveTarget(input.target, catalog, input.projectKey),
+        source,
         label: input.label,
         savedFrom: 'desktop'
       })
@@ -100,6 +110,23 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
       refuseCredentials(input.label)
       resources.edit(input, { user: { label: input.label } })
       return { subjectId: input.id, outcome: 'renamed' }
+    },
+    describeEntry
+  ),
+  'resources.relink': preparedWriteCommand(
+    'relink',
+    relinkInput,
+    refusalToSave,
+    ({ resources, input, catalog, prepared: refusal }) => {
+      if (!isFile(resources.requireRevision(input.id, input.expectedRevision).source)) {
+        throw new ReferenceRefusal('invalid_argument')
+      }
+      const source = resolveTarget(input.target, catalog, input.projectKey)
+      if (refusal) {
+        throw refusal
+      }
+      resources.relink(input, source)
+      return { subjectId: input.id, outcome: 'relinked' }
     },
     describeEntry
   ),

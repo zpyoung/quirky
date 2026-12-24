@@ -1,7 +1,10 @@
 import type { Context } from '@quirky/plugin-sdk'
 
 /** The only parts of the host this plugin uses. */
-export type ResourceContext = Pick<Context, 'invocation' | 'profile' | 'projects'>
+export type ResourceContext = Pick<
+  Context,
+  'invocation' | 'profile' | 'projects' | 'fileReferences'
+>
 
 type ApprovedProject = {
   key: string

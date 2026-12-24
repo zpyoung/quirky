@@ -53,7 +53,14 @@ export type Stores = {
   memberships: MembershipStore
 }
 type Call<T> = Stores & { input: T; catalog: ProjectCatalog; caller: Invocation }
-type ScopedCall<T> = Call<T> & { db: DatabaseSync; receipts: OperationReceipts }
+type ScopedCall<T, P> = Call<T> & { db: DatabaseSync; receipts: OperationReceipts; prepared: P }
+
+/** The store is only open during `run`, because the host can take seconds to answer. */
+type Steps<T, P, V> = {
+  prepare: (context: ResourceContext, input: T) => Promise<P>
+  run: (call: ScopedCall<T, P>) => V
+  finish: (context: ResourceContext, value: V, input: T) => Promise<unknown>
+}
 
 /** A resource is used somewhere the user was not shown when they confirmed its removal. */
 export class PlacementsChanged extends Error {
@@ -92,10 +99,10 @@ function refusalOf(error: unknown): CommandResult {
   throw error
 }
 
-function command<T extends ReadRequest>(
+function command<T extends ReadRequest, P, V>(
   schema: z.ZodType<T>,
-  access: 'read' | 'write',
-  run: (call: ScopedCall<T>) => unknown
+  access: 'read' | 'desktop',
+  { prepare, run, finish }: Steps<T, P, V>
 ): Command {
   return async (context, raw, checkGeneration) => {
     const caller = context.invocation
@@ -110,73 +117,110 @@ function command<T extends ReadRequest>(
     if (!caller.projectKeys.includes(input.projectKey)) {
       throw new Error('scope_denied')
     }
-    if (access === 'write' && caller.kind !== 'desktop') {
+    if (access === 'desktop' && caller.kind !== 'desktop') {
       return {
         ok: false,
         code: 'read_only',
         message: 'Paired devices can read saved resources but not change them.'
       }
     }
-    const directory = await context.profile.directory()
-    // The grant is read last, so nothing can change between this check and the query.
-    const catalog = await context.projects.catalog()
-    if (!catalog.approved.includes(input.projectKey)) {
-      throw new Error('scope_denied')
-    }
-    checkGeneration()
     try {
+      const prepared = await prepare(context, input)
+      const directory = await context.profile.directory()
+      // The grant is read last, so nothing can change between this check and the query.
+      const catalog = await context.projects.catalog()
+      if (!catalog.approved.includes(input.projectKey)) {
+        throw new Error('scope_denied')
+      }
+      checkGeneration()
       const db = openResourcesDb(directory.path)
+      let value: V
       try {
         const scope = { db, projectKey: input.projectKey, now: Date.now }
         const collections = new CollectionStore(scope)
-        return {
-          ok: true,
-          value: run({
-            input,
-            catalog,
-            caller,
-            db,
-            collections,
-            resources: new ResourceStore(scope),
-            memberships: new MembershipStore(scope, collections),
-            receipts: new OperationReceipts(scope)
-          })
-        }
+        value = run({
+          input,
+          catalog,
+          caller,
+          db,
+          collections,
+          prepared,
+          resources: new ResourceStore(scope),
+          memberships: new MembershipStore(scope, collections),
+          receipts: new OperationReceipts(scope)
+        })
       } finally {
         db.close()
       }
+      return { ok: true, value: await finish(context, value, input) }
     } catch (error) {
       return refusalOf(error)
     }
   }
 }
 
+const nothing = async () => null
+const asIs = async (_context: ResourceContext, value: unknown) => value
+
 export function readCommand<T extends ReadRequest>(
   schema: z.ZodType<T>,
   run: (call: Call<T>) => object
 ): Command {
   // One transaction, so a page and the names around it come from the same moment.
-  return command(schema, 'read', (call) => inTransaction(call.db, () => run(call), 'DEFERRED'))
+  return command(schema, 'read', {
+    prepare: nothing,
+    run: (call) => inTransaction(call.db, () => run(call), 'DEFERRED'),
+    finish: asIs
+  })
 }
 
-/** `apply` runs once for each operation. `describe` also answers a retry, from what is there now. */
-export function writeCommand<T extends WriteRequest>(
+/** Reads what is saved, then asks the owning host about it. */
+export function hostCommand<T extends ReadRequest, V>(
+  schema: z.ZodType<T>,
+  access: 'read' | 'desktop',
+  read: (call: Call<T>) => V,
+  ask: (context: ResourceContext, value: V, input: T) => Promise<object>
+): Command {
+  return command(schema, access, {
+    prepare: nothing,
+    run: (call) => inTransaction(call.db, () => read(call), 'DEFERRED'),
+    finish: ask
+  })
+}
+
+/**
+ * `apply` runs once for each operation. `describe` also answers a retry, from what is there now.
+ * `prepare` runs every time, so only `apply` may act on what it found.
+ */
+export function preparedWriteCommand<T extends WriteRequest, P>(
+  name: string,
+  schema: z.ZodType<T>,
+  prepare: (context: ResourceContext, input: T) => Promise<P>,
+  apply: (call: Call<T> & { prepared: P }) => Receipt,
+  describe: (call: Call<T>, receipt: Receipt) => object
+): Command {
+  return command(schema, 'desktop', {
+    prepare,
+    run: (call) => {
+      const { input, receipts } = call
+      const digest = createHash('sha256')
+        .update(JSON.stringify([name, input]))
+        .digest('hex')
+      return inTransaction(call.db, () =>
+        receipts.perform(
+          { operationId: input.operationId, digest },
+          () => apply(call),
+          (receipt) => ({ status: receipt.outcome, ...describe(call, receipt) })
+        )
+      )
+    },
+    finish: asIs
+  })
+}
+
+export const writeCommand = <T extends WriteRequest>(
   name: string,
   schema: z.ZodType<T>,
   apply: (call: Call<T>) => Receipt,
   describe: (call: Call<T>, receipt: Receipt) => object
-): Command {
-  return command(schema, 'write', (call) => {
-    const { input, receipts } = call
-    const digest = createHash('sha256')
-      .update(JSON.stringify([name, input]))
-      .digest('hex')
-    return inTransaction(call.db, () =>
-      receipts.perform(
-        { operationId: input.operationId, digest },
-        () => apply(call),
-        (receipt) => ({ status: receipt.outcome, ...describe(call, receipt) })
-      )
-    )
-  })
-}
+): Command => preparedWriteCommand(name, schema, nothing, apply, describe)

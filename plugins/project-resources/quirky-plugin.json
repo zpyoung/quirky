@@ -15,12 +15,18 @@
     "profile": 1,
     "panels.project": 1,
     "panels.slots": 1,
-    "ui.slots": 1
+    "panels.shortcuts": 1,
+    "ui.slots": 1,
+    "editorLocation": 1,
+    "editorLocation.range": 1,
+    "fileReferences": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
     { "kind": "profile:own" },
-    { "kind": "panel:invoke" }
+    { "kind": "panel:invoke" },
+    { "kind": "editorLocation:read" },
+    { "kind": "fileReferences:use" }
   ],
   "contributes": {
     "panels": [
@@ -69,11 +75,23 @@
     ],
     "commands": [
       { "id": "slot.open", "title": "Open Project Resources", "internal": true },
+      {
+        "id": "file.save",
+        "title": "Save file or selection to Project Resources",
+        "context": "worktree",
+        "selection": "editorRange",
+        "openPanel": "resources"
+      },
       { "id": "panel.projects", "title": "List approved projects", "internal": true },
       { "id": "resources.list", "title": "List saved resources", "internal": true },
       { "id": "resources.save", "title": "Save a resource", "internal": true },
       { "id": "resources.rename", "title": "Rename a saved resource", "internal": true },
       { "id": "resources.unlink", "title": "Remove a saved resource", "internal": true },
+      { "id": "files.pick", "title": "Choose a file or folder", "internal": true },
+      { "id": "files.describe", "title": "Check a chosen editor location", "internal": true },
+      { "id": "resources.check", "title": "Check saved files and folders", "internal": true },
+      { "id": "resources.open", "title": "Open a saved file or folder", "internal": true },
+      { "id": "resources.relink", "title": "Repair a saved file or folder", "internal": true },
       {
         "id": "resources.annotate",
         "title": "Edit the shared note on a resource",
@@ -104,6 +122,11 @@
       { "id": "resources.save", "access": "project" },
       { "id": "resources.rename", "access": "project" },
       { "id": "resources.unlink", "access": "project" },
+      { "id": "files.pick", "access": "project" },
+      { "id": "files.describe", "access": "project" },
+      { "id": "resources.check", "access": "project" },
+      { "id": "resources.open", "access": "project" },
+      { "id": "resources.relink", "access": "project" },
       { "id": "resources.annotate", "access": "project" },
       { "id": "resources.pin", "access": "project" },
       { "id": "collections.list", "access": "project" },

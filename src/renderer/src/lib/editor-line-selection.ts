@@ -4,29 +4,28 @@ type SelectableEditor = Pick<
   editor.IStandaloneCodeEditor,
   'getSelection' | 'onDidChangeCursorSelection' | 'onDidDispose'
 >
-type SelectedEditor = { instance: SelectableEditor; fileIdRef: { readonly current: string } }
 
-let latest: SelectedEditor | null = null
+/** Live editors, with the one selected in last at the end. A file can be open in two panes. */
+const editors = new Map<SelectableEditor, { readonly current: string }>()
 
-/** Remembers the editor the user last selected in, because running a command takes its focus. */
+/** Keeps an editor's selection readable after a command takes its focus. */
 export function trackEditorSelection(
   instance: SelectableEditor,
-  fileIdRef: SelectedEditor['fileIdRef']
+  fileIdRef: { readonly current: string }
 ): void {
   instance.onDidChangeCursorSelection(() => {
-    latest = { instance, fileIdRef }
+    editors.delete(instance)
+    editors.set(instance, fileIdRef)
   })
   instance.onDidDispose(() => {
-    if (latest?.instance === instance) {
-      latest = null
-    }
+    editors.delete(instance)
   })
 }
 
 /** The whole lines selected in a file, or undefined when only the cursor is there. */
 export function selectedEditorLines(fileId: string): { start: number; end: number } | undefined {
-  const selection =
-    latest?.fileIdRef.current === fileId ? latest.instance.getSelection() : undefined
+  const instance = [...editors].findLast(([, fileIdRef]) => fileIdRef.current === fileId)?.[0]
+  const selection = instance?.getSelection()
   if (!selection) {
     return undefined
   }
