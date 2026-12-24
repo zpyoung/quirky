@@ -8,7 +8,8 @@ A mapping isn't a task assignment, a merge permission or an approval.
 
 ## What is mapped
 
-[`ownership-map.json`](../../src/packages/plugin-sdk/ownership-map.json) holds the map. Each entry
+[`config/ownership-map.json`](../../config/ownership-map.json) holds the map. The plugin SDK has the
+lookup and sample cases, not this map. Each entry
 names one writer, the operation others call, the known readers, the rules to keep and what a reviewer
 confirms.
 

@@ -1,4 +1,4 @@
-import { QUIRKY_OWNERSHIP_MAP } from './ownership.js'
+import { SAMPLE_OWNERSHIP_MAP } from './ownership-fixture-map.js'
 
 const digest = (character) => character.repeat(64)
 const LAUNCH_RECEIPT = 'pipelines.launch-receipt'
@@ -23,13 +23,13 @@ function sampleException(id, path, mechanismRevision) {
     paths: [path],
     rationale: 'Repeats a read of the scope feed. It never launches or looks up a run.',
     approvedBy: 'sample-maintainer',
-    sourceRevision: QUIRKY_OWNERSHIP_MAP.sourceRevision,
+    sourceRevision: SAMPLE_OWNERSHIP_MAP.sourceRevision,
     mechanismRevision
   }
 }
 
 export const OWNERSHIP_FIXTURE_MAP = withMechanism(
-  QUIRKY_OWNERSHIP_MAP,
+  SAMPLE_OWNERSHIP_MAP,
   LAUNCH_RECEIPT,
   (entry) => ({
     ...entry,
@@ -124,7 +124,6 @@ export const OWNERSHIP_FIXTURES = [
       answer(
         'issues-recovery',
         'mapped',
-        match('consumer', 'issues.reviewed-launch', { via: ['path'] }),
         match('consumer'),
         match('consumer', 'pipelines.stage-advance', { via: ['path'] })
       )
@@ -218,7 +217,6 @@ export const OWNERSHIP_FIXTURES = [
       answer(
         'stage-caller',
         'mapped',
-        match('consumer', LAUNCH_RECEIPT, { via: ['path'] }),
         match('consumer', 'workstreams.workspace-lease', { via: ['path'] }),
         match('consumer', 'pipelines.stage-advance')
       )

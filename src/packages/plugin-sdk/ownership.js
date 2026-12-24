@@ -1,13 +1,9 @@
-import map from './ownership-map.json' with { type: 'json' }
 import { isCheckInput, isSameCheckInput } from './check-results.js'
 import { DIGEST, OID, TOKEN, isName, matches, nullable, record } from './wire-values.js'
 
 export const OWNERSHIP_VERSION = 1
 export const OWNERSHIP_CHANGE_LIMIT = 256
 export const OWNERSHIP_PATH_LIMIT = 10_000
-
-/** The hand-reviewed pilot map. Bind it to a real project by replacing `scope`. */
-export const QUIRKY_OWNERSHIP_MAP = map
 
 const VERSIONED = { version: (value) => value === OWNERSHIP_VERSION }
 const STALE_REASONS = ['mapping_stale', 'contract_version_changed']
