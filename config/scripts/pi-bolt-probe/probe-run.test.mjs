@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CHECK_IDS } from './probe-results.mjs'
+import { PI_BOLT_CHECK_IDS } from '../../../src/shared/pi-bolt-harness-compatibility.ts'
 import {
   CouldNotCheckError,
   parseVersions,
@@ -20,7 +20,7 @@ import {
   readVersions,
   runChecks
 } from './probe-run.mjs'
-import { findPiBolt, runProbe } from './run-pi-bolt-probe.mjs'
+import { findPiBolt, readOptions, runProbe } from './run-pi-bolt-probe.mjs'
 import { startStandin } from './standin-model.mjs'
 
 const VERSION_LINE = 'Pi-Bolt 1.6.0, Pi 1.10.0, darwin-arm64, JIT off'
@@ -180,7 +180,8 @@ describe('version parsing', () => {
   it('reads both versions from the version line', () => {
     expect(parseVersions(`${VERSION_LINE}\n`)).toEqual({
       piBoltVersion: '1.6.0',
-      piVersion: '1.10.0'
+      piVersion: '1.10.0',
+      platform: 'darwin-arm64'
     })
   })
 
@@ -611,15 +612,16 @@ describe('probe log', () => {
 })
 
 describe('the command', () => {
-  const allWorking = CHECK_IDS.map(working)
+  const allWorking = PI_BOLT_CHECK_IDS.map(working)
 
-  async function probe({ command = fakePiBolt().command, checks = allWorking } = {}) {
+  async function probe({ command = fakePiBolt().command, checks = allWorking, ...options } = {}) {
     const output = []
     const resultsDir = path.join(directory, 'results')
     const exitCode = await runProbe({
       command,
       checks,
       resultsDir,
+      ...options,
       print: (text) => output.push(text),
       homeDir: '/Users/probe-person',
       userName: 'probe-person'
@@ -636,15 +638,18 @@ describe('the command', () => {
     expect(findPiBolt(directory)).toBeNull()
   })
 
-  it('exits 0 when all twelve work', async () => {
-    await expect(probe()).resolves.toMatchObject({ exitCode: 0, saved: ['1.6.0.json'] })
+  it('exits 0 when every check works', async () => {
+    await expect(probe()).resolves.toMatchObject({
+      exitCode: 0,
+      saved: ['1.6.0-darwin-arm64.json']
+    })
   })
 
   it('exits 1 and names the checks with no result', async () => {
     const result = await probe({ checks: allWorking.slice(0, 2) })
 
-    expect(result).toMatchObject({ exitCode: 1, saved: ['1.6.0.json'] })
-    expect(result.output).toContain(`No result for: ${CHECK_IDS.slice(2).join(', ')}`)
+    expect(result).toMatchObject({ exitCode: 1, saved: ['1.6.0-darwin-arm64.json'] })
+    expect(result.output).toContain(`No result for: ${PI_BOLT_CHECK_IDS.slice(2).join(', ')}`)
   })
 
   it('exits 2 and saves nothing without pi-bolt', async () => {
@@ -676,6 +681,42 @@ describe('the command', () => {
     expect(result.output).toContain('Results not saved')
   })
 
+  const paidCheck = (run) => check(run, { id: 'signed-compaction', model: 'claude' })
+
+  it('leaves the paid checks out, and says so, until they are asked for', async () => {
+    let paidRuns = 0
+    const paid = paidCheck(async () => {
+      paidRuns += 1
+      return { status: 'works' }
+    })
+    const checks = [...allWorking.filter(({ id }) => id !== paid.id), paid]
+
+    const unasked = await probe({ checks, claude: readOptions([]).claude })
+    expect(paidRuns).toBe(0)
+    expect(unasked.exitCode).toBe(0)
+    expect(unasked.output).toContain('--claude')
+
+    await probe({ checks, claude: readOptions(['--claude']).claude })
+    expect(paidRuns).toBe(1)
+  })
+
+  it('succeeds with a committed failure and fails once it changes', async () => {
+    const closeAndReopen = (actual) =>
+      allWorking.map((entry) =>
+        entry.id === 'close-and-reopen'
+          ? { ...entry, run: async () => ({ status: 'does-not-work', expected: 'kept', actual }) }
+          : entry
+      )
+    const expectedDir = path.join(directory, 'results')
+    const known = closeAndReopen('the known failure')
+
+    await expect(probe({ checks: known })).resolves.toMatchObject({ exitCode: 1 })
+    await expect(probe({ checks: known, expectedDir })).resolves.toMatchObject({ exitCode: 0 })
+    const changed = await probe({ checks: closeAndReopen('a new failure'), expectedDir })
+    expect(changed.exitCode).toBe(1)
+    expect(changed.output).toMatch(/close-and-reopen: committed .*known.* says .*new failure/)
+  })
+
   it('installs no signal handlers when imported', async () => {
     const count = () => process.listenerCount('SIGINT') + process.listenerCount('SIGTERM')
     const before = count()
@@ -691,7 +732,11 @@ describe('the command', () => {
     ['SIGTERM', 143]
   ])('on %s cleans up, saves nothing and exits %i', async (signal, code) => {
     const run = startCommand({ settles: false })
-    const saved = path.join(import.meta.dirname, 'results', '0.0.0.json')
+    const saved = path.join(
+      import.meta.dirname,
+      'results',
+      `0.0.0-${process.platform}-${process.arch}.json`
+    )
 
     try {
       await run.piBoltStarted()

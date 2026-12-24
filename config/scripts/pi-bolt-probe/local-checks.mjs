@@ -1,7 +1,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { doesNotWork, localEditChecks, works } from './local-edit-checks.mjs'
+import { doesNotWork, works } from './check-outcomes.mjs'
+import { localChatChecks } from './local-chat-checks.mjs'
+import { localCompactionChecks } from './local-compaction-checks.mjs'
+import { localEditChecks } from './local-edit-checks.mjs'
 import { localHistoryChecks } from './local-history-checks.mjs'
+import { localToolCallChecks } from './local-tool-call-checks.mjs'
+import { localTurnChecks } from './local-turn-checks.mjs'
 import { EXTENSION_PATH, readProbeLog, readVersions } from './probe-run.mjs'
 
 const versions = {
@@ -63,4 +68,13 @@ const extensionLoading = {
   }
 }
 
-export const localChecks = [versions, extensionLoading, ...localEditChecks, ...localHistoryChecks]
+export const localChecks = [
+  versions,
+  extensionLoading,
+  ...localChatChecks,
+  ...localEditChecks,
+  ...localHistoryChecks,
+  ...localToolCallChecks,
+  ...localTurnChecks,
+  ...localCompactionChecks
+]

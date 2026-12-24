@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { doesNotWork, works } from './local-edit-checks.mjs'
+import { doesNotWork, works } from './check-outcomes.mjs'
 import { BRANCH_COMMAND } from './local-hooks.mjs'
 import { readProbeLog } from './probe-run.mjs'
 

@@ -20,7 +20,7 @@ export const STANDIN_MODEL_ID = 'standin-1'
 
 // an allowlist, so that no provider key can reach a local check
 const LOCAL_ENV_NAMES = ['PATH', 'HOME', 'TMPDIR', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL']
-const OUTCOME_STATUSES = ['works', 'does-not-work', 'could-not-check']
+const OUTCOME_STATUSES = ['works', 'does-not-work', 'unsupported', 'skipped', 'could-not-check']
 const VERSION_TIME_LIMIT_MS = 10_000
 const VERSION_OUTPUT_LIMIT = 8000
 
@@ -34,11 +34,20 @@ export class CouldNotCheckError extends Error {
 }
 
 export function parseVersions(text) {
-  const found = /Pi-Bolt (\d+\.\d+\.\d+[\w.+-]*), Pi (\d+\.\d+\.\d+[\w.+-]*)/.exec(text)
-  return found ? { piBoltVersion: found[1], piVersion: found[2] } : null
+  const found =
+    /Pi-Bolt (\d+\.\d+\.\d+[\w.+-]*), Pi (\d+\.\d+\.\d+[\w.+-]*)(?:, ([a-z0-9]+(?:-[a-z0-9]+)+))?/.exec(
+      text
+    )
+  return found
+    ? {
+        piBoltVersion: found[1],
+        piVersion: found[2],
+        platform: found[3] ?? `${process.platform}-${process.arch}`
+      }
+    : null
 }
 
-/** Both versions reported by `command --version`, or null when either cannot be read. */
+/** The versions and platform reported by `command --version`, or null when they cannot be read. */
 export async function readVersions(command) {
   return new Promise((resolve) => {
     // its own process group, so that the time limit also reaches anything it started
@@ -153,6 +162,7 @@ function createCheckContext(command, check) {
       config = {},
       args = [],
       env = {},
+      settings,
       extensionPath = EXTENSION_PATH
     } = {}) {
       assertOpen()
@@ -165,6 +175,9 @@ function createCheckContext(command, check) {
           path.join(workspace.agentDir, 'models.json'),
           JSON.stringify(standinModels(standin.url))
         )
+        if (settings) {
+          writeFileSync(path.join(workspace.agentDir, 'settings.json'), JSON.stringify(settings))
+        }
       }
       writeFileSync(workspace.configFile, JSON.stringify(config))
       const client = startPiBoltRpc({
@@ -259,15 +272,16 @@ async function runCheck(check, command, timeLimits, signal) {
  * Runs checks one at a time and returns a result for each, in the order given.
  *
  * A check is `{ id, title, model: 'none' | 'stand-in' | 'claude', run(context) }`, where `run`
- * resolves to `{ status: 'works' }`, `{ status: 'does-not-work', expected, actual }` or
- * `{ status: 'could-not-check', reason }`.
+ * resolves to `{ status: 'works' }`, `{ status: 'does-not-work', expected, actual }`, or a
+ * `{ status, reason }` whose status is `unsupported`, `skipped` or `could-not-check`.
  *
  * `context` is `{ command, workspace, startStandin(script), startPiBolt(options) }`. `workspace`
  * holds the paths `root`, `projectDir` (pi-bolt's cwd), `sessionDir`, `agentDir`, `logFile` and
  * `configFile`. `startPiBolt` resolves with the client of `startPiBoltRpc` once it answers, and
- * takes `{ standin, config, args, env, model, extensionPath }`: `standin` is required unless the
- * model is Claude, `config` is what the extension reads, `args` are extra flags and `env` overrides
- * variables (undefined removes one).
+ * takes `{ standin, config, args, env, model, settings, extensionPath }`: `standin` is required
+ * unless the model is Claude, `config` is what the extension reads, `args` are extra flags, `env`
+ * overrides variables (undefined removes one), `settings` is a local check's Pi settings file, and a
+ * null `extensionPath` starts Pi without the test extension.
  *
  * Everything started through `context` is stopped and the workspace removed when the check ends.
  * Aborting `signal` ends the current check the same way, then rejects with the abort reason.

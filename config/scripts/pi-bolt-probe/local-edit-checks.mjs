@@ -1,31 +1,29 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { doesNotWork, works } from './check-outcomes.mjs'
 import { readProbeLog } from './probe-run.mjs'
 
-export const works = () => ({ status: 'works' })
-export const doesNotWork = (expected, actual) => ({ status: 'does-not-work', expected, actual })
-
 /** Every tool result a recorded request carries back to the model. */
-const toolResults = (request) =>
+export const toolResults = (request) =>
   request.body.messages
     .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
     .filter((block) => block.type === 'tool_result')
 
-const edit = (id, file, oldText, newText) => ({
+export const edit = (id, file, oldText, newText) => ({
   id,
   name: 'edit',
   input: { path: file, edits: [{ oldText, newText }] }
 })
 const write = (id, file, content) => ({ id, name: 'write', input: { path: file, content } })
 
-function writeFiles(directory, files) {
+export function writeFiles(directory, files) {
   for (const [name, content] of Object.entries(files)) {
     writeFileSync(path.join(directory, name), content)
   }
 }
 
 /** True when each file holds exactly these bytes, or does not exist where the content is null. */
-function filesHold(directory, files) {
+export function filesHold(directory, files) {
   return Object.entries(files).every(([name, content]) => {
     const file = path.join(directory, name)
     return content === null

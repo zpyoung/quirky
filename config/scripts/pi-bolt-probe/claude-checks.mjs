@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { doesNotWork, works } from './check-outcomes.mjs'
 import { CouldNotCheckError, readProbeLog } from './probe-run.mjs'
 
 // Sonnet first, to keep plan use low
@@ -7,9 +8,6 @@ const MODEL_IDS = ['claude-sonnet-5-6', 'claude-opus-5-6']
 const CLEARING_EDIT = 'clear_tool_uses_20250919'
 // pi-bolt's error for a reply it cannot read, so Claude did answer
 const UNREAD_COMPACTION = /Unhandled stop reason: compaction/
-
-const works = () => ({ status: 'works' })
-const doesNotWork = (expected, actual) => ({ status: 'does-not-work', expected, actual })
 
 /** A check that needs Claude. Its saved sentences never carry an error's own text. */
 function claudeCheck({ id, title, run }) {
@@ -192,7 +190,7 @@ const contextClearing = claudeCheck({
 
 const signedCompaction = claudeCheck({
   id: 'signed-compaction',
-  title: 'Signed compaction',
+  title: 'Signed compaction through the extension, with Claude',
   async run(context) {
     const compactPrompt = 'Summarize this chat.'
     const config = { signedCompaction: { compactPrompt, maxTokens: 8000 } }
