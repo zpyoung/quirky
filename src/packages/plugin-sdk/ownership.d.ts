@@ -84,7 +84,14 @@ export type OwnershipMatch = {
   mechanism: string
   relation: OwnershipRelation
   via: ('behavior' | 'path' | 'contract')[]
-  reasons: ('mapping_stale' | 'contract_version_changed' | 'behavior_ambiguous' | 'paths_unknown')[]
+  /** `unlisted_paths`: it names the behavior and has files that neither the map nor an exception lists. */
+  reasons: (
+    | 'mapping_stale'
+    | 'contract_version_changed'
+    | 'behavior_ambiguous'
+    | 'paths_unknown'
+    | 'unlisted_paths'
+  )[]
   exception: { id: string; state: 'current' | 'outdated' } | null
 }
 

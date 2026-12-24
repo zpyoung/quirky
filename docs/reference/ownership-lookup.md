@@ -24,9 +24,12 @@ When a launch reply is lost, Issues keeps the intent and Pipelines alone says wh
 Issues asks under the same operation ID. A retry loop that launches again skips that check. See
 [recovery guarantees](recovery-guarantees.md) for the write order.
 
-Two neighbors aren't mapped and answer `unmapped`: manual starts in
-[work-intents.ts](../../plugins/issues/src/work-intents.ts), and the Workstreams receipt lookup for its
-own launches, which is also called `operations.get`.
+Two neighbors aren't mapped as behaviors of their own, so their names answer `unmapped`:
+
+- Manual starts in [work-intents.ts](../../plugins/issues/src/work-intents.ts). The file is still listed
+  as a consumer of the Pipelines receipt, because it asks for it and starts again under the same
+  operation ID when the answer is `missing`.
+- The Workstreams receipt lookup for its own launches, which is also called `operations.get`.
 
 ## Review a plan, then its diff
 
@@ -45,8 +48,11 @@ own launches, which is also called `operations.get`.
    ```
 
 2. Before work starts, run `node config/scripts/ownership-review.mjs --plan plan.json`.
-3. Before merging, add `--head <branch>`. Changed files outside the plan are listed as `unplanned`.
+3. Before merging, add `--head <branch>`. Changed files outside the plan are judged together as
+   `unplanned`, then listed one by one with a note on each that no mapping covers.
 4. Settle anything reported as a second writer, stale, ambiguous, unmapped or new with a person.
+5. Read the files behind `unlisted_paths`. The plan names a behavior and also has files that neither the
+   map nor an exception lists, so a second version could be wired into the existing one.
 
 The command reads the map and the owners' files from the merge base, so a branch can't approve its own
 exception. It reads commits only, not uncommitted files. It always exits 0 after a report, and nothing
@@ -65,6 +71,9 @@ stale, and a stale entry can't support a review. To review it again, read the co
 To accept a second implementation, add an entry to the mechanism's `exceptions` with its exact files,
 the reason, who approved it, the commit and the mechanism's current revision. The map has none today.
 
+Raise the map's `revision` for every change, including an added or removed exception. A stored review
+is tied to that number, so it would otherwise outlive the change.
+
 ## First results
 
 Run on 24 December 2026 at `e9ddd576` by the agent that built the pilot, not by an independent reviewer.
@@ -75,7 +84,8 @@ Treat the numbers as a check of the mechanism, not as proof that it helps people
 | Lost-launch plan with retry loops in Issues and Pipelines   | Both reported as second writers, with the same mechanism  |
 | Four controls: writer, consumer, similar name, new behavior | No false objections                                       |
 | The same retry loops in a diff with no behavior declared    | Both missed                                               |
-| 136 earlier commits, by changed files only                  | 5 edit a mapped writer, 4 touch only readers, 127 neither |
+| The Pipelines loop wired into `worker-providers.ts`         | Reported as the writer, with `unlisted_paths`             |
+| 134 earlier commits, by changed files only                  | 5 edit a mapped writer, 6 touch only readers, 123 neither |
 | Command time for one plan                                   | 0.1 seconds                                               |
 | Reviewer time                                               | Not measured                                              |
 
@@ -91,5 +101,8 @@ objected to wrongly and how long the review took.
 
 - The map covers one repository member. Ask once per member.
 - Paths are exact. The lookup doesn't expand globs.
+- Freshness covers the writer's files only. A renamed consumer isn't noticed, so its new path reads as
+  `competing` or `unmapped` until someone corrects the list.
+- A second version written inside a listed file reads as `writer` or `consumer`. Only the diff shows it.
 - An exception covers files, not their later contents.
 - There is no desktop or mobile screen. The answer is plain data, so a later one can show it on either.

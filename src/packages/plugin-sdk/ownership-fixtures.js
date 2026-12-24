@@ -140,6 +140,32 @@ export const OWNERSHIP_FIXTURES = [
     answered(answer('issues-retry', 'mapped', match('competing')))
   ),
   fixture(
+    'new retry loop wired into the writer or claiming its contract',
+    [
+      change('pipelines-retry', {
+        behavior: 'lost-launch-recovery',
+        paths: [PIPELINES_RETRY, RUN_STORE]
+      }),
+      change('issues-retry', {
+        behavior: 'lost-launch-recovery',
+        paths: [ISSUES_RETRY],
+        contracts: [RECEIPT_LOOKUP]
+      })
+    ],
+    answered(
+      answer(
+        'pipelines-retry',
+        'mapped',
+        match('writer', LAUNCH_RECEIPT, { reasons: ['unlisted_paths'] })
+      ),
+      answer(
+        'issues-retry',
+        'mapped',
+        match('consumer', LAUNCH_RECEIPT, { reasons: ['unlisted_paths'] })
+      )
+    )
+  ),
+  fixture(
     'sanctioned implementation',
     [change('feed-retry', { behavior: 'lost-launch-recovery', paths: [FEED_RETRY] })],
     answered(
@@ -149,6 +175,50 @@ export const OWNERSHIP_FIXTURES = [
         match('sanctioned', LAUNCH_RECEIPT, {
           exception: { id: 'exception:scope-feed-retry', state: 'current' }
         })
+      )
+    )
+  ),
+  fixture(
+    'writer changed together with a sanctioned file',
+    [change('receipt-lookup', { behavior: LAUNCH_RECEIPT, paths: [RUN_STORE, FEED_RETRY] })],
+    answered(
+      answer(
+        'receipt-lookup',
+        'mapped',
+        match('writer', LAUNCH_RECEIPT, {
+          reasons: [],
+          exception: { id: 'exception:scope-feed-retry', state: 'current' }
+        })
+      )
+    )
+  ),
+  fixture(
+    'existing callers of the writers',
+    [
+      change('lease-handler', {
+        behavior: 'workspace-lease',
+        paths: [
+          'plugins/workstreams/src/providers/scope-provider.ts',
+          'plugins/pipelines/src/engine/pipeline-startup.ts'
+        ]
+      }),
+      change('stage-caller', {
+        behavior: 'stage-advance',
+        paths: ['plugins/pipelines/src/engine/pipeline-apply-commit.ts']
+      })
+    ],
+    answered(
+      answer(
+        'lease-handler',
+        'mapped',
+        match('consumer', 'workstreams.workspace-lease'),
+        match('consumer', 'workstreams.approval-settlement', { via: ['path'] })
+      ),
+      answer(
+        'stage-caller',
+        'mapped',
+        match('consumer', 'workstreams.workspace-lease', { via: ['path'] }),
+        match('consumer', 'pipelines.stage-advance')
       )
     )
   ),

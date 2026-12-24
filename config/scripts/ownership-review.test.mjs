@@ -76,6 +76,7 @@ describe('ownership review', () => {
     const base = commit('base')
     write(RETRY, 'retry')
     write('plugins/issues/src/workflows/workflow-launch-reconcile.ts', 'calls the retry')
+    write('plugins/issues/src/second-retry.ts', 'not in the plan')
     write(
       MAP_PATH,
       JSON.stringify(
@@ -93,7 +94,8 @@ describe('ownership review', () => {
     )
     const head = commit('retry')
 
-    expect(reviewOwnership({ cwd: root, base, head, plan: [retry] })).toMatchObject({
+    const review = reviewOwnership({ cwd: root, base, head, plan: [retry] })
+    expect(review).toMatchObject({
       answer: {
         changes: [
           {
@@ -111,6 +113,13 @@ describe('ownership review', () => {
       },
       remap: ['plugins/issues/src/workflows/workflow-launch-reconcile.ts']
     })
+    const report = formatOwnershipReview(review).split('\n')
+    expect(report).toContain(
+      'Not in the plan, no mapping covers it: plugins/issues/src/second-retry.ts'
+    )
+    expect(report).toContain(
+      'Not in the plan: plugins/issues/src/workflows/workflow-launch-reconcile.ts'
+    )
   })
 
   it('goes stale on the revision that renamed the owner and recovers on the one before', () => {

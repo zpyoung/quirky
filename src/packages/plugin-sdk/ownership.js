@@ -198,19 +198,19 @@ function relate(mechanism, freshness, change, isNamed) {
   if (change.paths.length === 0 && contracts.length === 0) {
     return { ...match, reasons: ['paths_unknown'], relation: 'unverified' }
   }
-  if (writes) {
-    return { ...match, relation: 'writer' }
+  const exception = isNamed ? exceptionFor(mechanism, outside) : null
+  const isSanctioned = exception?.state === 'current'
+  const isUnlisted = isNamed && outside.length > 0
+  if (writes || contracts.length > 0 || (reads && !isUnlisted)) {
+    return {
+      ...match,
+      exception,
+      // A second implementation can be wired into the writer or claim its contract.
+      reasons: isUnlisted && !isSanctioned ? ['unlisted_paths'] : [],
+      relation: writes ? 'writer' : 'consumer'
+    }
   }
-  // A named behavior with unlisted files may be a second implementation wired into a reader.
-  if (contracts.length > 0 || (reads && (!isNamed || outside.length === 0))) {
-    return { ...match, relation: 'consumer' }
-  }
-  const exception = exceptionFor(mechanism, outside)
-  return {
-    ...match,
-    exception,
-    relation: exception?.state === 'current' ? 'sanctioned' : 'competing'
-  }
+  return { ...match, exception, relation: isSanctioned ? 'sanctioned' : 'competing' }
 }
 
 function assessChange(change, mechanisms, freshness) {

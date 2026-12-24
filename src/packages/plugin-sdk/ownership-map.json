@@ -29,6 +29,13 @@
       },
       "readers": [
         {
+          "domain": "issues",
+          "paths": [
+            "plugins/issues/src/workflows/workflow-engine.ts",
+            "plugins/issues/src/workflows/workflow-tick.ts"
+          ]
+        },
+        {
           "domain": "pipelines",
           "paths": ["plugins/pipelines/src/worker-providers.ts"]
         },
@@ -87,10 +94,17 @@
             "plugins/issues/src/work-intents.ts",
             "plugins/issues/src/pipeline-contract.ts"
           ]
+        },
+        {
+          "domain": "pipelines",
+          "paths": [
+            "plugins/pipelines/src/engine/pipeline-engine.ts",
+            "plugins/pipelines/src/one-off/one-off-coordinator.ts"
+          ]
         }
       ],
       "constraints": [
-        "After a lost answer, ask for the receipt under the same operation ID. Do not launch again.",
+        "After a lost answer, ask for the receipt under the same operation ID. Never launch again under a new one.",
         "A missing receipt after a dispatch is an unknown outcome, not a failed launch."
       ],
       "reviewRule": {
@@ -129,10 +143,16 @@
           "domain": "pipelines",
           "paths": [
             "plugins/pipelines/src/engine/pipeline-engine.ts",
+            "plugins/pipelines/src/engine/pipeline-apply-commit.ts",
+            "plugins/pipelines/src/engine/pipeline-startup.ts",
             "plugins/pipelines/src/engine/scope-port.ts",
             "plugins/pipelines/src/contracts/workstreams-scope-v1.ts",
             "plugins/pipelines/src/one-off/one-off-coordinator.ts"
           ]
+        },
+        {
+          "domain": "workstreams",
+          "paths": ["plugins/workstreams/src/providers/scope-provider.ts"]
         },
         {
           "domain": "host",
@@ -185,8 +205,19 @@
           "domain": "pipelines",
           "paths": [
             "plugins/pipelines/src/engine/stage-transitions.ts",
+            "plugins/pipelines/src/engine/pipeline-engine.ts",
+            "plugins/pipelines/src/engine/scope-port.ts",
             "plugins/pipelines/src/worker-scope-events.ts",
             "plugins/pipelines/src/contracts/workstreams-scope-v1.ts"
+          ]
+        },
+        {
+          "domain": "workstreams",
+          "paths": [
+            "plugins/workstreams/src/domain/workstream-approval-sync.ts",
+            "plugins/workstreams/src/providers/scope-provider.ts",
+            "plugins/workstreams/src/worker-panel.ts",
+            "plugins/workstreams/src/worker-tools.ts"
           ]
         }
       ],
@@ -228,6 +259,13 @@
         {
           "domain": "issues",
           "paths": ["plugins/issues/src/workflows/workflow-providers.ts"]
+        },
+        {
+          "domain": "pipelines",
+          "paths": [
+            "plugins/pipelines/src/engine/pipeline-engine.ts",
+            "plugins/pipelines/src/engine/pipeline-apply-commit.ts"
+          ]
         }
       ],
       "constraints": [

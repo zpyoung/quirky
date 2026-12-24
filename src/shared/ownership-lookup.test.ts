@@ -21,7 +21,7 @@ describe('ownership lookup', () => {
         {
           id: 'pipelines.launch-receipt',
           authority: { provider: { plugin: 'quirky.pipelines', version: 1 } },
-          readers: [{ domain: 'issues' }],
+          readers: [{ domain: 'issues' }, { domain: 'pipelines' }],
           freshness: { state: 'current', reasons: [] }
         }
       ]

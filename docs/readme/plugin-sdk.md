@@ -797,6 +797,9 @@ Each change is `mapped`, `stale`, `ambiguous`, `unmapped` or `new`. Each match h
 | `sanctioned` | A recorded exception covers its files at this mechanism revision                                   |
 | `unverified` | The mapping is stale, the name is ambiguous, the contract version differs or the plan has no files |
 
+A `writer` or `consumer` match with the reason `unlisted_paths` names the behavior and also has files
+that neither the map nor an exception lists. Read those files for a second implementation.
+
 Only `answered` with no `stale` or `ambiguous` change and no `unverified` match can support a
 review. `unmapped` is unknown, not clear. Relations repeat what the plan declares: naming the
 operation doesn't prove that the code calls it, so check the diff. Ownership says nothing about who

@@ -96,7 +96,7 @@ export function reviewOwnership({ cwd, base, head = null, plan = [] }) {
       snapshot: { input, files }
     }
   )
-  return { answer, remap: evidence.filter((path) => changed.includes(path)) }
+  return { answer, unplanned, remap: evidence.filter((path) => changed.includes(path)) }
 }
 
 const RELATION_TEXT = {
@@ -131,10 +131,16 @@ export function formatOwnershipReview(review) {
   if (review === null) {
     return 'No ownership map at the base revision. Continue as usual.'
   }
-  const { answer, remap } = review
+  const { answer, unplanned, remap } = review
   if (answer.status !== 'answered') {
     return `Ownership unknown: ${answer.reason ?? answer.status}. Continue as usual.`
   }
+  const listed = new Set(
+    answer.mechanisms.flatMap(({ authority, readers }) => [
+      ...authority.modules.map(({ path }) => path),
+      ...readers.flatMap(({ paths }) => paths)
+    ])
+  )
   return [
     ...answer.changes.flatMap(({ id, status, matches }) => [
       `${id}: ${status}`,
@@ -144,6 +150,9 @@ export function formatOwnershipReview(review) {
           `  ${RELATION_TEXT[relation]}: ${[mechanism, ...reasons, ...(exception ? [`${exception.id} (${exception.state})`] : [])].join(', ')}`
       )
     ]),
+    ...unplanned.map(
+      (path) => `Not in the plan${listed.has(path) ? '' : ', no mapping covers it'}: ${path}`
+    ),
     ...answer.mechanisms.flatMap(describeMechanism),
     ...remap.map((path) => `Review the mapping again after this lands: ${path}`)
   ].join('\n')
