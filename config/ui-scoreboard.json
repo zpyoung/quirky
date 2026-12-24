@@ -37,6 +37,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "workstream-live-next",
+      "sourceSha": "a5d59ae08d82d44163888bf2c484feee22dfa5ee",
+      "runId": 51607723463,
+      "specs": ["tests/e2e/packaged-workstreams.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "workstreams-reopened-restart",
       "sourceSha": "3888b48d564f054fab3544a963872c1f1666cf53",
       "runId": 51551743783,

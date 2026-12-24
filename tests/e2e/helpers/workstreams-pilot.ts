@@ -132,8 +132,10 @@ export async function exerciseWorkstreamsPanel(
     await expect(progress).toContainText('Checking checkout changes')
     await expect(progress).toContainText('Summary reported:')
     await expect(progress.locator('dd').nth(2)).not.toContainText('Checking checkout changes')
-    await expect(progress).toContainText('Open the review')
-    await expect(progress).toContainText('Waiting on you: May I apply the checkout migration?')
+    await expect(progress.locator('dd').nth(3)).toHaveText(
+      'Waiting on you: May I apply the checkout migration?'
+    )
+    await expect(progress).not.toContainText('Open the review')
     await expect(progress).toContainText('Not applicable to folders', { timeout: 15000 })
     await expect(progress).toContainText('No recorded agents')
     await expect(
@@ -219,6 +221,7 @@ export async function exerciseWorkstreamsPanel(
     await expect(frame.locator('[data-workstream-status]')).toContainText('Stopped')
     await click('Safe close preview')
     await click('Archive workstream')
+    await expect(frame.getByRole('button', { name: /^WRK2-9: Show which days/ })).toHaveCount(0)
     await click(/^Checkout Cutover/)
 
     // the owner's case: a workstream started while the Workstreams tab sat behind another tab

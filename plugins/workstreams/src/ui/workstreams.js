@@ -369,6 +369,34 @@ function rowProgress(ws) {
   return `${currentStep(ws)} · ${lastReport(ws)}`
 }
 
+/** True when a task or decision changed after the coordinator last reported. */
+function summaryOutdated(ws) {
+  const reportedAt = ws.summary?.updatedAt ?? 0
+  return (
+    ws.todos.some((todo) => todo.updatedAt > reportedAt) ||
+    ws.decisions.some(
+      (decision) => Math.max(decision.requestedAt ?? 0, decision.answeredAt ?? 0) > reportedAt
+    )
+  )
+}
+
+/** The reported next step while it is current, otherwise the next step the tasks and decisions show. */
+function nextStep(ws, pending) {
+  const p = t.progress
+  if (ws.summary?.next && !summaryOutdated(ws)) {
+    return ws.summary.next
+  }
+  const decision = pending[0]
+  if (decision) {
+    return `${p[decision.state]}: ${decision.question}`
+  }
+  return (
+    ws.todos.find((todo) => todo.state === 'in-progress')?.text ||
+    ws.todos.find((todo) => todo.state === 'open')?.text ||
+    p.noNext
+  )
+}
+
 function renderProgress(ws) {
   const p = t.progress
   const progress = state.progress
@@ -377,7 +405,7 @@ function renderProgress(ws) {
     [p.issue, ws.tracker ? `${ws.tracker.id} · ${ws.tracker.namespace}` : p.noIssue],
     [p.state, p[ws.status] || ws.status],
     [p.current, currentStep(ws)],
-    [p.next, ws.summary?.next || ws.todos.find((todo) => todo.state === 'open')?.text || p.noNext]
+    [p.next, nextStep(ws, pending)]
   ]
   const memberRows = ws.members.map((member) => {
     const live = progress?.members.find((item) => item.memberKey === member.memberKey)
