@@ -295,7 +295,7 @@ describe('executionSnapshots@1', () => {
   async function runNow(
     repoDir: string,
     command: string,
-    overlays = [] as Overlay[],
+    overlays: Overlay[] = [],
     cwdRelative?: string
   ) {
     const host = createExecutionSnapshotsHost({

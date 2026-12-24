@@ -39,10 +39,12 @@ describe('check result fixtures', () => {
       if (current.reasons.some((reason) => reason.endsWith('_mismatch'))) {
         continue
       }
-      // SAFETY: every expectation in the fixtures is well formed; only results are unreadable.
-      expect(assessRequiredChecks([expected as CheckExpectation], [result])[0], name).toMatchObject(
-        { applicability, reasons }
-      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: malformed expectations are deliberate fixtures.
+      const required = expected as CheckExpectation
+      expect(assessRequiredChecks([required], [result])[0], name).toMatchObject({
+        applicability,
+        reasons
+      })
     }
   })
 })

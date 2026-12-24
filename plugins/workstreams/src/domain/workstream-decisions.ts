@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { WorkstreamsDb } from '../store/workstreams-db'
+import type { OperationReceipt, WorkstreamsDb } from '../store/workstreams-db'
 import {
   deliverDecisionSettlements,
   queueDecisionDelivery,
@@ -40,6 +40,11 @@ function submitOperationId(preferred: string, decisionId: string): string {
   return preferred.length <= 128 ? preferred : `decision:${decisionId}:0:submit`
 }
 
+function savedOutcome(receipt: OperationReceipt): DecisionOutcome {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these operations only save a DecisionOutcome.
+  return receipt.result as DecisionOutcome
+}
+
 /**
  * Owns Workstream decisions, standing rules, liaison-to-owner routing/fallback,
  * batched owner approvals, exactly-once desktop/phone settlement, and reopen.
@@ -65,7 +70,7 @@ export class WorkstreamDecisions {
   }): Promise<DecisionOutcome> {
     const prior = this.db.getReceipt(input.projectKey, input.operationId)
     if (prior) {
-      const resumed = await this.resume(input.projectKey, prior.result as DecisionOutcome)
+      const resumed = await this.resume(input.projectKey, savedOutcome(prior))
       if (!resumed.ok || this.isStored(input.projectKey, resumed)) {
         return this.unlessArchived(input, resumed)
       }
@@ -185,7 +190,7 @@ export class WorkstreamDecisions {
   }): Promise<DecisionOutcome> {
     const prior = this.db.getReceipt(input.projectKey, input.operationId)
     if (prior) {
-      return this.resume(input.projectKey, prior.result as DecisionOutcome)
+      return this.resume(input.projectKey, savedOutcome(prior))
     }
     const ws = this.db.getWorkstream(input.projectKey, input.workstreamId)
     if (!ws) {
