@@ -17,20 +17,20 @@ Each result goes to a terminal summary and to a results file in the repo. The te
 
 ## Checks
 
-| Check | What has to be true | Needed by | Model |
-|---|---|---|---|
-| Versions | Reports both the Pi-Bolt and the embedded Pi version | Everything | None |
-| Extension loading | The test extension loads from its full path, and a file with the same name in the project does not | Pins, Undo | Stand-in |
-| Save before edit | The exact file contents are saved before each `edit` and `write`, including new files and two edits to one file in the same turn | One-click Undo | Stand-in |
-| Block an edit | The extension can stop an edit, and the file stays untouched | Undo | Stand-in |
-| Broken extension | An error before an edit stops the edit. An error before a request doesn't stop the request | Undo, smart history | Stand-in |
-| Trim output | The model receives the shortened output, not the original | Smart history | Stand-in |
-| Branch back | The chat returns to an earlier point, and files stay as they are | Smart history | Stand-in |
-| Close and reopen | A chat that branched continues from the right point | CI wait | Stand-in |
-| Change a request | Added options arrive in the request exactly as set | Smart history | Stand-in |
-| Claude 5.6 model | An Opus or Sonnet 5.6 model is listed and completes one edit | Daily use | Claude |
-| Context clearing | Claude accepts the option on your sign-in | Smart history | Claude |
-| Signed compaction | Kept thinking survives, with Claude set to report a mismatch as an error | Smart history | Claude |
+| Check             | What has to be true                                                                                                              | Needed by           | Model    |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------- | -------- |
+| Versions          | Reports both the Pi-Bolt and the embedded Pi version                                                                             | Everything          | None     |
+| Extension loading | The test extension loads from its full path, and a file with the same name in the project does not                               | Pins, Undo          | Stand-in |
+| Save before edit  | The exact file contents are saved before each `edit` and `write`, including new files and two edits to one file in the same turn | One-click Undo      | Stand-in |
+| Block an edit     | The extension can stop an edit, and the file stays untouched                                                                     | Undo                | Stand-in |
+| Broken extension  | An error before an edit stops the edit. An error before a request doesn't stop the request                                       | Undo, smart history | Stand-in |
+| Trim output       | The model receives the shortened output, not the original                                                                        | Smart history       | Stand-in |
+| Branch back       | The chat returns to an earlier point, and files stay as they are                                                                 | Smart history       | Stand-in |
+| Close and reopen  | A chat that branched continues from the right point                                                                              | CI wait             | Stand-in |
+| Change a request  | Added options arrive in the request exactly as set                                                                               | Smart history       | Stand-in |
+| Claude 5.6 model  | An Opus or Sonnet 5.6 model is listed and completes one edit                                                                     | Daily use           | Claude   |
+| Context clearing  | Claude accepts the option on your sign-in                                                                                        | Smart history       | Claude   |
+| Signed compaction | Kept thinking survives, with Claude set to report a mismatch as an error                                                         | Smart history       | Claude   |
 
 ## Key decisions and rationale
 
@@ -44,11 +44,11 @@ Each result goes to a terminal summary and to a results file in the repo. The te
 
 **The results decide what gets built:**
 
-| If this doesn't work | Then |
-|---|---|
-| Save before edit | Undo ships as the turn preview only |
-| Extension loading | One-click Undo and pins wait, and we rethink how Quirky adds code to Pi |
-| Branch back, or close and reopen | Smart history drops branching and starts a fresh chat instead |
+| If this doesn't work                  | Then                                                                                          |
+| ------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Save before edit                      | Undo ships as the turn preview only                                                           |
+| Extension loading                     | One-click Undo and pins wait, and we rethink how Quirky adds code to Pi                       |
+| Branch back, or close and reopen      | Smart history drops branching and starts a fresh chat instead                                 |
 | Context clearing or signed compaction | Those options stay off for your sign-in, and long chats use Pi's own summary or a fresh start |
 
 ## Behavior and scenarios

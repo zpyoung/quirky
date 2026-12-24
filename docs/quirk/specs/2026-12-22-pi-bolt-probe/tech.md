@@ -6,17 +6,17 @@ Implements [logic.md](logic.md). The probe is plain Node ESM with no new depende
 
 All under `config/scripts/pi-bolt-probe/`:
 
-| File | Owns |
-|---|---|
-| `run-pi-bolt-probe.mjs` | The command: finds `pi-bolt`, runs every check, prints the summary, saves results, sets the exit code |
-| `probe-run.mjs` | Temporary workspace, running a list of checks, turning thrown errors into results |
-| `pi-bolt-rpc.mjs` | Starting `pi-bolt --mode rpc`, matching responses to requests, waiting for events, stopping it |
-| `standin-model.mjs` | The local Anthropic-style server: scripted replies in, recorded requests out |
-| `probe-extension.mjs` | The test extension, controlled by a JSON file named in `PROBE_CONFIG`, logging JSON lines to `PROBE_LOG` |
-| `probe-results.mjs` | The result shape, the summary text and the results file |
-| `local-checks.mjs` | The eight checks that use the stand-in |
-| `claude-checks.mjs` | The three checks that use Claude |
-| `results/<pi-bolt version>.json` | Committed results |
+| File                             | Owns                                                                                                     |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `run-pi-bolt-probe.mjs`          | The command: finds `pi-bolt`, runs every check, prints the summary, saves results, sets the exit code    |
+| `probe-run.mjs`                  | Temporary workspace, running a list of checks, turning thrown errors into results                        |
+| `pi-bolt-rpc.mjs`                | Starting `pi-bolt --mode rpc`, matching responses to requests, waiting for events, stopping it           |
+| `standin-model.mjs`              | The local Anthropic-style server: scripted replies in, recorded requests out                             |
+| `probe-extension.mjs`            | The test extension, controlled by a JSON file named in `PROBE_CONFIG`, logging JSON lines to `PROBE_LOG` |
+| `probe-results.mjs`              | The result shape, the summary text and the results file                                                  |
+| `local-checks.mjs`               | The eight checks that use the stand-in                                                                   |
+| `claude-checks.mjs`              | The three checks that use Claude                                                                         |
+| `results/<pi-bolt version>.json` | Committed results                                                                                        |
 
 `package.json` gets one script: `"probe:pi-bolt": "node config/scripts/pi-bolt-probe/run-pi-bolt-probe.mjs"`.
 
