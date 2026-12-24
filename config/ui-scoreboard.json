@@ -717,6 +717,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "workstreams-shown-again",
+      "sourceSha": "bcc90ad82d2d7302c1bffcf7dabe1aa56b5b7046",
+      "runId": 51583948327,
+      "specs": ["tests/e2e/packaged-workstreams.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-group",
       "sourceSha": "15d2d6f9c9025292987a6fe111aa6eb3e5637b0d",
       "runId": 49391170870,

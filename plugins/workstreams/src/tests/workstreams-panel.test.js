@@ -1,15 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const { invoke, panelSlot, registerView } = vi.hoisted(() => ({
+const { invoke, panelSlot, registerView, shownHandlers } = vi.hoisted(() => ({
   invoke: vi.fn(),
   panelSlot: { handler: null },
-  registerView: vi.fn()
+  registerView: vi.fn(),
+  shownHandlers: []
 }))
 vi.mock('@quirky/plugin-sdk/panel', () => ({
   invoke,
   registerView,
   onPanelSlot: (handler) => {
     panelSlot.handler = handler
+  },
+  onPanelShown: (handler) => {
+    shownHandlers.push(handler)
+    return () => {}
   }
 }))
 
@@ -126,6 +131,7 @@ async function openPanel({
     return node
   })
   vi.stubGlobal('navigator', { language: 'en' })
+  shownHandlers.length = 0
   vi.stubGlobal('document', {
     getElementById: (id) =>
       nodes.get(id) ?? nodes.get('ws-root').find((node) => node.getAttribute('id') === id),
@@ -154,6 +160,9 @@ async function openPanel({
   const otherDetails = new Map()
   const others = []
   let created = existing
+  let createDelay = null
+  let overviewDelay = null
+  let creates = 0
   invoke.mockReset().mockImplementation(async (command, input) => {
     if (command === 'panel.projects') {
       if (targetDuringProjects) {
@@ -170,6 +179,12 @@ async function openPanel({
     if (command === 'panel.action') {
       if (input.action === 'close.preview') {
         return { ok: true, preview: { previewId: 'preview', members: [] } }
+      }
+      creates += 1
+      const delay = createDelay
+      createDelay = null
+      if (delay) {
+        await delay
       }
       created = true
       return { status: 'created', workstream }
@@ -197,10 +212,16 @@ async function openPanel({
       }
       return result
     }
-    return {
+    const overview = {
       active: [...(created && workstream.status !== 'archived' ? [workstream] : []), ...others],
       archived: created && workstream.status === 'archived' ? [workstream] : []
     }
+    const delay = overviewDelay
+    overviewDelay = null
+    if (delay) {
+      await delay
+    }
+    return overview
   })
   await import('../ui/workstreams.js')
   await vi.dynamicImportSettled()
@@ -282,6 +303,26 @@ async function openPanel({
       await nodes.get('ws-refresh').click()
       await vi.advanceTimersByTimeAsync(0)
     },
+    holdNextCreate: () => {
+      let release
+      createDelay = new Promise((resolve) => {
+        release = resolve
+      })
+      return () => release()
+    },
+    holdNextOverview: () => {
+      let release
+      overviewDelay = new Promise((resolve) => {
+        release = resolve
+      })
+      return () => release()
+    },
+    creates: () => creates,
+    showTabAgain: async () => {
+      shownHandlers.forEach((handler) => handler())
+      await vi.advanceTimersByTimeAsync(0)
+    },
+    statusLine: () => nodes.get('ws-status').textContent,
     update: (changes) => {
       workstream = { ...workstream, ...changes }
     },
@@ -1034,4 +1075,89 @@ it('does not expect an orchestrator without a home workspace', async () => {
   await vi.advanceTimersByTimeAsync(300_000)
   expect(detailReads() - reads).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('brings a Workstreams tab left open up to date when it is shown again', async () => {
+  // the owner's words: "It showed three workstreams, last checked at 08:13, although it was
+  // 08:38 and I'd started a fourth. Refresh fixed it."
+  const panel = await openPanel({ existing: true })
+  const earlier = Date.parse('2026-12-23T08:13:26')
+  const later = Date.parse('2026-12-23T08:39:00')
+  panel.update({ name: 'Snooze a change' })
+  panel.addWorkstream({
+    id: 'today',
+    name: 'Bring today up to date',
+    summary: {
+      stand:
+        'Service PR #13 is open and green. The web worker is building the button and page age.',
+      updatedAt: earlier
+    }
+  })
+  panel.addWorkstream({
+    id: 'notes',
+    name: 'Notes on changes',
+    summary: {
+      stand:
+        'Both PRs are open and green: workday-digest-service #12 and workday-digest-web #12. Notes show in full, as the user chose.',
+      updatedAt: earlier
+    }
+  })
+  panel.progress({ checkedAt: earlier, members: [], sessions: [] })
+  await panel.refresh()
+  expect(panel.text()).toContain('Active (3)')
+  expect(panel.text()).toContain(`Checked: ${new Date(earlier).toLocaleString()}`)
+  panel.focusDraft()
+  await panel.click('Safe close preview')
+
+  panel.addWorkstream({
+    id: 'days',
+    name: 'Days waiting for me',
+    summary: {
+      stand:
+        'Two implementers running, one per repo (worktrees days-waiting-service and days-waiting-web).',
+      updatedAt: Date.parse('2026-12-23T08:33:05')
+    }
+  })
+  panel.progress({ checkedAt: later, members: [], sessions: [] })
+  const release = panel.holdNextDetail()
+  await panel.showTabAgain()
+
+  expect(panel.text()).toContain('Active (4)')
+  expect(panel.text()).toContain('Days waiting for me')
+  expect(panel.statusLine()).toBe('4 active · 0 archived')
+  expect(panel.text()).toContain(`Checked: ${new Date(earlier).toLocaleString()}`)
+  release()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(panel.text()).toContain(`Checked: ${new Date(later).toLocaleString()}`)
+  expect(panel.selected()).toContain('Snooze a change')
+  expect(panel.text()).toContain('Archive workstream')
+  expect(panel.focusedDraft()).toEqual({ value: 'Keep typing', start: 3, end: 5 })
+})
+
+it.each([
+  ['the tab is shown again while Create is running', false],
+  ['Create starts while a shown-again read is still out', true]
+])('keeps Create disabled when %s', async (_case, readFirst) => {
+  const panel = await openPanel({ existing: true })
+  panel.update({ name: 'Snooze a change' })
+  let releaseRead = () => {}
+  if (readFirst) {
+    releaseRead = panel.holdNextOverview()
+    await panel.showTabAgain()
+  }
+  const releaseCreate = panel.holdNextCreate()
+  const creation = panel.create()
+  await vi.advanceTimersByTimeAsync(0)
+  if (!readFirst) {
+    await panel.showTabAgain()
+  }
+  releaseRead()
+  await vi.advanceTimersByTimeAsync(0)
+
+  expect(panel.button('Create').disabled).toBe(true)
+  releaseCreate()
+  await creation
+  await vi.advanceTimersByTimeAsync(0)
+  expect(panel.creates()).toBe(1)
+  expect(panel.button('Create').disabled).toBeFalsy()
 })

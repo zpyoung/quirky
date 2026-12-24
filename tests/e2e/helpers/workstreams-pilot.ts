@@ -221,12 +221,42 @@ export async function exerciseWorkstreamsPanel(
     await click('Archive workstream')
     await click(/^Checkout Cutover/)
 
+    // the owner's case: a workstream started while the Workstreams tab sat behind another tab
+    // shows up when they switch back, without Refresh
+    const activeHeading = frame.locator('.ws-list > strong')
+    const activeBefore = Number(/\((\d+)\)/.exec((await activeHeading.textContent()) ?? '')?.[1])
+    const workstreamsTabId = await page.evaluate((pluginKey) => {
+      const store = window.__store
+      const worktreeId = store?.getState().activeWorktreeId
+      if (!store || !worktreeId) {
+        throw new Error('Store unavailable')
+      }
+      const state = store.getState()
+      const pluginTab = state.unifiedTabsByWorktree[worktreeId]?.find(
+        (tab) => tab.contentType === 'plugin' && tab.entityId.startsWith(`plugin:${pluginKey}/`)
+      )
+      if (!pluginTab) {
+        throw new Error('Workstreams tab was not found')
+      }
+      const other = state.createTab(worktreeId, undefined, undefined, { activate: true })
+      state.setActiveTab(other.id)
+      state.setActiveTabType('terminal', worktreeId)
+      return pluginTab.id
+    }, key)
+    const panelFrame = page.locator('iframe[title="Workstreams"]')
+    await expect(panelFrame).toBeHidden()
     const quiet = z
       .object({ ok: z.literal(true), value: z.object({ id: z.string() }) })
       .parse(
         await tool('workstreams_create', { name: 'Snooze a change', launchOrchestrator: false })
       ).value
-    await click('Refresh')
+    await page.evaluate((tabId) => {
+      const state = window.__store?.getState()
+      state?.activateTab(tabId)
+      state?.setActiveTabType('plugin', state.activeWorktreeId)
+    }, workstreamsTabId)
+    await expect(panelFrame).toBeVisible()
+    await expect(activeHeading).toHaveText(`Active (${activeBefore + 1})`)
     const quietRow = frame.getByRole('button', { name: /^Snooze a change/ })
     await expect(quietRow).toContainText('No agent is working · No report recorded')
     await expect(quietRow).toHaveAttribute('aria-pressed', 'false')
