@@ -76,7 +76,10 @@ function workerBundles(): Promise<string> {
           format: 'esm',
           target: 'es2022',
           banner: { js: CLOCK_BANNER },
-          alias: { '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js') },
+          alias: {
+            '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js'),
+            '@quirky/plugin-sdk/check-results': resolve('src/packages/plugin-sdk/check-results.js')
+          },
           logLevel: 'silent'
         })
       )
