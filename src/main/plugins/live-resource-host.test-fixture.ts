@@ -6,9 +6,11 @@ import {
 } from '../../packages/plugin-sdk/live-resources'
 import { BUILD_RESOURCE_DECLARATION } from '../../packages/plugin-sdk/live-resources-fixtures'
 import { liveResourceOpenResult } from '../../shared/plugins/live-resources'
+import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerHandle } from './plugin-host-process'
+import type { LiveResourcePorts } from './plugin-live-resources'
 import { authorizeSource } from './plugin-source-identity'
 import { PluginWorkflows } from './plugin-workflows'
 
@@ -16,6 +18,11 @@ export const PROJECT = 'project:service'
 export const FOLDER = 'folder:notes'
 export const BUILD = { provider: 'lab.builds', type: 'build', key: 'bld_7f3a' }
 export const HANDLER = BUILD_RESOURCE_DECLARATION.handler
+export const OWNER: PluginInvocation = {
+  kind: 'desktop',
+  subject: 'trusted-local:desktop',
+  projectKeys: [PROJECT, FOLDER]
+}
 
 const manifestBase = {
   manifestVersion: 1,
@@ -61,6 +68,8 @@ export function readerManifest(id = 'board', schemas = [1, 2]) {
 export class FakeBuilds {
   epoch = 'e1'
   revision = 1
+  /** Raise it to forget earlier changes. */
+  oldestRevision = 0
   readonly builds = new Map([[BUILD.key, { title: 'Nightly', status: 'running' }]])
 
   set(key: string, build: { title: string; status: string }) {
@@ -69,7 +78,7 @@ export class FakeBuilds {
   }
 
   answer({ key, schema, since }: ResourceProviderRequest): ResourceProviderFrame {
-    const { epoch, revision } = this
+    const { epoch, revision, oldestRevision } = this
     const build = this.builds.get(key)
     if (!build) {
       return { kind: 'missing' }
@@ -85,7 +94,7 @@ export class FakeBuilds {
       changed: [record],
       removed: []
     }
-    const resume = since && resolveResourceResume({ epoch, revision, oldestRevision: 0 }, since)
+    const resume = since && resolveResourceResume({ epoch, revision, oldestRevision }, since)
     if (resume?.ok) {
       const base = resume.afterRevision
       return { ...current, kind: 'change', base, changed: base < revision ? [record] : [] }
@@ -110,16 +119,12 @@ export function liveResourceHost() {
     calls.push({ command, request, invocation })
     return hooks.answer(request)
   }
-  const workflows = new PluginWorkflows(
-    '/unused',
-    undefined,
-    async () => undefined,
-    (plugin) =>
+  const ports = {
+    find: (key) => plugins.get(key),
+    approved: (plugin) =>
       plugins.get(plugin.pluginKey)?.generation === plugin.generation &&
       !denied.has(plugin.pluginKey),
-    async () => {},
-    undefined,
-    async () => ({
+    ensure: async () => ({
       commands: [],
       invokeCommand,
       deliverEvent: () => {},
@@ -129,15 +134,26 @@ export function liveResourceHost() {
       kill: () => {},
       onExit: () => {}
     }),
+    projectGrants: () => grants
+  } satisfies LiveResourcePorts
+  const workflows = new PluginWorkflows(
+    '/unused',
+    undefined,
+    async () => undefined,
+    ports.approved,
+    async () => {},
+    undefined,
+    ports.ensure,
     undefined,
     undefined,
     undefined,
     undefined,
     undefined,
     undefined,
-    { projectGrants: () => grants }
+    { projectGrants: ports.projectGrants }
   )
-  const reconcile = () => workflows.reconcile([...plugins.values()])
+  const reconcile = () =>
+    workflows.reconcile([...plugins.values()].filter(({ pluginKey }) => !denied.has(pluginKey)))
   let generation = 0
 
   return {
@@ -146,6 +162,8 @@ export function liveResourceHost() {
     source,
     calls,
     hooks,
+    ports,
+    reconcile,
     /** Installs a plugin, or reloads the one that has its key. */
     install(manifest: object, projects = [PROJECT, FOLDER]) {
       const parsed = pluginManifestSchema.parse(manifest)
@@ -171,7 +189,9 @@ export function liveResourceHost() {
       plugins.set(pluginKey, plugin)
       reconcile()
       return {
-        call: (method: string, input: object) => workflows.bind(plugin)(method, input),
+        /** `check` throws once the command behind the call has ended. */
+        call: (method: string, input: object, caller = OWNER, check = () => {}) =>
+          workflows.bind(plugin, { check, caller })(method, input),
         open: async (input: object = {}) =>
           liveResourceOpenResult.parse(
             await workflows.bind(plugin)('liveResources.open', {

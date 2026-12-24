@@ -30,16 +30,15 @@ function shown(view: ResourceView) {
   }
 }
 
+type Followed = { subscription: string | null; view: ResourceView | null }
+
 /** Keeps the last accepted view of each build and asks only for what changed since. */
 export class Board {
   private readonly views = new Map<string, ResourceView>()
+  private readonly followed = new Map<string, Followed>()
 
   async show(ctx: Context, raw: unknown) {
-    const input = fields(raw)
-    const projectKey = text(input.projectKey)
-    const resource = targetFrom(input)
-    const { provider, type, key } = resource
-    const id = JSON.stringify([projectKey, provider, type, key])
+    const { projectKey, resource, id, expected } = this.target(raw)
     const held = this.views.get(id)
     // Put back only once the host agrees again, so a lost grant leaves nothing to show.
     this.views.delete(id)
@@ -52,10 +51,7 @@ export class Board {
       if (opened.status !== 'open') {
         return opened
       }
-      const next = applyResourceFrame(view, opened.frame, {
-        resource: { provider, type, key, projectKey },
-        schemas: SCHEMAS
-      })
+      const next = applyResourceFrame(view, opened.frame, expected)
       if (next.status === 'updated') {
         this.views.set(id, next.view)
         return shown(next.view)
@@ -66,5 +62,72 @@ export class Board {
       }
     }
     return { status: 'unavailable', reason: 'unreadable_frame' }
+  }
+
+  /** One turn of a live view. A panel calls it again after each answer, and `stop` once hidden. */
+  async follow(ctx: Context, raw: unknown) {
+    const { projectKey, resource, id, expected } = this.target(raw)
+    const held: Followed = this.followed.get(id) ?? { subscription: null, view: null }
+    const { view } = held
+    // Put back only once the host agrees again, so a lost grant leaves nothing to show.
+    held.view = null
+    this.followed.set(id, held)
+    if (!held.subscription) {
+      const opened = await ctx.liveResources.subscribe({
+        projectKey,
+        resource,
+        ...(view ? { since: view.cursor } : {})
+      })
+      if (opened.status !== 'subscribed') {
+        this.followed.delete(id)
+        return opened
+      }
+      held.subscription = opened.subscription
+    }
+    const { subscription } = held
+    const answer = await ctx.liveResources.next({ projectKey, subscription })
+    // `stop` may have run while this waited, or before it had a subscription to release.
+    if (this.followed.get(id) !== held) {
+      await ctx.liveResources.release({ projectKey, subscription })
+      return { status: 'stopped' }
+    }
+    held.view = view
+    if (answer.status === 'ended') {
+      held.subscription = null
+    }
+    if (answer.status === 'frame') {
+      const next = applyResourceFrame(view, answer.frame, expected)
+      if (next.status === 'updated') {
+        held.view = next.view
+      } else {
+        this.followed.delete(id)
+        await ctx.liveResources.release({ projectKey, subscription })
+        return { status: 'unavailable', reason: next.reason }
+      }
+    }
+    return held.view ? shown(held.view) : { status: 'waiting' }
+  }
+
+  async stop(ctx: Context, raw: unknown) {
+    const { projectKey, id } = this.target(raw)
+    const subscription = this.followed.get(id)?.subscription
+    this.followed.delete(id)
+    if (subscription) {
+      await ctx.liveResources.release({ projectKey, subscription })
+    }
+    return { status: 'stopped' }
+  }
+
+  private target(raw: unknown) {
+    const input = fields(raw)
+    const projectKey = text(input.projectKey)
+    const resource = targetFrom(input)
+    const { provider, type, key } = resource
+    return {
+      projectKey,
+      resource,
+      id: JSON.stringify([projectKey, provider, type, key]),
+      expected: { resource: { provider, type, key, projectKey }, schemas: SCHEMAS }
+    }
   }
 }

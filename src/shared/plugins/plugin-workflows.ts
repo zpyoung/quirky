@@ -21,7 +21,7 @@ import {
   sourceSnapshotReadParams,
   sourceSnapshotReadResult
 } from './source-snapshots'
-import { liveResourceOpenParams, liveResourceOpenResult } from './live-resources'
+import { liveResourceMethods } from './live-resources'
 import {
   executionLeaseAcquireParams,
   executionLeaseAcquireResult,
@@ -252,12 +252,8 @@ export const workflowMethods = [
     sourceSnapshotCloseParams,
     sourceSnapshotCloseResult
   ),
-  method(
-    'liveResources.open',
-    'liveResources:read',
-    false,
-    liveResourceOpenParams,
-    liveResourceOpenResult
+  ...liveResourceMethods.map(({ name, capability, params, result }) =>
+    method(name, capability, false, params, result)
   ),
   method(
     'agentUsage.changes',

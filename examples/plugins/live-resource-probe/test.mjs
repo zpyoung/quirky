@@ -19,7 +19,9 @@ const manifest = JSON.parse(readFileSync(new URL('./quirky-plugin.json', import.
 const [declared] = manifest.contributes.liveResources
 const [v1, v2] = declared.versions
 const projectKey = 'project:p1'
-const commands = ['live.build', 'builds.record', 'board.show']
+const commands = ['live.build', 'builds.record', 'board.show', 'board.follow', 'board.stop']
+/** For a provider that nobody is watching. */
+const unwatched = { liveResources: { changed: async () => null } }
 const prepare = () => preparePlugin(plugin, commands)
 const provider = 'lab.build-source'
 
@@ -74,13 +76,17 @@ function hostFor(invokeProvider, { schemas = [1, 2] } = {}) {
 async function probe(options) {
   const source = await prepare()
   const reader = await prepare()
-  const record = (step, status, build = 'bld_1') =>
-    source('builds.record', {}, { build, step, title: `Build ${step}`, status, costMicros: 1200 })
+  const signals = []
+  const watched = { liveResources: { changed: async (change) => void signals.push(change) } }
+  const record = (step, status, build = 'bld_1') => {
+    const change = { projectKey, build, step, title: `Build ${step}`, status, costMicros: 1200 }
+    return source('builds.record', watched, change)
+  }
   await record('linux', 'running')
   await record('mac', 'queued')
   const { host, ctx } = hostFor(source, options)
   const show = (target = { key: 'bld_1' }) => reader('board.show', ctx, { projectKey, ...target })
-  return { host, record, show }
+  return { host, record, show, signals, open: ctx.liveResources.open }
 }
 
 test('gives each reader only the fields of the version it knows', async () => {
@@ -119,6 +125,74 @@ test('shows nothing after a grant is lost and starts over once it returns', asyn
   assert.equal(host.requests.at(-1).since, null)
 })
 
+test('follows a build through waiting, a lost subscription and a closed view', async () => {
+  const { record, open, signals } = await probe()
+  const resource = { provider, type: 'build', key: 'bld_1' }
+  const first = await open({ projectKey, resource })
+  await record('linux', 'passed')
+  assert.deepEqual(signals.at(-1), { projectKey, type: 'build', key: 'bld_1' })
+  const second = await open({ projectKey, resource, since: first.frame.cursor })
+  const { contract, address } = first.frame
+  const closed = { contract, address, kind: 'closed', reason: 'revoked' }
+  const answers = [
+    { status: 'frame', frame: first.frame },
+    { status: 'waiting' },
+    { status: 'ended' },
+    { status: 'frame', frame: second.frame },
+    { status: 'frame', frame: closed },
+    { status: 'waiting' }
+  ]
+  const subscribed = []
+  const released = []
+  const ctx = {
+    liveResources: {
+      subscribe: async (request) => {
+        subscribed.push(request.since ?? null)
+        return { status: 'subscribed', subscription: `subscription-${subscribed.length}` }
+      },
+      next: async () => answers.shift(),
+      release: async ({ subscription }) => void released.push(subscription)
+    }
+  }
+  const reader = await prepare()
+  const target = { projectKey, key: 'bld_1' }
+  const follow = () => reader('board.follow', ctx, target)
+  for (const turn of ['frame', 'waiting', 'ended']) {
+    assert.equal((await follow()).steps.linux.status, 'running', turn)
+  }
+  assert.equal((await follow()).steps.linux.status, 'passed')
+  assert.deepEqual(await follow(), { status: 'unavailable', reason: 'revoked' })
+  assert.deepEqual(await follow(), { status: 'waiting' })
+  assert.deepEqual(subscribed, [null, first.frame.cursor, null])
+  await reader('board.stop', ctx, target)
+  await reader('board.stop', ctx, target)
+  assert.deepEqual(released, ['subscription-2', 'subscription-3'])
+})
+
+test('releases a subscription that is stopped while it waits', async () => {
+  const waiting = Promise.withResolvers()
+  const answer = Promise.withResolvers()
+  const released = new Set()
+  const ctx = {
+    liveResources: {
+      subscribe: async () => ({ status: 'subscribed', subscription: 'subscription-1' }),
+      next: () => {
+        waiting.resolve()
+        return answer.promise
+      },
+      release: async ({ subscription }) => void released.add(subscription)
+    }
+  }
+  const reader = await prepare()
+  const target = { projectKey, key: 'bld_1' }
+  const following = reader('board.follow', ctx, target)
+  await waiting.promise
+  await reader('board.stop', ctx, target)
+  assert.deepEqual([...released], ['subscription-1'])
+  answer.resolve({ status: 'waiting' })
+  assert.deepEqual(await following, { status: 'stopped' })
+})
+
 test('never continues a held view with a build that took over its key', async () => {
   const { host, show } = await probe()
   await show()
@@ -152,9 +226,9 @@ test('reopens a saved address as the same build or not at all', async () => {
 test('restarts a view when the source restarts', async () => {
   const first = await prepare()
   const second = await prepare()
-  const step = { build: 'bld_1', step: 'linux', title: 'Build linux' }
-  await first('builds.record', {}, { ...step, status: 'passed' })
-  await second('builds.record', {}, { ...step, status: 'queued' })
+  const step = { projectKey, build: 'bld_1', step: 'linux', title: 'Build linux' }
+  await first('builds.record', unwatched, { ...step, status: 'passed' })
+  await second('builds.record', unwatched, { ...step, status: 'queued' })
   let current = first
   const { host, ctx } = hostFor((...call) => current(...call))
   const reader = await prepare()
@@ -168,7 +242,7 @@ test('restarts a view when the source restarts', async () => {
 test('declares exactly the fields that each version of its provider sends', async () => {
   const source = await prepare()
   const step = { build: 'bld_1', step: 'linux', title: 'Linux', status: 'passed', costMicros: 5 }
-  await source('builds.record', {}, step)
+  await source('builds.record', unwatched, { projectKey, ...step })
   const read = (schema) =>
     source('live.build', {}, { type: 'build', key: 'bld_1', schema, since: null })
   for (const { schema, fields } of [v1, v2]) {

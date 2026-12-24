@@ -136,8 +136,32 @@ export type ResourceUnavailableReason =
 export type ResourceOpenResult =
   | { status: 'open'; frame: ResourceSnapshot | ResourceChange }
   | { status: 'unavailable'; reason: ResourceUnavailableReason }
+export type ResourceSubscribeResult =
+  | { status: 'subscribed'; subscription: string }
+  | { status: 'unavailable'; reason: ResourceUnavailableReason | 'too_many_subscriptions' }
+/** Names a subscription this worker opened for the same project and caller. */
+export type HeldResourceSubscription = { projectKey: string; subscription: string }
+export type ResourceNextResult =
+  /** One frame with everything since the last one. A `closed` frame also ends the subscription. */
+  | { status: 'frame'; frame: ResourceFrame }
+  /** Nothing changed in time. Keep the held view and call again. */
+  | { status: 'waiting' }
+  /** Released, or not asked for within a minute. Subscribe again with the held cursor. */
+  | { status: 'ended' }
 export type LiveResourcesContext = {
+  /** Reads once. */
   open(input: ResourceOpenRequest): Promise<ResourceOpenResult>
+  /** Follows a resource. Every frame, the first one included, comes from `next`. */
+  subscribe(input: ResourceOpenRequest): Promise<ResourceSubscribeResult>
+  /** Waits for a frame, for up to 25 seconds. Twenty by default. */
+  next(input: HeldResourceSubscription & { waitMs?: number }): Promise<ResourceNextResult>
+  /** Safe to repeat. */
+  release(input: HeldResourceSubscription): Promise<null>
+  /**
+   * For providers, after committing a change to one resource. It only asks the host to read again,
+   * so call it even when nobody may be watching.
+   */
+  changed(input: { projectKey: string; type: string; key: string }): Promise<null>
 }
 
 /** Returns a clean copy, so callers never store fields the address doesn't have. */

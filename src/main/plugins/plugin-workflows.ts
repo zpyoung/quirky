@@ -7,7 +7,7 @@ import {
   type GenericHostPorts
 } from './plugin-host-contract-dispatch'
 import { PluginOwnerApprovalBroker } from './plugin-owner-approvals'
-import { openLiveResource } from './plugin-live-resources'
+import { PluginLiveResourceLeases } from './plugin-live-resource-leases'
 import { sendProjectAlert, type DispatchProjectAlert } from './plugin-project-alerts'
 import { inspectScopedRepository, type InspectRepository } from './plugin-repository-reviews'
 import { ScopedPullRequests, type SubscribeToPullRequests } from './plugin-pull-requests'
@@ -58,6 +58,7 @@ export class PluginWorkflows {
   private readonly approvals: PluginOwnerApprovalBroker
   private readonly workstreamReads: PluginWorkstreamReads
   private readonly sources: PluginSourceSnapshots
+  private readonly liveResources: PluginLiveResourceLeases
   constructor(
     private readonly directory: string,
     private ports: WorkflowPorts | undefined,
@@ -79,6 +80,12 @@ export class PluginWorkflows {
     this.leases = genericHostPorts?.executionLeases ?? new PluginExecutionLeaseRegistry()
     this.approvals = genericHostPorts?.ownerApprovals ?? new PluginOwnerApprovalBroker()
     this.sources = new PluginSourceSnapshots(catalog, genericHostPorts)
+    this.liveResources = new PluginLiveResourceLeases({
+      find: (key) => this.active.get(key)?.plugin,
+      approved,
+      ensure,
+      projectGrants: genericHostPorts?.projectGrants
+    })
     this.workstreamReads = new PluginWorkstreamReads(this.leases, {
       catalog,
       executionSnapshots,
@@ -173,6 +180,7 @@ export class PluginWorkflows {
         abort: new AbortController()
       })
     }
+    this.liveResources.reconcile()
     const scheduled = [...this.active.values()].some(
       (a) =>
         a.identity.handlers.length ||
@@ -313,17 +321,14 @@ export class PluginWorkflows {
             active.abort.signal
           )
         case 'liveResources.open':
-          return openLiveResource(
-            active.plugin,
-            input,
-            {
-              find: (key) => this.active.get(key)?.plugin,
-              approved: this.approved,
-              ensure: this.ensure,
-              projectGrants: this.genericHostPorts?.projectGrants
-            },
-            check
-          )
+        case 'liveResources.subscribe':
+        case 'liveResources.next':
+        case 'liveResources.release':
+        case 'liveResources.changed':
+          return this.liveResources.dispatch(active.plugin, method, input, {
+            check,
+            caller: scope?.caller
+          })
         case 'agentUsage.changes':
         case 'agentUsage.session':
           return dispatchScopedAgentUsage(active.plugin, method, input, this.agentUsage, check)
@@ -477,6 +482,7 @@ export class PluginWorkflows {
   }
   close() {
     this.reviews.reconcile([])
+    this.liveResources.close()
     clearInterval(this.timer)
     for (const key of this.active.keys()) {
       this.revoke(key)

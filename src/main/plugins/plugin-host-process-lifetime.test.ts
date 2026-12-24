@@ -402,15 +402,17 @@ describe('admitted plugin host calls', () => {
   it.each([
     ['paired-device', 'sourceSnapshots.read'],
     ['plugin', 'sourceSnapshots.read'],
-    ['paired-device', 'liveResources.open']
+    ['paired-device', 'liveResources.open'],
+    ['paired-device', 'liveResources.next']
   ] as const)('lets a %s caller use %s only while its command runs', async (kind, method) => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
     const commands = ['read']
     const projectKey = 'project:service'
     const response = Promise.withResolvers<PluginWorkerParentMessage>()
-    const reached = Promise.withResolvers<void>()
+    const reached = Promise.withResolvers<unknown>()
     const gate = Promise.withResolvers<void>()
+    const caller = { kind, subject: 'reader', projectKeys: [projectKey] }
     child.send.mockImplementation((message: PluginWorkerParentMessage) => {
       if (message.type === 'hostResult') {
         response.resolve(message)
@@ -425,7 +427,7 @@ describe('admitted plugin host calls', () => {
       },
       executeHostCall: async (_method, _params, scope) => {
         scope?.check()
-        reached.resolve()
+        reached.resolve(scope?.caller)
         await gate.promise
         try {
           scope?.check()
@@ -437,11 +439,7 @@ describe('admitted plugin host calls', () => {
     })
     child.emit('message', { type: 'ready', activationId, commands })
     const worker = await ready
-    const command = worker.invokeCommand(
-      'read',
-      {},
-      { kind, subject: 'reader', projectKeys: [projectKey] }
-    )
+    const command = worker.invokeCommand('read', {}, caller)
     child.emit('message', {
       type: 'hostCall',
       callId: 10,
@@ -449,7 +447,7 @@ describe('admitted plugin host calls', () => {
       method,
       params: { projectKey }
     })
-    await reached.promise
+    expect(await reached.promise).toEqual(caller)
     child.emit('message', { type: 'commandResult', callId: 0, ok: true })
     await command
     gate.resolve()
@@ -458,6 +456,41 @@ describe('admitted plugin host calls', () => {
       ok: false,
       error: 'Error: stale_generation'
     })
+    worker.kill()
+  })
+
+  it('takes a change signal from any running work, whoever started it', async () => {
+    const child = new FakeChild()
+    const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+    const commands = ['job', 'provide']
+    const events = ['agent.session.completed' as const]
+    const executeHostCall = vi.fn(async () => ({ ok: true as const, value: null }))
+    const ready = start(child, {
+      prepare: { activationId, commands, events, contracts: { liveResources: 1 } },
+      executeHostCall
+    })
+    child.emit('message', { type: 'ready', activationId, commands, events })
+    const worker = await ready
+    const running = [
+      worker.invokeCommand('job'),
+      worker.invokeCommand(
+        'provide',
+        {},
+        { kind: 'plugin', subject: 'lab.board', projectKeys: ['project:service'] }
+      )
+    ]
+    worker.deliverEvent('agent.session.completed', {})
+    const params = { projectKey: 'project:other', type: 'build', key: 'bld_1' }
+    for (const source of [{ invocationId: 0 }, { invocationId: 1 }, { eventId: 0 }]) {
+      const call = { type: 'hostCall', callId: 10, method: 'liveResources.changed', params }
+      child.emit('message', { ...call, ...source })
+    }
+    expect(executeHostCall).toHaveBeenCalledTimes(3)
+    for (const callId of [0, 1]) {
+      child.emit('message', { type: 'commandResult', callId, ok: true })
+    }
+    child.emit('message', { type: 'eventAck', eventId: 0 })
+    await Promise.all(running)
     worker.kill()
   })
 })

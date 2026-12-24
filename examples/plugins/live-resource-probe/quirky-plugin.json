@@ -21,7 +21,9 @@
   "contributes": {
     "commands": [
       { "id": "builds.record", "title": "Record a build step", "internal": true },
-      { "id": "board.show", "title": "Show a shared build", "internal": true }
+      { "id": "board.show", "title": "Show a shared build", "internal": true },
+      { "id": "board.follow", "title": "Follow a shared build", "internal": true },
+      { "id": "board.stop", "title": "Stop following a shared build", "internal": true }
     ],
     "liveResources": [
       {

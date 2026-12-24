@@ -779,6 +779,57 @@ ends at `expiresAt`, five minutes after the read. Reading never allows an action
 `not_enabled` and `not_provided` mean that there is no live provider, so fall back to `requests` if
 you support older ones. `provider_failed` is logged on the host with a reason but no content.
 
+#### Following a resource
+
+`subscribe` takes the same input as `open` and returns `{ status: 'subscribed', subscription }`. Every
+frame then comes from `next`, the first one included. A panel shows a live view by calling one worker
+command again after each answer:
+
+```ts
+const { subscription } = opened
+const answer = await ctx.liveResources.next({ projectKey, subscription })
+```
+
+| Answer    | What to do                                                                                |
+| --------- | ----------------------------------------------------------------------------------------- |
+| `frame`   | Apply it as above. A `closed` frame also ends the subscription.                           |
+| `waiting` | Nothing changed in 20 seconds. Keep the view and call again. `waitMs` allows 0 to 25,000. |
+| `ended`   | It was released, or you didn't call `next` for a minute. Subscribe again with `since`.    |
+
+`next` returns everything since your last frame as one frame, so a slow reader falls behind but never
+builds up a queue. If it missed more than the host keeps, it gets a snapshot with
+`reset: 'cursor_compacted'`. If `applyResourceFrame` refuses a frame, release the subscription and
+subscribe again. If `next` throws, drop the view.
+
+Call `release({ projectKey, subscription })` once the view is hidden or closed. A subscription belongs
+to the plugin generation, project and caller that opened it. A plugin can hold 32 at once. After that,
+`subscribe` returns `too_many_subscriptions`.
+
+Two subscriptions share one read of the provider only if they have the same reader, caller, project,
+resource, version and fields. The host checks access again before each frame:
+
+| What happens                                | What the reader sees                                                                                      |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Provider reloads with a version you know    | The view continues, or starts over with a `reset`                                                         |
+| Provider fails or crashes                   | The last view with `health.state: 'unreachable'`, then `expired` if it doesn't recover before `expiresAt` |
+| Provider drops your versions                | `closed` with `unsupported_version`                                                                       |
+| Provider raises `keyspace`                  | `closed` with `replaced`                                                                                  |
+| A grant, approval or declaration is removed | `closed` with `revoked`                                                                                   |
+| The resource is deleted                     | `closed` with `missing`                                                                                   |
+| Your own plugin reloads                     | `next` answers `ended`                                                                                    |
+
+#### Reporting a change
+
+After committing a change, a provider calls
+`ctx.liveResources.changed({ projectKey, type, key })` from the command, job or event that made it. The
+call carries no data. It asks the host to read the resource again, if anyone is watching it. A burst of
+calls becomes one read, and a change that lands during a read causes another one, so no write is missed.
+A read-only command can't call it.
+
+If the data can change while no command of yours is running, set `freshness.staleAt`. The host reads
+again at that time, but never sooner than five seconds after the last read. It also reads a watched
+resource every two and a half minutes to renew the reader's access.
+
 #### Frames
 
 - A `snapshot` holds every record. `reset` is `null` on a first read. Otherwise it says why the
@@ -786,8 +837,7 @@ you support older ones. `provider_failed` is logged on the host with a reason bu
 - A `change` holds whole changed records and removed IDs since `base`. The revision may skip numbers,
   because several changes to one record can be sent as one. With nothing changed, it only
   refreshes the condition below.
-- `closed` ends a view. A one-time read never returns it. It is part of the contract for delivery
-  that stays open.
+- `closed` ends a view. Only `next` returns it.
 
 Send state this way, not events that must each be seen. Keep ordered history and command receipts in
 the provider's own requests.

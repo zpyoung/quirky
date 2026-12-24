@@ -1,3 +1,4 @@
+import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import type { SessionLaunchParams } from '../../shared/plugins/session-operations'
 import { operationDigest } from './plugin-workflow-store'
 import {
@@ -18,6 +19,8 @@ export type RequestDependency = (target: {
 }) => void
 export type RequestScope = {
   check: () => void
+  /** Who the running command is for, as the host authenticated it. */
+  caller?: PluginInvocation
   dependency?: RequestDependency
   authorizeSessionLaunch?: (params: SessionLaunchParams) => Promise<SessionLaunchParams>
 }

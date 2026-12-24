@@ -6,13 +6,14 @@ import {
   resolveResourceVersion,
   type LiveResourceRead,
   type ResourceAddress,
+  type ResourceCursor,
   type ResourceLocator,
   type ResourceProviderRequest
 } from '../../packages/plugin-sdk/live-resources'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import {
   liveResourceOpenParams,
-  liveResourceOpenResult,
+  type LiveResourceOpenParams,
   type LiveResourceOpenResult
 } from '../../shared/plugins/live-resources'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
@@ -30,9 +31,9 @@ export type LiveResourcePorts = {
   projectGrants?: ProjectGrantsSource
 }
 
-type Unavailable = Extract<LiveResourceOpenResult, { status: 'unavailable' }>
+export type LiveResourceUnavailable = Extract<LiveResourceOpenResult, { status: 'unavailable' }>
 
-function unavailable(reason: Unavailable['reason']): Unavailable {
+function unavailable(reason: LiveResourceUnavailable['reason']): LiveResourceUnavailable {
   return { status: 'unavailable', reason }
 }
 
@@ -50,7 +51,7 @@ function declaredRead(
 }
 
 function readTarget(
-  resource: ReturnType<typeof liveResourceOpenParams.parse>['resource']
+  resource: LiveResourceOpenParams['resource']
 ): { locator: ResourceLocator; saved: ResourceAddress | null } | null {
   if (!('version' in resource)) {
     return { locator: resource, saved: null }
@@ -65,19 +66,21 @@ function readTarget(
   return null
 }
 
-/**
- * Reads one resource from the plugin that owns it. Both grants are checked again on every call,
- * before and after the provider runs, so a saved address or a cursor never stands in for access.
- */
-export async function openLiveResource(
+/** One reader's current right to one resource, with the version and fields it may see. */
+export type LiveResourceGrant = {
+  reader: ValidDiscoveredPlugin
+  provider: ValidDiscoveredPlugin
+  address: ResourceAddress
+  handler: string
+  fields: string[]
+}
+
+/** Finds the provider and checks both plugins' approval, declarations and project grants. */
+export function authorizeLiveResource(
   reader: ValidDiscoveredPlugin,
-  input: unknown,
-  ports: LiveResourcePorts,
-  checkCaller: () => void
-): Promise<LiveResourceOpenResult> {
-  const { projectKey, resource, since } = liveResourceOpenParams.parse(input)
-  const { find, approved, ensure, projectGrants } = ports
-  checkCaller()
+  { projectKey, resource }: Pick<LiveResourceOpenParams, 'projectKey' | 'resource'>,
+  { find, approved, ensure, projectGrants }: LiveResourcePorts
+): { status: 'granted'; grant: LiveResourceGrant } | LiveResourceUnavailable {
   if (!approved(reader) || !holdsProjectGrant(reader, projectKey, projectGrants)) {
     throw new Error('scope_denied')
   }
@@ -118,73 +121,124 @@ export async function openLiveResource(
   if (!version.ok) {
     return unavailable(version.reason)
   }
-  const { schema, fields } = version
+  return {
+    status: 'granted',
+    grant: {
+      reader,
+      provider,
+      handler: offered.handler,
+      fields: version.fields,
+      address: {
+        version: RESOURCE_ADDRESS_VERSION,
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        provider: locator.provider,
+        projectKey,
+        type: locator.type,
+        keyspace: offered.keyspace,
+        key: locator.key,
+        schema: version.schema
+      }
+    }
+  }
+}
 
+/** Throws `scope_denied` without the project, and `stale_generation` once either plugin changed. */
+export function checkLiveResourceGrant(
+  { reader, provider, address: { projectKey } }: LiveResourceGrant,
+  { find, approved, projectGrants }: LiveResourcePorts
+): void {
+  const plugins = [reader, provider]
+  if (!plugins.every((plugin) => holdsProjectGrant(plugin, projectKey, projectGrants))) {
+    throw new Error('scope_denied')
+  }
+  requireUnchangedPlugins(plugins, projectKey, find, approved)
+}
+
+export function isScopeDenied(error: unknown): boolean {
+  return error instanceof Error && error.message === 'scope_denied'
+}
+
+/** Logged without the provider's message, which could quote records the reader may not see. */
+export function refuseProvider(
+  { address }: LiveResourceGrant,
+  reason: string
+): LiveResourceUnavailable {
+  console.warn(
+    `[plugin-live-resources] ${address.provider} could not serve ${address.type}: ${reason}`
+  )
+  return unavailable('provider_failed')
+}
+
+/** Asks the provider once. The grant is checked again before and after its handler runs. */
+export async function readLiveResource(
+  grant: LiveResourceGrant,
+  since: ResourceCursor | null,
+  ports: LiveResourcePorts,
+  checkCaller: () => void = () => {}
+): Promise<LiveResourceOpenResult> {
+  const { reader, provider, address, handler, fields } = grant
+  const { projectKey, type, key, schema } = address
   const check = () => {
     checkCaller()
-    const plugins = [reader, provider]
-    if (!plugins.every((plugin) => holdsProjectGrant(plugin, projectKey, projectGrants))) {
-      throw new Error('scope_denied')
-    }
-    requireUnchangedPlugins(plugins, projectKey, find, approved)
+    checkLiveResourceGrant(grant, ports)
   }
-  const refuseProvider = (reason: string) => {
-    console.warn(
-      `[plugin-live-resources] ${provider.pluginKey} could not serve ${locator.type}: ${reason}`
-    )
-    return unavailable('provider_failed')
+  if (!ports.ensure) {
+    throw new Error('scope_denied')
   }
-  const request: ResourceProviderRequest = {
-    type: locator.type,
-    key: locator.key,
-    schema,
-    // A cursor counts changes to one schema version's records, so it can't cross over.
-    since: since?.schema === schema ? since : null
-  }
+  const request: ResourceProviderRequest = { type, key, schema, since }
   let answer: unknown
   try {
-    const worker = await ensure(provider)
+    const worker = await ports.ensure(provider)
     check()
-    answer = await worker.invokeCommand(offered.handler, request, {
+    answer = await worker.invokeCommand(handler, request, {
       kind: 'plugin',
       subject: reader.pluginKey,
       projectKeys: [projectKey]
     })
   } catch {
     check()
-    // Its message could quote paths or records the reader may not see.
-    return refuseProvider('handler_failed')
+    return refuseProvider(grant, 'handler_failed')
   }
   check()
 
-  const reading = readProviderFrame(answer, { schema, fields, since: request.since })
+  const reading = readProviderFrame(answer, { schema, fields, since })
   if (!reading.ok) {
-    return refuseProvider(reading.reason)
+    return refuseProvider(grant, reading.reason)
   }
   if (reading.frame.kind === 'missing') {
     return unavailable('missing')
   }
-  const envelope = {
-    contract: LIVE_RESOURCE_CONTRACT,
-    address: {
-      version: RESOURCE_ADDRESS_VERSION,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      provider: locator.provider,
-      projectKey,
-      type: locator.type,
-      keyspace: offered.keyspace,
-      key: locator.key,
-      schema
-    },
-    expiresAt: Date.now() + LIVE_RESOURCE_READ_TTL_MS
-  }
-  const changedSchema = since !== undefined && request.since === null
-  return liveResourceOpenResult.parse({
+  return {
     status: 'open',
     frame: {
-      ...envelope,
-      ...reading.frame,
-      ...(changedSchema ? { reset: 'schema_changed' } : {})
+      contract: LIVE_RESOURCE_CONTRACT,
+      address,
+      expiresAt: Date.now() + LIVE_RESOURCE_READ_TTL_MS,
+      ...reading.frame
     }
-  })
+  }
+}
+
+/**
+ * Reads one resource from the plugin that owns it. Both grants are checked again on every call,
+ * before and after the provider runs, so a saved address or a cursor never stands in for access.
+ */
+export async function openLiveResource(
+  reader: ValidDiscoveredPlugin,
+  input: unknown,
+  ports: LiveResourcePorts,
+  checkCaller: () => void
+): Promise<LiveResourceOpenResult> {
+  const { since, ...target } = liveResourceOpenParams.parse(input)
+  checkCaller()
+  const access = authorizeLiveResource(reader, target, ports)
+  if (access.status !== 'granted') {
+    return access
+  }
+  // A cursor counts changes to one schema version's records, so it can't cross over.
+  const continues = since?.schema === access.grant.address.schema
+  const result = await readLiveResource(access.grant, continues ? since : null, ports, checkCaller)
+  return since && !continues && result.status === 'open' && result.frame.kind === 'snapshot'
+    ? { status: 'open', frame: { ...result.frame, reset: 'schema_changed' } }
+    : result
 }
