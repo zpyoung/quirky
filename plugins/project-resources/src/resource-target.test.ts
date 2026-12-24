@@ -60,6 +60,7 @@ it.each([
   'https://hooks.slack.com/services/T000/B000/abc',
   'https://discord.com/api/webhooks/1/abc',
   'https://example.com/login?next=https%3A%2F%2Fexample.com%2F%3Fpassword%3Dabc',
+  'https://example.com/login?next=%2Fcallback%3Ftoken%3Dabc',
   'https://example.com/ghp_abcdefghijklmnopqrstuvwxyz0123456789'
 ])('refuses an address that carries a credential: %s', (url) => {
   const error = refusal({ kind: 'url', url })
@@ -71,6 +72,7 @@ it('keeps ordinary parameters that only resemble credentials', () => {
   for (const url of [
     'https://example.com/list?pageToken=abc&key=status&code=200',
     'https://example.com/docs/tokens#token-format',
+    'https://example.com/search?q=which%20token%3F',
     'https://example.com/sk-learn-pipelines-for-new-teams',
     'https://example.com/?token='
   ]) {

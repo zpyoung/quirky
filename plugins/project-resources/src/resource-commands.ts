@@ -150,8 +150,11 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
     if (input.label && holdsCredential(input.label)) {
       throw new ReferenceRefusal('credentials_refused')
     }
-    const source = resolveTarget(input.target, catalog, input.projectKey)
-    return store.save(operation, { source, label: input.label, savedFrom: 'desktop' })
+    return store.save(operation, {
+      resolveSource: () => resolveTarget(input.target, catalog, input.projectKey),
+      label: input.label,
+      savedFrom: 'desktop'
+    })
   }),
   'resources.rename': command(renameInput, 'write', ({ store, input }) => {
     if (input.label && holdsCredential(input.label)) {

@@ -161,6 +161,7 @@ async function start() {
       main.removeAttribute('aria-busy')
       // A lost grant looks like a lost connection, so nothing read earlier stays on screen.
       Object.assign(state, { projects: null, key: null, items: [], cursor: null })
+      scope.replaceChildren()
       render()
       say(UNREACHABLE, true)
     }

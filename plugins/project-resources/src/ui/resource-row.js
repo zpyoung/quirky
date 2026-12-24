@@ -35,6 +35,7 @@ function renameEditor(entry, editing, { t, save, cancel }) {
     placeholder: entry.source.name,
     input: () => {
       editing.draft = input.value
+      editing.operationId = crypto.randomUUID()
     },
     keydown: (event) => {
       if (event.isComposing) {

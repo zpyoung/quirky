@@ -110,9 +110,10 @@ export function addressHoldsCredential(url: URL, depth = 0): boolean {
     if (namesCredential(name)) {
       return true
     }
-    if (!/^https?:/i.test(value) || !URL.canParse(value)) {
+    // A redirect target is often a path on the same site, such as /callback?token=...
+    if (!/^https?:|[?#]/i.test(value) || !URL.canParse(value, url)) {
       return false
     }
-    return depth === MAX_NESTED_ADDRESSES || addressHoldsCredential(new URL(value), depth + 1)
+    return depth === MAX_NESTED_ADDRESSES || addressHoldsCredential(new URL(value, url), depth + 1)
   })
 }

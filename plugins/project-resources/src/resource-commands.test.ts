@@ -19,11 +19,13 @@ const PAGE = 'https://example.com/guide'
 
 let directory: string
 let approved: string[]
+let worktrees: ProjectCatalog['worktrees']
 let operations = 0
 
 beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'project-resources-'))
   approved = [APP, TWIN, NOTES]
+  worktrees = [{ id: 'repo-app::/work/app', repoId: 'repo-app', projectId: 'app' }]
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -45,7 +47,7 @@ function context(invocation: Invocation | undefined = DESKTOP): ResourceContext 
     folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }].filter(() =>
       approved.includes(NOTES)
     ),
-    worktrees: [{ id: 'repo-app::/work/app', repoId: 'repo-app', projectId: 'app' }],
+    worktrees,
     detached: []
   }
   return {
@@ -151,6 +153,25 @@ it('repeats the first result for a retry and never restores a removed resource',
   expect(await call('resources.save', request)).toMatchObject({ code: 'already_removed' })
   expect((await list(APP)).items).toEqual([])
   expect((await save(APP, PAGE)).status).toBe('saved')
+})
+
+it('repeats a save whose workspace was deleted before the reply arrived', async () => {
+  const request = {
+    projectKey: APP,
+    operationId: nextOperation(),
+    target: {
+      kind: 'workspace-path',
+      workspaceKey: 'worktree:repo-app::/work/app',
+      path: 'plan.md'
+    }
+  }
+  const first = await call('resources.save', request)
+  expect(first).toMatchObject({ ok: true, value: { status: 'saved' } })
+  worktrees = []
+  expect(await call('resources.save', request)).toEqual(first)
+  expect(await call('resources.save', { ...request, operationId: nextOperation() })).toMatchObject({
+    code: 'unknown_workspace'
+  })
 })
 
 it('gives no hint that a resource exists in another project', async () => {

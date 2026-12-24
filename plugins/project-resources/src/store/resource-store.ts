@@ -101,10 +101,13 @@ export class ResourceStore {
     }
   }
 
-  /** Saving a source that is already here returns it unchanged, including its label. */
+  /**
+   * Saving a source that is already here returns it unchanged, including its label. The source is
+   * resolved only for a new operation, so a retry still answers after its workspace is gone.
+   */
   save(
     operation: Operation,
-    input: { source: ResourceSource; label: string | null; savedFrom: 'desktop' }
+    input: { resolveSource: () => ResourceSource; label: string | null; savedFrom: 'desktop' }
   ): SaveResult {
     return inTransaction(this.db, () => {
       const receipt = this.receipt(operation)
@@ -115,7 +118,8 @@ export class ResourceStore {
         }
         return { status: receipt.outcome === 'exists' ? 'exists' : 'saved', entry }
       }
-      const existing = this.byIdentity(input.source.identity)
+      const source = input.resolveSource()
+      const existing = this.byIdentity(source.identity)
       if (existing) {
         this.record(operation, existing.id, 'exists')
         return { status: 'exists', entry: existing }
@@ -133,8 +137,8 @@ export class ResourceStore {
           this.projectKey,
           id,
           ENTRY_VERSION,
-          input.source.identity,
-          JSON.stringify(input.source),
+          source.identity,
+          JSON.stringify(source),
           JSON.stringify({ label: input.label }),
           JSON.stringify({ savedFrom: input.savedFrom }),
           at,

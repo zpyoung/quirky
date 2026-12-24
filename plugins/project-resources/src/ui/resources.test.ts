@@ -107,6 +107,42 @@ it('retries a save whose reply was lost as the same operation', async () => {
   expect(address.value).toBe('')
 })
 
+it('sends an edited name as a new operation after a lost reply', async () => {
+  const requests: Request[] = []
+  answers['resources.rename'] = (input) => {
+    requests.push(input)
+    throw new Error('disconnected')
+  }
+  await openPanel()
+  press('Rename Guide')
+  const rename = async (name: string) => {
+    const input = find<HTMLInputElement>('#resources input')
+    input.value = name
+    input.dispatchEvent(new Event('input'))
+    const save = find<HTMLButtonElement>('#resources .primary')
+    save.click()
+    await vi.waitFor(() => expect(find<HTMLButtonElement>('#save').disabled).toBe(false))
+    save.click()
+    await vi.waitFor(() => expect(find<HTMLButtonElement>('#save').disabled).toBe(false))
+  }
+  await rename('First')
+  await rename('Second')
+  expect(requests.map(({ label }) => label)).toEqual(['First', 'First', 'Second', 'Second'])
+  const ids = requests.map(({ operationId }) => operationId)
+  expect(ids[1]).toBe(ids[0])
+  expect(ids[3]).toBe(ids[2])
+  expect(ids[2]).not.toBe(ids[0])
+})
+
+it('clears project names and resources when access is lost', async () => {
+  await openPanel()
+  host.invoke.mockRejectedValue(new Error('scope_denied'))
+  press('Refresh')
+  await vi.waitFor(() => expect(find('#feedback').getAttribute('role')).toBe('alert'))
+  expect(rows()).toEqual([])
+  expect(find('#scope').children).toHaveLength(0)
+})
+
 it('removes a resource only after it is confirmed', async () => {
   answers['resources.unlink'] = () => ({ ok: true, value: { status: 'unlinked', id: 'a' } })
   await openPanel()
