@@ -24,8 +24,8 @@ import {
   sourceSnapshotOpenResult,
   sourceSnapshotReadResult
 } from '../../shared/plugins/source-snapshots'
-import type { ResolvedSnapshotWorkspace } from './plugin-snapshot-workspace'
 import { authorizeSource } from './plugin-source-identity'
+import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
 import { PluginWorkflows } from './plugin-workflows'
 
 const execFileAsync = promisify(execFile)

@@ -5,12 +5,7 @@ import {
   resolveFolderWorkspaceStatusPath
 } from '../project-groups/folder-workspace-path-status'
 import { resolveWorktreeLaunchHost } from '../runtime/worktree-launch-host-repo'
-
-export type ResolvedSnapshotWorkspace = {
-  kind: 'git' | 'folder'
-  path: string
-  remote: boolean
-} | null
+import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
 
 export type SnapshotWorkspaceSources = {
   store: Pick<Store, 'getFolderWorkspaces' | 'getProjectGroups' | 'getRepos'>
