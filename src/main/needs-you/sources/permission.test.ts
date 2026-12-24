@@ -178,6 +178,78 @@ describe('PermissionSource', () => {
     dispose()
   })
 
+  const countdownCommand = 'rm $S/*.png; node $S/shot.mjs $S; echo $?; ls $S/*.png'
+  const countdown =
+    '⚠ Claude Code will automatically block this request in 1:32, to avoid holding up an unattended session'
+
+  // neither round showed a countdown alone; this screen takes round 20's countdown without its removal warning
+  it('keeps Yes, No and the agent’s words beside a countdown alone', () => {
+    const { source, state, open, dispose } = setup()
+    state.row = row({
+      state: 'waiting',
+      interactivePrompt: deriveInteractivePrompt(
+        'Bash',
+        { command: countdownCommand },
+        'PermissionRequest'
+      )
+    })
+    state.screen = [
+      ' Bash command',
+      ' Retake the week screenshots',
+      ` ${'╌'.repeat(100)}`,
+      ` │ ${countdownCommand}`,
+      ` ${'╌'.repeat(100)}`,
+      ' ⚠ Claude Code will automatically block this request in 1:32, to avoid holding up an unattended',
+      ' session',
+      ' Do you want to proceed?',
+      ' ❯ 1. Yes',
+      '   2. No',
+      ' tab to amend · ctrl+x r to report unwanted prompt · esc to cancel'
+    ]
+    source.observe(moved('needs-you'))
+    expect(open()[0]).toMatchObject({
+      answerShape: 'allow-deny',
+      permissionWarning: countdown,
+      context: `${countdown}\n\nI need to rebuild before the tests.`
+    })
+    dispose()
+  })
+
+  // round 22's clipped dialog (perm8-terminal.png): the heading has scrolled away and 12 lines are hidden
+  it('shows the removal warning and its countdown on a clipped dialog, with no Yes or No', () => {
+    const { source, state, open, dispose } = setup()
+    const command = `node $S/shot.mjs <<'EOF'\nprocess.exit(0);\nEOF\n${countdownCommand}`
+    state.row = row({
+      state: 'waiting',
+      interactivePrompt: deriveInteractivePrompt('Bash', { command }, 'PermissionRequest')
+    })
+    state.screen = [
+      ' │ process.exit(0);',
+      ' │ EOF',
+      ` │ ${countdownCommand}`,
+      ` ${'╌'.repeat(100)}`,
+      ' │ Dangerous rm operation on possibly-empty variable path: $S/*.png in `rm $S/*.png` (rewrite it as',
+      ' │ "${S:?}"/*.png or use a literal path)',
+      ' ⚠ Claude Code will automatically block this request in 1:10, to avoid holding up an unattended',
+      ' session',
+      ' Do you want to proceed?',
+      ' ❯ 1. Yes',
+      '   2. No',
+      ' ↑ 12 more lines',
+      ' tab to amend · ctrl+x r to report unwanted prompt · esc to cancel'
+    ]
+    source.observe(moved('needs-you'))
+    const warning =
+      'Dangerous rm operation on possibly-empty variable path: $S/*.png in `rm $S/*.png` (rewrite it as "${S:?}"/*.png or use a literal path) ⚠ Claude Code will automatically block this request in 1:10, to avoid holding up an unattended session'
+    expect(open()[0]).toMatchObject({
+      answerShape: 'none',
+      answerOptions: [],
+      permissionWarning: warning,
+      context: warning
+    })
+    dispose()
+  })
+
   it('removes inline answers when a verified dialog becomes unreadable, without replacing the item', () => {
     const { source, state, open, dispose } = setup()
     state.row = row({

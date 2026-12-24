@@ -389,7 +389,10 @@ export class PermissionSource {
         : null
     const canAnswerApproval = selection !== null && !selection.warning
     const warning = screen ? claudeBashPermissionWarning(screen) : null
-    const context = warning ?? wait.context
+    const context =
+      canAnswerApproval && warning && wait.context
+        ? `${warning}\n\n${wait.context}`
+        : (warning ?? wait.context)
     const title = wait.title.slice(0, INBOX_ITEM_TITLE_MAX)
     const origin = describeItemOrigin({
       worktreeId: workspace.worktreeId,

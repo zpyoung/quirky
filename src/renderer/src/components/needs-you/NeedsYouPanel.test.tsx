@@ -247,6 +247,32 @@ describe('NeedsYouPanel', () => {
     }
   )
 
+  it('shows Claude’s countdown beside Yes and No on a collapsed approval (round 20)', () => {
+    const countdown =
+      '⚠ Claude Code will automatically block this request in 1:32, to avoid holding up an unattended session'
+    seed(
+      ledger(LOCAL, [
+        needsYouItemView(
+          inboxItem({
+            ...permission(),
+            source: { kind: 'terminal-approval', id: 'pane-1', worktreeId: 'wt-invoice' },
+            title: 'Run rm $S/*.png',
+            command: 'rm $S/*.png',
+            context: countdown,
+            permissionWarning: countdown,
+            answerOptions: [
+              { id: 'allow', label: 'Yes' },
+              { id: 'deny', label: 'No' }
+            ]
+          })
+        )
+      ])
+    )
+    renderPanel()
+    expect(screen.getByText(countdown, { exact: true })).toBeVisible()
+    expect(screen.getByRole('button', { name: /^Yes$/ })).toBeVisible()
+  })
+
   it('names the avatar on the cleanup approval that has no workspace (round 22)', () => {
     const title = 'The avatar wants to: Remove these 23 merged worktrees from Quirky and git'
     seed(
