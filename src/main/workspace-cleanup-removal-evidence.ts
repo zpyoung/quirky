@@ -9,6 +9,7 @@ import {
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
 import { readWorkspaceCleanupTerminalActivity } from './workspace-cleanup-terminal-activity'
+import { readWorkspaceCleanupHold } from './workspace-cleanup-holds'
 
 /** Adds fresh host-owned loss protections; evidence for another host never earns a removal proof. */
 export async function verifyWorkspaceCleanupRemovalCandidates(
@@ -16,7 +17,14 @@ export async function verifyWorkspaceCleanupRemovalCandidates(
   runtime: QuirkyRuntimeService,
   candidates: WorkspaceCleanupCandidate[]
 ): Promise<WorkspaceCleanupCandidate[]> {
-  const ps = await runtime.getWorktreePs(100_000, true)
+  const ps = await runtime.getWorktreePs(
+    100_000,
+    true,
+    false,
+    candidates
+      .filter((candidate) => candidate.executionHostId === LOCAL_EXECUTION_HOST_ID)
+      .map((candidate) => candidate.worktreeId)
+  )
   if (ps.truncated) {
     throw new Error('Could not list every workspace for removal review.')
   }
@@ -42,7 +50,13 @@ export async function verifyWorkspaceCleanupRemovalCandidates(
       summary.agents.some((agent) => agent.state !== 'done'),
       dirtyEditorWorktreeIds(store, runtime).has(worktreeIdentityKey(candidate.worktreeId))
     )
-    const blockers = [...input.blockers]
+    const blockers = input.blockers.filter(
+      (blocker) =>
+        blocker !== 'avatar-held' ||
+        activity !== 'idle' ||
+        summary.agents.some((agent) => agent.state !== 'done') ||
+        readWorkspaceCleanupHold(candidate.worktreeId, true) === 'avatar-held'
+    )
     if (summary.workspaceKind === 'folder-workspace') {
       blockers.push('folder-repo')
     }

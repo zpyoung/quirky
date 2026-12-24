@@ -118,18 +118,62 @@ describe('avatar worktree batch removal', () => {
     }
   )
 
-  it('reports unsafe or unverifiable worktrees without putting them on the card', async () => {
+  it('lists unsafe worktrees and their reasons on the card before approving the safe ones', async () => {
     const { harness, candidates, invoke } = setup()
     candidates[0]!.git.clean = false
     candidates[0]!.blockers = ['dirty-files']
     const result = await invoke()
     expect(result.result).toMatchObject({
       rows: expect.arrayContaining([
-        { worktree: BILLING_WORKTREE, outcome: 'kept', reason: 'dirty-files' },
+        {
+          worktree: BILLING_WORKTREE,
+          outcome: 'kept',
+          reason: 'It has uncommitted changes or untracked files'
+        },
         { worktree: WEB_WORKTREE, outcome: 'removed' }
       ])
     })
-    expect(harness.floor.holds[0]?.verified?.display.join('\n')).not.toContain(BILLING_WORKTREE)
+    const display = harness.floor.holds[0]?.verified?.display.join('\n')
+    expect(display).toContain('Keeping 1 worktree')
+    expect(display).toContain('Finished billing')
+    expect(display).toContain(BILLING_WORKTREE)
+    expect(display).toContain('uncommitted changes or untracked files')
+    expect(removals(harness)).toHaveLength(1)
+  })
+
+  it('names ignored notes and an incomplete file check among worktrees staying untouched', async () => {
+    const { harness, candidates, invoke } = setup()
+    candidates[0]!.blockers = ['ignored-files']
+    candidates[0]!.git.atRiskLocalFiles = {
+      count: 1,
+      paths: ['.memsearch/'],
+      complete: false
+    }
+    harness.floor.whileHeld = () => {
+      expect(removals(harness)).toHaveLength(0)
+      expect(harness.floor.holds[0]?.verified?.display.at(-1)).toBe(
+        `Runewright / Finished billing\n${BILLING_WORKTREE}\nIt may hold local files that Git does not save\nLocal files Git does not save would be lost:\n  .memsearch/\nCould not finish checking local files Git ignores; more files may be lost.`
+      )
+    }
+    await invoke()
+    expect(removals(harness).map((call) => call.params)).toEqual([
+      expect.objectContaining({ worktree: `id:${WEB_WORKTREE}` })
+    ])
+  })
+
+  it('lists unverifiable targets in the kept section without approving their removal', async () => {
+    const { harness, candidates, invoke } = setup()
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'workspaceCleanup.scan', () => ({
+      candidates: candidates.slice(0, 1)
+    }))
+    await invoke()
+    const display = harness.floor.holds[0]?.verified?.display.join('\n') ?? ''
+    const [approved, kept] = display.split('Keeping 1 worktree')
+    expect(approved).not.toContain(WEB_WORKTREE)
+    expect(kept).toContain(WEB_WORKTREE)
+    expect(kept).toContain(
+      'Quirky could not check whether this one is safe to remove, so it stays.'
+    )
     expect(removals(harness)).toHaveLength(1)
   })
 

@@ -53,6 +53,8 @@ export type CallFrame = {
   target: AvatarTarget | null
   dryRun: boolean
   signal?: AbortSignal
+  /** The batch owns file-loss review and binds its evidence to the host's final removal. */
+  reviewedWorktreeBatch?: true
   /** The bot whose session makes the call; absent for the avatar. */
   bot?: BotSessionRole
 }

@@ -5,6 +5,9 @@ import type { WorkspaceCleanupCandidate } from '../shared/workspace-cleanup'
 import { LOCAL_EXECUTION_HOST_ID } from '../shared/execution-host'
 import { verifyWorkspaceCleanupRemovalCandidates } from './workspace-cleanup-removal-evidence'
 import { readWorkspaceCleanupTerminalActivity } from './workspace-cleanup-terminal-activity'
+import { readWorkspaceCleanupHold } from './workspace-cleanup-holds'
+
+vi.mock('./workspace-cleanup-holds', () => ({ readWorkspaceCleanupHold: vi.fn() }))
 
 vi.mock('./workspace-cleanup-terminal-activity', () => ({
   readWorkspaceCleanupTerminalActivity: vi.fn()
@@ -75,12 +78,16 @@ function setup(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: removal evidence needs only a workspace roster; terminal probing is isolated at its provider boundary.
   const runtime = {
-    getWorktreePs: async () => ({ worktrees: [summary], truncated: options.truncated ?? false })
+    getWorktreePs: vi.fn(async () => ({
+      worktrees: [summary],
+      truncated: options.truncated ?? false
+    }))
   } as unknown as QuirkyRuntimeService
   return { store, runtime }
 }
 
 beforeEach(() => {
+  vi.mocked(readWorkspaceCleanupHold).mockReturnValue(null)
   vi.mocked(readWorkspaceCleanupTerminalActivity).mockResolvedValue('idle')
 })
 
@@ -111,6 +118,45 @@ describe('owner-host evidence for lossless removal', () => {
     expect(checked?.blockers).toContain(
       activity === 'running' ? 'running-terminal' : 'terminal-liveness-unknown'
     )
+  })
+
+  it('requests host activity for exact candidates, including hidden external worktrees', async () => {
+    const { store, runtime } = setup()
+    await verifyWorkspaceCleanupRemovalCandidates(store, runtime, [candidate()])
+    expect(runtime.getWorktreePs).toHaveBeenCalledWith(100_000, true, false, [ID])
+  })
+
+  it('lets a requested removal pass a finished agent report held by the avatar', async () => {
+    vi.mocked(readWorkspaceCleanupHold).mockImplementation((_id, ignoreFinishedReports) =>
+      ignoreFinishedReports ? null : 'avatar-held'
+    )
+    const { store, runtime } = setup({ agent: 'done' })
+    const row = candidate()
+    row.blockers = ['avatar-held']
+    const [checked] = await verifyWorkspaceCleanupRemovalCandidates(store, runtime, [row])
+    expect(checked).toMatchObject({ removalSafetyChecked: true, blockers: [] })
+  })
+
+  it.each([
+    ['workstream-member', 'idle', 'done'],
+    ['avatar-held', 'running', 'done'],
+    ['avatar-held', 'unknown', 'done'],
+    ['avatar-held', 'idle', 'working']
+  ] as const)('keeps %s when activity is %s and the agent is %s', async (hold, activity, agent) => {
+    vi.mocked(readWorkspaceCleanupHold).mockReturnValue(hold)
+    vi.mocked(readWorkspaceCleanupTerminalActivity).mockResolvedValue(activity)
+    const { store, runtime } = setup({ agent })
+    const row = candidate()
+    row.blockers = [hold]
+    const [checked] = await verifyWorkspaceCleanupRemovalCandidates(store, runtime, [row])
+    expect(checked?.blockers).toContain(hold)
+  })
+
+  it('keeps an unresolved question even when every agent is done', async () => {
+    vi.mocked(readWorkspaceCleanupHold).mockReturnValue('avatar-held')
+    const { store, runtime } = setup({ agent: 'done' })
+    const [checked] = await verifyWorkspaceCleanupRemovalCandidates(store, runtime, [candidate()])
+    expect(checked?.blockers).toContain('avatar-held')
   })
 
   it('never certifies the same checkout id on another host', async () => {

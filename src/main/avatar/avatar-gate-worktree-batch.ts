@@ -106,7 +106,12 @@ async function removeWorktreeBatch(
       if (plans.has(worktree)) {
         continue
       }
-      const child: CallFrame = { ...frame, verb, target: resolved.target }
+      const child: CallFrame = {
+        ...frame,
+        verb,
+        target: resolved.target,
+        reviewedWorktreeBatch: true
+      }
       const plan = await planRpcCall(svc, child, verb, { worktree: `id:${worktree}` })
       plans.set(worktree, { frame: child, plan })
     } catch (error) {
@@ -133,12 +138,18 @@ async function removeWorktreeBatch(
     return candidate.success ? [candidate.data] : []
   })
   const removals: Removal[] = []
+  const names = new Map(
+    candidates.map((candidate) => [
+      candidate.worktreeId,
+      `${candidate.repoName} / ${candidate.displayName || candidate.branch}`
+    ])
+  )
   for (const [worktree, entry] of plans) {
     const matches = candidates.filter((candidate) => candidate.worktreeId === worktree)
     const candidate = matches.length === 1 ? matches[0] : undefined
     const reason =
       candidate === undefined
-        ? 'The host could not verify lossless removal. Update that host if needed.'
+        ? 'Quirky could not check whether this one is safe to remove, so it stays.'
         : avatarWorktreeRemovalBlocker(candidate)
     if (candidate === undefined || reason !== null) {
       rows.push({ worktree, outcome: 'kept', reason: reason ?? 'Removal could not be verified.' })
@@ -157,7 +168,7 @@ async function removeWorktreeBatch(
   }
   assertCurrent(svc, frame)
   await svc.floor(frame, [...reasons], {
-    summary: `Remove these ${removals.length} merged worktrees from Quirky and git`,
+    summary: `Remove ${removals.length === 1 ? 'this merged worktree' : `these ${removals.length} merged worktrees`} from Quirky and git`,
     commands: [],
     worktreeId: null,
     verified: {
@@ -167,7 +178,16 @@ async function removeWorktreeBatch(
           ({ candidate }) =>
             `${candidate.repoName} / ${candidate.displayName || candidate.branch}\n${candidate.worktreeId}`
         ),
-        'Checked as merged, with no unsaved or unique local files at risk. Each is checked again before removal. Changed or unsafe worktrees stay and are reported. This approves only the worktrees listed above.'
+        'Checked as merged, with no unsaved or unique local files at risk. Each is checked again before removal. Changed or unsafe worktrees stay and are reported. This approves only the worktrees listed above.',
+        ...(rows.length === 0
+          ? []
+          : [
+              `Keeping ${rows.length} ${rows.length === 1 ? 'worktree' : 'worktrees'} (nothing inside them will be deleted):`,
+              ...rows.map(
+                (row) =>
+                  `${names.get(row.worktree) ?? row.worktree}\n${row.worktree}\n${row.reason}`
+              )
+            ])
       ]
     }
   })

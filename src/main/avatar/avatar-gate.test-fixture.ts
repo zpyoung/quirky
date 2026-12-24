@@ -15,7 +15,8 @@ export const SESSION_ID = 'avatar-session'
 export const REMOTE_HOST = 'runtime:env-remote'
 export const BILLING_WORKTREE = 'repo-billing::/work/billing'
 export const WEB_WORKTREE = 'repo-web::/work/web'
-export const FOLDER_WORKTREE = 'folder-notes::/work/notes'
+export const FOLDER_WORKTREE =
+  'folder-notes::/work/notes::workspace:11111111-2222-4333-8444-555555555555'
 
 type Handler = (params: unknown) => unknown
 
@@ -80,6 +81,13 @@ function defaultHandlers(): Map<string, Handler> {
     on('terminal.send', () => ({ send: { accepted: true } }))
     on('git.status', () => ({ upstreamStatus: { hasUpstream: true, ahead: 0 } }))
     on('worktree.ps', () => ({ worktrees: [] }))
+    on('workspaceCleanup.scan', () => ({
+      candidates: worktrees.map((worktree) => ({
+        worktreeId: worktree.id,
+        executionHostId: AVATAR_LOCAL_HOST_ID,
+        git: { atRiskLocalFiles: { count: 0, samplePaths: [], paths: [], complete: true } }
+      }))
+    }))
   }
   return handlers
 }

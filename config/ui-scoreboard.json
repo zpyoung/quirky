@@ -365,6 +365,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "avatar-worktree-cleanup-review",
+      "sourceSha": "4e26676a01f161aab32e773d7068b74f94ba4950",
+      "runId": 51485656299,
+      "specs": ["tests/e2e/avatar-confirmation-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "avatar-mercury-providers",
       "sourceSha": "44d3e6776105b5fa3c5b6c122cb16756c4338701",
       "runId": 49661395329,

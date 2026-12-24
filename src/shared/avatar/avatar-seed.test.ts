@@ -36,6 +36,12 @@ describe('avatar issue filing briefing', () => {
         /report promptly if the requested feature already exists or the request is blocked/
       )
       expect(seed).toMatch(/Relay that finding at the next wake.*do not wait for the whole batch/)
+      expect(seed).toContain(
+        'For worktree cleanup, use `worktree.rmBatch` with the exact worktrees'
+      )
+      expect(seed).toContain('rebuildable files do not need deleting first')
+      expect(seed).toContain('Never send an agent to delete files or run `git worktree remove`')
+      expect(seed).toContain('keep inspection tasks read-only')
     }
   )
 })
