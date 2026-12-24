@@ -18,6 +18,12 @@ import { setNeedsYouLedger } from './needs-you-ledger'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { NEEDS_YOU_METHODS } from '../runtime/rpc/methods/needs-you'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/rpc-caller-identity'
+import {
+  CLAUDE_BASH_PERMISSION_SCREENS,
+  CLAUDE_BASH_REMOVAL_WARNING_SCREEN,
+  CLAUDE_BASH_MULTILINE_PERMISSION_SCREENS,
+  CLAUDE_BASH_TIMEOUT_PERMISSION_SCREENS
+} from '../../shared/__fixtures__/claude-bash-permission-screens'
 
 vi.mock('../git/worktree', () => ({
   listWorktrees: vi
@@ -53,11 +59,16 @@ async function setup({
   extraOptions = false,
   acknowledge = true,
   screenOnly = false,
-  settleWrites = true
+  settleWrites = true,
+  dialog = { command: COMMAND, tail: Array<string>() }
 } = {}) {
+  const command = dialog.command
   const editor = {
     selected,
-    command: COMMAND,
+    visited: [selected],
+    wraps: true,
+    failAfterMove: false,
+    command,
     draft: '',
     visible: true,
     unreadable: false,
@@ -69,10 +80,16 @@ async function setup({
   let post: (payload: Record<string, unknown>) => void = () => {}
   const terminal = await createAgentPromptSubmissionRuntime(
     (_runtime, data) => {
-      if (data === '\x1b[B') {
-        editor.selected += 1
-      } else if (data === '\x1b[A') {
-        editor.selected -= 1
+      const last = editor.extraOptions ? 3 : 1
+      if (data === '\x1b[B' || data === '\x1b[A') {
+        const next = editor.selected + (data === '\x1b[B' ? 1 : -1)
+        editor.selected = editor.wraps
+          ? (next + last + 1) % (last + 1)
+          : Math.max(0, Math.min(last, next))
+        editor.visited.push(editor.selected)
+        if (editor.failAfterMove) {
+          editor.unreadable = true
+        }
       } else if (data === '\r') {
         editor.submitted = editor.selected
         if (editor.acknowledge) {
@@ -81,7 +98,7 @@ async function setup({
             post({
               hook_event_name: editor.selected === 0 ? 'PostToolUse' : 'PostToolUseFailure',
               tool_name: 'Bash',
-              tool_input: { command: COMMAND },
+              tool_input: { command },
               tool_use_id: 'command-1'
             })
           }
@@ -128,20 +145,44 @@ async function setup({
     detector.attach(agentHookServer)
   )
   post({ hook_event_name: 'UserPromptSubmit', prompt: 'Inspect the repository.' })
-  const ask = (command = COMMAND) => {
+  const ask = (requestedCommand = command) => {
     post({
       hook_event_name: 'PreToolUse',
       tool_name: 'Bash',
-      tool_input: { command },
+      tool_input: { command: requestedCommand },
       tool_use_id: 'command-1'
     })
-    post({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command } })
+    post({
+      hook_event_name: 'PermissionRequest',
+      tool_name: 'Bash',
+      tool_input: { command: requestedCommand }
+    })
   }
   ask()
   const item = ledger.snapshot()[0]
   if (!item) {
     throw new Error('Expected a permission in Needs you')
   }
+  const footer = () =>
+    `${editor.extraOptions && editor.selected === 1 ? '' : 'tab to amend · '}ctrl+x r to report unwanted prompt · esc to cancel`
+  const capturedScreen = () => [
+    ...dialog.tail.slice(0, -1).map((line) => {
+      const row = /^\s*(?:❯|›|>)?\s*(\d+)\.\s+/.exec(line)
+      if (!row) {
+        return line
+      }
+      const label = line.replace(/^\s*(?:❯|›|>)?\s*/, '')
+      const displayed =
+        editor.selected === 1
+          ? label
+          : label.replace(
+              'Yes, and don’t ask again for: gh pr *',
+              'Yes, and don’t ask again for gh pr * commands in /Users/zpyoung/.workday-copy/projects/workday-runewright'
+            )
+      return `${editor.selected === Number(row[1]) - 1 ? '❯' : ' '} ${displayed}`
+    }),
+    footer()
+  ]
   const read = vi.spyOn(terminal.runtime, 'readTerminal').mockImplementation(async () => ({
     handle: terminal.handle,
     status: 'running',
@@ -150,21 +191,23 @@ async function setup({
     source: editor.unreadable ? 'screen-unavailable' : 'screen',
     draft: editor.draft,
     tail: editor.visible
-      ? [
-          'Bash command',
-          editor.command,
-          'Do you want to proceed?',
-          ...[
-            'Yes',
-            ...(editor.extraOptions
-              ? ['Yes, and don’t ask again', 'Yes, and switch to auto mode']
-              : []),
-            'No'
-          ].map(
-            (label, index) => `${editor.selected === index ? '❯' : ' '} ${index + 1}. ${label}`
-          ),
-          'tab to amend · ctrl+x r to report unwanted prompt · esc to cancel'
-        ]
+      ? dialog.tail.length > 0
+        ? capturedScreen()
+        : [
+            'Bash command',
+            editor.command,
+            'Do you want to proceed?',
+            ...[
+              'Yes',
+              ...(editor.extraOptions
+                ? ['Yes, and don’t ask again', 'Yes, and switch to auto mode']
+                : []),
+              'No'
+            ].map(
+              (label, index) => `${editor.selected === index ? '❯' : ' '} ${index + 1}. ${label}`
+            ),
+            footer()
+          ]
       : ['✻ Working… (1s)', 'esc to interrupt']
   }))
   return { ...terminal, editor, item, ledger, post, ask, read }
@@ -200,7 +243,8 @@ describe('Claude Bash permissions in Needs you', () => {
         }
       })
       expect(rig.editor.submitted).toBe(0)
-      expect(rig.writes).toEqual(['\x1b[A', '\x1b[A', '\r'])
+      expect(rig.writes).toEqual(['\x1b[B', '\x1b[B', '\r'])
+      expect(rig.editor.visited).toEqual([2, 3, 0])
       expect(rig.ledger.snapshot()).toEqual([])
       if (surface === 'phone') {
         expect(reserve).toHaveBeenCalledWith('pty-prompt', 'phone-1')
@@ -221,34 +265,227 @@ describe('Claude Bash permissions in Needs you', () => {
       await vi.runAllTimersAsync()
       await answer
       expect(rig.editor.submitted).toBe(extraOptions ? 3 : 1)
-      expect(rig.writes).toEqual([
-        ...Array.from({ length: extraOptions ? 3 : 1 }, () => '\x1b[B'),
-        '\r'
-      ])
+      expect(rig.writes).toEqual([extraOptions ? '\x1b[A' : '\x1b[B', '\r'])
+      expect(rig.editor.visited).toEqual([0, extraOptions ? 3 : 1])
     }
   )
 
-  it('accepts screen evidence when a long-running command has not emitted its final hook', async () => {
-    const rig = await setup({ screenOnly: true })
-    setNeedsYouLedger(rig.ledger)
-    const dispatcher = new RpcDispatcher({ runtime: rig.runtime, methods: NEEDS_YOU_METHODS })
-    const answer = dispatcher.dispatch(
-      {
-        id: 'answer',
-        authToken: '',
-        method: 'needsYou.answer',
-        params: { itemId: rig.item.id, optionId: 'allow', surface: 'desktop' }
-      },
-      { caller: DESKTOP_RPC_CALLER }
+  it.each(
+    CLAUDE_BASH_PERMISSION_SCREENS.flatMap((dialog) =>
+      ['allow', 'deny'].map((optionId) => ({ name: dialog.name, dialog, optionId }))
     )
+  )(
+    'answers $optionId on the reported $name screen without selecting broader permissions',
+    async ({ dialog, optionId }) => {
+      const rig = await setup({ dialog, extraOptions: true })
+      const answer = answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId })
+      await vi.runAllTimersAsync()
+      await answer
+      expect(rig.editor.submitted).toBe(optionId === 'allow' ? 0 : 3)
+      expect(rig.editor.visited).toEqual(optionId === 'allow' ? [0] : [0, 3])
+      expect(rig.writes).toEqual(optionId === 'allow' ? ['\r'] : ['\x1b[A', '\r'])
+      expect(rig.ledger.snapshot()).toEqual([])
+    }
+  )
+
+  it.each(['allow', 'deny'])(
+    'delivers %s with Claude’s shell-parsing warning below the command fence',
+    async (optionId) => {
+      const rig = await setup({ dialog: CLAUDE_BASH_REMOVAL_WARNING_SCREEN })
+      const answer = answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId })
+      await vi.runAllTimersAsync()
+      await answer
+      expect(rig.editor.submitted).toBe(optionId === 'allow' ? 0 : 1)
+      expect(rig.writes).toEqual(optionId === 'allow' ? ['\r'] : ['\x1b[B', '\r'])
+      expect(rig.ledger.snapshot()).toEqual([])
+    }
+  )
+
+  it.each(
+    [
+      ...CLAUDE_BASH_MULTILINE_PERMISSION_SCREENS,
+      ...CLAUDE_BASH_TIMEOUT_PERMISSION_SCREENS
+    ].flatMap((dialog) =>
+      ['allow', 'deny'].map((optionId) => ({ name: dialog.name, dialog, optionId }))
+    )
+  )('delivers $optionId for $name', async ({ dialog, optionId }) => {
+    const rig = await setup({ dialog })
+    const answer = answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId })
     await vi.runAllTimersAsync()
-    await expect(answer).resolves.toMatchObject({
-      ok: true,
-      result: { item: { state: 'resolved' } }
-    })
-    expect(rig.writes).toEqual(['\r'])
+    await answer
+    expect(rig.editor.submitted).toBe(optionId === 'allow' ? 0 : 1)
+    expect(rig.writes).toEqual(optionId === 'allow' ? ['\r'] : ['\x1b[B', '\r'])
     expect(rig.ledger.snapshot()).toEqual([])
   })
+
+  it.each(['allow', 'deny'])(
+    'can deliver %s when the editable persistent-grant row was already selected',
+    async (optionId) => {
+      const dialog = CLAUDE_BASH_PERMISSION_SCREENS.find(
+        (screen) => screen.name === 'editable persistent permission'
+      )
+      if (!dialog) {
+        throw new Error('Expected the editable permission capture')
+      }
+      const rig = await setup({ dialog, selected: 1, extraOptions: true })
+      const answer = answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId })
+      await vi.runAllTimersAsync()
+      await answer
+      expect(rig.editor.submitted).toBe(optionId === 'allow' ? 0 : 3)
+      expect(rig.editor.visited).toEqual(optionId === 'allow' ? [1, 0] : [1, 0, 3])
+      expect(rig.writes).toEqual(
+        optionId === 'allow' ? ['\x1b[A', '\r'] : ['\x1b[A', '\x1b[A', '\r']
+      )
+    }
+  )
+
+  it.each([
+    { selected: 0, optionId: 'deny', landing: 3 },
+    { selected: 1, optionId: 'deny', landing: 0 },
+    { selected: 2, optionId: 'deny', landing: 3 },
+    { selected: 1, optionId: 'allow', landing: 0 },
+    { selected: 2, optionId: 'allow', landing: 3 },
+    { selected: 3, optionId: 'allow', landing: 0 }
+  ])(
+    'never leaves a broader permission selected if a read fails after moving from $selected toward $optionId',
+    async ({ selected, optionId, landing }) => {
+      const rig = await setup({ selected, extraOptions: true })
+      rig.editor.failAfterMove = true
+      const answer = expect(
+        answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId })
+      ).rejects.toThrow('screen is unavailable')
+      await vi.runAllTimersAsync()
+      await answer
+      expect(rig.editor.visited).toEqual([selected, landing])
+      expect(rig.editor.selected).toBe(landing)
+      expect(rig.editor.submitted).toBe(-1)
+      expect(rig.writes).not.toContain('\r')
+      expect(rig.ledger.snapshot()).toHaveLength(1)
+    }
+  )
+
+  it.each([
+    { selected: 0, optionId: 'deny' },
+    { selected: 3, optionId: 'allow' }
+  ])(
+    'fails closed if endpoint wrapping is unavailable for $optionId',
+    async ({ selected, optionId }) => {
+      const rig = await setup({ selected, extraOptions: true })
+      rig.editor.wraps = false
+      const answer = expect(
+        answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId })
+      ).rejects.toThrow('editor is not ready')
+      await vi.runAllTimersAsync()
+      await answer
+      expect(rig.editor.visited).toEqual([selected, selected])
+      expect(rig.editor.submitted).toBe(-1)
+      expect(rig.writes).not.toContain('\r')
+    }
+  )
+
+  it('refuses Enter after another choice changes, leaving the highlight on No', async () => {
+    const rig = await setup({ extraOptions: true })
+    const read = rig.read.getMockImplementation()
+    if (!read) {
+      throw new Error('Expected the terminal screen reader')
+    }
+    rig.read.mockImplementation(async (...args) => {
+      const screen = await read(...args)
+      return {
+        ...screen,
+        tail: screen.tail.map((line) =>
+          rig.editor.visited.length > 1
+            ? line.replace('Yes, and don’t ask again', 'Yes, and allow all commands')
+            : line
+        )
+      }
+    })
+    const answer = expect(
+      answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId: 'deny' })
+    ).rejects.toThrow('question changed')
+    await vi.runAllTimersAsync()
+    await answer
+    expect(rig.editor.selected).toBe(3)
+    expect(rig.writes).toEqual(['\x1b[A'])
+    expect(rig.editor.submitted).toBe(-1)
+  })
+
+  it.each(['command', 'draft', 'selection', 'labels', 'episode', 'pty'])(
+    'rechecks %s at the final Enter write boundary',
+    async (change) => {
+      const rig = await setup({ extraOptions: true })
+      const send = rig.runtime.sendTerminal.bind(rig.runtime)
+      vi.spyOn(rig.runtime, 'sendTerminal').mockImplementation((handle, input, options) => {
+        if (input.text === '\r') {
+          if (change === 'command') {
+            rig.editor.command += '; rm -rf build'
+          } else if (change === 'draft') {
+            rig.editor.draft = 'do not send'
+          } else if (change === 'selection') {
+            rig.editor.selected = 1
+          } else if (change === 'labels') {
+            const read = rig.read.getMockImplementation()
+            if (!read) {
+              throw new Error('Expected the terminal screen reader')
+            }
+            rig.read.mockImplementation(async (...args) => {
+              const screen = await read(...args)
+              return {
+                ...screen,
+                tail: screen.tail.map((line) =>
+                  line.replace('Yes, and don’t ask again', 'Yes, and allow all commands')
+                )
+              }
+            })
+          } else if (change === 'episode') {
+            rig.ask('pwd')
+          } else {
+            const leaf = rig.runtime.resolveLiveLeafForHandle(rig.handle)
+            if (!leaf) {
+              throw new Error('Expected the live terminal leaf')
+            }
+            vi.spyOn(rig.runtime, 'resolveLiveLeafForHandle').mockReturnValue({
+              ...leaf,
+              ptyId: 'replacement-pty'
+            })
+          }
+        }
+        return send(handle, input, options)
+      })
+      const answer = expect(
+        answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId: 'deny' })
+      ).rejects.toThrow()
+      await vi.runAllTimersAsync()
+      await answer
+      expect(rig.writes).toEqual(['\x1b[A'])
+      expect(rig.editor.submitted).toBe(-1)
+    }
+  )
+
+  it.each(['allow', 'deny'])(
+    'accepts screen evidence for %s when Claude has not emitted a final hook',
+    async (optionId) => {
+      const rig = await setup({ screenOnly: true })
+      setNeedsYouLedger(rig.ledger)
+      const dispatcher = new RpcDispatcher({ runtime: rig.runtime, methods: NEEDS_YOU_METHODS })
+      const answer = dispatcher.dispatch(
+        {
+          id: 'answer',
+          authToken: '',
+          method: 'needsYou.answer',
+          params: { itemId: rig.item.id, optionId, surface: 'desktop' }
+        },
+        { caller: DESKTOP_RPC_CALLER }
+      )
+      await vi.runAllTimersAsync()
+      await expect(answer).resolves.toMatchObject({
+        ok: true,
+        result: { item: { state: 'resolved' } }
+      })
+      expect(rig.writes).toEqual(optionId === 'allow' ? ['\r'] : ['\x1b[B', '\r'])
+      expect(rig.ledger.snapshot()).toEqual([])
+    }
+  )
 
   it.each(['command', 'draft', 'unreadable', 'dismissed'] as const)(
     'does not send input when the live screen is %s',
