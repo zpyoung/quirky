@@ -1,5 +1,4 @@
 import type { BotReviewSource } from '../../shared/bots/bot-review'
-import { BOT_ITEM_REWAKE_CAP } from '../../shared/bots/bot-limits'
 import type {
   BotChannelThread,
   BotChat,
@@ -11,7 +10,12 @@ import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { AvatarLaunchBinding, AvatarLaunchRecord } from '../avatar/avatar-launch-binding'
 import type { AvatarToolProfile } from '../avatar/avatar-engine-launch'
 import { createBotChatLaunchBinding } from './bot-chat-launch-binding'
-import { capBotItem, countBotItemTurn, resetBotItemCounts, resumeBotItem } from './bot-item-limits'
+import {
+  botItemCapStops,
+  countBotItemTurn,
+  resetBotItemCounts,
+  resumeBotItem
+} from './bot-item-limits'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { BotHomeFiles, type BotHome } from './bot-home'
 import { reviewWakeFence, type ReviewWakeFence } from './bot-review-chat-admission'
@@ -235,7 +239,7 @@ export class BotChats {
   // triggers
 
   /**
-   * Delivers a trigger: queued while the bot or all bots are paused, refused for a capped item,
+   * Delivers a trigger: queued while the bot or all bots are paused, refused for an open capped item,
    * and otherwise sent into its chat or a new one started from the home.
    */
   async deliver(trigger: BotTrigger): Promise<BotChat | null> {
@@ -360,17 +364,11 @@ export class BotChats {
     if (item?.askedBy === 'outsider' && channel === undefined && existing?.channel === undefined) {
       return dropped('outsider-item')
     }
-    if (item !== null) {
-      if (item.cappedAt !== null) {
-        return dropped('item-capped')
-      }
-      if (trigger.rewake === true && item.rewakes >= BOT_ITEM_REWAKE_CAP) {
-        await this.cap(bot, item, 'rewakes')
-        return dropped('item-capped')
-      }
+    const rewake = trigger.rewake === true
+    if (item !== null && (await botItemCapStops(this.deps, bot, item, rewake, () => this.now()))) {
+      return dropped('item-capped')
     }
-    const charge = (): void =>
-      this.chargeWake(bot.id, trigger.rewake === true ? (item?.id ?? null) : null)
+    const charge = (): void => this.chargeWake(bot.id, rewake ? (item?.id ?? null) : null)
     existing &&= await prepareTriggerChat(this.deps, existing, channel, this.now())
     if (fence?.isCurrent() === false) {
       return dropped('review-fence')
@@ -535,15 +533,6 @@ export class BotChats {
     ).catch((error: unknown) =>
       this.warn('a bot turn could not be counted', { error: errorText(error) })
     )
-  }
-
-  /** Pauses an item at a cap and tells the avatar; the bot never retries on its own. */
-  protected async cap(
-    bot: BotDefinition,
-    item: BotItem,
-    which: 'turns' | 'rewakes'
-  ): Promise<void> {
-    await capBotItem(this.deps, bot, item, which, () => this.now())
   }
 
   /**

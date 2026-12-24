@@ -4,10 +4,12 @@ import {
   errorMessage,
   isAgentBusy,
   isUserTyping,
+  LoopPromptOutcomeUnknownError,
   LoopUserInputDuringSendError,
   sendAgentPrompt,
   waitForInputIdle
 } from './loop-agent-session'
+import type { IterationSettlement } from './iteration-observer'
 import type { QueueItem, StoredLoop } from './loop-database'
 import type { IterationContext, LoopDriverDeps, PaneRef } from './loop-driver-types'
 import { loopNotesPath } from './loop-notes-file'
@@ -42,11 +44,24 @@ export type PromptDelivery =
   | { kind: 'sent'; sentAt: number }
   | { kind: 'aborted' }
   | { kind: 'failed'; message: string }
+  | { kind: 'unconfirmed'; message: string }
+
+/** How an iteration ended: what the observer saw, or a send whose outcome is unknown. */
+export type IterationOutcome = IterationSettlement | { kind: 'unconfirmed' }
+
+export function unsentOutcome(
+  delivery: Exclude<PromptDelivery, { kind: 'sent' }>
+): IterationOutcome {
+  if (delivery.kind === 'failed') {
+    return { kind: 'crashed', exitCode: null }
+  }
+  return { kind: delivery.kind }
+}
 
 /**
  * Waits for the user and agent to go idle, then writes the iteration prompt. A write the runtime
  * vetoed because the user typed after the idle check returns its steer notes and waits again;
- * any other write failure also returns them so the retry carries them.
+ * any other send failure also returns them so the next send carries them.
  */
 export async function deliverIterationPrompt(args: {
   deps: LoopDriverDeps
@@ -87,6 +102,9 @@ export async function deliverIterationPrompt(args: {
       } catch (error) {
         for (const body of notes) {
           deps.store.addSteerNote(loop.id, body)
+        }
+        if (error instanceof LoopPromptOutcomeUnknownError) {
+          return { kind: 'unconfirmed', message: error.message }
         }
         if (!(error instanceof LoopUserInputDuringSendError)) {
           return { kind: 'failed', message: errorMessage(error) }

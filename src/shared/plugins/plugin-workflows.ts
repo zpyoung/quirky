@@ -65,10 +65,22 @@ import {
 } from './workspace-operations'
 import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
+import {
+  documentSchema,
+  jobSchema,
+  jobSignalParams,
+  jobSignalResult,
+  jobWaitParams,
+  jobWaitResult,
+  lease,
+  workflowKey
+} from './plugin-job-contract'
 import { z } from 'zod'
 import type { PluginCapabilityKind } from './plugin-capabilities'
 
-export const workflowKey = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
+export { jobSchema, lease, workflowKey }
+export type { PluginJob } from './plugin-job-contract'
+
 const revision = z.number().int().nonnegative()
 const version = revision.min(1)
 const limit = z.number().int().min(1).max(100).default(25)
@@ -79,23 +91,12 @@ export const writeBatch = z
   .min(1)
   .max(100)
 const idempotency = { operationId: workflowKey }
-export const lease = z.strictObject({ jobId: z.uuid(), token: z.uuid() })
 const checkpoint = z.strictObject({
   lease,
   checkpoint: z.json(),
   status: z.enum(['queued', 'done', 'paused']),
   dueAt: revision.optional()
 })
-export const jobSchema = z.strictObject({
-  jobId: z.uuid(),
-  handler: workflowKey,
-  version,
-  status: z.enum(['queued', 'running', 'paused', 'done', 'cancelled']),
-  attempts: revision,
-  checkpoint: z.json(),
-  dueAt: revision
-})
-export type PluginJob = z.infer<typeof jobSchema>
 export const completionSchema = z.strictObject({
   eventId: workflowKey,
   session: workflowKey,
@@ -128,12 +129,6 @@ function method(
     panel: false
   }
 }
-const documentSchema = z
-  .record(z.string(), z.json())
-  .refine(
-    (value) => new TextEncoder().encode(JSON.stringify(value)).length <= 65536,
-    'payload_too_large'
-  )
 export const verifyRequest = z.strictObject({
   consumer: workflowKey,
   projectKey: projectScope,
@@ -410,6 +405,8 @@ export const workflowMethods = [
   ),
   method('jobs.checkpoint', 'jobs:own', true, checkpoint, jobSchema),
   method('jobs.cancel', 'jobs:own', true, z.strictObject({ jobId: z.uuid() }), jobSchema),
+  method('jobs.wait', 'jobs:own', true, jobWaitParams, jobWaitResult),
+  method('jobs.signal', 'jobs:own', true, jobSignalParams, jobSignalResult),
   method(
     'agents.completed',
     'agents:read',

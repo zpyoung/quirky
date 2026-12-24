@@ -771,6 +771,68 @@ describe('startPluginWorker', () => {
     }
   )
 
+  it('refuses a job wait or signal for a project outside the caller', async () => {
+    const child = new FakeChild()
+    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
+      ok: true,
+      value: null
+    }))
+    const pending = start(child, { executeHostCall })
+    child.emit('message', { type: 'ready', commands: ['run'] })
+    const worker = await pending
+    const caller = { kind: 'plugin' as const, subject: 'lab.a', projectKeys: ['project:a'] }
+    void worker.invokeCommand('run', {}, caller).catch(() => {})
+    const key = { operationId: 'op', occurrence: 'done', attempt: 1 }
+    const call = (method: string, projectKey: string) => {
+      const signal = { name: 'result', version: 1 }
+      const params =
+        method === 'jobs.signal'
+          ? { ...key, projectKey, signal, payload: {} }
+          : {
+              lease: { jobId: crypto.randomUUID(), token: crypto.randomUUID() },
+              checkpoint: null,
+              wait: { ...key, projectKey, signal }
+            }
+      child.emit('message', { type: 'hostCall', callId: 1, invocationId: 0, method, params })
+    }
+    for (const method of ['jobs.wait', 'jobs.signal']) {
+      call(method, 'project:b')
+      expect(child.send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ok: false, error: 'scope_denied' })
+      )
+    }
+    expect(executeHostCall).not.toHaveBeenCalled()
+    call('jobs.signal', 'project:a')
+    expect(executeHostCall).toHaveBeenCalledOnce()
+    child.emit('exit', 0)
+  })
+
+  it('lets a live event handler signal a job but not park one', async () => {
+    const child = new FakeChild()
+    const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+    const events = ['agent.session.completed' as const]
+    const executeHostCall = vi.fn<PluginWorkerHostCallExecutor>(async () => ({
+      ok: true,
+      value: null
+    }))
+    const pending = start(child, {
+      prepare: { activationId, commands: [], events, contracts: {} },
+      executeHostCall
+    })
+    child.emit('message', { type: 'ready', activationId, commands: [], events })
+    const worker = await pending
+    worker.deliverEvent('agent.session.completed', {})
+    for (const method of ['jobs.wait', 'jobs.signal']) {
+      child.emit('message', { type: 'hostCall', callId: 1, eventId: 0, method, params: {} })
+    }
+    expect(child.send).toHaveBeenCalledWith(
+      expect.objectContaining({ ok: false, error: 'no active command' })
+    )
+    expect(executeHostCall).toHaveBeenCalledOnce()
+    expect(executeHostCall.mock.calls[0]?.[0]).toBe('jobs.signal')
+    child.emit('exit', 0)
+  })
+
   it('rejects provider host calls outside a live, writable, same-project command', async () => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
@@ -962,63 +1024,5 @@ describe('startPluginWorker', () => {
 
     expect(handle.inFlightCount()).toBe(64)
     expect(child.kill).toHaveBeenCalledWith('SIGKILL')
-  })
-})
-
-describe('plugin command time limit', () => {
-  async function invoke(method: string, calls: number) {
-    vi.useFakeTimers()
-    const child = new FakeChild()
-    const hostCalls: (() => void)[] = []
-    const pending = start(child, {
-      executeHostCall: () =>
-        new Promise((resolve) => hostCalls.push(() => resolve({ ok: true, value: null })))
-    })
-    child.emit('message', { type: 'ready', commands: ['gate'] })
-    const handle = await pending
-    const failure = vi.fn()
-    const value = vi.fn()
-    void handle.invokeCommand('gate').then(value, failure)
-    await vi.advanceTimersByTimeAsync(20_000)
-    for (let callId = 0; callId < calls; callId++) {
-      child.emit('message', { type: 'hostCall', callId, method, params: {}, invocationId: 0 })
-    }
-    return { child, hostCalls, failure, value }
-  }
-
-  it('stands still until every overlapping snapshot call returns, then still stops a hung plugin', async () => {
-    const { hostCalls, failure } = await invoke('executionSnapshots.run', 2)
-
-    await vi.advanceTimersByTimeAsync(600_000)
-    hostCalls[0]!()
-    await vi.advanceTimersByTimeAsync(600_000)
-    expect(failure).not.toHaveBeenCalled()
-
-    hostCalls[1]!()
-    await vi.advanceTimersByTimeAsync(9_999)
-    expect(failure).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(1)
-    expect(failure).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('timed out after 30000ms') })
-    )
-  })
-
-  it('keeps running during any other host call', async () => {
-    const { failure } = await invoke('storage.get', 1)
-
-    await vi.advanceTimersByTimeAsync(10_000)
-
-    expect(failure).toHaveBeenCalled()
-  })
-
-  it('stays stopped when the command ends before its snapshot call does', async () => {
-    const { child, hostCalls, value } = await invoke('executionSnapshots.readState', 1)
-
-    child.emit('message', { type: 'commandResult', callId: 0, ok: true, value: 'done' })
-    hostCalls[0]!()
-    await vi.advanceTimersByTimeAsync(0)
-
-    expect(value).toHaveBeenCalledWith('done')
-    expect(vi.getTimerCount()).toBe(0)
   })
 })

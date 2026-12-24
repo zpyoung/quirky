@@ -72,6 +72,7 @@ Do not keep an invocation context in module state. Optional `dispose()` runs on 
 | `storage`      | `get`, `keys`, `set`                          | `storage` grants 1,024 keys, 256 KiB per value and 5 MiB total. Use a preferences command for writes.                                               |
 | `records`      | `get`, `list`, `commit`                       | `records:own` grants scoped records. A transaction checks up to 100 expected revisions. Use 0 for creation. The record quota is 100 MiB per plugin. |
 | `jobs`         | `enqueue`, `checkpoint`, `cancel`, `verify`   | `jobs:own` and a declared handler ID, version and worker command. Use epoch milliseconds for `dueAt`.                                               |
+| `jobs.waits`   | `jobs.wait`, `jobs.signal`                    | Needs `jobs@1` and `projects@1` or `profile@1`. See [Durable waits and signals](#durable-waits-and-signals).                                        |
 | `agents`       | `completed`, `inspect`, `start`, `message`    | `agents:read`, `agents:launch` and `agents:message` are separate. Use opaque references. Prompts are limited to 4,096 characters.                   |
 | `requests`     | `send`, `verify`                              | Declare the provider, name and version. The caller needs `requests:send`, an authenticated invocation and a project granted to both plugins.        |
 | `plugins`      | `call`                                        | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                |
@@ -93,6 +94,42 @@ These contracts also have major 1. The
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.
 - `schedules` allows `"onActivation": true` on a job. It needs `invocation@1` and
   `projects:read`.
+
+### Durable waits and signals
+
+`jobs.waits@1` parks a job until a result arrives, without a lease or a running worker. It needs
+`projects@1` or `profile@1`, because every key names a granted project. Listing it in `requires` means an older host refuses that version. To keep working on older hosts, leave it
+out and check `context.contracts['jobs.waits'] === 1`. Raise the job handler's `version` when it
+starts waiting, so a downgraded plugin doesn't receive work it can't read.
+
+- `ctx.jobs.wait({ lease, checkpoint, wait: { projectKey, operationId, occurrence, attempt, signal: { name, version }, deadline? } })`
+  saves the checkpoint and releases the lease in one step. It returns `waiting`, or `woken` when the
+  signal had already arrived.
+- `ctx.jobs.signal({ projectKey, operationId, occurrence, attempt, signal, payload, expiresAt? })`
+  returns `stored`, `woken` or `closed`. Command and `agent.session.completed` handlers can call it.
+- The next claim of a woken job carries `wake`: `{ kind: 'signal', key, signal, payload, receivedAt }`
+  or `{ kind: 'timeout', key, deadline }`.
+
+Name the key after what you await: `operationId` is the operation whose outcome you want,
+`occurrence` is which outcome, and `attempt` counts your retries from 1. A key settles once.
+
+- A wake repeats until your next `checkpoint` or `wait`. Save the key with your own state change and
+  ignore one you already applied.
+- A claim without `wake` for a job that was waiting means: read your own state again.
+- Send the same value when you retry a signal. Reordered object keys count as a different payload
+  and are refused as `revision_conflict`. If a `wait` reply is lost, the retry gets `stale_lease`;
+  the claim loop still delivers any wake.
+- A signal received before the deadline wins. Deadlines are wall-clock, checked about every
+  2 seconds, later while another of your jobs runs, and not while the plugin is off.
+- After a grant change, register the wait again from a new job. Stored signals are kept. A wake the
+  old job hadn't acknowledged moves to the new one, and `wait` returns `woken`. The old job is
+  removed, so its `operationId` can be enqueued again.
+- Payloads are JSON objects up to 64 KiB, and a waiting checkpoint up to 896 KiB. Each project holds
+  1,000 unread signals and each grant set 1,000 waiting jobs. A signal expires after 7 days, or up
+  to 30 with `expiresAt`. Settled records are kept for 30 days.
+
+Errors: `scope_denied`, `stale_lease`, `occurrence_closed`, `revision_conflict`,
+`unsupported_schema`, `quota_exceeded`, `invalid_expiry` and `payload_too_large`.
 
 ### Reading pipeline runs
 
@@ -189,7 +226,18 @@ as operation IDs. Reconcile against `agents.completed` after gaps. Event deliver
 repeat. Workflow requests and responses are limited to 1 MiB. Job leases expire in
 60 seconds. A new generation can reclaim an unfinished job. An unknown handler
 version or repeated abandoned attempts pause the job. Checkpoint with the current
-lease. The host counts launch receipts against the configured limit for the scope.
+lease. The host counts launch receipts against the configured limit for the scope,
+except those for a launch it can prove never started.
+
+`agents.start`, `agents.message` and `projectAlerts.send` record a receipt before they
+act. Repeating an operation ID returns the recorded result, and runs the effect again only
+when nothing was sent the first time. Changed input is `revision_conflict`. A result that
+arrives after the job lease expired is still recorded: that call returns `stale_lease` and
+the next claim of the job reads the result.
+
+Receipts belong to the plugin's current set of project grants. Changing that set starts an
+empty one: the same operation ID runs again, including an unresolved effect, and the launch
+limit starts over. Restoring the earlier set brings its receipts back.
 
 A write or launch that loses confirmation can return `outcome_unknown`. Inspect the
 actual session or Issue and receipt before intervening. Do not invent another operation
@@ -779,3 +827,186 @@ writes to that target. A relative link to an ignored file dangles in the snapsho
 aren't copied. The host can compare up to 10,000 such files and 256 MiB. Above that, or when
 one can't be read, a check doesn't start (`git_unreadable`), and one that grew past the limit
 while running reports `sourceChanged: true`.
+
+## Effect receipts
+
+`@quirky/plugin-sdk/effect-receipts` is one rule for repeating a side effect: an agent
+launch, a sent prompt, an alert. Like the check results it calls no host API, needs no
+contract or grant, and stores nothing. Each engine keeps its own receipts. See the
+[types](../../src/packages/plugin-sdk/effect-receipts.d.ts).
+
+Save an `EffectIdentity` before you act. It names the effect (`kind`, `operationId`,
+`hostId`, `workspaceId`, `taskId`), digests its input, and records who authorized it and
+under which `policy`. Put IDs and digests in it, never tokens, prompts, commands or logs.
+`canonicalEffectInput(value)` gives JSON with sorted keys for you to hash. A folder
+workspace has `observedRevision: null`.
+
+`decideEffect({ stored, current, observed })` answers what to do:
+
+| Stored receipt                                        | Decision                                                             |
+| ----------------------------------------------------- | -------------------------------------------------------------------- |
+| None                                                  | `execute`                                                            |
+| Another kind, operation ID, target or input           | `conflict`                                                           |
+| `succeeded` or `canceled`                             | `replay`                                                             |
+| `failed`, meaning proven not to have started          | `execute`, or `replay` under `never`                                 |
+| `prepared`, `executing` or `unknown`, not yet checked | `reconcile`: ask the owner of the effect, then call again            |
+| the same, `observed: 'started'`                       | `replay`: record the success first                                   |
+| the same, `observed: 'not-started'`                   | `execute`, or `hold` under `never`                                   |
+| the same, `observed: 'unknown'` or `'unsupported'`    | `execute` only under `same-operation`, with the same ID, else `hold` |
+
+When the stored and current policies differ, the stricter one wins, and an unknown policy is
+`never`. A later attempt or a new lease doesn't make it a different effect.
+
+`@quirky/plugin-sdk/effect-receipts-fixtures` exports `EFFECT_DECISION_FIXTURES`, data-only
+cases with their expected decisions. Run them in each consumer. The host applies the rule to
+job effects. It can't look an effect up, so an unresolved one stays `outcome_unknown`.
+
+## Agent trajectories
+
+`@quirky/plugin-sdk/trajectory` is a portable event contract for what an agent run did: launches,
+model usage, tool calls, child work, edits, checks, compactions, interventions and settlements. It
+calls no host API and is bundled into your plugin, so it needs no contract, grant or minimum host.
+It collects and stores nothing. No Quirky host, desktop or phone app emits or reads these events
+yet. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
+
+### Events
+
+Every event is flat, with a `type` (and a `phase` for `tool`, `child` and `task`) and these fields:
+
+| Field                | Meaning                                                                                                                             |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                 | Names one fact. The same on every delivery, and unique within a project and host.                                                   |
+| `revision`           | Rises when the producer refines that fact, as streaming does. A retry is a new call or inference that sets `retryOf`.               |
+| `source`             | Who sent it, and its `sequence` within an `epoch`. Count from 1 with no holes, or report it as unknown.                             |
+| `observedAt`         | UTC time on the execution host. It never orders events.                                                                             |
+| `scope`              | Project, host, objective revision, session, run, attempt, conversation branch and turn                                              |
+| `span`, `parentSpan` | The work and what caused it, unique within the attempt. Parallel calls share a parent. A call's start and end share a span.         |
+| `provenance`         | The producer, its version, and whether it `observed`, `imported` or `inferred` the event                                            |
+| `snapshot`           | Reference to the workspace snapshot, or `null` when there is none. It can name a Git snapshot or a folder manifest.                 |
+| `coverage`           | `complete`, `partial` or `unknown`, with reason codes for what is missing                                                           |
+| `recovery`           | Optional. Operation identity, task owner, checkpoint, signal, interruption, reconciliation and replay, with a `version` of its own. |
+
+A value nobody reported is `{ unknown: '<reason>' }`. `null` means there is none. Never write zero
+for a count you don't have. An inferred event can't claim a known outcome or interrupted effect, so don't report a call as
+finished because it left a live view. Report `unavailable` or an unknown outcome instead.
+
+A resume keeps its attempt and may have a new session. A fork, reset, retry or child is a new attempt
+whose `launch` names its parent in `origin`.
+
+Identifiers are at most 128 characters with no spaces or slashes. When yours is a path or longer,
+send a project-local fingerprint. Extra fields make the event unreadable, so prompts, commands and
+output have no place to go. The validator can't tell whether an identifier is itself secret. Redact
+before you create the event.
+
+### Reading and versions
+
+`readTrajectoryEvent(value)` validates wire data as received and never throws:
+
+- `read` has the event. A `recovery` block of a newer version is replaced with
+  `{ unknown: 'unsupported_recovery_version' }` and the rest is kept.
+- `skipped` is an event of another version. Skip it, count it and go on. `id`, `source`, `scope.project`
+  and `scope.host` keep their place in every version, so `position` can still name it.
+- `rejected` is a malformed event.
+
+A new field, type or enum value needs a new event version. Each event carries its own version, so a
+producer can keep sending version 1 for everything version 1 can say.
+
+`negotiateTrajectory(offer, need)` returns the highest shared versions and the event types both sides
+know. `unreported` lists the types you wanted that the other side never sends: their absence is
+unknown. A peer that sends no capabilities agrees to nothing.
+
+### Consumers and history
+
+A `TrajectoryConsumer` takes up to 256 values per `accept` and returns one receipt for each:
+
+| Receipt      | When                                                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `accepted`   | A new event                                                                                                         |
+| `revised`    | A higher revision replaced the one held                                                                             |
+| `duplicate`  | The same ID, revision and content. A different source position, time or provenance doesn't matter.                  |
+| `superseded` | A lower revision than the one held                                                                                  |
+| `skipped`    | Another event version                                                                                               |
+| `rejected`   | `malformed_event`, or `revision_conflict` when one revision arrives with two contents. The first is kept.           |
+| `dropped`    | `batch_limit`: send it again in another batch. `capacity`: the consumer is full and still takes revisions it holds. |
+
+`coverage()` counts what was not kept and lists missing sequences. A lost tail doesn't show there.
+
+A `TrajectoryHistoryReader` is optional. Without one, everything before you subscribed is unknown.
+`read` returns events in the order they were last revised, so a late correction is read again after
+your cursor. The cursor is always usable to continue, also at the end. On `reset`, read again from
+`null`.
+
+`createMemoryTrajectory()` implements both in memory, for tests and short-lived views.
+
+### The causal graph
+
+`projectTrajectory(events)` groups events into attempts and nodes. It is sorted by identity, so the
+same events give the same graph in any delivery order.
+
+- Each call, inference and child has one node, and each call and child has one outcome. A call
+  without an ending is `{ unknown: 'missing_close' }`, also after its turn settled. Two different endings are
+  `conflicting_outcomes`, unless just one names the other in `recovery.reconciliation.supersedes`.
+- `gaps` lists what the events leave open. An empty list doesn't prove that the trace is whole.
+- `replays` are recorded results that were handed back. They never replace the original's parent,
+  outcome or charge. A usage event whose `charge` is `replayed` is one even without readable recovery
+  fields. A replay whose original isn't held leaves the gap `missing_original`. Count an inference as billed only when its `charge` is `new`.
+- `operations` has one entry per `recovery.operation`, with the calls that executed it and its
+  replays. Count one effect per entry.
+- `signals` lists distinct signal IDs, so a repeated wake counts once.
+
+Recovery fields are evidence. They don't say whether an interrupted operation may run again. Its
+owner decides that.
+
+`@quirky/plugin-sdk/trajectory-fixtures` exports `TRAJECTORY_SCENARIOS` and `TRAJECTORY_READ_CASES`,
+synthetic data-only cases with their expected receipts, graphs and reads. Run them in each adapter.
+
+## Ownership lookup
+
+`@quirky/plugin-sdk/ownership` answers which existing implementation owns a behavior that a plan or
+diff would change. It's a pure function over a static map, so it needs no contract, grant kind or
+minimum host. It reads no files, stores nothing and approves nothing. See the
+[types](../../src/packages/plugin-sdk/ownership.d.ts) and the
+[pilot](../reference/ownership-lookup.md), which covers the map, the review command and the results.
+
+`lookupOwnership(query, { map, grant, snapshot })` takes:
+
+| Argument   | Who supplies it | Meaning                                                                                                    |
+| ---------- | --------------- | ---------------------------------------------------------------------------------------------------------- |
+| `query`    | Any caller      | Project, member, baseline `input`, and changes with a behavior name, exact paths, contracts or a new claim |
+| `map`      | Owning host     | The map bound to that project and member, or `null` to turn the lookup off                                 |
+| `grant`    | Owning host     | The caller's access now, or `null`                                                                         |
+| `snapshot` | Owning host     | SHA-256 of each `ownershipEvidencePaths(map)` file, read at the same `input`                               |
+
+Never take the last three from the caller. `input` is the same value
+[check results](#shared-check-results) use, so a folder uses a manifest digest. Expand globs before
+you ask, and list both sides of a rename.
+
+| Answer        | When                                                                                                        |
+| ------------- | ----------------------------------------------------------------------------------------------------------- |
+| `denied`      | The grant is missing or doesn't cover the project and member. It says nothing else.                         |
+| `unavailable` | No map for this member, an unreadable or changed baseline, or a query this version can't read               |
+| `answered`    | One entry per change, the matched mechanisms with their freshness, and the `basis` a recorded review covers |
+
+Each change is `mapped`, `stale`, `ambiguous`, `unmapped` or `new`. Each match has a relation:
+
+| Relation     | Meaning                                                                                            |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| `writer`     | It edits the existing implementation                                                               |
+| `consumer`   | It names the published operation, or stays in files already listed as readers                      |
+| `competing`  | It names the behavior but does neither, so it would be a second writer                             |
+| `sanctioned` | A recorded exception covers its files at this mechanism revision                                   |
+| `unverified` | The mapping is stale, the name is ambiguous, the contract version differs or the plan has no files |
+
+A `writer` or `consumer` match with the reason `unlisted_paths` names the behavior and also has files
+that neither the map nor an exception lists. Read those files for a second implementation.
+
+Only `answered` with no `stale` or `ambiguous` change and no `unverified` match can support a
+review. `unmapped` is unknown, not clear. Relations repeat what the plan declares: naming the
+operation doesn't prove that the code calls it, so check the diff. Ownership says nothing about who
+does the task or who may merge.
+
+To keep a review, store `basis` with it, and ask again before relying on it. Any difference in the
+map revision, input or grant means it no longer applies. Mechanism IDs don't change on a reconnect.
+
+`@quirky/plugin-sdk/ownership-fixtures` exports `OWNERSHIP_FIXTURES`, data-only cases with their
+expected answers. Run them in each consumer. Without a consumer, planning and delivery work as before.

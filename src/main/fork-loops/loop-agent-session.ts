@@ -333,10 +333,24 @@ export class LoopUserInputDuringSendError extends Error {
   }
 }
 
+/** The send failed once the prompt may have reached the agent, so repeating it could run it twice. */
+export class LoopPromptOutcomeUnknownError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'LoopPromptOutcomeUnknownError'
+  }
+}
+
+// the runtime's refusals that, before the first write is accepted, prove nothing was written
+const REFUSED_SEND_ERRORS: ReadonlySet<string> = new Set([
+  'terminal_not_writable',
+  'agent_prompt_blocked'
+])
+
 /**
  * Delivers one iteration prompt, recording the write window so the user's typing stays distinct.
  * Throws `LoopUserInputDuringSendError`, before any byte is written, when the user typed at or
- * after `userIdleAt`.
+ * after `userIdleAt`, and `LoopPromptOutcomeUnknownError` when the agent may have the prompt.
  */
 export async function sendAgentPrompt(
   runtime: LoopDriverRuntime,
@@ -350,14 +364,20 @@ export async function sendAgentPrompt(
   if (typeof runtime.sendTerminalAgentPrompt !== 'function') {
     throw new LoopRuntimeUnavailableError('the runtime cannot send an agent prompt')
   }
-  const noteWrite = (ptyId: string): void => inputAttribution.noteLoopWrite(ptyId, now())
+  // each note toggles the write window, so a send that ends after an odd number must close it
+  let openWindowPtyId: string | null = null
+  const noteWrite = (ptyId: string): void => {
+    inputAttribution.noteLoopWrite(ptyId, now())
+    openWindowPtyId = openWindowPtyId === null ? ptyId : null
+  }
   // the runtime calls beforeWrite again before the submit key; vetoing then would strand the paste
-  let pasteWritten = false
+  let writeBegan = false
+  let writeAccepted = false
   const guardedBeforeWrite = (ptyId: string): void => {
-    if (!pasteWritten && inputAttribution.userInputSince?.(ptyId, userIdleAt)) {
+    if (!writeBegan && inputAttribution.userInputSince?.(ptyId, userIdleAt)) {
       throw new LoopUserInputDuringSendError()
     }
-    pasteWritten = true
+    writeBegan = true
     noteWrite(ptyId)
   }
   try {
@@ -367,11 +387,23 @@ export async function sendAgentPrompt(
       requestId: randomUUID(),
       observationTimeoutMs: 0,
       beforeWrite: guardedBeforeWrite,
-      afterWrite: noteWrite
+      // not noteWrite: the two beforeWrite calls already pair the window
+      afterWrite: () => {
+        writeAccepted = true
+      }
     })
   } catch (error) {
-    if (!isAgentPromptStalledError(error)) {
+    if (isAgentPromptStalledError(error)) {
+      return
+    }
+    const message = errorMessage(error)
+    if (!writeBegan || (!writeAccepted && REFUSED_SEND_ERRORS.has(message))) {
       throw error
+    }
+    throw new LoopPromptOutcomeUnknownError(message)
+  } finally {
+    if (openWindowPtyId !== null) {
+      noteWrite(openWindowPtyId)
     }
   }
 }

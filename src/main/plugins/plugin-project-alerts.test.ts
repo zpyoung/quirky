@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { RuntimeMobileNotificationController } from '../runtime/runtime-mobile-notification-controller'
 import { sendProjectAlert } from './plugin-project-alerts'
 import { PluginWorkflowStore, jobClaim } from './plugin-workflow-store'
 
+const projectKey = 'project:a'
+const pluginKey = 'lab.notebook'
 const notebook = {
   manifestVersion: 1,
   pluginApi: 2,
@@ -26,11 +28,8 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-it('limits live and replayed notebook alerts to the original authorized devices and job', async ({
-  onTestFinished
-}) => {
-  const projectKey = 'project:a'
-  const pluginKey = 'lab.notebook'
+/** A claimed job of a notebook plugin granted one project, over a real receipt store. */
+async function claimedNotebookJob(now?: () => number) {
   const plugin = {
     manifest: pluginManifestSchema.parse(notebook),
     pluginKey,
@@ -40,7 +39,7 @@ it('limits live and replayed notebook alerts to the original authorized devices 
     consentFingerprint: '',
     projectScopes: [projectKey]
   }
-  const db = new PluginWorkflowStore(':memory:')
+  const db = new PluginWorkflowStore(':memory:', undefined, now)
   onTestFinished(() => db.close())
   const guard = new Int32Array(new SharedArrayBuffer(4))
   Atomics.store(guard, 0, 1)
@@ -62,15 +61,21 @@ it('limits live and replayed notebook alerts to the original authorized devices 
     operationId: 'review',
     checkpoint: null
   })
-  const { lease } = jobClaim.parse(await call('claim', {}))!
+  const claim = async () => jobClaim.parse(await call('claim', {}))!.lease
   const message = {
-    lease,
+    lease: await claim(),
     projectKey,
     operationId: 'reminder',
     title: 'Note due',
     body: 'Private',
     to: ['mobile']
   }
+  return { plugin, call, claim, message }
+}
+
+it('limits live and replayed notebook alerts to the original authorized devices and job', async () => {
+  const { plugin, call, message } = await claimedNotebookJob()
+  const { lease } = message
   const controller = new RuntimeMobileNotificationController()
   const dispatch = vi.fn(controller.dispatchPlugin.bind(controller))
   const send = (input: unknown) => sendProjectAlert(plugin, input, call, () => {}, dispatch)
@@ -107,4 +112,48 @@ it('limits live and replayed notebook alerts to the original authorized devices 
   plugin.projectScopes = []
   expect(replay('phone')).toEqual([])
   await expect(send(message)).rejects.toThrow('scope_denied')
+
+  // A grant lost during delivery refuses the caller, but the delivery stays recorded.
+  plugin.projectScopes = [projectKey]
+  const late = { ...message, operationId: 'late' }
+  dispatch.mockImplementationOnce(async () => {
+    plugin.projectScopes = []
+    return { delivered: true }
+  })
+  await expect(send(late)).rejects.toThrow('scope_denied')
+  plugin.projectScopes = [projectKey]
+  await expect(send(late)).resolves.toEqual({ delivered: true })
+  expect(dispatch).toHaveBeenCalledTimes(2)
+})
+
+it('tells a worker whose lease ran out during delivery, and gives the next lease the result', async () => {
+  let now = 1000
+  const { plugin, call, claim, message } = await claimedNotebookJob(() => now)
+  const dispatch = vi.fn(async () => {
+    now += 60_001
+    return { delivered: true }
+  })
+  const send = (input: unknown) => sendProjectAlert(plugin, input, call, () => {}, dispatch)
+  await expect(send(message)).rejects.toThrow('stale_lease')
+  await expect(send({ ...message, lease: await claim() })).resolves.toEqual({ delivered: true })
+  expect(dispatch).toHaveBeenCalledTimes(1)
+})
+
+it('sends nothing and returns no recorded result when the grant is lost after the receipt is read', async () => {
+  const { plugin, call, message } = await claimedNotebookJob()
+  const dispatch = vi.fn(async () => ({ delivered: true }))
+  const revokedAfterAuthorize = async (name: string, input: unknown) => {
+    const answer = await call(name, input)
+    if (name === 'authorize') {
+      plugin.projectScopes = []
+    }
+    return answer
+  }
+  const send = (through = call) => sendProjectAlert(plugin, message, through, () => {}, dispatch)
+  await expect(send(revokedAfterAuthorize)).rejects.toThrow('scope_denied')
+  expect(dispatch).not.toHaveBeenCalled()
+  plugin.projectScopes = [projectKey]
+  await expect(send()).resolves.toEqual({ delivered: true })
+  await expect(send(revokedAfterAuthorize)).rejects.toThrow('scope_denied')
+  expect(dispatch).toHaveBeenCalledTimes(1)
 })
