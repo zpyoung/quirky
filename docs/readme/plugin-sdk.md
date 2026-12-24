@@ -42,7 +42,9 @@ selected host. Only the local desktop can delete project data. Providers own app
 - `@quirky/plugin-sdk/panel` exports `invoke(id, input)` for bundled browser code.
   Inline HTML can call `window.quirky.commands.invoke` and subscribe with
   `window.quirky.on('publish', handler)`. Refresh authoritative data on load and
-  on the desktop's `quirky.resync` notification. Keep a versioned view in preferences
+  on the desktop's `quirky.resync` notification. `onPanelShown(handler)` runs when the
+  panel's tab is shown again after being hidden (the `quirky.shown` topic), so a tab left open
+  can catch up; older hosts never send it. Keep a versioned view in preferences
   for document replacements. Discard responses superseded by a later request.
   To transfer transient view state between open desktop documents, call
   `registerView(1, capture, restore)` from the panel entry point or use
