@@ -167,12 +167,11 @@ function noteAttempts(
   note: (part: string, reason: string) => void
 ): void {
   const attempts = records.filter((record): record is AttemptRecord => record.record === 'attempt')
-  const launched = new Set(
-    records.flatMap((record) => (record.record === 'launch' ? [record.attemptKey] : []))
-  )
+  const launches = records.filter((record) => record.record === 'launch')
+  const launched = new Set(launches.map(({ attemptKey }) => attemptKey))
   if (attempts.length === 0) {
     // A workstream's coordinator starts its own agents, and Pipelines never sees what they were told.
-    note('attempts', 'started_outside_pipelines')
+    note('attempts', launches.length > 0 ? 'recorded_before_attempts' : 'started_outside_pipelines')
   }
   for (const attempt of attempts) {
     for (const [part, read] of PARTS_THE_HOST_CANT_REPORT) {

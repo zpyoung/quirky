@@ -135,7 +135,7 @@ export async function launchStageWorkerForRun(
     interactive: stage.interactive
   })
   if (started.status !== 'started') {
-    replay.recordRefusedLaunch(run, stage, worker, started.code, deps.nowIso())
+    replay.recordRefusedLaunch(run, stage, member, attemptKey, started.code, deps.nowIso())
     throw new Error(`worker_start_refused:${started.code}: ${started.reason}`)
   }
 

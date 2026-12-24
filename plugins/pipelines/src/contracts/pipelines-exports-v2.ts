@@ -16,6 +16,7 @@ import {
   mechanismRefSchema,
   outputRecordSchema,
   parentAttemptSchema,
+  pipelineStageId,
   requirementsRefSchema,
   runLineageSchema
 } from './replay-records-v2'
@@ -29,6 +30,7 @@ import {
 const unknownSchema = z.strictObject({ unknown: pipelineToken })
 
 export const runsStartParamsV2 = runsStartParams.extend({
+  /** Recorded with the run, not added to any agent's instructions. */
   acceptanceCriteria: z.string().min(1).max(16_000).optional(),
   lineage: z
     .strictObject({
@@ -41,7 +43,10 @@ export const runsStartParamsV2 = runsStartParams.extend({
   mechanism: mechanismRefSchema.optional()
 })
 
-export const exportedRunSummaryV2 = exportedRunSummarySchema.extend(runLineageSchema.shape)
+export const exportedRunSummaryV2 = exportedRunSummarySchema.extend({
+  ...runLineageSchema.shape,
+  currentStageId: pipelineStageId.nullable()
+})
 
 export const runsListParamsV2 = runsListParams
 export const runsListResultV2 = z.strictObject({
@@ -52,6 +57,7 @@ export const runsListResultV2 = z.strictObject({
 
 const { checks, sessions, decisions } = exportedStageDetailSchema.shape
 export const exportedStageDetailV2 = exportedStageDetailSchema.extend({
+  stageId: pipelineStageId,
   /** True when this repeats the last stage of the page before with its next records. */
   continued: z.boolean(),
   checks: z.array(checks.element),
@@ -92,7 +98,7 @@ export const runsSnapshotResult = z.strictObject({
 
 export const runsEvidenceParams = z.strictObject({
   runId: pipelineToken,
-  stageId: pipelineToken.optional(),
+  stageId: pipelineStageId.optional(),
   record: z
     .enum(['attempt', 'launch', 'output', 'check', 'review', 'finding', 'resolution', 'decision'])
     .optional(),

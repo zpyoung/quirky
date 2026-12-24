@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib'
 import type { ExecutionSnapshotRunResult } from '@quirky/plugin-sdk'
 import type { PipelineRunStore } from '../engine/run-store'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
@@ -26,10 +27,12 @@ type DiffOutcome =
 function diffChunkCommand({ from, head }: DiffSource, offset: number): string {
   return [
     'd=$(mktemp) || exit 1',
-    `trap 'rm -f "$d"' EXIT`,
+    `trap 'rm -f "$d" "$d.gz"' EXIT`,
     `git --no-pager -c diff.noprefix=false -c diff.mnemonicPrefix=false diff --no-color --no-ext-diff --no-textconv --binary ${from} ${head} -- > "$d" || exit 1`,
-    'printf "bytes %d\\n" $(wc -c < "$d")',
-    `tail -c +${offset + 1} "$d" | head -c ${CHUNK_BYTES} | base64 | tr -d "\\n"`,
+    // Each part costs the host a fresh checkout, so the diff is packed into as few as possible.
+    'gzip -nc "$d" > "$d.gz" || exit 1',
+    'printf "bytes %d %d\\n" $(wc -c < "$d") $(wc -c < "$d.gz")',
+    `tail -c +${offset + 1} "$d.gz" | head -c ${CHUNK_BYTES} | base64 | tr -d "\\n"`,
     'printf "\\nend\\n"'
   ].join('\n')
 }
@@ -37,8 +40,16 @@ function diffChunkCommand({ from, head }: DiffSource, offset: number): string {
 /** A cut or failed read has no closing line, so part of a diff never passes for all of it. */
 function parseChunk(result: Extract<ExecutionSnapshotRunResult, { status: 'completed' }>) {
   const match =
-    result.exitCode === 0 ? /^bytes (\d+)\n([A-Za-z0-9+/=]*)\nend\n$/.exec(result.stdout) : null
-  return match ? { total: Number(match[1]), bytes: Buffer.from(match[2] ?? '', 'base64') } : null
+    result.exitCode === 0
+      ? /^bytes (\d+) (\d+)\n([A-Za-z0-9+/=]*)\nend\n$/.exec(result.stdout)
+      : null
+  return match
+    ? {
+        size: Number(match[1]),
+        total: Number(match[2]),
+        bytes: Buffer.from(match[3] ?? '', 'base64')
+      }
+    : null
 }
 
 async function readDiff(
@@ -69,13 +80,13 @@ async function readDiff(
       return { state: 'retry' }
     }
     total = chunk.total
-    if (total > MAX_ARTIFACT_BYTES) {
+    if (chunk.size > MAX_ARTIFACT_BYTES) {
       return { state: 'unavailable', reason: 'too_large' }
     }
     chunks.push(chunk.bytes)
     read += chunk.bytes.length
   } while (read < total)
-  const bytes = Buffer.concat(chunks)
+  const bytes = gunzipSync(Buffer.concat(chunks), { maxOutputLength: MAX_ARTIFACT_BYTES })
   const body = bytes.toString('utf8')
   return Buffer.from(body, 'utf8').equals(bytes)
     ? { state: 'read', body }
@@ -96,12 +107,14 @@ export async function readWaitingDiffs(
     if (Date.now() >= deadline) {
       return
     }
-    if (!artifacts.keepsContent(projectKey)) {
+    const run = deps.runs.getRun(projectKey, diff.runId)
+    if (!run || !artifacts.keepsContent(projectKey)) {
       artifacts.finishDiff(projectKey, diff.id, { state: 'unavailable', reason: 'not_captured' })
       continue
     }
-    const run = deps.runs.getRun(projectKey, diff.runId)
-    const ports = run?.lease ? scopeGateExecution(run, deps.gates) : deps.gates
+    // Without the run's lease the host only allows this project's own workspaces, so no other
+    // project's code is kept here or stays readable after its access ends.
+    const ports = scopeGateExecution({ ...run, lease: null }, deps.gates)
     const outcome = await readDiff(ports, projectKey, diff).catch((error: unknown): DiffOutcome => {
       console.error('Could not read a pipeline diff', diff.runId, error)
       return { state: 'retry' }

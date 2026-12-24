@@ -5,18 +5,18 @@ import type { VerdictFinding } from '../engine/run-state'
 import { sha256Hex } from '../store/pipelines-db'
 import type { ArtifactStore } from './artifact-store'
 
-const detail = findingDetailSchema.shape
+const reported = findingDetailSchema.shape
 
 /** A finding as a reviewer reports it: a short name, or its details under an ID of the reviewer's. */
 export const reportedFindingSchema = z.union([
   z.string().min(1),
   z.strictObject({
     id: pipelineToken,
-    title: detail.title.unwrap().optional(),
-    expected: detail.expected.unwrap().optional(),
-    observed: detail.observed.unwrap().optional(),
-    reproduction: detail.reproduction.unwrap().optional(),
-    evidence: detail.evidence.unwrap().optional(),
+    title: reported.title.unwrap().optional(),
+    expected: reported.expected.unwrap().optional(),
+    observed: reported.observed.unwrap().optional(),
+    reproduction: reported.reproduction.unwrap().optional(),
+    evidence: reported.evidence.unwrap().optional(),
     criterion: pipelineToken.optional()
   })
 ])
@@ -44,13 +44,13 @@ export function storeFindings(
     }
     const given: Exclude<ReportedFinding, string> =
       typeof finding === 'string' ? { id: findingId, title: finding.slice(0, 512) } : finding
-    const body = JSON.stringify({
+    const detail = {
       title: given.title ?? null,
       expected: given.expected ?? null,
       observed: given.observed ?? null,
       reproduction: given.reproduction ?? null,
       evidence: given.evidence ?? null
-    } satisfies FindingDetail)
+    } satisfies FindingDetail
     byId.set(findingId, {
       findingId,
       criterion: given.criterion ?? null,
@@ -59,10 +59,10 @@ export function storeFindings(
           projectKey: review.projectKey,
           runId: review.runId,
           kind: 'finding',
-          owner: `${review.key}:${findingId}:${sha256Hex(body)}`,
+          owner: `${review.key}:${findingId}:${sha256Hex(JSON.stringify(detail))}`,
           audience: 'audit'
         },
-        body
+        detail
       )
     })
   }

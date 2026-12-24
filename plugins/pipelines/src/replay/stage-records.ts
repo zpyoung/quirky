@@ -265,7 +265,8 @@ function reviewRecords(context: StageContext): WrittenRecord[] {
     }
     const session = state.sessions.find(({ sessionId }) => sessionId === verdict.bySessionId)
     const earlier = state.verdicts.findLastIndex(
-      (other, at) => at < index && other.memberKey === verdict.memberKey
+      (other, at) =>
+        at < index && other.memberKey === verdict.memberKey && !overlaps(other, verdict)
     )
     const position = {
       at: verdict.at,
@@ -299,7 +300,9 @@ function reviewRecords(context: StageContext): WrittenRecord[] {
         sessionId: verdict.bySessionId.slice(0, 256),
         relayed: verdict.relayed,
         independence: verdict.independenceUnchecked ? 'unchecked' : 'checked',
-        findings: found.map((finding) => finding.key),
+        findings: verdict.findings
+          ? found.map((finding) => finding.key)
+          : unknown('recorded_before_findings'),
         summary: artifacts.put(
           {
             projectKey: run.projectKey,
@@ -323,6 +326,16 @@ function reviewRecords(context: StageContext): WrittenRecord[] {
       }))
     ]
   })
+}
+
+/** Two sessions judging the same work are two reviewers, not one trying again. */
+function overlaps(other: StageVerdict, verdict: StageVerdict): boolean {
+  return (
+    other.bySessionId !== verdict.bySessionId &&
+    other.round === verdict.round &&
+    other.attempt === verdict.attempt &&
+    other.reviewedHeadOid === verdict.reviewedHeadOid
+  )
 }
 
 function verdictHost(state: StageRunState, verdict: StageVerdict): string {

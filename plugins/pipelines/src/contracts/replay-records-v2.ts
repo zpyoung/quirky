@@ -7,6 +7,8 @@ const timestamp = z.string().max(64)
 const count = z.number().int().nonnegative()
 const milliseconds = z.number().nonnegative()
 const label = z.string().min(1).max(256)
+/** Any ID a pipeline can hold; the editor allows spaces and other characters a token can't have. */
+export const pipelineStageId = z.string().min(1).max(64)
 const gitOid = z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
 
 /** A fact nobody recorded, with a reason code. Never read it as zero, none or a pass. */
@@ -36,7 +38,7 @@ export const artifactRefSchema = z.strictObject({
 })
 const workerArtifactRefSchema = artifactRefSchema.extend({ audience: z.literal('worker') })
 
-export const parentAttemptSchema = z.strictObject({ stageId: pipelineToken, attempt: count })
+export const parentAttemptSchema = z.strictObject({ stageId: pipelineStageId, attempt: count })
 
 export const runLineageSchema = z.strictObject({
   purpose: z.string().min(1).max(64).nullable(),
@@ -53,7 +55,7 @@ export const requirementsRefSchema = z.strictObject({
   snapshot: z.strictObject({ id: label, digest: sha256Hex.nullable() }).nullable(),
   /** `stages` names the stages that cover the criterion; empty covers the whole run. */
   criteria: z
-    .array(z.strictObject({ id: pipelineToken, stages: z.array(pipelineToken).max(32) }))
+    .array(z.strictObject({ id: pipelineToken, stages: z.array(pipelineStageId).max(32) }))
     .max(100)
 })
 
@@ -125,7 +127,7 @@ const memberRef = z.strictObject({
 const position = {
   key: pipelineToken,
   at: timestamp,
-  stageId: pipelineToken,
+  stageId: pipelineStageId,
   attempt: known(z.number().int().positive()),
   round: known(count)
 }
@@ -228,7 +230,7 @@ const visit = {
   /** Approved criteria this stage covers; empty when the run has none. */
   criteria: z.array(pipelineToken).max(100),
   elapsedMs: known(milliseconds),
-  /** The same detector's visit before this one, for the same member. */
+  /** The same detector's visit before this one, for the same member. Null for an overlapping reviewer. */
   retryOf: pipelineToken.nullable(),
   /** Work and fix attempts that started since that visit. */
   repairs: z.array(pipelineToken).max(64),
@@ -277,7 +279,7 @@ export const reviewRecordSchema = z.strictObject({
   /** `unchecked` when the reviewer could have been the author. */
   independence: z.enum(['checked', 'unchecked']),
   commit: known(gitOid),
-  findings: z.array(pipelineToken).max(500),
+  findings: known(z.array(pipelineToken).max(500)),
   summary: artifactRefSchema
 })
 

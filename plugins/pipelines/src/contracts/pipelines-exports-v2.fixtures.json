@@ -455,7 +455,7 @@
           },
           {
             "part": "attempts",
-            "reason": "started_outside_pipelines",
+            "reason": "recorded_before_attempts",
             "count": 1
           }
         ]
@@ -979,7 +979,7 @@
         "elapsedMs": {
           "unknown": "session_unknown"
         },
-        "retryOf": "rev_1",
+        "retryOf": null,
         "repairs": [],
         "chargeIds": {
           "unknown": "session_unknown"

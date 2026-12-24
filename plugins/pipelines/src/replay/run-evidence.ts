@@ -10,7 +10,7 @@ import type {
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { PipelineRunRecord, StageRunState, StageSessionRole } from '../engine/run-state'
-import type { PipelinesDb } from '../store/pipelines-db'
+import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
 import { ArtifactStore } from './artifact-store'
 import { EvidenceLedger } from './evidence-ledger'
 import { attemptKey, stageRecords } from './stage-records'
@@ -79,16 +79,21 @@ export class RunEvidence {
         if (!state) {
           continue
         }
-        for (const record of stageRecords({
-          run,
-          stage,
-          state,
-          artifacts: this.artifacts,
-          requirements: 'unknown' in snapshot ? null : snapshot.requirements,
-          isNew: (key) => !written.has(key)
-        })) {
-          this.ledger.append(run.projectKey, run.runId, record)
-        }
+        this.withoutStoppingTheRun(run, () => {
+          for (const record of stageRecords({
+            run,
+            stage,
+            state,
+            artifacts: this.artifacts,
+            requirements: 'unknown' in snapshot ? null : snapshot.requirements,
+            isNew: (key) => !written.has(key)
+          })) {
+            // One record that can't be saved must not take the ones after it along.
+            this.withoutStoppingTheRun(run, () =>
+              this.ledger.append(run.projectKey, run.runId, record)
+            )
+          }
+        })
       }
     })
   }
@@ -107,10 +112,15 @@ export class RunEvidence {
     worker: WorkerAttempt,
     at: string
   ): string {
-    const key = attemptKey(run.runId, worker.operationId)
+    let key = attemptKey(run.runId, worker.operationId)
     this.withoutStoppingTheRun(run, () =>
       this.store.transaction(() => {
-        if (!this.ledger.keys(run.projectKey, run.runId).has(key)) {
+        const written = this.ledger.keys(run.projectKey, run.runId)
+        if (written.has(refusalKey(key))) {
+          // Trying a refused start again uses what the pipeline and workspace hold by then.
+          key = attemptKey(run.runId, `${worker.operationId}:${inputsDigest(worker)}`)
+        }
+        if (!written.has(key)) {
           this.ledger.append(
             run.projectKey,
             run.runId,
@@ -125,19 +135,19 @@ export class RunEvidence {
   recordRefusedLaunch(
     run: PipelineRunRecord,
     stage: PipelineStage,
-    worker: Pick<WorkerAttempt, 'operationId' | 'member'>,
+    member: ScopeMember,
+    key: string,
     reason: string,
     at: string
   ): void {
     const state = run.stages[stage.id]!
-    const key = attemptKey(run.runId, worker.operationId)
     this.withoutStoppingTheRun(run, () =>
       this.ledger.append(run.projectKey, run.runId, {
         record: 'launch',
-        key: `${key}.refused`,
+        key: refusalKey(key),
         at,
         stageId: stage.id,
-        member: { key: worker.member.memberKey, host: worker.member.hostId },
+        member: { key: member.memberKey, host: member.hostId },
         attempt: state.attempts + 1,
         round: state.round,
         attemptKey: key,
@@ -190,7 +200,7 @@ export class RunEvidence {
         digest: run.definitionDigest,
         artifact: this.artifacts.put(
           { ...owned, kind: 'definition', audience: 'audit' },
-          JSON.stringify(run.definition)
+          run.definition
         )
       },
       members: members.map((member) => ({
@@ -295,6 +305,15 @@ export class RunEvidence {
       console.error('Could not record pipeline run evidence', run.runId, error)
     }
   }
+}
+
+function refusalKey(attempt: string): string {
+  return `${attempt}.refused`
+}
+
+function inputsDigest({ cast, skill, prompt, checkpoint, resources }: WorkerAttempt): string {
+  const held = checkpoint?.state === 'git' ? [checkpoint.headOid, checkpoint.dirty] : null
+  return sha256Hex(JSON.stringify([cast, skill, prompt, held, resources]))
 }
 
 function checkpointProblem(checkpoint: ExecutionSnapshotStateResult | null): string {

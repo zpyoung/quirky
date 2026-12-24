@@ -452,6 +452,9 @@ export default definePlugin({
                 break
               }
               await syncProjectUsage(syncContext, runs.history, projectKey, deadline)
+            }
+            // Last, so slow repositories can't hold up any project's answers or costs.
+            for (const projectKey of catalog.approved) {
               await readWaitingDiffs(projectKey, { runs, gates }, deadline)
             }
           } finally {

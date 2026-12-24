@@ -39,6 +39,8 @@ Every run keeps a launch snapshot and one record for each attempt, agent start, 
 - Content stays in this plugin's database on the computer that hosts the project. Recognized secrets are removed before it is hashed or saved. A body over 256 KiB is not kept.
 - It expires after 1 to 365 days (30 unless changed) and **Delete kept content** removes it at once. The record stays and says why the body is gone.
 - Transcripts and private reasoning are never read.
+- Check output is the same shortened text the run history shows, up to 1,000 characters.
+- Diffs are read only from this project's own workspaces. A workspace from another project reports `scope_denied`.
 - Only the desktop app can change these settings. A paired phone can't.
 
 ### Reading it from another plugin
@@ -54,7 +56,7 @@ Version 2 of the run exports is beside version 1, which hasn't changed. Ask for 
 | `runs.evidence`     | The records in order, by stage or kind if asked                                                                     |
 | `artifacts.get`     | One body in parts, or why it is unavailable                                                                         |
 
-`runs.changes` and `operations.get` stay at version 1 and cover both. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up.
+`runs.changes` and `operations.get` stay at version 1 and cover both. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up. Acceptance criteria are recorded with the run and not added to any agent's instructions.
 
 - An `attempt` record is the manifest of one worker's start: parent attempt, checkpoint, input digests, session policy, reset reason and `allowedArtifacts`. Bodies marked `audit` are never in that list.
 - Sessions and reviews share a `chargeId`, so cost is counted once however many records mention it.

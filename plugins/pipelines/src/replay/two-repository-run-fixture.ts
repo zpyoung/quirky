@@ -2,6 +2,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { z } from 'zod'
 import { FakeWorkstreamsProvider } from '../contracts/fake-workstreams-provider'
 import { pipelineDefinitionSchema } from '../domain/pipeline-schema'
 import { PipelineEngine } from '../engine/pipeline-engine'
@@ -220,6 +221,23 @@ export class TwoRepositoryRun {
     return launched.sessionId
   }
 
+  /** Starts a run of other stages in place of the usual two. */
+  async start(stages: z.input<typeof pipelineDefinitionSchema>['stages']): Promise<void> {
+    const library = new DefinitionLibrary(this.db, { persistFiles: false })
+    library.saveDefinition(FIXTURE_PROJECT, {
+      definition: pipelineDefinitionSchema.parse({ ...definition, stages }),
+      expectedRevision: library.get(FIXTURE_PROJECT, definition.id)?.revision ?? 0,
+      actor: 'owner'
+    })
+    const { runId } = await this.engine.apply(FIXTURE_PROJECT, {
+      scopeId,
+      pipelineId: definition.id,
+      operationId: 'start-stages',
+      goal: 'Ship the shop.'
+    })
+    this.runId = runId
+  }
+
   async advance(stageId: string, handoffNote?: string) {
     const { outcome } = await this.engine.advanceStage(FIXTURE_PROJECT, {
       runId: this.runId,
@@ -273,7 +291,7 @@ export class TwoRepositoryRun {
         {
           id: 'orders-lost',
           expected: 'A saved order is listed.',
-          observed: `The list is empty ${AUDIT_ONLY_MARKER}`,
+          observed: `The list is empty ${AUDIT_ONLY_MARKER} -----BEGIN RSA PRIVATE KEY-----`,
           reproduction: 'Save an order, then list orders.',
           criterion: 'orders-saved'
         }

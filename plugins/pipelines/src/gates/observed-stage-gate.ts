@@ -48,13 +48,14 @@ function timeSnapshotRuns(ports: GateExecutionPorts) {
     ports: {
       ...ports,
       async runSnapshot(request) {
-        const startedAt = Date.now()
+        // The wall clock can be set back while a command runs.
+        const startedAt = performance.now()
         const result = await ports.runSnapshot(request)
         if (result.status === 'completed') {
           const key = place(request.workspaceId, request.hostId)
           const before = spent.get(key) ?? { elapsedMs: 0, runnerMs: 0 }
           spent.set(key, {
-            elapsedMs: before.elapsedMs + (Date.now() - startedAt),
+            elapsedMs: before.elapsedMs + Math.round(performance.now() - startedAt),
             runnerMs: before.runnerMs + result.durationMs
           })
         }

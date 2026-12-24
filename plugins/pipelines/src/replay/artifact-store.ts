@@ -82,7 +82,7 @@ export class ArtifactStore {
   /** Joins the caller's transaction, so a record never refers to a body that was not saved. */
   put<Audience extends ArtifactRef['audience']>(
     owner: ArtifactOwner & { audience: Audience },
-    body: string
+    body: string | object
   ): ArtifactRef & { audience: Audience } {
     const id = artifactId(owner)
     const { audience } = owner
@@ -284,8 +284,16 @@ export class ArtifactStore {
     return row.body !== null && sha256Hex(row.body) === row.digest ? null : 'altered'
   }
 
-  private prepare(projectKey: string, input: string) {
-    const body = redactDiagnostic(input, Number.POSITIVE_INFINITY)
+  private prepare(projectKey: string, content: string | object) {
+    const input = typeof content === 'string' ? content : JSON.stringify(content)
+    // Text by text first, so a secret that runs to the end of one can't take the rest of the JSON.
+    const clean =
+      typeof content === 'string'
+        ? input
+        : JSON.stringify(content, (_key, value: unknown) =>
+            typeof value === 'string' ? redactDiagnostic(value, Number.POSITIVE_INFINITY) : value
+          )
+    const body = redactDiagnostic(clean, Number.POSITIVE_INFINITY)
     const bytes = Buffer.byteLength(body, 'utf8')
     const facts = { digest: sha256Hex(body), bytes, redacted: body !== input }
     if (!this.keepsContent(projectKey)) {
