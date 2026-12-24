@@ -381,7 +381,7 @@ describe('opening from a Needs you question', () => {
     'project:workday-group-chat': [workstream('ws-chat', 'Group chat threads')]
   }
   const target = {
-    slotId: 'workstreams-workspace',
+    slotId: 'quirky:approval',
     projectKey: 'project:workday-digest-service',
     resourceId: decisionId
   }

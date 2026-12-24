@@ -668,6 +668,11 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   is re-attached without a second alert, and it can't be answered until you do. A cursor
   from before a restart reads from the start, and only the newest 500 resolutions per
   plugin are kept.
+  When the owner goes to an item's source from Needs you on the same desktop, the host
+  opens your plugin's first `main` panel and calls `onPanelSlot` with
+  `slotId: 'quirky:approval'`, the approval's `projectKey` and its `correlationId` as
+  `resourceId`. Show what asked, or ignore the call to stay on the default view. No
+  manifest slot can use this ID. Older hosts never send it.
 
 ## Shared check results
 
