@@ -2,12 +2,14 @@ import { useMemo, useState } from 'react'
 import { Keyboard } from 'react-native'
 import {
   MOBILE_WORKSPACE_LIFECYCLE_RUNTIME_CAPABILITY,
+  PROJECT_TAGS_RUNTIME_CAPABILITY,
   WORKTREE_TAGS_RUNTIME_CAPABILITY
 } from '../../../src/shared/worktree-runtime-capabilities'
 import { useOptionalHostProtocolGates } from './host-protocol-gates-context'
 import { NewFolderWorkspaceForm } from './NewFolderWorkspaceForm'
 import { getComposerRepoWorktreeBranches } from '../../../src/shared/composer-branch-selection'
 import { getProjectIdentityKey } from '../../../src/shared/project-host-setup-projection'
+import { buildInheritedTagIndex } from '../../../src/shared/worktree-tags/inherited-tags'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../src/shared/new-workspace/workspace-source'
 import {
   MobileProjectAdmission,
@@ -24,6 +26,7 @@ import {
   buildRetiredWorktreeNamesRefreshKey,
   useRetiredWorktreeNames
 } from '../worktree/use-retired-worktree-names'
+import { useHostProjectGroups } from '../worktree/use-host-project-groups'
 import { useHostTagNames } from '../worktree/use-host-tag-names'
 import { BottomDrawerModalHost } from './bottom-drawer-modal-host'
 import {
@@ -97,6 +100,15 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const [tags, setTags] = useState<string[]>([])
   const tagsSupported = hostCapabilities?.includes(WORKTREE_TAGS_RUNTIME_CAPABILITY) === true
   const hostTagNames = useHostTagNames(visible && tagsSupported ? client : null)
+  const projectTagsSupported = hostCapabilities?.includes(PROJECT_TAGS_RUNTIME_CAPABILITY) === true
+  const projectGroups = useHostProjectGroups(visible && projectTagsSupported ? client : null)
+  const inheritedTags = useMemo(
+    () =>
+      selectedRepo
+        ? buildInheritedTagIndex(repos, projectGroups).inheritedFromProject(selectedRepo)
+        : [],
+    [projectGroups, repos, selectedRepo]
+  )
   const [error, setError] = useState('')
   const runtime = useNewWorkspaceRuntimeContext(client, visible, hostId)
   const repoRuntime = useNewWorktreeRuntimeCapabilities(client, visible)
@@ -284,6 +296,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         showAdvanced={setupScript.showAdvanced}
         note={note}
         hostTagNames={hostTagNames ?? (tags.length > 0 ? [] : null)}
+        inheritedTags={inheritedTags}
         tags={tags}
         setupCommand={setupScript.setupCommand}
         setupSource={setupScript.setupSource}
