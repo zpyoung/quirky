@@ -1,7 +1,8 @@
 import type { AvatarTurnContext } from './avatar-gate-contract'
 import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
-import type { ResolvedAvatarTarget } from './avatar-target-resolution'
-import { buildTurnScope } from './avatar-turn-scope'
+import { resolveAvatarTarget, type ResolvedAvatarTarget } from './avatar-target-resolution'
+import { buildTurnScope, targetFromKey } from './avatar-turn-scope'
+import { avatarTargetKey } from '../../shared/avatar/avatar-types'
 
 function userText(turn: AvatarTurnContext | null): string | null {
   const text = turn?.origin === 'user' ? turn.userText?.trim() : null
@@ -37,7 +38,8 @@ export function requestedAvatarMerges(turn: AvatarTurnContext | null): Requested
 export async function requestedMergeForTarget(
   turn: AvatarTurnContext | null,
   rpc: AvatarRpcPort,
-  resolved: ResolvedAvatarTarget
+  resolved: ResolvedAvatarTarget,
+  ruleAllowsTarget = false
 ): Promise<number[] | 'current-review' | null> {
   const requests = requestedAvatarMerges(turn)
   if (turn === null || requests.length === 0 || resolved.worktreeId === null) {
@@ -50,6 +52,9 @@ export async function requestedMergeForTarget(
     (screen.hostId ?? AVATAR_LOCAL_HOST_ID) === resolved.target.hostId
   const numbers: number[] = []
   for (const request of requests) {
+    if (/^(?:main|master)$/iu.test(request.selector)) {
+      continue
+    }
     const implicitTarget = request.selector === '' || /^(?:it|this|that)$/iu.test(request.selector)
     const scope = implicitTarget
       ? null
@@ -58,13 +63,16 @@ export async function requestedMergeForTarget(
           { rpc, hostIds: () => [resolved.target.hostId] }
         )
     const matches = implicitTarget
-      ? onScreen
-      : scope !== null && scope.repoIds.length === 1 && scope.repoIds[0] === resolved.context.repoId
+      ? onScreen || (ruleAllowsTarget && request.reviewNumber !== null)
+      : scope !== null &&
+        (scope.worktreeIds.length > 0
+          ? scope.worktreeIds.length === 1 && scope.worktreeIds.includes(resolved.worktreeId)
+          : scope.repoIds.length === 1 && scope.repoIds[0] === resolved.context.repoId)
     if (!matches) {
       continue
     }
     if (request.reviewNumber === null) {
-      if (onScreen) {
+      if (onScreen || scope?.worktreeIds.includes(resolved.worktreeId)) {
         return 'current-review'
       }
     } else if (Number.isSafeInteger(request.reviewNumber)) {
@@ -72,6 +80,69 @@ export async function requestedMergeForTarget(
     }
   }
   return numbers.length === 0 ? null : numbers
+}
+
+/** A named branch constrains a standing merge rule; a repo name or pronoun does not replace it. */
+export async function mergeRequestRestrictsWorktree(
+  turn: AvatarTurnContext | null,
+  rpc: AvatarRpcPort,
+  hostId: string
+): Promise<boolean> {
+  for (const request of requestedAvatarMerges(turn)) {
+    if (/^(?:main|master)$/iu.test(request.selector)) {
+      return true
+    }
+    if (request.selector === '' || /^(?:it|this|that)$/iu.test(request.selector)) {
+      continue
+    }
+    if (turn === null) {
+      return true
+    }
+    try {
+      const scope = await buildTurnScope(
+        { ...turn, userText: request.selector, screenContext: null },
+        { rpc, hostIds: () => [hostId], requireCompleteCatalog: true }
+      )
+      if (scope.worktreeIds.length > 0) {
+        return true
+      }
+    } catch {
+      return true
+    }
+  }
+  return false
+}
+
+/** Every waking source must name the target or its repository on the same host to delegate. */
+export async function wakeCoversTarget(
+  turn: AvatarTurnContext | null,
+  rpc: AvatarRpcPort,
+  resolved: ResolvedAvatarTarget | null
+): Promise<boolean> {
+  if (turn?.origin !== 'inbox' || resolved === null) {
+    return false
+  }
+  let covered = false
+  for (const key of turn.batchTargetKeys) {
+    if (key === avatarTargetKey(resolved.target)) {
+      covered = true
+      continue
+    }
+    const target = targetFromKey(key)
+    if (target === null || target.hostId !== resolved.target.hostId) {
+      return false
+    }
+    try {
+      const wake = await resolveAvatarTarget(rpc, target)
+      if (wake.context.repoId === null || wake.context.repoId !== resolved.context.repoId) {
+        return false
+      }
+      covered = true
+    } catch {
+      return false
+    }
+  }
+  return covered
 }
 
 function normalized(text: string): string {

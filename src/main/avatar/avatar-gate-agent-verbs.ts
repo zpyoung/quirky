@@ -7,15 +7,15 @@ import {
 import { ruleRemovalOutcome, type AvatarRuleContext } from '../../shared/avatar/avatar-rules'
 import type { InboxItem } from '../../shared/avatar/avatar-types'
 import { AvatarAnswerArgs } from '../../shared/avatar/avatar-verb-arg-schemas'
-import { chatWorktree } from './avatar-agent-location'
+import { agentWorktreeId, chatWorktree } from './avatar-agent-location'
 import { AvatarAgentMessenger, requireAgentCapability } from './avatar-agent-message'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError } from './avatar-gate-contract'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, isAvatarNotFoundError } from './avatar-rpc-port'
-import { inboxItemRuleContextFor } from './avatar-target-resolution'
+import { inboxItemRuleContextFor, resolveAvatarTarget } from './avatar-target-resolution'
 import { askAnswerDetails } from './avatar-item-actions'
-import { userSuppliedReply } from './avatar-user-request'
+import { userSuppliedReply, wakeCoversTarget } from './avatar-user-request'
 
 const MESSAGE_ARGS = z.object({ target: AgentTargetSchema, text: z.string() })
 const ANSWER_ARGS = z.object({
@@ -74,10 +74,32 @@ export async function planAgentMessage(
   const ruleId = svc.applyActionRules(frame, NO_RULE_CONTEXT)
   const talking = await messenger(svc).userTalking(frame.hostId, target)
   const relayed = frame.bot === undefined && userSuppliedReply(frame.turn, text)
+  const reasons: AvatarFloorReason[] =
+    talking && ruleId === null && !relayed ? ['user-talking'] : []
+  if (frame.bot === undefined && frame.turn?.origin !== 'user') {
+    const worktreeId = await agentWorktreeId(svc.deps.rpc, frame.hostId, target)
+    let covered = false
+    if (worktreeId !== null) {
+      try {
+        const resolved = await resolveAvatarTarget(svc.deps.rpc, {
+          kind: 'worktree',
+          id: worktreeId,
+          hostId: frame.hostId,
+          repoId: null
+        })
+        covered = await wakeCoversTarget(frame.turn, svc.deps.rpc, resolved)
+      } catch {
+        covered = false
+      }
+    }
+    if (!covered) {
+      reasons.push('out-of-scope')
+    }
+  }
   return {
     target,
     text,
-    reasons: talking && ruleId === null && !relayed ? ['user-talking'] : [],
+    reasons,
     ...(ruleId === null ? {} : { ruleId }),
     card: {
       summary: `Send to ${describeAgent(target)}`,
@@ -166,7 +188,14 @@ export async function planQuestionAnswer(
   const relayed =
     frame.bot === undefined &&
     call.answer.optionId === undefined &&
-    userSuppliedReply(frame.turn, call.answer.text ?? '')
+    refusal !== null &&
+    questions.claimUserReply(
+      frame.turn,
+      call.source,
+      frame.hostId,
+      call.answer.text ?? '',
+      frame.dryRun
+    )
   return {
     call,
     ruleCovers: refusal === null,

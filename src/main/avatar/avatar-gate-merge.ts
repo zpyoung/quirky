@@ -8,6 +8,13 @@ import {
   HostedReviewMergeExpectation
 } from '../../shared/rpc-contract/hosted-review-verb-params'
 import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
+import type { ResolvedAvatarTarget } from './avatar-target-resolution'
+import type { actionRuleVerdict } from '../../shared/avatar/avatar-rules'
+import {
+  mergeRequestRestrictsWorktree,
+  requestedAvatarMerges,
+  requestedMergeForTarget
+} from './avatar-user-request'
 
 const MERGE_PREVIEW = z.object({
   status: z.literal('needs_confirmation'),
@@ -15,6 +22,51 @@ const MERGE_PREVIEW = z.object({
     reviewNumber: z.number().int().positive().optional()
   })
 })
+
+/** Direct merge commands constrain their target even when a standing rule would allow another. */
+export async function prepareRequestedMerge(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  call: PreparedAvatarCall,
+  resolved: ResolvedAvatarTarget | null,
+  verdict: ReturnType<typeof actionRuleVerdict>
+): Promise<{ call: PreparedAvatarCall; requestedByUser: boolean }> {
+  if (verdict.kind === 'refused') {
+    return { call, requestedByUser: false }
+  }
+  const direct =
+    frame.bot === undefined &&
+    frame.verb.name === 'hostedReview.merge' &&
+    requestedAvatarMerges(frame.turn).length > 0
+  const requested =
+    frame.bot === undefined && resolved !== null && (verdict.kind === 'merge-not-allowed' || direct)
+      ? await requestedMergeForTarget(frame.turn, svc.deps.rpc, resolved, verdict.kind === 'pass')
+      : null
+  if (
+    direct &&
+    requested === null &&
+    (await mergeRequestRestrictsWorktree(frame.turn, svc.deps.rpc, frame.hostId))
+  ) {
+    throw svc.refuse(
+      frame,
+      'avatar_merge_not_allowed',
+      'That is not the review your merge request names.'
+    )
+  }
+  const fallbackNumbers =
+    direct && verdict.kind === 'pass'
+      ? requestedAvatarMerges(frame.turn).flatMap((request) =>
+          request.reviewNumber === null ? [] : [request.reviewNumber]
+        )
+      : []
+  const pinned = requested ?? (fallbackNumbers.length > 0 ? fallbackNumbers : null)
+  return pinned === null
+    ? { call, requestedByUser: false }
+    : {
+        call: (await pinRequestedMerge(svc, frame, call, pinned)).call,
+        requestedByUser: requested !== null
+      }
+}
 
 /** Pins an outsider's approved merge to the exact review shown on its card. */
 export function pinOutsiderMerge(

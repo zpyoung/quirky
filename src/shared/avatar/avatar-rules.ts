@@ -19,6 +19,21 @@ import {
 import { parseWorkspaceKey } from '../workspace-scope'
 import { getRepoIdFromWorktreeId } from '../worktree/id'
 
+/** The inbox authority limit shown before confirming an allow rule, on desktop and mobile. */
+export function avatarRuleDelegationLimit(rule: AvatarRule): string | null {
+  if (
+    rule.kind !== 'action' ||
+    rule.action?.effect !== 'allow' ||
+    rule.scope.kind === 'bot' ||
+    rule.action.verb.startsWith('bot_')
+  ) {
+    return null
+  }
+  return rule.action.verb === 'plugins.runAction'
+    ? 'After an agent reports back, plugin actions still ask you first. This rule applies when you type a request.'
+    : 'After an agent reports back, this rule only covers work in the project it came from. Work in another project still asks you first.'
+}
+
 /** Where a call or item sits, for matching rule scopes. Unknown parts are null. */
 export type AvatarRuleContext = {
   workstreamId: string | null

@@ -2,7 +2,8 @@ import { PluginRunActionParams } from '../../shared/rpc-contract/plugins-params'
 import type { PreparedAvatarCall } from '../../shared/avatar/avatar-verb-definition'
 import type { RpcPlan } from './avatar-gate-rpc-plan'
 import type { AvatarRpcPort } from './avatar-rpc-port'
-import type { CallFrame } from './avatar-gate-services'
+import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
+import { avatarPluginProject } from './avatar-plugin-create-action'
 
 const actionCatalog = PluginRunActionParams.omit({ input: true }).passthrough().array()
 
@@ -50,6 +51,55 @@ export async function declaredPluginReadCall(
     // unavailable or older hosts cannot establish a read declaration
   }
   return null
+}
+
+/** Plugin reads retain action refusals, including when the host cannot resolve their project. */
+export async function planPluginRead(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  call: PreparedAvatarCall
+): Promise<RpcPlan | null> {
+  const read = await declaredPluginReadCall(svc.deps.rpc, frame, call)
+  if (read === null) {
+    return null
+  }
+  const params = PluginRunActionParams.parse(read.params)
+  const rules = svc.deps.stores.rules.listActive()
+  const needsScope = rules.some(
+    (rule) =>
+      rule.kind === 'action' &&
+      rule.action?.verb === frame.verb.name &&
+      (rule.action.effect === 'allow' || rule.action.effect === 'refuse') &&
+      rule.scope.kind !== 'global' &&
+      rule.scope.kind !== 'bot'
+  )
+  const identity = needsScope ? await avatarPluginProject(svc, frame, params.projectKey) : null
+  if (
+    needsScope &&
+    identity === null &&
+    rules.some(
+      (rule) =>
+        rule.kind === 'action' &&
+        rule.action?.verb === frame.verb.name &&
+        rule.action.effect === 'refuse' &&
+        rule.scope.kind !== 'bot'
+    )
+  ) {
+    throw svc.refuse(
+      frame,
+      'avatar_rule_refused',
+      'Cannot establish that this plugin read is outside a refuse rule.'
+    )
+  }
+  svc.applyActionRules(
+    frame,
+    identity?.context ?? {
+      workstreamId: null,
+      repoId: null,
+      projectId: null
+    }
+  )
+  return pluginReadPlan(read, svc.summarize(frame))
 }
 
 /** A plugin read neither needs write consent nor resolves a waiting item. */
