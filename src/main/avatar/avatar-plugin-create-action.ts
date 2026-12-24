@@ -7,9 +7,11 @@ import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { buildTurnScope, mentionsWholeWord } from './avatar-turn-scope'
 import {
+  dictatesIssue,
   issueContentMatch,
   requestsIssueFiling,
   requestsScopedIssue,
+  scopedIssueWork,
   requestsWorkstreamIssue
 } from './avatar-issue-request'
 
@@ -164,20 +166,54 @@ export async function planPluginCreation(
   const summary = issueUpdate
     ? `${action.statusSummary} ${String(params.input.id)}${typeof params.input.status === 'string' ? ` to ${params.input.status}` : ''}`
     : `${action.createSummary} “${title}”`
+  const scopedWork =
+    !issueUpdate &&
+    identity?.inScope === true &&
+    (dictatesIssue(frame)
+      ? content === 'exact' && requestsScopedIssue(frame, params.input.title)
+      : await requestedWorkInProject(svc, frame, params.projectKey))
   return {
     context: identity?.context ?? { workstreamId: null, repoId: null, projectId: null },
-    inScope: issueUpdate
-      ? requestedIssueUpdate
-      : ((identity?.inScope ?? false) &&
-          content === 'exact' &&
-          requestsScopedIssue(frame, params.input.title)) ||
-        dictatedIssue ||
-        namedWorkstream,
+    inScope: issueUpdate ? requestedIssueUpdate : scopedWork || dictatedIssue || namedWorkstream,
     summary: `${summary} in ${identity?.label ?? params.projectKey}${host}`,
     actionDetails: Object.entries(params.input).map(
       ([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`
     )
   }
+}
+
+async function requestedWorkInProject(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  projectKey: string
+): Promise<boolean> {
+  const work = scopedIssueWork(frame)
+  if (work === null || frame.turn === null) {
+    return false
+  }
+  const requested = await avatarPluginProject(
+    svc,
+    {
+      ...frame,
+      turn: { ...frame.turn, userText: work.text }
+    },
+    projectKey
+  )
+  if (!requested?.inScope) {
+    return false
+  }
+  if (!work.excluded) {
+    return true
+  }
+  const excluded = await avatarPluginProject(
+    svc,
+    {
+      ...frame,
+      turn: { ...frame.turn, userText: work.excluded, screenContext: null }
+    },
+    projectKey
+  )
+  return excluded !== null && !excluded.inScope
 }
 
 const ISSUE_LOOKUP = z.union([

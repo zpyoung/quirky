@@ -190,6 +190,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "avatar-typed-work-consent",
+      "sourceSha": "fa601d8a632be71e8a65b2932d8beb3e00412bc2",
+      "runId": 51518526271,
+      "specs": ["tests/e2e/avatar-confirmation-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-profile-recovery",
       "sourceSha": "0cb3e40c16001a4695dd8298716085701afabf0d",
       "runId": 49304354496,
