@@ -249,7 +249,8 @@ const inboxItemInputShape = {
   answerOptions: z.array(inboxItemAnswerOptionSchema).optional(),
   command: z.string().optional(),
   context: z.string().optional(),
-  permissionWarning: z.string().optional()
+  permissionWarning: z.string().optional(),
+  commandClipped: z.boolean().optional()
 }
 
 export const inboxItemInputSchema: z.ZodType<InboxItemInput, unknown> =

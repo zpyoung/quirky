@@ -80,6 +80,7 @@
       },
       "cancelFailed": "No se pudo cancelar en su origen.",
       "goToFailed": "No se pudo abrir el origen en esta ventana.",
+      "commandClipped": "La pantalla de Claude no puede mostrar el comando completo, así que respóndelo en la terminal.",
       "moreActions": "Más acciones",
       "count": {
         "none": "Nada te necesita",

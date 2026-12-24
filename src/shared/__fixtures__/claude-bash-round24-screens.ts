@@ -63,7 +63,8 @@ export const CLAUDE_BASH_ROUND24_SCREENS = [
       ' ↑ 30 more lines',
       ' tab to amend · ctrl+x r to report unwanted prompt · esc to cancel'
     ],
-    warning: null
+    warning: null,
+    clipped: true
   },
   {
     name: 'visible-sed-warning',
@@ -84,6 +85,7 @@ git worktree list --porcelain | sed -n 's/^worktree //p' | tr '\n' '\0' | xargs 
       '   4. No',
       ' tab to amend · ctrl+x r to report unwanted prompt · esc to cancel'
     ],
-    warning: CLAUDE_BASH_ROUND24_WARNING
+    warning: CLAUDE_BASH_ROUND24_WARNING,
+    clipped: false
   }
 ]

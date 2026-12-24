@@ -80,6 +80,7 @@
       },
       "cancelFailed": "Couldn't cancel it at its source.",
       "goToFailed": "Couldn't open where this came from in this window.",
+      "commandClipped": "Claude's screen can't show the whole command, so answer it in the terminal.",
       "moreActions": "More actions",
       "count": {
         "none": "Nothing needs you",

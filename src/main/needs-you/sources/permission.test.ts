@@ -7,6 +7,7 @@ import { sourceTestLedger } from './source-test-ledger.test-fixture'
 import { deriveInteractivePrompt } from '../../../shared/agent-hook-listener/interactive-tool'
 import { parseClaudeBashApproval } from '../../../shared/claude-terminal-permission'
 import { CLAUDE_BASH_ROUND24_SCREENS } from '../../../shared/__fixtures__/claude-bash-round24-screens'
+import { CLAUDE_BASH_ROUND29_SCREENS } from '../../../shared/__fixtures__/claude-bash-round29-screens'
 import { CLAUDE_BASH_REMOVAL_WARNING_SCREEN } from '../../../shared/__fixtures__/claude-bash-permission-screens'
 
 const WORKSPACE = { worktreeId: 'repo-1::/work/invoice-rounding', sshHostId: null }
@@ -134,9 +135,9 @@ describe('PermissionSource', () => {
     dispose()
   })
 
-  it.each(CLAUDE_BASH_ROUND24_SCREENS)(
+  it.each([...CLAUDE_BASH_ROUND24_SCREENS, ...CLAUDE_BASH_ROUND29_SCREENS])(
     'keeps $name terminal-only before an answer and displays Claude’s own warning',
-    ({ command, tail, warning }) => {
+    ({ command, tail, warning, clipped }) => {
       const { source, state, open, dispose } = setup()
       state.row = row({
         state: 'waiting',
@@ -154,6 +155,7 @@ describe('PermissionSource', () => {
         answerShape: 'none',
         answerOptions: [],
         permissionWarning: warning ?? '',
+        commandClipped: clipped,
         context: warning ?? 'I need to rebuild before the tests.'
       })
       dispose()

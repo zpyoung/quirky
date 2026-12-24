@@ -25,6 +25,7 @@ import {
 import {
   CLAUDE_PERMISSION_OPTIONS,
   claudeBashApprovalSelection,
+  claudeBashCommandClipped,
   claudeBashPermissionWarning,
   parseClaudeBashApproval
 } from '../../../shared/claude-terminal-permission'
@@ -393,6 +394,7 @@ export class PermissionSource {
       canAnswerApproval && warning && wait.context
         ? `${warning}\n\n${wait.context}`
         : (warning ?? wait.context)
+    const clipped = screen ? claudeBashCommandClipped(screen) : false
     const title = wait.title.slice(0, INBOX_ITEM_TITLE_MAX)
     const origin = describeItemOrigin({
       worktreeId: workspace.worktreeId,
@@ -428,7 +430,7 @@ export class PermissionSource {
           : {}),
       ...(wait.command === null ? {} : { command: wait.command }),
       ...(wait.approval
-        ? { context: context ?? '', permissionWarning: warning ?? '' }
+        ? { context: context ?? '', permissionWarning: warning ?? '', commandClipped: clipped }
         : context === null
           ? {}
           : { context })

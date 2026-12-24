@@ -254,6 +254,7 @@ export class NeedsYouLedger {
         ...(input.permissionWarning === undefined
           ? {}
           : { permissionWarning: input.permissionWarning }),
+        ...(input.commandClipped === undefined ? {} : { commandClipped: input.commandClipped }),
         ...(input.command === undefined ? {} : { command: input.command }),
         ...(input.answerOptions === undefined ? {} : { answerOptions: input.answerOptions }),
         ...(input.origin === undefined ? {} : { origin: input.origin })
