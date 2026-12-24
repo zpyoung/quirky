@@ -1,4 +1,5 @@
 import type { ProjectCatalog } from '@quirky/plugin-sdk'
+import { SAVED_BUILD_ADDRESS } from '@quirky/plugin-sdk/live-resources-fixtures'
 import { expect, it } from 'vitest'
 import { resolveTarget, type ResourceTarget } from './resource-target'
 
@@ -148,4 +149,32 @@ it('accepts only workspaces that belong to the project or folder', () => {
   expect(refusal(inWorkspace('worktree:main'), 'folder:notes')).toMatchObject({
     code: 'unknown_workspace'
   })
+})
+
+it('keeps a live address whole and matches it by resource, not schema version', () => {
+  const address = { ...SAVED_BUILD_ADDRESS, projectKey: 'project:app' }
+  const saved = resolve({ kind: 'live', address })
+  expect(saved).toMatchObject({ kind: 'live', address, name: address.key })
+  expect(resolve({ kind: 'live', address: { ...address, schema: 2 } }).identity).toBe(
+    saved.identity
+  )
+  for (const change of [{ key: 'bld_0000' }, { keyspace: 2 }, { provider: 'lab.other' }]) {
+    expect(resolve({ kind: 'live', address: { ...address, ...change } }).identity).not.toBe(
+      saved.identity
+    )
+  }
+})
+
+it('refuses a live address from another project or host', () => {
+  const address = { ...SAVED_BUILD_ADDRESS, projectKey: 'project:app' }
+  for (const [change, projectKey] of [
+    [{}, 'folder:notes'],
+    [{ hostId: 'ssh:build-box' }, 'project:app']
+  ] as const) {
+    expect(refusal({ kind: 'live', address: { ...address, ...change } }, projectKey)).toMatchObject(
+      {
+        code: 'invalid_argument'
+      }
+    )
+  }
 })

@@ -43,6 +43,53 @@
     }
   },
   {
+    "target": {
+      "kind": "live",
+      "address": {
+        "version": 1,
+        "hostId": "local",
+        "provider": "lab.builds",
+        "projectKey": "project:app",
+        "type": "build",
+        "keyspace": 1,
+        "key": "bld_7f3a",
+        "schema": 1
+      }
+    },
+    "entry": {
+      "version": 1,
+      "id": "res_00000000-0000-4000-8000-000000000005",
+      "scope": {
+        "hostId": "local",
+        "projectKey": "project:app"
+      },
+      "source": {
+        "kind": "live",
+        "identity": "[\"local\",\"lab.builds\",\"project:app\",\"build\",1,\"bld_7f3a\"]",
+        "name": "bld_7f3a",
+        "address": {
+          "version": 1,
+          "hostId": "local",
+          "provider": "lab.builds",
+          "projectKey": "project:app",
+          "type": "build",
+          "keyspace": 1,
+          "key": "bld_7f3a",
+          "schema": 1
+        }
+      },
+      "user": {
+        "label": null
+      },
+      "revision": 1,
+      "provenance": {
+        "savedFrom": "desktop"
+      },
+      "createdAt": 1790000000000,
+      "updatedAt": 1790000000000
+    }
+  },
+  {
     "target": { "kind": "project-path", "path": "docs//./plan.md" },
     "entry": {
       "version": 1,

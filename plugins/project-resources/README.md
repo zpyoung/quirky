@@ -18,7 +18,7 @@ projects, so granting one more project would hide everything saved before, and i
 [`resource-entries-v1.json`](./src/fixtures/resource-entries-v1.json) has one example of each kind.
 
 - `id` is the catalog's own ID. It isn't a provider ID or the address of a live resource snapshot.
-- `source` is what was saved. Its `kind` is `link`, `tracker`, `project-path` or `workspace-path`.
+- `source` is what was saved. Its `kind` is `link`, `tracker`, `live`, `project-path` or `workspace-path`.
 - `user` is what the user wrote. Renaming changes only this.
 - `revision` goes up with each edit.
 
@@ -28,6 +28,11 @@ folder. Both hold relative paths only.
 Tracker items use the same identity as a workspace's linked items, so one pull request saved from two
 addresses is one entry. Web addresses match only when the URL standard says they are equal. Query,
 fragment, trailing slash and scheme are kept.
+
+A `live` source keeps another plugin's resource address exactly as the SDK defines it. The address
+names one resource and grants nothing, so whoever opens it needs its own access each time. This plugin
+stores no content, cursor or subscription. Its schema version doesn't affect whether two addresses are
+the same entry. Nothing in the panel creates one yet.
 
 ## Commands
 

@@ -1,9 +1,10 @@
 import type { ProjectCatalog } from '@quirky/plugin-sdk'
+import { resourceIdentity } from '@quirky/plugin-sdk/live-resources'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { ReferenceRefusal } from './reference-refusal'
 import { normalizeRelativePath } from './relative-path'
-import type { ResourceSource } from './resource-entry'
+import { liveAddressSchema, OWNING_HOST, type ResourceSource } from './resource-entry'
 import { readTrackerItem, TRACKER_PROVIDERS, type TrackerItem } from './tracker-item'
 import { normalizeWebAddress } from './web-address'
 
@@ -18,6 +19,8 @@ export const resourceTargetSchema = z.discriminatedUnion('kind', [
     url: z.string(),
     provider: z.enum(TRACKER_PROVIDERS).optional()
   }),
+  /** Only the address. What it shows is read from its provider each time. */
+  z.strictObject({ kind: z.literal('live'), address: liveAddressSchema }),
   /** The same path in whichever checkout of the project is in use. */
   z.strictObject({ kind: z.literal('project-path'), path: z.string() }),
   /** A path in one exact worktree or folder. */
@@ -81,6 +84,13 @@ export function resolveTarget(
         throw new ReferenceRefusal('unsupported_tracker')
       }
       return trackerSource(item, item.url)
+    }
+    case 'live': {
+      const { address } = target
+      if (address.projectKey !== projectKey || address.hostId !== OWNING_HOST) {
+        throw new ReferenceRefusal('invalid_argument')
+      }
+      return { kind: 'live', identity: resourceIdentity(address), name: address.key, address }
     }
     case 'project-path': {
       const path = normalizeRelativePath(target.path)

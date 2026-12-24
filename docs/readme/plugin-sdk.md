@@ -724,6 +724,114 @@ project grant.
 [`source-probe`](../../examples/plugins/source-probe/src/worker.ts) surveys a workspace, saves a
 citation and resolves it later.
 
+### Live resources
+
+`liveResources@1` lets one API 2 plugin show data that another plugin owns, and keep the view
+consistent as it changes. The host checks access and passes frames on. The provider keeps the data,
+its history and every action. It is opt-in for both sides, so existing `requests`, `provides` and
+read commands work as before.
+
+Both sides need `liveResources@1`, `projects@1`, `invocation@1` and `projects:read`. A provider also
+needs `commands@1` and `liveResources:provide`, and a reader needs `liveResources:read`:
+
+```json
+"liveResources": [
+  {
+    "type": "build",
+    "keyspace": 1,
+    "handler": "live.build",
+    "versions": [
+      { "schema": 1, "fields": ["title", "status"] },
+      { "schema": 2, "fields": ["title", "status", "cost.micros"] }
+    ],
+    "consumers": ["lab.board"]
+  }
+]
+```
+
+```json
+"liveResourceReads": [{ "pluginKey": "lab.builds", "type": "build", "schemas": [1, 2] }]
+```
+
+Register the handler with `registry.command`, but don't list it in `commands` or `provides`. It can
+only be called for a read, and it gets the host access of a read-only command.
+
+#### Opening a resource
+
+`ctx.liveResources.open({ projectKey, resource, since? })` asks the provider once and returns
+`{ status: 'open', frame }` or `{ status: 'unavailable', reason }`. `resource` is
+`{ provider, type, key }` or a saved address. Pass a held view's `cursor` as `since` to get only what
+changed. Apply each frame with `applyResourceFrame(held, frame, expected)` from
+`@quirky/plugin-sdk/live-resources`. It validates the frame, so pass wire data as received.
+
+| Result    | What to do                                                                |
+| --------- | ------------------------------------------------------------------------- |
+| `updated` | Show the new `view`.                                                      |
+| `refused` | Keep the held view as it is and open again without `since`.               |
+| `closed`  | Drop the held view. The reason says whether it expired, was revoked, etc. |
+
+Every call checks both plugins' approval, declarations and project grants, before and after the
+provider runs. Without access, it throws `scope_denied` and you must drop the held view. A view also
+ends at `expiresAt`, five minutes after the read. Reading never allows an action. To act, declare a
+`requests` route and send the domain object's own expected revision, not the cursor's.
+
+`not_enabled` and `not_provided` mean that there is no live provider, so fall back to `requests` if
+you support older ones. `provider_failed` is logged on the host with a reason but no content.
+
+#### Frames
+
+- A `snapshot` holds every record. `reset` is `null` on a first read. Otherwise it says why the
+  cursor couldn't continue: `epoch_changed`, `cursor_ahead`, `cursor_compacted` or `schema_changed`.
+- A `change` holds whole changed records and removed IDs since `base`. The revision may skip numbers,
+  because several changes to one record can be sent as one. With nothing changed, it only
+  refreshes the condition below.
+- `closed` ends a view. A one-time read never returns it. It is part of the contract for delivery
+  that stays open.
+
+Send state this way, not events that must each be seen. Keep ordered history and command receipts in
+the provider's own requests.
+
+Each snapshot and change also carries `freshness` (when the source was last read and when that goes
+stale), `coverage` (`complete`, or `partial` with the missing fields) and `health`. Reasons are short
+codes without spaces, never messages. A frame can have 1,000 records and 512 KiB.
+
+`cursor` is `{ schema, epoch, revision }`. Raise the revision on every visible change, including one
+that doesn't touch the object's own revision. Use a new epoch when you can't vouch for continuity,
+such as after a restart that lost the change positions. `resolveResourceResume` decides whether a
+cursor can continue.
+
+#### Versions and private fields
+
+The host picks the version: the one in a saved address if both sides still support it, or the
+highest that both know. To support an older reader, keep its version in `versions` and answer it from
+the same handler. Dropping a version refuses those readers with `unsupported_version`.
+
+`fields` lists every field path a version may carry. Arrays have no path of their own, so
+`steps.name` covers each step. The host refuses the whole frame if a record has any other field, so a
+new field can't reach a reader of an older version. A new field needs a new schema version.
+
+#### Saving a reference
+
+Save `frame.address`, never the view or its cursor. It holds the host, provider, project, type,
+keyspace, key and schema version. It grants nothing, and opening it checks today's access.
+
+| Change in the provider                        | Opening the saved address                              |
+| --------------------------------------------- | ------------------------------------------------------ |
+| Reload, update, restart, new title            | The same resource. Held cursors may get a reset.       |
+| Saved version dropped, but both know another  | The same resource in the other version. Save it again. |
+| No shared version                             | `unsupported_version`. Keep the reference.             |
+| Resource deleted                              | `missing`, even if another one now has the same title  |
+| Keys now mean other things, `keyspace` raised | `replaced`. It never opens what has the key now.       |
+
+Keys must be opaque IDs that you never reuse within a keyspace, and never titles or paths. Two
+addresses name the same resource when `resourceIdentity` is equal, which ignores the schema version.
+Collections, labels and notes belong to the plugin that saved the reference.
+
+A host without the contract refuses the manifest with `unsupported_contract: liveResources@1` before
+your worker starts. `@quirky/plugin-sdk/live-resources-fixtures` exports a saved address and data-only
+cases for addresses, provider answers and frame sequences. Run them in each provider and reader.
+[`live-resource-probe`](../../examples/plugins/live-resource-probe/src/worker.ts) has both sides.
+
 ### Durable session usage
 
 Declare `agentUsage@1`, `projects@1` and `invocation@1` with `agentUsage:read` and

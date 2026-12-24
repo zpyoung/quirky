@@ -6,7 +6,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 type Entry = {
   id: string
   revision: number
-  source: { kind: string; name: string; url: string }
+  source: { kind: string; name: string; url?: string }
   user: { label: string | null }
 }
 type Request = { projectKey: string; operationId: string; expectedRevision: number; label: string }
@@ -165,6 +165,14 @@ it('ignores a slow answer for a project that is no longer shown', async () => {
   await new Promise((resolve) => setTimeout(resolve))
   expect(rows()).toEqual(['Folder page'])
   expect(find<HTMLSelectElement>('#scope').value).toBe('folder:two')
+})
+
+it('names a live resource without linking to it', async () => {
+  const live = { ...entry('b', 'Nightly'), source: { kind: 'live', name: 'bld_7f3a' } }
+  answers['resources.list'] = () => page([live])
+  await openPanel()
+  expect(rows()).toEqual([])
+  expect(find('#resources').textContent).toContain('NightlyLive resource · bld_7f3a')
 })
 
 it('offers no edits to a paired reader and tells apart projects with one name', async () => {
