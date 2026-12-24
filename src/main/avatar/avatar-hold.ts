@@ -292,7 +292,11 @@ export class AvatarHold implements AvatarHoldPort {
     }
   }
 
-  /** Whether an open item of this host is about this worktree, so the avatar still needs it. */
+  /**
+   * Whether an open item of this host is about this worktree, so the avatar still needs it. A
+   * requested removal ignores finished reports and a delivered merge notice; automatic cleanup
+   * ignores neither.
+   */
   holdsWorktree(worktreeId: string, ignoreFinishedReports = false): boolean {
     return this.deps.persistence
       .listByState(OPEN_STATES)
@@ -300,7 +304,9 @@ export class AvatarHold implements AvatarHoldPort {
         (item) =>
           item.hostId === this.deps.hostId &&
           (!ignoreFinishedReports ||
-            (item.kind !== 'finished' && item.kind !== 'agent-finished')) &&
+            (item.kind !== 'finished' &&
+              item.kind !== 'agent-finished' &&
+              !(item.kind === 'pr-merged' && item.state === 'direct'))) &&
           (item.source.worktreeId === worktreeId || item.origin?.worktreeId === worktreeId)
       )
   }
