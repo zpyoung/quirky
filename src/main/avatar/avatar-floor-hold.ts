@@ -76,6 +76,8 @@ export type AvatarFloorHoldInput = {
   botName?: string
   /** Names the hold for good, so asking again after a restart re-opens the same card. */
   requestKey?: string
+  /** Stores a deadline on the card, so it times out even if Quirky restarts with no one waiting on it. */
+  timeoutMs?: number
   /** Told the ask id as soon as the card is up, before anyone can answer it. */
   onRegistered?: (askId: string) => void
   /** Told the ask id once you approve the card. */
@@ -87,6 +89,9 @@ export type AvatarFloorOutcome = 'approved' | 'declined' | 'cancelled' | 'timed-
 export type AvatarFloorRegistry = Pick<AskRegistry, 'register' | 'waitChunk' | 'cancel'>
 
 const BOT_HOLD_MARKER = 'bot-'
+
+/** Lets the card's own deadline end it first; ending it from the wait would record a cancel. */
+const CARD_DEADLINE_GRACE_MS = 1_000
 
 /** True for an ask the floor registered, so ask listeners can skip it. */
 export function isAvatarFloorRequestId(requestId: string): boolean {
@@ -146,7 +151,8 @@ function describeHold(input: AvatarFloorHoldInput): string {
 /**
  * Holds an avatar call for you: a confirm card on the avatar's pane, answered in the app. Resolves
  * `approved` only on an explicit yes. No is `declined`, backing out is `cancelled`, and no answer
- * within 600 s is `timed-out`. It never goes through `ApprovalGate`, whose categories are keyed to settings.
+ * within `timeoutMs` (600 s by default) is `timed-out`. It never goes through `ApprovalGate`,
+ * whose categories are keyed to settings.
  */
 export async function holdForYou(
   registry: AvatarFloorRegistry,
@@ -173,23 +179,44 @@ export async function holdForYou(
         input.verified === undefined
           ? AVATAR_FLOOR_REQUEST_ID_PREFIX
           : AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX
-      }${input.botName === undefined ? '' : BOT_HOLD_MARKER}${input.requestKey ?? randomUUID()}`
+      }${input.botName === undefined ? '' : BOT_HOLD_MARKER}${input.requestKey ?? randomUUID()}`,
+      ...(input.timeoutMs === undefined ? {} : { timeoutMs: input.timeoutMs })
     }
   )
   input.onRegistered?.(askId)
-  const outcome = await settleHold(registry, askId, signal)
+  const waitMs =
+    input.timeoutMs === undefined
+      ? AVATAR_FLOOR_HOLD_TIMEOUT_MS
+      : input.timeoutMs + CARD_DEADLINE_GRACE_MS
+  const outcome = await settleHold(registry, askId, waitMs, signal)
   if (outcome === 'approved') {
     input.onApproved?.(askId)
   }
   return outcome
 }
 
+/** Closes the open card of a hold named by `requestKey` that no one waits on any more. */
+export function closeFloorCard(
+  registry: Pick<AskRegistry, 'listOpen' | 'settleOvertaken'>,
+  requestKey: string
+): void {
+  const card = registry
+    .listOpen()
+    .find(
+      ({ requestId }) => isAvatarFloorRequestId(requestId) && requestId.endsWith(`-${requestKey}`)
+    )
+  if (card !== undefined) {
+    registry.settleOvertaken(card.askId, 'This request expired before you answered it.')
+  }
+}
+
 async function settleHold(
   registry: AvatarFloorRegistry,
   askId: string,
+  waitMs: number,
   signal: AbortSignal
 ): Promise<AvatarFloorOutcome> {
-  const envelope = await registry.waitChunk(askId, AVATAR_FLOOR_HOLD_TIMEOUT_MS, signal)
+  const envelope = await registry.waitChunk(askId, waitMs, signal)
   switch (envelope.status) {
     case 'answered': {
       const answer = envelope.answers[FLOOR_QUESTION_ID]
