@@ -713,6 +713,9 @@ gives no access. To resolve it, open a new snapshot under today's grants with
 `head` or `base` citation, compare the new `source` commits with the saved ones. A replacement file
 is left out, counts as `changed`, and reads as `stale`.
 
+`source.hostId` is `local` on every host, because it names the host that answered. If a citation leaves
+that host, save which host it came from next to it.
+
 A picker or catalog entry follows the same rule: a listed project, workspace or path grants no
 bytes. The host keeps no evidence. If you store cited text, your plugin owns that copy and must
 decide how long to keep it and delete it. Tell the owner that it outlives the handle and the
