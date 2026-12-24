@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "issues-duplicate-preview",
+      "sourceSha": "11ab56d705cc0b6f226a6c5700a7c7221693617a",
+      "runId": 51499013811,
+      "specs": ["tests/e2e/issues-duplicate-preview.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "agent-board-unlisted-reviewer",
       "sourceSha": "f39c6ce31775ad17b88239b96ff6d0e79edbac82",
       "runId": 51486740527,

@@ -138,6 +138,9 @@ export async function panelAction(
   ) {
     throw new Error('scope_denied')
   }
+  if (name === 'similar') {
+    return run(name, { ...input, target: { project: projectKey } })
+  }
   if (name === 'notices' || name === 'inbox') {
     return run(name, { ...input, projectKey })
   }

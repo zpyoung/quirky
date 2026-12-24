@@ -60,6 +60,8 @@ import {
   type DroppedWorkflowRun
 } from './issues-claim'
 import { createIssue } from './issues-create'
+import { findDuplicateMatches } from './issues-duplicates'
+import { isIssueClosed } from './issue-types'
 import {
   insertDecision,
   loadDecisionsForProjects,
@@ -89,7 +91,7 @@ import { requireIssue } from './issues-row-mapping'
 import { readActivity } from './issues-activity'
 import { buildSummary, changedByAgents, markTriageSeen, triageItems } from './issues-triage'
 import { addComment, undoStatusChange, updateIssue } from './issues-update'
-import { touchIssueRow } from './issues-writes'
+import { parseLocationInput, touchIssueRow } from './issues-writes'
 export type IssuesServiceOptions = {
   db: IssueStore
   catalog: () => ProjectCatalog | Promise<ProjectCatalog>
@@ -149,6 +151,20 @@ export class IssuesService {
     const db = this.readDb()
     const issue = requireIssue(db, findSubjectUid(db, ref.id, keys, 'issue'))
     return { issue, activity: readActivity(db, issue.uid, issue.id) }
+  }
+
+  /** Previews the same matches as filing, without saving an issue or consuming its number. */
+  async similar(input: Pick<IssueCreateInput, 'target' | 'title' | 'location'>) {
+    const key = await this.resolveProjectKey(input.target)
+    const location = input.location ? parseLocationInput(input.location) : null
+    return {
+      matches: findDuplicateMatches(
+        this.readDb(),
+        key,
+        { title: input.title.trim(), location },
+        this.now()
+      ).map((issue) => ({ issue, possibleRegression: isIssueClosed(issue.status) }))
+    }
   }
 
   async create(
