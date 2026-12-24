@@ -151,15 +151,18 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('Sidebar', () => {
-  it('anchors the setup script popup to the bottom toolbar', () => {
+  it('reserves space for the setup tip between the worktree list and bottom toolbar', () => {
     setSidebarState(getDefaultSettings(tmpdir()))
     const view = render(sidebarElement())
+    const list = view.getByTestId('worktree-list')
     const prompt = view.getByTestId('setup-script-prompt-card')
     const toolbar = view.getByTestId('sidebar-toolbar')
 
-    expect(prompt.parentElement).toBe(toolbar.parentElement)
-    expect(prompt.parentElement?.classList.contains('relative')).toBe(true)
-    expect(prompt.parentElement?.classList.contains('shrink-0')).toBe(true)
+    expect(prompt.parentElement).toBe(list.parentElement)
+    expect(prompt.parentElement?.classList.contains('flex-col')).toBe(true)
+    expect(prompt.nextElementSibling).toBe(toolbar.parentElement)
+    expect(toolbar.parentElement?.parentElement).toBe(prompt.parentElement)
+    expect(toolbar.parentElement?.classList.contains('shrink-0')).toBe(true)
   })
 
   it('passes status bar visibility into the workspace board drawer', () => {

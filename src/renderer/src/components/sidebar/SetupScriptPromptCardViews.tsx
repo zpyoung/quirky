@@ -1,10 +1,9 @@
 import React from 'react'
-import { Check, LoaderCircle, PackageCheck, RefreshCw, ScrollText, Settings, X } from 'lucide-react'
+import { Check, LoaderCircle, RefreshCw, ScrollText, Settings, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { translate } from '@/i18n/i18n'
-import { getDetectedSetupScriptTextareaRows } from '@/lib/script-textarea-rows'
 import { getSetupScriptFirstLine } from '@/lib/setup-script-prompt'
 
 type DismissButtonProps = {
@@ -50,17 +49,16 @@ function DetectedSetupSection({
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className="mt-3 border-t border-worktree-sidebar-border pt-3">
-      <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-        <PackageCheck className="size-3.5" />
+    <div className="mt-1 min-w-0">
+      <span className="sr-only">
         {translate(
           'auto.components.sidebar.SetupScriptPromptCardViews.7275f674cc',
           'Detected setup'
         )}
-      </div>
+      </span>
       {children}
       {provenance ? (
-        <p className="mt-1.5 text-[11px] text-muted-foreground">
+        <p className="sr-only">
           {translate(
             'auto.components.sidebar.SetupScriptPromptCardViews.d02e6a42b1',
             'Detected from'
@@ -87,8 +85,8 @@ export function DetectedSetupPreview({
         )}
         onChange={(event) => onSetupChange(event.target.value)}
         spellCheck={false}
-        rows={getDetectedSetupScriptTextareaRows(setup)}
-        className="setup-script-prompt-command max-h-28 w-full resize-y overflow-auto scrollbar-sleek rounded-md border border-worktree-sidebar-border px-2 py-1.5 font-mono text-[11px] leading-5 text-foreground shadow-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        rows={1}
+        className="setup-script-prompt-command block h-7 min-h-7 max-h-28 w-full resize-y overflow-auto scrollbar-sleek rounded-md border border-worktree-sidebar-border px-2 py-0.5 font-mono text-2xs leading-5 text-foreground shadow-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
       />
     </DetectedSetupSection>
   )
@@ -107,7 +105,7 @@ export function DetectedSetupSummary({
   const { firstLine, hasMore } = getSetupScriptFirstLine(setup)
   return (
     <DetectedSetupSection provenance={provenance}>
-      <code className="block truncate rounded-md border border-worktree-sidebar-border px-2 py-1.5 font-mono text-[11px] leading-5 text-foreground">
+      <code className="block truncate rounded-md border border-worktree-sidebar-border px-2 py-0.5 font-mono text-2xs leading-5 text-foreground">
         {hasMore ? `${firstLine} …` : firstLine}
       </code>
     </DetectedSetupSection>
@@ -124,7 +122,7 @@ export function ReviewSetupAction({ onReview }: ReviewSetupActionProps): React.J
       type="button"
       variant="outline"
       size="sm"
-      className="mt-3 h-7 w-full text-xs"
+      className="mt-1 h-6 w-full text-xs"
       onClick={onReview}
     >
       <ScrollText className="size-3.5" />
@@ -150,12 +148,12 @@ export function PackageManagerActions({
   onConfigure
 }: PackageManagerActionsProps): React.JSX.Element {
   return (
-    <div className="mt-3 flex flex-col gap-2">
+    <div className="mt-1 flex items-center gap-1">
       <Button
         type="button"
         variant="default"
         size="sm"
-        className="h-7 w-full text-xs"
+        className="h-6 flex-1 px-2 text-xs"
         onClick={onSave}
         disabled={isSaving}
       >
@@ -172,7 +170,7 @@ export function PackageManagerActions({
         type="button"
         variant="ghost"
         size="sm"
-        className="h-7 w-full text-xs text-muted-foreground"
+        className="h-6 min-w-0 px-1 text-xs text-muted-foreground"
         onClick={onConfigure}
       >
         <Settings className="size-3.5" />
@@ -271,12 +269,12 @@ export function InspectionErrorActions({
   onConfigure
 }: InspectionErrorActionsProps): React.JSX.Element {
   return (
-    <div className="mt-3 flex gap-2">
+    <div className="mt-1 flex gap-2">
       <Button
         type="button"
         variant="outline"
         size="sm"
-        className="h-7 flex-1 text-xs"
+        className="h-6 flex-1 text-xs"
         onClick={onRetry}
       >
         <RefreshCw className="size-3.5" />
@@ -288,7 +286,7 @@ export function InspectionErrorActions({
         type="button"
         variant="ghost"
         size="sm"
-        className="h-7 px-2 text-xs"
+        className="h-6 px-2 text-xs"
         onClick={onConfigure}
       >
         <Settings className="size-3.5" />
@@ -310,7 +308,7 @@ export function ConfigureOnlyAction({ onConfigure }: ConfigureOnlyActionProps): 
       type="button"
       variant="outline"
       size="sm"
-      className="mt-3 h-7 w-full text-xs"
+      className="mt-1 h-6 w-full text-xs"
       onClick={onConfigure}
     >
       <Settings className="size-3.5" />

@@ -231,9 +231,9 @@ function Sidebar({
               </>
             )}
 
-            <div className="relative shrink-0">
-              <SetupScriptPromptCard />
+            <SetupScriptPromptCard />
 
+            <div className="relative shrink-0">
               {/* Fixed bottom toolbar */}
               <SidebarToolbar
                 workspaceBoardOpen={workspaceBoardOpen}
