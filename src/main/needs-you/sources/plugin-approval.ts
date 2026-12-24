@@ -263,7 +263,8 @@ function itemOf(
     directNotice: null,
     origin,
     title: firstLine.slice(0, INBOX_ITEM_TITLE_MAX),
-    ...(context === '' ? {} : { context })
+    ...(context === '' ? {} : { context }),
+    ...(params.occurredAt === undefined ? {} : { occurredAt: params.occurredAt })
   }
   if (params.informational) {
     return {

@@ -37,7 +37,7 @@ export async function publishWorkstreamUpdates(
       }
       attempted += 1
       const question = [
-        `Workstream update: ${ws.name.slice(0, 120)}`,
+        ws.name.slice(0, 120),
         `Reported: ${summary.stand.slice(0, 600)}`,
         `Next: ${summary.next.slice(0, 600)}`,
         ...(summary.risks ? [`Risks: ${summary.risks.slice(0, 500)}`] : [])
@@ -57,7 +57,10 @@ export async function publishWorkstreamUpdates(
           projectKey,
           correlationId: operationId,
           question,
-          informational: true
+          informational: true,
+          ...(context.contracts?.['ownerApprovals.occurredAt'] === 1
+            ? { occurredAt: Math.floor(summary.updatedAt) }
+            : {})
         })
       )
       db.saveReceipt(projectKey, operationId, 'summary.update', result, Date.now())

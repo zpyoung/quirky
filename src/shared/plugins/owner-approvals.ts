@@ -18,7 +18,9 @@ export const ownerApprovalSubmitParams = z.strictObject({
   floor: z.enum(['scope-change', 'irreversible']).optional(),
   batchWindowMs: z.number().int().min(0).max(600_000).optional(),
   /** A notice that waits on nobody; requires ownerApprovals.updates@1. */
-  informational: z.literal(true).optional()
+  informational: z.literal(true).optional(),
+  /** When the event a notice reports happened, in epoch ms; requires ownerApprovals.occurredAt@1. */
+  occurredAt: z.number().int().nonnegative().optional()
 })
 
 export const ownerApprovalSubmitResult = z.strictObject({

@@ -337,6 +337,8 @@ export type InboxItemInput = {
   command?: string
   /** Expanded-row text, at most `AVATAR_ORIGINAL_TEXT_MAX` characters. */
   context?: string
+  /** When the reported event happened, if before the item was recorded. */
+  occurredAt?: number
 }
 
 export type InboxItem = InboxItemInput & {
