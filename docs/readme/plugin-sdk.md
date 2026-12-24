@@ -305,6 +305,7 @@ complete manifest.
 | `version.label`     | Literal text that comes before the version, up to 40 characters.                                                            |
 | `version.supported` | Space-separated comparators on full versions that must all hold, such as `>=1.5.0 <2.0.0`. No `^`, `~` or `\|\|`.           |
 | `install`           | Optional install command on one line, up to 512 characters. Quirky shows it and never runs it.                              |
+| `extension`         | Optional, `pi-rpc` only: code Quirky loads into the agent. See [Agent extensions](#agent-extensions).                       |
 
 With `pi-rpc`, Quirky adds `--mode rpc` and the session flags itself. The manifest can't
 pass `--mode`, `--print`, `-p`, `--no-session`, `--session`, `-r`, `--resume`, `-c`,
@@ -361,7 +362,7 @@ Each host runs its own agents and keeps its own approvals. A paired desktop or p
 approve one. On the host, run:
 
 ```sh
-quirky plugin approve <plugin key> [--agent <id> | --view <id>]
+quirky plugin approve <plugin key> [--agent <id> | --view <id> | --extension <agent id>]
 ```
 
 On quirkyd, or `quirky serve` with no window, the command shows what the dialog shows and
@@ -388,6 +389,95 @@ agents show the agent's id with a letter icon.
 
 Turning off or removing the plugin keeps its chats readable, and the desktop asks first if
 a turn is running. You can turn it on again or continue a chat with another agent.
+
+### Agent extensions
+
+A `pi-rpc` agent can bring a Pi extension made of modules that Quirky knows:
+
+```json
+"extension": { "entry": "extension/index.mjs", "modules": ["run-summary"] }
+```
+
+`entry` is one `.mjs` file of up to 1 MiB, bundled from `src/extension/<agent id>.ts`. `modules`
+names 1 to 16 modules from `src/shared/harness-bridge/harness-module-contracts.ts`; one that a
+Quirky doesn't have stays off there. A Quirky without this field refuses the manifest, so set
+`engines.quirky` to the first release that has it.
+
+**An extension has its own approval, and every module starts off.** The owner turns modules on
+from **Modules inside &lt;agent&gt;** in Settings → Plugins, or on a host with no window:
+
+```sh
+quirky plugin approve <plugin key> --extension <agent id> --module <id> [--module <id>] [--allow-untested]
+quirky plugin approve <plugin key> --extension <agent id> --off
+```
+
+Approving the agent or the chat view turns nothing on, and turning modules on or off doesn't ask
+about those again. Quirky asks again when the file or its list of modules changes.
+
+#### What runs
+
+- Quirky checks the file against its approved SHA-256 and copies it, under that hash, into its own
+  `harness-extensions` folder. Pi gets the copy's absolute path with `-e`. The copy and the
+  approval are checked again right before Pi starts. A workspace can't choose or change the file.
+- A running chat keeps the build it started on, a `/reload` in Pi included. A newly approved build
+  starts with the next chat process. Old copies stay, since a chat may still use them.
+- Turning a module off stops it in running chats at once.
+- The first start with a new copy or a new Pi-Bolt loads it once without a session. If Pi can't
+  load it, the chat starts without it.
+- The owner's Pi folder, settings and extensions aren't changed, and their extensions still load.
+
+#### Tested versions
+
+Each module names the parts of Pi-Bolt it needs, and Quirky ships the
+probe reports in `config/scripts/pi-bolt-probe/results` that say which builds have them.
+
+| The build that starts                                  | What the module does                            |
+| ------------------------------------------------------ | ----------------------------------------------- |
+| Has a report for its version, Pi version and platform  | Runs if the report says its parts work          |
+| Failed the module's checks on another platform         | Stays off                                       |
+| Has no report                                          | Stays off, unless untested versions are allowed |
+| Has no report, and the owner allowed untested versions | Runs if it only reads, and the chat says so     |
+
+A module that can make changes never runs on a build without a report. When a module that is on
+can't run, the chat works without it and a row in the chat says why, on phones, paired desktops and
+in the built-in view too.
+
+#### Talking to Quirky
+
+`@quirky/plugin-sdk/harness-bridge` connects the extension to the Quirky that runs the chat, over a
+private socket. Each message names its host, workspace, session, process and agent run. Quirky
+refuses a connection that speaks for another session or shares no version, and drops messages over
+64 KiB. Outside Quirky the extension does nothing.
+
+```ts
+import { defineHarnessModule, harnessExtension } from '@quirky/plugin-sdk/harness-bridge'
+
+const runSummary = defineHarnessModule({
+  id: 'run-summary',
+  start(bridge) {
+    bridge.on('agent_settled', () => bridge.report('run-finished', counts))
+    bridge.onCommand('show-totals', (totals) => {
+      bridge.showStatus(`${totals.runs} runs`)
+      return { shown: true }
+    })
+  }
+})
+export default harnessExtension([runSummary])
+```
+
+| Call         | Delivery                                                                                                                                                       |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                         |
+| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                      |
+| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip. |
+| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                          |
+
+After a reconnect, Quirky sends an unanswered command again if its contract says `repeat: 'safe'`.
+Otherwise it only asks what became of it.
+
+To add a module, write its contract, its handlers in
+`src/main/pi/harness-bridge/host-modules.ts`, its message types in the SDK's `harness-bridge.d.ts`,
+and its code in the plugin's `src/extension/`.
 
 ### Chat views
 
