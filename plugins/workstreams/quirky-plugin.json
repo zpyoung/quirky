@@ -13,8 +13,10 @@
   "requires": {
     "commands": 1,
     "tools": 1,
+    "avatarActions": 1,
     "invocation": 1,
     "projects": 1,
+    "projects.relatedReads": 1,
     "profile": 1,
     "panels.project": 1,
     "panels.slots": 1,
@@ -25,8 +27,12 @@
     "availability": 1,
     "workspaces": 1,
     "sessions": 1,
+    "sessions.directory": 1,
+    "repositoryReviews": 1,
+    "pullRequests": 1,
     "executionLeases": 1,
-    "ownerApprovals": 1
+    "ownerApprovals": 1,
+    "ownerApprovals.updates": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
@@ -37,11 +43,26 @@
     { "kind": "requests:send" },
     { "kind": "workspaces:manage" },
     { "kind": "sessions:manage" },
+    { "kind": "pullRequests:read" },
     { "kind": "executionLeases:own" },
     { "kind": "ownerApprovals:request" }
   ],
   "contributes": {
     "tools": "tools.dispatch",
+    "avatarActions": [
+      "workstreams_list",
+      "workstreams_show",
+      "workstreams_create",
+      "workstreams_restart",
+      "workstreams_close_preview",
+      "workstreams_close_commit",
+      "workstreams_member_attach",
+      "workstreams_tracker_set",
+      "workstreams_todo_add",
+      "workstreams_todo_update",
+      "workstreams_milestone",
+      "workstreams_summary_set"
+    ],
     "panels": [
       {
         "id": "workstreams",

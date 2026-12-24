@@ -39,6 +39,7 @@ import type { NativeChatBlock, NativeChatMessage } from './native-chat-types'
 import { sha256 } from './sha256'
 import { readAgentMessageSource } from './agent-session-message-source'
 import { structuredAgentSessionStatusStartedAt } from './structured-agent-session-status-started-at'
+import { structuredAgentSessionProseQuestionItem } from './structured-agent-session-prose-question'
 import { owesStructuredAgentSessionWork } from './structured-agent-session-owed-work'
 import type { StructuredAgentSessionWorkScope } from './structured-agent-session-main-agent-working'
 import { agentSessionCurrentContextRows } from './agent-session-context-clear'
@@ -315,6 +316,26 @@ function pendingStructuredAgentSessionPrompt(
   }
 }
 
+function pendingStructuredAgentSessionItems(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalSubmission[],
+  currentFence?: number | null,
+  scope?: StructuredAgentSessionWorkScope
+): AgentJournalRenderItem[] {
+  const prompts = items.filter(pendingStructuredAgentSessionPrompt(scope))
+  if (
+    prompts.length > 0 ||
+    owesStructuredAgentSessionWork(items, submissions, currentFence, scope)
+  ) {
+    return prompts
+  }
+  const prose = structuredAgentSessionProseQuestionItem(
+    items,
+    latestStructuredAgentSessionRequest(items, submissions)
+  )
+  return prose ? [prose] : []
+}
+
 /** `scope`: a host's (`StructuredAgentSessionWorkScope`), so work an ended generation left neither
  *  holds nor reads as Working. */
 export function projectStructuredAgentSessionStatus(
@@ -324,7 +345,7 @@ export function projectStructuredAgentSessionStatus(
   scope?: StructuredAgentSessionWorkScope
 ): StructuredAgentSessionProjectedStatus {
   ;({ items, submissions } = agentSessionCurrentContextRows(items, submissions))
-  if (items.some(pendingStructuredAgentSessionPrompt(scope))) {
+  if (pendingStructuredAgentSessionItems(items, submissions, currentFence, scope).length > 0) {
     return 'attention'
   }
   return owesStructuredAgentSessionWork(items, submissions, currentFence, scope)
@@ -375,7 +396,7 @@ export function projectStructuredAgentSessionStatusState(
   latestRequest: StructuredAgentSessionLatestRequest | null
   /** Whether a running turn or an unanswered send is still owed, even beneath a pending prompt. */
   owesWork: boolean
-  /** Item ids of the approvals and questions waiting on the user: what makes the status `attention`. */
+  /** Journal item ids waiting on the user, including a clean turn's unanswered prose reply. */
   pendingPromptIds: string[]
 } {
   const latestPrompt = latestStructuredAgentSessionPrompt(items)
@@ -388,7 +409,9 @@ export function projectStructuredAgentSessionStatusState(
     }
   }
   ;({ items, submissions } = agentSessionCurrentContextRows(items, submissions))
-  const status = projectStructuredAgentSessionStatus(items, submissions, currentFence, scope)
+  const pendingPrompts = pendingStructuredAgentSessionItems(items, submissions, currentFence, scope)
+  const owesWork = owesStructuredAgentSessionWork(items, submissions, currentFence, scope)
+  const status = pendingPrompts.length > 0 ? 'attention' : owesWork ? 'working' : 'idle'
   const statusToolCall = status === 'working' ? statusStructuredAgentSessionToolCall(items) : null
   const toolName = statusToolCall
     ? normalizeOptionalField(statusToolCall.name, AGENT_STATUS_TOOL_NAME_MAX_LENGTH)
@@ -409,21 +432,13 @@ export function projectStructuredAgentSessionStatusState(
   const turnOutcome = request
     ? agentTurnVerdict({ state: request.turnState, outcome: request.outcome })
     : null
-  const statusStartedAt = structuredAgentSessionStatusStartedAt(
-    status,
-    items,
-    submissions,
-    currentFence,
-    request
-  )
+  const statusStartedAt = pendingPrompts.some((item) => item.body.kind === 'message')
+    ? latestRequest?.settledAt
+    : structuredAgentSessionStatusStartedAt(status, items, submissions, currentFence, request)
   return {
     latestRequest,
-    owesWork:
-      status !== 'idle' && owesStructuredAgentSessionWork(items, submissions, currentFence, scope),
-    pendingPromptIds:
-      status === 'attention'
-        ? items.filter(pendingStructuredAgentSessionPrompt(scope)).map((item) => item.itemId)
-        : [],
+    owesWork,
+    pendingPromptIds: pendingPrompts.map((item) => item.itemId),
     summary: {
       status,
       latestPrompt: normalizePromptField(latestPrompt),

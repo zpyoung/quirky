@@ -15,7 +15,13 @@ import type {
   AgentMentionSendResult
 } from '../../../../shared/agent-mention-types'
 import { AgentMentionError } from '../../agent-mentions/agent-mention-error'
-import type { AgentMentionSender } from '../../agent-mentions/agent-mention-service'
+import { currentAvatarSessionId, isAvatarSession } from '../../../avatar/avatar-session-identity'
+import { parseQuirkySessionAddress } from '../../../../shared/quirky-session-address'
+import { readAvatarTerminalReport } from '../../../avatar/avatar-terminal-report'
+import {
+  newAgentMentionPingId,
+  type AgentMentionSender
+} from '../../agent-mentions/agent-mention-service'
 import { agentMentionServiceFor } from '../../agent-mentions/agent-mention-runtime'
 import { defineMethod, type RpcContext } from '../core'
 import { ensureStructuredHostInstalled } from './structured-agent-session-gate'
@@ -64,8 +70,39 @@ export const AGENT_MENTION_METHODS = [
     params: AgentMentionSendParams,
     handler: async (params, ctx): Promise<AgentMentionSendResult> => {
       await ensureStructuredHostInstalled(ctx)
-      return agentMentionServiceFor(ctx.runtime).send({
-        sender: senderOf(ctx, params),
+      const service = agentMentionServiceFor(ctx.runtime)
+      const sender = senderOf(ctx, params)
+      const report = readAvatarTerminalReport(params.text)
+      const recipient = parseQuirkySessionAddress(params.to)
+      const avatar = currentAvatarSessionId()
+      if (
+        sender.kind === 'agent-terminal' &&
+        report !== null &&
+        recipient !== null &&
+        isAvatarSession(recipient) &&
+        avatar !== null
+      ) {
+        // the avatar lives in its side panel, so ordinary chat-tab reachability does not apply
+        const target = await service.directory.describeSession(avatar)
+        if (
+          target === null ||
+          !ctx.runtime.receiveAvatarTerminalReport(sender.terminalHandle, report)
+        ) {
+          throw new AgentMentionError(
+            AGENT_MENTION_ERROR_CODES.replyUnknown,
+            'The avatar is no longer waiting for this terminal report. Nothing was sent.'
+          )
+        }
+        return {
+          pingId: params.pingId ?? newAgentMentionPingId(),
+          hop: 1,
+          origin: 'agent',
+          to: target,
+          delivery: 'accepted'
+        }
+      }
+      return service.send({
+        sender,
         to: params.to,
         text: params.text,
         ...(params.replyTo ? { replyTo: params.replyTo } : {}),

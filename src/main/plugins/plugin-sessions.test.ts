@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -12,6 +12,7 @@ import { toolSourceResolver } from './plugin-session-tool-scope'
 import { verifiedToolSource } from './plugin-tool-source'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
 import type { PluginSessionRuntime } from './plugin-session-runtime'
+import { operationKey } from './plugin-operation-file'
 
 const PLUGIN_KEY = 'quirky.probe'
 const WORKTREE_A = 'repo-a::/work/a'
@@ -184,6 +185,153 @@ describe('plugin sessions', () => {
         prompt: { text: 'Fix it', delivery: 'submit' }
       })
     )
+  })
+
+  it('replays an unknown launch with its original operation after a host restart', async () => {
+    const directory = profile()
+    const { host, call } = fakeHost()
+    const original = call.getMockImplementation()!
+    call.mockImplementationOnce(async () => ({
+      ok: false,
+      code: 'agent_session_operation_unknown',
+      message: 'The launch may have completed.'
+    }))
+    const first = sessionsOwner(store, runtime, directory, host)
+    await expect(dispatch(plugin(), first, 'sessions.launch', launch)).rejects.toThrow(
+      'Launch outcome unknown'
+    )
+    const restarted = sessionsOwner(store, runtime, directory, host)
+    call.mockImplementation(original)
+    expect(await dispatch(plugin(), restarted, 'sessions.launch', launch)).toMatchObject({
+      status: 'started',
+      sessionId: 'chat-new'
+    })
+    expect(call.mock.calls[1]).toEqual(call.mock.calls[0])
+  })
+
+  it('allows an independent launch in the same workspace while another operation is in flight', async () => {
+    const { host, call } = fakeHost()
+    const entered = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    const original = call.getMockImplementation()!
+    call.mockImplementationOnce(async (...args) => {
+      entered.resolve()
+      await finish.promise
+      return original(...args)
+    })
+    const owner = sessionsOwner(store, runtime, profile(), host)
+    const first = dispatch(plugin(), owner, 'sessions.launch', launch)
+    try {
+      await entered.promise
+      expect(
+        await dispatch(plugin(), owner, 'sessions.launch', { ...launch, operationId: 'second' })
+      ).toMatchObject({ status: 'started' })
+      expect(call).toHaveBeenCalledTimes(2)
+    } finally {
+      finish.resolve()
+      await first
+    }
+  })
+
+  it('does not block a new operation on a leftover row from an older refused launch', async () => {
+    const directory = profile()
+    writeFileSync(
+      join(directory, 'plugin-sessions.json'),
+      JSON.stringify({
+        [operationKey(PLUGIN_KEY, launch.projectKey, launch.operationId)]: {
+          pluginKey: PLUGIN_KEY,
+          projectKey: launch.projectKey,
+          workspaceId: launch.workspaceId,
+          hostId: 'local',
+          launchId: 'old-refused-launch'
+        }
+      })
+    )
+    const { host, call } = fakeHost()
+    expect(
+      await dispatch(plugin(), sessionsOwner(store, runtime, directory, host), 'sessions.launch', {
+        ...launch,
+        operationId: 'replacement'
+      })
+    ).toMatchObject({ status: 'started', sessionId: 'chat-new' })
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(call).toHaveBeenCalledWith(
+      'agent.launchReplay',
+      expect.objectContaining({ operationId: expect.not.stringMatching(/^old-refused-launch$/) })
+    )
+  })
+
+  it('allows a new operation after the host definitively refuses to launch', async () => {
+    const directory = profile()
+    const { host, call } = fakeHost()
+    call.mockImplementationOnce(async () => ({
+      ok: false,
+      code: 'agent_unavailable',
+      message: 'The agent could not be started.'
+    }))
+    const first = sessionsOwner(store, runtime, directory, host)
+    expect(await dispatch(plugin(), first, 'sessions.launch', launch)).toMatchObject({
+      status: 'refused',
+      code: 'launch_failed'
+    })
+    expect(JSON.parse(readFileSync(join(directory, 'plugin-sessions.json'), 'utf8'))).toEqual({})
+    expect(
+      await dispatch(plugin(), sessionsOwner(store, runtime, directory, host), 'sessions.launch', {
+        ...launch,
+        operationId: 'replacement'
+      })
+    ).toMatchObject({ status: 'started', sessionId: 'chat-new' })
+  })
+
+  it('keeps custody of a cross-project stage worker with its requesting workstream across restart', async () => {
+    const directory = profile()
+    const { host, call } = fakeHost()
+    host.unservedReason = async () => null
+    host.chats = async () => [
+      {
+        sessionId: 'chat-new',
+        workspaceId: WORKTREE_B,
+        agent: 'claude',
+        name: 'Stage worker',
+        open: true,
+        state: 'idle'
+      }
+    ]
+    host.stopChat = vi.fn(async () => {})
+    const params = { ...launch, workspaceId: `worktree:${WORKTREE_B}` }
+    const subject = plugin()
+    const launchWorker = (owner: ReturnType<typeof sessionsOwner>) =>
+      dispatchScopedSessionOperation(
+        subject,
+        'sessions.launch',
+        params,
+        catalog,
+        owner,
+        new PluginExecutionLeaseRegistry(),
+        () => {},
+        async (query) => ({ ...query, projectKey: 'project:b' })
+      )
+    const first = await launchWorker(sessionsOwner(store, runtime, directory, host))
+    const restarted = sessionsOwner(store, runtime, directory, host)
+    expect(await launchWorker(restarted)).toEqual(first)
+    expect(call).toHaveBeenCalledExactlyOnceWith(
+      'agent.launchReplay',
+      expect.objectContaining({ target: { kind: 'existing', worktree: `id:${WORKTREE_B}` } })
+    )
+    expect(
+      await dispatch(subject, restarted, 'sessions.inspect', {
+        projectKey: 'project:a',
+        sessionId: 'chat-new'
+      })
+    ).toMatchObject({ found: true, state: 'idle', workspaceId: params.workspaceId })
+    expect(
+      await dispatch(subject, restarted, 'sessions.stop', {
+        projectKey: 'project:a',
+        sessionId: 'chat-new',
+        operationId: 'stop-stage'
+      })
+    ).toEqual({ status: 'stopped' })
+    expect(host.stopChat).toHaveBeenCalledExactlyOnceWith('chat-new')
   })
 
   it('reuses the launch id after a lost reply', async () => {

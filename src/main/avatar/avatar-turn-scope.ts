@@ -5,13 +5,17 @@ import {
   type TurnScope
 } from '../../shared/avatar/avatar-types'
 import type { AvatarTurnContext } from './avatar-gate-contract'
-import type { AvatarRpcPort } from './avatar-rpc-port'
+import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
 import { resolveAvatarTarget, type ResolvedAvatarTarget } from './avatar-target-resolution'
 
 export type TurnScopeLookups = {
   rpc: AvatarRpcPort
   /** This host first, then every connected paired host. */
   hostIds(): string[]
+  /** Reuses catalog names on cards; labels never add authority. */
+  onTargetLabel?(target: AvatarTarget, label: string): void
+  /** Absence of a named destination is authoritative only with complete catalogs. */
+  requireCompleteCatalog?: boolean
 }
 
 const WORKTREE_LIST_LIMIT = 500
@@ -88,12 +92,19 @@ async function safeRead<T>(
   }
 }
 
-async function readHostCatalog(rpc: AvatarRpcPort, hostId: string): Promise<HostCatalog> {
+async function readHostCatalog(lookups: TurnScopeLookups, hostId: string): Promise<HostCatalog> {
+  const { rpc } = lookups
   const [repos, projects, worktrees] = await Promise.all([
     safeRead(rpc, hostId, 'repo.list', {}, REPO_LIST),
     safeRead(rpc, hostId, 'project.list', {}, PROJECT_LIST),
     safeRead(rpc, hostId, 'worktree.list', { limit: WORKTREE_LIST_LIMIT }, WORKTREE_LIST)
   ])
+  if (
+    lookups.requireCompleteCatalog &&
+    (repos === null || projects === null || worktrees === null)
+  ) {
+    throw new Error('Cannot establish turn scope from an unavailable catalog')
+  }
   return {
     repos: repos?.repos ?? [],
     projects: projects?.projects ?? [],
@@ -127,29 +138,74 @@ function addWorktree(sets: ScopeSets, worktree: HostCatalog['worktrees'][number]
   }
 }
 
+function normalizedName(text: string): string {
+  return text
+    .replace(/[-_/]+/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .toLocaleLowerCase()
+}
+
+function mentionsCatalogName(text: string, name: string, names: readonly string[]): boolean {
+  const normalized = normalizedName(name)
+  const words = normalized.split(' ')
+  return words.some((_, index) => {
+    const alias = words.slice(index).join(' ')
+    return (
+      alias.length >= 3 &&
+      names.filter((candidate) => {
+        const other = normalizedName(candidate)
+        return other === alias || other.endsWith(` ${alias}`)
+      }).length === 1 &&
+      mentionsWholeWord(normalizedName(text), alias)
+    )
+  })
+}
+
 async function addUserTurnHost(
-  rpc: AvatarRpcPort,
+  lookups: TurnScopeLookups,
   hostId: string,
   ctx: AvatarTurnContext,
   sets: ScopeSets
 ): Promise<void> {
-  const catalog = await readHostCatalog(rpc, hostId)
+  const catalog = await readHostCatalog(lookups, hostId)
+  const repoNames = catalog.repos.map((repo) => repo.displayName)
+  const projectNames = catalog.projects.map((project) => project.displayName)
   const text = ctx.userText ?? ''
   const screenWorktreeId =
-    ctx.screenContext !== null && (ctx.screenContext.hostId ?? hostId) === hostId
+    ctx.screenContext !== null && (ctx.screenContext.hostId ?? AVATAR_LOCAL_HOST_ID) === hostId
       ? ctx.screenContext.worktreeId
       : null
   for (const repo of catalog.repos) {
-    if (mentionsWholeWord(text, repo.displayName)) {
+    lookups.onTargetLabel?.(
+      { kind: 'repo', id: repo.id, hostId, repoId: repo.id },
+      repo.displayName
+    )
+    if (
+      mentionsWholeWord(text, repo.displayName) ||
+      mentionsCatalogName(text, repo.displayName, repoNames)
+    ) {
       sets.repoIds.add(repo.id)
     }
   }
   for (const project of catalog.projects) {
-    if (mentionsWholeWord(text, project.displayName)) {
+    if (
+      mentionsWholeWord(text, project.displayName) ||
+      mentionsCatalogName(text, project.displayName, projectNames)
+    ) {
       sets.projectIds.add(project.id)
     }
   }
   for (const worktree of catalog.worktrees) {
+    const repoName = catalog.repos.find((repo) => repo.id === worktree.repoId)?.displayName
+    const name = worktree.displayName || worktree.branch
+    const label = [repoName, name].filter((part) => part).join(' / ')
+    if (label) {
+      lookups.onTargetLabel?.(
+        { kind: 'worktree', id: worktree.id, hostId, repoId: worktree.repoId },
+        label
+      )
+    }
     const named =
       mentionsWholeWord(text, worktree.displayName) ||
       mentionsWholeWord(text, worktree.branch) ||
@@ -254,9 +310,7 @@ export async function buildTurnScope(
     targetKeys: new Set()
   }
   await (ctx.origin === 'user'
-    ? Promise.all(
-        lookups.hostIds().map((hostId) => addUserTurnHost(lookups.rpc, hostId, ctx, sets))
-      )
+    ? Promise.all(lookups.hostIds().map((hostId) => addUserTurnHost(lookups, hostId, ctx, sets)))
     : addInboxTurnTargets(lookups.rpc, ctx, sets))
   return {
     turnId: ctx.turnId,

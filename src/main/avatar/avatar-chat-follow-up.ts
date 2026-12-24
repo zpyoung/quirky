@@ -1,38 +1,71 @@
 import type { InboxItemInput } from '../../shared/avatar/avatar-types'
 
 export type AvatarChatReportWait = {
-  sessionId: string
+  agentKey: string
   messageId: string
   requestedAt: number
   queuedMessageId?: string
 }
 
-const waiting = new Map<string, AvatarChatReportWait>()
+const waiting = new Map<string, Set<AvatarChatReportWait>>()
 
-/** Waits for one report from this message, replacing any earlier wait on the same chat. */
+/** Waits for one report, replacing earlier waits unless the caller retains outstanding jobs. */
 export function waitForAvatarChatReport(
-  sessionId: string,
+  agentKey: string,
   messageId: string,
-  requestedAt: number
+  requestedAt: number,
+  options: { retainEarlier?: boolean } = {}
 ): AvatarChatReportWait {
-  const wait = { sessionId, messageId, requestedAt }
-  waiting.set(sessionId, wait)
+  const wait = { agentKey, messageId, requestedAt }
+  const reports =
+    (options.retainEarlier ? waiting.get(agentKey) : undefined) ?? new Set<AvatarChatReportWait>()
+  const earlier = [...reports].find((report) => report.messageId === messageId)
+  if (earlier !== undefined) {
+    reports.delete(earlier)
+  }
+  reports.add(wait)
+  waiting.set(agentKey, reports)
   return wait
 }
 
-/** The avatar's outstanding message on this execution host, if it is still waiting for a report. */
-export function pendingAvatarChatReport(sessionId: string): AvatarChatReportWait | null {
-  return waiting.get(sessionId) ?? null
+/** The addressed outstanding message, or the most recently registered one when no ID is given. */
+export function pendingAvatarChatReport(
+  agentKey: string,
+  messageId?: string
+): AvatarChatReportWait | null {
+  const reports = pendingAvatarChatReports(agentKey)
+  return messageId === undefined
+    ? (reports.at(-1) ?? null)
+    : (reports.find((wait) => wait.messageId === messageId) ?? null)
+}
+
+/** Outstanding reports in registration order, without exposing the host's mutable registry. */
+export function pendingAvatarChatReports(agentKey: string): AvatarChatReportWait[] {
+  return [...(waiting.get(agentKey)?.values() ?? [])]
 }
 
 /** Ends only this wait, without discarding a newer message sent while its report was being read. */
 export function endAvatarChatReportWait(wait: AvatarChatReportWait): void {
-  if (waiting.get(wait.sessionId) === wait) {
-    waiting.delete(wait.sessionId)
+  const reports = waiting.get(wait.agentKey)
+  // queued chat handoffs can change the message ID without replacing the wait
+  if (reports?.delete(wait) === true) {
+    if (reports.size === 0) {
+      waiting.delete(wait.agentKey)
+    }
   }
+}
+
+/** Names a terminal by its handle, or by a launch's reserved pane before its handle exists. */
+export function avatarTerminalReportKey(address: string): string {
+  return `terminal-${address}`
 }
 
 /** A report wakes the avatar, but is never a question or notification for the person. */
 export function isAvatarChatReport(item: Pick<InboxItemInput, 'kind' | 'source'>): boolean {
-  return item.kind === 'finished' && item.source.kind === 'agent-session'
+  return (
+    item.kind === 'finished' &&
+    (item.source.kind === 'agent-session' ||
+      item.source.kind === 'terminal' ||
+      item.source.kind === 'terminal-question')
+  )
 }

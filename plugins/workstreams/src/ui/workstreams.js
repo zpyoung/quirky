@@ -16,7 +16,57 @@ const state = {
   draftTodo: '',
   draftRule: '',
   closePreview: null,
-  liaisonPolicy: null
+  liaisonPolicy: null,
+  progress: null,
+  progressStatus: 'loading'
+}
+
+let loadSequence = 0
+const progressVersions = new Map()
+const rowProgressById = new Map()
+const pendingActions = new Map()
+const actionErrors = new Map()
+
+async function workstreamAction(ws, action, payload, onSuccess) {
+  const projectKey = state.projectKey
+  const key = `${projectKey}:${ws.id}`
+  if (pendingActions.has(key)) {
+    return
+  }
+  pendingActions.set(key, action)
+  actionErrors.delete(key)
+  render()
+  try {
+    const result = await invoke('panel.action', {
+      projectKey,
+      action,
+      payload: { workstreamId: ws.id, ...payload }
+    })
+    if (result.ok === false || result.status === 'refused' || result.status === 'partial_failure') {
+      throw new Error(result.reason || 'The action could not be completed. Refresh and try again.')
+    }
+    if (projectKey === state.projectKey && ws.id === state.selectedId) {
+      await onSuccess(result)
+    }
+  } catch (error) {
+    if (
+      action === 'workstream.restart' &&
+      projectKey === state.projectKey &&
+      ws.id === state.selectedId
+    ) {
+      await loadProgress()
+    }
+    actionErrors.set(key, error instanceof Error ? error.message : String(error))
+  } finally {
+    pendingActions.delete(key)
+    render()
+  }
+}
+
+function nextProgressVersion(workstreamId) {
+  const version = (progressVersions.get(workstreamId) ?? 0) + 1
+  progressVersions.set(workstreamId, version)
+  return version
 }
 
 const titleEl = document.getElementById('ws-title')
@@ -78,6 +128,11 @@ registerView(
 )
 
 async function loadData() {
+  const sequence = ++loadSequence
+  progressVersions.clear()
+  state.progress = null
+  state.progressStatus = 'loading'
+  rowProgressById.clear()
   if (!state.projectKey) {
     statusEl.textContent = 'No approved projects granted to Workstreams.'
     rootEl.replaceChildren()
@@ -90,21 +145,307 @@ async function loadData() {
     includeArchived: true,
     query: state.tab === 'archive' ? state.archiveQuery : undefined
   })
+  if (sequence !== loadSequence) {
+    return
+  }
   state.active = data.active || []
   state.archived = data.archived || []
   state.liaisonPolicy = data.liaisonPolicy || null
   if (!state.selectedId || !state.active.some((ws) => ws.id === state.selectedId)) {
     state.selectedId = state.active[0]?.id ?? null
   }
+  updateCounts()
+  render()
+  void loadOtherProgress(sequence)
+  await loadProgress()
+}
+
+async function loadOtherProgress(sequence) {
+  if (state.tab !== 'active') {
+    return
+  }
+  const projectKey = state.projectKey
+  const others = state.active.filter((ws) => ws.id !== state.selectedId)
+  for (let index = 0; index < others.length; index += 3) {
+    if (sequence !== loadSequence) {
+      return
+    }
+    await Promise.all(
+      others.slice(index, index + 3).map(async (ws) => {
+        if (ws.id === state.selectedId) {
+          return
+        }
+        const version = nextProgressVersion(ws.id)
+        try {
+          const data = await invoke('panel.read', {
+            projectKey,
+            view: 'detail',
+            workstreamId: ws.id
+          })
+          if (sequence === loadSequence && version === progressVersions.get(ws.id)) {
+            applyDetail(data, ws.id)
+          }
+        } catch {
+          if (sequence === loadSequence && version === progressVersions.get(ws.id)) {
+            applyDetail({}, ws.id)
+          }
+        }
+      })
+    )
+  }
+}
+
+function updateCounts() {
   statusEl.textContent = `${state.active.length} active · ${state.archived.length} archived${
     state.liaisonPolicy ? ` · ${state.liaisonPolicy.fallbackToOwnerNotice}` : ''
   }`
-  render()
+}
+
+async function loadProgress() {
+  const sequence = loadSequence
+  const projectKey = state.projectKey
+  const workstreamId = state.selectedId
+  if (!workstreamId || state.tab !== 'active') {
+    return
+  }
+  const version = nextProgressVersion(workstreamId)
+  state.progress = null
+  state.progressStatus = 'loading'
+  updateProgress()
+  try {
+    const data = await invoke('panel.read', { projectKey, view: 'detail', workstreamId })
+    if (
+      sequence !== loadSequence ||
+      projectKey !== state.projectKey ||
+      version !== progressVersions.get(workstreamId)
+    ) {
+      return
+    }
+    applyDetail(data, workstreamId)
+  } catch {
+    if (sequence === loadSequence && version === progressVersions.get(workstreamId)) {
+      applyDetail({}, workstreamId)
+    }
+  }
+}
+
+function applyDetail(data, workstreamId) {
+  const selected = workstreamId === state.selectedId
+  rowProgressById.set(workstreamId, {
+    progress: data.progress ?? null,
+    status: data.progress ? 'checked' : 'unavailable'
+  })
+  if (data.workstream?.id === workstreamId && data.workstream.status === 'archived') {
+    state.active = state.active.filter((ws) => ws.id !== workstreamId)
+    state.archived = [data.workstream, ...state.archived.filter((ws) => ws.id !== workstreamId)]
+    if (selected) {
+      state.selectedId = state.active[0]?.id ?? null
+      state.closePreview = null
+      state.progress = null
+    }
+    updateCounts()
+    render()
+    if (selected) {
+      void loadProgress()
+    }
+    return
+  }
+  const previous = state.active.find((ws) => ws.id === workstreamId)
+  const changed =
+    data.workstream?.id === workstreamId &&
+    JSON.stringify(previous) !== JSON.stringify(data.workstream)
+  if (data.workstream?.id === workstreamId) {
+    state.active = state.active.map((ws) => (ws.id === workstreamId ? data.workstream : ws))
+  }
+  if (selected) {
+    state.progress = data.progress ?? null
+    state.progressStatus = data.progress ? 'checked' : 'unavailable'
+  }
+  if (changed) {
+    render()
+  } else if (selected) {
+    updateProgress()
+  } else if (previous) {
+    updateRowProgress(previous)
+  }
+}
+
+function updateRowProgress(ws) {
+  const step = document.getElementById(`ws-current-${ws.id}`)
+  if (step) {
+    step.textContent = rowProgress(ws)
+  }
+}
+
+function updateProgress() {
+  const ws = state.active.find((item) => item.id === state.selectedId)
+  const section = document.getElementById('ws-progress')
+  if (ws && section) {
+    section.replaceWith(renderProgress(ws))
+  }
+  if (ws) {
+    updateRowProgress(ws)
+  }
+  const status = rootEl.querySelector('[data-workstream-status]')
+  if (ws && status?.getAttribute('data-workstream-status') === ws.id) {
+    status.textContent = workstreamStatusText(ws)
+  }
+}
+
+function currentStep(ws) {
+  const p = t.progress
+  const progress =
+    ws.id === state.selectedId ? state.progress : rowProgressById.get(ws.id)?.progress
+  if (!progress) {
+    const status =
+      ws.id === state.selectedId ? state.progressStatus : rowProgressById.get(ws.id)?.status
+    return !status || status === 'loading' ? p.checking : p.unavailable
+  }
+  const step = p[progress.currentStep]
+  return progress.agentsIdle
+    ? [p.noAgentsWorking, step].filter(Boolean).join(' · ')
+    : step || p.unavailable
+}
+
+function lastReport(ws) {
+  const p = t.progress
+  return ws.summary
+    ? `${p.reported}: ${new Date(ws.summary.updatedAt).toLocaleString()} · ${ws.summary.stand}`
+    : p.noReport
+}
+
+function rowProgress(ws) {
+  return `${currentStep(ws)} · ${lastReport(ws)}`
+}
+
+function renderProgress(ws) {
+  const p = t.progress
+  const progress = state.progress
+  const pending = ws.decisions.filter((decision) => decision.state !== 'settled')
+  const facts = [
+    [p.issue, ws.tracker ? `${ws.tracker.id} · ${ws.tracker.namespace}` : p.noIssue],
+    [p.state, p[ws.status] || ws.status],
+    [p.current, currentStep(ws)],
+    [p.next, ws.summary?.next || ws.todos.find((todo) => todo.state === 'open')?.text || p.noNext]
+  ]
+  const memberRows = ws.members.map((member) => {
+    const live = progress?.members.find((item) => item.memberKey === member.memberKey)
+    const review = live?.review
+    const sessions = [
+      ...ws.sessions,
+      ...(progress?.sessions.filter(
+        (session) =>
+          session.agent && !ws.sessions.some((saved) => saved.sessionId === session.sessionId)
+      ) ?? [])
+    ].filter((session) => session.memberKey === member.memberKey)
+    return el('li', { className: 'ws-member' }, [
+      el('strong', { text: member.label }),
+      el('div', {
+        className: 'ws-meta',
+        text: `${member.isFolder ? p.folder : p.worktree} · ${member.hostId}`
+      }),
+      el('div', { className: 'ws-meta ws-literal', text: member.workspaceId }),
+      live?.workspace === 'git'
+        ? el('div', { text: `${p.branch}: ${live.branch || p.noBranch}` })
+        : member.branch
+          ? el('div', { text: `${p.recordedBranch}: ${member.branch}` })
+          : null,
+      live && (live.workspace === 'unavailable' || live.workspace === 'missing')
+        ? el('div', { text: `${p.workspace}: ${p[live.workspace]}` })
+        : null,
+      el('div', {
+        text:
+          review && 'identity' in review
+            ? `${review.identity.provider === 'gitlab' ? 'MR' : 'PR'} #${review.identity.number} · ${p[review.state]} · ${review.identity.repo}`
+            : `${p.review}: ${review ? p[review.state] : state.progressStatus === 'loading' ? p.checking : p.unavailable}`
+      }),
+      ...sessions.map((session) => renderSession(session, progress)),
+      sessions.length ? null : el('div', { className: 'ws-meta', text: p.noAgents })
+    ])
+  })
+  const unassignedSessions = ws.sessions.filter(
+    (session) => !ws.members.some((member) => member.memberKey === session.memberKey)
+  )
+  return el('section', { id: 'ws-progress', className: 'ws-progress', 'aria-label': p.title }, [
+    el('h2', { text: p.title }),
+    el(
+      'dl',
+      { className: 'ws-facts' },
+      facts.flatMap(([label, value]) => [el('dt', { text: label }), el('dd', { text: value })])
+    ),
+    ws.summary
+      ? el('p', {
+          className: 'ws-meta',
+          text: lastReport(ws)
+        })
+      : null,
+    ws.stopReason ? el('p', { className: 'ws-wait', text: stoppedReason(ws) }) : null,
+    ws.summary?.risks ? el('p', { text: `${p.risks}: ${ws.summary.risks}` }) : null,
+    pending.length
+      ? el('div', { className: 'ws-wait' }, [
+          el('h3', { text: p.waiting }),
+          el(
+            'ul',
+            {},
+            pending.map((decision) =>
+              el('li', { text: `${p[decision.state]}: ${decision.question}` })
+            )
+          )
+        ])
+      : null,
+    el('h3', { text: p.workspacesAndAgents }),
+    el('p', {
+      className: 'ws-meta',
+      text: progress
+        ? `${p.checked}: ${new Date(progress.checkedAt).toLocaleString()}`
+        : state.progressStatus === 'loading'
+          ? p.checking
+          : p.unavailable
+    }),
+    memberRows.length
+      ? el('ul', { className: 'ws-members' }, memberRows)
+      : el('p', { text: p.noMembers }),
+    ...unassignedSessions.map((session) => renderSession(session, progress))
+  ])
+}
+
+function renderSession(session, progress) {
+  const p = t.progress
+  const live = progress?.sessions.find((item) => item.sessionId === session.sessionId)
+  const status =
+    live?.state ||
+    (session.stoppedAt ? 'ended' : state.progressStatus === 'loading' ? 'checking' : 'unavailable')
+  return el('div', { className: 'ws-session' }, [
+    el('span', {
+      text: `${p[session.role]} · ${session.agent}${session.model ? ` / ${session.model}` : ''} · ${status === 'waiting' ? p.sessionWaiting : p[status]}`
+    }),
+    el('span', { className: 'ws-meta ws-literal', text: session.sessionId }),
+    live?.waitingReason ? el('span', { className: 'ws-wait', text: live.waitingReason }) : null
+  ])
+}
+
+function stoppedReason(ws) {
+  if (
+    ws.stopReason?.includes('stale_generation') ||
+    ws.stopReason?.startsWith('Orchestrator startup was interrupted.')
+  ) {
+    return 'The agent could not finish starting. Restart agent will check for an old session before trying again.'
+  }
+  if (ws.stopReason?.includes('initial job was not delivered')) {
+    return 'The agent started but did not receive its job. Restart agent will stop the old session and send the saved brief to a new one.'
+  }
+  return ws.stopReason || 'The workstream stopped.'
 }
 
 function workstreamStatusText(ws) {
+  if (pendingActions.get(`${state.projectKey}:${ws.id}`) === 'workstream.restart') {
+    return t.restarting
+  }
   if (ws.status === 'stopped') {
-    return `Stopped · ${ws.stopReason || 'The workstream stopped.'}`
+    return `Stopped · ${stoppedReason(ws)}`
+  }
+  if (ws.id === state.selectedId && state.progress?.agentsIdle) {
+    return `Active · ${t.progress.noAgentsWorking}`
   }
   if (ws.orchestratorSessionId) {
     return 'Active · Orchestrator session started.'
@@ -139,6 +480,8 @@ function scheduleStatusRefresh() {
   const projectKey = state.projectKey
   statusRefreshTimer = setTimeout(
     async () => {
+      const sequence = loadSequence
+      const progressVersion = nextProgressVersion(selected.id)
       try {
         const data = await invoke('panel.read', {
           projectKey,
@@ -146,21 +489,17 @@ function scheduleStatusRefresh() {
           workstreamId: selected.id
         })
         if (
-          version !== statusRefreshVersion ||
+          sequence !== loadSequence ||
+          progressVersion !== progressVersions.get(selected.id) ||
           projectKey !== state.projectKey ||
           !data.workstream
         ) {
           return
         }
-        const index = state.active.findIndex((ws) => ws.id === selected.id)
-        if (index === -1) {
+        if (!state.active.some((ws) => ws.id === selected.id)) {
           return
         }
-        state.active[index] = data.workstream
-        const status = rootEl.querySelector('[data-workstream-status]')
-        if (status?.getAttribute('data-workstream-status') === selected.id) {
-          status.textContent = workstreamStatusText(data.workstream)
-        }
+        applyDetail(data, selected.id)
       } catch (error) {
         if (version === statusRefreshVersion) {
           statusEl.textContent = `Could not refresh workstream: ${error instanceof Error ? error.message : String(error)}`
@@ -175,7 +514,7 @@ function scheduleStatusRefresh() {
 }
 
 function renderActiveTab() {
-  const createCard = el('div', { className: 'ws-card' }, [
+  const createCard = el('div', { className: 'ws-card ws-create' }, [
     el('strong', { text: t.newWorkstream }),
     (() => {
       const inp = el('input', {
@@ -240,19 +579,40 @@ function renderActiveTab() {
     })
   ])
 
-  const listCard = el('div', { className: 'ws-card' }, [
+  const listCard = el('div', { className: 'ws-card ws-list' }, [
     el('strong', { text: `${t.active} (${state.active.length})` }),
     ...(state.active.length
       ? state.active.map((ws) =>
-          el('button', {
-            type: 'button',
-            text: `${ws.name} · e${ws.lifecycleEpoch} · ${ws.todos.length} tasks`,
-            onClick: () => {
-              state.selectedId = ws.id
-              state.closePreview = null
-              render()
-            }
-          })
+          el(
+            'button',
+            {
+              type: 'button',
+              'aria-pressed': String(state.selectedId === ws.id),
+              onClick: () => {
+                state.selectedId = ws.id
+                state.closePreview = null
+                state.progress = null
+                state.progressStatus = 'loading'
+                render()
+                void loadProgress()
+              }
+            },
+            [
+              el('strong', { text: ws.name }),
+              el('span', {
+                className: 'ws-meta',
+                text: `${ws.tracker?.id || t.progress.noIssue} · ${t.progress[ws.status] || ws.status}`
+              }),
+              el('span', {
+                id: `ws-current-${ws.id}`,
+                className: 'ws-meta',
+                text: rowProgress(ws)
+              }),
+              ws.decisions.some((decision) => decision.state !== 'settled')
+                ? el('span', { className: 'ws-wait', text: t.progress.waiting })
+                : null
+            ]
+          )
         )
       : [el('p', { text: t.noActive })])
   ])
@@ -262,10 +622,9 @@ function renderActiveTab() {
     ? renderDetail(selected)
     : el('div', { className: 'ws-card' }, [el('p', { text: t.noActive })])
 
-  return el('div', { className: 'ws-grid' }, [
-    el('div', { className: 'ws-list' }, [createCard, listCard]),
-    detailCol
-  ])
+  return selected
+    ? el('div', { className: 'ws-grid ws-grid-active' }, [listCard, detailCol, createCard])
+    : el('div', { className: 'ws-grid' }, [createCard, listCard])
 }
 
 function renderDetail(ws) {
@@ -289,8 +648,10 @@ function renderDetail(ws) {
     state.draftRule = e.target.value
   })
 
+  const actionKey = `${state.projectKey}:${ws.id}`
+  const disabled = pendingActions.has(actionKey) ? { disabled: '' } : {}
   const closeSection = state.closePreview
-    ? el('div', { className: 'ws-card' }, [
+    ? el('section', { 'aria-label': t.closePreview }, [
         el('strong', { text: `${t.closePreview} (${state.closePreview.members.length} members)` }),
         ...state.closePreview.members.map((m) =>
           el('div', { text: `${m.label} (${m.kind}): ${m.safetyReason}` })
@@ -298,26 +659,27 @@ function renderDetail(ws) {
         el('button', {
           type: 'button',
           text: t.confirmClose,
-          onClick: async () => {
-            await invoke('panel.action', {
-              projectKey: state.projectKey,
-              action: 'close.commit',
-              payload: {
-                workstreamId: ws.id,
+          ...disabled,
+          onClick: () =>
+            workstreamAction(
+              ws,
+              'close.commit',
+              {
                 previewId: state.closePreview.previewId,
                 removeMemberKeys: state.closePreview.members
                   .filter((m) => m.preselectedRemove)
                   .map((m) => m.memberKey)
+              },
+              async () => {
+                state.closePreview = null
+                await loadData()
               }
-            })
-            state.closePreview = null
-            await loadData()
-          }
+            )
         })
       ])
     : null
 
-  return el('div', { className: 'ws-card' }, [
+  return el('div', { className: 'ws-card ws-detail' }, [
     el('div', { className: 'ws-row' }, [
       el('strong', { text: `${ws.name} (r${ws.revision} · epoch ${ws.lifecycleEpoch})` }),
       el('button', {
@@ -332,22 +694,39 @@ function renderDetail(ws) {
           await loadData()
         }
       }),
+      ws.status === 'stopped'
+        ? el('button', {
+            type: 'button',
+            className: 'ws-restart',
+            text: t.restart,
+            ...disabled,
+            onClick: () =>
+              workstreamAction(
+                ws,
+                'workstream.restart',
+                { expectedRevision: ws.revision },
+                async () => {
+                  state.closePreview = null
+                  await loadData()
+                }
+              )
+          })
+        : null,
       el('button', {
         type: 'button',
         text: t.closePreview,
-        onClick: async () => {
-          const res = await invoke('panel.action', {
-            projectKey: state.projectKey,
-            action: 'close.preview',
-            payload: { workstreamId: ws.id }
-          })
-          if (res.ok) {
+        ...disabled,
+        onClick: () =>
+          workstreamAction(ws, 'close.preview', {}, (res) => {
             state.closePreview = res.preview
-            render()
-          }
-        }
+          })
       })
     ]),
+    actionErrors.has(actionKey)
+      ? el('p', { role: 'alert', text: actionErrors.get(actionKey) })
+      : null,
+    closeSection,
+    renderProgress(ws),
     el('p', { text: ws.goal || 'No goal specified.' }),
     el('p', {
       role: 'status',
@@ -415,8 +794,7 @@ function renderDetail(ws) {
         }
       })
     ]),
-    ...ws.rules.map((r) => el('div', { text: `• ${r.text}` })),
-    closeSection
+    ...ws.rules.map((r) => el('div', { text: `• ${r.text}` }))
   ])
 }
 
@@ -471,7 +849,19 @@ function renderArchiveTab() {
     ...(state.archived.length
       ? state.archived.map((ws) =>
           el('div', { className: 'ws-row' }, [
-            el('span', { text: `${ws.name} (archived · epoch ${ws.lifecycleEpoch})` }),
+            el('div', {}, [
+              el('strong', { text: `${ws.name} (archived · epoch ${ws.lifecycleEpoch})` }),
+              ws.activity?.findLast((activity) => activity.payload?.completion)
+                ? el('p', {
+                    text: ws.activity.findLast((activity) => activity.payload?.completion).summary
+                  })
+                : null,
+              el('p', { className: 'ws-meta', text: lastReport(ws) }),
+              ws.summary?.next ? el('p', { text: `${t.progress.next}: ${ws.summary.next}` }) : null,
+              ws.summary?.risks
+                ? el('p', { text: `${t.progress.risks}: ${ws.summary.risks}` })
+                : null
+            ]),
             el('button', {
               type: 'button',
               text: t.reopen,
@@ -493,6 +883,10 @@ function renderArchiveTab() {
 }
 
 function render() {
+  const focused = document.activeElement
+  const focusLabel = focused && rootEl.contains(focused) ? focused.getAttribute('aria-label') : null
+  const selectionStart = focused?.selectionStart
+  const selectionEnd = focused?.selectionEnd
   for (const btn of tabBtns) {
     const tab = btn.getAttribute('data-tab')
     btn.setAttribute('aria-selected', String(tab === state.tab))
@@ -513,6 +907,15 @@ function render() {
         ? renderArchiveTab()
         : renderActiveTab()
   rootEl.replaceChildren(view)
+  if (focusLabel) {
+    const input = Array.from(rootEl.querySelectorAll('input')).find(
+      (node) => node.getAttribute('aria-label') === focusLabel
+    )
+    input?.focus({ preventScroll: true })
+    if (typeof selectionStart === 'number' && typeof selectionEnd === 'number') {
+      input?.setSelectionRange(selectionStart, selectionEnd)
+    }
+  }
   scheduleStatusRefresh()
 }
 

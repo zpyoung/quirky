@@ -14,7 +14,8 @@ export async function inspectScopedRepository(
   input: unknown,
   catalog: (() => Promise<ProjectIdentities>) | undefined,
   inspect: InspectRepository | undefined,
-  check: () => void
+  check: () => void,
+  authorizeWorkstream?: (query: RepositoryQuery) => Promise<RepositoryQuery>
 ) {
   const query = repositoryQuery.parse(input)
   if (
@@ -30,18 +31,38 @@ export async function inspectScopedRepository(
     throw new Error('scope_denied')
   }
   const verify = async () => {
+    check()
+    let resolved = query
+    if (query.scope) {
+      try {
+        if (!authorizeWorkstream) {
+          throw new Error('scope_denied')
+        }
+        resolved = await authorizeWorkstream(query)
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== 'scope_denied') {
+          throw error
+        }
+      }
+    }
     const identities = await catalog()
     check()
-    const owner = identities.projects.find((p) => query.projectKey === `project:${p.id}`)
+    const owner = identities.projects.find((p) => resolved.projectKey === `project:${p.id}`)
     if (
-      !owner?.sourceRepoIds.includes(query.repoId) ||
-      !identities.repos.some((r) => r.id === query.repoId)
+      !plugin.projectScopes?.includes(resolved.projectKey) ||
+      !owner?.sourceRepoIds.includes(resolved.repoId) ||
+      !identities.repos.some((r) => r.id === resolved.repoId)
     ) {
       throw new Error('scope_denied')
     }
+    const { scope: _scope, ...ordinary } = resolved
+    return ordinary
   }
-  await verify()
-  const result = await inspect(query)
-  await verify()
+  const resolved = await verify()
+  const result = await inspect(resolved)
+  const confirmed = await verify()
+  if (confirmed.projectKey !== resolved.projectKey || confirmed.repoId !== resolved.repoId) {
+    throw new Error('scope_denied')
+  }
   return repositoryResult.parse(result)
 }

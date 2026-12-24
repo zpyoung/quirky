@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { PLUGIN_CHOICE_SOURCE_KIND } from '../../../../shared/avatar/avatar-hold-keys'
 import type { InboxItemAnswerOption } from '../../../../shared/avatar/avatar-types'
 import type { NeedsYouItem } from '../../../../shared/needs-you/needs-you-types'
+import { approvalCommandNeedsReview } from '../../../../shared/needs-you/approval-command-review'
 import type { NeedsYouEntry } from '@/store/slices/needs-you/needs-you-view'
 import { NeedsYouAskCard } from './NeedsYouAskCard'
 import { answerAskOnHost } from './needs-you-client'
@@ -88,11 +89,13 @@ function ErrorLine({ message }: { message: string | null }): React.JSX.Element |
 function OptionButtons({
   options,
   action,
-  limit
+  limit,
+  wrap = false
 }: {
   options: readonly InboxItemAnswerOption[]
   action: AnswerAction
   limit: number
+  wrap?: boolean
 }): React.JSX.Element {
   const lead = leadingOption(options)
   return (
@@ -103,6 +106,11 @@ function OptionButtons({
           type="button"
           size="xs"
           variant={option.id === lead?.id ? 'default' : 'secondary'}
+          className={
+            wrap
+              ? 'h-auto min-h-6 max-w-full justify-start py-1 text-left whitespace-normal [overflow-wrap:anywhere]'
+              : undefined
+          }
           disabled={action.pending}
           onClick={() => action.send({ optionId: option.id }, option.label)}
         >
@@ -209,6 +217,7 @@ export function NeedsYouStripControls({
             <OptionButtons
               options={options}
               action={action}
+              wrap={item.kind === 'permission'}
               limit={options.length > STRIP_OPTION_LIMIT ? 2 : STRIP_OPTION_LIMIT}
             />
             {options.length > STRIP_OPTION_LIMIT ? (
@@ -227,6 +236,13 @@ export function NeedsYouStripControls({
         </div>
       )
     case 'allow-deny': {
+      if (approvalCommandNeedsReview(item.command)) {
+        return (
+          <Button type="button" size="xs" variant="outline" onClick={onExpand}>
+            {translate('components.needsYou.floor.review', 'Review before deciding')}
+          </Button>
+        )
+      }
       const lead = leadingOption(options)
       const deny = options.find((option) => option.id === 'deny') ?? options.at(-1) ?? null
       const shown = options.length > 2 ? [lead, deny] : [...options]

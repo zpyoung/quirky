@@ -384,28 +384,26 @@ describe('Mercury migration', () => {
     expect(f.service.engine(bot('bot-4'))).toBe('claude')
   })
 
-  it('starts a new install on Mercury once it is the approved default, with no consent, and every earlier or unknown install on Claude', async () => {
-    const fresh = await fixture({ installCohort: 'fresh' })
-    expect(fresh.coordinator.status()).toMatchObject({ stage: 'default', defaultEngine: 'mercury' })
-    expect(fresh.service.engine(avatar)).toBe('mercury')
-    expect(fresh.service.engine(bot('bot-1'))).toBe('mercury')
-    // nothing may start or charge until you give it a key and allow API charges
-    expect(fresh.service.readiness(avatar)).toEqual({
-      state: 'blocked',
-      reason: 'credential-missing'
-    })
-    expect(fresh.registry.get(avatar).consent).toBeNull()
-    expect(fresh.events).toEqual([])
-    expect(fresh.supervisors.switches).toEqual([])
-
-    for (const installCohort of ['existing', null] as const) {
-      const earlier = await fixture({ installCohort })
-      expect(earlier.coordinator.status()).toMatchObject({
-        defaultEngine: 'claude',
-        offer: true
-      })
-      expect(earlier.service.engine(avatar)).toBe('claude')
+  it.each([true, false])(
+    'keeps fresh, existing and unknown installs on Claude without Mercury setup (installed: %s)',
+    async (installed) => {
+      for (const installCohort of ['fresh', 'existing', null] as const) {
+        const f = await fixture({ installCohort, installed })
+        expect(f.coordinator.status()).toMatchObject({
+          stage: 'default',
+          defaultEngine: 'claude',
+          offer: true
+        })
+        expect(f.service.engine(avatar)).toBe('claude')
+        expect(f.service.engine(bot('bot-1'))).toBe('claude')
+        expect(f.registry.get(avatar).consent).toBeNull()
+        expect(f.events).toEqual([])
+        expect(f.supervisors.switches).toEqual([])
+      }
     }
+  )
+
+  it('keeps Claude on preview and unsupported fresh installs', async () => {
     const preview = await fixture({
       installCohort: 'fresh',
       approval: { ...APPROVED, stage: 'preview' }
@@ -417,13 +415,14 @@ describe('Mercury migration', () => {
 
   it("keeps a new install's default through later slots and a reset, and Claude after a decline or rollback", async () => {
     const f = await fixture({ installCohort: 'fresh', installed: false })
-    expect(f.service.engine(avatar)).toBe('mercury')
-    // installing the runtime later never changes which engine the next slot gets
-    f.supervisors.bots.set('bot-3', 'Newcomer')
-    expect(f.service.engine(bot('bot-3'))).toBe('mercury')
-    await f.service.reset(bot('bot-3'), 0)
-    expect(f.service.engine(bot('bot-3'))).toBe('mercury')
-    expect(f.registry.get(bot('bot-3')).consent).toBeNull()
+    expect(f.service.engine(avatar)).toBe('claude')
+    const installed = await fixture({ root: f.root, installCohort: 'fresh', installed: true })
+    expect(installed.service.engine(avatar)).toBe('claude')
+    installed.supervisors.bots.set('bot-3', 'Newcomer')
+    expect(installed.service.engine(bot('bot-3'))).toBe('claude')
+    await installed.service.reset(bot('bot-3'), 0)
+    expect(installed.service.engine(bot('bot-3'))).toBe('claude')
+    expect(installed.registry.get(bot('bot-3')).consent).toBeNull()
 
     await f.coordinator.decline()
     f.supervisors.bots.set('bot-4', 'Later')
@@ -436,6 +435,20 @@ describe('Mercury migration', () => {
     g.supervisors.bots.set('bot-5', 'After')
     expect(g.coordinator.status().defaultEngine).toBe('claude')
     expect(g.service.engine(bot('bot-5'))).toBe('claude')
+  })
+
+  it('preserves a saved Mercury choice on a fresh install even when the runtime is missing', async () => {
+    const f = await fixture({ installCohort: 'fresh' })
+    await makeReady(f, avatar)
+    await f.coordinator.switchOne(avatar, 'mercury')
+    const restarted = await fixture({ root: f.root, installCohort: 'fresh', installed: false })
+    expect(restarted.coordinator.status().defaultEngine).toBe('claude')
+    expect(restarted.service.engine(avatar)).toBe('mercury')
+    expect(restarted.service.readiness(avatar)).toEqual({
+      state: 'blocked',
+      reason: 'runtime-unavailable'
+    })
+    expect(restarted.supervisors.switches).toEqual([])
   })
 
   it('rolls back without gates, keeps unsettled Mercury turns in their store and never replays them', async () => {

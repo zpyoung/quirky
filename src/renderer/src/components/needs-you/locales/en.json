@@ -114,7 +114,11 @@
         "agent": "Stop agent",
         "chat": "Stop chat"
       },
+      "pluginConsent": {
+        "previousPermissionsUnavailable": "Your earlier approval did not save a permission list, so Quirky cannot identify which permissions changed. All permissions requested by this update are listed below."
+      },
       "goTo": {
+        "pluginReview": "Review plugin update",
         "workstream": "Go to workstream",
         "loop": "Go to loop",
         "watcher": "Go to watcher",

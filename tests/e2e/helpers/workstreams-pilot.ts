@@ -2,6 +2,7 @@ import type { Page } from '@stablyai/playwright-test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect } from './quirky-app'
+import { z } from 'zod'
 
 const key = 'quirky.workstreams'
 
@@ -71,6 +72,88 @@ export async function exerciseWorkstreamsPanel(
     await expect(frame.getByText(/Liaison unavailable; routed directly to owner\./)).toBeVisible({
       timeout: 15000
     })
+    const overview = z
+      .object({ active: z.array(z.object({ id: z.string(), name: z.string() })) })
+      .parse(
+        await page.evaluate(
+          (pluginKey) =>
+            window.api.plugins.invokeCommand({
+              pluginKey,
+              commandId: 'panel.read',
+              args: { projectKey: 'folder:workstreams-proof', view: 'overview' }
+            }),
+          key
+        )
+      )
+    const workstream = overview.active.find((ws) => ws.name === 'Checkout Cutover')
+    if (!workstream) {
+      throw new Error('Created workstream was not found')
+    }
+    for (const update of [
+      {
+        action: 'summary.set',
+        payload: {
+          stand: 'Checking checkout changes',
+          next: 'Open the review',
+          risks: 'Migration needs approval',
+          reason: 'progress-proof'
+        }
+      },
+      {
+        action: 'decision.request',
+        payload: {
+          question: 'May I apply the checkout migration?',
+          options: [
+            { id: 'yes', label: 'Apply migration' },
+            { id: 'no', label: 'Leave it unchanged' }
+          ]
+        }
+      }
+    ]) {
+      expect(
+        await page.evaluate(
+          ({ pluginKey, id, update }) =>
+            window.api.plugins.invokeCommand({
+              pluginKey,
+              commandId: 'panel.action',
+              args: {
+                projectKey: 'folder:workstreams-proof',
+                action: update.action,
+                payload: { workstreamId: id, ...update.payload }
+              }
+            }),
+          { pluginKey: key, id: workstream.id, update }
+        )
+      ).toMatchObject({ ok: true })
+    }
+    await click('Refresh')
+    const progress = frame.getByRole('region', { name: 'Work progress', exact: true })
+    await expect(progress).toContainText('No linked issue')
+    await expect(progress).toContainText('Checking checkout changes')
+    await expect(progress).toContainText('Summary reported:')
+    await expect(progress.locator('dd').nth(2)).not.toContainText('Checking checkout changes')
+    await expect(progress).toContainText('Open the review')
+    await expect(progress).toContainText('Waiting on you: May I apply the checkout migration?')
+    await expect(progress).toContainText('Not applicable to folders', { timeout: 15000 })
+    await expect(progress).toContainText('No recorded agents')
+    await expect(
+      frame.getByRole('button', { name: /Checkout Cutover.*Waiting for a decision/ })
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      await progress.evaluate((section) => {
+        const create = document.querySelector('.ws-create')
+        return Boolean(
+          create && section.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING
+        )
+      })
+    ).toBe(true)
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+      await progress.evaluate((section) =>
+        section.scrollIntoView({ block: 'start', behavior: 'instant' })
+      )
+      await capture(`workstreams-progress-${theme}`)
+    }
     await capture('workstreams-dashboard')
 
     // Check Decisions and Archive tabs render cleanly
@@ -78,6 +161,124 @@ export async function exerciseWorkstreamsPanel(
     await capture('workstreams-decisions')
     await frame.getByRole('tab', { name: 'Archive' }).dispatchEvent('click')
     await capture('workstreams-archive')
+    await frame.getByRole('tab', { name: 'Active' }).dispatchEvent('click')
+    await expect(frame.getByText('Checkout Cutover').first()).toBeVisible({ timeout: 15000 })
+
+    const tool = (name: string, input: Record<string, unknown>) =>
+      page.evaluate(
+        ({ pluginKey, name, input }) =>
+          window.api.plugins.invokeCommand({
+            pluginKey,
+            commandId: 'tools.dispatch',
+            args: { method: 'call', projectKey: 'folder:workstreams-proof', name, input }
+          }),
+        { pluginKey: key, name, input }
+      )
+    const stopped = z.object({ ok: z.literal(true), value: z.object({ id: z.string() }) }).parse(
+      await tool('workstreams_create', {
+        name: 'Restart a stopped job',
+        goal: 'Keep this brief when retrying.',
+        orchestratorAgent: 'restart-proof-unavailable'
+      })
+    ).value
+    await click('Refresh')
+    await click(/^Restart a stopped job/)
+    await expect
+      .poll(async () => {
+        await click('Refresh')
+        return frame.locator('[data-workstream-status]').textContent()
+      })
+      .toContain('Stopped')
+    await expect(frame.getByRole('button', { name: 'Restart agent', exact: true })).toBeVisible()
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+      await capture(`workstreams-restart-${theme}`)
+    }
+    await click('Restart agent')
+    await expect(frame.getByRole('alert')).toContainText('could not start')
+    await expect(frame.locator('[data-workstream-status]')).toContainText('Stopped')
+    await click('Safe close preview')
+    await expect(frame.getByRole('region', { name: 'Safe close preview' })).toBeVisible()
+    await capture('workstreams-stopped-close-preview')
+    await click('Archive workstream')
+    await expect(frame.getByRole('button', { name: /^Restart a stopped job/ })).toHaveCount(0)
+    expect(await tool('workstreams_show', { id: stopped.id })).toMatchObject({
+      ok: true,
+      value: { status: 'archived' }
+    })
+    await click(/^Checkout Cutover/)
+
+    const quiet = z
+      .object({ ok: z.literal(true), value: z.object({ id: z.string() }) })
+      .parse(
+        await tool('workstreams_create', { name: 'Snooze a change', launchOrchestrator: false })
+      ).value
+    await click('Refresh')
+    const quietRow = frame.getByRole('button', { name: /^Snooze a change/ })
+    await expect(quietRow).toContainText('No agent is working · No report recorded')
+    await expect(quietRow).toHaveAttribute('aria-pressed', 'false')
+    await expect(frame.getByRole('button', { name: /^Checkout Cutover/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+      await click(/^Checkout Cutover/)
+      await expect(quietRow).toHaveAttribute('aria-pressed', 'false')
+      await expect(quietRow).toContainText('No agent is working · No report recorded')
+      await capture(`workstreams-background-progress-${theme}`)
+    }
+
+    const action = (action: string, payload: Record<string, unknown>) =>
+      page.evaluate(
+        ({ pluginKey, action, payload }) =>
+          window.api.plugins.invokeCommand({
+            pluginKey,
+            commandId: 'panel.action',
+            args: { projectKey: 'folder:workstreams-proof', action, payload }
+          }),
+        { pluginKey: key, action, payload: { workstreamId: quiet.id, ...payload } }
+      )
+    const decision = z
+      .object({ ok: z.literal(true), decision: z.object({ id: z.string() }) })
+      .parse(await action('decision.request', { question: 'Ready to finish?' })).decision
+    const task = z
+      .object({ ok: z.literal(true), value: z.object({ todo: z.object({ id: z.string() }) }) })
+      .parse(await tool('workstreams_todo_add', { id: quiet.id, text: 'Merge both repos' }))
+      .value.todo
+    expect(
+      await tool('workstreams_todo_update', { id: quiet.id, todoId: task.id, state: 'done' })
+    ).toMatchObject({ ok: true })
+    expect(
+      await tool('workstreams_summary_set', {
+        id: quiet.id,
+        stand: 'Merged in both repos.',
+        next: 'Pull both repos and restart the digest service to see it.',
+        risks: 'Restart interrupts the running digest.',
+        reason: 'final_report'
+      })
+    ).toMatchObject({ ok: true })
+    expect(
+      await action('decision.answer', { decisionId: decision.id, text: 'Finished' })
+    ).toMatchObject({ ok: true })
+    await click('Refresh')
+    await expect(frame.getByRole('button', { name: /^Snooze a change/ })).toHaveCount(0)
+    await frame.getByRole('tab', { name: 'Archive' }).dispatchEvent('click')
+    await expect(frame.getByText('Merged in both repos.', { exact: false })).toBeVisible()
+    await expect(
+      frame.getByText('Next: Pull both repos and restart the digest service to see it.')
+    ).toBeVisible()
+    await expect(frame.getByText('Risks: Restart interrupts the running digest.')).toBeVisible()
+    await expect(frame.getByText('Completed: all tracked tasks are done.')).toBeVisible()
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+      await frame.getByRole('tab', { name: 'Archive' }).dispatchEvent('click')
+      await expect(frame.getByText('Completed: all tracked tasks are done.')).toBeVisible()
+      await expect(
+        frame.getByText('Next: Pull both repos and restart the digest service to see it.')
+      ).toBeVisible()
+      await capture(`workstreams-completed-report-${theme}`)
+    }
     await frame.getByRole('tab', { name: 'Active' }).dispatchEvent('click')
     await expect(frame.getByText('Checkout Cutover').first()).toBeVisible({ timeout: 15000 })
 

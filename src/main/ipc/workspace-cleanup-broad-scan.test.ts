@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import path from 'node:path'
+import { z } from 'zod'
 import type { Store } from '../persistence'
 import type * as RepoWorktreesModule from '../repo-worktrees'
 import type { GitStatusResult } from '../../shared/git-status-types'
@@ -44,6 +45,7 @@ vi.mock('../git/runner', () => ({
 }))
 
 import { scanWorkspaceCleanup } from './workspace-cleanup-scan'
+import { readAvatarWorktreeLocalFiles } from '../avatar/avatar-worktree-local-files'
 
 const NOW = 1_700_000_000_000
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -293,6 +295,41 @@ describe('workspace cleanup broad scan opt-in', () => {
     ])
   })
 
+  it('finds folder instances with the avatar file-loss reader’s actual scan arguments', async () => {
+    const instanceId = `${FOLDER_REPO.id}::${FOLDER_REPO.path}::workspace:11111111-2222-4333-8444-555555555555`
+    const store = makeStore([FOLDER_REPO], {
+      [instanceId]: makeWorktreeMeta({ displayName: 'Folder session' })
+    })
+    const call = vi.fn(async (_hostId: string, method: string, params: unknown) => {
+      expect(method).toBe('workspaceCleanup.scan')
+      const args = z
+        .object({
+          worktreeIds: z.array(z.string()),
+          includeAllWorkspaces: z.boolean().optional()
+        })
+        .parse(params)
+      return scanWorkspaceCleanup(store, args)
+    })
+
+    const files = await readAvatarWorktreeLocalFiles(
+      { call, isPairedHost: () => false, pairedHostIds: () => [] },
+      'local',
+      instanceId
+    )
+
+    expect(files).toBe('folder-workspace')
+    await expect(call.mock.results[0]?.value).resolves.toMatchObject({
+      candidates: [
+        {
+          worktreeId: instanceId,
+          blockers: ['folder-repo'],
+          git: { atRiskLocalFiles: null }
+        }
+      ]
+    })
+    expect(getStatusMock).not.toHaveBeenCalled()
+  })
+
   it('defers git evidence for rows that no cleanup decision can use', async () => {
     const result = await scanWorkspaceCleanup(makeStore(), {
       includeAllWorkspaces: true
@@ -400,7 +437,8 @@ describe('workspace cleanup broad scan opt-in', () => {
     const targets = ['repo-1::/repo-recent', 'repo-1::/repo-old']
 
     const result = await scanWorkspaceCleanup(makeStore(), {
-      worktreeIds: targets
+      worktreeIds: targets,
+      includeAllWorkspaces: true
     })
 
     expect(listRepoWorktreesMock).toHaveBeenCalledTimes(1)

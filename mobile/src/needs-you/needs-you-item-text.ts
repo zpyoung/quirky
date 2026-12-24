@@ -1,6 +1,6 @@
 import type { InboxItem } from '../../../src/shared/avatar/avatar-types'
 import type { NeedsYouResolution } from '../../../src/shared/needs-you/needs-you-types'
-import { getWorktreeLabel } from '../session/worktree-label'
+import { needsYouOriginNames } from '../../../src/shared/needs-you/needs-you-origin'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
@@ -38,18 +38,10 @@ export function itemTitle(item: Pick<InboxItem, 'title' | 'summary' | 'originalT
   return item.title ?? firstLine(item.summary ?? item.originalText)
 }
 
-/** Where the item came from, outermost first: workspace, workstream or loop, then the agent. */
-export function originParts(item: Pick<InboxItem, 'origin' | 'source'>): string[] {
-  const { origin, source } = item
-  const workspace =
-    origin?.workspaceLabel ??
-    (source.worktreeId ? getWorktreeLabel(undefined, source.worktreeId) : null)
-  const parts = [
-    workspace,
-    origin?.workstreamLabel ?? origin?.loopLabel ?? source.workstreamId ?? null,
-    origin?.agentLabel ?? null
-  ]
-  return parts.filter((part): part is string => part !== null && part !== '')
+/** The item's known place, agent and project, or the request kind when no names are available. */
+export function originParts(item: Pick<InboxItem, 'kind' | 'origin'>): string[] {
+  const { place, agent, project } = needsYouOriginNames(item)
+  return [place, agent, project].filter((part): part is string => part !== null)
 }
 
 const SURFACE_PHRASES = {

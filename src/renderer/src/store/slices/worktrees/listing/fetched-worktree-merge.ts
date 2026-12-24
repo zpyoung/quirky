@@ -65,7 +65,13 @@ export function preserveConcurrentManualOrder<T extends Worktree>(
   })
 }
 
-const USER_SET_FIELDS = ['isPinned', 'workspaceStatus', 'comment', 'isArchived'] as const
+const USER_SET_FIELDS = [
+  'isPinned',
+  'workspaceStatus',
+  'workspaceStatusReviewOverride',
+  'comment',
+  'isArchived'
+] as const
 
 function withLatestUserEdit<T extends Worktree, K extends (typeof USER_SET_FIELDS)[number]>(
   listed: T,

@@ -6,6 +6,7 @@ import type {
   GitHubPRStack
 } from '../../../../shared/github/pull-request-types'
 import { mapPRState } from '../../mappers'
+import { checkAccountBlocker } from '../check/check-account-blocker'
 import type { OwnerRepo } from '../../gh-utils'
 import type { PullRequestLookupData } from './pull-request-lookup-data'
 import type { GitHubRepositoryMergeMetadata } from './../detect/repository-merge-metadata-cache'
@@ -34,6 +35,10 @@ export function assemblePRRefreshFoundOutcome(args: {
   } = args
   const mergeMethodSettings = stackMergeMetadata?.mergeMethodSettings ?? data.mergeMethodSettings
   const checksSummary = summarizePRCheckRollup(data.statusCheckRollup)
+  const checksAccountBlocker =
+    data.checksUnavailable === false && data.checksAccountBlockerChecked
+      ? (checkAccountBlocker(data.statusCheckRollup) ?? null)
+      : undefined
   return {
     kind: 'found',
     fetchedAt: Date.now(),
@@ -44,6 +49,7 @@ export function assemblePRRefreshFoundOutcome(args: {
       url: data.url,
       checksStatus: checksSummary.state === 'none' ? 'neutral' : checksSummary.state,
       ...(data.checksUnavailable === false ? { checksSummary } : {}),
+      ...(checksAccountBlocker !== undefined ? { checksAccountBlocker } : {}),
       updatedAt: data.updatedAt,
       mergeable,
       ...(data.reviewDecision !== undefined ? { reviewDecision: data.reviewDecision } : {}),

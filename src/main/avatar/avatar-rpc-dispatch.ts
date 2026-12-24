@@ -3,13 +3,14 @@ import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../shared/orchestration-timin
 import { toRemoteRuntimeClientErrorLike } from '../../shared/remote-runtime-client-error-classification'
 import { listEnvironments } from '../../shared/runtime-environment-store'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host'
-import { callRuntimeEnvironment } from '../ipc/runtime-environments/runtime-environment-transport-routing'
+import { callRuntimeEnvironment, orchestrationEnvelope } from './avatar-orchestration-transport'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { RpcContext, RpcResponse } from '../runtime/rpc/core'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import type { RpcDispatchStreamingOptions } from '../runtime/rpc/dispatcher-stream-options'
 import type { AvatarItemActionRunner } from './avatar-item-actions'
 import { AvatarRpcCallError, isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
+import { withAvatarAgentList } from './avatar-agent-list'
 
 const RUNTIME_HOST_PREFIX = 'runtime:'
 // prompt settlement precedes the verification window, so neither can share the default 15s RPC budget.
@@ -50,20 +51,22 @@ async function callRemote(
   routing: AvatarRpcRouting,
   hostId: string,
   method: string,
-  params: unknown
+  params: unknown,
+  signal?: AbortSignal
 ): Promise<unknown> {
   const environmentId = environmentIdFor(hostId)
   if (environmentId === null) {
     throw new AvatarRpcCallError('host_not_paired', `${hostId} is not a paired runtime.`)
   }
   const guardedPrompt =
-    method === 'terminal.send' &&
     typeof params === 'object' &&
     params !== null &&
-    'requireAgentStatus' in params &&
-    params.requireAgentStatus === 'sendable' &&
-    'agentPrompt' in params &&
-    params.agentPrompt === true
+    ((method === 'terminal.send' &&
+      'requireAgentStatus' in params &&
+      params.requireAgentStatus === 'sendable' &&
+      'agentPrompt' in params &&
+      params.agentPrompt === true) ||
+      (method === 'avatarAgent.message' && 'terminal' in params))
   let response: Awaited<ReturnType<typeof callRuntimeEnvironment>>
   try {
     response = await callRuntimeEnvironment(
@@ -71,7 +74,12 @@ async function callRemote(
       environmentId,
       method,
       params,
-      guardedPrompt ? GUARDED_PROMPT_RPC_TIMEOUT_MS : undefined
+      guardedPrompt
+        ? GUARDED_PROMPT_RPC_TIMEOUT_MS
+        : method === 'workspaceCleanup.scan' || (method === 'worktree.rm' && signal !== undefined)
+          ? 180_000
+          : undefined,
+      signal
     )
   } catch (error) {
     const failure = toRemoteRuntimeClientErrorLike(error)
@@ -114,7 +122,16 @@ function localCaller(
   transport: RpcDispatchStreamingOptions
 ): Promise<unknown> {
   return dispatcher
-    .dispatch({ id: `avatar-${randomUUID()}`, authToken: '', method, params }, transport)
+    .dispatch(
+      {
+        id: `avatar-${randomUUID()}`,
+        authToken: '',
+        method,
+        params,
+        ...orchestrationEnvelope(method, params)
+      },
+      transport
+    )
     .then(unwrap)
 }
 
@@ -127,10 +144,10 @@ export function createAvatarRpcPort(
   routing: AvatarRpcRouting & { sessionId: () => string | null }
 ): AvatarRpcPort {
   const dispatcher = dispatcherFor(routing.runtime)
-  return {
-    call: (hostId, method, params) => {
+  return withAvatarAgentList({
+    call: (hostId, method, params, signal) => {
       if (!isLocalAvatarHost(hostId)) {
-        return callRemote(routing, hostId, method, params)
+        return callRemote(routing, hostId, method, params, signal)
       }
       const sessionId = routing.sessionId()
       if (sessionId === null) {
@@ -138,11 +155,14 @@ export function createAvatarRpcPort(
           new AvatarRpcCallError('caller_not_allowed', 'The avatar has no running session.')
         )
       }
-      return localCaller(dispatcher, method, params, { caller: { kind: 'avatar', sessionId } })
+      return localCaller(dispatcher, method, params, {
+        caller: { kind: 'avatar', sessionId },
+        ...(signal === undefined ? {} : { signal })
+      })
     },
     isPairedHost: (hostId) => pairedHostIds(routing.userDataPath).includes(hostId),
     pairedHostIds: () => pairedHostIds(routing.userDataPath)
-  }
+  })
 }
 
 /**

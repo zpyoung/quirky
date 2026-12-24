@@ -44,6 +44,7 @@ type PullRequestFacts = {
   ready: boolean
   merged: boolean
   headSha: string | undefined
+  accountBlocker: string | undefined
 }
 
 /** True the first time a fact holds, unless it held when last seen; a fact never seen holds only for a PR you have not cleared. */
@@ -56,6 +57,8 @@ function factsOf(pr: PRInfo): PullRequestFacts {
   return {
     headSha: pr.headSha,
     failing: live && pr.checksStatus === 'failure',
+    accountBlocker:
+      live && pr.checksStatus === 'failure' ? (pr.checksAccountBlocker ?? undefined) : undefined,
     ready:
       pr.state === 'open' &&
       pr.checksStatus === 'success' &&
@@ -79,7 +82,10 @@ function pullRequestInput(
   branch: string,
   pr: PRInfo
 ): InboxItemInput {
-  const title = TITLES[kind](pr)
+  const accountBlocker = kind === 'ci-failing' ? factsOf(pr).accountBlocker : undefined
+  const title = accountBlocker
+    ? `GitHub payment or spending limit blocks #${pr.number}`
+    : TITLES[kind](pr)
   const reviewNotice =
     kind === 'pr-ready'
       ? "Agent reviews aren't checked here. Read the review before merging."
@@ -92,20 +98,50 @@ function pullRequestInput(
       repoId: worktree.repoId,
       worktreeId: worktree.id
     },
-    originalText: [`${title}: ${pr.title}`, reviewNotice].filter(Boolean).join('\n'),
+    originalText: [`${title}: ${pr.title}`, accountBlocker, reviewNotice]
+      .filter(Boolean)
+      .join('\n'),
     floor: null,
-    blocked: false,
-    informational: true,
+    blocked: Boolean(accountBlocker),
+    informational: !accountBlocker,
     holdKey: holdKeyOf({ kind, repoKey, branch, prNumber: pr.number }),
     directNotice: null,
     origin: describeItemOrigin({ worktreeId: worktree.id }),
     title,
-    context: [pr.title, reviewNotice, pr.url].filter(Boolean).join('\n')
+    context: [accountBlocker, pr.title, reviewNotice, pr.url].filter(Boolean).join('\n')
   }
 }
 
 function branchName(branch: string): string {
   return branch.replace(/^refs\/heads\//, '')
+}
+
+/** An incomplete refresh cannot disprove a confirmed account blocker for the same PR head. */
+function retainAccountBlocker(pr: PRInfo, known: PRInfo | null | undefined): PRInfo {
+  if (
+    known?.checksAccountBlocker &&
+    known.url === pr.url &&
+    known.headSha &&
+    known.headSha === pr.headSha &&
+    pr.checksAccountBlocker === undefined &&
+    (pr.state === 'open' || pr.state === 'draft') &&
+    (pr.checksStatus === 'failure' ||
+      (pr.checksStatus === 'neutral' && pr.checksSummary === undefined))
+  ) {
+    return { ...pr, checksStatus: 'failure', checksAccountBlocker: known.checksAccountBlocker }
+  }
+  return pr
+}
+
+function latestPullRequest(
+  entries: readonly { data: PRInfo | null; fetchedAt: number }[]
+): PRInfo | null {
+  return entries
+    .toSorted((a, b) => a.fetchedAt - b.fetchedAt)
+    .reduce<PRInfo | null>(
+      (known, entry) => (entry.data ? retainAccountBlocker(entry.data, known) : null),
+      null
+    )
 }
 
 /**
@@ -138,7 +174,20 @@ export class PullRequestSource {
       if (previous?.data?.state === 'merged' && previous.data.url === entry.data?.url) {
         continue
       }
-      next[key] = entry
+      const pr = entry.data
+      const known = pr
+        ? latestPullRequest(
+            Object.values(next)
+              .filter((candidate) => candidate !== undefined)
+              .filter(
+                (candidate) =>
+                  candidate.data?.url === pr.url &&
+                  candidate.data.headSha === pr.headSha &&
+                  candidate.fetchedAt <= entry.fetchedAt
+              )
+          )
+        : null
+      next[key] = pr ? { ...entry, data: retainAccountBlocker(pr, known) } : entry
     }
     this.cache = next
     this.pending = next
@@ -277,17 +326,26 @@ export class PullRequestSource {
 
       const ci = track('ci-failing')
       if (facts.failing) {
-        // after a restart, a PR you already cleared stays cleared until it turns green and red again
-        const fresh = open.has(ci)
-          ? before?.headSha !== facts.headSha
-          : isNewlyTrue(before?.failing, () => dismissed(ci))
+        // clearing a code failure must not hide a later account blocker
+        const existing = open.get(ci)
+        const input = pullRequestInput('ci-failing', repo.id, worktree, branch, pr)
+        const fresh = existing
+          ? before?.headSha !== facts.headSha ||
+            existing.blocked !== input.blocked ||
+            existing.title !== input.title ||
+            existing.context !== input.context ||
+            existing.originalText !== input.originalText
+          : isNewlyTrue(before?.failing, () => dismissed(ci)) ||
+            (Boolean(facts.accountBlocker) && facts.accountBlocker !== before?.accountBlocker)
         if (fresh) {
-          raise('ci-failing')
+          ledger.record(input)
         }
       } else if (open.has(ci) && pr.checksStatus === 'success') {
         end(ci, 'checks-green')
       } else if (open.has(ci) && pr.state !== 'open' && pr.state !== 'draft') {
         end(ci, 'source-gone')
+      } else if (open.get(ci)?.blocked && !facts.accountBlocker) {
+        end(ci, 'withdrawn')
       }
 
       const ready = track('pr-ready')
@@ -344,7 +402,7 @@ export class PullRequestSource {
     const lookup =
       getRepoRoutingConnectionId(repo) === null && !repo.executionHostId ? keys : keys.slice(0, 1)
     const entries = lookup.map((key) => cache[key]).filter((entry) => entry != null)
-    const latest = entries.toSorted((a, b) => b.fetchedAt - a.fetchedAt)[0]?.data ?? null
+    const latest = latestPullRequest(entries)
     const pr =
       entries.find((entry) => entry.data?.state === 'merged' && entry.data.url === latest?.url)
         ?.data ?? latest

@@ -27,7 +27,7 @@ export class AvatarRpcCallError extends Error {
  * saved paired host. `call` throws `AvatarRpcCallError` on a failed result.
  */
 export type AvatarRpcPort = {
-  call(hostId: string, method: string, params: unknown): Promise<unknown>
+  call(hostId: string, method: string, params: unknown, signal?: AbortSignal): Promise<unknown>
   /** True for a saved paired runtime environment's host id. */
   isPairedHost(hostId: string): boolean
   /** Host ids of every saved paired runtime environment. */

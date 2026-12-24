@@ -1,0 +1,9 @@
+{
+  "components": {
+    "chat": {
+      "turn": {
+        "waitingForAcknowledgement": "Waiting for the agent to acknowledge this message. It may wait for the current command to finish. Use Stop to interrupt."
+      }
+    }
+  }
+}

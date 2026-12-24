@@ -203,11 +203,58 @@ export function validateApi2HostContracts(
       slots?: PluginSlot[]
       agentHarnesses?: PluginAgentHarness[]
       chatViews?: PluginChatViewContribution[]
+      avatarActions?: string[]
+      avatarReadActions?: string[]
+      avatarCreateActions?: { name: string; summary: string }[]
+      avatarStatusActions?: { name: string; summary: string }[]
     }
   },
   has: (kind: string) => boolean,
   reject: (message: string) => void
 ): void {
+  const creates = manifest.contributes.avatarCreateActions
+  if (
+    (creates || manifest.requires?.avatarCreateActions) &&
+    (!creates ||
+      manifest.requires?.avatarCreateActions !== 1 ||
+      new Set(creates.map(({ name }) => name)).size !== creates.length ||
+      creates.some(
+        ({ name }) =>
+          !manifest.contributes.avatarActions?.includes(name) ||
+          manifest.contributes.avatarReadActions?.includes(name)
+      ))
+  ) {
+    reject(
+      'avatarCreateActions requires a unique non-read subset of avatarActions and avatarCreateActions@1'
+    )
+  }
+  const statuses = manifest.contributes.avatarStatusActions
+  if (
+    (statuses || manifest.requires?.avatarStatusActions) &&
+    (!statuses ||
+      manifest.requires?.avatarStatusActions !== 1 ||
+      new Set(statuses.map(({ name }) => name)).size !== statuses.length ||
+      statuses.some(
+        ({ name }) =>
+          !manifest.contributes.avatarActions?.includes(name) ||
+          manifest.contributes.avatarReadActions?.includes(name) ||
+          creates?.some((creation) => creation.name === name)
+      ))
+  ) {
+    reject(
+      'avatarStatusActions requires a unique non-read, non-create subset of avatarActions and avatarStatusActions@1'
+    )
+  }
+  const readActions = manifest.contributes.avatarReadActions
+  if (
+    (readActions || manifest.requires?.avatarReadActions) &&
+    (!readActions ||
+      manifest.requires?.avatarReadActions !== 1 ||
+      new Set(readActions).size !== readActions.length ||
+      readActions.some((name) => !manifest.contributes.avatarActions?.includes(name)))
+  ) {
+    reject('avatarReadActions requires a unique subset of avatarActions and avatarReadActions@1')
+  }
   for (const [contract, cap] of [
     ['executionSnapshots', 'executionSnapshots:run'],
     ['agentUsage', 'agentUsage:read'],
@@ -228,12 +275,19 @@ export function validateApi2HostContracts(
     }
   }
   for (const [extension, contract] of [
+    ['projects.relatedReads', 'projects'],
     ['sessions.directory', 'sessions'],
     ['ownerApprovals.updates', 'ownerApprovals']
   ] as const) {
     if (manifest.requires?.[extension] && manifest.requires[contract] !== 1) {
       reject(`${extension}@1 requires ${contract}@1`)
     }
+  }
+  if (
+    manifest.requires?.['projects.relatedReads'] === 1 &&
+    (manifest.requires.invocation !== 1 || !has('projects:read'))
+  ) {
+    reject('projects.relatedReads@1 requires invocation@1 and projects:read')
   }
   if (manifest.requires?.['profile.setup'] && !manifest.profileSetup) {
     reject('profile.setup@1 requires a setup entry')

@@ -20,6 +20,7 @@ import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel
 import { buildPluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { isGenericHostContractMethod } from './plugin-host-contract-dispatch'
+import { permitsRelatedProjectRead } from './plugin-related-project-reads'
 
 // Grace between the shutdown message and SIGKILL: long enough for plugin
 // cleanup, short enough that disable/quit never feels stuck.
@@ -44,7 +45,8 @@ export type PluginWorkerHandle = {
     commandId: string,
     args?: unknown,
     invocation?: PluginInvocation,
-    dependency?: RequestDependency
+    dependency?: RequestDependency,
+    hostScope?: RequestScope
   ): Promise<unknown>
   deliverEvent(
     event: PluginEventName,
@@ -91,6 +93,7 @@ export function resolvePluginHostEntryPath(appPath: string, isPackaged: boolean)
 
 type PendingCall = {
   dependency?: RequestDependency
+  hostScope?: RequestScope
   caller?: PluginInvocation
   commandId: string
   resolve: (value: unknown) => void
@@ -298,12 +301,26 @@ export async function startPluginWorker(
               (!invocation?.caller ||
                 (invocation.caller.kind === 'plugin' &&
                   !isGenericHostContractMethod(message.method) &&
+                  message.method !== 'executionSnapshots.readState' &&
+                  !(
+                    ['executionSnapshots.run', 'repositoryReviews.inspect'].includes(
+                      message.method
+                    ) &&
+                    message.params &&
+                    typeof message.params === 'object' &&
+                    'scope' in message.params
+                  ) &&
                   (message.method !== 'requests.send' || !invocation.dependency)) ||
                 !message.params ||
                 typeof message.params !== 'object' ||
                 !('projectKey' in message.params) ||
                 typeof message.params.projectKey !== 'string' ||
-                !invocation.caller.projectKeys.includes(message.params.projectKey))) ||
+                (!invocation.caller.projectKeys.includes(message.params.projectKey) &&
+                  !permitsRelatedProjectRead(
+                    invocation.caller,
+                    message.method,
+                    message.params.projectKey
+                  )))) ||
               (invocation && options.prepare.workflows?.includes(invocation.commandId)) ||
               (readOnly &&
                 ![
@@ -355,11 +372,26 @@ export async function startPluginWorker(
           // relay the outcome. Never throws — errors become outcomes.
           const invocationId = message.invocationId
           const scope =
-            message.method === 'requests.send' && invocation && invocationId !== undefined
+            (message.method === 'requests.send' ||
+              message.method === 'executionSnapshots.readState' ||
+              message.method === 'executionSnapshots.run' ||
+              message.method === 'sessions.launch' ||
+              message.method === 'repositoryReviews.inspect') &&
+            invocation &&
+            invocationId !== undefined
               ? {
                   dependency: invocation.dependency,
+                  authorizeSessionLaunch: invocation.hostScope?.authorizeSessionLaunch,
                   check: () => {
-                    if (disposed || exited || pendingCommands.get(invocationId) !== invocation) {
+                    invocation.hostScope?.check()
+                    // admission survives command completion; dependency hops still need a live caller.
+                    if (
+                      disposed ||
+                      exited ||
+                      !child.connected ||
+                      (message.method === 'requests.send' &&
+                        pendingCommands.get(invocationId) !== invocation)
+                    ) {
                       throw new Error('stale_generation')
                     }
                   }
@@ -407,7 +439,7 @@ export async function startPluginWorker(
 
   return {
     commands,
-    invokeCommand(commandId, args, invocation, dependency) {
+    invokeCommand(commandId, args, invocation, dependency, hostScope) {
       if (exited || disposed) {
         return Promise.reject(new Error(`${tag} worker is not running`))
       }
@@ -420,6 +452,7 @@ export async function startPluginWorker(
         pendingCommands.set(callId, {
           caller: invocation,
           dependency,
+          hostScope,
           commandId,
           resolve,
           reject,

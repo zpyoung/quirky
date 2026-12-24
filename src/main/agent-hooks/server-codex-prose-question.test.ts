@@ -49,21 +49,25 @@ function followNeedsYou(server: AgentHookServer) {
   return { detector, ledger, open: () => ledger.snapshot() }
 }
 
-describe('Codex final prose questions', () => {
+describe('Terminal final prose questions', () => {
   it.each([
-    { connectionId: null, worktreeId: 'repo-1::/work/shopscout' },
-    { connectionId: 'ssh-1', worktreeId: 'folder-workspace-1' }
+    { agentType: 'codex', connectionId: null, worktreeId: 'repo-1::/work/shopscout' },
+    { agentType: 'codex', connectionId: 'ssh-1', worktreeId: 'folder-workspace-1' },
+    { agentType: 'claude', connectionId: null, worktreeId: 'folder-workspace-1' },
+    { agentType: 'pi-bolt', connectionId: 'ssh-1', worktreeId: 'folder-workspace-1' },
+    { agentType: 'gemini', connectionId: null, worktreeId: 'repo-1::/work/shopscout' },
+    { agentType: 'opencode', connectionId: 'ssh-1', worktreeId: 'repo-1::/work/shopscout' }
   ])(
-    'shows an unanswered final reply on host $connectionId in Needs you',
-    ({ connectionId, worktreeId }) => {
+    'shows an unanswered $agentType reply on host $connectionId in Needs you',
+    ({ agentType, connectionId, worktreeId }) => {
       const server = trackServer(new AgentHookServer())
       const { detector, open } = followNeedsYou(server)
       const send = (hookEventName: string, payload: ParsedAgentStatusPayload) =>
         server.ingestRemote(
-          { paneKey: PANE, worktreeId, source: 'codex', hookEventName, payload },
+          { paneKey: PANE, worktreeId, source: agentType, hookEventName, payload },
           connectionId
         )
-      const task = { prompt: 'Implement used ones near me', agentType: 'codex' }
+      const task = { prompt: 'Implement used ones near me', agentType }
       send('UserPromptSubmit', { ...task, state: 'working' })
       send('Stop', { ...task, state: 'done', lastAssistantMessage: REPLY, toolName: 'Bash' })
 

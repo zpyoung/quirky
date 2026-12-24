@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppState } from '../types'
 import { toast } from 'sonner'
-import type { RuntimeEnvironmentCallRequest } from '../../runtime/runtime-compatibility-test-fixture'
+import {
+  createCompatibleRuntimeStatusResponseIfNeeded,
+  type RuntimeEnvironmentCallRequest
+} from '../../runtime/runtime-compatibility-test-fixture'
+import { WORKTREE_STATUS_REVIEW_OVERRIDE_RUNTIME_CAPABILITY } from '../../../../shared/worktree-runtime-capabilities'
 import { getHostedReviewCacheKey } from './hosted-review-cache-identity'
 import {
   getGitHubPRCacheKey,
@@ -13,6 +17,7 @@ import {
   mockApi,
   resetRemoteRuntimeMocks,
   resetWorktreeSliceModuleMemory,
+  runtimeEnvironmentTransportCall,
   runtimeEnvironmentCall
 } from './worktrees-slice-test-harness'
 
@@ -69,6 +74,95 @@ describe('worktree remote runtime mutations', () => {
     })
     expect(mockApi.worktrees.updateMeta).not.toHaveBeenCalled()
     expect(store.getState().worktreesByRepo.repo1[0]?.comment).toBe('remote note')
+  })
+
+  it.each([true, false])(
+    'verifies a remote host saved the merged-lane override (supported: %s)',
+    async (supported) => {
+      const store = createTestStore()
+      const wt = makeWorktree({
+        id: 'repo1::/path/wt1',
+        repoId: 'repo1',
+        path: '/path/wt1',
+        hostId: 'runtime:env-1'
+      })
+      const updates = {
+        workspaceStatus: 'in-progress',
+        workspaceStatusReviewOverride: 'merged-revision'
+      }
+      runtimeEnvironmentCall.mockResolvedValue({
+        id: 'rpc-set-status',
+        ok: true,
+        result: {
+          worktree: {
+            ...wt,
+            ...(supported ? updates : { workspaceStatus: updates.workspaceStatus })
+          }
+        },
+        _meta: { runtimeId: 'runtime-remote' }
+      })
+      const fetchWorktrees = vi.fn((_repoId: string) => new Promise<never>(() => {}))
+      store.setState({ worktreesByRepo: { repo1: [wt] }, fetchWorktrees })
+
+      const result = await store.getState().updateWorktreeMeta(wt.id, updates)
+
+      expect(runtimeEnvironmentCall).toHaveBeenCalledWith(
+        expect.objectContaining({
+          params: expect.objectContaining(updates)
+        })
+      )
+      expect(result.ok).toBe(supported)
+      if (supported) {
+        expect(store.getState().worktreesByRepo.repo1[0]).toMatchObject(updates)
+        expect(toast.error).not.toHaveBeenCalled()
+      } else {
+        expect(toast.error).toHaveBeenCalledWith(
+          'Update the remote runtime to move merged work out of Done.'
+        )
+        expect(fetchWorktrees).toHaveBeenCalledWith('repo1')
+      }
+    }
+  )
+
+  it('rejects a merged-lane override before an older host can partially save the move', async () => {
+    const store = createTestStore()
+    const wt = makeWorktree({
+      id: 'repo1::/path/wt1',
+      repoId: 'repo1',
+      path: '/path/wt1',
+      hostId: 'runtime:env-1',
+      workspaceStatus: 'in-review'
+    })
+    runtimeEnvironmentTransportCall.mockImplementation((args: RuntimeEnvironmentCallRequest) => {
+      const status = createCompatibleRuntimeStatusResponseIfNeeded(args)
+      if (status?.ok) {
+        return {
+          ...status,
+          result: {
+            ...status.result,
+            capabilities: status.result.capabilities?.filter(
+              (capability) => capability !== WORKTREE_STATUS_REVIEW_OVERRIDE_RUNTIME_CAPABILITY
+            )
+          }
+        }
+      }
+      return runtimeEnvironmentCall(args)
+    })
+    const fetchWorktrees = vi.fn((_repoId: string) => new Promise<never>(() => {}))
+    store.setState({ worktreesByRepo: { repo1: [wt] }, fetchWorktrees })
+
+    const result = await store.getState().updateWorktreeMeta(wt.id, {
+      workspaceStatus: 'in-progress',
+      workspaceStatusReviewOverride: 'merged-revision',
+      manualOrder: 200
+    })
+
+    expect(result.ok).toBe(false)
+    expect(runtimeEnvironmentCall).not.toHaveBeenCalled()
+    expect(mockApi.worktrees.updateMeta).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith(
+      'Update the remote runtime to move merged work out of Done.'
+    )
   })
 
   it('force-deletes a preserved HUB-owned SSH branch through its HUB', async () => {

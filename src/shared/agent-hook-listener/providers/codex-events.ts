@@ -5,6 +5,7 @@ import {
 } from '../../agent-status-types'
 import { normalizeOptionalField } from '../../agent-status-field-normalization'
 import { isAskUserQuestionTool } from '../../agent-question-answered-intent'
+import { CODEX_ASYNC_QUESTION_TOOL } from '../../codex-async-question-input'
 import {
   mainAgentTurnInterrupted,
   type AgentLeadStatusResolution
@@ -55,7 +56,8 @@ export function buildCodexStatusPayload(
   const lead = state.codexLeadStateByPaneKey.get(paneKey)
   // An approval or blocking question on screen wins; otherwise a waiting row shows the open async question.
   const asyncQuestion =
-    options.stateName === 'waiting' && !snapshot.interactivePrompt
+    options.stateName === 'waiting' &&
+    (!snapshot.interactivePrompt || snapshot.toolName === CODEX_ASYNC_QUESTION_TOOL)
       ? pendingCodexAsyncQuestion(state, paneKey)
       : undefined
 

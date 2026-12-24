@@ -1,4 +1,5 @@
 import { BookCheck } from 'lucide-react'
+import { avatarRuleDelegationLimit } from '../../../../../shared/avatar/avatar-rules'
 import { translate } from '@/i18n/i18n'
 import type { AvatarRule } from '../../../../../shared/avatar/avatar-types'
 import { DecisionActionError } from './AvatarDecisionControls'
@@ -88,11 +89,12 @@ function ruleFieldText(fields: AvatarRuleFields): React.JSX.Element[] {
 /** What an action rule matches and limits: its pattern, its condition and its fixed limits. */
 export function AvatarRuleFieldList({ rule }: { rule: AvatarRule }): React.JSX.Element | null {
   const fields = avatarRuleFields(rule)
+  const delegationLimit = avatarRuleDelegationLimit(rule)
   const recipient =
     rule.action?.verb === 'bot_gmail_send' && rule.action.effect === 'allow'
       ? rule.action.recipient
       : undefined
-  if (fields === null && recipient === undefined) {
+  if (fields === null && recipient === undefined && delegationLimit === null) {
     return null
   }
   return (
@@ -101,6 +103,9 @@ export function AvatarRuleFieldList({ rule }: { rule: AvatarRule }): React.JSX.E
       className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
     >
       {fields === null ? null : ruleFieldText(fields)}
+      {delegationLimit === null ? null : (
+        <span data-testid="avatar-rule-delegation-limit">{delegationLimit}</span>
+      )}
       {recipient === undefined ? null : (
         <span className="break-all">
           {translate(

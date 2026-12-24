@@ -512,6 +512,25 @@ describe('housekeeping and answer verbs', () => {
     ).toBe(false)
   })
 
+  it('accepts a complete CLI ask submission without mixing it with a single answer', () => {
+    const schema = catalogVerb('question.answer').args
+    const source = { kind: 'inbox-item', itemId: 'item-1' }
+    const answer = {
+      answers: { editing: { value: 'editable', source: 'option' } },
+      skipped: ['notes']
+    }
+
+    expect(schema.safeParse({ source, answer }).success).toBe(true)
+    expect(schema.safeParse({ source, answer: { answers: {} } }).success).toBe(true)
+    expect(schema.safeParse({ source, answer: { ...answer, text: 'take my picks' } }).success).toBe(
+      false
+    )
+    expect(schema.safeParse({ source, answer: { ...answer, optionId: 'yes' } }).success).toBe(false)
+    expect(schema.safeParse({ source, answer: { skipped: ['notes'], text: 'yes' } }).success).toBe(
+      false
+    )
+  })
+
   it('bounds agent.message text', () => {
     const message = catalogVerb('agent.message').args
     const target = { kind: 'chat', sessionId: 's-1' }

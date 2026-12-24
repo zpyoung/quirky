@@ -32,13 +32,35 @@ export const PromptArg = z
   .min(1)
   .max(64 * 1024)
 
-/** An answer to a question: an option, free text, or both. */
-export const AvatarAnswerArgs = z
-  .object({ optionId: NonEmpty.optional(), text: z.string().min(1).optional() })
-  .strict()
-  .refine((answer) => answer.optionId !== undefined || answer.text !== undefined, {
-    message: 'An answer needs an optionId or text'
+/** Answer fields shared by the avatar's question and settlement paths. */
+export const AvatarAnswerFields = z
+  .object({
+    optionId: NonEmpty.optional(),
+    text: z.string().min(1).optional(),
+    // the agent SDK cannot serialize a record nested in the core verb union
+    answers: z
+      .looseObject({})
+      .optional()
+      .describe(
+        'For a CLI ask card: answers keyed by question id, using ask.answer values (select: {value, source: "option"}, multiselect: {values}, other types: {value}).'
+      ),
+    skipped: z.array(z.string()).optional()
   })
+  .strict()
+  .refine(
+    (answer) =>
+      answer.answers === undefined
+        ? answer.skipped === undefined
+        : answer.optionId === undefined && answer.text === undefined,
+    { message: 'Use either optionId/text or answers with optional skipped ids' }
+  )
+
+/** An answer to a question: an option, free text, or a complete CLI ask submission. */
+export const AvatarAnswerArgs = AvatarAnswerFields.refine(
+  (answer) =>
+    answer.optionId !== undefined || answer.text !== undefined || answer.answers !== undefined,
+  { message: 'An answer needs an optionId, text, or answers keyed by question id' }
+)
 
 /** The methods an intent verb's routes may return, from its op-to-method table. */
 export function routedMethods(table: Record<string, string>): readonly [string, ...string[]] {

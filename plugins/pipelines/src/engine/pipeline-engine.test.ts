@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FakeWorkstreamsProvider } from '../contracts/fake-workstreams-provider'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import { DefinitionLibrary } from '../library/definition-library'
@@ -57,10 +57,301 @@ function setupEngine(customGates?: Partial<GateExecutionPorts>) {
       }
     ]
   })
-  return { db, library, runs, ws, engine, head }
+  return { db, library, runs, ws, scope, gates, engine, head }
 }
 
 describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => {
+  it.each(['released', 'refused', 'reply lost'] as const)(
+    'releases a refused initial read and retries with a live lease after cleanup is %s',
+    async (cleanup) => {
+      const read = vi.fn<GateExecutionPorts['readWorkspaceState']>()
+      read.mockRejectedValueOnce(new Error('scope_denied'))
+      const { db, engine, runs, library, scope, gates, head } = setupEngine({
+        readWorkspaceState: read
+      })
+      const release = scope.release.bind(scope)
+      if (cleanup !== 'released') {
+        vi.spyOn(scope, 'release').mockImplementationOnce(async (projectKey, request) => {
+          if (cleanup === 'refused') {
+            return {
+              status: 'refused',
+              operationId: request.operationId,
+              code: 'peer_unreachable',
+              reason: 'Host disconnected'
+            }
+          }
+          await release(projectKey, request)
+          throw new Error('release reply lost')
+        })
+      }
+      const input = { scopeId: 'ws_1', pipelineId: 'feature', operationId: 'op-read-denied' }
+      try {
+        await expect(engine.apply('project:p1', input)).rejects.toThrow(
+          cleanup === 'released'
+            ? 'scope_denied'
+            : cleanup === 'refused'
+              ? 'scope_release_refused:peer_unreachable'
+              : 'release reply lost'
+        )
+        expect(runs.getAppliedRun('project:p1', input.operationId)).toBeNull()
+        read.mockResolvedValue({
+          state: 'git',
+          headOid: head,
+          dirty: false,
+          dirtyPaths: [],
+          branch: 'feat/test',
+          activeSessions: 0
+        })
+        const restarted = new PipelineEngine({ runs, library, scope, gates })
+        const run = await restarted.apply('project:p1', input)
+        expect(run.status).toBe('running')
+        expect(run.stages.discovery?.startingCommitByMember['repo-a']).toBe(head)
+        expect(
+          await scope.report('project:p1', {
+            operationId: 'report-after-retry',
+            leaseId: run.lease!.leaseId,
+            token: run.lease!.token,
+            scopeId: run.scopeId,
+            expectedEpoch: run.scopeEpoch,
+            kind: 'test',
+            mirrorToLiaison: false,
+            summary: 'Retry holds a live scope lease'
+          })
+        ).toMatchObject({ status: 'recorded' })
+        expect(await restarted.apply('project:p1', input)).toEqual(run)
+      } finally {
+        db.close()
+      }
+    }
+  )
+
+  it('keeps reviewer state reads bound to the same run lease as startup', async () => {
+    const readWorkspaceState = vi.fn<GateExecutionPorts['readWorkspaceState']>(async () => ({
+      state: 'git',
+      headOid: 'a'.repeat(40),
+      dirty: false,
+      dirtyPaths: [],
+      branch: 'feature',
+      activeSessions: 0
+    }))
+    const { db, engine, head } = setupEngine({ supportsScopeReads: true, readWorkspaceState })
+    try {
+      const run = await engine.apply('project:p1', {
+        scopeId: 'ws_1',
+        pipelineId: 'feature',
+        operationId: 'run-read-scope',
+        startStageId: 'review'
+      })
+      await engine.recordVerdict('project:p1', {
+        runId: run.runId,
+        stageId: 'review',
+        memberKey: 'repo-a',
+        bySessionId: 'reviewer',
+        status: 'pass',
+        reviewedHeadOid: head
+      })
+      const result = await engine.advanceStage('project:p1', {
+        runId: run.runId,
+        stageId: 'review'
+      })
+      expect(result.outcome).toBe('passed')
+      expect(readWorkspaceState).toHaveBeenCalledTimes(2)
+      for (const [query] of readWorkspaceState.mock.calls) {
+        expect(query).toEqual({
+          projectKey: run.projectKey,
+          workspaceId: 'worktree:wt-a',
+          hostId: 'local',
+          scope: {
+            runId: run.runId,
+            scopeId: run.scopeId,
+            leaseId: run.lease!.leaseId,
+            token: run.lease!.token
+          }
+        })
+      }
+    } finally {
+      db.close()
+    }
+  })
+
+  it.each(['reviewer-read', 'snapshot-command', 'base-command', 'scope-expired'] as const)(
+    'records a refused %s as unavailable and leaves the stage retryable',
+    async (path) => {
+      const { db, engine, gates, head, scope } = setupEngine({
+        supportsScopeReads: true,
+        supportsScopeExecution: true
+      })
+      try {
+        const stageId =
+          path === 'reviewer-read' ? 'review' : path === 'base-command' ? 'fix' : 'implement'
+        const run = await engine.apply('project:p1', {
+          scopeId: 'ws_1',
+          pipelineId: path === 'base-command' ? 'bug-fix' : 'feature',
+          operationId: `refused-${path}`,
+          startStageId: path === 'base-command' ? 'reproduce' : stageId
+        })
+        if (path === 'base-command') {
+          const successful = gates.runSnapshot
+          const execute = vi.spyOn(gates, 'runSnapshot')
+          execute.mockImplementationOnce(async (request) => {
+            const result = await successful(request)
+            if (result.status !== 'completed') {
+              throw new Error('Expected a completed reproduction check')
+            }
+            return { ...result, exitCode: 1 }
+          })
+          const reproduced = await engine.advanceStage('project:p1', {
+            runId: run.runId,
+            stageId: 'reproduce',
+            declaredTest: { memberKey: 'repo-a', command: 'pnpm test', testFilePath: 'test.ts' },
+            lockedTestContents: 'regression test'
+          })
+          expect(reproduced.outcome).toBe('passed')
+          expect(reproduced.run?.currentStageId).toBe('fix')
+        }
+        if (path === 'reviewer-read') {
+          await engine.recordVerdict('project:p1', {
+            runId: run.runId,
+            stageId,
+            memberKey: 'repo-a',
+            bySessionId: 'reviewer',
+            status: 'pass',
+            reviewedHeadOid: head
+          })
+          vi.spyOn(gates, 'readWorkspaceState').mockRejectedValueOnce(new Error('scope_denied'))
+        } else if (path === 'scope-expired') {
+          vi.spyOn(gates, 'runSnapshot').mockRejectedValue(new Error('scope_denied'))
+        } else {
+          vi.spyOn(gates, 'runSnapshot').mockRejectedValueOnce(new Error('scope_denied'))
+        }
+        if (path === 'scope-expired') {
+          await scope.release('project:p1', {
+            operationId: 'expire-gate-lease',
+            scopeId: run.scopeId,
+            leaseId: run.lease!.leaseId,
+            token: run.lease!.token,
+            outcome: 'failed'
+          })
+        }
+        const result = await engine.advanceStage('project:p1', { runId: run.runId, stageId })
+        expect(result.outcome).toBe(path === 'scope-expired' ? 'check-error' : 'needs-approval')
+        expect(result.run?.stages[stageId]?.gateResults.at(-1)).toMatchObject({
+          outcome: 'unavailable',
+          reason: 'scope_denied'
+        })
+        expect(result.run?.stages[stageId]?.status).not.toBe('checking-gate')
+        await expect(
+          engine.advanceStage('project:p1', { runId: run.runId, stageId })
+        ).resolves.toBeDefined()
+      } finally {
+        db.close()
+      }
+    }
+  )
+
+  it.each(['coordinator registers a worktree it made', 'member’s branch changes'])(
+    'adopts the same-epoch membership before checking the gate: %s',
+    async (evidence) => {
+      const { db, engine, scope, runs } = setupEngine()
+      try {
+        const run = await engine.apply('project:p1', {
+          scopeId: 'ws_1',
+          pipelineId: 'feature',
+          operationId: 'membership-change',
+          startStageId: 'implement'
+        })
+        const get = scope.get.bind(scope)
+        vi.spyOn(scope, 'get').mockImplementation(async (projectKey, scopeId) => {
+          const fetched = await get(projectKey, scopeId)
+          if (fetched.found) {
+            fetched.snapshot.membershipRevision += 1
+            if (evidence === 'coordinator registers a worktree it made') {
+              const member = fetched.snapshot.members[0]
+              if (!member) {
+                throw new Error('Missing existing worktree')
+              }
+              fetched.snapshot.members.push({
+                ...member,
+                memberKey: 'registered-worktree',
+                workspaceId: 'worktree:registered',
+                label: evidence
+              })
+            }
+          }
+          return fetched
+        })
+        const result = await engine.advanceStage('project:p1', {
+          runId: run.runId,
+          stageId: 'implement'
+        })
+        expect(result.outcome).toBe('passed')
+        expect(runs.getRun('project:p1', run.runId)?.membershipRevision).toBe(
+          run.membershipRevision + 1
+        )
+      } finally {
+        db.close()
+      }
+    }
+  )
+
+  it('discards a gate when membership changes during it, then lets the next advance adopt the new membership', async () => {
+    const { db, engine, scope, runs, gates } = setupEngine()
+    try {
+      const run = await engine.apply('project:p1', {
+        scopeId: 'ws_1',
+        pipelineId: 'feature',
+        operationId: 'in-flight-membership',
+        startStageId: 'implement'
+      })
+      let revision = run.membershipRevision
+      const get = scope.get.bind(scope)
+      vi.spyOn(scope, 'get').mockImplementation(async (projectKey, scopeId) => {
+        const fetched = await get(projectKey, scopeId)
+        if (fetched.found) {
+          fetched.snapshot.membershipRevision = revision
+        }
+        return fetched
+      })
+      const execute = gates.runSnapshot.bind(gates)
+      vi.spyOn(gates, 'runSnapshot').mockImplementationOnce(async (input) => {
+        const result = await execute(input)
+        revision += 1
+        return result
+      })
+      expect(
+        (await engine.advanceStage('project:p1', { runId: run.runId, stageId: 'implement' }))
+          .outcome
+      ).toBe('stale-discarded')
+      expect(runs.getRun('project:p1', run.runId)?.stages.implement?.status).toBe('open')
+      expect(
+        (await engine.advanceStage('project:p1', { runId: run.runId, stageId: 'implement' }))
+          .outcome
+      ).toBe('passed')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('does not adopt a membership revision from a reopened lifecycle epoch', async () => {
+    const { db, engine, ws } = setupEngine()
+    try {
+      const run = await engine.apply('project:p1', {
+        scopeId: 'ws_1',
+        pipelineId: 'feature',
+        operationId: 'reopened-membership',
+        startStageId: 'implement'
+      })
+      ws.closeScope(run.scopeId)
+      ws.reopenScope(run.scopeId)
+      expect(
+        (await engine.advanceStage('project:p1', { runId: run.runId, stageId: 'implement' }))
+          .outcome
+      ).toBe('stale-discarded')
+    } finally {
+      db.close()
+    }
+  })
+
   it('#1010: discards stale check result when source workspace changes concurrently', async () => {
     const { db, engine, head } = setupEngine({
       async runSnapshot() {

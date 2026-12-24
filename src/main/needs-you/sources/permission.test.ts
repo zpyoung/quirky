@@ -103,9 +103,47 @@ describe('PermissionSource', () => {
     expect(open()[0]).toMatchObject({
       title: `Run ${command}`,
       command,
-      answerShape: 'none',
+      answerShape: 'allow-deny',
+      answerOptions: [
+        { id: 'allow', label: 'Yes' },
+        { id: 'deny', label: 'No' }
+      ],
       context: 'I need to rebuild before the tests.'
     })
+    dispose()
+  })
+
+  it('keeps the whole approval command and ends the old item when its command changes', () => {
+    const { source, state, open, ended, dispose } = setup()
+    const command = `printf '%s' '${'a'.repeat(240)}'`
+    state.row = row({
+      state: 'waiting',
+      interactivePrompt: deriveInteractivePrompt('Bash', { command }, 'PermissionRequest')
+    })
+    source.observe(moved('needs-you'))
+    const first = open()[0]
+    expect(first).toMatchObject({ command, answerShape: 'allow-deny' })
+    state.row = row({
+      state: 'waiting',
+      interactivePrompt: deriveInteractivePrompt('Bash', { command: 'pwd' }, 'PermissionRequest')
+    })
+    source.observe(moved('needs-you'))
+    expect(open()).toHaveLength(1)
+    expect(open()[0]).toMatchObject({ command: 'pwd', answerShape: 'allow-deny' })
+    expect(open()[0]?.id).not.toBe(first?.id)
+    expect(ended()[0]?.id).toBe(first?.id)
+    dispose()
+  })
+
+  it.each([
+    JSON.stringify({ approval: { tool: 'Bash', summary: 'pwd' } }),
+    deriveInteractivePrompt('Edit', { file_path: '/work/file' }, 'PermissionRequest'),
+    deriveInteractivePrompt('Bash', { command: 'a'.repeat(4001) }, 'PermissionRequest')
+  ])('keeps incomplete and unsupported approvals terminal-only', (interactivePrompt) => {
+    const { source, state, open, dispose } = setup()
+    state.row = row({ state: 'waiting', interactivePrompt })
+    source.observe(moved('needs-you'))
+    expect(open()[0]?.answerShape).toBe('none')
     dispose()
   })
 

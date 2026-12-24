@@ -16,6 +16,7 @@ import { hydrateBranchLookupWithExactPR } from './client/lookup/pr-branch-lookup
 import { summarizePRCheckRollup } from '../../shared/pr-check-status'
 import { getProviderChecksOutcome } from '../../shared/provider-check-summary'
 import { deriveCheckStatus } from './mappers'
+import { assemblePRRefreshFoundOutcome } from './client/lookup/pr-refresh-outcome-assembly'
 
 const repository = { owner: 'acme', repo: 'widgets', host: 'github.com' }
 const options = { cwd: '/folder-workspace' }
@@ -89,6 +90,110 @@ beforeEach(() => {
 })
 
 describe('sidebar PR query', () => {
+  it.each([true, false])(
+    'carries GitHub account refusals into the head-scoped PR refresh (same head: %s)',
+    async (sameHead) => {
+      const message =
+        "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+      exec.mockResolvedValueOnce(
+        response({
+          ...fields,
+          state: 'OPEN',
+          commits: commits(
+            [
+              {
+                __typename: 'CheckRun',
+                status: 'COMPLETED',
+                conclusion: 'FAILURE',
+                checkSuite: { app: { slug: 'github-actions' } },
+                annotations: { nodes: [{ annotationLevel: 'FAILURE', message }] }
+              }
+            ],
+            undefined,
+            sameHead ? fields.headRefOid : 'c'.repeat(40)
+          )
+        })
+      )
+      const data = await readPullRequestSidebarQuery(repository, 42, options)
+      if (!data) {
+        throw new Error('Expected the PR metadata')
+      }
+      const outcome = assemblePRRefreshFoundOutcome({
+        data,
+        dataRepo: repository,
+        dataHeadRepo: repository,
+        stack: undefined,
+        mergeable: 'MERGEABLE',
+        stackMergeMetadata: undefined,
+        confirmedContainedHeadOid: null,
+        headDivergedFromMergedPRAtOid: null,
+        conflictSummary: undefined
+      })
+      if (outcome.kind !== 'found') {
+        throw new Error('Expected a found PR')
+      }
+      expect(outcome.pr.checksAccountBlocker).toBe(sameHead ? message : undefined)
+      expect(exec).toHaveBeenCalledTimes(1)
+      expect(exec.mock.calls[0][0].join(' ')).toContain('annotations(first: 10)')
+    }
+  )
+
+  it('reads the account reason for a branch-discovered failure even when gh pr view succeeds', async () => {
+    const failing = { __typename: 'CheckRun', status: 'COMPLETED', conclusion: 'FAILURE' }
+    const message =
+      'The job was not started because recent account payments have failed or your spending limit needs to be increased.'
+    exec.mockImplementation(async (args: string[]) => {
+      if (args[0] === 'pr') {
+        return {
+          stdout: JSON.stringify({ ...fields, state: 'OPEN', statusCheckRollup: [failing] })
+        }
+      }
+      if (args.join(' ').includes('statusCheckRollup')) {
+        return response({
+          number: fields.number,
+          commits: commits([
+            {
+              ...failing,
+              checkSuite: { app: { slug: 'github-actions' } },
+              annotations: { nodes: [{ annotationLevel: 'FAILURE', message }] }
+            }
+          ])
+        })
+      }
+      return { stdout: '{}' }
+    })
+    const data = await hydrateBranchLookupWithExactPR(
+      repository,
+      {
+        ...fields,
+        stack: undefined,
+        state: 'OPEN',
+        statusCheckRollup: [],
+        checksUnavailable: true
+      },
+      options,
+      'local:host'
+    )
+    if (!data) {
+      throw new Error('Expected the discovered PR')
+    }
+    const outcome = assemblePRRefreshFoundOutcome({
+      data,
+      dataRepo: repository,
+      dataHeadRepo: repository,
+      stack: undefined,
+      mergeable: 'MERGEABLE',
+      stackMergeMetadata: undefined,
+      confirmedContainedHeadOid: null,
+      headDivergedFromMergedPRAtOid: null,
+      conflictSummary: undefined
+    })
+    expect(outcome).toMatchObject({
+      kind: 'found',
+      pr: { checksStatus: 'failure', checksAccountBlocker: message }
+    })
+  })
+
   it('keeps each linked review and an absent review distinct in one reply', async () => {
     exec.mockResolvedValueOnce({
       stdout: JSON.stringify({

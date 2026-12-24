@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { canonicalWorktreeIdentity } from '../../shared/worktree/identity'
 import type { GitWorktreeInfo } from '../../shared/worktree/types'
 import { mergeWorktree } from './worktree-metadata-merge'
+import { mergeWorktreeMetaForWrite } from '../persistence/loading-store/worktree-meta-write-normalization'
 
 const git: GitWorktreeInfo = {
   path: '/workspace/feature',
@@ -77,6 +78,18 @@ describe('mergeWorktree identity projection', () => {
       }),
       executionHostId: 'ssh:build-box',
       instanceId: '11111111-1111-4111-8111-111111111111'
+    })
+  })
+
+  it('retains a manual lane and its merge override through metadata writes and listing hydration', () => {
+    const saved = mergeWorktreeMetaForWrite(undefined, {
+      workspaceStatus: 'in-progress',
+      workspaceStatusReviewOverride: 'github:merged-revision'
+    })
+    const refreshed = mergeWorktreeMetaForWrite(saved, { comment: 'More work to do' })
+    expect(mergeWorktree('repo-1', git, refreshed)).toMatchObject({
+      workspaceStatus: 'in-progress',
+      workspaceStatusReviewOverride: 'github:merged-revision'
     })
   })
 

@@ -15,10 +15,12 @@ export async function registerAsk(
     worktreeId: string
     questionId: string
     question: string
+    questionType?: 'text' | 'confirm'
+    requestId?: string
     followUps?: string[]
   }
 ): Promise<string> {
-  const requestId = `e2e-ask-${randomUUID()}`
+  const requestId = args.requestId ?? `e2e-ask-${randomUUID()}`
   const deadline = Date.now() + 15_000
   let outcome: RegisterAskOutcome
   do {
@@ -28,6 +30,7 @@ export async function registerAsk(
         worktreeId,
         questionId,
         question,
+        questionType,
         followUps,
         requestId
       }): Promise<RegisterAskOutcome> => {
@@ -40,7 +43,7 @@ export async function registerAsk(
         const response = (await call('ask.register', {
           spec: {
             questions: [
-              { id: questionId, type: 'text', question },
+              { id: questionId, type: questionType ?? 'text', question },
               ...(followUps ?? []).map((followUp, index) => ({
                 id: `${questionId}-${index}`,
                 type: 'text',

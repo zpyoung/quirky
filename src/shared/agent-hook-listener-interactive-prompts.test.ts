@@ -119,10 +119,21 @@ describe('shared agent-hook-listener', () => {
         [inputKey]: { command }
       })
       expect(event?.payload.interactivePrompt).toBe(
-        JSON.stringify({ approval: { tool: name, summary: command } })
+        JSON.stringify({
+          approval: { tool: name, summary: command, ...(name === 'Bash' ? { command } : {}) }
+        })
       )
     }
   )
+
+  it('retains the complete Bash permission separately from the clipped status preview', () => {
+    const command = `printf '%s' '${'a'.repeat(240)}'`
+    const event = tool('PermissionRequest', 'Bash', { command })
+    expect(event?.toolInput?.length).toBeLessThan(command.length)
+    expect(JSON.parse(event?.interactivePrompt ?? '{}')).toEqual({
+      approval: { tool: 'Bash', summary: `${command.slice(0, 200)}…`, command }
+    })
+  })
 
   it('clears interactivePrompt on the next tool event after AskUserQuestion', () => {
     tool('PreToolUse', 'AskUserQuestion', pick('a'))

@@ -45,6 +45,8 @@ import {
 } from '../user-transport-provenance'
 import { recordAvatarUserAnswer } from './avatar'
 import { answerNeedsYouChatPrompt } from './needs-you-chat-prompt'
+import { answerTerminalQuestion } from '../../../needs-you/terminal-question-answer'
+import { projectNeedsYouApproval } from './needs-you-approval-projection'
 
 const feeds = new WeakMap<RuntimeConstructionServices, NeedsYouFeed>()
 
@@ -246,7 +248,10 @@ export const NEEDS_YOU_METHODS = [
     handler: async (_params, context): Promise<NeedsYouSnapshotResult> => {
       assertReader(context)
       const ledger = requireLedger()
-      return { items: ledger.snapshot(), hostLabel: await hostLabel(context.runtime) }
+      return {
+        items: ledger.snapshot().map((item) => projectNeedsYouApproval(item, context)),
+        hostLabel: await hostLabel(context.runtime)
+      }
     }
   }),
   defineStreamingMethod({
@@ -257,7 +262,13 @@ export const NEEDS_YOU_METHODS = [
       assertReader(context)
       const feed = requireFeed(context.runtime)
       await new Promise<void>((resolve) => {
-        const stop = feed.subscribe(params.after, emit)
+        const stop = feed.subscribe(params.after, (frame) =>
+          emit(
+            frame.type === 'item'
+              ? { ...frame, item: projectNeedsYouApproval(frame.item, context) }
+              : frame
+          )
+        )
         if (stop === null) {
           resolve()
           return
@@ -280,7 +291,11 @@ export const NEEDS_YOU_METHODS = [
     params: NeedsYouRecentParams,
     handler: (_params, context): NeedsYouRecentResult => {
       assertReader(context)
-      return { items: requireLedger().recent(Date.now()) }
+      return {
+        items: requireLedger()
+          .recent(Date.now())
+          .map((item) => projectNeedsYouApproval(item, context))
+      }
     }
   }),
   defineMethod({
@@ -310,6 +325,12 @@ export const NEEDS_YOU_METHODS = [
       }
       if (hasEnded(item)) {
         throw needsYouError('item_already_resolved', 'That item already ended.', { item })
+      }
+      if (projectNeedsYouApproval(item, context).answerShape !== item.answerShape) {
+        throw needsYouError(
+          'item_answer_on_source',
+          'Open its source to read the full command before deciding.'
+        )
       }
       const isChatPrompt = item.kind === 'chat-prompt'
       if (item.answerShape === 'none' && !isChatPrompt) {
@@ -391,6 +412,10 @@ export const NEEDS_YOU_METHODS = [
             ...answer,
             ...(params.answers === undefined ? {} : { answers: params.answers })
           })
+        } else if (item.kind === 'permission') {
+          await answerTerminalQuestion(context, claim.item, answer)
+          ledger.resolve(item.holdKey)
+          recordAvatarUserAnswer(context.runtime, item.id, answer)
         } else if (carryOut !== null) {
           carryOut()
           ledger.resolve(item.holdKey)

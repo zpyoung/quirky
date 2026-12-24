@@ -76,6 +76,7 @@ import { loopsCatalogs } from '@/fork-loops/localization-catalog'
 import { avatarCatalogs } from '../components/avatar/localization-catalog'
 import { mercuryChangesCatalogs } from '../components/settings/fork-mercury-changes/localization-catalog'
 import { needsYouCatalogs } from '../components/needs-you/localization-catalog'
+import { chatDeliveryCatalogs } from '../components/chat/localization-catalog'
 import { appRailCatalogs } from '../app-shell/app-rail/localization-catalog'
 import launchFieldsEN from '../components/fork-automation-launch-settings/locales/en.json'
 import launchFieldsES from '../components/fork-automation-launch-settings/locales/es.json'
@@ -131,6 +132,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     avatarCatalogs.en,
     mercuryChangesCatalogs.en,
     needsYouCatalogs.en,
+    chatDeliveryCatalogs.en,
     appRailCatalogs.en,
     askQuestionToolEN,
     launchFieldsEN,
@@ -158,6 +160,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     avatarCatalogs.es,
     mercuryChangesCatalogs.es,
     needsYouCatalogs.es,
+    chatDeliveryCatalogs.es,
     appRailCatalogs.es,
     askQuestionToolES,
     launchFieldsES,
@@ -171,6 +174,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     avatarCatalogs.fr,
     mercuryChangesCatalogs.fr,
     needsYouCatalogs.fr,
+    chatDeliveryCatalogs.fr,
     appRailCatalogs.fr
   ],
   ja: [
@@ -194,6 +198,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     avatarCatalogs.ja,
     mercuryChangesCatalogs.ja,
     needsYouCatalogs.ja,
+    chatDeliveryCatalogs.ja,
     appRailCatalogs.ja,
     askQuestionToolJA,
     launchFieldsJA,
@@ -221,6 +226,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     avatarCatalogs.ko,
     mercuryChangesCatalogs.ko,
     needsYouCatalogs.ko,
+    chatDeliveryCatalogs.ko,
     appRailCatalogs.ko,
     askQuestionToolKO,
     launchFieldsKO,
@@ -248,6 +254,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     avatarCatalogs.zh,
     mercuryChangesCatalogs.zh,
     needsYouCatalogs.zh,
+    chatDeliveryCatalogs.zh,
     appRailCatalogs.zh,
     askQuestionToolZH,
     launchFieldsZH,

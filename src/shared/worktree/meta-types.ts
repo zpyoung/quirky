@@ -95,6 +95,8 @@ export type WorktreeMeta = {
   quirkyCreationWorkspaceLayout?: QuirkyWorkspaceLayout
   /** User-assigned workspace board status for manual sidebar organization. */
   workspaceStatus?: WorkspaceStatus
+  /** Merged review revision whose automatic Done lane the user explicitly overrode. */
+  workspaceStatusReviewOverride?: string | null
   diffComments?: DiffComment[]
   /** Path-derived worktree ids this worktree had before its folder was renamed
    *  on disk (the id embeds the path). Lets the daemon's session GC and registry

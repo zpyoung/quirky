@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { holdKeyOf } from '../../../shared/avatar/avatar-hold-keys'
 import {
   AVATAR_ORIGINAL_TEXT_MAX,
@@ -8,7 +9,20 @@ import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
 import { terminalProseQuestion } from '../../../shared/agent-prose-question'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status-ipc-payload'
 import { hookRowAgentPhase, type AgentPhase } from '../../../shared/agent-transitions'
-import type { NeedsYouItem } from '../../../shared/needs-you/needs-you-types'
+import {
+  TERMINAL_APPROVAL_SOURCE_KIND,
+  TERMINAL_QUESTION_SOURCE_KIND,
+  type NeedsYouItem
+} from '../../../shared/needs-you/needs-you-types'
+import {
+  CODEX_ASYNC_QUESTION_TOOL,
+  parseCodexAsyncChoice,
+  type CodexAsyncChoice
+} from '../../../shared/codex-async-question-input'
+import {
+  CLAUDE_PERMISSION_OPTIONS,
+  parseClaudeBashApproval
+} from '../../../shared/claude-terminal-permission'
 import type {
   AgentPaneChange,
   AgentPaneWorkspace
@@ -48,6 +62,8 @@ type Wait = {
   command: string | null
   context: string | null
   hookless: boolean
+  question?: CodexAsyncChoice
+  approval?: string
 }
 
 type InteractivePrompt = {
@@ -107,20 +123,31 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
     }
   }
   if (row.interactivePrompt) {
+    const choice =
+      row.agentType === 'codex' && row.toolName === CODEX_ASYNC_QUESTION_TOOL
+        ? parseCodexAsyncChoice(row.interactivePrompt)
+        : null
+    const approval =
+      row.agentType === 'claude' && row.toolName === 'Bash'
+        ? parseClaudeBashApproval(row.interactivePrompt)
+        : null
     const presentation = promptPresentationOf(row.interactivePrompt)
     return {
       startedAt: row.stateStartedAt,
       agentLabel,
       title:
-        presentation?.title ??
+        (approval ? toolWaitTitle('Bash', approval) : presentation?.title) ??
         (row.toolName
           ? toolWaitTitle(row.toolName, row.toolInput)
           : `${agentLabel} is asking you a question`),
       command:
+        approval ??
         presentation?.command ??
         (presentation?.title || !row.toolName ? null : row.toolInput || row.toolName),
       context: presentation?.context ?? context,
-      hookless: false
+      hookless: false,
+      ...(choice ? { question: choice } : {}),
+      ...(approval ? { approval } : {})
     }
   }
   if (row.toolName) {
@@ -148,6 +175,17 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
   return null
 }
 
+/** Fences an answer to this episode and its exact, complete prompt. */
+export function permissionWaitStamp(wait: Wait): string {
+  if (wait.question) {
+    return `${wait.startedAt}-${encodeURIComponent(wait.question.id)}`
+  }
+  if (wait.approval) {
+    return `${wait.startedAt}-${createHash('sha256').update(wait.approval).digest('hex')}`
+  }
+  return String(wait.startedAt)
+}
+
 function titleWait(at: number): Wait {
   return {
     startedAt: at,
@@ -162,8 +200,9 @@ function titleWait(at: number): Wait {
 /**
  * Items for terminal agents waiting on you: a tool permission or a question asked in the agent's
  * TUI, one per waiting episode. Hook rows say what the agent asks; a hookless agent's title only
- * says it asks, so its item carries no command. The terminal is the answer channel, so the item
- * offers Go to terminal and ends when the agent moves on or its pane goes away.
+ * says it asks, so its item carries no command. Supported single Codex questions carry their
+ * choices, and complete Claude Bash permissions offer Yes/No; other waits offer Go to terminal.
+ * Items end when the agent moves on or its pane goes away.
  */
 export class PermissionSource {
   private readonly open = new Map<string, OpenWait>()
@@ -244,7 +283,12 @@ export class PermissionSource {
     const keepsHooklessWait = current !== undefined && current.hookless && wait?.hookless === true
     const holdKey = keepsHooklessWait
       ? current.holdKey
-      : wait && holdKeyOf({ kind: 'permission', paneKey, startedAt: String(wait.startedAt) })
+      : wait &&
+        holdKeyOf({
+          kind: 'permission',
+          paneKey,
+          startedAt: permissionWaitStamp(wait)
+        })
     if (current && current.holdKey === holdKey) {
       this.record(paneKey, workspace, wait)
       return
@@ -290,7 +334,15 @@ export class PermissionSource {
     })
     const input: InboxItemInput = {
       kind: 'permission',
-      source: { kind: 'terminal-agent', id: paneKey, worktreeId: workspace.worktreeId },
+      source: {
+        kind: wait.approval
+          ? TERMINAL_APPROVAL_SOURCE_KIND
+          : wait.question
+            ? TERMINAL_QUESTION_SOURCE_KIND
+            : 'terminal-agent',
+        id: paneKey,
+        worktreeId: workspace.worktreeId
+      },
       originalText: (wait.command ?? wait.title).slice(0, AVATAR_ORIGINAL_TEXT_MAX),
       floor: null,
       blocked: true,
@@ -302,6 +354,11 @@ export class PermissionSource {
         workspaceLabel: origin.workspaceLabel ?? this.deps.readTerminalName?.(paneKey) ?? null
       },
       title,
+      ...(wait.approval
+        ? { answerOptions: CLAUDE_PERMISSION_OPTIONS }
+        : wait.question
+          ? { answerOptions: wait.question.options }
+          : {}),
       ...(wait.command === null ? {} : { command: wait.command }),
       ...(wait.context === null ? {} : { context: wait.context })
     }

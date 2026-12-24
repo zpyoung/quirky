@@ -172,16 +172,23 @@ It receives IDs and statuses only.
 
 An API 2 worker with `tools@1` can opt in with `"avatarActions": 1` in `requires`
 and a list such as `"avatarActions": ["append"]` in `contributes`. Expose only
-project edits that are safe for Avatar to request. Validate the input in the worker
-and restrict results to what the caller needs. Keep launches and approval commands
-private. The tool receives an `avatar` invocation with one project and a session
-identifier scoped to that project and plugin.
+project actions that are safe for Avatar to request, including launches that retain
+owner approval. Validate the input in the worker and restrict results to what the
+caller needs. Keep commands that decide approvals private. The tool receives an
+`avatar` invocation with one project and a session identifier scoped to that project
+and plugin.
 
 The local Avatar calls `plugins.listActions` to discover the selected project's
 actions. The host intersects approved declarations with the live tool catalog.
 `plugins.runAction` takes the listed plugin key, project key, generation, version,
 name and a matching input object. It uses Avatar's scoped write policy. A reload,
 disabled plugin or revoked grant invalidates the selection.
+
+The Pipelines plugin exposes `runs_apply` and `one_off_start`. Workstreams exposes
+`workstreams_create`, which can start its coordinator with `launchOrchestrator: true`.
+Each `plugins.runAction` request is held for the owner's approval of the exact action
+and input before execution. These actions don't let Avatar answer owner-only stage
+or workstream decisions.
 
 ## Migrations and downgrades
 

@@ -1,4 +1,4 @@
-import { PLUGIN_CHOICE_SOURCE_KIND } from '../avatar/avatar-hold-keys'
+import { PLUGIN_CHOICE_SOURCE_KIND, PLUGIN_CONSENT_SOURCE_KIND } from '../avatar/avatar-hold-keys'
 import type { InboxItem, InboxItemKind, InboxItemState } from '../avatar/avatar-types'
 
 export const NEEDS_YOU_SURFACE_VALUES = ['desktop', 'phone', 'terminal', 'chat'] as const
@@ -49,6 +49,12 @@ export type NeedsYouStreamFrame =
 export const CHAT_PROMPT_APPROVAL_SOURCE_KIND = 'chat-approval'
 export const CHAT_PROMPT_QUESTION_SOURCE_KIND = 'chat-question'
 
+/** A terminal question with host-stamped choices and a guarded answer channel. */
+export const TERMINAL_QUESTION_SOURCE_KIND = 'terminal-question'
+
+/** A complete terminal Bash permission with a guarded, one-time Yes/No answer channel. */
+export const TERMINAL_APPROVAL_SOURCE_KIND = 'terminal-approval'
+
 const UPDATE_KINDS: ReadonlySet<InboxItemKind> = new Set([
   'finished',
   'failed',
@@ -58,21 +64,24 @@ const UPDATE_KINDS: ReadonlySet<InboxItemKind> = new Set([
   'pr-merged'
 ])
 
-/** States where the item waits on you; `held` is the avatar's and is shown but not counted. */
+/** Open states that block work, including questions the avatar is still considering. */
 const COUNTED_STATES: ReadonlySet<InboxItemState> = new Set([
+  'held',
   'direct',
   'batched',
   'delivered-direct'
 ])
 
-export function needsYouGroupOf(kind: InboxItemKind): NeedsYouGroup {
+export function needsYouGroupOf(kind: InboxItemKind, blocked = false): NeedsYouGroup {
+  if (kind === 'ci-failing' && blocked) {
+    return 'blocking'
+  }
   return UPDATE_KINDS.has(kind) ? 'update' : 'blocking'
 }
 
 /**
  * How a row answers an item. `reopened` takes a free-text note, which is why it has the options
- * shape with no fixed options; a prompt that needs its source (a workflow step, a terminal
- * agent's permission prompt) and every update have none.
+ * shape with no fixed options; a prompt without a guarded answer channel and every update have none.
  */
 export function needsYouAnswerShapeOf(
   item: Pick<InboxItem, 'kind' | 'source' | 'answerOptions'>
@@ -90,6 +99,9 @@ export function needsYouAnswerShapeOf(
     case 'heimdall-approval':
       return 'approve-reject'
     case 'approval':
+      if (item.source.kind === PLUGIN_CONSENT_SOURCE_KIND) {
+        return 'none'
+      }
       // older clients ignore this and show approve and reject, which the broker maps back
       return item.source.kind === PLUGIN_CHOICE_SOURCE_KIND ? 'options' : 'approve-reject'
     case 'chat-prompt':
@@ -98,6 +110,12 @@ export function needsYouAnswerShapeOf(
       }
       return item.source.kind === CHAT_PROMPT_APPROVAL_SOURCE_KIND ? 'allow-deny' : 'options'
     case 'permission':
+      if (item.source.kind === TERMINAL_APPROVAL_SOURCE_KIND && item.answerOptions?.length) {
+        return 'allow-deny'
+      }
+      return item.source.kind === TERMINAL_QUESTION_SOURCE_KIND && item.answerOptions?.length
+        ? 'options'
+        : 'none'
     case 'failed':
     case 'finished':
     case 'agent-finished':
@@ -110,7 +128,7 @@ export function needsYouAnswerShapeOf(
 
 /** The item with its group, answer shape, whether it counts, and when its wait began. Pure, so host and clients agree. */
 export function needsYouItemView(item: InboxItem): NeedsYouItem {
-  const group = needsYouGroupOf(item.kind)
+  const group = needsYouGroupOf(item.kind, item.blocked)
   return {
     ...item,
     group,
@@ -120,7 +138,7 @@ export function needsYouItemView(item: InboxItem): NeedsYouItem {
   }
 }
 
-/** The number the titlebar and the phone tab show: blocking items with you, never held, never updates. */
+/** The number the titlebar and the phone tab show: all open blocking items, never updates. */
 export function countNeedsYou(items: readonly NeedsYouItem[]): number {
   return items.filter((item) => item.counted).length
 }

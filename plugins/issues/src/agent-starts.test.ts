@@ -1,11 +1,12 @@
 import type { SessionsContext, WorkspacesContext } from '@quirky/plugin-sdk'
 import { describe, expect, it, vi } from 'vitest'
-import { pendingAgentStarts } from './agent-start-records'
+import { pendingAgentStarts, uncertainStartRequest } from './agent-start-records'
 import { releaseAgentStart, startAgent } from './agent-starts'
 import { buildIssueStartPrompt } from './issue-start-prompt'
 import { IssueStore } from './issue-store'
 import { fixtureCatalog, HUMAN, memoryStore, QUIRKY_KEY } from './issues-fixtures'
 import { IssuesService } from './issues-service'
+import { digest } from './profile.mjs'
 import { refreshSessions, withLiveMarker, withLiveMarkers, withRowMarkers } from './live-markers'
 
 const unused = () => Promise.reject(new Error('unused'))
@@ -103,7 +104,7 @@ describe('agent starts', () => {
       launches: 0,
       sends: 1
     }
-  ])('applies a $mode start exactly once', async (row) => {
+  ])('keeps a rewritten $mode prompt bound to its issue and starts exactly once', async (row) => {
     const host = fakeHost()
     const { store, catalog, service, id, request } = await setup(row.key)
     const input = { ...request, mode: row.mode, ...row.extra }
@@ -116,6 +117,21 @@ describe('agent starts', () => {
     expect(host.createWorktree).toHaveBeenCalledTimes(row.worktrees)
     expect(host.launch).toHaveBeenCalledTimes(row.launches)
     expect(host.send).toHaveBeenCalledTimes(row.sends)
+    const dispatched = row.sends ? host.send.mock.calls[0]?.[0] : host.launch.mock.calls[0]?.[0]
+    expect(dispatched?.prompt).toContain("Quirky's built-in Issues plugin (quirky.issues)")
+    expect(dispatched?.prompt).toContain(`Issue: ${id}\nProject: ${row.key}`)
+    expect(dispatched?.prompt).toContain(
+      `quirky plugin tools quirky.issues --project '${row.key}' --json`
+    )
+    expect(dispatched?.prompt).toContain(
+      `quirky plugin call quirky.issues show --project '${row.key}' --input '${JSON.stringify({ id })}' --json`
+    )
+    expect(dispatched?.prompt).toContain('current revision as ifRevision')
+    expect(dispatched?.prompt).toContain(
+      "Do not inspect the user's browser, open tabs or other accounts"
+    )
+    expect(dispatched?.prompt).toContain('do not search another tracker or bypass project access')
+    expect(dispatched?.prompt).toMatch(/Owner's instructions:\nFix it$/)
     if (row.launches) {
       // Left out so the host picks chat or terminal from the owner's default.
       expect(host.launch.mock.calls[0]?.[0]).not.toHaveProperty('interactive')
@@ -125,22 +141,89 @@ describe('agent starts', () => {
     expect(issue.linkedWork.filter((work) => work.kind === 'session')).toHaveLength(1)
   })
 
-  it('keeps a lost launch reserved, then reconciles it under the same host operation', async () => {
+  it('refuses an oversized combined prompt without starting work or keeping a reservation', async () => {
+    const host = fakeHost()
+    const { store, catalog, service, id, request } = await setup()
+
+    const result = await startAgent(store, host.context, catalog, {
+      ...request,
+      mode: 'worktree',
+      prompt: 'x'.repeat(65_536)
+    })
+
+    expect(result).toMatchObject({ status: 'refused', code: 'invalid_argument' })
+    expect(host.createWorktree).not.toHaveBeenCalled()
+    expect(host.launch).not.toHaveBeenCalled()
+    expect(host.send).not.toHaveBeenCalled()
+    expect((await service.get({ id })).issue.status).toBe('todo')
+    await expect(service.reserveStart({ id }, HUMAN)).resolves.toHaveProperty('reservationId')
+  })
+
+  it.each(
+    (['folder', 'session'] as const).flatMap((mode) => [64, 65_536].map((size) => ({ mode, size })))
+  )(
+    'reconciles a legacy $mode prompt of $size characters without freeing its reservation',
+    async ({ mode, size }) => {
+      const host = fakeHost()
+      const { store, catalog, service, id, request } = await setup('folder:f-notes')
+      const input = { ...request, mode, sessionId: 'open-1', prompt: 'x'.repeat(size) }
+      const { reservationId } = await service.reserveStart({ id }, HUMAN)
+      store
+        .connection()
+        .prepare(
+          `INSERT INTO agent_starts
+             (project_key, operation, digest, issue_uid, request, status, attempt, reservation,
+              agent, workspace_id, updated_at)
+           VALUES (?,?,?,?,?,'uncertain',1,?,'codex','f-notes',?)`
+        )
+        .run(
+          request.projectKey,
+          request.operationId,
+          digest(JSON.stringify(['agent', request.projectKey, request.operationId])),
+          request.uid,
+          JSON.stringify(input),
+          reservationId,
+          Date.now()
+        )
+      host.launch.mockRejectedValueOnce(new Error('reply lost'))
+      host.send.mockRejectedValueOnce(new Error('reply lost'))
+
+      expect((await startAgent(store, host.context, catalog, input)).status).toBe('uncertain')
+      await expect(service.reserveStart({ id }, HUMAN)).rejects.toMatchObject({
+        details: { reason: 'start_in_progress' }
+      })
+      expect((await startAgent(store, host.context, catalog, input)).status).toBe('applied')
+      const calls = mode === 'session' ? host.send.mock.calls : host.launch.mock.calls
+      expect(calls).toHaveLength(2)
+      expect(calls[0]?.[0].prompt).toBe(input.prompt)
+      expect(calls[1]?.[0]).toEqual(calls[0]?.[0])
+      expect(host.createWorktree).not.toHaveBeenCalled()
+      store.close()
+    }
+  )
+
+  it('replays the saved prompt after a lost launch and an issue prefix change', async () => {
     const host = fakeHost()
     const { store, catalog, service, id, request } = await setup()
     host.launch.mockRejectedValueOnce(new Error('reply lost'))
     const input = { ...request, mode: 'worktree' }
 
     expect((await startAgent(store, host.context, catalog, input)).status).toBe('uncertain')
-    expect(pendingAgentStarts(store.connection(), QUIRKY_KEY)).toHaveLength(1)
+    const pending = pendingAgentStarts(store.connection(), QUIRKY_KEY)
+    expect(pending).toHaveLength(1)
+    const retry = uncertainStartRequest(store.connection(), QUIRKY_KEY, pending[0]?.digest ?? '')
+    expect(retry).toEqual(input)
     await expect(service.reserveStart({ id }, HUMAN)).rejects.toMatchObject({
       details: { reason: 'start_in_progress' }
     })
+    await service.setSettings({ projectKey: QUIRKY_KEY, prefix: 'QK' }, HUMAN)
+    expect((await service.get({ id })).issue.id).toBe('QK-1')
 
-    expect((await startAgent(store, host.context, catalog, input)).status).toBe('applied')
+    expect((await startAgent(store, host.context, catalog, retry)).status).toBe('applied')
     expect(host.createWorktree).toHaveBeenCalledTimes(1)
     const [lost, retried] = host.launch.mock.calls
     expect(retried?.[0].operationId).toBe(lost?.[0].operationId)
+    expect(retried?.[0].prompt).toBe(lost?.[0].prompt)
   })
 
   it('frees the issue after a refused launch and reuses the worktree next time', async () => {

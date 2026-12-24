@@ -4,6 +4,11 @@ import type {
   Worktree
 } from '../../../../shared/worktree/types'
 import type { SortBy } from '../../../../shared/sidebar-list/smart-sort'
+import { compareSmartStamps } from '../../../../shared/sidebar-list/stamp-order'
+import {
+  getWorkspaceKanbanReviewStatus,
+  type WorkspaceKanbanReviewContext
+} from './workspace-kanban-review-status'
 import { getWorkspaceStatus } from './workspace-status'
 import { compareWorktreeDisplayName } from '@/lib/worktree-display-name-order'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
@@ -24,8 +29,9 @@ export function groupWorkspaceKanbanWorktrees(params: {
   visibleWorktreeIds: ReadonlySet<string>
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   sortBy: SortBy
+  reviewContext?: WorkspaceKanbanReviewContext
 }): Map<WorkspaceStatus, Worktree[]> {
-  const { worktrees, visibleWorktreeIds, workspaceStatuses, sortBy } = params
+  const { worktrees, visibleWorktreeIds, workspaceStatuses, sortBy, reviewContext } = params
   const grouped = new Map<WorkspaceStatus, Worktree[]>(
     workspaceStatuses.map((status) => [status.id, []])
   )
@@ -34,14 +40,20 @@ export function groupWorkspaceKanbanWorktrees(params: {
     if (!visibleWorktreeIds.has(getWorktreeHostIdentity(worktree))) {
       continue
     }
-    grouped.get(getWorkspaceStatus(worktree, workspaceStatuses))!.push(worktree)
+    const status = reviewContext
+      ? getWorkspaceKanbanReviewStatus(worktree, workspaceStatuses, reviewContext)
+      : getWorkspaceStatus(worktree, workspaceStatuses)
+    grouped.get(status)!.push(worktree)
   }
 
   for (const items of grouped.values()) {
     items.sort(
       sortBy === 'manual'
         ? sortManualBoardWorktrees
-        : (a, b) => Number(b.isPinned) - Number(a.isPinned) || sortBoardWorktrees(a, b)
+        : (a, b) =>
+            Number(b.isPinned) - Number(a.isPinned) ||
+            (sortBy === 'smart' ? compareSmartStamps(a, b) : sortBoardWorktrees(a, b)) ||
+            compareWorktreeDisplayName(a, b)
     )
   }
   return grouped

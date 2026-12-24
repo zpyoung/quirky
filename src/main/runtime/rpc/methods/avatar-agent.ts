@@ -4,6 +4,9 @@ import {
   AvatarAgentPresenceParams
 } from '../../../../shared/rpc-contract/avatar-agent-params'
 import { sendAvatarAgentMessage, type AvatarAgentSendDeps } from '../../../avatar/avatar-agent-send'
+import { sendAvatarTerminalPrompt } from '../../../avatar/avatar-agent-message'
+import { sendTerminalInput } from './terminal/terminal-send-method'
+import { TerminalSend } from '../../../../shared/rpc-contract/terminal-unary-params'
 import {
   avatarTerminalWriteLog,
   bindAvatarTerminalInputReader,
@@ -88,6 +91,35 @@ export const AVATAR_AGENT_METHODS = [
     handler: async (params, context): Promise<{ queued: true }> => {
       assertPairedRuntimeHost(context)
       try {
+        if ('terminal' in params) {
+          try {
+            await sendAvatarTerminalPrompt({
+              handle: params.terminal,
+              text: params.text,
+              operationId: params.operationId,
+              now: Date.now,
+              noteWrite: (handle, at) => {
+                const ptyId = context.runtime.resolveLeafForHandle(handle)?.ptyId
+                if (ptyId) {
+                  avatarTerminalWriteLog().noteAvatarWrite(ptyId, at)
+                }
+              },
+              send: (prompt) =>
+                sendTerminalInput(TerminalSend.parse(prompt), context, undefined, (ptyId) =>
+                  avatarTerminalWriteLog().noteAvatarWrite(ptyId, Date.now())
+                )
+            })
+          } catch (error) {
+            if (error instanceof AvatarGateError) {
+              throw error
+            }
+            throw new AvatarGateError(
+              'avatar_state_changed',
+              error instanceof Error ? error.message : String(error)
+            )
+          }
+          return { queued: true }
+        }
         await sendAvatarAgentMessage(
           avatarAgentSendDeps(context.runtime),
           params.sessionId,

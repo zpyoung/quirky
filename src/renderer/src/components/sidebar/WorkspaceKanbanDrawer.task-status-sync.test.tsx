@@ -14,12 +14,12 @@ type PointerDragParams = {
     worktreeIds: readonly string[]
     status: string
     dropIndex: number
-  }) => void
+  }) => Promise<void>
   onPinWorktrees: (worktreeIds: readonly string[]) => void
 }
 
 type DocumentDropCapture = {
-  onMoveWorktreeToStatus: (worktreeId: string, status: string) => void
+  onMoveWorktreeToStatus: (worktreeId: string, status: string) => Promise<void>
   onPinWorktree: (worktreeId: string) => void
   options?: {
     onMoveWorktreesToStatus?: (worktreeIds: readonly string[], status: string) => void
@@ -48,7 +48,8 @@ const {
   pointerDragState: { current: null as PointerDragParams | null },
   documentDropState: { current: null as DocumentDropCapture | null },
   laneAssignStatusState: {
-    current: null as ((worktreeIds: readonly string[], status: string) => void) | null
+    // SAFETY: the lane-grid mock supplies the captured callback during render.
+    current: null as ((worktreeIds: readonly string[], status: string) => Promise<void>) | null
   }
 }))
 
@@ -89,7 +90,7 @@ vi.mock('./WorkspaceKanbanLaneGrid', () => ({
   default: ({
     onAssignWorkspaceStatus
   }: {
-    onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => void
+    onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => Promise<void>
   }) => {
     laneAssignStatusState.current = onAssignWorkspaceStatus ?? null
     return <div data-testid="workspace-board-lanes" />
@@ -226,8 +227,8 @@ function repo(overrides: Partial<Repo> = {}): Repo {
 }
 
 function renderDrawer(item: Worktree, enabled = true, statusBarVisible = true): void {
-  const updateWorktreeMeta = vi.fn()
-  const updateWorktreesMeta = vi.fn()
+  const updateWorktreeMeta = vi.fn().mockResolvedValue({ ok: true })
+  const updateWorktreesMeta = vi.fn().mockResolvedValue(undefined)
   const recordFeatureInteraction = vi.fn()
   useAppStore.setState({
     repos: [repo()],
@@ -312,12 +313,12 @@ describe('WorkspaceKanbanDrawer task status sync wiring', () => {
     expect(overlay?.style.pointerEvents).toBe('none')
   })
 
-  it('syncs Linear after a document-drop status move when the setting is enabled', () => {
+  it('syncs Linear after a document-drop status move when the setting is enabled', async () => {
     const item = worktree()
     renderDrawer(item)
 
-    act(() => {
-      documentDropState.current?.onMoveWorktreeToStatus(item.id, 'in-review')
+    await act(async () => {
+      await documentDropState.current?.onMoveWorktreeToStatus(item.id, 'in-review')
     })
 
     expect(syncWorkspaceBoardTaskStatusesMock).toHaveBeenCalledWith(
@@ -330,23 +331,23 @@ describe('WorkspaceKanbanDrawer task status sync wiring', () => {
     )
   })
 
-  it('does not sync when a document-drop status move happens while disabled', () => {
+  it('does not sync when a document-drop status move happens while disabled', async () => {
     const item = worktree()
     renderDrawer(item, false)
 
-    act(() => {
-      documentDropState.current?.onMoveWorktreeToStatus(item.id, 'in-review')
+    await act(async () => {
+      await documentDropState.current?.onMoveWorktreeToStatus(item.id, 'in-review')
     })
 
     expect(syncWorkspaceBoardTaskStatusesMock).not.toHaveBeenCalled()
   })
 
-  it('syncs pointer-drop status changes through the board callback', () => {
+  it('syncs pointer-drop status changes through the board callback', async () => {
     const item = worktree()
     renderDrawer(item)
 
-    act(() => {
-      pointerDragState.current?.onDropWorktreesInStatus({
+    await act(async () => {
+      await pointerDragState.current?.onDropWorktreesInStatus({
         worktreeIds: [item.id],
         status: 'in-review',
         dropIndex: 0
@@ -361,12 +362,12 @@ describe('WorkspaceKanbanDrawer task status sync wiring', () => {
     )
   })
 
-  it('does not sync manual-order-only drops that keep the same board status', () => {
+  it('does not sync manual-order-only drops that keep the same board status', async () => {
     const item = worktree({ workspaceStatus: 'in-review' })
     renderDrawer(item)
 
-    act(() => {
-      pointerDragState.current?.onDropWorktreesInStatus({
+    await act(async () => {
+      await pointerDragState.current?.onDropWorktreesInStatus({
         worktreeIds: [item.id],
         status: 'in-review',
         dropIndex: 0
@@ -400,8 +401,7 @@ describe('WorkspaceKanbanDrawer task status sync wiring', () => {
     renderDrawer(item)
 
     await act(async () => {
-      documentDropState.current?.onMoveWorktreeToStatus(item.id, 'in-review')
-      await Promise.resolve()
+      await documentDropState.current?.onMoveWorktreeToStatus(item.id, 'in-review')
     })
 
     expect(toastWarningMock).toHaveBeenCalledWith(
@@ -412,12 +412,12 @@ describe('WorkspaceKanbanDrawer task status sync wiring', () => {
     )
   })
 
-  it('syncs Linear when the board context-menu "Move to Status" assigns a status', () => {
+  it('syncs Linear when the board context-menu "Move to Status" assigns a status', async () => {
     const item = worktree()
     renderDrawer(item)
 
-    act(() => {
-      laneAssignStatusState.current?.([item.id], 'in-review')
+    await act(async () => {
+      await laneAssignStatusState.current?.([item.id], 'in-review')
     })
 
     expect(syncWorkspaceBoardTaskStatusesMock).toHaveBeenCalledWith(
@@ -428,23 +428,23 @@ describe('WorkspaceKanbanDrawer task status sync wiring', () => {
     )
   })
 
-  it('does not sync a context-menu status move when the setting is disabled', () => {
+  it('does not sync a context-menu status move when the setting is disabled', async () => {
     const item = worktree()
     renderDrawer(item, false)
 
-    act(() => {
-      laneAssignStatusState.current?.([item.id], 'in-review')
+    await act(async () => {
+      await laneAssignStatusState.current?.([item.id], 'in-review')
     })
 
     expect(syncWorkspaceBoardTaskStatusesMock).not.toHaveBeenCalled()
   })
 
-  it('does not sync a context-menu status move that keeps the same board status', () => {
+  it('does not sync a context-menu status move that keeps the same board status', async () => {
     const item = worktree({ workspaceStatus: 'in-review' })
     renderDrawer(item)
 
-    act(() => {
-      laneAssignStatusState.current?.([item.id], 'in-review')
+    await act(async () => {
+      await laneAssignStatusState.current?.([item.id], 'in-review')
     })
 
     expect(syncWorkspaceBoardTaskStatusesMock).not.toHaveBeenCalled()
@@ -456,8 +456,7 @@ describe('WorkspaceKanbanDrawer task status sync wiring', () => {
     renderDrawer(item)
 
     await act(async () => {
-      documentDropState.current?.onMoveWorktreeToStatus(item.id, 'in-review')
-      await Promise.resolve()
+      await documentDropState.current?.onMoveWorktreeToStatus(item.id, 'in-review')
     })
 
     expect(consoleWarnSpy).toHaveBeenCalledWith(

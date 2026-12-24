@@ -12,7 +12,7 @@ import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
 import { structuredChatDisplayName } from '../../../shared/structured-chat-row-name'
 import type { Tab } from '../../../shared/tab-types'
 import type { OrchestrationDb } from './db'
-import type { DispatchContextRow } from './types'
+import type { DispatchContextRow, TaskRow } from './types'
 import { lineageLiveSession, type AgentSessionRecordReader } from './structured-session-lineage'
 
 export type TerminalSenderNaming = {
@@ -56,10 +56,15 @@ export function orchestrationSenderName(
         terminal.providerSessionId
       )
     : null
+  const task = senderTask(party, federated, terminal, sources.db, reportedDispatchId)
+  const taskName = task?.display_name || task?.task_title
+  // the worker launcher stores its id label as a custom title, not a person's rename.
+  const autoTitle = task && terminalName === `worker-${task.id}`
   return (
     chat?.ownName ||
+    (autoTitle ? taskName : null) ||
     terminalName ||
-    dispatchTaskName(party, federated, terminal, sources.db, reportedDispatchId) ||
+    taskName ||
     chat?.fallback ||
     (terminal?.agent ? formatAgentTypeLabel(terminal.agent) : null)
   )
@@ -84,15 +89,15 @@ function chatNaming(
  *  worker holds, else the one its own `worker_done` reports, since that report settles its dispatch
  *  before it is delivered. Never a dispatch the worker merely held once: one may have failed
  *  before it ran, and an old one names work long done. */
-function dispatchTaskName(
+function senderTask(
   party: Party,
   federated: boolean,
   terminal: TerminalSenderNaming | null,
   db: OrchestrationDb | null,
   reportedDispatchId: string | undefined
-): string | null {
+): TaskRow | undefined {
   if (!db) {
-    return null
+    return undefined
   }
   const handle = party.terminalHandle
   const paneKey = terminal?.paneKey ?? undefined
@@ -102,8 +107,7 @@ function dispatchTaskName(
       ? (db.getActiveDispatchForTerminal(handle, paneKey) ??
         reportedDispatch(db, reportedDispatchId, handle, paneKey))
       : undefined
-  const task = dispatch ? db.getTask(dispatch.task_id) : undefined
-  return task?.display_name || task?.task_title || null
+  return dispatch ? db.getTask(dispatch.task_id) : undefined
 }
 
 /** Only the sender's own dispatch: a report's payload is the sender's to write. */

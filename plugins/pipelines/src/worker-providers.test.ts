@@ -5,11 +5,11 @@ import { FakeWorkstreamsProvider } from './contracts/fake-workstreams-provider'
 import { PipelineRunStore } from './engine/run-store'
 import { DefinitionLibrary } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
-import { registerProviderCommands } from './worker-providers'
+import { buildRuntimeCoordinators, registerProviderCommands } from './worker-providers'
 
 const projectKey = 'project:p1'
 
-function setup() {
+function setup(projects?: Context['projects']) {
   const db = new PipelinesDb(':memory:', { inMemory: true })
   const close = db.close.bind(db)
   vi.spyOn(db, 'close').mockImplementation(() => {})
@@ -28,10 +28,13 @@ function setup() {
     activeSessions: 0,
     branch: 'fix/start'
   }))
-  const supplied: Pick<Context, 'invocation' | 'requests' | 'executionSnapshots'> = {
+  const supplied: Pick<Context, 'invocation' | 'requests' | 'executionSnapshots'> & {
+    projects?: Context['projects']
+  } = {
     invocation: { kind: 'plugin', subject: 'quirky.issues', projectKeys: [projectKey] },
     requests: { send, verify: async () => true },
-    executionSnapshots: { readState, run: vi.fn<Context['executionSnapshots']['run']>() }
+    executionSnapshots: { readState, run: vi.fn<Context['executionSnapshots']['run']>() },
+    ...(projects ? { projects } : {})
   }
   // SAFETY: these handlers only use the typed capabilities supplied by this fixture.
   const context = supplied as Context
@@ -76,8 +79,223 @@ function setup() {
     tracker: { namespace: 'quirky.issues', id: 'QRK-1' },
     approval: { subject: 'owner', digest: 'a'.repeat(64), expiresAt: Date.now() + 600_000 }
   }
-  return { db, close, runs, ws, send, readState, openContextDb, invoke, input }
+  return { db, close, runs, ws, send, readState, context, openContextDb, invoke, input }
 }
+
+describe('pipeline workstream project boundary', () => {
+  it.each([
+    { legacy: false, secondProjectGranted: true, scopeReads: false },
+    { legacy: true, secondProjectGranted: true, scopeReads: false },
+    { legacy: false, secondProjectGranted: false, scopeReads: false },
+    { legacy: false, secondProjectGranted: false, scopeReads: true },
+    { legacy: false, secondProjectGranted: true, scopeReads: true }
+  ])(
+    'explains an unreadable member, releases the scope, and retries after removing it (legacy: $legacy, granted: $secondProjectGranted)',
+    async ({ legacy, secondProjectGranted, scopeReads }) => {
+      const { close, ws, runs, readState, context, openContextDb, send } = setup({
+        catalog: async () => ({
+          approved: [projectKey, 'folder:home', ...(secondProjectGranted ? ['project:p2'] : [])],
+          detached: [],
+          projects: [
+            { id: 'p1', displayName: 'Service', sourceRepoIds: ['r1'] },
+            ...(secondProjectGranted
+              ? [{ id: 'p2', displayName: 'Web', sourceRepoIds: ['r2'] }]
+              : [])
+          ],
+          repos: [
+            { id: 'r1', projectGroupId: null },
+            ...(secondProjectGranted ? [{ id: 'r2', projectGroupId: null }] : [])
+          ],
+          folders: [{ id: 'home', name: 'Workstream home', projectGroupId: null }],
+          groups: [],
+          worktrees: [
+            { id: 't1', repoId: 'r1', projectId: legacy ? null : 'p1' },
+            ...(secondProjectGranted
+              ? [{ id: 't2', repoId: 'r2', projectId: legacy ? null : 'p2' }]
+              : [])
+          ]
+        })
+      })
+      if (scopeReads) {
+        context.executionSnapshots.supportsScopeReads = true
+        if (!secondProjectGranted) {
+          context.executionSnapshots.supportsScopeExecution = true
+        }
+      }
+      ws.seedScope({
+        projectKey,
+        scopeId: 'ws-two-projects',
+        members: [
+          {
+            memberKey: 'home',
+            workspaceId: 'folder:home',
+            hostId: 'local',
+            repoId: null,
+            label: 'Home',
+            kind: 'folder',
+            ownership: 'home',
+            remote: false
+          },
+          {
+            memberKey: 'service',
+            workspaceId: 'worktree:t1',
+            hostId: 'local',
+            repoId: 'r1',
+            label: 'Service',
+            kind: 'git',
+            ownership: 'owned',
+            remote: false
+          },
+          {
+            memberKey: 'web',
+            workspaceId: 'worktree:t2',
+            hostId: 'local',
+            repoId: 'r2',
+            label: 'Web',
+            kind: 'git',
+            ownership: 'owned',
+            remote: false
+          }
+        ]
+      })
+      const input = { scopeId: 'ws-two-projects', pipelineId: 'feature', operationId: 'op-attach' }
+      try {
+        const opened = await openContextDb()
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const { engine } = buildRuntimeCoordinators(context, opened)
+          await expect(engine.apply(projectKey, input)).rejects.toThrow(
+            secondProjectGranted
+              ? 'A pipeline cannot span two projects yet. Start one run per project with "Run pipeline…" on a new workspace in each project.'
+              : 'This workstream has a workspace Pipelines can\'t read: "Web". It is probably in another project. Start one run per project with "Run pipeline…" on a new workspace in each project.'
+          )
+          expect(runs.getAppliedRun(projectKey, input.operationId)).toBeNull()
+          expect(runs.getActiveRunByScope(projectKey, input.scopeId)).toBeNull()
+        }
+        expect(readState).not.toHaveBeenCalled()
+        expect(send.mock.calls.some(([call]) => call.name === 'scope.release')).toBe(true)
+        ws.removeMember(input.scopeId, 'web')
+        const { engine, scope } = buildRuntimeCoordinators(context, opened)
+        const run = await engine.apply(projectKey, input)
+        expect(run.status).toBe('running')
+        expect(run.stages.discovery?.startingCommitByMember).toEqual({ service: 'b'.repeat(40) })
+        expect(readState).toHaveBeenCalledExactlyOnceWith({
+          projectKey,
+          workspaceId: 'worktree:t1',
+          hostId: 'local',
+          ...(scopeReads
+            ? {
+                scope: {
+                  runId: run.runId,
+                  scopeId: run.scopeId,
+                  leaseId: run.lease!.leaseId,
+                  token: run.lease!.token
+                }
+              }
+            : {})
+        })
+        expect(
+          await scope.report(projectKey, {
+            operationId: 'report-live',
+            leaseId: run.lease!.leaseId,
+            token: run.lease!.token,
+            scopeId: run.scopeId,
+            expectedEpoch: run.scopeEpoch,
+            kind: 'test',
+            mirrorToLiaison: false,
+            summary: 'Live lease'
+          })
+        ).toMatchObject({ status: 'recorded' })
+      } finally {
+        close()
+      }
+    }
+  )
+})
+
+describe('run-bound multi-project pipeline startup', () => {
+  it.each([false, true])(
+    'reads every granted member and retries a refused read with a fresh lease (legacy: %s)',
+    async (legacy) => {
+      const f = setup({
+        catalog: async () => ({
+          approved: [projectKey, 'project:p2'],
+          detached: [],
+          folders: [],
+          groups: [],
+          projects: [
+            { id: 'p1', displayName: 'Service', sourceRepoIds: ['r1'] },
+            { id: 'p2', displayName: 'Web', sourceRepoIds: ['r2'] }
+          ],
+          repos: [
+            { id: 'r1', projectGroupId: null },
+            { id: 'r2', projectGroupId: null }
+          ],
+          worktrees: [
+            { id: 't1', repoId: 'r1', projectId: legacy ? null : 'p1' },
+            { id: 't2', repoId: 'r2', projectId: legacy ? null : 'p2' }
+          ]
+        })
+      })
+      f.context.executionSnapshots.supportsScopeReads = true
+      f.context.executionSnapshots.supportsScopeExecution = true
+      f.ws.seedScope({
+        projectKey,
+        scopeId: 'ws-multi',
+        members: ['1', '2'].map((id) => ({
+          memberKey: `m${id}`,
+          workspaceId: `worktree:t${id}`,
+          hostId: id === '2' ? 'peer-web' : 'local',
+          repoId: `r${id}`,
+          label: id === '1' ? 'Service' : 'Web',
+          kind: 'git',
+          ownership: 'owned',
+          remote: id === '2'
+        }))
+      })
+      const input = { scopeId: 'ws-multi', pipelineId: 'feature', operationId: 'multi-start' }
+      try {
+        const opened = await f.openContextDb()
+        const { engine } = buildRuntimeCoordinators(f.context, opened)
+        const read = f.readState.getMockImplementation()!
+        f.readState.mockImplementationOnce(read).mockRejectedValueOnce(new Error('scope_denied'))
+        await expect(engine.apply(projectKey, input)).rejects.toThrow('scope_denied')
+        expect(f.runs.getAppliedRun(projectKey, input.operationId)).toBeNull()
+        const failedLease = f.readState.mock.calls[0]![0].scope!.leaseId
+        expect(
+          f.send.mock.calls.some(
+            ([call]) => call.name === 'scope.release' && call.input.leaseId === failedLease
+          )
+        ).toBe(true)
+        f.readState.mockClear()
+        const run = await buildRuntimeCoordinators(f.context, opened).engine.apply(
+          projectKey,
+          input
+        )
+        expect(run.status).toBe('running')
+        expect(run.lease!.leaseId).not.toBe(failedLease)
+        expect(run.stages.discovery?.startingCommitByMember).toEqual({
+          m1: 'b'.repeat(40),
+          m2: 'b'.repeat(40)
+        })
+        expect(f.readState.mock.calls.map(([query]) => query)).toEqual(
+          ['1', '2'].map((id) => ({
+            projectKey,
+            workspaceId: `worktree:t${id}`,
+            hostId: id === '2' ? 'peer-web' : 'local',
+            scope: {
+              scopeId: run.scopeId,
+              runId: run.runId,
+              leaseId: run.lease!.leaseId,
+              token: run.lease!.token
+            }
+          }))
+        )
+      } finally {
+        f.close()
+      }
+    }
+  )
+})
 
 describe('pipeline start outcome recovery', () => {
   it('replays a lost acquisition reply under the same operation and finds its run', async () => {

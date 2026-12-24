@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
-import type { WorkstreamsDb } from '../store/workstreams-db'
+import { sha256Hex, type WorkstreamsDb } from '../store/workstreams-db'
 import type {
   DecisionFloor,
   WorkstreamDecision,
@@ -17,6 +17,31 @@ export const LIAISON_ROUTING_POLICY = {
 
 export type DecisionPorts = {
   ownerApprovals?: Context['ownerApprovals']
+  sessions?: Pick<Context['sessions'], 'send'>
+}
+
+function decisionDeliveryId(decision: WorkstreamDecision, sessionId: string): string {
+  return `decision:${decision.id}:${decision.reopenCount}:send:${sha256Hex(sessionId).slice(0, 16)}`
+}
+
+function isDeliveryPending(db: WorkstreamsDb, projectKey: string, deliveryId: string): boolean {
+  return (
+    Boolean(db.getReceipt(projectKey, `${deliveryId}:queued`)) &&
+    !db.getReceipt(projectKey, deliveryId)
+  )
+}
+
+/** Reports whether the existing coordinator still has queued answers to receive. */
+export function hasPendingDecisionDelivery(db: WorkstreamsDb, ws: WorkstreamRecord): boolean {
+  const sessionId = ws.orchestratorSessionId
+  if (!sessionId) {
+    return false
+  }
+  return ws.decisions.some(
+    (decision) =>
+      decision.state === 'settled' &&
+      isDeliveryPending(db, ws.projectKey, decisionDeliveryId(decision, sessionId))
+  )
 }
 
 /**
@@ -61,6 +86,26 @@ export class WorkstreamDecisions {
     }
 
     const floor = input.floor ?? null
+    const duplicate = ws.decisions.find(
+      (decision) =>
+        decision.state !== 'settled' &&
+        decision.floor === floor &&
+        decision.todoId === (input.todoId ?? null) &&
+        decision.correlationId === (input.correlationId ?? null) &&
+        decision.question === input.question &&
+        JSON.stringify(decision.options) === JSON.stringify(input.options ?? [])
+    )
+    if (duplicate) {
+      const result = { ok: true as const, decision: duplicate, workstream: ws }
+      this.db.saveReceipt(
+        input.projectKey,
+        input.operationId,
+        'decision.request',
+        result,
+        this.nowMs()
+      )
+      return result
+    }
     const mustAskOwner =
       !ws.liaisonEnabled ||
       (floor !== null && LIAISON_ROUTING_POLICY.requireOwnerForFloors.includes(floor))
@@ -105,6 +150,9 @@ export class WorkstreamDecisions {
       if (!latest) {
         return { ok: false as const, code: 'not_found', reason: 'Workstream not found.' }
       }
+      if (latest.status === 'archived') {
+        return { ok: false as const, code: 'not_active', reason: 'Workstream is not open.' }
+      }
       if (input.expectedEpoch !== undefined && latest.lifecycleEpoch !== input.expectedEpoch) {
         return { ok: false as const, code: 'epoch_mismatch', reason: 'Stale workstream epoch.' }
       }
@@ -126,6 +174,12 @@ export class WorkstreamDecisions {
       return { ok: true as const, decision, workstream: latest }
     })
 
+    if (!outcome.ok && approvalId && this.ports.ownerApprovals) {
+      await this.ports.ownerApprovals.withdraw({
+        projectKey: ws.projectKey,
+        correlationId: decisionId
+      })
+    }
     this.db.saveReceipt(input.projectKey, input.operationId, 'decision.request', outcome, now)
     return outcome
   }
@@ -193,7 +247,7 @@ export class WorkstreamDecisions {
   }
 
   /** Settles an open decision exactly once (by owner from desktop/phone, or by liaison citing a standing rule/precedent). */
-  settleDecision(input: {
+  async settleDecision(input: {
     projectKey: string
     workstreamId: string
     decisionId: string
@@ -203,11 +257,12 @@ export class WorkstreamDecisions {
     actor: string
     role: 'owner' | 'liaison'
     precedentId?: string | null
-  }):
+  }): Promise<
     | { ok: true; decision: WorkstreamDecision; workstream: WorkstreamRecord }
-    | { ok: false; code: string; reason: string } {
+    | { ok: false; code: string; reason: string }
+  > {
     const now = this.nowMs()
-    return this.db.transaction(() => {
+    const result = this.db.transaction(() => {
       const ws = this.db.getWorkstream(input.projectKey, input.workstreamId)
       if (!ws) {
         return { ok: false as const, code: 'not_found', reason: 'Workstream not found.' }
@@ -271,6 +326,10 @@ export class WorkstreamDecisions {
       ws.revision += 1
       ws.updatedAt = now
       this.db.updateWorkstreamCas(ws, prevRev)
+      if (ws.status === 'active' && ws.orchestratorSessionId) {
+        const deliveryId = decisionDeliveryId(dec, ws.orchestratorSessionId)
+        this.db.saveReceipt(ws.projectKey, `${deliveryId}:queued`, 'decision.send.queued', {}, now)
+      }
       this.db.appendScopeEvent(
         ws.projectKey,
         ws.id,
@@ -297,6 +356,81 @@ export class WorkstreamDecisions {
       )
       return { ok: true as const, decision: dec, workstream: ws }
     })
+    if (result.ok) {
+      await this.deliverSettlements(input.projectKey)
+    }
+    return result
+  }
+
+  /** Retries saved answers without reopening cards or launching another coordinator. */
+  async deliverSettlements(projectKey: string): Promise<void> {
+    const workstreams = this.db.listWorkstreams(projectKey, {
+      includeArchived: true,
+      includeRestricted: true
+    })
+    for (const ws of workstreams) {
+      for (const decision of ws.decisions) {
+        if (decision.state !== 'settled') {
+          continue
+        }
+        const operationId = `decision:${decision.id}:${decision.reopenCount}`
+        const withdrawalId = `${operationId}:withdraw`
+        if (
+          decision.approvalId &&
+          this.ports.ownerApprovals &&
+          !this.db.getReceipt(projectKey, withdrawalId)
+        ) {
+          try {
+            const result = await this.ports.ownerApprovals.withdraw({
+              projectKey,
+              correlationId: decision.id
+            })
+            this.db.saveReceipt(projectKey, withdrawalId, 'decision.withdraw', result, this.nowMs())
+          } catch (error) {
+            console.error('Could not withdraw settled Workstream question', decision.id, error)
+          }
+        }
+        const current = this.db.getWorkstream(projectKey, ws.id)
+        const sessionId = current?.orchestratorSessionId
+        const currentDecision = current?.decisions.find((entry) => entry.id === decision.id)
+        if (
+          current?.status !== 'active' ||
+          !sessionId ||
+          !this.ports.sessions ||
+          currentDecision?.state !== 'settled' ||
+          currentDecision.reopenCount !== decision.reopenCount
+        ) {
+          continue
+        }
+        const deliveryId = decisionDeliveryId(decision, sessionId)
+        if (!isDeliveryPending(this.db, projectKey, deliveryId)) {
+          continue
+        }
+        const option = decision.options.find((entry) => entry.id === decision.answerOptionId)
+        const prompt = [
+          `Decision settled for Workstream "${ws.name}" (${ws.id}, epoch ${ws.lifecycleEpoch}).`,
+          `Question (${decision.id}): ${decision.question}`,
+          ...(decision.answerOptionId
+            ? [`Choice: ${option?.label ?? decision.answerOptionId}`]
+            : []),
+          ...(decision.answerText ? [`Answer: ${decision.answerText}`] : []),
+          'Use this saved answer and continue the work. Read the workstream for any other outstanding decisions; do not ask this question again.'
+        ].join('\n\n')
+        try {
+          const result = await this.ports.sessions.send({
+            operationId: deliveryId,
+            projectKey,
+            sessionId,
+            prompt
+          })
+          if (result.status === 'sent') {
+            this.db.saveReceipt(projectKey, deliveryId, 'decision.send', result, this.nowMs())
+          }
+        } catch (error) {
+          console.error('Could not deliver Workstream answer', decision.id, error)
+        }
+      }
+    }
   }
 
   reopenDecision(input: {

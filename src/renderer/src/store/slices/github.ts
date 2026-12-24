@@ -41,6 +41,7 @@ export const createGitHubSlice: StateCreator<AppState, [], [], GitHubSlice> = (
   prVisibleRefreshGeneration: 0,
   visibleReviewWorktreeIds: [],
   visibleReviewCardWorktreeIds: [],
+  visibleReviewBoardWorktreeIds: [],
   workItemsCache: {},
   workItemsInvalidationNonce: 0,
   projectViewCache: {},

@@ -62,6 +62,14 @@ const partsOnly: PluginHostListEntry = {
   restarts: 0
 }
 
+const pendingWorker: PluginHostListEntry = {
+  ...partsOnly,
+  consentFingerprint: 'updated-worker-access',
+  status: 'pending',
+  needsReconsent: true,
+  hasWorker: true
+}
+
 const requestPluginApproval = (request: PluginApprovalTarget) =>
   usePluginApprovalRequest.setState({ request })
 
@@ -93,7 +101,7 @@ beforeEach(() => {
 afterEach(() => {
   unmountRendered()
   vi.resetAllMocks()
-  usePluginApprovalRequest.setState({ request: null })
+  usePluginApprovalRequest.setState({ request: null, consentPluginKey: null })
   Reflect.deleteProperty(window, 'api')
 })
 
@@ -106,6 +114,69 @@ const dialogTitle = () =>
   document.body.querySelector('[data-slot="dialog-title"]')?.textContent ?? null
 
 describe('plugin approvals in Settings', () => {
+  it('opens changed base permissions requested by Needs you after the plugin list loads', async () => {
+    list.mockResolvedValue([pendingWorker])
+    consent.mockResolvedValue([{ ...partsOnly, consentFingerprint: 'updated-worker-access' }])
+    usePluginApprovalRequest.setState({ consentPluginKey: partsOnly.pluginKey })
+
+    await renderSection()
+
+    expect(findButton('Base consent')).toBeTruthy()
+    expect(usePluginApprovalRequest.getState().consentPluginKey).toBeNull()
+    expect(consent).not.toHaveBeenCalled()
+    await clickElement(findButton('Base consent'))
+    expect(consent).toHaveBeenCalledWith({
+      pluginKey: partsOnly.pluginKey,
+      reviewedFingerprint: 'updated-worker-access',
+      decision: 'approve'
+    })
+  })
+
+  it('drops a queued consent request if the plugin is already approved', async () => {
+    usePluginApprovalRequest.setState({ consentPluginKey: partsOnly.pluginKey })
+
+    await renderSection()
+
+    expect(document.body.textContent).not.toContain('Base consent')
+    expect(usePluginApprovalRequest.getState().consentPluginKey).toBeNull()
+    expect(consent).not.toHaveBeenCalled()
+  })
+
+  it('waits for an agent review to close before showing queued base consent', async () => {
+    list.mockResolvedValue([pendingWorker])
+    usePluginApprovalRequest.setState({
+      request: { pluginKey: partsOnly.pluginKey, subject: { kind: 'agent', id: 'pi-bolt' } },
+      consentPluginKey: partsOnly.pluginKey
+    })
+
+    await renderSection()
+
+    expect(dialogTitle()).toBe('Allow Pi-Bolt to run an agent?')
+    expect(document.body.textContent).not.toContain('Base consent')
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(dialogTitle()).toBeNull()
+    expect(findButton('Base consent')).toBeTruthy()
+  })
+
+  it('queues an agent review that arrives during base consent', async () => {
+    list.mockResolvedValue([pendingWorker])
+    usePluginApprovalRequest.setState({ consentPluginKey: partsOnly.pluginKey })
+    await renderSection()
+
+    await act(async () => {
+      requestPluginApproval({
+        pluginKey: partsOnly.pluginKey,
+        subject: { kind: 'agent', id: 'pi-bolt' }
+      })
+    })
+
+    expect(findButton('Base consent')).toBeTruthy()
+    expect(dialogTitle()).toBeNull()
+    expect(usePluginApprovalRequest.getState().request?.subject.kind).toBe('agent')
+  })
+
   it('opens the dialog the main process asked for, once', async () => {
     requestPluginApproval({ pluginKey: 'acme.pi-bolt', subject: { kind: 'view', id: 'chat' } })
 

@@ -238,6 +238,11 @@ export class PluginWorkflowStore {
           if (prior.digest !== digest) {
             throw new Error('revision_conflict')
           }
+          if (data.operationId === `activate:${operationDigest([data.handler, data.version])}`) {
+            db.prepare(
+              "UPDATE jobs SET state='queued',attempts=0,due=?,generation=?,token=NULL,expires=NULL WHERE scope=? AND id=? AND state IN ('paused','running') AND attempts>=5 AND generation<>?"
+            ).run(this.now(), generation, scope, prior.id, generation)
+          }
           return this.job(scope, z.string().parse(prior.id))
         }
         const jobId = randomUUID()

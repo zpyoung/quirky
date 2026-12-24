@@ -53,10 +53,18 @@ export const snapshotOverlaySchema = z.strictObject({
   content: z.string().max(512 * 1024)
 })
 
+export const executionSnapshotReadScope = z.strictObject({
+  scopeId: snapshotKey,
+  leaseId: snapshotKey,
+  token: snapshotKey,
+  runId: snapshotKey
+})
+
 export const executionSnapshotStateParams = z.strictObject({
   projectKey: projectScope,
   workspaceId: snapshotWorkspaceId,
-  hostId: z.string().min(1).max(256).optional()
+  hostId: z.string().min(1).max(256).optional(),
+  scope: executionSnapshotReadScope.optional()
 })
 
 export const executionSnapshotStateResult = z.discriminatedUnion('state', [
@@ -74,7 +82,13 @@ export const executionSnapshotStateResult = z.discriminatedUnion('state', [
   }),
   z.strictObject({
     state: z.literal('unavailable'),
-    reason: z.enum(['not_found', 'peer_offline', 'peer_unsupported', 'git_unreadable'])
+    reason: z.enum([
+      'not_found',
+      'peer_offline',
+      'peer_unsupported',
+      'git_unreadable',
+      'scope_denied'
+    ])
   })
 ])
 
@@ -83,6 +97,7 @@ export const executionSnapshotRunParams = z.strictObject({
   projectKey: projectScope,
   workspaceId: snapshotWorkspaceId,
   hostId: z.string().min(1).max(256).optional(),
+  scope: executionSnapshotReadScope.optional(),
   baseRef: commitHash.optional(),
   overlays: z.array(snapshotOverlaySchema).max(16).optional(),
   command: z.string().min(1).max(4096),
@@ -115,6 +130,7 @@ export const executionSnapshotRunResult = z.discriminatedUnion('status', [
       'peer_unsupported',
       'git_unreadable',
       'snapshot_failed',
+      'scope_denied',
       'cancelled'
     ])
   })

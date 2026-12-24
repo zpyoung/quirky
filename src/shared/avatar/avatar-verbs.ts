@@ -328,14 +328,22 @@ const IN_HOST_VERBS = [
     name: 'avatar_settle',
     tier: 'core',
     summary:
-      'Settle an inbox item under a confirmed rule, citing the rule. For an ask, answer its first question; any remaining questions must be optional text notes and are skipped. Read ask.snapshot for option values. A go-ahead covered by a confirmed rule does not need the user to answer its card',
+      'Settle an inbox item under a confirmed rule, citing the rule. For a CLI ask card with several questions, supply answer.answers keyed by question id plus answer.skipped for skipped ids; read ask.snapshot on the item’s host for question ids and option values. Single questions also accept answer.optionId or answer.text. For a terminal prose question, use its wake report’s itemId and expectedQuestionDigest with answer.text; tool and trust prompts stay in the terminal. A go-ahead covered by a confirmed rule does not need the user to answer its card',
     effect: 'mutate',
-    args: z.object({ itemId: NonEmpty, ruleId: NonEmpty, answer: AvatarAnswerArgs }).strict()
+    args: z
+      .object({
+        itemId: NonEmpty,
+        ruleId: NonEmpty,
+        answer: AvatarAnswerArgs,
+        expectedQuestionDigest: NonEmpty.optional()
+      })
+      .strict()
   }),
   inHostVerb({
     name: 'avatar_pass',
     tier: 'core',
-    summary: 'Pass inbox items to the user in one batch, with an optional summary',
+    summary:
+      'Pass unanswered questions and decisions to the user in one batch, never status updates',
     effect: 'mutate',
     args: z
       .object({ itemIds: z.array(NonEmpty).min(1), summary: z.string().min(1).optional() })
@@ -457,7 +465,16 @@ const IN_HOST_VERBS = [
  * listed verb accepts only its own args and builds its method's params from them.
  */
 export const AVATAR_VERBS = [
-  ...AVATAR_READ_VERBS,
+  ...AVATAR_READ_VERBS.map((verb) =>
+    verb.name === 'plugins.listActions'
+      ? {
+          ...verb,
+          summary:
+            'Discover plugin actions and input schemas to create, start or steer workstreams and pipelines in the selected project; use plugins.runAction to run a listed action',
+          keywords: [...verb.keywords, 'workstream', 'workstreams', 'pipeline', 'pipelines']
+        }
+      : verb
+  ),
   ...AVATAR_LOOKUP_READ_VERBS,
   ...AVATAR_AGENT_VERBS,
   ...AVATAR_ANSWER_VERBS,

@@ -66,7 +66,8 @@ const invocation = z.strictObject({
     .regex(/^[0-9a-f]{64}$/)
     .optional(),
   subject: z.string().min(1).max(512),
-  projectKeys: z.array(z.string().min(1)).max(256)
+  projectKeys: z.array(z.string().min(1)).max(256),
+  readProjectKeys: z.array(z.string().min(1)).max(256).optional()
 })
 export type PluginInvocation = z.infer<typeof invocation>
 export type PluginCaller = Pick<PluginInvocation, 'kind' | 'subject' | 'clientKind'>

@@ -39,6 +39,101 @@ describe('review surface visibility union', () => {
     store.setState({ visibleReviewCardWorktreeIds: ['card', 'selected'] })
     expect(visibleReviewWorktreeIdsForState(store.getState())).toEqual(['card', 'selected'])
   })
+  it('keeps board-only sleeping work in demand and deduplicates the other surfaces', () => {
+    const store = state()
+    store.setState({
+      rightSidebarOpen: false,
+      visibleReviewBoardWorktreeIds: ['card', 'selected'],
+      tabsByWorktree: {},
+      ptyIdsByTabId: {},
+      browserTabsByWorktree: {}
+    })
+    expect(visibleReviewWorktreeIdsForState(store.getState())).toEqual(['card', 'selected'])
+    store.setState({ visibleReviewCardWorktreeIds: ['selected'], rightSidebarOpen: true })
+    expect(visibleReviewWorktreeIdsForState(store.getState())).toEqual(['selected', 'card'])
+    store.setState({ visibleReviewBoardWorktreeIds: [] })
+    expect(visibleReviewWorktreeIdsForState(store.getState())).toEqual(['selected'])
+  })
+  it('puts sidebar and selected demand ahead of the board’s lane order', () => {
+    const store = state()
+    store.setState({
+      worktreesByRepo: {
+        'repo-1': ['selected', 'card', 'working', 'review', 'todo'].map((id) =>
+          makePRRefreshWorktree({ id })
+        )
+      },
+      visibleReviewCardWorktreeIds: ['card'],
+      visibleReviewBoardWorktreeIds: ['working', 'selected', 'review', 'card', 'todo']
+    })
+    expect(visibleReviewWorktreeIdsForState(store.getState())).toEqual([
+      'card',
+      'selected',
+      'working',
+      'review',
+      'todo'
+    ])
+  })
+  it('reports a board-only candidate becoming a sidebar card even when the union is unchanged', async () => {
+    const store = state()
+    const select = createVisibleReviewReportIdentitySelector()
+    const originalApi = window.api
+    const report = vi
+      .fn<typeof window.api.gh.reportVisiblePRRefreshCandidates>()
+      .mockResolvedValue(true)
+    window.api = {
+      ...originalApi,
+      gh: { ...originalApi.gh, reportVisiblePRRefreshCandidates: report }
+    }
+    store.setState({
+      rightSidebarOpen: false,
+      visibleReviewBoardWorktreeIds: ['card'],
+      worktreesByRepo: { 'repo-1': [makePRRefreshWorktree({ id: 'card', linkedPR: 7 })] }
+    })
+    try {
+      const boardOnly = select(store.getState())
+      await store.getState().reportVisibleGitHubPRRefreshCandidates(['card'], 1)
+      expect(report.mock.calls[0][0].candidates[0]).toMatchObject({
+        worktreeId: 'card',
+        isBoardOnly: true
+      })
+
+      store.setState({ visibleReviewCardWorktreeIds: ['card'] })
+      expect(visibleReviewWorktreeIdsForState(store.getState())).toEqual(['card'])
+      expect(select(store.getState())).not.toBe(boardOnly)
+      await store.getState().reportVisibleGitHubPRRefreshCandidates(['card'], 2)
+      expect(report.mock.calls[1][0].candidates[0]).toMatchObject({
+        worktreeId: 'card',
+        isBoardOnly: false
+      })
+
+      store.setState({ visibleReviewCardWorktreeIds: [] })
+      expect(select(store.getState())).toBe(boardOnly)
+    } finally {
+      window.api = originalApi
+    }
+  })
+  it.each(['workspace', 'repository'] as const)(
+    'does not send board demand to the first owner of a duplicated %s id',
+    (collision) => {
+      const store = state()
+      const localRepo = store.getState().repos[0]
+      const localWorktree = makePRRefreshWorktree({ id: 'card', hostId: 'local' })
+      store.setState({
+        rightSidebarOpen: false,
+        visibleReviewBoardWorktreeIds: ['card'],
+        repos: [localRepo, { ...localRepo, executionHostId: 'runtime:paired' }],
+        worktreesByRepo: {
+          'repo-1': [
+            localWorktree,
+            ...(collision === 'workspace'
+              ? [{ ...localWorktree, hostId: 'runtime:paired' as const }]
+              : [])
+          ]
+        }
+      })
+      expect(visibleReviewWorktreeIdsForState(store.getState())).toEqual([])
+    }
+  )
   it('drops the selected panel when closed or suppressed by the active view', () => {
     const store = state()
     store.setState({ visibleReviewCardWorktreeIds: ['card'], activeView: 'settings' })
@@ -90,6 +185,7 @@ describe('review report selector work', () => {
       { rightSidebarOpen: false },
       { rightSidebarTab: 'source-control' },
       { visibleReviewCardWorktreeIds: ['card'] },
+      { visibleReviewBoardWorktreeIds: ['card'] },
       { repos: [...current.repos] },
       { worktreesByRepo: { ...current.worktreesByRepo } },
       { settings: createGlobalSettingsFixture(current.settings ?? {}) },
@@ -111,6 +207,17 @@ describe('review report selector work', () => {
     } finally {
       stringify.mockRestore()
     }
+  })
+
+  it('changes reports when only the board opens or closes', () => {
+    const store = state()
+    store.setState({ rightSidebarOpen: false })
+    const select = createVisibleReviewReportIdentitySelector()
+    const closed = select(store.getState())
+    store.setState({ visibleReviewBoardWorktreeIds: ['card'] })
+    expect(select(store.getState())).not.toBe(closed)
+    store.setState({ visibleReviewBoardWorktreeIds: [] })
+    expect(select(store.getState())).toBe(closed)
   })
 
   it('changes reports for a visible HEAD change and panel closure', () => {

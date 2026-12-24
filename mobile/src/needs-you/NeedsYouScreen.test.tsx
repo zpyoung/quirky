@@ -312,10 +312,11 @@ describe('NeedsYouScreen', () => {
       waiting.indexOf('Run rm -rf dist && pnpm build')
     )
     expect(waiting).toEqual(
-      expect.arrayContaining(['Which test runner?', 'Avatar is looking at', 'Updates'])
+      expect.arrayContaining(['Which test runner?', 'Raise the docs-sweep cap to 30?', 'Updates'])
     )
-    // the laptop's ask counts until contact is lost: decision, region ask, permission, laptop ask
-    expect(waiting).toContain('4')
+    expect(waiting).not.toContain('Avatar is looking at')
+    // the held question counts too; the laptop's ask counts until contact is lost
+    expect(waiting).toContain('5')
 
     // a permission prompt from a terminal agent shows the command, never Allow or Deny
     expect(button('Go to terminal')).toBeDefined()
@@ -326,10 +327,79 @@ describe('NeedsYouScreen', () => {
     laptop.setState('disconnected')
     const afterLoss = texts()
     expect(afterLoss).not.toContain('Which test runner?')
-    expect(afterLoss).toContain('3')
+    expect(afterLoss).toContain('4')
     expect(afterLoss).toContain(
       'No contact with laptop. Last contact 12m ago. Work on it may still be running.'
     )
+  })
+
+  it('answers a terminal question on its owning host using its choice buttons', async () => {
+    const host = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    const question = inboxItem('itm_boss', 'permission', 'Which boss should follow it?', {
+      source: { kind: 'terminal-question', id: 'boss-pane' },
+      answerOptions: [
+        { id: 'boss/0', label: 'Molten Knight' },
+        { id: 'boss/1', label: 'Brood Queen' },
+        { id: 'boss/2', label: 'Pulse Golem' }
+      ]
+    })
+    mocks.answer.mockResolvedValue({ kind: 'done', item: needsYouItemView(question) })
+    render()
+    await settle()
+    publish(host, [question])
+
+    expect(button('Molten Knight')).toBeDefined()
+    expect(button('Pulse Golem')).toBeDefined()
+    await press('Brood Queen')
+
+    expect(mocks.answer).toHaveBeenCalledWith(host.client, 'itm_boss', { optionId: 'boss/1' })
+  })
+
+  it('shows a paused plugin review with host instructions, without approval or cancellation controls', async () => {
+    const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    const review = inboxItem(
+      'itm_plugin',
+      'approval',
+      'Workstreams is paused until you review its update',
+      {
+        source: { kind: 'plugin-consent', id: 'quirky.workstreams' },
+        floor: 'approval',
+        context:
+          'Open Plugins on this host to review the changes and enable it again, or keep it disabled.'
+      }
+    )
+    render()
+    await settle()
+    publish(buildBox, [review])
+
+    expect(texts()).toContain('Workstreams is paused until you review its update')
+    expect(texts()).toContain(
+      'Open Plugins on this host to review the changes and enable it again, or keep it disabled.'
+    )
+    expect(button('Approve')).toBeUndefined()
+    expect(button('More actions')).toBeUndefined()
+    expect(mocks.answer).not.toHaveBeenCalled()
+    expect(mocks.cancel).not.toHaveBeenCalled()
+  })
+
+  it('counts GitHub billing blockers and shows the provider reason on the phone', async () => {
+    const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    const reason =
+      "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+    render()
+    await settle()
+    publish(buildBox, [
+      inboxItem('itm_billing', 'ci-failing', 'GitHub payment or spending limit blocks #36', {
+        source: { kind: 'pull-request', id: '36', worktreeId: 'repo::/fix-remove' },
+        context: reason
+      })
+    ])
+
+    expect(texts()).toContain('1')
+    expect(texts()).toContain(reason)
+    expect(texts()).not.toContain('Updates')
+    expect(button('Go to source')).toBeDefined()
+    expect(button('Clear all updates')).toBeUndefined()
   })
 
   it("shows who answered when a late answer loses to another device's (SC-12)", async () => {
@@ -417,7 +487,8 @@ describe('NeedsYouScreen', () => {
     await settle()
     publish(buildBox, [heldDecision, heldFloor])
 
-    expect(texts().filter((text) => text === 'Avatar is on it')).toHaveLength(2)
+    expect(texts()).toEqual(expect.arrayContaining(['Waiting on you', '2', 'Pick a cache layer']))
+    expect(texts()).not.toContain('Avatar is looking at')
     await press('Redis')
     expect(mocks.answer).toHaveBeenCalledWith(buildBox.client, 'itm_hd', { optionId: 'redis' })
 

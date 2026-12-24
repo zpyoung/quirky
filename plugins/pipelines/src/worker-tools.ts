@@ -54,6 +54,24 @@ export const PIPELINE_TOOL_DEFINITIONS = [
     }
   },
   {
+    name: 'runs_apply',
+    description:
+      "Apply a pipeline to an active workstream. Set scopeId to the workstream's id. Reuse operationId when retrying.",
+    inputSchema: {
+      type: 'object',
+      required: ['operationId', 'scopeId', 'pipelineId'],
+      properties: {
+        operationId: { type: 'string' },
+        scopeId: {
+          type: 'string',
+          description:
+            "The workstream's id from quirky.workstreams workstreams_list or workstreams_show, not a workspace id."
+        },
+        pipelineId: { type: 'string' }
+      }
+    }
+  },
+  {
     name: 'one_off_preflight',
     description: 'Check workspace state, dirty files, live agents, and eligible pipelines.',
     inputSchema: {
@@ -71,6 +89,7 @@ export const PIPELINE_TOOL_DEFINITIONS = [
       properties: {
         operationId: { type: 'string' },
         workspaceId: { type: 'string' },
+        hostId: { type: 'string' },
         pipelineId: { type: 'string' },
         goal: { type: 'string' }
       }
@@ -126,7 +145,7 @@ export async function dispatchPipelineTools(
       skill: {
         name: 'quirky-pipelines',
         instructions:
-          'Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs.'
+          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
       },
       tools: PIPELINE_TOOL_DEFINITIONS
     }
@@ -167,6 +186,17 @@ export async function dispatchPipelineTools(
       case 'runs_get':
         await deps.syncProjectUsage(context, history, projectKey)
         return { ok: true, value: history.getRunDetail(projectKey, z.string().parse(args.runId)) }
+      case 'runs_apply': {
+        const input = z
+          .strictObject({
+            operationId: z.string().min(1),
+            scopeId: z.string().min(1),
+            pipelineId: z.string().min(1)
+          })
+          .parse(args)
+        const { engine } = buildRuntimeCoordinators(context, opened)
+        return { ok: true, value: await engine.apply(projectKey, input) }
+      }
       case 'one_off_preflight': {
         const { oneOff } = buildRuntimeCoordinators(context, opened)
         return {
@@ -185,6 +215,7 @@ export async function dispatchPipelineTools(
             operationId: z.string().parse(args.operationId),
             workspaceId: z.string().parse(args.workspaceId),
             workspaceLabel: z.string().parse(args.workspaceId),
+            hostId: z.string().optional().parse(args.hostId),
             pipelineId: z.string().parse(args.pipelineId),
             goal: z.string().parse(args.goal),
             startedBy: 'agent'

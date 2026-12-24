@@ -100,6 +100,25 @@ describe('AvatarRulesScreen', () => {
     ])
   })
 
+  it('shows the agent-report limit before confirming broad allow rules', async () => {
+    const rows = await ruleRows(
+      ['agent.launch', 'plugins.runAction'].map((verb, index): AvatarRule => ({
+        ...rule(`allow-${index}`, `Allow ${verb}`, index, 'proposed'),
+        kind: 'action',
+        action: { verb, effect: 'allow' },
+        coversKinds: null
+      }))
+    )
+    expect(rows.map(details)).toEqual([
+      [
+        'After an agent reports back, this rule only covers work in the project it came from. Work in another project still asks you first.'
+      ],
+      [
+        'After an agent reports back, plugin actions still ask you first. This rule applies when you type a request.'
+      ]
+    ])
+  })
+
   it('shows no action details on a judgment rule', async () => {
     const rows = await ruleRows([rule('r1', 'Judge', 1, 'active')])
     expect(rows.flatMap(details)).toEqual([])

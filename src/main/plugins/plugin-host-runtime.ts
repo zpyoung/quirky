@@ -136,6 +136,8 @@ export function createPluginWorkerRuntime(
           botItems: { list: method('botItems.list'), execute: method('botItems.execute') },
           projectAlerts: { send: method('projectAlerts.send') },
           executionSnapshots: {
+            supportsScopeReads: true,
+            supportsScopeExecution: true,
             readState: method('executionSnapshots.readState'),
             run: method('executionSnapshots.run')
           },

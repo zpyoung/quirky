@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { LIAISON_ROUTING_POLICY } from './domain/workstream-decisions'
+import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
 import type { WorkstreamServices } from './worker-tools'
 
 const readInputSchema = z.object({
@@ -33,7 +34,8 @@ const actionInputSchema = z.object({
     'summary.markSeen',
     'close.preview',
     'close.commit',
-    'workstream.reopen'
+    'workstream.reopen',
+    'workstream.restart'
   ]),
   payload: z.record(z.string(), z.unknown()).default({})
 })
@@ -63,12 +65,14 @@ export async function handlePanelRead(
   }
   if (input.view === 'detail' && input.workstreamId) {
     const ws = services.db.getWorkstream(input.projectKey, input.workstreamId)
-    return { workstream: ws, liaisonPolicy: LIAISON_ROUTING_POLICY }
+    return {
+      ...(ws
+        ? await reconcileWorkstreamCompletion(context, services.db, ws)
+        : { workstream: null, progress: null }),
+      liaisonPolicy: LIAISON_ROUTING_POLICY
+    }
   }
-  const active = services.db.listWorkstreams(input.projectKey, {
-    includeArchived: false,
-    query: input.query
-  })
+  const active = services.db.listWorkstreams(input.projectKey, { query: input.query })
   const archived = input.includeArchived
     ? services.db
         .listWorkstreams(input.projectKey, { includeArchived: true, query: input.query })
@@ -310,6 +314,16 @@ export async function handlePanelAction(
         .parse(p)
       return services.closer.commit({
         operationId: `close_${randomUUID().slice(0, 10)}`,
+        projectKey: input.projectKey,
+        ...parsed
+      })
+    }
+    case 'workstream.restart': {
+      const parsed = z
+        .object({ workstreamId: z.string().min(1), expectedRevision: z.number().int().positive() })
+        .parse(p)
+      return services.coordination.restartOrchestrator({
+        operationId: `restart:${parsed.workstreamId}:${parsed.expectedRevision}`,
         projectKey: input.projectKey,
         ...parsed
       })

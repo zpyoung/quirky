@@ -77,6 +77,36 @@ describe('worktree RPC methods', () => {
     })
   })
 
+  it('forwards an explicit merged-lane override with the chosen status', async () => {
+    const updateManagedWorktreeMeta = vi.fn().mockResolvedValue({ id: 'wt-1' })
+    const dispatcher = new RpcDispatcher({
+      // SAFETY: worktree.set only needs the runtime identity and metadata mutation in this test.
+      runtime: {
+        getRuntimeId: () => 'test-runtime',
+        getUIState: () => ({ workspaceStatuses: [{ id: 'in-progress', label: 'In progress' }] }),
+        updateManagedWorktreeMeta
+      } as unknown as QuirkyRuntimeService,
+      methods: WORKTREE_METHODS
+    })
+
+    const response = await dispatcher.dispatch(
+      makeRequest('worktree.set', {
+        worktree: 'id:wt-1',
+        workspaceStatus: 'in-progress',
+        workspaceStatusReviewOverride: 'merged-revision'
+      })
+    )
+
+    expect(response.ok).toBe(true)
+    expect(updateManagedWorktreeMeta).toHaveBeenCalledWith(
+      'id:wt-1',
+      expect.objectContaining({
+        workspaceStatus: 'in-progress',
+        workspaceStatusReviewOverride: 'merged-revision'
+      })
+    )
+  })
+
   it('routes create options to the runtime server', async () => {
     const runtime = {
       getRuntimeId: () => 'test-runtime',

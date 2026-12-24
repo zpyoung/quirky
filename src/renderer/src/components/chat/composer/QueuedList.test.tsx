@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as QueueMoveClient from '@/runtime/structured-agent-session-queue-move-client'
 import type { QueuedMessageCard } from '@/components/native-chat/structured-agent-session-queued-cards'
 import { formatAgentMentionTurn } from '../../../../../shared/agent-mention-turn-text'
+import { formatScreenContextEnvelope } from '../../../../../shared/avatar/avatar-envelopes'
 import { QueuedList } from './QueuedList'
 import type { ComposerQueue, ComposerQueueMove } from './composer-types'
 
@@ -134,6 +135,35 @@ describe('QueuedList actions', () => {
   it('renders nothing for an empty queue', () => {
     const { container } = render(<QueuedList queue={queueOf({ cards: [] })} working />)
     expect(container.textContent).toBe('')
+  })
+})
+
+describe('QueuedList avatar context', () => {
+  it('shows the person’s words in the row and tooltip without changing the queued message', () => {
+    const envelope = formatScreenContextEnvelope({
+      windowId: 'window-1',
+      label: 'Folder workspace',
+      view: 'terminal',
+      worktreeId: 'folder-1',
+      hostId: 'remote-host',
+      tab: null,
+      file: null
+    })
+    const text = "Wait, don't start a second one"
+    const queued = card('avatar', `${envelope}\n${text}`)
+    render(<QueuedList queue={queueOf({ cards: [queued] })} working />)
+
+    const preview = screen.getByText(text)
+    expect(preview.title).toBe(text)
+    expect(screen.getByRole('listitem').textContent).not.toContain('screen-context')
+    expect(queued.text).toBe(`${envelope}\n${text}`)
+  })
+
+  it('keeps text that resembles a malformed context envelope visible', () => {
+    const text = '<screen-context>not context</screen-context> keep these words'
+    render(<QueuedList queue={queueOf({ cards: [card('literal', text)] })} working />)
+
+    expect(screen.getByText(text).title).toBe(text)
   })
 })
 

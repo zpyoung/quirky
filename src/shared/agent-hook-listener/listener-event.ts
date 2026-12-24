@@ -1,3 +1,4 @@
+import type { CodexAsyncChoiceReply } from '../codex-async-question-input'
 import type { AgentProcessPresence } from '../agent-process-presence'
 import type { ParsedAgentStatusPayload, TurnEndDisposition } from '../agent-status-types'
 import type { AgentHookSource } from '../agent-hook-relay'
@@ -31,6 +32,8 @@ export type AgentHookEventPayload = {
   connectionId: string | null
   /** True when the event carried prompt text directly, not the listener's cached prompt from an earlier event in the pane. */
   hasExplicitPrompt?: boolean
+  /** Exact async-question reply receipts; live hooks only, never a cached prompt preview. */
+  codexQuestionReplies?: readonly CodexAsyncChoiceReply[]
   /** The emitted nonterminal state is backed only by child state restored from disk. */
   restoredUnconfirmed?: true
   /** Stable per-turn key to distinguish duplicate hook delivery from a same-text prompt rerun (when the source exposes enough context). */

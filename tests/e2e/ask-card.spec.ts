@@ -1,8 +1,14 @@
 import { registerAsk } from './helpers/register-ask'
+import { RuntimeClient } from '../../src/cli/runtime-client'
+import type { RuntimeTerminalListResult } from '../../src/shared/runtime-types'
 import type { Locator, Page } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
 import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import { waitForActivePaneHookDescriptor, waitForActiveTerminalManager } from './helpers/terminal'
+import {
+  waitForActivePaneHookDescriptor,
+  waitForActivePanePtyId,
+  waitForActiveTerminalManager
+} from './helpers/terminal'
 
 type RuntimeRpcReply<T> = { ok: true; result: T } | { ok: false; error?: { message?: string } }
 
@@ -11,7 +17,20 @@ async function setupAskPane(page: Page): Promise<{ paneKey: string; worktreeId: 
   await waitForActiveWorktree(page)
   await ensureTerminalVisible(page)
   await waitForActiveTerminalManager(page, 30_000)
-  return waitForActivePaneHookDescriptor(page)
+  await waitForActivePanePtyId(page)
+  const pane = await waitForActivePaneHookDescriptor(page)
+  await expect
+    .poll(() =>
+      page.evaluate(async (paneKey) => {
+        const resolved = await window.api.runtime.call({
+          method: 'terminal.resolvePane',
+          params: { paneKey }
+        })
+        return resolved.ok
+      }, pane.paneKey)
+    )
+    .toBe(true)
+  return pane
 }
 
 /** The user's own right-sidebar route, which an ask must never move. */
@@ -93,25 +112,39 @@ test.describe('Ask card', () => {
     const { paneKey, worktreeId } = await setupAskPane(quirkyPage)
     const name = 'Digest coordinator'
     const question = 'The digest changes are ready. How should they be merged?'
-    await quirkyPage.evaluate(async (title) => {
-      const active = await window.api.runtime.call({ method: 'terminal.resolveActive', params: {} })
-      if (
-        !active.ok ||
-        typeof active.result !== 'object' ||
-        active.result === null ||
-        !('handle' in active.result) ||
-        typeof active.result.handle !== 'string'
-      ) {
-        throw new Error('No active terminal to name')
-      }
-      const renamed = await window.api.runtime.call({
-        method: 'terminal.rename',
-        params: { terminal: active.result.handle, title }
-      })
-      if (!renamed.ok) {
-        throw new Error('Could not name the asking terminal')
-      }
-    }, name)
+    await quirkyPage.evaluate(
+      async ({ title, paneKey }) => {
+        const resolved = await window.api.runtime.call({
+          method: 'terminal.resolvePane',
+          params: { paneKey }
+        })
+        if (
+          !resolved.ok ||
+          typeof resolved.result !== 'object' ||
+          resolved.result === null ||
+          !('terminal' in resolved.result)
+        ) {
+          throw new Error('Could not resolve the asking pane')
+        }
+        const terminal = resolved.result.terminal
+        if (
+          typeof terminal !== 'object' ||
+          terminal === null ||
+          !('handle' in terminal) ||
+          typeof terminal.handle !== 'string'
+        ) {
+          throw new Error('No terminal to name for the asking pane')
+        }
+        const renamed = await window.api.runtime.call({
+          method: 'terminal.rename',
+          params: { terminal: terminal.handle, title }
+        })
+        if (!renamed.ok) {
+          throw new Error('Could not name the asking terminal')
+        }
+      },
+      { title: name, paneKey }
+    )
     const askId = await registerAsk(quirkyPage, {
       paneKey,
       worktreeId,
@@ -127,6 +160,73 @@ test.describe('Ask card', () => {
       await expect(row).not.toContainText(askId)
       await quirkyPage.screenshot({
         path: testInfo.outputPath('appearance-screenshots/named-agent-question.png')
+      })
+      await row.getByRole('button', { name: question, exact: true }).click()
+      await expect(panel.getByRole('textbox', { name: question })).toBeVisible()
+    } finally {
+      await cancelAsk(quirkyPage, askId)
+    }
+  })
+
+  test('names a worker question by its job instead of its generated terminal id', async ({
+    quirkyPage,
+    electronApp
+  }, testInfo) => {
+    const { paneKey, worktreeId } = await setupAskPane(quirkyPage)
+    const userDataDir = await electronApp.evaluate(({ app }) => app.getPath('userData'))
+    const client = new RuntimeClient(userDataDir, 30_000, null, null)
+    const resolved = await client.call<{ terminal: { handle: string } }>('terminal.resolvePane', {
+      paneKey
+    })
+    const handle = resolved.result.terminal.handle
+    await expect
+      .poll(async () => {
+        const listed = await client.call<RuntimeTerminalListResult>('terminal.list')
+        return listed.result.terminals.find((terminal) => terminal.handle === handle)?.incarnationId
+      })
+      .toBeTruthy()
+    const name = 'Mute a repository for a while'
+    const question = 'How long should a mute last?'
+    const run = await client.call<{ run: { id: string } }>('orchestration.runCreate', {
+      objective: name,
+      from: handle
+    })
+    const task = await client.call<{ task: { id: string } }>('orchestration.taskCreate', {
+      run: run.result.run.id,
+      callerTerminalHandle: handle,
+      spec: 'Implement repository muting in the digest.',
+      taskTitle: name
+    })
+    await client.call('orchestration.dispatch', {
+      run: run.result.run.id,
+      task: task.result.task.id,
+      from: handle,
+      to: handle
+    })
+    await client.call('terminal.rename', {
+      terminal: handle,
+      title: `worker-${task.result.task.id}`
+    })
+    const askId = await registerAsk(quirkyPage, {
+      paneKey,
+      worktreeId,
+      questionId: 'duration',
+      question
+    })
+    try {
+      await openNeedsYou(quirkyPage)
+      const panel = quirkyPage.getByTestId('needs-you-panel')
+      const row = panel.locator('[data-needs-you-row]').filter({ hasText: question })
+      await expect(row).toBeVisible()
+      await expect(row.locator('[data-needs-you-origin]')).toHaveAttribute(
+        'title',
+        new RegExp(name)
+      )
+      await expect(row.locator('[data-needs-you-origin]')).toContainText('Mute')
+      await expect(row).not.toContainText(task.result.task.id)
+      await expect(row).not.toContainText(askId)
+      await quirkyPage.screenshot({
+        path: testInfo.outputPath('appearance-screenshots/worker-job-question.png')
       })
       await row.getByRole('button', { name: question, exact: true }).click()
       await expect(panel.getByRole('textbox', { name: question })).toBeVisible()

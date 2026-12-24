@@ -11,7 +11,8 @@ import type {
   NeedsYouHostState
 } from '@/store/slices/needs-you/needs-you-host-state'
 import type * as clientModule from './needs-you-client'
-import type { InboxItem } from '../../../../shared/avatar/avatar-types'
+import { INBOX_ITEM_KIND_VALUES, type InboxItem } from '../../../../shared/avatar/avatar-types'
+import { needsYouOriginPath } from './needs-you-presentation'
 import {
   needsYouItemView,
   worktreeKeysWaiting,
@@ -212,6 +213,101 @@ afterEach(() => {
 })
 
 describe('NeedsYouPanel', () => {
+  it('names the avatar on the cleanup approval that has no workspace (round 22)', () => {
+    const title = 'The avatar wants to: Remove these 23 merged worktrees from Quirky and git'
+    seed(
+      ledger(LOCAL, [
+        needsYouItemView(
+          inboxItem({
+            kind: 'approval',
+            source: { kind: 'ask', id: 'ask_287c7c80-2438-45c7-b6b7-20c621548a41' },
+            title,
+            originalText: title,
+            origin: {
+              workspaceLabel: null,
+              workstreamLabel: null,
+              projectLabel: null,
+              workspaceKind: null,
+              worktreeId: null,
+              paneKey: null,
+              workstreamId: null,
+              loopLabel: null,
+              agentLabel: 'The avatar'
+            }
+          })
+        )
+      ])
+    )
+    renderPanel()
+    const origin = document.querySelector('[data-needs-you-origin]')
+    expect(origin).toHaveTextContent('The avatar')
+    expect(origin).toHaveAttribute('title', 'The avatar')
+    expect(origin).not.toHaveTextContent('ask_')
+    expect(screen.getByRole('button', { name: title })).toBeVisible()
+  })
+
+  it('keeps the question text separate from its missing origin names (rounds 6, 14 and 15)', () => {
+    const cases: {
+      kind: InboxItem['kind']
+      text: string
+      agent: string | null
+      expected: string
+    }[] = [
+      { kind: 'permission', text: 'Claude needs your input', agent: 'Claude', expected: 'Claude' },
+      { kind: 'ask', text: 'How long should a mute last?', agent: null, expected: 'Question' },
+      {
+        kind: 'ask',
+        text: "WRK2-16 is ready (service #25, web #27; checks pass on this Mac), but main requires the 'checks' status, even for admins, and Actions is off, so GitHub won't merge. How should they get in?",
+        agent: null,
+        expected: 'Question'
+      }
+    ]
+    for (const { kind, text, agent, expected } of cases) {
+      const item = needsYouItemView(
+        inboxItem({
+          kind,
+          originalText: text,
+          origin: {
+            workspaceLabel: ' ',
+            workstreamLabel: null,
+            projectLabel: null,
+            workspaceKind: null,
+            worktreeId: null,
+            paneKey: null,
+            workstreamId: null,
+            loopLabel: null,
+            agentLabel: agent
+          }
+        })
+      )
+      expect(needsYouOriginPath({ key: item.id, host: LOCAL, item, legacyAsk: null }).full).toBe(
+        expected
+      )
+      expect(item.originalText).toBe(text)
+    }
+  })
+
+  it.each(INBOX_ITEM_KIND_VALUES)(
+    'uses plain words for an unnamed %s from an older host',
+    (kind) => {
+      const item = needsYouItemView(
+        inboxItem({
+          kind,
+          source: {
+            kind,
+            id: 'ask_287c7c80-2438-45c7-b6b7-20c621548a41',
+            workstreamId: 'ws_287c7c80',
+            worktreeId: '47a68e95-9d8e-4032-b297-4413f9dafb7e'
+          }
+        })
+      )
+      const path = needsYouOriginPath({ key: item.id, host: BUILD_BOX, item, legacyAsk: null })
+      expect(path.place).toMatch(/[A-Za-z]/)
+      expect(path.full).toContain('build-box')
+      expect(path.full).not.toMatch(/ask_|ws_|47a68e95/)
+    }
+  )
+
   it('lists what waits on you oldest first, with answers only where Quirky can deliver them', () => {
     seed(
       ledger(LOCAL, [
@@ -255,7 +351,102 @@ describe('NeedsYouPanel', () => {
     expect(within(floorRow).queryByRole('button', { name: 'Force-push to PR #418' })).toBeNull()
   })
 
-  it('shows what the avatar is looking at apart from the count', () => {
+  it('lets a remote terminal question be answered by its choices without opening the terminal', async () => {
+    const item = needsYouItemView(
+      inboxItem({
+        id: 'itm_boss',
+        kind: 'permission',
+        source: { kind: 'terminal-question', id: 'boss-pane' },
+        holdKey: 'perm:boss-pane:100-boss-call',
+        title: 'Which boss should follow it in wave 7?',
+        answerOptions: [
+          { id: 'boss/0', label: 'Molten Knight' },
+          { id: 'boss/1', label: 'Brood Queen' },
+          { id: 'boss/2', label: 'Pulse Golem' }
+        ]
+      })
+    )
+    mocks.answer.mockResolvedValue(undefined)
+    const host = ledger(BUILD_BOX, [item])
+    seed(host)
+    renderPanel()
+
+    expect(screen.getByRole('button', { name: /^Molten Knight$/ })).toBeVisible()
+    expect(screen.getByRole('button', { name: /^Pulse Golem$/ })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: /^Brood Queen$/ }))
+
+    await waitFor(() =>
+      expect(mocks.answer).toHaveBeenCalledWith(host, item.id, { optionId: 'boss/1' })
+    )
+  })
+
+  it.each([
+    { label: 'Yes', id: 'allow' },
+    { label: 'No', id: 'deny' }
+  ])(
+    'answers a remote terminal permission with $label without opening its terminal',
+    async ({ label, id }) => {
+      const item = needsYouItemView({
+        ...permission(),
+        source: { kind: 'terminal-approval', id: 'pane-1' },
+        answerOptions: [
+          { id: 'allow', label: 'Yes' },
+          { id: 'deny', label: 'No' }
+        ]
+      })
+      const host = ledger(BUILD_BOX, [item])
+      seed(host)
+      renderPanel()
+      mocks.answer.mockResolvedValue(item)
+      fireEvent.click(screen.getByRole('button', { name: label }))
+      await waitFor(() =>
+        expect(mocks.answer).toHaveBeenCalledWith(host, item.id, { optionId: id })
+      )
+      expect(await screen.findByText(`Sent “${label}”.`)).toBeInTheDocument()
+    }
+  )
+
+  it.each([
+    {
+      kind: 'permission' as const,
+      source: 'terminal-approval',
+      command: `printf '%s' '${'a'.repeat(240)}'`
+    },
+    {
+      kind: 'permission' as const,
+      source: 'terminal-approval',
+      command: '# tidy build output\nrm -rf ~/work/x'
+    },
+    {
+      kind: 'chat-prompt' as const,
+      source: 'chat-approval',
+      command: '# tidy build output\nrm -rf ~/work/x'
+    }
+  ])(
+    'shows the complete $source command before offering Yes and No: $command',
+    ({ kind, source, command }) => {
+      const item = needsYouItemView({
+        ...permission(),
+        kind,
+        command,
+        title: `Run ${command}`.slice(0, 200),
+        source: { kind: source, id: 'pane-1' },
+        answerOptions: [
+          { id: 'allow', label: 'Yes' },
+          { id: 'deny', label: 'No' }
+        ]
+      })
+      seed(ledger(LOCAL, [item]))
+      renderPanel()
+      expect(screen.queryByRole('button', { name: 'Yes' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Review before deciding' }))
+      expect(document.querySelector('pre[data-needs-you-command]')?.textContent).toBe(command)
+      expect(screen.getByRole('button', { name: 'Yes' })).toBeVisible()
+      expect(screen.getByRole('button', { name: 'No' })).toBeVisible()
+    }
+  )
+
+  it('counts a question while the avatar holds it and offers its answer with the other waits', () => {
     const held = needsYouItemView(
       inboxItem({
         id: 'itm_cap',
@@ -271,11 +462,11 @@ describe('NeedsYouPanel', () => {
     seed(ledger(LOCAL, [decision(), held]))
     renderPanel()
 
-    const section = screen.getByRole('region', { name: 'Avatar is looking at' })
-    expect(within(section).getByText('Avatar is on it')).toBeInTheDocument()
+    const section = screen.getByRole('region', { name: 'Waiting on you' })
+    expect(screen.queryByText('not counted yet')).toBeNull()
     expect(within(section).getByText('Loop reached its 20-iteration cap')).toBeInTheDocument()
     expect(within(section).getByRole('button', { name: 'Raise cap to 30' })).toBeInTheDocument()
-    expect(document.querySelector('[data-needs-you-tab-count]')).toHaveTextContent('1')
+    expect(document.querySelector('[data-needs-you-tab-count]')).toHaveTextContent('2')
   })
 
   it('says nothing needs you, and opens Recent from there', async () => {

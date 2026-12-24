@@ -1,6 +1,14 @@
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { makePaneKey } from '../../shared/stable-pane-id'
 import { isAgentLaunchResult } from '../../shared/agent-launch-intent'
-import { waitForAvatarChatReport } from './avatar-chat-follow-up'
+import { toolResult } from '../../shared/plugins/plugin-tools'
+import {
+  avatarTerminalReportKey,
+  endAvatarChatReportWait,
+  waitForAvatarChatReport
+} from './avatar-chat-follow-up'
+import { avatarTerminalReportPrompt } from './avatar-terminal-report'
 import type { AvatarRpcVerb } from '../../shared/avatar/avatar-verb-definition'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { cancelChatTurn, respondToChatApproval } from './avatar-chat-requests'
@@ -16,6 +24,18 @@ import {
 const DECISION = z.looseObject({ decision: z.enum(['approve', 'deny']) })
 const SESSION = z.looseObject({ sessionId: z.string() })
 const TERMINAL = z.looseObject({ terminal: z.string() })
+const LAUNCH_PROMPT = z.looseObject({ text: z.string() })
+const STARTUP_PROMPT = z.looseObject({
+  startupAgent: z.string(),
+  startupPrompt: z.string().refine((text) => text.trim().length > 0)
+})
+const CREATED_TERMINAL = z.looseObject({
+  startupTerminal: z.looseObject({
+    spawned: z.literal(true),
+    handle: z.string().min(1),
+    paneKey: z.string()
+  })
+})
 
 /**
  * Plans the call again after you approved its hold. Anything that wasn't held for, or that no
@@ -47,6 +67,13 @@ export async function recheckAfterApproval(
   }
   if (after.approval?.inputDigest !== before.approval?.inputDigest) {
     changed.push('approved request')
+  }
+  if (
+    verb.name === 'worktree.rm' &&
+    !frame.reviewedWorktreeBatch &&
+    JSON.stringify(after.card.verified) !== JSON.stringify(before.card.verified)
+  ) {
+    changed.push('worktree removal review')
   }
   for (const reason of after.reasons) {
     if (!before.reasons.includes(reason)) {
@@ -90,7 +117,9 @@ async function runWire(svc: AvatarGateServices, frame: CallFrame, plan: RpcPlan)
   ) {
     svc.deps.agent.noteTerminalWrite(TERMINAL.parse(call.params).terminal, svc.now())
   }
-  return rpc.call(frame.hostId, call.method, call.params)
+  return frame.signal === undefined
+    ? rpc.call(frame.hostId, call.method, call.params)
+    : rpc.call(frame.hostId, call.method, call.params, frame.signal)
 }
 
 /**
@@ -125,9 +154,75 @@ export async function dispatchPlan(
   frame: CallFrame,
   plan: RpcPlan
 ): Promise<unknown> {
+  const requestedAt = svc.now()
+  const startup =
+    plan.call.method === 'worktree.create' ? STARTUP_PROMPT.safeParse(plan.call.params) : null
+  const launchParams =
+    frame.bot === undefined &&
+    frame.hostId === AVATAR_LOCAL_HOST_ID &&
+    (plan.call.method === 'agent.launch' || startup?.success === true) &&
+    typeof plan.call.params === 'object' &&
+    plan.call.params !== null
+      ? plan.call.params
+      : null
+  // reserve the pane before launch: an argv prompt can finish before the launch reply arrives
+  const paneKey = launchParams === null ? null : makePaneKey(randomUUID(), randomUUID())
+  const reportWait =
+    paneKey === null
+      ? null
+      : waitForAvatarChatReport(avatarTerminalReportKey(paneKey), paneKey, requestedAt)
+  const launchPrompt = LAUNCH_PROMPT.safeParse(
+    launchParams !== null && 'prompt' in launchParams ? launchParams.prompt : undefined
+  )
+  const dispatched =
+    paneKey === null
+      ? plan
+      : {
+          ...plan,
+          call: {
+            ...plan.call,
+            params: {
+              ...launchParams,
+              ...(startup?.success === true && reportWait !== null
+                ? {
+                    startupPaneKey: paneKey,
+                    startupPrompt: avatarTerminalReportPrompt(
+                      startup.data.startupPrompt,
+                      reportWait
+                    )
+                  }
+                : {
+                    paneKey,
+                    ...(reportWait !== null && launchPrompt.success
+                      ? {
+                          prompt: {
+                            ...launchPrompt.data,
+                            text: avatarTerminalReportPrompt(launchPrompt.data.text, reportWait)
+                          }
+                        }
+                      : {})
+                  })
+            }
+          }
+        }
   try {
-    const requestedAt = svc.now()
-    const result = await runWire(svc, frame, plan)
+    const result = await runWire(svc, frame, dispatched)
+    const pluginResult =
+      plan.call.method === 'plugins.runAction' ? toolResult.safeParse(result) : null
+    if (pluginResult?.success && !pluginResult.data.ok) {
+      throw new AvatarRpcCallError(pluginResult.data.code, pluginResult.data.message)
+    }
+    const created = startup?.success === true ? CREATED_TERMINAL.safeParse(result) : null
+    const terminalStarted =
+      startup?.success === true
+        ? created?.success === true && created.data.startupTerminal.paneKey === paneKey
+        : isAgentLaunchResult(result) &&
+          result.outcome.kind === 'terminal' &&
+          result.prompt?.outcome === 'handed-to-terminal' &&
+          result.prompt.delivery === 'submit'
+    if (reportWait !== null && !terminalStarted) {
+      endAvatarChatReportWait(reportWait)
+    }
     if (
       frame.bot === undefined &&
       frame.hostId === AVATAR_LOCAL_HOST_ID &&
@@ -140,6 +235,9 @@ export async function dispatchPlan(
     }
     return result
   } catch (error) {
+    if (reportWait !== null) {
+      endAvatarChatReportWait(reportWait)
+    }
     if (error instanceof AvatarRpcCallError) {
       svc.deps.stores.log.append({
         kind: 'action',
@@ -148,7 +246,10 @@ export async function dispatchPlan(
           verb: frame.verb.name,
           method: plan.call.method,
           host: frame.hostId,
-          failed: error.code
+          failed:
+            plan.call.method === 'plugins.runAction'
+              ? `${error.code}: ${error.message}`
+              : error.code
         }
       })
     }

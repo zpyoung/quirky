@@ -1,8 +1,9 @@
 import { z } from 'zod'
-import { pinOutsiderMerge } from './avatar-gate-merge'
+import { pinOutsiderMerge, prepareRequestedMerge } from './avatar-gate-merge'
 import { inboxItemTargetKeys } from '../../shared/avatar/avatar-hold-keys'
 import { LIFTABLE } from '../../shared/avatar/avatar-floor-lifting'
 import {
+  actionRuleVerdict,
   floorLiftingRule,
   ruleAddsIrreversible,
   type AvatarRuleContext,
@@ -19,12 +20,7 @@ import {
 import type { AvatarRpcVerb, PreparedAvatarCall } from '../../shared/avatar/avatar-verb-definition'
 import { chatWorktree } from './avatar-agent-location'
 import { requireAgentCapability } from './avatar-agent-message'
-import {
-  approvalDisplayLines,
-  approvalFacts,
-  approvedActionHolds,
-  requestInputDigest
-} from './avatar-approval-judgment'
+import { approvalFacts, approvedActionHolds, requestInputDigest } from './avatar-approval-judgment'
 import {
   readHeimdallApproval,
   readPendingRequests,
@@ -33,7 +29,7 @@ import {
 import { matchesPattern, patternScriptDigest } from './avatar-command-pattern'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError } from './avatar-gate-contract'
-import { needsVerifiedHold, removalOrSettingsDisplay } from './avatar-gate-verified'
+import { needsVerifiedHold, verifiedDisplay } from './avatar-gate-verified'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { readRemovalConditions, type RemovalConditionFacts } from './avatar-removal-conditions'
@@ -44,6 +40,11 @@ import {
   type ResolvedAvatarTarget
 } from './avatar-target-resolution'
 import { targetInTurnScope } from './avatar-turn-scope'
+import { wakeCoversTarget, wakeScopeCoversTarget } from './avatar-user-request'
+import { planPluginRead } from './avatar-plugin-read-action'
+import { planPluginCreation } from './avatar-plugin-create-action'
+import { readAvatarWorktreeLocalFiles } from './avatar-worktree-local-files'
+import { avatarWorktreeLocalFilesDisplay } from '../../shared/avatar/avatar-worktree-removal'
 
 export const OPEN_ITEM_STATES: readonly InboxItemState[] = [
   'held',
@@ -277,6 +278,10 @@ export async function planRpcCall(
   if (call.refusal !== null) {
     throw svc.refuse(frame, 'avatar_verb_refused', call.refusal)
   }
+  const read = await planPluginRead(svc, frame, call)
+  if (read !== null) {
+    return read
+  }
   if (REMOTE_AGENT_VERBS.has(verb.name) && frame.hostId !== AVATAR_LOCAL_HOST_ID) {
     await requireAgentCapability(deps.rpc, frame.hostId).catch((error: unknown) => {
       throw error instanceof AvatarGateError
@@ -295,29 +300,50 @@ export async function planRpcCall(
   if (resolved !== null) {
     frame.target = resolved.target
   }
-  const baseContext: AvatarRuleContext = resolved?.context ?? {
-    workstreamId: null,
-    repoId: null,
-    projectId: null
-  }
+  const creation = await planPluginCreation(svc, frame, call)
+  const baseContext: AvatarRuleContext = creation?.context ??
+    resolved?.context ?? {
+      workstreamId: null,
+      repoId: null,
+      projectId: null
+    }
   const context: AvatarRuleContext =
     frame.bot === undefined ? baseContext : { ...baseContext, botId: frame.bot.botId }
-  const actionRuleId = svc.applyActionRules(frame, context)
+  const verdict = actionRuleVerdict(deps.stores.rules.listActive(), verb.name, context)
+  const merge = await prepareRequestedMerge(svc, frame, call, resolved, verdict)
+  call = merge.call
+  const actionRuleId = svc.applyActionRules(frame, context, merge.requestedByUser)
+  const wakeCovered = await wakeCoversTarget(frame.turn, deps.rpc, resolved)
+  const delegated =
+    frame.bot === undefined &&
+    actionRuleId !== null &&
+    (frame.turn?.origin === 'user' || (call.method !== 'plugins.runAction' && wakeCovered))
   const scope = await svc.turnScope(frame.turn)
+  const targetInScope =
+    frame.turn?.origin === 'inbox'
+      ? await wakeScopeCoversTarget(frame.turn, deps.rpc, resolved)
+      : resolved !== null && scope !== null && targetInTurnScope(scope, resolved)
   const releaseItem =
     frame.bot === undefined ? openItemCheck(svc, frame, call, resolved, scope) : null
   const targetState =
     resolved === null ? {} : await readAvatarTargetState(deps.rpc, verb.name, call.params, resolved)
   const rules = deps.stores.rules.listActive()
+  const reviewLocalFiles = verb.name === 'worktree.rm' && !frame.reviewedWorktreeBatch
+  const removalFiles =
+    reviewLocalFiles && resolved?.worktreeId
+      ? await readAvatarWorktreeLocalFiles(deps.rpc, frame.hostId, resolved.worktreeId)
+      : null
+  const folderRemoval = removalFiles === 'folder-workspace'
 
   const reasons: AvatarFloorReason[] = []
   const methodDestructive =
-    verb.name !== 'approval.respond' && deps.isDestructive(call.method, call.params)
+    verb.name !== 'approval.respond' &&
+    deps.isDestructive(prepared.call.method, prepared.call.params)
   if (methodDestructive || call.destructive) {
     reasons.push('destructive')
   }
   const ruleAddedIrreversible = ruleAddsIrreversible(rules, verb.name, context)
-  if (call.irreversible(targetState) || ruleAddedIrreversible) {
+  if ((!folderRemoval && call.irreversible(targetState)) || ruleAddedIrreversible) {
     reasons.push('irreversible')
   }
   if (call.shellCommands.length > 0) {
@@ -331,7 +357,9 @@ export async function planRpcCall(
     !AUTHORITY_JUDGED_BY_REASON.has(verb.name) &&
     (frame.bot === undefined
       ? !call.stopsWork &&
-        (resolved === null || !(scope !== null && targetInTurnScope(scope, resolved)))
+        !delegated &&
+        creation?.inScope !== true &&
+        (call.method === 'plugins.runAction' || !targetInScope)
       : !botMayAct(svc, frame.bot.botId, call, resolved))
   ) {
     reasons.push(svc.agentReadTargets(frame.turn).length > 0 ? 'unsolicited' : 'out-of-scope')
@@ -344,7 +372,7 @@ export async function planRpcCall(
   }
   const inboxStartsWork =
     frame.bot === undefined && call.startsWork && (frame.turn?.origin ?? 'inbox') === 'inbox'
-  if (inboxStartsWork) {
+  if (inboxStartsWork && !delegated) {
     reasons.push('inbox-starts-work')
   }
   if (
@@ -375,6 +403,15 @@ export async function planRpcCall(
     reasons
   })
 
+  if (
+    reviewLocalFiles &&
+    removalFiles !== 'folder-workspace' &&
+    (removalFiles === null || !removalFiles.complete || removalFiles.count > 0) &&
+    !reasons.includes('irreversible')
+  ) {
+    reasons.push('irreversible')
+  }
+
   let exactAction: string[] | undefined
   if (frame.bot?.origin === 'outsider' || call.method === 'plugins.runAction') {
     if (call.method === 'hostedReview.merge') {
@@ -382,11 +419,11 @@ export async function planRpcCall(
       call = pinned.call
       exactAction = pinned.details
     } else {
-      exactAction = [call.method, JSON.stringify(call.params, null, 2)]
+      exactAction = creation?.actionDetails ?? [call.method, JSON.stringify(call.params, null, 2)]
     }
   }
   const card: AvatarHoldCard = {
-    summary: svc.summarize(frame),
+    summary: creation?.summary ?? svc.summarize(frame),
     commands: call.shellCommands.map((command) => ({
       command,
       repo: resolved?.context.repoId ?? null
@@ -397,7 +434,14 @@ export async function planRpcCall(
   }
   if (reasons.length > 0 && needsVerifiedHold(verb.name, call)) {
     card.verified = {
-      display: await verifiedDisplay(svc, frame, verb.name, call, resolved, targetState, approval)
+      display: [
+        ...(await verifiedDisplay(svc, frame, verb.name, call, resolved, targetState, approval)),
+        ...(reviewLocalFiles
+          ? removalFiles === 'folder-workspace'
+            ? ['This is a folder workspace. Removing it does not delete files on disk.']
+            : avatarWorktreeLocalFilesDisplay(removalFiles)
+          : [])
+      ]
     }
   }
   return {
@@ -492,34 +536,4 @@ async function liftReasons(input: {
   const lifted = reasons.filter(lifts)
   reasons.splice(0, reasons.length, ...reasons.filter((reason) => !lifts(reason)))
   return lifted.length === 0 ? null : { ruleId: rule.id, reasons: lifted }
-}
-
-async function verifiedDisplay(
-  svc: AvatarGateServices,
-  frame: CallFrame,
-  verbName: string,
-  call: PreparedAvatarCall,
-  resolved: ResolvedAvatarTarget | null,
-  state: { unmergedCommitCount?: number | null },
-  approval: ReadApproval | null
-): Promise<string[]> {
-  if (approval?.kind === 'chat') {
-    const decision = z.looseObject({ decision: z.string() }).parse(call.params).decision
-    return approvalDisplayLines(approval.request, decision)
-  }
-  if (approval?.kind === 'heimdall') {
-    return [`Plan approval for watcher ${approval.watcherId}`, approval.inputDigest]
-  }
-  try {
-    return await removalOrSettingsDisplay(
-      svc.deps.rpc,
-      frame.hostId,
-      verbName,
-      call.params,
-      resolved,
-      state
-    )
-  } catch {
-    throw svc.refuse(frame, 'avatar_state_changed', "Couldn't read what this would change.")
-  }
 }

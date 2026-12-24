@@ -9,6 +9,12 @@ import { AVATAR_AGENT_CAPABILITY } from '../../shared/avatar/avatar-capability'
 import { readTerminalSendAcknowledgment } from '../../shared/terminal-send-acknowledgment'
 import { TERMINAL_GUARDED_PROMPT_CAPABILITY } from '../../shared/terminal-guarded-prompt-capability'
 import { avatarAgentMessageText, type AgentSpeaker } from './avatar-agent-send'
+import { avatarTerminalReportPrompt } from './avatar-terminal-report'
+import {
+  avatarTerminalReportKey,
+  endAvatarChatReportWait,
+  waitForAvatarChatReport
+} from './avatar-chat-follow-up'
 import { AvatarGateError } from './avatar-gate-contract'
 import { mintAvatarOperationId } from './avatar-host-turns'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, type AvatarRpcPort } from './avatar-rpc-port'
@@ -116,7 +122,32 @@ export class AvatarAgentMessenger {
           operationId: mintAvatarOperationId(this.deps.now())
         })
         return
-      case 'terminal':
+      case 'terminal': {
+        if (speaker === undefined) {
+          if (local) {
+            await sendAvatarTerminalPrompt({
+              handle: target.handle,
+              text,
+              now: this.deps.now,
+              noteWrite: (handle, at) => agent.noteTerminalWrite(handle, at),
+              send: (params) => rpc.call(hostId, 'terminal.send', params)
+            })
+            return
+          }
+          try {
+            await rpc.call(hostId, 'avatarAgent.message', {
+              terminal: target.handle,
+              text,
+              operationId: mintAvatarOperationId(this.deps.now())
+            })
+            return
+          } catch (error) {
+            // older hosts reject the terminal shape before entering the message handler
+            if (!(error instanceof AvatarRpcCallError) || error.code !== 'invalid_argument') {
+              throw terminalSubmissionError(error, target.handle)
+            }
+          }
+        }
         if (local) {
           agent.noteTerminalWrite(target.handle, this.deps.now())
         }
@@ -139,6 +170,7 @@ export class AvatarAgentMessenger {
           await this.sendGuardedTerminal(hostId, target.handle, { enter: true })
         }
         return
+      }
       case 'worker':
         await rpc.call(hostId, 'orchestration.send', {
           to: `dispatch:${target.workerId}`,
@@ -163,35 +195,87 @@ export class AvatarAgentMessenger {
           agentPrompt: true
         }
   ): Promise<void> {
-    let result: unknown
-    try {
-      result = await this.deps.rpc.call(hostId, 'terminal.send', {
+    await sendGuardedTerminalPart(handle, part, () =>
+      this.deps.rpc.call(hostId, 'terminal.send', {
         terminal: handle,
         ...part,
         requireAgentStatus: 'sendable'
       })
-    } catch (error) {
-      if (
-        error instanceof AvatarRpcCallError &&
-        (error.code === 'agent_prompt_stalled' ||
-          error.code === 'agent_prompt_blocked' ||
-          error.message === 'agent_prompt_stalled' ||
-          error.message === 'agent_prompt_blocked')
-      ) {
-        throw new AvatarGateError('avatar_state_changed', UNCONFIRMED_TERMINAL_SUBMISSION, {
-          terminal: handle
-        })
-      }
-      throw error
-    }
-    if (readTerminalSendAcknowledgment(result) !== 'accepted') {
-      throw new AvatarGateError(
-        'avatar_state_changed',
-        'agentPrompt' in part
-          ? UNCONFIRMED_TERMINAL_SUBMISSION
-          : "That agent isn't taking input any more, so the message wasn't delivered.",
-        { terminal: handle }
-      )
-    }
+    )
+  }
+}
+
+type TerminalPrompt = {
+  terminal: string
+  text: string
+  enter: true
+  agentPrompt: true
+  requireAgentStatus: 'sendable'
+}
+
+/** Submits an attributed terminal message with the execution host's existing report wait. */
+export async function sendAvatarTerminalPrompt(deps: {
+  handle: string
+  text: string
+  operationId?: string
+  now(): number
+  noteWrite(handle: string, at: number): void
+  send(params: TerminalPrompt): Promise<unknown>
+}): Promise<void> {
+  const requestedAt = deps.now()
+  const wait = waitForAvatarChatReport(
+    avatarTerminalReportKey(deps.handle),
+    deps.operationId ?? mintAvatarOperationId(requestedAt),
+    requestedAt,
+    { retainEarlier: true }
+  )
+  const part = {
+    text: avatarAgentMessageText(avatarTerminalReportPrompt(deps.text, wait)),
+    enter: true,
+    agentPrompt: true
+  } as const
+  try {
+    deps.noteWrite(deps.handle, requestedAt)
+    await sendGuardedTerminalPart(deps.handle, part, () =>
+      deps.send({ terminal: deps.handle, ...part, requireAgentStatus: 'sendable' })
+    )
+  } catch (error) {
+    endAvatarChatReportWait(wait)
+    throw error
+  }
+}
+
+function terminalSubmissionError(error: unknown, handle: string): unknown {
+  const unconfirmed =
+    (error instanceof AvatarRpcCallError &&
+      (error.code === 'agent_prompt_stalled' || error.code === 'agent_prompt_blocked')) ||
+    (error instanceof Error &&
+      (error.message === 'agent_prompt_stalled' || error.message === 'agent_prompt_blocked'))
+  return unconfirmed
+    ? new AvatarGateError('avatar_state_changed', UNCONFIRMED_TERMINAL_SUBMISSION, {
+        terminal: handle
+      })
+    : error
+}
+
+async function sendGuardedTerminalPart(
+  handle: string,
+  part: { text?: string; enter?: true; agentPrompt?: true },
+  send: () => Promise<unknown>
+): Promise<void> {
+  let result: unknown
+  try {
+    result = await send()
+  } catch (error) {
+    throw terminalSubmissionError(error, handle)
+  }
+  if (readTerminalSendAcknowledgment(result) !== 'accepted') {
+    throw new AvatarGateError(
+      'avatar_state_changed',
+      'agentPrompt' in part
+        ? UNCONFIRMED_TERMINAL_SUBMISSION
+        : "That agent isn't taking input any more, so the message wasn't delivered.",
+      { terminal: handle }
+    )
   }
 }

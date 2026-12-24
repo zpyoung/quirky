@@ -115,6 +115,41 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
     this.claudeTerminalInterrupts.observe(paneKey, evidence)
   }
 
+  /** Only a sole local request can be bound to the terminal's visible permission dialog. */
+  canAnswerClaudePermission(
+    paneKey: string,
+    stateStartedAt: number,
+    prompt: string | undefined
+  ): boolean {
+    const row = this.state.lastStatusByPaneKey.get(paneKey)
+    const pending = this.state.claudeOpenToolUsesByPaneKey
+      .get(paneKey)
+      ?.filter((entry) => entry.kind !== 'tool' || entry.awaitingUser)
+    const request = pending?.length === 1 ? pending[0] : undefined
+    return Boolean(
+      row &&
+      row.connectionId === null &&
+      row.payload.agentType === 'claude' &&
+      row.payload.state === 'waiting' &&
+      row.hookEventName === 'PermissionRequest' &&
+      !row.providerSessionOnly &&
+      !row.isReplay &&
+      !row.structuredHost &&
+      !('restoredUnconfirmed' in row && row.restoredUnconfirmed) &&
+      hasStatusTiming(row) &&
+      row.stateStartedAt === stateStartedAt &&
+      row.payload.interactivePrompt === prompt &&
+      row.toolAgentId === undefined &&
+      row.toolAgentType === undefined &&
+      !isAskUserQuestionTool(row.payload.toolName) &&
+      !row.payload.subagents?.some((child) => child.state !== 'idle') &&
+      request?.kind === 'tool' &&
+      request.toolAgentId === undefined &&
+      request.toolAgentType === undefined &&
+      request.toolUseId === row.toolUseId
+    )
+  }
+
   private observeClaudePermissionScreen(paneKey: string, lines: readonly string[]): void {
     const row = this.state.lastStatusByPaneKey.get(paneKey)
     const pending = this.state.claudeOpenToolUsesByPaneKey
@@ -123,23 +158,9 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
     const request = pending?.length === 1 ? pending[0] : undefined
     if (
       !row ||
-      row.connectionId !== null ||
-      row.payload.agentType !== 'claude' ||
-      row.payload.state !== 'waiting' ||
-      row.hookEventName !== 'PermissionRequest' ||
-      row.providerSessionOnly ||
-      row.isReplay ||
-      row.structuredHost ||
-      ('restoredUnconfirmed' in row && row.restoredUnconfirmed) ||
       !hasStatusTiming(row) ||
-      row.toolAgentId !== undefined ||
-      row.toolAgentType !== undefined ||
-      isAskUserQuestionTool(row.payload.toolName) ||
-      row.payload.subagents?.some((child) => child.state !== 'idle') ||
-      request?.kind !== 'tool' ||
-      request.toolAgentId !== undefined ||
-      request.toolAgentType !== undefined ||
-      request.toolUseId !== row.toolUseId
+      !this.canAnswerClaudePermission(paneKey, row.stateStartedAt, row.payload.interactivePrompt) ||
+      request?.kind !== 'tool'
     ) {
       this.claudePermissionScreens.delete(paneKey)
       return

@@ -19,6 +19,21 @@ import {
 import { parseWorkspaceKey } from '../workspace-scope'
 import { getRepoIdFromWorktreeId } from '../worktree/id'
 
+/** The inbox authority limit shown before confirming an allow rule, on desktop and mobile. */
+export function avatarRuleDelegationLimit(rule: AvatarRule): string | null {
+  if (
+    rule.kind !== 'action' ||
+    rule.action?.effect !== 'allow' ||
+    rule.scope.kind === 'bot' ||
+    rule.action.verb.startsWith('bot_')
+  ) {
+    return null
+  }
+  return rule.action.verb === 'plugins.runAction'
+    ? 'After an agent reports back, plugin actions still ask you first. This rule applies when you type a request.'
+    : 'After an agent reports back, this rule only covers work in the project it came from. Work in another project still asks you first.'
+}
+
 /** Where a call or item sits, for matching rule scopes. Unknown parts are null. */
 export type AvatarRuleContext = {
   workstreamId: string | null
@@ -254,11 +269,12 @@ export function floorLiftingRule(
   return best !== null && refusedAt >= scopeSpecificity(best.scope) ? null : best
 }
 
-/** The gate's rule verdict for a verb, before the floor. `hostedReview.merge` needs an allow. */
+/** Refuse rules still apply to direct requests; autonomous merges need a confirmed allow rule. */
 export function actionRuleVerdict(
   rules: readonly AvatarRule[],
   verb: string,
-  context: AvatarRuleContext
+  context: AvatarRuleContext,
+  requestedByUser = false
 ):
   | { kind: 'pass'; ruleId: string | null }
   | { kind: 'refused'; ruleId: string }
@@ -267,7 +283,7 @@ export function actionRuleVerdict(
   if (rule?.action?.effect === 'refuse') {
     return { kind: 'refused', ruleId: rule.id }
   }
-  if (verb === 'hostedReview.merge' && rule?.action?.effect !== 'allow') {
+  if (verb === 'hostedReview.merge' && rule?.action?.effect !== 'allow' && !requestedByUser) {
     return { kind: 'merge-not-allowed' }
   }
   return { kind: 'pass', ruleId: rule?.id ?? null }

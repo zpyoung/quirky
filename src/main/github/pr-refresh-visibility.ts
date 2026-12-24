@@ -33,7 +33,10 @@ export class PRRefreshVisibility {
         previous.cachedFetchedAt > (candidate.cachedFetchedAt ?? 0)
           ? this.cachedFields(previous)
           : {}),
-        isSelected: candidate.isSelected === true || reported.get(key)?.isSelected === true
+        isSelected: candidate.isSelected === true || reported.get(key)?.isSelected === true,
+        isBoardOnly:
+          candidate.isBoardOnly === true &&
+          (!reported.has(key) || reported.get(key)?.isBoardOnly === true)
       })
     }
     this.visibleByWindow.set(windowId, { generation, candidates: reported })
@@ -48,17 +51,25 @@ export class PRRefreshVisibility {
   candidate(key: string, fallback: GitHubPRRefreshCandidate): GitHubPRRefreshCandidate {
     let latest = fallback
     let selected = false
+    let boardOnly = true
+    let visible = false
     for (const window of this.visibleByWindow.values()) {
       const candidate = window.candidates.get(key)
       if (!candidate) {
         continue
       }
       selected ||= candidate.isSelected === true
+      boardOnly &&= candidate.isBoardOnly === true
+      visible = true
       if ((candidate.cachedFetchedAt ?? 0) > (latest.cachedFetchedAt ?? 0)) {
         latest = { ...fallback, ...this.cachedFields(candidate) }
       }
     }
-    return { ...latest, isSelected: selected }
+    return {
+      ...latest,
+      isSelected: selected,
+      isBoardOnly: visible ? boardOnly : fallback.isBoardOnly
+    }
   }
 
   update(candidate: GitHubPRRefreshCandidate): void {

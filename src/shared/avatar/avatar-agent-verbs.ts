@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { AgentTargetSchema, type AgentTarget } from './avatar-agent-contract'
-import { NoArgs, NonEmpty } from './avatar-verb-arg-schemas'
+import { AvatarAgentListArgs } from './avatar-agent-list'
+import { NoArgs } from './avatar-verb-arg-schemas'
 import { inHostVerb, rpcVerb, targetOf } from './avatar-verb-definition'
 
 const AGENT_READ_LIMIT_MAX = 200
@@ -62,11 +63,11 @@ export const AVATAR_AGENT_VERBS = [
     name: 'agent.list',
     method: 'worktree.ps',
     summary:
-      'List chats and agent terminals on every paired host, with who started each and whether it is busy',
+      'List agents including workstreams outside workspace tabs on this or a paired host; reuse returned targets for agent.read/message. A done turn can still take a reply. Follow nextOffset for more',
     effect: 'read',
     tier: 'core',
-    args: z.object({ worktree: NonEmpty.optional() }).strict(),
-    toParams: () => ({}),
+    args: AvatarAgentListArgs,
+    toParams: (args) => ({ ...args, avatarAgentList: true as const }),
     target: (args, hostId) =>
       args.worktree === undefined ? null : targetOf('worktree', args.worktree, hostId)
   }),

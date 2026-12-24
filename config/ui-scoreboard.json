@@ -24,9 +24,30 @@
     },
     {
       "id": "needs-you-agent-question-names",
-      "sourceSha": "79cb35d1f4e21a9330911738439b89735e67d7ca",
-      "runId": 51439701628,
+      "sourceSha": "b7f325bd7975f9685ff5faf7adb4fbe428f8fe75",
+      "runId": 51469695041,
       "specs": ["tests/e2e/ask-card.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "workspace-board-merge-discovery",
+      "sourceSha": "38a6fae4bb8f04e88ffd4eb7d3f3ab07174767aa",
+      "runId": 51454119915,
+      "specs": ["tests/e2e/workspace-board-lane-virtualization.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "chat-steering-acknowledgement",
+      "sourceSha": "027e931b8fd856b732d14f2d10358d6b6bc82b8a",
+      "runId": 51478178836,
+      "specs": ["tests/e2e/native-chat-steering-acknowledgement.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "avatar-confirmation-needs-you",
+      "sourceSha": "80752c4c25bdca0e7ea7654157a36feec37c3034",
+      "runId": 51451061362,
+      "specs": ["tests/e2e/avatar-confirmation-needs-you.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {
@@ -44,9 +65,23 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "avatar-authority-boundaries",
+      "sourceSha": "dbf36c7bbdf329b668e9745341d83663536b1d9e",
+      "runId": 51506486998,
+      "specs": ["tests/e2e/avatar-rule-authority.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "terminal-permission-needs-you",
-      "sourceSha": "e0374fa34afc2751a212f4bb2d3034b9273a9013",
-      "runId": 51409827520,
+      "sourceSha": "ea0814f4b92d1e98c873e4febb701fb70ffb6360",
+      "runId": 51456259159,
+      "specs": ["tests/e2e/terminal-permission-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "w-175-terminal-approval-review",
+      "sourceSha": "0bb2dc5176f3c3c76516efa5ecd4e3b6387f8961",
+      "runId": 51501204861,
       "specs": ["tests/e2e/terminal-permission-needs-you.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
@@ -91,6 +126,13 @@
       "sourceSha": "c103d055a8e19a87cb7cf14e271755f9f1b6464d",
       "runId": 49668036298,
       "specs": ["tests/e2e/plugin-workflow.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "w-103-round22-terminal-permissions",
+      "sourceSha": "07bb1d988ebd7b1466b0391208f4ed09bf8be616",
+      "runId": 51515336216,
+      "specs": ["tests/e2e/terminal-permission-needs-you.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {
@@ -145,6 +187,13 @@
         "tests/e2e/issue-tools.spec.ts",
         "tests/e2e/paired-issues.spec.ts"
       ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "avatar-typed-work-consent",
+      "sourceSha": "fa601d8a632be71e8a65b2932d8beb3e00412bc2",
+      "runId": 51518526271,
+      "specs": ["tests/e2e/avatar-confirmation-needs-you.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {
@@ -245,6 +294,13 @@
       "runId": 49118782161,
       "specs": ["tests/e2e/plugin-demo.spec.ts", "tests/e2e/packaged-plugin-pilots.spec.ts"],
       "artifacts": ["appearance-screenshots-plugins"]
+    },
+    {
+      "id": "github-billing-needs-you",
+      "sourceSha": "c9d5deaf180a61ed9f0730f74f8e7b20e63845b6",
+      "runId": 51449587223,
+      "specs": ["tests/e2e/pull-request-billing-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     },
     {
       "id": "plugin-release-preview",
@@ -358,6 +414,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "avatar-worktree-cleanup-review",
+      "sourceSha": "4e26676a01f161aab32e773d7068b74f94ba4950",
+      "runId": 51485656299,
+      "specs": ["tests/e2e/avatar-confirmation-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "avatar-mercury-providers",
       "sourceSha": "44d3e6776105b5fa3c5b6c122cb16756c4338701",
       "runId": 49661395329,
@@ -426,6 +489,13 @@
       "sourceSha": "d5d3b0e20dfaa606f0d38c43241a24b9385de431",
       "runId": 49309558923,
       "specs": ["tests/e2e/issues-plugin.spec.ts", "tests/e2e/plugin-follow-up-review.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "w-57-needs-you-origin-fallback",
+      "sourceSha": "1d92d4634b21e1934dba92c2ab2198f9ceac1452",
+      "runId": 51511152669,
+      "specs": ["tests/e2e/needs-you-origin-fallback.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {
@@ -602,11 +672,32 @@
       "artifacts": ["pipelines-release"]
     },
     {
-      "id": "workstreams-packaged-delivery",
-      "sourceSha": "6612513c7a2c1dd326e06255fa2f64c5c3fa3b0c",
-      "runId": 49444910104,
+      "id": "workstreams-stopped-recovery",
+      "sourceSha": "40e444675568d9321459f367de8f2efa19e13bc1",
+      "runId": 51470941722,
       "specs": ["tests/e2e/packaged-workstreams.spec.ts"],
-      "artifacts": ["workstreams-release"]
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "workstreams-background-progress",
+      "sourceSha": "87e10572bcc3dcc90d379b26f7ebe18407571315",
+      "runId": 51454053185,
+      "specs": ["tests/e2e/packaged-workstreams.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "workstreams-packaged-delivery",
+      "sourceSha": "8aa6f212679de70fc2e9fde25b225488646b34c2",
+      "runId": 51409494402,
+      "specs": ["tests/e2e/packaged-workstreams.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "terminal-question-choices",
+      "sourceSha": "203ab3e2223aafcbead5615f0121bf4e9ccb0950",
+      "runId": 51414408442,
+      "specs": ["tests/e2e/terminal-question-choices.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     },
     {
       "id": "chat-release-boundary",

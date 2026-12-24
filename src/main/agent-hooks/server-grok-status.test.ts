@@ -342,7 +342,8 @@ describe('AgentHookServer Grok discovery retries', () => {
     expect(listener).toHaveBeenLastCalledWith(
       expect.objectContaining({
         payload: expect.objectContaining({
-          state: 'done',
+          state: 'waiting',
+          mainAgent: expect.objectContaining({ state: 'done' }),
           lastAssistantMessage: 'Hi! How can I help you today?'
         })
       })

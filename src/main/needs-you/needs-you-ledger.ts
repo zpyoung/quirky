@@ -149,7 +149,7 @@ export class NeedsYouLedger {
     surface?: NeedsYouSurface
   ): number {
     const updates = this.ownItems(OPEN_STATES).filter(
-      (item) => needsYouGroupOf(item.kind) === 'update'
+      (item) => needsYouGroupOf(item.kind, item.blocked) === 'update'
     )
     const wanted = 'all' in target ? updates : updates.filter((u) => target.itemIds.includes(u.id))
     const resolution: NeedsYouResolution = {
@@ -232,11 +232,19 @@ export class NeedsYouLedger {
   }
 
   private recordDirect(input: InboxItemInput): 'direct' {
-    const existing = this.deps.persistence.findByHoldKey(input.holdKey, OPEN_STATES)
+    const existing = this.deps.persistence.findByHoldKey(
+      input.holdKey,
+      input.kind === 'permission' ? [...OPEN_STATES, 'settled'] : OPEN_STATES
+    )
     if (existing !== null && existing.hostId === this.deps.hostId) {
+      if (existing.state === 'settled') {
+        return 'direct'
+      }
       const [updated] = this.deps.persistence.transition([existing.id], OPEN_STATES, (open) => ({
         ...open,
         originalText: input.originalText.slice(0, AVATAR_ORIGINAL_TEXT_MAX),
+        blocked: input.blocked,
+        informational: input.informational,
         ...(input.title === undefined ? {} : { title: input.title }),
         ...(input.context === undefined ? {} : { context: input.context }),
         ...(input.command === undefined ? {} : { command: input.command }),
