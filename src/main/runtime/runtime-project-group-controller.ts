@@ -17,6 +17,8 @@ import {
 } from '../project-groups/folder-workspace-path-status'
 import { FolderWorkspaceCreateRefusedError } from '../project-groups/folder-workspace-create-refusal'
 import type { RuntimeStore } from './runtime-store-contract'
+import { assignedTagFields } from './assigned-tag-fields'
+import type { WorktreeTagMutation } from '../../shared/worktree-tags/worktree-tag-types'
 import { assertWorkspaceCreateTags, workspaceCreateTagFields } from '../workspace-create-tags'
 import {
   runtimeVisibleFolderWorkspaces,
@@ -78,9 +80,8 @@ type FolderWorkspaceUpdates = Partial<
     | 'diffComments'
   >
 > &
-  WorkspaceAttachmentMutation & {
-    addTags?: string[]
-    removeTags?: string[]
+  WorkspaceAttachmentMutation &
+  WorktreeTagMutation & {
     diffCommentChanges?: DiffCommentChanges
     /** Receives `archive_sleep_failed` when the archive flag was saved but the sleep was not. */
     onWarning?: (code: WorktreeArchiveWarningCode) => void
@@ -130,12 +131,24 @@ export class RuntimeProjectGroupController {
     return group
   }
 
-  async updateGroup(groupId: string, updates: ProjectGroupUpdate): Promise<ProjectGroup | null> {
+  async updateGroup(
+    groupId: string,
+    requested: Omit<ProjectGroupUpdate, 'tags'> & WorktreeTagMutation
+  ): Promise<ProjectGroup | null> {
     const store = this.deps.getStore()
     if (!store?.updateProjectGroup) {
       throw new Error('runtime_unavailable')
     }
-    const updated = store.updateProjectGroup(groupId, updates)
+    const { addTags, removeTags, ...updates } = requested
+    const existing = store.getProjectGroups?.().find((group) => group.id === groupId)
+    // Why before assigning: a tag aimed at a removed group must not join the catalog.
+    if (!existing && (addTags || removeTags)) {
+      return null
+    }
+    const updated = store.updateProjectGroup(groupId, {
+      ...updates,
+      ...assignedTagFields(store, existing?.tags, { addTags, removeTags })
+    })
     if (updated) {
       this.deps.notifyReposChanged()
     }
@@ -300,15 +313,9 @@ export class RuntimeProjectGroupController {
     }
     const { addTags, removeTags, onWarning, ...baseUpdates } = requested
     const existing = store.getFolderWorkspaces?.().find((entry) => entry.id === folderWorkspaceId)
-    let updates: typeof baseUpdates & Pick<Partial<FolderWorkspace>, 'tags'> = baseUpdates
-    if (addTags?.length || removeTags?.length) {
-      if (!store.assignWorktreeTags) {
-        throw new Error('runtime_unavailable')
-      }
-      updates = {
-        ...updates,
-        tags: store.assignWorktreeTags(existing?.tags, { add: addTags, remove: removeTags })
-      }
+    const updates = {
+      ...baseUpdates,
+      ...assignedTagFields(store, existing?.tags, { addTags, removeTags })
     }
     if (typeof updates.folderPath === 'string' && updates.folderPath.trim().length > 0) {
       const workspace = store
