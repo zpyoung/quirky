@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { getAgentLabel } from '@/lib/agent-catalog'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
@@ -7,7 +7,9 @@ import { makePaneKey } from '../../../shared/stable-pane-id'
 import type { TerminalPaneController } from '../components/terminal-pane/use-terminal-pane-controller'
 import { formatLoopDuration } from './LoopIterationDetail'
 import { LoopRail, type LoopRailPlacement } from './LoopRail'
-import { selectLoopForPaneKey } from './loops-slice'
+import { loopOwnerEnvironmentId } from './loop-host'
+import { usePaneLoop } from './use-pane-loop'
+import { useWatchPairedLoops } from './use-paired-loops'
 
 const STACK_BELOW_PX = 720
 // these insets match the classes on the rail (w-80 / h-72) and the strip (h-8)
@@ -33,10 +35,13 @@ export function LoopStatusStrip({
   paneKey: string | null
   placement?: LoopRailPlacement
 }): React.JSX.Element | null {
-  const loop = useAppStore((state) => (paneKey ? selectLoopForPaneKey(state, paneKey) : undefined))
+  const bound = usePaneLoop(paneKey ? [paneKey] : [])
+  const loop = bound?.loop
   const startedAt = loop?.currentIteration?.startedAt
   const unverifiableSince = loop?.unverifiableSince
-  const frozen = unverifiableSince !== undefined
+  const outOfDateSince = bound?.host.blocked ? bound.host.updatedAt : null
+  const frozenAt = unverifiableSince ?? outOfDateSince ?? undefined
+  const frozen = frozenAt !== undefined
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (startedAt === undefined || frozen) {
@@ -56,12 +61,15 @@ export function LoopStatusStrip({
       : translate('fork.loops.rail.iteration.done', '{{n}} iterations done', {
           n: loop.iterationsCompleted
         }),
-    ...(frozen ? [translate('fork.loops.rail.state.unverifiable', 'Unverifiable')] : []),
+    ...(unverifiableSince === undefined
+      ? []
+      : [translate('fork.loops.rail.state.unverifiable', 'Unverifiable')]),
+    ...(outOfDateSince === null ? [] : [translate('fork.loops.host.outOfDate', 'Out of date')]),
     getAgentLabel(loop.agent),
     loop.config.sessionPolicy === 'fresh'
       ? translate('fork.loops.rail.strip.sessionFresh', 'fresh session')
       : translate('fork.loops.rail.strip.sessionContinued', 'continued session'),
-    ...(current ? [formatLoopDuration((unverifiableSince ?? now) - current.startedAt)] : [])
+    ...(current ? [formatLoopDuration((frozenAt ?? now) - current.startedAt)] : [])
   ]
   return (
     <div
@@ -80,20 +88,18 @@ export function LoopStatusStrip({
  * 720px and wider, below it otherwise.
  */
 export function useTerminalPaneLoopRail(controller: TerminalPaneController): React.ReactNode {
-  const { containerRef, managedPanes, tabId, terminalContentVisible } = controller
-  const boundPaneKey = useAppStore((state) => {
+  const { containerRef, managedPanes, tabId, terminalContentVisible, worktreeId } = controller
+  const ownerEnvironmentId = useAppStore((state) =>
     // upstream surface suites mock the store without the loops slice
-    if (!('loopIdByPaneKey' in state)) {
-      return null
-    }
-    for (const pane of managedPanes) {
-      const paneKey = makePaneKey(tabId, pane.leafId)
-      if (selectLoopForPaneKey(state, paneKey)) {
-        return paneKey
-      }
-    }
-    return null
-  })
+    terminalContentVisible && 'loopIdByPaneKey' in state
+      ? (loopOwnerEnvironmentId(state, worktreeId) ?? null)
+      : null
+  )
+  useWatchPairedLoops(
+    useMemo(() => (ownerEnvironmentId ? [ownerEnvironmentId] : []), [ownerEnvironmentId])
+  )
+  const boundPaneKey =
+    usePaneLoop(managedPanes.map((pane) => makePaneKey(tabId, pane.leafId)))?.paneKey ?? null
   const [placement, setPlacement] = useState<LoopRailPlacement>('side')
   const showRail = boundPaneKey !== null && terminalContentVisible
 

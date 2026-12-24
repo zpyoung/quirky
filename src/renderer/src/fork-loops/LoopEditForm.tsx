@@ -142,25 +142,52 @@ function canonicalJson(value: unknown): string {
   )
 }
 
-/** An absent `protectedPaths` and an empty list mean the same thing, so neither counts as a change. */
-function withComparableProtectedPaths(config: LoopConfig): LoopConfig {
-  return { ...config, protectedPaths: config.protectedPaths ?? [] }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** Lays only what the user changed over the host's current value, so nothing changed elsewhere reverts. */
+function mergeUserChanges(before: unknown, next: unknown, live: unknown): unknown {
+  if (Array.isArray(before) && Array.isArray(next) && Array.isArray(live)) {
+    const kept = live.filter((item) => next.includes(item) || !before.includes(item))
+    return [...new Set([...kept, ...next.filter((item) => !before.includes(item))])]
+  }
+  if (!isRecord(before) || !isRecord(next) || !isRecord(live)) {
+    return next
+  }
+  const merged = { ...live }
+  for (const key of new Set([...Object.keys(before), ...Object.keys(next)])) {
+    if (canonicalJson(before[key]) === canonicalJson(next[key])) {
+      continue
+    }
+    if (next[key] === undefined) {
+      delete merged[key]
+    } else {
+      merged[key] = mergeUserChanges(before[key], next[key], live[key])
+    }
+  }
+  return merged
 }
 
 type EditOutcome = { patch: LoopEditPatch } | { errors: ReadonlySet<FieldError> }
 
-/** Builds a `LoopEditPatch` holding only what differs from the loop, or reports the invalid fields. */
-function buildEditPatch(draft: EditDraft, loop: LoopSnapshot): EditOutcome {
-  const next = configFromDraft(draft, loop.config)
-  const before = withComparableProtectedPaths(loop.config)
+/** Builds a `LoopEditPatch` holding only what the user changed, or reports the invalid fields. */
+function buildEditPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): EditOutcome {
+  const next = configFromDraft(draft, baseline.config)
+  // read back through the draft, so settings the form cannot show never count as changed
+  const before = configFromDraft(draftFromLoop(baseline), baseline.config)
   const patch: LoopEditPatch = {}
   const name = draft.name.trim()
-  if (name !== loop.name) {
+  if (name !== baseline.name) {
     patch.name = name
   }
   for (const key of CONFIG_KEYS) {
     if (canonicalJson(next[key]) !== canonicalJson(before[key])) {
-      Object.assign(patch, { [key]: next[key] })
+      const value =
+        key === 'caps' || key === 'done' || key === 'protectedPaths'
+          ? mergeUserChanges(before[key], next[key], live[key])
+          : next[key]
+      Object.assign(patch, { [key]: value })
     }
   }
   const errors = new Set<FieldError>()
@@ -192,14 +219,16 @@ export function LoopEditForm({
   onCancel: () => void
 }): React.JSX.Element {
   const idPrefix = useId()
-  const [draft, setDraft] = useState<EditDraft>(() => draftFromLoop(loop))
+  // the draft is compared with what it was filled from, not with a loop that changed since
+  const [baseline] = useState(loop)
+  const [draft, setDraft] = useState<EditDraft>(() => draftFromLoop(baseline))
   const isFolderWorkspace = useIsFolderWorkspace(loop.worktreeId)
   const update = (patch: Partial<EditDraft>): void => setDraft((d) => ({ ...d, ...patch }))
-  const outcome = buildEditPatch(draft, loop)
+  const outcome = buildEditPatch(draft, baseline, loop.config)
   const errors = 'errors' in outcome ? outcome.errors : new Set<FieldError>()
   const unchanged = 'patch' in outcome && Object.keys(outcome.patch).length === 0
   const showCost = loop.costUsd !== undefined || loop.config.caps.maxCostUsd !== undefined
-  const isQueue = loop.config.promptSource.kind === 'queue'
+  const isQueue = baseline.config.promptSource.kind === 'queue'
   const section = { draft, errors, update }
 
   return (
