@@ -1,0 +1,81 @@
+{
+  "formatVersion": 1,
+  "piBoltVersion": "1.6.0",
+  "piVersion": "1.10.0",
+  "checks": [
+    {
+      "id": "versions",
+      "title": "Versions",
+      "model": "none",
+      "status": "works"
+    },
+    {
+      "id": "extension-loading",
+      "title": "Extension loading",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "save-before-edit",
+      "title": "Save before edit",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "block-edit",
+      "title": "Block an edit",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "broken-extension",
+      "title": "Broken extension",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "trim-output",
+      "title": "Trim output",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "branch-back",
+      "title": "Branch back",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "close-and-reopen",
+      "title": "Close and reopen",
+      "model": "stand-in",
+      "status": "does-not-work",
+      "expected": "a chat closed right after branching back reopens at the chosen point",
+      "actual": "after reopening, the abandoned messages were still sent to the model"
+    },
+    {
+      "id": "change-request",
+      "title": "Change a request",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
+      "id": "claude-5-6-model",
+      "title": "Claude 5.6 model",
+      "model": "claude",
+      "status": "works"
+    },
+    {
+      "id": "context-clearing",
+      "title": "Context clearing",
+      "model": "claude",
+      "status": "works"
+    },
+    {
+      "id": "signed-compaction",
+      "title": "Signed compaction",
+      "model": "claude",
+      "status": "works"
+    }
+  ]
+}
