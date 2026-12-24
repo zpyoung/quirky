@@ -147,6 +147,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "plugin-tab-update-review",
+      "sourceSha": "1806bbf3d1abd47e7da74c20607d957c387da4c7",
+      "runId": 51583307007,
+      "specs": ["tests/e2e/plugin-sidebar-navigation.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-workflow-panels",
       "sourceSha": "c103d055a8e19a87cb7cf14e271755f9f1b6464d",
       "runId": 49668036298,

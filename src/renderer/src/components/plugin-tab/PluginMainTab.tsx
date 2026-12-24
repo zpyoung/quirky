@@ -4,8 +4,10 @@ import { Button } from '@/components/ui/button'
 import { SECURITY_SURFACE_CLASS } from '@/components/ui/security-surface'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
+import { useAppStore } from '@/store'
 import { ensurePluginPanelsLoaded, usePluginPanelsStore } from '@/store/plugin-panels'
 import type { PluginHostListEntry } from '../../../../preload/api-types'
+import { usePluginApprovalRequest } from '../settings/plugin-approval-request'
 import PluginPanel from '../right-sidebar/PluginPanel'
 
 type PluginMainTabProps = {
@@ -19,6 +21,14 @@ type ServiceStatusPush = { state: PluginHostService['state']; detail?: string }
 
 function pluginKeyFromTabKey(tabKey: string): string {
   return tabKey.slice('plugin:'.length).split('/')[0] ?? tabKey
+}
+
+/** Takes the person to the plugin's permission review on the Plugins page; enabling never skips it. */
+function openPluginReview(pluginKey: string): void {
+  usePluginApprovalRequest.setState({ consentPluginKey: pluginKey })
+  const { openSettingsPage, openSettingsTarget } = useAppStore.getState()
+  openSettingsPage()
+  openSettingsTarget({ pane: 'plugins', repoId: null, sectionId: 'plugins' })
 }
 
 function formatRetryCountdown(remainingMs: number): string {
@@ -257,11 +267,45 @@ export function PluginMainTab({ tabKey, tabId }: PluginMainTabProps): React.JSX.
     )
   }
 
-  if (entry.status === 'disabled' || entry.status === 'pending') {
+  if (entry.status === 'pending') {
+    return (
+      <PluginTabPlaceholder
+        title={translate(
+          'components.pluginTab.review.title',
+          '{{value0}} is waiting for your review',
+          { value0: entry.name }
+        )}
+        description={
+          entry.needsReconsent
+            ? translate(
+                'components.pluginTab.review.updateBody',
+                'It was updated since you last approved it. Review the update to show this tab.'
+              )
+            : translate(
+                'components.pluginTab.review.firstBody',
+                'Review what it asks for to turn it on and show this tab.'
+              )
+        }
+        action={
+          <Button size="sm" onClick={() => openPluginReview(entry.pluginKey)}>
+            {translate('components.pluginTab.review.action', 'Review')}
+          </Button>
+        }
+      />
+    )
+  }
+
+  if (entry.status === 'disabled') {
     const enable = (): void => {
       setEnabling(true)
       window.api.plugins
         .setEnabled({ pluginKey: entry.pluginKey, enabled: true })
+        .then((nextPlugins) => {
+          const next = nextPlugins.find((plugin) => plugin.pluginKey === entry.pluginKey)
+          if (next?.status === 'pending') {
+            openPluginReview(entry.pluginKey)
+          }
+        })
         .catch((error: unknown) => {
           toast.error(error instanceof Error ? error.message : String(error))
         })

@@ -132,6 +132,17 @@ describe('plugin approvals in Settings', () => {
     })
   })
 
+  it('opens the first review a plugin tab asked for when the plugin was never approved', async () => {
+    list.mockResolvedValue([{ ...pendingWorker, needsReconsent: false }])
+    usePluginApprovalRequest.setState({ consentPluginKey: partsOnly.pluginKey })
+
+    await renderSection()
+
+    expect(findButton('Base consent')).toBeTruthy()
+    expect(usePluginApprovalRequest.getState().consentPluginKey).toBeNull()
+    expect(consent).not.toHaveBeenCalled()
+  })
+
   it('drops a queued consent request if the plugin is already approved', async () => {
     usePluginApprovalRequest.setState({ consentPluginKey: partsOnly.pluginKey })
 
