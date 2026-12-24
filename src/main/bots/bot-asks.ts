@@ -3,14 +3,16 @@ import {
   isTerminalAskStatus,
   type AskAnswer
 } from '../../shared/fork-ask-question-tool/ask-answer-envelope'
-import type {
-  AskRegistryEvent,
-  AskSpec
-} from '../../shared/fork-ask-question-tool/ask-question-schema'
-import type { BotDefinition, BotItem } from '../../shared/bots/bot-types'
+import type { AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
+import {
+  BOT_OPEN_ITEM_STATUSES,
+  type BotDefinition,
+  type BotItem
+} from '../../shared/bots/bot-types'
 import type { AskRegistry } from '../fork-ask-question-tool/ask-registry'
 import type { BotRuntime } from './bot-runtime'
 import { deliverBotOccurrence } from './bot-delivery-occurrence'
+import { answersHeldByCap } from './bot-item-limits'
 
 export const BOT_ASK_REQUEST_ID_PREFIX = 'bot-ask:'
 const ASK_KEY_PREFIX = 'ask:'
@@ -30,7 +32,8 @@ export type BotAskPort = {
   openAsks(itemId: string): string[]
 }
 
-type PendingAsk = { botId: string; itemId: string; reason: AskReason }
+/** `question` is absent on asks an older build stored. */
+type PendingAsk = { botId: string; itemId: string; reason: AskReason; question?: string }
 
 export type BotAskRegistry = Pick<AskRegistry, 'register' | 'waitChunk' | 'onAskChanged' | 'cancel'>
 
@@ -44,13 +47,18 @@ function answerText(answer: AskAnswer | undefined): string | null {
   return String(answer.value)
 }
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 function isPendingAsk(value: unknown): value is PendingAsk {
   return (
     typeof value === 'object' &&
     value !== null &&
     typeof Reflect.get(value, 'botId') === 'string' &&
     typeof Reflect.get(value, 'itemId') === 'string' &&
-    ['cap', 'question', 'expired'].includes(String(Reflect.get(value, 'reason')))
+    ['cap', 'question', 'expired'].includes(String(Reflect.get(value, 'reason'))) &&
+    ['string', 'undefined'].includes(typeof Reflect.get(value, 'question'))
   )
 }
 
@@ -70,7 +78,17 @@ export class BotAsks implements BotAskPort {
   ) {}
 
   start(): void {
-    this.stop ??= this.registry().onAskChanged((event) => this.onEvent(event))
+    if (this.stop !== null) {
+      return
+    }
+    this.stop = this.registry().onAskChanged((event) => {
+      if (isTerminalAskStatus(event.status)) {
+        this.settle(event.askId)
+      }
+    })
+    void this.settleMissed().catch((error: unknown) =>
+      this.warn('saved bot questions could not be checked', { error: errorText(error) })
+    )
   }
 
   dispose(): void {
@@ -119,7 +137,12 @@ export class BotAsks implements BotAskPort {
       this.registry().cancel(askId, 'agent')
       return { askId }
     }
-    const pending: PendingAsk = { botId: input.bot.id, itemId: input.item.id, reason: input.reason }
+    const pending: PendingAsk = {
+      botId: input.bot.id,
+      itemId: input.item.id,
+      reason: input.reason,
+      question: input.item.question ?? input.question
+    }
     const { store } = this.runtime
     store.setSetting(`${ASK_KEY_PREFIX}${askId}`, pending)
     store.setSetting(`${ITEM_ASKS_KEY_PREFIX}${input.item.id}`, [
@@ -145,7 +168,7 @@ export class BotAsks implements BotAskPort {
       } catch (error) {
         this.warn('a bot question could not be withdrawn', {
           askId,
-          error: error instanceof Error ? error.message : String(error)
+          error: errorText(error)
         })
       }
     }
@@ -161,27 +184,41 @@ export class BotAsks implements BotAskPort {
     )
   }
 
-  private onEvent(event: AskRegistryEvent): void {
-    if (!isTerminalAskStatus(event.status)) {
-      return
+  /** Settles questions that ended before `start` subscribed; the registry never repeats an event. */
+  private async settleMissed(): Promise<void> {
+    const { store } = this.runtime
+    const items = store.listBots().flatMap((bot) => store.listOpenItems(bot.id))
+    for (const item of items) {
+      for (const askId of this.openAsks(item.id)) {
+        try {
+          const { status } = await this.registry().waitChunk(askId, 0, new AbortController().signal)
+          if (isTerminalAskStatus(status) && !this.settle(askId)) {
+            this.forget(askId, item.id)
+          }
+        } catch (error) {
+          this.warn('a saved bot question could not be checked', { askId, error: errorText(error) })
+        }
+      }
     }
-    const pending = this.runtime.store.getSetting(`${ASK_KEY_PREFIX}${event.askId}`)
+  }
+
+  /** Takes an ended ask off its item and applies its answer once; false when it has no saved record. */
+  private settle(askId: string): boolean {
+    const pending = this.runtime.store.getSetting(`${ASK_KEY_PREFIX}${askId}`)
     if (!isPendingAsk(pending)) {
-      return
+      return false
     }
-    this.forget(event.askId, pending.itemId)
-    void this.answered(event.askId, pending).catch((error: unknown) =>
-      this.warn('a bot answer could not be delivered', {
-        askId: event.askId,
-        error: error instanceof Error ? error.message : String(error)
-      })
+    this.forget(askId, pending.itemId)
+    void this.answered(askId, pending).catch((error: unknown) =>
+      this.warn('a bot answer could not be delivered', { askId, error: errorText(error) })
     )
+    return true
   }
 
   /**
-   * Applies an answer only while it still means something: the bot exists and the item is still
-   * open and needing you, the status the ask set. A late answer to a closed or deleted item does
-   * nothing.
+   * Applies an answer while the bot exists and the item is open, whatever its status: other
+   * questions may be open too, or the item may have moved on. A late answer to a closed or deleted
+   * item does nothing. An answer to a capped item is held for the wake that resumes it.
    */
   private async answered(askId: string, pending: PendingAsk): Promise<void> {
     const envelope = await this.registry().waitChunk(askId, 0, new AbortController().signal)
@@ -193,7 +230,7 @@ export class BotAsks implements BotAskPort {
       bot.deletedAt !== null ||
       item === null ||
       item.botId !== bot.id ||
-      item.status !== 'needs-you'
+      !BOT_OPEN_ITEM_STATUSES.includes(item.status)
     ) {
       return
     }
@@ -205,14 +242,34 @@ export class BotAsks implements BotAskPort {
       store.addActivity(item.id, 'note', `Question ${envelope.status.replace('_', ' ')}`)
       return
     }
-    store.addActivity(item.id, 'answered', answer)
     if (pending.reason === 'cap') {
+      if (item.cappedAt === null) {
+        return
+      }
+      // read before this answer is recorded, so the bot isn't told "Resume" as an answer
+      const held = answersHeldByCap(store, item)
+      store.addActivity(item.id, 'answered', answer)
       await (answer === 'Resume'
-        ? this.runtime.resumeAndWake(item.id)
+        ? this.runtime.resumeAndWake(item.id, held)
         : this.runtime.cancelItem(item.id, 'Canceled at its cap'))
       return
     }
-    store.saveItem({ ...item, status: 'working', question: null, updatedAt: Date.now() })
+    store.addActivity(item.id, 'answered', answer)
+    if (item.cappedAt !== null) {
+      return
+    }
+    const nextAskId = this.openAsks(item.id).at(-1)
+    const nextAsk =
+      nextAskId === undefined ? null : store.getSetting(`${ASK_KEY_PREFIX}${nextAskId}`)
+    store.saveItem({
+      ...item,
+      ...(isPendingAsk(nextAsk)
+        ? { status: 'needs-you', question: nextAsk.question ?? item.question }
+        : { status: 'working', question: null }),
+      waitingOn: null,
+      waitingSince: null,
+      updatedAt: Date.now()
+    })
     await deliverBotOccurrence(this.runtime, {
       occurrenceKey: `answer:${askId}`,
       source: 'owner-answer',

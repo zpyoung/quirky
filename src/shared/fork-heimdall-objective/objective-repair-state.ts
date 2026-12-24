@@ -9,7 +9,7 @@ import {
 } from './decision-context'
 import type { ObjectiveWorld } from './detail-types'
 
-const RUNNING_DISPATCH_STATES = new Set([
+export const RUNNING_DISPATCH_STATES = new Set([
   'running',
   'waiting-to-apply',
   'applying',
