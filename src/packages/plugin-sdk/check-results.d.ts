@@ -10,6 +10,8 @@ export type CheckStatus =
   | 'unavailable'
   | 'stale'
 
+export const CHECK_STATUSES: readonly CheckStatus[]
+
 export type CheckInput =
   | {
       kind: 'git-worktree'

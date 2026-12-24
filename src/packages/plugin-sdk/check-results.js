@@ -1,11 +1,19 @@
 export const CHECK_RESULT_VERSION = 1
 export const CHECK_EVIDENCE_LIMIT = 16
+export const CHECK_STATUSES = [
+  'passed',
+  'failed',
+  'pending',
+  'canceled',
+  'skipped',
+  'unavailable',
+  'stale'
+]
 
 const DIGEST = /^[0-9a-f]{64}$/
 const OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
 // No whitespace, so a command or log line can't travel as a reason or reference.
 const TOKEN = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/
-const STATUSES = ['passed', 'failed', 'pending', 'canceled', 'skipped', 'unavailable', 'stale']
 const BINDING_KEYS = [
   'version',
   'checkId',
@@ -108,7 +116,7 @@ function readProblem(value, keys, name) {
     value.version === CHECK_RESULT_VERSION &&
     isBinding(value) &&
     (keys !== RESULT_KEYS ||
-      (STATUSES.includes(value.status) &&
+      (CHECK_STATUSES.includes(value.status) &&
         nullable(value.reason, TOKEN) &&
         typeof value.observedAt === 'string' &&
         value.observedAt.length <= 64 &&
