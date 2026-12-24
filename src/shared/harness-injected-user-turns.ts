@@ -42,6 +42,7 @@ const KNOWN_HARNESS_TAG_NAMES = new Set([
 const COMPACT_CONTINUATION_PREFIX = 'this session is being continued from a previous conversation'
 const HARNESS_INJECTED_TURN_PREFIXES = [
   '<channel source=',
+  '<send_user_message_question_reply>',
   '[request interrupted',
   'a message arrived from ',
   'another claude session sent a message',

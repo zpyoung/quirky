@@ -17,8 +17,8 @@
     },
     {
       "id": "agent-board-job-labels",
-      "sourceSha": "c4ec2dbb8ac9b4e5a7d62c44a7f2f0d91f285bb4",
-      "runId": 51423636359,
+      "sourceSha": "bf87709a4e493c694bb7f5f409b7ea065b722645",
+      "runId": 51468529908,
       "specs": ["tests/e2e/agent-dashboard-job-labels.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },

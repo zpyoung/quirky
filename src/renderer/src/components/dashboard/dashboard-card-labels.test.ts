@@ -38,14 +38,14 @@ function row(leafId: string, sessionId: string): DashboardAgentRow {
   const entry: AgentStatusEntry = {
     state: 'working',
     prompt: '',
-    updatedAt: 0,
-    stateStartedAt: 0,
+    updatedAt: 100,
+    stateStartedAt: 100,
     stateHistory: [],
     agentType: 'claude',
     paneKey,
     providerSession: { key: 'session_id', id: sessionId }
   }
-  return { paneKey, entry, tab: TAB, agentType: 'claude', state: 'working', startedAt: 0 }
+  return { paneKey, entry, tab: TAB, agentType: 'claude', state: 'working', startedAt: 100 }
 }
 
 const DISPATCH_PROMPT = `${QUIRKY_DISPATCH_PROMPT_LEAD_LINE}
@@ -224,6 +224,86 @@ describe('rowConversationName', () => {
     expect(rowConversationName(agent, true, undefined, undefined)).toBe('Snooze a change, web page')
   })
 
+  it.each([
+    {
+      taskId: 'task_d70e9b68236e',
+      dispatchId: 'dispatch-1',
+      taskTitle: 'WRK2-20: show muted repos on week page'
+    },
+    { taskId: 'task_d70e9b68236e', dispatchId: 'dispatch-1' },
+    undefined
+  ])('replaces a worker launch code with its job, including on older hosts', (orchestration) => {
+    const prompt = DISPATCH_PROMPT.replace('task-1', 'task_d70e9b68236e').replace(
+      'Snooze a change, web page',
+      'WRK2-20: show muted repos on week page'
+    )
+    const agent = taskRow(
+      prompt,
+      {
+        customTitle: 'worker-task_d70e9b68236e',
+        title: 'worker-task_d70e9b68236e',
+        generatedTitle: deriveGeneratedTabTitle('WRK2-20: show muted repos on week page')
+      },
+      { orchestration }
+    )
+    for (const generatedTitlesEnabled of [false, true]) {
+      expect(rowConversationName(agent, generatedTitlesEnabled, undefined, undefined)).toBe(
+        'WRK2-20: show muted repos on week page'
+      )
+    }
+  })
+
+  it('recognizes a launch title from a known task even without the legacy task-id format', () => {
+    const agent = taskRow(
+      DISPATCH_PROMPT,
+      { customTitle: 'worker-task-1', title: 'worker-task-1' },
+      { orchestration: { taskId: 'task-1', dispatchId: 'dispatch-1' } }
+    )
+    expect(rowConversationName(agent, false, undefined, undefined)).toBe(
+      'Snooze a change, web page'
+    )
+  })
+
+  it('leaves the workspace fallback available when a launch code has no job text', () => {
+    const agent = taskRow(QUIRKY_DISPATCH_PROMPT_LEAD_LINE, {
+      customTitle: 'worker-task_d70e9b68236e',
+      title: 'worker-task_d70e9b68236e',
+      generatedTitle: 'worker-task_d70e9b68236e'
+    })
+    expect(rowConversationName(agent, true, undefined, undefined)).toBeUndefined()
+  })
+
+  it.each([
+    { customTitle: 'Week page helper' },
+    { quickCommandLabel: 'Week page command' },
+    {
+      aiVaultTitle: {
+        agent: 'claude' as const,
+        sessionId: 'session-a',
+        kind: 'named' as const,
+        title: 'Week page session'
+      }
+    }
+  ])('keeps a chosen name ahead of a worker launch code and task text', (overrides) => {
+    const agent = taskRow(DISPATCH_PROMPT, {
+      customTitle: 'worker-task_d70e9b68236e',
+      title: 'worker-task_d70e9b68236e',
+      ...overrides
+    })
+    expect(rowConversationName(agent, false, undefined, undefined)).toBe(
+      overrides.customTitle ?? overrides.quickCommandLabel ?? overrides.aiVaultTitle?.title
+    )
+  })
+
+  it('keeps a custom worker-like name that does not match the known task', () => {
+    const agent = taskRow(
+      DISPATCH_PROMPT,
+      { customTitle: 'worker-task_d70e9b68236e' },
+      { orchestration: { taskId: 'task-1', dispatchId: 'dispatch-1' } }
+    )
+    expect(rowConversationName(agent, false, undefined, undefined)).toBe('worker-task_d70e9b68236e')
+  })
+
   it('does not revive a stale job label after the worker moves to another task', () => {
     const agent = taskRow(
       'You are working inside Quirky, a multi-agent IDE. Your task ID is: task-2 === TASK === Share layouts',
@@ -338,6 +418,123 @@ describe('rowConversationName', () => {
         rowConversationName(taskRow(DISPATCH_PROMPT, tabOverrides), false, undefined, undefined)
       ).toBe(title)
     }
+  })
+
+  it.each([
+    { customTitle: 'let me pin a' },
+    { quickCommandLabel: 'let me pin a' },
+    {
+      aiVaultTitle: {
+        agent: 'claude' as const,
+        sessionId: 'session-a',
+        title: 'let me pin a',
+        kind: 'named' as const
+      }
+    }
+  ])('keeps chosen names even when they match a provisional prompt', (overrides) => {
+    expect(
+      rowConversationName(
+        taskRow('let me pin a', { title: 'let me pin a', ...overrides }),
+        false,
+        undefined,
+        undefined,
+        { worktreeName: 'wrk5-5-pin-a-message', repoName: 'Group chat' }
+      )
+    ).toBe('let me pin a')
+  })
+
+  it.each([
+    { title: 'let me pin a', workspaceName: 'wrk5-5-pin-a-message' },
+    { title: 'pando remove tel', workspaceName: 'wrk4-20-remove-says-space-freed' }
+  ])(
+    'uses the workspace job instead of the early native prompt seed "$title"',
+    ({ title, workspaceName }) => {
+      expect(
+        rowConversationName(taskRow(title, { title }), false, undefined, undefined, {
+          worktreeName: workspaceName,
+          repoName: 'Project'
+        })
+      ).toBeUndefined()
+    }
+  )
+
+  it('uses the workspace instead of a provider fallback prompt', () => {
+    const agent = taskRow('Check progress', {
+      aiVaultTitle: {
+        agent: 'claude',
+        sessionId: 'session-a',
+        kind: 'fallback',
+        title: 'pando remove tel'
+      }
+    })
+    expect(
+      rowConversationName(agent, false, undefined, undefined, {
+        worktreeName: 'wrk4-20-remove-says-space-freed',
+        repoName: 'Pando'
+      })
+    ).toBeUndefined()
+  })
+
+  it.each([
+    {
+      prompt: 'Check merged worktrees before removing them',
+      expected: 'Check merged worktrees before removing them'
+    },
+    { prompt: "From the user's avatar.", expected: 'Runewright' }
+  ])(
+    'names a primary-workspace card from the request or project: $expected',
+    ({ prompt, expected }) => {
+      expect(
+        rowConversationName(taskRow(prompt, { title: 'main' }), false, undefined, undefined, {
+          worktreeName: 'main',
+          repoName: 'Runewright'
+        })
+      ).toBe(expected)
+    }
+  )
+
+  it('hides a question reply reported as a title and prompt by an older host', () => {
+    const reply = '<send_user_message_question_reply> [{"answer":"One agent"}]'
+    const agent = taskRow(reply, { title: reply })
+    expect(
+      rowConversationName(agent, false, undefined, undefined, {
+        worktreeName: 'watch-quiet-hours',
+        repoName: 'ShopScout'
+      })
+    ).toBeUndefined()
+    expect(rowTask(agent)).toBe('')
+    expect(dashboardPromptText(agent.entry)).toBe('')
+  })
+
+  it('uses the workspace when the enabled generated title only capitalizes a prompt fragment', () => {
+    const prompt = 'let me pin a'
+    const agent = taskRow(prompt, {
+      title: 'Codex',
+      generatedTitle: deriveGeneratedTabTitle(prompt)
+    })
+    expect(
+      rowConversationName(agent, true, undefined, undefined, {
+        worktreeName: 'wrk5-5-pin-a-message',
+        repoName: 'Group chat'
+      })
+    ).toBeUndefined()
+  })
+
+  it('prefers the dispatch job over a provisional native title', () => {
+    const agent = taskRow(
+      DISPATCH_PROMPT,
+      { title: 'Build the snooze' },
+      {
+        orchestration: {
+          taskId: 'task-1',
+          dispatchId: 'dispatch-1',
+          taskTitle: 'Snooze a change, web page'
+        }
+      }
+    )
+    expect(rowConversationName(agent, false, undefined, undefined)).toBe(
+      'Snooze a change, web page'
+    )
   })
 
   it('publishes a provider title only for the split-pane session that owns it', () => {
