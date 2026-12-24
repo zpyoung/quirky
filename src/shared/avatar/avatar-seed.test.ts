@@ -42,6 +42,9 @@ describe('avatar issue filing briefing', () => {
       expect(seed).toContain('rebuildable files do not need deleting first')
       expect(seed).toContain('Never send an agent to delete files or run `git worktree remove`')
       expect(seed).toContain('keep inspection tasks read-only')
+      expect(seed).toMatch(/name an agent by its job or its readable name, never by a term_ handle/)
+      expect(seed).toContain('the Claude that built the scroll position, or just a Claude')
+      expect(seed).toMatch(/Keep internal routing handles in tool arguments, not in your report/)
     }
   )
 })

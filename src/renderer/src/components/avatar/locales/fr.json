@@ -52,6 +52,7 @@
           "workstream_other": "{{count}} flux de travail"
         },
         "claim": {
+          "agent": "agent",
           "checked": "{{label}} · {{state}} · vérifié {{time}}",
           "relayed": "selon {{source}} · {{age}}"
         },

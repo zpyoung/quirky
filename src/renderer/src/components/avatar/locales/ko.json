@@ -52,6 +52,7 @@
           "workstream_other": "워크스트림 {{count}}개"
         },
         "claim": {
+          "agent": "에이전트",
           "checked": "{{label}} · {{state}} · {{time}} 확인",
           "relayed": "{{source}} 전달 · {{age}}"
         },
