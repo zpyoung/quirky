@@ -192,7 +192,7 @@ export class TerminalSpawnGate {
     if (this.mode === 'observe' || decision.kind === 'admit') {
       // Why reserve before recording: a refused fork must not be logged as admitted.
       if (!this.host.tryReserve(this.state, maximum)) {
-        this.refuseAtHostCap(facts, charge, maximum)
+        this.refuseAtHostCap(facts, charge, maximum, others.terminals)
       }
       this.record(decision, charge, facts, !alreadyWaited)
       return { kind: 'lease', lease: this.lease(facts, charge, now) }
@@ -202,7 +202,7 @@ export class TerminalSpawnGate {
       decision.kind === 'wait' &&
       this.host.terminals(this.state) + 1 + others.terminals > maximum
     ) {
-      this.refuseAtHostCap(facts, charge, maximum)
+      this.refuseAtHostCap(facts, charge, maximum, others.terminals)
     }
     this.record(decision, charge, facts, !alreadyWaited)
     if (decision.kind === 'defer') {
@@ -259,6 +259,11 @@ export class TerminalSpawnGate {
     }
   }
 
+  /** This daemon's terminals plus every other daemon's on the host, as the host cap compares them. */
+  terminalsInUse(): number {
+    return this.host.terminals(this.state) + this.host.readOthers(this.now()).terminals
+  }
+
   /** Starts keeping this daemon's entry in the host's shared count fresh. */
   startHostTerminals(): void {
     this.host.start()
@@ -269,13 +274,19 @@ export class TerminalSpawnGate {
     this.host.stop()
   }
 
-  private refuseAtHostCap(facts: SpawnRequestFacts, charge: SpawnCharge, maximum: number): never {
+  private refuseAtHostCap(
+    facts: SpawnRequestFacts,
+    charge: SpawnCharge,
+    maximum: number,
+    otherDaemonsTerminals: number
+  ): never {
     this.hostCapRefused += 1
     try {
       this.options.log('host-terminal-cap-reached', {
         charge,
         declaredIntent: facts.declaredIntent,
         terminals: this.host.terminals(this.state),
+        otherDaemonsTerminals,
         maxTerminals: maximum
       })
     } catch {

@@ -8,6 +8,8 @@ export type TerminalLimitStatus = {
   savedUnreadable: boolean
   editable: boolean
   daemonNonce: string
+  /** Terminals open across every Quirky on this computer, the count the maximum is checked against; older daemons omit it. */
+  terminalsInUse?: number | null
 }
 
 export type TerminalLimitUpdate = { maxTerminals: number; daemonNonce: string }

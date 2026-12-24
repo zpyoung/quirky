@@ -16,6 +16,7 @@ import { AvatarGateError } from './avatar-gate-contract'
 import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
 import { planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from './avatar-rpc-port'
+import { avatarTerminalLimitError } from './avatar-terminal-limit'
 import {
   mintBotWorkerLaunchBinding,
   type BotWorkerLaunchBinding
@@ -256,6 +257,6 @@ export async function dispatchPlan(
     if (error instanceof AvatarGateError && error.code === 'avatar_state_changed') {
       throw svc.refuse(frame, error.code, error.message, error.detail)
     }
-    throw error
+    throw error instanceof AvatarRpcCallError ? (avatarTerminalLimitError(error) ?? error) : error
   }
 }

@@ -37,6 +37,7 @@ import { setAvatarStartedTargets } from '../avatar/avatar-started-work'
 import { bindAvatarStores } from '../runtime/rpc/methods/avatar'
 import { bindAvatarUserMethods } from '../avatar/avatar-authority'
 import { startAvatar } from '../avatar/avatar-registration'
+import { startTerminalLimitWarning } from '../terminal-limit/terminal-limit-warning'
 import { startBots } from '../bots/bot-registration'
 import { startAvatarHold } from '../avatar/avatar-hold-startup'
 import { startNeedsYouSources } from '../needs-you/needs-you-sources'
@@ -171,6 +172,7 @@ export function initializeMainProcessRuntime(): QuirkyRuntimeService {
     userDataPath: getCanonicalUserDataPath(),
     isServeMode: state.isServeMode
   })
+  startTerminalLimitWarning(runtime)
   startBots(runtime, store, {
     avatarStores,
     userDataPath: getCanonicalUserDataPath(),

@@ -81,3 +81,16 @@ it('applies a confirmed save to the next fork, but an existing terminal still at
   await expect(spawn('second')).resolves.toMatchObject({ id: 'second', isReattach: true })
   expect(fork).toHaveBeenCalledTimes(2)
 })
+
+it('reports the terminals the host cap counts, so the app can warn before a start is refused', async () => {
+  const policy = new HostTerminalPolicy(
+    join(directory, 'host', 'terminals.json'),
+    {},
+    async () => 127
+  )
+  const { adapter } = await start(policy)
+  await expect(adapter.terminalLimit()).resolves.toMatchObject({ terminalsInUse: 0 })
+  await adapter.spawn({ cols: 80, rows: 24, cwd: directory, sessionId: 'first' })
+  await adapter.spawn({ cols: 80, rows: 24, cwd: directory, sessionId: 'second' })
+  await expect(adapter.terminalLimit()).resolves.toMatchObject({ terminalsInUse: 2 })
+})
