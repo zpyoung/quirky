@@ -1,16 +1,15 @@
+import { AVATAR_SEED_OPENING } from '../../../src/shared/avatar/avatar-types'
 import { nativeChatNoticeBlock } from '../../../src/shared/native-chat-notice'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 
 export const AVATAR_REFRESHED_PRESENTATION = 'avatar-refreshed'
 export const AVATAR_REFRESHED_LABEL = 'Avatar refreshed'
 
-const AVATAR_SEED_PREFIX = "You are the user's avatar:"
-
 function isAvatarSeed(message: NativeChatMessage): boolean {
   return (
     message.role === 'user' &&
     message.blocks.some(
-      (block) => block.type === 'text' && block.text.startsWith(AVATAR_SEED_PREFIX)
+      (block) => block.type === 'text' && block.text.startsWith(AVATAR_SEED_OPENING)
     )
   )
 }
