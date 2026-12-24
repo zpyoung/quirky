@@ -58,7 +58,7 @@ import { NewWorkspaceComposerAgentSection } from '@/components/new-workspace/New
 import { recordHostPluginAgents } from '@/lib/plugin-agent-directory'
 import { forgetHostModelCatalogSnapshots } from '@/runtime/host-model-catalog-snapshots'
 import { useAppStore } from '@/store'
-import AgentLaunchPicker from './AgentLaunchPicker'
+import AgentLaunchPicker, { type AgentLaunchPick } from './AgentLaunchPicker'
 
 function registeredAgents() {
   const decoded = decodeAgentSessionAgentsResult({
@@ -411,5 +411,48 @@ describe('a plugin agent in the launch picker', () => {
     expect(engineNames()).toEqual(['Claude'])
     searchFor('pi-bolt')
     expect(screen.queryByRole('radiogroup', { name: 'Pi-Bolt' })).not.toBeInTheDocument()
+  })
+})
+
+describe('the agent field of a new worktree', () => {
+  function renderField(launchPick: AgentLaunchPick) {
+    seed(['claude'])
+    render(
+      <TooltipProvider>
+        <NewWorkspaceComposerAgentSection
+          quickAgent="claude"
+          launchPick={launchPick}
+          onQuickAgentChange={vi.fn()}
+          onLaunchPickChange={vi.fn()}
+          onOpenAgentSettings={vi.fn()}
+          createDisabled={false}
+          onCreate={vi.fn()}
+          advancedOpen={false}
+          onToggleAdvanced={vi.fn()}
+          selectedRepoConnectionId={null}
+          selectedEphemeralVmRecipeId={null}
+        />
+      </TooltipProvider>
+    )
+    return screen.getByRole('button', { name: /^Claude/ })
+  }
+
+  // the person read only "Claude · Agent decides" on the field; the mode was in a hover label
+  it('says Full access on its face when Claude would start with bypass permissions on', () => {
+    const field = renderField({ agent: 'claude' })
+
+    expect(field).toHaveTextContent(/Claude/)
+    expect(field).toHaveTextContent(/Agent decides/)
+    expect(field).toHaveTextContent(/Full access/)
+  })
+
+  it('says Accept edits on its face once that mode is picked', () => {
+    const field = renderField({
+      agent: 'claude',
+      overrides: { optionValues: { permissionMode: 'accept-edits' } }
+    })
+
+    expect(field).toHaveTextContent(/Accept edits/)
+    expect(field).not.toHaveTextContent(/Full access/)
   })
 })
