@@ -203,11 +203,21 @@ function holdWait(hold: HoldSignals): LoopAction | null {
   return null
 }
 
+function unconfirmedPause(): LoopAction {
+  return pause(
+    'unverifiable',
+    'The prompt may already have reached the agent. Check its tab, then resume to send it again, or stop.'
+  )
+}
+
 function settlementOutcome(latest: IterationEvidence, input: DecideNextInput): LoopAction | null {
   if (latest.endReason === 'crashed' || latest.settlement === 'crashed') {
     return crashedAttemptCount(input.history, latest, input.state) >= 2
       ? pause('crashed')
       : { kind: 'retry-crashed', freshSession: true }
+  }
+  if (latest.settlement === 'unconfirmed') {
+    return unconfirmedPause()
   }
   if (latest.endReason === 'interrupted') {
     return pause('interrupted-by-restart')
@@ -235,7 +245,8 @@ export function decideNext(input: DecideNextInput): LoopAction {
     return pause('user', 'stop-requested')
   }
   if (hold.userPaused) {
-    return pause('user')
+    // resume forgets the evidence, so an unconfirmed send has to be said now
+    return latest?.settlement === 'unconfirmed' ? unconfirmedPause() : pause('user')
   }
   if (hold.connection === 'unverifiable') {
     return { kind: 'wait', until: 'agent-idle', reason: 'unverifiable' }

@@ -618,7 +618,8 @@ describe('LoopDriver holds and stops', () => {
     expect(h.runtime.sendTerminalAgentPrompt).toHaveBeenCalledTimes(2)
     expect(h.prompts).toHaveLength(1)
     expect(h.prompts[0]?.prompt).toContain('prefer small diffs')
-    expect(h.noteLoopWrite).toHaveBeenCalledTimes(1)
+    // the sent attempt opens and closes one window; the vetoed one notes nothing
+    expect(h.noteLoopWrite).toHaveBeenCalledTimes(2)
     expect(h.store.listIterations('loop-1').map((it) => [it.attempt, it.endReason])).toEqual([
       [0, 'settled']
     ])
