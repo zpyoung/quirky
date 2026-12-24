@@ -81,8 +81,9 @@ check fails, the runner sends its output back once, and the report counts that a
 
 ## Hidden checks
 
-- A worker gets a copy of the pinned files, the prompt and the public checks. The runner searches
-  all of it, the environment and the arguments for hidden checks, and refuses to start if it finds any.
+- A worker gets a copy of the pinned files, the prompt and the public checks. The runner searches all
+  of it, the environment and the arguments for a copy of a hidden file, its canary and its folder, and
+  refuses to start if it finds any. `verify-worker-payloads.mjs` searches line by line, in CI.
 - On a Mac, `sandbox-exec` confines a worker. It cannot read what is in the home folder, other
   disks, temporary folders or any checkout Git lists for this repository. The exceptions are its
   attempt, its sign-in and its program. It can write only to its attempt and its sign-in folder. Live
@@ -97,8 +98,16 @@ check fails, the runner sends its output back once, and the report counts that a
 
 `verify-worker-payloads.mjs` records what the runner gives each live harness for each task: the
 workspace, the environment, the arguments, the prompt and the follow-up. It fails if any of it repeats
-a hidden check or the reference answer, and also if it misses one that it plants there itself. The
-scripted arm is left out, because its replies are the reference answers.
+a line of a hidden check or of the reference answer.
+
+- Some of those lines are in the pinned files or the public checks too, such as imports. Each one that
+  gives nothing away is listed in `reviewed-answer-overlaps.mjs`. Every other one is a leak, wherever
+  it is.
+- It ignores a line with fewer than 16 letters and digits (16 characters other than spaces and quotes
+  in an answer). It cannot see an answer that was put in other words.
+- It plants every held-out line that it can recognize, and puts a hidden test title into the prompt and
+  a public check. It fails if it misses one.
+- The scripted arm is left out, because its replies are the reference answers.
 
 `verify-worker-confinement.mjs` tests both sandboxes from the inside. On Linux nothing is confined,
 so only the scripted arm runs there.
@@ -152,14 +161,14 @@ corpus, run, arms and records are the ones described above, unchanged. The expor
 - `withheld`, which names each arm and record that was held back and why. A record leaves whole or
   not at all, because its digest covers all of it.
 - `coverage`, which counts the planned, scored, exported and withheld attempts of each arm. The
-  first two match the benchmark report, withheld attempts included. Rates computed from the exported
-  records alone leave the withheld ones out.
+  first two match the report of the run, withheld attempts included. The report of a baseline leaves
+  out an arm with a withheld attempt, because its rates would have another denominator than the run's.
 
 | Withheld because         | Meaning                                                                |
 | ------------------------ | ---------------------------------------------------------------------- |
 | `field-not-portable`     | It holds a field or a setting that `portable-baseline-fields.ts` lacks |
-| `value-not-portable`     | A value looks like a secret or like a path on somebody's machine       |
-| `held-out-answer`        | A value repeats a hidden check or a reference answer                   |
+| `value-not-portable`     | A value looks like a secret, an email address or a path on a machine   |
+| `held-out-answer`        | A value repeats a line of a hidden check or a reference answer         |
 | `configuration-withheld` | The configuration of its arm was withheld                              |
 
 - Nothing is written if the run records are invalid, if the corpus, run or arm ids cannot leave, or
@@ -167,8 +176,13 @@ corpus, run, arms and records are the ones described above, unchanged. The expor
 - A failed attempt is not withheld, not even as `hidden-check-exposed`. Its record holds no answer.
 - The reader refuses a changed baseline and any version but its own. The version is the major version,
   and every change of shape gets a new one. The digests show changes. They are not signatures.
-- `importBaseline` in `baseline-import.ts` goes by `recordId`, so a second import adds nothing. If a
-  known attempt has another result, it refuses the whole baseline.
+- `importBaseline` in `baseline-import.ts` goes by `recordId`, so a second import adds nothing. It
+  refuses the whole baseline if a known attempt has another result, or if a known run has other tasks
+  or settings.
+- A withheld attempt and a full copy of it count once, and the full copy is kept. So a run can be
+  exported again after a setting is allowed. Only their arm and status can be compared.
+- Secrets are recognized by the formats in `crash-report-redaction.ts`. One without a known format,
+  such as a bare random string, is not recognized. Read the ids and model names before sharing.
 - Names are short tokens, but a person's name in an arm id, a run id or a model name is not recognized.
 - These are offline tools. A lint rule keeps the app from importing anything in this folder, and the
   packaged app leaves `config/` out.
