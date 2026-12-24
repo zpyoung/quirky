@@ -39,6 +39,7 @@ import {
   structuredAgentSessionSendBlock
 } from './structured-agent-session-send-preparation'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
+import { dropDeletedCardDelivery } from '../consult/consult-lead-delivery'
 
 function invalid(message: string): {
   ok: false
@@ -289,9 +290,11 @@ export function deleteQueuedStructuredAgentMessage(
         },
         ctx.operationReceipt
       )
-      return withdrawn.length > 0
-        ? { ok: true, value: { deleted: true, messageId } }
-        : { ok: true, value: { deleted: false, messageId, disposition: 'withdrawn' } }
+      if (withdrawn.length === 0) {
+        return { ok: true, value: { deleted: false, messageId, disposition: 'withdrawn' } }
+      }
+      dropDeletedCardDelivery(ctx.sessionId, messageId)
+      return { ok: true, value: { deleted: true, messageId } }
     },
     // The receipt alone answers, so a pruned tombstone cannot lose it.
     replay: (_ctx, _outcome, receipt) => {

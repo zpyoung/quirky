@@ -9,7 +9,8 @@ import {
   type AgentJournalItemBody,
   type AgentJournalItemIdentity,
   type AgentJournalMessageItem,
-  type AgentJournalRenderItem
+  type AgentJournalRenderItem,
+  type AgentJournalSubmission
 } from '../../../shared/agent-session-journal-types'
 import {
   openPointIdentity,
@@ -17,10 +18,13 @@ import {
 } from '../../../shared/consult/consult-journal-items'
 import { isConversationalHandoffSend } from '../harness-switch/harness-switch-handoff-delivery'
 import type { JournalItemAppendOptions } from '../agent-session-journal/journal-store-contracts'
+import type { QueuedMessageRow } from '../agent-session-journal/queued-message-table'
 
-/** The replies an owner's `@@` message is delivered with, matched to the send by its words. */
+/** The replies an owner's `@@` message is delivered with. */
 type OwnerConsultDelivery = {
   consultId: string
+  /** The send's operation id, which its queued card keeps through an edit or a Send all. */
+  messageId: string
   ownerText: string
   replies: string
 }
@@ -36,14 +40,15 @@ export function queueOwnerConsultDelivery(
   ownerDeliveries.set(leadSessionId, [...(ownerDeliveries.get(leadSessionId) ?? []), delivery])
 }
 
-/** Puts `context` ahead of the lead send whose words are exactly `words`, as a debate turn's
- *  instruction rides a short message the chat shows. */
-export function queueLeadContextForWords(
+/** Puts `context` ahead of the lead send `messageId`, as a debate turn's instruction rides a
+ *  short message the chat shows. */
+export function queueLeadTurnContext(
   leadSessionId: string,
-  delivery: { id: string; words: string; context: string }
+  delivery: { id: string; messageId: string; words: string; context: string }
 ): void {
   queueOwnerConsultDelivery(leadSessionId, {
     consultId: delivery.id,
+    messageId: delivery.messageId,
     ownerText: delivery.words,
     replies: delivery.context
   })
@@ -51,9 +56,19 @@ export function queueLeadContextForWords(
 
 /** Drops replies a send no longer carries, such as one refused before it reached the lead. */
 export function dropOwnerConsultDelivery(leadSessionId: string, consultId: string): void {
-  const kept = (ownerDeliveries.get(leadSessionId) ?? []).filter(
-    (delivery) => delivery.consultId !== consultId
-  )
+  dropDeliveries(leadSessionId, (delivery) => delivery.consultId === consultId)
+}
+
+/** Drops the replies a deleted card held, so a later message with its words never takes them. */
+export function dropDeletedCardDelivery(leadSessionId: string, messageId: string): void {
+  dropDeliveries(leadSessionId, (delivery) => delivery.messageId === messageId)
+}
+
+function dropDeliveries(
+  leadSessionId: string,
+  dropped: (delivery: OwnerConsultDelivery) => boolean
+): void {
+  const kept = (ownerDeliveries.get(leadSessionId) ?? []).filter((delivery) => !dropped(delivery))
   if (kept.length > 0) {
     ownerDeliveries.set(leadSessionId, kept)
   } else {
@@ -83,9 +98,12 @@ export type ConsultLeadDeliveryContext = {
       body: AgentJournalItemBody,
       options: JournalItemAppendOptions
     ): Promise<unknown>
+    queuedMessages: { list(): readonly Pick<QueuedMessageRow, 'messageId' | 'consumedAs'>[] }
   }
   fence: number
 }
+
+type ConsultLeadSubmission = Pick<AgentJournalSubmission, 'clientMessageId' | 'queuedMessageId'>
 
 export type AttachedConsultContext = {
   body: AgentJournalMessageItem
@@ -128,28 +146,54 @@ export function openPointResolutionLine(point: AgentJournalOpenPointItem): strin
 export function attachConsultContext(
   ctx: ConsultLeadDeliveryContext,
   sent: AgentJournalMessageItem,
-  delivered: AgentJournalMessageItem
+  delivered: AgentJournalMessageItem,
+  submission: ConsultLeadSubmission
 ): AttachedConsultContext | null {
   try {
-    return consultContextFor(ctx, sent, delivered)
+    return consultContextFor(ctx, sent, delivered, submission)
   } catch {
     // every chat's sends pass through here; a consult fault must never fail one
     return null
   }
 }
 
+/** The deliveries `submission` carries, in queue order. A send matching none by id is matched by
+ *  its words, as when the owner resends a refused message under a new id. */
+function ownerDeliveriesFor(
+  ctx: ConsultLeadDeliveryContext,
+  submission: ConsultLeadSubmission,
+  words: string
+): OwnerConsultDelivery[] {
+  const owed = ownerDeliveries.get(ctx.sessionId)
+  if (!owed) {
+    return []
+  }
+  const { clientMessageId, queuedMessageId } = submission
+  // a Send all's submission names only its first card, so the rest are found by what took them
+  const cards = ctx.journal.queuedMessages
+    .list()
+    .filter((card) => card.consumedAs === clientMessageId)
+  const messageIds = new Set([
+    clientMessageId,
+    ...(queuedMessageId === undefined ? [] : [queuedMessageId]),
+    ...cards.map((card) => card.messageId)
+  ])
+  const carried = [...messageIds].flatMap((id) => owed.filter(({ messageId }) => messageId === id))
+  return carried.length > 0
+    ? carried
+    : owed.filter(({ ownerText }) => ownerText === words).slice(0, 1)
+}
+
 function consultContextFor(
   ctx: ConsultLeadDeliveryContext,
   sent: AgentJournalMessageItem,
-  delivered: AgentJournalMessageItem
+  delivered: AgentJournalMessageItem,
+  submission: ConsultLeadSubmission
 ): AttachedConsultContext | null {
   if (!isConversationalHandoffSend(sent, undefined)) {
     return null
   }
-  const words = wordsOf(sent)
-  const owner = (ownerDeliveries.get(ctx.sessionId) ?? []).find(
-    (delivery) => delivery.ownerText === words
-  )
+  const owed = ownerDeliveriesFor(ctx, submission, wordsOf(sent))
   const notes = leadNotes.get(ctx.sessionId) ?? []
   const found: { sequence: number; body: AgentJournalOpenPointItem; line: string }[] = []
   ctx.journal.visitItems((_itemId, sequence, body) => {
@@ -161,7 +205,7 @@ function consultContextFor(
   })
   const resolved = found.toSorted((a, b) => a.sequence - b.sequence)
   const sections = [
-    ...(owner ? [owner.replies] : []),
+    ...owed.map((delivery) => delivery.replies),
     ...notes.map((note) => note.text),
     ...(resolved.length > 0
       ? [`Open points the owner resolved:\n${resolved.map(({ line }) => `- ${line}`).join('\n')}`]
@@ -173,8 +217,8 @@ function consultContextFor(
   return {
     body: withContextText(delivered, sections.join('\n\n')),
     markSent: async () => {
-      if (owner) {
-        dropOwnerConsultDelivery(ctx.sessionId, owner.consultId)
+      for (const { consultId } of owed) {
+        dropOwnerConsultDelivery(ctx.sessionId, consultId)
       }
       const delivered = new Set(notes.map((note) => note.id))
       const remaining = (leadNotes.get(ctx.sessionId) ?? []).filter(
