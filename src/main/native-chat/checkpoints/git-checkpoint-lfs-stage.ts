@@ -104,6 +104,8 @@ export async function stageCheckpointFilesLfsSafe(input: {
   sparseCheckout: boolean
   updateOnly: boolean
   exclusions: readonly string[]
+  /** Stage exactly these files from the repository root, overriding ignore rules. */
+  forcedPaths?: readonly string[]
   lfsFilters: readonly string[]
   env: NodeJS.ProcessEnv
   terminationBarrier?: boolean
@@ -112,8 +114,12 @@ export async function stageCheckpointFilesLfsSafe(input: {
     env: input.env,
     ...(input.terminationBarrier ? { terminationBarrier: true } : {})
   }
-  const addFlags = [...(input.sparseCheckout ? ['--sparse'] : []), input.updateOnly ? '-u' : '-A']
-  if (input.lfsFilters.length === 0) {
+  const { forcedPaths } = input
+  const addFlags = [
+    ...(input.sparseCheckout ? ['--sparse'] : []),
+    forcedPaths ? '-f' : input.updateOnly ? '-u' : '-A'
+  ]
+  if (input.lfsFilters.length === 0 && !forcedPaths) {
     const baseArgs = [
       ...CHECKPOINT_INDEX_CONFIG,
       '-c',
@@ -152,12 +158,14 @@ export async function stageCheckpointFilesLfsSafe(input: {
     ...disableLfsFilterConfigArgs(input.lfsFilters)
   ]
   for (let attempt = 0; attempt < 2; attempt++) {
-    const dirty = await streamDirtyStatusEntries({
-      target: input.target,
-      lfsFilters: input.lfsFilters,
-      env: input.env,
-      includeUntracked: !input.updateOnly
-    })
+    const dirty = forcedPaths
+      ? forcedPaths.map((relFromTop) => ({ relFromTop, deletedInWorktree: false, untracked: true }))
+      : await streamDirtyStatusEntries({
+          target: input.target,
+          lfsFilters: input.lfsFilters,
+          env: input.env,
+          includeUntracked: !input.updateOnly
+        })
     if (dirty.length === 0) {
       return
     }
