@@ -41,6 +41,13 @@ describe('buildManagedWorktreeCreateArgs', () => {
     })
   })
 
+  it('forwards tags only when the client sent them', () => {
+    expect(build({ repo: 'id:repo-1', name: 'tagged', tags: ['urgent', 'api'] })).toMatchObject({
+      tags: ['urgent', 'api']
+    })
+    expect(build({ repo: 'id:repo-1', name: 'plain' })).not.toHaveProperty('tags')
+  })
+
   it('keeps the legacy CLI marker on a name-only create request', () => {
     const args = buildManagedWorktreeCreateArgs(
       WorktreeCreate.parse({ repo: 'id:repo-1', name: 'feature' }),

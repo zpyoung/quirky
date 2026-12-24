@@ -109,6 +109,9 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         // Why: every create through this API is an in-app action, never the CLI's parent flag.
         ...(args.parentWorkspace ? { parentWorkspaceOrigin: 'manual' } : {}),
         workspaceStatus: args.workspaceStatus,
+        ...(args.tags?.length ? { tags: args.tags } : {}),
+        // Why: Retry reuses the creation id, so a host that lost only its reply returns that checkout.
+        ...(args.creationId ? { clientMutationId: args.creationId } : {}),
         manualOrder: args.manualOrder,
         automationProvenanceRequest: args.automationProvenanceRequest,
         // Switch point: the host lists this creation under the window's id only on the dark path.

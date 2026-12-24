@@ -23,6 +23,7 @@ export const WorktreeAdoptProvisionedRoot = z.object({
   linkedGitLabIssue: create.linkedGitLabIssue,
   linkedWorkItem: create.linkedWorkItem,
   linkedItems: create.linkedItems,
+  tags: create.tags,
   linkedTaskSourceContext: create.linkedTaskSourceContext,
   workspaceStatus: create.workspaceStatus,
   manualOrder: create.manualOrder,

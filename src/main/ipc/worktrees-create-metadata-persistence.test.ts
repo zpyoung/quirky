@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { persistRuntimeManagedWorktreeSortOrder } from '../runtime/runtime-managed-worktree-metadata'
 import type { Repo } from '../../shared/repo-types'
 import {
@@ -11,6 +11,7 @@ import {
   handleMock,
   removeHandlerMock,
   listWorktreesMock,
+  addWorktreeMock,
   getPullRequestPushTargetMock,
   gitExecFileAsyncMock
 } from './worktrees-test-module-mocks'
@@ -464,6 +465,37 @@ describe('registerWorktreeHandlers', () => {
       hostWorktreeTarget({ id: 'repo-1::/workspace/feature', hostId: 'local' }),
       expect.objectContaining({ displayName: 'feature', displayNameIsPinned: true })
     )
+  })
+
+  it('assigns tags with a local create, and refuses a bad name before the checkout', async () => {
+    const assignWorktreeTags = vi.fn(() => ['Api', 'Urgent'])
+    Object.assign(store, { assignWorktreeTags })
+    onTestFinished(() => void Reflect.deleteProperty(store, 'assignWorktreeTags'))
+    listWorktreesMock.mockResolvedValue([
+      {
+        path: '/workspace/tagged',
+        head: 'abc123',
+        branch: 'tagged',
+        isBare: false,
+        isMainWorktree: false
+      }
+    ])
+    store.setWorktreeMeta.mockImplementation((_target: HostWorktreeTarget, meta) => meta)
+
+    await expect(
+      handlers['worktrees:create'](null, { repoId: 'repo-1', name: 'tagged', tags: ['ok', ' '] })
+    ).rejects.toThrow('invalid_tag_name')
+    expect(addWorktreeMock).not.toHaveBeenCalled()
+
+    const result = await handlers['worktrees:create'](null, {
+      repoId: 'repo-1',
+      name: 'tagged',
+      tags: ['urgent', 'api']
+    })
+    expect(assignWorktreeTags).toHaveBeenCalledExactlyOnceWith(undefined, {
+      add: ['urgent', 'api']
+    })
+    expect(result).toMatchObject({ worktree: { tags: ['Api', 'Urgent'] } })
   })
 
   it('persists linked issue and PR metadata during local create', async () => {

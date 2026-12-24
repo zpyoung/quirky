@@ -23,6 +23,7 @@ import {
   assertRuntimeEnvironmentCapability,
   runtimeEnvironmentSupportsCapability
 } from '../../../../runtime/runtime-rpc-client'
+import { assertTargetAssignsCreateTags } from '../../../../runtime/runtime-create-tags-capability'
 import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
 import { runtimeTargetForRepoOwner } from '@/lib/repo-runtime-owner'
 import { WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../../shared/protocol-version'
@@ -224,6 +225,9 @@ export function createCreateWorktree(
           WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY,
           'Update the remote runtime to link Jira'
         )
+      }
+      if (options?.tags?.length) {
+        await assertTargetAssignsCreateTags(target)
       }
       if (
         options?.provisionedRoot &&

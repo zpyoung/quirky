@@ -7,11 +7,8 @@ import {
   type EffectiveWorkspaceView,
   type WorkspaceViewState
 } from '../../../../../shared/workspace-view/effective-workspace-view'
-import {
-  NO_WORKSPACE_ROW_FILTERS,
-  type WorkspaceViewFilters
-} from '../../../../../shared/workspace-view/workspace-row-filters'
-import { normalizeTagName } from '../../../../../shared/worktree-tags/worktree-tag-types'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../../../../shared/workspace-view/workspace-row-filters'
+import { splitDeletedTagFilters } from '../../../../../shared/workspace-view/deleted-tag-filters'
 import type { NeedsYouEntry } from '../../../../../shared/workspace-view/needs-you'
 import {
   BUILTIN_NEEDS_YOU_VIEW_ID,
@@ -42,27 +39,6 @@ export { applyViewActivityFiltersToFilterState, applyViewFiltersToFilterState }
 
 const NO_SAVED_VIEWS: readonly SavedWorkspaceView[] = []
 const NO_NEEDS_YOU_MEMBERS: ReadonlyMap<string, NeedsYouEntry> = new Map()
-
-/**
- * The tags a view filters on that no host lists any more. Only decided once the catalog has
- * loaded, so a tag is never called deleted just because its host has not answered yet.
- */
-export function splitDeletedTagFilters(
-  filters: WorkspaceViewFilters,
-  knownTagKeys: ReadonlySet<string>,
-  catalogLoaded: boolean
-): { filters: WorkspaceViewFilters; deletedTags: string[] } {
-  if (!catalogLoaded || filters.tags.every((tag) => knownTagKeys.has(normalizeTagName(tag)))) {
-    return { filters, deletedTags: [] }
-  }
-  return {
-    filters: {
-      ...filters,
-      tags: filters.tags.filter((tag) => knownTagKeys.has(normalizeTagName(tag)))
-    },
-    deletedTags: filters.tags.filter((tag) => !knownTagKeys.has(normalizeTagName(tag)))
-  }
-}
 
 export type WindowWorkspaceView = EffectiveWorkspaceView & {
   /** Tag filters dropped because the tag no longer exists, for the filter line's note. */

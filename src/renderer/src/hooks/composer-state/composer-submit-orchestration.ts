@@ -37,7 +37,8 @@ export function useComposerSubmitOrchestration(
     setCreateError: target.asyncComposerState.setCreateError,
     setCreating: target.asyncComposerState.setCreating,
     settings: target.composerTargetStore.settings,
-    taskSourceContext: target.sourceContextState.taskSourceContext
+    taskSourceContext: target.sourceContextState.taskSourceContext,
+    workspaceTags: target.workspaceIdentityState.workspaceTags
   })
   const multipleCreateReset = useMultipleCreateReset({
     handleClearSmartNameSelection: source.issueSourceActions.handleClearSmartNameSelection,
@@ -117,6 +118,7 @@ export function useComposerSubmitOrchestration(
     settings: target.composerTargetStore.settings,
     sparseEnabled: target.asyncComposerState.sparseEnabled,
     taskSourceContext: target.sourceContextState.taskSourceContext,
+    workspaceTags: target.workspaceIdentityState.workspaceTags,
     selectedBranchIntent: target.workspaceIdentityState.reuseEligibleBranch
       ? target.workspaceIdentityState.reuseSelectedBranch
         ? 'reuse'

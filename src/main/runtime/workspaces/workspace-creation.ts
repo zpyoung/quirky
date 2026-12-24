@@ -29,6 +29,7 @@ import {
   type WorkspaceCreationHandle
 } from '../sidebar-inputs/workspace-creation-registry'
 import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-inputs-switch'
+import { assertWorkspaceCreateTags } from '../../workspace-create-tags'
 import { PORT_RANGE_EXHAUSTED_WARNING } from '../../../shared/worktree/port-block-types'
 
 export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRuntimeWithGetWorktreeTerminalProvisioningHost {
@@ -70,6 +71,7 @@ export abstract class QuirkyRuntimeWithCreateManagedWorktree extends QuirkyRunti
       args.startupLaunchPreferences
     )
 
+    assertWorkspaceCreateTags(this.store, args.tags)
     const repo = await this.resolveRepoSelector(args.repoSelector)
     // Listed from here: a create refused before its project resolved has nothing to show.
     const creation = this.workspaceCreations?.open({ creationId: args.creationId, repoId: repo.id })

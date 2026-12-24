@@ -17,6 +17,7 @@ import {
 import { gitExecFileAsync } from '../git/runner'
 import type { RuntimeStore } from './runtime-store-contract'
 import { hostWorktreeTargetForRepo } from '../persistence/host-qualified-worktree-meta'
+import { assertWorkspaceCreateTags } from '../workspace-create-tags'
 
 export type RuntimeProvisionedRootRequest = ProvisionedRootRequest & { expectedPath: string }
 
@@ -38,6 +39,7 @@ export async function adoptRuntimeProvisionedRoot(
   if (request.sparseCheckout) {
     throw new Error('Provisioned-root recipes do not support sparse checkout.')
   }
+  assertWorkspaceCreateTags(ports.store, request.tags)
   const repo = await ports.resolveRepo(repoSelector)
   if (isFolderRepo(repo) || getRepoSshConnectionId(repo)) {
     throw new Error('Provisioned-root adoption requires a Git checkout on this host.')

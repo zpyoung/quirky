@@ -27,6 +27,7 @@ import type {
 } from './runtime-worktree-agent-startup'
 import { hostWorktreeTargetForRepo } from '../persistence/host-qualified-worktree-meta'
 import { prepareFolderWorkspaceSetup } from '../folder-workspace-hooks'
+import { workspaceCreateTagFields } from '../workspace-create-tags'
 import { startRuntimeLocalWorktreeTerminals } from './runtime-local-worktree-terminal-startup'
 
 type RuntimeFolderWorktreeCreateDeps = {
@@ -113,6 +114,7 @@ export async function createRuntimeFolderWorktree(args: {
     ...(request.linkedGitLabMR !== undefined ? { linkedGitLabMR: request.linkedGitLabMR } : {}),
     ...(request.linkedWorkItem !== undefined ? { linkedWorkItem: request.linkedWorkItem } : {}),
     ...(request.linkedItems !== undefined ? { linkedItems: request.linkedItems } : {}),
+    ...workspaceCreateTagFields(deps.store, request.tags),
     ...(request.linkedTaskSourceContext !== undefined
       ? { linkedTaskSourceContext: request.linkedTaskSourceContext }
       : {}),
