@@ -12,6 +12,8 @@ vi.mock('../../rate-limit', () => ({
 
 import { detectRepositoryMergeMetadata } from './repository-merge-metadata'
 import { _resetMergeQueueCacheForTests } from './repository-merge-metadata-cache'
+import { hydrateWorkItemRepositoryMergeMetadata } from './hydrate-work-item-merge-metadata'
+import { mapPullRequestWorkItem } from '../map/work-item'
 
 const repository = { owner: 'acme', repo: 'widgets', host: 'github.com' }
 const repositorySettings = {
@@ -28,6 +30,88 @@ describe('detectRepositoryMergeMetadata', () => {
     exec.mockReset()
     _resetMergeQueueCacheForTests()
   })
+
+  it('holds Pando #38 for #37 even when the parent is not in the Tasks results', async () => {
+    const pando = { owner: 'zpyoung', repo: 'workday-pando' }
+    exec.mockResolvedValueOnce({
+      stdout: JSON.stringify({
+        data: {
+          repository: {
+            ...repositorySettings,
+            defaultBranchRef: { name: 'main' },
+            pullRequests: {
+              nodes: [
+                {
+                  number: 37,
+                  headRefName: 'wrk4-19-show-how-much-disk-space',
+                  isCrossRepository: false
+                },
+                { number: 38, headRefName: 'docs/list-by-size', isCrossRepository: false },
+                { number: 39, headRefName: 'main', isCrossRepository: true }
+              ]
+            }
+          }
+        }
+      })
+    })
+    const child = mapPullRequestWorkItem(
+      {
+        number: 38,
+        title: 'docs(list): give listing by size its own README section',
+        state: 'OPEN',
+        headRefName: 'docs/list-by-size',
+        baseRefName: 'wrk4-19-show-how-much-disk-space',
+        statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'SUCCESS' }]
+      },
+      pando
+    )
+    const [hydrated] = await hydrateWorkItemRepositoryMergeMetadata([child], pando, {})
+    expect(hydrated.mergeDependency).toEqual({
+      number: 37,
+      headRefName: 'wrk4-19-show-how-much-disk-space'
+    })
+    expect(exec).toHaveBeenCalledTimes(1)
+    expect(exec.mock.calls[0][0].join(' ')).toContain('pullRequests(first: 100, states: OPEN')
+
+    const [retargeted] = await hydrateWorkItemRepositoryMergeMetadata(
+      [{ ...child, baseRefName: 'main' }],
+      pando,
+      {}
+    )
+    expect(retargeted.mergeDependency).toBeUndefined()
+  })
+
+  it.each(['main', undefined])(
+    'keeps PRs into main mergeable despite a promotion PR (default: %s)',
+    async (defaultBranchName) => {
+      exec.mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              ...repositorySettings,
+              defaultBranchRef: defaultBranchName ? { name: defaultBranchName } : null,
+              pullRequests: {
+                nodes: [{ number: 40, headRefName: 'main', isCrossRepository: false }]
+              }
+            }
+          }
+        })
+      })
+      const item = mapPullRequestWorkItem(
+        {
+          number: 38,
+          state: 'OPEN',
+          baseRefName: 'main',
+          headRefName: 'docs/list-by-size',
+          statusCheckRollup: [{ status: 'COMPLETED', conclusion: 'SUCCESS' }]
+        },
+        repository
+      )
+      const [hydrated] = await hydrateWorkItemRepositoryMergeMetadata([item], repository, {})
+      expect(hydrated.mergeDependency).toBeUndefined()
+      expect(hydrated.checksSummary?.state).toBe('success')
+    }
+  )
 
   it('limits merge methods to what the base branch pull request rule allows', async () => {
     exec.mockResolvedValueOnce({

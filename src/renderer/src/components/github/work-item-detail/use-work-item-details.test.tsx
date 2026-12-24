@@ -30,6 +30,7 @@ vi.mock('@/lib/github-work-item-source-lookup', () => ({
 
 import { invalidateWorkItemDetailsCacheByMatch, workItemDetailsCache } from './details-cache'
 import { useGitHubWorkItemDetails } from './use-work-item-details'
+import { presentGitHubPRMergeState } from '../../github-pr-merge-state'
 
 const workItem: GitHubWorkItem = {
   id: 'pr:7',
@@ -74,16 +75,107 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function open() {
+function open(item: GitHubWorkItem = workItem) {
   return renderHook(() =>
     useGitHubWorkItemDetails({
-      workItem,
+      workItem: item,
       repoPath: '/repo',
       effectiveRepoId: 'repo-1',
       sourceContext: undefined
     })
   ).result
 }
+
+it.each(['omitted', 'explicitly undefined'])(
+  'clears a Tasks dependency when loaded details leave it %s',
+  async (dependencyField) => {
+    const row: GitHubWorkItem = {
+      ...workItem,
+      id: 'pr:42',
+      number: 42,
+      baseRefName: 'feature/a',
+      mergeDependency: { number: 41, headRefName: 'feature/a' },
+      checksSummary: { state: 'success', total: 1, passed: 1, failed: 0, pending: 0, neutral: 0 }
+    }
+    const { mergeDependency: _dependency, repoId: _repoId, ...detailItem } = row
+    const view = open(row)
+    expect(view.current.displayWorkItem?.mergeDependency).toEqual(row.mergeDependency)
+    expect(presentGitHubPRMergeState(row).directMergeAvailable).toBe(false)
+
+    await act(async () =>
+      requests[0].resolve({
+        item: {
+          ...detailItem,
+          ...(dependencyField === 'explicitly undefined' ? { mergeDependency: undefined } : {})
+        },
+        body: '',
+        comments: []
+      })
+    )
+
+    expect(view.current.displayWorkItem).toMatchObject({ repoId: row.repoId, number: 42 })
+    expect(view.current.displayWorkItem?.mergeDependency).toBeUndefined()
+    expect(presentGitHubPRMergeState(view.current.displayWorkItem ?? row)).toMatchObject({
+      directMergeAvailable: true,
+      label: 'Checks passed'
+    })
+  }
+)
+
+it('clears a Tasks dependency even when the Tasks row is newer than loaded details', async () => {
+  const row: GitHubWorkItem = {
+    ...workItem,
+    id: 'pr:42',
+    number: 42,
+    baseRefName: 'feature/a',
+    updatedAt: '2026-12-23T01:08:00Z',
+    mergeDependency: { number: 41, headRefName: 'feature/a' },
+    checksSummary: { state: 'success', total: 1, passed: 1, failed: 0, pending: 0, neutral: 0 }
+  }
+  const { mergeDependency: _dependency, repoId: _repoId, ...detailItem } = row
+  const view = open(row)
+  await act(async () =>
+    requests[0].resolve({
+      item: { ...detailItem, updatedAt: '2026-12-23T01:00:00Z' },
+      body: '',
+      comments: []
+    })
+  )
+
+  expect(view.current.displayWorkItem).toMatchObject({ updatedAt: row.updatedAt, number: 42 })
+  expect(view.current.displayWorkItem?.mergeDependency).toBeUndefined()
+  expect(presentGitHubPRMergeState(view.current.displayWorkItem ?? row).directMergeAvailable).toBe(
+    true
+  )
+})
+
+it('uses refreshed Pando #38 dependencies rather than the opening Tasks row', async () => {
+  const row: GitHubWorkItem = {
+    ...workItem,
+    id: 'pr:38',
+    number: 38,
+    title: 'docs(list): give listing by size its own README section',
+    branchName: 'docs/list-by-size',
+    baseRefName: 'wrk4-19-show-how-much-disk-space',
+    mergeDependency: { number: 37, headRefName: 'wrk4-19-show-how-much-disk-space' },
+    checksSummary: { state: 'success', total: 1, passed: 1, failed: 0, pending: 0, neutral: 0 }
+  }
+  const view = open(row)
+  await act(async () => requests[0].resolve({ item: row, body: '', comments: [] }))
+  expect(presentGitHubPRMergeState(view.current.displayWorkItem ?? row)).toMatchObject({
+    label: 'Waiting for #37',
+    directMergeAvailable: false
+  })
+
+  act(() => view.current.refreshDetails())
+  const { mergeDependency: _dependency, repoId: _repoId, ...detailItem } = row
+  await act(async () => requests[1].resolve({ item: detailItem, body: '', comments: [] }))
+
+  expect(view.current.displayWorkItem?.mergeDependency).toBeUndefined()
+  expect(presentGitHubPRMergeState(view.current.displayWorkItem ?? row).directMergeAvailable).toBe(
+    true
+  )
+})
 
 it('refetches when a mutation event without a repoId invalidates the open item', async () => {
   const view = open()

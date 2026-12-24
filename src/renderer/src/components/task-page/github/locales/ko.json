@@ -1,0 +1,10 @@
+{
+  "github": {
+    "merge": {
+      "waitingForParent": "#{{number}} 대기 중",
+      "waitingForParentDescription": "대상은 {{branch}}입니다. #{{number}}을(를) 병합한 다음 이 풀 리퀘스트의 기준 브랜치를 확인하세요.",
+      "destinationConfirmation": "GitHub의 {{branch}}에 병합합니다.",
+      "destination": "병합 대상: {{branch}}"
+    }
+  }
+}

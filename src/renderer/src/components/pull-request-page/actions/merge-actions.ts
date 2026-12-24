@@ -156,10 +156,16 @@ export async function mergePullRequest(args: {
       value1: args.item.number
     }),
     description: withMergeHeadFenceWarning(
-      translate(
-        'auto.components.PullRequestPage.a63b3c159c',
-        'This will update the pull request on GitHub.'
-      ),
+      args.item.baseRefName
+        ? translate(
+            'github.merge.destinationConfirmation',
+            'This will merge into {{branch}} on GitHub.',
+            { branch: args.item.baseRefName }
+          )
+        : translate(
+            'auto.components.PullRequestPage.a63b3c159c',
+            'This will update the pull request on GitHub.'
+          ),
       fenceWarning
     ),
     confirmLabel: label

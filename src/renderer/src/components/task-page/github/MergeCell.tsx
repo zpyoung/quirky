@@ -89,10 +89,18 @@ export function PRMergeCell({
         value1: item.number
       }),
       description: withMergeHeadFenceWarning(
-        translate(
-          'auto.components.TaskPage.0506a78337',
-          'This will update the pull request on GitHub.'
-        ),
+        item.baseRefName
+          ? translate(
+              'github.merge.destinationConfirmation',
+              'This will merge into {{branch}} on GitHub.',
+              {
+                branch: item.baseRefName
+              }
+            )
+          : translate(
+              'auto.components.TaskPage.0506a78337',
+              'This will update the pull request on GitHub.'
+            ),
         fenceWarning
       ),
       confirmLabel: label
@@ -187,58 +195,65 @@ export function PRMergeCell({
     }
   }
   return (
-    <DropdownMenu modal={false}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              onClick={(event) => event.stopPropagation()}
-              className={cn(
-                'inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition hover:brightness-110',
-                mergePresentation.tone
-              )}
+    <div className="flex min-w-0 flex-col items-start gap-1">
+      <DropdownMenu modal={false}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                onClick={(event) => event.stopPropagation()}
+                className={cn(
+                  'inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition hover:brightness-110',
+                  mergePresentation.tone
+                )}
+              >
+                {merging ? (
+                  <LoaderCircle className="size-3 animate-spin text-muted-foreground" />
+                ) : (
+                  <GitMerge className="size-3" />
+                )}
+                <span className="truncate">{mergePresentation.label}</span>
+                <ChevronDown className="size-2.5 opacity-60" />
+              </button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={6}>
+            {mergePresentation.tooltip}
+          </TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="start" onClick={(event) => event.stopPropagation()}>
+          {mergePresentation.autoMergeAction && (
+            <DropdownMenuItem
+              disabled={!repo || merging || autoMergeMutationPending}
+              onSelect={() => void handleAutoMerge()}
             >
-              {merging ? (
-                <LoaderCircle className="size-3 animate-spin text-muted-foreground" />
-              ) : (
-                <GitMerge className="size-3" />
-              )}
-              <span className="truncate">{mergePresentation.label}</span>
-              <ChevronDown className="size-2.5 opacity-60" />
-            </button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6}>
-          {mergePresentation.tooltip}
-        </TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="start" onClick={(event) => event.stopPropagation()}>
-        {mergePresentation.autoMergeAction && (
-          <DropdownMenuItem
-            disabled={!repo || merging || autoMergeMutationPending}
-            onSelect={() => void handleAutoMerge()}
-          >
-            <GitMerge className="size-4" />
-            {mergePresentation.autoMergeAction.label}
+              <GitMerge className="size-4" />
+              {mergePresentation.autoMergeAction.label}
+            </DropdownMenuItem>
+          )}
+          {mergePresentation.autoMergeAction && <DropdownMenuSeparator />}
+          {mergeMethods.methods.map(({ method, label }) => (
+            <DropdownMenuItem
+              key={method}
+              disabled={mergeDisabled}
+              onSelect={() => void handleMerge(method)}
+            >
+              <GitMerge className="size-4" />
+              {label}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuItem onSelect={() => window.api.shell.openUrl(item.url)}>
+            <ExternalLink className="size-4" />
+            {translate('auto.components.TaskPage.37d60046e3', 'Open GitHub merge box')}
           </DropdownMenuItem>
-        )}
-        {mergePresentation.autoMergeAction && <DropdownMenuSeparator />}
-        {mergeMethods.methods.map(({ method, label }) => (
-          <DropdownMenuItem
-            key={method}
-            disabled={mergeDisabled}
-            onSelect={() => void handleMerge(method)}
-          >
-            <GitMerge className="size-4" />
-            {label}
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuItem onSelect={() => window.api.shell.openUrl(item.url)}>
-          <ExternalLink className="size-4" />
-          {translate('auto.components.TaskPage.37d60046e3', 'Open GitHub merge box')}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {item.baseRefName ? (
+        <span className="max-w-full break-all text-2xs text-muted-foreground">
+          {translate('github.merge.destination', 'Into {{branch}}', { branch: item.baseRefName })}
+        </span>
+      ) : null}
+    </div>
   )
 }
