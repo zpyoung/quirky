@@ -248,12 +248,7 @@ export abstract class QuirkyRuntimeWithResolveTerminalPane extends QuirkyRuntime
       // `screen` asks for a rendered grid; there is none, and the journal is the whole record.
       return { ...structured, source: opts.screen ? 'screen-unavailable' : 'stream' }
     }
-    // A saved pane main holds with no terminal yet starts first (once, shared).
-    const starting = this.startRestoredHandlePane(handle)
-    if (starting) {
-      const target = await starting
-      return { ...(await this.readTerminal(target, opts, providerSnapshot)), handle }
-    }
+    // why no start: a saved pane with no terminal reads as it is; starting it would resume its agent.
     const pty = this.getLivePtyForHandle(handle)
     if (pty) {
       const read = this.readPtyTerminal(handle, pty.pty, opts)
