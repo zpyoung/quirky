@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
 import { pluginAgentId } from '../../shared/plugins/plugin-agent-id'
 import type { PluginAgentHarness } from '../../shared/plugins/plugin-agent-manifest'
+import { harnessModuleContract } from '../../shared/harness-bridge/harness-module-contracts'
 import type {
+  ApprovedAgentExtension,
   ApprovedPluginAgent,
   ApprovedPluginView,
   PluginApprovalDecision,
@@ -13,6 +15,7 @@ import type {
 } from '../../shared/plugins/plugin-approval'
 import { PLUGIN_VIEW_SCHEME } from '../../shared/plugins/plugin-chat-view'
 import type { PluginActivationState } from '../../shared/plugins/plugin-consent-state'
+import { PI_BOLT_COMPATIBILITY_REPORTS } from '../pi/harness-bridge/pi-bolt-compatibility-reports'
 import { resolveLoginShellEnvironment } from '../startup/login-shell-environment'
 import { pluginApprovalSubjectKey } from './plugin-approval-settings'
 import {
@@ -21,6 +24,8 @@ import {
   pluginAgentVersionCommandLine,
   readPluginSubjects,
   readPluginViewFile,
+  type PluginAgentSubject,
+  type PluginExtensionSubject,
   type PluginSubject,
   type PluginViewSubject
 } from './plugin-approval-subjects'
@@ -68,7 +73,7 @@ const grantKey = (plugin: ValidDiscoveredPlugin) => plugin.grantKey ?? plugin.pl
 function approvalSubject(subject: PluginSubject): PluginApprovalSubject {
   return {
     kind: subject.kind,
-    id: subject.kind === 'agent' ? subject.harness.id : subject.view.id
+    id: subject.kind === 'view' ? subject.view.id : subject.harness.id
   }
 }
 
@@ -88,6 +93,34 @@ function approvalState(
     return 'pending'
   }
   return fingerprint !== null && record.fingerprint !== fingerprint ? 'changed' : record.decision
+}
+
+function extensionRow(
+  { harness, extension, fingerprint }: PluginExtensionSubject,
+  record: PluginApprovalRecord | undefined
+): Pick<PluginApprovalRow, 'title' | 'problem' | 'extension'> {
+  const on = record?.decision === 'approved' ? (record.modules ?? []) : []
+  const platform = `${process.platform}-${process.arch}`
+  return {
+    title: harness.title,
+    ...(fingerprint === null ? { problem: 'files-missing' } : {}),
+    extension: {
+      modules: extension.modules.map((id) => {
+        const contract = harnessModuleContract(id)
+        // A module this Quirky doesn't know can't claim to be harmless.
+        return {
+          id,
+          name: contract?.name ?? id,
+          access: contract?.access ?? 'write',
+          on: on.includes(id)
+        }
+      }),
+      allowUntested: record?.decision === 'approved' && record.allowUntested === true,
+      testedVersions: PI_BOLT_COMPATIBILITY_REPORTS.filter(
+        (report) => report.platform === platform
+      ).map((report) => report.piBoltVersion)
+    }
+  }
 }
 
 /** A subject as last read, with its plugin as it stands now; `unread` once that plugin has been
@@ -138,6 +171,14 @@ class HostPluginApprovals implements PluginApprovals {
     if (subject.fingerprint !== decision.reviewedFingerprint) {
       throw new Error('plugin_approval_stale')
     }
+    const modules = decision.modules ?? []
+    if (
+      subject.kind === 'extension'
+        ? modules.some((id) => !subject.extension.modules.includes(id))
+        : modules.length > 0 || decision.allowUntested
+    ) {
+      throw new Error('plugin_approval_unavailable')
+    }
     const approvals = store.read()
     const key = grantKey(subject.plugin)
     store.write({
@@ -152,6 +193,9 @@ class HostPluginApprovals implements PluginApprovals {
                 commandLine: pluginAgentCommandLine(subject.harness),
                 versionCommandLine: pluginAgentVersionCommandLine(subject.harness)
               }
+            : {}),
+          ...(subject.kind === 'extension' && decision.decision === 'approve'
+            ? { modules, allowUntested: decision.allowUntested === true }
             : {})
         }
       }
@@ -178,6 +222,7 @@ class HostPluginApprovals implements PluginApprovals {
           : fingerprint === record.fingerprint
             ? undefined
             : ('changed' as const)
+      const extension = this.approvedExtension(subject)
       return [
         {
           agent: pluginAgentId(plugin.pluginKey, harness.id),
@@ -188,10 +233,34 @@ class HostPluginApprovals implements PluginApprovals {
           fingerprint: record.fingerprint,
           resolvedPath,
           ...(iconDataUrl ? { iconDataUrl } : {}),
-          ...(problem ? { problem } : {})
+          ...(problem ? { problem } : {}),
+          ...(extension ? { extension } : {})
         }
       ]
     })
+  }
+
+  /** The agent's extension while its own approval stands and turns at least one module on. */
+  private approvedExtension(agent: PluginAgentSubject): ApprovedAgentExtension | null {
+    const cached = this.cached().find(
+      (entry): entry is CachedSubject & { subject: PluginExtensionSubject } =>
+        entry.subject.kind === 'extension' &&
+        entry.subject.harness.id === agent.harness.id &&
+        entry.subject.plugin.pluginKey === agent.plugin.pluginKey
+    )
+    const record = cached ? this.approvedRecord(cached.subject, cached.plugin) : null
+    if (!cached || !record?.modules?.length) {
+      return null
+    }
+    const { subject, unread } = cached
+    const changed = unread || subject.sha256 === null || subject.fingerprint !== record.fingerprint
+    return {
+      entry: subject.extension.entry,
+      sha256: subject.sha256 ?? '',
+      modules: record.modules,
+      allowUntested: record.allowUntested === true,
+      ...(changed ? { changed: true as const } : {})
+    }
   }
 
   approvedView(viewKey: string): ApprovedPluginView | null {
@@ -331,6 +400,9 @@ class HostPluginApprovals implements PluginApprovals {
             : {})
         }
       }
+    }
+    if (subject.kind === 'extension') {
+      return { ...base, ...extensionRow(subject, record) }
     }
     const { harness, resolvedPath, sharedFolder } = subject
     const commandLine = pluginAgentCommandLine(harness)

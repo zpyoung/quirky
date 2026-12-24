@@ -21,6 +21,7 @@ export declare function parsePluginManifest(raw: unknown):
             args: string[]
             version: { args: string[]; label: string; supported: string }
             install?: string
+            extension?: { entry: string; modules: string[] }
           }[]
           chatViews?: {
             id: string

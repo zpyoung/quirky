@@ -12438,7 +12438,7 @@
           "saveFailed": "プロジェクトへのアクセス権を保存できませんでした。",
           "cancel": "キャンセル",
           "save": "保存"
-          },
+        },
         "PluginApproval": {
           "agentChangedTitle": "{{value0}}が別のコマンドを実行しようとしています",
           "agentRow": "Agent: {{value0}}",
@@ -12497,7 +12497,27 @@
           "viewTitle": "{{value0}}が独自にチャットを描画することを許可しますか？",
           "viewWhere": "表示される場所",
           "waiting": "確認待ち",
-          "viewKitNeeded": "このビューにはchat-view@{{value0}}が必要です。このQuirkyはchat-view@{{value1}}です。Quirkyを更新するまで、{{value2}}は組み込みビューを使います。"
+          "viewKitNeeded": "このビューにはchat-view@{{value0}}が必要です。このQuirkyはchat-view@{{value1}}です。Quirkyを更新するまで、{{value2}}は組み込みビューを使います。",
+          "moduleRunSummary": "実行ごとのツール呼び出しを数え、チャットの合計を表示します。",
+          "moduleReads": "読み取りのみを行います。",
+          "moduleWrites": "変更を加えられるため、Quirkyがテストしていないバージョンでは実行されません。",
+          "extensionTested": "Quirkyは、この種類のコンピュータでPi-Bolt {{value0}}を使ってモジュールをテストしました。ほかのバージョンではオフのままです。",
+          "extensionUntested": "Quirkyはこの種類のコンピュータでモジュールをテストしていないため、テストしていないバージョンを許可しない限りオフのままです。",
+          "extensionTitle": "{{value0}}の中でモジュールをオンにしますか？",
+          "extensionTurnOff": "すべてオフにする",
+          "extensionKeepOff": "オフのままにする",
+          "extensionSave": "保存",
+          "extensionAllow": "モジュールを許可",
+          "extensionCode": "このプラグインのコードは{{value0}}の中で実行されます。",
+          "extensionCodeDetail": "Agentのフルアクセスを持ち、このMacであなたができるすべての読み取り、変更、実行ができます。作者を信頼できる場合にのみ許可してください。",
+          "extensionModules": "モジュール",
+          "extensionVersions": "テスト済みのバージョン",
+          "allowUntested": "テストしていないバージョンを許可",
+          "allowUntestedDetail": "読み取りのみのモジュールが対象です。使っているチャットにはその旨が表示されます。",
+          "extensionScope": "チャットは次に開始したときから使います。お使いのPiと拡張機能は変更されません。このコードが変わると、Quirkyは改めて確認します。",
+          "extensionFilesMissing": "拡張機能のファイルがないか、読み取れません。プラグインが修正されるまで、{{value0}}は拡張機能なしで動作します。",
+          "extensionOff": "オフ",
+          "extensionRow": "{{value0}}の中のモジュール"
         },
         "PluginStopChatsDialog": {
           "title": "実行中のチャットを停止しますか？",

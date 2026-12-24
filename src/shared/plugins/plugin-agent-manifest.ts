@@ -43,6 +43,18 @@ function isHarnessCommand(command: string): boolean {
     : !command.includes('/') && command !== '.' && command !== '..'
 }
 
+export const PLUGIN_AGENT_EXTENSION_MAX_BYTES = 1024 * 1024
+
+/** Code Pi loads into the agent, approved apart from the agent and off until a module is on. */
+const pluginAgentExtensionSchema = z.strictObject({
+  entry: contentFile('.mjs'),
+  modules: z
+    .array(localId)
+    .min(1)
+    .max(16)
+    .refine((ids) => new Set(ids).size === ids.length, 'must name each module once')
+})
+
 const argList = z.array(z.string().max(1024)).max(32)
 
 // A closed grammar, as the engines gate has: space-separated comparators on full versions.
@@ -107,12 +119,20 @@ export const pluginAgentHarnessSchema = z
       label: z.string().min(1).max(40),
       supported: versionRange
     }),
-    install: pluginAgentInstallSchema.optional()
+    install: pluginAgentInstallSchema.optional(),
+    extension: pluginAgentExtensionSchema.optional()
   })
   .superRefine((harness, ctx) => {
     const error = harness.driver === 'pi-rpc' ? piRpcArgumentError(harness.args) : null
     if (error) {
       ctx.addIssue({ code: 'custom', path: ['args'], message: error })
+    }
+    if (harness.extension && harness.driver !== 'pi-rpc') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['extension'],
+        message: 'only a pi-rpc agent can load an extension'
+      })
     }
   })
 
@@ -125,6 +145,7 @@ const pluginChatViewContributionSchema = z.strictObject({
 })
 
 export type PluginAgentHarness = z.infer<typeof pluginAgentHarnessSchema>
+export type PluginAgentExtension = z.infer<typeof pluginAgentExtensionSchema>
 export type PluginChatViewContribution = z.infer<typeof pluginChatViewContributionSchema>
 
 /** The two manifest families, spread into `contributes`. */
