@@ -419,6 +419,43 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
     return this.getPtyRecordForPaneKey(paneKey)?.connected === true
   }
 
+  /** The pane behind `handle` when agent sleep stopped its agent and no process runs there now. */
+  sleepingAgentForTerminalHandle(handle: string): { worktreeId: string; paneKey: string } | null {
+    const paneKey = this.getPaneKeyForTerminalHandle(handle)
+    const worktreeId = this.getTerminalWorktreeIdForHandle(handle)
+    if (paneKey === null || worktreeId === null || this.hasLiveTerminalForPaneKey(paneKey)) {
+      return null
+    }
+    const record =
+      this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[paneKey]
+    // a tab-open-only record resumes only when its tab opens, so a background wake can't reach it
+    return record?.worktreeId === worktreeId && record.restoreOnTabOpenOnly !== true
+      ? { worktreeId, paneKey }
+      : null
+  }
+
+  /** The handle of the process running in `handle`'s pane now, which a wake or restart reissues. */
+  liveTerminalHandleInPaneOf(handle: string): string | null {
+    const paneKey = this.getPaneKeyForTerminalHandle(handle)
+    return paneKey === null ? null : this.liveTerminalHandleForPaneKey(paneKey)
+  }
+
+  /** The handle of the process running in the pane now; null while nothing runs there. */
+  liveTerminalHandleForPaneKey(paneKey: string): string | null {
+    return this.hasLiveTerminalForPaneKey(paneKey)
+      ? this.getTerminalHandleForPaneKey(paneKey)
+      : null
+  }
+
+  /** Asks the window to wake the worktree's sleeping agents in the background; false without one. */
+  wakeSleepingAgents(worktreeId: string): boolean {
+    if (!this.notifier?.resumeSleepingAgents || !this.getAvailableAuthoritativeWindow()) {
+      return false
+    }
+    this.notifier.resumeSleepingAgents(worktreeId)
+    return true
+  }
+
   protected orchestrationRunPartyLiveness(): RunPartyLiveness {
     return {
       isLiveHandle: (handle) => this.isLiveOrchestrationHandle(handle),

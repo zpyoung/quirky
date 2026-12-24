@@ -80,7 +80,11 @@ function createAvatarAgentPort(
       if (ptyId) {
         avatarTerminalWriteLog().noteAvatarWrite(ptyId, at)
       }
-    }
+    },
+    sleepingAgent: (handle) => runtime.sleepingAgentForTerminalHandle(handle),
+    wakeSleepingAgents: (worktreeId) => runtime.wakeSleepingAgents(worktreeId),
+    liveHandle: (handle) => runtime.liveTerminalHandleInPaneOf(handle),
+    liveHandleForPane: (paneKey) => runtime.liveTerminalHandleForPaneKey(paneKey)
   }
 }
 

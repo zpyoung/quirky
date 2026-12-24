@@ -129,6 +129,8 @@ export abstract class QuirkyRuntimeWithRecordPtyWorktree extends RuntimeWorkspac
       state.incarnationId !== pty.incarnationId
     ) {
       pty.agentSessionOwners = []
+      pty.lastExitCode = null
+      pty.lastExitCause = null
     }
     if (state.incarnationId !== undefined) {
       if (pty.incarnationId && state.incarnationId && pty.incarnationId !== state.incarnationId) {
