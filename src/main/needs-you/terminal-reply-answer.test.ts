@@ -31,6 +31,29 @@ const SHORTFALL = {
   reply: 'Yes, show the shortfall.'
 }
 
+// codex draws the final message without markdown markers, wrapped under a bullet
+function codexScreen(message: string, width = 72): string[] {
+  const lines: string[] = []
+  for (const paragraph of message.replace(/\*\*/g, '').split('\n')) {
+    let line = ''
+    for (const word of paragraph.split(' ')) {
+      if (line !== '' && line.length + word.length + 1 > width) {
+        lines.push(line)
+        line = word
+      } else {
+        line = line === '' ? word : `${line} ${word}`
+      }
+    }
+    lines.push(line)
+  }
+  return [
+    ...lines.map((line, index) => `${index === 0 ? '•' : ' '} ${line}`),
+    '',
+    '› ',
+    '  gpt-6.3-astra low · ~/quirky/workspaces/workday-runewright'
+  ]
+}
+
 const cleanups: (() => void)[] = []
 afterEach(() => {
   setNeedsYouLedger(null)
@@ -63,6 +86,7 @@ function setup(message: string, clientKind: 'desktop' | 'mobile' = 'desktop') {
     driver: 'idle' | 'mobile'
     lastInputAt: number | null
     draft: string | undefined
+    screen: string[]
     beforeEnter: () => void
   } = {
     row: finishedCodexRow(message),
@@ -70,6 +94,7 @@ function setup(message: string, clientKind: 'desktop' | 'mobile' = 'desktop') {
     driver: 'idle',
     lastInputAt: null,
     draft: undefined,
+    screen: codexScreen(message),
     beforeEnter: () => {}
   }
   const source = new PermissionSource({
@@ -98,7 +123,7 @@ function setup(message: string, clientKind: 'desktop' | 'mobile' = 'desktop') {
       truncated: false,
       nextCursor: null,
       source: 'screen',
-      tail: ['› ', 'gpt-6.3-astra low · ~/quirky/workspaces/workday-runewright'],
+      tail: state.screen,
       ...(state.draft === undefined ? {} : { draft: state.draft })
     }),
     sendTerminalAgentPrompt: vi.fn(
@@ -196,6 +221,134 @@ describe('replying to a finished terminal question from Needs you', () => {
       answerTerminalQuestion(rig.context, rig.item, { text: GO_AHEAD.reply })
     ).rejects.toThrow('There is unsent text in this terminal. Open it to answer.')
     expect(rig.writes).toEqual([])
+  })
+
+  it('types nothing into a terminal that shows a different question from the one in Needs you', async () => {
+    // another agent posted a Stop hook with this pane key; the terminal's own agent asked SHORTFALL
+    const rig = setup(GO_AHEAD.message)
+    rig.state.screen = codexScreen(SHORTFALL.message)
+
+    await expect(
+      answerTerminalQuestion(rig.context, rig.item, { text: GO_AHEAD.reply })
+    ).rejects.toThrow(
+      "Quirky can't find this question on its terminal's screen. Open its terminal to answer it."
+    )
+    expect(rig.writes).toEqual([])
+  })
+
+  it('types nothing when the question in Needs you is an older one the owner already answered', async () => {
+    // another agent forged a Stop hook repeating the terminal's earlier question
+    const rig = setup('Should I run the tests again?')
+    rig.state.screen = [
+      '• Should I run the tests again?',
+      '',
+      '› yes',
+      '',
+      '• Should I delete the branch?',
+      '',
+      '› ',
+      '  gpt-6.3-astra low · ~/quirky/workspaces/workday-runewright'
+    ]
+
+    await expect(answerTerminalQuestion(rig.context, rig.item, { text: 'yes' })).rejects.toThrow(
+      "Quirky can't find this question on its terminal's screen."
+    )
+    expect(rig.writes).toEqual([])
+  })
+
+  it('types nothing when the question is pieced together from words elsewhere on screen', async () => {
+    const rig = setup('Should I\nkeep\nthe branch?')
+    rig.state.screen = [
+      '• I can keep the branch for now, or delete it on the remote too.',
+      '',
+      '  Should I delete the branch?',
+      '',
+      '› ',
+      '  gpt-6.3-astra low · ~/quirky/workspaces/workday-runewright'
+    ]
+
+    await expect(answerTerminalQuestion(rig.context, rig.item, { text: 'yes' })).rejects.toThrow(
+      "Quirky can't find this question on its terminal's screen."
+    )
+    expect(rig.writes).toEqual([])
+  })
+
+  it('sends the reply when the open composer below the question shows placeholder text', async () => {
+    const rig = setup(SHORTFALL.message)
+    rig.state.screen = codexScreen(SHORTFALL.message).map((line) =>
+      line === '› ' ? '› Explain this codebase' : line
+    )
+
+    await answerTerminalQuestion(rig.context, rig.item, { text: SHORTFALL.reply })
+
+    expect(rig.writes).toEqual([SHORTFALL.reply, '\r'])
+  })
+
+  it('types nothing when only a forged last line like the prompt marker is on screen', async () => {
+    // every codex prompt draws "›", so a question ending on it must not pass on that line alone
+    const rig = setup('Want me to run the tests again?\n›')
+    rig.state.screen = codexScreen(SHORTFALL.message)
+
+    await expect(answerTerminalQuestion(rig.context, rig.item, { text: 'yes' })).rejects.toThrow(
+      "Quirky can't find this question on its terminal's screen."
+    )
+    expect(rig.writes).toEqual([])
+  })
+
+  it('refuses at once when the question has many lines that are only a list marker', async () => {
+    // a line of "-" is both question text and an optional list marker, so every split must stay cheap
+    const rig = setup(`${Array(40).fill('-').join('\n')}\nShould I open the pull request now?`)
+    rig.state.screen = ['-'.repeat(80), '', '› ']
+
+    await expect(answerTerminalQuestion(rig.context, rig.item, { text: 'yes' })).rejects.toThrow(
+      "Quirky can't find this question on its terminal's screen."
+    )
+    expect(rig.writes).toEqual([])
+  }, 1000)
+
+  it('refuses at once when the question has many lines that are only a list number', async () => {
+    // a digit run is read as a list number from every position, so its scan must stay short
+    const rig = setup(`${Array(400).fill('1').join('\n')}\nShould I open the pull request now?`)
+    rig.state.screen = [...Array<string>(50).fill('1'.repeat(200)), '', '› ']
+
+    await expect(answerTerminalQuestion(rig.context, rig.item, { text: 'yes' })).rejects.toThrow(
+      "Quirky can't find this question on its terminal's screen."
+    )
+    expect(rig.writes).toEqual([])
+  }, 5000)
+
+  it.each([
+    [
+      'with its address after the label',
+      'Should I merge PR #12 (https://github.com/a/b/pull/12) now?'
+    ],
+    ['as its label alone', 'Should I merge PR #12 now?']
+  ])('sends the reply to a question whose web link Codex draws %s', async (_, drawn) => {
+    const rig = setup('Should I merge [PR #12](https://github.com/a/b/pull/12) now?')
+    rig.state.screen = [`• ${drawn}`, '', '› ']
+
+    await answerTerminalQuestion(rig.context, rig.item, { text: 'Yes, merge it.' })
+
+    expect(rig.writes).toEqual(['Yes, merge it.', '\r'])
+  })
+
+  it('sends the reply to a question whose "* " choices Codex draws as "- "', async () => {
+    const message = 'Which should I do with the old cache?\n* Keep it\n* Drop it'
+    const rig = setup(message)
+    rig.state.screen = codexScreen(message.replace(/^\* /gm, '- '))
+
+    await answerTerminalQuestion(rig.context, rig.item, { text: 'Drop it.' })
+
+    expect(rig.writes).toEqual(['Drop it.', '\r'])
+  })
+
+  it('sends the reply when the question wraps across narrow terminal lines', async () => {
+    const rig = setup(SHORTFALL.message)
+    rig.state.screen = codexScreen(SHORTFALL.message, 24)
+
+    await answerTerminalQuestion(rig.context, rig.item, { text: SHORTFALL.reply })
+
+    expect(rig.writes).toEqual([SHORTFALL.reply, '\r'])
   })
 
   it('keeps Go to terminal when the message is longer than Needs you keeps', () => {

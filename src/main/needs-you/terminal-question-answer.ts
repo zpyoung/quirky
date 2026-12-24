@@ -1,4 +1,3 @@
-import { Lexer, Parser, TextRenderer } from 'marked'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-ipc-payload'
 import type { RuntimeTerminalRead } from '../../shared/runtime-terminal-contracts'
 import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
@@ -24,6 +23,7 @@ import {
   refuse,
   type AnswerContext
 } from './terminal-prose-reply'
+import { compact, renderedText } from './terminal-rendered-text'
 import {
   CLAUDE_PERMISSION_OPTIONS,
   claudeBashApprovalSelection,
@@ -84,20 +84,6 @@ function choiceOf(row: AgentStatusIpcPayload | undefined): TerminalChoice | null
     return { ...wait.freeQuestion, options: [], provider: 'codex', stamp, free: true }
   }
   return wait.question ? { ...wait.question, provider: 'codex', stamp } : null
-}
-
-function compact(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
-}
-
-function renderedText(markdown: string): string {
-  const parser = new Parser()
-  const renderer = new TextRenderer()
-  renderer.strong = ({ tokens }) => parser.parseInline(tokens, renderer)
-  renderer.em = ({ tokens }) => parser.parseInline(tokens, renderer)
-  renderer.del = ({ tokens }) => parser.parseInline(tokens, renderer)
-  renderer.link = ({ tokens }) => parser.parseInline(tokens, renderer)
-  return compact(parser.parseInline(Lexer.lexInline(markdown), renderer))
 }
 
 function selectedChoice(
