@@ -201,6 +201,23 @@ describe('AvatarRuntime', () => {
     expect(rig.logKinds()).toContain('refreshed')
   })
 
+  it('keeps a failed refresh seed owed without leaving the session refreshing', async () => {
+    const rig = await running()
+    rig.host.raw.send.mockRejectedValueOnce(new Error('seed send disconnected'))
+
+    await expect(rig.runtime.refresh('manual')).resolves.toBeUndefined()
+    expect(rig.runtime.state().status).toBe('running')
+    expect(rig.host.sent).toEqual([])
+    expect(rig.runtime.state().pendingWakes).toEqual({})
+
+    rig.host.completeTurn('avatar-1', 'next-boundary')
+    await vi.waitFor(() => expect(rig.host.sent).toHaveLength(1))
+    expect(rig.host.sent[0]!.text).toContain('Your earlier context was cleared.')
+    expect(rig.host.raw.conversationCommand).toHaveBeenCalledTimes(1)
+    expect(rig.runtime.state().status).toBe('running')
+    rig.runtime.dispose()
+  })
+
   it('seeds a refresh that says nothing is waiting, and keeps a timed directive only until it lapses (SC-12)', async () => {
     let clock = NOW
     const rig = await running({ now: () => clock })

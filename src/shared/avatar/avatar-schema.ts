@@ -71,6 +71,21 @@ export const avatarSessionStateSchema: z.ZodType<AvatarSessionState, unknown> = 
   ),
   // state written before the field existed has no wakes in flight
   pendingWakes: z.record(z.string(), z.string()).catch({}),
+  queuedInboxWakes: z
+    .array(
+      z.looseObject({
+        batch: z.lazy(() =>
+          z.looseObject({
+            batchId: z.string(),
+            items: z.array(inboxItemSchema),
+            userActions: z.array(avatarLogEntrySchema),
+            openedAt: z.number()
+          })
+        ),
+        send: z.looseObject({ operationId: z.string(), text: z.string() }).optional()
+      })
+    )
+    .optional(),
   // a session seeded before the field existed is sent the current rules on its next turn
   rulesRevision: z.string().nullable().catch(null),
   // state written before Mercury existed remembers no other engine's chat

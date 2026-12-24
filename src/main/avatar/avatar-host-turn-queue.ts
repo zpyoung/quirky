@@ -2,6 +2,7 @@ import { formatInboxBatchEnvelope } from '../../shared/avatar/avatar-envelopes'
 import type {
   AvatarLogEntry,
   AvatarLogKind,
+  AvatarQueuedInboxWake,
   AvatarRefreshReason,
   AvatarSessionStatus,
   InboxBatch
@@ -11,6 +12,7 @@ import {
   avatarSessionIdle,
   clearAvatarContext,
   mintAvatarOperationId,
+  readAvatarTail,
   sendAvatarHostTurn,
   type AvatarHostTurnResult
 } from './avatar-host-turns'
@@ -29,6 +31,8 @@ export type AvatarHostTurnQueueDeps = {
   canWake?: () => boolean
   pendingWakes(): Record<string, string>
   setPendingWakes(pendingWakes: Record<string, string>): void
+  queuedInboxWakes(): AvatarQueuedInboxWake[]
+  setQueuedInboxWakes(wakes: AvatarQueuedInboxWake[]): void
   /** The refresh seed, built from Quirky's state when the clear has landed. */
   refreshSeed(): Promise<string>
   rules: Pick<AvatarSessionBriefing, 'rulesUpdate' | 'markRulesSeen'>
@@ -49,7 +53,6 @@ function errorText(error: unknown): string {
  * one per turn boundary, and what the host refuses waits for the next boundary.
  */
 export class AvatarHostTurnQueue {
-  private readonly wakes: InboxBatch[] = []
   private seedOwed: string | null = null
   private refreshOwed: AvatarRefreshReason | null = null
 
@@ -57,7 +60,7 @@ export class AvatarHostTurnQueue {
 
   hasQueuedWork(): boolean {
     return (
-      this.wakes.length > 0 ||
+      this.deps.queuedInboxWakes().length > 0 ||
       this.seedOwed !== null ||
       Object.keys(this.deps.pendingWakes()).length > 0
     )
@@ -73,7 +76,7 @@ export class AvatarHostTurnQueue {
   }
 
   enqueue(batch: InboxBatch): void {
-    this.wakes.push(batch)
+    this.deps.setQueuedInboxWakes([...this.deps.queuedInboxWakes(), { batch }])
   }
 
   oweRefresh(reason: AvatarRefreshReason): void {
@@ -86,7 +89,7 @@ export class AvatarHostTurnQueue {
 
   /** The avatar went down: its holds deliver directly, so nothing queued here is sent. */
   clear(): void {
-    this.wakes.length = 0
+    this.deps.setQueuedInboxWakes([])
     this.seedOwed = null
     this.refreshOwed = null
   }
@@ -124,7 +127,7 @@ export class AvatarHostTurnQueue {
     if (
       this.deps.status() !== 'running' ||
       (this.deps.canWake && !this.deps.canWake()) ||
-      (this.seedOwed === null && this.wakes.length === 0)
+      (this.seedOwed === null && this.deps.queuedInboxWakes().length === 0)
     ) {
       return
     }
@@ -136,19 +139,82 @@ export class AvatarHostTurnQueue {
       await this.sendSeed(host, sessionId)
       return
     }
-    while (this.wakes.length > 0) {
-      const batch = this.deps.freshen(this.wakes[0]!)
+    while (this.deps.queuedInboxWakes().length > 0) {
+      const [wake] = this.deps.queuedInboxWakes()
+      if (wake === undefined) {
+        return
+      }
+      if (wake.send !== undefined) {
+        const operationId = wake.send.operationId
+        const journal = await host.conversationJournal?.(sessionId)
+        const submission = journal
+          ? journal.submission(operationId)
+          : (await readAvatarTail(host, sessionId)).submissions.find(
+              (row) => row.clientMessageId === operationId
+            )
+        if (submission?.dispatchState === 'accepted') {
+          this.removeWake(wake.batch.batchId)
+          continue
+        }
+        if ((journal && submission == null) || submission?.dispatchState === 'rejected') {
+          delete wake.send
+          this.saveWake(wake)
+          const { [operationId]: _unsent, ...pending } = this.deps.pendingWakes()
+          this.deps.setPendingWakes(pending)
+        }
+      }
+      const batch = this.deps.freshen(wake.batch)
       if (batch === null) {
-        this.wakes.shift()
+        this.removeWake(wake.batch.batchId)
         continue
       }
-      if (
-        await this.sendWithRules(host, sessionId, formatInboxBatchEnvelope(batch), batch.batchId)
-      ) {
-        this.wakes.shift()
+      let update: AvatarRulesUpdate | null = null
+      if (wake.send === undefined && batch !== null) {
+        update = await this.readRulesUpdate()
+        const text = formatInboxBatchEnvelope(batch)
+        wake.send = {
+          operationId: mintAvatarOperationId(this.deps.now()),
+          text: update === null ? text : `${update.text}\n\n${text}`
+        }
+        this.saveWake(wake)
+      }
+      const send = wake.send
+      if (send === undefined) {
+        return
+      }
+      const sent = await this.send(
+        host,
+        sessionId,
+        send.text,
+        wake.batch.batchId,
+        send.operationId,
+        true
+      )
+      if (sent === true) {
+        this.removeWake(wake.batch.batchId)
+        if (update !== null) {
+          this.deps.rules.markRulesSeen(update.revision)
+        }
+      } else if (sent === false) {
+        delete wake.send
+        this.saveWake(wake)
       }
       return
     }
+  }
+
+  private saveWake(wake: AvatarQueuedInboxWake): void {
+    this.deps.setQueuedInboxWakes(
+      this.deps
+        .queuedInboxWakes()
+        .map((pending) => (pending.batch.batchId === wake.batch.batchId ? wake : pending))
+    )
+  }
+
+  private removeWake(batchId: string): void {
+    this.deps.setQueuedInboxWakes(
+      this.deps.queuedInboxWakes().filter((wake) => wake.batch.batchId !== batchId)
+    )
   }
 
   /**
@@ -211,7 +277,7 @@ export class AvatarHostTurnQueue {
     if (sent && update !== null) {
       this.deps.rules.markRulesSeen(update.revision)
     }
-    return sent
+    return sent === true
   }
 
   /** At an idle point a steer either joined a finished turn or opened one already tracked. */
@@ -237,14 +303,23 @@ export class AvatarHostTurnQueue {
     host: AvatarSessionHost,
     sessionId: string,
     text: string,
-    wakeId: string
-  ): Promise<boolean> {
-    const operationId = mintAvatarOperationId(this.deps.now())
+    wakeId: string,
+    operationId = mintAvatarOperationId(this.deps.now()),
+    retainUnknown = false
+  ): Promise<boolean | null> {
     this.deps.setPendingWakes({ ...this.deps.pendingWakes(), [operationId]: wakeId })
     let result: AvatarHostTurnResult
     try {
       result = await sendAvatarHostTurn(host, sessionId, text, operationId)
     } catch (error) {
+      if (retainUnknown) {
+        this.deps.warn('an avatar turn has an unknown send outcome', {
+          sessionId,
+          wakeId,
+          error: errorText(error)
+        })
+        return null
+      }
       result = { ok: false, reason: errorText(error) }
     }
     if (!result.ok) {

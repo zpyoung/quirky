@@ -206,6 +206,7 @@ function createAvatarCollection(parts: AvatarCollectionParts): { apply(enabled: 
       if (next) {
         bindAvatarUserActions(parts.runtime, parts.userActions)
         parts.remoteInbox.start()
+        parts.inbox.resume()
         void parts.pass
           .resumeSending()
           .catch((error: unknown) =>
