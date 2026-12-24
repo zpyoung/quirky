@@ -410,7 +410,7 @@ export function finishedTurnOfferInput(turn: {
     informational: false,
     holdKey: holdKeyOf({ kind: 'session', sessionId: turn.sessionId, turnId: turn.turnId }),
     directNotice: null,
-    origin: describeItemOrigin({ worktreeId: turn.workspaceId, agentLabel: 'Chat' }),
+    origin: describeItemOrigin({ worktreeId: turn.workspaceId, sessionId: turn.sessionId }),
     title
   }
 }

@@ -72,7 +72,8 @@
         "opened": "when you opened it",
         "checksGreen": "checks passed",
         "cancelled": "Cancelled",
-        "withdrawn": "Withdrawn",
+        "withdrawn": "No longer needs attention",
+        "sourceUnavailable": "The source is no longer available here.",
         "timedOut": "it timed out",
         "sourceGone": "its source is gone",
         "resolved": "Resolved"

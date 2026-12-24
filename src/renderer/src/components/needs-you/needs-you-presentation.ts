@@ -283,19 +283,19 @@ export function recentOutcomeOf(item: NeedsYouItem): RecentOutcome {
         headline:
           resolution.by === 'you'
             ? translate('components.needsYou.recent.cancelled', 'Cancelled')
-            : translate('components.needsYou.recent.withdrawn', 'Withdrawn'),
+            : translate('components.needsYou.recent.withdrawn', 'No longer needs attention'),
         detail: null,
         chip
       }
     case 'timed-out':
       return {
-        headline: translate('components.needsYou.recent.withdrawn', 'Withdrawn'),
+        headline: translate('components.needsYou.recent.withdrawn', 'No longer needs attention'),
         detail: translate('components.needsYou.recent.timedOut', 'it timed out'),
         chip
       }
     case 'source-gone':
       return {
-        headline: translate('components.needsYou.recent.withdrawn', 'Withdrawn'),
+        headline: translate('components.needsYou.recent.withdrawn', 'No longer needs attention'),
         detail: translate('components.needsYou.recent.sourceGone', 'its source is gone'),
         chip
       }
