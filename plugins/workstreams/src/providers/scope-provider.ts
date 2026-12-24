@@ -187,6 +187,9 @@ export class WorkstreamsScopeProvider {
         reason: `Member ${params.memberKey} is not in scope ${ws.id}.`
       })
     }
+    if (ws.restricted) {
+      await this.endEarlierOneOffWorkers(projectKey, ws, params.operationId)
+    }
     const activeWorkers = ws.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt).length
     if (activeWorkers >= ws.workerCap) {
       return scopeStartWorkerResult.parse({
@@ -269,6 +272,36 @@ export class WorkstreamsScopeProvider {
       now
     )
     return result
+  }
+
+  /**
+   * A one-off run asks for one agent per stage, in turn, and only once the stage before it was
+   * handed over, so its earlier agents are closed to give their slot to the next one.
+   */
+  private async endEarlierOneOffWorkers(
+    projectKey: string,
+    ws: WorkstreamRecord,
+    operationId: string
+  ): Promise<void> {
+    const live = ws.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt)
+    const toEnd = live.slice(0, Math.max(0, live.length - ws.workerCap + 1))
+    if (toEnd.length === 0) {
+      return
+    }
+    const prevRev = ws.revision
+    for (const session of toEnd) {
+      if (this.ports.sessions) {
+        await this.ports.sessions.stop({
+          operationId: `scope-worker-handover:${operationId}:${session.sessionId}`,
+          projectKey,
+          sessionId: session.sessionId
+        })
+      }
+      session.stoppedAt = new Date(this.nowMs()).toISOString()
+    }
+    ws.revision += 1
+    ws.updatedAt = this.nowMs()
+    this.db.updateWorkstreamCas(ws, prevRev)
   }
 
   report(projectKey: string, rawInput: unknown): ScopeReportResult {

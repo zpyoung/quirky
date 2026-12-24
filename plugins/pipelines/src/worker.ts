@@ -13,6 +13,7 @@ import {
 import { dispatchPipelineTools } from './worker-tools'
 import { syncScopeEvents, syncScopeEventsBeforeAnswer } from './worker-scope-events'
 import { withinScopeSyncDeadline } from './scope-sync-deadline'
+import { startWaitingOneOffStageAgents } from './one-off/one-off-stage-launch'
 
 let disposed = false
 
@@ -438,6 +439,15 @@ export default definePlugin({
                     await syncScopeEvents(projectKey, { runs, engine, scope }, deadline)
                   } catch (error) {
                     console.error('Could not sync pipeline scope events', projectKey, error)
+                  }
+                  try {
+                    await startWaitingOneOffStageAgents(
+                      projectKey,
+                      { runs, engine, scope },
+                      deadline
+                    )
+                  } catch (error) {
+                    console.error('Could not start waiting one-off stage agents', projectKey, error)
                   }
                 })
               )

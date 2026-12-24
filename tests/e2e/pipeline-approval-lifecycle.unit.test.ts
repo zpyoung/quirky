@@ -696,3 +696,109 @@ it("keeps Tech spec open with the reviewer's own reason when the reviewer fails 
     diagnostic: summary
   })
 })
+
+// round 32, the digest README one-off run: "I approved Discovery and it looks like nobody is on it."
+// its one worker slot was still held by the Discovery Claude, and tech.md was never committed.
+it('puts the next agent on each stage of a one-off Feature run after Discovery is approved, through Tech spec', async () => {
+  let launched = 0
+  const launch = vi.fn<Context['sessions']['launch']>(async (input) => ({
+    status: 'started',
+    sessionId: `sess-${++launched}`,
+    surface: input.interactive ? 'terminal' : 'chat',
+    agent: input.agent,
+    model: null,
+    startedAt: new Date().toISOString()
+  }))
+  const stop = vi.fn<Context['sessions']['stop']>(async () => ({ status: 'stopped' }))
+  // SAFETY: one-off stage workers use only sessions.launch and sessions.stop.
+  const f = await setup({ sessions: { launch, stop } as unknown as Context['sessions'] })
+  f.readState.mockImplementation(async () => ({
+    state: 'git',
+    headOid: 'c'.repeat(40),
+    dirty: false,
+    dirtyPaths: [],
+    branch: 'wrk5-7-save-chat-markdown',
+    activeSessions: 1
+  }))
+  const started = z
+    .object({
+      value: z.object({ status: z.literal('started'), run: z.object({ runId: z.string() }) })
+    })
+    .parse(
+      await f.call('one_off_start', {
+        operationId: 'readme-test-command',
+        workspaceId: 'worktree:wrk5-7-save-chat-markdown',
+        pipelineId: 'feature',
+        goal: 'Workday digest README test command'
+      })
+    )
+  const { runId } = started.value.run
+  const scopeId = f.readRun(runId).scopeId
+  const settle = async (decisionId: string) => {
+    await f.decisions.settleDecision({
+      projectKey,
+      workstreamId: scopeId,
+      decisionId,
+      optionId: 'approve',
+      actor: 'owner',
+      role: 'owner'
+    })
+  }
+  const pending = () =>
+    f.db.getWorkstream(projectKey, scopeId)!.decisions.find((d) => d.state !== 'settled')!
+  expect(launch).toHaveBeenCalledTimes(1)
+  expect(launch.mock.calls[0]![0].prompt).toContain(
+    'commit logic.md before you hand the stage over'
+  )
+
+  await f.call('stage_advance', { runId, stageId: 'discovery' })
+  await settle(pending().id)
+  await f.tick()
+  expect(launch).toHaveBeenCalledTimes(2)
+  const writer = launch.mock.calls[1]![0]
+  expect(writer.prompt).toContain('Write tech.md from logic.md')
+  expect(writer.prompt).toContain('commit tech.md before you hand the stage over')
+  expect(writer.prompt).toContain(`"runId":"${runId}","stageId":"tech-spec"`)
+  expect(stop).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'sess-1' }))
+  expect(f.readRun(runId).stages['tech-spec']!.sessions).toMatchObject([
+    { sessionId: 'sess-2', role: 'work' }
+  ])
+  await f.tick()
+  expect(launch).toHaveBeenCalledTimes(2)
+
+  expect(await f.call('stage_advance', { runId, stageId: 'tech-spec' })).toMatchObject({
+    value: { outcome: 'failed' }
+  })
+  expect(launch).toHaveBeenCalledTimes(2)
+  await f.tick()
+  expect(launch).toHaveBeenCalledTimes(3)
+  const reviewer = launch.mock.calls[2]![0]
+  expect(reviewer.prompt).toContain('You are the reviewer')
+  expect(reviewer.prompt).toContain('Change no files')
+  expect(reviewer.prompt).toContain('stage_verdict')
+  expect(reviewer.prompt).not.toContain('commit tech.md')
+  expect(stop).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'sess-2' }))
+  await f.tick()
+  expect(launch).toHaveBeenCalledTimes(3)
+
+  await f.call('stage_verdict', {
+    runId,
+    stageId: 'tech-spec',
+    status: 'pass',
+    summary: 'tech.md adds one README sentence under "Check a change" and nothing else.'
+  })
+  expect(await f.call('stage_advance', { runId, stageId: 'tech-spec' })).toMatchObject({
+    value: { outcome: 'needs-approval' }
+  })
+  await f.tick()
+  expect(launch).toHaveBeenCalledTimes(3)
+  await settle(pending().id)
+  await f.tick()
+  expect(f.readRun(runId).currentStageId).toBe('implement')
+  expect(launch).toHaveBeenCalledTimes(4)
+  expect(launch.mock.calls[3]![0].prompt).toContain('Implement the approved tech spec')
+  const workers = f.db
+    .getWorkstream(projectKey, scopeId)!
+    .sessions.filter((session) => session.role === 'worker' && !session.stoppedAt)
+  expect(workers.map((session) => session.sessionId)).toEqual(['sess-4'])
+})

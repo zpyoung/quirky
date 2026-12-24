@@ -1,7 +1,9 @@
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { EnabledAgentDescriptor } from '../engine/cast-resolver'
 import type { PipelineEngine } from '../engine/pipeline-engine'
-import type { PipelineRunRecord, StageSessionRole } from '../engine/run-state'
+import type { PipelineRunRecord, StageRunState, StageSessionRole } from '../engine/run-state'
+import type { PipelineRunStore } from '../engine/run-store'
+import type { WorkstreamsScopePort } from '../engine/scope-port'
 import { sha256Hex } from '../store/pipelines-db'
 
 // the plugin host exposes no agent catalog, so stages get the same default agent as a workstream's coordinator.
@@ -14,6 +16,13 @@ function stageRole(stage: PipelineStage): StageSessionRole {
 }
 
 function stageInstructions(stage: PipelineStage, role: StageSessionRole): string {
+  if (role === 'check' && !stage.rounds) {
+    const outputs = stage.outputs.map((output) => output.path).join(', ')
+    return [
+      `Another agent did this stage's work${outputs ? ` and wrote ${outputs}` : ''}. Its task was: ${stage.prompt ?? stage.name}`,
+      'Review that work against what the stage was asked to do and what the owner wants. Change no files: only judge it.'
+    ].join('\n')
+  }
   if (stage.rounds?.mode === 'check-then-fix') {
     return (role === 'fix' ? stage.rounds.fix.prompt : stage.rounds.check.prompt) ?? stage.name
   }
@@ -45,12 +54,52 @@ export function oneOffStageBrief(
     `You are running the ${stage.name} stage of the ${run.pipelineName} pipeline.`,
     stageInstructions(stage, role),
     goal ? `The owner wants:\n${goal}` : null,
+    role === 'check' ? null : commitInstruction(stage),
     stage.gate.kind === 'reviewer' && role === 'check'
       ? `You are the reviewer. Record your verdict before handing the stage over:\nquirky plugin call quirky.pipelines stage_verdict --project ${JSON.stringify(run.projectKey)} --input '${verdictInput}' --json`
       : null,
     `When this stage is done, hand it over so the pipeline can check it and move on:\nquirky plugin call quirky.pipelines stage_advance --project ${JSON.stringify(run.projectKey)} --input '${advanceInput}' --json`
   ]
   return parts.filter((part): part is string => part !== null).join('\n\n')
+}
+
+function commitInstruction(stage: PipelineStage): string {
+  const outputs = stage.outputs.map((output) => output.path)
+  const what = outputs.length > 0 ? outputs.join(' and ') : 'your changes'
+  return `In a Git worktree, commit ${what} before you hand the stage over: its check reads the committed work, and uncommitted files fail it.`
+}
+
+function awaitsReviewer(stage: PipelineStage, state: StageRunState): boolean {
+  if (stage.gate.kind !== 'reviewer' || stage.rounds || state.attempts === 0) {
+    return false
+  }
+  const lastCheck = state.gateResults.filter((result) => result.attempt === state.attempts)
+  return lastCheck.length > 0 && lastCheck.every((result) => result.reason === 'missing_verdict')
+}
+
+/**
+ * The agent a one-off run's current stage still needs: its worker when the stage has none yet, or
+ * a reviewer once the work was handed over to a review gate without a verdict. Null otherwise.
+ */
+export function oneOffStageAgentRole(
+  run: PipelineRunRecord,
+  stage: PipelineStage
+): StageSessionRole | null {
+  const state = run.stages[stage.id]
+  if (!state || (state.status !== 'open' && state.status !== 'in-round')) {
+    return null
+  }
+  if (state.decisions.some((decision) => decision.state === 'pending')) {
+    return null
+  }
+  if (awaitsReviewer(stage, state)) {
+    const attempt = state.attempts + 1
+    const started = state.sessions.some(
+      (session) => session.role === 'check' && session.attempt === attempt
+    )
+    return started ? null : 'check'
+  }
+  return state.sessions.length === 0 ? stageRole(stage) : null
 }
 
 // thrown before the workstream was asked to start anything, so no agent can be running.
@@ -91,10 +140,10 @@ export async function launchOneOffStageAgent(
   }
   const stage = run.definition.stages.find((candidate) => candidate.id === run.currentStageId)
   const state = stage ? run.stages[stage.id] : undefined
-  if (!stage || !state || state.sessions.some((session) => session.outcome === 'running')) {
+  const role = stage ? oneOffStageAgentRole(run, stage) : null
+  if (!stage || !state || !role) {
     return { status: 'not-needed' }
   }
-  const role = stageRole(stage)
   try {
     const launched = await engine.launchStageWorker(run.projectKey, {
       runId: run.runId,
@@ -116,5 +165,43 @@ export async function launchOneOffStageAgent(
       }
     }
     return { status: 'unknown' }
+  }
+}
+
+/**
+ * Starts the agent each running one-off run's current stage is waiting for, after an approval or
+ * a hand-over moved it on. Runs from the background tick only, because starting the next agent
+ * ends the earlier one, which may be the caller of a tool request.
+ */
+export async function startWaitingOneOffStageAgents(
+  projectKey: string,
+  deps: { runs: PipelineRunStore; engine: PipelineEngine; scope: WorkstreamsScopePort },
+  deadline: number
+): Promise<void> {
+  for (const run of deps.runs.listActiveOneOffs(projectKey)) {
+    if (Date.now() >= deadline) {
+      return
+    }
+    const stage = run.definition.stages.find((candidate) => candidate.id === run.currentStageId)
+    if (!stage || !oneOffStageAgentRole(run, stage)) {
+      continue
+    }
+    const fetched = await deps.scope.get(projectKey, run.scopeId).catch((error: unknown) => {
+      console.error('Could not read the one-off scope', run.runId, error)
+      return null
+    })
+    const memberKey = fetched?.found ? fetched.snapshot.members[0]?.memberKey : undefined
+    if (!memberKey) {
+      continue
+    }
+    const launch = await launchOneOffStageAgent(deps.engine, run, memberKey)
+    if (launch.status === 'refused') {
+      console.error(
+        'Could not start the next one-off stage agent',
+        run.runId,
+        stage.id,
+        launch.reason
+      )
+    }
   }
 }

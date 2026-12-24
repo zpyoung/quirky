@@ -32,7 +32,7 @@ describe('Workstreams inter-plugin v1 providers (quirky.pipelines, quirky.issues
     expect(ro.snapshot.restricted).toBe(true)
     expect(ro.snapshot.listedInWorkstreams).toBe(false)
 
-    // Worker limit = 1 enforced; second worker refused
+    // worker limit 1: the next stage's agent takes the slot and the earlier one is ended
     const w1 = await scope.startWorker('project:p1', {
       operationId: 'sw-1',
       leaseId: ro.lease.leaseId,
@@ -48,22 +48,28 @@ describe('Workstreams inter-plugin v1 providers (quirky.pipelines, quirky.issues
       interactive: false
     })
     expect(w1.status).toBe('started')
-    expect(
-      await scope.startWorker('project:p1', {
-        operationId: 'sw-2',
-        leaseId: ro.lease.leaseId,
-        token: ro.lease.token,
-        scopeId: ro.snapshot.scopeId,
-        expectedEpoch: ro.snapshot.lifecycleEpoch,
-        expectedMembershipRevision: ro.snapshot.membershipRevision,
-        memberKey: ro.snapshot.members[0]!.memberKey,
-        hostId: 'local',
-        role: 'check',
-        agent: 'claude',
-        prompt: 'Second worker',
-        interactive: false
-      })
-    ).toMatchObject({ status: 'refused', code: 'worker_limit_reached' })
+    const w2 = await scope.startWorker('project:p1', {
+      operationId: 'sw-2',
+      leaseId: ro.lease.leaseId,
+      token: ro.lease.token,
+      scopeId: ro.snapshot.scopeId,
+      expectedEpoch: ro.snapshot.lifecycleEpoch,
+      expectedMembershipRevision: ro.snapshot.membershipRevision,
+      memberKey: ro.snapshot.members[0]!.memberKey,
+      hostId: 'local',
+      role: 'check',
+      agent: 'claude',
+      prompt: 'Second worker',
+      interactive: false
+    })
+    expect(w2.status).toBe('started')
+    const workers = db
+      .getWorkstream('project:p1', ro.snapshot.scopeId)!
+      .sessions.filter((s) => s.role === 'worker')
+    expect(workers.filter((s) => !s.stoppedAt).map((s) => s.sessionId)).toEqual([
+      w2.status === 'started' ? w2.sessionId : ''
+    ])
+    expect(workers).toHaveLength(2)
 
     // Report and decision request + owner settlement appear on scope.changes cursor
     const rep = scope.report('project:p1', {

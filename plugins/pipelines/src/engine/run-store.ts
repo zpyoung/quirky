@@ -116,16 +116,17 @@ export class PipelineRunStore {
   }
 
   getActiveOneOffByWorkspace(projectKey: string, workspaceId: string): PipelineRunRecord | null {
+    return (
+      this.listActiveOneOffs(projectKey).find((run) => run.oneOff?.workspaceId === workspaceId) ??
+      null
+    )
+  }
+
+  listActiveOneOffs(projectKey: string): PipelineRunRecord[] {
     const rows = this.store.db
       .prepare("SELECT * FROM runs WHERE project_key = ? AND one_off = 1 AND status = 'running'")
       .all(projectKey) as RawRunRow[]
-    for (const row of rows) {
-      const run = hydrateRunRow(row)
-      if (run.oneOff?.workspaceId === workspaceId) {
-        return run
-      }
-    }
-    return null
+    return rows.map(hydrateRunRow)
   }
 
   /** Lists terminal runs whose scope release has not been acknowledged. */
