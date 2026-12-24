@@ -427,7 +427,7 @@ describe('filing requested issues through the avatar', () => {
     }
   )
 
-  it('uses the on-screen folder as scope without requiring a git worktree', async () => {
+  it('asks when dictation names no folder and only the screen supplies it', async () => {
     const { harness, call, saved } = setup(
       AVATAR_LOCAL_HOST_ID,
       FOLDER,
@@ -436,9 +436,12 @@ describe('filing requested issues through the avatar', () => {
     harness.session.turn = userTurn('File an issue: Show a recap after each wave', {
       screenWorktreeId: FOLDER
     })
-    await harness.gate.invoke(SESSION_ID, call)
-    expect(saved).toHaveLength(1)
-    expect(harness.floor.holds).toEqual([])
+    harness.floor.outcome = 'declined'
+    await expect(harness.gate.invoke(SESSION_ID, call)).rejects.toMatchObject({
+      code: 'avatar_floor_declined'
+    })
+    expect(saved).toEqual([])
+    expect(harness.floor.holds[0]?.reasons).toEqual(['out-of-scope'])
   })
 
   it.each(['inbox', 'other-project', 'no-turn'])(

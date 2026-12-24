@@ -7,8 +7,9 @@ import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { buildTurnScope, mentionsWholeWord } from './avatar-turn-scope'
 import {
-  dictatesIssue,
   issueContentMatch,
+  permitsDictatedIssue,
+  permitsIssueCreation,
   requestsIssueFiling,
   requestsScopedIssue,
   scopedIssueWork,
@@ -117,9 +118,16 @@ export async function planPluginCreation(
   if (action.createSummary === undefined && !issueUpdate) {
     return null
   }
-  const identity = await avatarPluginProject(svc, frame, params.projectKey)
+  const projectFrame =
+    !issueUpdate && frame.turn !== null
+      ? { ...frame, turn: { ...frame.turn, screenContext: null } }
+      : frame
+  const identity = await avatarPluginProject(svc, projectFrame, params.projectKey)
   const content = issueContentMatch(frame, params.input)
+  const creationPermitted = permitsIssueCreation(frame)
+  const dictationPermitted = permitsDictatedIssue(frame, params)
   const dictatedIssue =
+    dictationPermitted &&
     identity !== null &&
     !identity.inScope &&
     content !== 'none' &&
@@ -128,6 +136,7 @@ export async function planPluginCreation(
     requestsIssueFiling(frame, params) &&
     (await hasNoNamedProject(svc, frame))
   const namedWorkstream =
+    creationPermitted &&
     identity !== null &&
     !identity.inScope &&
     !dictatedIssue &&
@@ -169,9 +178,10 @@ export async function planPluginCreation(
   const scopedWork =
     !issueUpdate &&
     identity?.inScope === true &&
-    (dictatesIssue(frame)
-      ? content === 'exact' && requestsScopedIssue(frame, params.input.title)
-      : await requestedWorkInProject(svc, frame, params.projectKey))
+    ((dictationPermitted &&
+      content === 'exact' &&
+      requestsScopedIssue(frame, params.input.title)) ||
+      (creationPermitted && (await requestedWorkInProject(svc, projectFrame, params.projectKey))))
   return {
     context: identity?.context ?? { workstreamId: null, repoId: null, projectId: null },
     inScope: issueUpdate ? requestedIssueUpdate : scopedWork || dictatedIssue || namedWorkstream,
