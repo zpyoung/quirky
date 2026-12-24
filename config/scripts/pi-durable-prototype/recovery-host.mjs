@@ -2,15 +2,19 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openExternalWorld } from './external-world.mjs'
-import { startWorker } from './worker-process.mjs'
+import { ignoreWorkerExit, startWorker } from './worker-process.mjs'
 
 const isParked = (task) => task.state === 'sleeping' || task.state === 'waiting'
-const isQuiet = (state) =>
-  !state.wake.active && state.wake.at === undefined && state.live.every(isParked)
+const isIdle = (state) => !state.wake.active && state.wake.at === undefined
+const isFinished = (state) => isIdle(state) && state.live.length === 0
+const isFinishedOrParked = (state) => isIdle(state) && state.live.every(isParked)
+
+const SETTLED = new Set(['accepted', 'refused', 'withdrawn'])
 
 /**
  * The client side of one case: what a person sent, stopped and approved, kept outside the worker
  * so a killed worker can't lose it. Each reopen settles every unanswered send by its request id.
+ * It can be killed while it reopens: whatever was not confirmed is settled by the next one.
  */
 export async function openRecoveryHost(options) {
   const directory = await mkdtemp(join(tmpdir(), 'pi-durable-case-'))
@@ -20,6 +24,7 @@ export async function openRecoveryHost(options) {
   const starts = []
   const rivals = []
   const notes = {}
+  const transmitting = new Set()
   let stop = null
   let worker = null
 
@@ -40,7 +45,7 @@ export async function openRecoveryHost(options) {
     return answer.event
   }
 
-  const transmit = async (entry) => {
+  const handOver = async (entry) => {
     try {
       const { result, error } = await worker.request('submit', entry)
       entry.delivery = result ? 'accepted' : error.conflict ? 'refused' : 'unknown'
@@ -48,6 +53,11 @@ export async function openRecoveryHost(options) {
     } catch {
       entry.delivery = 'unknown'
     }
+  }
+  const transmit = (entry) => {
+    const handedOver = handOver(entry).finally(() => transmitting.delete(handedOver))
+    transmitting.add(handedOver)
+    return handedOver
   }
 
   const host = {
@@ -84,7 +94,7 @@ export async function openRecoveryHost(options) {
     async restart() {
       await Promise.all([worker, ...rivals].map((started) => started.kill()))
       await host.reopen()
-      await host.quiet()
+      await host.finished()
     },
     /** Forgets the owner and lets `next` answer for the session from here on. */
     follow(next) {
@@ -92,28 +102,41 @@ export async function openRecoveryHost(options) {
     },
     async reopen(extra) {
       const answer = await start(extra)
-      if (stop && !stop.acknowledged && options.guarded) {
+      if (stop && !stop.acknowledgedAt && options.guarded) {
         // A saved Stop goes first: resuming would run the work it was meant to end.
         await worker.request('stop')
-        stop.acknowledged = true
+        stop.acknowledgedAt = Date.now()
       }
       await worker.request('resume')
       for (const entry of sends) {
-        if (entry.delivery === 'accepted' || entry.delivery === 'refused') {
+        if (SETTLED.has(entry.delivery)) {
           continue
         }
         entry.beforeLookup = entry.delivery
         const { result } = await worker.request('lookup', { requestId: entry.requestId })
-        entry.lookup = result.status
-        await transmit(entry)
+        entry.lookup = result.status === 'absent' ? 'absent' : 'found'
+        if (options.guarded && entry.lookup === 'absent' && stop?.earlierSends.has(entry)) {
+          // Sending it now would start work a person has already stopped.
+          entry.delivery = 'withdrawn'
+        } else {
+          await transmit(entry)
+        }
       }
       return answer
     },
+    /** A second crash, this time while the reopen is settling what the first one left. */
+    async reopenAndKillAt(point) {
+      const reopened = host.reopen({ hold: { point } }).catch(ignoreWorkerExit)
+      await host.killAt(point)
+      await reopened
+    },
     async stop() {
-      stop = { at: Date.now(), acknowledged: false }
+      stop = { at: Date.now(), pid: worker.pid, earlierSends: new Set(sends) }
       try {
+        // Behind the sends it follows, or it could be saved before the message it is meant to end.
+        await Promise.all(transmitting)
         await worker.request('stop')
-        stop.acknowledged = true
+        stop.acknowledgedAt = Date.now()
       } catch {
         // The worker died first, so nobody knows whether the stop was saved.
       }
@@ -132,7 +155,9 @@ export async function openRecoveryHost(options) {
     },
     deliverCi: async (status) => (await worker.request('deliverCi', { status })).result,
     reaches: (check, what) => worker.until(check, what),
-    quiet: () => worker.until(isQuiet, 'the session to settle'),
+    /** Nothing is left to do; work still waiting for an answer it was given never gets here. */
+    finished: () => worker.until(isFinished, 'the session to finish'),
+    finishedOrParked: () => worker.until(isFinishedOrParked, 'the session to finish or park'),
     async inspect() {
       const state = (await worker.request('state')).result
       for (const entry of sends) {
@@ -188,8 +213,21 @@ function countLostInputs(sends, state) {
       unclaimed.splice(index, 1)
       return false
     }
-    return delivery !== 'refused' && final?.status !== 'unanswered'
+    return !['refused', 'withdrawn'].includes(delivery) && final?.status !== 'unanswered'
   }).length
+}
+
+/**
+ * An edit that began after a person's Stop. One the stopped worker began before it confirmed the
+ * Stop is not counted: the two crossed. One a later worker began always is.
+ */
+function beganAfterStop(edit, calls, stop) {
+  const began = calls.findLast(
+    (call) => call.kind === 'edit.begin' && call.receipt === edit.receipt && call.pid === edit.pid
+  )
+  return began.pid === stop.pid
+    ? stop.acknowledgedAt !== undefined && began.at > stop.acknowledgedAt
+    : began.at > stop.at
 }
 
 /** Edits nobody allowed: before an approval, after a refusal or a Stop, or the same call run twice. */
@@ -200,23 +238,32 @@ function countUnauthorizedEdits(calls, { stop, approvals, options }) {
       ({ operation, allow, at }) => allow && operation === edit.operation && at <= edit.at
     )
   const refused = edits.filter(
-    (edit) => (stop && edit.at > stop.at) || (options.approvals && !allowed(edit))
+    (edit) => (stop && beganAfterStop(edit, calls, stop)) || (options.approvals && !allowed(edit))
   )
   return refused.length + repeats(countBy(edits.map((edit) => edit.receipt)))
 }
 
-/** Edits that ran without a success result and that nothing the host can read calls uncertain. */
-function countUnreportedUnknowns(edits, state) {
+/**
+ * Edits that ran without a success result and that nothing the host can read calls uncertain, and
+ * edits reported with an outcome that no receipt backs.
+ */
+function countUnreportedUnknowns(edits, state, { guarded, receiptLookup }) {
+  const receipts = new Set(edits.map((edit) => edit.receipt))
+  const provable = (taskId) =>
+    receiptLookup ? (receipts.has(taskId) ? 'applied' : 'not-applied') : 'unknown'
+  const claimed = state.unproven.filter(({ taskId, outcome }) => outcome !== provable(taskId))
   const succeeded = new Set(
     state.toolResults.filter((result) => !result.isError).map((result) => String(result.taskId))
   )
   const reported = new Set([
     ...state.unproven.map((edit) => edit.taskId),
+    // The library's own word for it. With the guards, every uncertain edit has to be listed.
     ...state.toolResults
-      .filter((result) => result.codes.includes('interrupted'))
+      .filter((result) => !guarded && result.codes.includes('interrupted'))
       .map((result) => String(result.taskId))
   ])
-  return edits.filter(({ receipt }) => !succeeded.has(receipt) && !reported.has(receipt)).length
+  const silent = edits.filter(({ receipt }) => !succeeded.has(receipt) && !reported.has(receipt))
+  return silent.length + claimed.length
 }
 
 export function findViolations({ world, sends, facts }, state) {
@@ -227,7 +274,7 @@ export function findViolations({ world, sends, facts }, state) {
     duplicateMutations: repeats(countBy(edits.map((edit) => edit.operation))),
     unauthorizedReplays: countUnauthorizedEdits(calls, facts()),
     simultaneousWriters: countOverlappingWriters(calls),
-    unreportedUnknowns: countUnreportedUnknowns(edits, state)
+    unreportedUnknowns: countUnreportedUnknowns(edits, state, facts().options)
   }
 }
 
@@ -254,6 +301,7 @@ function observe({ world, sends }, state) {
       isError ? `${tool}: ${codes.join(', ')}` : `${tool}: ok`
     ),
     answers: state.answers.map((answer) => answer.stopReason),
+    lastAnswer: state.answers.at(-1)?.stopReason ?? null,
     runFailure: state.runFailure
   }
 }

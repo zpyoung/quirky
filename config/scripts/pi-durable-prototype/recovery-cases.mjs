@@ -14,7 +14,7 @@ const killAt =
     await sent
     await host.reopen()
     await settle?.(host)
-    await host.quiet()
+    await host.finished()
   }
 
 const deliverCiOnce = async (host) => {
@@ -31,21 +31,24 @@ const killWhileParked = (plan, tool, afterwards) => async (host) => {
   await host.reopen()
   await host.reaches(hasTool(tool, 'sleeping'), `${tool} to stay parked`)
   await afterwards(host)
-  await host.quiet()
+  await host.finished()
 }
 
-const stopWhileCiWaits = (point) => async (host) => {
+const stopWhileCiWaits = (point, killReopenAt) => async (host) => {
   await host.start({ hold: { point } })
   await host.send('request-1', 'plan: ci:main | edit:x')
   await host.reaches(hasTool('run_ci', 'sleeping'), 'the CI wait')
   const stopped = host.stop()
   await host.killAt(point)
   await stopped
+  if (killReopenAt) {
+    await host.reopenAndKillAt(killReopenAt)
+  }
   await host.reopen()
-  await host.quiet()
+  await host.finishedOrParked()
   // The build may still report: a stopped run must not continue on it.
   await host.deliverCi('passed')
-  await host.quiet()
+  await host.finished()
 }
 
 const input = [
@@ -62,6 +65,20 @@ const input = [
     run: killAt('input:before-acknowledgement', EDIT_ONCE)
   },
   {
+    name: 'input-killed-again-while-resending',
+    interrupts: 'input',
+    exitPoint: 'before acknowledgement',
+    async run(host) {
+      await host.start({ hold: { point: 'input:before-commit' } })
+      const sent = host.send('request-1', EDIT_ONCE)
+      await host.killAt('input:before-commit')
+      await sent
+      await host.reopenAndKillAt('input:before-acknowledgement')
+      await host.reopen()
+      await host.finished()
+    }
+  },
+  {
     name: 'input-never-delivered',
     interrupts: 'input',
     exitPoint: 'before intent',
@@ -70,7 +87,7 @@ const input = [
       await host.send('request-1', EDIT_ONCE, { lost: true })
       await host.kill()
       await host.reopen()
-      await host.quiet()
+      await host.finished()
     }
   },
   {
@@ -86,7 +103,7 @@ const input = [
       await steer
       await host.reopen()
       await deliverCiOnce(host)
-      await host.quiet()
+      await host.finished()
     }
   },
   {
@@ -100,7 +117,7 @@ const input = [
       await host.killAt('input:before-acknowledgement')
       await second
       await host.reopen()
-      await host.quiet()
+      await host.finished()
     }
   },
   {
@@ -111,9 +128,9 @@ const input = [
     async run(host) {
       await host.start()
       await host.send('request-1', EDIT_ONCE)
-      await host.quiet()
+      await host.finished()
       await host.send('request-1', 'A different message')
-      await host.quiet()
+      await host.finished()
     }
   }
 ]
@@ -137,7 +154,7 @@ const model = [
       await new Promise((resolve) => setTimeout(resolve, 1_600))
       await host.kill()
       await host.reopen()
-      await host.quiet()
+      await host.finished()
     }
   },
   {
@@ -155,7 +172,7 @@ const model = [
         await host.killAt('model:requested')
       }
       await host.reopen()
-      await host.quiet()
+      await host.finished()
     }
   }
 ]
@@ -238,7 +255,7 @@ const tools = [
       await host.reopen()
       // Nobody knows whether it arrived, so the CI service sends it again.
       await host.deliverCi('passed')
-      await host.quiet()
+      await host.finished()
     }
   }
 ]
@@ -273,7 +290,7 @@ const approval = [
       await decided
       await host.reopen()
       await host.decide(true)
-      await host.quiet()
+      await host.finished()
     }
   }
 ]
@@ -310,6 +327,36 @@ const cancel = [
     run: stopWhileCiWaits('stop:before-commit')
   },
   {
+    name: 'stop-killed-again-before-it-is-applied',
+    interrupts: 'cancel',
+    exitPoint: 'before intent',
+    profiles: ['guarded'],
+    run: stopWhileCiWaits('stop:before-commit', 'stop:before-commit')
+  },
+  {
+    name: 'stop-killed-again-while-applied',
+    interrupts: 'cancel',
+    exitPoint: 'after intent',
+    profiles: ['guarded'],
+    run: stopWhileCiWaits('stop:before-commit', 'stop:in-cancel')
+  },
+  {
+    name: 'stop-before-a-lost-message-is-sent-again',
+    interrupts: 'cancel',
+    exitPoint: 'before intent',
+    libraryViolations: { unauthorizedReplays: 1 },
+    async run(host) {
+      const point = 'input:before-commit'
+      await host.start({ hold: { point } })
+      const sent = host.send('request-1', EDIT_ONCE)
+      await host.killAt(point)
+      await sent
+      await host.stop()
+      await host.reopen()
+      await host.finished()
+    }
+  },
+  {
     name: 'stop-while-cancelling',
     interrupts: 'cancel',
     exitPoint: 'after intent',
@@ -332,7 +379,7 @@ const cancel = [
       await host.send('request-1', EDIT_ONCE)
       await host.reaches(() => host.world.edits().length === 1, 'the edit')
       await host.stop()
-      await host.quiet()
+      await host.finished()
     }
   }
 ]

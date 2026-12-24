@@ -22,7 +22,7 @@ export function openExternalWorld(directory) {
     log,
     applyEdit(operation, receipt) {
       appendFileSync(editedFile, `${operation}\t${receipt}\n`)
-      log('edit', { operation, receipt })
+      log('edit', { operation, receipt: String(receipt) })
     },
     /** The CI service keeps one build per idempotency key, whoever asks. */
     triggerBuild(ref, key) {

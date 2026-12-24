@@ -46,15 +46,20 @@ function recoverySection(report, title) {
     if (errors.length > 0) {
       return `error: ${errors[0].error}`
     }
-    const worst = results.find(({ violations }) => found(violations) !== 'none') ?? results[0]
-    const count = results.length > 1 ? ` (${results.length} runs)` : ''
-    return `${found(worst.violations)}${count}`
+    const summed = {}
+    for (const { violations } of results) {
+      for (const [name, count] of Object.entries(violations)) {
+        summed[name] = (summed[name] ?? 0) + count
+      }
+    }
+    const runs = results.length > 1 ? ` in ${results.length} runs` : ''
+    return `${found(summed)}${runs}`
   }
   const total = ({ runs, ...counts }) => [runs, ...Object.values(counts)]
   return [
     `## ${title}`,
     `pi-durable ${report.library}, ${report.runtime}, ${report.platform}. ${report.interruption}`,
-    `Result: ${report.passed ? 'every case behaved as recorded' : 'FAILED'}. Random rounds that went wrong without the guards: ${report.controlRoundsThatWentWrong}.`,
+    `Result: ${report.passed ? 'every case behaved as recorded' : 'FAILED'}. Random rounds that went wrong without the guards: ${report.controlRoundsThatWentWrong}. Of ${report.randomKills.total} random kills with the guards, ${report.randomKills.whileReopening} hit a worker that was still reopening after an earlier kill, and a person pressed Stop in ${report.randomKills.roundsWithStop} rounds.`,
     table(
       ['Profile', 'Runs', ...Object.keys(report.totals.guarded).slice(1)],
       Object.entries(report.totals).map(([profile, totals]) => [profile, ...total(totals)])
@@ -65,7 +70,9 @@ function recoverySection(report, title) {
         group.name,
         group.interrupts,
         group.exitPoint,
-        cell([...group.library, ...group['unguarded-control']]),
+        group['unguarded-control'].length > 0
+          ? `random kills without the guards: ${cell(group['unguarded-control'])}`
+          : cell(group.library),
         cell(group.guarded)
       ])
     )

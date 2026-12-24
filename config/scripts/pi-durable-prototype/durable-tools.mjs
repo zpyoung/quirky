@@ -34,6 +34,7 @@ function createEditTool({ world, hold, recordsIntents, editPauses }) {
     description: 'Apply one edit to the file',
     parameters: obj({ operation: str() }),
     async execute({ operation }, api, context) {
+      world.log('edit.begin', { receipt: String(api.taskId) })
       if (recordsIntents) {
         await recordIntent(api, operation, context)
       }

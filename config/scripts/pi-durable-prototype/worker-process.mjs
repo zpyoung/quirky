@@ -12,6 +12,13 @@ export class WorkerExitedError extends Error {
   }
 }
 
+/** For work that a kill is meant to cut short; any other failure still counts. */
+export function ignoreWorkerExit(error) {
+  if (!(error instanceof WorkerExitedError)) {
+    throw error
+  }
+}
+
 /** Starts one real worker process; `kill()` sends SIGKILL and waits for the exit. */
 export function startWorker(directory, options = {}, entry = WORKER) {
   const child = spawn(process.execPath, [entry, JSON.stringify({ directory, ...options })], {

@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { parseArgs } from 'node:util'
+import { findDifferences } from './expected-outcomes.mjs'
 import { createKillSweep } from './kill-sweep.mjs'
 import { OWNER_CASES } from './owner-cases.mjs'
 import { RECOVERY_CASES } from './recovery-cases.mjs'
@@ -44,8 +45,20 @@ async function runCase(recoveryCase, profile, round) {
     if (profile === CONTROL) {
       return { ...base, passed: true, violations, observed }
     }
-    const asExpected = Object.keys(expected).every((key) => expected[key] === violations[key])
-    return { ...base, passed: asExpected, violations, expected, observed }
+    const differences = [
+      ...Object.keys(expected)
+        .filter((key) => expected[key] !== violations[key])
+        .map((key) => `${key}: expected ${expected[key]}, got ${violations[key]}`),
+      ...findDifferences(recoveryCase.name, profile, observed)
+    ]
+    return {
+      ...base,
+      passed: differences.length === 0,
+      violations,
+      expected,
+      ...(differences.length > 0 ? { differences } : {}),
+      observed
+    }
   } catch (error) {
     return { ...base, passed: false, expected, error: error.message }
   } finally {
@@ -71,9 +84,10 @@ await Promise.all(
     while (next < jobs.length) {
       const index = next++
       results[index] = await runCase(...jobs[index])
-      const { name, profile, passed, violations, error } = results[index]
+      const { name, profile, passed, violations, differences, error } = results[index]
       const found = Object.entries(violations ?? {}).filter(([, count]) => count > 0)
-      const detail = error ?? found.map(([key, count]) => `${key}=${count}`).join(' ')
+      const detail =
+        error ?? differences?.join('; ') ?? found.map(([key, count]) => `${key}=${count}`).join(' ')
       console.log(`${passed ? 'ok  ' : 'FAIL'} ${profile.padEnd(17)} ${name} ${detail}`)
     }
   })
@@ -84,6 +98,12 @@ const controls = results.filter((result) => result.profile === CONTROL)
 const controlsCaught = controls.filter(({ violations }) =>
   Object.values(violations ?? {}).some((count) => count > 0)
 ).length
+const guardedRounds = results.filter(
+  ({ name, profile }) => profile === 'guarded' && name.startsWith('kill-anywhere-')
+)
+const kills = guardedRounds.flatMap(({ observed }) =>
+  (observed?.lives ?? []).map((life, index) => ({ life, index }))
+)
 const totals = (profile) =>
   results
     .filter((result) => result.profile === profile)
@@ -107,6 +127,11 @@ const report = {
     jobs.length > 0 &&
     results.every((result) => result.passed) &&
     (controls.length === 0 || controlsCaught > 0),
+  randomKills: {
+    whileReopening: kills.filter(({ life, index }) => index > 0 && life.during === 'reopen').length,
+    total: kills.length,
+    roundsWithStop: guardedRounds.filter(({ observed }) => observed?.stopAfterMs != null).length
+  },
   controlRoundsThatWentWrong: `${controlsCaught} of ${controls.length}`,
   totals: { library: totals('library'), guarded: totals('guarded'), [CONTROL]: totals(CONTROL) },
   results
@@ -115,5 +140,5 @@ if (options.out) {
   await mkdir(dirname(options.out), { recursive: true })
   await writeFile(options.out, `${JSON.stringify(report, null, 2)}\n`)
 }
-console.log(JSON.stringify(report.totals))
+console.log(JSON.stringify({ totals: report.totals, randomKills: report.randomKills }))
 process.exitCode = report.passed ? 0 : 1

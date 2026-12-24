@@ -33,21 +33,21 @@ const bothAccept = {
   async run(host) {
     const first = await host.start().then(() => host.worker)
     await host.send('request-1', 'plan: read:notes')
-    await host.quiet()
+    await host.finished()
     const rival = host.startRival()
     const { event } = await rival.started()
     host.note({ rival: event })
     if (event === 'ready') {
       host.follow(rival)
       await host.send('request-2', 'plan: edit:from-second')
-      await host.quiet()
+      await host.finished()
       host.follow(first)
     }
     await host.send('request-3', 'plan: edit:from-first')
     const firstOwner = await probe(first)
     host.note({ firstOwner })
     if (firstOwner === 'still usable') {
-      await host.quiet()
+      await host.finished()
     }
     await host.restart()
   }
@@ -72,7 +72,7 @@ const together = {
     host.note({ contenders: answers.map(({ event }) => event).toSorted() })
     host.follow(contenders[answers.findIndex(({ event }) => event === 'ready')])
     await host.send('request-1', 'plan: edit:x')
-    await host.quiet()
+    await host.finished()
   },
   profiles: ['guarded'],
   rounds: 5
@@ -95,7 +95,7 @@ const stopped = {
       'the CI wait'
     )
     await host.deliverCi('passed')
-    await host.quiet()
+    await host.finished()
   }
 }
 
@@ -112,7 +112,7 @@ const takeover = {
     await host.kill()
     await sent
     host.note({ rivalAfterKill: await host.reopen() })
-    await host.quiet()
+    await host.finished()
   }
 }
 
