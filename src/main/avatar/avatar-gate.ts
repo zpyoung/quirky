@@ -385,16 +385,16 @@ export class AvatarGate implements AvatarGateServices {
   }
 
   async turnScope(turn: AvatarTurnContext | null): Promise<TurnScope | null> {
-    if (turn === null) {
-      return null
-    }
-    return this.scopes.get(turn, (ctx) =>
-      buildTurnScope(ctx, {
-        rpc: this.deps.rpc,
-        hostIds: () => this.deps.hostIds(),
-        onTargetLabel: (target, label) => this.targetLabels.set(avatarTargetKey(target), label)
-      })
-    )
+    return turn === null
+      ? null
+      : this.scopes.get(turn, (ctx) =>
+          buildTurnScope(ctx, {
+            rpc: this.deps.rpc,
+            hostIds: () => this.deps.hostIds(),
+            allowProjectFamilies: true,
+            onTargetLabel: (target, label) => this.targetLabels.set(avatarTargetKey(target), label)
+          })
+        )
   }
 
   agentReadTargets(turn: AvatarTurnContext | null): readonly string[] {

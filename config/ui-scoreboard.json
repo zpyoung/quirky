@@ -161,6 +161,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "avatar-project-family",
+      "sourceSha": "0bde966d20b02255b983d531ab2963d5ddbf7bf9",
+      "runId": 51550582207,
+      "specs": ["tests/e2e/avatar-confirmation-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-panel-shortcut-navigation",
       "sourceSha": "c1d1a06013856f0697135708db28ca6cc22ccdf0",
       "runId": 49379821504,

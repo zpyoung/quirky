@@ -209,6 +209,7 @@ export function createGateHarness(
     bots?: GateBotPort
     /** Also delivers each chat send, so a test can run the host's real chat send path. */
     sendChat?: AvatarAgentPort['sendChat']
+    hostIds?: () => string[]
   } = {}
 ): GateHarness {
   const stores = createAvatarStores(new AvatarDatabase(':memory:'))
@@ -259,7 +260,7 @@ export function createGateHarness(
       return floor.outcome
     },
     isDestructive: isDestructive ?? ((method) => destructive.has(method)),
-    hostIds: () => [AVATAR_LOCAL_HOST_ID],
+    hostIds: options.hostIds ?? (() => [AVATAR_LOCAL_HOST_ID]),
     ...(bots === undefined ? {} : { bots })
   })
   return { gate, stores, rpc, session, floor, releases, destructive, agent }
