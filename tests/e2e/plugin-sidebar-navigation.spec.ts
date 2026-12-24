@@ -3,6 +3,7 @@ import { mkdir, realpath, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { buildPlugin, createPlugin } from '../../src/cli/plugin-build'
 import type {} from '../../src/preload/api-types'
+import { pluginManifestSchema } from '../../src/shared/plugins/plugin-manifest'
 import type { FolderWorkspace } from '../../src/shared/folder-workspace-types'
 import type { ProjectGroup } from '../../src/shared/project-group-types'
 import { folderWorkspaceKey } from '../../src/shared/workspace-scope'
@@ -141,7 +142,13 @@ onPanelSlot(({ slotId, projectKey, resourceId }) => {
 test.use({
   seedTestRepo: false,
   quirkyAppExtraEnv: {
-    QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({ [pluginKey]: [projectKey] })
+    QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({
+      [pluginKey]: [projectKey],
+      'quirky.issues': [projectKey],
+      'quirky.pipelines': [projectKey],
+      'quirky.workstreams': [projectKey],
+      'workday.roundtable': [projectKey]
+    })
   },
   profileSetup: {
     prepare: async (userDataDir) => {
@@ -214,7 +221,8 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
 }
 
 test('opens sidebar resources and reopens a bound folder dashboard without changing ordinary folder navigation', async ({
-  quirkyPage: page
+  quirkyPage: page,
+  electronApp
 }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -273,7 +281,216 @@ test('opens sidebar resources and reopens a bound folder dashboard without chang
   await expect(page.locator(`${boundBody} ${iframe}`)).toHaveCount(1)
   await capture(page, testInfo, 'plugin-sidebar-after-navigation')
 
+  await electronApp.evaluate(({ ipcMain, BrowserWindow }) => {
+    type InvokeHandler = (event: unknown, ...args: unknown[]) => unknown
+    const registry = Reflect.get(ipcMain, '_invokeHandlers')
+    if (!(registry instanceof Map)) {
+      throw new Error('Missing plugin IPC handler registry')
+    }
+    const original: InvokeHandler | undefined = registry.get('plugins:list')
+    if (typeof original !== 'function') {
+      throw new Error('Missing plugins:list handler')
+    }
+    let failures = 0
+    ipcMain.removeHandler('plugins:list')
+    ipcMain.handle('plugins:list', (event, ...args) => {
+      if (failures < 4) {
+        failures += 1
+        throw new Error('simulated list rejection; original cause unknown')
+      }
+      ipcMain.removeHandler('plugins:list')
+      ipcMain.handle('plugins:list', original)
+      return original(event, ...args)
+    })
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send('plugins:changed', { contentPacksChanged: false })
+    }
+  })
+  const recovery = page.getByRole('status').filter({
+    hasText: 'Plugins could not be loaded. Quirky is trying again.'
+  })
+  await expect(recovery).toBeVisible()
+  await expect(page.locator(iframe)).toHaveCount(0)
+  await expect(
+    page.getByText('This plugin panel is no longer available.', { exact: true })
+  ).toHaveCount(0)
+  await capture(page, testInfo, 'plugin-catalog-retrying')
+  await expect(page.locator(`${boundBody} ${iframe}`)).toBeVisible({ timeout: 15_000 })
+  await expect(recovery).toHaveCount(0)
+  await expect(section).toBeVisible()
+  await boundRow.click()
+  await expect(dashboard).toBeVisible()
+  await capture(page, testInfo, 'plugin-catalog-recovered')
+
   await ordinaryRow.click()
   await expect(ordinaryRow).toHaveAttribute('aria-current', 'page')
   await expect(page.locator(`${iframe}:visible`)).toHaveCount(0)
+})
+
+test('recovers Issues and workstream navigation from a stale errored list while Roundtable awaits review', async ({
+  quirkyPage: page,
+  electronApp
+}, testInfo) => {
+  const names = ['Issues', 'Pipelines', 'Workstreams', 'Roundtable']
+  const fixtures = await Promise.all(
+    names.map(async (name) => {
+      const root = testInfo.outputPath('catalog-plugins', name.toLowerCase())
+      await mkdir(root, { recursive: true })
+      const manifest = pluginManifestSchema.parse({
+        manifestVersion: 1,
+        pluginApi: 2,
+        requires: { commands: 1, projects: 1, 'panels.dock': 1 },
+        publisher: name === 'Roundtable' ? 'workday' : 'quirky',
+        id: name.toLowerCase(),
+        name,
+        version: '1.0.0',
+        engines: { quirky: '>=1.0.0' },
+        main: 'main.mjs',
+        capabilities: [],
+        contributes: {
+          panels: [{ id: 'home', title: name, entry: 'panel.html', location: 'main', dock: true }],
+          commands: [{ id: 'ping', title: 'Ping' }],
+          events: []
+        }
+      })
+      await Promise.all([
+        writeFile(join(root, 'quirky-plugin.json'), JSON.stringify(manifest)),
+        writeFile(
+          join(root, 'main.mjs'),
+          "export default { prepare(registry) { registry.command('ping', async () => 'pong') } }"
+        ),
+        writeFile(join(root, 'panel.html'), `<h1>${name}</h1>`)
+      ])
+      return { root, manifest }
+    })
+  )
+  await page.locator(`[role="option"][data-worktree-id="${projectKey}"]`).click()
+  await page.evaluate(
+    async (paths) => {
+      const settings = await window.api.settings.set({
+        pluginSystemEnabled: true,
+        devPluginPaths: paths
+      })
+      window.__store?.setState({ settings })
+      const entries = await window.api.plugins.refresh()
+      for (const name of ['Issues', 'Pipelines', 'Workstreams', 'Roundtable']) {
+        const entry = entries.find((entry) => entry.name === name)
+        if (!entry || entry.status === 'invalid') {
+          throw new Error(`Missing valid ${name} fixture: ${JSON.stringify(entries)}`)
+        }
+      }
+      for (const entry of entries) {
+        if (
+          entry.consentFingerprint &&
+          ['Issues', 'Pipelines', 'Workstreams', 'Roundtable'].includes(entry.name)
+        ) {
+          await window.api.plugins.consent({
+            pluginKey: entry.pluginKey,
+            reviewedFingerprint: entry.consentFingerprint,
+            decision: 'approve'
+          })
+          await window.api.plugins.invokeCommand({
+            pluginKey: entry.pluginKey,
+            commandId: 'ping',
+            args: {}
+          })
+        }
+      }
+    },
+    fixtures.map((fixture) => fixture.root)
+  )
+  const issuesButton = page.getByRole('button', { name: 'Issues', exact: true }).last()
+  await expect(issuesButton).toBeVisible()
+  await page.evaluate(() => window.__store?.getState().openModal('worktree-palette'))
+  const palette = page
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('heading', { name: 'Jump to...' }) })
+  await palette.getByRole('combobox').fill('Open Issues')
+  await palette
+    .locator('[data-value="quick-action:plugin-panel:plugin:quirky.issues/home"]')
+    .click()
+  await expect(page.locator('[data-tab-group-body-id] iframe[title="Issues"]')).toBeVisible()
+  const issuesFrame = page.frameLocator('iframe[title="Issues"]')
+  await expect(issuesFrame.getByRole('heading', { name: 'Issues', exact: true })).toBeVisible()
+  const roundtable = fixtures.find((fixture) => fixture.manifest.name === 'Roundtable')
+  if (!roundtable) {
+    throw new Error('Missing Roundtable fixture')
+  }
+  await writeFile(
+    join(roundtable.root, 'quirky-plugin.json'),
+    JSON.stringify(
+      pluginManifestSchema.parse({
+        ...roundtable.manifest,
+        requires: { ...roundtable.manifest.requires, pullRequests: 1 },
+        capabilities: [{ kind: 'pullRequests:read' }]
+      })
+    )
+  )
+  const pending = await page.evaluate(async () =>
+    (await window.api.plugins.refresh()).find((entry) => entry.name === 'Roundtable')
+  )
+  expect(pending).toMatchObject({ status: 'pending', needsReconsent: true })
+  await expect(issuesFrame.getByRole('heading', { name: 'Issues', exact: true })).toBeVisible()
+  await electronApp.evaluate(({ ipcMain, BrowserWindow }) => {
+    type InvokeHandler = (event: unknown, ...args: unknown[]) => unknown
+    const registry = Reflect.get(ipcMain, '_invokeHandlers')
+    const original: InvokeHandler | undefined =
+      registry instanceof Map ? registry.get('plugins:list') : undefined
+    if (typeof original !== 'function') {
+      throw new Error('Missing plugins:list handler')
+    }
+    let failures = 0
+    ipcMain.removeHandler('plugins:list')
+    ipcMain.handle('plugins:list', async (event, ...args) => {
+      const entries: unknown = await original(event, ...args)
+      if (!Array.isArray(entries)) {
+        throw new Error('Expected a plugin catalog')
+      }
+      if (failures < 4) {
+        failures += 1
+        return entries.map((entry) => {
+          if (
+            entry &&
+            typeof entry === 'object' &&
+            'name' in entry &&
+            typeof entry.name === 'string' &&
+            ['Issues', 'Pipelines', 'Workstreams'].includes(entry.name)
+          ) {
+            return { ...entry, status: 'errored', error: 'plugin changed or is no longer approved' }
+          }
+          return entry
+        })
+      }
+      ipcMain.removeHandler('plugins:list')
+      ipcMain.handle('plugins:list', original)
+      return entries
+    })
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send('plugins:changed', { contentPacksChanged: false })
+    }
+  })
+  await expect(
+    page.getByText('This plugin panel is no longer available.', { exact: true })
+  ).toBeVisible()
+  await expect(page.locator('iframe[title="Issues"]')).toHaveCount(0)
+  await capture(page, testInfo, 'plugin-catalog-errored-pending-review')
+  await expect(issuesFrame.getByRole('heading', { name: 'Issues', exact: true })).toBeVisible({
+    timeout: 15_000
+  })
+  await expect(issuesButton).toBeVisible()
+  const entries = await page.evaluate(() => window.api.plugins.list())
+  expect(entries.find((entry) => entry.name === 'Roundtable')).toMatchObject({
+    status: 'pending',
+    needsReconsent: true
+  })
+  for (const name of ['Issues', 'Pipelines', 'Workstreams']) {
+    expect(entries.find((entry) => entry.name === name)).toMatchObject({ status: 'running' })
+  }
+  await page.getByRole('button', { name: 'Workstreams', exact: true }).last().click()
+  await expect(
+    page
+      .frameLocator('iframe[title="Workstreams"]')
+      .getByRole('heading', { name: 'Workstreams', exact: true })
+  ).toBeVisible()
+  await capture(page, testInfo, 'plugin-catalog-recovered-pending-review')
 })

@@ -232,6 +232,9 @@ export function PluginMainTab({ tabKey, tabId }: PluginMainTabProps): React.JSX.
   const services = useServiceView(entry)
 
   if (!entry) {
+    if (fetchStatus === 'error') {
+      return <PluginPanel tabKey={tabKey} tabId={tabId} />
+    }
     if (fetchStatus !== 'ready') {
       return (
         <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-sm text-muted-foreground">

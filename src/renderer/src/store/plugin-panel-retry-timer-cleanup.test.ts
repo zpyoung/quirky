@@ -50,6 +50,7 @@ const empty = (fetchStatus: 'loading' | 'error' | 'ready') => ({
 })
 
 beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.resetModules()
   vi.useFakeTimers()
   vi.setSystemTime(0)
@@ -59,6 +60,7 @@ afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 it('retires superseded change-event retries and preserves every refresh/state update', async () => {
@@ -81,7 +83,8 @@ it('retires superseded change-event retries and preserves every refresh/state up
   await expect(list.mock.results[0]?.value).rejects.toBe(failure)
   expect(onChanged).toHaveBeenCalledOnce()
   expect(history).toEqual([
-    ...Array.from({ length: 64 }, () => [empty('loading'), empty('error')]).flat(),
+    empty('loading'),
+    ...Array.from({ length: 64 }, () => empty('error')),
     empty('ready')
   ])
   expect(view(store)).toEqual(empty('ready'))
@@ -107,7 +110,7 @@ it('retires a failed-owner timer while a replacement IPC stays pending without c
   await vi.advanceTimersByTimeAsync(500)
   expect(settled).toBe(false)
   expect(list).toHaveBeenCalledTimes(2)
-  expect(view(store)).toEqual(empty('loading'))
+  expect(view(store)).toEqual(empty('error'))
   const rows = [plugin()]
   gate.resolve(rows)
   await expect(pending).resolves.toBeUndefined()
@@ -150,7 +153,7 @@ it.each([undefined, null, false])(
 )
 
 it.each(['reject', 'throw'] as const)(
-  'keeps the current 500ms retry and original %s error after a second failed request',
+  'keeps one 500ms retry and the original %s error after a second failed request',
   async (kind) => {
     const failure = new Error('same transport error')
     const times: number[] = []
@@ -170,7 +173,7 @@ it.each(['reject', 'throw'] as const)(
     await vi.advanceTimersByTimeAsync(1)
     expect(times).toEqual([0, 0, 500])
     expect(view(store)).toEqual(empty('error'))
-    expect(vi.getTimerCount()).toBe(0)
+    expect(vi.getTimerCount()).toBe(1)
     if (kind === 'throw') {
       expect(list.mock.results[0]).toMatchObject({ type: 'throw', value: failure })
     } else {
@@ -180,7 +183,7 @@ it.each(['reject', 'throw'] as const)(
   }
 )
 
-it('preserves the complete live 250ms/500ms retry schedule and cap', async () => {
+it('keeps retrying a prolonged outage with a capped delay and one timer', async () => {
   const times: number[] = []
   const failure = new Error('unavailable')
   const list = vi.fn<List>(() => {
@@ -198,21 +201,29 @@ it('preserves the complete live 250ms/500ms retry schedule and cap', async () =>
   expect(times).toEqual([0, 250])
   await vi.advanceTimersByTimeAsync(1)
   expect(times).toEqual([0, 250, 750])
-  expect(view(store)).toEqual(empty('error'))
+  for (const delayMs of [1000, 2000, 4000, 5000, 5000, 5000]) {
+    const calls = list.mock.calls.length
+    expect(vi.getTimerCount()).toBe(1)
+    await vi.advanceTimersByTimeAsync(delayMs - 1)
+    expect(list).toHaveBeenCalledTimes(calls)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(list).toHaveBeenCalledTimes(calls + 1)
+    expect(view(store)).toEqual(empty('error'))
+  }
+  expect(times).toEqual([0, 250, 750, 1750, 3750, 7750, 12750, 17750, 22750])
+  expect(console.error).toHaveBeenCalledExactlyOnceWith(
+    'Failed to load plugins; retrying:',
+    failure
+  )
+  store.getState().setPlugins([])
   expect(vi.getTimerCount()).toBe(0)
-  await vi.advanceTimersByTimeAsync(5000)
-  expect(list).toHaveBeenCalledTimes(3)
 })
 
 it('keeps an authoritative replacement made reentrantly during loading above the older failure', async () => {
   const gate = Promise.withResolvers<PluginHostListEntry[]>()
   const rows = [plugin()]
-  const list = vi
-    .fn<List>()
-    .mockRejectedValueOnce(new Error('starting'))
-    .mockReturnValueOnce(gate.promise)
+  const list = vi.fn<List>().mockReturnValueOnce(gate.promise)
   const { store } = await harness(list)
-  await store.getState().fetchPlugins()
   const unsubscribe = store.subscribe((state) => {
     if (state.fetchStatus === 'loading') {
       store.getState().setPlugins(rows)
@@ -222,16 +233,16 @@ it('keeps an authoritative replacement made reentrantly during loading above the
   const failure = new Error('old request failed')
   gate.reject(failure)
   await expect(pending).resolves.toBeUndefined()
-  await expect(list.mock.results[1]?.value).rejects.toBe(failure)
+  await expect(list.mock.results[0]?.value).rejects.toBe(failure)
   await vi.advanceTimersByTimeAsync(500)
-  expect(list).toHaveBeenCalledTimes(2)
+  expect(list).toHaveBeenCalledOnce()
   expect(store.getState().plugins).toBe(rows)
   expect(view(store)).toEqual({ plugins: rows, panelErrors: {}, fetchStatus: 'ready' })
   expect(vi.getTimerCount()).toBe(0)
   unsubscribe()
 })
 
-it('preserves existing reentrant error replacement and its already-fenced post-set retry', async () => {
+it('leaves no retry after a reentrant authoritative error replacement', async () => {
   const list = vi.fn<List>().mockRejectedValue(new Error('starting'))
   const { store } = await harness(list)
   const rows = [plugin()]
@@ -241,7 +252,7 @@ it('preserves existing reentrant error replacement and its already-fenced post-s
     }
   })
   await store.getState().fetchPlugins()
-  expect(vi.getTimerCount()).toBe(1)
+  expect(vi.getTimerCount()).toBe(0)
   await vi.advanceTimersByTimeAsync(250)
   expect(list).toHaveBeenCalledOnce()
   expect(store.getState().plugins).toBe(rows)
@@ -253,13 +264,8 @@ it('preserves existing reentrant error replacement and its already-fenced post-s
 it('retains the latest reentrant fetch and ignores the superseded request result', async () => {
   const gate = Promise.withResolvers<PluginHostListEntry[]>()
   const rows = [plugin()]
-  const list = vi
-    .fn<List>()
-    .mockRejectedValueOnce(new Error('starting'))
-    .mockResolvedValueOnce(rows)
-    .mockReturnValueOnce(gate.promise)
+  const list = vi.fn<List>().mockResolvedValueOnce(rows).mockReturnValueOnce(gate.promise)
   const { store } = await harness(list)
-  await store.getState().fetchPlugins()
   let entered = false
   let latest: Promise<void> | undefined
   const unsubscribe = store.subscribe((state) => {
@@ -274,9 +280,10 @@ it('retains the latest reentrant fetch and ignores the superseded request result
   gate.reject(new Error('superseded'))
   await expect(old).resolves.toBeUndefined()
   await vi.advanceTimersByTimeAsync(500)
-  expect(list).toHaveBeenCalledTimes(3)
+  expect(list).toHaveBeenCalledTimes(2)
   expect(store.getState().plugins).toBe(rows)
   expect(view(store)).toEqual({ plugins: rows, panelErrors: {}, fetchStatus: 'ready' })
+  expect(console.error).not.toHaveBeenCalled()
   unsubscribe()
   expect(timers).toBe(0)
 })

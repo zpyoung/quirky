@@ -7,17 +7,21 @@ import type { PanelWatchdogOptions } from './plugin-panel-watchdog'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ActivePluginPanel } from '@/store/plugin-panels'
+import type { ActivePluginPanel, PluginPanelsFetchStatus } from '@/store/plugin-panels'
 
 vi.mock('@/i18n/i18n', () => ({
   i18n: { language: 'fr-CA' },
   translate: (_key: string, fallback: string) => fallback
 }))
 
-const { usePluginPanelsMock, setPanelHealthMock } = vi.hoisted(() => ({
-  usePluginPanelsMock: vi.fn<() => ActivePluginPanel[]>(() => []),
-  setPanelHealthMock: vi.fn()
-}))
+const { usePluginPanelsMock, setPanelHealthMock, panelCatalogState } = vi.hoisted(() => {
+  const panelCatalogState: { fetchStatus: PluginPanelsFetchStatus } = { fetchStatus: 'ready' }
+  return {
+    usePluginPanelsMock: vi.fn<() => ActivePluginPanel[]>(() => []),
+    setPanelHealthMock: vi.fn(),
+    panelCatalogState
+  }
+})
 
 const { watchdogStartMock, watchdogStopMock, watchdogCallbacks } = vi.hoisted(() => ({
   watchdogStartMock: vi.fn(),
@@ -28,8 +32,11 @@ const { watchdogStartMock, watchdogStopMock, watchdogCallbacks } = vi.hoisted(()
 vi.mock('@/store/plugin-panels', () => ({
   usePluginPanels: usePluginPanelsMock,
   usePluginPanelsStore: (
-    selector: (state: { setPanelHealth: typeof setPanelHealthMock }) => unknown
-  ) => selector({ setPanelHealth: setPanelHealthMock })
+    selector: (state: {
+      setPanelHealth: typeof setPanelHealthMock
+      fetchStatus: PluginPanelsFetchStatus
+    }) => unknown
+  ) => selector({ setPanelHealth: setPanelHealthMock, fetchStatus: panelCatalogState.fetchStatus })
 }))
 
 vi.mock('./plugin-panel-watchdog', async (importOriginal) => {
@@ -91,6 +98,7 @@ beforeEach(() => {
   watchdogCallbacks.onUnresponsive = null
   watchdogCallbacks.useRealWatchdog = false
   setPanelHealthMock.mockReset()
+  panelCatalogState.fetchStatus = 'ready'
   document.documentElement.classList.remove('dark')
   pluginChangedListener = null
   usePluginPanelsMock.mockReturnValue([dashboardPanel])
@@ -440,6 +448,44 @@ describe('PluginPanel', () => {
       'plugin:quirky-samples.my-plugin/dashboard',
       'error'
     )
+  })
+
+  it('replaces the open Issues document with recovery status until the catalog returns', async () => {
+    const issuesPanel: ActivePluginPanel = {
+      id: 'home',
+      title: 'Issues',
+      tabKey: 'plugin:quirky.issues/home',
+      pluginKey: 'quirky.issues',
+      pluginName: 'Issues'
+    }
+    usePluginPanelsMock.mockReturnValue([issuesPanel])
+    readPanelEntryMock.mockResolvedValue({
+      html: '<h1>Issues</h1>',
+      sessionToken: SESSION_TOKEN
+    })
+    await renderPanel(issuesPanel.tabKey)
+    const initialFrame = container.querySelector('iframe')
+    expect(initialFrame).not.toBeNull()
+
+    usePluginPanelsMock.mockReturnValue([])
+    panelCatalogState.fetchStatus = 'error'
+    await renderPanel(issuesPanel.tabKey)
+
+    expect(container.querySelector('iframe')).toBeNull()
+    expect(container.querySelector('[role="status"]')?.textContent).toBe(
+      'Plugins could not be loaded. Quirky is trying again.'
+    )
+    expect(container.textContent).not.toContain('This plugin panel is no longer available.')
+    expect(readPanelEntryMock).toHaveBeenCalledOnce()
+
+    usePluginPanelsMock.mockReturnValue([issuesPanel])
+    panelCatalogState.fetchStatus = 'ready'
+    await renderPanel(issuesPanel.tabKey)
+
+    expect(container.querySelector('iframe')).not.toBeNull()
+    expect(container.querySelector('iframe')).not.toBe(initialFrame)
+    expect(container.querySelector('[role="status"]')).toBeNull()
+    expect(readPanelEntryMock).toHaveBeenCalledTimes(2)
   })
 
   it('shows an unavailable state for a tab whose plugin is gone', async () => {
