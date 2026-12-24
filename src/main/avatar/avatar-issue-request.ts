@@ -62,17 +62,22 @@ export function issueContentMatch(
   if (frame.bot !== undefined || frame.turn?.origin !== 'user' || typeof input.title !== 'string') {
     return 'none'
   }
+  const userText = frame.turn.userText ?? ''
   const title = words(input.title)
-  const request = ` ${words(frame.turn.userText ?? '').join(' ')} `
-  if (matchableTitle(input.title) !== null && request.includes(` ${title.join(' ')} `)) {
+  if (
+    matchableTitle(input.title) !== null &&
+    ` ${words(userText).join(' ')} `.includes(` ${title.join(' ')} `)
+  ) {
     return 'exact'
   }
-  const length = Math.min(4, title.length)
+  const typedTitle = allWords(input.title)
+  const typedRequest = ` ${allWords(userText).join(' ')} `
+  const length = Math.min(4, typedTitle.length)
   return length >= 3 &&
-    title.some(
+    typedTitle.some(
       (_, index) =>
-        index + length <= title.length &&
-        request.includes(` ${title.slice(index, index + length).join(' ')} `)
+        index + length <= typedTitle.length &&
+        typedRequest.includes(` ${typedTitle.slice(index, index + length).join(' ')} `)
     )
     ? 'partial'
     : 'none'
