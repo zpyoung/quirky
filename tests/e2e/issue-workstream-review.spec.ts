@@ -173,7 +173,7 @@ test('reviews readable instructions and starts two issue coordinators in the sam
   )
   await expect(dialog.getByLabel('Start with')).toHaveCount(0)
   await expect(
-    dialog.getByText('Pipelines are not offered here because their stages do not start agents.')
+    dialog.getByText('Pipelines are not offered here yet: only their first stage starts an agent.')
   ).toBeVisible()
   const workspace = dialog.getByLabel('Workspace', { exact: true })
   await expect(workspace.locator('option')).toHaveCount(12)

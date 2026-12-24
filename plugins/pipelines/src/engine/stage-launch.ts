@@ -113,7 +113,7 @@ export async function launchStageWorkerForRun(
     interactive: stage.interactive
   })
   if (started.status !== 'started') {
-    throw new Error(`worker_start_refused:${started.code}`)
+    throw new Error(`worker_start_refused:${started.code}: ${started.reason}`)
   }
 
   const fresh = deps.runs.getRun(projectKey, run.runId)
