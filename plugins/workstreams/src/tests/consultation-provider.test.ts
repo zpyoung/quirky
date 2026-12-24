@@ -91,6 +91,22 @@ it('files one question for a retried call and lets only its domain answer', asyn
   })
 })
 
+it('settles an answer sent twice before its first reply', async () => {
+  const { decisionId } = await file()
+  const answer = () =>
+    provider.answer(PROJECT, OWNERSHIP, {
+      operationId: 'answer-1',
+      decisionId,
+      domain: 'issues',
+      optionId: 'approve',
+      text: null
+    })
+  expect(await Promise.all([answer(), answer()])).toEqual([
+    { status: 'settled', operationId: 'answer-1' },
+    { status: 'settled', operationId: 'answer-1' }
+  ])
+})
+
 it('keeps a question for you once it is escalated, whatever the agent answers later', async () => {
   const { decisionId, scopeId } = await file()
   expect(

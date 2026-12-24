@@ -174,6 +174,16 @@ export class RecordSet<Schema extends z.ZodType> {
       .map((row) => this.read(row))
   }
 
+  /** Parses only the records whose top-level `field` is `value`, so finished work costs little. */
+  where(field: Extract<keyof z.infer<Schema>, string>, value: string): z.infer<Schema>[] {
+    return this.store.db
+      .prepare(
+        'SELECT body FROM records WHERE project_key = ? AND kind = ? AND json_extract(body, ?) = ? ORDER BY rowid'
+      )
+      .all(this.projectKey, this.kind, `$.${field}`, value)
+      .map((row) => this.read(row))
+  }
+
   put(id: string, value: z.input<Schema>): z.infer<Schema> {
     const parsed = this.schema.parse(value)
     this.store.checkFence()

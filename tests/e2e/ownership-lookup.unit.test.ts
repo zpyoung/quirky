@@ -274,3 +274,49 @@ it('holds an enforced change it cannot read, and reads nothing outside the proje
     host.panelCommand('panel.read', { projectKey: 'project:other' }, 'paired-device')
   ).rejects.toThrow('scope_denied')
 })
+
+it('refuses paths and IDs it cannot look up, and changes its basis when a rule goes', async () => {
+  await adopted()
+  const panel = 'plugins/issues/src/ui/panel.ts'
+  const planned = (id: string, path: string) =>
+    host.call('ownership_plan', {
+      title: 'Plan',
+      workspaceId: `worktree:${tree.id}`,
+      changes: [change(id, { paths: [path] })]
+    })
+  expect(await planned('panel', './src/panel.ts')).toMatchObject({ code: 'invalid_input' })
+  expect(await planned('unplanned', panel)).toMatchObject({ code: 'invalid_input' })
+  expect(await ask([change('panel', { paths: ['plugins/issues/'] })])).toEqual({
+    version: 1,
+    status: 'unavailable',
+    reason: 'malformed_query'
+  })
+
+  const { id: ruleId } = z.looseObject({ id: z.string() }).parse(
+    await host.value('ownership_rule_propose', {
+      domain: 'issues',
+      text: 'Panel wording needs no review.',
+      paths: [panel]
+    })
+  )
+  const basis = async () => {
+    const answer = await ask([change('panel', { paths: [panel] })])
+    return 'basis' in answer ? answer.basis : answer
+  }
+  await host.act({ action: 'rule.accept', ruleId })
+  const withRule = await basis()
+  expect(await basis()).toEqual(withRule)
+  await host.act({ action: 'rule.retire', ruleId })
+  expect(await basis()).not.toEqual(withRule)
+})
+
+it('gives a mapped file to the domain that holds its path when its own domain is not set up', async () => {
+  host = await ownershipHost()
+  tree = await host.worktree('core')
+  await host.adoptMap(tree, {
+    domains: [{ id: 'core', label: 'Core', roots: ['plugins/'], contracts: [] }]
+  })
+  host.put(tree.path, LEASE, 'changed\n')
+  const review = await host.review('ownership_check', { workspaceId: `worktree:${tree.id}` })
+  expect(review.domains).toMatchObject([{ domain: 'core', items: [{ paths: [LEASE] }] }])
+})

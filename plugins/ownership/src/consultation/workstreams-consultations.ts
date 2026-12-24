@@ -13,9 +13,11 @@ import {
 
 const READ_LIMIT = 50
 
-/** Workstreams is off, too old for consultations, or didn't answer in a form this plugin knows. */
+export const UNAVAILABLE_REASONS = ['not_enabled', 'incompatible', 'unreadable'] as const
+
+/** Workstreams is off, too old for consultations, failed, or answered in an unknown form. */
 export class WorkstreamsUnavailableError extends Error {
-  constructor(readonly reason: 'not_enabled' | 'incompatible' | 'unreadable') {
+  constructor(readonly reason: (typeof UNAVAILABLE_REASONS)[number]) {
     super(`Workstreams consultations are unavailable: ${reason}`)
     this.name = 'WorkstreamsUnavailableError'
   }
@@ -31,13 +33,14 @@ export function createConsultationClient(
     input: Record<string, unknown>,
     schema: Schema
   ): Promise<z.infer<Schema>> => {
-    const response = await requests.send({
-      pluginKey: WORKSTREAMS,
-      name,
-      version: CONSULTATION_VERSION,
-      projectKey,
-      input
-    })
+    const response = await requests
+      .send({ pluginKey: WORKSTREAMS, name, version: CONSULTATION_VERSION, projectKey, input })
+      .catch((error: unknown) => {
+        // The host throws this when Workstreams has no grant for the project.
+        const denied = error instanceof Error && error.message.includes('scope_denied')
+        console.error('Workstreams did not answer', name, error)
+        throw new WorkstreamsUnavailableError(denied ? 'not_enabled' : 'unreadable')
+      })
     if (!response.available) {
       throw new WorkstreamsUnavailableError(response.reason)
     }

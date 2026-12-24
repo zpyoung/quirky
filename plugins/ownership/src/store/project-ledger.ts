@@ -42,9 +42,7 @@ export function projectLedger(db: OwnershipDb, projectKey: string) {
     saveSettings: (value: Settings) => settings.put(SETTINGS, value),
     adoptedMap: (memberKey: string): AdoptedMap | null => maps.get(`adopted:${memberKey}`),
     openChange: (workspaceId: string): Change | null =>
-      changes
-        .list()
-        .find((change) => change.status === 'open' && change.workspaceId === workspaceId) ?? null,
+      changes.where('workspaceId', workspaceId).find(({ status }) => status === 'open') ?? null,
     /** Applies only while the record is still in the state the caller read before it waited. */
     moveConsultation(before: Consultation, patch: Partial<Consultation>): Consultation {
       const current = consultations.get(before.id)

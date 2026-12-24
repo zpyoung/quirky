@@ -30,8 +30,8 @@ Ownership doesn't ship with Quirky, and nothing in Quirky needs it. Leave it out
 1. Install the release folder, or link this folder with `quirky plugin link` while developing.
 2. In Settings → Plugins, approve Ownership and choose its projects or folders.
 3. Allow Workstreams to use the same projects. It needs a version with the `scope.consult@2` routes.
-   With an older one, or none, the lookup, plans, checks, rules and exceptions still work. Questions
-   stay unsent and say why.
+   With an older one, none, or one without that project, the lookup, plans, checks, rules and
+   exceptions still work. Questions stay unsent and say why.
 4. Open **Ownership** from Settings.
 
 ## Use it
@@ -85,7 +85,8 @@ approve it either. That goes to you.
 read. [`ownership-lookup-v1.ts`](src/contracts/ownership-lookup-v1.ts) is the contract and
 [`ownership-lookup-v1.examples.json`](src/contracts/ownership-lookup-v1.examples.json) has sample
 answers to test against. An unknown member, a lost grant and a member with no map all answer `denied`
-with nothing else. Cache an answer by its `basis`. It isn't an approval, a claim or a right to edit.
+with nothing else. Cache an answer by its `basis`, which changes with the map, commit, grant, owners,
+rules and decisions behind it. An answer isn't an approval, a claim or a right to edit.
 
 A consumer must be listed in this manifest and must keep working when the plugin is absent. Listing a
 key doesn't mean that plugin calls the route yet.
@@ -96,8 +97,9 @@ Everything is in `plugin-data/quirky.ownership/ownership.db` in the Quirky profi
 plans, changed paths with blob IDs, decisions and reviews. It holds no file contents, transcripts or
 credentials. File digests read from a repository are dropped when the project's grant ends.
 
-**Delete ownership data** removes one project. It also turns enforcement off there. To remove
-everything, uninstall the plugin, then delete `plugin-data/quirky.ownership/`.
+**Delete ownership data** removes one project. It also turns enforcement off there and withdraws open
+questions if Workstreams answers. To remove everything, uninstall the plugin, then delete
+`plugin-data/quirky.ownership/`.
 
 ## Limits
 

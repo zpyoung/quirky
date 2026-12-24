@@ -24,7 +24,8 @@
           "sourceRevision": "cccccccccccccccccccccccccccccccccccccccc"
         },
         "commit": "cccccccccccccccccccccccccccccccccccccccc",
-        "grant": "819e9f29193e1aeb178540550b68f20be8a8ba82293b326e671d223119c2ffce"
+        "grant": "819e9f29193e1aeb178540550b68f20be8a8ba82293b326e671d223119c2ffce",
+        "records": "e21ab3ac3bec9d36165b49a5cf9f9c93b2a5a4b7bdb6391a99632f384dd9de0d"
       },
       "changes": [
         {

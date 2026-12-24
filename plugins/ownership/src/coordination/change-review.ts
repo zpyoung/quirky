@@ -83,8 +83,8 @@ function recordOutcome(scope: ReviewScope, change: Change, review: ChangeReview)
 /** Closes questions about work that has since changed, so an answer can't arrive for the wrong diff. */
 function retireOutdated(ledger: ProjectLedger, change: Change): void {
   const bases = new Set(change.requirements.map(({ basis }) => basis))
-  for (const entry of ledger.consultations.list()) {
-    if (entry.changeId === change.id && isOpen(entry) && !bases.has(entry.basis)) {
+  for (const entry of ledger.consultations.where('changeId', change.id)) {
+    if (isOpen(entry) && !bases.has(entry.basis)) {
       ledger.moveConsultation(entry, { state: 'withdrawing' })
     }
   }
@@ -303,7 +303,7 @@ export async function consultOn(
     throw new OwnershipRefusal('not_found', 'No open change has that ID in this project.')
   }
   const mapped = mappedMember(scope, change.workspaceId)
-  const mine = () => ledger.consultations.list().filter((entry) => entry.changeId === change.id)
+  const mine = () => ledger.consultations.where('changeId', change.id)
   const current = currentGuidance(mapped.adopted.map)
   for (const requirement of change.requirements) {
     if (input.domain && requirement.domain !== input.domain) {

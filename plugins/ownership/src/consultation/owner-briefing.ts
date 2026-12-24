@@ -4,6 +4,7 @@ import { currentGuidance, isCurrent } from '../coordination/requirement-coverage
 import { writesOf } from '../coordination/change-requirements'
 
 const DECISION_LIMIT = 30
+const NOTE_KINDS: Note['kind'][] = ['invariant', 'decision', 'failure', 'constraint']
 const NOTE_LIMIT = 100
 
 /** Notes written for guidance that has since changed are kept and marked. */
@@ -13,11 +14,11 @@ export function domainNotes(
   memberKey: string
 ): (Note & { stale: boolean })[] {
   const current = currentGuidance(ledger.adoptedMap(memberKey)?.map ?? null)
-  return ledger.notes
-    .list()
-    .filter(({ domain }) => domain === domainId)
-    .slice(-NOTE_LIMIT)
-    .map((note) => ({ ...note, stale: note.basis !== null && !isCurrent([note.basis], current) }))
+  const notes = ledger.notes.list().filter(({ domain }) => domain === domainId)
+  // Each answer adds constraints, which must not push an invariant out.
+  return NOTE_KINDS.flatMap((kind) =>
+    notes.filter((note) => note.kind === kind).slice(-NOTE_LIMIT)
+  ).map((note) => ({ ...note, stale: note.basis !== null && !isCurrent([note.basis], current) }))
 }
 
 /** Everything a new session needs to pick up where an earlier owner left off. */
@@ -27,8 +28,8 @@ export function ownerBriefing(ledger: ProjectLedger, domain: Domain, memberKey: 
   const mechanisms = adopted?.map.mechanisms.filter((entry) => entry.domain === domain.id) ?? []
   const owned = new Set(mechanisms.map(({ id }) => id))
   const open = ledger.changes
-    .list()
-    .filter((change) => change.status === 'open' && change.memberKey === memberKey)
+    .where('status', 'open')
+    .filter((change) => change.memberKey === memberKey)
   const work = open.flatMap((change) => {
     const mine = change.requirements.filter((requirement) => requirement.domain === domain.id)
     const writes = writesOf(change.requirements).filter((id) => owned.has(id))

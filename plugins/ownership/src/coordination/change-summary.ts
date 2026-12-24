@@ -55,11 +55,8 @@ export function otherWork(
   change: Change
 ): (OtherWork & { change: Change })[] {
   return ledger.changes
-    .list()
-    .filter(
-      (other) =>
-        other.id !== change.id && other.status === 'open' && other.memberKey === change.memberKey
-    )
+    .where('status', 'open')
+    .filter((other) => other.id !== change.id && other.memberKey === change.memberKey)
     .map((other) => ({
       change: other,
       changeId: other.id,
@@ -90,7 +87,7 @@ export function summarize(
   const { adopted, domains, member } = mapped
   const current = currentGuidance(adopted.map)
   const rules = ledger.rules.list()
-  const consultations = ledger.consultations.list().filter((entry) => entry.changeId === change.id)
+  const consultations = ledger.consultations.where('changeId', change.id)
   const mechanisms = new Map(adopted.map.mechanisms.map((entry) => [entry.id, entry]))
   const reviews = change.requirements.flatMap((requirement): DomainReview[] => {
     const domain = domains.find(({ id }) => id === requirement.domain)

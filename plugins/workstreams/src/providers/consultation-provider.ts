@@ -145,13 +145,19 @@ export class WorkstreamsConsultationProvider {
       params,
       consultationAnswerResult,
       async (ws) => {
+        const actor = `${DOMAIN_OWNER}${params.domain}`
+        const saved = ws.decisions.find(({ id }) => id === params.decisionId)
+        // The same answer again, before its first reply was saved.
+        if (saved?.answeredBy === actor && saved.answerOptionId === params.optionId) {
+          return 'settled'
+        }
         const settled = await this.decisions.settleDecision({
           projectKey,
           workstreamId: ws.id,
           decisionId: params.decisionId,
           optionId: params.optionId,
           text: params.text,
-          actor: `${DOMAIN_OWNER}${params.domain}`,
+          actor,
           role: 'domain-owner',
           domain: params.domain
         })

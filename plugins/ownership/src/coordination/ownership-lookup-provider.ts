@@ -36,6 +36,9 @@ export function answerLookup(
     return { version: 1, status: 'unavailable', reason: 'baseline_unread' }
   }
   const answer = lookupAt(map, baseline, evidence, changes)
+  if (!answer) {
+    return { version: 1, status: 'unavailable', reason: 'malformed_query' }
+  }
   const domains = ledger.settings().domains.filter((entry) => entry.memberKey === memberKey)
   const current = currentGuidance(map)
   const owned = new Map(
@@ -50,44 +53,47 @@ export function answerLookup(
   )
   const involved = new Set([...owned.values()].flat().map(({ id }) => id))
   const mechanismIds = new Set(answer.mechanisms.map(({ id }) => id))
+  const answered = answer.changes.map(({ id, status, matches }) => ({
+    id,
+    status,
+    matches,
+    owners: (owned.get(id) ?? []).map(({ id: domain, label }) => ({ domain, label }))
+  }))
+  const references = [
+    ...answer.mechanisms.map(({ domain, reviewRule }) => ({
+      kind: 'review-rule',
+      id: reviewRule.id,
+      domain,
+      text: reviewRule.text
+    })),
+    ...ledger.rules
+      .list()
+      .filter(
+        (rule) =>
+          rule.state === 'active' && involved.has(rule.domain) && isCurrent(rule.basis, current)
+      )
+      .map(({ id, domain, text }) => ({ kind: 'rule', id, domain, text })),
+    ...ledger.consultations
+      .list()
+      .filter(
+        (entry) =>
+          isAgreement(entry) &&
+          entry.agreed.some(({ mechanism }) => mechanismIds.has(mechanism)) &&
+          isCurrent(entry.agreed, current)
+      )
+      .map(({ id, domain }) => ({ kind: 'decision', id, domain, text: null }))
+  ].slice(-200)
   return ownershipLookupResult.parse({
     version: 1,
     status: 'answered',
     basis: {
       map: { id: map.id, revision: map.revision, sourceRevision: map.sourceRevision },
       commit: baseline,
-      grant: digestOf([ledger.projectKey, members.toSorted()])
+      grant: digestOf([ledger.projectKey, members.toSorted()]),
+      records: digestOf([answered.map(({ owners }) => owners), references])
     },
-    changes: answer.changes.map(({ id, status, matches }) => ({
-      id,
-      status,
-      matches,
-      owners: (owned.get(id) ?? []).map(({ id: domain, label }) => ({ domain, label }))
-    })),
+    changes: answered,
     mechanisms: answer.mechanisms,
-    references: [
-      ...answer.mechanisms.map(({ domain, reviewRule }) => ({
-        kind: 'review-rule',
-        id: reviewRule.id,
-        domain,
-        text: reviewRule.text
-      })),
-      ...ledger.rules
-        .list()
-        .filter(
-          (rule) =>
-            rule.state === 'active' && involved.has(rule.domain) && isCurrent(rule.basis, current)
-        )
-        .map(({ id, domain, text }) => ({ kind: 'rule', id, domain, text })),
-      ...ledger.consultations
-        .list()
-        .filter(
-          (entry) =>
-            isAgreement(entry) &&
-            entry.agreed.some(({ mechanism }) => mechanismIds.has(mechanism)) &&
-            isCurrent(entry.agreed, current)
-        )
-        .map(({ id, domain }) => ({ kind: 'decision', id, domain, text: null }))
-    ].slice(-200)
+    references
   })
 }

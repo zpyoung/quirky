@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import {
+  FOLDER,
   ownershipHost,
+  PROJECT,
   type OwnershipHost,
   type Review,
   type Tree
@@ -466,4 +468,96 @@ it('keeps a question it could not file, and files it once Workstreams can take i
     consultations: [expect.objectContaining({ state: 'waiting-person', blocked: null })]
   })
   expect(host.inbox.shown).toHaveLength(1)
+})
+
+const consultAbout = async (changeId: string) =>
+  z
+    .object({ consultations: z.array(z.object({ decisionId: z.string() })) })
+    .parse(await host.value('ownership_consult', { changeId })).consultations[0]?.decisionId ?? ''
+
+it('keeps checking when Workstreams loses its grant, and catches up once it returns', async () => {
+  await consulting()
+  const workstreams = host.plugins.get('quirky.workstreams')
+  if (!workstreams) {
+    throw new Error('Expected Workstreams')
+  }
+  host.plugins.set('quirky.workstreams', { ...workstreams, projectScopes: [FOLDER] })
+  host.put(tree.path, PANEL, 'asked without a grant\n')
+  expect(domain(await check(), 'issues').coverage.reasons).toContain('not_asked:not_enabled')
+
+  host.plugins.set('quirky.workstreams', workstreams)
+  await host.tick()
+  expect(domain(await check(), 'issues').consultation).toMatchObject({ state: 'waiting-owner' })
+  host.plugins.delete('quirky.workstreams')
+  await host.tick()
+  host.plugins.set('quirky.workstreams', workstreams)
+  await host.tick()
+  expect(domain(await check(), 'issues').coverage.reasons).toEqual([
+    'waiting_for_owner',
+    'internal'
+  ])
+})
+
+it('keeps a long answer while the background job and another check send it too', async () => {
+  await consulting()
+  host.put(tree.path, PANEL, 'long answer\n')
+  const review = await check()
+  const constraints = Array.from({ length: 6 }, (_, index) => `${index}`.padEnd(900, '.'))
+  const [answered] = await Promise.all([
+    answer(review, 'issues', { outcome: 'constrain', constraints }),
+    host.tick(),
+    check()
+  ])
+  expect(answered).toMatchObject({ ok: true })
+  expect(domain(await check(), 'issues')).toMatchObject({
+    constraints: expect.arrayContaining(constraints),
+    coverage: { covered: true }
+  })
+})
+
+it('lets a newer objection to a plan replace an earlier agreement', async () => {
+  await consulting()
+  const path = 'plugins/issues/src/workflows/workflow-providers.ts'
+  const use = {
+    id: 'use',
+    behavior: 'lost-launch-recovery',
+    paths: [path],
+    contracts: [],
+    newMechanism: null
+  }
+  const plan = (changes: (typeof use | Record<string, unknown>)[]) =>
+    host.review('ownership_plan', { title: 'Use the receipt', changes }, lead())
+  await answer(await plan([use]), 'pipelines', { outcome: 'approve' })
+  host.put(tree.path, path, 'use it\n')
+  expect(domain(await check(), 'pipelines').coverage.covered).toBe(true)
+
+  const wider = await plan([
+    use,
+    { ...use, id: 'contract', behavior: null, paths: [RECEIPT_CONTRACT] }
+  ])
+  expect(
+    await answer(wider, 'pipelines', { outcome: 'challenge', note: 'Do not read it here.' })
+  ).toMatchObject({ ok: true })
+  expect(domain(await check(), 'pipelines').coverage.covered).toBe(false)
+})
+
+it('takes an early approval from a person, and withdraws open questions with the data', async () => {
+  const workstreamId = await consulting()
+  host.put(tree.path, PANEL, 'answered early\n')
+  const early = await check()
+  await host.answerAsPerson(workstreamId, await consultAbout(early.changeId), {
+    optionId: 'constrain',
+    text: 'Keep the old label.'
+  })
+  expect(domain(await check(), 'issues')).toMatchObject({
+    coverage: { covered: true },
+    constraints: expect.arrayContaining(['Keep the old label.'])
+  })
+
+  await host.act({ action: 'consultation.set', automatic: false })
+  host.put(tree.path, PANEL, 'still open\n')
+  const open = await consultAbout((await check()).changeId)
+  expect(host.inbox.shown).toEqual([open])
+  await host.act({ action: 'project.delete' })
+  expect(() => host.inbox.answer(PROJECT, open)).toThrow('No open question')
 })

@@ -57,7 +57,9 @@ export const ownershipLookupResult = z.discriminatedUnion('status', [
     basis: z.strictObject({
       map: z.strictObject({ id: token, revision: z.number().int(), sourceRevision: oid }),
       commit: oid,
-      grant: z.string().regex(/^[0-9a-f]{64}$/)
+      grant: z.string().regex(/^[0-9a-f]{64}$/),
+      /** The owners, rules and decisions in this answer. */
+      records: z.string().regex(/^[0-9a-f]{64}$/)
     }),
     changes: z.array(
       z.strictObject({

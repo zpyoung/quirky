@@ -33,13 +33,13 @@ export function guidanceOf(mechanism: OwnershipMechanism): Guidance {
   }
 }
 
-/** The SDK lookup over evidence this host read at one baseline. */
+/** The SDK lookup over evidence this host read at one baseline. Null when it can't use `changes`. */
 export function lookupAt(
   map: OwnershipMap,
   baseline: string,
   evidence: Record<string, string | null>,
   changes: OwnershipChange[]
-): Extract<OwnershipAnswer, { status: 'answered' }> {
+): Extract<OwnershipAnswer, { status: 'answered' }> | null {
   const manifest = digestOf([baseline])
   const input = { kind: 'folder-manifest' as const, manifest }
   const { project, member } = map.scope
@@ -51,8 +51,5 @@ export function lookupAt(
       snapshot: { input, files: evidence }
     }
   )
-  if (answer.status !== 'answered') {
-    throw new Error(answer.status === 'unavailable' ? answer.reason : 'scope_denied')
-  }
-  return answer
+  return answer.status === 'answered' ? answer : null
 }

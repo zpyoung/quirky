@@ -10,10 +10,17 @@ import type {
 import type { ProjectLedger } from '../store/project-ledger'
 import { escalationText, OWNER_OPTIONS, PERSON_OPTIONS } from './consultation-question'
 import { wakePrompt } from './owner-briefing'
-import { WorkstreamsUnavailableError, type ConsultationClient } from './workstreams-consultations'
+import {
+  UNAVAILABLE_REASONS,
+  WorkstreamsUnavailableError,
+  type ConsultationClient
+} from './workstreams-consultations'
 
 export const OWNER_DEADLINE_MS = 30 * 60_000
 export const PERSON_DEADLINE_MS = 24 * 60 * 60_000
+const ANSWER_TEXT_LIMIT = 4096
+/** Reasons that prove no question was filed. After any other failure one may be waiting. */
+const NEVER_FILED = ['not_enabled', 'incompatible', 'not_in_workstream', 'refused']
 
 const OPEN: Consultation['state'][] = [
   'filing',
@@ -51,13 +58,10 @@ export function openConsultation(
   const { change, requirement } = request
   return ledger.transaction(() => {
     const same = ledger.consultations
-      .list()
+      .where('changeId', change.id)
       .find(
         (entry) =>
-          isOpen(entry) &&
-          entry.changeId === change.id &&
-          entry.domain === requirement.domain &&
-          entry.basis === requirement.basis
+          isOpen(entry) && entry.domain === requirement.domain && entry.basis === requirement.basis
       )
     if (same) {
       return same
@@ -143,6 +147,30 @@ async function wakeOwner(
   })
 }
 
+const file = (client: ConsultationClient, consultation: Consultation) =>
+  client.consult({
+    operationId: `${consultation.id}:file`,
+    workspaceId: consultation.workspaceId,
+    correlationId: consultation.id,
+    domain: consultation.domain,
+    answerBy: consultation.answerBy,
+    title: consultation.question.title,
+    body: consultation.question.body,
+    options: consultation.answerBy === 'owner' ? PERSON_OPTIONS : OWNER_OPTIONS
+  })
+
+/** Asks again under the same ID when the reply with the decision ID was lost. */
+async function filedDecision(
+  client: ConsultationClient,
+  consultation: Consultation
+): Promise<string | null> {
+  if (consultation.decisionId || NEVER_FILED.includes(consultation.blocked ?? '')) {
+    return consultation.decisionId
+  }
+  const filed = await file(client, consultation)
+  return filed.status === 'filed' ? filed.decisionId : null
+}
+
 async function step(
   ledger: ProjectLedger,
   ports: ConsultationPorts,
@@ -153,16 +181,7 @@ async function step(
   const move = (patch: Partial<Consultation>) => ledger.moveConsultation(consultation, patch)
   switch (consultation.state) {
     case 'filing': {
-      const filed = await client.consult({
-        operationId: `${id}:file`,
-        workspaceId: consultation.workspaceId,
-        correlationId: id,
-        domain,
-        answerBy: consultation.answerBy,
-        title: consultation.question.title,
-        body: consultation.question.body,
-        options: consultation.answerBy === 'owner' ? PERSON_OPTIONS : OWNER_OPTIONS
-      })
+      const filed = await file(client, consultation)
       return filed.status === 'refused'
         ? move({ blocked: filed.code })
         : move({
@@ -183,7 +202,10 @@ async function step(
         domain,
         optionId: consultation.outcome ?? 'challenge',
         text:
-          [...consultation.constraints, consultation.note ?? ''].filter(Boolean).join('\n') || null
+          [...consultation.constraints, consultation.note ?? '']
+            .filter(Boolean)
+            .join('\n')
+            .slice(0, ANSWER_TEXT_LIMIT) || null
       })
       if (settled.status !== 'refused') {
         return move({ state: 'settled', settledAt: ports.now(), blocked: null })
@@ -215,10 +237,11 @@ async function step(
       })
     }
     case 'withdrawing': {
-      if (decisionId) {
+      const asked = await filedDecision(client, consultation)
+      if (asked) {
         await client.withdraw({
           operationId: `${id}:withdraw`,
-          decisionId,
+          decisionId: asked,
           reason: 'The change moved on, so this question no longer applies.'
         })
       }
@@ -248,7 +271,7 @@ async function readAnswers(
       ledger.moveConsultation(consultation, { state: 'withdrawn', settledAt: ports.now() })
     } else if (found.state === 'settled' && found.settledBy !== 'domain-owner') {
       const text = found.text?.trim() || null
-      const approved = found.optionId === 'approve'
+      const approved = found.optionId === 'approve' || found.optionId === 'constrain'
       ledger.moveConsultation(consultation, {
         state: 'settled',
         outcome: approved ? (text ? 'constrain' : 'approve') : 'hold',
@@ -258,6 +281,8 @@ async function readAnswers(
         settledAt: found.settledAt ?? ports.now(),
         blocked: null
       })
+    } else if (UNAVAILABLE_REASONS.some((reason) => reason === consultation.blocked)) {
+      ledger.moveConsultation(consultation, { blocked: null })
     }
   }
 }
@@ -269,7 +294,7 @@ export async function advanceConsultations(
   changeId?: string
 ): Promise<void> {
   const mine = () =>
-    ledger.consultations.list().filter((entry) => (changeId ? entry.changeId === changeId : true))
+    changeId ? ledger.consultations.where('changeId', changeId) : ledger.consultations.list()
   const attempt = async (consultation: Consultation, work: () => Promise<unknown>) => {
     try {
       await work()

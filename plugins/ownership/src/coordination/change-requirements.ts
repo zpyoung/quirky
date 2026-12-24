@@ -6,6 +6,7 @@ import type {
   RequirementItem
 } from '../store/ownership-records'
 import { digestOf, guidanceOf, lookupAt } from './mapped-guidance'
+import { OwnershipRefusal } from './review-scope'
 
 const UNPLANNED = 'unplanned'
 
@@ -105,13 +106,22 @@ export function requirementsFor(input: RequirementInput): ChangeRequirements {
       ? [{ id: UNPLANNED, behavior: null, paths: unplanned, contracts: [], newMechanism: null }]
       : [])
   ].filter((change) => !files || change.paths.length > 0)
-  const answer = lookupAt(map, input.baseline, input.evidence, changes)
+  const answer = planned.some(({ id }) => id === UNPLANNED)
+    ? null
+    : lookupAt(map, input.baseline, input.evidence, changes)
+  if (!answer) {
+    throw new OwnershipRefusal(
+      'invalid_input',
+      `Give each change its own ID, other than "${UNPLANNED}", and exact file paths from the repository root.`
+    )
+  }
 
   const items = new Map<string, RequirementItem[]>()
   const unconfigured = new Set<string>()
   const consumes = new Set<string>()
+  const isConfigured = (domain: string) => domains.some(({ id }) => id === domain)
   const add = (domain: string, item: RequirementItem) => {
-    if (domains.some(({ id }) => id === domain)) {
+    if (isConfigured(domain)) {
       items.set(domain, [...(items.get(domain) ?? []), item])
     } else {
       unconfigured.add(domain)
@@ -139,7 +149,7 @@ export function requirementsFor(input: RequirementInput): ChangeRequirements {
         kind === 'mechanism' && !match.reasons.includes('unlisted_paths')
           ? change.paths.filter((path) => modules.includes(path))
           : change.paths
-      if (kind === 'mechanism') {
+      if (kind === 'mechanism' && isConfigured(mechanism.domain)) {
         modules.forEach((path) => written.add(path))
       }
       const item = {

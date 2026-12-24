@@ -119,9 +119,9 @@ export function coverageOf(
     }
   }
 
-  const agreedPlans = asked
+  const answeredPlans = asked
     .map((entry) => finalConsultation(entry, consultations))
-    .filter((entry) => entry.phase === 'plan' && isAgreement(entry) && independent(entry))
+    .filter((entry) => entry.phase === 'plan' && entry.state === 'settled')
   const by = needsPerson(requirement)
     ? []
     : requirement.items.map((item): Coverage['by'][number] | null => {
@@ -131,13 +131,13 @@ export function coverageOf(
         }
         const plan =
           item.class === 'dependency' && item.planned && item.reasons.length === 0
-            ? agreedPlans.findLast(
-                ({ agreed }) =>
-                  isCurrent(agreed, current) &&
-                  agreed.some(({ mechanism }) => mechanism === item.mechanism)
+            ? answeredPlans.findLast(({ agreed }) =>
+                agreed.some(({ mechanism }) => mechanism === item.mechanism)
               )
             : undefined
-        return plan ? { kind: 'decision', reference: plan.id } : null
+        return plan && isAgreement(plan) && independent(plan) && isCurrent(plan.agreed, current)
+          ? { kind: 'decision', reference: plan.id }
+          : null
       })
   // An objection outranks a rule that would otherwise cover the same work.
   if (by.length > 0 && !latest && by.every((entry) => entry !== null)) {

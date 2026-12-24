@@ -50,6 +50,7 @@ let project: ReturnType<typeof notesProject>
 /** Workstreams as its contract describes it: one decision for each operation ID. */
 let filed: Map<string, string>
 let escalated: string[]
+let withdrawn: string[]
 let loseReply: boolean
 const launch = vi.fn<Context['sessions']['launch']>()
 
@@ -71,7 +72,10 @@ const ports = (): ConsultationPorts => ({
       escalated.push(decisionId)
       return { status: 'escalated', operationId }
     },
-    withdraw: async ({ operationId }) => ({ status: 'withdrawn', operationId })
+    withdraw: async ({ operationId, decisionId }) => {
+      withdrawn.push(decisionId)
+      return { status: 'withdrawn', operationId }
+    }
   }
 })
 const ask = () => {
@@ -89,6 +93,7 @@ beforeEach(() => {
   project = notesProject()
   filed = new Map()
   escalated = []
+  withdrawn = []
   loseReply = false
   launch.mockReset()
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -121,6 +126,21 @@ it('repeats a call whose reply was lost, and asks and wakes the owner only once'
     { state: 'waiting-owner', decisionId: 'dec-1', ownerSessionId: 'owner-1' }
   ])
   expect(launch).toHaveBeenCalledOnce()
+})
+
+it('withdraws a question whose reply was lost, but never files one just to withdraw it', async () => {
+  const lost = ask()
+  loseReply = true
+  await expect(advanceConsultations(project.ledger, ports())).rejects.toThrow('worker_restarted')
+  loseReply = false
+  project.ledger.moveConsultation(lost, { state: 'withdrawing' })
+  await advanceConsultations(project.ledger, ports())
+  expect(withdrawn).toEqual(['dec-1'])
+
+  project.ledger.moveConsultation(ask(), { state: 'withdrawing', blocked: 'not_enabled' })
+  await advanceConsultations(project.ledger, ports())
+  expect(filed.size).toBe(1)
+  expect(stored().map(({ state }) => state)).toEqual(['withdrawn', 'withdrawn'])
 })
 
 it('still reaches a person on time when the owner agent never starts', async () => {

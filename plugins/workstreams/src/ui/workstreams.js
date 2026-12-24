@@ -963,7 +963,8 @@ function renderDecisionsTab() {
                         workstreamId: ws.id,
                         decisionId: dec.id,
                         optionId: dec.options[0]?.id ?? null,
-                        text: 'Approved'
+                        // Ownership keeps an answer's text as a constraint on the work.
+                        text: dec.consultation ? null : 'Approved'
                       }
                     })
                     await loadData()

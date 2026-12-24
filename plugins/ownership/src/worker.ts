@@ -1,6 +1,6 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { advanceConsultations } from './consultation/consultation-flow'
+import { advanceConsultations, isOpen } from './consultation/consultation-flow'
 import { openDelegated } from './consultation/owner-answer'
 import { createConsultationClient } from './consultation/workstreams-consultations'
 import { OWNERSHIP_LOOKUP_VERSION } from './contracts/ownership-lookup-v1'
@@ -288,6 +288,10 @@ function runAction(context: Context, rawInput: unknown) {
   return withProject(context, projectKey, async ({ ledger, ports }, db) =>
     answerTool(async () => {
       if (change.action === 'project.delete') {
+        for (const entry of ledger.consultations.list().filter(isOpen)) {
+          ledger.moveConsultation(entry, { state: 'withdrawing' })
+        }
+        await advanceConsultations(ledger, ports)
         db.deleteProject(projectKey)
         return null
       }
@@ -332,11 +336,8 @@ async function followProjects(context: Context): Promise<void> {
     for (const projectKey of allowed) {
       try {
         const { ledger, ports } = reviewScope(context, db, catalog, projectKey)
-        for (const change of ledger.changes.list()) {
-          if (
-            change.status === 'open' &&
-            !resolveWorkspace(catalog, projectKey, change.workspaceId)
-          ) {
+        for (const change of ledger.changes.where('status', 'open')) {
+          if (!resolveWorkspace(catalog, projectKey, change.workspaceId)) {
             closeChange(ledger, change.id, Date.now())
           }
         }
