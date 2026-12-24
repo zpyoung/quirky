@@ -533,18 +533,37 @@ describe('terminal choices in Needs you', () => {
     }
   )
 
-  it('uses the complete reply receipt even when its prompt preview is truncated', async () => {
+  it('confirms a relayed reply receipt without an explicit prompt even when its preview is truncated', async () => {
+    const title = `${TITLE} ${'More context. '.repeat(20)}`
     const rig = await setup({
       expanded: true,
-      title: `${TITLE} ${'More context. '.repeat(20)}`,
+      title,
       options: ['Molten Knight', `Brood Queen ${'swarm '.repeat(60)}`]
     })
+    const observe = vi.fn()
+    cleanups.push(agentHookServer.subscribeEnrichedStatus(observe))
     const answer = answerTerminalQuestion({ runtime: rig.runtime }, rig.item, {
       optionId: rig.item.answerOptions?.[1]?.id
     })
     await vi.runAllTimersAsync()
     await answer
     expect(rig.writes).toEqual(['\x1b[B', '\r'])
+    expect(observe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        paneKey: rig.paneKey,
+        source: 'codex',
+        hookEventName: 'UserPromptSubmit',
+        hasExplicitPrompt: undefined,
+        isReplay: undefined,
+        codexQuestionReplies: [
+          {
+            questionItemId: JSON.stringify(['request_user_input_async', 'boss-call', 0]),
+            question: title,
+            answer: rig.item.answerOptions?.[1]?.label
+          }
+        ]
+      })
+    )
     expect(
       agentHookServer._getStateForTests().lastStatusByPaneKey.get(rig.paneKey)?.codexQuestionReplies
     ).toBeUndefined()
