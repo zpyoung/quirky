@@ -11,6 +11,7 @@ import type { NeedsYouItem } from '../../../shared/needs-you/needs-you-types'
 import type { Repo } from '../../../shared/repo-types'
 import { isGitHubPRSuppressed } from '../../../shared/worktree/github-pr-suppression'
 import type { Worktree } from '../../../shared/worktree/types'
+import { isAvatarPresent } from '../../avatar/avatar-offer'
 import { describeItemOrigin } from './item-origin'
 import { stamped, type NeedsYouLedgerReader } from './ledger-port'
 
@@ -371,6 +372,21 @@ export class PullRequestSource {
         !open.has(merged)
       ) {
         raise('pr-merged')
+        if (isAvatarPresent()) {
+          const mergedInput = pullRequestInput('pr-merged', repo.id, worktree, branch, pr)
+          ledger.record({
+            ...mergedInput,
+            kind: 'finished',
+            informational: false,
+            holdKey: `avatar-follow-up:${mergedInput.holdKey}`,
+            originalText: [
+              mergedInput.originalText,
+              `Repository: ${repo.displayName ?? repo.path}`,
+              pr.url,
+              'Apply your confirmed standing rules to this merge. If no confirmed rule calls for follow-up, or you have already handled this merge, do nothing and say nothing. Otherwise follow through on the required work, or tell the user why you cannot.'
+            ].join('\n')
+          })
+        }
       }
     }
 

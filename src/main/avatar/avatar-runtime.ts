@@ -37,7 +37,7 @@ import { AvatarRelaunch } from './avatar-session-relaunch'
 import { AvatarTurnTracker } from './avatar-turn-tracker'
 import { newestSequence, usageLimitAfter } from './avatar-turn-reading'
 import { getAvatarHold } from './avatar-hold'
-import { isAvatarChatReport } from './avatar-chat-follow-up'
+import { isAvatarFollowUpReport } from './avatar-follow-up-report'
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -95,7 +95,7 @@ export class AvatarRuntime implements AvatarSessionPort {
       },
       inboxItems: (states) => deps.stores.inbox.listByState(states),
       onBatchDelivered: (items) => {
-        const reports = items.filter(isAvatarChatReport).map((item) => item.id)
+        const reports = items.filter(isAvatarFollowUpReport).map((item) => item.id)
         if (reports.length > 0) {
           void getAvatarHold()
             ?.release(reports, 'resolved-elsewhere')

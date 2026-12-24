@@ -4,7 +4,7 @@ import { AvatarGateError, type AvatarHoldPort } from './avatar-gate-contract'
 import { AVATAR_BATCH_ID_PREFIX } from './avatar-inbox'
 import { isLocalAvatarHost } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
-import { isAvatarChatReport } from './avatar-chat-follow-up'
+import { isAvatarFollowUpReport } from './avatar-follow-up-report'
 
 /** One notification per batch; the phone and an in-process banner replace by this id. */
 export function avatarBatchNotificationId(batchId: string): string {
@@ -53,7 +53,7 @@ export class AvatarPass {
     const batched = stores.database.write(() => {
       const itemIds = args.itemIds.filter((id) => {
         const item = stores.inbox.get(id)
-        return item !== null && !isAvatarChatReport(item)
+        return item !== null && !isAvatarFollowUpReport(item)
       })
       const moved = stores.inbox.transition(itemIds, ['held'], (item) => ({
         ...item,

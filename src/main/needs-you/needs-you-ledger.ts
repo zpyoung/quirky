@@ -17,6 +17,7 @@ import {
   type NeedsYouSurface
 } from '../../shared/needs-you/needs-you-types'
 import { isJudgmentKind, type AvatarHold, type AvatarHoldPersistence } from '../avatar/avatar-hold'
+import { isAvatarPullRequestReport } from '../avatar/avatar-follow-up-report'
 import { createTimeOrderedId } from '../time-ordered-id'
 
 const OPEN_STATES: readonly InboxItemState[] = ['direct', 'held', 'batched', 'delivered-direct']
@@ -305,11 +306,11 @@ export class NeedsYouLedger {
   }
 
   private ownItems(states: readonly InboxItemState[]): InboxItem[] {
-    return this.deps.hold.items(states)
+    return this.deps.hold.items(states).filter((item) => !isAvatarPullRequestReport(item))
   }
 
   private emit(item: InboxItem): void {
-    if (item.hostId !== this.deps.hostId) {
+    if (item.hostId !== this.deps.hostId || isAvatarPullRequestReport(item)) {
       return
     }
     const view = toView(item)
