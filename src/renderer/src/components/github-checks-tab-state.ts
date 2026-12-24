@@ -1,4 +1,6 @@
 import type { PRCheckDetail, PRCheckRunDetails } from '../../../shared/github/check-types'
+import { structuralValuesEqual } from '../../../shared/structural-value-equality'
+import { getCheckDetailsKey } from './github/pr-check-presentation'
 
 export type CheckDetailsLoadState = {
   requestId?: number
@@ -45,9 +47,34 @@ export function resolveGitHubChecksTabState(
   if (state.contextKey !== contextKey) {
     return createGitHubChecksTabState(sourceChecks, contextKey)
   }
-  return state.sourceChecks === sourceChecks
-    ? state
-    : resetGitHubChecksTabForSource(state, sourceChecks)
+  if (state.sourceChecks === sourceChecks) {
+    return state
+  }
+  const previousChecks = new Map(
+    (state.localChecks ?? state.sourceChecks ?? []).map((check) => [
+      getCheckDetailsKey(check),
+      check
+    ])
+  )
+  const unchangedKeys = new Set(
+    (sourceChecks ?? [])
+      .filter((check) =>
+        structuralValuesEqual(previousChecks.get(getCheckDetailsKey(check)), check)
+      )
+      .map(getCheckDetailsKey)
+  )
+  return {
+    ...state,
+    sourceChecks,
+    localChecks: null,
+    expandedCheckKey:
+      state.expandedCheckKey && unchangedKeys.has(state.expandedCheckKey)
+        ? state.expandedCheckKey
+        : null,
+    detailsByCheckKey: Object.fromEntries(
+      Object.entries(state.detailsByCheckKey).filter(([key]) => unchangedKeys.has(key))
+    )
+  }
 }
 
 export function resetGitHubChecksTabForSource(

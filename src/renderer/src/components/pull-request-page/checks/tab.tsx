@@ -1,6 +1,7 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { translate } from '@/i18n/i18n'
 import {
   createGitHubChecksTabState,
   resolveGitHubChecksTabState,
@@ -138,7 +139,10 @@ export function ChecksTab({
   const sorted = sortChecksBySeverity(list)
   const failedChecks = getBrokenChecks(list)
   const counts = getCheckCounts(list)
-  const summaryLabel = getChecksSummaryLabel(list)
+  const summaryLabel =
+    refreshing || refreshingDetails
+      ? translate('auto.components.right.sidebar.ChecksPanel.71026ca2cb', 'Refreshing…')
+      : getChecksSummaryLabel(list)
   const { SummaryIcon, summaryColor } = getChecksTabSummaryPresentation(counts)
   const canFixBrokenChecks = Boolean((repoId ?? item.repoId) && failedChecks.length > 0)
 

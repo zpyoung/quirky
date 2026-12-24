@@ -331,6 +331,13 @@
       "artifacts": ["appearance-screenshots-plugins"]
     },
     {
+      "id": "pull-request-details-freshness",
+      "sourceSha": "cfef867579d6bce337a977a5368a74ba2d55daf7",
+      "runId": 51500423022,
+      "specs": ["tests/e2e/pull-request-details-freshness.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-development",
       "sourceSha": "e01de03d72cf708d29d87416fe60155548fd3949",
       "runId": 49065040291,
