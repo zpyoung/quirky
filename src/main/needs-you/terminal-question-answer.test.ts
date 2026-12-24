@@ -827,6 +827,9 @@ describe('typed answers to a Codex question without choices', () => {
     const rig = await setup({ free: true, title: huge })
     expect(rig.item.source.kind).toBe('terminal-agent')
     expect(acceptsTerminalReply(rig.item)).toBe(false)
+    expect(rig.item.context).toMatch(
+      /… [\d,]+ more characters aren't shown here\. Open where this came from to read all of it before you answer\.$/
+    )
     await expect(
       answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { text: WRK_21_REPLY })
     ).rejects.toThrow('question changed')

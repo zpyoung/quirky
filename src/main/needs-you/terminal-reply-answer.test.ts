@@ -205,6 +205,9 @@ describe('replying to a finished terminal question from Needs you', () => {
 
     expect(rig.item.source.kind).toBe('terminal-agent')
     expect(acceptsTerminalReply(rig.item)).toBe(false)
+    expect(rig.item.context).toMatch(
+      /… [\d,]+ more characters aren't shown here\. Open where this came from to read all of it before you answer\.$/
+    )
   })
 
   it('types nothing once Codex has started another turn', async () => {

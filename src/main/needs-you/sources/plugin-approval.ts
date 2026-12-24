@@ -7,7 +7,6 @@ import {
   type ParsedHoldKey
 } from '../../../shared/avatar/avatar-hold-keys'
 import {
-  AVATAR_ORIGINAL_TEXT_MAX,
   INBOX_ITEM_TITLE_MAX,
   type InboxItemInput,
   type InboxItemOrigin
@@ -258,7 +257,7 @@ function itemOf(
       kind: isApproveReject ? PLUGIN_APPROVAL_SOURCE_KIND : PLUGIN_CHOICE_SOURCE_KIND,
       id: holdKey
     },
-    originalText: question.slice(0, AVATAR_ORIGINAL_TEXT_MAX),
+    originalText: question,
     holdKey,
     directNotice: null,
     origin,

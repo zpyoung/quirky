@@ -446,7 +446,7 @@ export class PermissionSource {
         id: paneKey,
         worktreeId: workspace.worktreeId
       },
-      originalText: (wait.command ?? wait.title).slice(0, AVATAR_ORIGINAL_TEXT_MAX),
+      originalText: wait.command ?? wait.title,
       floor: null,
       blocked: true,
       informational: false,
