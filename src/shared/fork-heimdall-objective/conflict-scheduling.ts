@@ -1,4 +1,4 @@
-import type { ConsideredPhase, TraceSnapshotSummary } from '../fork-heimdall/tick-trace'
+import type { TraceSnapshotSummary } from '../fork-heimdall/tick-trace'
 import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import {
   OBJECTIVE_CONFLICT_PATHS_MAX,
@@ -6,7 +6,12 @@ import {
   type ObjectiveConflictPlanTask,
   type ObjectiveConflictScheduling
 } from './conflict-scheduling-types'
-import { objectiveAttemptDisposition, type ObjectiveAttempt } from './decision-context'
+import {
+  objectiveAttemptDisposition,
+  type ObjectiveAttempt,
+  type ObjectiveDecisionOutcome
+} from './decision-context'
+import { RUNNING_DISPATCH_STATES } from './objective-repair-state'
 import type { ObjectiveDispatchRecord } from './parallel-types'
 import { objectiveGlobsOverlap } from './plan-territory'
 
@@ -57,15 +62,6 @@ function dispatchClaim(record: ObjectiveDispatchRecord): PathClaim {
   }
 }
 
-function isActiveDispatch(record: ObjectiveDispatchRecord): boolean {
-  return (
-    record.state === 'running' ||
-    record.state === 'waiting-to-apply' ||
-    record.state === 'applying' ||
-    record.state === 'resolving-conflict'
-  )
-}
-
 function liveWriters(args: {
   dispatches: readonly ObjectiveDispatchRecord[]
   attempts: readonly ObjectiveAttempt[]
@@ -75,9 +71,12 @@ function liveWriters(args: {
   tasksByKey: ReadonlyMap<string, ObjectiveConflictPlanTask>
 }): LiveWriter[] {
   const writers = new Map<string, LiveWriter>()
-  const projected = args.dispatches.filter((record) => record.revisionId === args.revisionId)
+  // a crash can leave a dead attempt marked running beside its retry, so the newest record wins
+  const projected = args.dispatches
+    .filter((record) => record.revisionId === args.revisionId)
+    .toSorted((left, right) => left.createdAtMs - right.createdAtMs)
   for (const record of projected) {
-    if (isActiveDispatch(record)) {
+    if (RUNNING_DISPATCH_STATES.has(record.state)) {
       writers.set(record.taskKey, {
         taskKey: record.taskKey,
         attemptFingerprint: record.attemptFingerprint,
@@ -207,25 +206,29 @@ export function conflictAwareTaskOrder(
   ]
 }
 
-/** Decision-trace entries for the tasks an enforced schedule is making wait. */
-export function heldTaskPhases(schedule: ObjectiveConflictSchedule | null): ConsideredPhase[] {
-  if (schedule?.mode !== 'enforce') {
-    return []
-  }
-  return schedule.constraints
-    .filter((constraint) => constraint.strength === 'hold')
-    .map((constraint) => ({
-      phase: 'conflict-scheduling',
-      reason: 'held-for-live-writer',
-      detail: `${constraint.taskKey} waits for ${constraint.writerTaskKey}: ${constraint.paths.join(', ')}`
-    }))
-}
-
 const TRACE_PATHS_MAX = 8
 
 function tracePaths(paths: readonly string[]): string[] {
   const omitted = paths.length - TRACE_PATHS_MAX
   return omitted > 0 ? [...paths.slice(0, TRACE_PATHS_MAX), `+${omitted} more`] : [...paths]
+}
+
+/** Adds the tasks an enforced schedule is making wait to a decision that dispatches nothing. */
+export function explainHeldTasks(
+  outcome: ObjectiveDecisionOutcome,
+  schedule: ObjectiveConflictSchedule | null
+): ObjectiveDecisionOutcome {
+  if (schedule?.mode !== 'enforce' || !('considered' in outcome)) {
+    return outcome
+  }
+  const held = schedule.constraints
+    .filter((constraint) => constraint.strength === 'hold')
+    .map((constraint) => ({
+      phase: 'conflict-scheduling',
+      reason: 'held-for-live-writer',
+      detail: `${constraint.taskKey} waits for ${constraint.writerTaskKey}: ${tracePaths(constraint.paths).join(', ')}`
+    }))
+  return { ...outcome, considered: [...outcome.considered, ...held] }
 }
 
 /** Decision-trace view: timestamps, not running durations, so an unchanged wait still groups. */

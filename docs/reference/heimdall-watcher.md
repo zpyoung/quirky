@@ -1337,7 +1337,8 @@ Caveats worth knowing before you rely on paired reads:
 
 The objective database is schema v6: `conflict_wait` (predicted waits from conflict-aware dispatch)
 is additive over v5, which added `plan_patch` (repair patches), `plan_review` (plan-review verdicts)
-and `gate_attempt` (objective gate results). An older build opens a newer file read-only.
+and `gate_attempt` (objective gate results). An older build opens a newer file read-only; there,
+conflict-aware dispatch still orders nodes but records no waits.
 
 `<profile>` is the Electron userData directory: `~/Library/Application Support/quirky-dev` under
 `pnpm dev`. To reset, quit the app first. Heimdall's asynchronous shutdown joins Electron's quit

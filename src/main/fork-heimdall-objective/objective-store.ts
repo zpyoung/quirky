@@ -203,8 +203,10 @@ export class ObjectiveStore {
     }
   }
 
-  settleConflictWaits(watcherId: string, revisionId: string | null, off: boolean): void {
-    this.conflictRecords.settle({ watcherId, revisionId, off, atMs: this.now() })
+  settleConflictWaits(
+    args: Omit<Parameters<ObjectiveStoreConflictRecords['settle']>[0], 'atMs'>
+  ): void {
+    this.conflictRecords.settle({ ...args, atMs: this.now() })
   }
 
   recordConflictSchedule(watcherId: string, schedule: ObjectiveConflictSchedule): void {

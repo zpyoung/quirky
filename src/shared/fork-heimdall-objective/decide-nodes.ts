@@ -1,6 +1,6 @@
 import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Snapshot } from '../fork-heimdall/snapshot'
-import { heldTaskPhases, type ObjectiveConflictSchedule } from './conflict-scheduling'
+import { explainHeldTasks, type ObjectiveConflictSchedule } from './conflict-scheduling'
 import { decideObjectiveNodeDispatch } from './decide-node-dispatch'
 import { objectiveRetryExhaustedDeviation } from './deviation-context'
 import {
@@ -432,10 +432,10 @@ export function decideObjectiveNodes(
     incomplete.find((node) => activeTaskKeys.has(node.taskKey) && !failedTaskKeys.has(node.taskKey))
       ?.taskKey ?? null
   if (activeTaskKey !== null) {
-    const waiting = objectiveNoAction('implementation', 'node-in-flight', activeTaskKey)
-    return 'considered' in waiting
-      ? { ...waiting, considered: [...waiting.considered, ...heldTaskPhases(conflictSchedule)] }
-      : waiting
+    return explainHeldTasks(
+      objectiveNoAction('implementation', 'node-in-flight', activeTaskKey),
+      conflictSchedule
+    )
   }
   if (incomplete.length > 0) {
     const lengths = objectiveRemainingChainLengths(nodes)
@@ -444,7 +444,10 @@ export function decideObjectiveNodes(
         (lengths.get(right.taskKey) ?? 0) - (lengths.get(left.taskKey) ?? 0) ||
         (planOrder.get(left.taskKey) ?? 0) - (planOrder.get(right.taskKey) ?? 0)
     )[0]
-    return objectiveNoAction('implementation', 'nodes-blocked-by-dependencies', blocked?.taskKey)
+    return explainHeldTasks(
+      objectiveNoAction('implementation', 'nodes-blocked-by-dependencies', blocked?.taskKey),
+      conflictSchedule
+    )
   }
   return null
 }

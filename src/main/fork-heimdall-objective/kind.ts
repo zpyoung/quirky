@@ -430,11 +430,12 @@ export function createObjectiveKind(args: {
     },
     decide(snapshot, ledger) {
       const { enrollment } = requireObjectiveSnapshotBinding(snapshotBindings, snapshot)
-      args.objectiveStore.settleConflictWaits(
-        enrollment.watcherId,
-        activeObjectiveRevision(snapshot.world)?.id ?? null,
-        (snapshot.world.conflictScheduling?.mode ?? 'off') === 'off'
-      )
+      args.objectiveStore.settleConflictWaits({
+        watcherId: enrollment.watcherId,
+        revisionId: activeObjectiveRevision(snapshot.world)?.id ?? null,
+        dispatches: snapshot.world.parallel?.dispatches ?? [],
+        off: (snapshot.world.conflictScheduling?.mode ?? 'off') === 'off'
+      })
       const decision = decideObjectiveForEnrollment(snapshot, ledger, enrollment, (schedule) =>
         args.objectiveStore.recordConflictSchedule(enrollment.watcherId, schedule)
       )

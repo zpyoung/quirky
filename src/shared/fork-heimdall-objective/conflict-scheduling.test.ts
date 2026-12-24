@@ -267,6 +267,63 @@ describe('conflict-aware dispatch', () => {
     ])
   })
 
+  it('follows the retry of a lane task, not the dead attempt still marked running', () => {
+    const lane = [task('setup'), task('a', { deps: ['setup'], declaredPaths: [SHARED] })]
+    const retryAction = {
+      ...dispatchAction('a'),
+      evidenceKey: 'revision-1:a:r0',
+      retryOf: 'revision-1:a'
+    }
+    const dead = { ...dispatchRecord(lane[1]), laneTaskKeys: ['setup', 'a'] }
+    const retried = {
+      ...dispatchRecord(lane[1], 'applying', ['src/actual.ts']),
+      laneTaskKeys: ['setup', 'a'],
+      attemptFingerprint: 'fingerprint-retry-a',
+      dispatchId: 'retry-a',
+      createdAtMs: 15
+    }
+    const died: AttemptEntry = {
+      ...running('a'),
+      state: 'settled',
+      effect: 'not-landed',
+      failureClass: 'infra'
+    }
+    const result = decide({
+      tasks: [...lane, touches('b', SHARED), touches('c', 'src/actual.ts')],
+      nodes: [succeeded('setup'), node('a', { deps: ['setup'] }), node('b'), node('c')],
+      // the store lists finished dispatches first
+      dispatches: [retried, dead],
+      attempts: [died, attempt(retryAction, { dispatchId: 'retry-a' })],
+      slots: 4
+    })
+    expect(result.decision.action).toMatchObject({ taskKey: 'b' })
+    expect(result.constraints).toMatchObject([
+      {
+        taskKey: 'c',
+        writerAttemptFingerprint: 'fingerprint-retry-a',
+        writerPathSource: 'reported'
+      }
+    ])
+  })
+
+  it('names the writer a task waits for even when an amendment dropped that writer', () => {
+    const paths = Array.from({ length: 20 }, (_, index) => `src/shared-${index + 10}.ts`)
+    const result = decide({
+      tasks: [touches('b', ...paths)],
+      dispatches: [dispatchRecord(touches('a', ...paths), 'applying', paths)]
+    })
+    expect(result.decision).toMatchObject({
+      action: null,
+      considered: [
+        { phase: 'implementation' },
+        {
+          phase: 'conflict-scheduling',
+          detail: `b waits for a: ${paths.slice(0, 8).join(', ')}, +12 more`
+        }
+      ]
+    })
+  })
+
   it('only observes in shadow mode and stays out of serial runs', () => {
     const shadow = decide({ tasks, attempts: [running('a')], mode: 'shadow' })
     const off = decide({ tasks, attempts: [running('a')], mode: 'off' })

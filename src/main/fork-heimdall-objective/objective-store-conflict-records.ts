@@ -129,16 +129,21 @@ export class ObjectiveStoreConflictRecords {
   }
 
   /** Closes waits whose writer finished, or all of them once scheduling is off. */
-  settle(args: { watcherId: string; revisionId: string | null; off: boolean; atMs: number }): void {
-    const open = this.open(args.watcherId)
-    if (open.length === 0) {
+  settle(args: {
+    watcherId: string
+    revisionId: string | null
+    /** The snapshot being decided on: newer rows would close waits it still predicts. */
+    dispatches: readonly ObjectiveDispatchRecord[]
+    off: boolean
+    atMs: number
+  }): void {
+    if (this.database.isReadOnly()) {
       return
     }
-    const dispatches = this.queries.listDispatches(args.watcherId)
-    for (const record of open) {
+    for (const record of this.open(args.watcherId)) {
       const reason = args.off
         ? 'scheduling-off'
-        : (settledReason(record, dispatches) ??
+        : (settledReason(record, args.dispatches) ??
           (record.revisionId === args.revisionId ? null : 'plan-replaced'))
       if (reason) {
         this.release(args.watcherId, record, reason, args.atMs)
@@ -148,6 +153,9 @@ export class ObjectiveStoreConflictRecords {
 
   /** Opens newly predicted waits and withdraws the ones the current plan no longer predicts. */
   record(watcherId: string, schedule: ObjectiveConflictSchedule, atMs: number): void {
+    if (this.database.isReadOnly()) {
+      return
+    }
     const open = this.open(watcherId)
     for (const record of open) {
       const predicted = schedule.constraints.some((constraint) =>

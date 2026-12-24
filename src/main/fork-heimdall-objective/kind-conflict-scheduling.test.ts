@@ -9,7 +9,7 @@ import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { contract, enrollment } from './action-executor-test-fixtures'
 import { createObjectiveKind } from './kind'
-import { ObjectiveDatabase } from './objective-database'
+import { OBJECTIVE_DATABASE_SCHEMA_VERSION, ObjectiveDatabase } from './objective-database'
 import {
   createLandingRepositoryFixture,
   type LandingRepositoryFixture
@@ -61,8 +61,9 @@ function host(fixture: LandingRepositoryFixture, clock: { now: number }) {
   return {
     objectiveStore,
     /** The kernel's read, trace and decide steps for one tick. */
-    async tick(watcherId: string, entries: AttemptEntry[]) {
+    async tick(watcherId: string, entries: AttemptEntry[], recoverAttempts?: () => void) {
       const snapshot = await kind.read(watcher(watcherId), { fresh: true })
+      recoverAttempts?.()
       const watcherLedger: WatcherLedger = { ...ledger(entries), watcherId }
       return {
         trace: kind.describeSnapshot(snapshot).conflictScheduling,
@@ -213,6 +214,63 @@ describe('objective conflict scheduling on the host', () => {
         }
       ]
     })
+  })
+
+  it('keeps the blocked time when recovery applies the writer after the snapshot was read', async () => {
+    const fixture = await repository()
+    const clock = { now: 1_000 }
+    const { objectiveStore, tick } = host(fixture, clock)
+    const revisionId = approvePlan(objectiveStore, 'watcher-1')
+    const a = dispatchOf('watcher-1', revisionId, 'a')
+    const applying: ObjectiveDispatchRecord = {
+      ...a.record,
+      state: 'applying',
+      commitSha: 'commit-a',
+      reportDigest: 'report-a',
+      completedAtMs: 1_000,
+      report: {
+        taskKey: 'a',
+        summary: 'Done',
+        filesModified: [SHARED],
+        criteriaSelfAssessment: []
+      }
+    }
+    objectiveStore.saveDispatch(applying)
+    writeMode(fixture, '{"mode":"enforce"}')
+    await tick('watcher-1', [a.entry])
+
+    clock.now = 61_000
+    await tick('watcher-1', [a.entry], () =>
+      objectiveStore.saveDispatch({ ...applying, state: 'applied', appliedCommitSha: 'applied-a' })
+    )
+    await tick('watcher-1', [])
+    expect((await tick('watcher-1', [])).trace).toMatchObject({
+      waits: [{ task: 'b', sinceMs: 1_000, blockedMs: 60_000, releaseReason: 'writer-applied' }]
+    })
+  })
+
+  it('still decides from a database a newer build has upgraded', async () => {
+    const fixture = await repository()
+    const clock = { now: 1_000 }
+    const { objectiveStore, tick } = host(fixture, clock)
+    const revisionId = approvePlan(objectiveStore, 'watcher-1')
+    const a = dispatchOf('watcher-1', revisionId, 'a')
+    objectiveStore.saveDispatch(a.record)
+    const path = writeMode(fixture, '{"mode":"shadow"}')
+    const { decision } = await tick('watcher-1', [a.entry])
+    databases
+      .at(-1)
+      ?.connection()
+      .pragma(`user_version = ${OBJECTIVE_DATABASE_SCHEMA_VERSION + 1}`)
+
+    const downgraded = host(fixture, clock)
+    expect(databases.at(-1)?.isReadOnly()).toBe(true)
+    writeMode(fixture, '{"mode":"enforce"}')
+    expect((await downgraded.tick('watcher-1', [a.entry])).decision.action).toMatchObject({
+      taskKey: 'c'
+    })
+    rmSync(path)
+    expect((await downgraded.tick('watcher-1', [a.entry])).decision).toEqual(decision)
   })
 
   it('withdraws a wait when an amendment moves the task to another file', async () => {
