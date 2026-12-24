@@ -260,7 +260,6 @@ export async function answerTerminalQuestion(
       event.paneKey === key.paneKey &&
       !event.isReplay &&
       event.hookEventName === 'UserPromptSubmit' &&
-      event.hasExplicitPrompt &&
       event.codexQuestionReplies?.some(
         (receipt) =>
           receipt.questionItemId === question.id &&
