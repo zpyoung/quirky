@@ -11,6 +11,10 @@ type HistoryBase = { threadId: string; endOrdinalExclusive: number; endByteOffse
 
 export type CodexRolloutResolver = (threadId: string, childPath: string) => Promise<string | null>
 
+/** Where a rollout may sit below a Codex home; an archived one keeps no date folders. */
+export const CODEX_ROLLOUT_LAYOUT =
+  /^(?:sessions\/\d{4}\/\d{2}\/\d{2}|archived_sessions)\/rollout-[^/]+\.jsonl$/
+
 const MAX_FORK_DEPTH = 64
 const MAX_SESSION_META_BYTES = 8 * 1024 * 1024
 
@@ -47,13 +51,45 @@ export async function codexInheritedRolloutSegments(
   }
 }
 
-/** A parent is looked up in the Codex home that holds the child, live sessions first. */
+/**
+ * The rollouts `filePath` inherits from that Codex home `to` lacks and `from` holds, oldest first.
+ * Throws when a parent is in neither home, or when `assertSameRollout` rejects the two homes' copies.
+ */
+export async function codexInheritedRolloutsToMove(
+  filePath: string,
+  homes: { from: string; to: string },
+  lookup: {
+    findRollout: (threadId: string, home: string) => Promise<string | null>
+    assertSameRollout: (held: string, present: string) => Promise<void>
+  }
+): Promise<string[]> {
+  const missing: string[] = []
+  await codexInheritedRolloutSegments(filePath, async (parentId) => {
+    const held = await lookup.findRollout(parentId, homes.from)
+    const present = await lookup.findRollout(parentId, homes.to)
+    if (held && present) {
+      await lookup.assertSameRollout(held, present)
+    }
+    if (held && !present) {
+      missing.unshift(held)
+    }
+    return present ?? held
+  })
+  return missing
+}
+
+/** The folders of a Codex home that may hold a parent rollout, live sessions first. */
+export function codexInheritedRolloutDirs(home: string): string[] {
+  return [join(home, 'sessions'), join(home, 'archived_sessions')]
+}
+
+/** A parent is looked up in the Codex home that holds the child. */
 const resolveRolloutBesideChild: CodexRolloutResolver = (threadId, childPath) => {
   const home = codexHomeOf(childPath)
   return resolveSessionFilePath(
     'codex',
     threadId,
-    home ? { codexSessionsDirs: [join(home, 'sessions'), join(home, 'archived_sessions')] } : {}
+    home ? { codexSessionsDirs: codexInheritedRolloutDirs(home) } : {}
   )
 }
 

@@ -1,7 +1,15 @@
 import { dirname, join } from 'node:path'
-import { linkSync, readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  linkSync,
+  readFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const homes = vi.hoisted(() => ({ original: '', selected: '', system: '' }))
 vi.mock('electron', () => ({ app: { getPath: () => homes.system } }))
@@ -101,4 +109,70 @@ it('uses the system home when an explicit restart follows deselection', async ()
     useSelectedAccount: true
   })
   expect(result).toMatchObject({ codexHomePath: homes.system })
+})
+
+describe('a fork whose rollout holds only its own records', () => {
+  const parentId = '019a1111-1111-7111-8111-111111111111'
+  const grandparentId = '019a2222-2222-7222-8222-222222222222'
+  const parentName = `rollout-2026-10-04T10-00-00-${parentId}.jsonl`
+  const grandparentName = `rollout-2026-10-03T10-00-00-${grandparentId}.jsonl`
+  const grandparentRollout = join('sessions', '2026', '10', '03', grandparentName)
+
+  const meta = (id: string, inheritsFrom?: string) =>
+    `${JSON.stringify({
+      type: 'session_meta',
+      payload: {
+        id,
+        ...(inheritsFrom
+          ? { history_base: { thread_id: inheritsFrom, end_ordinal_exclusive: 1 } }
+          : {})
+      }
+    })}\n`
+
+  function write(home: string, path: string, content: string): void {
+    mkdirSync(dirname(join(home, path)), { recursive: true })
+    writeFileSync(join(home, path), content)
+  }
+
+  function restartOnSelectedAccount() {
+    return prepareCodexSessionResumeForLaunch({
+      providerSession: { key: 'session_id', id: sessionId, transcriptPath },
+      target: { runtime: 'host' },
+      useSelectedAccount: true
+    })
+  }
+
+  beforeEach(() => {
+    rmSync(join(homes.selected, 'sessions'), { recursive: true })
+    writeFileSync(transcriptPath, meta(sessionId, parentId))
+  })
+
+  it.each([
+    ['live', join('sessions', '2026', '10', '04', parentName)],
+    ['archived', join('archived_sessions', parentName)]
+  ])('moves its %s parent, and what that inherits, with it', async (_state, parentRollout) => {
+    write(homes.original, parentRollout, meta(parentId, grandparentId))
+    write(homes.original, grandparentRollout, meta(grandparentId))
+
+    expect(await restartOnSelectedAccount()).toMatchObject({ codexHomePath: homes.selected })
+    expect(readFileSync(join(homes.selected, parentRollout), 'utf8')).toBe(
+      meta(parentId, grandparentId)
+    )
+    expect(readFileSync(join(homes.selected, grandparentRollout), 'utf8')).toBe(meta(grandparentId))
+    expect(readFileSync(transcriptPath.replace(homes.original, homes.selected), 'utf8')).toBe(
+      meta(sessionId, parentId)
+    )
+  })
+
+  it('accepts an identical copy of the parent in the selected home', async () => {
+    const parentRollout = join('sessions', '2026', '10', '04', parentName)
+    write(homes.original, parentRollout, meta(parentId))
+    write(homes.selected, parentRollout, meta(parentId))
+    expect(await restartOnSelectedAccount()).toMatchObject({ codexHomePath: homes.selected })
+  })
+
+  it('refuses the restart, leaving no fork behind, when its parent is in neither home', async () => {
+    await expect(restartOnSelectedAccount()).rejects.toThrow('could not be found')
+    expect(existsSync(transcriptPath.replace(homes.original, homes.selected))).toBe(false)
+  })
 })
