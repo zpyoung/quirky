@@ -2,6 +2,25 @@ import { describe, expect, it } from 'vitest'
 import { mapIssueToWorkItem, mapMRToWorkItem } from './mappers'
 
 describe('mapMRToWorkItem', () => {
+  it('keeps when a merged MR was merged, and leaves it off an open one', () => {
+    const merged = mapMRToWorkItem(
+      {
+        iid: 28,
+        title: 'pando add --open',
+        state: 'merged',
+        updated_at: '2026-12-23T15:12:00Z',
+        merged_at: '2026-12-23T15:11:40Z'
+      },
+      'workday/pando'
+    )
+    expect(merged).toMatchObject({ state: 'merged', mergedAt: '2026-12-23T15:11:40Z' })
+    const open = mapMRToWorkItem(
+      { iid: 23, title: 'Pause next to the map', state: 'opened', merged_at: null },
+      'workday/runewright'
+    )
+    expect(open.mergedAt).toBeUndefined()
+  })
+
   it('produces a unified GitLabWorkItem with branch + author', () => {
     expect(
       mapMRToWorkItem(

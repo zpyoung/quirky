@@ -3,6 +3,7 @@ import { isDefaultGitHubHost } from '../../../../shared/github/repository-identi
 import {
   authorFieldsFromUnknown,
   createdAtFromUnknown,
+  mergedAtFromUnknown,
   extractHeadOwnerLogin,
   usersFromUnknown,
   latestReviewsFromUnknown,
@@ -95,6 +96,7 @@ export function mapPullRequestWorkItem(
       : [],
     updatedAt: String(item.updated_at ?? item.updatedAt ?? ''),
     ...createdAtFromUnknown(item),
+    ...mergedAtFromUnknown(item),
     ...authorFieldsFromUnknown(item),
     branchName:
       typeof item.head === 'object' && item.head !== null && 'ref' in item.head

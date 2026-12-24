@@ -8,7 +8,7 @@ import { summarizeProviderChecks } from '../../../../shared/provider-check-summa
 export type MainWorkItem = Omit<GitHubWorkItem, 'repoId'>
 
 export const WORK_ITEM_PR_LIST_JSON_FIELDS =
-  'number,title,state,url,labels,createdAt,updatedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests'
+  'number,title,state,url,labels,createdAt,updatedAt,mergedAt,author,isDraft,headRefName,baseRefName,headRefOid,headRepositoryOwner,reviewRequests'
 
 // Requested reviewers stay in the list payload because Tasks renders that column on first paint.
 // Why: kept out of `gh pr list` — statusCheckRollup/reviewDecision/merge metadata fan out into expensive per-row GraphQL.
@@ -21,6 +21,11 @@ export function createdAtFromUnknown(
 ): Pick<MainWorkItem, 'createdAt'> {
   const createdAt = item.created_at ?? item.createdAt
   return typeof createdAt === 'string' && createdAt ? { createdAt } : {}
+}
+
+export function mergedAtFromUnknown(item: Record<string, unknown>): Pick<MainWorkItem, 'mergedAt'> {
+  const mergedAt = item.merged_at ?? item.mergedAt
+  return typeof mergedAt === 'string' && mergedAt ? { mergedAt } : {}
 }
 
 /**
