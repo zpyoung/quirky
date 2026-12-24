@@ -8,11 +8,8 @@ import { readIpcErrorDetail } from '@/lib/ipc-error'
 import { cn } from '@/lib/utils'
 import { PLUGIN_CHOICE_SOURCE_KIND } from '../../../../shared/avatar/avatar-hold-keys'
 import type { InboxItemAnswerOption } from '../../../../shared/avatar/avatar-types'
-import {
-  TERMINAL_APPROVAL_SOURCE_KIND,
-  type NeedsYouItem
-} from '../../../../shared/needs-you/needs-you-types'
-import { INBOX_ITEM_TITLE_MAX } from '../../../../shared/avatar/avatar-types'
+import type { NeedsYouItem } from '../../../../shared/needs-you/needs-you-types'
+import { approvalCommandNeedsReview } from '../../../../shared/needs-you/approval-command-review'
 import type { NeedsYouEntry } from '@/store/slices/needs-you/needs-you-view'
 import { NeedsYouAskCard } from './NeedsYouAskCard'
 import { answerAskOnHost } from './needs-you-client'
@@ -239,10 +236,7 @@ export function NeedsYouStripControls({
         </div>
       )
     case 'allow-deny': {
-      if (
-        item.source.kind === TERMINAL_APPROVAL_SOURCE_KIND &&
-        (item.command?.length ?? 0) > INBOX_ITEM_TITLE_MAX - 4
-      ) {
+      if (approvalCommandNeedsReview(item.command)) {
         return (
           <Button type="button" size="xs" variant="outline" onClick={onExpand}>
             {translate('components.needsYou.floor.review', 'Review before deciding')}

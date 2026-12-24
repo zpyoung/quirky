@@ -27,6 +27,7 @@ function candidate(): AvatarWorktreeRemovalCandidate {
     removalSafetyChecked: true,
     fingerprint: 'finished|head-1|clean',
     blockers: [],
+    localContext: { diffCommentCount: 0 },
     git: {
       clean: true,
       checkedAt: 100,
@@ -70,6 +71,23 @@ beforeEach(() => {
 })
 
 describe('reviewed removal on the owning host', () => {
+  it.each([2, undefined])(
+    'keeps review notes added after approval or an unknown count: %s',
+    async (diffCommentCount) => {
+      const { approved, dispatch, removeManagedWorktree } = setup()
+      scan.mockResolvedValue({
+        candidates: [
+          {
+            ...approved,
+            localContext: diffCommentCount === undefined ? undefined : { diffCommentCount }
+          }
+        ]
+      })
+      expect(await dispatch()).toMatchObject({ ok: false })
+      expect(removeManagedWorktree).not.toHaveBeenCalled()
+    }
+  )
+
   it('removes only after a fresh matching lossless scan', async () => {
     const { approved, dispatch, removeManagedWorktree } = setup()
     scan.mockResolvedValue({ candidates: [approved] })

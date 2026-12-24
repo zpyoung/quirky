@@ -268,6 +268,42 @@ describe('needsYou.* methods', () => {
     })
   })
 
+  it.each([
+    '# tidy build output\nrm -rf ~/work/x',
+    `# tidy build output ${'x'.repeat(200)}; rm -rf ~/work/x`
+  ])('keeps clipped approvals source-only for older paired desktops: %s', async (command) => {
+    const { ledger, call, idOf } = needsYouHost()
+    ledger.record({
+      ...PERMISSION,
+      source: { kind: 'terminal-approval', id: 'pane-1' },
+      command,
+      answerOptions: [
+        { id: 'allow', label: 'Yes' },
+        { id: 'deny', label: 'No' }
+      ]
+    })
+    expect(await call('needsYou.snapshot', {}, RUNTIME_PAIRED)).toMatchObject({
+      ok: true,
+      result: { items: [{ answerOptions: [], answerShape: 'none', command }] }
+    })
+    expect(await call('needsYou.snapshot', {}, DESKTOP_UI)).toMatchObject({
+      ok: true,
+      result: { items: [{ answerShape: 'allow-deny' }] }
+    })
+    expect(
+      await call(
+        'needsYou.answer',
+        { itemId: idOf(PERMISSION.holdKey), optionId: 'allow', surface: 'desktop' },
+        RUNTIME_PAIRED
+      )
+    ).toMatchObject({ ok: false, error: { message: expect.stringContaining('full command') } })
+    ledger.resolve(PERMISSION.holdKey)
+    expect(await call('needsYou.recent', {}, RUNTIME_PAIRED)).toMatchObject({
+      ok: true,
+      result: { items: [{ answerOptions: [], answerShape: 'none' }] }
+    })
+  })
+
   it('records who answered and where, then sends the source the answer (SC-1)', async () => {
     const { ledger, calls, call, idOf, whenRun } = needsYouHost()
     ledger.record(ESCALATION)

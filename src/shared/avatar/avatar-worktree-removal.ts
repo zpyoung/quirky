@@ -3,6 +3,13 @@ import { NonEmpty } from './avatar-verb-arg-schemas'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host'
 import type { WorkspaceCleanupBlocker } from '../workspace-cleanup'
 
+/** Names the review notes that removing either kind of workspace would discard. */
+export function avatarWorktreeReviewNotesDisplay(count: number | null): string {
+  return count === null
+    ? 'Could not count the review notes that removal would discard.'
+    : `${count} review ${count === 1 ? 'note' : 'notes'} will be discarded with this workspace.`
+}
+
 export const AvatarWorktreeLocalFiles = z.looseObject({
   count: z.number().int().nonnegative(),
   complete: z.boolean(),
@@ -75,6 +82,7 @@ export const AvatarWorktreeRemovalCandidate = z.looseObject({
   executionHostId: z.literal(LOCAL_EXECUTION_HOST_ID),
   fingerprint: NonEmpty,
   blockers: z.array(z.string()),
+  localContext: z.looseObject({ diffCommentCount: z.number().int().nonnegative() }).optional(),
   git: z.looseObject({
     clean: z.boolean().nullable(),
     checkedAt: z.number().nullable(),
@@ -94,6 +102,13 @@ export type AvatarWorktreeRemovalCandidate = z.infer<typeof AvatarWorktreeRemova
 export function avatarWorktreeRemovalBlocker(
   candidate: AvatarWorktreeRemovalCandidate
 ): string | null {
+  const count = candidate.localContext?.diffCommentCount
+  if (count === undefined) {
+    return 'Could not check whether this worktree holds your review notes'
+  }
+  if (count > 0) {
+    return `It holds ${count} review ${count === 1 ? 'note' : 'notes'} you left on this worktree`
+  }
   if (candidate.blockers.length > 0) {
     const reasons = candidate.blockers.map(
       (blocker) =>

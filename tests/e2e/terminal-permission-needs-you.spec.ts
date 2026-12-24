@@ -10,7 +10,7 @@ import {
   waitForTerminalOutput
 } from './helpers/terminal'
 
-const COMMAND = 'rm "$S"/{day,week,narrow}.png'
+const COMMAND = '# tidy build output\nrm -rf ~/work/x'
 
 for (const answer of ['Yes', 'No']) {
   test(`Needs you sends ${answer} to a terminal approval and stops counting it while the agent works`, async ({
@@ -43,7 +43,7 @@ for (const answer of ['Yes', 'No']) {
     const dialog = [
       '\x1b[2J\x1b[H',
       'Bash command',
-      COMMAND,
+      COMMAND.replaceAll('\n', '\r\n'),
       'Claude Code will automatically block this request in 1:32',
       'Do you want to proceed?'
     ].join('\r\n')
@@ -89,8 +89,15 @@ finally:
       const row = page
         .getByTestId('needs-you-panel')
         .locator('[data-needs-you-row]')
-        .filter({ hasText: `Run ${COMMAND}` })
+        .filter({ hasText: 'Run # tidy build output' })
       await expect(row).toBeVisible()
+      await expect(row.getByRole('button', { name: 'Yes', exact: true })).toHaveCount(0)
+      await expect(row.getByRole('button', { name: 'Review before deciding' })).toBeVisible()
+      await page.screenshot({
+        path: testInfo.outputPath('appearance-screenshots/multiline-permission-collapsed.png')
+      })
+      await row.getByRole('button', { name: 'Review before deciding' }).click()
+      await expect(row.locator('pre[data-needs-you-command]')).toHaveText(COMMAND)
       await expect(row.getByRole('button', { name: 'Yes', exact: true })).toBeVisible()
       await expect(row.getByRole('button', { name: 'No', exact: true })).toBeVisible()
       await expect(page.getByRole('button', { name: '1 needs you', exact: true })).toBeVisible()
@@ -100,6 +107,8 @@ finally:
         )
       })
 
+      // terminal setup is human input too; let the two-second input fence expire
+      await page.waitForTimeout(2100)
       await row.getByRole('button', { name: answer, exact: true }).click()
 
       await waitForTerminalOutput(page, `Chosen: ${answer}`)

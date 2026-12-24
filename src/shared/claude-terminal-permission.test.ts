@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { claudeBashApprovalSelection } from './claude-terminal-permission'
+import {
+  claudeBashApprovalCommand,
+  claudeBashApprovalSelection
+} from './claude-terminal-permission'
 import {
   CLAUDE_BASH_PERMISSION_SCREENS,
   CLAUDE_BASH_REMOVAL_WARNING_SCREEN,
@@ -8,6 +11,33 @@ import {
 } from './__fixtures__/claude-bash-permission-screens'
 
 describe('live Claude Bash permission selection', () => {
+  it.each([
+    '\u061c',
+    '\u200e',
+    '\u200f',
+    '\u202a',
+    '\u202b',
+    '\u202c',
+    '\u202d',
+    '\u202e',
+    '\u2066',
+    '\u2067',
+    '\u2068',
+    '\u2069'
+  ])('refuses direction-changing characters in commands: %s', (character) => {
+    expect(claudeBashApprovalCommand(`# tidy build output\nrm -rf ~/work/${character}x`)).toBeNull()
+  })
+
+  it.each([
+    CLAUDE_BASH_REMOVAL_WARNING_SCREEN,
+    ...CLAUDE_BASH_MULTILINE_PERMISSION_SCREENS.filter(
+      (dialog) => dialog.name === 'reported screenshot-removal script'
+    ),
+    ...CLAUDE_BASH_TIMEOUT_PERMISSION_SCREENS
+  ])('preserves Claude’s warning for $command', ({ command, tail }) => {
+    expect(claudeBashApprovalSelection({ tail }, command)?.warning).toBe(true)
+  })
+
   it.each(CLAUDE_BASH_PERMISSION_SCREENS)('recognizes $name', ({ command, tail, name }) => {
     expect(claudeBashApprovalSelection({ tail }, command)).toMatchObject({
       selected: name === 'editable persistent permission' ? 1 : 0,

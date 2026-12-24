@@ -22,6 +22,7 @@ function candidate(worktreeId: string): AvatarWorktreeRemovalCandidate {
     removalSafetyChecked: true,
     fingerprint: `finished|head-${worktreeId}|clean`,
     blockers: [],
+    localContext: { diffCommentCount: 0 },
     git: {
       clean: true,
       checkedAt: 100,
@@ -85,6 +86,7 @@ describe('avatar worktree batch removal', () => {
       expect(display).toContain('Finished web')
       expect(display).toContain(BILLING_WORKTREE)
       expect(display).toContain(WEB_WORKTREE)
+      expect(display).toContain('Ignored build output and logs are deleted without being listed.')
       expect(result.result).toMatchObject({
         rows: [
           { worktree: BILLING_WORKTREE, outcome: 'removed' },
@@ -139,6 +141,27 @@ describe('avatar worktree batch removal', () => {
     expect(display).toContain(BILLING_WORKTREE)
     expect(display).toContain('uncommitted changes or untracked files')
     expect(removals(harness)).toHaveLength(1)
+  })
+
+  it('keeps a merged worktree with the owner’s review notes and names it on the card', async () => {
+    const { harness, candidates, invoke } = setup()
+    candidates[0]!.localContext = { diffCommentCount: 2 }
+    const result = await invoke()
+    expect(result.result).toMatchObject({
+      rows: expect.arrayContaining([
+        {
+          worktree: BILLING_WORKTREE,
+          outcome: 'kept',
+          reason: 'It holds 2 review notes you left on this worktree'
+        }
+      ])
+    })
+    const display = harness.floor.holds[0]?.verified?.display.join('\n') ?? ''
+    expect(display.split('Keeping 1 worktree')[1]).toContain('Finished billing')
+    expect(display).toContain('2 review notes you left')
+    expect(removals(harness).map((call) => call.params)).toEqual([
+      expect.objectContaining({ worktree: `id:${WEB_WORKTREE}` })
+    ])
   })
 
   it('names ignored notes and an incomplete file check among worktrees staying untouched', async () => {
