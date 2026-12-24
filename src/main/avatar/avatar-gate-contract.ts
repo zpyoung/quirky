@@ -49,6 +49,8 @@ export type AvatarTurnContext = {
   screenContext: ScreenContext | null
   /** `avatarTargetKey`s of the targets the waking batch's items reference. */
   batchTargetKeys: string[]
+  /** Host-recorded items you approved in this wake; only standing rules may use their scope. */
+  approvedItems?: Pick<InboxItem, 'hostId' | 'source'>[]
 }
 
 /** What the gate reads about the avatar session. `AvatarRuntime` implements it. */

@@ -94,6 +94,7 @@ export class AvatarRuntime implements AvatarSessionPort {
         this.steerRulesUpdate(origin)
       },
       inboxItems: (states) => deps.stores.inbox.listByState(states),
+      inboxItem: (itemId) => deps.stores.inbox.get(itemId),
       onBatchDelivered: (items) => {
         const reports = items.filter(isAvatarChatReport).map((item) => item.id)
         if (reports.length > 0) {
