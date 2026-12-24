@@ -7,7 +7,12 @@ import type * as NewWorkspaceModule from '@/lib/new-workspace'
 
 const mocks = vi.hoisted(() => ({
   activateAndRevealFolderWorkspace: vi.fn(),
-  ensureAgentStartupInTerminal: vi.fn()
+  ensureAgentStartupInTerminal: vi.fn(),
+  settleCreatedWorkspaceTags: vi.fn(async () => {})
+}))
+
+vi.mock('./worktree-tags/created-workspace-tags', () => ({
+  settleCreatedWorkspaceTags: mocks.settleCreatedWorkspaceTags
 }))
 
 vi.mock('@/lib/worktree-activation', async (importOriginal) => {
@@ -113,6 +118,41 @@ describe('submitFolderWorkspaceCreate', () => {
       'Failed to activate folder workspace after create:',
       expect.any(Error)
     )
+  })
+
+  it('creates with the chosen tags and settles them on the workspace it made', async () => {
+    const createFolderWorkspace = vi.fn(async () => makeFolderWorkspace({ tags: ['Urgent'] }))
+    const submit = (tags: string[]): Promise<boolean> =>
+      submitFolderWorkspaceCreate({
+        projectGroup: makeProjectGroup(),
+        name: 'hi',
+        lastAutoName: '',
+        linkedWorkItem: null,
+        note: '',
+        tags,
+        quickAgent: null,
+        autoRenameBranchFromWork: false,
+        agentCmdOverrides: {},
+        createFolderWorkspace,
+        onOpenChange: vi.fn()
+      })
+    expect(await submit(['urgent', 'api'])).toBe(true)
+    expect(createFolderWorkspace).toHaveBeenCalledWith(
+      expect.objectContaining({ tags: ['urgent', 'api'] })
+    )
+    expect(mocks.settleCreatedWorkspaceTags).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        id: folderWorkspaceKey('folder-workspace-1'),
+        tags: ['Urgent']
+      }),
+      ['urgent', 'api']
+    )
+
+    await submit([])
+    expect(createFolderWorkspace).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ tags: expect.anything() })
+    )
+    expect(mocks.settleCreatedWorkspaceTags).toHaveBeenCalledTimes(1)
   })
 
   it('marks a blank folder workspace for first-input rename when launching an agent with a note', async () => {
