@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  AVATAR_DIGEST_PROJECTS,
-  AVATAR_DIGEST_REQUEST
-} from '../../../tests/fixtures/avatar-digest-request'
+import { AVATAR_DIGEST_PROJECTS, AVATAR_DIGEST_REQUEST } from './avatar-digest-request.test-fixture'
 import { SESSION_ID, REMOTE_HOST, inboxTurn, userTurn } from './avatar-gate.test-fixture'
 import { setupIssueAction } from './avatar-issue-create.test.fixture'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
@@ -56,6 +53,63 @@ function familyWorld(
 }
 
 const HOSTS = [AVATAR_LOCAL_HOST_ID, REMOTE_HOST]
+
+const PANDO_INPUT = {
+  title: '"pando list --help" should end with one example line for --dirty',
+  kind: 'task',
+  description:
+    "`pando list --help` should end with one example line showing `--dirty`. Filed only, at the user's request: nobody needs to start on it."
+}
+
+const DIGEST_DICTATION =
+  'File an issue for the digest: a "Save this day" button on the day page that keeps that day as a text file. It needs the service and the web page.'
+// the avatar's real title drops the "that" the person typed
+const DIGEST_INPUT = {
+  title: '"Save this day" button on the day page keeps that day as a text file',
+  kind: 'task',
+  description:
+    'On the day page, add a "Save this day" button that keeps that day\'s digest as a text file. Needs both halves: the service (workday-digest-service) and the web page (workday-digest-web). Filed only, at the user\'s request: do not start work. The user will start it as a workstream.'
+}
+
+// round 29's digest message with its last sentence ("Only file it, ...") left out, so only the title decides
+const DIGEST_FILINGS = [DIGEST_DICTATION, `${DIGEST_DICTATION} File it.`]
+
+// short titles keep their article as typed, so dropping filler must not shrink them below the minimum
+const SHORT_TITLE_FILINGS = [
+  { text: 'File an issue in workday-pando: fix the header. File it.', title: 'Fix the header' },
+  {
+    text: 'File an issue in workday-pando: remove the banner. File it.',
+    title: 'Remove the banner'
+  }
+]
+
+const PANDO_DICTATION =
+  'File an issue in workday-pando: "pando list --help" should end with one example line for --dirty.'
+
+// round 29 typed word for word: "only" and "just" can set a limit, so these keep their card
+const STILL_ASKING = [
+  {
+    text: `${DIGEST_DICTATION} Only file it, I will start it as a workstream myself.`,
+    project: SERVICE,
+    input: DIGEST_INPUT
+  },
+  {
+    text: `${PANDO_DICTATION} Just file it, nobody needs to start on it.`,
+    project: 'workday-pando',
+    input: PANDO_INPUT
+  },
+  ...[
+    'Only file it with my OK.',
+    'Just file it, but ask me first.',
+    'Only file it. Ask me first.',
+    'With my OK, just file it.',
+    'Not before Friday, just file it.'
+  ].map((limit) => ({
+    text: `${PANDO_DICTATION} ${limit}`,
+    project: 'workday-pando',
+    input: PANDO_INPUT
+  }))
+]
 
 describe('a typed project family is not an unresolved single project', () => {
   it.each(
@@ -317,4 +371,65 @@ describe('a typed project family is not an unresolved single project', () => {
       }
     }
   )
+
+  it.each(HOSTS.flatMap((hostId) => DIGEST_FILINGS.map((text) => ({ hostId, text }))))(
+    'files the digest issue whose title drops an article on $hostId: $text',
+    async ({ hostId, text }) => {
+      const { harness, call, saved } = familyWorld(hostId, text)
+      const issue = {
+        ...call,
+        args: { ...call.args, projectKey: `project:${SERVICE}`, input: DIGEST_INPUT }
+      }
+      const checked = await harness.gate.invoke(SESSION_ID, { verb: 'avatar.check', args: issue })
+      expect(checked.result).toMatchObject({ outcome: 'would-run', reasons: [] })
+      await harness.gate.invoke(SESSION_ID, issue)
+      expect(saved).toHaveLength(1)
+      expect(harness.floor.holds).toEqual([])
+    }
+  )
+
+  it.each(
+    DIGEST_FILINGS.flatMap((text) => [
+      { text, why: 'another project', project: 'workday-shopscout', input: DIGEST_INPUT },
+      {
+        text,
+        why: 'added work in the title',
+        project: SERVICE,
+        input: { ...DIGEST_INPUT, title: `${DIGEST_INPUT.title} and remove the mac checks` }
+      }
+    ])
+  )('still asks for the digest request with $why: $text', async ({ text, project, input }) => {
+    const { harness, call, saved } = familyWorld(AVATAR_LOCAL_HOST_ID, text)
+    const issue = { ...call, args: { ...call.args, projectKey: `project:${project}`, input } }
+    await expect(harness.gate.invoke(SESSION_ID, issue)).rejects.toMatchObject({
+      code: 'avatar_floor_declined'
+    })
+    expect(saved).toEqual([])
+  })
+
+  it.each(HOSTS.flatMap((hostId) => SHORT_TITLE_FILINGS.map((filing) => ({ hostId, ...filing }))))(
+    'files a three-word title with an article on $hostId: $title',
+    async ({ hostId, text, title }) => {
+      const { harness, call, saved } = familyWorld(hostId, text)
+      const issue = {
+        ...call,
+        args: { ...call.args, projectKey: 'project:workday-pando', input: { title, kind: 'task' } }
+      }
+      await harness.gate.invoke(SESSION_ID, issue)
+      expect(saved).toHaveLength(1)
+      expect(harness.floor.holds).toEqual([])
+    }
+  )
+
+  it.each(STILL_ASKING)('still asks when just or only leads the filing: $text', async (filing) => {
+    const { harness, call, saved } = familyWorld(AVATAR_LOCAL_HOST_ID, filing.text)
+    const issue = {
+      ...call,
+      args: { ...call.args, projectKey: `project:${filing.project}`, input: filing.input }
+    }
+    await expect(harness.gate.invoke(SESSION_ID, issue)).rejects.toMatchObject({
+      code: 'avatar_floor_declined'
+    })
+    expect(saved).toEqual([])
+  })
 })

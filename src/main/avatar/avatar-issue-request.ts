@@ -31,13 +31,27 @@ const CLOSE_EXCLUSION =
 const WORK_EXCLUSION =
   /^(?:(?:please|just|only)\s+)*(?:do not|don['’]t|never|not|except|rather than|instead of|other than|apart from)\b/iu
 
-function words(text: string): string[] {
+const FILLER_WORDS = new Set(['a', 'an', 'the', 'that', 'which', 'who'])
+const FILLER_PATTERN = [...FILLER_WORDS].join('|')
+
+function allWords(text: string): string[] {
   return (
     text
       .normalize('NFKC')
       .toLowerCase()
       .match(/[\p{L}\p{N}]+/gu) ?? []
   )
+}
+
+// the avatar's titles drop or add articles and relative pronouns, which never change the work
+function words(text: string): string[] {
+  return allWords(text).filter((word) => !FILLER_WORDS.has(word))
+}
+
+/** Long enough as typed, and never a title made only of filler that would match anything. */
+function matchableTitle(title: string): string[] | null {
+  const kept = words(title)
+  return allWords(title).length >= 3 && kept.length >= 2 ? kept : null
 }
 
 /** Matches dictated titles without allowing added words to expand the requested work. */
@@ -50,7 +64,7 @@ export function issueContentMatch(
   }
   const title = words(input.title)
   const request = ` ${words(frame.turn.userText ?? '').join(' ')} `
-  if (title.length >= 3 && request.includes(` ${title.join(' ')} `)) {
+  if (matchableTitle(input.title) !== null && request.includes(` ${title.join(' ')} `)) {
     return 'exact'
   }
   const length = Math.min(4, title.length)
@@ -150,12 +164,12 @@ export function requestsScopedIssue(frame: CallFrame, title: unknown): boolean {
   ) {
     return false
   }
-  const titleWords = words(title)
-  if (titleWords.length < 3) {
+  const titleWords = matchableTitle(title)
+  if (titleWords === null) {
     return false
   }
   const titlePattern = new RegExp(
-    `(?<![\\p{L}\\p{N}])${titleWords.join('[^\\p{L}\\p{N}]+')}(?![\\p{L}\\p{N}])`,
+    `(?<![\\p{L}\\p{N}])${titleWords.join(`(?:[^\\p{L}\\p{N}]+(?:${FILLER_PATTERN}))*[^\\p{L}\\p{N}]+`)}(?![\\p{L}\\p{N}])`,
     'iu'
   )
   return text.split(/[.!;\n]+/u).some((clause) => {
