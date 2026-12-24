@@ -319,6 +319,7 @@ export class WorkstreamClose {
           projectKey: ws.projectKey,
           correlationId: dec.id
         })
+        dec.withdrawnByCloseAt = now
       }
     }
     for (const sess of ws.sessions) {

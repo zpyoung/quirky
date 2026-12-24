@@ -69,6 +69,7 @@ export type WorkstreamDecision = {
   precedentId: string | null
   approvalId: string | null
   reopenCount: number
+  withdrawnByCloseAt?: number
 }
 
 export type WorkstreamRule = {
