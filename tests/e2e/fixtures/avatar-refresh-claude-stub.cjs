@@ -34,14 +34,17 @@ function answer(frame) {
   fs.appendFileSync(`${launchLog}.avatar-turns`, `${prompt}\n`)
   const seed = prompt.includes("You are the user's avatar:")
   const full = !seed && prompt.includes(scenario.question)
-  inputTokens = full ? 160000 : 1000
-  const text = full
-    ? scenario.answer
-    : seed
-      ? prompt.includes('Your earlier context was cleared.')
-        ? scenario.refreshReply
-        : 'Ready to watch your jobs.'
-      : scenario.otherReply
+  inputTokens = full ? (scenario.inputTokens ?? 160000) : 1000
+  const gated = !seed && scenario.gatePrompt && prompt.includes(scenario.gatePrompt)
+  const text = gated
+    ? scenario.gateReply
+    : full
+      ? scenario.answer
+      : seed
+        ? prompt.includes('Your earlier context was cleared.')
+          ? scenario.refreshReply
+          : 'Ready to watch your jobs.'
+        : scenario.otherReply
   const replay = {
     ...frame,
     uuid: frame.uuid ?? randomUUID(),
@@ -59,29 +62,41 @@ function answer(frame) {
     `${JSON.stringify({ ...replay, sessionId, parentUuid: null })}\n`
   )
   write(replay)
-  write({
-    type: 'assistant',
-    uuid: randomUUID(),
-    session_id: sessionId,
-    parent_tool_use_id: null,
-    message: {
-      id: randomUUID(),
-      role: 'assistant',
-      model: 'claude-fake',
-      content: [{ type: 'text', text }],
-      usage: { input_tokens: inputTokens, output_tokens: 100 }
-    }
-  })
-  write({
-    type: 'result',
-    subtype: 'success',
-    uuid: randomUUID(),
-    session_id: sessionId,
-    is_error: false,
-    terminal_reason: 'completed',
-    result: text,
-    modelUsage: { 'claude-fake': { contextWindow: 200000 } }
-  })
+  const finish = () => {
+    write({
+      type: 'assistant',
+      uuid: randomUUID(),
+      session_id: sessionId,
+      parent_tool_use_id: null,
+      message: {
+        id: randomUUID(),
+        role: 'assistant',
+        model: 'claude-fake',
+        content: [{ type: 'text', text }],
+        usage: { input_tokens: inputTokens, output_tokens: 100 }
+      }
+    })
+    write({
+      type: 'result',
+      subtype: 'success',
+      uuid: randomUUID(),
+      session_id: sessionId,
+      is_error: false,
+      terminal_reason: 'completed',
+      result: text,
+      modelUsage: { 'claude-fake': { contextWindow: 200000 } }
+    })
+  }
+  if (gated) {
+    const timer = setInterval(() => {
+      if (fs.existsSync(scenario.gateFile)) {
+        clearInterval(timer)
+        finish()
+      }
+    }, 25)
+  } else {
+    finish()
+  }
 }
 
 const lines = readline.createInterface({ input: process.stdin })
