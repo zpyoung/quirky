@@ -23,7 +23,7 @@ export async function exerciseWorkstreamsPanel(
   page: Page,
   root: string,
   first: { hash: string },
-  rebuild: () => Promise<{ hash: string }>,
+  rebuild: (edit?: string | RegExp) => Promise<{ hash: string }>,
   getDevDiagnostics: () => string,
   resetDevDiagnostics: () => void
 ): Promise<WorkstreamsLiveDevJourney> {
@@ -346,7 +346,7 @@ export async function exerciseWorkstreamsPanel(
       )
     )
 
-    const changed = await rebuild()
+    const changed = await rebuild(updatedPolicyNotice)
     expect(changed.hash).not.toBe(first.hash)
 
     await expect(

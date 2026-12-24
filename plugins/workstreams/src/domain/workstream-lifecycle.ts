@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import type { ScopeSnapshot } from '../contracts/scope-v1'
 import type { WorkstreamsDb } from '../store/workstreams-db'
+import { markCoordinatorStarting, saveCoordinatorLaunch } from './coordinator-launch'
 import { orchestratorLaunchFailure } from './workstream-launch-failure'
 import {
   attachWorkstreamMember,
@@ -336,7 +337,7 @@ export class WorkstreamLifecycle {
 
     if (input.launchOrchestrator !== false && this.ports.sessions && record.homeWorkspaceId) {
       if (this.disposed) {
-        this.saveLaunchOutcome(record, null, ORCHESTRATOR_STARTUP_INTERRUPTED)
+        saveCoordinatorLaunch(this.db, this.nowMs, record, null, ORCHESTRATOR_STARTUP_INTERRUPTED)
       } else {
         // send the host call before returning, while this invocation still authorizes it.
         const completion = this.launchOrchestrator(input.operationId, record)
@@ -362,7 +363,7 @@ export class WorkstreamLifecycle {
     }
     this.disposed = true
     for (const record of this.pendingLaunches.keys()) {
-      this.saveLaunchOutcome(record, null, ORCHESTRATOR_STARTUP_INTERRUPTED)
+      saveCoordinatorLaunch(this.db, this.nowMs, record, null, ORCHESTRATOR_STARTUP_INTERRUPTED)
     }
   }
 
@@ -372,6 +373,7 @@ export class WorkstreamLifecycle {
     }
     let launched: Awaited<ReturnType<Context['sessions']['launch']>> | null = null
     let reason: string | null = null
+    markCoordinatorStarting(record.id)
     try {
       launched = await this.ports.sessions.launch({
         operationId: `${operationId}:orchestrator`,
@@ -389,50 +391,8 @@ export class WorkstreamLifecycle {
       reason = `Orchestrator startup could not be confirmed. ${error instanceof Error ? error.message : String(error)} Check running sessions before restarting.`
     }
     if (!this.disposed) {
-      this.saveLaunchOutcome(record, launched, reason)
+      saveCoordinatorLaunch(this.db, this.nowMs, record, launched, reason)
     }
-  }
-
-  private saveLaunchOutcome(
-    initial: WorkstreamRecord,
-    launched: Awaited<ReturnType<Context['sessions']['launch']>> | null,
-    reason: string | null
-  ): void {
-    this.db.transaction(() => {
-      const record = this.db.getWorkstream(initial.projectKey, initial.id)
-      if (
-        !record ||
-        record.status !== 'active' ||
-        record.lifecycleEpoch !== initial.lifecycleEpoch ||
-        record.homeWorkspaceId !== initial.homeWorkspaceId ||
-        record.orchestratorSessionId
-      ) {
-        return
-      }
-      const revision = record.revision
-      if (launched?.status === 'started') {
-        record.orchestratorSessionId = launched.sessionId
-        record.sessions.push({
-          sessionId: launched.sessionId,
-          role: 'orchestrator',
-          memberKey: initial.members[0]?.memberKey ?? null,
-          hostId: initial.ownerHostId,
-          agent: launched.agent,
-          model: launched.model,
-          startedAt: launched.startedAt,
-          stoppedAt: null
-        })
-      }
-      if (reason) {
-        record.status = 'stopped'
-        record.stopReason = reason
-      }
-      record.revision += 1
-      record.updatedAt = this.nowMs()
-      if (!this.db.updateWorkstreamCas(record, revision)) {
-        throw new Error('Workstream changed while saving orchestrator startup.')
-      }
-    })
   }
 
   /** Creates a temporary restricted single-member execution scope (used by Pipelines one-off runs). */

@@ -577,6 +577,22 @@ it('shows quiet home-only work without inventing completion or a report', async 
   expect(panel.text()).not.toContain('No agent is working')
 })
 
+it('says the coordinator is starting instead of an unavailable status', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.update({ name: 'Checkout Cutover', orchestratorSessionId: null })
+  panel.progress({
+    checkedAt: Date.now(),
+    agentsIdle: false,
+    currentStep: 'coordinator-starting',
+    members: [],
+    sessions: []
+  })
+  await panel.refresh()
+  expect(panel.fact('Current step')).toBe('Agent is starting')
+  expect(panel.row()).toContain('Agent is starting · No report recorded')
+  expect(panel.text()).not.toContain('Status unavailable. Refresh to retry.')
+})
+
 it.each(['review-open', 'decision-waiting'])(
   'keeps %s visible beside idle agent status',
   async (step) => {
