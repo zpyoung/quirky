@@ -101,6 +101,45 @@ describe('pull request linking and closing', () => {
     expect(state.link).toMatchObject({ via: 'started' })
   })
 
+  it('keeps the merged PR description on the issue it closes, once', async () => {
+    const { service, linker } = setup()
+    const id = await file(service, 'Pause and change speed from the keyboard')
+    await service.startWork(
+      {
+        id,
+        target: QUIRKY_TARGET,
+        agent: 'claude',
+        session: { terminalHandle: 'term-1', paneKey: 'pane-1' },
+        sessionLabel: 'claude',
+        worktree: { worktreeId: WORKTREE_ID, name: 'wrk-12-pause-and-change-speed-from' }
+      },
+      agentActor()
+    )
+    // words the Runewright agent wrote when it merged its PR
+    const summary =
+      'Space now pauses and resumes a wave, F switches between normal and 2x speed, and both buttons show their key.\n\n' +
+      'How the keys behave:\n- After a click: Space still pauses the wave after you have clicked 2x speed.'
+    const pr = pullRequest({
+      number: 25,
+      title: `${id} Pause and change speed from the keyboard`,
+      headRefName: 'wrk-12-pause-and-change-speed-from',
+      url: 'https://github.com/acme/runewright/pull/25',
+      state: 'merged'
+    })
+
+    await linker.observe({ worktreeId: WORKTREE_ID, pr, fetchBody: async () => `${summary}\n` })
+    await linker.observe({ worktreeId: WORKTREE_ID, pr, fetchBody: async () => summary })
+
+    const { issue, activity } = await service.get({ id, target: QUIRKY_TARGET })
+    expect(issue.status).toBe('done')
+    expect(issue.linkedWork).toContainEqual(
+      expect.objectContaining({ kind: 'pr', number: 25, url: pr.url, state: 'merged' })
+    )
+    expect(activity.filter((item) => item.type === 'comment').map((item) => item.body)).toEqual([
+      summary
+    ])
+  })
+
   it('links a PR closed without merging and leaves every status alone', async () => {
     const { service, linker } = setup()
     const id = await file(service, 'Quarantine')

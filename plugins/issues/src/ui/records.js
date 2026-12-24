@@ -29,7 +29,20 @@ const comma = (list) => list?.join(', ') ?? ''
 const locationText = (location) =>
   location ? [location.path, location.line].filter(Boolean).join(':') : ''
 export const actor = (who) => who?.tool ?? words(who?.kind ?? 'unknown')
+const prStates = {
+  merged: 'PR #{number} merged',
+  open: 'PR #{number} open',
+  closed: 'PR #{number} closed',
+  draft: 'PR #{number} draft'
+}
+export function pullRequestLabel(link) {
+  const state = t(prStates[link.state] ?? prStates.open, { number: link.number })
+  return `${state} · ${link.title}`
+}
 function linkTitle(link) {
+  if (link.kind === 'pr') {
+    return pullRequestLabel(link)
+  }
   if (link.kind !== 'external') {
     return link.label ?? link.title ?? link.name
   }

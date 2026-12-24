@@ -15,6 +15,7 @@ export function openStartWork(ctx, model) {
   openModal(
     t('Start work on {id}', { id }),
     group('bar', heading(t('Start work on {id}', { id })), button(t('Close'), closeModal)),
+    note(t('Starts in {project}', { project: project.name })),
     agentStart,
     provider
   )

@@ -17,7 +17,7 @@ import { issueAutomation } from './issue-automation.js'
 import { issueModel } from './issue-fields.js'
 import { liveMarker } from './live-marker.js'
 import { propertiesRail } from './properties-rail.js'
-import { actor, history, linkedWork } from './records.js'
+import { actor, history, linkedWork, pullRequestLabel } from './records.js'
 import { openStartWork } from './start-work.js'
 
 export async function issueDetail(ctx) {
@@ -90,9 +90,11 @@ export async function issueDetail(ctx) {
         ].filter(Boolean)
       )
     }
+    const pr = issue.linkedWork.findLast((work) => work.kind === 'pr')
     facts.replaceChildren(
       meta(
         words(issue.status),
+        pr && pullRequestLabel(pr),
         t('Filed by {actor}', { actor: actor(issue.filedBy) }),
         time(issue.createdAt),
         t('Revision {rev}', { rev: issue.revision })
