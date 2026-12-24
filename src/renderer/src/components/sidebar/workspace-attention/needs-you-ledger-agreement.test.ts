@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import type { NeedsYouHostState } from '@/store/slices/needs-you/needs-you-host-state'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { ledgerWaitingFor, needsYouKeyOf, selectNeedsYouSet } from './needs-you'
+import { ledgerWaitingFor, needsYouKeyOf, selectNeedsYouSet, summarizeNeedsYou } from './needs-you'
 
 const initialState = useAppStore.getState()
 
@@ -124,6 +124,32 @@ describe('selectNeedsYouSet on a host with a ledger', () => {
 
     expect(set.has(needsYouKeyOf(tiered))).toBe(false)
     expect(set.get(needsYouKeyOf(listed))?.reasons).toEqual(['waiting'])
+  })
+
+  // the workspaces the sidebar listed while the titlebar said "Nothing needs you"
+  const unreadFromEvidence = [
+    'fix-modal-focus',
+    'feat-notification-badge',
+    'chore-bulk-actions',
+    'docs-loading-skeleton',
+    'spike-filter-chips',
+    'fix-login-redirect'
+  ].map((name) => worktree({ id: `repo::/${name}`, isUnread: true, unreadSource: 'agent' }))
+
+  it('counts nothing on the Needs you tab while only unread workspaces are listed', () => {
+    seed({ local: ledgerHost('local', []) }, unreadFromEvidence)
+
+    const set = selectNeedsYouSet(useAppStore.getState())
+
+    expect(set.size).toBe(unreadFromEvidence.length)
+    expect(summarizeNeedsYou(set)).toEqual({ count: 0, erroredCount: 0 })
+  })
+
+  it('counts only the waiting workspace when the titlebar says 1 needs you', () => {
+    const waiting = worktree({ id: 'repo::/change-notes', isUnread: true, unreadSource: 'agent' })
+    seed({ local: ledgerHost('local', [waiting.id]) }, [waiting, ...unreadFromEvidence])
+
+    expect(summarizeNeedsYou(selectNeedsYouSet(useAppStore.getState())).count).toBe(1)
   })
 
   it('keeps the smart tier as a waiting reason on a host without a ledger', () => {

@@ -149,12 +149,21 @@ export function selectNeedsYouSet(
 
 export type NeedsYouSummary = { count: number; erroredCount: number }
 
+/**
+ * The "Needs you" number: only workspaces waiting on the user, so it agrees with the titlebar's
+ * count. Unread and failing-check rows stay in the list with their badges but are not counted.
+ */
 export function summarizeNeedsYou(set: ReadonlyMap<string, NeedsYouEntry>): NeedsYouSummary {
+  let count = 0
   let erroredCount = 0
   for (const entry of set.values()) {
+    if (!entry.reasons.includes('waiting')) {
+      continue
+    }
+    count += 1
     if (entry.errored) {
       erroredCount += 1
     }
   }
-  return { count: set.size, erroredCount }
+  return { count, erroredCount }
 }
