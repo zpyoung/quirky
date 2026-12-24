@@ -84,11 +84,21 @@ function LocalAskCard({
       })
       .finally(() => setSubmitting(false))
   }
+  const cancel = (): void => {
+    setSubmitting(true)
+    setError(null)
+    callRuntimeRpc<unknown>({ kind: 'local' }, 'ask.cancel', { askId: model.askId })
+      .then(() => onAnswered())
+      .catch((caught: unknown) => {
+        setError(readIpcErrorDetail(caught) ?? String(caught))
+      })
+      .finally(() => setSubmitting(false))
+  }
   return (
     <AskCard
       model={model}
       onSubmit={submit}
-      onCancel={() => {}}
+      onCancel={cancel}
       isSubmitting={submitting}
       submitError={error}
     />

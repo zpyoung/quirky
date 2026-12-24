@@ -135,6 +135,81 @@ describe('AvatarBatchCard', () => {
     await vi.waitFor(() => expect(refresh).toHaveBeenCalled())
   })
 
+  it('declines an all-optional ask from the avatar chat with Cancel, never a blank answer', async () => {
+    const refresh = vi.fn()
+    const ask = inboxItem({
+      id: 'itm_ask',
+      kind: 'ask',
+      source: { kind: 'ask', id: 'ask_hide' },
+      holdKey: holdKeyOf({ kind: 'ask', hostId: 'local', askId: 'ask_hide' }),
+      summary: 'How far back should Hide store go?'
+    })
+    mocks.state.globalAsks = [
+      {
+        askId: 'ask_hide',
+        status: 'pending',
+        partial: {},
+        spec: {
+          questions: [
+            {
+              id: 'hide_scope',
+              type: 'select',
+              question: 'How far back should Hide store go?',
+              options: [
+                { value: 'forward', label: 'A \u00b7 Going forward (my pick)' },
+                { value: 'past', label: 'B \u00b7 Hide past matches too' }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+    mocks.callRuntimeRpc.mockResolvedValue({})
+    render(
+      <InAvatarChat refresh={refresh}>
+        <AvatarBatchCard itemIds={[ask.id]} items={[ask]} />
+      </InAvatarChat>
+    )
+
+    expect(screen.getByRole('button', { name: 'Submit' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith({ kind: 'local' }, 'ask.cancel', {
+      askId: 'ask_hide'
+    })
+    expect(mocks.callRuntimeRpc.mock.calls.some(([, method]) => method === 'ask.answer')).toBe(
+      false
+    )
+    await vi.waitFor(() => expect(refresh).toHaveBeenCalled())
+  })
+
+  it('shows why Cancel failed on an avatar-chat ask', async () => {
+    const ask = inboxItem({
+      id: 'itm_ask',
+      kind: 'ask',
+      source: { kind: 'ask', id: 'ask_hide' },
+      holdKey: holdKeyOf({ kind: 'ask', hostId: 'local', askId: 'ask_hide' })
+    })
+    mocks.state.globalAsks = [
+      {
+        askId: 'ask_hide',
+        status: 'pending',
+        partial: {},
+        spec: { questions: [{ id: 'ok', type: 'confirm', question: 'Sure?' }] }
+      }
+    ]
+    mocks.callRuntimeRpc.mockRejectedValue(new Error('ask_not_found'))
+    render(
+      <InAvatarChat refresh={vi.fn()}>
+        <AvatarBatchCard itemIds={[ask.id]} items={[ask]} />
+      </InAvatarChat>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(await screen.findByText(/ask_not_found/)).toBeInTheDocument()
+  })
+
   it('answers a watcher approval on this machine in place', () => {
     render(
       <InAvatarChat refresh={vi.fn()}>

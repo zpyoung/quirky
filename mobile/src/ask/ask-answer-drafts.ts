@@ -183,6 +183,17 @@ function resolveField(question: AskQuestion, draft: AskQuestionDraft): FieldOutc
   }
 }
 
+/** True once any question holds something Submit would send or flag, so an untouched card can't go out blank. */
+export function hasAnyAskInput(spec: AskSpec, drafts: AskDrafts): boolean {
+  return spec.questions.some((question) => {
+    const draft = drafts[question.id]
+    if (!draft) {
+      return false
+    }
+    return resolveField({ ...question, required: false }, draft).kind !== 'skipped'
+  })
+}
+
 /**
  * Resolves every draft into the answer/skip split `ask.answer` takes. The host runs the same shared
  * validator, so a submission this accepts is one the host accepts; per-field messages come first so

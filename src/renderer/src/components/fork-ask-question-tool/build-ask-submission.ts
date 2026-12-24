@@ -206,6 +206,20 @@ export function resolveAskFieldOutcome(
   }
 }
 
+/** Whether any question holds something to send; an untouched card would deliver a blank answer. */
+export function hasAnyAskInput(
+  questions: AskQuestion[],
+  drafts: Record<string, AskQuestionDraft>
+): boolean {
+  return questions.some((question) => {
+    const draft = drafts[question.id]
+    if (!draft) {
+      return false
+    }
+    return resolveAskFieldOutcome({ ...question, required: false }, draft).kind !== 'skipped'
+  })
+}
+
 export type AskSubmissionResult =
   | { ok: true; answers: AskAnswers; skipped: string[] }
   | { ok: false; errors: Record<string, string> }
