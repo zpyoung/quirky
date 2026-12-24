@@ -220,7 +220,7 @@ test('an owner can cancel and reconcile saved Pipeline requests without offering
   await click('Refresh')
   await expect(frame.getByText('Start a pipeline in Archive for ARC-41.')).toBeVisible()
   await expect(
-    frame.getByText('No agent will start. Pipeline stages do not run automatically.')
+    frame.getByText("Claude starts on the first stage. Later stages don't start by themselves yet.")
   ).toBeVisible()
   await expect(frame.getByText('Review the archive', { exact: true })).toBeVisible()
   const cdp = await page.context().newCDPSession(page)
@@ -237,7 +237,9 @@ test('an owner can cancel and reconcile saved Pipeline requests without offering
     await click('Approve start')
     await expect(frame.getByRole('button', { name: 'Check outcome', exact: true })).toBeVisible()
     await expect(
-      frame.getByText('No agent will start. Pipeline stages do not run automatically.')
+      frame.getByText(
+        "Claude starts on the first stage. Later stages don't start by themselves yet."
+      )
     ).toBeVisible()
     await expect(frame.getByRole('button', { name: 'Cancel start' })).toHaveCount(0)
     await click('Check outcome')

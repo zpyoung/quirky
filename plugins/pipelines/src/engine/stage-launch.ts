@@ -36,7 +36,9 @@ export async function launchStageWorkerForRun(
     throw new Error('stage_not_current')
   }
   const stageState = run.stages[stage.id]!
-  const fetched = await deps.scope.get(projectKey, run.scopeId)
+  const fetched = await deps.scope.get(projectKey, run.scopeId).catch((error: unknown) => {
+    throw new Error(`scope_unreachable:${error instanceof Error ? error.message : String(error)}`)
+  })
   if (!fetched.found || fetched.snapshot.lifecycleEpoch !== run.scopeEpoch) {
     throw new Error('stale_scope_epoch')
   }
@@ -113,7 +115,7 @@ export async function launchStageWorkerForRun(
     interactive: stage.interactive
   })
   if (started.status !== 'started') {
-    throw new Error(`worker_start_refused:${started.code}`)
+    throw new Error(`worker_start_refused:${started.code}: ${started.reason}`)
   }
 
   const fresh = deps.runs.getRun(projectKey, run.runId)

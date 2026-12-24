@@ -115,7 +115,7 @@ export function providerStart({ call, perform, project, render, id }, issue) {
     )
     body.replaceChildren(
       plan,
-      note(t('Pipelines are not offered here because their stages do not start agents.'))
+      note(t('Pipelines are not offered here yet: only their first stage starts an agent.'))
     )
   }
   return { node: body, load }

@@ -24,7 +24,8 @@ export function startReview(project, request) {
       )
     ),
     note(t('Workspace: {workspace}', { workspace })),
-    pipeline && note(t('No agent will start. Pipeline stages do not run automatically.')),
+    pipeline &&
+      note(t("Claude starts on the first stage. Later stages don't start by themselves yet.")),
     heading(t('Instructions')),
     element('div', { class: 'prose' }, request.prompt ?? request.brief),
     details(t('Technical details'), code(request))

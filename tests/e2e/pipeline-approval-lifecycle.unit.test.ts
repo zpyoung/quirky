@@ -9,7 +9,10 @@ import { requestSchema } from '../../src/shared/plugins/plugin-workflows'
 import { WorkstreamCoordination } from '../../plugins/workstreams/src/domain/workstream-coordination'
 import { WorkstreamDecisions } from '../../plugins/workstreams/src/domain/workstream-decisions'
 import { WorkstreamLifecycle } from '../../plugins/workstreams/src/domain/workstream-lifecycle'
-import { WorkstreamsScopeProvider } from '../../plugins/workstreams/src/providers/scope-provider'
+import {
+  WorkstreamsScopeProvider,
+  type ScopeProviderPorts
+} from '../../plugins/workstreams/src/providers/scope-provider'
 import { WorkstreamsDb } from '../../plugins/workstreams/src/store/workstreams-db'
 import { PipelineRunStore } from '../../plugins/pipelines/src/engine/run-store'
 import { PipelinesDb } from '../../plugins/pipelines/src/store/pipelines-db'
@@ -44,7 +47,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-async function setup() {
+async function setup(ports: ScopeProviderPorts = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'pipeline-scope-events-'))
   const db = new WorkstreamsDb(':memory:')
   cleanups.push(() => {
@@ -71,7 +74,7 @@ async function setup() {
     changes: async () => ({ items: [], cursor: null })
   }
   const decisions = new WorkstreamDecisions(db, { ownerApprovals })
-  const provider = new WorkstreamsScopeProvider(db, lifecycle, coordination, decisions, {})
+  const provider = new WorkstreamsScopeProvider(db, lifecycle, coordination, decisions, ports)
   const send = vi.fn<Context['requests']['send']>(async (request) => {
     const { name, input, projectKey: key } = requestSchema.parse(request)
     let result: unknown
@@ -94,6 +97,9 @@ async function setup() {
       case 'scope.requestDecision':
         result = await provider.requestDecision(key, input)
         break
+      case 'scope.startWorker':
+        result = await provider.startWorker(key, input)
+        break
       default:
         throw new Error(`Unexpected request: ${name}`)
     }
@@ -112,7 +118,13 @@ async function setup() {
         folders: [],
         repos: [],
         groups: [],
-        worktrees: []
+        worktrees: [
+          {
+            id: 'wrk5-7-save-chat-markdown',
+            repoId: 'workday-digest-service',
+            projectId: 'workday-digest-service'
+          }
+        ]
       })
     },
     requests: { send },
@@ -432,6 +444,49 @@ it('keeps a replacement restricted scope and its workspace claim when an expired
   })
   expect(f.db.getWorkstream(projectKey, first.snapshot.scopeId)?.status).toBe('archived')
   expect(f.db.findActiveWorkspaceHolder('folder:weekly-goal')).toBeNull()
+})
+
+// rounds 16 and 18: the avatar's Claude started a fresh one-off Feature run and saw "started", no session, no error.
+it('puts an agent on Discovery with the request when the avatar starts a one-off Feature run', async () => {
+  const launch = vi.fn<Context['sessions']['launch']>(async (input) => ({
+    status: 'started',
+    sessionId: 'sess-discovery',
+    surface: 'terminal',
+    agent: input.agent,
+    model: null,
+    startedAt: new Date().toISOString()
+  }))
+  // SAFETY: starting a stage worker uses only sessions.launch.
+  const f = await setup({ sessions: { launch } as unknown as Context['sessions'] })
+  const issueText = 'WRK5-7 Save a whole chat as a Markdown file\n\nIf I already have this, stop.'
+  const started = z
+    .object({
+      value: z.object({ status: z.literal('started'), run: z.object({ runId: z.string() }) })
+    })
+    .parse(
+      await f.call('one_off_start', {
+        operationId: 'issue-wrk5-7-start',
+        workspaceId: 'worktree:wrk5-7-save-chat-markdown',
+        pipelineId: 'feature',
+        goal: issueText
+      })
+    )
+  const { runId } = started.value.run
+
+  expect(launch).toHaveBeenCalledTimes(1)
+  const request = launch.mock.calls[0]![0]
+  expect(request).toMatchObject({
+    projectKey,
+    workspaceId: 'worktree:wrk5-7-save-chat-markdown',
+    agent: 'claude',
+    interactive: true
+  })
+  expect(request.prompt).toContain('If I already have this, stop.')
+  expect(request.prompt).toContain('quirky plugin call quirky.pipelines stage_advance')
+  expect(request.prompt).toContain(`"runId":"${runId}","stageId":"discovery"`)
+  expect(f.readRun(runId).stages.discovery!.sessions).toMatchObject([
+    { sessionId: 'sess-discovery', role: 'work', outcome: 'running' }
+  ])
 })
 
 async function settleDiscovery(f: Awaited<ReturnType<typeof setup>>, runId: string) {

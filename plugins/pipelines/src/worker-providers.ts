@@ -22,6 +22,11 @@ import { sha256Hex, type PipelinesDb } from './store/pipelines-db'
 
 function startOutcome(runs: PipelineRunStore, projectKey: string, operationId: string) {
   const receipt = runs.getReceipt<Record<string, unknown>>(projectKey, operationId, 'oneoff.start')
+  const refusedReason = receipt?.result?.status === 'refused' ? receipt.result.reason : null
+  if (typeof refusedReason === 'string') {
+    // a run whose stage agent was refused is saved and stopped; the refusal is the outcome.
+    return { status: 'refused' as const, operationId, reason: refusedReason }
+  }
   const applied = runs.getAppliedRun(projectKey, `apply_${sha256Hex(operationId).slice(0, 20)}`)
   if (applied) {
     return {
