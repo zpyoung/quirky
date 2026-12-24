@@ -246,9 +246,19 @@ export function AgentKanbanBoard({
     (card: DashboardCard) => {
       onAckAgent(card.paneKey, 'explicit')
       clickAcked.current = { paneKey: card.paneKey, stateChangedAt: card.stateChangedAt }
+      if (card.chatProvider || !card.ptyId) {
+        onRevealAgent({
+          repoId: card.repoId,
+          worktreeId: card.worktreeId,
+          executionHostId: card.executionHostId,
+          tabId: card.tabId,
+          leafId: card.leafId
+        })
+        return
+      }
       setOpenedCard(card)
     },
-    [onAckAgent]
+    [onAckAgent, onRevealAgent]
   )
   // Watching the open dialog counts as seeing state changes as they happen —
   // without this, an agent finishing while you watch would re-flag its card.

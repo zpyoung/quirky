@@ -49,6 +49,7 @@ export function dashboardCardDisplayState(
 }
 
 export type DashboardCardReview = {
+  url?: string
   number: number
   state: 'open' | 'closed' | 'merged' | 'draft'
 }

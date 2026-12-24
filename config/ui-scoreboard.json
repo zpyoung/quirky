@@ -316,6 +316,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "agent-board-chat-navigation",
+      "sourceSha": "07a643bc1e6e8a89a1eb5d83af8e65b404250d38",
+      "runId": 51558917578,
+      "specs": ["tests/e2e/agent-dashboard-chat-navigation.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "bot-durable-deliveries",
       "sourceSha": "a66ff01d0654c0c74e9eda2f97b491322ff330c6",
       "runId": 49074391054,

@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
   activateAndRevealWorkspace: vi.fn(),
   activateTabAndFocusPane: vi.fn(),
-  activateTerminalTabOnOwner: vi.fn()
+  activateTerminalTabOnOwner: vi.fn(),
+  activateStructuredAgentSessionTab: vi.fn()
 }))
 
 vi.mock('@/lib/worktree-activation', () => ({
@@ -14,6 +15,10 @@ vi.mock('@/lib/activate-tab-and-focus-pane', () => ({
 }))
 vi.mock('@/lib/terminal-tab-owner-activation', () => ({
   activateTerminalTabOnOwner: mocks.activateTerminalTabOnOwner
+}))
+
+vi.mock('@/lib/structured-agent-session-tab-activation', () => ({
+  activateStructuredAgentSessionTab: mocks.activateStructuredAgentSessionTab
 }))
 
 import { revealDashboardAgent } from './reveal-dashboard-agent'
@@ -44,6 +49,21 @@ describe('revealDashboardAgent', () => {
     expect(mocks.activateTabAndFocusPane.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.activateTerminalTabOnOwner.mock.invocationCallOrder[0]
     )
+  })
+
+  it('opens the WRK-37 reviewer chat instead of selecting the builder terminal', () => {
+    mocks.activateAndRevealWorkspace.mockReturnValue(true)
+    mocks.activateStructuredAgentSessionTab.mockReturnValueOnce(true)
+    const chatArgs = { ...args, tabId: 'agent-session:wrk-37-reviewer', leafId: null }
+
+    expect(revealDashboardAgent(chatArgs)).toBe(true)
+    expect(mocks.activateStructuredAgentSessionTab).toHaveBeenCalledWith({
+      worktreeId: 'wt-1',
+      tabId: chatArgs.tabId,
+      target: { kind: 'environment', environmentId: 'env-1' }
+    })
+    expect(mocks.activateTabAndFocusPane).not.toHaveBeenCalled()
+    expect(mocks.activateTerminalTabOnOwner).not.toHaveBeenCalled()
   })
 
   it('touches no tab when the workspace cannot be revealed', () => {

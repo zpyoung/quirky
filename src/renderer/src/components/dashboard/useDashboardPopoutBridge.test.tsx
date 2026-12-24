@@ -30,7 +30,8 @@ vi.mock('@/store', () => ({
   useAppStore: {
     getState: () => ({
       acknowledgeAgents: mocks.acknowledgeAgents,
-      setActiveWorktree: mocks.setActiveWorktree
+      setActiveWorktree: mocks.setActiveWorktree,
+      unifiedTabsByWorktree: {}
     }),
     subscribe: mocks.subscribeStore
   }

@@ -112,6 +112,92 @@ describe('AgentKanbanBoard', () => {
     vi.unstubAllGlobals()
   })
 
+  it.each([
+    {
+      worktreeName: 'wrk5-2-stop-an-agent-from-the',
+      bucket: 'attention',
+      dotState: 'waiting',
+      agentType: 'codex'
+    },
+    {
+      worktreeName: 'wrk-8-show-the-difficulty-when-a',
+      bucket: 'done',
+      dotState: 'done',
+      agentType: 'codex'
+    },
+    {
+      worktreeName: 'wrk-18-share-a-formation-with-a',
+      bucket: 'working',
+      dotState: 'working',
+      agentType: 'claude'
+    },
+    {
+      worktreeName: 'hide-untrusted-stores',
+      bucket: 'done',
+      dotState: 'done',
+      agentType: 'pi-bolt',
+      chatProvider: true
+    },
+    {
+      worktreeName: 'next-spec-build',
+      bucket: 'done',
+      dotState: 'done',
+      agentType: 'pi',
+      chatProvider: true
+    },
+    {
+      worktreeName: 'Build a missing ShopScout spec piece',
+      bucket: 'working',
+      dotState: 'working',
+      agentType: 'claude',
+      chatProvider: true
+    },
+    {
+      worktreeName: 'wrk5-15-where-i-stopped-reading',
+      bucket: 'working',
+      dotState: 'working',
+      agentType: 'pi',
+      chatProvider: true
+    },
+    {
+      worktreeName: 'wrk-37-pause-when-i-leave',
+      bucket: 'done',
+      dotState: 'done',
+      agentType: 'codex',
+      chatProvider: true
+    }
+  ] as const)('reveals $worktreeName without claiming its pane closed', (evidence) => {
+    const onRevealAgent = vi.fn()
+    const onAckAgent = vi.fn()
+    const source = card({
+      ...evidence,
+      ptyId: null,
+      askSummary:
+        evidence.bucket === 'attention'
+          ? 'Quirky’s plugin API closes the terminal on stop and refuses messages while an agent is busy. Can I split WRK5-2 into two PRs, one in zpyoung/quirky for a turn-only interrupt and one in workday-group-chat for the button?'
+          : undefined
+    })
+    render(
+      <AgentKanbanBoard
+        snapshot={{ generatedAt: 1, cards: [source] }}
+        onRevealAgent={onRevealAgent}
+        onAckAgent={onAckAgent}
+      />
+    )
+
+    fireEvent.click(screen.getByTestId('card'))
+
+    expect(onAckAgent).toHaveBeenCalledWith(source.paneKey, 'explicit')
+    expect(onRevealAgent).toHaveBeenCalledWith({
+      repoId: source.repoId,
+      worktreeId: source.worktreeId,
+      executionHostId: source.executionHostId,
+      tabId: source.tabId,
+      leafId: source.leafId
+    })
+    expect(screen.getByTestId('terminal-dialog')).toHaveAttribute('data-open', 'false')
+  })
+
   it('renders the three default columns in order', () => {
     renderBoard([])
     const headers = screen.getAllByText(/Needs You|Working|Done/)
