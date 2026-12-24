@@ -26,6 +26,7 @@ import {
 } from '../../shared/__fixtures__/claude-bash-permission-screens'
 
 import { CLAUDE_BASH_ROUND22_SCREENS } from '../../shared/__fixtures__/claude-bash-round22-screens'
+import { CLAUDE_ROUND25_LINT } from '../../shared/__fixtures__/claude-bash-round25-screens'
 
 vi.mock('../git/worktree', () => ({
   listWorktrees: vi
@@ -63,7 +64,8 @@ async function setup({
   screenOnly = false,
   settleWrites = true,
   connectionId = '',
-  dialog = { command: COMMAND, tail: Array<string>() }
+  dialog = { command: COMMAND, tail: Array<string>() },
+  afterAnswer = ['✻ Working… (1s)', 'esc to interrupt']
 } = {}) {
   const command = dialog.command
   const editor = {
@@ -224,7 +226,7 @@ async function setup({
             ),
             footer()
           ]
-      : ['✻ Working… (1s)', 'esc to interrupt']
+      : afterAnswer
   }))
   return { ...terminal, editor, item, ledger, post, ask, read }
 }
@@ -686,6 +688,55 @@ describe('Claude Bash permissions in Needs you', () => {
     await vi.runAllTimersAsync()
     await answer
     expect(rig.writes).toEqual(['\r'])
+    expect(rig.ledger.snapshot()).toHaveLength(1)
+  })
+
+  it('clears the row when Claude stops after No, as on the round 25 screen', async () => {
+    // claude sends no hook after a declined command; only its interrupted screen confirms it
+    const rig = await setup({
+      dialog: CLAUDE_ROUND25_LINT,
+      screenOnly: true,
+      afterAnswer: CLAUDE_ROUND25_LINT.afterNo
+    })
+    setNeedsYouLedger(rig.ledger)
+    const dispatcher = new RpcDispatcher({ runtime: rig.runtime, methods: NEEDS_YOU_METHODS })
+    const answer = dispatcher.dispatch(
+      {
+        id: 'answer',
+        authToken: '',
+        method: 'needsYou.answer',
+        params: { itemId: rig.item.id, optionId: 'deny', surface: 'desktop' }
+      },
+      { caller: DESKTOP_RPC_CALLER }
+    )
+    await vi.runAllTimersAsync()
+    await expect(answer).resolves.toMatchObject({
+      ok: true,
+      result: { item: { state: 'resolved', resolution: { by: 'you', answerLabel: 'No' } } }
+    })
+    expect(rig.writes).toEqual(['\x1b[A', '\r'])
+    expect(rig.editor.submitted).toBe(3)
+    expect(rig.ledger.snapshot()).toEqual([])
+  })
+
+  it.each([
+    {
+      name: 'a Yes on the interrupted screen',
+      optionId: 'allow',
+      after: CLAUDE_ROUND25_LINT.afterNo
+    },
+    {
+      name: 'a No when only the older interrupt is on screen',
+      optionId: 'deny',
+      after: CLAUDE_ROUND25_LINT.closedWithoutAnswer
+    }
+  ])('does not count $name as confirmed', async ({ optionId, after }) => {
+    const rig = await setup({ dialog: CLAUDE_ROUND25_LINT, screenOnly: true, afterAnswer: after })
+    const answer = expect(
+      answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId })
+    ).rejects.toThrow('Claude has not confirmed the answer')
+    await vi.runAllTimersAsync()
+    await answer
     expect(rig.ledger.snapshot()).toHaveLength(1)
   })
 

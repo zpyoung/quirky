@@ -247,6 +247,44 @@ export function claudePermissionDialogVisible(screen: readonly string[]): boolea
   )
 }
 
+/**
+ * Whether Claude's screen shows this command declined: its `$` line, the interrupt right under it,
+ * then only the empty prompt. An older interrupt further up never counts, because more follows it.
+ */
+export function claudePermissionDeclined(screen: readonly string[], command: string): boolean {
+  if (claudePermissionDialogVisible(screen)) {
+    return false
+  }
+  const lines = screen.filter((line) => line.trim() !== '')
+  const interrupt = lines.findLastIndex((line) =>
+    /^\s*⎿\s+Interrupted · What should Claude do instead\?\s*$/.test(line)
+  )
+  const promptBox = lines.slice(interrupt + 1)
+  if (
+    interrupt === -1 ||
+    promptBox.length < 3 ||
+    promptBox.length > 5 ||
+    !/^\s*─+\s*$/.test(promptBox[0]) ||
+    !/^\s*❯\s*$/.test(promptBox[1]) ||
+    !/^\s*─+\s*$/.test(promptBox[2])
+  ) {
+    return false
+  }
+  const start = lines.slice(0, interrupt).findLastIndex((line) => /^\s*⎿\s+\$ /.test(line))
+  const continuation = lines.slice(start + 1, interrupt)
+  if (start === -1 || continuation.some((line) => !/^\s+[^\s⎿⏺❯]/.test(line))) {
+    return false
+  }
+  const shown = [lines[start].replace(/^\s*⎿\s+\$ /, ''), ...continuation]
+    .join('')
+    .replace(/\s+/g, '')
+  // claude may wrap a long command mid-word, so only the characters are compared
+  const full = command.replace(/\s+/g, '')
+  return shown.endsWith('…')
+    ? shown.length > 1 && full.startsWith(shown.slice(0, -1))
+    : shown === full
+}
+
 /** Positive execution evidence below a dismissed permission dialog; a blank repaint proves nothing. */
 export function claudePermissionWorkResumed(screen: readonly string[]): boolean {
   if (claudePermissionDialogVisible(screen)) {

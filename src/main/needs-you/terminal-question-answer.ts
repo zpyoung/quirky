@@ -27,6 +27,7 @@ import {
 import {
   CLAUDE_PERMISSION_OPTIONS,
   claudeBashApprovalSelection,
+  claudePermissionDeclined,
   claudePermissionWorkResumed
 } from '../../shared/claude-terminal-permission'
 
@@ -449,7 +450,10 @@ export async function answerTerminalQuestion(
           confirmed = true
         } else {
           const read = await runtime.readTerminal(terminal.handle, { screen: true })
-          confirmed = read.source === 'screen' && claudePermissionWorkResumed(read.tail)
+          confirmed =
+            read.source === 'screen' &&
+            (claudePermissionWorkResumed(read.tail) ||
+              (reply.optionId === 'deny' && claudePermissionDeclined(read.tail, question.title)))
         }
       }
       if (!confirmed) {
