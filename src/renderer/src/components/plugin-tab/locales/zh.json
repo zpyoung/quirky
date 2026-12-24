@@ -1,0 +1,12 @@
+{
+  "components": {
+    "pluginTab": {
+      "review": {
+        "title": "{{value0}} 正在等待你的审核",
+        "updateBody": "自你上次批准后它已更新。审核此更新即可显示此标签页。",
+        "firstBody": "审核它请求的内容即可启用并显示此标签页。",
+        "action": "审核"
+      }
+    }
+  }
+}
