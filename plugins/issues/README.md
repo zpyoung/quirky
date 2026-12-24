@@ -176,7 +176,8 @@ For a full read or a change, call `plugins.listActions` on that host and use the
 generation, version, name and input schema with `plugins.runAction`. Issues shares
 `list`, `show`, `create`, `update` and `comment`. Review the action in Avatar. Edits require the
 current `ifRevision` from `issueSummary`. A possible duplicate returns references
-for inspection. The action cannot skip duplicate checks, change the target project,
+for inspection; after checking them, Avatar can file anyway with `notDuplicate`, which
+relates the new issue to every match. Bots cannot. The action cannot change the target project,
 claim work or approve a start. Discover actions again after reload.
 
 ## Bot access to Issues

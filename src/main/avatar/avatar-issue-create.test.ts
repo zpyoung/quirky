@@ -582,12 +582,12 @@ describe('filing requested issues through the avatar', () => {
           ? withoutKind
           : mode === 'invalid-kind'
             ? { ...call.args.input, kind: 'unknown' }
-            : { ...call.args.input, notDuplicate: true }
+            : { ...call.args.input, filedBy: 'avatar' }
       await expect(
         harness.gate.invoke(SESSION_ID, { ...call, args: { ...call.args, input } })
       ).rejects.toMatchObject({
         code: 'invalid_args',
-        message: expect.stringContaining(mode === 'extra-field' ? 'notDuplicate' : 'kind')
+        message: expect.stringContaining(mode === 'extra-field' ? 'filedBy' : 'kind')
       })
       expect(harness.floor.holds).toEqual([])
       expect(saved).toEqual([])
@@ -766,6 +766,35 @@ describe('filing requested issues through the avatar', () => {
     ).rejects.toMatchObject({ code: 'avatar_floor_declined' })
     expect(saved).toHaveLength(1)
     expect(saved[0]).toMatchObject({ id: 'update', input: { id: 'WRK-5' } })
+  })
+
+  it('files a request the tracker flags as a done duplicate once the avatar marks it distinct', async () => {
+    const { harness, host, call, save, saved } = setup(
+      AVATAR_LOCAL_HOST_ID,
+      PROJECT,
+      "Pando: pando recap should also say which of those worktrees have an open pull request, and whether it's waiting on me. If GitHub can't be reached, the rest should still show. A Claude builds it, a Codex reviews and merges."
+    )
+    const create = (await listAvatarActions(host, SESSION_ID)).find(
+      (action) => action.projectKey === PROJECT && action.name === 'create'
+    )
+    expect(create?.description).toContain('set notDuplicate to true only when')
+    expect(create?.inputSchema.properties).toHaveProperty('notDuplicate')
+    save.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        kind: 'duplicates',
+        matches: [{ issue: { id: 'WRK4-16' }, possibleRegression: true }]
+      }
+    })
+    const input = { ...call.args.input, title: 'Show PR status in pando recap' }
+    await harness.gate.invoke(SESSION_ID, { ...call, args: { ...call.args, input } })
+    expect(saved).toEqual([])
+    await harness.gate.invoke(SESSION_ID, {
+      ...call,
+      args: { ...call.args, input: { ...input, notDuplicate: true } }
+    })
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({ id: 'create', input: { ...input, notDuplicate: true } })
   })
 
   it.each(['extra-edit', 'wrong-status', 'inbox', 'later-turn', 'other-host', 'duplicate'])(

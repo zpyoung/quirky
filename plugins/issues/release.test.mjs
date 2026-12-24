@@ -1,6 +1,7 @@
 import { checkStartOptions, workProviders } from './release-providers.mjs'
 import { checkStartRecovery } from './release-start-recovery.mjs'
 import { checkWorkstreamIssue } from './release-workstream-issue.mjs'
+import { checkDuplicateOverride } from './release-duplicate-override.mjs'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -732,10 +733,6 @@ steps:
     /scope_denied/
   )
   const suggestion = { kind: 'task', title: 'Schedule a review of the keybindings' }
-  assert.equal(
-    (await write('create', { ...suggestion, notDuplicate: true })).code,
-    'invalid_argument'
-  )
   const createdByVoice = await write('create', suggestion)
   assert.equal(createdByVoice.ok, true, JSON.stringify(createdByVoice))
   const voiceIssue = createdByVoice.value.issue
@@ -743,6 +740,7 @@ steps:
   const duplicateByVoice = await write('create', suggestion)
   assert.equal(duplicateByVoice.value.kind, 'duplicates')
   assert.deepEqual(duplicateByVoice.value.matches[0].issue, voiceIssue)
+  await checkDuplicateOverride(next, write, context, target)
   const voiceEdit = { id: voiceIssue.id, priority: 'high' }
   assert.equal((await write('update', voiceEdit)).code, 'invalid_argument')
   const changeByVoice = () => write('update', { ...voiceEdit, ifRevision: voiceIssue.revision })
