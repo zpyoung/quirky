@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ASK_COMMAND_SPECS } from './specs'
 import { effectiveAllowedFlags } from '../args'
 import { formatCommandHelp } from '../help'
+import { validateAskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
 
 function spec(path: string): (typeof ASK_COMMAND_SPECS)[number] {
   const found = ASK_COMMAND_SPECS.find((entry) => entry.path.join(' ') === path)
@@ -39,5 +40,20 @@ describe('ask command specs', () => {
       expect(effectiveAllowedFlags(spec(path))).toContain('id')
       expect(formatCommandHelp(spec(path))).toContain('--id')
     }
+  })
+
+  // agents learn `quirky ask` from --help alone, as WRK4-39's Claude did before asking about PR #55
+  it('shows a merge question that names its pull request', () => {
+    const help = formatCommandHelp(spec('ask'))
+    const example = help
+      .split('\n')
+      .find((line) => line.includes('What should happen with PR #55 now?'))
+    const quoted = example?.match(/--spec '(.+)'$/)?.[1]
+    if (quoted === undefined) {
+      throw new Error('ask --help has no merge-question example')
+    }
+    const validated = validateAskSpec(JSON.parse(quoted))
+    expect(validated.ok && validated.spec.about).toEqual({ pullRequest: 55, decision: 'merge' })
+    expect(help).toContain('"about":{"pullRequest":<number>,"decision":"merge"}')
   })
 })
