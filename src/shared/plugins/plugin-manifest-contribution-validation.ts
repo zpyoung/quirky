@@ -207,6 +207,7 @@ export function validateApi2HostContracts(
       avatarReadActions?: string[]
       avatarCreateActions?: { name: string; summary: string }[]
       avatarStatusActions?: { name: string; summary: string }[]
+      avatarPreviewActions?: { name: string; summary: string; preview: string }[]
     }
   },
   has: (kind: string) => boolean,
@@ -243,6 +244,24 @@ export function validateApi2HostContracts(
   ) {
     reject(
       'avatarStatusActions requires a unique non-read, non-create subset of avatarActions and avatarStatusActions@1'
+    )
+  }
+  const previews = manifest.contributes.avatarPreviewActions
+  if (
+    (previews || manifest.requires?.avatarPreviewActions) &&
+    (!previews ||
+      manifest.requires?.avatarPreviewActions !== 1 ||
+      new Set(previews.map(({ name }) => name)).size !== previews.length ||
+      previews.some(
+        ({ name, preview }) =>
+          !manifest.contributes.avatarActions?.includes(name) ||
+          manifest.contributes.avatarReadActions?.includes(name) ||
+          !manifest.contributes.avatarReadActions?.includes(preview) ||
+          [...(creates ?? []), ...(statuses ?? [])].some((other) => other.name === name)
+      ))
+  ) {
+    reject(
+      'avatarPreviewActions requires a unique subset of avatarActions that are not reads, creations or status edits, an avatarReadActions preview for each, and avatarPreviewActions@1'
     )
   }
   const readActions = manifest.contributes.avatarReadActions

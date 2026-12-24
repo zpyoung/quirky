@@ -402,6 +402,23 @@ describe('NeedsYouScreen', () => {
     expect(mocks.cancel).not.toHaveBeenCalled()
   })
 
+  it('shows the whole change above Approve when an approval is always reviewed first', async () => {
+    const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    const change = 'YAML changes:\n-name: Feature\n+name: Ship it'
+    render()
+    await settle()
+    publish(buildBox, [
+      inboxItem('itm_change', 'approval', 'The avatar wants to: Edit pipeline “Ship it” in Shop', {
+        source: { kind: 'ask', id: 'ask_1' },
+        context: change,
+        review: { pluginKey: 'quirky.pipelines', projectKey: 'project:shop', recordId: 'fix' }
+      })
+    ])
+
+    expect(texts()).toContain(change)
+    expect(button('Approve')).toBeDefined()
+  })
+
   it('counts GitHub billing blockers and shows the provider reason on the phone', async () => {
     const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
     const reason =

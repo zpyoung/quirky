@@ -1,5 +1,6 @@
 import type { AvatarRuleContext } from '../../shared/avatar/avatar-rules'
 import type { AvatarTarget, TurnScope } from '../../shared/avatar/avatar-types'
+import type { AskReviewedChange } from '../../shared/fork-ask-question-tool/ask-question-schema'
 import type { AvatarVerb } from '../../shared/avatar/avatar-verb-definition'
 import type { BotSessionRole } from '../../shared/bots/bot-types'
 import type { AvatarAgentPort } from './avatar-agent-message'
@@ -81,6 +82,8 @@ export type AvatarHoldCard = {
   actionDetails?: string[]
   worktreeId: string | null
   verified?: { display: string[] }
+  /** The plugin record a verified card would change. */
+  review?: AskReviewedChange
   /** Why an allow rule you confirmed did not cover this call. */
   ruleLimit?: string
 }
@@ -92,11 +95,12 @@ export function holdCardDetails(
   ownHolds: AvatarGateDeps['ownHolds']
 ): Pick<
   AvatarFloorHoldInput,
-  'actionDetails' | 'verified' | 'ruleLimit' | 'onRegistered' | 'onApproved'
+  'actionDetails' | 'verified' | 'review' | 'ruleLimit' | 'onRegistered' | 'onApproved'
 > {
   return {
     ...(card.actionDetails === undefined ? {} : { actionDetails: card.actionDetails }),
     ...(card.verified === undefined ? {} : { verified: card.verified }),
+    ...(card.review === undefined ? {} : { review: card.review }),
     ...(card.ruleLimit === undefined ? {} : { ruleLimit: card.ruleLimit }),
     ...ownHoldRegistration(ownHolds, frame, card)
   }

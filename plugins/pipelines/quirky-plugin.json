@@ -21,6 +21,8 @@
     "schedules": 1,
     "tools": 1,
     "avatarActions": 1,
+    "avatarReadActions": 1,
+    "avatarPreviewActions": 1,
     "panels.project": 1,
     "panels.slots": 1,
     "ui.slots": 1,
@@ -140,6 +142,10 @@
       "definitions_get",
       "definitions_revisions",
       "definitions_create",
+      "definitions_save",
+      "definitions_archive",
+      "definitions_restore",
+      "definitions_preview",
       "runs_list",
       "runs_get",
       "runs_apply",
@@ -147,6 +153,33 @@
       "one_off_start",
       "stage_advance",
       "runs_stop"
+    ],
+    "avatarReadActions": [
+      "definitions_list",
+      "definitions_get",
+      "definitions_revisions",
+      "definitions_preview",
+      "runs_list",
+      "runs_get",
+      "one_off_preflight"
+    ],
+    "avatarPreviewActions": [
+      {
+        "name": "definitions_create",
+        "summary": "Create pipeline",
+        "preview": "definitions_preview"
+      },
+      { "name": "definitions_save", "summary": "Edit pipeline", "preview": "definitions_preview" },
+      {
+        "name": "definitions_archive",
+        "summary": "Archive pipeline",
+        "preview": "definitions_preview"
+      },
+      {
+        "name": "definitions_restore",
+        "summary": "Restore pipeline",
+        "preview": "definitions_preview"
+      }
     ],
     "jobs": [
       {

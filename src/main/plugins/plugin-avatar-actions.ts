@@ -12,7 +12,12 @@ function allowsProject(reader: PairedReader | undefined, pluginKey: string, proj
 }
 
 type AvatarAction = Omit<z.infer<typeof PluginRunActionParams>, 'input'> &
-  z.infer<typeof toolCatalog>['tools'][number] & { createSummary?: string; statusSummary?: string }
+  z.infer<typeof toolCatalog>['tools'][number] & {
+    createSummary?: string
+    statusSummary?: string
+    changeSummary?: string
+    previewAction?: string
+  }
 
 type Host = Pick<
   PluginService,
@@ -86,6 +91,9 @@ export async function listAvatarActions(host: Host, sessionId: string, reader?: 
             const status = plugin.manifest.contributes.avatarStatusActions?.find(
               ({ name }) => name === tool.name
             )
+            const change = plugin.manifest.contributes.avatarPreviewActions?.find(
+              ({ name }) => name === tool.name
+            )
             const action: ListedAction = {
               pluginKey,
               projectKey,
@@ -94,7 +102,10 @@ export async function listAvatarActions(host: Host, sessionId: string, reader?: 
               ...tool,
               readOnly: avatarReadActions.includes(tool.name),
               ...(creation === undefined ? {} : { createSummary: creation.summary }),
-              ...(status === undefined ? {} : { statusSummary: status.summary })
+              ...(status === undefined ? {} : { statusSummary: status.summary }),
+              ...(change === undefined
+                ? {}
+                : { changeSummary: change.summary, previewAction: change.preview })
             }
             if (action.readOnly) {
               group.reads.push(action)

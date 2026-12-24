@@ -24,6 +24,14 @@ The built-in Feature pipeline has no `command`. Projects that already have it ke
 
 Each pipeline is also a YAML file in the plugin's profile folder. Runs use the version saved in Quirky, so an edit made in the file has no effect until the owner reviews it in the Library and chooses **Use the file**. Until then Quirky refuses to save over the file or restore an older version. A new pipeline can't take the id of a file that already exists.
 
+## Changes made by the avatar
+
+The avatar can list, read and explain definitions, and create, copy, edit, archive or restore them. Every one of these writes waits for the owner, on the desktop or a paired phone, even when a standing rule allows plugin actions. The card shows the YAML diff, the commands that change and the issue types that gain or lose this pipeline as their default. Invalid YAML, a stale revision, a file edited outside Quirky or a default another pipeline holds is refused before the owner is asked, and checked again before saving. Runs already started keep their revision.
+
+Agents and scripts that reach these tools through `quirky plugin call` can preview a change but can't edit, archive or restore a definition. They can still create one that starts nothing by default.
+
+An explanation resolves agents, tiers, inputs and commands. It doesn't check whether a skill is installed or an agent is enabled, which is only known on the host when a stage starts.
+
 ## Run history and cost
 
 A run keeps its definition version, stage times, attempts, checks, agents and decisions after it is stopped, switched or archived. Secrets are removed from check output before it is saved.

@@ -118,7 +118,7 @@ async function loadOverview() {
   state.runs = data.runs?.runs || []
   state.workstreams = data.workstreams || { available: false }
   state.tierOverrides = data.tierOverrides || {}
-  if (!state.selectedId && state.definitions.length > 0) {
+  if (!selectedDefinition() && state.definitions.length > 0) {
     const initial =
       state.definitions.find((d) => d.id === keptPipelineId) ||
       (state.workspaceId && state.definitions.find((d) => d.id === 'feature')) ||
@@ -859,7 +859,7 @@ async function openPendingSlot() {
   state.workspaceId = /^(worktree|folder):/.test(resourceId || '') ? resourceId : ''
   state.target = state.workspaceId ? WORKSPACE_TARGET : ''
   keptPipelineId = null
-  state.selectedId = null
+  state.selectedId = slotId === 'record' ? resourceId || null : null
   clearDefinitionView()
   state.selectedRunId = null
   state.selectedRunDetail = null
