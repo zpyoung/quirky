@@ -225,24 +225,17 @@ export async function exerciseWorkstreamsPanel(
     // shows up when they switch back, without Refresh
     const activeHeading = frame.locator('.ws-list > strong')
     const activeBefore = Number(/\((\d+)\)/.exec((await activeHeading.textContent()) ?? '')?.[1])
-    const workstreamsTabId = await page.evaluate((pluginKey) => {
-      const store = window.__store
-      const worktreeId = store?.getState().activeWorktreeId
-      if (!store || !worktreeId) {
-        throw new Error('Store unavailable')
-      }
-      const state = store.getState()
-      const pluginTab = state.unifiedTabsByWorktree[worktreeId]?.find(
-        (tab) => tab.contentType === 'plugin' && tab.entityId.startsWith(`plugin:${pluginKey}/`)
-      )
-      if (!pluginTab) {
-        throw new Error('Workstreams tab was not found')
-      }
-      const other = state.createTab(worktreeId, undefined, undefined, { activate: true })
-      state.setActiveTab(other.id)
-      state.setActiveTabType('terminal', worktreeId)
-      return pluginTab.id
-    }, key)
+    const workstreamsTab = page
+      .locator('[data-tab-id][data-active="true"]')
+      .filter({ hasText: 'Workstreams' })
+      .first()
+    const workstreamsTabId = await workstreamsTab.getAttribute('data-tab-id')
+    expect(workstreamsTabId).toBeTruthy()
+    await page.getByRole('button', { name: 'New tab', exact: true }).first().click()
+    await page
+      .getByRole('menuitem', { name: /New Terminal/i })
+      .first()
+      .click()
     const panelFrame = page.locator('iframe[title="Workstreams"]')
     await expect(panelFrame).toBeHidden()
     const quiet = z
@@ -250,11 +243,7 @@ export async function exerciseWorkstreamsPanel(
       .parse(
         await tool('workstreams_create', { name: 'Snooze a change', launchOrchestrator: false })
       ).value
-    await page.evaluate((tabId) => {
-      const state = window.__store?.getState()
-      state?.activateTab(tabId)
-      state?.setActiveTabType('plugin', state.activeWorktreeId)
-    }, workstreamsTabId)
+    await page.locator(`[data-tab-id="${workstreamsTabId}"]`).click()
     await expect(panelFrame).toBeVisible()
     await expect(activeHeading).toHaveText(`Active (${activeBefore + 1})`)
     const quietRow = frame.getByRole('button', { name: /^Snooze a change/ })
