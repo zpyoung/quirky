@@ -12433,7 +12433,7 @@
           "saveFailed": "No se pudo guardar el acceso a proyectos.",
           "cancel": "Cancelar",
           "save": "Guardar"
-          },
+        },
         "PluginApproval": {
           "agentChangedTitle": "{{value0}} quiere ejecutar otro comando",
           "agentRow": "Agente: {{value0}}",
@@ -15857,6 +15857,9 @@
             },
             "stale": {
               "notice": "This file changed on disk since your edits. Use the banner to compare, reload, or overwrite."
+            },
+            "editedDuringSave": {
+              "notice": "Editaste este archivo mientras se guardaba. Guárdalo de nuevo para conservar los cambios más recientes."
             },
             "sectionStale": {
               "notice": "This file changed on disk since this section loaded."

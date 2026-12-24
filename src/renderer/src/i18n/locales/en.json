@@ -17136,6 +17136,9 @@
             "stale": {
               "notice": "This file changed on disk since your edits. Use the banner to compare, reload, or overwrite."
             },
+            "editedDuringSave": {
+              "notice": "You edited this file while it was saving. Save again to keep the newer edits."
+            },
             "sectionStale": {
               "notice": "This file changed on disk since this section loaded."
             },

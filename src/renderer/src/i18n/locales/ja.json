@@ -12438,7 +12438,7 @@
           "saveFailed": "プロジェクトへのアクセス権を保存できませんでした。",
           "cancel": "キャンセル",
           "save": "保存"
-          },
+        },
         "PluginApproval": {
           "agentChangedTitle": "{{value0}}が別のコマンドを実行しようとしています",
           "agentRow": "Agent: {{value0}}",
@@ -15853,6 +15853,9 @@
             },
             "stale": {
               "notice": "This file changed on disk since your edits. Use the banner to compare, reload, or overwrite."
+            },
+            "editedDuringSave": {
+              "notice": "保存中にこのファイルが編集されました。新しい編集内容を残すには、もう一度保存してください。"
             },
             "sectionStale": {
               "notice": "このセクションの読み込み後に、ディスク上のファイルが変更されました。"
