@@ -332,6 +332,18 @@ export async function answerTerminalQuestion(
     if (question.provider === 'claude') {
       approvalSelection = claudeBashApprovalSelection(currentScreen, question.title)
       if (!approvalSelection) {
+        if (
+          currentScreen.tail.some((line) =>
+            /^\s*│\s*Dangerous rm operation on possibly-empty variable path:/.test(line)
+          )
+        ) {
+          const countdown = currentScreen.tail
+            .join(' ')
+            .match(/Claude Code will automatically block this request in (\d+:\d+)/)?.[1]
+          refuse(
+            `Claude warns about a dangerous removal${countdown ? `; its screen says it will block this request in ${countdown}` : ''}. The full permission dialog could not be verified. Open its terminal to answer it.`
+          )
+        }
         refuse(
           'The permission dialog changed or its full command is not visible. Open the terminal to answer it.'
         )

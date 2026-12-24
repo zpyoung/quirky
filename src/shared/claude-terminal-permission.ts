@@ -15,6 +15,9 @@ const BASH_COMMAND = z
         return code === 9 || code === 10 || (code >= 32 && code !== 127)
       })
   )
+const COMMAND_RULE = /^\s*[╌─-]+\s*$/
+const VARIABLE_WARNING = "A variable in this command can't be checked before it runs"
+
 const BASH_APPROVAL = z.object({
   approval: z.object({ tool: z.literal('Bash'), command: BASH_COMMAND })
 })
@@ -80,8 +83,9 @@ export function claudeBashApprovalSelection(
     let warning = false
     let separated = false
     let timeoutNotice = false
+    let variableWarning = ''
     for (const line of bodyLines.slice(index)) {
-      if (/^\s*[╌─-]+\s*$/.test(line)) {
+      if (COMMAND_RULE.test(line)) {
         separated = true
         warning = false
       } else if (
@@ -102,15 +106,37 @@ export function claudeBashApprovalSelection(
           timeoutNotice = true
         }
         if (!timeoutNotice && line.trim() !== '') {
-          return null
+          const candidate = [variableWarning, line.trim()].filter(Boolean).join(' ')
+          if (!separated || !VARIABLE_WARNING.startsWith(candidate)) {
+            return null
+          }
+          variableWarning = candidate
         }
       }
+    }
+    if (variableWarning !== '') {
+      if (variableWarning !== VARIABLE_WARNING) {
+        return null
+      }
+      hasWarning = true
     }
   } else {
     const notice = bodyLines.findIndex((line) =>
       /^\s*(?:⚠\s*)?Claude Code will automatically block this request\b/.test(line)
     )
-    const block = bodyLines.slice(0, notice === -1 ? undefined : notice)
+    let block = bodyLines.slice(0, notice === -1 ? undefined : notice)
+    const rules = block.flatMap((line, index) => (COMMAND_RULE.test(line) ? [index] : []))
+    const [opening, closing] = rules
+    if (
+      rules.length === 2 &&
+      opening <= 1 &&
+      closing === opening + 2 &&
+      closing === block.length - 1 &&
+      block[opening + 1].trimStart() === command.trim()
+    ) {
+      // short commands have no gutter; do not extend this exception to ambiguous multiline blocks
+      block = block.slice(opening + 1, closing)
+    }
     const indent = /^[ \t]*/.exec(block[0] ?? '')?.[0] ?? ''
     for (const line of block) {
       if (!line.startsWith(indent)) {
