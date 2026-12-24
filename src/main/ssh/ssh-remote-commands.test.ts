@@ -221,7 +221,7 @@ describe('ssh remote command builders', () => {
     expect(posixCommand).toContain('trap')
   })
 
-  it('recovers past more than eight orphaned claims without removing other claims', () => {
+  it('recovers past more than eight orphaned claims and removes the abandoned folders', () => {
     const root = mkdtempSync(join(tmpdir(), 'quirky-install-lock-'))
     try {
       const lockDir = join(root, '.install-lock')
@@ -244,7 +244,7 @@ describe('ssh remote command builders', () => {
         readdirSync(root)
           .filter((name) => name.includes('.steal.'))
           .sort()
-      ).toEqual(Array.from({ length: 12 }, (_, i) => `.install-lock.steal.${i}`).sort())
+      ).toEqual([])
       expect(existsSync(`${lockDir}.steal.12`)).toBe(false)
       expect(Math.floor(statSync(lockDir).mtimeMs / 1000)).toBeGreaterThan(lockMtimeSeconds)
     } finally {

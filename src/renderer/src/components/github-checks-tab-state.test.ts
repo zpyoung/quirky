@@ -67,6 +67,34 @@ describe('github checks tab state', () => {
     })
   })
 
+  it('drops details and in-flight ownership for a changed check with the same key', () => {
+    const source = [check('Docker E2E'), check('Workflow lint')]
+    const expanded = updateGitHubChecksTabDetails(
+      toggleGitHubChecksTabExpandedKey(
+        createGitHubChecksTabState(source, 'pando-13'),
+        'Docker E2E'
+      ),
+      'Docker E2E',
+      { requestId: 1, loading: true, details: null, error: null }
+    )
+    const refreshed = resolveGitHubChecksTabState(
+      expanded,
+      source.map((row) =>
+        row.name === 'Docker E2E' ? { ...row, conclusion: 'failure' } : { ...row }
+      ),
+      'pando-13'
+    )
+    expect(refreshed.expandedCheckKey).toBeNull()
+    expect(refreshed.detailsByCheckKey['Docker E2E']).toBeUndefined()
+    expect(
+      settleGitHubChecksTabDetails(refreshed, 'Docker E2E', 1, {
+        loading: false,
+        details: checkRunDetails,
+        error: null
+      })
+    ).toBe(refreshed)
+  })
+
   it('toggles expanded check keys without discarding loaded details', () => {
     const sourceChecks = [check('unit')]
     const state = updateGitHubChecksTabDetails(

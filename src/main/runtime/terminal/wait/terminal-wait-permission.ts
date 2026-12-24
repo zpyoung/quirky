@@ -27,6 +27,8 @@ import {
 } from '../../tui-idle-hook-lane'
 import { selectFreshExplicitAgentStatusRow } from '../../runtime-hook-agent-row-selection'
 import { isClaudeDialogHoldingPane } from '../../claude-open-dialog-hold'
+import { isShellProcess } from '../../../../shared/shell-process-detection'
+import { isDrivingInputKind } from '../../../../shared/terminal-input-kind'
 
 import type { QuirkyRuntimeWithStopExactTerminalsForWorktree } from '../stop/worktree-terminal-stop-targets'
 
@@ -273,13 +275,133 @@ export abstract class QuirkyRuntimeWithResolveAuthoritativeTerminalWaitPermissio
     return renewRuntimeMobileAgentStatusFromPtyTitle(status, pty, options)
   }
 
-  protected writeTerminalAction(
+  private prepareInterruptedAgentPresence(ptyId: string): ((accepted: boolean) => void) | null {
+    const check = this.checkHookAgentPresenceFn
+    const observe = this.readHookCliWriterObservationFn
+    if (!check || !observe) {
+      return null
+    }
+    const candidates = [...this.collectAgentStatusPaneKeysForPty(ptyId)].flatMap((paneKey) =>
+      (this.getAgentStatusSnapshotForPaneFn?.(paneKey) ?? []).flatMap((row) => {
+        const observation = row.connectionId === null ? observe(row) : null
+        return observation ? [{ paneKey, observation }] : []
+      })
+    )
+    if (candidates.length === 0) {
+      return null
+    }
+    const generation = this.getPtyLifecycleGeneration(ptyId)
+    const pty = this.ptysById.get(ptyId)
+    const incarnation = pty?.incarnationId
+    const controller = this.ptyController
+    let cancelled = false
+    const current = (): boolean =>
+      !cancelled &&
+      this.getPtyLifecycleGeneration(ptyId) === generation &&
+      this.ptysById.get(ptyId) === pty &&
+      pty?.incarnationId === incarnation &&
+      this.ptyController === controller
+    const recheck = async (candidate: (typeof candidates)[number]): Promise<void> => {
+      const verdict = await check(candidate.paneKey)
+      if (
+        verdict !== null ||
+        !current() ||
+        !candidate.observation.current() ||
+        candidate.observation.topology !== 'pane-owned' ||
+        !pty?.connected ||
+        pty.connectionId !== null ||
+        !controller?.inspectProcess
+      ) {
+        return
+      }
+      // codex hooks have no owner pid; only a host-proven bare shell can retire their row.
+      const inspection = await controller.inspectProcess(ptyId, {
+        expectedIncarnationId: incarnation ?? undefined,
+        scanChildProcesses: true
+      })
+      if (
+        current() &&
+        pty.connected &&
+        candidate.observation.current() &&
+        inspection.childProcessEvidence === 'no-children' &&
+        !inspection.hasChildProcesses &&
+        typeof inspection.foregroundProcess === 'string' &&
+        isShellProcess(inspection.foregroundProcess.replace(/^-/, ''))
+      ) {
+        this.reconcileAgentStatusForEndedProcessFn?.([candidate.paneKey], {
+          preserveResumeIdentity: true
+        })
+      }
+    }
+    const timers: ReturnType<typeof setTimeout>[] = []
+    const cancel = (): void => {
+      cancelled = true
+      for (const timer of timers) {
+        clearTimeout(timer)
+      }
+      unsubscribe()
+    }
+    let started = false
+    let inputs = 0
+    const unsubscribe = this.terminalRunFacts.onInput((id) => {
+      if (id === ptyId) {
+        inputs += 1
+        // the interrupt's own input precedes settlement; any other input supersedes this watch.
+        if (started || inputs > 1) {
+          cancel()
+        }
+      }
+    })
+    const deadline = setTimeout(cancel, 15_000)
+    deadline.unref?.()
+    timers.push(deadline)
+    return (accepted) => {
+      if (!accepted || !current() || inputs !== 1) {
+        cancel()
+        return
+      }
+      started = true
+      // the interrupt can return during shutdown, with no final hook or title to trigger another check.
+      for (const delay of [250, 1_000, 3_000, 10_000]) {
+        const timer = setTimeout(() => {
+          if (!current()) {
+            cancel()
+            return
+          }
+          void Promise.all(
+            candidates.map((candidate) =>
+              candidate.observation.current() ? recheck(candidate).catch(() => null) : undefined
+            )
+          ).finally(() => {
+            if (delay === 10_000 || candidates.every(({ observation }) => !observation.current())) {
+              cancel()
+            }
+          })
+        }, delay)
+        timer.unref?.()
+        timers.push(timer)
+      }
+    }
+  }
+
+  protected async writeTerminalAction(
     ptyId: string,
     action: { text?: string; enter?: boolean; interrupt?: boolean },
     payload: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
-    return this.terminalWriter.writeAction(ptyId, action, payload, options)
+    const finish =
+      action.interrupt && !action.text && !action.enter && isDrivingInputKind(options.inputKind)
+        ? this.prepareInterruptedAgentPresence(ptyId)
+        : null
+    let accepted = false
+    try {
+      const settlement = await this.terminalWriter.writeAction(ptyId, action, payload, options)
+      accepted = !settlement || settlement.outcome === 'accepted'
+      return settlement
+    } finally {
+      finish?.(accepted)
+    }
   }
 
   protected writeTerminalInputChunks(
