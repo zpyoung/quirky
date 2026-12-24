@@ -76,6 +76,7 @@ function decide(args: {
   attempts?: AttemptEntry[]
   slots?: number
   mode?: ObjectiveConflictSchedulingMode
+  ownerConfigured?: boolean
 }) {
   const { tasks, dispatches = [], mode = 'enforce' } = args
   const nodes = args.nodes ?? tasks.map(({ taskKey, deps }) => node(taskKey, { deps }))
@@ -97,8 +98,11 @@ function decide(args: {
     }
   })
   const observed: ObjectiveConflictSchedule[] = []
-  const decision = decideObjective(world, ledger(args.attempts), false, (schedule) =>
-    observed.push(schedule)
+  const decision = decideObjective(
+    world,
+    ledger(args.attempts),
+    args.ownerConfigured ?? false,
+    (schedule) => observed.push(schedule)
   )
   return { decision, constraints: observed[0]?.constraints ?? null, nodes }
 }
@@ -304,6 +308,75 @@ describe('conflict-aware dispatch', () => {
         writerPathSource: 'reported'
       }
     ])
+  })
+
+  it('keeps holding for a conflict resolver that used the last retry', () => {
+    const original = attempt(dispatchAction('a'), {
+      dispatchId: 'dispatch-a',
+      state: 'settled',
+      effect: 'landed'
+    })
+    const resolver = (ordinal: number) => ({
+      ...dispatchAction('a'),
+      evidenceKey: `revision-1:a:r${ordinal}`,
+      retryOf: 'revision-1:a'
+    })
+    const result = decide({
+      tasks: tasks.slice(0, 2),
+      nodes: [node('a', { state: 'dispatched' }), node('b')],
+      dispatches: [
+        {
+          ...dispatchRecord(tasks[0], 'resolving-conflict'),
+          attemptFingerprint: 'fingerprint-resolver-1',
+          dispatchId: 'resolver-1',
+          conflictPaths: [SHARED]
+        }
+      ],
+      attempts: [
+        original,
+        attempt(resolver(0), { dispatchId: 'resolver-0', state: 'settled', effect: 'landed' }),
+        attempt(resolver(1), { dispatchId: 'resolver-1' })
+      ]
+    })
+    expect(result.decision.action).toBeNull()
+    expect(result.constraints).toMatchObject([
+      { taskKey: 'b', writerAttemptFingerprint: 'fingerprint-resolver-1', strength: 'hold' }
+    ])
+  })
+
+  it('holds for an owner-directed retry of a task still projected as failed', () => {
+    const failed: AttemptEntry = {
+      ...attempt(dispatchAction('a'), {
+        dispatchId: 'dispatch-a',
+        state: 'settled',
+        effect: 'not-landed'
+      }),
+      failureClass: 'criteria'
+    }
+    const ownerRetry = {
+      ...dispatchAction('a'),
+      evidenceKey: 'revision-1:a:owner-retry:content-current',
+      retryOf: 'revision-1:a'
+    }
+    const nodes = [node('a', { state: 'failed' }), node('b')]
+    const result = decide({
+      tasks: tasks.slice(0, 2),
+      nodes,
+      attempts: [failed, attempt(ownerRetry, { dispatchId: 'owner-retry-a' })],
+      ownerConfigured: true
+    })
+    expect(result.decision.action).toBeNull()
+    expect(result.constraints).toMatchObject([
+      { taskKey: 'b', writerAttemptFingerprint: 'fingerprint-owner-retry-a', strength: 'hold' }
+    ])
+
+    const stopped = decide({
+      tasks: tasks.slice(0, 2),
+      nodes,
+      attempts: [failed],
+      ownerConfigured: true
+    })
+    expect(stopped.decision.action).toMatchObject({ kind: 'dispatch-node', taskKey: 'b' })
   })
 
   it('names the writer a task waits for even when an amendment dropped that writer', () => {
