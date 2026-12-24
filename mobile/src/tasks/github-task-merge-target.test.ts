@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { gitHubTaskToMergeFirst } from './github-task-merge-target'
 import { getGitHubMergeLabel } from './mobile-tasks-hosted-review'
 import type { DetailPayload, GitHubWorkItem } from './mobile-tasks-provider-detail-types'
+
+vi.mock('./mobile-tasks-dependencies', () => import('../theme/mobile-theme'))
 
 const parent = { number: 37, headRefName: 'feature/parent' }
 
