@@ -9,7 +9,7 @@ export const AVATAR_LANDING_VERBS = [
     tier: 'core',
     keywords: ['remove worktrees', 'delete worktrees', 'bulk cleanup', 'merged worktrees'],
     summary:
-      'Remove named merged worktrees with nothing at risk, with one approval listing them all. Rechecks each at removal; changed or unsafe worktrees stay and are reported. Never a standing permission.',
+      'Remove named merged worktrees with nothing at risk, with one approval listing removals and what stays with reasons. Includes worktrees outside the sidebar. Rebuildable files need no pre-deletion. Never delegate deletion or delete files to pass a failed check. Rechecks each at removal; changed or unsafe worktrees stay. Never a standing permission.',
     effect: 'mutate',
     args: AvatarWorktreeRemoveBatchArgs
   }),

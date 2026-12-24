@@ -43,6 +43,8 @@ import { targetInTurnScope } from './avatar-turn-scope'
 import { requestedMergeForTarget } from './avatar-user-request'
 import { declaredPluginReadCall, pluginReadPlan } from './avatar-plugin-read-action'
 import { planPluginCreation } from './avatar-plugin-create-action'
+import { readAvatarWorktreeLocalFiles } from './avatar-worktree-local-files'
+import { avatarWorktreeLocalFilesDisplay } from '../../shared/avatar/avatar-worktree-removal'
 
 export const OPEN_ITEM_STATES: readonly InboxItemState[] = [
   'held',
@@ -323,6 +325,12 @@ export async function planRpcCall(
   const targetState =
     resolved === null ? {} : await readAvatarTargetState(deps.rpc, verb.name, call.params, resolved)
   const rules = deps.stores.rules.listActive()
+  const reviewLocalFiles = verb.name === 'worktree.rm' && !frame.reviewedWorktreeBatch
+  const removalFiles =
+    reviewLocalFiles && resolved?.worktreeId
+      ? await readAvatarWorktreeLocalFiles(deps.rpc, frame.hostId, resolved.worktreeId)
+      : null
+  const folderRemoval = removalFiles === 'folder-workspace'
 
   const reasons: AvatarFloorReason[] = []
   const methodDestructive =
@@ -332,7 +340,7 @@ export async function planRpcCall(
     reasons.push('destructive')
   }
   const ruleAddedIrreversible = ruleAddsIrreversible(rules, verb.name, context)
-  if (call.irreversible(targetState) || ruleAddedIrreversible) {
+  if ((!folderRemoval && call.irreversible(targetState)) || ruleAddedIrreversible) {
     reasons.push('irreversible')
   }
   if (call.shellCommands.length > 0) {
@@ -392,6 +400,15 @@ export async function planRpcCall(
     reasons
   })
 
+  if (
+    reviewLocalFiles &&
+    removalFiles !== 'folder-workspace' &&
+    (removalFiles === null || !removalFiles.complete || removalFiles.count > 0) &&
+    !reasons.includes('irreversible')
+  ) {
+    reasons.push('irreversible')
+  }
+
   let exactAction: string[] | undefined
   if (frame.bot?.origin === 'outsider' || call.method === 'plugins.runAction') {
     if (call.method === 'hostedReview.merge') {
@@ -414,7 +431,14 @@ export async function planRpcCall(
   }
   if (reasons.length > 0 && needsVerifiedHold(verb.name, call)) {
     card.verified = {
-      display: await verifiedDisplay(svc, frame, verb.name, call, resolved, targetState, approval)
+      display: [
+        ...(await verifiedDisplay(svc, frame, verb.name, call, resolved, targetState, approval)),
+        ...(reviewLocalFiles
+          ? removalFiles === 'folder-workspace'
+            ? ['This is a folder workspace. Removing it does not delete files on disk.']
+            : avatarWorktreeLocalFilesDisplay(removalFiles)
+          : [])
+      ]
     }
   }
   return {

@@ -68,6 +68,13 @@ export async function recheckAfterApproval(
   if (after.approval?.inputDigest !== before.approval?.inputDigest) {
     changed.push('approved request')
   }
+  if (
+    verb.name === 'worktree.rm' &&
+    !frame.reviewedWorktreeBatch &&
+    JSON.stringify(after.card.verified) !== JSON.stringify(before.card.verified)
+  ) {
+    changed.push('worktree removal review')
+  }
   for (const reason of after.reasons) {
     if (!before.reasons.includes(reason)) {
       changed.push(`new hold: ${reason}`)

@@ -171,15 +171,22 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
   async getWorktreePs(
     limit = DEFAULT_WORKTREE_PS_LIMIT,
     sourceDefaultsSupported = true,
-    includeAgentWait = false
+    includeAgentWait = false,
+    removalWorktreeIds: readonly string[] = []
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new Error('invalid_limit')
     }
-    const { worktrees: resolvedWorktrees, platformByRepoId } = this.visibleResolvedWorktreeSnapshot(
-      await this.listResolvedWorktreeSnapshot(),
-      sourceDefaultsSupported
+    const snapshot = await this.listResolvedWorktreeSnapshot()
+    const visible = this.visibleResolvedWorktreeSnapshot(snapshot, sourceDefaultsSupported)
+    const visibleWorktrees = new Set(visible.worktrees)
+    const removalIds = new Set(removalWorktreeIds)
+    const resolvedWorktrees = snapshot.worktrees.filter(
+      (worktree) =>
+        visibleWorktrees.has(worktree) ||
+        (worktree.hostId === LOCAL_EXECUTION_HOST_ID && removalIds.has(worktree.id))
     )
+    const { platformByRepoId } = snapshot
     const freshPtyLiveness = await this.refreshPtyWorktreeRecordsFromController(resolvedWorktrees)
     const repoById = new Map((this.store?.getRepos() ?? []).map((repo) => [repo.id, repo]))
     const summaries = buildRuntimeWorktreePsSummaries({

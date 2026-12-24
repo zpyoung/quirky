@@ -102,6 +102,7 @@ describe('reviewed removal on the owning host', () => {
     'ignored-files',
     'unmerged',
     'unknown-ignored-files',
+    'new-ignored-notes',
     'old-host',
     'wrong-host',
     'missing'
@@ -120,6 +121,9 @@ describe('reviewed removal on the owning host', () => {
         break
       case 'unknown-ignored-files':
         fresh.git.atRiskLocalFiles = null
+        break
+      case 'new-ignored-notes':
+        fresh.git.atRiskLocalFiles = { count: 1, paths: ['.memsearch/'], complete: true }
         break
       case 'old-host':
       case 'wrong-host':

@@ -335,6 +335,30 @@ describe('QuirkyRuntimeService', () => {
     })
   })
 
+  it('checks named external worktrees for removal even when hidden from the sidebar', async () => {
+    const repo = {
+      ...store.getRepos()[0],
+      externalWorktreeVisibility: 'hide' as const,
+      externalWorktreeVisibilityLegacy: false
+    }
+    const runtime = new QuirkyRuntimeService({
+      ...store,
+      getRepos: () => [repo],
+      getRepo: () => repo
+    } as never)
+
+    expect((await runtime.getWorktreePs()).worktrees).toEqual([])
+    const checked = await runtime.getWorktreePs(100, true, false, [TEST_WORKTREE_ID])
+    expect(checked.worktrees.map((row) => row.worktreeId)).toEqual([TEST_WORKTREE_ID])
+    expect(checked.worktrees[0]).toMatchObject({
+      isMainWorktree: false,
+      isActive: false,
+      agents: [],
+      unverifiableTerminalCount: 0
+    })
+    expect((await runtime.getWorktreePs()).worktrees).toEqual([])
+  })
+
   it('applies linked-checkout source visibility to mobile summaries', async () => {
     const linkedPath = '/tmp/linked'
     const scratchPath = `${linkedPath}/.claude/worktrees/review`
