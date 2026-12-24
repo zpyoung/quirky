@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { NOT_A_FILE, fileDigests } from './folder-digest.mjs'
+import { reviewedOverlapsOf } from './reviewed-answer-overlaps.mjs'
 import { CORPUS_FOLDER } from './task-corpus.mjs'
 
 const contentDigest = (content) => createHash('sha256').update(content).digest('hex')
@@ -18,6 +19,28 @@ export function exposureInText(task, text, { corpusFolder = CORPUS_FOLDER } = {}
 const DISTINCTIVE_LENGTH = 16
 /** Only letters and digits, so that quoting or indenting a line does not disguise it. */
 const condensed = (text) => text.replaceAll(/[^A-Za-z0-9]+/g, '')
+/** Keeps operators, because an answer can differ from the sources by one of them alone. */
+const withoutQuoting = (text) => text.replaceAll(/\\[nrt]|[\s\\"'`]+/g, '')
+
+const linesOf = (text) => text.split('\n').map((line) => line.trim())
+
+/** The distinctive lines among `lines` that `text` repeats, when `reduce` has been applied to both. */
+function repeatedLines(lines, text, reduce) {
+  const given = reduce(text)
+  return [...new Set(lines)].filter((line) => {
+    const reduced = reduce(line)
+    return reduced.length >= DISTINCTIVE_LENGTH && given.includes(reduced)
+  })
+}
+
+const hiddenCheckLines = (task) => task.hiddenChecks.flatMap(({ content }) => linesOf(content))
+
+/** What the reference answer adds. The lines it keeps from the pinned sources answer nothing. */
+const answerLines = ({ standinEdits }) =>
+  standinEdits.solve.flatMap(({ content, oldText = '', newText = content }) => {
+    const kept = new Set(linesOf(oldText))
+    return linesOf(newText).filter((line) => !kept.has(line))
+  })
 
 /**
  * Where text that a worker's own code may have written repeats a hidden check. It also compares line
@@ -30,56 +53,40 @@ export async function exposureInFeedback(task, feedback, { snapshot }) {
     names.map((name) => readFile(path.join(snapshot, name), 'utf8'))
   )
   const shown = condensed([task.prompt, ...visible].join(' '))
-  const given = condensed(feedback)
-  const repeatsLine = task.hiddenChecks
-    .flatMap(({ content }) => content.split('\n').map(condensed))
-    .some(
-      (line) => line.length >= DISTINCTIVE_LENGTH && given.includes(line) && !shown.includes(line)
-    )
-  return [...exposureInText(task, feedback), ...(repeatsLine ? ['a line of a hidden check'] : [])]
+  const secret = repeatedLines(hiddenCheckLines(task), feedback, condensed).filter(
+    (line) => !shown.includes(condensed(line))
+  )
+  return [
+    ...exposureInText(task, feedback),
+    ...(secret.length > 0 ? ['a line of a hidden check'] : [])
+  ]
 }
 
-const PASSAGE_LENGTH = 32
-/** Keeps operators, because an answer can differ from the sources by one of them alone. */
-const withoutQuoting = (text) => text.replaceAll(/\\[nrt]|[\s\\"'`]+/g, '')
-
-/** Every two lines in a row, because a line alone is often boilerplate that the sources hold too. */
-function passagesOf(text) {
-  const lines = text.split('\n').map(withoutQuoting).filter(Boolean)
-  return lines.length < 2 ? lines : lines.slice(1).map((line, index) => lines[index] + line)
-}
-
-/** Whether `text` repeats a passage of `contents` that is not in `shown` anyway. */
-function repeatsPassage(contents, { text, shown }) {
-  const given = withoutQuoting(text)
-  const excused = shown.map(withoutQuoting)
-  return contents
-    .flatMap(passagesOf)
-    .some(
-      (passage) =>
-        passage.length >= PASSAGE_LENGTH &&
-        given.includes(passage) &&
-        !excused.some((other) => other.includes(passage))
-    )
+/** Every line of a hidden check or the reference answer in `text`, reviewed ones included. */
+export function repeatedAnswerLines(task, text) {
+  return [
+    ...repeatedLines(hiddenCheckLines(task), text, condensed).map((line) => ({
+      line,
+      source: 'a hidden check'
+    })),
+    ...repeatedLines(answerLines(task), text, withoutQuoting).map((line) => ({
+      line,
+      source: 'the reference answer'
+    }))
+  ]
 }
 
 /**
- * Which held-out answers `text` repeats: a hidden check, the reference answer or a mark of either.
- * What the task itself shows a worker is no secret. The pinned sources are not excused.
+ * Which held-out answers `text` repeats: a line of a hidden check or the reference answer, or a mark
+ * of either. That the task itself shows a line excuses nothing, because that is how one could leak.
  */
 export function heldOutAnswersIn(task, text) {
-  const { solve } = task.standinEdits
-  const shown = [
-    task.prompt,
-    ...[...task.publicChecks, ...task.starter].map(({ content }) => content),
-    ...solve.flatMap(({ oldText }) => (oldText ? [oldText] : []))
-  ]
-  const checks = task.hiddenChecks.map(({ content }) => content)
-  const answers = solve.map(({ content, newText }) => newText ?? content)
+  const reviewed = new Set(reviewedOverlapsOf(task))
   return [
     ...exposureInText(task, text),
-    ...(repeatsPassage(checks, { text, shown }) ? ['a passage of a hidden check'] : []),
-    ...(repeatsPassage(answers, { text, shown }) ? ['a passage of the reference answer'] : [])
+    ...repeatedAnswerLines(task, text)
+      .filter(({ line }) => !reviewed.has(line))
+      .map(({ line, source }) => `a line of ${source}: ${line}`)
   ]
 }
 
