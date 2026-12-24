@@ -47,6 +47,7 @@ export function useNewWorkspaceCreateSubmit(args: {
   sshGate: WorkspaceSshGate
   composer: Composer
   note: string
+  tags: readonly string[]
   existingWorktreePaths?: readonly string[]
   retiredWorktreeNames: RetiredNameRegistry
   setupCommand: string | null
@@ -167,6 +168,7 @@ export function useNewWorkspaceCreateSubmit(args: {
             agent: { choice: normalizeWorkspaceAgent(args.selectedAgent.id) ?? 'blank' },
             workspaceName: trimmedName || undefined,
             note: trimmedNote,
+            tags: args.tags,
             nameIsAutoManaged: args.composer.isNameAutoManaged,
             worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
             agentLaunchSupported: args.getAgentLaunchSupport()
@@ -178,6 +180,7 @@ export function useNewWorkspaceCreateSubmit(args: {
             nameWasGenerated: !trimmedName,
             createdWithAgentId,
             comment: trimmedNote,
+            tags: args.tags,
             setupDecision,
             worktreeCreateIdempotency: args.getWorktreeCreateCutoverSupport(),
             agentLaunchSupported: args.getAgentLaunchSupport()

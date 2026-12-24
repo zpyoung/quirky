@@ -33,6 +33,7 @@ export type CreateWorkspaceFromComposerArgs = {
   workspaceName: string | undefined
   nameIsAutoManaged?: boolean
   note: string | undefined
+  tags?: readonly string[]
   worktreeCreateIdempotency: WorktreeCreateIdempotencyProbe
   /** Whether the host can settle the surface itself; false keeps the agent-first create. */
   agentLaunchSupported: WorktreeCreateAgentLaunch['supported']
@@ -160,6 +161,7 @@ async function createWorkItemWorkspace(
   return createWorktreeWithNameRetry({
     client,
     baseName,
+    tags: args.tags,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,
     buildParams: (name) => ({ ...params, name })
   })
@@ -201,6 +203,7 @@ async function createBranchWorkspace(
     return createWorktreeWithNameRetry({
       client,
       baseName,
+      tags: args.tags,
       worktreeCreateIdempotency: args.worktreeCreateIdempotency,
       ...(agentLaunch ? { agentLaunch } : {}),
       maxAttempts: 1,
@@ -228,6 +231,7 @@ async function createBranchWorkspace(
   return createWorktreeWithNameRetry({
     client,
     baseName,
+    tags: args.tags,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,
     ...(agentLaunch ? { agentLaunch } : {}),
     buildParams: (candidate) => {
@@ -273,6 +277,7 @@ async function createNewBranchWorkspace(
   return createWorktreeWithNameRetry({
     client,
     baseName: selection.branchName,
+    tags: args.tags,
     worktreeCreateIdempotency: args.worktreeCreateIdempotency,
     ...(agentLaunch ? { agentLaunch } : {}),
     buildParams: (candidate) => {
