@@ -1,8 +1,8 @@
-import { deriveBudgetState } from '../fork-heimdall/budget'
 import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Snapshot } from '../fork-heimdall/snapshot'
+import { explainHeldTasks, type ObjectiveConflictSchedule } from './conflict-scheduling'
+import { decideObjectiveNodeDispatch } from './decide-node-dispatch'
 import { objectiveRetryExhaustedDeviation } from './deviation-context'
-import { objectiveRepairEpisodeOpen } from './objective-repair-state'
 import {
   latestObjectiveAttempt,
   objectiveActiveDispatchTaskKeys,
@@ -28,13 +28,7 @@ import {
   projectedObjectiveReportRejection,
   rejectedObjectiveReportResult
 } from './node-failure-context'
-import {
-  objectiveExclusiveRoleInFlight,
-  objectiveParallelSlotState,
-  objectivePausedDispatchRetry,
-  objectiveRemainingChainLengths,
-  prioritizeReadyObjectiveTaskKeys
-} from './parallel-scheduling'
+import { objectivePausedDispatchRetry, objectiveRemainingChainLengths } from './parallel-scheduling'
 
 export function decideObjectiveNodes(
   snapshot: Snapshot<ObjectiveWorld>,
@@ -42,7 +36,8 @@ export function decideObjectiveNodes(
   attempts: readonly ObjectiveAttempt[],
   reports: readonly ObjectivePendingReport[],
   revision: ObjectiveRevisionProjection,
-  ownerConfigured = false
+  ownerConfigured = false,
+  observeConflicts?: (schedule: ObjectiveConflictSchedule) => void
 ): ObjectiveDecisionOutcome | null {
   const nodes = snapshot.world.plan.nodes.filter((node) => node.revisionId === revision.id)
   const byKey = new Map(nodes.map((node) => [node.taskKey, node]))
@@ -408,76 +403,21 @@ export function decideObjectiveNodes(
     return conflictRetry
   }
 
-  const exclusiveRoleInFlight = objectiveExclusiveRoleInFlight(attempts, ledger)
-  const slotState = objectiveParallelSlotState(snapshot.world, ledger, revision.id)
-  const budgetExhausted = deriveBudgetState(ledger, snapshot.world.budget).exhausted !== null
-  // an open repair episode may still rewrite or drop pending nodes; nothing new starts until it closes
-  const repairEpisodeOpen = objectiveRepairEpisodeOpen(
-    snapshot.world,
+  const { outcome: dispatchOutcome, conflictSchedule } = decideObjectiveNodeDispatch({
+    snapshot,
     ledger,
     attempts,
-    revision.id
-  )
-  if (
-    !repairEpisodeOpen &&
-    !budgetExhausted &&
-    !exclusiveRoleInFlight &&
-    slotState.availableSlots > 0
-  ) {
-    const retryableTaskKeys = new Set(retryByTaskKey.keys())
-    const schedulingUnavailable = new Set(
-      [...unavailableTaskKeys].filter((taskKey) => !retryableTaskKeys.has(taskKey))
-    )
-    const readyTaskKeys = prioritizeReadyObjectiveTaskKeys(
-      nodes,
-      schedulingUnavailable,
-      retryableTaskKeys,
-      slotState.effectiveMaxConcurrency > 1
-    )
-    let missingDependencyTaskId: string | null = null
-    for (const taskKey of readyTaskKeys) {
-      const retry = retryByTaskKey.get(taskKey)
-      if (retry) {
-        return retry
-      }
-      const node = byKey.get(taskKey)
-      if (!node) {
-        continue
-      }
-      const depsOrchestrationIds: string[] = []
-      let dependencyProjectionReady = true
-      for (const dependencyKey of node.deps) {
-        const dependency = byKey.get(dependencyKey)
-        if (!dependency?.orchestrationTaskId) {
-          dependencyProjectionReady = false
-          missingDependencyTaskId ??= node.taskKey
-          break
-        }
-        depsOrchestrationIds.push(dependency.orchestrationTaskId)
-      }
-      if (!dependencyProjectionReady) {
-        continue
-      }
-      return {
-        action: {
-          kind: 'dispatch-node',
-          capability: 'implement',
-          visibility: 'local',
-          contentIdentity: snapshot.contentIdentity,
-          evidenceKey: `${revision.id}:${node.taskKey}`,
-          revisionId: revision.id,
-          taskKey: node.taskKey,
-          depsOrchestrationIds
-        }
-      }
-    }
-    if (missingDependencyTaskId !== null) {
-      return objectiveNoAction(
-        'implementation',
-        'dependency-task-id-unavailable',
-        missingDependencyTaskId
-      )
-    }
+    revisionId: revision.id,
+    nodes,
+    unavailableTaskKeys,
+    failedTaskKeys,
+    retryByTaskKey
+  })
+  if (conflictSchedule) {
+    observeConflicts?.(conflictSchedule)
+  }
+  if (dispatchOutcome) {
+    return dispatchOutcome
   }
 
   const incomplete = nodes.filter(
@@ -492,7 +432,10 @@ export function decideObjectiveNodes(
     incomplete.find((node) => activeTaskKeys.has(node.taskKey) && !failedTaskKeys.has(node.taskKey))
       ?.taskKey ?? null
   if (activeTaskKey !== null) {
-    return objectiveNoAction('implementation', 'node-in-flight', activeTaskKey)
+    return explainHeldTasks(
+      objectiveNoAction('implementation', 'node-in-flight', activeTaskKey),
+      conflictSchedule
+    )
   }
   if (incomplete.length > 0) {
     const lengths = objectiveRemainingChainLengths(nodes)
@@ -501,7 +444,10 @@ export function decideObjectiveNodes(
         (lengths.get(right.taskKey) ?? 0) - (lengths.get(left.taskKey) ?? 0) ||
         (planOrder.get(left.taskKey) ?? 0) - (planOrder.get(right.taskKey) ?? 0)
     )[0]
-    return objectiveNoAction('implementation', 'nodes-blocked-by-dependencies', blocked?.taskKey)
+    return explainHeldTasks(
+      objectiveNoAction('implementation', 'nodes-blocked-by-dependencies', blocked?.taskKey),
+      conflictSchedule
+    )
   }
   return null
 }

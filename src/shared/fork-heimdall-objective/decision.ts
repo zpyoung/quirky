@@ -1,5 +1,6 @@
 import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Snapshot } from '../fork-heimdall/snapshot'
+import type { ObjectiveConflictSchedule } from './conflict-scheduling'
 import { objectiveLandingFailedDeviation } from './deviation-context'
 import {
   activeObjectiveRevision,
@@ -189,7 +190,8 @@ function decideNextLandingRung(
 export function decideObjective(
   snapshot: Snapshot<ObjectiveWorld>,
   ledger: WatcherLedger,
-  ownerConfigured = false
+  ownerConfigured = false,
+  observeConflicts?: (schedule: ObjectiveConflictSchedule) => void
 ): ObjectiveDecisionOutcome {
   const attempts = objectiveAttempts(ledger)
   const landing = snapshot.world.plan.landing
@@ -218,7 +220,8 @@ export function decideObjective(
     attempts,
     reports,
     revision,
-    ownerConfigured
+    ownerConfigured,
+    observeConflicts
   )
   if (nodeDecision) {
     return nodeDecision
