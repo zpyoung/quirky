@@ -40,6 +40,7 @@ vi.mock('../avatar/avatar-offer', () => ({
   isHeldByAvatar: () => false,
   resolveAvatarItem: () => {},
   hasAvatarItemOlderThan: () => false,
+  hasAvatarItemWithoutOptions: () => false,
   resolveAvatarItemOlderThan: () => {},
   resolveAvatarItemsWhere: () => {}
 }))

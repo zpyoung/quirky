@@ -40,6 +40,7 @@ export type BlockedOperationEnrollment = Pick<
   | 'repoId'
   | 'owner'
   | 'paused'
+  | 'enabled'
   | 'commandRevision'
   | 'terminalAtMs'
 >
@@ -66,6 +67,19 @@ function stoppedAtAfter(ledger: WatcherLedger, eventId: string): number | null {
         (entry.kind === 'escalation' && entry.escalationKind === 'control-disarm')
     )
   return stop?.atMs ?? null
+}
+
+/** A later park proves a re-arm, so only a disarm nothing has followed is still in force. */
+function disarmInForce(enrollment: BlockedOperationEnrollment, ledger: WatcherLedger): boolean {
+  if (enrollment.enabled) {
+    return false
+  }
+  const halt = ledger.entries.findLast(
+    (entry) =>
+      entry.kind === 'escalation' &&
+      (entry.escalationKind === 'control-disarm' || entry.escalationKind.startsWith('park-'))
+  )
+  return halt?.kind === 'escalation' && halt.escalationKind === 'control-disarm'
 }
 
 /** Disarm resolves every open row and then writes its marker, with nothing else in between. */
@@ -188,7 +202,8 @@ function fold(
   ledger: WatcherLedger,
   identity: BlockedOperationIdentity,
   steps: BlockedOperationStep[],
-  terminalAtMs: number | null
+  terminalAtMs: number | null,
+  stoppable = true
 ): BlockedOperation | null {
   const [first, ...rest] = steps
   if (!first) {
@@ -196,7 +211,7 @@ function fold(
   }
   const operation = foldBlockedOperation(identity, [first, ...rest])
   const last = rest.at(-1) ?? first
-  const atMs = stoppedAtAfter(ledger, last.ref) ?? terminalAtMs
+  const atMs = stoppable ? (stoppedAtAfter(ledger, last.ref) ?? terminalAtMs) : null
   if (operation.settled !== null || atMs === null) {
     return operation
   }
@@ -299,7 +314,9 @@ export function heimdallBlockedOperations(
       subjectId: attempt.attemptId,
       occurrenceId: attempt.attemptId
     }
-    operations.push(fold(ledger, identity, [step], enrollment.terminalAtMs))
+    // an attempt still unresolved after a re-arm is waited on again
+    const stoppable = enrollment.terminalAtMs !== null || disarmInForce(enrollment, ledger)
+    operations.push(fold(ledger, identity, [step], enrollment.terminalAtMs, stoppable))
   }
   if (enrollment.paused && enrollment.terminalAtMs === null) {
     const subjectId = `pause:${enrollment.watcherId}`
@@ -329,4 +346,35 @@ export function heimdallBlockedOperations(
     )
   }
   return operations.filter((operation): operation is BlockedOperation => operation !== null)
+}
+
+/**
+ * What the tick trace reports: waiting operations and ones settled since `sinceMs`, including a
+ * wait a disarm cancelled even when the same subject has blocked again since.
+ */
+export function heimdallTracedOperations(
+  enrollment: BlockedOperationEnrollment,
+  ledger: WatcherLedger,
+  sinceMs: number
+): BlockedOperation[] {
+  const operations = heimdallBlockedOperations(enrollment, ledger).filter(
+    (operation) => operation.settled === null || operation.settled.atMs >= sinceMs
+  )
+  const disarm = ledger.entries.findLastIndex(
+    (entry) => entry.kind === 'escalation' && entry.escalationKind === 'control-disarm'
+  )
+  if (disarm === -1) {
+    return operations
+  }
+  const listed = new Set(operations.map((operation) => operation.occurrenceId))
+  const cancelled = heimdallBlockedOperations(enrollment, {
+    ...ledger,
+    entries: ledger.entries.slice(0, disarm + 1)
+  }).filter(
+    (operation) =>
+      operation.settled?.disposition === 'cancelled' &&
+      operation.settled.atMs >= sinceMs &&
+      !listed.has(operation.occurrenceId)
+  )
+  return [...cancelled, ...operations]
 }

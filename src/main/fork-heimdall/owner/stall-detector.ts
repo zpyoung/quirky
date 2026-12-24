@@ -6,7 +6,7 @@ import type { EscalationEntry, WatcherLedger } from '../../../shared/fork-heimda
 import { HEIMDALL_FULL_RESYNC_MS } from '../../../shared/fork-heimdall/pacing'
 import type { StallDeviation } from '../../../shared/fork-heimdall/owner/deviation'
 import { mailboxBody } from '../runner-mailbox'
-import { ownerDeviationEscalationId } from './deviation-ledger'
+import { isStillEscalated, ownerDeviationEscalationId } from './deviation-ledger'
 
 /**
  * Seeded at the kernel's own "cached view is too old to trust" cadence rather than a new constant,
@@ -58,7 +58,7 @@ export function detectStall(
     const escalationId = ownerDeviationEscalationId(ledger.watcherId, stall)
     latestEscalations ??= getLatestEscalations(ledger)
     const latest = latestEscalations.find((entry) => entry.escalationId === escalationId)
-    if (latest?.status === 'escalated') {
+    if (latest && isStillEscalated(ledger, latest)) {
       continue
     }
     if (latest?.status === 'resolved') {

@@ -323,7 +323,7 @@ derived from the ledger on every read; there is no second store or queue. The co
 | Kind                | Heimdall source                           | Responder                    | Allowed actions                             |
 | ------------------- | ----------------------------------------- | ---------------------------- | ------------------------------------------- |
 | `owner-decision`    | an open owner deviation                   | the owner agent              | `intervene`                                 |
-| `owner-decision`    | an escalated deviation                    | you (answering in its place) | `answer`, only while parked on it           |
+| `owner-decision`    | an escalated deviation                    | you (answering in its place) | `answer` while parked on it, else none      |
 | `owner-decision`    | any other park                            | you                          | `resume`, `reply-to-worker`, `raise-budget` |
 | `user-approval`     | an approval gate                          | you                          | `approve`                                   |
 | `automatic-retry`   | an attempt whose outcome is not yet known | the engine                   | none                                        |
@@ -339,9 +339,25 @@ automatically. After a re-arm, a deviation that is still there is a new occurren
 turns. An escalation whose deviation record this build cannot decode offers only `resume`.
 
 **Needs you.** An escalation's item ends when the escalation is answered, resumed or cancelled, once
-that change commits, so the next escalation is announced as a new item. An item that an earlier
-release left open for an earlier occurrence is replaced when the occurrence is next read; answering
-the old one is refused and the new one can be answered.
+that change commits, so the next escalation is announced as a new item. A watcher reaching a terminal
+state ends its escalation items too. Reading a watcher's operations (every guarded answer does) ends
+any item that no longer waits for you, including one an earlier release left open, a terminal
+watcher's or a removed one's; until then such an item stays listed with its old text. An item left
+open for an earlier occurrence of an escalation that is waiting again is replaced on that read;
+answering the old one is refused and the new one can be answered.
+
+An escalation stays a blocking, counted item whether or not it parks the watcher. One about an
+isolated worker parks nothing, so its item offers only **Dismiss**, which closes the notice and sends
+nothing to the watcher; typing `Dismiss` (any case) does the same where only a text box is shown. Any
+other answer is refused. If that worker's question is still open when the item is offered, the item
+says a worker is waiting for a reply, which you send from the watcher's worker list. Otherwise it
+says the watcher is not waiting for one. The item also ends once that worker's dispatch settles after
+the escalation was raised. An item an earlier release offered without Dismiss is replaced by one that
+has it when the watcher's operations are next read, which answering the old item does.
+
+An escalation that should park while the watcher is already parked on something else cannot be
+answered until that park is released: Resume for a worker escalation, a reply to the worker for a
+worker question. The refusal names the step.
 
 Only `answer` is settled through this contract. Every other action stays on its existing command,
 with that command's approval and capability checks. Seeing or holding an operation grants no write,
@@ -381,9 +397,10 @@ you saw earlier.
 **In the trace.** Each tick trace lists, under `snapshot.blockedOperations`, every current
 occurrence's kind, responder, wait age, number of transfers and disposition (`waiting`, `resolved`,
 `resumed` or `cancelled`). The decision trace panel groups ticks that differ only in wait age. A
-disarmed or terminal watcher does not tick: after a re-arm the first tick reports `cancelled`, unless
-the same subject has already blocked again, and a terminal watcher's cancellation is visible only in
-the operation itself.
+disarmed or terminal watcher does not tick: after a re-arm the first tick reports each cancelled wait
+once, beside the new occurrence if the same subject has already blocked again, and a terminal
+watcher's cancellation is visible only in the operation itself. An attempt whose outcome is still
+unknown after a re-arm is waited on again, not cancelled.
 
 `blocked-operation-handoff-fixture.ts`, beside the contract, is data for other consumers: one
 occurrence read before and after a transfer, the next occurrence, and the verdict for each replay.

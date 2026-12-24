@@ -312,10 +312,10 @@ export class AvatarHold implements AvatarHoldPort {
   }
 
   /** Resolves every open item of this host whose hold key `matches`, for a source that is gone. */
-  resolveHoldKeysWhere(matches: (holdKey: string) => boolean): void {
+  resolveHoldKeysWhere(matches: (holdKey: string, kind: InboxItemKind) => boolean): void {
     const items = this.deps.persistence
       .listByState(OPEN_STATES)
-      .filter((item) => item.hostId === this.deps.hostId && matches(item.holdKey))
+      .filter((item) => item.hostId === this.deps.hostId && matches(item.holdKey, item.kind))
     for (const item of items) {
       this.releaseOwn(item, 'resolved-elsewhere')
     }

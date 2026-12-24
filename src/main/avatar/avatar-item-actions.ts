@@ -8,6 +8,7 @@ import { buildResultSummary } from '../../shared/fork-ask-question-tool/ask-answ
 import { validateAskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
 import { ApprovalScopeSchema } from '../../shared/fork-heimdall/ledger-types'
 import { answerWaitingEscalation } from './avatar-escalation-answer'
+import { WATCHER_DISMISS_OPTION } from './avatar-offer-inputs'
 import {
   AvatarItemActionError,
   type AvatarItemActionRunner,
@@ -242,11 +243,45 @@ async function watcherDetail(run: AvatarItemActionRunner, item: InboxItem, watch
     : fail('watcher-unreadable', `Couldn't read watcher ${watcherId}.`)
 }
 
+function offersDismiss(item: Pick<InboxItem, 'kind' | 'answerOptions'>): boolean {
+  return (
+    item.kind === 'heimdall-escalation' &&
+    item.answerOptions?.some((option) => option.id === WATCHER_DISMISS_OPTION.id) === true
+  )
+}
+
+/** Closes a watcher escalation as read; nothing reaches the watcher. */
+export function isWatcherDismissal(
+  item: Pick<InboxItem, 'kind' | 'answerOptions'>,
+  answer: AvatarItemAnswer
+): boolean {
+  const text = answer.text?.trim().toLowerCase()
+  // the desktop avatar pane has only a text box for this kind
+  const chosen =
+    answer.optionId === undefined
+      ? text === WATCHER_DISMISS_OPTION.label.toLowerCase()
+      : answer.optionId === WATCHER_DISMISS_OPTION.id && !text
+  return offersDismiss(item) && chosen
+}
+
 async function answerEscalation(
   run: AvatarItemActionRunner,
   item: InboxItem,
-  answer: AvatarItemAnswer
+  answer: AvatarItemAnswer,
+  yourWords = true
 ): Promise<string[]> {
+  if (offersDismiss(item)) {
+    if (!yourWords) {
+      fail('kind-is-yours', 'Only you dismiss a watcher escalation.')
+    }
+    if (!isWatcherDismissal(item, answer)) {
+      fail(
+        'answer-does-not-fit',
+        `This item sends no reply. Choose ${WATCHER_DISMISS_OPTION.label} to close this notice.`
+      )
+    }
+    return []
+  }
   const key = holdKeyOf(item)
   if (key.kind !== 'heimdall') {
     fail('unknown-hold-key', `Unrecognized hold key ${item.holdKey}`)
@@ -455,7 +490,7 @@ export async function runItemAction(
         : fail('unknown-hold-key', `Unrecognized hold key ${item.holdKey}`)
     }
     case 'heimdall-escalation':
-      return answerEscalation(run, item, answer)
+      return answerEscalation(run, item, answer, yourWords)
     case 'loop-needs-you':
     case 'loop-paused':
     case 'loop-cap':

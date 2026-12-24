@@ -1,4 +1,4 @@
-import type { InboxItemInput } from '../../shared/avatar/avatar-types'
+import type { InboxItemInput, InboxItemKind } from '../../shared/avatar/avatar-types'
 import { botWorkerAsks } from '../bots/bot-worker-ask-binding'
 import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import { getAvatarHold } from './avatar-hold'
@@ -68,6 +68,17 @@ export function hasAvatarItemOlderThan(holdKey: string, atMs: number): boolean {
   }
 }
 
+/** True when this host's open item under `holdKey` offers no option to choose. */
+export function hasAvatarItemWithoutOptions(holdKey: string): boolean {
+  try {
+    const item = getNeedsYouLedger()?.openItemForHoldKey(holdKey)
+    return item !== null && item !== undefined && (item.answerOptions?.length ?? 0) === 0
+  } catch (error) {
+    warn('read an item', error)
+    return false
+  }
+}
+
 /** Ends an open item that belongs to an earlier wait than the one starting at `atMs`. */
 export function resolveAvatarItemOlderThan(holdKey: string, atMs: number): void {
   if (hasAvatarItemOlderThan(holdKey, atMs)) {
@@ -76,7 +87,9 @@ export function resolveAvatarItemOlderThan(holdKey: string, atMs: number): void 
 }
 
 /** Every open item whose key `matches` is resolved, for a source deleted with its items. */
-export function resolveAvatarItemsWhere(matches: (holdKey: string) => boolean): void {
+export function resolveAvatarItemsWhere(
+  matches: (holdKey: string, kind: InboxItemKind) => boolean
+): void {
   try {
     const ledger = getNeedsYouLedger()
     if (ledger === null) {

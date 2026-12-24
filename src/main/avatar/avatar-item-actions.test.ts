@@ -111,3 +111,25 @@ describe('runItemAction for a watcher escalation on a host with guarded answers'
     ])
   })
 })
+
+describe('runItemAction for a watcher escalation that only closes', () => {
+  const item = inboxItem({
+    kind: 'heimdall-escalation',
+    holdKey: 'heimdall:run-1:esc_1',
+    answerOptions: [{ id: 'dismiss', label: 'Dismiss' }]
+  })
+
+  it.each([' dismiss ', 'DISMISS'])('takes the typed label %j and calls nothing', async (text) => {
+    const run = vi.fn<AvatarItemActionRunner>()
+
+    await expect(runItemAction(run, item, { text }, 'user')).resolves.toEqual([])
+
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('refuses any other typed text', async () => {
+    await expect(
+      runItemAction(vi.fn(), item, { text: 'Dismiss it' }, 'user')
+    ).rejects.toMatchObject({ reason: 'answer-does-not-fit' })
+  })
+})

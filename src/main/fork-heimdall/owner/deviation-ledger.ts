@@ -1,10 +1,15 @@
 import { z } from 'zod'
+import { parseHoldKey } from '../../../shared/avatar/avatar-hold-keys'
 import type { BlockedOperation } from '../../../shared/fork-heimdall/blocked-operation'
 import {
   getCurrentEscalationOccurrence,
   getLatestEscalations
 } from '../../../shared/fork-heimdall/ledger-queries'
-import type { EscalationEntry, WatcherLedger } from '../../../shared/fork-heimdall/ledger-types'
+import type {
+  EscalationEntry,
+  LedgerEntry,
+  WatcherLedger
+} from '../../../shared/fork-heimdall/ledger-types'
 import {
   DeviationSchema,
   ownerDeviationEscalationId,
@@ -12,10 +17,14 @@ import {
 } from '../../../shared/fork-heimdall/owner/deviation'
 import {
   hasAvatarItemOlderThan,
+  hasAvatarItemWithoutOptions,
   offerToAvatar,
-  resolveAvatarItemOlderThan
+  resolveAvatarItem,
+  resolveAvatarItemOlderThan,
+  resolveAvatarItemsWhere
 } from '../../avatar/avatar-offer'
 import { heimdallEscalationOfferInput, watcherHoldKey } from '../../avatar/avatar-offer-inputs'
+import { getQuestionEscalationsToResolve } from '../question-resolution'
 import type { RunnerLedgerStore } from '../runner-state'
 
 export { ownerDeviationEscalationId }
@@ -212,7 +221,7 @@ export type DeviationRecordDependencies = {
 }
 
 /** Older releases left an escalated row in place on disarm; it no longer waits for anyone. */
-function isStillEscalated(ledger: WatcherLedger, entry: EscalationEntry): boolean {
+export function isStillEscalated(ledger: WatcherLedger, entry: EscalationEntry): boolean {
   return (
     entry.status === 'escalated' &&
     !ledger.entries
@@ -316,41 +325,129 @@ export const OWNER_HANDOFF_NOTIFIED_EVIDENCE_KIND = 'owner-handoff-notified'
 
 /**
  * Offers `entry` for your attention. An open item recorded before `sinceMs` belongs to an earlier
- * wait and is replaced, so this one is announced; a repeat of the same offer adds nothing.
+ * wait and is replaced, so this one is announced; a repeat of the same offer adds nothing. An
+ * escalation that parks nothing takes no answer, only Dismiss.
  */
 function offerOwnerEscalation(
-  watcherId: string,
+  ledger: WatcherLedger,
   entry: OwnerDeviationEscalation,
-  sinceMs: number
+  sinceMs: number,
+  takesAnswer: boolean = decodeReason(entry.reason)?.handoff?.parks !== false
 ): void {
+  const { watcherId } = ledger
+  const decoded = decodeReason(entry.reason)
+  const deviation = decoded?.deviation
   const input = heimdallEscalationOfferInput(
     { watcherId, entryId: entry.escalationId, repoId: null, worktreeId: null },
-    decodeReason(entry.reason)?.note ?? entry.reason ?? entry.escalationId
+    decoded?.note ?? entry.reason ?? entry.escalationId,
+    {
+      takesAnswer,
+      workerAwaitsReply:
+        deviation?.kind === 'worker-question' &&
+        getQuestionEscalationsToResolve(ledger, watcherId, deviation.messageId).some(
+          (transition) => transition.status === 'resolved'
+        )
+    }
   )
   resolveAvatarItemOlderThan(input.holdKey, sinceMs)
   offerToAvatar(input)
 }
 
-/** An item left open by an earlier wait would refuse every answer, so replace it before one is read. */
-export function replaceOutdatedOwnerItems(
+/** Ends this watcher's open escalation items, all of them or those `ends` picks. */
+export function endOwnerEscalationItems(
+  watcherId: string,
+  ends: (escalationId: string) => boolean = () => true
+): void {
+  resolveAvatarItemsWhere((holdKey, kind) => {
+    const key = parseHoldKey(holdKey)
+    return (
+      kind === 'heimdall-escalation' &&
+      key?.kind === 'heimdall' &&
+      key.watcherId === watcherId &&
+      ends(key.entryId)
+    )
+  })
+}
+
+/** Unparked escalations about a dispatch that has ended since they were raised. */
+export function escalationsOutlivedByDispatch(ledger: WatcherLedger): ReadonlySet<string> {
+  const outlived = new Set<string>()
+  for (const entry of getLatestEscalations(ledger)) {
+    const decoded = decodeReason(entry.reason)
+    const deviation = decoded?.deviation
+    if (
+      entry.status !== 'escalated' ||
+      decoded?.handoff?.parks !== false ||
+      !deviation ||
+      !('dispatchId' in deviation) ||
+      !deviation.dispatchId
+    ) {
+      continue
+    }
+    const attemptIds = new Set<string>()
+    for (const each of ledger.entries) {
+      if (each.kind === 'attempt' && each.dispatchId === deviation.dispatchId) {
+        attemptIds.add(each.attemptId)
+      }
+    }
+    const raisedAt = ledger.entries.findIndex((each) => each.eventId === entry.eventId)
+    if (
+      ledger.entries
+        .slice(raisedAt + 1)
+        .some((each) => endsAttempt(each) && attemptIds.has(each.attemptId))
+    ) {
+      outlived.add(entry.escalationId)
+    }
+  }
+  return outlived
+}
+
+export function endsAttempt(
+  entry: LedgerEntry
+): entry is Extract<LedgerEntry, { kind: 'attempt' | 'attempt-resolved' }> {
+  return (
+    entry.kind === 'attempt-resolved' ||
+    (entry.kind === 'attempt' && entry.state === 'settled' && entry.effect !== 'indeterminate')
+  )
+}
+
+/**
+ * Brings this watcher's items in line with what is still yours to act on: ends the rest, and
+ * replaces one from an earlier wait that would refuse every answer.
+ */
+export function reconcileOwnerItems(
   ledger: WatcherLedger,
   operations: readonly BlockedOperation[]
 ): void {
-  for (const operation of operations) {
+  const outlived = escalationsOutlivedByDispatch(ledger)
+  const yours = operations.filter(
+    (operation) =>
+      operation.settled === null &&
+      operation.responder.kind === 'user' &&
+      !outlived.has(operation.subjectId)
+  )
+  const waiting = new Set(yours.map((operation) => operation.subjectId))
+  endOwnerEscalationItems(ledger.watcherId, (escalationId) => !waiting.has(escalationId))
+  for (const operation of yours) {
     const entry = getLatestEscalations(ledger).find(
       (candidate) => candidate.escalationId === operation.subjectId
     )
-    if (
-      operation.openedAtMs !== null &&
-      operation.allowedActions.includes('answer') &&
-      entry &&
-      isOwnerDeviationEscalation(entry) &&
-      hasAvatarItemOlderThan(
-        watcherHoldKey({ watcherId: ledger.watcherId, entryId: entry.escalationId }),
-        operation.openedAtMs
-      )
+    if (operation.openedAtMs === null || !entry || !isOwnerDeviationEscalation(entry)) {
+      continue
+    }
+    const holdKey = watcherHoldKey({ watcherId: ledger.watcherId, entryId: entry.escalationId })
+    if (operation.allowedActions.includes('answer')) {
+      if (hasAvatarItemOlderThan(holdKey, operation.openedAtMs)) {
+        offerOwnerEscalation(ledger, entry, operation.openedAtMs)
+      }
+    } else if (
+      operation.allowedActions.length === 0 &&
+      decodeReason(entry.reason)?.handoff?.parks !== true &&
+      hasAvatarItemWithoutOptions(holdKey)
     ) {
-      offerOwnerEscalation(ledger.watcherId, entry, operation.openedAtMs)
+      // an earlier release offered it with no way to end it
+      resolveAvatarItem(holdKey)
+      offerOwnerEscalation(ledger, entry, operation.openedAtMs, false)
     }
   }
 }
@@ -362,7 +459,7 @@ export function notifyOwnerHandoff(
   entry: OwnerDeviationEscalation
 ): void {
   const decoded = decodeReason(entry.reason)
-  offerOwnerEscalation(watcherId, entry, entry.atMs)
+  offerOwnerEscalation(dependencies.ledgerStore.read(watcherId), entry, entry.atMs)
   if (decoded?.handoff) {
     dependencies.ledgerStore.append(watcherId, {
       eventId: dependencies.createId(),

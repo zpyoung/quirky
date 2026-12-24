@@ -15,7 +15,7 @@ import {
   type WatcherTickTrace
 } from '../../shared/fork-heimdall/tick-trace'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
-import { heimdallBlockedOperations } from './blocked-operation-projection'
+import { heimdallTracedOperations } from './blocked-operation-projection'
 import { dormantWatcherStatus } from './debug-report'
 import { readAndRefreshJudgmentSnapshot } from './judgment/mailbox-refresh'
 import type { RegisteredWatcherKind } from './registry'
@@ -463,15 +463,11 @@ export class WatcherRunnerLoop {
   /** Waiting operations, and ones settled since the last tick, in the trace's open snapshot record. */
   private traceBlockedOperations(runner: WatcherRunner, trace: WatcherTickTrace): void {
     const previous = runner.traces.findLast((candidate) => candidate.seq < trace.seq)
-    const reports = heimdallBlockedOperations(
+    const reports = heimdallTracedOperations(
       runner.enrollment,
-      this.dependencies.ledgerStore.read(runner.enrollment.watcherId)
-    )
-      .filter(
-        (operation) =>
-          operation.settled === null || operation.settled.atMs >= (previous?.startedAtMs ?? 0)
-      )
-      .map((operation) => blockedOperationWaitReport(operation, this.now()))
+      this.dependencies.ledgerStore.read(runner.enrollment.watcherId),
+      previous?.startedAtMs ?? 0
+    ).map((operation) => blockedOperationWaitReport(operation, this.now()))
     if (reports.length > 0) {
       trace.snapshot = { ...trace.snapshot, blockedOperations: reports }
     }

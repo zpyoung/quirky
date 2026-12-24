@@ -55,7 +55,7 @@ import {
 import { bootHeimdallKernelService } from './kernel-service-boot'
 import { shutdownHeimdallKernel } from './kernel-shutdown'
 import { setHeimdallMailboxWake } from './mailbox-wake-registry'
-import { replaceOutdatedOwnerItems } from './owner/deviation-ledger'
+import { endOwnerEscalationItems } from './owner/deviation-ledger'
 import { restoredRunnerNeedsPulse } from './owner/owner-handoff-recovery'
 import {
   clearForcedHandoffPolicy,
@@ -213,10 +213,10 @@ export class HeimdallKernelServiceImpl implements HeimdallKernelService {
 
   async blockedOperations(watcherId: string): Promise<BlockedOperation[]> {
     this.ensureLoaded()
-    const record = this.requireEnrollmentRecord(watcherId)
-    const operations = this.requireReadModel().blockedOperations(record)
-    replaceOutdatedOwnerItems(this.requireRunnerLedger().read(watcherId), operations)
-    return operations
+    if (!this.requireEnrollments().get(watcherId)) {
+      endOwnerEscalationItems(watcherId)
+    }
+    return this.requireReadModel().blockedOperations(this.requireEnrollmentRecord(watcherId))
   }
 
   answerBlockedOperation(command: BlockedOperationCommand): Promise<BlockedOperationOutcome> {

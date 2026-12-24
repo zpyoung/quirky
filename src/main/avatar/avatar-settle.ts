@@ -26,7 +26,7 @@ import {
 } from '../../shared/avatar/avatar-types'
 import type { AvatarRpcErrorCode } from '../../shared/rpc-contract/avatar-params'
 import type { NeedsYouResolution } from '../../shared/needs-you/needs-you-types'
-import { getNeedsYouLedger } from '../needs-you/needs-you-ledger'
+import { getNeedsYouLedger, withClaimReleased } from '../needs-you/needs-you-ledger'
 import { createTimeOrderedId } from '../time-ordered-id'
 import {
   AvatarGateError,
@@ -36,6 +36,7 @@ import {
 } from './avatar-gate'
 import {
   AvatarItemActionError,
+  isWatcherDismissal,
   isForwardedKind,
   runItemAction,
   type AvatarItemActionRunner,
@@ -354,7 +355,11 @@ export class AvatarSettlement implements AvatarInHostPort {
       ...(params.text === undefined ? {} : { text: params.text })
     }
     const answerableFrom = item.kind === 'reopened' ? [item.state] : ANSWERABLE_STATES
-    const claimed: NeedsYouResolution = { by: 'you', reason: 'answered', at: this.now() }
+    const claimed: NeedsYouResolution = {
+      by: 'you',
+      reason: isWatcherDismissal(item, answer) ? 'cleared' : 'answered',
+      at: this.now()
+    }
     const ownsClaim = (item.resolution ?? null) === null
     if (
       ownsClaim ? !this.claimItem(item.id, answerableFrom, claimed) : item.resolution?.by !== 'you'
@@ -540,14 +545,15 @@ export class AvatarSettlement implements AvatarInHostPort {
    * the item in any open state because the hold may have delivered it directly meanwhile.
    */
   private releaseClaim(itemId: string, resolution: NeedsYouResolution): void {
-    this.deps.stores.inbox.transition([itemId], [...ANSWERABLE_STATES, 'resolved'], (current) =>
-      current.resolution?.by === resolution.by && current.resolution.at === resolution.at
-        ? {
-            ...current,
-            resolution: current.state === 'resolved' ? { by: 'source', at: this.now() } : null
-          }
-        : current
+    const [changed] = this.deps.stores.inbox.transition(
+      [itemId],
+      [...ANSWERABLE_STATES, 'resolved'],
+      (current) => withClaimReleased(current, resolution, this.now())
     )
+    // listeners already heard it end under the claim
+    if (changed?.state === 'resolved') {
+      getNeedsYouLedger()?.publish(itemId)
+    }
   }
 
   private requireItem(itemId: string): InboxItem {

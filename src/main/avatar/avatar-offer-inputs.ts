@@ -225,12 +225,21 @@ export function heimdallTerminalOfferInput(
  */
 export function heimdallEscalationOfferInput(
   subject: WatcherOfferSubject,
-  reason: string
+  reason: string,
+  {
+    takesAnswer = true,
+    workerAwaitsReply = false
+  }: { takesAnswer?: boolean; workerAwaitsReply?: boolean } = {}
 ): InboxItemInput {
+  const note = workerAwaitsReply
+    ? "A worker is waiting for a reply. Answer it in the watcher's worker list. Dismiss only closes this notice."
+    : 'The watcher is not waiting for a reply. Dismiss this once you have read it.'
+  const text = takesAnswer ? reason : `${reason}\n\n${note}`
   return {
     kind: 'heimdall-escalation',
     source: watcherSource(subject),
-    originalText: clippedForNeedsYou(reason),
+    originalText: clippedForNeedsYou(text),
+    ...(takesAnswer ? {} : { answerOptions: [WATCHER_DISMISS_OPTION] }),
     floor: null,
     blocked: true,
     informational: false,
@@ -240,7 +249,7 @@ export function heimdallEscalationOfferInput(
       request: {
         source: 'avatar',
         title: 'A watcher needs you',
-        body: clippedForNeedsYou(reason),
+        body: clippedForNeedsYou(text),
         ...(subject.worktreeId ? { worktreeId: subject.worktreeId } : {}),
         isActiveWorktree: false
       }
@@ -249,6 +258,9 @@ export function heimdallEscalationOfferInput(
     title: titleOf(reason)
   }
 }
+
+/** The only answer to an escalation item that sends nothing to the watcher. */
+export const WATCHER_DISMISS_OPTION: InboxItemAnswerOption = { id: 'dismiss', label: 'Dismiss' }
 
 export type LoopOfferEvent = 'completed' | 'paused' | 'needs-you' | 'cap-reached'
 

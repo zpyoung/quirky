@@ -400,15 +400,15 @@ describe('Heimdall watcher deletion', () => {
         throw new Error('expected enrollment')
       }
       const watcherId = enrolled.entry.enrollment.watcherId
-      // a terminal ledger keeps only its terminal entry, so this escalation is found by watcher
+      await world.service.reconcileForTesting(watcherId)
+      await world.service.reconcileForTesting(watcherId)
+      // left open by an earlier release: the terminal commit ends current ones, delete the rest
       hold.offer(
         heimdallEscalationOfferInput(
           { watcherId, entryId: 'escalation-1', repoId: null, worktreeId: null },
           'the owner gave up'
         )
       )
-      await world.service.reconcileForTesting(watcherId)
-      await world.service.reconcileForTesting(watcherId)
       const terminalEntry = world.ledgerStore
         .read(watcherId)
         .entries.find((entry) => entry.kind === 'terminal')!

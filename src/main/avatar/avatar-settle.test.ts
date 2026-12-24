@@ -15,6 +15,7 @@ import { AvatarHold } from './avatar-hold'
 import { createInboxStoreHoldPersistence } from './avatar-hold-persistence'
 import { REMOTE_HOST, inboxItem } from './avatar-gate.test-fixture'
 import type { AvatarItemActionRunner } from './avatar-item-actions'
+import { NeedsYouLedger, setNeedsYouLedger } from '../needs-you/needs-you-ledger'
 import { AvatarPass } from './avatar-pass'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { AvatarSettlement, AvatarSettlementError } from './avatar-settle'
@@ -526,6 +527,32 @@ describe('a claimed item the hold delivers directly while its action is pending'
       hold
     })
   }
+
+  it('tells listeners an item its source ended under a failed answer was not answered', async () => {
+    const { hold, itemId } = heldAsk()
+    const persistence = createInboxStoreHoldPersistence(stores.inbox)
+    const ledger = new NeedsYouLedger({ hold, persistence, hostId: AVATAR_LOCAL_HOST_ID })
+    const heard: (string | undefined)[] = []
+    ledger.onChange((item) => heard.push(item.resolution?.by))
+    setNeedsYouLedger(ledger)
+    try {
+      await expect(
+        settlementOver(hold, runner.run).answer(
+          { itemId, optionId: 'keep' },
+          async (hostId, method, params) => {
+            if (method === 'ask.answer') {
+              hold.resolveHoldKey('ask:local:ask_1')
+              throw new Error('ask service down')
+            }
+            return runner.run(hostId, method, params)
+          }
+        )
+      ).rejects.toThrow('ask service down')
+      expect(heard.at(-1)).toBe('source')
+    } finally {
+      setNeedsYouLedger(null)
+    }
+  })
 
   for (const delivery of DELIVERIES) {
     it(`releases a failed settlement's claim after the ${delivery.name} delivered the item`, async () => {

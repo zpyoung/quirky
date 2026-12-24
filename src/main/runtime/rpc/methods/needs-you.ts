@@ -26,6 +26,7 @@ import {
 import type { StableErrorCode } from '../../../../shared/public-rpc/error-contract'
 import {
   AvatarItemActionError,
+  isWatcherDismissal,
   runItemAction,
   type AvatarItemAnswer
 } from '../../../avatar/avatar-item-actions'
@@ -393,7 +394,7 @@ export const NEEDS_YOU_METHODS = [
         by: 'you',
         surface: isChatPrompt && context.clientKind === 'mobile' ? 'phone' : params.surface,
         ...(answerLabel === undefined ? {} : { answerLabel }),
-        reason: 'answered',
+        reason: isWatcherDismissal(item, answer) ? 'cleared' : 'answered',
         at: Date.now()
       }
       const carryOut = pluginKey

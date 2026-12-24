@@ -1,7 +1,11 @@
 import { z } from 'zod'
 import { localWatcherTarget } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { HEIMDALL_CHANNELS } from '../../shared/fork-heimdall/api'
-import type { BlockedOperationOutcome } from '../../shared/fork-heimdall/blocked-operation'
+import type {
+  BlockedOperation,
+  BlockedOperationAction,
+  BlockedOperationOutcome
+} from '../../shared/fork-heimdall/blocked-operation'
 import {
   answerableBlockedOperation,
   blockedOperationAnswerCommand
@@ -19,6 +23,34 @@ export type GuardedEscalationAnswer =
   | { status: 'unsupported' }
   | { status: 'not-waiting'; detail: string }
   | { status: 'sent'; outcome: BlockedOperationOutcome }
+
+const RELEASING_STEPS: readonly [BlockedOperationAction, string][] = [
+  ['reply-to-worker', "reply to the worker's question first"],
+  ['raise-budget', "raise the watcher's budget first"],
+  ['resume', 'resume the watcher first'],
+  ['answer', "answer the watcher's other escalation first"]
+]
+
+/** Why an escalation you hold takes no answer: another wait has the watcher, or nothing does. */
+function unanswerableDetail(
+  operations: readonly BlockedOperation[],
+  waiting: BlockedOperation
+): string {
+  if (waiting.allowedActions.includes('resume')) {
+    return 'That escalation cannot be answered; resume the watcher instead.'
+  }
+  const step = RELEASING_STEPS.find(([action]) =>
+    operations.some(
+      (other) =>
+        other !== waiting &&
+        other.responder.kind === 'user' &&
+        other.allowedActions.includes(action)
+    )
+  )
+  return step
+    ? `That escalation cannot be answered yet; ${step[1]}. If its item offers Dismiss instead, choose that.`
+    : 'That escalation takes no answer right now. If its item offers Dismiss, choose that; otherwise try again shortly.'
+}
 
 /**
  * Answers an owner escalation pinned to the occurrence read here. `shownAtMs` is when the item you
@@ -47,11 +79,14 @@ export async function answerWaitingEscalation(
   }
   const operation = answerableBlockedOperation(operations, input.escalationId)
   if (!operation) {
-    const waiting = operations.some((candidate) => candidate.subjectId === input.escalationId)
+    const waiting = operations.find(
+      (candidate) =>
+        candidate.subjectId === input.escalationId && candidate.responder.kind === 'user'
+    )
     return {
       status: 'not-waiting',
       detail: waiting
-        ? 'That escalation cannot be answered; resume the watcher instead.'
+        ? unanswerableDetail(operations, waiting)
         : 'That escalation is no longer waiting.'
     }
   }

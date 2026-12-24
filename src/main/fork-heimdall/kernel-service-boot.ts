@@ -26,6 +26,11 @@ import { notifyWatcherApproval, offerWatcherTerminal } from './notification'
 import { mintCoordinatorIdentity } from './orchestration/coordinator-identity'
 import { RuntimeHeimdallOrchestrationAdapter } from './orchestration/orchestration-adapter'
 import type { RegisteredWatcherKind, WatcherKindRegistry } from './registry'
+import {
+  endOwnerEscalationItems,
+  endsAttempt,
+  escalationsOutlivedByDispatch
+} from './owner/deviation-ledger'
 import { WatcherRunnerLoop } from './runner-loop'
 import { createStallCauseJudge } from './judgment/stall-cause-judge'
 import type { JudgmentPersistencePort } from './judgment/store'
@@ -78,9 +83,19 @@ function requireLiveEnrollment(enrollments: EnrollmentStore, watcherId: string):
   return record
 }
 
-/** A watcher escalation that is answered or acknowledged here no longer needs the avatar. */
-function resolveSettledWatcherItem(entry: LedgerEntry): void {
-  if (
+/** A watcher escalation that no longer waits for you no longer needs the avatar. */
+function resolveSettledWatcherItem(
+  entry: LedgerEntry,
+  readLedger: (watcherId: string) => WatcherLedger
+): void {
+  if (entry.kind === 'terminal') {
+    endOwnerEscalationItems(entry.watcherId)
+  } else if (endsAttempt(entry)) {
+    const outlived = escalationsOutlivedByDispatch(readLedger(entry.watcherId))
+    if (outlived.size > 0) {
+      endOwnerEscalationItems(entry.watcherId, (escalationId) => outlived.has(escalationId))
+    }
+  } else if (
     entry.kind === 'escalation' &&
     (entry.status === 'resolved' ||
       entry.status === 'acknowledged' ||
@@ -109,7 +124,9 @@ export function bootHeimdallKernelService(
     new HeimdallDatabase(() => dependencies.store.getProfileStorageDirectory())
   const enrollments = dependencies.enrollmentStore ?? new HeimdallEnrollmentStore(database)
   const ledgerStore = dependencies.ledgerStore ?? new HeimdallLedgerStore(database)
-  ledgerStore.onAppended?.(resolveSettledWatcherItem)
+  ledgerStore.onAppended?.((entry) =>
+    resolveSettledWatcherItem(entry, (watcherId) => ledgerStore.read(watcherId))
+  )
   const budgetClock = dependencies.budgetClock ?? new HeimdallBudgetClock(ledgerStore)
   const host = new HeimdallKernelHost(
     dependencies.runtime,
