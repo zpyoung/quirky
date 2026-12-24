@@ -138,14 +138,10 @@ async function pinNeedsYouItem(page: Page, item: NeedsYouItem): Promise<void> {
   }, item)
   await expect
     .poll(() =>
-      page.evaluate(
-        (id) =>
-          window.__store?.getState().needsYouHosts.local?.mode === 'ledger' &&
-          window.__store
-            .getState()
-            .needsYouHosts.local.items.some((existing) => existing.id === id),
-        item.id
-      )
+      page.evaluate((id) => {
+        const local = window.__store?.getState().needsYouHosts.local
+        return local?.mode === 'ledger' && local.items.some((existing) => existing.id === id)
+      }, item.id)
     )
     .toBe(true)
 }
