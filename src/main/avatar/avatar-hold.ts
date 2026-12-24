@@ -13,7 +13,7 @@ import {
 import { holdKeyOf, parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
 import { createTimeOrderedId } from '../time-ordered-id'
 import type { AvatarHoldPort } from './avatar-gate-contract'
-import { isAvatarChatReport } from './avatar-chat-follow-up'
+import { isAvatarFollowUpReport } from './avatar-follow-up-report'
 
 /**
  * The avatar's presence on this host: items are held for it until `expiresAt`. `holderDeviceId` is the paired device subject that took the
@@ -167,7 +167,7 @@ export class AvatarHold implements AvatarHoldPort {
       return 'direct'
     }
     try {
-      const report = isAvatarChatReport(input)
+      const report = isAvatarFollowUpReport(input)
       const existing = this.deps.persistence.findByHoldKey(
         input.holdKey,
         report ? INBOX_ITEM_STATE_VALUES : OPEN_STATES
@@ -484,7 +484,7 @@ export class AvatarHold implements AvatarHoldPort {
       ['held'],
       (current) => ({
         ...current,
-        state: isAvatarChatReport(current) ? 'resolved' : 'delivered-direct'
+        state: isAvatarFollowUpReport(current) ? 'resolved' : 'delivered-direct'
       })
     )
     for (const item of moved) {
@@ -518,7 +518,7 @@ export class AvatarHold implements AvatarHoldPort {
 
   private retryUnreceipted(): void {
     for (const item of this.items(['delivered-direct'])) {
-      if (isAvatarChatReport(item)) {
+      if (isAvatarFollowUpReport(item)) {
         this.releaseOwn(item, 'resolved-elsewhere')
       } else if (!this.deps.hasReceipt(item.id)) {
         void this.notify(item, item.deadlineAt <= this.now() ? 'deadline' : 'lease-end')
