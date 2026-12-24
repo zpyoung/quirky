@@ -28,7 +28,7 @@
           }
         },
         "SidebarWorkspaceViewMenus": {
-          "needsYouFixed": "Needs you is built in. Switch to All or a saved view to change this."
+          "needsYouFixed": "Attention is built in. Switch to All or a saved view to change this."
         },
         "NeedsYouReasonBadges": {
           "waiting": "Waiting on you",
@@ -36,13 +36,13 @@
           "checksFailing": "Checks failing"
         },
         "NeedsYouToggleBadge": {
-          "errored_one": "{{count}} worktree needs you, {{erroredCount}} errored",
-          "errored_other": "{{count}} worktrees need you, {{erroredCount}} errored",
-          "quiet_one": "{{count}} worktree needs you",
-          "quiet_other": "{{count}} worktrees need you"
+          "errored_one": "{{count}} worktree needs attention, {{erroredCount}} errored",
+          "errored_other": "{{count}} worktrees need attention, {{erroredCount}} errored",
+          "quiet_one": "{{count}} worktree needs attention",
+          "quiet_other": "{{count}} worktrees need attention"
         },
         "NeedsYouEmptyState": {
-          "nothing": "Nothing needs you",
+          "nothing": "Nothing needs attention",
           "showAll": "Show all worktrees"
         },
         "SaveViewDialog": {
@@ -79,9 +79,9 @@
           "unsavedChanges": "Unsaved changes",
           "moreViews": "More views",
           "views": "Views",
-          "needsYou": "Needs you",
-          "showNeedsYou": "Show Needs you tab",
-          "hideNeedsYou": "Hide Needs you tab",
+          "needsYou": "Attention",
+          "showNeedsYou": "Show Attention tab",
+          "hideNeedsYou": "Hide Attention tab",
           "rename": "Rename view…",
           "unstar": "Remove from tabs",
           "star": "Show as a tab",

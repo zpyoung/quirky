@@ -33,6 +33,6 @@ export const NEEDS_YOU_REASON_LABELS: Record<NeedsYouReason, string> = {
 
 export const WORKSPACE_VIEWS_LABEL = 'Views'
 export const ALL_VIEW_LABEL = 'All'
-export const NEEDS_YOU_VIEW_LABEL = 'Needs you'
-export const NOTHING_NEEDS_YOU_TEXT = 'Nothing needs you'
+export const NEEDS_YOU_VIEW_LABEL = 'Attention'
+export const NOTHING_NEEDS_YOU_TEXT = 'Nothing needs attention'
 export const SHOW_ALL_WORKTREES_LABEL = 'Show all worktrees'
