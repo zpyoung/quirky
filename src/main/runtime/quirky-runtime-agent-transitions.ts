@@ -138,6 +138,16 @@ export abstract class QuirkyRuntimeWithAgentTransitions extends QuirkyRuntimeWit
 
   constructor(...args: ConstructorParameters<typeof QuirkyRuntimeWithLedger>) {
     super(...args)
+    this.terminalRunFacts.onInput((ptyId, at, inputKind, data) => {
+      if (inputKind !== 'driving') {
+        return
+      }
+      const handle = this.handleByPtyId.get(ptyId)
+      const paneKey = handle === undefined ? null : this.getTerminalPaneKey(handle)
+      if (paneKey !== null) {
+        this.avatarTerminalFollowUp.notePersonInput(paneKey, data, at)
+      }
+    })
     this.agentTransitions.subscribe((change) => this.avatarTerminalFollowUp.observe(change))
     this.agentTransitions.subscribe((change) => this.terminalAgentPhonePush.observe(change))
     this.agentTransitions.subscribe((change) => this.terminalWorkerTurnStops.observe(change))
