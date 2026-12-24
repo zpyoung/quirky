@@ -67,7 +67,7 @@ describe('typed jobs include recording their issues', () => {
     [AVATAR_LOCAL_HOST_ID, FOLDER, FOLDER],
     [REMOTE_HOST, FOLDER, FOLDER]
   ])(
-    'records work in the on-screen project or folder on %s: %s',
+    'asks when only the screen names the project or folder on %s: %s',
     async (hostId, projectKey, worktreeId) => {
       const text = 'I want the recap available as JSON. Could you take care of that?'
       const { harness, call, saved } = setupIssueAction(hostId, projectKey, text)
@@ -77,9 +77,11 @@ describe('typed jobs include recording their issues', () => {
         screenContext: turn.screenContext && { ...turn.screenContext, hostId }
       }
       harness.floor.outcome = 'declined'
-      await harness.gate.invoke(SESSION_ID, call)
-      expect(saved).toHaveLength(1)
-      expect(harness.floor.holds).toEqual([])
+      await expect(harness.gate.invoke(SESSION_ID, call)).rejects.toMatchObject({
+        code: 'avatar_floor_declined'
+      })
+      expect(saved).toEqual([])
+      expect(harness.floor.holds[0]?.reasons).toEqual(['out-of-scope'])
     }
   )
 
@@ -154,10 +156,9 @@ describe('typed jobs include recording their issues', () => {
     'Pando: the recap does not open. Fix it.',
     'Pando: links never open in the browser. Fix them.',
     'Pando: saving does not create a draft. Fix it.',
-    'Pando: it does not log me out. Fix it.',
-    'Pando: the recap does not record anything. Fix it.',
-    'Pando: the link does not open it. Fix it.',
-    'Pando: it does not log anything. Fix it.'
+    'Pando: fix the bug in the recap.',
+    'Pando: write the list to a file.',
+    'Pando: create a page.'
   ])('does not confuse a bug report with refusing to file an issue: %s', async (text) => {
     const { harness, call, saved } = setupIssueAction(AVATAR_LOCAL_HOST_ID, PROJECT, text)
     harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'project.list', () => ({

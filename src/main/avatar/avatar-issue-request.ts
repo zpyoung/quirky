@@ -20,6 +20,11 @@ const STATUS_EDIT = z.strictObject({
 })
 const UNSURE = /\b(?:if|unless|once|after|before|when|as soon as|not|never|don['’]t|do not)\b|\?/iu
 const FILING_CONDITION = /^(?:only\s+)?(?:if|unless|once|before|after|when)\b/iu
+const TRACKER_MENTION =
+  /\b(?:issues?|tickets?|tracker|backlog|filing)\b|\b(?:fil(?:e[sd]?|ing)|log(?:s|ged|ging)?|rais(?:e[sd]?|ing)|record(?:s|ed|ing)?|track(?:s|ed|ing)?|open(?:s|ed|ing)?|creat(?:e[sd]?|ing))\b(?:[^\p{L}\p{N}"“”`]+[\p{L}\p{N}'’]+){0,3}[^\p{L}\p{N}"“”`]+(?:it|this|that|one|any|anything|nothing|something|issues?|tickets?|tasks?|cards?|bugs?)\b|\bwrite\s+it\s+up\b/iu
+const TRACKER_REFUSAL =
+  /\b(?:do\s+not|don['’]?t|not|never|no|without)\b(?:\W+[\p{L}\p{N}'’]+){0,3}\W+(?:fil(?:e[sd]?|ing)|log(?:s|ged|ging)?|record(?:s|ed|ing)?|track(?:s|ed|ing)?|tasks?|cards?)\b/iu
+const EXISTING_ISSUE_CONDITION = /^if\s+(?:one|it)\s+already\s+exists\b/iu
 const CLOSE_COMMAND = /^(?:please\s+)?(?:and\s+)?(?:close|complete|cancel|mark)\s/iu
 const CLOSE_EXCLUSION =
   /\b(?:but|except|keep|leave|instead of|rather than|other than|apart from)\b/iu
@@ -91,17 +96,42 @@ export function requestsIssueFiling(
   })
 }
 
-/** Keeps an explicit issue-filing instruction on the dictated-title consent path. */
-export function dictatesIssue(frame: CallFrame): boolean {
+function existingIssueCondition(sentence: string): boolean {
+  const instruction = sentence.replace(/^[^:!?]+:\s*/u, '').trim()
+  return EXISTING_ISSUE_CONDITION.test(instruction) && !/\b(?:otherwise|else)\b/iu.test(sentence)
+}
+
+function trackerSentences(frame: CallFrame): string[] {
   return (frame.turn?.userText ?? '')
-    .split(/[.!;\n]+|,?\s+(?:and|then)\s+(?=(?:please\s+)?(?:file|create)\b)/iu)
-    .some((clause) => {
-      return [clause, clause.replace(/^[^:!?]+:\s*/u, '')].some((part) =>
-        /^(?:please\s+)?(?:and\s+)?(?:(?:file|create)\s+(?:(?:an?|the|another)\s+)?(?:new\s+)?(?:issue|ticket|bug|task)|file\s+(?:it|this|that|one))\b/iu.test(
-          part.trim().replace(/^(?:can|could|would|will)\s+you\s+/iu, '')
-        )
-      )
-    })
+    .split(/(?<=[.!?])\s+|\n\s*\n/u)
+    .filter(
+      (sentence) =>
+        !existingIssueCondition(sentence) &&
+        (TRACKER_MENTION.test(sentence) || TRACKER_REFUSAL.test(sentence))
+    )
+}
+
+/** Tracker discussion never grants the broader typed-job filing authority. */
+export function permitsIssueCreation(frame: CallFrame): boolean {
+  return trackerSentences(frame).length === 0
+}
+
+/** Tracker mentions must each be a strict dictation, not a reservation about another request. */
+export function permitsDictatedIssue(
+  frame: CallFrame,
+  params: z.infer<typeof PluginRunActionParams>
+): boolean {
+  return trackerSentences(frame).every((sentence) => {
+    const sentenceFrame = {
+      ...frame,
+      turn: frame.turn === null ? null : { ...frame.turn, userText: sentence }
+    }
+    return (
+      requestsIssueFiling(sentenceFrame, params) ||
+      (/^(?:please\s+)?(?:and\s+)?(?:file|create)\b/iu.test(sentence.trim()) &&
+        requestsScopedIssue(sentenceFrame, params.input.title))
+    )
+  })
 }
 
 /** A project mention needs an unnegated instruction containing the issue's own title. */
@@ -151,7 +181,7 @@ export function scopedIssueWork(frame: CallFrame): { text: string; excluded: str
   if (
     frame.bot !== undefined ||
     frame.turn?.origin !== 'user' ||
-    /^(?:yes|yeah|yep|ok|okay|sure|thanks|thank you|sounds good|no)[.!]?$/iu.test(text.trim()) ||
+    !permitsIssueCreation(frame) ||
     /\b(?:says?|said|wrote|writes?|suggests?|suggested|reports?|reported)(?:\s*:|\s+that\b)|^\s*[“”"`>]/imu.test(
       text
     )
@@ -163,17 +193,10 @@ export function scopedIssueWork(frame: CallFrame): { text: string; excluded: str
   let workLabel = ''
   for (const sentence of text.split(/(?<=[.!?])\s+|[;\n]+/u)) {
     const instruction = sentence.replace(/^[^:!?]+:\s*/u, '').trim()
-    const conditional = FILING_CONDITION.test(instruction)
-    const noFiling =
-      /\b(?:do not|don['’]t|never|not\s+to|please\s+not)\s+(?:(?:file|create|open|record|log)\s+(?:(?:an?|the|any|another|new)\s+)?(?:issues?|tickets?|anything|it|one|that)|(?:add|make|raise|write)\s+(?:(?:an?|the|any|another|new)\s+)?(?:issues?|tickets?))\b|\bwithout\s+(?:filing|creating|opening|recording|logging|adding|making|raising|writing)\s+(?:(?:an?|the|any|another|new)\s+)?(?:issues?|tickets?|anything|it|one|that)\b|\bno\s+(?:new\s+)?(?:filing|issues?|tickets?)\b/iu.test(
-        sentence
-      )
-    if (noFiling && !conditional) {
-      return null
-    }
     if (
-      conditional &&
-      (noFiling || /\b(?:just|only)\s+(?:tell|explain|describe)\b/iu.test(instruction))
+      existingIssueCondition(sentence) ||
+      (FILING_CONDITION.test(instruction) &&
+        /\b(?:just|only)\s+(?:tell|explain|describe)\b/iu.test(instruction))
     ) {
       continue
     }
@@ -201,6 +224,8 @@ export function scopedIssueWork(frame: CallFrame): { text: string; excluded: str
       }
       const question = request.replace(/^(?:can|could|would|will)\s+you\s+/iu, '')
       if (
+        /^(?:has|have|do|does|should|would|will|shall|could)\b/iu.test(request) ||
+        /\b(?:status|gist)\b/iu.test(question) ||
         /^(?:(?:please|just|only)\s+)*(?:look\s+at|take\s+a\s+look\s+at|have\s+a\s+look|show\s+(?:me\s+)?[^.!?]*\bstatus\b|check\s+on|open|list)\b/iu.test(
           question
         ) ||
@@ -211,7 +236,7 @@ export function scopedIssueWork(frame: CallFrame): { text: string; excluded: str
         /^(?:what(?:['’]s|\s+is)?|which|why|where|who|how|is|are|does|did|have\s+you|do\s+you\s+know|when\s+(?:is|does|will|did))\b/iu.test(
           question
         ) ||
-        /^(?:(?:please|just|only)\s+)*(?:tell\s+(?:me|us)|explain|describe|summarize|confirm|check\s+whether|find\s+out|let\s+me\s+know)\b/iu.test(
+        /^(?:(?:please|just|only)\s+)*(?:tell\s+(?:me|us)|explain|describe|summari[sz]e|talk\s+me\s+through|confirm|check\s+whether|find\s+out|let\s+me\s+know)\b/iu.test(
           question
         ) ||
         (/\?\s*$/u.test(request) && !/^(?:can|could|would|will)\s+you\b/iu.test(request))
