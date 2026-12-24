@@ -300,8 +300,8 @@ export class AgentSessionJournal {
   }
 
   /** An upsert whose row is chosen from the fold at its own turn in the queue; null writes nothing. */
-  appendResolvedItem: JournalItemAppender['appendResolved'] = (resolve, options) =>
-    this.itemAppender.appendResolved(resolve, options)
+  appendResolvedItem: JournalItemAppender['appendResolved'] = (...args) =>
+    this.itemAppender.appendResolved(...args)
 
   appendTombstone(
     identity: AgentJournalItemIdentity,

@@ -14,15 +14,14 @@ import {
   AgentSessionViewGetParams,
   AgentSessionViewOpenParams,
   AgentSessionViewPatchParams,
-  AgentSessionViewUpdateParams,
-  type AgentSessionViewCloseResult,
-  type AgentSessionViewGetResult,
-  type AgentSessionViewOpenResult,
-  type AgentSessionViewPatchResult,
-  type AgentSessionViewUpdateResult
+  AgentSessionViewUpdateParams
 } from '../../../../shared/rpc-contract/structured-agent-session-params'
+import type {
+  AgentSessionViewCloseResult,
+  AgentSessionViewGetResult,
+  AgentSessionViewReceipt
+} from '../../../../shared/rpc-contract/agent-session-view-results'
 import { AgentSessionViewError } from '../../../native-chat/agent-session-wire/agent-session-view-error'
-import type { VisualRefusal } from '../../../native-chat/agent-session-wire/structured-agent-session-visuals'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 import { defineMethod, type RpcContext } from '../core'
 import { requireInstalledStructuredHost } from './structured-agent-session-gate'
@@ -45,106 +44,42 @@ async function callerSessionHost(
   return host
 }
 
-function refusal(failure: VisualRefusal, viewId = ''): AgentSessionViewError {
-  switch (failure.reason) {
-    case 'invalid-spec':
-      return new AgentSessionViewError(
-        'invalid-spec',
-        `Invalid view: ${failure.errors.join('; ')}`,
-        {
-          errors: failure.errors
-        }
-      )
-    case 'not-found':
-      return new AgentSessionViewError('not-found', `No view ${viewId} in this chat.`)
-    case 'closed':
-      return new AgentSessionViewError('closed', `View ${viewId} is closed; open a new one.`)
-    case 'unwritable':
-      return new AgentSessionViewError(
-        'session-refused',
-        'This host cannot write to the chat right now.'
-      )
-  }
-}
-
 export const STRUCTURED_AGENT_SESSION_VIEW_METHODS = [
   defineMethod({
     name: 'agentSession.view.open',
     permission: 'workspace',
     params: AgentSessionViewOpenParams,
-    handler: async (params, ctx): Promise<AgentSessionViewOpenResult> => {
-      const { sessionId } = params.envelope
-      const host = await callerSessionHost(ctx, sessionId)
-      const result = await host.openView(sessionId, {
-        spec: params.spec,
-        ...(params.title ? { title: params.title } : {}),
-        ...(params.placement ? { placement: params.placement } : {})
-      })
-      if (!result.ok) {
-        throw refusal(result)
-      }
-      return { viewId: result.viewId, version: result.version }
-    }
+    handler: async (params, ctx): Promise<AgentSessionViewReceipt> =>
+      (await callerSessionHost(ctx, params.envelope.sessionId)).views.open(params)
   }),
   defineMethod({
     name: 'agentSession.view.update',
     permission: 'workspace',
     params: AgentSessionViewUpdateParams,
-    handler: async (params, ctx): Promise<AgentSessionViewUpdateResult> => {
-      const { sessionId } = params.envelope
-      const host = await callerSessionHost(ctx, sessionId)
-      const result = await host.updateView(sessionId, {
-        viewId: params.viewId,
-        spec: params.spec
-      })
-      if (!result.ok) {
-        throw refusal(result, params.viewId)
-      }
-      return { version: result.version }
-    }
+    handler: async (params, ctx): Promise<AgentSessionViewReceipt> =>
+      (await callerSessionHost(ctx, params.envelope.sessionId)).views.update(params)
   }),
   defineMethod({
     name: 'agentSession.view.patch',
     permission: 'workspace',
     params: AgentSessionViewPatchParams,
-    handler: async (params, ctx): Promise<AgentSessionViewPatchResult> => {
-      const { sessionId } = params.envelope
-      const host = await callerSessionHost(ctx, sessionId)
-      const result = await host.patchView(sessionId, {
-        viewId: params.viewId,
-        patch: params.patch
-      })
-      if (!result.ok) {
-        throw refusal(result, params.viewId)
-      }
-      return { version: result.version }
-    }
+    handler: async (params, ctx): Promise<AgentSessionViewReceipt> =>
+      (await callerSessionHost(ctx, params.envelope.sessionId)).views.patch(params)
   }),
   defineMethod({
     name: 'agentSession.view.close',
     permission: 'workspace',
     params: AgentSessionViewCloseParams,
     handler: async (params, ctx): Promise<AgentSessionViewCloseResult> => {
-      const { sessionId } = params.envelope
-      const host = await callerSessionHost(ctx, sessionId)
-      const result = await host.closeView(sessionId, { viewId: params.viewId })
-      if (!result.ok) {
-        throw refusal(result, params.viewId)
-      }
-      return { ok: true }
+      const host = await callerSessionHost(ctx, params.envelope.sessionId)
+      return { ok: true, ...(await host.views.close(params)) }
     }
   }),
   defineMethod({
     name: 'agentSession.view.get',
     permission: 'workspace',
     params: AgentSessionViewGetParams,
-    handler: async (params, ctx): Promise<AgentSessionViewGetResult> => {
-      const host = await callerSessionHost(ctx, params.sessionId)
-      const result = await host.readView(params.sessionId, { viewId: params.viewId })
-      if (!result.ok) {
-        throw refusal(result, params.viewId)
-      }
-      return { spec: result.spec, version: result.version, closed: result.closed }
-    }
+    handler: async (params, ctx): Promise<AgentSessionViewGetResult> =>
+      (await callerSessionHost(ctx, params.sessionId)).views.read(params.sessionId, params.viewId)
   })
 ]

@@ -54,6 +54,15 @@ export const commandReceiptResultSchema = z.discriminatedUnion('kind', [
   /** A Stop accepted with no row of its own: a background-task stop, a prompt card's own interrupt,
    *  or a Stop joining a close or repeating the one in force. Its replay reads nothing more. */
   z.strictObject({ kind: z.literal('stop') }),
+  /** Where a `quirky view` write left its view, kept whole: later revisions never change it. */
+  z.strictObject({
+    kind: z.literal('view'),
+    viewId: z.string().min(1),
+    version: z.int().positive(),
+    closed: z.boolean(),
+    /** Null for a view that asks for nothing. */
+    status: z.enum(['available', 'answered', 'closed']).nullable()
+  }),
   z.strictObject({
     kind: z.literal('no-op'),
     outcome: z.discriminatedUnion('kind', [
