@@ -2,7 +2,11 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { expect } from './helpers/quirky-app'
 import { buildFakeAgentCommandOverride } from './helpers/fake-agent-command-override'
+import type { AgentSessionHistoryResult } from '../../src/shared/agent-session-wire'
 import { chatComposer, chatSendButton, chatStopButton, chatView } from './helpers/native-chat-view'
+import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
+import { pairMobileClient } from './helpers/paired-mobile-client'
+import { capture } from './helpers/plugin-agent-chat-steps'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { createChatOnHost, test } from './helpers/structured-claude-stub'
 
@@ -58,10 +62,27 @@ test('a revised decision card stays one readable row while the next draft is typ
   await expect(card.getByText('Answer in a message.')).toBeVisible()
   await expect(card.getByRole('button')).toHaveCount(0)
   await expect(composer).toHaveText('Keep this draft')
-  await testInfo.attach('decision-card', {
-    body: await page.screenshot(),
-    contentType: 'image/png'
-  })
+  await capture(page, testInfo, 'decision-card')
+
+  const phone = pairMobileClient(await createDesktopMobilePairingOffer(page))
+  try {
+    const history = await phone.call<AgentSessionHistoryResult>('agentSession.history', {
+      sessionId,
+      direction: 'tail',
+      limit: 25
+    })
+    const shown = history.page.items.flatMap(({ body }) => (body.kind === 'visual' ? [body] : []))
+    expect(shown).toEqual([expect.objectContaining({ viewId, version: 2 })])
+    expect(JSON.parse(shown[0]?.spec.head ?? 'null')).toMatchObject({ title: 'Latest plan' })
+    expect(shown[0]?.spec.head).toContain('Ship now / Wait a day')
+    expect(shown[0]?.spec.head).not.toContain('"button"')
+    expect(await phone.request('agentSession.view.get', { sessionId, viewId })).toMatchObject({
+      ok: false,
+      error: { code: 'forbidden' }
+    })
+  } finally {
+    phone.dispose()
+  }
 
   const runs = (await readFile(`${claudeStub.launchLog}.visual`, 'utf8'))
     .trim()

@@ -56,7 +56,10 @@ export function createHostViews(context: () => StructuredAgentSessionMutationCon
     const host = context()
     const { store } = host.deps
     if (store.readOnly) {
-      throw viewRefusalError({ ok: false, reason: 'unwritable' })
+      throw new AgentSessionViewError(
+        'session-refused',
+        'This host cannot write to the chat right now.'
+      )
     }
     // The chat, not the CLI process: a retry comes from a new one.
     const caller = { callerKey: `agent-session:${envelope.sessionId}` }
@@ -183,11 +186,6 @@ function viewRefusalError(refusal: VisualRefusal): AgentSessionViewError {
     }
     case 'not-found':
       return new AgentSessionViewError('not-found', 'No view with that id in this chat.')
-    case 'unwritable':
-      return new AgentSessionViewError(
-        'session-refused',
-        'This host cannot write to the chat right now.'
-      )
     default: {
       const { viewId, version } = refusal.view
       const { message, nextSteps } = standingRefusalWords(refusal.reason, viewId, version)

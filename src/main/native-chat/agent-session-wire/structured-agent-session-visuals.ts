@@ -66,7 +66,7 @@ export type VisualStanding = {
 
 export type VisualRefusal =
   | { ok: false; reason: 'invalid-spec'; errors: string[] }
-  | { ok: false; reason: 'not-found' | 'unwritable' }
+  | { ok: false; reason: 'not-found' }
   | {
       ok: false
       reason:
@@ -99,9 +99,6 @@ export type VisualWriteOperation = {
 export type StructuredAgentSessionVisualsDeps = {
   /** The fence a host-written row is stamped with. */
   fence: (sessionId: string) => number
-  /** False when this process may not write the journal. */
-  canWrite?: () => boolean
-  newViewId?: () => string
 }
 
 export function visualIdentity(viewId: string): AgentJournalItemIdentity {
@@ -124,10 +121,7 @@ export class StructuredAgentSessionVisuals {
     if (!checked.ok) {
       return checked
     }
-    if (!this.canWrite()) {
-      return { ok: false, reason: 'unwritable' }
-    }
-    const viewId = this.deps.newViewId?.() ?? randomUUID()
+    const viewId = randomUUID()
     const body = visualBody({
       viewId,
       version: 1,
@@ -144,21 +138,17 @@ export class StructuredAgentSessionVisuals {
     return { ok: true, view: visualStanding(body) }
   }
 
-  async update(
+  update(
     sessionId: string,
     journal: VisualJournal,
     input: VisualUpdateInput,
     operation?: VisualWriteOperation
   ): Promise<VisualWriteResult> {
-    const checked = checkShownSpec(input.spec)
-    if (!checked.ok) {
-      return checked
-    }
     return this.revise(
       sessionId,
       journal,
       input,
-      (current) => revisionRefusal(current, input) ?? nextRevision(current, checked.spec),
+      (current) => revisionRefusal(current, input) ?? nextRevision(current, input.spec),
       operation
     )
   }
@@ -251,9 +241,6 @@ export class StructuredAgentSessionVisuals {
     if (!isVisual(journal.itemBody(itemId))) {
       return { ok: false, reason: 'not-found' }
     }
-    if (!this.canWrite()) {
-      return { ok: false, reason: 'unwritable' }
-    }
     let outcome: VisualWriteResult = { ok: false, reason: 'not-found' }
     await journal.appendResolvedItem(
       () => {
@@ -276,10 +263,6 @@ export class StructuredAgentSessionVisuals {
       operation.receipt
     )
     return outcome
-  }
-
-  private canWrite(): boolean {
-    return this.deps.canWrite?.() !== false
   }
 }
 
@@ -411,7 +394,6 @@ export function createHostVisuals(
   deps: () => Pick<StructuredAgentSessionHostDeps, 'store'>
 ): StructuredAgentSessionVisuals {
   return new StructuredAgentSessionVisuals({
-    fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
-    canWrite: () => !deps().store.readOnly
+    fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId)
   })
 }
