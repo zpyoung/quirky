@@ -74,7 +74,7 @@ function liveWriters(args: {
   // a crash can leave a dead attempt marked running beside its retry, so the newest record wins
   const projected = args.dispatches
     .filter((record) => record.revisionId === args.revisionId)
-    .toSorted((left, right) => left.createdAtMs - right.createdAtMs)
+    .sort((left, right) => left.createdAtMs - right.createdAtMs)
   for (const record of projected) {
     if (RUNNING_DISPATCH_STATES.has(record.state)) {
       writers.set(record.taskKey, {
@@ -140,7 +140,7 @@ function constraintAgainst(
         writerAttemptFingerprint: writer.attemptFingerprint,
         strength: sharedFiles.length > 0 ? 'hold' : 'prefer-later',
         writerPathSource: writer.pathSource,
-        paths: paths.toSorted().slice(0, OBJECTIVE_CONFLICT_PATHS_MAX)
+        paths: [...paths].sort().slice(0, OBJECTIVE_CONFLICT_PATHS_MAX)
       }
 }
 
