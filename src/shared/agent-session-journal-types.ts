@@ -533,8 +533,9 @@ export type AgentJournalSubmission = {
    *  a draft id compared with `clientMessageId`. */
   queuedMessageId?: string
   /** Host-only: who asked for this turn — a person over the client send RPC, or Quirky itself.
-   *  A restart or a close keeps only a person's Send cut short as a card. The snapshot still
-   *  carries it; no released client reads it. */
+   *  A restart or a close keeps only a person's Send cut short as a card. Clients read it only to
+   *  draw Quirky's own avatar notes quietly; absent means a person's message. A queued card the
+   *  queue sends, or a person's message the host sends for them, is 'host' too. */
   origin?: 'client' | 'host'
   /** Who it is from: the kind of its `AgentSessionMessageSource` ('user' or 'agent'), so a restart
    *  or a close keeps only a person's unsent send as a card. Only the kind: the senders stay on the

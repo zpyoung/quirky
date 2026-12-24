@@ -80,6 +80,7 @@ describe('avatar issue filing briefing', () => {
       expect(seed).toMatch(/name an agent by its job or its readable name, never by a term_ handle/)
       expect(seed).toContain('the Claude that built the scroll position, or just a Claude')
       expect(seed).toMatch(/Keep internal routing handles in tool arguments, not in your report/)
+      expect(seed).toContain('ask_, itm_, abat_ and arule_ ids and folder paths')
     }
   )
 })
