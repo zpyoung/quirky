@@ -5,9 +5,13 @@ const MESSAGES = {
     "This looks like it contains a password, token or signed link, so it wasn't saved.",
   not_found: 'This resource was already removed.',
   already_removed: 'This resource was already removed.',
+  already_in_collection: 'This collection already has that resource.',
+  name_in_use: 'Another collection here has this name. Choose a different one.',
+  limit_reached:
+    'A project or folder can have 100 collections, and a collection can hold 500 resources.',
   unsupported_version: 'Update Project Resources to open this data.',
   read_only: 'Paired devices can view resources but not change them.'
 }
 
 export const refusalMessage = (code) =>
-  MESSAGES[code] ?? "That didn't work. Check the name and try again."
+  MESSAGES[code] ?? "That didn't work. Check what you typed and try again."

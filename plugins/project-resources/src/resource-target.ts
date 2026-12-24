@@ -5,9 +5,11 @@ import { ReferenceRefusal } from './reference-refusal'
 import { normalizeRelativePath } from './relative-path'
 import type { ResourceSource } from './resource-entry'
 import { readTrackerItem, TRACKER_PROVIDERS, type TrackerItem } from './tracker-item'
+import { refuseCredentials, snippetTextSchema } from './user-text'
 import { normalizeWebAddress } from './web-address'
 
 const MAX_NAME_LENGTH = 200
+const MAX_SNIPPET_NAME_LENGTH = 80
 
 export const resourceTargetSchema = z.discriminatedUnion('kind', [
   /** Saved as a tracker item when the address is exactly one, otherwise as a link. */
@@ -25,7 +27,8 @@ export const resourceTargetSchema = z.discriminatedUnion('kind', [
     kind: z.literal('workspace-path'),
     workspaceKey: z.string().regex(/^(worktree|folder):./),
     path: z.string()
-  })
+  }),
+  z.strictObject({ kind: z.literal('snippet'), text: snippetTextSchema })
 ])
 export type ResourceTarget = z.infer<typeof resourceTargetSchema>
 
@@ -103,6 +106,17 @@ export function resolveTarget(
         name: path.slice(-MAX_NAME_LENGTH),
         path,
         workspaceKey: target.workspaceKey
+      }
+    }
+    case 'snippet': {
+      const { text } = target
+      refuseCredentials(text)
+      const firstLine = text.split('\n').find((line) => line.trim() !== '') ?? text
+      return {
+        kind: 'snippet',
+        identity: JSON.stringify(['snippet', createHash('sha256').update(text).digest('hex')]),
+        name: [...firstLine.trim()].slice(0, MAX_SNIPPET_NAME_LENGTH).join(''),
+        text
       }
     }
   }

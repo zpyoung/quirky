@@ -1,0 +1,182 @@
+import type { Invocation, ProjectCatalog } from '@quirky/plugin-sdk'
+import { createHash } from 'node:crypto'
+import type { DatabaseSync } from 'node:sqlite'
+import { z } from 'zod'
+import type { ResourceContext } from './approved-projects'
+import type { Collection, Membership, Placement } from './collection'
+import { ReferenceRefusal, type RefusalCode } from './reference-refusal'
+import type { ResourceEntry } from './resource-entry'
+import { CollectionStore } from './store/collection-store'
+import { MembershipStore } from './store/membership-store'
+import { OperationReceipts, type Receipt } from './store/operation-receipts'
+import { ResourceStore } from './store/resource-store'
+import { inTransaction, openResourcesDb, UnsupportedStoreVersion } from './store/resources-db'
+import { RevisionConflict } from './store/revision-conflict'
+
+export const projectKey = z
+  .string()
+  .regex(/^(project|folder):[^\0\r\n]+$/)
+  .max(4096)
+export const operationId = z.string().regex(/^[A-Za-z0-9_-]{8,100}$/)
+export const id = z.string().min(1).max(100)
+export const expectedRevision = z.int().positive()
+export const pageInput = {
+  limit: z.int().min(1).max(100).default(50),
+  cursor: z.string().min(1).max(500).optional()
+}
+
+export type CommandResult =
+  | { ok: true; value: unknown }
+  | {
+      ok: false
+      code:
+        | RefusalCode
+        | 'revision_conflict'
+        | 'placements_changed'
+        | 'read_only'
+        | 'unsupported_version'
+      message: string
+      current?: ResourceEntry | Collection | Membership
+      placements?: Placement[]
+    }
+export type Command = (
+  context: ResourceContext,
+  input: unknown,
+  checkGeneration: () => void
+) => Promise<CommandResult>
+
+type ReadRequest = { projectKey: string }
+type WriteRequest = ReadRequest & { operationId: string }
+export type Stores = {
+  resources: ResourceStore
+  collections: CollectionStore
+  memberships: MembershipStore
+}
+type Call<T> = Stores & { input: T; catalog: ProjectCatalog; caller: Invocation }
+type ScopedCall<T> = Call<T> & { db: DatabaseSync; receipts: OperationReceipts }
+
+/** A resource is used somewhere the user was not shown when they confirmed its removal. */
+export class PlacementsChanged extends Error {
+  readonly placements: Placement[]
+
+  constructor(placements: Placement[]) {
+    super('This resource is used in a collection that was not confirmed.')
+    this.name = 'PlacementsChanged'
+    this.placements = placements
+  }
+}
+
+function refusalOf(error: unknown): CommandResult {
+  if (error instanceof ReferenceRefusal) {
+    return { ok: false, code: error.code, message: error.message }
+  }
+  if (error instanceof RevisionConflict) {
+    return {
+      ok: false,
+      code: 'revision_conflict',
+      message: error.message,
+      current: error.current
+    }
+  }
+  if (error instanceof PlacementsChanged) {
+    return {
+      ok: false,
+      code: 'placements_changed',
+      message: error.message,
+      placements: error.placements
+    }
+  }
+  if (error instanceof UnsupportedStoreVersion) {
+    return { ok: false, code: 'unsupported_version', message: error.message }
+  }
+  throw error
+}
+
+function command<T extends ReadRequest>(
+  schema: z.ZodType<T>,
+  access: 'read' | 'write',
+  run: (call: ScopedCall<T>) => unknown
+): Command {
+  return async (context, raw, checkGeneration) => {
+    const caller = context.invocation
+    if (!caller || (caller.kind !== 'desktop' && caller.kind !== 'paired-device')) {
+      throw new Error('scope_denied')
+    }
+    const parsed = schema.safeParse(raw)
+    if (!parsed.success) {
+      return refusalOf(new ReferenceRefusal('invalid_argument'))
+    }
+    const input = parsed.data
+    if (!caller.projectKeys.includes(input.projectKey)) {
+      throw new Error('scope_denied')
+    }
+    if (access === 'write' && caller.kind !== 'desktop') {
+      return {
+        ok: false,
+        code: 'read_only',
+        message: 'Paired devices can read saved resources but not change them.'
+      }
+    }
+    const directory = await context.profile.directory()
+    // The grant is read last, so nothing can change between this check and the query.
+    const catalog = await context.projects.catalog()
+    if (!catalog.approved.includes(input.projectKey)) {
+      throw new Error('scope_denied')
+    }
+    checkGeneration()
+    try {
+      const db = openResourcesDb(directory.path)
+      try {
+        const scope = { db, projectKey: input.projectKey, now: Date.now }
+        const collections = new CollectionStore(scope)
+        return {
+          ok: true,
+          value: run({
+            input,
+            catalog,
+            caller,
+            db,
+            collections,
+            resources: new ResourceStore(scope),
+            memberships: new MembershipStore(scope, collections),
+            receipts: new OperationReceipts(scope)
+          })
+        }
+      } finally {
+        db.close()
+      }
+    } catch (error) {
+      return refusalOf(error)
+    }
+  }
+}
+
+export function readCommand<T extends ReadRequest>(
+  schema: z.ZodType<T>,
+  run: (call: Call<T>) => object
+): Command {
+  // One transaction, so a page and the names around it come from the same moment.
+  return command(schema, 'read', (call) => inTransaction(call.db, () => run(call), 'DEFERRED'))
+}
+
+/** `apply` runs once for each operation. `describe` also answers a retry, from what is there now. */
+export function writeCommand<T extends WriteRequest>(
+  name: string,
+  schema: z.ZodType<T>,
+  apply: (call: Call<T>) => Receipt,
+  describe: (call: Call<T>, receipt: Receipt) => object
+): Command {
+  return command(schema, 'write', (call) => {
+    const { input, receipts } = call
+    const digest = createHash('sha256')
+      .update(JSON.stringify([name, input]))
+      .digest('hex')
+    return inTransaction(call.db, () =>
+      receipts.perform(
+        { operationId: input.operationId, digest },
+        () => apply(call),
+        (receipt) => ({ status: receipt.outcome, ...describe(call, receipt) })
+      )
+    )
+  })
+}

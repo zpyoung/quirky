@@ -9,6 +9,7 @@ import type { FolderWorkspace } from '../../src/shared/folder-workspace-types'
 import type { ProjectGroup } from '../../src/shared/project-group-types'
 import { quirkyCliResult, runCompiledQuirkyCli } from './helpers/compiled-quirky-cli'
 import { buildIssuePilot, prepareEmptyTracker } from './helpers/issue-plugin-build'
+import { paintHiddenWindow } from './helpers/hidden-window-paint'
 import { captureIssuePanel } from './helpers/issues-pilot'
 import { expect, test } from './helpers/quirky-app'
 import { createRestartSession } from './helpers/quirky-restart'
@@ -108,7 +109,7 @@ async function approve(page: Page) {
 const entrySchema = z.object({
   id: z.string(),
   revision: z.number(),
-  source: z.object({ kind: z.string(), url: z.string() }),
+  source: z.object({ kind: z.string(), url: z.string().optional() }),
   user: z.object({ label: z.string().nullable() })
 })
 
@@ -178,13 +179,16 @@ async function capture(page: Page, frame: FrameLocator, name: string) {
   }
 }
 
-async function exercise(testInfo: TestInfo, base: string, repository: string) {
-  const session = createRestartSession(testInfo, {
+const resourcesSession = (testInfo: TestInfo) =>
+  createRestartSession(testInfo, {
     QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({
       [resources]: [project, folder],
       [tracker]: [project]
     })
   })
+
+async function exercise(testInfo: TestInfo, base: string, repository: string) {
+  const session = resourcesSession(testInfo)
   let running: Awaited<ReturnType<typeof session.launch>> | undefined
   try {
     await seedProfile(session.userDataDir, base, repository)
@@ -303,14 +307,151 @@ async function exercise(testInfo: TestInfo, base: string, repository: string) {
   }
 }
 
-test('keeps saved resources per project and folder across a restart, a conflict and a disabled plugin', async () => {
-  test.setTimeout(300_000)
+const markup = '<img src=x onerror="document.title=1">\n[go](javascript:alert(1))'
+const markupName = '<img src=x onerror="document.title=1">'
+
+/** Everything here is done with the keyboard, apart from one drag. */
+async function curate(testInfo: TestInfo, base: string, repository: string) {
+  const session = resourcesSession(testInfo)
+  let running: Awaited<ReturnType<typeof session.launch>> | undefined
+  try {
+    await seedProfile(session.userDataDir, base, repository)
+    running = await session.launch()
+    let { page } = running
+    await waitForSessionReady(page)
+    await waitForActiveWorktree(page)
+    await approve(page)
+    let frame = await openResources(page)
+    await showScope(frame, project)
+    const feedback = frame.locator('#feedback')
+    const rows = () => frame.locator('#resources > li')
+    const activate = (name: string) =>
+      frame.getByRole('button', { name, exact: true }).press('Enter')
+    const createCollection = async (name: string) => {
+      await activate('New collection')
+      const field = frame.getByLabel('Collection name')
+      await expect(field).toBeFocused()
+      await field.fill(name)
+      await field.press('Enter')
+      await expect(feedback).toHaveText('Collection created.')
+    }
+    const showCollection = async (label: string) => {
+      await frame.getByLabel('Collection', { exact: true }).selectOption({ label })
+      await settled(frame)
+    }
+
+    await createCollection('CI cost')
+    await frame.getByLabel('Web address').fill(linkUrl)
+    await frame.getByLabel('Why it matters here').fill('Where the minutes go')
+    await frame.getByLabel('Why it matters here').press('Enter')
+    await expect(feedback).toHaveText('Added to “CI cost”.')
+    await activate('Text snippet')
+    await frame.getByLabel('Text to keep and copy').fill(markup)
+    await frame.getByLabel('Why it matters here').fill('Paste this in the report')
+    await frame.getByLabel('Why it matters here').press('Enter')
+    await expect(rows()).toHaveCount(2)
+    await expect(frame.locator('.snippet')).toHaveText(markup)
+    await expect(frame.locator('#resources img')).toHaveCount(0)
+
+    await createCollection('Onboarding')
+    await activate('Add saved resources')
+    await frame.getByLabel(linkName, { exact: true }).press('Space')
+    await frame.getByLabel('Why they matter here').fill('Read this first')
+    await activate('Add selected')
+    await expect(feedback).toHaveText('Added 1 to “Onboarding”.')
+    await activate(`Shared note for ${linkName}`)
+    await frame.getByLabel('What it is').fill('The July baseline')
+    await frame.getByLabel('Version or commit it describes').fill('abc123')
+    await frame.getByLabel('Version or commit it describes').press('Enter')
+    await expect(feedback).toHaveText('Shared note saved.')
+    await expect(rows()).toContainText(['Read this first'])
+    await expect(rows()).toContainText(['Also in CI cost'])
+    await capture(page, frame, 'project-resources-collection')
+
+    await activate('CI cost')
+    await settled(frame)
+    await expect(rows().first()).toContainText('Where the minutes go')
+    await expect(rows().first()).toContainText('The July baseline')
+    await expect(rows().first()).not.toContainText('Read this first')
+    await activate(`Move ${markupName} up`)
+    await expect(feedback).toHaveText('Moved.')
+    await expect(rows().first()).toContainText(markupName)
+    await expect(
+      frame.getByRole('button', { name: `Move ${markupName} down`, exact: true })
+    ).toBeFocused()
+
+    const grip = rows().first().locator('.grip')
+    await paintHiddenWindow(page)
+    // The drag needs real input, which a hidden window's frame drops until it has painted.
+    await expect
+      .poll(async () => {
+        await grip.hover()
+        return grip.evaluate((element) => element.matches(':hover'))
+      })
+      .toBe(true)
+    const below = rows().nth(1)
+    const size = await below.boundingBox()
+    await grip.dragTo(below, { targetPosition: { x: 40, y: (size?.height ?? 8) - 4 } })
+    await expect(rows().first()).toContainText(linkName)
+    await expect(feedback).toHaveText('Moved.')
+
+    await session.close(running.app)
+    running = undefined
+    running = await session.launch()
+    page = running.page
+    await waitForSessionReady(page)
+    await waitForActiveWorktree(page)
+    frame = await openResources(page)
+    await showScope(frame, folder)
+    await expect(frame.getByLabel('Collection', { exact: true }).locator('option')).toHaveText([
+      'All resources'
+    ])
+    await showScope(frame, project)
+    await showCollection('Onboarding (1)')
+    await expect(rows()).toContainText(['Read this first'])
+    await expect(rows()).toContainText(['The July baseline'])
+    await showCollection('CI cost (2)')
+    await expect(rows()).toContainText(['Where the minutes go', 'Paste this in the report'])
+    await expect(rows().first()).toContainText('The July baseline')
+
+    await activate(`Remove ${linkName} from this collection`)
+    await expect(frame.locator('.question')).toContainText('It stays in Onboarding.')
+    await capture(page, frame, 'project-resources-removal')
+    await frame
+      .locator('#resources')
+      .getByRole('button', { name: 'Remove', exact: true })
+      .press('Enter')
+    await expect(frame.locator('#feedback')).toHaveText('Removed from this collection.')
+    await expect(rows()).toHaveCount(1)
+    await showCollection('Onboarding (1)')
+    await expect(rows()).toContainText(['Read this first'])
+    await expect(rows()).toContainText(['The July baseline'])
+    expect((await savedIn(page, project)).map(({ source }) => source.kind)).toEqual([
+      'snippet',
+      'link'
+    ])
+  } finally {
+    await session.dispose(running?.app)
+  }
+}
+
+async function withRepository(run: (base: string, repository: string) => Promise<void>) {
   const base = await mkdtemp(join(tmpdir(), 'project-resources-'))
   const repository = createSeededTestRepo({ publishPath: false })
   try {
-    await exercise(test.info(), base, repository)
+    await run(base, repository)
   } finally {
     await rm(repository, { recursive: true, force: true })
     await rm(base, { recursive: true, force: true })
   }
+}
+
+test('keeps saved resources per project and folder across a restart, a conflict and a disabled plugin', async () => {
+  test.setTimeout(300_000)
+  await withRepository((base, repository) => exercise(test.info(), base, repository))
+})
+
+test('explains one link in two collections with the keyboard and keeps both after a restart', async () => {
+  test.setTimeout(300_000)
+  await withRepository((base, repository) => curate(test.info(), base, repository))
 })

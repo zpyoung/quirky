@@ -1,116 +1,149 @@
-function element(tag, attributes = {}, ...children) {
-  const node = document.createElement(tag)
-  for (const [key, value] of Object.entries(attributes)) {
-    if (typeof value === 'function') {
-      node.addEventListener(key, value)
-    } else {
-      node.setAttribute(key, value)
-    }
-  }
-  node.append(...children)
-  return node
-}
-
-const button = (label, click, attributes = {}) =>
-  element('button', { type: 'button', click, ...attributes }, label)
-
-export const nameOf = (entry) => entry.user.label ?? entry.source.name
+import { button, element } from './panel-element.js'
+import { titleOf } from './resource-name.js'
+import { isForm } from './row-changes.js'
+import { dragToReorder } from './row-drag.js'
+import { rowForm, rowQuestion } from './row-prompts.js'
 
 function kindOf({ source }, t) {
   if (source.kind === 'tracker') {
     return t({ issue: 'Issue', pr: 'Pull request', mr: 'Merge request' }[source.itemType])
   }
   return t(
-    { link: 'Link', 'project-path': 'Project path', 'workspace-path': 'Workspace path' }[
-      source.kind
-    ]
+    {
+      link: 'Link',
+      snippet: 'Text snippet',
+      'project-path': 'Project path',
+      'workspace-path': 'Workspace path'
+    }[source.kind]
   )
 }
 
-function renameEditor(entry, editing, { t, save, cancel }) {
-  const input = element('input', {
-    type: 'text',
-    maxlength: '200',
-    'aria-label': t('Name'),
-    placeholder: entry.source.name,
-    input: () => {
-      editing.draft = input.value
-      editing.operationId = crypto.randomUUID()
-    },
-    keydown: (event) => {
-      if (event.isComposing) {
-        return
-      }
-      if (event.key === 'Enter') {
-        save()
-      } else if (event.key === 'Escape') {
-        event.preventDefault()
-        cancel()
-      }
-    }
-  })
-  input.value = editing.draft
+const detail = (name, text) =>
+  text ? element('p', { class: 'detail' }, element('span', {}, name), ' ', text) : null
+
+function sharedNote({ guidance }, { t, language }) {
+  if (!guidance) {
+    return null
+  }
+  const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(guidance.editedAt)
   return element(
     'div',
-    { class: 'editor' },
-    input,
-    button(t('Save'), save, { class: 'primary' }),
-    button(t('Cancel'), cancel, { class: 'quiet' })
+    { class: 'note', role: 'group', 'aria-label': t('Shared note') },
+    detail(t('Shared note'), guidance.description),
+    detail(t('Assumes'), guidance.assumption),
+    detail(t('Describes version'), guidance.sourceRevision),
+    element('p', { class: 'meta' }, t('Shared note edited in the desktop app on {date}', { date }))
   )
 }
 
-function removalQuestion(entry, removing, { t, remove, cancel }) {
-  const question = removing.changed
-    ? t('This changed to “{name}” somewhere else. Remove it anyway?', { name: nameOf(entry) })
-    : t("Remove this from the list? The original isn't changed.")
+function otherCollections({ membership, placements }, { t, showCollection }) {
+  const others = placements.filter(({ membershipId }) => membershipId !== membership?.id)
+  if (others.length === 0) {
+    return null
+  }
   return element(
-    'div',
-    { class: 'editor', role: 'group', 'aria-label': question },
-    element('p', { class: 'question' }, question),
-    button(t('Remove'), remove, { class: 'danger', 'data-confirm': '' }),
-    button(t('Cancel'), cancel, { class: 'quiet' })
+    'p',
+    { class: 'meta' },
+    element('span', {}, t(membership ? 'Also in' : 'In')),
+    ...others.flatMap(({ collectionId, collectionName }) => [
+      ' ',
+      button(collectionName, `collection-${collectionId}`, () => showCollection(collectionId), {
+        class: 'quiet'
+      })
+    ])
   )
 }
 
-/** `open` is the row's rename or removal in progress, if it has one. */
-export function resourceRow(entry, open, actions) {
+function contentOf(row, actions) {
   const { t } = actions
-  const name = nameOf(entry)
-  const { url } = entry.source
-  const about = element(
+  const { entry, membership } = row
+  const { url, text, name: sourceName } = entry.source
+  const title = titleOf(row)
+  const facts = [
+    entry.pinnedAt === null ? null : t('Pinned'),
+    kindOf(entry, t),
+    membership?.label && entry.user.label ? entry.user.label : null,
+    title === sourceName ? null : sourceName
+  ]
+  return element(
     'div',
     { class: 'about' },
-    url ? element('a', { href: url }, name) : element('strong', {}, name),
-    element(
-      'p',
-      { class: 'meta' },
-      entry.user.label ? `${kindOf(entry, t)} · ${entry.source.name}` : kindOf(entry, t)
-    )
+    url ? element('a', { href: url }, title) : element('strong', {}, title),
+    membership ? element('p', { class: 'purpose' }, membership.purpose) : null,
+    element('p', { class: 'meta' }, facts.filter(Boolean).join(' · ')),
+    text ? element('pre', { class: 'snippet' }, text) : null,
+    membership?.note ? detail(t('Note for this collection'), membership.note) : null,
+    sharedNote(entry, actions),
+    otherCollections(row, actions)
   )
-  const row = element('li', { 'data-resource': entry.id })
+}
+
+function rowButtons(row, actions) {
+  const { t, canEdit, begin, copy, pin } = actions
+  const { entry, membership } = row
+  const name = titleOf(row)
+  const quiet = (label, control, click, describe, more = {}) =>
+    button(t(label), control, click, {
+      class: 'quiet',
+      'aria-label': t(describe, { name }),
+      ...more
+    })
+  const { url, text } = entry.source
+  const copying = [
+    url ? quiet('Copy link', 'copy', () => copy(url), 'Copy link to {name}') : null,
+    text ? quiet('Copy text', 'copy', () => copy(text), 'Copy text of {name}') : null
+  ]
+  if (!canEdit) {
+    return copying
+  }
+  return [
+    ...(membership ? orderButtons(row, actions, quiet) : []),
+    ...copying,
+    quiet('Pin', 'pin', () => pin(row), 'Pin {name}', {
+      'aria-pressed': String(entry.pinnedAt !== null)
+    }),
+    membership
+      ? quiet('Edit', 'place', () => begin(row, 'place'), 'Edit {name} in this collection')
+      : quiet('Rename', 'rename', () => begin(row, 'rename'), 'Rename {name}'),
+    quiet('Shared note', 'note', () => begin(row, 'note'), 'Shared note for {name}'),
+    membership
+      ? quiet('Remove', 'leave', () => begin(row, 'leave'), 'Remove {name} from this collection')
+      : quiet('Remove', 'remove', () => begin(row, 'remove'), 'Remove {name}')
+  ]
+}
+
+/** The same moves as dragging, for a keyboard or a screen reader. */
+function orderButtons(row, { neighbors, move }, quiet) {
+  const { first, last, beforePrevious, next } = neighbors(row)
+  return [
+    quiet('Move up', 'up', () => move(row, beforePrevious, 'up'), 'Move {name} up', {
+      disabled: first ? '' : null
+    }),
+    quiet('Move down', 'down', () => move(row, next, 'down'), 'Move {name} down', {
+      disabled: last ? '' : null
+    })
+  ]
+}
+
+/** `open` is the row's edit or question in progress, if it has one. */
+export function resourceRow(row, open, actions) {
+  const { entry, membership } = row
+  const item = element('li', { 'data-resource': entry.id })
   if (open?.kind === 'rename') {
-    row.append(renameEditor(entry, open, actions))
-    if (open.changed) {
-      const text =
-        'This was renamed “{name}” somewhere else. Your text is kept. Save again to use it.'
-      row.append(element('p', { class: 'problem', role: 'alert' }, t(text, { name })))
-    }
-    return row
+    item.append(rowForm(open, row, actions))
+    return item
   }
-  row.append(element('div', { class: 'row' }, about))
-  if (open?.kind === 'remove') {
-    row.append(removalQuestion(entry, open, actions))
-  } else if (actions.canEdit) {
-    row.firstChild.append(
-      button(t('Rename'), actions.startRename, {
-        class: 'quiet',
-        'aria-label': t('Rename {name}', { name })
-      }),
-      button(t('Remove'), actions.startRemove, {
-        class: 'quiet',
-        'aria-label': t('Remove {name}', { name })
-      })
-    )
+  const line = element('div', { class: 'row' }, contentOf(row, actions))
+  item.append(line)
+  if (open) {
+    item.append(isForm(open.kind) ? rowForm(open, row, actions) : rowQuestion(open, row, actions))
+    return item
   }
-  return row
+  if (membership && actions.canEdit) {
+    const grip = element('span', { class: 'grip', 'aria-hidden': 'true' }, '⠿')
+    dragToReorder(grip, item, (over, before) => actions.drop(row, over, before))
+    line.prepend(grip)
+  }
+  line.append(element('div', { class: 'actions' }, ...rowButtons(row, actions)))
+  return item
 }

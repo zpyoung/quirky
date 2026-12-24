@@ -5,8 +5,21 @@
     <select id="scope" aria-label="Project or folder"></select>
     <button type="button" id="refresh">Refresh</button>
   </header>
+  <div id="collections" role="group" aria-label="Collections" hidden>
+    <select id="collection" aria-label="Collection"></select>
+    <button type="button" id="new-collection">New collection</button>
+    <button type="button" id="rename-collection">Rename collection</button>
+    <button type="button" id="delete-collection">Delete collection</button>
+    <button type="button" id="pick">Add saved resources</button>
+  </div>
+  <div id="collection-form" hidden></div>
+  <div id="picker" role="group" aria-label="Add saved resources" hidden></div>
   <div id="save-form" role="group" aria-label="Save a resource" hidden>
-    <label>
+    <div class="kinds" role="group" aria-label="What to save">
+      <button type="button" id="save-link" aria-pressed="true">Link</button>
+      <button type="button" id="save-text" aria-pressed="false">Text snippet</button>
+    </div>
+    <label id="address-field">
       <span>Web address</span>
       <input
         id="address"
@@ -17,9 +30,17 @@
         placeholder="https://"
       />
     </label>
+    <label id="text-field" hidden>
+      <span>Text to keep and copy</span>
+      <textarea id="text" rows="3" maxlength="2000" spellcheck="false"></textarea>
+    </label>
     <label>
       <span>Name (optional)</span>
       <input id="name" type="text" maxlength="200" autocomplete="off" />
+    </label>
+    <label id="purpose-field" hidden>
+      <span>Why it matters here</span>
+      <input id="purpose" type="text" maxlength="300" autocomplete="off" />
     </label>
     <button type="button" id="save" class="primary">Save</button>
   </div>

@@ -73,14 +73,48 @@
       { "id": "resources.list", "title": "List saved resources", "internal": true },
       { "id": "resources.save", "title": "Save a resource", "internal": true },
       { "id": "resources.rename", "title": "Rename a saved resource", "internal": true },
-      { "id": "resources.unlink", "title": "Remove a saved resource", "internal": true }
+      { "id": "resources.unlink", "title": "Remove a saved resource", "internal": true },
+      {
+        "id": "resources.annotate",
+        "title": "Edit the shared note on a resource",
+        "internal": true
+      },
+      { "id": "resources.pin", "title": "Pin or unpin a resource", "internal": true },
+      { "id": "collections.list", "title": "List collections", "internal": true },
+      { "id": "collections.read", "title": "Read a collection", "internal": true },
+      { "id": "collections.create", "title": "Create a collection", "internal": true },
+      { "id": "collections.rename", "title": "Rename a collection", "internal": true },
+      { "id": "collections.delete", "title": "Delete a collection", "internal": true },
+      { "id": "collections.add", "title": "Add saved resources to a collection", "internal": true },
+      {
+        "id": "memberships.update",
+        "title": "Edit what a collection says about a resource",
+        "internal": true
+      },
+      { "id": "memberships.move", "title": "Reorder a collection", "internal": true },
+      {
+        "id": "memberships.remove",
+        "title": "Remove a resource from a collection",
+        "internal": true
+      }
     ],
     "panelCommands": [
       { "id": "panel.projects", "access": "projects" },
       { "id": "resources.list", "access": "project" },
       { "id": "resources.save", "access": "project" },
       { "id": "resources.rename", "access": "project" },
-      { "id": "resources.unlink", "access": "project" }
+      { "id": "resources.unlink", "access": "project" },
+      { "id": "resources.annotate", "access": "project" },
+      { "id": "resources.pin", "access": "project" },
+      { "id": "collections.list", "access": "project" },
+      { "id": "collections.read", "access": "project" },
+      { "id": "collections.create", "access": "project" },
+      { "id": "collections.rename", "access": "project" },
+      { "id": "collections.delete", "access": "project" },
+      { "id": "collections.add", "access": "project" },
+      { "id": "memberships.update", "access": "project" },
+      { "id": "memberships.move", "access": "project" },
+      { "id": "memberships.remove", "access": "project" }
     ]
   }
 }

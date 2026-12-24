@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { TRACKER_PROVIDERS } from './tracker-item'
 
-export const ENTRY_VERSION = 1
+export const ENTRY_VERSION = 2
 
 /** The owning host's own name. Records stay on the host that holds the project. */
 export const OWNING_HOST = 'local'
@@ -25,12 +25,25 @@ export const resourceSourceSchema = z.discriminatedUnion('kind', [
     path: z.string().min(1),
     /** Desktop callers only, because a worktree key holds its absolute path. */
     workspaceKey: z.string().min(1).optional()
-  })
+  }),
+  /** Text the user wrote. It is only ever shown and copied. */
+  z.strictObject({ kind: z.literal('snippet'), ...sourceFields, text: z.string().min(1) })
 ])
 export type ResourceSource = z.infer<typeof resourceSourceSchema>
 
 /** What the user wrote about the resource. */
 export const userMetadataSchema = z.strictObject({ label: z.string().min(1).nullable() })
+
+/** The note every collection shows. */
+export const guidanceSchema = z.strictObject({
+  description: z.string().min(1).nullable(),
+  assumption: z.string().min(1).nullable(),
+  /** Written by the user, because a saved reference has no revision of its own. */
+  sourceRevision: z.string().min(1).nullable(),
+  author: z.literal('desktop'),
+  editedAt: z.int().nonnegative()
+})
+export type Guidance = z.infer<typeof guidanceSchema>
 
 export const provenanceSchema = z.strictObject({ savedFrom: z.literal('desktop') })
 
@@ -44,6 +57,8 @@ export const resourceEntrySchema = z.strictObject({
   }),
   source: resourceSourceSchema,
   user: userMetadataSchema,
+  guidance: guidanceSchema.nullable(),
+  pinnedAt: z.int().nonnegative().nullable(),
   revision: z.int().positive(),
   provenance: provenanceSchema,
   createdAt: z.int().nonnegative(),
