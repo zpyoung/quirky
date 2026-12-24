@@ -20,7 +20,7 @@ export type Approval = {
   workspaceIds: ReadonlySet<string>
 }
 
-export const INDEX_QUOTA_BYTES = 100 * 1024 * 1024
+const INDEX_QUOTA_BYTES = 100 * 1024 * 1024
 
 /** Rough cost of a row in `modules` with its indexes. */
 const MODULE_ROW_BYTES = 256

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { parseJsonc } from './json-value'
+import { parseJsonc, type Json } from './json-value'
 
 const text = z.string()
 const texts = z.array(text)
@@ -26,28 +26,25 @@ const packageFile = z.object({
 })
 
 /** The settings in one file that decide which module an import names. */
-export const configurationFileSchema = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('project'),
-    extends: texts,
-    references: texts,
-    files: texts.nullable(),
-    include: texts.nullable(),
-    exclude: texts.nullable(),
-    baseUrl: text.nullable(),
-    paths: z.record(text, texts).nullable()
-  }),
-  z.strictObject({
-    kind: z.literal('package'),
-    name: text.nullable(),
-    entries: texts,
-    imports: z.record(text, z.json()).nullable(),
-    exports: z.json()
-  }),
-  z.strictObject({ kind: z.literal('unreadable') })
-])
-
-export type ConfigurationFile = z.infer<typeof configurationFileSchema>
+export type ConfigurationFile =
+  | {
+      kind: 'project'
+      extends: string[]
+      references: string[]
+      files: string[] | null
+      include: string[] | null
+      exclude: string[] | null
+      baseUrl: string | null
+      paths: Record<string, string[]> | null
+    }
+  | {
+      kind: 'package'
+      name: string | null
+      entries: string[]
+      imports: Record<string, Json> | null
+      exports: Json
+    }
+  | { kind: 'unreadable' }
 
 export function isConfigurationPath(relativePath: string): boolean {
   return /(^|\/)(?:(?:ts|js)config(?:\.[^/]+)?|package)\.json$/.test(relativePath)

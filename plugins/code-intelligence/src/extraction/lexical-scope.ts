@@ -1,7 +1,7 @@
 import type { Reference } from './module-facts'
 
 /** What a name stands for. A null target is a value only running the code can tell. */
-export type Binding = { target: Reference | null }
+type Binding = { target: Reference | null }
 
 /** One block's names. `run` tells functions apart, so writes to an outer variable stand out. */
 export class LexicalScope {

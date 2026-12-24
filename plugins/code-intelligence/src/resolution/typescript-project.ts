@@ -3,7 +3,7 @@ import type { ConfigurationFile } from './configuration-file'
 
 type ProjectFile = Extract<ConfigurationFile, { kind: 'project' }>
 
-export type PathMapping = { prefix: string; suffix: string; exact: boolean; targets: string[] }
+type PathMapping = { prefix: string; suffix: string; exact: boolean; targets: string[] }
 
 /** One project's settings after `extends`, with every path relative to the workspace. */
 export type TypeScriptProject = {
@@ -40,30 +40,48 @@ function pathMappings(paths: Record<string, string[]>, from: string): PathMappin
     .sort((a, b) => Number(b.exact) - Number(a.exact) || b.prefix.length - a.prefix.length)
 }
 
+/** Matches in steady time. A regular expression made from a checkout's pattern might never end. */
+function matchesWildcards(
+  pattern: readonly string[],
+  text: readonly string[],
+  wildcard: string,
+  matchesOne: (pattern: string, text: string) => boolean
+): boolean {
+  let at = 0
+  let from = 0
+  let last = -1
+  let retry = 0
+  while (from < text.length) {
+    const next = pattern[at]
+    if (next === wildcard) {
+      last = at
+      retry = from
+      at += 1
+    } else if (next !== undefined && matchesOne(next, text[from]!)) {
+      at += 1
+      from += 1
+    } else if (last === -1) {
+      return false
+    } else {
+      // Let the last wildcard take one more and try the rest again.
+      at = last + 1
+      retry += 1
+      from = retry
+    }
+  }
+  return pattern.slice(at).every((rest) => rest === wildcard)
+}
+
 /** `**` crosses folders, `*` and `?` don't. A pattern without either names a file or a folder. */
 function globMatcher(pattern: string): (relativePath: string) => boolean {
-  const clean = posix.normalize(pattern).replace(/\/$/, '')
-  if (clean === '.') {
-    return () => true
-  }
-  const source = clean
+  const segments = posix
+    .normalize(pattern)
     .split('/')
-    .map((segment) =>
-      segment === '**'
-        ? '(?:[^/]+/)*'
-        : `${segment
-            .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-            .replaceAll('*', '[^/]*')
-            .replaceAll('?', '[^/]')}/`
-    )
-    .join('')
-    .replace(/\/$/, '')
-  // A trailing `**` was left open by its own group and takes the file name as well.
-  const matcher =
-    clean.endsWith('/**') || clean === '**'
-      ? new RegExp(`^${source}[^/]+$`)
-      : new RegExp(`^${source}${/[*?]/.test(clean) ? '' : '(?:/.*)?'}$`)
-  return (relativePath) => matcher.test(relativePath)
+    .filter((segment) => segment !== '' && segment !== '.')
+  const wanted = /[*?]/.test(pattern) ? segments : [...segments, '**']
+  const matchesSegment = (one: string, name: string) =>
+    matchesWildcards([...one], [...name], '*', (a, b) => a === '?' || a === b)
+  return (relativePath) => matchesWildcards(wanted, relativePath.split('/'), '**', matchesSegment)
 }
 
 /** Reads one project file with everything it extends inside the workspace. */
@@ -118,7 +136,7 @@ export function typeScriptProject(
 }
 
 /** The project file a relative `extends` names. Published presets are outside the snapshot. */
-export function extendedPath(folder: string, parent: string): string | null {
+function extendedPath(folder: string, parent: string): string | null {
   if (!parent.startsWith('.')) {
     return null
   }
@@ -127,7 +145,7 @@ export function extendedPath(folder: string, parent: string): string | null {
 }
 
 /** The project file a reference names, which can be its folder. */
-export function referencedPath(folder: string, reference: string): string {
+function referencedPath(folder: string, reference: string): string {
   const path = posix.join(folder, reference)
   return path.endsWith('.json') ? path : posix.join(path, 'tsconfig.json')
 }

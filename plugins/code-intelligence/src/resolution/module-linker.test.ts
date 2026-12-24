@@ -6,6 +6,7 @@ import { isConfigurationPath, readConfigurationFile } from './configuration-file
 import { linkModule } from './module-linker'
 import { moduleLinksSchema } from './module-links'
 import { ModuleResolver } from './module-resolver'
+import { typeScriptProject } from './typescript-project'
 
 function linked(files: Record<string, string>, path: string, within: string | null = null) {
   const factsOf = (at: string) => extractModule(files[at]!, sourceLanguage(at)!)
@@ -170,4 +171,18 @@ it('calls a file outside the indexed folder external and one missing inside it u
     { to: 'external', specifier: '../shared', members: [] },
     { to: 'unresolved', reason: 'module_not_found', members: [] }
   ])
+})
+
+it.each([
+  ['src/**/*', 'src/a/b.ts', true],
+  ['src/*', 'src/a/b.ts', false],
+  ['src', 'src/a/b.ts', true],
+  ['src/**/*.ts', 'src/b.ts', true],
+  ['src/**/*.ts', 'src/b.tsx', false],
+  ['**/a/**', 'src/a/b.ts', true],
+  [`${'*a'.repeat(40)}b`, 'a'.repeat(200), false]
+])('matches %s against %s as TypeScript does', (include, path, expected) => {
+  const file = readConfigurationFile('tsconfig.json', JSON.stringify({ include: [include] }))
+  const project = typeScriptProject('tsconfig.json', new Map([['tsconfig.json', file]]))
+  expect(project.covers(path)).toBe(expected)
 })

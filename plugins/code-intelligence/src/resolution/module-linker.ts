@@ -3,7 +3,7 @@ import type { LinkTarget, ModuleLinks } from './module-links'
 import type { ModuleResolution } from './module-resolver'
 
 /** What the linker may look at. Every contract it asks for is a dependency of the result. */
-export type LinkedModules = {
+type LinkedModules = {
   /** Null when the file could not be indexed. */
   contract: (path: string) => ModuleContract | null
   resolve: (importer: string, specifier: string) => ModuleResolution

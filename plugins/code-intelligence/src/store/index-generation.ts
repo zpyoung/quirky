@@ -60,7 +60,6 @@ export const generationRecordSchema = z.strictObject({
 })
 
 export type SourceIdentity = z.infer<typeof sourceIdentity>
-export type SourceCoverage = z.infer<typeof coverage>['source']
 export type CallCounts = z.infer<typeof coverage>['calls']
 export type GenerationRecord = z.infer<typeof generationRecordSchema>
 

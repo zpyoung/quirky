@@ -2,7 +2,7 @@ import { parseExpression } from '@babel/parser'
 import type { Node } from '@babel/types'
 import type { z } from 'zod'
 
-type Json = z.infer<ReturnType<typeof z.json>>
+export type Json = z.infer<ReturnType<typeof z.json>>
 
 function valueOf(node: Node): Json {
   switch (node.type) {

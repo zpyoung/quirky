@@ -181,7 +181,6 @@ export type Reference = z.infer<typeof reference>
 export type SymbolKind = z.infer<typeof symbolKind>
 export type ModuleSymbol = z.infer<typeof moduleSymbol>
 export type Declaration = z.infer<typeof declaration>
-export type ExportFact = z.infer<typeof exportFact>
 export type ImportFact = z.infer<typeof importFact>
 export type RegionFact = z.infer<typeof regionFact>
 export type GuardFact = z.infer<typeof guardFact>

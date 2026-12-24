@@ -151,6 +151,15 @@ jobs:
               npm run benchmark:import --if-present -- "$RUNNER_TEMP/plugin-kit/$name-import.json"
             )
           done
+      - name: Measure code indexing on a slice of this repository
+        run: |
+          dir=$(mktemp -d)
+          cp -R plugins/code-intelligence/. "$dir"
+          mkdir "$dir/sdk"
+          tar -xzf "$RUNNER_TEMP/plugin-kit/"*.tgz -C "$dir/sdk" --strip-components=1
+          cd "$dir"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run benchmark:index -- "$RUNNER_TEMP/plugin-kit/code-intelligence-index.json" "$GITHUB_WORKSPACE"
       - name: Compare isolated author builds with distribution bytes
         run: |
           for name in $(node -p "require('./config/plugin-projects.json').join(' ')"); do

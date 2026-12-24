@@ -1,10 +1,9 @@
 import { posix } from 'node:path'
-import type { z } from 'zod'
 import { sourceLanguage } from '../extraction/source-language'
 import type { ConfigurationFile } from './configuration-file'
+import type { Json } from './json-value'
 import { linkedProjectPaths, typeScriptProject, type TypeScriptProject } from './typescript-project'
 
-type Json = z.infer<ReturnType<typeof z.json>>
 type PackageFile = Extract<ConfigurationFile, { kind: 'package' }>
 type WorkspacePackage = PackageFile & { folder: string }
 
@@ -63,7 +62,7 @@ function matchingTargets(entries: Record<string, Json>, name: string): string[] 
       name.length > prefix.length + suffix.length - 1
     ) {
       const middle = name.slice(prefix.length, name.length - suffix.length)
-      return exportTargets(entries[pattern]!).map((target) => target.replaceAll('*', middle))
+      return exportTargets(entries[pattern]!).map((target) => target.replaceAll('*', () => middle))
     }
   }
   return []
@@ -120,7 +119,7 @@ export class ModuleResolver {
     if (mapping) {
       const { prefix, suffix, targets } = mapping
       const middle = specifier.slice(prefix.length, specifier.length - suffix.length)
-      const found = this.first(targets.map((target) => target.replace('*', middle)))
+      const found = this.first(targets.map((target) => target.replace('*', () => middle)))
       if (found) {
         return found
       }
