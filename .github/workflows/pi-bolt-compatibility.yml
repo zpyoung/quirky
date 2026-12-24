@@ -7,6 +7,11 @@ on:
       - '.github/workflows/pi-bolt-compatibility.yml'
       - 'config/scripts/pi-bolt-probe/**'
       - 'plugins/pi-bolt/quirky-plugin.json'
+      - 'plugins/pi-bolt/src/extension/**'
+      - 'src/main/pi/harness-bridge/**'
+      - 'src/main/pi/rpc-*.ts'
+      - 'src/packages/plugin-sdk/harness-bridge.*'
+      - 'src/shared/harness-bridge/**'
       - 'src/shared/pi-bolt-harness-compatibility.ts'
   workflow_dispatch:
     inputs:
@@ -55,6 +60,12 @@ jobs:
         run: |
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-hook-isolation.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Run the approved extension against the host that owns its chat
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-harness-bridge-checks.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Show the result of every check
         if: ${{ !cancelled() }}
