@@ -472,6 +472,7 @@ export class ObjectiveStoreMutations {
     this.mutate(() => {
       const db = this.database.connection()
       for (const table of [
+        'conflict_wait',
         'objective_parallel_state',
         'objective_dispatch',
         'landing_evidence',

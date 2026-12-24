@@ -1,3 +1,5 @@
+import type { ObjectiveConflictSchedule } from '../../shared/fork-heimdall-objective/conflict-scheduling'
+import type { ObjectiveConflictScheduling } from '../../shared/fork-heimdall-objective/conflict-scheduling-types'
 import type {
   ObjectiveEnrollmentPayload,
   ObjectiveLandingBar
@@ -18,7 +20,9 @@ import type {
   PlannerReport
 } from '../../shared/fork-heimdall-objective/plan-schema'
 import type { WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
+import { readObjectiveConflictSchedulingMode } from './conflict-scheduling-mode'
 import type { ObjectiveDatabase } from './objective-database'
+import { ObjectiveStoreConflictRecords } from './objective-store-conflict-records'
 import type {
   ActivatePlanArgs,
   ActivatePlanResult,
@@ -115,6 +119,7 @@ export class ObjectiveStore {
   private readonly mutations: ObjectiveStoreMutations
   private readonly dispatchMutations: ObjectiveStoreDispatchMutations
   private readonly queries: ObjectiveStoreQueries
+  private readonly conflictRecords: ObjectiveStoreConflictRecords
 
   constructor(
     private readonly database: ObjectiveDatabase,
@@ -123,6 +128,7 @@ export class ObjectiveStore {
     this.dispatchMutations = new ObjectiveStoreDispatchMutations(database)
     this.mutations = new ObjectiveStoreMutations(database)
     this.queries = new ObjectiveStoreQueries(database)
+    this.conflictRecords = new ObjectiveStoreConflictRecords(database, this.queries)
   }
 
   getDispatch(attemptFingerprint: string): ObjectiveDispatchRecord | null {
@@ -172,6 +178,37 @@ export class ObjectiveStore {
       ...(note ? { note } : {}),
       dispatches
     })
+  }
+
+  /** Absent when off, and for serial runs, so those worlds are unchanged. */
+  conflictScheduling(
+    watcherId: string,
+    revisionId: string | null,
+    effectiveMaxConcurrency: number
+  ): ObjectiveConflictScheduling | undefined {
+    if (effectiveMaxConcurrency <= 1 || revisionId === null) {
+      return undefined
+    }
+    const { mode, problem } = readObjectiveConflictSchedulingMode(this.databasePath())
+    if (mode === 'off') {
+      return problem === null ? undefined : { mode, problem, tasks: [], records: [] }
+    }
+    return {
+      mode,
+      problem,
+      tasks: (this.queries.getPlan(revisionId) ?? []).map(
+        ({ taskKey, declaredPaths, territory }) => ({ taskKey, declaredPaths, territory })
+      ),
+      records: this.conflictRecords.list(watcherId)
+    }
+  }
+
+  settleConflictWaits(watcherId: string, revisionId: string | null, off: boolean): void {
+    this.conflictRecords.settle({ watcherId, revisionId, off, atMs: this.now() })
+  }
+
+  recordConflictSchedule(watcherId: string, schedule: ObjectiveConflictSchedule): void {
+    this.conflictRecords.record(watcherId, schedule, this.now())
   }
 
   databasePath(): string {
