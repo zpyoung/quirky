@@ -296,6 +296,7 @@ export function setup(options: AvatarRigOptions = {}): AvatarRig {
     },
     isDesktopHost: true,
     stores,
+    queueUserAction: vi.fn(),
     visibleRules: async () =>
       (
         await readAvatarRules({

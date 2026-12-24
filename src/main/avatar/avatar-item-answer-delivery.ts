@@ -10,8 +10,11 @@ import type { AvatarStores } from './avatar-stores'
 type AvatarItemAnswerDeliveryDeps = {
   stores: Pick<AvatarStores, 'log' | 'inbox'>
   canDeliver(): boolean
+  /** Whether the avatar setting is on; answers given while it is off are never kept. */
+  enabled(): boolean
   serialized(task: () => Promise<void>): Promise<void>
   steerUserActions(userActions: InboxBatch['userActions']): Promise<boolean>
+  queueUserAction(entry: AvatarLogEntry): void
   wake(batch: InboxBatch): boolean
   warn(message: string, fields: Record<string, unknown>): void
   now(): number
@@ -26,9 +29,6 @@ async function deliverItemAnswer(
   entry: AvatarLogEntry,
   itemId: string
 ): Promise<void> {
-  if (!deps.canDeliver()) {
-    return
-  }
   const item = deps.stores.inbox.get(itemId)
   if (item === null) {
     return
@@ -54,6 +54,15 @@ async function deliverItemAnswer(
         ? {}
         : { answerLabel: answerLabel.slice(0, AVATAR_ORIGINAL_TEXT_MAX) })
     }
+  }
+  if (item.kind === 'permission' || item.kind === 'chat-prompt') {
+    if (deps.enabled()) {
+      deps.queueUserAction(update)
+    }
+    return
+  }
+  if (!deps.canDeliver()) {
+    return
   }
   try {
     if (await deps.steerUserActions([update])) {

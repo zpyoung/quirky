@@ -330,6 +330,7 @@ async function bootHarness(
     },
     isDesktopHost: true,
     stores,
+    queueUserAction: vi.fn(),
     visibleRules: async () => [],
     stateFile,
     host: async () => host,

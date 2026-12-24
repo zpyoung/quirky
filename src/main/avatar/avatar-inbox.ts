@@ -13,6 +13,8 @@ import type { AvatarStores } from './avatar-stores'
 
 export const AVATAR_BATCH_ID_PREFIX = 'abat_'
 const WOKEN_PRUNE_AT = 500
+/** Your actions kept for the next wake; older ones drop so a quiet stretch stays one small batch. */
+export const AVATAR_PENDING_USER_ACTIONS_MAX = 20
 
 const OPEN_STATES: readonly InboxItemState[] = ['direct', 'held', 'batched', 'delivered-direct']
 
@@ -99,6 +101,12 @@ export class AvatarInbox {
   /** A `user-acted` entry; it goes out with the next batch. */
   addUserAction(entry: AvatarLogEntry): void {
     this.pendingUserActions.push(entry)
+    if (this.pendingUserActions.length > AVATAR_PENDING_USER_ACTIONS_MAX) {
+      this.pendingUserActions.splice(
+        0,
+        this.pendingUserActions.length - AVATAR_PENDING_USER_ACTIONS_MAX
+      )
+    }
   }
 
   /** Closes the window: wakes with every pending item still held, or drops them if none are. */

@@ -1,4 +1,8 @@
-import type { AvatarSessionState, AvatarSettings } from '../../shared/avatar/avatar-types'
+import type {
+  AvatarLogEntry,
+  AvatarSessionState,
+  AvatarSettings
+} from '../../shared/avatar/avatar-types'
 import type {
   MERCURY_SUPERVISOR_AGENT,
   MercuryEngine,
@@ -104,6 +108,8 @@ export type AvatarRuntimeDeps = {
   setEnabledSetting: (enabled: boolean) => void
   isDesktopHost: boolean
   stores: Pick<AvatarStores, 'log' | 'rules' | 'directives' | 'inbox'>
+  /** Keeps answers already delivered to an agent for the next inbox wake. */
+  queueUserAction(entry: AvatarLogEntry): void
   /** Every live rule the avatar sees: its own and each workstream's standing rules. */
   visibleRules: () => Promise<AvatarVisibleRule[]>
   stateFile: AvatarSessionStatePort

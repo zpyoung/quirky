@@ -271,6 +271,7 @@ export function startAvatar(
     },
     isDesktopHost: true,
     stores,
+    queueUserAction: (entry) => inbox.addUserAction(entry),
     visibleRules: async () => (await readRuntimeAvatarRules(runtime, stores.rules)).visible,
     stateFile: createAvatarSessionStateFile(() => store.getProfileStorageDirectory()),
     host: () => installedHost(runtime),

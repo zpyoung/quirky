@@ -165,8 +165,10 @@ export class AvatarRuntime implements AvatarSessionPort {
       stores: deps.stores,
       canDeliver: () =>
         !this.lifecycle.switching && this.current.status === 'running' && !this.unmeteredMercury(),
+      enabled: () => deps.settings().enabled,
       serialized: (task) => this.serialized(task),
       steerUserActions: (actions) => this.steerUserActions(actions),
+      queueUserAction: (entry) => deps.queueUserAction(entry),
       wake: (batch) => this.wake(batch),
       warn: (message, fields) => this.warn(message, fields),
       now: () => this.now()
