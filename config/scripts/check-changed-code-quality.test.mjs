@@ -326,6 +326,18 @@ describe('unloaded plugin directive unused warning', () => {
     })
   })
 
+  it.each([
+    "import { readBaselineExport } from '../../../config/scripts/harness-benchmark/baseline-export-v1'",
+    "void import('../../config/scripts/harness-benchmark/baseline-import.ts')"
+  ])('rejects the offline benchmark reader in production source: %s', (source) => {
+    withFixture(source, ({ filename }) => {
+      const diagnostics = scanFixture('code quality', filename).filter(
+        (diagnostic) => diagnostic.code === 'eslint(no-restricted-imports)'
+      )
+      expect(diagnostics).toHaveLength(1)
+    })
+  })
+
   it.each(['fixture.test.ts', 'fixture.spec.ts'])(
     'allows unit-support imports from the existing test convention: %s',
     (filename) => {
