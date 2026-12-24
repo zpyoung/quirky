@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   HEIMDALL_HOSTED_REVIEW_CHECK_SCOPE_RUNTIME_CAPABILITY,
   HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY,
+  HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_ANSWER_ESCALATION_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_DELETE_RUNTIME_CAPABILITY
 } from '../../shared/fork-heimdall/capability'
@@ -21,6 +22,7 @@ import {
   type FleetEnvironmentSubscriptionCallbacks,
   type FleetEnvironmentTransport
 } from './fleet-environment-transport'
+import { BLOCKED_OPERATION_HANDOFF_FIXTURE } from '../../shared/fork-heimdall/blocked-operation-handoff-fixture'
 import { HeimdallFleetTransport, type HeimdallFleetKernel } from './fleet-transport'
 
 const LOCAL_TARGET = { watcherId: 'watcher-1', connectionId: null, pairingRevision: null }
@@ -129,6 +131,8 @@ function kernel(): HeimdallFleetKernel {
     detail: vi.fn<HeimdallFleetKernel['detail']>(),
     command: vi.fn<HeimdallFleetKernel['command']>(),
     debugReport: vi.fn<HeimdallFleetKernel['debugReport']>(),
+    blockedOperations: vi.fn<HeimdallFleetKernel['blockedOperations']>(),
+    answerBlockedOperation: vi.fn<HeimdallFleetKernel['answerBlockedOperation']>(),
     subscribe: vi.fn<HeimdallFleetKernel['subscribe']>(() => vi.fn())
   }
 }
@@ -494,6 +498,57 @@ describe('HeimdallFleetTransport', () => {
         ...request,
         target: { watcherId: 'watcher-1', connectionId: null, pairingRevision: null }
       }
+    )
+    transport.dispose()
+  })
+
+  it('tells an old owner apart from an unreadable one before answering remotely', async () => {
+    const remote = environmentHarness(['heimdall.commands.v1'])
+    const local = kernel()
+    const transport = new HeimdallFleetTransport({
+      kernel: local,
+      userDataPath: () => '/unused',
+      environments: remote.environment
+    })
+    await transport.fleet()
+    await vi.waitFor(() => expect(() => remote.callbacks()).not.toThrow())
+    const { target } = commandRequest()
+    const command = BLOCKED_OPERATION_HANDOFF_FIXTURE.cases[2]!.command
+
+    await expect(transport.blockedOperations(target)).resolves.toBeNull()
+    await expect(transport.answerBlockedOperation(target, command)).resolves.toMatchObject({
+      reason: 'unsupported-capability'
+    })
+    remote.setAvailability('disconnected')
+    await expect(transport.blockedOperations(target)).rejects.toThrow('cannot be reached')
+    expect(remote.environment.mutate).not.toHaveBeenCalled()
+    expect(local.answerBlockedOperation).not.toHaveBeenCalled()
+    transport.dispose()
+  })
+
+  it('forwards a guarded answer to a capable owner with its own local target', async () => {
+    const remote = environmentHarness([
+      'heimdall.commands.v1',
+      HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY
+    ])
+    const outcome = { status: 'applied', operationId: 'current-reply', appliedAtMs: 20 }
+    vi.mocked(remote.environment.mutate).mockResolvedValue(successful('answer', outcome))
+    const transport = new HeimdallFleetTransport({
+      kernel: kernel(),
+      userDataPath: () => '/unused',
+      environments: remote.environment
+    })
+    await transport.fleet()
+    await vi.waitFor(() => expect(() => remote.callbacks()).not.toThrow())
+    const { target } = commandRequest()
+    const command = BLOCKED_OPERATION_HANDOFF_FIXTURE.cases[2]!.command
+
+    await expect(transport.answerBlockedOperation(target, command)).resolves.toEqual(outcome)
+    expect(remote.environment.mutate).toHaveBeenCalledWith(
+      { id: 'environment-1', pairingRevision: 7 },
+      'heimdall:answerBlockedOperation',
+      { target: { ...target, connectionId: null, pairingRevision: null }, command },
+      HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY
     )
     transport.dispose()
   })

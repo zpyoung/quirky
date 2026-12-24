@@ -4,7 +4,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HEIMDALL_CHANNELS } from '../../shared/fork-heimdall/api'
 import { toRuntimeExecutionHostId } from '../../shared/execution-host'
+import { BLOCKED_OPERATION_HANDOFF_FIXTURE } from '../../shared/fork-heimdall/blocked-operation-handoff-fixture'
 import {
+  HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY,
   HEIMDALL_COMMANDS_RUNTIME_CAPABILITY,
   HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_ANSWER_ESCALATION_RUNTIME_CAPABILITY,
@@ -758,6 +760,47 @@ describe('quirky heimdall mutation handlers', () => {
         ])
       )
     ).rejects.toMatchObject({ code: 'invalid_argument' })
+  })
+
+  it('pins an answer to the occurrence it read when the host supports it', async () => {
+    const operation = BLOCKED_OPERATION_HANDOFF_FIXTURE.afterTransfer
+    primeCommand(fleetRow(), [
+      ...COMMAND_CAPABILITIES,
+      HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY
+    ])
+    callMock
+      .mockResolvedValueOnce({ id: 'read-1', ok: true, result: { operations: [operation] } })
+      .mockResolvedValueOnce({
+        id: 'answer-1',
+        ok: true,
+        result: { status: 'refused', reason: 'stale-revision', detail: 'moved on' }
+      })
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await HEIMDALL_HANDLERS['heimdall answer-escalation'](
+      context(
+        [
+          ['watcher-id', WATCHER_ID],
+          ['escalation-id', operation.subjectId],
+          ['body', 'Use the new API']
+        ],
+        { json: true }
+      )
+    )
+
+    expect(callMock).toHaveBeenNthCalledWith(4, HEIMDALL_CHANNELS.answerBlockedOperation, {
+      target: TARGET,
+      command: expect.objectContaining({
+        occurrenceId: operation.occurrenceId,
+        generation: operation.generation,
+        expectedRevision: operation.revision,
+        action: 'answer',
+        body: 'Use the new API'
+      })
+    })
+    expect(callMock).toHaveBeenCalledTimes(4)
+    expect(log.mock.calls.join('\n')).toContain('stale-revision')
+    expect(process.exitCode).toBe(1)
   })
 
   it('sends stop-worker with the dispatch id', async () => {

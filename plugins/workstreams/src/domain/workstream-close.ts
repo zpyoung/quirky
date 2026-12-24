@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
+import { withdrawDecisionGenerations } from './workstream-decision-dispatch'
 import { sha256Hex, type WorkstreamsDb } from '../store/workstreams-db'
 import type {
   ClosePreviewMemberAssessment,
@@ -315,10 +316,13 @@ export class WorkstreamClose {
     // Withdraw pending owner approvals & stop active sessions.
     for (const dec of ws.decisions) {
       if (dec.state !== 'settled' && this.ports.ownerApprovals) {
-        await this.ports.ownerApprovals.withdraw({
-          projectKey: ws.projectKey,
-          correlationId: dec.id
-        })
+        await withdrawDecisionGenerations(
+          this.db,
+          this.ports.ownerApprovals,
+          ws.projectKey,
+          dec,
+          this.nowMs
+        )
         dec.withdrawnByCloseAt = now
       }
     }

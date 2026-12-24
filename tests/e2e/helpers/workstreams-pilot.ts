@@ -326,12 +326,12 @@ export async function exerciseWorkstreamsPanel(
     // Live edit BOTH dashboard UI and liaison routing policy under quirky plugin dev
     const htmlPath = join(root, 'src/ui/workstreams.html')
     const localesPath = join(root, 'src/ui/locales.js')
-    const decisionsPath = join(root, 'src/domain/workstream-decisions.ts')
+    const policyPath = join(root, 'src/domain/workstream-types.ts')
     const workerPath = join(root, 'src/worker.ts')
 
     const originalHtml = await readFile(htmlPath, 'utf8')
     const originalLocales = await readFile(localesPath, 'utf8')
-    const originalDecisions = await readFile(decisionsPath, 'utf8')
+    const originalPolicy = await readFile(policyPath, 'utf8')
     const originalWorker = await readFile(workerPath, 'utf8')
 
     const updatedPolicyNotice = 'Liaison policy v2: direct owner fallback active.'
@@ -342,11 +342,8 @@ export async function exerciseWorkstreamsPanel(
       originalLocales.replace("refresh: 'Refresh'", "refresh: 'Reload workstreams'")
     )
     await writeFile(
-      decisionsPath,
-      originalDecisions.replace(
-        'Liaison unavailable; routed directly to owner.',
-        updatedPolicyNotice
-      )
+      policyPath,
+      originalPolicy.replace('Liaison unavailable; routed directly to owner.', updatedPolicyNotice)
     )
 
     const changed = await rebuild(updatedPolicyNotice)

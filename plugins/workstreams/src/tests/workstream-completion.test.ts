@@ -708,16 +708,19 @@ it('withdraws an approval requested while completion was being recognized', asyn
       changes: async () => ({ items: [], cursor: null })
     }
   })
-  const result = await decisions.requestDecision({
-    operationId: 'racing-decision',
-    projectKey: f.ws.projectKey,
-    workstreamId: f.ws.id,
-    question: 'Ship it?',
-    requestedBy: 'coordinator'
-  })
+  const request = () =>
+    decisions.requestDecision({
+      operationId: 'racing-decision',
+      projectKey: f.ws.projectKey,
+      workstreamId: f.ws.id,
+      question: 'Ship it?',
+      requestedBy: 'coordinator'
+    })
+  const result = await request()
   expect(result).toMatchObject({ ok: false, code: 'not_active' })
   expect(withdraw).toHaveBeenCalledOnce()
   expect(f.read()).toMatchObject({ status: 'archived', decisions: [] })
+  expect(await request()).toEqual(result)
 })
 
 it('refuses a scope lease that finishes acquiring after automatic completion', async () => {

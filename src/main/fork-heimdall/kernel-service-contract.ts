@@ -3,6 +3,11 @@ import type {
   SubmissionPreflightResult,
   WatcherKind
 } from '../../shared/fork-heimdall/kind-contract'
+import type {
+  BlockedOperation,
+  BlockedOperationCommand,
+  BlockedOperationOutcome
+} from '../../shared/fork-heimdall/blocked-operation'
 import type { WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type {
   HeimdallFleetSnapshot,
@@ -37,6 +42,9 @@ export type HeimdallKernelService = {
   fleet(): Promise<HeimdallFleetSnapshot>
   detail(target: WatcherTarget): Promise<WatcherDetail>
   command(request: WatcherCommandRequest): Promise<WatcherCommandResult>
+  /** Unsettled operations only, unredacted: the caller applies its reader's grant. */
+  blockedOperations(watcherId: string): Promise<BlockedOperation[]>
+  answerBlockedOperation(command: BlockedOperationCommand): Promise<BlockedOperationOutcome>
   subscribe(listener: () => void): () => void
   ledger(watcherId: string): WatcherLedger
   debugReport(watcherId: string): Promise<HeimdallDebugReport>

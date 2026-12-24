@@ -249,11 +249,9 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
     const change = EnrollmentControlChangeSchema.parse(untrustedChange)
     this.database.assertWritable()
     const connection = this.database.connection()
-    connection.exec('BEGIN IMMEDIATE')
-    try {
+    return withImmediateTransaction(connection, (): EnrollmentControlCommit => {
       const current = this.get(watcherId)
       if (!current) {
-        connection.exec('ROLLBACK')
         return {
           status: 'refused',
           reason: 'watcher-not-found',
@@ -265,7 +263,6 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
         current.schedulerOwner !== expectedOwner.schedulerOwner ||
         current.workspaceKey !== expectedOwner.workspaceKey
       ) {
-        connection.exec('ROLLBACK')
         return {
           status: 'refused',
           reason: 'owner-conflict',
@@ -273,7 +270,6 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
         }
       }
       if (current.commandRevision !== expectedOwner.revision) {
-        connection.exec('ROLLBACK')
         return {
           status: 'refused',
           reason: 'stale-revision',
@@ -281,7 +277,6 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
         }
       }
       if (current.terminalAtMs !== null) {
-        connection.exec('ROLLBACK')
         return {
           status: 'refused',
           reason: 'invalid-state',
@@ -316,15 +311,8 @@ export class HeimdallEnrollmentStore implements EnrollmentStore {
         throw new Error(`Heimdall watcher ${watcherId} changed during its control transaction`)
       }
       appendWithinTransaction?.()
-      const enrollment = this.require(watcherId)
-      connection.exec('COMMIT')
-      return { status: 'committed', enrollment }
-    } catch (error) {
-      if (connection.isTransaction) {
-        connection.exec('ROLLBACK')
-      }
-      throw error
-    }
+      return { status: 'committed', enrollment: this.require(watcherId) }
+    })
   }
   deleteWatcher(watcherId: string, expectedOwner: WatcherOwnerFence): EnrollmentDeleteCommit {
     return deleteWatcherEnrollment({

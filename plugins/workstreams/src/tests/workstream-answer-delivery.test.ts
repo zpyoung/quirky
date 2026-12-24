@@ -1,131 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import type { Context } from '@quirky/plugin-sdk'
-import { preparePlugin } from '@quirky/plugin-sdk/test'
-import { afterEach, expect, it, type Mock, vi } from 'vitest'
+import { expect, it, type Mock, vi } from 'vitest'
 import { z } from 'zod'
 import { WorkstreamClose } from '../domain/workstream-close'
 import { WorkstreamDecisions } from '../domain/workstream-decisions'
 import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import { WorkstreamsDb } from '../store/workstreams-db'
-import plugin from '../worker'
-
-// packed plugin tests cannot import the host's CLI parser.
-const toolResult = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), value: z.json() }),
-  z.object({ ok: z.literal(false), code: z.string(), message: z.string() })
-])
-
-const manifest = JSON.parse(
-  readFileSync(new URL('../../quirky-plugin.json', import.meta.url), 'utf8')
-)
-const commands = [
-  ...manifest.contributes.commands.map((command: { id: string }) => command.id),
-  ...manifest.contributes.provides.map((provider: { handler: string }) => provider.handler)
-]
-
-const cleanups: (() => void)[] = []
-afterEach(() => {
-  plugin.dispose?.()
-  for (const cleanup of cleanups.splice(0)) {
-    cleanup()
-  }
-})
-
-async function fixture(projectKey = 'folder:digest') {
-  const dir = mkdtempSync(join(tmpdir(), 'workstream-answers-'))
-  const db = new WorkstreamsDb(join(dir, 'workstreams.db'))
-  cleanups.push(() => {
-    db.close()
-    rmSync(dir, { recursive: true, force: true })
-  })
-  const created = await new WorkstreamLifecycle(db, {}).create({
-    operationId: 'create',
-    projectKey,
-    name: 'Compare weeks',
-    liaisonEnabled: false,
-    launchOrchestrator: false
-  })
-  if (created.status !== 'created') {
-    throw new Error('Could not create test workstream')
-  }
-  const ws = created.workstream
-  ws.orchestratorSessionId = 'remote-coordinator'
-  ws.ownerHostId = 'ssh:builder'
-  ws.sessions.push({
-    sessionId: 'remote-coordinator',
-    role: 'orchestrator',
-    memberKey: null,
-    hostId: 'ssh:builder',
-    agent: 'claude',
-    model: null,
-    startedAt: new Date(0).toISOString(),
-    stoppedAt: null
-  })
-  db.updateWorkstreamCas(ws, ws.revision)
-  const submit = vi.fn<Context['ownerApprovals']['submit']>(async (input) => {
-    z.string()
-      .regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
-      .parse(input.operationId)
-    return {
-      status: 'pending',
-      approvalId: `approval:${input.correlationId}`,
-      correlationId: input.correlationId
-    }
-  })
-  const withdraw = vi.fn<Context['ownerApprovals']['withdraw']>(async () => ({ withdrawn: true }))
-  const changes = vi.fn<Context['ownerApprovals']['changes']>(async () => ({
-    items: [],
-    cursor: null
-  }))
-  const send = vi.fn<Context['sessions']['send']>(async () => ({ status: 'sent' }))
-  const checkpoint = vi.fn(async (_input: { checkpoint: unknown }) => ({}))
-  // SAFETY: these commands use only the scoped ports supplied by this fixture.
-  const context = {
-    invocation: { kind: 'desktop', subject: 'owner', projectKeys: [projectKey] },
-    projects: { catalog: async () => ({ approved: [projectKey] }) },
-    profile: { directory: async () => ({ path: dir, generation: 'test' }) },
-    ownerApprovals: { submit, withdraw, changes },
-    sessions: { send },
-    jobs: { checkpoint }
-  } as unknown as Context
-  const invoke = await preparePlugin(plugin, commands)
-  const call = async (name: string, input: Record<string, unknown>) =>
-    toolResult.parse(
-      await invoke('tools.dispatch', context, { method: 'call', projectKey, name, input })
-    )
-  const request = async (question = 'What should the week page compare?', operationId?: string) => {
-    const result = await call('workstreams_decision_request', {
-      id: ws.id,
-      operationId,
-      question,
-      options: [{ id: 'counts', label: 'Change counts, total and per repo' }]
-    })
-    return z.object({ value: z.object({ decision: z.object({ id: z.string() }) }) }).parse(result)
-      .value.decision.id
-  }
-  const tick = () =>
-    invoke('job.tick', context, {
-      lease: { jobId: 'approval-sync', token: 'lease' },
-      job: { checkpoint: checkpoint.mock.lastCall?.[0]?.checkpoint ?? null }
-    })
-  return {
-    db,
-    ws,
-    projectKey,
-    context,
-    call,
-    invoke,
-    request,
-    tick,
-    submit,
-    withdraw,
-    changes,
-    send,
-    checkpoint
-  }
-}
+import { OwnerApprovalBrokerFake } from './owner-approval-broker-fake'
+import { fixture } from './workstream-job-fixture'
 
 it('returns valid CLI receipts so successful requests and settlements are not retried as failures', async () => {
   const f = await fixture()
@@ -822,4 +703,240 @@ it('does not ask again a question answered in the panel while the tick was askin
   release()
   await ticking
   expect(askedAgain(f.submit)).toEqual([first])
+})
+
+it.each([51, 120])(
+  'settles each of %i ordered answers exactly once across ticks when one fails to commit',
+  async (count) => {
+    const f = await fixture('project:digest')
+    const broker = new OwnerApprovalBrokerFake()
+    f.submit.mockImplementation(broker.submit)
+    f.withdraw.mockImplementation(broker.withdraw)
+    f.changes.mockImplementation(broker.changes)
+    const other = await new WorkstreamLifecycle(f.db, {}).create({
+      operationId: 'other',
+      projectKey: 'folder:other',
+      name: 'Compare days',
+      liaisonEnabled: false,
+      launchOrchestrator: false
+    })
+    if (other.status !== 'created') {
+      throw new Error('Could not create the second workstream')
+    }
+    f.context.projects.catalog = async () => ({
+      approved: [f.projectKey, 'folder:other'],
+      projects: [],
+      folders: [],
+      worktrees: [],
+      repos: [],
+      groups: [],
+      detached: []
+    })
+    const decisions = new WorkstreamDecisions(f.db, { ownerApprovals: f.context.ownerApprovals })
+    const ask = async (projectKey: string, workstreamId: string, index: number) => {
+      const asked = await decisions.requestDecision({
+        operationId: `question-${index}`,
+        projectKey,
+        workstreamId,
+        question: `Question ${index}?`,
+        requestedBy: 'coordinator'
+      })
+      if (!asked.ok) {
+        throw new Error(asked.reason)
+      }
+      return asked.decision.id
+    }
+    const ids: string[] = []
+    const otherIds: string[] = []
+    for (let index = 0; index < count; index += 1) {
+      ids.push(await ask(f.projectKey, f.ws.id, index))
+      if (index % 20 === 0) {
+        otherIds.push(await ask('folder:other', other.workstream.id, index))
+      }
+    }
+    // answered in the panel first, so their host answers arrive for settled decisions
+    const earlier = [ids[1]!, ids[30]!]
+    for (const [index, id] of ids.entries()) {
+      broker.answer(f.projectKey, id)
+      const twin = index % 20 === 0 ? otherIds[index / 20] : undefined
+      if (twin) {
+        broker.answer('folder:other', twin)
+      }
+    }
+    const panel = new WorkstreamDecisions(f.db, {})
+    for (const decisionId of earlier) {
+      await panel.settleDecision({
+        projectKey: f.projectKey,
+        workstreamId: f.ws.id,
+        decisionId,
+        text: 'From the panel.',
+        actor: 'owner',
+        role: 'owner'
+      })
+    }
+    const failing = ids[25]!
+    const append = WorkstreamsDb.prototype.appendScopeEvent
+    let failures = 1
+    const spy = vi.spyOn(WorkstreamsDb.prototype, 'appendScopeEvent').mockImplementation(function (
+      this: WorkstreamsDb,
+      ...args
+    ) {
+      const event = args[2]
+      if (failures > 0 && 'decisionId' in event && event.decisionId === failing) {
+        failures -= 1
+        throw new Error('database is locked')
+      }
+      return append.apply(this, args)
+    })
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const info = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const open = (projectKey: string, workstreamId: string) =>
+      f.db
+        .getWorkstream(projectKey, workstreamId)!
+        .decisions.filter((decision) => decision.state !== 'settled')
+        .map((decision) => decision.id)
+    try {
+      await f.tick()
+      // stops before the failed answer without holding back the other project
+      expect(open(f.projectKey, f.ws.id)).toEqual(ids.slice(25).filter((id) => id !== ids[30]))
+      expect(open('folder:other', other.workstream.id)).toEqual([])
+      for (let ticks = 0; ticks < 6 && open(f.projectKey, f.ws.id).length > 0; ticks += 1) {
+        await f.tick()
+      }
+      await f.tick()
+    } finally {
+      spy.mockRestore()
+      log.mockRestore()
+      info.mockRestore()
+    }
+    expect(open(f.projectKey, f.ws.id)).toEqual([])
+    for (const [projectKey, asked] of [
+      [f.projectKey, ids],
+      ['folder:other', otherIds]
+    ] as const) {
+      const settled: string[] = []
+      let cursor: string | undefined
+      while (true) {
+        const page = f.db.listScopeEvents(projectKey, { cursor, limit: 100 })
+        settled.push(
+          ...page.events.flatMap((event) =>
+            event.kind === 'scope.decision.settled' ? [event.decisionId] : []
+          )
+        )
+        if (page.events.length === 0) {
+          break
+        }
+        cursor = page.cursor ?? undefined
+      }
+      expect(settled.toSorted()).toEqual(asked.toSorted())
+    }
+    expect(broker.shown).toHaveLength(ids.length + otherIds.length)
+    expect(f.checkpoint.mock.lastCall?.[0].checkpoint).toMatchObject({
+      approvalSettlements: {
+        [f.projectKey]: count - earlier.length,
+        'folder:other': otherIds.length
+      }
+    })
+  },
+  60_000
+)
+
+it('asks to run again promptly while answers are still waiting to be read', async () => {
+  const f = await fixture()
+  let page = 0
+  f.changes.mockImplementation(async () => {
+    page += 1
+    return {
+      items: [
+        {
+          cursor: `1.${page}`,
+          approvalId: 'old',
+          correlationId: 'old',
+          projectKey: f.projectKey,
+          state: 'answered',
+          optionId: null,
+          text: null,
+          actor: 'owner',
+          resolvedAt: 1
+        }
+      ],
+      cursor: `1.${page}`
+    }
+  })
+  const started = Date.now()
+  await f.tick()
+  expect(f.changes).toHaveBeenCalledTimes(2)
+  expect(f.checkpoint.mock.lastCall?.[0].dueAt).toBeLessThan(started + 30_000)
+  f.changes.mockImplementation(async ({ cursor }) => ({ items: [], cursor: cursor ?? null }))
+  await f.tick()
+  expect(f.checkpoint.mock.lastCall?.[0].checkpoint).toMatchObject({
+    approvalCursors: { [f.projectKey]: '1.2' }
+  })
+  expect(f.checkpoint.mock.lastCall?.[0].dueAt).toBeGreaterThanOrEqual(started + 60_000)
+})
+
+it('keeps a saved question pending while refused and sends it when the grant returns', async () => {
+  const f = await fixture()
+  const broker = new OwnerApprovalBrokerFake()
+  f.submit.mockImplementation(broker.submit)
+  f.withdraw.mockImplementation(broker.withdraw)
+  f.changes.mockImplementation(broker.changes)
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const approve = (approved: string[]) => {
+    f.context.projects.catalog = async () => ({
+      approved,
+      projects: [],
+      folders: [],
+      worktrees: [],
+      repos: [],
+      groups: [],
+      detached: []
+    })
+  }
+  approve([f.projectKey])
+  const ask = async (question: string) => {
+    f.submit.mockRejectedValueOnce(new Error('workstream_sync_deadline'))
+    const result = await f.call('workstreams_decision_request', { id: f.ws.id, question })
+    // the caller learns that the owner has not seen it
+    expect(result).toMatchObject({
+      ok: true,
+      value: { notice: expect.stringContaining('Not delivered'), decision: { approvalId: null } }
+    })
+  }
+  await ask('What should the week page compare?')
+  await ask('Which days should be compared?')
+  const decisions = () => f.db.getWorkstream(f.projectKey, f.ws.id)!.decisions
+  const [first, second] = decisions()
+  const sends = () => f.submit.mock.calls.length
+
+  broker.revoked = true
+  approve([])
+  const before = sends()
+  await f.tick()
+  expect(sends()).toBe(before)
+
+  approve([f.projectKey])
+  await f.tick()
+  await f.tick()
+  expect(sends()).toBe(before + 2)
+  expect(decisions()).toMatchObject([
+    { state: 'waiting-on-you', unsentReason: 'refused' },
+    { state: 'waiting-on-you', unsentReason: 'refused' }
+  ])
+
+  // the owner can still answer in the panel, and scope consumers hear it
+  await f.call('workstreams_decision_settle', { id: f.ws.id, decisionId: second!.id, text: 'Yes.' })
+  expect(f.db.listScopeEvents(f.projectKey).events).toContainEqual(
+    expect.objectContaining({ kind: 'scope.decision.settled', decisionId: second!.id })
+  )
+
+  approve([])
+  await f.tick()
+  broker.revoked = false
+  approve([f.projectKey])
+  await f.tick()
+  expect(broker.shown).toEqual([first!.id])
+  expect(decisions()[0]).toMatchObject({ approvalId: `oa:${first!.id}` })
+  expect(decisions()[0]).not.toHaveProperty('unsentReason')
+  log.mockRestore()
 })

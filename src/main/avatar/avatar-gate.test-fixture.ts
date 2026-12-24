@@ -117,6 +117,7 @@ const READ_METHODS = new Set([
   'git.status',
   'heimdall:detail',
   'heimdall:fleet',
+  'heimdall:blockedOperations',
   'ask.snapshot',
   'automation.show',
   'hostedReview.failures',

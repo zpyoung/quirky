@@ -9,7 +9,10 @@ import {
   type OwnerDeviationEscalation
 } from './deviation-ledger'
 
-/** Applies a dispatch-scoped owner stop only when the durable attempt belongs to this watcher. */
+/**
+ * Applies a dispatch-scoped owner stop only when the durable attempt belongs to this watcher.
+ * Returns null once stopped, or the reason it was handed to a human.
+ */
 export async function applyOwnerWorkerStop(args: {
   watcherId: string
   pending: OwnerDeviationEscalation
@@ -17,33 +20,31 @@ export async function applyOwnerWorkerStop(args: {
   lease: LeaseGuard
   ledgerRecord: DeviationRecordDependencies
   stopWorker(dispatchId: string): Promise<WatcherCommandResult>
-}): Promise<void> {
+  parks?: boolean
+}): Promise<string | null> {
   const ledger = args.ledgerRecord.ledgerStore.read(args.watcherId)
   const active = getInFlightAttempts(ledger).some(
     (attempt) => attempt.state === 'running' && attempt.dispatchId === args.move.dispatchId
   )
+  const escalate = (reason: string): string => {
+    escalateDeviationToHuman(args.ledgerRecord, args.watcherId, args.pending, reason, {
+      parks: args.parks ?? false
+    })
+    return reason
+  }
   if (!active) {
-    escalateDeviationToHuman(
-      args.ledgerRecord,
-      args.watcherId,
-      args.pending,
+    return escalate(
       `Cannot stop unknown or inactive dispatch ${args.move.dispatchId}: ${args.move.rationale}`
     )
-    return
   }
   await args.lease.assertHeld()
   const stopped = await args.stopWorker(args.move.dispatchId)
   await args.lease.assertHeld()
   if (stopped.status === 'applied') {
     resolveDeviation(args.ledgerRecord, args.watcherId, args.pending)
-    return
+    return null
   }
   const detail =
     stopped.status === 'indeterminate' ? stopped.detail : `${stopped.reason}: ${stopped.detail}`
-  escalateDeviationToHuman(
-    args.ledgerRecord,
-    args.watcherId,
-    args.pending,
-    `Could not confirm stop for dispatch ${args.move.dispatchId}: ${detail}`
-  )
+  return escalate(`Could not confirm stop for dispatch ${args.move.dispatchId}: ${detail}`)
 }

@@ -330,6 +330,8 @@ describe('needsYou.* methods', () => {
       }
     })
     expect(calls).toEqual([
+      // asks whether the host takes a guarded answer; this one predates it
+      { hostId: 'local', method: 'status.get', params: {} },
       {
         hostId: 'local',
         method: 'heimdall:detail',
@@ -513,7 +515,30 @@ describe('needsYou.* methods', () => {
         }
       }
     })
-    expect(calls).toHaveLength(2)
+    expect(calls).toHaveLength(3)
+  })
+
+  it('lets a released phone dismiss an escalation the watcher is not waiting on', async () => {
+    const { ledger, calls, call, idOf } = needsYouHost()
+    ledger.record({ ...ESCALATION, answerOptions: [{ id: 'dismiss', label: 'Dismiss' }] })
+    const itemId = idOf(ESCALATION.holdKey)
+
+    expect(
+      await call('needsYou.answer', { itemId, text: 'Retry it', surface: 'phone' }, PAIRED_PHONE)
+    ).toMatchObject({ ok: false, error: { message: expect.stringContaining('Dismiss') } })
+    expect(ledger.snapshot()).toMatchObject([{ id: itemId, resolution: null }])
+    expect(
+      await call('needsYou.answer', { itemId, optionId: 'dismiss', surface: 'phone' }, PAIRED_PHONE)
+    ).toMatchObject({
+      ok: true,
+      result: {
+        item: {
+          state: 'resolved',
+          resolution: { by: 'you', reason: 'cleared', answerLabel: 'Dismiss' }
+        }
+      }
+    })
+    expect(calls).toEqual([])
   })
 
   it('leaves the item open and answerable when its action fails', async () => {

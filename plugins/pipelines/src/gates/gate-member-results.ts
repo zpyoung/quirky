@@ -1,6 +1,13 @@
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
-import type { GateCheckOutcome, MemberGateCheckResult, StageRunState } from '../engine/run-state'
+import type { StageGate } from '../domain/pipeline-schema'
+import type {
+  GateCheckOutcome,
+  MemberGateCheckResult,
+  StageRunState,
+  StageVerdict
+} from '../engine/run-state'
 import { redactDiagnostic } from '../history/usage-cost-rollup'
+import { sha256Hex } from '../store/pipelines-db'
 
 /** One member's gate check result for the current attempt and round, with its output redacted. */
 export function makeResult(
@@ -27,6 +34,55 @@ export function makeResult(
     round: stageState.round,
     at
   }
+}
+
+/** The verdict a reviewer gate reads for this member: the latest one in the current round. */
+export function currentReviewVerdict(
+  stageState: StageRunState,
+  memberKey: string
+): StageVerdict | undefined {
+  return stageState.verdicts.findLast(
+    (verdict) => verdict.round === stageState.round && verdict.memberKey === memberKey
+  )
+}
+
+/** A reviewer who authored or modified workspace files can't approve them. */
+export function isAuthorVerdict(
+  stageState: StageRunState,
+  authorSessionIds: readonly string[],
+  verdict: StageVerdict
+): boolean {
+  return (
+    authorSessionIds.includes(verdict.bySessionId) ||
+    stageState.sessions.some(
+      (session) => session.sessionId === verdict.bySessionId && session.taintedAsAuthor
+    )
+  )
+}
+
+/** Covers the author state too, which can change after the verdict was read. */
+export function reviewVerdictDigest(
+  stageState: StageRunState,
+  authorSessionIds: readonly string[],
+  memberKey: string
+): string {
+  const verdict = currentReviewVerdict(stageState, memberKey)
+  const byAuthor = !!verdict && isAuthorVerdict(stageState, authorSessionIds, verdict)
+  return sha256Hex(JSON.stringify([verdict ?? null, byAuthor]))
+}
+
+/** The command an evidence gate runs: the stage's declared or locked test, else its own. */
+export function evidenceGateCommand(
+  gate: Extract<StageGate, { kind: 'evidence' }>,
+  stageState: StageRunState
+): string {
+  if (gate.check === 'test-fails-now') {
+    return stageState.declaredTest?.command ?? ''
+  }
+  if (gate.check === 'fails-at-base-passes-now') {
+    return stageState.lockedTest?.command ?? ''
+  }
+  return gate.command ?? ''
 }
 
 const SHELL_COMMAND_NOT_FOUND =

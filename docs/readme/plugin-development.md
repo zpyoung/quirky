@@ -145,14 +145,8 @@ the placeholder uses the CLI's stamped version.
   before it calls the notification service. The result's `delivered` flag describes
   desktop delivery. Mobile delivery uses the paired socket and its replay buffer.
   Only devices authorized at dispatch and still authorized at delivery can read it.
-- `pipelines.runs@1` requires `pipelines:read` and an approved project. Use
-  `ctx.pipelines.runs.list({limit, cursor})` for up to 100 runs per page and
-  `get({runId, cursor})` for paged stage details. A long stage may span multiple pages.
-  Pass the cursor back unchanged. Restart from the first page if the snapshot changes.
-  Gate output omits raw logs, prompts and paths.
-- Declare `pipeline.run.changed` and grant `events:subscribe` to receive a run ID
-  and revision. Use the event context's `panels.publish(topic, data)` to invalidate
-  panel data. Treat events as hints and fetch again on open or refresh.
+- To read pipeline runs, request the `quirky.pipelines` exports. Only listed consumers
+  can. See [Reading pipeline runs](plugin-sdk.md#reading-pipeline-runs).
 - `storage@1` with the `storage` capability provides `ctx.storage.get(key)` and
   `ctx.storage.keys()`. Use `ctx.storage.set(key, value)` from a preferences command.
 - The [worker declarations](../../src/packages/plugin-sdk/worker.d.ts) describe the
@@ -249,6 +243,9 @@ quirky plugin pack
 quirky plugin link .
 quirky plugin dev
 ```
+
+Run History reads from the `quirky.pipelines` plugin. Enable it and grant both plugins the
+same project. While it is disabled, the run list is empty and marked `degraded`.
 
 Approve the link and use the workspace jump palette (⌘J) to choose **Open Run History**.
 The panel lists runs for the granted project, including archived workstreams and

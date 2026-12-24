@@ -31,6 +31,19 @@ function valuesEqual(left: unknown, right: unknown): boolean {
   )
 }
 
+// a wait's age moves every tick; the card shows the newest one
+function withoutWaitAge(snapshot: WatcherTickTrace['snapshot']): unknown {
+  const reports = snapshot?.blockedOperations
+  return Array.isArray(reports)
+    ? {
+        ...snapshot,
+        blockedOperations: reports.map((report: unknown) =>
+          typeof report === 'object' && report !== null ? { ...report, waitAgeMs: null } : report
+        )
+      }
+    : snapshot
+}
+
 function sameGateContent(left: WatcherTickTrace['gate'], right: WatcherTickTrace['gate']): boolean {
   if (left === null || right === null) {
     return left === right
@@ -54,7 +67,7 @@ function sameSubstantiveContent(left: WatcherTickTrace, right: WatcherTickTrace)
   return (
     left.exitPath === right.exitPath &&
     left.contentIdentity === right.contentIdentity &&
-    valuesEqual(left.snapshot, right.snapshot) &&
+    valuesEqual(withoutWaitAge(left.snapshot), withoutWaitAge(right.snapshot)) &&
     valuesEqual(left.decision, right.decision) &&
     valuesEqual(left.declined, right.declined) &&
     sameGateContent(left.gate, right.gate) &&

@@ -1,6 +1,7 @@
 import type { ExecutionSnapshotStateQuery, ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import { redactDiagnostic } from '../history/usage-cost-rollup'
+import { currentReviewVerdict, isAuthorVerdict, reviewVerdictDigest } from './gate-member-results'
 import type { MemberGateCheckResult, PipelineRunRecord, StageRunState } from '../engine/run-state'
 
 export async function evaluateReviewerGateMembers(
@@ -17,7 +18,6 @@ export async function evaluateReviewerGateMembers(
 }> {
   const results: MemberGateCheckResult[] = []
   const degradedReasons: string[] = []
-  const authorSet = new Set(run.authorSessionIds)
   let independenceUnchecked = false
 
   const push = (
@@ -38,14 +38,13 @@ export async function evaluateReviewerGateMembers(
       inputFingerprint: fingerprint,
       attempt: stageState.attempts + 1,
       round: stageState.round,
+      reviewVerdictDigest: reviewVerdictDigest(stageState, run.authorSessionIds, member.memberKey),
       at
     })
   }
 
   for (const member of members) {
-    const verdict = stageState.verdicts.findLast(
-      (v) => v.round === stageState.round && v.memberKey === member.memberKey
-    )
+    const verdict = currentReviewVerdict(stageState, member.memberKey)
 
     if (!verdict) {
       push(
@@ -57,8 +56,7 @@ export async function evaluateReviewerGateMembers(
       )
       continue
     }
-    const session = stageState.sessions.find((s) => s.sessionId === verdict.bySessionId)
-    if (authorSet.has(verdict.bySessionId) || session?.taintedAsAuthor) {
+    if (isAuthorVerdict(stageState, run.authorSessionIds, verdict)) {
       push(
         member,
         'failed',
@@ -135,7 +133,7 @@ export async function evaluateReviewerGateMembers(
     push(
       member,
       'verified',
-      'reviewer_passed',
+      verdict.relayed ? 'reviewer_pass_relayed' : 'reviewer_passed',
       verdict.independenceUnchecked
         ? `Reviewer passed (Quirky did not check that the reviewer is a different agent)${verdict.summary ? `: ${verdict.summary}` : '.'}`
         : verdict.summary || 'Independent reviewer passed.',

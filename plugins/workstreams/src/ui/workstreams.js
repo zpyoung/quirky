@@ -380,6 +380,15 @@ function summaryOutdated(ws) {
   )
 }
 
+/** A question saved for the owner that no inbox holds yet reads as not sent, with why. */
+function unsentStatus(decision) {
+  const p = t.progress
+  if (decision.state !== 'waiting-on-you' || decision.approvalId || !decision.submitOperationId) {
+    return null
+  }
+  return decision.unsentReason ? `${p.unsent} (${p[decision.unsentReason]})` : p.unsent
+}
+
 /** The reported next step while it is current, otherwise the next step the tasks and decisions show. */
 function nextStep(ws, pending) {
   const p = t.progress
@@ -388,7 +397,7 @@ function nextStep(ws, pending) {
   }
   const decision = pending[0]
   if (decision) {
-    return `${p[decision.state]}: ${decision.question}`
+    return `${unsentStatus(decision) ?? p[decision.state]}: ${decision.question}`
   }
   return (
     ws.todos.find((todo) => todo.state === 'in-progress')?.text ||
@@ -467,7 +476,9 @@ function renderProgress(ws) {
             'ul',
             {},
             pending.map((decision) =>
-              el('li', { text: `${p[decision.state]}: ${decision.question}` })
+              el('li', {
+                text: `${unsentStatus(decision) ?? p[decision.state]}: ${decision.question}`
+              })
             )
           )
         ])
@@ -926,7 +937,7 @@ function renderDecisionsTab() {
     ...(allDecisions.length
       ? allDecisions.map(({ ws, dec }) =>
           el('div', { className: 'ws-row' }, [
-            el('span', { text: `[${dec.state}] ${ws.name}: ${dec.question}` }),
+            el('span', { text: `[${unsentStatus(dec) ?? dec.state}] ${ws.name}: ${dec.question}` }),
             dec.state !== 'settled'
               ? el('button', {
                   type: 'button',
@@ -1086,7 +1097,8 @@ onPanelSlot(({ slotId, projectKey, resourceId }) => {
   if (slotId !== 'workstreams-workspace' || !projectKey || !resourceId) {
     return
   }
-  target = { projectKey, decisionId: resourceId }
+  // a reopened question is known to the host by its decision id plus a generation suffix
+  target = { projectKey, decisionId: resourceId.replace(/:g\d+$/, '') }
   targeted = true
   if (applyTarget()) {
     void loadData()

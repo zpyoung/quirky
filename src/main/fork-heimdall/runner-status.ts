@@ -33,24 +33,40 @@ export class WatcherRunnerStatusLifecycle {
 
   park(runner: WatcherRunner, reason: WatcherParkReason): void {
     if (runner.enrollment.enabled) {
-      runner.enrollment = this.dependencies.persistEnabled(runner, false)
-      this.append(runner, {
-        eventId: this.dependencies.createId(),
-        watcherId: runner.enrollment.watcherId,
-        atMs: this.dependencies.now(),
-        origin: 'owner',
-        class: 'fact',
-        kind: 'escalation',
-        escalationId: parkEscalationId(runner.enrollment.watcherId, reason),
-        escalationKind: `park-${reason.kind}`,
-        status: 'open',
-        foldCount: 1,
-        reason: describeParkReason(reason)
-      })
-      if (reason.kind === 'stop-predicate' && reason.messageId !== undefined) {
-        this.appendWorkerEscalationConsumedMarker(runner, reason.messageId)
-      }
+      this.recordPark(runner, reason)
     }
+    this.publishParked(runner, reason)
+  }
+
+  /** `park`, but also writes the park row when a crash left the watcher disabled without one. */
+  completePark(runner: WatcherRunner, reason: WatcherParkReason): void {
+    this.recordPark(runner, reason)
+    this.publishParked(runner, reason)
+  }
+
+  private recordPark(runner: WatcherRunner, reason: WatcherParkReason): void {
+    if (runner.enrollment.enabled) {
+      runner.enrollment = this.dependencies.persistEnabled(runner, false)
+    }
+    this.append(runner, {
+      eventId: this.dependencies.createId(),
+      watcherId: runner.enrollment.watcherId,
+      atMs: this.dependencies.now(),
+      origin: 'owner',
+      class: 'fact',
+      kind: 'escalation',
+      escalationId: parkEscalationId(runner.enrollment.watcherId, reason),
+      escalationKind: `park-${reason.kind}`,
+      status: 'open',
+      foldCount: 1,
+      reason: describeParkReason(reason)
+    })
+    if (reason.kind === 'stop-predicate' && reason.messageId !== undefined) {
+      this.appendWorkerEscalationConsumedMarker(runner, reason.messageId)
+    }
+  }
+
+  private publishParked(runner: WatcherRunner, reason: WatcherParkReason): void {
     runner.status = {
       ...runner.status,
       enabled: false,

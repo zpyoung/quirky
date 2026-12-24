@@ -63,6 +63,19 @@ function bounded(input: InboxItemInput): InboxItemInput {
   }
 }
 
+/** `item` without the claim `claim` made on it, for an action that failed. */
+export function withClaimReleased(
+  item: InboxItem,
+  claim: NeedsYouResolution,
+  now: number
+): InboxItem {
+  if (item.resolution?.at !== claim.at || item.resolution.by !== claim.by) {
+    return item
+  }
+  // its source ended it while the action ran, so nobody answered it
+  return { ...item, resolution: item.state === 'resolved' ? { by: 'source', at: now } : null }
+}
+
 /**
  * One host's attention ledger: every item that waits on you or is worth a look, whether or not the
  * avatar runs. It is the avatar's inbox generalized, not a second store. Judgment kinds go through
@@ -132,9 +145,13 @@ export class NeedsYouLedger {
   }
 
   /** `resolve` for every open item of this host whose key `matches`, for a source deleted with its items. */
-  resolveWhere(matches: (holdKey: string) => boolean, resolution?: NeedsYouResolution): void {
+  resolveWhere(
+    matches: (holdKey: string, kind: InboxItem['kind']) => boolean,
+    resolution?: NeedsYouResolution
+  ): void {
     try {
-      for (const item of this.ownItems(OPEN_STATES).filter((open) => matches(open.holdKey))) {
+      const open = this.ownItems(OPEN_STATES)
+      for (const item of open.filter((each) => matches(each.holdKey, each.kind))) {
         this.finish(item, resolution)
       }
     } catch (error) {
@@ -207,11 +224,15 @@ export class NeedsYouLedger {
 
   /** Gives back a claim whose action failed, so the item can be answered again. */
   unclaim(itemId: string, resolution: NeedsYouResolution): void {
-    this.deps.persistence.transition([itemId], OPEN_STATES, (open) =>
-      open.resolution?.at === resolution.at && open.resolution.by === resolution.by
-        ? { ...open, resolution: null }
-        : open
+    const [changed] = this.deps.persistence.transition(
+      [itemId],
+      [...OPEN_STATES, 'resolved'],
+      (current) => withClaimReleased(current, resolution, this.now())
     )
+    // listeners already heard it end as answered
+    if (changed?.state === 'resolved') {
+      this.publish(itemId)
+    }
   }
 
   /** Tells listeners about an item changed outside the ledger, such as one the avatar settled. */

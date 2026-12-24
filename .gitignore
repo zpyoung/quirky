@@ -125,6 +125,7 @@ docs/**
 !docs/reference/
 !docs/reference/cross-platform-support.md
 !docs/reference/git-workflow.md
+!docs/reference/plugin-platform-qualification.md
 !docs/reference/recovery-guarantees.md
 !docs/reference/test-antipatterns.md
 !docs/audits/

@@ -31,6 +31,7 @@ import {
 } from '../desktop-browser-bridge-protocol'
 import { RegisterDeviceKeyParamsSchema } from '../device-key-registration-contract'
 import {
+  BlockedOperationAnswerRequestSchema,
   EmptyHeimdallRequestSchema,
   HeimdallUnsubscribeRequestSchema,
   WatcherCommandRequestSchema,
@@ -1503,6 +1504,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'gitlab.updateMRState': UpdateMrState,
   'gitlab.workItemByPath': WorkItemByPath,
   'gitlab.workItemDetails': WorkItemDetailsOfGitlabParams,
+  'heimdall:answerBlockedOperation': BlockedOperationAnswerRequestSchema,
+  'heimdall:blockedOperations': WatcherTargetSchema,
   'heimdall:command': WatcherCommandRequestSchema,
   'heimdall:detail': WatcherTargetSchema,
   'heimdall:fleet': EmptyHeimdallRequestSchema,

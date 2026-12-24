@@ -393,6 +393,16 @@ describe('opening from a Needs you question', () => {
     expect(panel.selected()).toContain('WRK2-11')
   })
 
+  it('selects the workstream of a question asked again after a reopen', async () => {
+    const panel = await openPanel({
+      projects,
+      activeByProject,
+      targetDuringProjects: { ...target, resourceId: `${decisionId}:g2` }
+    })
+
+    expect(panel.selected()).toContain('WRK2-11')
+  })
+
   it('switches a tab already showing another project', async () => {
     const panel = await openPanel({ projects, activeByProject })
     await panel.pickProject('project:workday-group-chat')
@@ -649,6 +659,28 @@ it('shows a decision waiting as Next when it was asked after the last report', a
   expect(panel.fact('Next')).toBe(
     'Waiting on you: Owner picks how to build: without the pipeline, as two one-off Feature runs, or hold.'
   )
+})
+
+it('says a saved question has not been sent to the owner, and why', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.update({
+    decisions: [
+      {
+        id: 'd1',
+        state: 'waiting-on-you',
+        question: 'Ship it?',
+        approvalId: null,
+        submitOperationId: 'request:approval',
+        unsentReason: 'refused',
+        requestedAt: 1,
+        answeredAt: null
+      }
+    ]
+  })
+  await panel.refresh()
+  expect(panel.fact('Next')).toBe('Not sent to you yet (the host refused it): Ship it?')
+  await panel.tab('decisions')
+  expect(panel.text()).toContain('[Not sent to you yet (the host refused it)] ')
 })
 
 it('keeps the reported Next while nothing changed after the report', async () => {

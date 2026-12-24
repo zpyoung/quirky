@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { blockedOperationWaitReport } from '../../shared/fork-heimdall/blocked-operation'
 import { deriveBudgetState } from '../../shared/fork-heimdall/budget'
 import {
   getInFlightAttempts,
@@ -14,6 +15,7 @@ import {
   type WatcherTickTrace
 } from '../../shared/fork-heimdall/tick-trace'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
+import { heimdallTracedOperations } from './blocked-operation-projection'
 import { dormantWatcherStatus } from './debug-report'
 import { readAndRefreshJudgmentSnapshot } from './judgment/mailbox-refresh'
 import type { RegisteredWatcherKind } from './registry'
@@ -32,6 +34,7 @@ import { WatcherRunnerTickState } from './runner-tick-state'
 import { WatcherRunnerWorkerLifecycle } from './runner-worker-lifecycle'
 import { releaseEligibleSettledWorkers, workerReleaseConfirmed } from './runner-worker-release'
 import { runOwnerDeviationTick } from './owner/deviation-tick'
+import { completeOwnerHandoffs } from './owner/owner-handoff-recovery'
 import { runStallScan } from './stall-scan'
 
 export class WatcherRunnerLoop {
@@ -264,6 +267,8 @@ export class WatcherRunnerLoop {
       runner.leaseRenewal?.dispose()
       runner.leaseGuard = lease.guard
       runner.leaseRenewal = lease.guard.renewLoop()
+      // before any snapshot read, so an unreachable workspace cannot hold back a human handoff
+      this.completeHandoffs(runner)
       if (!runner.recovered) {
         this.dependencies.budgetClock.recoverOnStart(runner.enrollment.watcherId)
         runner.recovered = true
@@ -428,6 +433,7 @@ export class WatcherRunnerLoop {
         getUnresolvedAttempts(this.dependencies.ledgerStore.read(runner.enrollment.watcherId))
           .length > 0
       if (runner.enrollment.terminalAtMs === null) {
+        this.traceBlockedOperations(runner, trace)
         this.dependencies.ledgerStore.appendTickTrace(runner.enrollment.watcherId, trace)
       }
       if (releaseAtEnd) {
@@ -438,6 +444,32 @@ export class WatcherRunnerLoop {
           await this.tickState.releaseLeaseGuard(runner, tickLease)
         }
       }
+    }
+  }
+
+  private completeHandoffs(runner: WatcherRunner): void {
+    completeOwnerHandoffs(
+      {
+        ledgerStore: this.dependencies.ledgerStore,
+        now: () => this.now(),
+        createId: () => this.createId()
+      },
+      runner.enrollment.watcherId,
+      runner.enrollment.paused,
+      (reason) => this.statusLifecycle.completePark(runner, reason)
+    )
+  }
+
+  /** Waiting operations, and ones settled since the last tick, in the trace's open snapshot record. */
+  private traceBlockedOperations(runner: WatcherRunner, trace: WatcherTickTrace): void {
+    const previous = runner.traces.findLast((candidate) => candidate.seq < trace.seq)
+    const reports = heimdallTracedOperations(
+      runner.enrollment,
+      this.dependencies.ledgerStore.read(runner.enrollment.watcherId),
+      previous?.startedAtMs ?? 0
+    ).map((operation) => blockedOperationWaitReport(operation, this.now()))
+    if (reports.length > 0) {
+      trace.snapshot = { ...trace.snapshot, blockedOperations: reports }
     }
   }
 

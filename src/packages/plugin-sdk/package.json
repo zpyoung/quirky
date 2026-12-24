@@ -16,6 +16,8 @@
       "quirky-source": "./chat-view.js",
       "default": "./chat-view.js"
     },
+    "./check-results": "./check-results.js",
+    "./check-results-fixtures": "./check-results-fixtures.js",
     "./panel": "./panel.js",
     "./panel.css": "./panel.css",
     "./test": "./test.js"

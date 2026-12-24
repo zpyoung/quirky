@@ -2,7 +2,7 @@ import { getLatestEscalations } from '../../shared/fork-heimdall/ledger-queries'
 import type { ApprovalScope, WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import { getApprovalEscalationsToResolve } from './approval-resolution'
 import type { HeimdallLedgerStore } from './ledger-store'
-import { OWNER_DEVIATION_ESCALATION_KIND } from './owner/deviation-ledger'
+import { answeredOwnerReason, OWNER_DEVIATION_ESCALATION_KIND } from './owner/deviation-ledger'
 
 export type AnswerEscalationPreparation =
   | { status: 'ready'; apply(): void }
@@ -11,7 +11,10 @@ export type AnswerEscalationPreparation =
 // The park entry's own escalationId embeds the owner-deviation escalation it is blocking on
 // (`parkEscalationId`); decoding it here is how a generic resume tells that deviation apart from an
 // unrelated, still-escalated one (a dispatch-scoped stall, say) sitting inertly in the same ledger.
-function ownerEscalationParkTarget(watcherId: string, parkEscalationId: string): string | null {
+export function ownerEscalationParkTarget(
+  watcherId: string,
+  parkEscalationId: string
+): string | null {
   const prefix = `park:${watcherId}:owner-escalation:`
   if (!parkEscalationId.startsWith(prefix)) {
     return null
@@ -115,7 +118,8 @@ export class WatcherControlEscalationLifecycle {
   prepareAnswerEscalation(
     watcherId: string,
     escalationId: string,
-    body: string
+    body: string,
+    operationId: string | null = null
   ): AnswerEscalationPreparation {
     const ledger = this.dependencies.ledger.read(watcherId)
     const latest = getLatestEscalations(ledger)
@@ -146,12 +150,15 @@ export class WatcherControlEscalationLifecycle {
       status: 'ready',
       apply: () => {
         const atMs = this.dependencies.now()
+        const eventId = this.dependencies.createId()
+        const reason = answeredOwnerReason(ledger, deviationEntry, eventId, operationId)
         this.dependencies.ledger.append({
           ...deviationEntry,
-          eventId: this.dependencies.createId(),
+          eventId,
           atMs,
           status: 'open',
           foldCount: 1,
+          ...(reason === undefined ? {} : { reason }),
           humanReply: { body, atMs }
         })
         this.dependencies.ledger.append({
@@ -167,7 +174,11 @@ export class WatcherControlEscalationLifecycle {
 
   appendDisarmTransitions(watcherId: string): void {
     for (const entry of getLatestEscalations(this.dependencies.ledger.read(watcherId))) {
-      if (entry.status !== 'open') {
+      // an escalated owner deviation left behind would never reach the owner or you again
+      const waiting =
+        entry.status === 'open' ||
+        (entry.status === 'escalated' && entry.escalationKind === OWNER_DEVIATION_ESCALATION_KIND)
+      if (!waiting) {
         continue
       }
       this.dependencies.ledger.append({

@@ -1,5 +1,14 @@
-import { HEIMDALL_CHANNELS } from '../../shared/fork-heimdall/api'
+import { HEIMDALL_CHANNELS, type BlockedOperationsResult } from '../../shared/fork-heimdall/api'
+import type {
+  BlockedOperationOutcome,
+  BlockedOperationRefusal
+} from '../../shared/fork-heimdall/blocked-operation'
 import {
+  answerableBlockedOperation,
+  blockedOperationAnswerCommand
+} from '../../shared/fork-heimdall/blocked-operation-answer'
+import {
+  HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY,
   HEIMDALL_COMMANDS_RUNTIME_CAPABILITY,
   HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_ANSWER_ESCALATION_RUNTIME_CAPABILITY,
@@ -13,10 +22,11 @@ import type {
 } from '../../shared/fork-heimdall/fleet-types'
 import { OWNER_INTERVENTION_TEXT_MAX_LENGTH } from '../../shared/fork-heimdall/owner/intervention'
 import type { RuntimeStatus } from '../../shared/runtime-types'
+import { randomUUID } from 'node:crypto'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../flags'
 import { printResult } from '../format'
-import { RuntimeClientError } from '../runtime/types'
+import { RuntimeClientError, type RuntimeRpcSuccess } from '../runtime/types'
 import { formatWatcherCommandResult } from './watcher-text-format'
 import {
   latestApprovalScopeForEscalation,
@@ -39,12 +49,88 @@ const CAPABILITY_DESCRIPTIONS: Record<string, string> = {
   [HEIMDALL_WATCHER_DELETE_RUNTIME_CAPABILITY]: 'permanent watcher deletion'
 }
 
+/** Sends a command another way when the host supports it; null falls back to `heimdall:command`. */
+type GuardedSend = (
+  row: WatcherFleetEntry,
+  command: WatcherCommand,
+  context: HandlerContext,
+  capabilities: readonly string[] | undefined
+) => Promise<RuntimeRpcSuccess<WatcherCommandResult> | null>
+
+const REFUSAL_REASONS: Record<
+  BlockedOperationRefusal,
+  Extract<WatcherCommandResult, { status: 'refused' }>['reason']
+> = {
+  'wrong-scope': 'owner-conflict',
+  'stale-occurrence': 'stale-revision',
+  'stale-generation': 'stale-revision',
+  'stale-revision': 'stale-revision',
+  'displaced-responder': 'invalid-state',
+  'already-settled': 'invalid-state',
+  'not-permitted': 'invalid-state',
+  'operation-conflict': 'invalid-state',
+  'invalid-command': 'invalid-command',
+  'owner-unreachable': 'owner-unreachable',
+  'unsupported-capability': 'unsupported-capability'
+}
+
+function commandResult(outcome: BlockedOperationOutcome): WatcherCommandResult {
+  switch (outcome.status) {
+    case 'applied':
+      return { status: 'applied', appliedAtMs: outcome.appliedAtMs }
+    case 'refused':
+      return {
+        status: 'refused',
+        reason: REFUSAL_REASONS[outcome.reason],
+        detail: outcome.detail
+      }
+    case 'indeterminate':
+      return outcome
+  }
+}
+
+const answerPinnedEscalation: GuardedSend = async (row, command, context, capabilities) => {
+  if (
+    command.kind !== 'answer-escalation' ||
+    !capabilities?.includes(HEIMDALL_BLOCKED_OPERATION_RUNTIME_CAPABILITY)
+  ) {
+    return null
+  }
+  const read = await context.client.call<BlockedOperationsResult>(
+    HEIMDALL_CHANNELS.blockedOperations,
+    row.target
+  )
+  if (read.result.operations === null) {
+    return null
+  }
+  const operation = answerableBlockedOperation(read.result.operations, command.escalationId)
+  if (!operation) {
+    return {
+      ...read,
+      result: {
+        status: 'refused',
+        reason: 'invalid-state',
+        detail: `Owner escalation ${command.escalationId} is not awaiting an answer`
+      }
+    }
+  }
+  const response = await context.client.call<BlockedOperationOutcome>(
+    HEIMDALL_CHANNELS.answerBlockedOperation,
+    {
+      target: row.target,
+      command: blockedOperationAnswerCommand(operation, `cli:${randomUUID()}`, command.body)
+    }
+  )
+  return { ...response, result: commandResult(response.result) }
+}
+
 async function runCommand(
   context: HandlerContext,
   watcherId: string,
   factory: CommandFactory,
   appliedText: (command: WatcherCommand) => string,
-  extraCapability?: string
+  extraCapability?: string,
+  guarded?: GuardedSend
 ): Promise<void> {
   const status = await context.client.call<RuntimeStatus>('status.get')
   const capabilities = status.result.capabilities
@@ -62,11 +148,13 @@ async function runCommand(
 
   const row = await resolveWatcherRow(context.client, watcherId)
   const command = await factory(row, context)
-  const response = await context.client.call<WatcherCommandResult>(HEIMDALL_CHANNELS.command, {
-    target: row.target,
-    expectedOwner: row.ownerFence,
-    command
-  })
+  const response =
+    (await guarded?.(row, command, context, capabilities)) ??
+    (await context.client.call<WatcherCommandResult>(HEIMDALL_CHANNELS.command, {
+      target: row.target,
+      expectedOwner: row.ownerFence,
+      command
+    }))
   if (response.result.status !== 'applied') {
     process.exitCode = 1
   }
@@ -160,7 +248,8 @@ export const HEIMDALL_COMMAND_HANDLERS: Record<string, CommandHandler> = {
       watcherId,
       () => ({ kind: 'answer-escalation', escalationId, body }),
       () => `Answered owner escalation ${escalationId} for Heimdall watcher ${watcherId}.`,
-      HEIMDALL_WATCHER_ANSWER_ESCALATION_RUNTIME_CAPABILITY
+      HEIMDALL_WATCHER_ANSWER_ESCALATION_RUNTIME_CAPABILITY,
+      answerPinnedEscalation
     )
   },
   'heimdall stop-worker': async ({ flags, ...context }) => {

@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import { isDeepStrictEqual } from 'node:util'
+import type { BlockedOperation } from '../../shared/fork-heimdall/blocked-operation'
 import {
   WatcherFleetParallelSummarySchema,
   WatcherTargetSchema,
@@ -14,6 +15,8 @@ import { getInFlightAttempts } from '../../shared/fork-heimdall/ledger-queries'
 import type { WatcherListEntry } from '../../shared/fork-heimdall/watcher-types'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import type { Store } from '../persistence'
+import { heimdallBlockedOperations } from './blocked-operation-projection'
+import { reconcileOwnerItems } from './owner/deviation-ledger'
 import {
   buildHeimdallDebugReport,
   collapseWatcherHomeDirectory,
@@ -136,6 +139,17 @@ export class KernelReadModel {
       return this.projectFleetEntry(record, projection)
     })
     return { entries: sortLocalFleetByAttention(entries), generatedAtMs }
+  }
+
+  /** Unsettled operations only. */
+  blockedOperations(record: EnrollmentRecord): BlockedOperation[] {
+    const { watcherId } = record
+    const ledger = this.dependencies.ledger.read(watcherId)
+    const operations = heimdallBlockedOperations(record, ledger, {
+      nextWakeAtMs: this.dependencies.runner(watcherId)?.status.nextPulseAtMs ?? null
+    }).filter((operation) => operation.settled === null)
+    reconcileOwnerItems(ledger, operations)
+    return operations
   }
 
   async detail(untrustedTarget: WatcherTarget, record: EnrollmentRecord): Promise<WatcherDetail> {
