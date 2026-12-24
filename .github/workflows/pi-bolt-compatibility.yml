@@ -51,6 +51,11 @@ jobs:
           node config/scripts/pi-bolt-probe/run-pi-bolt-probe.mjs --expect \
             --pi-bolt "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" \
             --results-dir "$RUNNER_TEMP/pi-bolt-report" | tee "$RUNNER_TEMP/summary.txt"
+      - name: Take each hook away in turn and check that only the modules that need it are lost
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-hook-isolation.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Show the result of every check
         if: ${{ !cancelled() }}
         run: |
