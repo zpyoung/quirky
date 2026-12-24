@@ -338,6 +338,8 @@ test.describe('workspace selection', () => {
     await scope.selectOption('folder:reserve')
     await expect(scope).toHaveValue('folder:reserve')
     await status.dispatchEvent('click')
+    await expect(scope).toHaveValue('folder:reserve')
+    await scope.selectOption('folder:archive')
     await expect(scope).toHaveValue('folder:archive')
     await expect(frame.getByRole('button', { name: /ARC-41.*Review the archive/ })).toBeVisible()
     await page.locator('[data-project-group-header-id="root"]').hover()
