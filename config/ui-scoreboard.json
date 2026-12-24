@@ -310,6 +310,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pipeline-launch",
+      "sourceSha": "f0efa6ee63f57f7217ee804f44688d7fffa8f8e2",
+      "runId": 51512613141,
+      "specs": ["tests/e2e/pipeline-launch.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-release-preview",
       "sourceSha": "853c138b2329cea98a4212a52a64d4d765295428",
       "runId": 49115422569,

@@ -111,6 +111,48 @@
   border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
 }
 
+.launch-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-block: 12px;
+  border-block: 1px solid var(--border);
+}
+
+.launch-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.launch-form :is(select, button) {
+  font: inherit;
+  padding: 8px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.launch-form .primary-action {
+  align-self: flex-start;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.launch-form :disabled {
+  opacity: 0.5;
+}
+
+.launch-form :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.launch-form [role='alert'] {
+  color: var(--destructive);
+}
+
 .row-actions {
   display: flex;
   flex-wrap: wrap;
