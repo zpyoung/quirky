@@ -23,7 +23,7 @@ import {
   structuredAgentSessionTabId
 } from '../../../shared/structured-agent-session-projection'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
-import { finalProseQuestion } from '../../../shared/agent-prose-question'
+import { finalProseQuestionTitle } from '../../../shared/agent-prose-question'
 import { structuredAgentSessionAssistantProse } from '../../../shared/structured-agent-session-latest-request'
 import type { StructuredPromptSnapshot } from '../../native-chat/agent-session-wire/structured-agent-session-turn-completion-feed'
 import { botWorkerAsks, routeBotWorkerAsk } from '../../bots/bot-worker-ask-binding'
@@ -95,7 +95,7 @@ function describeQuestion(body: AgentJournalQuestionItem): PromptDescription {
 function describePrompt(body: AgentJournalItemBody): PromptDescription | null {
   if (body.kind === 'message' && body.role === 'assistant') {
     const prose = structuredAgentSessionAssistantProse(body)
-    const question = finalProseQuestion(prose)
+    const question = finalProseQuestionTitle(prose)
     return question === null
       ? null
       : {

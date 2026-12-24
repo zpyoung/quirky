@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { finalProseQuestion, presentTerminalProseQuestion } from './agent-prose-question'
+import {
+  finalProseQuestion,
+  finalProseQuestionTitle,
+  presentTerminalProseQuestion
+} from './agent-prose-question'
 
 const CHOICES = '- A (recommended): Refund only recorded charges.\n- B: Add a reservation method.'
 const CHECKS =
@@ -423,4 +427,123 @@ ${ending}`
   ])('does not revive a resolved or non-prose question: %s', (message) => {
     expect(finalProseQuestion(message)).toBeNull()
   })
+})
+
+// real avatar and Codex replies that Needs you misread, kept verbatim
+const AVATAR_REPORT_WITH_QUESTION = `Digest workstreams: nothing closed. The close preview fails with \`invalid_argument: Invalid input\`. None of them has open work, so there's nothing you need to keep:
+
+- **Merged:** 11 in the service project, plus \`WRK3-3\` in the web project.
+- **Never started:** "My week as text", "Copy my week as a summary" and "Weekly summary to paste".
+
+That makes 15 (your 14 and the one in web). You can try closing them from the Workstreams panel.
+
+**Now running**
+- **Shorter week summary (WRK2-18):** it comes to 14 lines on this week's data, though some lines are long enough to wrap.[[relayed:itm_01MAJG6TYMXC42KHMBMH3VNY7D]] A Codex is checking it, then it merges and your digest restarts.
+- **WRK6-13:** quiet hours is in, so I've started a Codex on it. It will open a pull request and stop there, since you didn't say to merge this one. Should it be checked and merged like the others?`
+
+const AVATAR_CHOICE_FOR_YOU = `ShopScout now picks the better buy and says why in one line. [PR #60](https://github.com/zpyoung/workday-shopscout/pull/60) is merged and WRK6-21 shows done.
+
+- **How it weighs:** the before-tax total counts in favour of listed-new items (10%) and eBay sellers rated 98% or higher with 100+ ratings (5%).[[relayed:itm_01MAJW36S7V81R95YRGE8FEQPC]]
+- **To try it:** your running copy isn't updated. Once it is, open a saved Shopping answer and Compare two or three offers. I can have an agent update it, with Facebook left off.
+- **One choice for you:** a badly rated eBay seller currently isn't marked down. Should it be?`
+
+const CODEX_LAYOUT_CHOICE = `\`pando list\` currently prints full paths without checking terminal width. At 60 columns, one of your actual worktree paths wraps like this:
+
+\`\`\`text
+ /Users/zpyoung/.workday-copy/home/quirky/workspaces/workda
+y-pando/changelog-and-help
+ Branch: zpyoung/fix-health-reap-config
+ Last used: 2h ago
+\`\`\`
+
+### Option 1 — Smart truncation (recommended)
+
+Shorten long paths in the middle, preserving the worktree name.
+
+\`\`\`text
+ ~/…/workday-pando/changelog-and-help
+ Branch: zpyoung/fix-health-reap-config
+ Last used: 2h ago
+\`\`\`
+
+Easy to scan, fewer lines, but hides part of the path.
+
+### Option 2 — Intelligent wrapping
+
+Break paths at directory boundaries and indent continuation lines.
+
+\`\`\`text
+ /Users/zpyoung/.workday-copy/home/quirky/
+ workspaces/workday-pando/changelog-and-help
+ Branch: zpyoung/fix-health-reap-config
+ Last used: 2h ago
+\`\`\`
+
+Preserves all information, but takes more vertical space.
+
+Both would adapt automatically to terminal width, handle other long fields, and preserve wide-terminal output and \`--json\` behavior.
+
+**Which do you prefer, 1 or 2?** I'll wait for your choice before creating the worktree, implementing the fix, testing it, and opening a PR.`
+
+const AVATAR_STATUS_NAMING_A_QUESTION = `\`pando open\` now takes the plain folder name ([PR #44](https://github.com/zpyoung/workday-pando/pull/44), merged). Try \`pando open login\`, where \`login\` is a worktree's folder. WRK4-23 is marked done.
+
+- **\`pando list --merged\`:** I told its Claude to bring it onto the new \`main\` before rerunning the check. A Codex review follows.
+- **"Why didn't you fire?":** [PR #44 in Runewright](https://github.com/zpyoung/workday-runewright/pull/44) passed its Mac checks, and a Claude is now reviewing it before merge.`
+
+const CODEX_FINISHED_WITH_TIP =
+  '**Try it:** Run `pnpm dev`, press `?` anywhere, then Esc. Try it while editing a layout name and during a running wave. The wave should wait while help is open and resume when you close it.'
+
+describe('finalProseQuestionTitle', () => {
+  it.each([
+    [
+      AVATAR_REPORT_WITH_QUESTION,
+      "WRK6-13: quiet hours is in, so I've started a Codex on it. It will open a pull request and stop there, since you didn't say to merge this one. Should it be checked and merged like the others?"
+    ],
+    [
+      AVATAR_CHOICE_FOR_YOU,
+      "One choice for you: a badly rated eBay seller currently isn't marked down. Should it be?"
+    ],
+    [
+      CODEX_LAYOUT_CHOICE,
+      'Which do you prefer, 1 or 2? Option 1 — Smart truncation (recommended); Option 2 — Intelligent wrapping'
+    ],
+    [
+      `Which should I use?\n\n${CHOICES}\n\n${CHECKS}`,
+      'Which should I use? A (recommended): Refund only recorded charges; B: Add a reservation method'
+    ]
+  ])('shows the question asked at the end in plain text: %s', (message, title) => {
+    expect(finalProseQuestionTitle(message)).toBe(title)
+  })
+
+  it.each([AVATAR_STATUS_NAMING_A_QUESTION, CODEX_FINISHED_WITH_TIP])(
+    'does not ask anything when the only question mark names a thing or a key: %s',
+    (message) => {
+      expect(finalProseQuestion(message)).toBeNull()
+      expect(finalProseQuestionTitle(message)).toBeNull()
+    }
+  )
+
+  it.each([
+    [
+      AVATAR_STATUS_NAMING_A_QUESTION.replace(
+        'before merge.',
+        'before merge. Should I merge it once the review passes?'
+      ),
+      '"Why didn\'t you fire?": PR #44 in Runewright passed its Mac checks, and a Claude is now reviewing it before merge. Should I merge it once the review passes?'
+    ],
+    [
+      `${AVATAR_STATUS_NAMING_A_QUESTION}\n\nShould I rename "Why didn't you fire?" to "Explain a miss"? Nothing else is waiting.`,
+      'Should I rename "Why didn\'t you fire?" to "Explain a miss"?'
+    ],
+    [
+      `${CODEX_FINISHED_WITH_TIP} Should I also add \`?\` to the help page?`,
+      'Try it while editing a layout name and during a running wave. The wave should wait while help is open and resume when you close it. Should I also add ? to the help page?'
+    ]
+  ])(
+    'keeps a real question that quotes a name or has a sentence after it: %s',
+    (message, title) => {
+      expect(finalProseQuestion(message)).not.toBeNull()
+      expect(finalProseQuestionTitle(message)).toBe(title)
+    }
+  )
 })
