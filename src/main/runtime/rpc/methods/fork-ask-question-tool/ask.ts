@@ -116,6 +116,23 @@ export const ASK_METHODS = [
     // C3/C4 own attribution and capability gating: register never blocks, and an ask is never
     // durably inserted for a surface no attached client can render.
     handler: async (params, { runtime, orchestrationCaller }) => {
+      if (
+        isApprovalRequestId(params.requestId) ||
+        params.requestId.startsWith(AVATAR_FLOOR_REQUEST_ID_PREFIX)
+      ) {
+        throw new PublicRpcError(
+          'invalid_argument',
+          'reserved_request_id',
+          [
+            {
+              command: 'use a different requestId',
+              why: 'approval- and avatar-floor- are reserved'
+            }
+          ],
+          undefined,
+          "Request IDs starting with approval- or avatar-floor- are reserved for Quirky's own approval gates."
+        )
+      }
       const validation = validateAskSpec(params.spec)
       if (!validation.ok) {
         throw new Error(formatSpecErrors(validation.errors))
