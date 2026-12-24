@@ -250,6 +250,11 @@ function getRetainedEntriesByWorktree(
   return entriesByWorktree
 }
 
+/** Workspace attribution from the live feed, including agents whose tabs have not hydrated. */
+export function selectLiveAgentWorktreeIds(state: WorktreeAgentRowsState): string[] {
+  return [...getLiveEntriesByWorktree(state).keys()]
+}
+
 export function selectLiveAgentStatusEntriesForWorktree(
   state: WorktreeAgentRowsState,
   worktreeId: string

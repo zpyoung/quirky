@@ -6,6 +6,7 @@ import {
   type DashboardWorkspace
 } from '../../../../shared/dashboard-snapshot'
 import { dashboardAskSummary } from './dashboard-ask-summary'
+import { dashboardSessionWorkspaceIds } from './dashboard-session-workspaces'
 import type { RepoIcon } from '../../../../shared/repo-icon'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import {
@@ -103,7 +104,14 @@ export function buildDashboardSnapshot(
   const generatedTitlesEnabled = state.settings?.tabAutoGenerateTitle === true
   const showIdle = state.settings?.experimentalAgentDashboardShowIdle === true
   const turnRecords = readAgentRowTurnRecords(state)
-  const activeWorktrees = collectActiveDashboardWorkspaces(state, includeCardDetails)
+  const activeWorktrees = collectActiveDashboardWorkspaces(
+    state,
+    includeCardDetails,
+    dashboardSessionWorkspaceIds(state)
+  )
+  const sessionOnlyWorkspaceIds = new Set(
+    activeWorktrees.filter((workspace) => workspace.sessionOnly).map(({ worktree }) => worktree.id)
+  )
   const filterOptions =
     options.includeFilterOptions === false
       ? undefined
@@ -276,8 +284,8 @@ export function buildDashboardSnapshot(
       ? {
           launchableAgentsByWorktreeId: buildDashboardWorktreeLaunchOptions(
             state,
-            cards,
-            workspaces
+            cards.filter((card) => !sessionOnlyWorkspaceIds.has(card.worktreeId)),
+            workspaces?.filter((workspace) => !sessionOnlyWorkspaceIds.has(workspace.worktreeId))
           )
         }
       : {}),
