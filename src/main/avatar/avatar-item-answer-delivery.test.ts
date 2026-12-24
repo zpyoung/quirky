@@ -6,6 +6,7 @@ import { formatInboxBatchEnvelope } from '../../shared/avatar/avatar-envelopes'
 import type { InboxBatch, InboxItem, InboxItemKind } from '../../shared/avatar/avatar-types'
 import { AvatarDatabase } from './avatar-database'
 import { inboxItem } from './avatar-gate.test-fixture'
+import { AVATAR_HELD_CALL_METHOD } from './avatar-held-call-reply'
 import { AvatarInbox } from './avatar-inbox'
 import { watchAvatarItemAnswers } from './avatar-item-answer-delivery'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
@@ -87,6 +88,30 @@ describe('item answers delivered to the avatar', () => {
     }
     return batch
   }
+
+  it('wakes the avatar with how a call that outlived its turn on a card ended', async () => {
+    stores.log.append({
+      kind: 'held',
+      target: null,
+      body: { verb: 'worktree.rm', host: AVATAR_LOCAL_HOST_ID, reasons: ['destructive'] }
+    })
+    stores.log.append({
+      kind: 'held',
+      target: null,
+      body: {
+        method: AVATAR_HELD_CALL_METHOD,
+        verb: 'worktree.rm',
+        host: AVATAR_LOCAL_HOST_ID,
+        outcome: 'ran',
+        result: '{"removed":true}'
+      }
+    })
+
+    await expect.poll(() => woken.length).toBe(1)
+    expect(woken[0]?.userActions.map((entry) => entry.body)).toEqual([
+      expect.objectContaining({ method: AVATAR_HELD_CALL_METHOD, outcome: 'ran' })
+    ])
+  })
 
   it("tells the avatar a workstream's decision already reached the workstream", async () => {
     stores.inbox.save(

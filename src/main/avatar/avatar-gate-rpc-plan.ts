@@ -365,7 +365,7 @@ export async function planRpcCall(
         (call.method === 'plugins.runAction' || !targetInScope)
       : !botMayAct(svc, frame.bot.botId, call, resolved))
   ) {
-    reasons.push(svc.agentReadTargets(frame.turn).length > 0 ? 'unsolicited' : 'out-of-scope')
+    reasons.push(svc.agentReadsFor(frame).length > 0 ? 'unsolicited' : 'out-of-scope')
   }
   if (call.uncapped) {
     reasons.push('uncapped-loop')

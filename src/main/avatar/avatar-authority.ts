@@ -7,6 +7,7 @@ import type { AvatarAgentPort } from './avatar-agent-message'
 import { avatarTerminalWriteLog, readAvatarAgentPresence } from './avatar-agent-presence'
 import { sendAvatarAgentMessage } from './avatar-agent-send'
 import { holdForYou } from './avatar-floor-hold'
+import { AVATAR_HELD_CALL_REPLY_MS } from './avatar-held-call-reply'
 import { AvatarQuestionAnswerer } from './avatar-question-answer'
 import { AvatarGate, type AvatarHoldPort, type AvatarSessionPort } from './avatar-gate'
 import { currentBotSession, type AvatarBotVerbPort, type GateBotPort } from './avatar-gate-bots'
@@ -176,7 +177,9 @@ export function createAvatarAuthority(options: AvatarAuthorityOptions): {
       holdForYou(options.runtime.getAskServices().registry, input, signal),
     isDestructive: isDestructiveAvatarMethod,
     hostIds: () => [AVATAR_LOCAL_HOST_ID, ...rpc.pairedHostIds()],
-    ...(options.bots === undefined ? {} : { bots: options.bots }),
+    ...(options.bots === undefined
+      ? { heldCallReplyMs: AVATAR_HELD_CALL_REPLY_MS }
+      : { bots: options.bots }),
     ...(options.botVerbs === undefined ? {} : { botVerbs: options.botVerbs })
   })
   return { gate, settlement }

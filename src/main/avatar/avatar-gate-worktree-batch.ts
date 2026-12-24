@@ -20,11 +20,14 @@ const REMOVED = z.looseObject({ removed: z.literal(true) })
 type BatchRow = { worktree: string; outcome: 'removed' | 'kept' | 'unconfirmed'; reason?: string }
 type Removal = { frame: CallFrame; plan: RpcPlan; candidate: AvatarWorktreeRemovalCandidate }
 
-/** Cancels a batch's approval and pending host request with either its MCP call or its turn. */
+/**
+ * Cancels a batch's approval and pending host request with either its MCP call or its turn,
+ * until its card outlives the turn; then only the card's answer ends it.
+ */
 export class AvatarWorktreeBatchCalls {
   private readonly calls = new Map<string, Set<AbortController>>()
 
-  /** Runs one batch only while its avatar turn remains active. */
+  /** Runs one batch while its avatar turn remains active, or after its card outlived that turn. */
   async run(
     svc: AvatarGateServices,
     frame: CallFrame,
@@ -43,9 +46,11 @@ export class AvatarWorktreeBatchCalls {
     const pending = this.calls.get(turnId) ?? new Set<AbortController>()
     pending.add(controller)
     this.calls.set(turnId, pending)
+    const stopWatchingRelease = frame.heldReply?.onRelease(() => pending.delete(controller))
     try {
       return await removeWorktreeBatch(svc, { ...frame, signal: controller.signal }, args)
     } finally {
+      stopWatchingRelease?.()
       frame.signal?.removeEventListener('abort', abort)
       pending.delete(controller)
       if (pending.size === 0) {

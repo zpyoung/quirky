@@ -21,12 +21,10 @@ import {
 import { avatarCheckFacts } from './avatar-check-facts'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import {
+  invokeAgentMessage,
+  invokeQuestionAnswer,
   parseLocalInHostArgs,
-  planAgentMessage,
-  planInHostVerb,
-  planQuestionAnswer,
-  runAgentMessage,
-  runQuestionAnswer
+  planInHostVerb
 } from './avatar-gate-agent-verbs'
 import { assertBotStillAuthorized, invokeBotInHost } from './avatar-gate-bot-verbs'
 import {
@@ -60,6 +58,7 @@ import { agentReadLabel, buildTurnScope, TurnScopeCache } from './avatar-turn-sc
 import { avatarCallSummary, avatarHoldSummary, avatarOriginalTextFor } from './avatar-target-label'
 import { AvatarWorktreeBatchCalls } from './avatar-gate-worktree-batch'
 import { AvatarIssueRequests } from './avatar-issue-request'
+import { assertReleasedCallCurrent, invokeUntilHeld } from './avatar-held-call-reply'
 
 export {
   AVATAR_GATE_ERROR_CODES,
@@ -118,12 +117,18 @@ export class AvatarGate implements AvatarGateServices {
     }
     const hostId = hostIdFrom(call.host)
     const frame: CallFrame = { sessionId, turn, verb, hostId, target: null, dryRun: false, signal }
+    frame.agentReads = [...this.agentReadTargets(turn)]
     if (hostId !== AVATAR_LOCAL_HOST_ID && !this.deps.rpc.isPairedHost(hostId)) {
       throw this.refuse(frame, 'host_not_paired', `${call.host} is not a paired host.`)
     }
-    return verb.binding === 'in-host'
-      ? this.invokeInHost(frame, call.args)
-      : this.invokeRpc(frame, verb, call.args)
+    const run = (held: CallFrame): Promise<AvatarGateResult> =>
+      verb.binding === 'in-host'
+        ? this.invokeInHost(held, call.args)
+        : this.invokeRpc(held, verb, call.args)
+    const replyMs = this.deps.heldCallReplyMs
+    return replyMs === undefined
+      ? run(frame)
+      : invokeUntilHeld(frame, replyMs, this.deps.stores.log, run)
   }
 
   /**
@@ -252,10 +257,10 @@ export class AvatarGate implements AvatarGateServices {
       return { result: await this.batchCalls.run(this, frame, rawArgs) }
     }
     if (verb.name === 'agent.message') {
-      return this.invokeAgentMessage(frame, rawArgs)
+      return invokeAgentMessage(this, frame, rawArgs)
     }
     if (verb.name === 'question.answer') {
-      return this.invokeQuestionAnswer(frame, rawArgs)
+      return invokeQuestionAnswer(this, frame, rawArgs)
     }
     const args = parseLocalInHostArgs(this, frame, rawArgs)
     if (AVATAR_BOT_VERB_NAMES.has(verb.name)) {
@@ -273,7 +278,7 @@ export class AvatarGate implements AvatarGateServices {
     const result = await this.deps.inHost.run(verb.name, args, {
       sessionId: frame.sessionId,
       turn: frame.turn,
-      agentReads: this.agentReadTargets(frame.turn)
+      agentReads: this.agentReadsFor(frame)
     })
     return { result }
   }
@@ -298,21 +303,6 @@ export class AvatarGate implements AvatarGateServices {
       })
     }
     return { result }
-  }
-
-  private async invokeAgentMessage(frame: CallFrame, rawArgs: unknown): Promise<AvatarGateResult> {
-    const plan = await planAgentMessage(this, frame, rawArgs)
-    await this.floor(frame, plan.reasons, plan.card)
-    return { result: await runAgentMessage(this, frame, plan) }
-  }
-
-  private async invokeQuestionAnswer(
-    frame: CallFrame,
-    rawArgs: unknown
-  ): Promise<AvatarGateResult> {
-    const plan = await planQuestionAnswer(this, frame, rawArgs)
-    await this.floor(frame, plan.reasons, plan.card)
-    return { result: await runQuestionAnswer(this, frame, plan) }
   }
 
   private async runRead(
@@ -402,6 +392,10 @@ export class AvatarGate implements AvatarGateServices {
     return turn === null ? [] : this.scopes.agentReadTargets(turn.turnId)
   }
 
+  agentReadsFor(frame: CallFrame): readonly string[] {
+    return frame.agentReads ?? this.agentReadTargets(frame.turn)
+  }
+
   async floor(frame: CallFrame, reasons: AvatarFloorReason[], card: AvatarHoldCard): Promise<void> {
     if (reasons.length === 0) {
       return
@@ -421,7 +415,7 @@ export class AvatarGate implements AvatarGateServices {
       }
     })
     const summary = await avatarHoldSummary(this, frame, card, this.targetLabels)
-    const outcome = await this.deps.holdForYou(
+    const held = this.deps.holdForYou(
       {
         sessionId: frame.sessionId,
         reasons,
@@ -441,6 +435,8 @@ export class AvatarGate implements AvatarGateServices {
       },
       frame.signal
     )
+    const outcome = await (frame.heldReply?.whileCardOpen(held) ?? held)
+    assertReleasedCallCurrent(this, frame, outcome, reasons)
     if (outcome === 'declined') {
       throw this.refuse(frame, 'avatar_floor_declined', 'You declined this.', { reasons })
     }

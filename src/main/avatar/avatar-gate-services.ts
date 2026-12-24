@@ -22,6 +22,7 @@ import type { AvatarQuestionAnswerer } from './avatar-question-answer'
 import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
 import type { AvatarIssueRequests } from './avatar-issue-request'
+import type { AvatarHeldCallReply } from './avatar-held-call-reply'
 import type { ResolvedAvatarTarget } from './avatar-target-resolution'
 
 export type AvatarGateDeps = {
@@ -42,6 +43,11 @@ export type AvatarGateDeps = {
   bots?: GateBotPort
   /** Set on the avatar's gate: runs its verbs that draft and message bots. */
   botVerbs?: AvatarBotVerbPort
+  /**
+   * How long a card may hold the avatar's turn. Past it the call finishes on the card's answer
+   * and logs its outcome as `avatar.heldCall` for the avatar. Unset, every card holds the turn.
+   */
+  heldCallReplyMs?: number
 }
 
 /** One verb call as the gate is handling it. A dry run logs and holds nothing. */
@@ -57,6 +63,10 @@ export type CallFrame = {
   reviewedWorktreeBatch?: true
   /** The bot whose session makes the call; absent for the avatar. */
   bot?: BotSessionRole
+  /** The avatar call's link to its card; shared by every copy of the frame. */
+  heldReply?: AvatarHeldCallReply
+  /** The agents read in the turn before this call; reads made later can't have prompted it. */
+  agentReads?: readonly string[]
 }
 
 export type AvatarHoldCard = {
@@ -95,6 +105,8 @@ export type AvatarGateServices = {
   ): AvatarGateError
   turnScope(turn: AvatarTurnContext | null): Promise<TurnScope | null>
   agentReadTargets(turn: AvatarTurnContext | null): readonly string[]
+  /** The agents read before this call was made, as the call's card and recheck both see them. */
+  agentReadsFor(frame: CallFrame): readonly string[]
   resolveTarget(frame: CallFrame, target: AvatarTarget): Promise<ResolvedAvatarTarget>
   /**
    * Throws a refusal; otherwise the id of the allow rule that applies, or null.
@@ -116,11 +128,15 @@ export function hostIdFrom(host: string | undefined): string {
   return host.startsWith('runtime:') ? host : `runtime:${encodeURIComponent(host)}`
 }
 
-/** False once the call's turn was stopped, its session replaced, or another turn began. */
+/**
+ * False once the call's turn was stopped, its session replaced, or another turn began. A call
+ * released to finish on its card's answer no longer belongs to a turn, only to its session.
+ */
 export function isCallFrameCurrent(svc: AvatarGateServices, frame: CallFrame): boolean {
   return (
     frame.signal?.aborted !== true &&
     svc.deps.session.currentSessionId() === frame.sessionId &&
-    svc.deps.session.currentTurn()?.turnId === frame.turn?.turnId
+    (frame.heldReply?.isReleased === true ||
+      svc.deps.session.currentTurn()?.turnId === frame.turn?.turnId)
   )
 }

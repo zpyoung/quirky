@@ -11,7 +11,7 @@ import { agentWorktreeId, chatWorktree } from './avatar-agent-location'
 import { avatarAgentLabel } from './avatar-agent-label'
 import { AvatarAgentMessenger, requireAgentCapability } from './avatar-agent-message'
 import type { AvatarFloorReason } from './avatar-floor-hold'
-import { AvatarGateError } from './avatar-gate-contract'
+import { AvatarGateError, type AvatarGateResult } from './avatar-gate-contract'
 import {
   isCallFrameCurrent,
   type AvatarGateServices,
@@ -366,4 +366,24 @@ export async function planInHostVerb(
     card: { summary: svc.summarize(frame), commands: [], worktreeId: null },
     ...(ruleId === null ? {} : { ruleId })
   }
+}
+
+export async function invokeAgentMessage(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  rawArgs: unknown
+): Promise<AvatarGateResult> {
+  const plan = await planAgentMessage(svc, frame, rawArgs)
+  await svc.floor(frame, plan.reasons, plan.card)
+  return { result: await runAgentMessage(svc, frame, plan) }
+}
+
+export async function invokeQuestionAnswer(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  rawArgs: unknown
+): Promise<AvatarGateResult> {
+  const plan = await planQuestionAnswer(svc, frame, rawArgs)
+  await svc.floor(frame, plan.reasons, plan.card)
+  return { result: await runQuestionAnswer(svc, frame, plan) }
 }

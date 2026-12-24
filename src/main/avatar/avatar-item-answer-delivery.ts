@@ -6,6 +6,7 @@ import {
 } from '../../shared/avatar/avatar-types'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { AVATAR_BATCH_ID_PREFIX } from './avatar-inbox'
+import { AVATAR_HELD_CALL_METHOD } from './avatar-held-call-reply'
 import type { AvatarStores } from './avatar-stores'
 
 type AvatarItemAnswerDeliveryDeps = {
@@ -58,8 +59,15 @@ async function deliverItemAnswer(
         : { answerLabel: answerLabel.slice(0, AVATAR_ORIGINAL_TEXT_MAX) })
     }
   }
+  await steerOrWake(deps, update)
+}
+
+async function steerOrWake(
+  deps: AvatarItemAnswerDeliveryDeps,
+  entry: AvatarLogEntry
+): Promise<void> {
   try {
-    if (await deps.steerUserActions([update])) {
+    if (await deps.steerUserActions([entry])) {
       return
     }
   } catch (error) {
@@ -68,15 +76,35 @@ async function deliverItemAnswer(
   deps.wake({
     batchId: createTimeOrderedId(AVATAR_BATCH_ID_PREFIX, deps.now()),
     items: [],
-    userActions: [update],
+    userActions: [entry],
     openedAt: deps.now()
   })
 }
 
-/** Delivers newly recorded item answers to the avatar's turn or next wake; returns the unsubscribe. */
+async function deliverHeldCallOutcome(
+  deps: AvatarItemAnswerDeliveryDeps,
+  entry: AvatarLogEntry
+): Promise<void> {
+  if (deps.canDeliver()) {
+    await steerOrWake(deps, entry)
+  }
+}
+
+/**
+ * Delivers newly recorded item answers, and the outcome of each call that outlived its turn on a
+ * card, to the avatar's turn or next wake; returns the unsubscribe.
+ */
 export function watchAvatarItemAnswers(deps: AvatarItemAnswerDeliveryDeps): () => void {
   return deps.stores.log.onAppend((entry) => {
     const { itemId } = entry.body
+    if (entry.kind === 'held' && entry.body.method === AVATAR_HELD_CALL_METHOD) {
+      void deps
+        .serialized(() => deliverHeldCallOutcome(deps, entry))
+        .catch((error: unknown) =>
+          deps.warn('a held call outcome could not be sent', { error: errorText(error) })
+        )
+      return
+    }
     if (
       entry.kind === 'user-acted' &&
       typeof itemId === 'string' &&
