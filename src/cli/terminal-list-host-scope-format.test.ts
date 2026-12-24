@@ -59,6 +59,27 @@ describe('formatTerminalList pane titles', () => {
   })
 })
 
+describe('formatTerminalList plugin ownership', () => {
+  it('names the Naming ideas participants and owning plugin before cleanup', () => {
+    const output = formatTerminalList(
+      listResult({
+        terminals: ['Claude', 'Claude 2'].map((name) =>
+          terminal({
+            title: `Naming ideas: ${name}`,
+            pluginSession: { pluginKey: 'workday.group-chat', sessionId: name }
+          })
+        )
+      })
+    )
+    expect(output).toContain('Naming ideas: Claude')
+    expect(output).toContain('Naming ideas: Claude 2')
+    expect(output).toContain('plugin: workday.group-chat')
+    expect(output).toContain('check for an open plugin conversation before closing')
+    expect(output).toContain('name kept participants in your summary')
+    expect(formatTerminalList(listResult())).not.toContain('plugin:')
+  })
+})
+
 describe('formatTerminalList scope declaration', () => {
   it('states the covered and omitted hosts', () => {
     const output = formatTerminalList(

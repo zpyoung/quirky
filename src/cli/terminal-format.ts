@@ -30,7 +30,7 @@ export function formatTerminalList(
   const body = result.terminals
     .map(
       (terminal) =>
-        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}${terminal.orphaned ? '  orphaned' : ''}  host=${terminal.executionHostId ?? 'unverifiable'}  ${terminal.worktreePath}${terminal.quirkySessionId ? `\nsession: ${QUIRKY_SESSION_ADDRESS_PREFIX}${terminal.quirkySessionId}` : ''}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
+        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}${terminal.orphaned ? '  orphaned' : ''}  host=${terminal.executionHostId ?? 'unverifiable'}  ${terminal.worktreePath}${terminal.quirkySessionId ? `\nsession: ${QUIRKY_SESSION_ADDRESS_PREFIX}${terminal.quirkySessionId}` : ''}${terminal.pluginSession ? `\nplugin: ${terminal.pluginSession.pluginKey} (launched this session; check for an open plugin conversation before closing and name kept participants in your summary)` : ''}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
     )
     .join('\n\n')
   const visualLayout = formatTerminalVisualLayouts(result.visualLayouts)
