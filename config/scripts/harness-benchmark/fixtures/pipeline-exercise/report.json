@@ -49,9 +49,9 @@
       "elapsed": {
         "samples": 13,
         "medianMs": 18,
-        "p95Ms": 30,
-        "minMs": 15,
-        "maxMs": 30
+        "p95Ms": 28,
+        "minMs": 14,
+        "maxMs": 28
       },
       "costPerSuccess": {
         "knownMicros": 114000,
