@@ -71,12 +71,18 @@ export function serializedStateMutationCommand(
   owned: QuirkydFence | null = currentQuirkydFence()
 ): string {
   const lock = quotePosixShell(`${baseDir}/${QUIRKYD_STATE_MUTATION_LOCK_DIRNAME}`)
-  const busy = `echo ${QUIRKYD_STATE_MUTATION_BUSY}; exit 0;`
+  const busy = 'busy;'
   const staleMinutes = Math.max(1, Math.ceil((3 * heartbeatSeconds) / 60))
   const guarded = [
-    `lock=${lock};`,
+    `lock=${lock}; steal=; beat=;`,
+    `busy() { echo ${QUIRKYD_STATE_MUTATION_BUSY}; exit 0; };`,
+    owned ? `owns_fence() { ${posixQuirkydFenceOwnedTest(owned)}; };` : '',
+    'lock_key() { stat -c %d:%i:%Y "$lock" 2>/dev/null || stat -f %d:%i:%m "$lock" 2>/dev/null; };',
+    'owns_lock() { [ "$(cat "$lock/pid" 2>/dev/null)" = "$$" ]; };',
+    `trap 'if [ -n "$beat" ]; then kill "$beat" 2>/dev/null; wait "$beat" 2>/dev/null; fi; owns_lock && rm -rf "$lock"; [ -z "$steal" ] || rm -rf "$steal"' EXIT;`,
     `mkdir -p ${quotePosixShell(baseDir)} 2>/dev/null;`,
     'if ! mkdir "$lock" 2>/dev/null; then',
+    `key=$(lock_key) || { ${busy} };`,
     'holder=$(cat "$lock/pid" 2>/dev/null); group=$(cat "$lock/pgid" 2>/dev/null);',
     // No pid yet: no work began, and the pid write is exclusive, so a late writer backs off.
     'if [ -z "$holder" ]; then',
@@ -86,24 +92,26 @@ export function serializedStateMutationCommand(
     // No group recorded: a live pid, or a beat within three, still holds; past that it is gone.
     `elif kill -0 "$holder" 2>/dev/null || [ -z "$(find "$lock" -maxdepth 0 -mmin +${staleMinutes} 2>/dev/null)" ]; then ${busy}`,
     'fi;',
-    `rm -rf "$lock"; mkdir "$lock" 2>/dev/null || { ${busy} }; fi;`,
+    'generation=0;',
+    'while :; do claim="$lock.steal.$generation";',
+    'if mkdir "$claim" 2>/dev/null && (set -C; : > "$claim/owner") 2>/dev/null; then steal=$claim; break; fi;',
+    `[ -n "$(find "$claim" -maxdepth 0 -mmin +2 2>/dev/null)" ] || { ${busy} };`,
+    'generation=$((generation + 1)); done;',
+    // a late contender must not move the winner's replacement directory
+    `[ "$(lock_key)" = "$key" ] && mv "$lock" "$steal/lock" 2>/dev/null && mkdir "$lock" 2>/dev/null || { ${busy} }; fi;`,
     posixStateMutationPidRecord('"$lock"', busy),
     // Rechecked once the lock is held: an exited-owner steal holds it across the fence takeover.
     owned
-      ? `${posixQuirkydFenceOwnedTest(owned)} || { rm -rf "$lock"; echo ${QUIRKYD_FENCE_LOST_MARKER}; exit ${QUIRKYD_FENCE_LOST_EXIT}; };`
+      ? `owns_fence || { echo ${QUIRKYD_FENCE_LOST_MARKER}; exit ${QUIRKYD_FENCE_LOST_EXIT}; };`
       : '',
     posixStateMutationGroupRecord('"$lock"'),
     // `-c` never creates a fence that is gone; the beat ends within one sleep of this shell.
     // Only a fence this run still owns: a superseded or foreign one ages toward takeover.
-    `beat_fence() { touch -c -m "$lock" 2>/dev/null; ${
-      owned
-        ? `${posixQuirkydFenceOwnedTest(owned)} && touch -c -m ${quotePosixShell(owned.lockDir)} 2>/dev/null;`
-        : ':;'
+    `beat_fence() { owns_lock || return; touch -c -m "$lock" 2>/dev/null; ${
+      owned ? `owns_fence && touch -c -m ${quotePosixShell(owned.lockDir)} 2>/dev/null;` : ':;'
     } };`,
     'beat_fence;',
     `( while sleep ${heartbeatSeconds} && kill -0 $$ 2>/dev/null; do beat_fence; done ) >/dev/null 2>&1 & beat=$!;`,
-    // Reap quietly: some SSH gateways merge job-termination stderr into the snapshot verdict.
-    `trap 'kill "$beat" 2>/dev/null; wait "$beat" 2>/dev/null; rm -rf "$lock"' EXIT;`,
     script
   ].join(' ')
   const run = `sh -c ${quotePosixShell(guarded)}`

@@ -55,7 +55,9 @@ describe('capturing the pre-activation snapshot', () => {
   it('writes the archive under a temp name and renames, so a killed deploy leaves no torn tar', () => {
     const command = captureQuirkydStateSnapshotCommand(ROOT, SNAP, BASE)
     expect(command).toContain('.partial')
-    expect(command.indexOf('tar -C')).toBeLessThan(command.indexOf('mv '))
+    expect(command.indexOf('tar -C')).toBeLessThan(
+      command.indexOf('mv "$archive.partial" "$archive"')
+    )
   })
 
   it.each([
