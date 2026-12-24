@@ -100,6 +100,19 @@
   font-size: 12px;
 }
 
+.run-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.run-session {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
 .diff-view {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11px;

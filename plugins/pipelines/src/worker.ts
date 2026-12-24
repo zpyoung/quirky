@@ -2,7 +2,7 @@ import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { pipelineDefinitionSchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
-import type { RunHistoryStore } from './history/run-history'
+import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
 import { PipelinesDb } from './store/pipelines-db'
 import {
@@ -73,40 +73,6 @@ async function checkWorkstreamsAvailable(
     return res.available ? { available: true } : { available: false, reason: res.reason }
   } catch {
     return { available: false, reason: 'not_enabled' }
-  }
-}
-
-async function syncProjectUsage(
-  context: Context,
-  history: RunHistoryStore,
-  projectKey: string,
-  deadline = Number.POSITIVE_INFINITY
-): Promise<void> {
-  if (!context.agentUsage) {
-    return
-  }
-  let cursor = history.getUsageCursor(projectKey) ?? undefined
-  for (let pageCount = 0; pageCount < 10; pageCount++) {
-    if (Date.now() >= deadline) {
-      break
-    }
-    let page
-    try {
-      page = await context.agentUsage.changes({ projectKey, cursor, limit: 100 })
-    } catch {
-      break
-    }
-    if (page.items.length > 0) {
-      history.ingestUsageSamples(projectKey, page.items)
-      const last = page.items.at(-1)?.cursor
-      if (last) {
-        history.setUsageCursor(projectKey, last)
-      }
-    }
-    if (!page.cursor) {
-      break
-    }
-    cursor = page.cursor
   }
 }
 

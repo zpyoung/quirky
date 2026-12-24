@@ -8,7 +8,13 @@ type Restore = (saved: Record<string, string>) => void
 
 /** Runs the real panel script in the test document, as the packed bundle does. */
 export function openPipelinesPanel(invoke: Invoke): { navigate: Navigate; restore: Restore } {
-  const source = ['locales', 'test-commands-view', 'definition-changes-view', 'pipelines']
+  const source = [
+    'locales',
+    'test-commands-view',
+    'run-detail-view',
+    'definition-changes-view',
+    'pipelines'
+  ]
     .map((name) => read(`${name}.js`))
     .join('\n')
     .replace(/^import [^']*'[^']*'\n/gm, '')

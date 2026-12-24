@@ -7,7 +7,8 @@ import {
   renderStaleDraft
 } from './definition-changes-view.js'
 import { pickLocale } from './locales.js'
-import { commandPlace, renderTestCommands } from './test-commands-view.js'
+import { formatCost, renderRunStage } from './run-detail-view.js'
+import { renderTestCommands } from './test-commands-view.js'
 
 const t = pickLocale(navigator.language)
 const state = {
@@ -68,14 +69,6 @@ function el(tag, attrs = {}, children = []) {
     }
   }
   return node
-}
-
-function formatCost(cost) {
-  if (!cost || cost.quality === 'unavailable' || cost.micros === null) {
-    return t.costUnavailable
-  }
-  const usd = Number(cost.micros) / 1_000_000
-  return `${cost.currency || 'USD'} ${usd.toFixed(4)} (${cost.quality})`
 }
 
 let overviewVersion = 0
@@ -679,7 +672,7 @@ function renderHistory() {
             'aria-current': run.runId === state.selectedRunId ? 'true' : 'false',
             onClick: () => void loadRunDetail(run.runId),
             disabled: state.busy || undefined,
-            text: `${run.pipelineName} · ${run.status} · ${formatCost(run.cost)}`
+            text: `${run.pipelineName} · ${run.status} · ${formatCost(t, run.cost)}`
           })
         ))
   ])
@@ -687,7 +680,7 @@ function renderHistory() {
   const detail = state.selectedRunDetail
     ? el('div', { className: 'card' }, [
         el('strong', {
-          text: `${state.selectedRunDetail.run.pipelineName} (${state.selectedRunDetail.run.runId}) · ${formatCost(state.selectedRunDetail.run.cost)}`
+          text: `${state.selectedRunDetail.run.pipelineName} (${state.selectedRunDetail.run.runId}) · ${formatCost(t, state.selectedRunDetail.run.cost)}`
         }),
         state.selectedRunDetail.run.status === 'running'
           ? el('button', {
@@ -727,21 +720,7 @@ function renderHistory() {
             })
           : null,
         state.historyError ? el('p', { role: 'alert', text: state.historyError }) : null,
-        ...state.selectedRunDetail.stages.map((stage) =>
-          el('div', { className: 'stage-pill' }, [
-            el('div', {
-              text: `${stage.name} · ${stage.status} · attempts: ${stage.attempts} · ${formatCost(stage.cost)}`
-            }),
-            ...stage.checks.map((c) =>
-              el('div', {}, [
-                `[${c.outcome}] ${c.memberKey}: ${c.diagnostic}`,
-                c.command
-                  ? el('div', {}, [el('code', { text: c.command }), ` ${commandPlace(t, c.cwd)}`])
-                  : null
-              ])
-            )
-          ])
-        )
+        ...state.selectedRunDetail.stages.map((stage) => renderRunStage({ el, t }, stage))
       ])
     : el('div', { className: 'card' }, [
         el('p', { text: 'Select a run to inspect stages and costs.' })

@@ -1,61 +1,146 @@
+import type { AgentUsageSample } from '@quirky/plugin-sdk'
 import { describe, expect, it } from 'vitest'
 import { PipelinesDb } from '../store/pipelines-db'
-import { redactDiagnostic, rollupUsageCosts, RunHistoryStore } from './run-history'
+import { RunHistoryStore } from './run-history'
+import { redactDiagnostic } from './usage-cost-rollup'
+
+const PROJECT = 'project:p1'
+
+function projectWithRuns(runIds: string[]) {
+  const db = new PipelinesDb(':memory:', { inMemory: true })
+  const history = new RunHistoryStore(db)
+  const at = (ms: number) => new Date(ms).toISOString()
+  for (const runId of runIds) {
+    db.db
+      .prepare(
+        `INSERT INTO runs(
+           project_key, run_id, scope_id, pipeline_id, pipeline_name,
+           definition_revision, definition_digest, definition_json, one_off, one_off_json,
+           status, current_stage_id, revision, scope_epoch, membership_revision,
+           lease_json, state_json, started_at, updated_at, finished_at, archived_at
+         ) VALUES (?, ?, 'ws_1', 'feature', 'Feature', 1, ?, '{}', 0, NULL, 'stopped', NULL, 2, 1, 1, NULL, '{}', ?, ?, NULL, NULL)`
+      )
+      .run(PROJECT, runId, 'a'.repeat(64), at(0), at(0))
+  }
+  let ordinal = 0
+  return {
+    history,
+    add: (runId: string, stageId: string, sessions: [id: string, startedMs: number][]) =>
+      history.upsertStageHistory(PROJECT, runId, {
+        stageId,
+        ordinal: ordinal++,
+        name: stageId,
+        status: 'passed',
+        attempts: 1,
+        round: 0,
+        openedAt: null,
+        finishedAt: null,
+        gates: [],
+        checks: [],
+        decisions: [],
+        sessions: sessions.map(([sessionId, startedMs]) => ({
+          sessionId,
+          memberKey: 'repo-a',
+          role: 'work',
+          attempt: 1,
+          round: 0,
+          agent: 'claude',
+          model: null,
+          startedAt: at(startedMs),
+          endedAt: null,
+          outcome: 'running'
+        }))
+      }),
+    usage: (
+      sampleId: string,
+      sessionId: string,
+      capturedAt: number,
+      micros: string,
+      extra: Partial<AgentUsageSample> = {}
+    ) =>
+      history.usage.save(PROJECT, [
+        {
+          sampleId,
+          cursor: sampleId,
+          sessionId,
+          projectKey: PROJECT,
+          workspaceId: null,
+          agent: 'claude',
+          model: null,
+          revision: 1,
+          capturedAt,
+          micros,
+          currency: 'USD',
+          quality: 'reported',
+          ...extra
+        }
+      ])
+  }
+}
 
 describe('RunHistoryStore (#1017 history, redaction, cost attribution)', () => {
-  it('redacts secrets in diagnostics and rolls up incremental session costs without double counting', () => {
+  it('redacts secrets from saved diagnostics, whatever names or wraps them', () => {
+    const secrets = [
+      'abcdef1234567890xyz',
+      'supersecret123',
+      'ghp_1234567890abcdefghij1234',
+      'hunter2222',
+      'json-secret-1',
+      'url-secret-1',
+      'key-body-1'
+    ]
     const clean = redactDiagnostic(
-      'Authorization: Bearer abcdef1234567890xyz token=supersecret123 ghp_1234567890abcdefghij1234'
+      [
+        'FAIL cart.test.ts',
+        'Authorization: Bearer abcdef1234567890xyz token=supersecret123 ghp_1234567890abcdefghij1234',
+        'DB_PASSWORD=hunter2222 {"access_token": "json-secret-1"} https://ci:url-secret-1@host/repo',
+        '-----BEGIN PRIVATE KEY-----\nkey-body-1\n-----END PRIVATE KEY-----'
+      ].join('\n')
     )
-    expect(clean).not.toContain('abcdef1234567890xyz')
-    expect(clean).not.toContain('supersecret123')
-    expect(clean).not.toContain('ghp_1234567890abcdefghij1234')
+    expect(secrets.filter((secret) => clean.includes(secret))).toEqual([])
+    expect(clean).toContain('FAIL cart.test.ts')
     expect(clean).toContain('[REDACTED]')
+  })
 
-    // High-water mark prevents double counting cumulative session totals across turns.
-    const cost = rollupUsageCosts([
-      {
-        sample_id: 's1',
-        session_id: 'sess-1',
-        run_id: 'run-1',
-        stage_id: 'impl',
-        revision: 1,
-        captured_at: 1000,
-        micros: '1000',
-        currency: 'USD',
-        quality: 'reported'
-      },
-      {
-        sample_id: 's2',
-        session_id: 'sess-1',
-        run_id: 'run-1',
-        stage_id: 'impl',
-        revision: 2,
-        captured_at: 2000,
-        micros: '2500',
-        currency: 'USD',
-        quality: 'reported'
-      },
-      {
-        sample_id: 's3',
-        session_id: 'sess-2',
-        run_id: 'run-1',
-        stage_id: 'review',
-        revision: 1,
-        captured_at: 3000,
-        micros: '500',
-        currency: 'USD',
-        quality: 'reported'
-      }
+  it('counts a session resumed in a later stage and run once, and says when usage is missing', () => {
+    const { history, add, usage } = projectWithRuns(['run_1', 'run_2'])
+    add('run_1', 'implement', [['sess_1', 0]])
+    add('run_1', 'review', [
+      ['sess_1', 10],
+      ['sess_2', 10]
     ])
-    expect(cost).toEqual({ currency: 'USD', micros: '3000', quality: 'reported' })
+    add('run_2', 'implement', [
+      ['sess_1', 20],
+      ['silent', 20]
+    ])
+    usage('a', 'sess_1', 5, '1000')
+    usage('b', 'sess_1', 15, '2500')
+    usage('c', 'sess_2', 16, '500', { quality: 'estimated' })
+    usage('d', 'sess_1', 25, '2600')
+    usage('d', 'sess_1', 25, '9999', { revision: 0 })
 
-    // Unavailable distinguishes unknown from zero.
-    expect(rollupUsageCosts([])).toEqual({
-      currency: null,
-      micros: null,
-      quality: 'unavailable'
+    const first = history.getRunDetail(PROJECT, 'run_1')!
+    expect(first.stages.map((stage) => stage.cost)).toEqual([
+      { currency: 'USD', micros: '1000', quality: 'reported' },
+      { currency: 'USD', micros: '2000', quality: 'estimated' }
+    ])
+    expect(first.run.cost).toEqual({ currency: 'USD', micros: '3000', quality: 'estimated' })
+
+    const second = history.getRunDetail(PROJECT, 'run_2')!
+    expect(second.run).toMatchObject({
+      coverage: 'partial',
+      cost: { currency: 'USD', micros: '100', quality: 'partial' }
     })
+    expect(second.stages[0]!.sessions.map((session) => session.cost.quality)).toEqual([
+      'reported',
+      'unavailable'
+    ])
+    expect(new Map(history.listRuns(PROJECT).runs.map((run) => [run.runId, run.cost]))).toEqual(
+      new Map([
+        ['run_1', first.run.cost],
+        ['run_2', second.run.cost]
+      ])
+    )
   })
 
   it('reconciles late usage after completion and serves paged history + change cursors', () => {
@@ -137,8 +222,8 @@ describe('RunHistoryStore (#1017 history, redaction, cost attribution)', () => {
       currency: 'USD',
       quality: 'reported' as const
     }
-    history.ingestUsageSamples(project, [lateSample])
-    history.ingestUsageSamples(project, [lateSample])
+    history.usage.save(project, [lateSample])
+    history.usage.save(project, [lateSample])
 
     const detail = history.getRunDetail(project, 'run_1')!
     expect(detail.run.cost).toEqual({ currency: 'USD', micros: '4500', quality: 'reported' })
