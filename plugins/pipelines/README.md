@@ -9,6 +9,17 @@ First-party API 2 plugin owning Pipeline definitions, visual and YAML editors, r
 - Existing native files and user workspaces are left untouched.
 - You may explicitly open/import a YAML file through the editor to validate it against the new schema. Imported text is never auto-executed.
 
+## Test commands
+
+A `tests-pass` gate runs the same command everywhere when its YAML has a `command`. Without one, each Git workspace uses its own command:
+
+1. the command and folder the owner set for that repository under **Test commands**, or
+2. the one command its root manifests agree on: `package.json` with its lockfile, pytest configuration, or `Cargo.toml`.
+
+Reading manifests runs nothing. If a workspace has no command, several, or files Quirky can't read, no check runs and the owner is asked to choose. Workspaces on another host always need a command set by the owner, because the host can't read their manifests yet.
+
+The built-in Feature pipeline has no `command`. Projects that already have it keep the `pnpm test` line in their copy; delete that line to use each project's own command.
+
 ## Independent Build & Verification
 
 ```sh

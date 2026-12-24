@@ -27,6 +27,7 @@ import {
   restoreDefinitionRevision,
   type DefinitionRevisionEntry
 } from './definition-revisions'
+import { TestCommandOverrides } from './test-command-overrides'
 
 export type { DefinitionRevisionEntry } from './definition-revisions'
 
@@ -80,6 +81,7 @@ type DefinitionRow = {
 }
 
 export class DefinitionLibrary {
+  readonly testCommands: TestCommandOverrides
   private readonly persistFiles: boolean
   private readonly nowMs: () => number
 
@@ -89,6 +91,7 @@ export class DefinitionLibrary {
   ) {
     this.persistFiles = options?.persistFiles ?? true
     this.nowMs = options?.nowMs ?? Date.now
+    this.testCommands = new TestCommandOverrides(store)
   }
 
   yamlDir(projectKey: string): string {

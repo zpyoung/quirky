@@ -1,5 +1,6 @@
 import { invoke, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
 import { pickLocale } from './locales.js'
+import { commandPlace, renderTestCommands } from './test-commands-view.js'
 
 const t = pickLocale(navigator.language)
 const state = {
@@ -24,6 +25,8 @@ const state = {
   target: '',
   goal: '',
   preflight: null,
+  testCommands: null,
+  testCommandDrafts: new Map(),
   busy: false,
   launchError: '',
   historyError: '',
@@ -69,6 +72,7 @@ function formatCost(cost) {
 
 let overviewVersion = 0
 let runDetailVersion = 0
+let testCommandsVersion = 0
 let viewTouched = false
 let keptPipelineId = null
 
@@ -114,6 +118,54 @@ async function loadOverview() {
   banner.textContent = state.workstreams.available ? '' : t.workstreamsUnavailable
   statusLine.textContent = `${state.definitions.length} definitions · ${state.runs.length} runs`
   render()
+  void loadTestCommands()
+}
+
+async function loadTestCommands() {
+  const version = ++testCommandsVersion
+  const target = state.target === WORKSPACE_TARGET ? state.workspaceId : state.target
+  if (!state.selectedId || !target || !state.workstreams.available) {
+    state.testCommands = null
+    return
+  }
+  state.testCommands = { status: 'loading' }
+  render()
+  const next = await invoke('panel.read', {
+    projectKey: state.projectKey,
+    view: 'test-commands',
+    id: state.selectedId,
+    ...(state.target === WORKSPACE_TARGET ? { workspaceId: target } : { scopeId: target })
+  }).then(
+    (result) => ({ status: 'ready', checks: result.checks || [] }),
+    () => ({ status: 'failed' })
+  )
+  if (version === testCommandsVersion) {
+    state.testCommands = next
+    render()
+  }
+}
+
+async function saveTestCommand(payload) {
+  if (state.busy) {
+    return
+  }
+  state.busy = true
+  render()
+  try {
+    await invoke('panel.action', {
+      projectKey: state.projectKey,
+      action: 'settings.saveTestCommand',
+      payload
+    })
+    state.busy = false
+    state.testCommandDrafts.delete(payload.repoKey)
+    await loadTestCommands()
+  } catch {
+    state.busy = false
+    state.testCommands = { ...state.testCommands, saveFailed: true }
+    render()
+  }
+  void openPendingSlot()
 }
 
 async function loadRevisions(id) {
@@ -224,6 +276,7 @@ function renderLaunch(selected) {
     state.operationId = null
     state.launchError = ''
     render()
+    void loadTestCommands()
   })
   const activeRun = state.runs.find(
     (r) => r.scopeId === state.target && r.status === 'running'
@@ -266,6 +319,14 @@ function renderLaunch(selected) {
       ...(onWorkspace && !blocked
         ? (state.preflight.warnings || []).map((warning) => el('p', { text: warning }))
         : []),
+      renderTestCommands({
+        el,
+        t,
+        preview: state.testCommands,
+        busy: state.busy,
+        drafts: state.testCommandDrafts,
+        onSave: saveTestCommand
+      }),
       !state.workspaceId && state.scopes.length === 0
         ? el('p', {
             text: 'Create a workstream with your request in Workstreams, then refresh this page.'
@@ -369,6 +430,7 @@ function renderLibrary() {
           state.revisions = []
           state.operationId = null
           render()
+          void loadTestCommands()
         },
         disabled: state.busy || undefined,
         text: `${def.name} (r${def.revision})${def.archivedAt ? ' [archived]' : ''}${def.valid ? '' : ' [!]'}`
@@ -624,7 +686,12 @@ function renderHistory() {
               text: `${stage.name} · ${stage.status} · attempts: ${stage.attempts} · ${formatCost(stage.cost)}`
             }),
             ...stage.checks.map((c) =>
-              el('div', { text: `[${c.outcome}] ${c.memberKey}: ${c.diagnostic}` })
+              el('div', {}, [
+                `[${c.outcome}] ${c.memberKey}: ${c.diagnostic}`,
+                c.command
+                  ? el('div', {}, [el('code', { text: c.command }), ` ${commandPlace(t, c.cwd)}`])
+                  : null
+              ])
             )
           ])
         )
@@ -685,6 +752,7 @@ scopeSelect.addEventListener('change', () => {
   state.workspaceId = ''
   state.target = ''
   state.preflight = null
+  state.testCommands = null
   state.operationId = null
   state.launchError = ''
   state.historyError = ''
@@ -756,6 +824,7 @@ async function openPendingSlot() {
   state.selectedId = null
   state.selectedRunId = null
   state.selectedRunDetail = null
+  state.testCommands = null
   state.operationId = null
   state.launchError = ''
   state.historyError = ''

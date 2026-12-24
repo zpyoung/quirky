@@ -1,5 +1,9 @@
 import type { AgentUsageSample } from '@quirky/plugin-sdk'
-import type { ExportedRunSummary, ExportedStageDetail } from '../contracts/pipelines-exports-v1'
+import type {
+  ExportedRunSummary,
+  ExportedStageDetail,
+  RunsGetResult
+} from '../contracts/pipelines-exports-v1'
 import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
 import { redactDiagnostic, rollupUsageCosts, type UsageRow } from './usage-cost-rollup'
 
@@ -58,6 +62,10 @@ type StageCheckRecord = {
   round: number
   at: string
   diagnostic: string
+  /** Absent on runs recorded before the panel showed them. */
+  reason?: string
+  command?: string | null
+  cwd?: string | null
 }
 
 type StageDecisionRecord = {
@@ -68,6 +76,27 @@ type StageDecisionRecord = {
   at: string
   round: number | null
   optionId: string | null
+}
+
+/** What the panel and tools read; `runs.get` v1 is strict, so it drops the newer check fields. */
+export type RunStageDetail = Omit<ExportedStageDetail, 'checks'> & { checks: StageCheckRecord[] }
+export type RunDetail = { run: ExportedRunSummary; stages: RunStageDetail[]; cursor: null }
+
+export function exportRunDetailV1(detail: RunDetail): RunsGetResult {
+  return {
+    ...detail,
+    stages: detail.stages.map((stage) => ({
+      ...stage,
+      checks: stage.checks.map(({ memberKey, outcome, attempt, round, at, diagnostic }) => ({
+        memberKey,
+        outcome,
+        attempt,
+        round,
+        at,
+        diagnostic
+      }))
+    }))
+  }
 }
 
 export class RunHistoryStore {
@@ -94,7 +123,8 @@ export class RunHistoryStore {
   ): void {
     const redactedChecks = stage.checks.map((c) => ({
       ...c,
-      diagnostic: redactDiagnostic(c.diagnostic)
+      diagnostic: redactDiagnostic(c.diagnostic),
+      ...(c.command ? { command: redactDiagnostic(c.command) } : {})
     }))
     this.store.db
       .prepare(
@@ -281,10 +311,7 @@ export class RunHistoryStore {
     return { runs, cursor: nextCursor, coverage }
   }
 
-  getRunDetail(
-    projectKey: string,
-    runId: string
-  ): { run: ExportedRunSummary; stages: ExportedStageDetail[]; cursor: null } | null {
+  getRunDetail(projectKey: string, runId: string): RunDetail | null {
     const row = this.store.db
       .prepare(
         `SELECT project_key, run_id, scope_id, pipeline_id, pipeline_name,
@@ -313,7 +340,7 @@ export class RunHistoryStore {
       )
       .all(projectKey, runId) as StageHistoryRow[]
 
-    const stages: ExportedStageDetail[] = stageRows.map((s) => {
+    const stages: RunStageDetail[] = stageRows.map((s) => {
       const stageSamples = usageRows.filter((u) => u.stage_id === s.stage_id)
       const sessions = (JSON.parse(s.sessions_json) as StageSessionRecord[]).map((sess) => ({
         ...sess,

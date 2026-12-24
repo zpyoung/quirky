@@ -15,7 +15,23 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'Execution is unavailable because the Workstreams provider is not enabled for this project. Library, editor, and run history remain usable.',
     noRuns: 'No pipeline runs recorded for this project yet.',
-    costUnavailable: 'Cost unavailable'
+    costUnavailable: 'Cost unavailable',
+    testCommands: 'Test commands',
+    testCommandsLoading: 'Checking test commands…',
+    testCommandsFailed: "Quirky couldn't check test commands. Press Refresh to try again.",
+    testCommandFromPipeline: 'set in this pipeline',
+    testCommandFromProject: 'set for this project',
+    testCommandFromFiles: 'found in {files}',
+    commandInFolder: 'in {folder}',
+    commandInRoot: 'in the workspace folder',
+    testCommandChange: 'Change command',
+    testCommandSet: 'Set command',
+    testCommandLabel: 'Command',
+    testCommandFolderLabel: 'Folder (optional)',
+    testCommandSave: 'Save command',
+    testCommandUseDetected: 'Use detected command',
+    testCommandSaveFailed:
+      'The command was not saved. Check that the folder is inside the workspace, then try again.'
   },
   es: {
     title: 'Pipelines',
@@ -33,7 +49,24 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'La ejecución no está disponible porque el proveedor Workstreams no está habilitado. La biblioteca, el editor y el historial siguen disponibles.',
     noRuns: 'Aún no hay ejecuciones registradas en este proyecto.',
-    costUnavailable: 'Costo no disponible'
+    costUnavailable: 'Costo no disponible',
+    testCommands: 'Comandos de prueba',
+    testCommandsLoading: 'Comprobando los comandos de prueba…',
+    testCommandsFailed:
+      'Quirky no pudo comprobar los comandos de prueba. Pulsa Actualizar para volver a intentarlo.',
+    testCommandFromPipeline: 'definido en este pipeline',
+    testCommandFromProject: 'definido para este proyecto',
+    testCommandFromFiles: 'encontrado en {files}',
+    commandInFolder: 'en {folder}',
+    commandInRoot: 'en la carpeta del espacio de trabajo',
+    testCommandChange: 'Cambiar comando',
+    testCommandSet: 'Definir comando',
+    testCommandLabel: 'Comando',
+    testCommandFolderLabel: 'Carpeta (opcional)',
+    testCommandSave: 'Guardar comando',
+    testCommandUseDetected: 'Usar el comando detectado',
+    testCommandSaveFailed:
+      'El comando no se guardó. Comprueba que la carpeta esté dentro del espacio de trabajo y vuelve a intentarlo.'
   },
   fr: {
     title: 'Pipelines',
@@ -51,7 +84,24 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'Exécution indisponible sans le fournisseur Workstreams. La bibliothèque, l’éditeur et l’historique restent accessibles.',
     noRuns: 'Aucune exécution enregistrée pour ce projet.',
-    costUnavailable: 'Coût indisponible'
+    costUnavailable: 'Coût indisponible',
+    testCommands: 'Commandes de test',
+    testCommandsLoading: 'Vérification des commandes de test…',
+    testCommandsFailed:
+      'Quirky n’a pas pu vérifier les commandes de test. Appuyez sur Actualiser pour réessayer.',
+    testCommandFromPipeline: 'définie dans ce pipeline',
+    testCommandFromProject: 'définie pour ce projet',
+    testCommandFromFiles: 'trouvée dans {files}',
+    commandInFolder: 'dans {folder}',
+    commandInRoot: 'dans le dossier de l’espace de travail',
+    testCommandChange: 'Modifier la commande',
+    testCommandSet: 'Définir la commande',
+    testCommandLabel: 'Commande',
+    testCommandFolderLabel: 'Dossier (facultatif)',
+    testCommandSave: 'Enregistrer la commande',
+    testCommandUseDetected: 'Utiliser la commande détectée',
+    testCommandSaveFailed:
+      'La commande n’a pas été enregistrée. Vérifiez que le dossier se trouve dans l’espace de travail, puis réessayez.'
   },
   ja: {
     title: 'パイプライン',
@@ -69,7 +119,24 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'Workstreams プロバイダーが無効なため実行できません。ライブラリ、エディタ、履歴は引き続き利用できます。',
     noRuns: 'このプロジェクトの実行履歴はまだありません。',
-    costUnavailable: 'コスト不明'
+    costUnavailable: 'コスト不明',
+    testCommands: 'テストコマンド',
+    testCommandsLoading: 'テストコマンドを確認中…',
+    testCommandsFailed:
+      'テストコマンドを確認できませんでした。「更新」を押してもう一度お試しください。',
+    testCommandFromPipeline: 'このパイプラインで設定',
+    testCommandFromProject: 'このプロジェクトで設定',
+    testCommandFromFiles: '{files} から検出',
+    commandInFolder: '{folder} で実行',
+    commandInRoot: 'ワークスペースのフォルダーで実行',
+    testCommandChange: 'コマンドを変更',
+    testCommandSet: 'コマンドを設定',
+    testCommandLabel: 'コマンド',
+    testCommandFolderLabel: 'フォルダー（任意）',
+    testCommandSave: 'コマンドを保存',
+    testCommandUseDetected: '検出されたコマンドを使用',
+    testCommandSaveFailed:
+      'コマンドは保存されませんでした。フォルダーがワークスペース内にあることを確認して、もう一度お試しください。'
   },
   ko: {
     title: '파이프라인',
@@ -87,7 +154,23 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'Workstreams 공급자가 비활성화되어 실행할 수 없습니다. 라이브러리, 편집기 및 실행 기록은 계속 사용할 수 있습니다.',
     noRuns: '이 프로젝트에 기록된 실행이 아직 없습니다.',
-    costUnavailable: '비용 정보 없음'
+    costUnavailable: '비용 정보 없음',
+    testCommands: '테스트 명령',
+    testCommandsLoading: '테스트 명령 확인 중…',
+    testCommandsFailed: '테스트 명령을 확인하지 못했습니다. 새로고침을 눌러 다시 시도하세요.',
+    testCommandFromPipeline: '이 파이프라인에서 설정',
+    testCommandFromProject: '이 프로젝트에서 설정',
+    testCommandFromFiles: '{files}에서 찾음',
+    commandInFolder: '{folder}에서 실행',
+    commandInRoot: '워크스페이스 폴더에서 실행',
+    testCommandChange: '명령 변경',
+    testCommandSet: '명령 설정',
+    testCommandLabel: '명령',
+    testCommandFolderLabel: '폴더(선택 사항)',
+    testCommandSave: '명령 저장',
+    testCommandUseDetected: '감지된 명령 사용',
+    testCommandSaveFailed:
+      '명령이 저장되지 않았습니다. 폴더가 워크스페이스 안에 있는지 확인한 후 다시 시도하세요.'
   },
   zh: {
     title: '流水线',
@@ -105,7 +188,22 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       '由于未启用 Workstreams 提供程序，无法执行流水线。定义库、编辑器和历史记录仍可正常使用。',
     noRuns: '此项目尚无流水线运行记录。',
-    costUnavailable: '成本不可用'
+    costUnavailable: '成本不可用',
+    testCommands: '测试命令',
+    testCommandsLoading: '正在检查测试命令…',
+    testCommandsFailed: 'Quirky 无法检查测试命令。请按“刷新”重试。',
+    testCommandFromPipeline: '在此流水线中设置',
+    testCommandFromProject: '为此项目设置',
+    testCommandFromFiles: '在 {files} 中找到',
+    commandInFolder: '在 {folder} 中运行',
+    commandInRoot: '在工作区文件夹中运行',
+    testCommandChange: '更改命令',
+    testCommandSet: '设置命令',
+    testCommandLabel: '命令',
+    testCommandFolderLabel: '文件夹（可选）',
+    testCommandSave: '保存命令',
+    testCommandUseDetected: '使用检测到的命令',
+    testCommandSaveFailed: '命令未保存。请检查文件夹是否在工作区内，然后重试。'
   }
 }
 

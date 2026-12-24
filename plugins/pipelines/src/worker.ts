@@ -11,6 +11,7 @@ import {
   type OpenedPluginContext
 } from './worker-providers'
 import { dispatchPipelineTools } from './worker-tools'
+import { readTestCommandPreview, saveTestCommand } from './worker-test-commands'
 import { syncScopeEvents, syncScopeEventsBeforeAnswer } from './worker-scope-events'
 import { withinScopeSyncDeadline } from './scope-sync-deadline'
 import { startWaitingOneOffStageAgents } from './one-off/one-off-stage-launch'
@@ -120,9 +121,12 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         'diff',
         'runs',
         'run-detail',
-        'settings'
+        'settings',
+        'test-commands'
       ]),
       id: z.string().optional(),
+      scopeId: z.string().optional(),
+      workspaceId: z.string().optional(),
       runId: z.string().optional(),
       fromRevision: z.number().int().positive().optional(),
       toRevision: z.number().int().positive().optional(),
@@ -131,9 +135,17 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
       cursor: z.string().optional()
     })
     .parse(rawInput)
-  const { db, library, history, approved } = await openContextDb(context)
+  const opened = await openContextDb(context)
+  const { db, library, history, approved } = opened
   try {
     const projectKey = requireProject(approved, input.projectKey)
+    if (input.view === 'test-commands') {
+      return await readTestCommandPreview(context, opened, projectKey, {
+        pipelineId: z.string().parse(input.id),
+        scopeId: input.scopeId,
+        workspaceId: input.workspaceId
+      })
+    }
     if (input.view === 'overview') {
       const workstreams = await checkWorkstreamsAvailable(context, projectKey)
       const scopes = workstreams.available
@@ -204,6 +216,7 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         'definition.restore',
         'definition.validateImport',
         'settings.saveTiers',
+        'settings.saveTestCommand',
         'oneOff.preflight',
         'oneOff.start',
         'oneOff.stop',
@@ -273,6 +286,8 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
         return library.validateImportYaml(z.string().parse(p.id), z.string().parse(p.rawYaml))
       case 'settings.saveTiers':
         return library.setTierOverrides(projectKey, p.overrides as Record<string, never>)
+      case 'settings.saveTestCommand':
+        return saveTestCommand(opened, projectKey, p)
       case 'oneOff.preflight': {
         const { oneOff } = buildRuntimeCoordinators(context, opened)
         return await oneOff.preflight(projectKey, {

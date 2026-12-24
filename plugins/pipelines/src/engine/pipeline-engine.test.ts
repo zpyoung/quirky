@@ -377,7 +377,8 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
   it.each(['coordinator registers a worktree it made', 'member’s branch changes'])(
     'adopts the same-epoch membership before checking the gate: %s',
     async (evidence) => {
-      const { db, engine, scope, runs } = setupEngine()
+      const { db, engine, library, scope, runs } = setupEngine()
+      library.testCommands.save('project:p1', 'r-a', { command: 'pnpm test', cwd: null }, 1)
       try {
         const run = await engine.apply('project:p1', {
           scopeId: 'ws_1',

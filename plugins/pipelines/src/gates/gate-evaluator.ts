@@ -15,8 +15,10 @@ import {
   checkCouldNotRun,
   checkCouldNotRunReason,
   evidenceGateCommand,
+  FOLDER_CHECK_UNAVAILABLE,
   makeResult
 } from './gate-member-results'
+import { unresolvedTestCommands } from './member-test-commands'
 import { scopeGateExecution } from './scoped-gate-execution'
 
 export type GateExecutionPorts = {
@@ -107,6 +109,10 @@ async function evaluateEvidenceGate(
     return { outcome: 'failed', results: [], degradedReasons: [], reason: 'Invalid gate kind' }
   }
   const gate = stage.gate
+  const unresolved = unresolvedTestCommands(stage, stageState, members, at)
+  if (unresolved) {
+    return unresolved
+  }
   const results: MemberGateCheckResult[] = []
   const degradedReasons: string[] = []
   let prUrl: string | null = null
@@ -274,10 +280,10 @@ async function evaluateEvidenceGate(
         makeResult(
           member,
           gate.check,
-          gate.command ?? null,
+          gate.command ? { command: gate.command, cwd: null } : null,
           'unavailable',
           'folder_workspace',
-          'Isolated Git snapshot checks are unavailable on folder workspaces.',
+          FOLDER_CHECK_UNAVAILABLE,
           null,
           stageState,
           at
@@ -286,9 +292,9 @@ async function evaluateEvidenceGate(
       continue
     }
 
-    const command = evidenceGateCommand(gate, stageState)
+    const command = evidenceGateCommand(gate, stageState, member.memberKey)
 
-    if (!command.trim()) {
+    if (!command.command.trim()) {
       results.push(
         makeResult(
           member,
@@ -303,6 +309,11 @@ async function evaluateEvidenceGate(
         )
       )
       continue
+    }
+
+    const snapshotCommand = {
+      command: command.command,
+      ...(command.cwd ? { cwdRelative: command.cwd } : {})
     }
 
     // Base check for fails-at-base-passes-now using isolated baseRef snapshot + locked test overlay.
@@ -321,7 +332,7 @@ async function evaluateEvidenceGate(
             content: stageState.lockedTest!.contents
           }
         ],
-        command,
+        ...snapshotCommand,
         timeoutSeconds: gate.timeoutSeconds
       })
       if (baseRun.status === 'unavailable') {
@@ -374,7 +385,7 @@ async function evaluateEvidenceGate(
               }
             ]
           : undefined,
-      command,
+      ...snapshotCommand,
       timeoutSeconds: gate.timeoutSeconds
     })
 
@@ -495,7 +506,7 @@ async function evaluateEvidenceGate(
       results,
       degradedReasons,
       reason: results.some((r) => r.reason === 'check_cannot_run')
-        ? checkCouldNotRunReason(gate.command ?? '', members, results)
+        ? checkCouldNotRunReason(members, results)
         : `Verification unavailable (${degradedReasons.join(', ')}); explicit approval required.`
     }
   }

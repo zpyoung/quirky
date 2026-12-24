@@ -256,6 +256,7 @@
     ],
     "requests": [
       { "pluginKey": "quirky.workstreams", "name": "scope.list", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "scope.testMetadata", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.get", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.changes", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.acquire", "version": 1 },
