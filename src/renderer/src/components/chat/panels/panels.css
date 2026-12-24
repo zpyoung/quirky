@@ -2,6 +2,8 @@
 
 .native-chat-panel-panel {
   display: flex;
+  flex: none;
+  width: min(calc(var(--spacing) * 120), 50%);
   min-width: 0;
   flex-direction: column;
   overflow: hidden;
@@ -17,7 +19,6 @@
 }
 
 .native-chat-workflow-panel {
-  flex: none;
   width: calc(var(--spacing) * 72);
 }
 
