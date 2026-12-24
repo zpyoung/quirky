@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { Lightbulb } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
@@ -8,6 +8,7 @@ import { AvatarRuleCoveragePicker, narrowedCoverage } from './AvatarRuleCoverage
 import { AvatarRuleKindTag, AvatarRuleScopeChip } from './AvatarRuleScopeChip'
 import { useAvatarVerb } from './use-avatar-verb'
 import { AvatarRuleFieldList } from './AvatarRuleConfirm'
+import { avatarRuleSuggestionDismissals } from './avatar-rule-suggestion-dismissals'
 
 /**
  * A rule the avatar proposed. Nothing widens until you tap "Make it a rule"; "Not now" only hides
@@ -16,7 +17,10 @@ import { AvatarRuleFieldList } from './AvatarRuleConfirm'
  */
 export function AvatarRuleSuggestion({ rule }: { rule: AvatarRule }): React.JSX.Element | null {
   const verb = useAvatarVerb()
-  const [hidden, setHidden] = useState(false)
+  const hidden = useSyncExternalStore(
+    avatarRuleSuggestionDismissals.subscribe,
+    () => avatarRuleSuggestionDismissals.read(rule.id) === true
+  )
   const proposedKinds = rule.coversKinds ?? []
   const [chosenKinds, setChosenKinds] = useState<AvatarCoverableKind[]>(proposedKinds)
   if (hidden) {
@@ -66,7 +70,7 @@ export function AvatarRuleSuggestion({ rule }: { rule: AvatarRule }): React.JSX.
           variant="outline"
           size="xs"
           disabled={verb.pending}
-          onClick={() => setHidden(true)}
+          onClick={() => avatarRuleSuggestionDismissals.write(rule.id, true)}
         >
           {translate('components.avatar.blocks.rule.notNow', 'Not now')}
         </Button>

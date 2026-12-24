@@ -17,6 +17,9 @@ import type {
 
 const RULE_TEXT_MAX = 500
 
+export const AVATAR_RULE_CONFIRMATION_GUIDANCE =
+  'For proposed rules, Quirky on the Mac shows a "Make it a rule" button at the bottom of this chat; on the phone, use "Confirm" in the avatar\'s Rules screen. Point the user to the button on their device; only their own click confirms the rule. Before saying a rule is still proposed, read `avatar.rules`: the user may have confirmed it during your turn.'
+
 /**
  * One rule as the avatar sees it: its own rules and every workstream's standing rules, in one
  * shape. `inForce` is false only for a proposal waiting on your confirmation.
@@ -122,6 +125,7 @@ export function avatarRulesSection(rules: readonly AvatarVisibleRule[]): string[
   if (proposed.length > 0) {
     lines.push(
       'Proposed rules (NOT in force: they guide and authorize nothing until the user confirms them):',
+      AVATAR_RULE_CONFIRMATION_GUIDANCE,
       ...proposed.map(ruleLine),
       ''
     )
