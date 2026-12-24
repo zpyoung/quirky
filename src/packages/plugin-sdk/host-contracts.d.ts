@@ -34,6 +34,142 @@ export type OwnerApprovalResolution = {
   resolvedAt: number
 }
 
+/** Which bytes were read, stable after the handle that read them is gone. */
+export type SourceIdentity = {
+  hostId: string
+  projectKey: string
+  workspaceId: string
+  kind: 'git' | 'folder'
+  tree: 'working' | 'head' | 'base'
+  headCommit: string | null
+  baseCommit: string | null
+  /** SHA-256 over every captured path, content digest and unsaved buffer version. */
+  manifestDigest: string
+}
+
+/** Counts only. A plugin learns how much was left out and why, never which files. */
+export type SourceCoverage = {
+  state: 'complete' | 'incomplete'
+  files: number
+  bytes: number
+  omitted: Record<
+    | 'secret'
+    | 'generated'
+    | 'binary'
+    | 'oversized'
+    | 'link'
+    | 'unsupported'
+    | 'unavailable'
+    | 'changed'
+    | 'unreadable'
+    | 'limit',
+    number
+  >
+}
+
+/** Safe to store: it names one passage and can check it later, but never opens a file. */
+export type SourceCitation = {
+  source: SourceIdentity
+  coverage: SourceCoverage['state']
+  anchor: { relativePath: string; startLine: number; endLine: number; contentDigest: string }
+}
+
+export type SourceManifestEntry = {
+  relativePath: string
+  contentDigest: string
+  bytes: number
+  lines: number
+  origin: 'committed' | 'working' | 'overlay'
+  overlayVersion?: string
+}
+
+export type SourceSnapshotOpenRequest = {
+  operationId: string
+  projectKey: string
+  workspaceId: string
+  hostId?: string
+  /** Defaults to `working`. `base` reads where HEAD left `base`. */
+  tree?: 'working' | 'head' | 'base'
+  base?: string
+  select?:
+    | { kind: 'tree'; within?: string }
+    | { kind: 'files'; files: { relativePath: string; contentDigest?: string }[] }
+  overlays?: { relativePath: string; version: string; content: string }[]
+  ttlSeconds?: number
+}
+
+export type SourceSnapshotOpenResult =
+  | {
+      status: 'open'
+      handle: string
+      expiresAt: number
+      source: SourceIdentity
+      coverage: SourceCoverage
+      openMs: number
+    }
+  | { status: 'cancelled' }
+  | {
+      status: 'unavailable'
+      reason:
+        | 'not_found'
+        | 'wrong_host'
+        | 'peer_unsupported'
+        | 'git_unreadable'
+        | 'no_revisions'
+        | 'base_unavailable'
+        | 'too_many_handles'
+        | 'operation_in_use'
+        | 'timed_out'
+        | 'unreadable'
+    }
+
+export type SourceSnapshotReadResult =
+  | {
+      status: 'ok'
+      text: string
+      cursor: string | null
+      citation: SourceCitation
+      expiresAt: number
+    }
+  | { status: 'stale' }
+  | { status: 'cancelled' }
+  | {
+      status: 'unavailable'
+      reason: 'handle_unavailable' | 'not_in_snapshot' | 'range_unavailable' | 'busy' | 'unreadable'
+    }
+
+export type SourceSnapshotsContext = {
+  open(input: SourceSnapshotOpenRequest): Promise<SourceSnapshotOpenResult>
+  list(input: { projectKey: string; handle: string; cursor?: string; limit?: number }): Promise<
+    | {
+        status: 'ok'
+        items: SourceManifestEntry[]
+        cursor: string | null
+        source: SourceIdentity
+        coverage: SourceCoverage
+        expiresAt: number
+      }
+    | { status: 'unavailable'; reason: 'handle_unavailable' }
+  >
+  read(
+    input: { projectKey: string; handle: string; relativePath: string } & (
+      | { startLine?: number; endLine?: number }
+      | { cursor: string }
+    )
+  ): Promise<SourceSnapshotReadResult>
+  /** Pass the operation ID to cancel an open whose handle never arrived. */
+  close(input: { projectKey: string } & ({ handle: string } | { operationId: string })): Promise<{
+    closed: boolean
+    usage: {
+      openMs: number
+      reads: number
+      bytesRead: number
+      staleReads: number
+      cancelledReads: number
+    } | null
+  }>
+}
+
 export type WorkspacesContext = {
   createWorktree(input: {
     operationId: string
