@@ -1,0 +1,201 @@
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile, cp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { buildPlugin, createPlugin } from '../../src/cli/plugin-build'
+import { test, expect } from './helpers/quirky-app'
+import { linkPilot, pilotVersion } from './helpers/run-history-pilot'
+
+const pluginKey = 'lab.pipeline-launch'
+const projectKey = 'project:shopscout'
+test.use({
+  quirkyAppExtraEnv: {
+    QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({ [pluginKey]: [projectKey, 'project:digest'] })
+  }
+})
+
+test('explains workspace launch support and applies Feature to a held workstream', async ({
+  quirkyPage: page,
+  electronApp,
+  registerPostElectronShutdownCleanup
+}) => {
+  test.setTimeout(120000)
+  const base = await mkdtemp(join(tmpdir(), 'pipeline-launch-'))
+  registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
+  const root = await createPlugin(base, 'pipeline-launch', 'lab')
+  await mkdir(join(root, 'node_modules', '@quirky'), { recursive: true })
+  await symlink(join(root, 'sdk'), join(root, 'node_modules', '@quirky', 'plugin-sdk'), 'dir')
+  await symlink(resolve('node_modules/esbuild'), join(root, 'node_modules', 'esbuild'), 'dir')
+  await cp(resolve('plugins/pipelines/src/ui'), join(root, 'src/ui'), { recursive: true })
+  const manifestPath = join(root, 'quirky-plugin.json')
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
+  manifest.requires['panels.project'] = 1
+  manifest.requires['panels.slots'] = 1
+  manifest.requires.projects = 1
+  manifest.requires.invocation = 1
+  manifest.capabilities.push({ kind: 'projects:read' })
+  manifest.contributes.panels = [
+    { id: 'pipelines', title: 'Pipelines', location: 'main', clientApi: 1, entry: 'pipelines.html' }
+  ]
+  manifest.contributes.commands = ['slot.open', 'panel.projects', 'panel.read', 'panel.action'].map(
+    (id) => ({
+      id,
+      title: id,
+      internal: true
+    })
+  )
+  manifest.contributes.panelCommands = [
+    { id: 'panel.projects', access: 'projects' },
+    { id: 'panel.read', access: 'project' },
+    { id: 'panel.action', access: 'project' }
+  ]
+  manifest.contributes.slots = [
+    {
+      id: 'workspace-run-pipeline',
+      title: 'Run pipeline…',
+      location: 'workspace',
+      when: 'workspace',
+      icon: 'play',
+      command: 'slot.open',
+      panel: 'pipelines'
+    }
+  ]
+  manifest.requires['ui.slots'] = 1
+  await writeFile(manifestPath, JSON.stringify(manifest))
+  await writeFile(
+    join(root, 'src/worker.ts'),
+    `
+import { definePlugin } from '@quirky/plugin-sdk'
+let run = null
+export default definePlugin({ prepare(registry) {
+  registry.command('slot.open', async () => ({ panelId: 'pipelines' }))
+  registry.command('panel.projects', async () => ({ projects: [
+    { key: 'project:digest', label: 'workday-digest-service' },
+    { key: 'project:shopscout', label: 'workday-shopscout' }
+  ] }))
+  registry.command('panel.read', async (_context, input) => {
+    if (input.view === 'run-detail') {
+      return { run, stages: [] }
+    }
+    return {
+      definitions: ['bug-fix', 'feature'].map(id => ({ id, name: id === 'feature' ? 'Feature' : 'Bug fix', revision: 1, valid: true, archivedAt: null, definition: { stages: (id === 'feature' ? ['Discovery', 'Tech spec', 'Implement', 'Simplify', 'Review', 'Draft PR'] : ['Reproduce', 'Fix', 'Review', 'Draft PR']).map(name => ({ name, gate: { kind: name === 'Discovery' ? 'approval' : 'evidence' } })) } })),
+      scopes: input.projectKey === 'project:digest' ? [{ scopeId: 'ws_fea51022d66d', name: 'Mute a repository' }] : [],
+      workstreams: { available: true }, runs: { runs: run ? [run] : [] }
+    }
+  })
+  registry.command('panel.action', async (_context, input) => {
+    if (input.action === 'oneOff.preflight') {
+      return { workspaceKind: 'git', activeRunId: null, warnings: [], pipelines: ['bug-fix', 'feature'].map(id => ({ id, available: true })) }
+    }
+    if (input.action === 'run.stop') {
+      if (!run || input.projectKey !== 'project:digest' || input.payload.runId !== run.runId) {
+        throw new Error('Stop must target the displayed run')
+      }
+      run = { ...run, status: 'stopped' }
+      return run
+    }
+    if (input.action !== 'run.apply' || input.projectKey !== 'project:digest' || input.payload.pipelineId !== 'feature' || input.payload.scopeId !== 'ws_fea51022d66d') {
+      throw new Error('Launch must use Feature in the requested project')
+    }
+    run = { runId: 'run-1', pipelineName: 'Feature', status: 'running', scopeId: input.payload.scopeId || 'one-off' }
+    return { status: 'started', run }
+  })
+} })
+`
+  )
+  await buildPlugin(root, pilotVersion)
+  await linkPilot(page, root)
+  await page.evaluate(async (key) => {
+    const plugin = (await window.api.plugins.list()).find((p) => p.pluginKey === key)
+    if (!plugin?.consentFingerprint) {
+      throw new Error('Missing pipeline launch fixture')
+    }
+    await window.api.plugins.consent({
+      pluginKey: key,
+      reviewedFingerprint: plugin.consentFingerprint,
+      decision: 'approve'
+    })
+  }, pluginKey)
+  await electronApp.evaluate(({ BrowserWindow }, key) => {
+    BrowserWindow.getAllWindows()[0]?.webContents.send('plugins:openPanel', {
+      pluginKey: key,
+      panelId: 'pipelines'
+    })
+  }, pluginKey)
+  const frame = page.frameLocator('iframe[title="Pipelines"]')
+  await expect(frame.getByRole('button', { name: 'Feature (r1)' })).toBeVisible()
+  await page.evaluate(() => {
+    document
+      .querySelector<HTMLIFrameElement>('iframe[title="Pipelines"]')
+      ?.contentWindow?.postMessage(
+        {
+          type: 'quirky-panel-push',
+          pushes: [
+            {
+              kind: 'panel-slot',
+              slotId: 'workspace-run-pipeline',
+              projectKey: 'project:shopscout',
+              resourceId: 'worktree:shopscout::/workspaces/used-near-me'
+            }
+          ]
+        },
+        '*'
+      )
+  })
+  await expect(frame.getByLabel('Project or folder')).toHaveValue(projectKey)
+  await frame.getByRole('button', { name: 'Feature (r1)' }).click()
+  await expect(
+    frame.getByText(
+      "A pipeline can't start directly in used-near-me from here yet. Choose an existing workstream to run its brief."
+    )
+  ).toBeVisible()
+  await expect(frame.getByLabel('Run on').locator('option[value="workspace"]')).toHaveCount(0)
+  await expect(frame.getByLabel('What do you want done?')).toHaveCount(0)
+  await expect(frame.getByRole('button', { name: 'Run pipeline', exact: true })).toBeDisabled()
+  const cdp = await page.context().newCDPSession(page)
+  const capture = async (name: string) => {
+    await frame.locator('main').evaluate(async () => {
+      await document.fonts.ready
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 1500)
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            clearTimeout(timer)
+            resolve()
+          })
+        )
+      })
+    })
+    const dir = test.info().outputPath('appearance-screenshots')
+    await mkdir(dir, { recursive: true })
+    await cdp.send('Page.captureScreenshot', { format: 'png' })
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+    await writeFile(join(dir, name), Buffer.from(data, 'base64'))
+  }
+  try {
+    await capture('shopscout-pipeline-launch.png')
+    await expect(frame.getByRole('tab', { name: 'Library' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    await frame.getByLabel('Project or folder').selectOption('project:digest')
+    await frame.getByRole('button', { name: 'Feature (r1)' }).click()
+    await frame.getByLabel('Run on').selectOption('ws_fea51022d66d')
+    await expect(frame.getByLabel('Run on')).toHaveValue('ws_fea51022d66d')
+    await expect(frame.getByLabel('What do you want done?')).toHaveCount(0)
+    await expect(frame.getByRole('button', { name: 'Feature (r1)' })).toHaveAttribute(
+      'aria-current',
+      'true'
+    )
+    await capture('held-workstream-pipeline-launch.png')
+    await frame.getByRole('button', { name: 'Run pipeline', exact: true }).click()
+    await expect(frame.getByRole('tab', { name: 'Run History' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    )
+    await frame.getByRole('button', { name: 'Stop pipeline', exact: true }).click()
+    await expect(frame.getByRole('button', { name: 'Stop pipeline', exact: true })).toHaveCount(0)
+    await expect(frame.getByRole('button', { name: /Feature · stopped/ })).toBeVisible()
+  } finally {
+    await cdp.detach()
+  }
+})

@@ -298,6 +298,16 @@ export default definePlugin({
       return { ok: true }
     })
 
+    registry.command('provide.scope.list', async (context, raw) => {
+      const req = await verifyConsumerRequest(context, 'scope.list', 1, raw)
+      return withServices(context, ({ db }) => ({
+        items: db
+          .listWorkstreams(req.projectKey)
+          .filter((ws) => ws.status === 'active' && !ws.restricted)
+          .map((ws) => ({ scopeId: ws.id, name: ws.name }))
+      }))
+    })
+
     // 7 frozen scope.* v1 providers for quirky.pipelines (#1058) and generic consumers
     const scopeHandlers: [
       string,

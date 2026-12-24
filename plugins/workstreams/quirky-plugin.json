@@ -131,6 +131,12 @@
     ],
     "provides": [
       {
+        "name": "scope.list",
+        "version": 1,
+        "handler": "provide.scope.list",
+        "consumers": ["quirky.pipelines"]
+      },
+      {
         "name": "scope.get",
         "version": 1,
         "handler": "provide.scope.get",

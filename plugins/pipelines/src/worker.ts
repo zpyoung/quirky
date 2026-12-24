@@ -129,7 +129,23 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
     const projectKey = requireProject(approved, input.projectKey)
     if (input.view === 'overview') {
       const workstreams = await checkWorkstreamsAvailable(context, projectKey)
+      const scopes = workstreams.available
+        ? await context.requests
+            .send({
+              pluginKey: 'quirky.workstreams',
+              name: 'scope.list',
+              version: 1,
+              projectKey,
+              input: {}
+            })
+            .catch(() => null)
+        : null
       return {
+        scopes: scopes?.available
+          ? z
+              .object({ items: z.array(z.object({ scopeId: z.string(), name: z.string() })) })
+              .parse(scopes.result).items
+          : [],
         definitions: library.list(projectKey, { includeArchived: true }),
         runs: history.listRuns(projectKey, { limit: 25 }),
         tierOverrides: library.getTierOverrides(projectKey),
