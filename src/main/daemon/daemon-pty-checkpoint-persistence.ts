@@ -1,7 +1,7 @@
 import { buildDurableCheckpointSnapshot } from './daemon-durable-history-snapshot'
 import { DaemonPtyCheckpointScheduler } from './daemon-pty-checkpoint-scheduler'
 import type { SnapshotCheckpointResult } from './daemon-pty-runtime-state'
-import type { GetSnapshotResult, TakePendingOutputResult } from './types'
+import type { GetSnapshotResult, TakePendingOutputRequest, TakePendingOutputResult } from './types'
 
 export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpointScheduler {
   // Why 'deferred' exists: a full snapshot inside the cooldown is postponed and the session stays dirty for retry;
@@ -38,9 +38,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       this.sessionsNeedingContinuityCheckpoint.delete(sessionId)
       return 'done'
     }
-    const take = await this.client.request<TakePendingOutputResult | null>('takePendingOutput', {
-      sessionId
-    })
+    const take = await this.requestPendingOutput({ sessionId })
     if (!take) {
       return 'done'
     }
@@ -63,6 +61,23 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       return await this.replaceLogWithFullCheckpoint(sessionId, take)
     }
     return 'done'
+  }
+
+  private async requestPendingOutput(
+    payload: TakePendingOutputRequest['payload']
+  ): Promise<TakePendingOutputResult | null> {
+    try {
+      return await this.client.request<TakePendingOutputResult | null>('takePendingOutput', payload)
+    } catch (error) {
+      const { sessionId } = payload
+      // Why: the daemon drains before replying, so a lost reply may leave a hole that further appends would make unreadable.
+      if (this.activeSessionIds.has(sessionId)) {
+        this.sessionsNeedingFullCheckpoint.add(sessionId)
+        this.sessionsNeedingContinuityCheckpoint.add(sessionId)
+        this.lastFullCheckpointAt.delete(sessionId)
+      }
+      throw error
+    }
   }
 
   /** `unloggedTake` is a complete batch the log had no room for; omit it when records were lost. */
@@ -99,7 +114,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       unloggedTake?: TakePendingOutputResult
     }
   ): Promise<SnapshotCheckpointResult> {
-    const take = await this.client.request<TakePendingOutputResult | null>('takePendingOutput', {
+    const take = await this.requestPendingOutput({
       sessionId,
       includeSnapshot: true,
       teardownSnapshot: opts.teardown
@@ -170,10 +185,12 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       const restoreInfo = await this.historyReader.detectColdRestore(sessionId, {
         ignoreCleanEnd: true
       })
+      // Why a first take needs no proof: nothing was drained before it, so its records are complete.
       if (
-        (!restoreInfo && !opts.isFirstTake) ||
-        (opts.requiredPreviousPendingOutputSeq !== undefined &&
-          restoreInfo?.pendingOutputSeq !== opts.requiredPreviousPendingOutputSeq)
+        !opts.isFirstTake &&
+        (!restoreInfo ||
+          (opts.requiredPreviousPendingOutputSeq !== undefined &&
+            restoreInfo.pendingOutputSeq !== opts.requiredPreviousPendingOutputSeq))
       ) {
         console.warn('[history] durable continuity unproven; using live snapshot:', sessionId)
         return liveSnapshot
