@@ -45,9 +45,16 @@
     },
     {
       "id": "agent-board-job-labels",
-      "sourceSha": "bf87709a4e493c694bb7f5f409b7ea065b722645",
-      "runId": 51468529908,
+      "sourceSha": "782d39810d98f22342f6c520a26a50ac83c1a7ac",
+      "runId": 51491412955,
       "specs": ["tests/e2e/agent-dashboard-job-labels.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "avatar-refresh-history",
+      "sourceSha": "3aaf8239a173956de0349a914268c24c163f9865",
+      "runId": 51488616369,
+      "specs": ["tests/e2e/avatar-refresh-history.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {

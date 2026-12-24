@@ -153,11 +153,13 @@ function agentDataField(
   return agentData ? { agentData } : {}
 }
 
-/** `receivedAt` is the client clock at apply time; callers pass it so the reducer stays pure. */
+/** Applies host journal updates; `preserveContextHistory` lets a reader page across provider clears.
+ *  `receivedAt` is the client clock at apply time; callers pass it so the reducer stays pure. */
 export function reduceStructuredAgentSession(
   state: StructuredAgentSessionState,
   action: StructuredAgentSessionAction,
-  receivedAt: number = Date.now()
+  receivedAt: number = Date.now(),
+  preserveContextHistory = false
 ): StructuredAgentSessionState {
   if (action.type === 'requests-marker') {
     return { ...state, ...applyCurrentRequestsMarker(state, action.marker) }
@@ -186,7 +188,13 @@ export function reduceStructuredAgentSession(
   }
   if (action.type === 'history-page') {
     return {
-      ...replacePage(action.page, action.page.fence ?? null, state.backgroundTasks, state.activity),
+      ...replacePage(
+        action.page,
+        action.page.fence ?? null,
+        state.backgroundTasks,
+        state.activity,
+        preserveContextHistory
+      ),
       ...agentDataField(state.agentData, { agentData: action.page.agentData }),
       ...currentRequestsState(state),
       commands: state.commands,
@@ -215,7 +223,9 @@ export function reduceStructuredAgentSession(
       retainedItemCap: Math.max(state.retainedItemCap, items.length),
       subagentRoster: foldStructuredAgentSubagentRosterPage(state.subagentRoster, action.page),
       submissions: mergeSubmissions(state.submissions, action.page.submissions, items),
-      hasOlder: agentSessionHasOlderTranscript(items, action.page.hasOlder),
+      hasOlder: preserveContextHistory
+        ? action.page.hasOlder
+        : agentSessionHasOlderTranscript(items, action.page.hasOlder),
       ...hostClockField(action.page.hostNow, receivedAt, state.hostClock)
     }
   }
@@ -230,7 +240,8 @@ export function reduceStructuredAgentSession(
         event.page,
         event.fence,
         admitAgentSessionBackgroundTaskState(event.backgroundTasks),
-        event.activity
+        event.activity,
+        preserveContextHistory
       ),
       ...requests,
       ...agentDataField(state.agentData, {
@@ -312,7 +323,9 @@ export function reduceStructuredAgentSession(
     subagentRoster,
     ...(agentData ? { agentData } : {}),
     // A trim leaves older items behind the cursor, so paging must stay offered.
-    hasOlder: agentSessionHasOlderTranscript(items, items.length < merged.length || state.hasOlder),
+    hasOlder: preserveContextHistory
+      ? items.length < merged.length || state.hasOlder
+      : agentSessionHasOlderTranscript(items, items.length < merged.length || state.hasOlder),
     submissions:
       event.batch.submissions.length === 0 && event.batch.removedItemIds.length === 0
         ? state.submissions

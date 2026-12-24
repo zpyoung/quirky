@@ -3,6 +3,11 @@ import path from 'node:path'
 import { expect, test } from './helpers/quirky-app'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { QUIRKY_DISPATCH_PROMPT_LEAD_LINE } from '../../src/shared/quirky-dispatch-status-prompt'
+import {
+  AVATAR_BOARD_DELIVERIES,
+  BOARD_USER_REQUEST,
+  ROLE_BOARD_DELIVERIES
+} from '../fixtures/agent-board-delivery-text'
 
 const JOBS = [
   {
@@ -121,6 +126,133 @@ test('names a new job before its provider title arrives and keeps question repli
     await testInfo.attach('agent-board-new-job', { path: screenshot, contentType: 'image/png' })
   } finally {
     await cdp.detach()
+  }
+})
+
+test('keeps the avatar name and its report instead of machine envelopes', async ({
+  quirkyPage: page
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await waitForSessionReady(page)
+  await waitForActiveWorktree(page)
+  await page.evaluate(
+    ({ deliveries, builders }) => {
+      const store = window.__store
+      const state = store?.getState()
+      if (!store || !state?.settings) {
+        throw new Error('Quirky settings are unavailable')
+      }
+      const now = Date.now()
+      store.setState({
+        agentDashboardDrawerOpen: false,
+        settings: {
+          ...state.settings,
+          experimentalAgentDashboardPopout: true,
+          experimentalAgentDashboardMode: 'in-window'
+        },
+        folderWorkspaces: [
+          ...state.folderWorkspaces,
+          {
+            id: 'board-avatar-home',
+            projectGroupId: 'board-avatar',
+            name: 'Avatar',
+            folderPath: '/board-evidence/fork-avatar/home',
+            linkedTask: null,
+            comment: '',
+            isArchived: false,
+            isUnread: false,
+            isPinned: false,
+            sortOrder: 0,
+            lastActivityAt: now,
+            createdAt: now,
+            updatedAt: now
+          }
+        ]
+      })
+      for (const [index, delivery] of deliveries.entries()) {
+        const tabId = `structured-agent-session-board-avatar-${index}`
+        const paneKey = `${tabId}:00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
+        store.getState().setAgentStatus(
+          paneKey,
+          {
+            state: 'working',
+            prompt: delivery.prompt,
+            agentType: 'claude',
+            chatProvider: true,
+            lastAssistantMessage: delivery.message
+          },
+          delivery.prompt,
+          { updatedAt: now, stateStartedAt: now },
+          { tabId, worktreeId: 'folder:board-avatar-home' }
+        )
+      }
+      const worktreeId = state.activeWorktreeId
+      if (!worktreeId) {
+        throw new Error('The test workspace is unavailable')
+      }
+      for (const [index, builder] of builders.entries()) {
+        const leafId = `00000000-0000-4000-8000-${String(index + 10).padStart(12, '0')}`
+        const tab = store.getState().createTab(worktreeId, undefined, undefined, {
+          activate: false,
+          initialLeafId: leafId
+        })
+        store.getState().updateTabTitle(tab.id, builder.title)
+        store
+          .getState()
+          .setAgentStatus(
+            `${tab.id}:${leafId}`,
+            { state: 'working', prompt: builder.prompt, agentType: 'claude' },
+            builder.title,
+            { updatedAt: now, stateStartedAt: now },
+            { tabId: tab.id, worktreeId }
+          )
+      }
+    },
+    {
+      deliveries: AVATAR_BOARD_DELIVERIES,
+      builders: [...ROLE_BOARD_DELIVERIES, BOARD_USER_REQUEST]
+    }
+  )
+  await page.getByRole('button', { name: /Agent Dashboard/ }).click()
+  const board = page.locator('[data-agent-dashboard-sheet]')
+  await expect(board).toBeVisible()
+  const avatarCards = board.getByRole('button', { name: /^Avatar Working/ })
+  await expect(avatarCards).toHaveCount(3)
+  for (const delivery of AVATAR_BOARD_DELIVERIES) {
+    await expect(avatarCards.filter({ hasText: delivery.message })).toHaveCount(1)
+  }
+  for (const briefing of ROLE_BOARD_DELIVERIES) {
+    const card = board.getByRole('button', { name: `${briefing.title} Working`, exact: true })
+    await expect(card).toBeVisible()
+    await expect(card.getByText(/^You /)).toHaveCount(0)
+  }
+  await expect(board.getByText(`You ${BOARD_USER_REQUEST.prompt}`, { exact: true })).toBeVisible()
+  await expect(
+    board.getByText(/screen-context|inbox-batch|avatar-terminal-report|^You You are /)
+  ).toHaveCount(0)
+  for (const theme of ['dark', 'light'] as const) {
+    await page.evaluate(async (theme) => {
+      await window.__store?.getState().updateSettingsOrThrow({
+        theme,
+        experimentalAgentDashboardPopout: true,
+        experimentalAgentDashboardMode: 'in-window'
+      })
+    }, theme)
+    await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`))
+    await expect(board).toBeVisible()
+    await expect(avatarCards).toHaveCount(3)
+    const cdp = await page.context().newCDPSession(page)
+    try {
+      await cdp.send('Page.captureScreenshot', { format: 'png' })
+      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+      const name = `agent-board-avatar-${theme}`
+      const screenshot = testInfo.outputPath('appearance-screenshots', `${name}.png`)
+      await mkdir(path.dirname(screenshot), { recursive: true })
+      await writeFile(screenshot, Buffer.from(data, 'base64'))
+      await testInfo.attach(name, { path: screenshot, contentType: 'image/png' })
+    } finally {
+      await cdp.detach()
+    }
   }
 })
 

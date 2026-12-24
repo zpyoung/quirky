@@ -7,6 +7,11 @@ import { deriveGeneratedTabTitle } from '../../../../shared/agent-tab-title'
 import { normalizePromptField } from '../../../../shared/agent-status-field-normalization'
 import { dashboardPromptText, rowConversationName, rowTask } from './dashboard-card-labels'
 import type { DashboardAgentRow } from './useDashboardData'
+import { formatScreenContextEnvelope } from '../../../../shared/avatar/avatar-envelopes'
+import {
+  BOARD_USER_REQUEST,
+  ROLE_BOARD_DELIVERIES
+} from '../../../../../tests/fixtures/agent-board-delivery-text'
 
 const LEAF_A = '11111111-1111-4111-8111-111111111111'
 const LEAF_B = '22222222-2222-4222-8222-222222222222'
@@ -199,11 +204,42 @@ describe('dashboard task text', () => {
     '<pasted_content id="62ff"> From the user\'s avatar. WRK6-9 (project:github:zpyoung/workday-shopscout)',
     'From your avatar:',
     'You are working inside Quirky, a multi-agent IDE.',
+    "You are the user's avatar: their one way into everything running in Quirky.",
     "From the user's avatar. The user asked:",
     'Carry out this task from my Quirky',
     'From the user s avatar'
   ])('does not invent a job when only boilerplate survives: %s', (prompt) => {
     expect(dashboardPromptText({ prompt })).toBe('')
+  })
+
+  it('keeps the request after a complete screen envelope and hides context-only turns', () => {
+    const context = formatScreenContextEnvelope({
+      windowId: 'a19c99ff-6662-4785-9b53-38ed1ae9a6f2',
+      label: 'wrk2-19-week-goal-service · workday-digest-service · editor',
+      view: 'terminal',
+      worktreeId: 'wrk2-19-week-goal-service',
+      hostId: 'local',
+      tab: null,
+      file: null
+    })
+    expect(dashboardPromptText({ prompt: `${context}\nCheck the builders` })).toBe(
+      'Check the builders'
+    )
+    expect(dashboardPromptText({ prompt: context })).toBe('')
+    expect(dashboardPromptText({ prompt: 'Explain <screen-context> in the transcript' })).toBe(
+      'Explain <screen-context> in the transcript'
+    )
+  })
+
+  it.each(ROLE_BOARD_DELIVERIES)('omits the role briefing for $title', ({ title, prompt }) => {
+    const agent = taskRow(prompt, { title })
+    expect(dashboardPromptText(agent.entry)).toBe('')
+    expect(rowTask(agent)).toBe('')
+    expect(rowConversationName(agent, false, undefined, undefined)).toBe(title)
+  })
+
+  it('keeps a user request that mentions a role briefing', () => {
+    expect(dashboardPromptText(BOARD_USER_REQUEST)).toBe(BOARD_USER_REQUEST.prompt)
   })
 
   it('leaves ordinary user text alone', () => {
@@ -213,6 +249,58 @@ describe('dashboard task text', () => {
 })
 
 describe('rowConversationName', () => {
+  it.each([false, true])('keeps the avatar identity with generated titles %s', (generated) => {
+    const agent = taskRow('Check the builders', { title: 'Avatar' })
+    const workspace = {
+      worktreeName: 'Avatar',
+      repoName: 'Avatar',
+      path: '/profile/fork-avatar/home'
+    }
+    expect(rowConversationName(agent, generated, undefined, undefined, workspace)).toBe('Avatar')
+    expect(
+      rowConversationName(
+        taskRow('Check the builders', { customTitle: 'My assistant' }),
+        generated,
+        undefined,
+        undefined,
+        workspace
+      )
+    ).toBe('My assistant')
+    expect(dashboardPromptText(agent.entry)).toBe('Check the builders')
+  })
+
+  it('leaves bot job names alone in their own home folders', () => {
+    expect(
+      rowConversationName(
+        taskRow('Check the builders', { title: 'Review waiting pull requests' }),
+        false,
+        undefined,
+        undefined,
+        {
+          worktreeName: 'Daily helper',
+          repoName: 'Bots',
+          path: '/profile/fork-bots/homes/daily-helper'
+        }
+      )
+    ).toBe('Review waiting pull requests')
+  })
+
+  it('does not treat an ordinary project called Avatar as the avatar home', () => {
+    expect(
+      rowConversationName(
+        taskRow('Check the builders', { title: 'Avatar' }),
+        false,
+        undefined,
+        undefined,
+        {
+          worktreeName: 'Avatar',
+          repoName: 'Avatar',
+          path: '/projects/Avatar'
+        }
+      )
+    ).toBe('Check the builders')
+  })
+
   it.each([
     QUIRKY_DISPATCH_PROMPT_LEAD_LINE,
     deriveGeneratedTabTitle(QUIRKY_DISPATCH_PROMPT_LEAD_LINE),

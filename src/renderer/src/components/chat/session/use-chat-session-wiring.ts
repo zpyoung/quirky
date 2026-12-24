@@ -100,6 +100,7 @@ export function useChatSessionWiring(input: ChatSessionWiringInput) {
     isVisible,
     composerScopeKey: structuredAgentSessionDraftScopeKey(sessionId),
     queueFollowUps: avatar !== undefined || queueFollowUpsSetting,
+    avatarThread: avatar !== undefined,
     hostStopping: hostExecution.stopping,
     hostOptionStamp: hostExecution.optionStamp,
     providerStarting: hostExecution.phase === 'starting',

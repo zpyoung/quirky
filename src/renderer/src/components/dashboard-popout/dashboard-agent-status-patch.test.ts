@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status-types'
 import type { DashboardCard, DashboardSnapshot } from '../../../../shared/dashboard-snapshot'
 import { patchDashboardSnapshotFromAgentStatus } from './dashboard-agent-status-patch'
+import {
+  AVATAR_BOARD_DELIVERIES,
+  BOARD_USER_REQUEST,
+  ROLE_BOARD_DELIVERIES
+} from '../../../../../tests/fixtures/agent-board-delivery-text'
 
 function card(overrides: Partial<DashboardCard> = {}): DashboardCard {
   return {
@@ -139,6 +144,61 @@ describe('patchDashboardSnapshotFromAgentStatus', () => {
       lastAgentMessage: 'The plan is ready.'
     })
     expect(result.needsSnapshotRefresh).toBe(false)
+  })
+
+  it.each(AVATAR_BOARD_DELIVERIES)(
+    'keeps machine deliveries out of live previews without refreshing unchanged labels: $prompt',
+    ({ prompt }) => {
+      const original = snapshot([
+        card({ conversationName: 'Avatar', task: '', lastUserMessage: undefined })
+      ])
+      const result = patchDashboardSnapshotFromAgentStatus(
+        original,
+        event({ state: 'working', prompt, lastAssistantMessage: 'Reading the report.' })
+      )
+      expect(result.snapshot.cards[0]).toMatchObject({
+        conversationName: 'Avatar',
+        task: '',
+        lastUserMessage: undefined,
+        lastAgentMessage: 'Reading the report.'
+      })
+      expect(result.needsSnapshotRefresh).toBe(false)
+    }
+  )
+
+  it.each(ROLE_BOARD_DELIVERIES)(
+    'keeps the job $title without repeating a role briefing during live updates',
+    ({ title, prompt }) => {
+      let current = snapshot([
+        card({ conversationName: title, task: '', lastUserMessage: undefined })
+      ])
+      for (const receivedAt of [300, 400, 500]) {
+        const result = patchDashboardSnapshotFromAgentStatus(
+          current,
+          event({ state: 'working', prompt, receivedAt })
+        )
+        expect(result.snapshot.cards[0]).toMatchObject({
+          conversationName: title,
+          task: '',
+          lastUserMessage: undefined
+        })
+        expect(result.needsSnapshotRefresh).toBe(false)
+        current = result.snapshot
+      }
+    }
+  )
+
+  it('keeps an ordinary user request that mentions a role briefing during live updates', () => {
+    const { title, prompt } = BOARD_USER_REQUEST
+    const result = patchDashboardSnapshotFromAgentStatus(
+      snapshot([card({ conversationName: title })]),
+      event({ state: 'working', prompt })
+    )
+    expect(result.snapshot.cards[0]).toMatchObject({
+      conversationName: title,
+      task: prompt,
+      lastUserMessage: prompt
+    })
   })
 
   it('accepts a delayed task label without erasing the last user message', () => {
