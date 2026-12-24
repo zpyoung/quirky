@@ -665,6 +665,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "claude-terminal-only-approvals",
+      "sourceSha": "ccb09da28e35eea434b72cfbd9d914e075bac6b9",
+      "runId": 51555359965,
+      "specs": ["tests/e2e/terminal-permission-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "pipelines-packaged-delivery",
       "sourceSha": "cdf2dbc11e9b33c0f79fcf34fdb3fe7817ab8c3c",
       "runId": 49398075892,

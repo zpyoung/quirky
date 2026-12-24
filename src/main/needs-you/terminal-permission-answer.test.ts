@@ -145,6 +145,14 @@ async function setup({
     readHookRow: (pane) => detector.latestRow(pane),
     workspaceOfRow: (row) =>
       row.worktreeId ? agentPaneWorkspace(row.worktreeId, row.connectionId) : null,
+    readApprovalScreen: () => [
+      'Bash command',
+      ...command.split('\n'),
+      'Do you want to proceed?',
+      '❯ 1. Yes',
+      '  2. No',
+      'tab to amend · esc to cancel'
+    ],
     now: Date.now
   })
   cleanups.push(

@@ -21,6 +21,8 @@ import {
 } from '../../../shared/codex-async-question-input'
 import {
   CLAUDE_PERMISSION_OPTIONS,
+  claudeBashApprovalSelection,
+  claudeBashPermissionWarning,
   parseClaudeBashApproval
 } from '../../../shared/claude-terminal-permission'
 import type {
@@ -38,6 +40,8 @@ export type PermissionSourceDeps = {
   workspaceOfRow: (row: AgentStatusIpcPayload) => AgentPaneWorkspace | null
   /** The terminal's conversation name, for a pane with no named workspace. */
   readTerminalName?: (paneKey: string) => string | null
+  /** A screen fenced to the current hook row, never a scrollback preview. */
+  readApprovalScreen?: (paneKey: string) => readonly string[] | null
   /**
    * Alerts you to a wait that has no alert of its own: a hookless agent's title is the only sign
    * of it, and no other path announces that. Hook rows alert through the paths they always had.
@@ -326,6 +330,14 @@ export class PermissionSource {
     if (!held || !wait || !workspace) {
       return
     }
+    const screen = wait.approval ? this.deps.readApprovalScreen?.(paneKey) : null
+    const selection =
+      wait.approval && screen
+        ? claudeBashApprovalSelection({ tail: [...screen] }, wait.approval)
+        : null
+    const canAnswerApproval = selection !== null && !selection.warning
+    const warning = screen ? claudeBashPermissionWarning(screen) : null
+    const context = warning ?? wait.context
     const title = wait.title.slice(0, INBOX_ITEM_TITLE_MAX)
     const origin = describeItemOrigin({
       worktreeId: workspace.worktreeId,
@@ -355,12 +367,16 @@ export class PermissionSource {
       },
       title,
       ...(wait.approval
-        ? { answerOptions: CLAUDE_PERMISSION_OPTIONS }
+        ? { answerOptions: canAnswerApproval ? CLAUDE_PERMISSION_OPTIONS : [] }
         : wait.question
           ? { answerOptions: wait.question.options }
           : {}),
       ...(wait.command === null ? {} : { command: wait.command }),
-      ...(wait.context === null ? {} : { context: wait.context })
+      ...(wait.approval
+        ? { context: context ?? '', permissionWarning: warning ?? '' }
+        : context === null
+          ? {}
+          : { context })
     }
     this.deps.ledger()?.record(input)
   }

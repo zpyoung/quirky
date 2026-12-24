@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { agentHookServer } from '../agent-hooks/server'
 import { addPRRefreshOutcomeObserver } from '../github/pr-refresh-observers'
 import { enqueuePRRefresh } from '../github/pr-refresh-coordinator'
 import { validateAutomaticPRRefreshCandidate } from '../ipc/github-repo-routing'
@@ -146,6 +147,8 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
     return address ? runtime.orchestrationSenderNames.sender(address).name : null
   })
 
+  const approvalReads = new Set<string>()
+  let stopped = false
   const permission = new PermissionSource({
     ledger: readHostLedger,
     readHookRow: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
@@ -156,6 +159,43 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
     readTerminalName: (paneKey) => {
       const handle = runtime.getTerminalHandleForPaneKey(paneKey)
       return handle ? runtime.orchestrationSenderNames.sender(handle).name : null
+    },
+    readApprovalScreen: (paneKey) => {
+      const row = runtime.agentTransitions.latestRow(paneKey)
+      if (
+        !row ||
+        !agentHookServer.canAnswerClaudePermission(
+          paneKey,
+          row.stateStartedAt,
+          row.interactivePrompt
+        )
+      ) {
+        return null
+      }
+      const screen = agentHookServer.readClaudePermissionScreen(paneKey)
+      const handle = runtime.getTerminalHandleForPaneKey(paneKey)
+      if (screen === null && handle && !approvalReads.has(paneKey)) {
+        approvalReads.add(paneKey)
+        void runtime
+          .readTerminal(handle, { screen: true })
+          .then((read) => {
+            if (
+              !stopped &&
+              read.source === 'screen' &&
+              runtime.getTerminalHandleForPaneKey(paneKey) === handle &&
+              agentHookServer.readClaudePermissionScreen(paneKey) === null
+            ) {
+              agentHookServer.cacheClaudePermissionScreen(
+                paneKey,
+                row,
+                read.draft?.trim() ? [] : read.tail
+              )
+            }
+          })
+          .catch((error) => console.warn('[needs-you] could not read the permission screen', error))
+          .finally(() => approvalReads.delete(paneKey))
+      }
+      return screen
     },
     alertHooklessWait: (alert) => alertHooklessWait(runtime, alert),
     now: Date.now
@@ -173,6 +213,9 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
       offerAvatarTerminalQuestion(permission.itemFor(change.paneKey), terminalQuestions)
     }
   })
+  const stopPermissionScreens = agentHookServer.subscribeClaudePermissionScreens((paneKey) =>
+    permission.itemFor(paneKey)
+  )
   const stopPermissionNames = runtime.workspaceLayoutReads.onLayoutOperationCommitted(() =>
     permission.refreshNames()
   )
@@ -213,8 +256,10 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
   prSweep.unref()
 
   return () => {
+    stopped = true
     clearTimeout(sweep)
     stopPermission()
+    stopPermissionScreens()
     stopPermissionNames()
     setPermissionSource(null)
     stopChatPrompts()

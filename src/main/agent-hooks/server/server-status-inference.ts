@@ -1,4 +1,5 @@
 import type { RemoteAgentInterruptDispatch } from '../../../shared/agent-hook-interrupt-reconciliation'
+import type { AgentStatusIpcPayload } from '../../../shared/agent-status-ipc-payload'
 import {
   markClaudeLeadTurnInterrupted,
   clearClaudeAnsweredQuestionWait
@@ -95,6 +96,56 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
   )
 
   private readonly claudePermissionScreens = new Map<string, AgentHookEventPayload>()
+  private readonly claudePermissionReadings = new Map<
+    string,
+    { row: AgentHookEventPayload; lines: readonly string[] }
+  >()
+  private readonly claudePermissionScreenListeners = new Set<(paneKey: string) => void>()
+
+  /** Reads only a screen observed under the current hook row's permission request. */
+  readClaudePermissionScreen(paneKey: string): readonly string[] | null {
+    const reading = this.claudePermissionReadings.get(paneKey)
+    return reading && reading.row === this.state.lastStatusByPaneKey.get(paneKey)
+      ? reading.lines
+      : null
+  }
+
+  /** Refreshes permission cards when Claude paints or clears its live dialog. */
+  subscribeClaudePermissionScreens(listener: (paneKey: string) => void): () => void {
+    this.claudePermissionScreenListeners.add(listener)
+    return () => this.claudePermissionScreenListeners.delete(listener)
+  }
+
+  /** Caches display evidence without treating an on-demand read as a dialog-settlement event. */
+  cacheClaudePermissionScreen(
+    paneKey: string,
+    baseline: Pick<AgentStatusIpcPayload, 'receivedAt' | 'stateStartedAt' | 'observation'>,
+    lines: readonly string[]
+  ): void {
+    const current = this.getStatusSnapshotForPane(paneKey)[0]
+    const row = this.state.lastStatusByPaneKey.get(paneKey)
+    if (
+      !row ||
+      !current ||
+      current.receivedAt !== baseline.receivedAt ||
+      current.stateStartedAt !== baseline.stateStartedAt ||
+      current.observation?.authorityId !== baseline.observation?.authorityId ||
+      current.observation?.revision !== baseline.observation?.revision
+    ) {
+      return
+    }
+    const previous = this.claudePermissionReadings.get(paneKey)
+    const changed =
+      previous?.row !== row ||
+      previous?.lines.length !== lines.length ||
+      lines.some((line, index) => line !== previous?.lines[index])
+    this.claudePermissionReadings.set(paneKey, { row, lines: [...lines] })
+    if (changed) {
+      for (const listener of this.claudePermissionScreenListeners) {
+        listener(paneKey)
+      }
+    }
+  }
 
   observeClaudeTerminalEvidence(paneKey: string, evidence: ClaudeTerminalEvidence): void {
     if (evidence.kind === 'screen') {
@@ -105,12 +156,17 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerRowO
         current.observation?.authorityId === evidence.baseline.observation?.authorityId &&
         current.observation?.revision === evidence.baseline.observation?.revision
       ) {
+        this.cacheClaudePermissionScreen(paneKey, evidence.baseline, evidence.lines)
         this.observeClaudePermissionScreen(paneKey, evidence.lines)
       }
       return
     }
     if (evidence.kind === 'reset') {
       this.claudePermissionScreens.delete(paneKey)
+      this.claudePermissionReadings.delete(paneKey)
+      for (const listener of this.claudePermissionScreenListeners) {
+        listener(paneKey)
+      }
     }
     this.claudeTerminalInterrupts.observe(paneKey, evidence)
   }

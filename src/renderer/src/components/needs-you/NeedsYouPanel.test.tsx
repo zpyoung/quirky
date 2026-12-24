@@ -13,6 +13,7 @@ import type {
 import type * as clientModule from './needs-you-client'
 import { INBOX_ITEM_KIND_VALUES, type InboxItem } from '../../../../shared/avatar/avatar-types'
 import { needsYouOriginPath } from './needs-you-presentation'
+import { CLAUDE_BASH_ROUND24_SCREENS } from '../../../../shared/__fixtures__/claude-bash-round24-screens'
 import {
   needsYouItemView,
   worktreeKeysWaiting,
@@ -213,6 +214,37 @@ afterEach(() => {
 })
 
 describe('NeedsYouPanel', () => {
+  it.each(CLAUDE_BASH_ROUND24_SCREENS)(
+    'shows only the permission warning, not chat prose, on collapsed $name',
+    ({ command, warning }) => {
+      const chat = 'I need to rebuild before the tests.'
+      seed(
+        ledger(LOCAL, [
+          needsYouItemView(
+            inboxItem({
+              ...permission(),
+              source: { kind: 'terminal-approval', id: 'pane-1', worktreeId: 'wt-invoice' },
+              title: `Run ${command.split('\n')[0]}`,
+              command,
+              context: chat,
+              permissionWarning: warning ?? '',
+              answerOptions: []
+            })
+          )
+        ])
+      )
+      renderPanel()
+      const row = document.querySelector('[data-needs-you-row]')
+      expect(row).not.toHaveTextContent(chat)
+      expect(row?.querySelectorAll('p')).toHaveLength(warning ? 1 : 0)
+      expect(screen.getByRole('button', { name: /^Go to terminal$/ })).toBeVisible()
+      expect(screen.queryByRole('button', { name: /^Yes$/ })).not.toBeInTheDocument()
+      if (warning) {
+        expect(screen.getByText(warning, { exact: true })).toBeVisible()
+      }
+    }
+  )
+
   it('names the avatar on the cleanup approval that has no workspace (round 22)', () => {
     const title = 'The avatar wants to: Remove these 23 merged worktrees from Quirky and git'
     seed(

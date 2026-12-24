@@ -200,6 +200,30 @@ export function claudeBashApprovalSelection(
   return { selected: selected[0], deny, labels: rows.map((row) => row.label), warning: hasWarning }
 }
 
+/** Displays Claude's fenced warning even when the command cannot be verified for an answer. */
+export function claudeBashPermissionWarning(screen: readonly string[]): string | null {
+  const question = screen.findLastIndex((line) => line.trim() === 'Do you want to proceed?')
+  if (question === -1) {
+    return null
+  }
+  const body = screen.slice(0, question)
+  const fence = body.findLastIndex((line) => COMMAND_RULE.test(line))
+  if (fence === -1) {
+    return null
+  }
+  const notice = body.slice(fence + 1).map((line) => line.replace(/^\s*│ ?/, '').trim())
+  if (
+    !notice.some((line) =>
+      /^(?:Dangerous rm operation|Claude Code\b|This .+ command\b|A variable in this command can't be checked)/.test(
+        line
+      )
+    )
+  ) {
+    return null
+  }
+  return notice.filter(Boolean).join(' ')
+}
+
 /** Whether Claude's live screen shows the Yes/No tool-permission dialog, not a plan or question. */
 export function claudePermissionDialogVisible(screen: readonly string[]): boolean {
   const lines = screen.filter((line) => line.trim()).slice(-14)
