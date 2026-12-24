@@ -286,6 +286,60 @@ describe('PermissionSource', () => {
     dispose()
   })
 
+  it('shows every question and its choices when Codex asks two at once', () => {
+    const { source, state, open, dispose } = setup()
+    // the Runewright WRK-34 card, as the avatar read it off the Codex screen
+    state.row = row({
+      state: 'waiting',
+      agentType: 'codex',
+      toolName: 'request_user_input_async',
+      toolInput: undefined,
+      lastAssistantMessage: undefined,
+      interactivePrompt: JSON.stringify({
+        questions: [
+          {
+            title: 'What would help you recognise enemies while they move?',
+            options: [
+              'Different shapes for each kind',
+              'Letters inside the dots',
+              'Patterns inside the dots'
+            ]
+          },
+          {
+            title: 'When should the new markings appear?',
+            options: [
+              'Always, keeping the current colours',
+              'Only when I switch them on',
+              'Always, in black and white'
+            ]
+          }
+        ]
+      })
+    })
+
+    source.observe(moved('needs-you'))
+
+    expect(open()).toEqual([
+      expect.objectContaining({
+        title: '2 questions: What would help you recognise enemies while they move?',
+        context: [
+          '1. What would help you recognise enemies while they move?',
+          '   • Different shapes for each kind',
+          '   • Letters inside the dots',
+          '   • Patterns inside the dots',
+          '2. When should the new markings appear?',
+          '   • Always, keeping the current colours',
+          '   • Only when I switch them on',
+          '   • Always, in black and white',
+          '',
+          'Answer them in its terminal (Shift+← opens them), or tell the avatar your choices.'
+        ].join('\n'),
+        answerShape: 'none'
+      })
+    ])
+    dispose()
+  })
+
   it.each(['claude', 'codex'] as const)(
     'shows %s terminal-only trust context without an answer control or an assistant message',
     (agentType) => {
