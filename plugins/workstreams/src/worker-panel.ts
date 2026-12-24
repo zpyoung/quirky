@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { LIAISON_ROUTING_POLICY } from './domain/workstream-decisions'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
+import { LIAISON_ROUTING_POLICY } from './domain/workstream-types'
 import type { WorkstreamServices } from './worker-tools'
 
 const readInputSchema = z.object({

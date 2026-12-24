@@ -393,6 +393,16 @@ describe('opening from a Needs you question', () => {
     expect(panel.selected()).toContain('WRK2-11')
   })
 
+  it('selects the workstream of a question asked again after a reopen', async () => {
+    const panel = await openPanel({
+      projects,
+      activeByProject,
+      targetDuringProjects: { ...target, resourceId: `${decisionId}:g2` }
+    })
+
+    expect(panel.selected()).toContain('WRK2-11')
+  })
+
   it('switches a tab already showing another project', async () => {
     const panel = await openPanel({ projects, activeByProject })
     await panel.pickProject('project:workday-group-chat')

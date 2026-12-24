@@ -253,6 +253,12 @@ export class WorkstreamsDb {
       .run(projectKey, operationId, kind, JSON.stringify(result), now)
   }
 
+  deleteReceipt(projectKey: string, operationId: string): void {
+    this.db
+      .prepare('DELETE FROM operation_receipts WHERE project_key = ? AND operation_id = ?')
+      .run(projectKey, operationId)
+  }
+
   getLease(leaseId: string): ScopeLeaseRecord | null {
     const row = this.db
       .prepare('SELECT data_json FROM scope_leases WHERE lease_id = ?')

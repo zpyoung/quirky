@@ -68,8 +68,19 @@ export type WorkstreamDecision = {
   answeredAt: number | null
   precedentId: string | null
   approvalId: string | null
+  /** Also the question's generation: each reopen is asked under its own correlation id. */
   reopenCount: number
   withdrawnByCloseAt?: number
+  /** Saved before the owner is asked, so a retry after a crash submits under the same ids. */
+  submitOperationId?: string
+  lifecycleEpoch?: number
+  ownerRefusedAt?: number
+}
+
+export const LIAISON_ROUTING_POLICY = {
+  batchWindowMs: 180_000,
+  requireOwnerForFloors: ['scope-change', 'irreversible'] as readonly DecisionFloor[],
+  fallbackToOwnerNotice: 'Liaison unavailable; routed directly to owner.'
 }
 
 export type WorkstreamRule = {

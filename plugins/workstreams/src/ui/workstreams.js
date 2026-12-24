@@ -1086,7 +1086,8 @@ onPanelSlot(({ slotId, projectKey, resourceId }) => {
   if (slotId !== 'workstreams-workspace' || !projectKey || !resourceId) {
     return
   }
-  target = { projectKey, decisionId: resourceId }
+  // a reopened question is known to the host by its decision id plus a generation suffix
+  target = { projectKey, decisionId: resourceId.replace(/:g\d+$/, '') }
   targeted = true
   if (applyTarget()) {
     void loadData()

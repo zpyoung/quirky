@@ -5,7 +5,7 @@ import { deliverPipelineHandoffs } from './domain/pipeline-handoff-delivery'
 import { WorkstreamClose } from './domain/workstream-close'
 import { WorkstreamCoordination } from './domain/workstream-coordination'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
-import { resubmitOpenQuestions } from './domain/workstream-decision-resubmit'
+import { applyOwnerResolutions } from './domain/workstream-approval-sync'
 import { WorkstreamDecisions } from './domain/workstream-decisions'
 import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
 import { withinSyncDeadline } from './domain/workstream-sync-deadline'
@@ -200,10 +200,13 @@ export default definePlugin({
       const saved = z
         .object({
           reconciledId: z.string().nullable().optional(),
-          approvalCursors: z.record(z.string(), z.string().nullable()).optional()
+          approvalCursors: z.record(z.string(), z.string().nullable()).optional(),
+          approvalSettlements: z.record(z.string(), z.number()).optional()
         })
         .safeParse(claim.data.job?.checkpoint)
       const approvalCursors = saved.success ? (saved.data.approvalCursors ?? {}) : {}
+      const approvalSettlements = saved.success ? (saved.data.approvalSettlements ?? {}) : {}
+      let pagesRemain = false
       const approvalDeadline = Math.min(deadline, Date.now() + 10_000)
       const syncContext: Context = {
         ...context,
@@ -229,51 +232,33 @@ export default definePlugin({
         await Promise.all(
           projects.map(async (projectKey) => {
             try {
-              let cursor: string | undefined = approvalCursors[projectKey] ?? undefined
-              while (true) {
-                const page = await syncContext.ownerApprovals
-                  ?.changes({ projectKey, cursor, limit: 50 })
-                  .catch(() => null)
-                if (!page) {
-                  break
+              if (syncContext.ownerApprovals) {
+                const applied = await applyOwnerResolutions({
+                  db: services.db,
+                  decisions: services.decisions,
+                  ownerApprovals: syncContext.ownerApprovals,
+                  projectKey,
+                  cursor: approvalCursors[projectKey] ?? undefined,
+                  shouldStop: () => activation !== generation || Date.now() >= approvalDeadline
+                })
+                approvalCursors[projectKey] = applied.cursor
+                pagesRemain ||= applied.remaining
+                if (applied.settled > 0) {
+                  approvalSettlements[projectKey] =
+                    (approvalSettlements[projectKey] ?? 0) + applied.settled
+                  console.log(
+                    'Applied Workstream owner answers',
+                    projectKey,
+                    applied.settled,
+                    applied.cursor
+                  )
                 }
-                if (page.items.length === 0) {
-                  approvalCursors[projectKey] = null
-                  break
-                }
-                for (const item of page.items) {
-                  if (item.state !== 'answered') {
-                    continue
-                  }
-                  const ownerWs = services.db
-                    .listWorkstreams(projectKey, { includeRestricted: true })
-                    .find((ws) =>
-                      ws.decisions.some((d) => d.id === item.correlationId && d.state !== 'settled')
-                    )
-                  if (ownerWs) {
-                    await services.decisions.settleDecision({
-                      projectKey,
-                      workstreamId: ownerWs.id,
-                      decisionId: item.correlationId,
-                      optionId: item.optionId,
-                      text: item.text,
-                      actor: item.actor ?? 'owner',
-                      role: 'owner'
-                    })
-                  }
-                }
-                if (!page.cursor || page.cursor === cursor) {
-                  approvalCursors[projectKey] = null
-                  break
-                }
-                cursor = page.cursor
-                approvalCursors[projectKey] = cursor
               }
               await services.decisions.deliverSettlements(projectKey)
               await deliverPipelineHandoffs(services.db, syncContext.sessions, projectKey, () =>
                 Date.now()
               )
-              await resubmitOpenQuestions(services.db, syncContext.ownerApprovals, projectKey)
+              await services.decisions.dispatchOpenQuestions(projectKey)
             } catch (error) {
               console.error('Could not sync Workstream answers', projectKey, error)
             }
@@ -292,9 +277,14 @@ export default definePlugin({
           candidates[0]
         await context.jobs.checkpoint({
           lease: claim.data.lease,
-          checkpoint: { lastSyncAt: Date.now(), reconciledId: next?.id ?? null, approvalCursors },
+          checkpoint: {
+            lastSyncAt: Date.now(),
+            reconciledId: next?.id ?? null,
+            approvalCursors,
+            approvalSettlements
+          },
           status: 'queued',
-          dueAt: Date.now() + 60_000
+          dueAt: Date.now() + (pagesRemain ? 1_000 : 60_000)
         })
         if (next) {
           await reconcileWorkstreamCompletion(context, services.db, next, deadline)

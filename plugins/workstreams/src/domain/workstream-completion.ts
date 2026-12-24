@@ -1,5 +1,5 @@
 import type { WorkstreamsDb } from '../store/workstreams-db'
-import { hasPendingDecisionDelivery } from './workstream-decisions'
+import { hasPendingDecisionDelivery } from './workstream-decision-delivery'
 import { readWorkstreamProgress } from './workstream-progress'
 import type { WorkstreamRecord } from './workstream-types'
 
