@@ -10,6 +10,7 @@ import {
   isClaudePermissionSettledByReplay
 } from '../../../shared/agent-hook-listener/claude-settled-permission-requests'
 import type { EnrichedAgentHookEventPayload } from './server-types'
+import { isQuirkyAgentNotePrompt } from '../../../shared/avatar/agent-note-header'
 import {
   claudePermissionNamesToolUse,
   type ClaudeToolRequestFields
@@ -82,7 +83,8 @@ export function shouldKeepClaudePermissionVisible(
   ) {
     return false
   }
-  if (next.hasExplicitPrompt === true) {
+  // claude takes no answer while text sits in its box, so a quirky note sent now left the dialog up
+  if (next.hasExplicitPrompt === true && !isQuirkyAgentNotePrompt(next.payload.prompt)) {
     return false
   }
   if (isClaudePermissionOwningChildEnding(previous, next)) {

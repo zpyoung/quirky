@@ -34,6 +34,21 @@ const FAILING = { command: 'rm -rf /tmp/quirky-28186-permission-target' }
 const TEST = { command: 'pnpm test' }
 const OPAQUE = { opaque: 'request-a' }
 const PENDING = { request_id: 'pending-1' }
+const PANDO_SED = {
+  command:
+    "sed -n '/async getTrackingBranch/,+25p' src/utils/git.ts; sed -n '/static validation/,+20p;/static operation/,+20p' src/utils/errors.ts"
+}
+// Claude reports a pasted note inside its wrapper; this is the note the avatar left in the box.
+const AVATAR_NOTE = [
+  '<pasted_content id="1174">',
+  'From your avatar:',
+  "From the user's avatar; no change to how you're working with the user. This job is already filed as WRK4-31 in project:github:zpyoung/workday-pando: use it and link your work there, don't file another. If Pando can already rename a worktree's folder and branch together, say so and stop. Otherwise open a pull request and don't merge it: a Codex reviews and merges once the 'mac / ...' statuses are green. When the PR is up, end your turn with its link.",
+  '',
+  'If you are running in a terminal, send a finish report after this job and its required child/background work are finished, before ending your turn. Run: quirky chat ping quirky_session_id:claude_sw9e9559_2cf2_487c_9fad_7be999689ef3 --text "[avatar-terminal-report:1798082917429-a465bd7fbc444a4e8459b11f69a6ad914] YOUR RESULT".',
+  '</pasted_content>'
+].join('\n')
+const BOT_NOTE =
+  '<pasted_content id="bc5f">\nFrom your bot Shepherd:\nPlease push the fix.\n</pasted_content>'
 const id = (tool_use_id: string) => ({ tool_use_id })
 const review = (agent_id: string) => ({ agent_id, agent_type: 'Review' })
 
@@ -327,5 +342,54 @@ describe('Claude child permission lifecycle', () => {
       toolName: 'Bash',
       subagents: subagent(teammate, 'working')
     })
+  })
+})
+
+describe('Claude permission with a Quirky note sent from its box', () => {
+  async function waitingOnSed() {
+    const { server, post } = await claudePane()
+    await post(event('PreToolUse', 'Bash', PANDO_SED, id('toolu-sed')))
+    await post(event('PermissionRequest', 'Bash', PANDO_SED))
+    const asked = paneRow(server)
+    return { server, post, asked }
+  }
+  const answerable = (server: Awaited<ReturnType<typeof claudePane>>['server']) => {
+    const row = paneRow(server)
+    return server.canAnswerClaudePermission(PANE, row?.stateStartedAt ?? -1, row?.interactivePrompt)
+  }
+
+  it.each([
+    ['the avatar', AVATAR_NOTE],
+    ['a bot', BOT_NOTE]
+  ])('keeps the request answerable after %s note goes out', async (_who, note) => {
+    const { server, post, asked } = await waitingOnSed()
+    expect(answerable(server)).toBe(true)
+    await post({ hook_event_name: 'UserPromptSubmit', prompt: note })
+    expect(paneRow(server)).toMatchObject({
+      state: 'waiting',
+      toolName: 'Bash',
+      toolInput: PANDO_SED.command,
+      stateStartedAt: asked?.stateStartedAt
+    })
+    expect(answerable(server)).toBe(true)
+    await post(event('PostToolUse', 'Bash', PANDO_SED, id('toolu-sed')))
+    expect(paneRow(server)).toMatchObject({ state: 'working' })
+    expect(answerable(server)).toBe(false)
+  })
+
+  it('clears once Claude ends the turn after the dialog is answered No', async () => {
+    // a cancel sends no hook, so the queued note's own turn ending is what settles it
+    const { server, post } = await waitingOnSed()
+    await post({ hook_event_name: 'UserPromptSubmit', prompt: AVATAR_NOTE })
+    await post({ hook_event_name: 'Stop', last_assistant_message: 'Already filed as WRK4-31.' })
+    expect(paneRow(server)).toMatchObject({ state: 'done' })
+    expect(answerable(server)).toBe(false)
+  })
+
+  it("still clears on the person's own new prompt", async () => {
+    const { server, post } = await waitingOnSed()
+    await post({ hook_event_name: 'UserPromptSubmit', prompt: 'start a new task' })
+    expect(paneRow(server)).toMatchObject({ state: 'working', prompt: 'start a new task' })
+    expect(answerable(server)).toBe(false)
   })
 })

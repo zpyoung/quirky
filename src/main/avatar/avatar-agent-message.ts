@@ -191,20 +191,19 @@ export class AvatarAgentMessenger {
           agent.noteTerminalWrite(handle, this.deps.now())
         }
         if (
-          speaker === undefined &&
-          (local ||
-            STATUS.parse(await rpc.call(hostId, 'status.get', {})).capabilities?.includes(
-              TERMINAL_GUARDED_PROMPT_CAPABILITY
-            ) === true)
+          local ||
+          STATUS.parse(await rpc.call(hostId, 'status.get', {})).capabilities?.includes(
+            TERMINAL_GUARDED_PROMPT_CAPABILITY
+          ) === true
         ) {
           await this.sendGuardedTerminal(hostId, handle, {
-            text: avatarAgentMessageText(text),
+            text: avatarAgentMessageText(text, speaker?.header),
             enter: true,
             agentPrompt: true
           })
         } else {
           await this.sendGuardedTerminal(hostId, handle, {
-            text: avatarAgentMessageText(text, speaker?.header)
+            text: avatarAgentMessageText(text)
           })
           await this.sendGuardedTerminal(hostId, handle, { enter: true })
         }

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BOT_MESSAGE_HEADER_PREFIX } from './agent-note-header'
 
 const nonEmpty = z.string().min(1)
 
@@ -43,11 +44,7 @@ export const AVATAR_USER_TALKING_WINDOW_MS = 300_000
 /** How long a client's focus report on an agent counts. */
 export const AVATAR_FOCUS_TTL_MS = 120_000
 
-/** First line of every message the avatar sends an agent, so the agent knows who is speaking. */
-export const AVATAR_MESSAGE_HEADER = 'From your avatar:'
-
-/** How every bot's header line starts, so a reader can tell a bot's message from the avatar's. */
-export const BOT_MESSAGE_HEADER_PREFIX = 'From your bot '
+export { AVATAR_MESSAGE_HEADER, BOT_MESSAGE_HEADER_PREFIX } from './agent-note-header'
 
 /** First line of every message a bot sends an agent, matching the avatar's so you can tell them apart. */
 export function botMessageHeader(name: string): string {

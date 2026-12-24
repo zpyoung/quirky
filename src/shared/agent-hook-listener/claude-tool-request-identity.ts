@@ -5,6 +5,7 @@ import { deriveToolInputPreview, readString } from './tool-input-preview'
 import { readClaudeBatchSettledRequests } from './claude-settled-permission-requests'
 import { extractPromptText } from './prompt-fields'
 import { hasExplicitUserPrompt } from './provider-event-routing'
+import { isQuirkyAgentNotePrompt } from '../avatar/agent-note-header'
 
 /** The fields that tie a Claude PermissionRequest to the PreToolUse it is asking about. */
 export type ClaudeToolRequestFields = {
@@ -212,9 +213,13 @@ function isOwnedCall(
   return entry.kind === 'tool' && entry.toolAgentId === toolAgentId
 }
 
+// A note the avatar or a bot left in Claude's box goes out while its dialog stays open, so it ends nothing.
 function isExplicitUserPrompt(hookPayload: Record<string, unknown>): boolean {
   const prompt = extractPromptText(hookPayload)
-  return hasExplicitUserPrompt('claude', 'UserPromptSubmit', prompt, prompt.text)
+  return (
+    hasExplicitUserPrompt('claude', 'UserPromptSubmit', prompt, prompt.text) &&
+    !isQuirkyAgentNotePrompt(prompt.text)
+  )
 }
 
 // Claude pairs a dialog with its result by elicitation_id, which is unique only within its MCP server.
