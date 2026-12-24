@@ -215,11 +215,13 @@ describe('Codex async questions', () => {
     expect(approval.state).toBe('waiting')
     expect(approval.interactivePrompt).toContain('"approval"')
     report(bash('PostToolUse', turn))
-    expect(report(reply(0))).toMatchObject(waitingOnQuestion)
+    expect(report(reply(0))).toMatchObject({ ...waitingOnQuestion, prompt: 'Set up a db' })
 
     const answered = report(reply(1))
-    expect(answered).toMatchObject({ state: 'working' })
+    expect(answered).toMatchObject({ state: 'working', prompt: 'Set up a db' })
     expect(answered.interactivePrompt).toBeUndefined()
+    expect(report(bash('PostToolUse', turn)).prompt).toBe('Set up a db')
+    expect(report(hook('Stop', turn))).toMatchObject({ state: 'done', prompt: 'Set up a db' })
   })
 
   it('drops open questions when the user sends a plain message instead of a reply', () => {
@@ -228,7 +230,10 @@ describe('Codex async questions', () => {
     expect(report(ACCEPTED)).toMatchObject(waitingOnQuestion)
 
     const steered = report(submit('> Which database should the probe use?\n\nSQLite'))
-    expect(steered).toMatchObject({ state: 'working' })
+    expect(steered).toMatchObject({
+      state: 'working',
+      prompt: '> Which database should the probe use? SQLite'
+    })
     expect(steered.interactivePrompt).toBeUndefined()
   })
 

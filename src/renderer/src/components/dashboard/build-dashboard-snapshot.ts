@@ -251,7 +251,8 @@ export function buildDashboardSnapshot(
             row,
             generatedTitlesEnabled,
             terminalLayoutsByTabId[row.tab.id],
-            paneTitlesByTabId[row.tab.id]
+            paneTitlesByTabId[row.tab.id],
+            { worktreeName: worktree.displayName, repoName: workspace.projectName }
           )
         ),
         ...(terminalInput ? { terminalInput } : {})

@@ -116,6 +116,31 @@ describe('patchDashboardSnapshotFromAgentStatus', () => {
     })
   })
 
+  it('keeps the job through a question reply from an older host without requesting a snapshot', () => {
+    const original = snapshot([
+      card({
+        task: 'Watch quiet hours',
+        lastUserMessage: 'Watch quiet hours',
+        conversationName: 'Watch quiet hours'
+      })
+    ])
+    const result = patchDashboardSnapshotFromAgentStatus(
+      original,
+      event({
+        state: 'working',
+        prompt: '<send_user_message_question_reply> [{"answer":"One agent"}]',
+        lastAssistantMessage: 'The plan is ready.'
+      })
+    )
+    expect(result.snapshot.cards[0]).toMatchObject({
+      task: 'Watch quiet hours',
+      lastUserMessage: 'Watch quiet hours',
+      conversationName: 'Watch quiet hours',
+      lastAgentMessage: 'The plan is ready.'
+    })
+    expect(result.needsSnapshotRefresh).toBe(false)
+  })
+
   it('accepts a delayed task label without erasing the last user message', () => {
     const result = patchDashboardSnapshotFromAgentStatus(
       snapshot([card({ lastUserMessage: 'Build the snooze page' })]),
