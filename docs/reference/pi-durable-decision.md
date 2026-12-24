@@ -13,26 +13,29 @@ Every claim carries one of these labels:
   local run are in [results/1.11.0](../../config/scripts/pi-durable-prototype/results/1.11.0/summary.md).
 - **Read**: traced in the library's or Quirky's source. Nothing ran it.
 
-The local runs used Linux x64, Node 22.24.0, a stand-in model and deterministic tools. The
-[workflow](../../.github/workflows/pi-durable-prototype.yml) repeats them on Linux and macOS, on Node and on
-the app's Electron runtime. Until it passes, macOS and Electron are untested.
+The local runs used Linux x64, a stand-in model and deterministic tools, on Node 22.24.0 and on the app's
+Electron 45.6.1 running as Node. The [workflow](../../.github/workflows/pi-durable-prototype.yml) repeats them
+on Linux and macOS. Until it passes, macOS is untested. A [second workflow](../../.github/workflows/pi-durable-bridge.yml)
+repeats only the ACP comparison, on Linux, when Quirky's own chat code or this document changes.
 
 ## What the library does when its process is killed
 
 A supervisor kills a real worker with SIGKILL, reopens the same database and reads what tools did from
 files outside the worker. **Observed**:
 
-| Killed during               | Library alone                                                                                        | With host guards                                                             |
-| --------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Handing over a message      | Saved whole or absent. Asking again with the same id gives one message                               | Same                                                                         |
-| Model streaming             | The request is made again. After four killed attempts the run ends, visibly `interrupted`            | Same                                                                         |
-| A safe read                 | Runs again                                                                                           | Same                                                                         |
-| An edit, before its receipt | Not run again by the library, and reported `interrupted`. **If the model asks again, it runs twice** | Held as `unknown`, and further edits are refused until the outcome is proven |
-| A parked CI wait            | Still parked. One build, although the trigger was sent twice with one key                            | Same                                                                         |
-| A pending approval          | Still pending. Nothing ran before the answer                                                         | Same                                                                         |
-| A child's edit              | As for an edit, **including the duplicate**                                                          | Held as `unknown`                                                            |
-| Stop, before it was saved   | **The stopped work continues** and made an edit after the Stop                                       | The saved Stop is applied before anything resumes                            |
-| Stop, after it was saved    | Stays stopped                                                                                        | Same                                                                         |
+| Killed during                            | Library alone                                                                                        | With host guards                                                             |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Handing over a message                   | Saved whole or absent. Asking again with the same id gives one message                               | Same                                                                         |
+| Model streaming                          | The request is made again. After four killed attempts the run ends, visibly `interrupted`            | Same                                                                         |
+| A safe read                              | Runs again                                                                                           | Same                                                                         |
+| An edit, before its receipt              | Not run again by the library, and reported `interrupted`. **If the model asks again, it runs twice** | Held as `unknown`, and further edits are refused until the outcome is proven |
+| A parked CI wait                         | Still parked. One build, although the trigger was sent twice with one key                            | Same                                                                         |
+| A pending approval                       | Still pending. Nothing ran before the answer                                                         | Same                                                                         |
+| A child's edit                           | As for an edit, **including the duplicate**                                                          | Held as `unknown`                                                            |
+| Stop, before it was saved                | **The stopped work continues** and made an edit after the Stop                                       | The saved Stop is applied before anything resumes                            |
+| Stop, after it was saved                 | Stays stopped                                                                                        | Same                                                                         |
+| A message, then Stop, with neither saved | **The message is sent again and runs** after the Stop                                                | The message is withdrawn, visibly, and never runs                            |
+| Reopening, a second time                 | A message being sent again still arrives once                                                        | Same, and a saved Stop is still applied first                                |
 
 Three problems need no crash at all. **Observed**:
 
@@ -41,17 +44,28 @@ Three problems need no crash at all. **Observed**:
   only fails at its next write.
 - **Stop during an edit** reports `aborted`, even when the edit already happened.
 
-| Violations              | Library alone, 28 runs | With guards, 62 runs | Same random kills, no guards, 24 runs |
+| Violations              | Library alone, 30 runs | With guards, 66 runs | Same random kills, no guards, 24 runs |
 | ----------------------- | ---------------------- | -------------------- | ------------------------------------- |
 | Silent input loss       | 1                      | 0                    | 0                                     |
-| Duplicate edits         | 3                      | 0                    | 12                                    |
-| Unauthorized edits      | 1                      | 0                    | 0                                     |
+| Duplicate edits         | 3                      | 0                    | 11                                    |
+| Unauthorized edits      | 2                      | 0                    | 8                                     |
 | Simultaneous writers    | 2                      | 0                    | 0                                     |
-| Uncertain, not reported | 1                      | 0                    | 0                                     |
+| Uncertain, not reported | 1                      | 0                    | 2                                     |
 
-The guarded runs include 24 rounds killed one to four times at arbitrary moments. The last column repeats
-those rounds without the guards, to show that they can catch a fault. Its count changes from run to run.
-The suite fails on any guarded violation, and on any library result that differs from the first column.
+The guarded runs include 24 rounds killed one to four times at arbitrary moments. In this run, 9 of the 47
+kills hit a worker that was still reopening after an earlier one. In 8 rounds a person also pressed Stop at an
+arbitrary moment. The last column repeats those rounds without the guards, to show that they can catch a
+fault. Its counts change from run to run. The Electron run gave the same first two columns.
+
+The suite fails on any guarded violation, on any library result that differs from the first column, and on any
+named case whose outcome differs from the
+[recorded one](../../config/scripts/pi-durable-prototype/expected-outcomes.mjs): what a lost send or an uncertain
+edit is reported as, how many edits, builds and model requests there were, and how the run ended. A random
+round has no single right outcome, so there only the violations are checked, and that the run finished and the
+message ended in a state a person can read.
+
+An edit counts as unauthorized after a Stop if a later worker began it, or if the stopped worker began it after
+confirming the Stop. One that the stopped worker had already begun is not counted: the two crossed.
 
 ### The five guards
 
@@ -61,20 +75,23 @@ The suite fails on any guarded violation, and on any library result that differs
 3. **An edit intent**, saved before the effect and closed after it. An open intent with no receipt is `unknown`.
 4. **A gate** that refuses every edit while one is `unknown`. A receipt lookup lifts it by proving that the
    edit happened or didn't.
-5. **A saved Stop**, applied after opening and before resuming.
+5. **A saved Stop**, applied after opening and before resuming. It also withdraws any earlier message that turns
+   out never to have arrived.
 
 ## ACP compared with a narrow adapter
 
 The ACP column is Quirky's real ACP adapter, process owner and chat journal, driving a bridge as they
 would drive an agent a plugin declares. The narrow adapter speaks to the worker directly and settles
-unconfirmed messages with Quirky's own `reconcileSubmissions`. **Observed**:
+unconfirmed messages with Quirky's own `reconcileSubmissions`. The last three columns are **Observed**: a script
+grades them and fails when this table says something else. The Library column is a hand-written summary of the
+recovery runs above, not a grade.
 
 | Capability                           | Library                       | ACP today       | ACP plus private requests | Narrow adapter |
 | ------------------------------------ | ----------------------------- | --------------- | ------------------------- | -------------- |
 | Stable request identity              | Yes, without a digest         | **Unsupported** | Supported                 | Supported      |
 | Load after a crash                   | Yes                           | Partial         | Partial                   | Supported      |
 | Steering that keeps the running work | Yes                           | **Unsupported** | Supported                 | Supported      |
-| Cancellation                         | Yes, once saved               | Partial         | Partial, same request     | Supported      |
+| Cancellation                         | Yes, once saved               | Partial         | Supported                 | Supported      |
 | Parked approval after a crash        | Yes                           | **Unsupported** | Supported                 | Supported      |
 | Task telemetry                       | Yes                           | Partial         | Supported                 | Supported      |
 | Authoritative receipt lookup         | Yes, while there is one owner | **Unsupported** | Supported                 | Supported      |
@@ -88,7 +105,10 @@ What the ACP cells mean:
 - **Load.** The conversation reopens, but Quirky shows no running turn. When the parked CI result arrived, the
   agent finished and sent its answer, and the chat never showed it.
 - **Steering.** Quirky cancels the running prompt to steer. That cancelled the CI build.
-- **Cancellation.** It works, and ends the agent process.
+- **Cancellation.** Quirky's cancel stopped the work, and the agent was still running. The second half of Quirky's
+  Stop then ended the agent process, so the next message needs a reload. The comparison replays that half in the
+  host's order. That the host takes those steps for every ACP agent is **Read**. A private request can save the
+  Stop and leave the agent ready for the next message.
 - **Approval.** The reopened agent asked again. With no prompt running, Quirky answered `cancelled` and
   showed no card. The edit stayed parked with nobody asked.
 - **Telemetry.** Tool rows appear, for the child too. Nothing marks the child as a child, or work as parked.
@@ -103,20 +123,21 @@ contract: options, rewind, compaction, relay, attachments and usage are missing.
 
 ## Measurements
 
-Linux x64, 4 CPUs, Node 22.24.0. **Observed**:
+Linux x64, 4 CPUs, Node 22.24.0 and Electron 45.6.1 running as Node 24.23.0. Medians, with the p95 in
+brackets. **Observed**:
 
-| Measured                           | Samples | Median | p95    |
-| ---------------------------------- | ------- | ------ | ------ |
-| Node alone                         | 20      | 25 ms  | 28 ms  |
-| Cold start from installed packages | 20      | 134 ms | 145 ms |
-| Cold start from one bundled file   | 20      | 80 ms  | 90 ms  |
-| Reopen and resume one parked turn  | 20      | 152 ms | 193 ms |
-| Reopen and resume after 200 turns  | 20      | 155 ms | 180 ms |
-| CPU to start and resume            | 5       | 176 ms | 213 ms |
-| CPU while parked, per second       | 5       | 3 ms   | 6 ms   |
-| Memory while parked                | 5       | 66 MB  | 67 MB  |
+| Measured                           | Samples | Node         | Electron     |
+| ---------------------------------- | ------- | ------------ | ------------ |
+| The runtime alone                  | 20      | 27 ms (31)   | 64 ms (70)   |
+| Cold start from installed packages | 20      | 131 ms (160) | 180 ms (207) |
+| Cold start from one bundled file   | 20      | 83 ms (95)   | 103 ms (130) |
+| Reopen and resume one parked turn  | 20      | 138 ms (151) | 164 ms (184) |
+| Reopen and resume after 200 turns  | 20      | 134 ms (148) | 166 ms (181) |
+| CPU to start and resume            | 5       | 159 ms (175) | 218 ms (230) |
+| CPU while parked, per second       | 5       | 2.3 ms (6.4) | 0.2 ms (0.2) |
+| Memory while parked                | 5       | 66 MB (67)   | 124 MB (125) |
 
-Model requests for one message, counted by the stand-in. **Observed**, one run per profile each:
+Model requests for one message, counted by the stand-in. **Observed**, and checked on every run:
 
 | Case                                       | Requests | Without the crash |
 | ------------------------------------------ | -------- | ----------------- |
@@ -146,13 +167,15 @@ A real provider would bill the repeated request. The library's default wait befo
 - A committed message, approval, CI result or Stop survives a process crash, and a message can be looked up by
   its exact id.
 - While one owner holds the lock, an id that isn't in the database was not delivered.
-- Parked work costs almost nothing and resumes in well under a second.
+- Parked work uses almost no CPU and resumes in well under a second. It is not free: each parked session holds a
+  worker of about 66 MB on Node, or 124 MB on Electron. Stopping the worker while it is parked would avoid that, but
+  something else then has to start it when the result arrives.
 - Unsafe tools are never rerun by the library itself.
 - Pi-Bolt is untouched. The prototype shares no code, state or fixture with it.
 
 What must be true first:
 
-1. **This workflow passes on macOS and on Electron.** Nothing here proves either.
+1. **The workflow passes on macOS**, on Node and on Electron. Nothing here proves it: the local runs were on Linux.
 2. **A new driver exists beside `pi-rpc` and `acp`** in
    [plugin-agent-manifest.ts](../../src/shared/plugins/plugin-agent-manifest.ts), negotiated by capability. An
    older host has to refuse it with a reason, not fall back to ACP.
@@ -179,6 +202,7 @@ library result in a way the guards don't cover.
 - **A real provider, sign-in, or a model's own judgment.** The stand-in either accepts an interruption or asks for
   the same edit again. A real model could also change the edit, which no operation id would catch. The gate
   refuses that too.
+- **The packaged app.** Electron ran unpackaged, with `ELECTRON_RUN_AS_NODE`.
 - **A network file system**, where the lock and SQLite's write-ahead log may not work.
 - **Migration** of a database between library versions.
 

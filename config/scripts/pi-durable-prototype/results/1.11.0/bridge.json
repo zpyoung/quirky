@@ -19,7 +19,7 @@
     },
     "cancellation": {
       "acp": "partial",
-      "privateRequests": "same as acp",
+      "privateRequests": "supported",
       "narrow": "supported"
     },
     "parked approval after a crash": {
@@ -98,7 +98,13 @@
         "cancelled": true,
         "ciCancelled": true,
         "workLeft": 0,
-        "stopEndsSession": true
+        "runningAfterCancel": true,
+        "runningAfterStop": false
+      },
+      "privateRequests": {
+        "ciCancelled": true,
+        "workLeft": 0,
+        "sameProcessTakesNextMessage": true
       },
       "narrow": {
         "ciCancelled": true,

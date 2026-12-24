@@ -33,7 +33,7 @@
   },
   "bundle": {
     "worker": {
-      "bytes": 409212,
+      "bytes": 409267,
       "imports": [
         "node:crypto",
         "node:fs",
@@ -93,65 +93,65 @@
   "coldStartMs": {
     "bareNode": {
       "samples": 20,
-      "median": 25.4,
-      "p95": 28.3,
-      "min": 20.8,
-      "max": 30.4
+      "median": 27.1,
+      "p95": 30.9,
+      "min": 22.2,
+      "max": 33.4
     },
     "fromPackages": {
       "samples": 20,
-      "median": 133.5,
-      "p95": 145.3,
-      "min": 120.8,
-      "max": 151.6
+      "median": 130.6,
+      "p95": 159.6,
+      "min": 119.4,
+      "max": 160.4
     },
     "fromBundle": {
       "samples": 20,
-      "median": 80.3,
-      "p95": 90.4,
-      "min": 71.5,
-      "max": 94.5
+      "median": 83.2,
+      "p95": 95.1,
+      "min": 70.8,
+      "max": 95.7
     }
   },
   "recoveryMs": {
     "oneParkedTurn": {
       "samples": 20,
-      "median": 152.2,
-      "p95": 192.5,
-      "min": 126.6,
-      "max": 236.6
+      "median": 137.5,
+      "p95": 151.3,
+      "min": 120.5,
+      "max": 152.9
     },
     "afterLongChat": {
       "turns": 200,
       "samples": 20,
-      "median": 155.1,
-      "p95": 179.6,
-      "min": 130.5,
-      "max": 193.2
+      "median": 134,
+      "p95": 148.2,
+      "min": 114.7,
+      "max": 151
     }
   },
   "longChatDatabaseBytes": 4607696,
   "parkedWorker": {
     "startCpuMs": {
       "samples": 5,
-      "median": 175.6,
-      "p95": 213.3,
-      "min": 168.5,
-      "max": 213.3
+      "median": 158.5,
+      "p95": 174.5,
+      "min": 149.1,
+      "max": 174.5
     },
     "cpuMsPerSecond": {
       "samples": 5,
-      "median": 3.3,
-      "p95": 6.1,
+      "median": 2.3,
+      "p95": 6.4,
       "min": 0.2,
-      "max": 6.1
+      "max": 6.4
     },
     "rssMb": {
       "samples": 5,
-      "median": 65.9,
-      "p95": 66.5,
-      "min": 64,
-      "max": 66.5
+      "median": 65.7,
+      "p95": 66.6,
+      "min": 61.9,
+      "max": 66.6
     }
   }
 }
