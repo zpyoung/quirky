@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { isQuirkySessionId } from '../../shared/quirky-session-address'
 import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
 import {
   AVATAR_BATCH_WINDOW_MS,
@@ -17,6 +19,17 @@ import {
 } from './avatar-gate.test-fixture'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { offerAvatarTurnCompletion } from './avatar-started-work'
+import { terminalReportCommandParams } from './avatar-terminal-report-rows.test-fixture'
+import { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { buildRegistry, isStreamingMethod } from '../runtime/rpc/core'
+import { AGENT_MENTION_METHODS } from '../runtime/rpc/methods/agent-mention'
+import * as mentionRuntime from '../runtime/agent-mentions/agent-mention-runtime'
+import { AgentMentionService } from '../runtime/agent-mentions/agent-mention-service'
+import {
+  chatRecord,
+  mentionTestDirectory,
+  mentionTestStore
+} from '../runtime/agent-mentions/agent-mention-test-store.test-fixture'
 import {
   NOW,
   WORKSPACE,
@@ -248,6 +261,103 @@ describe('avatar follow-up when an agent reports', () => {
       harness.stores.database.close()
     }
   )
+
+  it('tells the avatar once when a launched chat pings its finish report and then ends its turn', async () => {
+    // the session and report text are Pi-Bolt's own, from the chat that was reported twice
+    const piBolt = 'pi-bolt-p6bbc767439_125c2a42_78de_44da_8023_c67662aafc30'
+    const result =
+      'Built and linked WRK6-9 to https://github.com/zpyoung/workday-shopscout/pull/46. All 262 frontend tests and the production build passed locally; GitHub checks have not reported yet.'
+    const avatarId = rig.avatar.runtime.currentSessionId()
+    if (!isQuirkySessionId(piBolt) || avatarId === null) {
+      throw new Error('the avatar and the reporting chat must have Quirky session IDs')
+    }
+    const harness = createGateHarness(
+      userTurn('start an agent', { screenWorktreeId: FOLDER_WORKTREE })
+    )
+    let launchText = ''
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'agent.launch', (params) => {
+      launchText = z.object({ prompt: z.object({ text: z.string() }) }).parse(params).prompt.text
+      return {
+        outcome: { kind: 'structured', sessionId: piBolt, handle: 'chat-handle' },
+        worktreeId: FOLDER_WORKTREE,
+        receipt: {
+          mode: 'structured',
+          preferred: 'structured',
+          reason: 'user_default',
+          detail: 'Chat'
+        },
+        prompt: { outcome: 'journaled', messageId: 'launch-send', delivery: 'submit' }
+      }
+    })
+    await harness.gate.invoke(SESSION_ID, {
+      verb: 'agent.launch',
+      args: { worktree: FOLDER_WORKTREE, agent: 'claude', prompt: 'Build WRK6-9 from the plan.' }
+    })
+    expect(pendingAvatarChatReport(piBolt)?.messageId).toBe('launch-send')
+
+    const service = new AgentMentionService({
+      directory: mentionTestDirectory(mentionTestStore([chatRecord(piBolt)])),
+      host: mentionRuntime.createAgentMentionHostPort()
+    })
+    // the real directory hides the avatar; the person saw this ping arrive, so only delivery is faked
+    const delivered = vi.spyOn(service, 'send').mockResolvedValue({
+      pingId: 'ping-pi-bolt',
+      hop: 1,
+      origin: 'agent',
+      to: {
+        handle: 'avatar',
+        kind: 'structured',
+        sessionId: avatarId,
+        liveSessionId: avatarId,
+        terminalHandle: null,
+        agent: null,
+        name: null,
+        workspaceId: null
+      },
+      delivery: 'accepted'
+    })
+    vi.spyOn(mentionRuntime, 'agentMentionServiceFor').mockReturnValue(service)
+    const runtime = new QuirkyRuntimeService()
+    vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+    const method = buildRegistry(AGENT_MENTION_METHODS).get('agentMention.send')
+    if (method === undefined || method.params === null || isStreamingMethod(method)) {
+      throw new Error('the ping RPC must be registered')
+    }
+    await expect(
+      method.handler(method.params.parse(terminalReportCommandParams(launchText, result)), {
+        runtime,
+        caller: { kind: 'local-cli' },
+        orchestrationCaller: {
+          sessionId: piBolt,
+          quirkySessionId: piBolt,
+          address: `quirky_session_id:${piBolt}`,
+          terminalHandle: null,
+          paneKey: null,
+          workspaceId: FOLDER_WORKTREE
+        }
+      })
+    ).resolves.toMatchObject({ delivery: 'accepted' })
+    expect(delivered).toHaveBeenCalledOnce()
+    expect(pendingAvatarChatReport(piBolt)).toBeNull()
+
+    rig.worker.journal.submissions = [
+      rootSubmission('launch-prompt', {
+        clientMessageId: 'launch-send',
+        submittedAt: NOW,
+        origin: 'host',
+        source: { kind: 'user' }
+      })
+    ]
+    rig.worker.journal.items = [reportRow('launch-send')]
+    await offerAvatarTurnCompletion(
+      completion({ sessionId: piBolt, completedAt: NOW + 60_000 }),
+      async () => rig.worker.journal
+    )
+    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+    expect(rig.woken).toEqual([])
+    vi.restoreAllMocks()
+    harness.stores.database.close()
+  })
 
   it('ignores an earlier in-flight turn, then follows the avatar message', async () => {
     await rig.report(completion({ turnId: 'previous-turn' }))

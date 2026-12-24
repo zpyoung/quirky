@@ -5,6 +5,8 @@ export type AvatarChatReportWait = {
   messageId: string
   requestedAt: number
   queuedMessageId?: string
+  /** The finish-report header a launch prompt carried, which a chat may still send as a ping. */
+  reportId?: string
 }
 
 const waiting = new Map<string, Set<AvatarChatReportWait>>()
@@ -14,9 +16,14 @@ export function waitForAvatarChatReport(
   agentKey: string,
   messageId: string,
   requestedAt: number,
-  options: { retainEarlier?: boolean } = {}
+  options: { retainEarlier?: boolean; reportId?: string } = {}
 ): AvatarChatReportWait {
-  const wait = { agentKey, messageId, requestedAt }
+  const wait: AvatarChatReportWait = {
+    agentKey,
+    messageId,
+    requestedAt,
+    ...(options.reportId === undefined ? {} : { reportId: options.reportId })
+  }
   const reports =
     (options.retainEarlier ? waiting.get(agentKey) : undefined) ?? new Set<AvatarChatReportWait>()
   const earlier = [...reports].find((report) => report.messageId === messageId)
@@ -52,6 +59,14 @@ export function endAvatarChatReportWait(wait: AvatarChatReportWait): void {
     if (reports.size === 0) {
       waiting.delete(wait.agentKey)
     }
+  }
+}
+
+/** A chat that pinged its own finish report has reported; its turn end must not report again. */
+export function endAvatarChatReportWaitByReport(agentKey: string, reportId: string): void {
+  const reported = pendingAvatarChatReports(agentKey).filter((wait) => wait.reportId === reportId)
+  for (const wait of reported) {
+    endAvatarChatReportWait(wait)
   }
 }
 

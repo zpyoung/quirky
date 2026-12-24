@@ -18,6 +18,7 @@ import { AgentMentionError } from '../../agent-mentions/agent-mention-error'
 import { currentAvatarSessionId, isAvatarSession } from '../../../avatar/avatar-session-identity'
 import { parseQuirkySessionAddress } from '../../../../shared/quirky-session-address'
 import { readAvatarTerminalReport } from '../../../avatar/avatar-terminal-report'
+import { endAvatarChatReportWaitByReport } from '../../../avatar/avatar-chat-follow-up'
 import {
   newAgentMentionPingId,
   type AgentMentionSender
@@ -101,13 +102,22 @@ export const AGENT_MENTION_METHODS = [
           delivery: 'accepted'
         }
       }
-      return service.send({
+      const sent = await service.send({
         sender,
         to: params.to,
         text: params.text,
         ...(params.replyTo ? { replyTo: params.replyTo } : {}),
         ...(params.pingId ? { pingId: params.pingId } : {})
       })
+      if (
+        sender.kind === 'agent-session' &&
+        report !== null &&
+        recipient !== null &&
+        isAvatarSession(recipient)
+      ) {
+        endAvatarChatReportWaitByReport(sender.sessionId, report.messageId)
+      }
+      return sent
     }
   })
 ]

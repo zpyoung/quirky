@@ -231,7 +231,12 @@ export async function dispatchPlan(
       result.outcome.kind === 'structured' &&
       result.prompt?.outcome === 'journaled'
     ) {
-      waitForAvatarChatReport(result.outcome.sessionId, result.prompt.messageId, requestedAt)
+      waitForAvatarChatReport(
+        result.outcome.sessionId,
+        result.prompt.messageId,
+        requestedAt,
+        reportWait === null ? {} : { reportId: reportWait.messageId }
+      )
     }
     return result
   } catch (error) {
