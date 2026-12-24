@@ -29,7 +29,7 @@ const runtime = {
   listProjects: () => [],
   showTerminalWorkspaceLaunchScope: async () => ({ id: 'repo::/work', path: '/work' })
 }
-// SAFETY: these two methods are all the ports reach before the mocked launch and send.
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these two methods are all the ports reach before the mocked launch and send.
 const ports = pluginWorkflowPorts(runtime as unknown as QuirkyRuntimeService)
 const session = operationDigest(['repo', record.sessionId])
 const check = () => {}

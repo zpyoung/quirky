@@ -13,7 +13,7 @@ it('approves the same Workstreams start again after a lost reply, without planni
     if (name === 'start.plan') {
       planned.push(input)
       return {
-        digest: `digest-${input?.operationId}`,
+        digest: `digest-${String(input?.operationId)}`,
         expiresAt: Date.now() + 60_000,
         request: {
           provider: input?.provider,
