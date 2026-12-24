@@ -555,6 +555,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "cleanup-husky-review-state",
+      "sourceSha": "fd83883fd5d378936b8e364cc57a8ae669f0d461",
+      "runId": 51557769990,
+      "specs": ["tests/e2e/workspace-cleanup-husky-review-state.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "mercury-budgets-integrated",
       "sourceSha": "77a6f3fab31e1827e723881acca0ded915610c08",
       "runId": 49146665060,

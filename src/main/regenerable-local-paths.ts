@@ -36,10 +36,32 @@ const REGENERABLE_DIRECTORY_NAMES: ReadonlySet<string> = new Set([
   'coverage',
   '.nyc_output'
 ])
+const HUSKY_GENERATED_FILE_NAMES: ReadonlySet<string> = new Set([
+  '.gitignore',
+  'h',
+  'husky.sh',
+  'applypatch-msg',
+  'commit-msg',
+  'post-applypatch',
+  'post-checkout',
+  'post-commit',
+  'post-merge',
+  'post-rewrite',
+  'pre-applypatch',
+  'pre-auto-gc',
+  'pre-commit',
+  'pre-merge-commit',
+  'pre-push',
+  'pre-rebase',
+  'prepare-commit-msg'
+])
 const DISPOSABLE_FILE_NAMES: ReadonlySet<string> = new Set(['.DS_Store', '.eslintcache'])
 const DISPOSABLE_FILE_SUFFIXES = ['.pyc', '.pyo', '.tsbuildinfo', '.log']
 
 export function isRegenerablePath(relativePath: string): boolean {
+  if (relativePath.startsWith('.husky/_/')) {
+    return HUSKY_GENERATED_FILE_NAMES.has(relativePath.slice('.husky/_/'.length))
+  }
   const isDirectory = relativePath.endsWith('/')
   const segments = relativePath.split('/').filter((segment) => segment.length > 0)
   const name = segments.pop() ?? ''

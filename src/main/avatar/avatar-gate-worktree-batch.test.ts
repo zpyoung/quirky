@@ -143,6 +143,30 @@ describe('avatar worktree batch removal', () => {
     expect(removals(harness)).toHaveLength(1)
   })
 
+  it('keeps a worktree whose pull request state could not be checked and says so on the card', async () => {
+    const { harness, candidates, invoke } = setup()
+    candidates[0]!.blockers = ['pr-state-unknown']
+    const result = await invoke()
+    expect(result.result).toMatchObject({
+      rows: expect.arrayContaining([
+        {
+          worktree: BILLING_WORKTREE,
+          outcome: 'kept',
+          reason: 'Could not check whether its pull request is still open'
+        },
+        { worktree: WEB_WORKTREE, outcome: 'removed' }
+      ])
+    })
+    const display = harness.floor.holds[0]?.verified?.display.join('\n') ?? ''
+    const kept = display.split('Keeping 1 worktree')[1] ?? ''
+    expect(kept).toContain(BILLING_WORKTREE)
+    expect(kept).toContain('Could not check whether its pull request is still open')
+    expect(display).not.toContain('does not understand')
+    expect(removals(harness).map((call) => call.params)).toEqual([
+      expect.objectContaining({ worktree: `id:${WEB_WORKTREE}` })
+    ])
+  })
+
   it('keeps a merged worktree with the owner’s review notes and names it on the card', async () => {
     const { harness, candidates, invoke } = setup()
     candidates[0]!.localContext = { diffCommentCount: 2 }

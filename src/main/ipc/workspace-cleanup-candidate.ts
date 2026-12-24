@@ -3,10 +3,7 @@ import type { Repo } from '../../shared/repo-types'
 import type { Worktree } from '../../shared/worktree/types'
 import { getWorktreeExecutionHostId } from '../../shared/execution-host'
 import type { PRInfo } from '../../shared/github/pull-request-types'
-import {
-  readWorkspaceReviewPR,
-  type PRCacheView
-} from '../../shared/sidebar-list/workspace-review-facts'
+import type { PRCacheView } from '../../shared/sidebar-list/workspace-review-facts'
 import {
   applyWorkspaceCleanupPolicy,
   createWorkspaceCleanupFingerprint,
@@ -30,6 +27,7 @@ import {
 } from './workspace-cleanup-git-evidence'
 import { appendWorkspaceCleanupItems } from './workspace-cleanup-scan-primitives'
 import type { WorkspaceCleanupGitRoute } from './workspace-cleanup-git-route'
+import { readWorkspaceCleanupReviewState } from './workspace-cleanup-review-state'
 
 export async function buildWorkspaceCleanupCandidate(args: {
   repo: Repo
@@ -69,8 +67,12 @@ export async function buildWorkspaceCleanupCandidate(args: {
   if (worktree.isPinned) {
     blockers.push('pinned')
   }
-  if (!repoIsFolder && !worktree.isMainWorktree && hasOpenCachedGitHubPR(worktree, repo, prCache)) {
-    blockers.push('open-pr')
+  const review =
+    repoIsFolder || worktree.isMainWorktree
+      ? { prCache, blocker: undefined }
+      : await readWorkspaceCleanupReviewState({ repo, worktree, route, prCache, signal })
+  if (review.blocker) {
+    blockers.push(review.blocker)
   }
   const hold = readWorkspaceCleanupHold(worktree.id)
   if (hold) {
@@ -93,7 +95,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
         worktree,
         repo,
         route,
-        prCache,
+        review.prCache,
         repoRefs,
         signal,
         coordinatorBranch
@@ -250,16 +252,6 @@ function getWorkspaceCleanupWorkspaceReasons(
     ...getWorkspaceCleanupInactivityReasonsForWorkspace(worktree, scannedAt),
     ...getWorkspaceCleanupAutomationRunReasons(worktree.automationProvenance, findAutomationRun)
   ]
-}
-
-// Only GitHub PR state is cached in main today; non-GitHub providers have no persisted main cache.
-function hasOpenCachedGitHubPR(
-  worktree: Worktree,
-  repo: Repo,
-  prCache: PRCacheView<PRInfo>
-): boolean {
-  const state = readWorkspaceReviewPR(worktree, repo, prCache)?.state
-  return state === 'open' || state === 'draft'
 }
 
 export function getWorkspaceCleanupInactivityReasonsForWorkspace(
