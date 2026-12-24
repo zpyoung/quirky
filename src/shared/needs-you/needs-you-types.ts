@@ -55,6 +55,23 @@ export const TERMINAL_QUESTION_SOURCE_KIND = 'terminal-question'
 /** A complete terminal Bash permission with a guarded, one-time Yes/No answer channel. */
 export const TERMINAL_APPROVAL_SOURCE_KIND = 'terminal-approval'
 
+/**
+ * A terminal agent's finished turn that ends on a question in prose, answered by typing a reply at
+ * its prompt. Its answer shape stays `none` so clients that predate the reply box keep Go to terminal.
+ */
+export const TERMINAL_REPLY_SOURCE_KIND = 'terminal-reply'
+
+/** Whether the item takes a typed reply its host sends to the waiting terminal agent. */
+export function acceptsTerminalReply(
+  item: Pick<InboxItem, 'kind' | 'source' | 'answerOptions'>
+): boolean {
+  return (
+    item.kind === 'permission' &&
+    item.source.kind === TERMINAL_REPLY_SOURCE_KIND &&
+    (item.answerOptions?.length ?? 0) === 0
+  )
+}
+
 const UPDATE_KINDS: ReadonlySet<InboxItemKind> = new Set([
   'finished',
   'failed',

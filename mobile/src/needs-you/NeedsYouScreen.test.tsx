@@ -355,6 +355,26 @@ describe('NeedsYouScreen', () => {
     expect(mocks.answer).toHaveBeenCalledWith(host.client, 'itm_boss', { optionId: 'boss/1' })
   })
 
+  it('shows the plan a finished Codex turn asks about above its reply box', async () => {
+    const host = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    const message =
+      '1. Add a Rename action directly in the saved formations list, with Save and Cancel controls.\n2. Update only the name and test that it persists after reload with every other detail unchanged.\n\n**Do I have your go-ahead to build WRK-23?**'
+    const question = inboxItem('itm_go', 'permission', 'Do I have your go-ahead to build WRK-23?', {
+      source: { kind: 'terminal-reply', id: 'codex-pane' },
+      context: message
+    })
+    render()
+    await settle()
+    publish(host, [question])
+
+    const shown = texts()
+    expect(shown).toContain(message)
+    expect(shown.indexOf(message)).toBeGreaterThan(
+      shown.indexOf('Do I have your go-ahead to build WRK-23?')
+    )
+    expect(tree.root.findAll((node) => isHost(node, 'TextInput'))).toHaveLength(1)
+  })
+
   it('shows a paused plugin review with host instructions, without approval or cancellation controls', async () => {
     const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
     const review = inboxItem(

@@ -68,16 +68,53 @@ export function parseCodexAsyncChoice(prompt: string | undefined): CodexAsyncCho
   }
 }
 
-/** Adds the provider's reply identity only to a single supported choice. */
+const SINGLE_FREE_QUESTION = z.object({
+  codexQuestionId: z.string().min(1).max(1024),
+  questions: z.tuple([
+    z.object({
+      title: CHOICE_TEXT.pipe(z.string().max(16_384)),
+      options: z.array(z.unknown()).max(0).optional()
+    })
+  ])
+})
+
+export type CodexAsyncFreeQuestion = { id: string; title: string }
+
+/** Only a host-stamped, single question without choices takes a typed answer outside Codex's editor. */
+export function parseCodexAsyncFreeQuestion(
+  prompt: string | undefined
+): CodexAsyncFreeQuestion | null {
+  try {
+    const parsed = SINGLE_FREE_QUESTION.safeParse(JSON.parse(prompt ?? ''))
+    return parsed.success
+      ? { id: parsed.data.codexQuestionId, title: parsed.data.questions[0].title }
+      : null
+  } catch {
+    return null
+  }
+}
+
+/** Adds the provider's reply identity only to a single supported choice or free-text question. */
 export function codexAsyncChoicePrompt(input: unknown, callId: string): string | null {
   if (!input || typeof input !== 'object') {
     return null
   }
-  const prompt = JSON.stringify({
+  const stamped = {
     ...input,
     codexQuestionId: JSON.stringify([CODEX_ASYNC_QUESTION_TOOL, callId, 0])
-  })
-  return parseCodexAsyncChoice(prompt) ? prompt : null
+  }
+  // zod drops unknown keys, so an agent's extra `question` or `approval` cannot change what is shown
+  const choice = SINGLE_CHOICE.safeParse(stamped)
+  if (choice.success) {
+    return JSON.stringify(choice.data)
+  }
+  const free = SINGLE_FREE_QUESTION.safeParse(stamped)
+  return free.success
+    ? JSON.stringify({
+        codexQuestionId: free.data.codexQuestionId,
+        questions: [{ title: free.data.questions[0].title }]
+      })
+    : null
 }
 
 const CHOICE_REPLIES = z

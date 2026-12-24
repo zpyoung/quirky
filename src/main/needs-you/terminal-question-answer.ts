@@ -6,12 +6,12 @@ import type { CodexAsyncChoice } from '../../shared/codex-async-question-input'
 import {
   TERMINAL_APPROVAL_SOURCE_KIND,
   TERMINAL_QUESTION_SOURCE_KIND,
+  TERMINAL_REPLY_SOURCE_KIND,
+  acceptsTerminalReply,
   type NeedsYouItem
 } from '../../shared/needs-you/needs-you-types'
 import { agentHookServer } from '../agent-hooks/server'
-import { AvatarItemActionError } from '../avatar/avatar-item-action-errors'
 import { waitForAgentPromptDelay } from '../runtime/quirky-runtime-core'
-import type { RpcContext } from '../runtime/rpc/core'
 import {
   commitMobileInputFloorClaim,
   isTerminalInputLockedForClient,
@@ -19,21 +19,23 @@ import {
 } from '../runtime/rpc/methods/terminal/terminal-input-delivery'
 import { permissionWaitOfRow, permissionWaitStamp } from './sources/permission'
 import {
+  answerTerminalProseReply,
+  answeringClient,
+  refuse,
+  type AnswerContext
+} from './terminal-prose-reply'
+import {
   CLAUDE_PERMISSION_OPTIONS,
   claudeBashApprovalSelection,
   claudePermissionWorkResumed
 } from '../../shared/claude-terminal-permission'
 
-type AnswerContext = Pick<
-  RpcContext,
-  'runtime' | 'clientId' | 'clientKind' | 'pairedDeviceId' | 'signal'
->
-
-function refuse(message = 'That question changed. Open its terminal to answer it.'): never {
-  throw new AvatarItemActionError('terminal-question-changed', message)
+type TerminalChoice = CodexAsyncChoice & {
+  provider: 'claude' | 'codex'
+  stamp: string
+  /** A single Codex question without choices, answered by typing in its editor. */
+  free?: true
 }
-
-type TerminalChoice = CodexAsyncChoice & { provider: 'claude' | 'codex'; stamp: string }
 type ClaudeApprovalSelection = NonNullable<ReturnType<typeof claudeBashApprovalSelection>>
 
 /** Allows only the editable grant row's known display change while keeping every choice fenced. */
@@ -76,6 +78,9 @@ function choiceOf(row: AgentStatusIpcPayload | undefined): TerminalChoice | null
       title: wait.approval,
       options: CLAUDE_PERMISSION_OPTIONS
     }
+  }
+  if (wait.freeQuestion) {
+    return { ...wait.freeQuestion, options: [], provider: 'codex', stamp, free: true }
   }
   return wait.question ? { ...wait.question, provider: 'codex', stamp } : null
 }
@@ -153,7 +158,44 @@ function selectedChoice(
   return index
 }
 
-/** Answers a still-live terminal choice or one-time Bash permission, then waits for provider evidence. */
+const EMPTY_FREE_ANSWER = 'Type your answer'
+
+/** The typed answer in Codex's open editor for exactly this question; '' when empty, null otherwise. */
+function freeAnswer(
+  screen: Pick<RuntimeTerminalRead, 'tail' | 'draft'>,
+  question: TerminalChoice
+): string | null {
+  const lines = screen.tail.filter((line) => line.trim() !== '')
+  const footer = lines.findLastIndex((line) => line.includes('main prompt'))
+  const heading = lines.findLastIndex(
+    (line) =>
+      line.trim() === 'Queued follow-up inputs' || line.trim() === '• Queued follow-up inputs'
+  )
+  if (
+    footer === -1 ||
+    footer !== lines.length - 1 ||
+    !/^\s*enter\s+submit\b/.test(lines[footer] ?? '') ||
+    heading === -1 ||
+    heading >= footer
+  ) {
+    return null
+  }
+  const text = compact(lines.slice(heading + 1, footer).join('\n'))
+  const title = renderedText(question.title)
+  if (!text.startsWith(title)) {
+    return null
+  }
+  const typed = text.slice(title.length).trim()
+  const answer = typed === EMPTY_FREE_ANSWER ? '' : typed
+  // the draft detector may read the editor's own text; any other draft is someone's unsent line
+  const draft = compact(screen.draft ?? '')
+  return draft === '' || (answer !== '' && draft === answer) ? answer : null
+}
+
+/**
+ * Answers a still-live terminal choice or one-time Bash permission, then waits for provider
+ * evidence, or types a reply to a finished turn's still-open prose question.
+ */
 export async function answerTerminalQuestion(
   context: AnswerContext,
   item: NeedsYouItem,
@@ -161,52 +203,63 @@ export async function answerTerminalQuestion(
 ): Promise<void> {
   const { runtime, signal } = context
   const key = parseHoldKey(item.holdKey)
+  const replying = acceptsTerminalReply(item)
+  const text = reply.text?.trim() ?? ''
+  if (replying && (reply.optionId !== undefined || text === '')) {
+    refuse()
+  }
   if (
     item.kind !== 'permission' ||
     (item.source.kind !== TERMINAL_QUESTION_SOURCE_KIND &&
-      item.source.kind !== TERMINAL_APPROVAL_SOURCE_KIND) ||
+      item.source.kind !== TERMINAL_APPROVAL_SOURCE_KIND &&
+      !replying) ||
     key?.kind !== 'permission' ||
-    reply.text !== undefined
+    (!replying && reply.text !== undefined)
   ) {
     refuse()
   }
   const readRow = () => agentHookServer.getStatusSnapshotForPane(key.paneKey)[0]
   const row = readRow()
   const question = choiceOf(row)
+  if (replying && !question?.free) {
+    await answerTerminalProseReply(context, item, text)
+    return
+  }
+  if (question?.free && /[\r\n]/.test(text)) {
+    refuse('Codex takes a one-line answer here. Open its terminal to answer it.')
+  }
   const optionIndex = question?.options.findIndex((option) => option.id === reply.optionId) ?? -1
   if (
     !question ||
-    optionIndex === -1 ||
+    (question.free ? !replying : optionIndex === -1) ||
     !row ||
     key.startedAt !== question.stamp ||
     item.source.kind !==
       (question.provider === 'claude'
         ? TERMINAL_APPROVAL_SOURCE_KIND
-        : TERMINAL_QUESTION_SOURCE_KIND) ||
+        : question.free
+          ? TERMINAL_REPLY_SOURCE_KIND
+          : TERMINAL_QUESTION_SOURCE_KIND) ||
     (question.provider === 'claude' && item.command !== question.title) ||
-    JSON.stringify(item.answerOptions) !== JSON.stringify(question.options)
+    JSON.stringify(item.answerOptions ?? []) !== JSON.stringify(question.options)
   ) {
     refuse()
   }
-  const option = question.options[optionIndex]
-  if (!option) {
+  const answer = question.free ? text : question.options[optionIndex]?.label
+  if (answer === undefined) {
     refuse()
   }
+  const editorState = (
+    read: Pick<RuntimeTerminalRead, 'tail' | 'draft'>
+  ): number | string | null =>
+    question.free ? freeAnswer(read, question) : selectedChoice(read, question)
   const terminal = runtime.resolveTerminalPane(key.paneKey, item.source.worktreeId)
   const ptyId = runtime.resolveLiveLeafForHandle(terminal.handle)?.ptyId
   if (!ptyId) {
     refuse()
   }
-  const mobile = context.clientKind === 'mobile'
-  const client = {
-    id: mobile
-      ? (context.pairedDeviceId ?? context.clientId ?? '')
-      : (context.clientId ?? 'needs-you'),
-    type: mobile ? ('mobile' as const) : ('desktop' as const)
-  }
-  if (!client.id) {
-    refuse()
-  }
+  const client = answeringClient(context)
+  const mobile = client.type === 'mobile'
   const assertLive = (): void => {
     signal?.throwIfAborted()
     const current = readRow()
@@ -252,7 +305,7 @@ export async function answerTerminalQuestion(
     }
     return read
   }
-  const write = async (text: string, selected?: number): Promise<void> => {
+  const write = async (text: string, expected?: number | string): Promise<void> => {
     const floor: MobileInputFloorClaimHolder = { current: null }
     try {
       const result = await runtime.sendTerminal(
@@ -266,7 +319,7 @@ export async function answerTerminalQuestion(
             assertLive()
             if (
               writePtyId !== ptyId ||
-              (selected !== undefined && selectedChoice(await screen(), question) !== selected)
+              (expected !== undefined && editorState(await screen()) !== expected)
             ) {
               refuse()
             }
@@ -304,7 +357,7 @@ export async function answerTerminalQuestion(
         (receipt) =>
           receipt.questionItemId === question.id &&
           receipt.question === question.title &&
-          receipt.answer === option.label
+          receipt.answer === answer
       )
     ) {
       confirmed = true
@@ -328,45 +381,62 @@ export async function answerTerminalQuestion(
     ) {
       await write('\x1b[1;2D')
     }
-    let target = optionIndex
-    if (question.provider === 'claude') {
-      approvalSelection = claudeBashApprovalSelection(currentScreen, question.title)
-      if (!approvalSelection) {
-        if (
-          currentScreen.tail.some((line) =>
-            /^\s*│\s*Dangerous rm operation on possibly-empty variable path:/.test(line)
-          )
-        ) {
-          const countdown = currentScreen.tail
-            .join(' ')
-            .match(/Claude Code will automatically block this request in (\d+:\d+)/)?.[1]
+    if (question.free) {
+      const waitForAnswer = async (expected: string): Promise<void> => {
+        for (let attempt = 0; attempt < 20; attempt += 1) {
+          if (freeAnswer(await screen(), question) === expected) {
+            return
+          }
+          await waitForAgentPromptDelay(100, signal)
+        }
+        refuse('The question editor is not ready. Open its terminal to answer it.')
+      }
+      const typed = compact(text)
+      await waitForAnswer('')
+      await write(text, '')
+      await waitForAnswer(typed)
+      await write('\r', typed)
+    } else {
+      let target = optionIndex
+      if (question.provider === 'claude') {
+        approvalSelection = claudeBashApprovalSelection(currentScreen, question.title)
+        if (!approvalSelection) {
+          if (
+            currentScreen.tail.some((line) =>
+              /^\s*│\s*Dangerous rm operation on possibly-empty variable path:/.test(line)
+            )
+          ) {
+            const countdown = currentScreen.tail
+              .join(' ')
+              .match(/Claude Code will automatically block this request in (\d+:\d+)/)?.[1]
+            refuse(
+              `Claude warns about a dangerous removal${countdown ? `; its screen says it will block this request in ${countdown}` : ''}. The full permission dialog could not be verified. Open its terminal to answer it.`
+            )
+          }
           refuse(
-            `Claude warns about a dangerous removal${countdown ? `; its screen says it will block this request in ${countdown}` : ''}. The full permission dialog could not be verified. Open its terminal to answer it.`
+            'The permission dialog changed or its full command is not visible. Open the terminal to answer it.'
           )
         }
-        refuse(
-          'The permission dialog changed or its full command is not visible. Open the terminal to answer it.'
-        )
+        if (approvalSelection.warning && reply.optionId === 'allow') {
+          refuse('Claude warns about this command. Open its terminal to answer it.')
+        }
+        target = optionIndex === 1 ? approvalSelection.deny : 0
       }
-      if (approvalSelection.warning && option.id === 'allow') {
-        refuse('Claude warns about this command. Open its terminal to answer it.')
+      let selected = await waitForSelection()
+      while (selected !== target) {
+        let up = target < selected
+        let next = selected + (up ? -1 : 1)
+        if (approvalSelection !== null && approvalSelection.deny > 1) {
+          const deny = approvalSelection.deny
+          // wrap between endpoints so a failed answer cannot select a broader permission
+          up = selected === 0 || selected === 1
+          next = up ? (selected === 0 ? deny : 0) : selected === deny ? 0 : deny
+        }
+        await write(up ? '\x1b[A' : '\x1b[B', selected)
+        selected = await waitForSelection(next)
       }
-      target = optionIndex === 1 ? approvalSelection.deny : 0
+      await write('\r', target)
     }
-    let selected = await waitForSelection()
-    while (selected !== target) {
-      let up = target < selected
-      let next = selected + (up ? -1 : 1)
-      if (approvalSelection !== null && approvalSelection.deny > 1) {
-        const deny = approvalSelection.deny
-        // wrap between endpoints so a failed answer cannot select a broader permission
-        up = selected === 0 || selected === 1
-        next = up ? (selected === 0 ? deny : 0) : selected === deny ? 0 : deny
-      }
-      await write(up ? '\x1b[A' : '\x1b[B', selected)
-      selected = await waitForSelection(next)
-    }
-    await write('\r', target)
     for (let attempt = 0; attempt < 50 && !confirmed; attempt += 1) {
       if (question.provider === 'claude') {
         const current = readRow()
