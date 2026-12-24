@@ -104,11 +104,11 @@ export function useMobileChatOutbox(args: Args): MobileChatOutboxControls {
       liveSends.delete(first.id)
       if (outcome !== 'unknown') {
         editChatOutbox(key, (entries) =>
-          outcome === 'accepted'
-            ? entries.filter((entry) => entry.id !== first.id)
-            : entries.map((entry) =>
+          outcome === 'rejected'
+            ? entries.map((entry) =>
                 entry.id === first.id ? { ...entry, state: 'paused' } : entry
               )
+            : entries.filter((entry) => entry.id !== first.id)
         )
       } else {
         // Keep the uncertain entry. Publishing the queue also admits the next waiting send.
