@@ -79,10 +79,10 @@ async function fixture(projectKey = 'folder:digest') {
     cursor: null
   }))
   const send = vi.fn<Context['sessions']['send']>(async () => ({ status: 'sent' }))
-  const checkpoint = vi.fn(async () => ({}))
+  const checkpoint = vi.fn(async (_input: { checkpoint: unknown }) => ({}))
   // SAFETY: these commands use only the scoped ports supplied by this fixture.
   const context = {
-    invocation: { kind: 'local-cli', subject: 'coordinator', projectKeys: [projectKey] },
+    invocation: { kind: 'desktop', subject: 'owner', projectKeys: [projectKey] },
     projects: { catalog: async () => ({ approved: [projectKey] }) },
     profile: { directory: async () => ({ path: dir, generation: 'test' }) },
     ownerApprovals: { submit, withdraw, changes },
@@ -105,7 +105,10 @@ async function fixture(projectKey = 'folder:digest') {
       .value.decision.id
   }
   const tick = () =>
-    invoke('job.tick', context, { lease: { jobId: 'approval-sync', token: 'lease' } })
+    invoke('job.tick', context, {
+      lease: { jobId: 'approval-sync', token: 'lease' },
+      job: { checkpoint: checkpoint.mock.lastCall?.[0]?.checkpoint ?? null }
+    })
   return {
     db,
     ws,
@@ -431,4 +434,249 @@ it('keeps different choices and correlation ids as separate decisions', async ()
     ).toMatchObject({ ok: true })
   }
   expect(f.db.getWorkstream(f.projectKey, f.ws.id)?.decisions).toHaveLength(4)
+})
+
+it.each(['scope-change', 'irreversible'] as const)(
+  'an agent cannot answer a decision reserved for the owner: %s',
+  async (floor) => {
+    const f = await fixture()
+    const requested = await f.call('workstreams_decision_request', {
+      id: f.ws.id,
+      question: 'an agent can answer a decision reserved for the owner',
+      floor
+    })
+    const decisionId = z
+      .object({ value: z.object({ decision: z.object({ id: z.string() }) }) })
+      .parse(requested).value.decision.id
+    f.context.invocation = {
+      kind: 'local-cli',
+      subject: 'coordinator',
+      projectKeys: [f.projectKey]
+    }
+    for (const precedentId of [undefined, null, 'rule']) {
+      expect(
+        await f.call('workstreams_decision_settle', {
+          id: f.ws.id,
+          decisionId,
+          text: 'Proceed',
+          precedentId
+        })
+      ).toMatchObject({ ok: false, code: 'owner_required' })
+    }
+    expect(f.db.getWorkstream(f.projectKey, f.ws.id)?.decisions[0]?.state).toBe('waiting-on-you')
+    expect(f.send).not.toHaveBeenCalled()
+    f.context.invocation = { kind: 'desktop', subject: 'owner', projectKeys: [f.projectKey] }
+    expect(
+      await f.call('workstreams_decision_settle', {
+        id: f.ws.id,
+        decisionId,
+        text: 'Proceed',
+        precedentId: 'irrelevant'
+      })
+    ).toMatchObject({ ok: true, value: { decision: { answeredBy: 'owner' } } })
+  }
+)
+
+it('records a CLI agent as that agent and requires a standing rule even without precedentId', async () => {
+  const f = await fixture()
+  const decisionId = await f.request()
+  f.context.invocation = { kind: 'local-cli', subject: 'coordinator', projectKeys: [f.projectKey] }
+  expect(
+    await f.call('workstreams_decision_settle', { id: f.ws.id, decisionId, text: 'Proceed' })
+  ).toMatchObject({ ok: false, code: 'precedent_required' })
+  const added = new WorkstreamDecisions(f.db, {}).addRule({
+    projectKey: f.projectKey,
+    workstreamId: f.ws.id,
+    text: 'Keep the same weekdays.',
+    actor: 'owner'
+  })
+  if (!added.ok) {
+    throw new Error(added.reason)
+  }
+  const precedentId = added.rule.id
+  expect(
+    await f.call('workstreams_decision_settle', {
+      id: f.ws.id,
+      decisionId,
+      optionId: 'counts',
+      precedentId
+    })
+  ).toMatchObject({ ok: true, value: { decision: { answeredBy: 'coordinator' } } })
+})
+
+it('hands over answers for every project and checkpoints before a slow GitHub connection, then resumes at the next workstream', async () => {
+  const f = await fixture('project:digest')
+  const lifecycle = new WorkstreamLifecycle(f.db, {})
+  const second = await lifecycle.create({
+    operationId: 'second',
+    projectKey: 'folder:other',
+    name: 'many workstreams',
+    attachedWorkspaces: [
+      { workspaceId: 'folder:other', hostId: 'local', label: 'Other', isFolder: true }
+    ]
+  })
+  if (second.status !== 'created') {
+    throw new Error(second.reason)
+  }
+  const first = f.db.getWorkstream(f.projectKey, f.ws.id)!
+  first.members.push({
+    memberKey: 'web',
+    kind: 'attached',
+    workspaceId: 'web',
+    hostId: 'local',
+    repoId: 'web',
+    branch: 'review',
+    label: 'review branch',
+    isFolder: false,
+    attachedAt: 0,
+    createdByOpId: null
+  })
+  f.db.updateWorkstreamCas(first, first.revision)
+  const decisions = new WorkstreamDecisions(f.db, {})
+  const question = await decisions.requestDecision({
+    operationId: 'other-question',
+    projectKey: second.workstream.projectKey,
+    workstreamId: second.workstream.id,
+    question: 'hands over my answers for every project',
+    requestedBy: 'coordinator'
+  })
+  if (!question.ok) {
+    throw new Error(question.reason)
+  }
+  const decisionId = await f.request()
+  f.context.projects.catalog = async () => ({
+    approved: [f.projectKey, second.workstream.projectKey],
+    projects: [{ id: 'digest', displayName: 'Digest', sourceRepoIds: ['web'] }],
+    folders: [{ id: 'other', name: 'Other', projectGroupId: null }],
+    worktrees: [{ id: 'web', repoId: 'web', projectId: 'digest' }],
+    repos: [{ id: 'web', projectGroupId: null }],
+    groups: [],
+    detached: []
+  })
+  f.changes.mockImplementation(async ({ projectKey, cursor }) => ({
+    items: cursor
+      ? []
+      : [
+          {
+            cursor: 'answered',
+            approvalId: 'answer',
+            correlationId: projectKey === f.projectKey ? decisionId : question.decision.id,
+            projectKey,
+            state: 'answered',
+            optionId: null,
+            text: 'carry on',
+            actor: 'owner',
+            resolvedAt: Date.now()
+          }
+        ],
+    cursor: cursor ? null : 'answered'
+  }))
+  const inspected: string[] = []
+  const inspect = vi.fn<Context['workspaces']['inspect']>(async (input) => {
+    expect(f.checkpoint).toHaveBeenCalled()
+    expect(
+      f.db.getWorkstream(second.workstream.projectKey, second.workstream.id)?.decisions[0]?.state
+    ).toBe('settled')
+    expect(f.send).toHaveBeenCalledOnce()
+    inspected.push(input.workspaceId)
+    return {
+      exists: true,
+      reachable: true,
+      kind: 'git',
+      branch: 'review',
+      headOid: 'a'.repeat(40),
+      dirty: false,
+      dirtyPaths: [],
+      unpushedCommits: 0,
+      merged: false,
+      activeSessions: 0
+    }
+  })
+  f.context.workspaces = { ...f.context.workspaces, inspect }
+  const late = Promise.withResolvers<Awaited<ReturnType<Context['repositoryReviews']['inspect']>>>()
+  f.context.repositoryReviews = { ...f.context.repositoryReviews, inspect: () => late.promise }
+  vi.useFakeTimers()
+  try {
+    const pending = f.invoke('job.tick', f.context, {
+      lease: { jobId: 'approval-sync', token: 'lease' },
+      job: { checkpoint: { reconciledId: second.workstream.id } }
+    })
+    await vi.advanceTimersByTimeAsync(20_000)
+    await expect(pending).resolves.toEqual({ ok: true })
+    expect(inspected).toEqual(['web'])
+    expect(f.checkpoint.mock.lastCall?.[0].checkpoint).toMatchObject({ reconciledId: f.ws.id })
+    await f.tick()
+    expect(inspected).toEqual(['web', 'folder:other'])
+    const beforeLateReply = f.db.getWorkstream(f.projectKey, f.ws.id)
+    late.resolve({
+      state: 'merged',
+      identity: { provider: 'github', repo: 'review/branch', number: 1185 },
+      headSha: 'a'.repeat(40)
+    })
+    await Promise.resolve()
+    expect(f.db.getWorkstream(f.projectKey, f.ws.id)).toEqual(beforeLateReply)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('checkpoints approval pagination when a page stalls and retries that page next time', async () => {
+  const f = await fixture()
+  const decisionId = await f.request()
+  const late = Promise.withResolvers<Awaited<ReturnType<Context['ownerApprovals']['changes']>>>()
+  f.changes.mockImplementation(async ({ cursor }) =>
+    cursor === 'page-1'
+      ? late.promise
+      : {
+          items: [
+            {
+              cursor: 'page-1',
+              approvalId: 'old',
+              correlationId: 'old',
+              projectKey: f.projectKey,
+              state: 'answered',
+              optionId: null,
+              text: 'old answer',
+              actor: 'owner',
+              resolvedAt: 1
+            }
+          ],
+          cursor: 'page-1'
+        }
+  )
+  vi.useFakeTimers()
+  try {
+    const pending = f.tick()
+    await vi.advanceTimersByTimeAsync(10_000)
+    await expect(pending).resolves.toEqual({ ok: true })
+    expect(f.checkpoint.mock.lastCall?.[0].checkpoint).toMatchObject({
+      approvalCursors: { [f.projectKey]: 'page-1' }
+    })
+    f.changes.mockImplementation(async ({ cursor }) => {
+      expect(cursor).toBe('page-1')
+      return {
+        items: [
+          {
+            cursor: 'page-1',
+            approvalId: 'current',
+            correlationId: decisionId,
+            projectKey: f.projectKey,
+            state: 'answered',
+            optionId: 'counts',
+            text: 'Carry on',
+            actor: 'owner',
+            resolvedAt: Date.now()
+          }
+        ],
+        cursor: null
+      }
+    })
+    await f.tick()
+    expect(f.send).toHaveBeenCalledOnce()
+    late.resolve({ items: [], cursor: null })
+    await Promise.resolve()
+    expect(f.send).toHaveBeenCalledOnce()
+  } finally {
+    vi.useRealTimers()
+  }
 })

@@ -227,7 +227,7 @@ export async function dispatchWorkstreamTool(
     }
   }
   const args = req.input ?? {}
-  const actor = context.invocation?.subject ?? 'owner'
+  const actor = context.invocation?.subject ?? 'unknown'
   switch (req.name) {
     case 'workstreams_list': {
       const workstreams = services.db.listWorkstreams(req.projectKey, {
@@ -404,6 +404,9 @@ export async function dispatchWorkstreamTool(
       )
     }
     case 'workstreams_decision_settle': {
+      if (!context.invocation) {
+        return { ok: false, code: 'scope_denied', message: 'Caller identity is required.' }
+      }
       const parsed = z
         .object({
           id: z.string().min(1),
@@ -421,7 +424,10 @@ export async function dispatchWorkstreamTool(
           optionId: parsed.optionId,
           text: parsed.text,
           actor,
-          role: parsed.precedentId ? 'liaison' : 'owner',
+          role:
+            context.invocation?.kind === 'desktop' || context.invocation?.kind === 'paired-device'
+              ? 'owner'
+              : 'liaison',
           precedentId: parsed.precedentId
         })
       )

@@ -6,6 +6,7 @@ import { WorkstreamCoordination } from './domain/workstream-coordination'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
 import { WorkstreamDecisions } from './domain/workstream-decisions'
 import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
+import { withinSyncDeadline } from './domain/workstream-sync-deadline'
 import { recoverInterruptedOrchestratorRestarts } from './domain/workstream-orchestrator-restart'
 import { publishWorkstreamUpdates } from './domain/workstream-updates'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
@@ -33,6 +34,7 @@ async function openServices(context: Context): Promise<WorkstreamServices> {
   const db = new WorkstreamsDb(join(dir.path, 'workstreams.db'))
   recoverInterruptedOrchestratorRestarts(db, context.invocation?.projectKeys ?? [])
   const lifecycle = new WorkstreamLifecycle(db, {
+    projects: context.projects,
     workspaces: context.workspaces,
     sessions: context.sessions,
     executionLeases: context.executionLeases
@@ -183,65 +185,115 @@ export default definePlugin({
       if (activation !== generation) {
         throw new Error('stale_generation')
       }
+      const deadline = Date.now() + 20_000
       const claim = z
-        .object({ lease: z.object({ jobId: z.string(), token: z.string() }) })
+        .object({
+          lease: z.object({ jobId: z.string(), token: z.string() }),
+          job: z.object({ checkpoint: z.unknown() }).optional()
+        })
         .safeParse(rawInput)
       if (!claim.success) {
         return { ok: true }
       }
-      const catalog = await context.projects.catalog().catch(() => null)
-      if (catalog) {
-        await withServices(context, async (services) => {
-          for (const projectKey of catalog.approved) {
-            await publishWorkstreamUpdates(context, services.db, projectKey)
-            let cursor: string | undefined
-            while (true) {
-              const page = await context.ownerApprovals
-                ?.changes({ projectKey, cursor, limit: 50 })
-                .catch(() => null)
-              if (!page || page.items.length === 0) {
-                break
-              }
-              for (const item of page.items) {
-                if (item.state !== 'answered') {
-                  continue
-                }
-                const ownerWs = services.db
-                  .listWorkstreams(projectKey, { includeRestricted: true })
-                  .find((ws) =>
-                    ws.decisions.some((d) => d.id === item.correlationId && d.state !== 'settled')
-                  )
-                if (ownerWs) {
-                  await services.decisions.settleDecision({
-                    projectKey,
-                    workstreamId: ownerWs.id,
-                    decisionId: item.correlationId,
-                    optionId: item.optionId,
-                    text: item.text,
-                    actor: item.actor ?? 'owner',
-                    role: 'owner'
-                  })
-                }
-              }
-              if (!page.cursor || page.cursor === cursor) {
-                break
-              }
-              cursor = page.cursor
-            }
-            await services.decisions.deliverSettlements(projectKey)
-            for (const ws of services.db.listWorkstreams(projectKey)) {
-              if (ws.status === 'active' && !ws.restricted) {
-                await reconcileWorkstreamCompletion(context, services.db, ws)
-              }
-            }
-          }
+      const saved = z
+        .object({
+          reconciledId: z.string().nullable().optional(),
+          approvalCursors: z.record(z.string(), z.string().nullable()).optional()
         })
+        .safeParse(claim.data.job?.checkpoint)
+      const approvalCursors = saved.success ? (saved.data.approvalCursors ?? {}) : {}
+      const approvalDeadline = Math.min(deadline, Date.now() + 10_000)
+      const syncContext: Context = {
+        ...context,
+        ownerApprovals: {
+          ...context.ownerApprovals,
+          changes: (input) =>
+            withinSyncDeadline(approvalDeadline, () => context.ownerApprovals.changes(input)),
+          withdraw: (input) =>
+            withinSyncDeadline(approvalDeadline, () => context.ownerApprovals.withdraw(input))
+        },
+        sessions: {
+          ...context.sessions,
+          send: (input) => withinSyncDeadline(approvalDeadline, () => context.sessions.send(input))
+        }
       }
-      await context.jobs.checkpoint({
-        lease: claim.data.lease,
-        checkpoint: { lastSyncAt: Date.now() },
-        status: 'queued',
-        dueAt: Date.now() + 60_000
+      const catalog = await withinSyncDeadline(approvalDeadline, () =>
+        context.projects.catalog()
+      ).catch(() => null)
+      await withServices(syncContext, async (services) => {
+        const projects = catalog?.approved ?? []
+        await Promise.all(
+          projects.map(async (projectKey) => {
+            try {
+              let cursor: string | undefined = approvalCursors[projectKey] ?? undefined
+              while (true) {
+                const page = await syncContext.ownerApprovals
+                  ?.changes({ projectKey, cursor, limit: 50 })
+                  .catch(() => null)
+                if (!page) {
+                  break
+                }
+                if (page.items.length === 0) {
+                  approvalCursors[projectKey] = null
+                  break
+                }
+                for (const item of page.items) {
+                  if (item.state !== 'answered') {
+                    continue
+                  }
+                  const ownerWs = services.db
+                    .listWorkstreams(projectKey, { includeRestricted: true })
+                    .find((ws) =>
+                      ws.decisions.some((d) => d.id === item.correlationId && d.state !== 'settled')
+                    )
+                  if (ownerWs) {
+                    await services.decisions.settleDecision({
+                      projectKey,
+                      workstreamId: ownerWs.id,
+                      decisionId: item.correlationId,
+                      optionId: item.optionId,
+                      text: item.text,
+                      actor: item.actor ?? 'owner',
+                      role: 'owner'
+                    })
+                  }
+                }
+                if (!page.cursor || page.cursor === cursor) {
+                  approvalCursors[projectKey] = null
+                  break
+                }
+                cursor = page.cursor
+                approvalCursors[projectKey] = cursor
+              }
+              await services.decisions.deliverSettlements(projectKey)
+            } catch (error) {
+              console.error('Could not sync Workstream answers', projectKey, error)
+            }
+          })
+        )
+        const candidates = projects
+          .flatMap((projectKey) =>
+            services.db
+              .listWorkstreams(projectKey)
+              .filter((ws) => ws.status === 'active' && !ws.restricted)
+          )
+          .sort((a, b) => a.id.localeCompare(b.id))
+        const lastId = saved.success ? (saved.data.reconciledId ?? null) : null
+        const next =
+          candidates.find((ws) => lastId === null || ws.id.localeCompare(lastId) > 0) ??
+          candidates[0]
+        await context.jobs.checkpoint({
+          lease: claim.data.lease,
+          checkpoint: { lastSyncAt: Date.now(), reconciledId: next?.id ?? null, approvalCursors },
+          status: 'queued',
+          dueAt: Date.now() + 60_000
+        })
+        if (next) {
+          await reconcileWorkstreamCompletion(context, services.db, next, deadline)
+        }
+        for (const projectKey of projects) {
+          await publishWorkstreamUpdates(context, services.db, projectKey, deadline)
+        }
       })
       return { ok: true }
     })
