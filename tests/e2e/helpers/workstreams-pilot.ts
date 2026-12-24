@@ -176,13 +176,13 @@ export async function exerciseWorkstreamsPanel(
       )
     const stopped = z.object({ ok: z.literal(true), value: z.object({ id: z.string() }) }).parse(
       await tool('workstreams_create', {
-        name: 'Restart a stopped job',
-        goal: 'Keep this brief when retrying.',
+        name: "WRK2-9: Show which days I haven't read yet",
+        goal: "Show which days I haven't read yet",
         orchestratorAgent: 'restart-proof-unavailable'
       })
     ).value
     await click('Refresh')
-    await click(/^Restart a stopped job/)
+    await click(/^WRK2-9: Show which days/)
     await expect
       .poll(async () => {
         await click('Refresh')
@@ -201,11 +201,24 @@ export async function exerciseWorkstreamsPanel(
     await expect(frame.getByRole('region', { name: 'Safe close preview' })).toBeVisible()
     await capture('workstreams-stopped-close-preview')
     await click('Archive workstream')
-    await expect(frame.getByRole('button', { name: /^Restart a stopped job/ })).toHaveCount(0)
+    await expect(frame.getByRole('button', { name: /^WRK2-9: Show which days/ })).toHaveCount(0)
     expect(await tool('workstreams_show', { id: stopped.id })).toMatchObject({
       ok: true,
       value: { status: 'archived' }
     })
+    await frame.getByRole('tab', { name: 'Archive' }).dispatchEvent('click')
+    await click('Reopen')
+    await expect(frame.locator('[data-workstream-status]')).toContainText('Active')
+    await expect(frame.getByRole('button', { name: 'Restart agent', exact: true })).toBeVisible()
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+      await capture(`workstreams-reopened-restart-${theme}`)
+    }
+    await click('Restart agent')
+    await expect(frame.getByRole('alert')).toContainText('could not start')
+    await expect(frame.locator('[data-workstream-status]')).toContainText('Stopped')
+    await click('Safe close preview')
+    await click('Archive workstream')
     await click(/^Checkout Cutover/)
 
     const quiet = z

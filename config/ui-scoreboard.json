@@ -23,6 +23,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "workstreams-reopened-restart",
+      "sourceSha": "3888b48d564f054fab3544a963872c1f1666cf53",
+      "runId": 51551743783,
+      "specs": ["tests/e2e/packaged-workstreams.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "needs-you-agent-question-names",
       "sourceSha": "b7f325bd7975f9685ff5faf7adb4fbe428f8fe75",
       "runId": 51469695041,

@@ -388,7 +388,11 @@ it.each([
       })
       expect(
         await call('workstreams_restart', { id, expectedRevision: stopped.revision })
-      ).toMatchObject({ ok: false, code: 'not_stopped' })
+      ).toMatchObject({ ok: false, code: 'stale_revision' })
+      const active = await read()
+      expect(
+        await call('workstreams_restart', { id, expectedRevision: active.revision })
+      ).toMatchObject({ ok: false, code: 'coordinator_unavailable' })
       expect(launches).toHaveLength(failure === 'undelivered' ? 2 : 1)
       expect(launchIds).toHaveLength(failure === 'unknown-restart' ? 3 : 2)
       expect(new Set(launchIds).size).toBe(launchIds.length)

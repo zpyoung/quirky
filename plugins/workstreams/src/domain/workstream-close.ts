@@ -304,7 +304,13 @@ export class WorkstreamClose {
     ws.status = 'closing'
     ws.revision += 1
     ws.updatedAt = now
-    this.db.updateWorkstreamCas(ws, closingRev)
+    if (!this.db.updateWorkstreamCas(ws, closingRev)) {
+      return {
+        status: 'refused',
+        code: 'preview_stale',
+        reason: 'Workstream changed while checking close safety; generate a fresh preview.'
+      }
+    }
 
     // Withdraw pending owner approvals & stop active sessions.
     for (const dec of ws.decisions) {
