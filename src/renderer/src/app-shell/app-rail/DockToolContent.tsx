@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { navigatePluginPanel } from '@/lib/plugin-panel-navigation'
 import { lazyWithRetry } from '@/lib/lazy-with-retry'
 import { useAppStore } from '@/store'
@@ -46,10 +46,22 @@ export function DockToolContent({
 }: DockToolContentProps) {
   const worktreeId = useAppStore((state) => state.activeWorktreeId)
   const { generation, projectKey, slotId } = target ?? {}
+  const lastNavigation = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (visible && generation && projectKey && slotId && isPluginPanelTabKey(id)) {
-      navigatePluginPanel({ tabId: `dock:${id}`, generation }, { slotId, projectKey })
+    if (!visible) {
+      lastNavigation.current = undefined
+      return
     }
+    if (!generation || !projectKey || !slotId || !isPluginPanelTabKey(id)) {
+      return
+    }
+    const destination = JSON.stringify([id, generation, projectKey, slotId])
+    // badge revalidation can briefly remove the target without changing the user's project
+    if (lastNavigation.current === destination) {
+      return
+    }
+    lastNavigation.current = destination
+    navigatePluginPanel({ tabId: `dock:${id}`, generation }, { slotId, projectKey })
   }, [id, visible, generation, projectKey, slotId])
   if (id === 'worktrees') {
     return (
