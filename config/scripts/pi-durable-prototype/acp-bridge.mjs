@@ -142,6 +142,7 @@ const handlers = {
     const saved = userTexts.length + queued.length
     return { live, unproven, queued, saved, approvals: await session.pendingApprovals() }
   },
+  '_quirky/pid': () => process.pid,
   '_quirky/approve': ({ taskId, operation, allow }) => session.approve(taskId, operation, allow),
   '_quirky/stop': () => session.stop(),
   '_quirky/ci': ({ status }) => session.deliverCi(status)

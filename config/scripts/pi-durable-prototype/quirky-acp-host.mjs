@@ -31,6 +31,7 @@ export async function openQuirkyAcpHost(directory, options) {
   const lifecycle = []
   const permissionReplies = []
   let connection = null
+  let agentPid = null
   let bridgeOptions = options
   let resume = null
   const launch = async () => ({
@@ -86,12 +87,15 @@ export async function openQuirkyAcpHost(directory, options) {
         spawnToken: crypto.randomUUID(),
         events: rig.eventSink
       })
-      return adapter.open({
+      const opened = await adapter.open({
         sessionId: SESSION,
         fence: FENCE,
         acquisitionGeneration: acquired.acquisitionGeneration,
         signal: new AbortController().signal
       })
+      // connection.pid is Quirky's supervisor, which can die while the agent lives on
+      agentPid = await connection.requestExtension('_quirky/pid', {})
+      return opened
     },
     send: (clientMessageId, text) =>
       adapter.dispatch({
@@ -100,7 +104,7 @@ export async function openQuirkyAcpHost(directory, options) {
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
         fence: FENCE
       }),
-    pid: () => connection.pid,
+    pid: () => agentPid,
     /** The first half of a person's Stop: the cancel Quirky sends the agent. */
     cancel: () => adapter.cancelTurn({ sessionId: SESSION, fence: FENCE }),
     /** The second half, in the host's own order: wait for the turn, then end the agent if asked to. */
@@ -113,7 +117,7 @@ export async function openQuirkyAcpHost(directory, options) {
     history: () => adapter.providerHistoryWindow({ identity }),
     taskStops: () => adapter.backgroundTaskStops(SESSION),
     extension: (method, params) => connection.requestExtension(method, params),
-    killAgent: () => process.kill(connection.pid, 'SIGKILL'),
+    killAgent: () => process.kill(agentPid, 'SIGKILL'),
     close: () => adapter.closeSession(SESSION)
   }
 }
