@@ -93,6 +93,12 @@ describe('Workstreams inter-plugin v1 providers (quirky.pipelines, quirky.issues
     })
     expect(dec.status).toBe('filed')
     if (dec.status === 'filed') {
+      // the card names the workstream, since the source line only names the project
+      expect(
+        db
+          .getWorkstream('project:p1', ro.snapshot.scopeId)
+          ?.decisions.find((d) => d.id === dec.decisionId)?.question
+      ).toBe('One-Off WT: Approve stage?\n\nAll tests passed.')
       await decisions.settleDecision({
         projectKey: 'project:p1',
         workstreamId: ro.snapshot.scopeId,

@@ -7,6 +7,7 @@ import type { PipelineRunRecord, StageDecisionKind } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { decisionOptionsFor, evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
+import { stageApprovalBody, stageDecisionTitle } from './stage-approval-text'
 
 const LIAISON_MIRRORED_KINDS: Record<string, true> = {
   'pipeline-applied': true,
@@ -127,7 +128,7 @@ export async function fileStageDecision(
     correlationId,
     kind,
     floor: stage.required ? 'required-stage' : 'advisory',
-    title: `${stage.name}: ${kind}`,
+    title: stageDecisionTitle(stage, kind),
     body,
     options: decisionOptionsFor(kind)
   })
@@ -271,7 +272,7 @@ export async function commitGateEvaluation(deps: {
         run,
         stage,
         'handoff-approval',
-        'Approve stage handoff.',
+        stageApprovalBody(run, stage, null),
         [],
         nowIso
       )
@@ -311,7 +312,7 @@ export async function commitGateEvaluation(deps: {
         run,
         stage,
         'stage-approval',
-        evaluation.reason,
+        stageApprovalBody(run, stage, stage.gate.kind === 'approval' ? null : evaluation.reason),
         evaluation.degradedReasons,
         nowIso
       )

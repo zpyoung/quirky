@@ -378,9 +378,7 @@ export class PipelineEngine {
     if (input.declaredTest) {
       initialStage.declaredTest = input.declaredTest
     }
-    if (input.handoffNote !== undefined) {
-      initialStage.handoffNote = input.handoffNote
-    }
+    initialStage.handoffNote = input.handoffNote ?? null
     initialStage.status = 'checking-gate'
     initial.revision += 1
     initial.updatedAt = this.nowIso()
