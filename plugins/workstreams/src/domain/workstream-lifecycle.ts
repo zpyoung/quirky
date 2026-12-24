@@ -22,6 +22,7 @@ const ORCHESTRATOR_STARTUP_INTERRUPTED =
   'Orchestrator startup was interrupted. A session may still be running; check running sessions before restarting.'
 
 export type LifecyclePorts = {
+  projects?: Pick<Context['projects'], 'catalog'>
   workspaces?: Context['workspaces']
   sessions?: Context['sessions']
   executionLeases?: Context['executionLeases']
@@ -139,12 +140,12 @@ export class WorkstreamLifecycle {
 
     // Check attached workspace claims before creating any external resources.
     for (const attached of input.attachedWorkspaces ?? []) {
-      const holder = this.db.findWorkspaceHolder(attached.workspaceId)
+      const holder = this.db.findActiveWorkspaceHolder(attached.workspaceId)
       if (holder) {
         const refused: CreateWorkstreamOutcome = {
           status: 'refused',
           code: 'workspace_claimed',
-          reason: `Workspace ${attached.workspaceId} is already active in workstream ${holder}.`
+          reason: `Workspace ${attached.workspaceId} is already active in workstream ${holder.name} (${holder.id}).`
         }
         this.db.saveReceipt(input.projectKey, input.operationId, 'workstream.create', refused, now)
         return refused
@@ -528,6 +529,6 @@ export class WorkstreamLifecycle {
   }
 
   reopen(input: { projectKey: string; workstreamId: string }) {
-    return reopenWorkstreamRecord(this.db, this.ports.workspaces, this.nowMs, input)
+    return reopenWorkstreamRecord(this.db, this.ports, this.nowMs, input)
   }
 }

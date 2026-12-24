@@ -174,15 +174,17 @@ export class WorkstreamsDb {
     const existing = this.db
       .prepare('SELECT workstream_id FROM active_workspace_claims WHERE workspace_id = ?')
       .get(workspaceId) as { workstream_id: string } | undefined
-    if (existing) {
-      return existing.workstream_id === workstreamId
+    if (existing?.workstream_id === workstreamId) {
+      return true
     }
-    this.db
+    const result = this.db
       .prepare(
-        'INSERT INTO active_workspace_claims(workspace_id, workstream_id, project_key, claimed_at) VALUES (?, ?, ?, ?)'
+        `INSERT INTO active_workspace_claims(workspace_id, workstream_id, project_key, claimed_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(workspace_id) DO UPDATE SET workstream_id=excluded.workstream_id, project_key=excluded.project_key, claimed_at=excluded.claimed_at
+         WHERE EXISTS (SELECT 1 FROM workstreams WHERE id=active_workspace_claims.workstream_id AND status='archived')`
       )
       .run(workspaceId, workstreamId, projectKey, now)
-    return true
+    return Number(result.changes) === 1
   }
 
   releaseWorkspaceClaim(workspaceId: string, workstreamId: string): void {
@@ -200,6 +202,17 @@ export class WorkstreamsDb {
       .prepare('SELECT workstream_id FROM active_workspace_claims WHERE workspace_id = ?')
       .get(workspaceId) as { workstream_id: string } | undefined
     return row?.workstream_id ?? null
+  }
+
+  /** Returns the non-archived workstream that prevents a claim from being taken over. */
+  findActiveWorkspaceHolder(workspaceId: string): WorkstreamRecord | null {
+    const row = this.db
+      .prepare(
+        `SELECT w.data_json FROM active_workspace_claims c JOIN workstreams w ON w.id=c.workstream_id
+       WHERE c.workspace_id=? AND w.status<>'archived'`
+      )
+      .get(workspaceId)
+    return row ? JSON.parse(String(row.data_json)) : null
   }
 
   getReceipt(projectKey: string, operationId: string): OperationReceipt | null {

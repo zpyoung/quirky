@@ -7,11 +7,12 @@ import type { WorkstreamRecord } from './workstream-types'
 export async function reconcileWorkstreamCompletion(
   context: Parameters<typeof readWorkstreamProgress>[0],
   db: WorkstreamsDb,
-  ws: WorkstreamRecord
+  ws: WorkstreamRecord,
+  deadline?: number
 ) {
-  const progress = await readWorkstreamProgress(context, ws)
+  const progress = await readWorkstreamProgress(context, ws, deadline)
   const completion = progress.completion
-  if (!completion) {
+  if (!completion || (deadline !== undefined && Date.now() >= deadline)) {
     return { workstream: ws, progress }
   }
   const previous = ws.activity.findLast((activity) => activity.payload?.completion)
@@ -65,7 +66,6 @@ export async function reconcileWorkstreamCompletion(
     current.archivedAt = progress.checkedAt
     current.updatedAt = progress.checkedAt
     current.revision += 1
-    // preserved agents can still hold their workspaces, so only explicit safe close releases claims.
     if (!db.updateWorkstreamCas(current, revision)) {
       throw new Error('Workstream changed while recognizing completion.')
     }

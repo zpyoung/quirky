@@ -249,6 +249,109 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
     }
   )
 
+  it.each(['coordinator registers a worktree it made', 'member’s branch changes'])(
+    'adopts the same-epoch membership before checking the gate: %s',
+    async (evidence) => {
+      const { db, engine, scope, runs } = setupEngine()
+      try {
+        const run = await engine.apply('project:p1', {
+          scopeId: 'ws_1',
+          pipelineId: 'feature',
+          operationId: 'membership-change',
+          startStageId: 'implement'
+        })
+        const get = scope.get.bind(scope)
+        vi.spyOn(scope, 'get').mockImplementation(async (projectKey, scopeId) => {
+          const fetched = await get(projectKey, scopeId)
+          if (fetched.found) {
+            fetched.snapshot.membershipRevision += 1
+            if (evidence === 'coordinator registers a worktree it made') {
+              const member = fetched.snapshot.members[0]
+              if (!member) {
+                throw new Error('Missing existing worktree')
+              }
+              fetched.snapshot.members.push({
+                ...member,
+                memberKey: 'registered-worktree',
+                workspaceId: 'worktree:registered',
+                label: evidence
+              })
+            }
+          }
+          return fetched
+        })
+        const result = await engine.advanceStage('project:p1', {
+          runId: run.runId,
+          stageId: 'implement'
+        })
+        expect(result.outcome).toBe('passed')
+        expect(runs.getRun('project:p1', run.runId)?.membershipRevision).toBe(
+          run.membershipRevision + 1
+        )
+      } finally {
+        db.close()
+      }
+    }
+  )
+
+  it('discards a gate when membership changes during it, then lets the next advance adopt the new membership', async () => {
+    const { db, engine, scope, runs, gates } = setupEngine()
+    try {
+      const run = await engine.apply('project:p1', {
+        scopeId: 'ws_1',
+        pipelineId: 'feature',
+        operationId: 'in-flight-membership',
+        startStageId: 'implement'
+      })
+      let revision = run.membershipRevision
+      const get = scope.get.bind(scope)
+      vi.spyOn(scope, 'get').mockImplementation(async (projectKey, scopeId) => {
+        const fetched = await get(projectKey, scopeId)
+        if (fetched.found) {
+          fetched.snapshot.membershipRevision = revision
+        }
+        return fetched
+      })
+      const execute = gates.runSnapshot.bind(gates)
+      vi.spyOn(gates, 'runSnapshot').mockImplementationOnce(async (input) => {
+        const result = await execute(input)
+        revision += 1
+        return result
+      })
+      expect(
+        (await engine.advanceStage('project:p1', { runId: run.runId, stageId: 'implement' }))
+          .outcome
+      ).toBe('stale-discarded')
+      expect(runs.getRun('project:p1', run.runId)?.stages.implement?.status).toBe('open')
+      expect(
+        (await engine.advanceStage('project:p1', { runId: run.runId, stageId: 'implement' }))
+          .outcome
+      ).toBe('passed')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('does not adopt a membership revision from a reopened lifecycle epoch', async () => {
+    const { db, engine, ws } = setupEngine()
+    try {
+      const run = await engine.apply('project:p1', {
+        scopeId: 'ws_1',
+        pipelineId: 'feature',
+        operationId: 'reopened-membership',
+        startStageId: 'implement'
+      })
+      ws.closeScope(run.scopeId)
+      ws.reopenScope(run.scopeId)
+      expect(
+        (await engine.advanceStage('project:p1', { runId: run.runId, stageId: 'implement' }))
+          .outcome
+      ).toBe('stale-discarded')
+    } finally {
+      db.close()
+    }
+  })
+
   it('#1010: discards stale check result when source workspace changes concurrently', async () => {
     const { db, engine, head } = setupEngine({
       async runSnapshot() {

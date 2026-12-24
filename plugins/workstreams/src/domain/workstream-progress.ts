@@ -1,5 +1,6 @@
 import type { Context, ReviewIdentity } from '@quirky/plugin-sdk'
 import { memberProjectKey, workspaceIdentity } from './member-project'
+import { withinSyncDeadline } from './workstream-sync-deadline'
 import type { WorkstreamRecord, WorkstreamSessionRecord } from './workstream-types'
 
 export type MemberProgress = {
@@ -45,9 +46,11 @@ async function readInBatches<T, R>(items: T[], read: (item: T) => Promise<R>): P
 /** Reads live progress without changing workstream state; unreachable hosts remain unknown. */
 export async function readWorkstreamProgress(
   context: ProgressPorts,
-  ws: WorkstreamRecord
+  ws: WorkstreamRecord,
+  deadline?: number
 ): Promise<WorkstreamProgress> {
-  const catalog = await context.projects?.catalog().catch(() => null)
+  const read = <T>(fn: () => Promise<T>) => withinSyncDeadline(deadline, fn)
+  const catalog = await read(async () => context.projects?.catalog()).catch(() => null)
   const readProjects = context.invocation?.readProjectKeys
   const permitted = readProjects
     ? new Set([...readProjects, ...(context.invocation?.projectKeys ?? [])])
@@ -66,8 +69,9 @@ export async function readWorkstreamProgress(
   const directoryFor = (projectKey: string): Promise<Directory | null> => {
     let directory = directories.get(projectKey)
     if (!directory) {
-      directory =
-        context.sessions?.list?.({ projectKey }).catch(() => null) ?? Promise.resolve(null)
+      directory = read(async () => (await context.sessions?.list?.({ projectKey })) ?? null).catch(
+        () => null
+      )
       directories.set(projectKey, directory)
     }
     return directory
@@ -82,7 +86,8 @@ export async function readWorkstreamProgress(
       review: { state: 'unavailable' }
     }
     // workspaces@1 inspects local paths even when hostId names a remote
-    if (!context.workspaces || member.hostId !== 'local') {
+    const workspaces = context.workspaces
+    if (!workspaces || member.hostId !== 'local') {
       return unavailable
     }
     const projectKey = projectKeys.get(member.memberKey)
@@ -90,11 +95,13 @@ export async function readWorkstreamProgress(
       return { ...unavailable, review: { state: 'not-granted' } }
     }
     try {
-      const workspace = await context.workspaces.inspect({
-        projectKey,
-        workspaceId: member.workspaceId,
-        hostId: member.hostId
-      })
+      const workspace = await read(() =>
+        workspaces.inspect({
+          projectKey,
+          workspaceId: member.workspaceId,
+          hostId: member.hostId
+        })
+      )
       if (!workspace.reachable) {
         return unavailable
       }
@@ -114,13 +121,17 @@ export async function readWorkstreamProgress(
         return progress
       }
       try {
-        const review = await context.repositoryReviews?.inspect({
-          projectKey,
-          repoId: member.repoId,
-          kind: 'review',
-          branch: workspace.branch,
-          headCommit: workspace.headOid
-        })
+        const repoId = member.repoId
+        const branch = workspace.branch
+        const review = await read(async () =>
+          context.repositoryReviews?.inspect({
+            projectKey,
+            repoId,
+            kind: 'review',
+            branch,
+            headCommit: workspace.headOid
+          })
+        )
         if (review && 'identity' in review) {
           progress.review = { state: review.state, identity: review.identity }
           if (
@@ -143,8 +154,17 @@ export async function readWorkstreamProgress(
       }
       return progress
     } catch (error) {
+      const listed = member.isFolder
+        ? catalog?.folders.some((folder) => folder.id === workspaceIdentity(member.workspaceId))
+        : catalog?.worktrees.some(
+            (tree) => workspaceIdentity(tree.id) === workspaceIdentity(member.workspaceId)
+          )
       return error instanceof Error && error.message === 'scope_denied'
-        ? { ...unavailable, review: { state: 'not-granted' } }
+        ? {
+            ...unavailable,
+            workspace: listed || catalog === null ? 'unavailable' : 'missing',
+            review: { state: 'not-granted' }
+          }
         : unavailable
     }
   })
@@ -157,7 +177,8 @@ export async function readWorkstreamProgress(
       state: 'unavailable',
       waitingReason: null
     }
-    if (!context.sessions || session.hostId !== 'local') {
+    const sessionPorts = context.sessions
+    if (!sessionPorts || session.hostId !== 'local') {
       return unavailable
     }
     const member = ws.members.find((item) => item.memberKey === session.memberKey)
@@ -166,7 +187,9 @@ export async function readWorkstreamProgress(
       return { ...unavailable, state: 'not-granted' }
     }
     try {
-      const live = await context.sessions.inspect({ projectKey, sessionId: session.sessionId })
+      const live = await read(() =>
+        sessionPorts.inspect({ projectKey, sessionId: session.sessionId })
+      )
       if (live.found) {
         return {
           sessionId: session.sessionId,
@@ -175,7 +198,7 @@ export async function readWorkstreamProgress(
         }
       }
       // sessions.inspect only recognizes plugin launches; CLI workers live in the project directory.
-      if (context.sessions.list) {
+      if (sessionPorts.list) {
         const page = await directoryFor(projectKey)
         if (!page) {
           return unavailable

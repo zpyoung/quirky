@@ -95,6 +95,55 @@ it('fences a late checkpoint and never dispatches an uncertain launch twice acro
   )
 })
 
+it.each(['paused', 'running'])(
+  'restarts an activation job left %s after five command timeouts only in a new generation',
+  (state) => {
+    let now = 1000
+    const db = new PluginWorkflowStore(':memory:', 1024, () => now)
+    try {
+      const first = identity()
+      const input = {
+        handler: 'review',
+        version: 1,
+        dueAt: 0,
+        operationId: `activate:${operationDigest(['review', 1])}`,
+        checkpoint: null
+      }
+      const created = jobSchema.parse(db.run(first, 'jobs.enqueue', input))
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        expect(jobClaim.parse(db.run(first, 'claim', {}))?.job.jobId).toBe(created.jobId)
+        now += 60_001
+      }
+      if (state === 'paused') {
+        expect(db.run(first, 'claim', {})).toBeNull()
+      }
+      expect(db.run(first, 'jobs.enqueue', input)).toMatchObject({ status: state, attempts: 5 })
+      const restarted = { ...first, generation: randomUUID() }
+      expect(db.run(restarted, 'jobs.enqueue', input)).toMatchObject({
+        jobId: created.jobId,
+        status: 'queued',
+        attempts: 0
+      })
+      const resumed = jobClaim.parse(db.run(restarted, 'claim', {}))
+      expect(resumed?.job.jobId).toBe(created.jobId)
+      expect(resumed?.job.attempts).toBe(1)
+      if (!resumed) {
+        throw new Error('Expected the background job to start again after a restart')
+      }
+      db.run(restarted, 'jobs.checkpoint', {
+        lease: resumed.lease,
+        checkpoint: {},
+        status: 'paused'
+      })
+      expect(
+        db.run({ ...restarted, generation: randomUUID() }, 'jobs.enqueue', input)
+      ).toMatchObject({ status: 'paused', attempts: 0 })
+    } finally {
+      db.close()
+    }
+  }
+)
+
 it('migrates records once, refuses a changed checksum and checks the whole plugin quota', () => {
   const db = new PluginWorkflowStore(':memory:', 80)
   try {

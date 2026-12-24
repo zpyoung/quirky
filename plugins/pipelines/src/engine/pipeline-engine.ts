@@ -368,13 +368,13 @@ export class PipelineEngine {
     if (
       !fetched.found ||
       !fetched.snapshot.active ||
-      fetched.snapshot.lifecycleEpoch !== initial.scopeEpoch ||
-      fetched.snapshot.membershipRevision !== initial.membershipRevision
+      fetched.snapshot.lifecycleEpoch !== initial.scopeEpoch
     ) {
       return { outcome: 'stale-discarded', run: initial }
     }
 
     const preRevision = initial.revision
+    initial.membershipRevision = fetched.snapshot.membershipRevision
     if (input.declaredTest) {
       initialStage.declaredTest = input.declaredTest
     }
@@ -428,6 +428,10 @@ export class PipelineEngine {
       postScope.snapshot.lifecycleEpoch !== origin.scopeEpoch ||
       postScope.snapshot.membershipRevision !== origin.membershipRevision
     ) {
+      latestStage.status = 'open'
+      latest.revision += 1
+      latest.updatedAt = this.nowIso()
+      this.deps.runs.commitRun(latest, origin.runRevision)
       return { outcome: 'stale-discarded', run: latest }
     }
 
