@@ -125,6 +125,7 @@ export function RailWindowBar({
 }) {
   const fullScreen = useAppStore((state) => state.isFullScreen)
   const canGoBack = useAppStore(canGoBackWorktreeHistory)
+  const tasksOpen = useAppStore((state) => state.activeView === 'tasks')
   const canGoForward = useAppStore(canGoForwardWorktreeHistory)
   return (
     <div className="titlebar @container/rail-window gap-1 bg-sidebar pr-2" data-rail-window-bar="">
@@ -140,7 +141,11 @@ export function RailWindowBar({
         <WindowIconButton
           label={translate('auto.App.064bd07810', 'Go back')}
           disabled={!pageOpen && !canGoBack}
-          onClick={pageOpen ? returnToWorkspace : () => useAppStore.getState().goBackWorktree()}
+          onClick={
+            pageOpen && !(tasksOpen && canGoBack)
+              ? returnToWorkspace
+              : () => useAppStore.getState().goBackWorktree()
+          }
         >
           <ArrowLeft />
         </WindowIconButton>

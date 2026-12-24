@@ -28,6 +28,7 @@ import {
   closeDesktopRailPage,
   openDesktopRailPage,
   publishDesktopDockSlots,
+  selectDesktopRailPage,
   selectedRailPage,
   useDesktopDockRoutes
 } from './desktop-dock-navigation'
@@ -145,7 +146,7 @@ export function DesktopRailWorkspace({
       activePage={activePage}
       pageOpen={pageOpen}
       onBackToWorkspace={closeDesktopRailPage}
-      onSelectRailPage={openDesktopRailPage}
+      onSelectRailPage={selectDesktopRailPage}
       onOpenToolPage={(id) => {
         const state = useAppStore.getState()
         if (isPluginPanelTabKey(id)) {
