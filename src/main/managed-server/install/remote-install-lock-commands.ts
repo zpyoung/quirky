@@ -62,6 +62,7 @@ function posixStealInstallLockCommand(
 ): string {
   return [
     `lock_dir=${quotePosixShell(lockDir)};`,
+    'lock_identity() { stat -c %Y:%i "$lock_dir" 2>/dev/null || stat -f %m:%i "$lock_dir" 2>/dev/null; };',
     posixCurrentBootIdentityAssignment(host, 'current_boot_id'),
     `${posixReadBootIdentity(lockDir, 'recorded_boot_id')}`,
     'rebooted=0;',
@@ -82,7 +83,7 @@ function posixStealInstallLockCommand(
     'steal="$steal_root.$steal_generation";',
     'done;',
     'if [ "$owns_steal" = 1 ]; then',
-    `held_mutation=; trap 'rm -rf "$lock_tombstone" 2>/dev/null || true;${exitedOwnerSteal.posixRelease(exitedOwner)} rm -rf "$steal" 2>/dev/null || true;' EXIT;`,
+    `held_mutation=; replaced_lock=0; trap 'rm -rf "$lock_tombstone" 2>/dev/null || true;${exitedOwnerSteal.posixRelease(exitedOwner)} ${posixCleanStaleStealClaims()} rm -rf "$steal" 2>/dev/null || true;' EXIT;`,
     `${posixLockIdentityAssignment(lockDir, 'current_key')} && current_mtime=\${current_key%%:*} && current_now=$(date +%s) && current_age=$((current_now - current_mtime)) || current_age=0;`,
     `${posixReadBootIdentity(lockDir, 'current_recorded_boot_id')}`,
     'current_rebooted=0;',
@@ -94,10 +95,27 @@ function posixStealInstallLockCommand(
     `if ${posixExclusiveMkdir('"$lock_dir"')}; then`,
     posixWriteBootIdentity(lockDir, 'current_boot_id'),
     ...posixWriteOwner(lockDir, owner),
+    'replaced_lock=1;',
     'if [ "$current_rebooted" = 1 ]; then echo REBOOT_OK; elif [ "$current_exited" = 1 ]; then echo EXITED_OWNER_OK; else echo OK; fi;',
     'else echo BUSY; fi; else echo BUSY; fi;',
     'else echo BUSY; fi;',
     'else echo BUSY; fi; fi'
+  ].join(' ')
+}
+
+function posixCleanStaleStealClaims(): string {
+  return [
+    'if [ "$replaced_lock" = 1 ]; then',
+    'cleanup_generation=$steal_generation;',
+    'while [ "$cleanup_generation" -gt 0 ]; do',
+    'cleanup_generation=$((cleanup_generation - 1));',
+    'cleanup_claim="$steal_root.$cleanup_generation";',
+    // pin the old directory so a concurrent replacement never loses its ownership marker.
+    'if (cd "$cleanup_claim" 2>/dev/null &&',
+    'cleanup_mtime=$(stat -c %Y . 2>/dev/null || stat -f %m . 2>/dev/null) &&',
+    'cleanup_now=$(date +%s) && [ "$((cleanup_now - cleanup_mtime))" -gt 120 ] 2>/dev/null &&',
+    'rm -f .mkdir-owner 2>/dev/null); then rmdir "$cleanup_claim" 2>/dev/null || true; fi;',
+    'done; fi;'
   ].join(' ')
 }
 
@@ -144,9 +162,8 @@ function posixLockAgeSecondsAssignment(lockDir: string): string {
   return `${posixLockMtimeSecondsAssignment(lockDir, 'mtime')} && now=$(date +%s) && age=$((now - mtime))`
 }
 
-function posixLockIdentityAssignment(lockDir: string, variableName: string): string {
-  const escapedLockDir = quotePosixShell(lockDir)
-  return `${variableName}=$(stat -c %Y:%i ${escapedLockDir} 2>/dev/null || stat -f %m:%i ${escapedLockDir} 2>/dev/null)`
+function posixLockIdentityAssignment(_lockDir: string, variableName: string): string {
+  return `${variableName}=$(lock_identity)`
 }
 
 function posixLockMtimeSecondsAssignment(lockDir: string, variableName: string): string {
