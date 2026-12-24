@@ -337,6 +337,8 @@ export type InboxItemInput = {
   command?: string
   /** Expanded-row text, at most `AVATAR_ORIGINAL_TEXT_MAX` characters. */
   context?: string
+  /** Claude's own permission warning, distinct from the agent's chat context. */
+  permissionWarning?: string
 }
 
 export type InboxItem = InboxItemInput & {

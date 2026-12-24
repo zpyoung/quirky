@@ -132,6 +132,18 @@ describe('Claude permission screen settlement', () => {
     }
   })
 
+  it('does not use an on-demand display reading as evidence for settling a later running frame', async () => {
+    const { server, screen } = await waitingPane()
+    const baseline = paneRow(server)
+    if (!baseline) {
+      throw new Error('Expected the current permission row')
+    }
+    server.cacheClaudePermissionScreen(PANE, baseline, DIALOG)
+    expect(server.readClaudePermissionScreen(PANE)).toEqual(DIALOG)
+    screen(RUNNING)
+    expect(paneRow(server)?.state).toBe('waiting')
+  })
+
   it('does not infer an answer from a working frame without first seeing this dialog', async () => {
     const { server, screen } = await waitingPane()
     screen(RUNNING)
@@ -189,6 +201,7 @@ describe('Claude permission screen settlement', () => {
     screen(DIALOG, baseline)
     screen(RUNNING, baseline)
 
+    expect(server.readClaudePermissionScreen(PANE)).toBeNull()
     expect(paneRow(server)).toMatchObject({ state: 'waiting', toolInput: 'new command' })
     expect(server.readWorkerTerminalHookBlock(PANE)).toBe('prompt')
   })
@@ -231,8 +244,14 @@ describe('Claude permission screen settlement', () => {
 
   it('forgets a seen dialog when the terminal resets', async () => {
     const { server, screen } = await waitingPane()
+    const observed: string[] = []
+    const stop = server.subscribeClaudePermissionScreens((paneKey) => observed.push(paneKey))
     screen(DIALOG)
+    expect(server.readClaudePermissionScreen(PANE)).toEqual(DIALOG)
     server.observeClaudeTerminalEvidence(PANE, { kind: 'reset' })
+    expect(server.readClaudePermissionScreen(PANE)).toBeNull()
+    expect(observed).toEqual([PANE, PANE])
+    stop()
     screen(RUNNING)
     expect(paneRow(server)?.state).toBe('waiting')
   })

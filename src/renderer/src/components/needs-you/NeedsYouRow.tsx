@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { TERMINAL_APPROVAL_SOURCE_KIND } from '../../../../shared/needs-you/needs-you-types'
 import {
   isPluginApprovalSource,
   PLUGIN_CONSENT_SOURCE_KIND
@@ -270,6 +271,14 @@ export function NeedsYouRow({
           {title}
         </button>
         {!expanded && item.command ? <CommandLine command={item.command} /> : null}
+        {!expanded &&
+        item.source.kind === TERMINAL_APPROVAL_SOURCE_KIND &&
+        item.answerShape === 'none' &&
+        item.permissionWarning ? (
+          <p className="text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+            {item.permissionWarning}
+          </p>
+        ) : null}
         {expanded ? <ExpandedContext entry={entry} /> : null}
         {settled ? (
           <div

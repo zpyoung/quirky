@@ -56,7 +56,10 @@ function bounded(input: InboxItemInput): InboxItemInput {
     ...(input.title === undefined ? {} : { title: input.title.slice(0, INBOX_ITEM_TITLE_MAX) }),
     ...(input.context === undefined
       ? {}
-      : { context: input.context.slice(0, AVATAR_ORIGINAL_TEXT_MAX) })
+      : { context: input.context.slice(0, AVATAR_ORIGINAL_TEXT_MAX) }),
+    ...(input.permissionWarning === undefined
+      ? {}
+      : { permissionWarning: input.permissionWarning.slice(0, AVATAR_ORIGINAL_TEXT_MAX) })
   }
 }
 
@@ -247,6 +250,9 @@ export class NeedsYouLedger {
         informational: input.informational,
         ...(input.title === undefined ? {} : { title: input.title }),
         ...(input.context === undefined ? {} : { context: input.context }),
+        ...(input.permissionWarning === undefined
+          ? {}
+          : { permissionWarning: input.permissionWarning }),
         ...(input.command === undefined ? {} : { command: input.command }),
         ...(input.answerOptions === undefined ? {} : { answerOptions: input.answerOptions }),
         ...(input.origin === undefined ? {} : { origin: input.origin })
