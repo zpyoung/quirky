@@ -288,6 +288,34 @@ describe('observing pipeline runs', () => {
     expect(overview().measures.interventions).toEqual({ count: 50, counted: 0, uncounted: 2 })
   })
 
+  it('reads the other runs when one can never be read', async () => {
+    commitMany(3)
+    const failing = createPipelineRunClient(
+      {
+        send: async (request) => {
+          if (request.name === 'runs.get' && request.input.runId === 'run-000') {
+            throw new Error('Unexpected end of JSON input')
+          }
+          return provider.send(request)
+        }
+      },
+      Date.now() + 10_000
+    )
+    const pass = () =>
+      syncRunHistory({ observations, client: failing, projectKey: first, now: () => clock })
+    expect(await pass()).toEqual({ state: 'unreachable', complete: false })
+    expect(await pass()).toEqual({ state: 'ok', complete: true })
+    expect(observations.runs(first).map(({ runId, detailState }) => [runId, detailState])).toEqual([
+      ['run-000', 'pending'],
+      ['run-001', 'loaded'],
+      ['run-002', 'loaded']
+    ])
+
+    clock += minute
+    await sync()
+    expect(observations.run(first, 'run-000')?.detailState).toBe('loaded')
+  })
+
   it.each([
     ['not_enabled', () => (provider.unavailable = 'not_enabled')],
     ['incompatible', () => (provider.unavailable = 'incompatible')],

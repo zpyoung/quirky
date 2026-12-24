@@ -34,8 +34,12 @@ everyone for approval, and this one is for people who maintain pipelines. Leave 
    Evaluations says that access is missing.
 4. Open **Evaluations** from Settings.
 
-A paired phone can read everything. Pausing and deleting need the desktop app. On a remote host, the
-plugin runs and stores its data there.
+On a remote host, the plugin runs and stores its data there. A paired phone or another computer can
+only read. Pausing and deleting need the desktop app on the host. On a headless host, disable the
+plugin instead and delete its data folder.
+
+The panel lists up to 150 runs and 50 revisions at a time so that a phone can receive them. The
+counts cover every matching run, and the filters reach the rest.
 
 ## How runs are read
 
@@ -70,7 +74,8 @@ no transcripts, briefs or credentials. Nothing expires on its own, and runs stay
 deletes them.
 
 - **Pause observation** stops all requests for a project and keeps its data.
-- **Delete stored runs** removes one project's data and leaves it paused.
+- **Delete stored runs** removes one project's data and leaves it paused. Do this before you revoke
+  a project's access, because the panel can't reach its data afterwards.
 - To remove everything, uninstall the plugin, then delete `plugin-data/quirky.evaluations/`.
 
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which never calls it.

@@ -182,7 +182,10 @@ export function overviewResults(data, { t, values, language, openRun, showMore }
   if (data.observedRuns === 0) {
     return [el('p', { class: 'muted' }, t('noRuns'))]
   }
-  const { observation, purposes, measures, byDefinition, runs, matching } = data
+  const { observation, purposes, measures, byDefinition, matchingDefinitions } = data
+  const { runs, matching, canShowMore } = data
+  const partOf = (shown, count) =>
+    shown < count ? el('p', { class: 'muted' }, t('useFilters', { shown, count })) : null
   const notices = [
     observation.listing && t('stillListing'),
     observation.unresolvedRuns > 0 && t('unresolved', { count: observation.unresolvedRuns })
@@ -227,7 +230,8 @@ export function overviewResults(data, { t, values, language, openRun, showMore }
           values.duration(definition.measures.duration.medianMs),
           values.totalWithQuality(definition.measures.cost)
         ])
-      )
+      ),
+      partOf(byDefinition.length, matchingDefinitions)
     ),
     el(
       'section',
@@ -260,13 +264,13 @@ export function overviewResults(data, { t, values, language, openRun, showMore }
               values.cost(run.cost)
             ])
           ),
-      matching > runs.length
+      canShowMore
         ? el(
             'button',
             { type: 'button', 'data-focus': 'more', onclick: showMore },
             t('showMore', { shown: runs.length, count: matching })
           )
-        : null
+        : partOf(runs.length, matching)
     )
   ]
 }

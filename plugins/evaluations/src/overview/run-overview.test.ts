@@ -3,7 +3,7 @@ import { fixtureRun, fixtureStage } from '../contracts/run-history-fixture'
 import type { ProviderRun, ProviderStage } from '../pipeline-run-client'
 import { EvaluationsDb } from '../store/evaluations-db'
 import { RunObservations } from '../store/run-observations'
-import { buildOverview, totalCost, type OverviewFilter } from './run-overview'
+import { buildOverview, OVERVIEW_RUN_LIMIT, totalCost, type OverviewFilter } from './run-overview'
 
 const project = 'project:p1'
 const now = Date.parse('2026-08-20T00:00:00.000Z')
@@ -21,7 +21,7 @@ function overviewOf(runs: ProviderRun[], filter: OverviewFilter = {}, stages?: P
     for (const run of stages ? runs : []) {
       observations.commitDetail(project, { run, stages: stages ?? [], truncated: false }, now)
     }
-    return buildOverview(observations.runs(project), filter, now, 500)
+    return buildOverview(observations.runs(project), filter, now, OVERVIEW_RUN_LIMIT)
   } finally {
     db.close()
   }
@@ -129,6 +129,27 @@ describe('the run overview', () => {
       stopped: 1,
       duration: { medianMs: 30 * 60_000, measured: 3, unmeasured: 1 }
     })
+  })
+
+  it('counts every run and revision but lists only what a paired phone can receive', () => {
+    const runs = Array.from({ length: 300 }, (_, index) =>
+      fixtureRun(`run-${index}`, {
+        definition: {
+          kind: 'snapshot',
+          id: 'feature',
+          revision: index + 1,
+          digest: index.toString(16).padStart(64, '0')
+        }
+      })
+    )
+    const overview = overviewOf(runs)
+    expect(overview).toMatchObject({
+      measures: { runs: 300 },
+      matching: 300,
+      matchingDefinitions: 300,
+      canShowMore: false
+    })
+    expect(JSON.stringify(overview).length).toBeLessThan(120_000)
   })
 
   it('counts settled decisions except those the system settled, and marks runs it cannot count', () => {

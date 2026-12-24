@@ -21,6 +21,7 @@ let script: string
 let directory: string
 let provider: RunHistoryFixture
 let client: 'desktop' | 'paired-device'
+let beforeCommand: (id: string, input: unknown) => Promise<void> | void
 
 async function open() {
   const call = await preparePlugin(
@@ -41,7 +42,12 @@ async function open() {
     requests: { send: provider.send }
   } as unknown as Context
   vi.stubGlobal('quirky', {
-    commands: { invoke: (id: string, input: unknown) => call(id, context, input) },
+    commands: {
+      invoke: async (id: string, input: unknown) => {
+        await beforeCommand(id, input)
+        return call(id, context, input)
+      }
+    },
     on: () => () => {},
     view: () => {}
   })
@@ -80,6 +86,14 @@ const choose = (label: string, value: string) => {
   select.value = value
   select.dispatchEvent(new Event('change'))
 }
+const chooseProject = (key: string) => {
+  const scope = document.getElementById('project-scope')
+  if (!(scope instanceof HTMLSelectElement)) {
+    throw new Error('Expected the project menu')
+  }
+  scope.value = key
+  scope.dispatchEvent(new Event('change'))
+}
 
 beforeEach(async () => {
   script ??=
@@ -95,6 +109,7 @@ beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'evaluations-panel-'))
   provider = new RunHistoryFixture()
   client = 'desktop'
+  beforeCommand = () => {}
 })
 afterEach(() => {
   plugin.dispose?.()
@@ -173,6 +188,36 @@ it('says what is missing when details were cut short and when Pipelines goes awa
   button('Open Feature run run-long').click()
   await vi.waitFor(() => expect(text('Build')).toContain('so some may be missing'))
   expect(document.getElementById('view-root')?.textContent).toContain('Usage coverageUnknown')
+
+  provider.unavailable = null
+  button('Refresh').click()
+  await vi.waitFor(() => expect(status()).toBe('Following Pipelines.'))
+  provider.unavailable = 'incompatible'
+  button('Refresh').click()
+  await vi.waitFor(() => expect(status()).toContain('doesn’t offer run history'))
+})
+
+it('keeps the keyboard position and table scroll when new runs arrive or a control changes', async () => {
+  provider.commit(project, fixtureRun('run-1'))
+  await open()
+  await vi.waitFor(() => expect(rows()).toHaveLength(1))
+  const table = () => document.querySelector('div[aria-label="Observed runs"]')
+  const before = table()
+  if (!(before instanceof HTMLElement)) {
+    throw new Error('Expected the runs table')
+  }
+  before.focus()
+  before.scrollLeft = 120
+  provider.commit(project, fixtureRun('run-2'))
+  button('Refresh').click()
+  await vi.waitFor(() => expect(rows()).toHaveLength(2))
+  expect(document.activeElement).toBe(table())
+  expect(table()?.scrollLeft).toBe(120)
+
+  button('Pause observation').focus()
+  button('Pause observation').click()
+  await vi.waitFor(() => expect(status()).toContain('Observation is paused.'))
+  expect(document.activeElement).toBe(button('Resume observation'))
 })
 
 it('deletes only the chosen project after a second press, and leaves observation paused', async () => {
@@ -186,13 +231,25 @@ it('deletes only the chosen project after a second press, and leaves observation
   await vi.waitFor(() => expect(status()).toContain('Observation is paused.'))
   expect(rows()).toHaveLength(0)
 
-  const scope = document.getElementById('project-scope')
-  if (!(scope instanceof HTMLSelectElement)) {
-    throw new Error('Expected the project menu')
-  }
-  scope.value = folder
-  scope.dispatchEvent(new Event('change'))
+  chooseProject(folder)
   await vi.waitFor(() => expect(rows()).toHaveLength(1))
+})
+
+it('ignores a failure from the project that was open before', async () => {
+  provider.commit(folder, fixtureRun('run-1'))
+  await open()
+  let fail = (_error: Error) => {}
+  const slow = new Promise<void>((_resolve, reject) => {
+    fail = reject
+  })
+  beforeCommand = (id, input) =>
+    id === 'panel.read' && JSON.stringify(input).includes(project) ? slow : undefined
+  chooseProject(project)
+  chooseProject(folder)
+  await vi.waitFor(() => expect(rows()).toHaveLength(1))
+  fail(new Error('scope_denied'))
+  await new Promise((resolve) => setTimeout(resolve))
+  expect(status()).toBe('Following Pipelines.')
 })
 
 it('lets a phone read runs but not change what is stored', async () => {
@@ -200,6 +257,6 @@ it('lets a phone read runs but not change what is stored', async () => {
   provider.commit(project, fixtureRun('run-1'))
   await open()
   await vi.waitFor(() => expect(rows()).toHaveLength(1))
-  expect(text('Stored data')).toContain('in the desktop app')
+  expect(text('Stored data')).toContain('in the desktop app on that computer')
   expect(document.querySelector('.destructive')).toBeNull()
 })

@@ -3,6 +3,9 @@ import type { ObservedCost } from '../pipeline-run-client'
 import type { ObservedRun } from '../store/run-observations'
 
 const DAY_MS = 86_400_000
+// A paired phone accepts at most 128 KiB per answer.
+export const OVERVIEW_RUN_LIMIT = 150
+const OVERVIEW_REVISION_LIMIT = 50
 const PERIOD_DAYS = { day: 1, week: 7, month: 30, quarter: 90 } as const
 
 export const overviewFilter = z.strictObject({
@@ -148,6 +151,7 @@ function countPurposes(runs: readonly ObservedRun[]) {
   }
 }
 
+/** Keeps the most recently used revisions, given runs newest first. */
 function groupByDefinition(runs: readonly ObservedRun[]) {
   const groups = new Map<string, { latest: ObservedRun; runs: ObservedRun[] }>()
   for (const run of runs) {
@@ -159,7 +163,8 @@ function groupByDefinition(runs: readonly ObservedRun[]) {
       groups.set(key, { latest: run, runs: [run] })
     }
   }
-  return [...groups]
+  const revisions = [...groups]
+    .slice(0, OVERVIEW_REVISION_LIMIT)
     .map(([key, group]) => ({
       key,
       pipelineId: group.latest.pipelineId,
@@ -169,6 +174,7 @@ function groupByDefinition(runs: readonly ObservedRun[]) {
       runs: group.runs
     }))
     .sort((a, b) => a.pipelineName.localeCompare(b.pipelineName) || b.revision - a.revision)
+  return { revisions, count: groups.size }
 }
 
 /** Expects runs newest first, which is how the store returns them. */
@@ -187,28 +193,43 @@ export function buildOverview(
       (since === null || (run.startedMs !== null && run.startedMs >= since))
   )
   const selected = inScope.filter((run) => matchesPurpose(run, filter.purpose))
-  const definitions = groupByDefinition(runs)
-  const pipelines = new Map(
-    definitions.map(({ pipelineId, pipelineName }) => [pipelineId, pipelineName])
+  const pipelines = new Map<string, string>()
+  for (const { pipelineId, pipelineName } of runs) {
+    if (!pipelines.has(pipelineId)) {
+      pipelines.set(pipelineId, pipelineName)
+    }
+  }
+  const choices = groupByDefinition(
+    runs.filter((run) => filter.pipelineId === undefined || run.pipelineId === filter.pipelineId)
   )
+  const byDefinition = groupByDefinition(selected)
   return {
     observedRuns: runs.length,
     choices: {
       pipelines: [...pipelines].map(([id, name]) => ({ id, name })),
-      definitions: definitions.map(({ runs: _runs, ...definition }) => definition),
+      definitions: choices.revisions.map(({ runs: _runs, ...definition }) => definition),
       experiments: countPurposes(runs).experiments.map(({ name }) => name)
     },
     purposes: countPurposes(inScope),
     measures: measureRuns(selected),
-    byDefinition: groupByDefinition(selected).map(({ runs: grouped, ...definition }) => ({
+    byDefinition: byDefinition.revisions.map(({ runs: grouped, ...definition }) => ({
       ...definition,
       measures: measureRuns(grouped)
     })),
+    matchingDefinitions: byDefinition.count,
     runs: selected.slice(0, limit).map((run) => ({
-      ...run,
+      runId: run.runId,
+      pipelineName: run.pipelineName,
+      status: run.status,
+      definition: { revision: run.definition.revision, digest: run.definition.digest },
       purpose: runPurpose(run.purpose),
-      durationMs: runDurationMs(run)
+      parentRunId: run.parentRunId,
+      parentAttempt: run.parentAttempt,
+      startedAt: run.startedAt,
+      durationMs: runDurationMs(run),
+      cost: run.cost
     })),
+    canShowMore: limit < Math.min(selected.length, OVERVIEW_RUN_LIMIT),
     matching: selected.length
   }
 }

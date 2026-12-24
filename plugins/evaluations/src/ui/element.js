@@ -14,7 +14,13 @@ export function el(tag, attributes = {}, ...children) {
 export function table(label, headings, rows, caption) {
   return el(
     'div',
-    { class: 'table-scroll', role: 'region', 'aria-label': label, tabindex: 0 },
+    {
+      class: 'table-scroll',
+      role: 'region',
+      'aria-label': label,
+      'data-focus': `table:${label}`,
+      tabindex: 0
+    },
     el(
       'table',
       {},

@@ -89,8 +89,8 @@ function storedDataSection(observation) {
       ]
     : [
         observation.observing
-          ? button('pause', t('pause'), act('pause'))
-          : button('resume', t('resume'), act('resume')),
+          ? button('observing', t('pause'), act('pause'))
+          : button('observing', t('resume'), act('resume')),
         button('delete', t('delete'), ask(true), 'destructive')
       ]
   return el(
@@ -114,9 +114,22 @@ function storedDataSection(observation) {
 function draw(nodes, focus) {
   const { activeElement } = document
   const key = focus ?? (results.contains(activeElement) ? activeElement.dataset.focus : undefined)
+  const find = (name) => results.querySelector(`[data-focus="${CSS.escape(name)}"]`)
+  const scrolled = [...results.querySelectorAll('.table-scroll')].map((table) => [
+    table.dataset.focus,
+    table.scrollLeft
+  ])
   results.replaceChildren(...nodes)
+  for (const [name, left] of scrolled) {
+    const table = find(name)
+    if (table) {
+      table.scrollLeft = left
+    }
+  }
   if (key) {
-    results.querySelector(`[data-focus="${CSS.escape(key)}"]`)?.focus({ preventScroll: !focus })
+    // The control may be gone, such as Show more after the last page.
+    const target = find(key) ?? view
+    target.focus({ preventScroll: !focus })
   }
 }
 
@@ -126,20 +139,29 @@ async function show(focus) {
     return
   }
   const current = (version += 1)
-  const data = await invoke(
-    'panel.read',
-    runId ? { projectKey, view: 'run', runId } : { projectKey, view: 'overview', filter, limit }
-  )
+  let data
+  try {
+    data = await invoke(
+      'panel.read',
+      runId ? { projectKey, view: 'run', runId } : { projectKey, view: 'overview', filter, limit }
+    )
+  } catch (error) {
+    if (current === version) {
+      throw error
+    }
+  }
   if (current !== version) {
     return
   }
   filters.root.hidden = runId !== null
-  if (data.observation) {
+  const { observation, ...content } = data
+  view.setAttribute('aria-label', content.run?.pipelineName ?? t('overview'))
+  say(describe(observation))
+  if (!runId) {
     filters.update(data.choices, filter)
-    say(describe(data.observation))
   }
   main.removeAttribute('aria-busy')
-  const next = JSON.stringify([projectKey, runId, state.confirmingDelete, data])
+  const next = JSON.stringify([projectKey, runId, state.confirmingDelete, runId ? content : data])
   if (next === shown && !focus) {
     return
   }
@@ -157,7 +179,7 @@ async function show(focus) {
             ...context,
             showMore: () => navigate({ limit: limit + PAGE })
           }),
-          storedDataSection(data.observation)
+          storedDataSection(observation)
         ],
     focus
   )

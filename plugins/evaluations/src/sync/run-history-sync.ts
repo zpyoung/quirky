@@ -89,10 +89,17 @@ export async function syncRunHistory(input: {
         try {
           observations.commitDetail(projectKey, await client.detail(projectKey, runId), now())
         } catch (error) {
-          if (!(error instanceof RunDetailUnavailable)) {
+          const unavailable = error instanceof RunDetailUnavailable
+          // Runs after this one must get their turn even if reading it always fails.
+          observations.failDetail(
+            projectKey,
+            runId,
+            unavailable ? error.reason : 'unreadable',
+            now()
+          )
+          if (!unavailable) {
             throw error
           }
-          observations.failDetail(projectKey, runId, error.reason, now())
         }
       }
     }

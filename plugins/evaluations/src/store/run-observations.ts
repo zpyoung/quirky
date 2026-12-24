@@ -349,11 +349,11 @@ export class RunObservations {
   failDetail(
     projectKey: string,
     runId: string,
-    reason: 'missing' | 'too_large' | 'changing',
+    reason: 'missing' | 'too_large' | 'changing' | 'unreadable',
     now: number
   ): void {
     this.commit(projectKey, () => {
-      if (reason === 'changing') {
+      if (reason === 'changing' || reason === 'unreadable') {
         this.delayDetail(projectKey, runId, now)
         return
       }

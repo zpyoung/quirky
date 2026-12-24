@@ -1,6 +1,12 @@
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { buildOverview, overviewFilter, runDurationMs, runPurpose } from './overview/run-overview'
+import {
+  buildOverview,
+  OVERVIEW_RUN_LIMIT,
+  overviewFilter,
+  runDurationMs,
+  runPurpose
+} from './overview/run-overview'
 import { createPipelineRunClient } from './pipeline-run-client'
 import { EvaluationsDb } from './store/evaluations-db'
 import { RunObservations, stageMayBeTruncated } from './store/run-observations'
@@ -15,7 +21,7 @@ const readInput = z.discriminatedUnion('view', [
     projectKey: z.string().min(1),
     view: z.literal('overview'),
     filter: overviewFilter,
-    limit: z.number().int().min(1).max(500).default(25)
+    limit: z.number().int().min(1).max(OVERVIEW_RUN_LIMIT).default(25)
   }),
   z.strictObject({
     projectKey: z.string().min(1),
@@ -131,13 +137,22 @@ function readPanel(context: Context, rawInput: unknown) {
   const input = readInput.parse(rawInput)
   const { projectKey } = input
   return withProject(context, projectKey, (observations) => {
+    const state = observations.observation(projectKey)
+    const observation = {
+      observing: state.observing,
+      provider: state.provider_state,
+      syncedAt: state.synced_at,
+      listing: state.list_pending,
+      unresolvedRuns: observations.unresolvedRuns(projectKey)
+    }
     if (input.view === 'run') {
       const run = observations.run(projectKey, input.runId)
       if (!run) {
-        return { run: null }
+        return { observation, run: null }
       }
       const related = observations.runs(projectKey)
       return {
+        observation,
         run: { ...run, purpose: runPurpose(run.purpose), durationMs: runDurationMs(run) },
         stages: observations
           .stages(projectKey, run.runId)
@@ -148,15 +163,8 @@ function readPanel(context: Context, rawInput: unknown) {
           .map(({ runId }) => runId)
       }
     }
-    const state = observations.observation(projectKey)
     return {
-      observation: {
-        observing: state.observing,
-        provider: state.provider_state,
-        syncedAt: state.synced_at,
-        listing: state.list_pending,
-        unresolvedRuns: observations.unresolvedRuns(projectKey)
-      },
+      observation,
       ...buildOverview(observations.runs(projectKey), input.filter, Date.now(), input.limit)
     }
   })

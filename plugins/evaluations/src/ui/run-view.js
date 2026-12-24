@@ -7,7 +7,10 @@ function detailNotice(run, t) {
     return run.detailRevision === null ? t('detailPending') : t('detailOutdated')
   }
   if (run.detailState !== 'loaded') {
-    return t(`detail.${run.detailState}`)
+    const outdated = run.detailRevision !== null && run.detailRevision < run.revision
+    return [t(`detail.${run.detailState}`), outdated && t('detailOutdated')]
+      .filter(Boolean)
+      .join(' ')
   }
   return run.detailTruncated ? t('detailTruncated') : null
 }
