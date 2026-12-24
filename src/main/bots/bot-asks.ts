@@ -3,10 +3,7 @@ import {
   isTerminalAskStatus,
   type AskAnswer
 } from '../../shared/fork-ask-question-tool/ask-answer-envelope'
-import type {
-  AskRegistryEvent,
-  AskSpec
-} from '../../shared/fork-ask-question-tool/ask-question-schema'
+import type { AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
 import {
   BOT_OPEN_ITEM_STATUSES,
   type BotDefinition,
@@ -50,6 +47,10 @@ function answerText(answer: AskAnswer | undefined): string | null {
   return String(answer.value)
 }
 
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 function isPendingAsk(value: unknown): value is PendingAsk {
   return (
     typeof value === 'object' &&
@@ -77,7 +78,17 @@ export class BotAsks implements BotAskPort {
   ) {}
 
   start(): void {
-    this.stop ??= this.registry().onAskChanged((event) => this.onEvent(event))
+    if (this.stop !== null) {
+      return
+    }
+    this.stop = this.registry().onAskChanged((event) => {
+      if (isTerminalAskStatus(event.status)) {
+        this.settle(event.askId)
+      }
+    })
+    void this.settleMissed().catch((error: unknown) =>
+      this.warn('saved bot questions could not be checked', { error: errorText(error) })
+    )
   }
 
   dispose(): void {
@@ -157,7 +168,7 @@ export class BotAsks implements BotAskPort {
       } catch (error) {
         this.warn('a bot question could not be withdrawn', {
           askId,
-          error: error instanceof Error ? error.message : String(error)
+          error: errorText(error)
         })
       }
     }
@@ -173,21 +184,35 @@ export class BotAsks implements BotAskPort {
     )
   }
 
-  private onEvent(event: AskRegistryEvent): void {
-    if (!isTerminalAskStatus(event.status)) {
-      return
+  /** Settles questions that ended before `start` subscribed; the registry never repeats an event. */
+  private async settleMissed(): Promise<void> {
+    const { store } = this.runtime
+    const items = store.listBots().flatMap((bot) => store.listOpenItems(bot.id))
+    for (const item of items) {
+      for (const askId of this.openAsks(item.id)) {
+        try {
+          const { status } = await this.registry().waitChunk(askId, 0, new AbortController().signal)
+          if (isTerminalAskStatus(status) && !this.settle(askId)) {
+            this.forget(askId, item.id)
+          }
+        } catch (error) {
+          this.warn('a saved bot question could not be checked', { askId, error: errorText(error) })
+        }
+      }
     }
-    const pending = this.runtime.store.getSetting(`${ASK_KEY_PREFIX}${event.askId}`)
+  }
+
+  /** Takes an ended ask off its item and applies its answer once; false when it has no saved record. */
+  private settle(askId: string): boolean {
+    const pending = this.runtime.store.getSetting(`${ASK_KEY_PREFIX}${askId}`)
     if (!isPendingAsk(pending)) {
-      return
+      return false
     }
-    this.forget(event.askId, pending.itemId)
-    void this.answered(event.askId, pending).catch((error: unknown) =>
-      this.warn('a bot answer could not be delivered', {
-        askId: event.askId,
-        error: error instanceof Error ? error.message : String(error)
-      })
+    this.forget(askId, pending.itemId)
+    void this.answered(askId, pending).catch((error: unknown) =>
+      this.warn('a bot answer could not be delivered', { askId, error: errorText(error) })
     )
+    return true
   }
 
   /**

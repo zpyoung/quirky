@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { WORKTREE_META_PERSISTED_DEFAULTS } from '../../../shared/worktree/meta-persisted-defaults'
 import type { PersistedState } from '../../../shared/persisted-state-types'
+import type { Repo } from '../../../shared/repo-types'
+import { worktreeWorkspaceKey } from '../../../shared/workspace-scope'
 import {
   gcStaleWorktreeMeta,
   normalizeWorktreeLinkedItemMetadata,
@@ -177,5 +179,48 @@ describe('gcStaleWorktreeMeta', () => {
     expect(state.worktreeIdentityAliases).toEqual({
       [`ssh:conn-1|${worktreeId}`]: [remoteIdentityKey]
     })
+  })
+
+  it('keeps every row of a registered repo worktree on an unmounted volume', () => {
+    const unmountedId = 'r1::/Volumes/quirky-unmounted-test-volume/wt'
+    const deletedId = 'r1::/definitely/missing/quirky/path'
+    const meta = {
+      ...makeMeta(),
+      hostId: 'local',
+      lastActivityAt: Date.now() - WORKTREE_META_GC_GRACE_MS - 1
+    } as WorktreeMeta
+    const makeRows = (ids: string[]): Partial<PersistedState> => ({
+      worktreeMeta: Object.fromEntries(ids.map((id) => [id, meta])),
+      worktreeLineageById: Object.fromEntries(
+        ids.map((id) => [id, {}])
+      ) as unknown as PersistedState['worktreeLineageById'],
+      workspaceLineageByChildKey: Object.fromEntries(
+        ids.map((id) => [worktreeWorkspaceKey(id), {}])
+      ) as unknown as PersistedState['workspaceLineageByChildKey'],
+      worktreeMetaByIdentity: Object.fromEntries(ids.map((id) => [`wt2:local:${id}`, meta])),
+      worktreeIdentityAliases: Object.fromEntries(
+        ids.map((id) => [`local|${id}`, [`wt2:local:${id}`]])
+      )
+    })
+    const state = makeState({
+      repos: [{ id: 'r1', path: '/Volumes/quirky-unmounted-test-volume/repo' } as Repo],
+      ...makeRows([unmountedId, deletedId])
+    })
+
+    expect(gcStaleWorktreeMeta(state)).toBe(1)
+    expect(state).toMatchObject(makeRows([unmountedId]))
+    expect(Object.keys(state.worktreeMeta)).toEqual([unmountedId])
+  })
+
+  it('keeps a row whose path cannot be checked', () => {
+    // An over-long name fails with ENAMETOOLONG, a real error that is not proof of absence.
+    const worktreeId = `r1::/${'x'.repeat(5000)}`
+    const state = makeState({
+      repos: [{ id: 'r1', path: '/tmp/repo' } as Repo],
+      worktreeMeta: { [worktreeId]: makeMeta() }
+    })
+
+    expect(gcStaleWorktreeMeta(state)).toBe(0)
+    expect(Object.keys(state.worktreeMeta)).toEqual([worktreeId])
   })
 })

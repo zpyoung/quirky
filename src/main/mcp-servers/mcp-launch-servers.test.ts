@@ -4,7 +4,12 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { chatMcpServers } from '../../shared/mcp-servers/mcp-servers'
 import { tokenizeStartupCommand } from '../../shared/tui-agent-startup-shell'
-import { addMcpServers, readMcpHostList, setMcpServerAgentEnabled } from './mcp-host-list'
+import {
+  addMcpServers,
+  readMcpHostList,
+  removeMcpServer,
+  setMcpServerAgentEnabled
+} from './mcp-host-list'
 import { currentMcpTerminalFingerprint, readDeliveredMcpServers } from './mcp-launch-servers'
 import { readMcpHostListFile } from './mcp-host-list-file'
 import type { McpTerminalDelivery } from './mcp-terminal-delivery-record'
@@ -262,4 +267,69 @@ it('launches only MCP-compatible Pi versions without replacing user extensions',
     '--extension',
     '/user/other.ts'
   ])
+})
+
+it('gives a hand-added server an id that a launch before Settings opens already uses', async () => {
+  root = await mkdtemp(join(tmpdir(), 'quirky-mcp-hand-added-'))
+  const folder = join(root, 'mcp-servers')
+  await mkdir(folder)
+  await writeFile(
+    join(folder, 'servers.json'),
+    JSON.stringify({
+      version: 1,
+      servers: [
+        { name: 'docs', url: 'https://docs.example/mcp' },
+        { name: 'local', command: 'local-mcp' }
+      ]
+    })
+  )
+  const [bridge] = await readDeliveredMcpServers({
+    agent: 'kimi',
+    worktreeId: 'folder:project',
+    stdioOnly: true
+  })
+  const { servers } = await readMcpHostList()
+
+  expect(servers).toMatchObject([
+    { name: 'docs', detail: 'https://docs.example/mcp' },
+    { name: 'local', detail: 'local-mcp' }
+  ])
+  expect(bridge).toMatchObject({ args: expect.arrayContaining([servers[0]?.id]) })
+  await addMcpServers([{ name: 'other', url: 'https://other.example/mcp' }], { nameGiven: true })
+  expect((await readMcpHostList()).servers.slice(0, 2)).toEqual(servers)
+})
+
+it('keeps entries it can’t read in the file through every rewrite', async () => {
+  root = await mkdtemp(join(tmpdir(), 'quirky-mcp-unreadable-'))
+  const folder = join(root, 'mcp-servers')
+  const path = join(folder, 'servers.json')
+  const unreadable = [
+    { id: 'future-0001', name: 'future', socket: '/tmp/mcp.sock', secrets: { TOKEN: 'sealed' } },
+    { name: 'with-headers', url: 'https://keyed.example/mcp', headers: { Authorization: 'key' } }
+  ]
+  const twin = { id: 'server-0001', name: 'twin', url: 'https://twin.example/mcp' }
+  await mkdir(folder)
+  await writeFile(
+    path,
+    JSON.stringify({ version: 1, servers: [...unreadable, twin, { ...twin, name: 'twin-2' }] })
+  )
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const stored = async (): Promise<unknown[]> => JSON.parse(await readFile(path, 'utf8')).servers
+
+  try {
+    // The duplicate id alone makes this read rewrite the file.
+    const { servers } = await readMcpHostList()
+    expect(servers.map(({ name }) => name)).toEqual(['twin', 'twin-2'])
+    expect(new Set(servers.map(({ id }) => id)).size).toBe(2)
+    expect((await stored()).slice(2)).toEqual(unreadable)
+
+    await addMcpServers([{ name: 'added', url: 'https://added.example/mcp' }], { nameGiven: true })
+    expect((await stored()).slice(3)).toEqual(unreadable)
+
+    await removeMcpServer(twin.id)
+    expect((await stored()).slice(2)).toEqual(unreadable)
+    expect(warn.mock.calls).toEqual([[expect.stringContaining('2 unreadable server(s)')]])
+  } finally {
+    warn.mockRestore()
+  }
 })
