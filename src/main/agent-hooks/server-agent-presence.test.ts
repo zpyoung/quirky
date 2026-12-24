@@ -363,9 +363,21 @@ describe('host-owned hook presence', () => {
     expect(visible(server)).toBe(true)
     await hook(server, 'SessionStart', 'relaunch', undefined, 4002)
     await vi.waitFor(() => expect(probe).toHaveBeenCalledOnce())
-    await vi.waitFor(() => expect(visible(server)).toBe(false))
+    expect(server.getStatusSnapshot().find((row) => row.paneKey === PANE)).toMatchObject({
+      state: 'done',
+      providerSession: { id: 'relaunch' }
+    })
+    probe.mockResolvedValue('live')
+    await server.checkAgentPresence(PANE)
+    expect(probe).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pid: 4002 }),
+      undefined,
+      undefined,
+      expect.any(Function)
+    )
     await hook(server, 'UserPromptSubmit', 'relaunch', undefined, 4002)
     expect(state(server)).toBe('working')
+    expect(probe).toHaveBeenCalledTimes(2)
   })
 })
 
@@ -480,10 +492,23 @@ describe('retained agent exit', () => {
     const attachedAt = justBefore()
     await hook(server, 'SessionStart')
     const finish = holdNextProbe()
-    await hook(server, 'SessionStart', 'replacement', undefined, 4002)
+    const replacement = hook(server, 'SessionStart', 'replacement', undefined, 4002)
+    await vi.waitFor(() => expect(probe).toHaveBeenCalledOnce())
     const overlapping = server.checkAgentPresenceSince(PANE, attachedAt)
     finish('exited')
     expect(await overlapping).not.toBe('exited')
+    await replacement
+    expect(server.getStatusSnapshot().find((row) => row.paneKey === PANE)).toMatchObject({
+      providerSession: { id: 'replacement' }
+    })
+    probe.mockResolvedValue('live')
+    await server.checkAgentPresence(PANE)
+    expect(probe).toHaveBeenLastCalledWith(
+      expect.objectContaining({ pid: 4002 }),
+      undefined,
+      undefined,
+      expect.any(Function)
+    )
   })
 
   it('keeps the exit through a delayed hook from the ended session without a process identity', async () => {
