@@ -300,10 +300,10 @@ function avatarConversationTurns(turns: readonly ChatTurn[]): ChatTurn[] {
 
 /**
  * The avatar's chat with Quirky's own rows in it: context-clear rows become "Avatar refreshed"
- * dividers, log and rule rows land by time, and the first turn of each local day opens with a day
- * divider whose recap counts the log since the turn before it. Rows older than the first turn have
- * no turn to sit in and are left out. Seed instructions never appear as the user's message;
- * their replies and activity remain visible below the refresh divider.
+ * dividers, log and confirmed rule rows land by time, and pending rules stay at the end so the user
+ * can confirm without finding their original proposal. Each local day opens with a recap. Historical
+ * rows older than the first turn have no turn to sit in and are left out. Seed instructions never
+ * appear as the user's message; their replies and activity remain below the refresh divider.
  */
 export function interleaveAvatarFeed(
   turns: readonly ChatTurn[],
@@ -315,8 +315,16 @@ export function interleaveAvatarFeed(
   if (first === undefined) {
     return conversation
   }
-  const timed = avatarTimedBlocks(feed).filter(({ at }) => at >= first.at)
-  const placed = interleaveTimedBlocks(conversation, timed, journalItems)
+  const timed = avatarTimedBlocks(feed)
+  const suggestions = timed.filter(({ block }) => block.type === 'avatar-rule-suggestion')
+  const history = timed.filter(
+    ({ at, block }) => block.type !== 'avatar-rule-suggestion' && at >= first.at
+  )
+  const placed = interleaveTimedBlocks(conversation, history, journalItems).map((turn, index) =>
+    index === conversation.length - 1
+      ? { ...turn, blocks: [...turn.blocks, ...suggestions.map(({ block }) => block)] }
+      : turn
+  )
   return placed.map((turn, index) => {
     const previous = index === 0 ? null : placed[index - 1]
     const dayStart = localDayStart(turn.at)

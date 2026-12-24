@@ -1,5 +1,34 @@
 import { describe, expect, it } from 'vitest'
 import { buildAvatarSeed } from './avatar-seed'
+import { avatarRulesSection, type AvatarVisibleRule } from './avatar-visible-rules'
+
+describe('avatar rule confirmation briefing', () => {
+  it('points pending rules to the chat button and requires a fresh status read', () => {
+    const rule: AvatarVisibleRule = {
+      id: 'digest-rule',
+      text: 'Start the digest service the normal way, never with HOME= set in front of the command. Tell any agent that will start or restart it. Proposed after reading the pending questions.',
+      kind: 'judgment',
+      action: null,
+      scope: { kind: 'global', id: null },
+      coversKinds: ['ask'],
+      source: 'avatar',
+      state: 'proposed',
+      inForce: false,
+      confirmed: false
+    }
+    const section = avatarRulesSection([rule]).join('\n')
+    expect(section).toContain('NOT in force')
+    expect(section).toContain('Quirky on the Mac shows a "Make it a rule" button')
+    expect(section).toContain('on the phone, use "Confirm" in the avatar\'s Rules screen')
+    expect(section).not.toContain('Do not send them to the Rules page')
+    expect(section).toContain('Before saying a rule is still proposed, read `avatar.rules`')
+    const updated = avatarRulesSection([
+      { ...rule, state: 'active', inForce: true, confirmed: true }
+    ]).join('\n')
+    expect(updated).toContain(rule.text)
+    expect(updated).not.toContain('Proposed rules')
+  })
+})
 
 describe('avatar issue filing briefing', () => {
   it.each(['fresh', 'restart', 'refresh'] as const)(
@@ -14,6 +43,12 @@ describe('avatar issue filing briefing', () => {
         now: 1_800_000_000_000
       })
 
+      expect(seed).toContain('Quirky on the Mac shows a "Make it a rule" button')
+      expect(seed).toContain('on the phone, use "Confirm" in the avatar\'s Rules screen')
+      expect(seed).not.toContain('Do not send them to the Rules page')
+      expect(seed).toContain('only their own click confirms the rule')
+      expect(seed).toContain('Before saying a rule is still proposed, read `avatar.rules`')
+      expect(seed).toContain('the user may have confirmed it during your turn')
       expect(seed).toMatch(/file an issue, use the named project or folder's Issues list/)
       expect(seed).toMatch(/Issues list through its installed plugin/)
       expect(seed).not.toContain('quirky.issues')

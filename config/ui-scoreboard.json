@@ -341,6 +341,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "avatar-rule-confirmation-in-chat",
+      "sourceSha": "acb82f2834ab2db65ae72bfd34afc16323d6e36b",
+      "runId": 51516380033,
+      "specs": ["tests/e2e/avatar-rule-confirmation.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "bot-assignments",
       "sourceSha": "984af09666add0e0d885e863e4c6c8f9785cacdb",
       "runId": 49133458043,
