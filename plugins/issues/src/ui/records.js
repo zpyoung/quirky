@@ -1,4 +1,5 @@
 import { markDraft } from './drafts.js'
+import { duplicatePreview } from './duplicate-preview.js'
 import {
   t,
   button,
@@ -69,7 +70,16 @@ export function history(ctx, items, undo) {
 export async function editIssue(ctx) {
   const { id, call, go, render, perform, clear } = ctx
   const issue = id ? (await call('show', { id })).issue : null
-  const warnings = group('stack')
+  const preview = duplicatePreview({
+    call,
+    candidate: () => ({
+      projectKey: ctx.project.key,
+      title: editor.querySelector('[name="title"]').value,
+      location: editor.querySelector('[name="location"]').value
+    }),
+    open: (_, id) => ctx.open(id)
+  })
+  const warnings = preview.node
   const cancel = field('cancelReason', t('Cancellation reason'), issue?.cancelReason ?? '', {
     choices: [['', t('Select reason')], ...reasons]
   })
@@ -134,6 +144,7 @@ export async function editIssue(ctx) {
       maxlength: 300,
       'data-autofocus': true
     }),
+    !issue && warnings,
     field('description', t('Description'), issue?.description, { lines: 6 }),
     group(
       'fields',
@@ -161,8 +172,15 @@ export async function editIssue(ctx) {
     )
   )
   markDraft(editor, issue?.uid, issue?.revision)
-  editor.addEventListener('input', () => warnings.replaceChildren())
-  return [title(id ? t('Edit {id}', { id }) : t('New issue')), editor, warnings]
+  if (!issue) {
+    editor.addEventListener('input', (event) => {
+      if (event.target.name === 'title' || event.target.name === 'location') {
+        preview.refresh()
+      }
+    })
+    ctx.onShown = () => preview.refresh()
+  }
+  return [title(id ? t('Edit {id}', { id }) : t('New issue')), editor]
 }
 
 export function linkedWork(ctx, issue, act) {

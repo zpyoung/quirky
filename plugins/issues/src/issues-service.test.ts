@@ -129,6 +129,27 @@ describe('create', () => {
     expect((await service.list({ target: QUIRKY_TARGET })).issues).toHaveLength(1)
   })
 
+  it('previews a completed pinning request without filing or blocking a human', async () => {
+    const { service, advance, store } = setup()
+    const title = 'Pin a change so it stays at the top of the digest'
+    const original = await file(service, 'Pin a digest item so it stays on top')
+    await service.update({ id: original.id, status: 'done' }, HUMAN)
+    advance(DAY)
+    const revision = store.revision()
+    const preview = await service.similar({ target: QUIRKY_TARGET, title })
+    expect(preview.matches).toMatchObject([
+      {
+        issue: { id: original.id, title: 'Pin a digest item so it stays on top', status: 'done' },
+        possibleRegression: true
+      }
+    ])
+    expect(store.revision()).toBe(revision)
+    expect((await service.list({ target: QUIRKY_TARGET })).issues).toHaveLength(1)
+    expect((await service.similar({ target: MOBILE_TARGET, title })).matches).toEqual([])
+    const distinct = await service.create({ target: QUIRKY_TARGET, title, kind: 'task' }, HUMAN)
+    expect(distinct).toMatchObject({ kind: 'created', issue: { id: 'QRK-2', status: 'backlog' } })
+  })
+
   it('relates an agent filing to every match when it asserts notDuplicate', async () => {
     const { service } = setup()
     const original = await file(service, 'Remote install lock flake')
