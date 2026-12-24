@@ -1109,6 +1109,27 @@
         "tests/e2e/pipeline-approval-lifecycle.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "architecture-round-1-panels",
+      "sourceSha": "ad169b554770fb2139da759e041cc5739be50ae7",
+      "runId": 51685171537,
+      "specs": [
+        "tests/e2e/issue-workstream-review.spec.ts",
+        "tests/e2e/needs-you-workstream-go-to.spec.ts",
+        "tests/e2e/pipeline-launch.spec.ts",
+        "tests/e2e/pr-comments-sidebar-cards.spec.ts",
+        "tests/e2e/avatar-queued-reply-context.spec.ts",
+        "tests/e2e/packaged-workstreams.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "architecture-round-1-repeats",
+      "sourceSha": "ad169b554770fb2139da759e041cc5739be50ae7",
+      "runId": 51685141411,
+      "specs": ["tests/e2e/issue-work-start.spec.ts", "tests/e2e/terminal-reply-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
