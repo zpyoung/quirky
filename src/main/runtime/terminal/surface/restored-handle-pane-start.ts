@@ -1,6 +1,6 @@
-// Layout-owner builds: a CLI or orchestration send, wait or read on a handle whose pane main holds
-// with no terminal yet (a saved pane not started since restore) starts it through main's one
-// starter, then acts on the started terminal.
+// Layout-owner builds: a CLI or orchestration send or wait on a handle whose pane main holds with no
+// terminal yet (a saved pane not started since restore) starts it through main's one starter, then
+// acts on the started terminal. A read never starts one.
 import { QuirkyRuntimeWithGetTerminalInteractiveWait } from '../wait/terminal-interactive-wait'
 import { startedMainTerminalSurfaces } from './main-terminal-surfaces'
 import { MOBILE_TERMINAL_SURFACE_TIMEOUT_MS } from '../../quirky-runtime-core'
