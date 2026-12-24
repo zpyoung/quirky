@@ -556,5 +556,31 @@ describe('dashboard payload validation', () => {
     expect(
       isDashboardRevealAgentArgs({ repoId: 'repo-1', worktreeId: 'worktree-1', tabId: '' })
     ).toBe(false)
+    const chatReveal = {
+      repoId: 'repo-1',
+      worktreeId: 'worktree-1',
+      tabId: 'structured-agent-session-wrk-37-reviewer',
+      leafId: null
+    }
+    expect(isDashboardRevealAgentArgs({ ...chatReveal, chat: true })).toBe(true)
+    expect(isDashboardRevealAgentArgs({ ...chatReveal, chat: false })).toBe(false)
+    expect(isDashboardRevealAgentArgs({ ...chatReveal, chat: 'yes' })).toBe(false)
+  })
+
+  it('accepts a review link and rejects a malformed or unbounded one', () => {
+    const withReview = (review: unknown) =>
+      isDashboardSnapshot({ ...SNAPSHOT, cards: [{ ...SNAPSHOT.cards[0], review }] })
+
+    expect(
+      withReview({
+        number: 38,
+        state: 'open',
+        url: 'https://github.com/zpyoung/workday-digest-service/pull/38'
+      })
+    ).toBe(true)
+    expect(withReview({ number: 38, state: 'open', url: 38 })).toBe(false)
+    expect(
+      withReview({ number: 38, state: 'open', url: `https://github.com/${'x'.repeat(4_097)}` })
+    ).toBe(false)
   })
 })

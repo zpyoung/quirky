@@ -56,7 +56,7 @@ function resolveReview(
     hostedReview &&
     canUseParentPrChecksHostedReviewCacheEntry(worktree, hostedReview, hostedReviewEntry)
   ) {
-    return { number: hostedReview.number, state: hostedReview.state }
+    return { number: hostedReview.number, state: hostedReview.state, url: hostedReview.url }
   }
   const prEntry = getParentPrChecksGitHubPRCacheEntry({
     prCache: state.prCache,
@@ -67,7 +67,7 @@ function resolveReview(
   const review = canUseParentPrChecksGitHubPRCacheEntry(worktree, prEntry, hostedReviewEntry)
     ? hostedReviewInfoFromGitHubPRInfo(prEntry.data)
     : undefined
-  return review ? { number: review.number, state: review.state } : undefined
+  return review ? { number: review.number, state: review.state, url: review.url } : undefined
 }
 
 export function resolveDashboardCardContext(

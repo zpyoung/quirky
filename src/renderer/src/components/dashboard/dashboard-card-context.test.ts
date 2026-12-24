@@ -93,7 +93,7 @@ describe('resolveDashboardCardContext', () => {
         repo,
         worktree({ linkedPR: 42 })
       ).review
-    ).toEqual({ number: 42, state: 'draft' })
+    ).toEqual({ number: 42, state: 'draft', url: pr.url })
   })
 
   it('omits a matching suppressed GitHub PR and its review-presence signal', () => {

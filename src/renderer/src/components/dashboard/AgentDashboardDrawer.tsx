@@ -2,7 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useAppStore } from '@/store'
 import type { AgentSubjectReadIntent } from '@/attention/agent-subject-read-actions'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
-import { revealDashboardAgent } from './reveal-dashboard-agent'
+import {
+  dashboardAgentWorkspaceUnavailableMessage,
+  revealDashboardAgent
+} from './reveal-dashboard-agent'
 import { launchDashboardAgent } from './launch-dashboard-agent'
 import { AgentKanbanBoard } from '../dashboard-popout/AgentKanbanBoard'
 import type { AgentRevealArgs } from '../dashboard-popout/AgentTerminalDialog'
@@ -45,6 +48,8 @@ function AgentDashboardDrawerBody({
   onMenuOpenChange: (open: boolean) => void
 }): React.JSX.Element {
   const snapshot = useLiveDashboardSnapshot()
+  // Why: a toast sits behind this non-modal sheet, so the board says it itself.
+  const [revealNotice, setRevealNotice] = useState<string | null>(null)
 
   // In-window ack/reveal act on the local store directly — the pop-out's IPC
   // relay is gated to the pop-out renderer and would reject calls from here.
@@ -54,12 +59,13 @@ function AgentDashboardDrawerBody({
   const handleRevealAgent = useCallback(
     (args: AgentRevealArgs) => {
       if (revealDashboardAgent(args)) {
+        setRevealNotice(null)
         onFocusHandoff()
       } else {
-        onClose()
+        setRevealNotice(dashboardAgentWorkspaceUnavailableMessage())
       }
     },
-    [onClose, onFocusHandoff]
+    [onFocusHandoff]
   )
 
   // Switching to pop-out from the board hands the surface over rather than
@@ -77,6 +83,7 @@ function AgentDashboardDrawerBody({
       containerClassName="h-full w-full bg-transparent"
       onAckAgent={handleAckAgent}
       onRevealAgent={handleRevealAgent}
+      notice={revealNotice}
       onLaunchAgent={(args) => {
         if (launchDashboardAgent(args)) {
           onFocusHandoff()

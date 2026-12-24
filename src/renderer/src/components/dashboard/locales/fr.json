@@ -1,0 +1,8 @@
+{
+  "components": {
+    "agentBoard": {
+      "chatUnavailable": "Impossible d'ouvrir ici le chat de cet agent.",
+      "workspaceUnavailable": "L'espace de travail de cet agent n'est pas dans la barre latérale, il ne peut donc pas être ouvert depuis le tableau."
+    }
+  }
+}

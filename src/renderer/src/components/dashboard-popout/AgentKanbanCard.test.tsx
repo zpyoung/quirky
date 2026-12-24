@@ -104,7 +104,37 @@ describe('AgentKanbanCard', () => {
   afterEach(() => {
     cleanup()
     vi.clearAllMocks()
+    vi.unstubAllGlobals()
   })
+
+  it.each([
+    { number: 20, repo: 'workday-runewright', state: 'done', chatProvider: undefined },
+    { number: 35, repo: 'workday-shopscout', state: 'done', chatProvider: true },
+    { number: 34, repo: 'workday-runewright', state: 'working', chatProvider: undefined }
+  ] as const)(
+    'opens review #$number rather than the agent preview',
+    ({ number, repo, state, chatProvider }) => {
+      const openUrl = vi.fn()
+      const onOpenTerminal = vi.fn()
+      const url = `https://github.com/zpyoung/${repo}/pull/${number}`
+      vi.stubGlobal('api', { shell: { openUrl } })
+      renderCard({
+        card: card({
+          bucket: state,
+          dotState: state,
+          chatProvider,
+          review: { number, state: 'open', url }
+        }),
+        now: 2_000,
+        onOpenTerminal
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: `Open review #${number}` }))
+
+      expect(openUrl).toHaveBeenCalledWith(url)
+      expect(onOpenTerminal).not.toHaveBeenCalled()
+    }
+  )
 
   it('does not render an invented age when the start time is unknown', () => {
     renderCard({ card: card({ startedAt: 0 }), now: 2_000_000_000 })
