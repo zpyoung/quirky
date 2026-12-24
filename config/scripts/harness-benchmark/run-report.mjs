@@ -145,8 +145,13 @@ function compare(control, comparator, recordsOf) {
   }
 }
 
-/** Builds the report from an export alone, so that a replay needs no harness. */
-export function buildReport({ corpus, run, arms, records }) {
+/**
+ * Builds the report from an export alone, so that a replay needs no harness. It leaves out an arm
+ * with a withheld attempt, because its rates would have another denominator than the run's.
+ */
+export function buildReport({ corpus, run, arms: exportedArms, records, withheld }) {
+  const partialArmIds = new Set(withheld?.records.map(({ armId }) => armId))
+  const arms = exportedArms.filter(({ armId }) => !partialArmIds.has(armId))
   const recordsOf = (armId) => records.filter((record) => record.armId === armId)
   const ofRole = (role) => arms.filter((arm) => arm.role === role)
   return {

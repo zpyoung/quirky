@@ -23,9 +23,9 @@ const count = z.number().int().nonnegative()
 const contentWithheldBecause = z.enum([
   /** It holds a field that `portable-baseline-fields.ts` does not name. */
   'field-not-portable',
-  /** A value looks like a secret or like a path on somebody's machine. */
+  /** A value looks like a secret, an email address or a path on somebody's machine. */
   'value-not-portable',
-  /** A value repeats a hidden check or the reference answer. */
+  /** A value repeats a line of a hidden check or of the reference answer. */
   'held-out-answer'
 ])
 

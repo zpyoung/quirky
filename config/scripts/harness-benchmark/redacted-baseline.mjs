@@ -22,7 +22,7 @@ function reasonToWithhold(value, allowed, tasks) {
 }
 
 /** A record's digest covers all of it, so a record leaves whole or not at all. */
-function withoutContent(record, withheldBecause) {
+export function withoutContent(record, withheldBecause) {
   const { recordId, armId, configurationDigest, taskId, snapshotDigest, repetition } = record
   const { status } = record
   return {

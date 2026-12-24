@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util'
 import { readBaselineExport } from './baseline-export-v1.ts'
-import { importBaseline, importedCoverage } from './baseline-import.ts'
+import { NOTHING_IMPORTED, importBaseline, importedCoverage } from './baseline-import.ts'
 import { readJson } from './json-file.mjs'
 import { canonicalJson } from './run-records-v1.ts'
 import { buildReport, formatReport } from './run-report.mjs'
@@ -34,16 +34,16 @@ if (positionals.length === 0) {
 }
 
 const baselines = await Promise.all(positionals.map(readBaseline))
-let attempts = new Map()
+let imported = NOTHING_IMPORTED
 for (const [index, baseline] of baselines.entries()) {
-  const result = importBaseline(attempts, baseline)
+  const result = importBaseline(imported, baseline)
   if (!result.ok) {
     throw new Error(`${positionals[index]} cannot be imported:\n${result.problems.join('\n')}`)
   }
-  attempts = result.attempts
+  imported = result.imported
   console.log(`Import ${index + 1}: ${result.added} added, ${result.duplicates} already there`)
 }
-for (const arm of importedCoverage(attempts).arms) {
+for (const arm of importedCoverage(imported).arms) {
   const { armId, planned, scored, exported, withheld } = arm
   console.log(
     `${armId}: ${scored} scored of ${planned} planned, ${exported} exported, ${withheld} withheld`
@@ -52,10 +52,16 @@ for (const arm of importedCoverage(attempts).arms) {
 
 const [first] = baselines
 const report = buildReport(first)
-if (first.arms.length > 0) {
-  const { state } = first.coverage
-  console.log(`\nThe first baseline is ${state}. This covers its exported attempts.\n`)
-  console.log(formatReport(report))
+console.log(`\nThe first baseline is ${first.coverage.state}.`)
+for (const { armId, planned, scored, withheld } of first.coverage.arms) {
+  if (withheld > 0) {
+    console.log(
+      `No rates for ${armId}: ${withheld} of its ${planned} attempts are withheld (${scored} scored).`
+    )
+  }
+}
+if (report.arms.length > 0) {
+  console.log(`\n${formatReport(report)}`)
 }
 if (values.expect && canonicalJson(report) !== canonicalJson(await readJson(values.expect))) {
   fail('The baseline gives another report than the expected one.')

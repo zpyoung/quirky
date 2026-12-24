@@ -2,42 +2,66 @@ import type { BaselineAttempt, BaselineCoverage, BaselineExport } from './baseli
 import { coverageOf, isWithheld } from './baseline-export-v1.ts'
 import { digestOf } from './run-records-v1.ts'
 
-/** Attempts from any number of baselines, by the record id that stays the same between exports. */
-export type ImportedAttempts = ReadonlyMap<string, BaselineAttempt>
+/** What any number of baselines have given so far. */
+export type ImportedBaselines = {
+  /** By the record id that stays the same between exports. */
+  attempts: ReadonlyMap<string, BaselineAttempt>
+  /** The digest of the tasks and settings of each run, by run id. */
+  runs: ReadonlyMap<string, string>
+}
+
+export const NOTHING_IMPORTED: ImportedBaselines = { attempts: new Map(), runs: new Map() }
 
 export type BaselineImport =
-  | { ok: true; attempts: ImportedAttempts; added: number; duplicates: number }
+  | { ok: true; imported: ImportedBaselines; added: number; duplicates: number }
   | { ok: false; problems: string[] }
 
-const contentDigest = (attempt: BaselineAttempt): string =>
-  isWithheld(attempt) ? digestOf(attempt) : attempt.recordDigest
+/** Whether two attempts with one record id agree. A withheld one shows only its status. */
+const hasSameResult = (known: BaselineAttempt, attempt: BaselineAttempt): boolean =>
+  isWithheld(known) || isWithheld(attempt)
+    ? known.armId === attempt.armId && known.status === attempt.status
+    : known.recordDigest === attempt.recordDigest
 
 /**
  * Adds the attempts of a baseline that `readBaselineExport` accepted. One that is already there
- * counts once. One that is there with another result refuses the whole baseline.
+ * counts once, and its content is kept if either baseline holds it. The whole baseline is refused if
+ * one is there with another result, or if the run is there with other tasks or settings.
  */
 export function importBaseline(
-  held: ImportedAttempts,
-  { records, withheld }: BaselineExport
+  held: ImportedBaselines,
+  { corpus, run, records, withheld }: BaselineExport
 ): BaselineImport {
-  const attempts = new Map(held)
+  const runDigest = digestOf({ corpus, run })
+  if ((held.runs.get(run.runId) ?? runDigest) !== runDigest) {
+    return {
+      ok: false,
+      problems: [`run ${run.runId} was imported before with other tasks or settings`]
+    }
+  }
+  const attempts = new Map(held.attempts)
   const problems: string[] = []
   let duplicates = 0
   for (const attempt of [...records, ...withheld.records]) {
     const { recordId } = attempt
-    const known = held.get(recordId)
-    if (!known) {
-      attempts.set(recordId, attempt)
-    } else if (contentDigest(known) === contentDigest(attempt)) {
-      duplicates += 1
-    } else {
+    const known = held.attempts.get(recordId)
+    if (known && !hasSameResult(known, attempt)) {
       problems.push(`record ${recordId} was imported before with another result`)
+      continue
+    }
+    duplicates += known ? 1 : 0
+    if (!known || isWithheld(known)) {
+      attempts.set(recordId, attempt)
     }
   }
   return problems.length > 0
     ? { ok: false, problems }
-    : { ok: true, attempts, added: attempts.size - held.size, duplicates }
+    : {
+        ok: true,
+        imported: { attempts, runs: new Map(held.runs).set(run.runId, runDigest) },
+        added: attempts.size - held.attempts.size,
+        duplicates
+      }
 }
 
-export const importedCoverage = (attempts: ImportedAttempts): BaselineCoverage =>
+export const importedCoverage = ({ attempts }: ImportedBaselines): BaselineCoverage =>
   coverageOf([...attempts.values()])

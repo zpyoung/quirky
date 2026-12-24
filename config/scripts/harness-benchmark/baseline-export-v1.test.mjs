@@ -9,11 +9,11 @@ import {
   verdict,
   verified
 } from './assembled-run-records.mjs'
-import { readBaselineExport } from './baseline-export-v1.ts'
-import { importBaseline, importedCoverage } from './baseline-import.ts'
+import { readBaselineExport, sealBaseline } from './baseline-export-v1.ts'
+import { NOTHING_IMPORTED, importBaseline, importedCoverage } from './baseline-import.ts'
 import { heldOutAnswersIn } from './hidden-check-exposure.mjs'
 import { readJson } from './json-file.mjs'
-import { redactBaseline } from './redacted-baseline.mjs'
+import { redactBaseline, withoutContent } from './redacted-baseline.mjs'
 import { recordDigestFor } from './run-records-v1.ts'
 import { buildReport } from './run-report.mjs'
 import { loadCorpus } from './task-corpus.mjs'
@@ -50,6 +50,13 @@ const mixedRun = ({ stock = eachTask(verified(), timedOut), settings = {} } = {}
   ])
 
 const exported = (runRecords = mixedRun()) => redactBaseline(runRecords, CORPUS)
+const resealed = ({ corpus, run, arms, records, withheld }, changes) =>
+  sealBaseline({ corpus, run, arms, records, withheld, ...changes })
+const withFirstWithheld = (baseline, changes = {}) => {
+  const [first, ...records] = baseline.records
+  const withheld = { ...withoutContent(first, 'value-not-portable'), ...changes }
+  return resealed(baseline, { records, withheld: { arms: [], records: [withheld] } })
+}
 const problemsOf = (value) => readBaselineExport(value).problems ?? []
 const denominators = ({ arms }) =>
   Object.fromEntries(arms.map(({ armId, planned, scored }) => [armId, [planned, scored]]))
@@ -108,8 +115,8 @@ describe('importing', () => {
     baselines.reduce((held, baseline) => {
       const result = importBaseline(held, baseline)
       expect(result.problems).toBeUndefined()
-      return result.attempts
-    }, new Map())
+      return result.imported
+    }, NOTHING_IMPORTED)
 
   it('counts the same baseline once', () => {
     const once = imported(exported())
@@ -124,6 +131,46 @@ describe('importing', () => {
       ok: false,
       problems: [expect.stringContaining('imported before with another result')]
     })
+  })
+
+  it.each([
+    [
+      'task',
+      ({ corpus }) => ({
+        corpus: {
+          ...corpus,
+          tasks: corpus.tasks.map((task) => ({ ...task, taskDigest: 'b'.repeat(64) }))
+        }
+      })
+    ],
+    ['setting', ({ run }) => ({ run: { ...run, seed: run.seed + 1 } })]
+  ])('refuses a run it knows once a %s of that run has changed', (_what, change) => {
+    const second = resealed(exported(), change(exported()))
+    expect(problemsOf(second)).toEqual([])
+    expect(importBaseline(imported(exported()), second)).toEqual({
+      ok: false,
+      problems: [expect.stringContaining('imported before with other tasks or settings')]
+    })
+  })
+
+  it('takes a withheld attempt and its full copy for one, and keeps the full copy', () => {
+    const partial = withFirstWithheld(exported())
+    expect(problemsOf(partial)).toEqual([])
+    for (const [first, second] of [
+      [partial, exported()],
+      [exported(), partial]
+    ]) {
+      const result = importBaseline(imported(first), second)
+      expect(result).toMatchObject({ ok: true, added: 0, duplicates: 6 })
+      expect(importedCoverage(result.imported)).toEqual(exported().coverage)
+    }
+  })
+
+  it('refuses a withheld attempt that ended another way', () => {
+    const other = withFirstWithheld(exported(), { status: 'timed-out' })
+    expect(importBaseline(imported(exported()), other).problems).toEqual([
+      expect.stringContaining('imported before with another result')
+    ])
   })
 })
 
@@ -144,10 +191,13 @@ describe('denominators', () => {
       stock: eachTask(verified({ modelsServed: ['canary-of-first'] }), timedOut),
       settings: { contextFiles: false }
     })
-    const { coverage, records } = exported(source)
+    const baseline = exported(source)
+    const { coverage, records } = baseline
     expect(records).toHaveLength(5)
     expect(coverage).toMatchObject({ state: 'partial', arms: [{}, {}, { withheld: 1 }] })
     expect(denominators(coverage)).toEqual(denominators(buildReport(source)))
+    const complete = buildReport(source).arms.filter(({ armId }) => armId !== 'stock')
+    expect(buildReport(baseline).arms).toEqual(complete)
   })
 })
 
@@ -162,7 +212,9 @@ describe('what leaves the machine', () => {
   it.each([
     ['a mark of a hidden check', 'canary-of-second', 'held-out-answer'],
     ['a secret', `sk-${'a1'.repeat(16)}`, 'value-not-portable'],
-    ['a path in a home folder', 'local/Users/someone/model.gguf', 'value-not-portable']
+    ['an email address', 'local/someone@mail.example.com', 'value-not-portable'],
+    ['a path in a home folder', 'local/Users/someone/model.gguf', 'value-not-portable'],
+    ['a path in a temporary folder', 'local/var/folders/a1/model.gguf', 'value-not-portable']
   ])('withholds a record with %s and says why', (_what, name, withheldBecause) => {
     const baseline = exported(
       mixedRun({ stock: eachTask(verified({ modelsServed: [name] }), timedOut) })
