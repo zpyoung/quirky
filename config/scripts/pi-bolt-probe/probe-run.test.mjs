@@ -312,7 +312,7 @@ describe('running checks', () => {
 
   it.each([
     ['any process', () => true],
-    ['environments', (args) => args.includes('-Eww')]
+    ['environments', (args) => args.some((arg) => /eww/i.test(arg))]
   ])('finishes stopping and warns when ps cannot list %s', async (_name, matches) => {
     const fake = fakePiBolt()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -351,8 +351,7 @@ describe('running checks', () => {
   })
 })
 
-// finding a tool in its own process group needs the macOS `ps -Eww`
-describe.runIf(process.platform === 'darwin')('macOS process cleanup', () => {
+describe('process cleanup', () => {
   it.each([
     ['times out', () => new Promise(() => {})],
     [
