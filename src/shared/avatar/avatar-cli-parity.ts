@@ -91,6 +91,9 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   'heimdall list': { verb: 'heimdall:list' },
   'heimdall objective': { verb: 'heimdall:objectiveDetail' },
   'heimdall pause': { verb: 'heimdall:command' },
+  // Changing what the owner asked for is theirs to propose; the avatar reads scope in the detail.
+  'heimdall propose-requirements': { excluded: 'user-only' },
+  'heimdall requirements': { verb: 'heimdall:objectiveDetail' },
   'heimdall resume': { verb: 'heimdall:command' },
   'heimdall rm': { verb: 'heimdall.remove' },
   'heimdall set-concurrency': { verb: 'heimdall:command' },

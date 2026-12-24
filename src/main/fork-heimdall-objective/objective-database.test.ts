@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { task } from '../../shared/fork-heimdall-objective/decision-test-harness'
 import Database from '../sqlite/sync-database'
 import { OBJECTIVE_DATABASE_SCHEMA_VERSION, ObjectiveDatabase } from './objective-database'
 import { ObjectiveStore } from './objective-store'
@@ -48,6 +49,9 @@ describe('Objective database initialization', () => {
         'plan_patch',
         'plan_review',
         'plan_revision',
+        'requirement_mapping',
+        'requirement_proposal',
+        'requirement_revision',
         'revision_amendment',
         'review_verdict'
       ].sort()
@@ -341,6 +345,36 @@ describe('Objective database initialization', () => {
       ).toBeDefined()
     }
     expect(connection.pragma('user_version', { simple: true })).toBe(
+      OBJECTIVE_DATABASE_SCHEMA_VERSION
+    )
+  })
+
+  it('keeps a schema 6 objective exactly as it was and gives it no approved scope', () => {
+    const current = new ObjectiveDatabase(root)
+    const store = new ObjectiveStore(current)
+    const plan = store.ingestPlan({
+      watcherId: WATCHER_ID,
+      revisionNumber: 1,
+      dispatchId: 'planner-v6',
+      report: { plan: [task('core')] },
+      digest: 'digest-v6',
+      createdAtMs: 1
+    })
+    store.activatePlan({ watcherId: WATCHER_ID, ...plan, approvedAtMs: 2 })
+    const before = store.project(WATCHER_ID)
+    current
+      .connection()
+      .exec(
+        'DROP TABLE requirement_revision; DROP TABLE requirement_proposal; DROP TABLE requirement_mapping; PRAGMA user_version = 6;'
+      )
+    current.close()
+
+    const migrated = new ObjectiveDatabase(root)
+    opened.push(migrated)
+    const reopened = new ObjectiveStore(migrated)
+    expect(reopened.project(WATCHER_ID)).toEqual(before)
+    expect(reopened.requirements.approved(WATCHER_ID)).toBeNull()
+    expect(migrated.connection().pragma('user_version', { simple: true })).toBe(
       OBJECTIVE_DATABASE_SCHEMA_VERSION
     )
   })

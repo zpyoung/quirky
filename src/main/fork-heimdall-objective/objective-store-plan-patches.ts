@@ -7,12 +7,17 @@ import {
   PlannerReportSchema,
   type ObjectivePlanAssumption
 } from '../../shared/fork-heimdall-objective/plan-schema'
+import type { RequirementMapping } from '../../shared/fork-heimdall-objective/requirement-contract'
 import type Database from '../sqlite/sync-database'
 import type { ObjectiveDatabase } from './objective-database'
 import { runObjectiveMutation } from './objective-database-transaction'
 import { objectiveResultDigest } from './execution-context'
-import { amendObjectiveRevisionInTransaction } from './objective-store-amend-revision'
+import {
+  amendObjectiveRevisionInTransaction,
+  remapRevisionRequirementsInTransaction
+} from './objective-store-amend-revision'
 import { naturalId, parseJson, type RevisionAmendmentResult } from './objective-store-data'
+import { readRequirementMappings } from './objective-store-requirement-mappings'
 
 export type IngestPlanPatchArgs = {
   watcherId: string
@@ -22,6 +27,8 @@ export type IngestPlanPatchArgs = {
   report: PlannerRepairReport
   createdAtMs: number
   rejection?: string
+  /** Part of the patch's identity: two repairs can differ in nothing but what they map. */
+  requirementMappings?: readonly RequirementMapping[]
 }
 
 export type RejectPlanPatchArgs = {
@@ -114,15 +121,21 @@ function readPlanPatchRowByDispatch(
  */
 export function ingestPlanPatch(
   database: ObjectiveDatabase,
-  args: IngestPlanPatchArgs
+  args: IngestPlanPatchArgs,
+  afterStored?: (db: Database.Database, patchId: string) => void
 ): ObjectivePlanPatchRecord {
   const report = PlannerRepairReportSchema.parse(args.report)
   const payloadJson = JSON.stringify(report)
-  const digest = objectiveResultDigest(report)
+  const digest = objectiveResultDigest(
+    args.requirementMappings === undefined
+      ? report
+      : { report, requirements: args.requirementMappings }
+  )
   const id = naturalId('objective_plan_patch', args.watcherId, args.dispatchId)
   const status: ObjectivePlanPatchStatus = args.rejection === undefined ? 'pending' : 'rejected'
   const resolvedAtMs = args.rejection === undefined ? null : args.createdAtMs
   return runObjectiveMutation(database, (db) => {
+    const known = readPlanPatchRowByDispatch(db, args.watcherId, args.dispatchId) !== undefined
     db.prepare(
       `INSERT INTO plan_patch (
         id, watcher_id, revision_id, created_by_dispatch_id, repair_ordinal, payload_json, digest,
@@ -153,7 +166,11 @@ export function ingestPlanPatch(
     ) {
       throw new Error('Plan patch natural key was replayed with different content')
     }
-    return planPatchRecord(stored)
+    if (known || !afterStored) {
+      return planPatchRecord(stored)
+    }
+    afterStored(db, stored.id)
+    return planPatchRecord(readPlanPatchRowById(db, stored.id)!)
   })
 }
 
@@ -257,6 +274,14 @@ export function applyPlanPatch(
     const patchAssumptions = report.assumptions ?? []
     const mergedAssumptionsCount = previousAssumptions.length + patchAssumptions.length
 
+    const requirementMappings =
+      readRequirementMappings(db, { kind: 'patch', id: args.patchId }) ?? undefined
+    const { upsertTasks, dropTaskKeys } = report.repair
+    const amend =
+      upsertTasks.length === 0 && dropTaskKeys.length === 0 && requirementMappings
+        ? remapRevisionRequirementsInTransaction
+        : amendObjectiveRevisionInTransaction
+
     const result: ApplyPlanPatchResult =
       row.status === 'pending' && mergedAssumptionsCount > OBJECTIVE_PLAN_ASSUMPTIONS_MAX_ENTRIES
         ? {
@@ -264,16 +289,17 @@ export function applyPlanPatch(
             reason: 'assumptions-limit-exceeded',
             detail: assumptionsLimitRejection(mergedAssumptionsCount)
           }
-        : amendObjectiveRevisionInTransaction(db, {
+        : amend(db, {
             watcherId: args.watcherId,
             revisionId: row.revision_id,
             amendedAtMs: args.amendedAtMs,
             frozenTaskKeys: args.frozenTaskKeys,
+            ...(requirementMappings === undefined ? {} : { requirementMappings }),
             patch: {
               digest: row.digest,
               attestation: `planner-repair:${args.patchId}`,
-              upsertTasks: report.repair.upsertTasks,
-              dropTaskKeys: report.repair.dropTaskKeys
+              upsertTasks,
+              dropTaskKeys
             }
           })
 

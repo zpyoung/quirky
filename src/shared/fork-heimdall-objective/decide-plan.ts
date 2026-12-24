@@ -12,6 +12,7 @@ import {
 } from './decision-context'
 import { decidePlannerAction } from './decide-planner'
 import { decideObjectivePlanReviewGate } from './decide-plan-review'
+import { owedRequirementIds } from './decide-requirements'
 import { objectivePlanFailedDeviation } from './deviation-context'
 import type {
   ObjectivePendingReport,
@@ -107,7 +108,24 @@ export function decideObjectivePlan(
     .sort((left, right) => right.number - left.number)[0]
   if (!draft) {
     if (approved) {
-      return decideObjectivePlanPatchApplication(snapshot, ledger, attempts, reports, approved)
+      const application = decideObjectivePlanPatchApplication(
+        snapshot,
+        ledger,
+        attempts,
+        reports,
+        approved
+      )
+      if (application || owedRequirementIds(snapshot.world, 'revision', approved.id).length === 0) {
+        return application
+      }
+      return decidePlannerAction(
+        snapshot,
+        ledger,
+        attempts,
+        reports,
+        'replan-after-block',
+        approved.number
+      )
     }
     // a round-1 plan-review `revise` is the only way a revision reaches 'rejected'; redispatching
     // against its own number (not 0) stops decidePlannerAction from treating its already-landed

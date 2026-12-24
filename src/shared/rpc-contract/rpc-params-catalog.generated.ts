@@ -31,6 +31,10 @@ import {
 } from '../desktop-browser-bridge-protocol'
 import { RegisterDeviceKeyParamsSchema } from '../device-key-registration-contract'
 import {
+  ObjectiveRequirementProposalRequestSchema,
+  ObjectiveRequirementsRequestSchema
+} from '../fork-heimdall-objective/requirement-api'
+import {
   BlockedOperationAnswerRequestSchema,
   EmptyHeimdallRequestSchema,
   HeimdallUnsubscribeRequestSchema,
@@ -1510,6 +1514,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'heimdall:detail': WatcherTargetSchema,
   'heimdall:fleet': EmptyHeimdallRequestSchema,
   'heimdall:objectiveDetail': WatcherTargetSchema,
+  'heimdall:objectiveRequirements': ObjectiveRequirementsRequestSchema,
+  'heimdall:proposeObjectiveRequirements': ObjectiveRequirementProposalRequestSchema,
   'heimdall:subscribe': EmptyHeimdallRequestSchema,
   'heimdall:unsubscribe': HeimdallUnsubscribeRequestSchema,
   'host.gitBash.isAvailable': null,
