@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { AVATAR_ISSUE_WORK_REQUESTS } from '../../../tests/fixtures/avatar-issue-work-requests'
+import { z } from 'zod'
+import {
+  AVATAR_ISSUE_WORK_REQUESTS,
+  AVATAR_PROJECT_MANIFESTS
+} from './avatar-issue-work-requests.test-fixture'
 import {
   BILLING_WORKTREE,
   REMOTE_HOST,
@@ -8,7 +12,7 @@ import {
   userTurn
 } from './avatar-gate.test-fixture'
 import { PROJECT, FOLDER, setupIssueAction } from './avatar-issue-create.test.fixture'
-import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
+import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from './avatar-rpc-port'
 
 describe('typed jobs include recording their issues', () => {
   it.each(
@@ -26,8 +30,22 @@ describe('typed jobs include recording their issues', () => {
         projects: names.map((name) => ({ id: name, displayName: name, sourceRepoIds: [name] }))
       }))
       harness.rpc.on(hostId, 'repo.list', () => ({
-        repos: names.map((name) => ({ id: name, displayName: name }))
+        repos: names.map((name) => ({ id: name, displayName: name, path: `/work/${name}` }))
       }))
+      harness.rpc.on(hostId, 'files.read', (params) => {
+        const { worktree, relativePath } = z
+          .object({ worktree: z.string(), relativePath: z.string() })
+          .parse(params)
+        const content =
+          AVATAR_PROJECT_MANIFESTS[worktree.replace('path:/work/', '')]?.[relativePath]
+        if (content === undefined) {
+          throw new AvatarRpcCallError(
+            'runtime_error',
+            `ENOENT: no such file or directory, open '/work/${relativePath}'`
+          )
+        }
+        return { worktree, relativePath, content, truncated: false, byteLength: content.length }
+      })
       const screenWorktreeId = 'workday-pando::/work/pando'
       harness.rpc.on(hostId, 'worktree.list', () => ({
         worktrees: [

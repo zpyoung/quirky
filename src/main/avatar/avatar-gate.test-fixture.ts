@@ -103,6 +103,8 @@ export type FakeRpc = AvatarRpcPort & {
 
 const READ_METHODS = new Set([
   'repo.list',
+  'files.read',
+  'folderWorkspace.list',
   'project.list',
   'worktree.list',
   'worktree.show',

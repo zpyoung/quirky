@@ -5,6 +5,7 @@ import {
   type TurnScope
 } from '../../shared/avatar/avatar-types'
 import type { AvatarTurnContext } from './avatar-gate-contract'
+import { readRepoAppNames } from './avatar-repo-app-names'
 import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
 import { resolveAvatarTarget, type ResolvedAvatarTarget } from './avatar-target-resolution'
 
@@ -23,7 +24,9 @@ export type TurnScopeLookups = {
 const WORKTREE_LIST_LIMIT = 500
 
 const REPO_LIST = z.looseObject({
-  repos: z.array(z.looseObject({ id: z.string(), displayName: z.string() }))
+  repos: z.array(
+    z.looseObject({ id: z.string(), displayName: z.string(), path: z.string().optional() })
+  )
 })
 const PROJECT_LIST = z.looseObject({
   projects: z.array(
@@ -209,6 +212,67 @@ function namedCatalogNames(
   return selected
 }
 
+const FOLDER_LIST = z.looseObject({
+  folderWorkspaces: z.array(z.looseObject({ name: z.string() }))
+})
+
+/**
+ * Repos whose own app name the text uses, when no other repo, project or folder workspace on the
+ * host claims it. Nothing when any of those names could not be read.
+ */
+async function reposNamedByAppName(
+  lookups: TurnScopeLookups,
+  hostId: string,
+  catalog: HostCatalog,
+  text: string
+): Promise<string[]> {
+  const [appNames, folders] = await Promise.all([
+    readRepoAppNames(lookups.rpc, hostId, catalog.repos),
+    safeRead(lookups.rpc, hostId, 'folderWorkspace.list', {}, FOLDER_LIST)
+  ])
+  if (appNames === null || folders === null) {
+    return []
+  }
+  const normalizedText = normalizedName(text)
+  const claims = (owner: string, name: string): boolean =>
+    mentionsWholeWord(normalizedName(owner), name)
+  const owners = (name: string): Set<string> => {
+    const claimed = new Set<string>()
+    for (const repo of catalog.repos) {
+      const names = [repo.displayName, ...(appNames.get(repo.id)?.claimed ?? [])]
+      if (names.some((owner) => claims(owner, name))) {
+        claimed.add(`repo:${repo.id}`)
+      }
+    }
+    for (const project of catalog.projects) {
+      if (claims(project.displayName, name)) {
+        const repos = project.sourceRepoIds.length > 0 ? project.sourceRepoIds : [project.id]
+        for (const id of repos) {
+          claimed.add(`repo:${id}`)
+        }
+      }
+    }
+    for (const folder of folders.folderWorkspaces) {
+      if (claims(folder.name, name)) {
+        claimed.add(`folder:${folder.name}`)
+      }
+    }
+    return claimed
+  }
+  return catalog.repos
+    .filter((repo) =>
+      (appNames.get(repo.id)?.naming ?? []).some((appName) => {
+        const name = normalizedName(appName)
+        if (!mentionsWholeWord(normalizedText, name)) {
+          return false
+        }
+        const claimed = owners(name)
+        return claimed.size === 1 && claimed.has(`repo:${repo.id}`)
+      })
+    )
+    .map((repo) => repo.id)
+}
+
 async function addUserTurnHost(
   lookups: TurnScopeLookups,
   hostId: string,
@@ -242,6 +306,9 @@ async function addUserTurnHost(
     ) {
       sets.repoIds.add(repo.id)
     }
+  }
+  for (const repoId of await reposNamedByAppName(lookups, hostId, catalog, text)) {
+    sets.repoIds.add(repoId)
   }
   for (const project of catalog.projects) {
     if (
