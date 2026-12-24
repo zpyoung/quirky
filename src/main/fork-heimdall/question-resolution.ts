@@ -71,6 +71,16 @@ export function getQuestionEscalationsToResolve(
   return transitions
 }
 
+export function isWorkerQuestionOpen(
+  ledger: WatcherLedger,
+  watcherId: string,
+  messageId: string
+): boolean {
+  return getQuestionEscalationsToResolve(ledger, watcherId, messageId).some(
+    (transition) => transition.status === 'resolved'
+  )
+}
+
 /**
  * The ledger entries that retire a worker question nobody can answer any more, plus the evidence
  * recording why. Empty when the escalation is already closed, so callers can treat it as idempotent.
