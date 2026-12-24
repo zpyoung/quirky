@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { Locator, Page, TestInfo } from '@stablyai/playwright-test'
@@ -112,7 +112,8 @@ function viewOf(tag: string): SavedWorkspaceView {
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   const cdp = await page.context().newCDPSession(page)
   const screenshot = await cdp.send('Page.captureScreenshot')
-  const file = testInfo.outputPath(`${name}.png`)
+  const file = testInfo.outputPath('appearance-screenshots', `${name}.png`)
+  mkdirSync(path.dirname(file), { recursive: true })
   writeFileSync(file, Buffer.from(screenshot.data, 'base64'))
   await testInfo.attach(`${name}.png`, { path: file, contentType: 'image/png' })
   await cdp.detach()
