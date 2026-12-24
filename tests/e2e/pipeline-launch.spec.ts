@@ -86,6 +86,12 @@ export default definePlugin({ prepare(registry) {
     if (input.action === 'oneOff.preflight') {
       return { workspaceKind: 'git', activeRunId: null, warnings: [], pipelines: ['bug-fix', 'feature'].map(id => ({ id, available: true })) }
     }
+    if (input.action === 'oneOff.start') {
+      if (input.projectKey !== 'project:shopscout' || input.payload.pipelineId !== 'feature' || input.payload.workspaceId !== 'worktree:shopscout::/workspaces/used-near-me' || input.payload.workspaceLabel !== 'used-near-me' || !input.payload.goal) {
+        throw new Error('A workspace launch must carry Feature, the workspace and what I want')
+      }
+      return { status: 'refused', code: 'one_off_run_active', reason: 'Workspace already has an active one-off run.' }
+    }
     if (input.action === 'run.stop') {
       if (!run || input.projectKey !== 'project:digest' || input.payload.runId !== run.runId) {
         throw new Error('Stop must target the displayed run')
@@ -143,14 +149,15 @@ export default definePlugin({ prepare(registry) {
   })
   await expect(frame.getByLabel('Project or folder')).toHaveValue(projectKey)
   await frame.getByRole('button', { name: 'Feature (r1)' }).click()
-  await expect(
-    frame.getByText(
-      "A pipeline can't start directly in used-near-me from here yet. Choose an existing workstream to run its brief."
-    )
-  ).toBeVisible()
-  await expect(frame.getByLabel('Run on').locator('option[value="workspace"]')).toHaveCount(0)
-  await expect(frame.getByLabel('What do you want done?')).toHaveCount(0)
+  await expect(frame.getByLabel('Run on')).toHaveValue('workspace')
+  await expect(frame.getByLabel('Run on').locator('option[value="workspace"]')).toHaveText(
+    'used-near-me'
+  )
   await expect(frame.getByRole('button', { name: 'Run pipeline', exact: true })).toBeDisabled()
+  await frame
+    .getByLabel('What you want')
+    .fill('a button that copies an answer, with its links and prices')
+  await expect(frame.getByRole('button', { name: 'Run pipeline', exact: true })).toBeEnabled()
   const cdp = await page.context().newCDPSession(page)
   const capture = async (name: string) => {
     await frame.locator('main').evaluate(async () => {
@@ -173,6 +180,10 @@ export default definePlugin({ prepare(registry) {
   }
   try {
     await capture('shopscout-pipeline-launch.png')
+    await frame.getByRole('button', { name: 'Run pipeline', exact: true }).click()
+    await expect(frame.getByRole('alert')).toHaveText(
+      'A pipeline is already running in used-near-me. Open Run History to see it.'
+    )
     await expect(frame.getByRole('tab', { name: 'Library' })).toHaveAttribute(
       'aria-selected',
       'true'

@@ -177,9 +177,45 @@ function actionError(error, fallback) {
   return fallback
 }
 
+const WORKSPACE_TARGET = 'workspace'
+
+function workspaceBlock(selected) {
+  const preflight = state.preflight
+  if (!preflight) {
+    return `Quirky couldn't check ${workspaceName()}. Press Refresh and try again.`
+  }
+  if (preflight.workspaceKind === 'unavailable') {
+    return "This workspace can't be reached from here."
+  }
+  if (preflight.activeRunId) {
+    return `A pipeline is already running in ${workspaceName()}. Open Run History to see it.`
+  }
+  const entry = preflight.pipelines?.find((p) => p.id === selected.id)
+  if (entry?.blockedReason === 'needs-git') {
+    return `${selected.name} needs a git worktree, and ${workspaceName()} is a folder. Choose another pipeline.`
+  }
+  if (entry && !entry.available) {
+    return `${selected.name} can't run here. Choose another pipeline.`
+  }
+  return ''
+}
+
+function oneOffRefusal(result) {
+  if (result.code === 'one_off_run_active') {
+    return `A pipeline is already running in ${workspaceName()}. Open Run History to see it.`
+  }
+  if (result.code === 'one_off_goal_required') {
+    return 'Say what you want done, then press Run pipeline.'
+  }
+  return result.reason || 'The pipeline did not start. Refresh and try again.'
+}
+
 function renderLaunch(selected) {
+  const onWorkspace = Boolean(state.workspaceId) && state.target === WORKSPACE_TARGET
   const target = el('select', { 'aria-label': 'Run on', disabled: state.busy || undefined }, [
-    el('option', { value: '', text: 'Choose a workstream' }),
+    state.workspaceId
+      ? el('option', { value: WORKSPACE_TARGET, text: workspaceName() })
+      : el('option', { value: '', text: 'Choose a workstream' }),
     ...state.scopes.map((scope) => el('option', { value: scope.scopeId, text: scope.name }))
   ])
   target.value = state.target
@@ -192,28 +228,33 @@ function renderLaunch(selected) {
   const activeRun = state.runs.find(
     (r) => r.scopeId === state.target && r.status === 'running'
   )?.runId
+  const blocked = onWorkspace ? workspaceBlock(selected) : ''
   const canStart = () =>
     !state.busy &&
     state.workstreams.available &&
     selected.valid &&
     !selected.archivedAt &&
-    state.scopes.some((scope) => scope.scopeId === state.target) &&
-    !activeRun
+    (onWorkspace
+      ? !blocked && Boolean(state.goal.trim())
+      : state.scopes.some((scope) => scope.scopeId === state.target) && !activeRun)
   const goal = el('textarea', {
     rows: 3,
     maxlength: 1500,
-    placeholder: 'Add to the workstream brief (optional)',
+    placeholder: onWorkspace ? 'Say what you want done' : 'Add to the workstream brief (optional)',
+    required: onWorkspace || undefined,
+    'aria-required': onWorkspace ? 'true' : undefined,
     disabled: state.busy || undefined
   })
   goal.value = state.goal
-  goal.addEventListener('input', () => {
-    state.goal = goal.value
-  })
   const submit = el('button', {
     type: 'button',
     className: 'primary-action',
     text: 'Run pipeline',
     disabled: !canStart() || undefined
+  })
+  goal.addEventListener('input', () => {
+    state.goal = goal.value
+    submit.disabled = !canStart()
   })
   const form = el(
     'div',
@@ -221,20 +262,16 @@ function renderLaunch(selected) {
     [
       el('label', { text: 'Run on' }, [target]),
       el('label', { text: 'What you want' }, [goal]),
-      state.workspaceId
-        ? el('p', {
-            text: `A pipeline can't start directly in ${workspaceName()} from here yet. Choose an existing workstream to run its brief.`
-          })
-        : null,
-      state.workspaceId && state.preflight?.workspaceKind === 'unavailable'
-        ? el('p', { text: "This workspace can't be reached from here." })
-        : null,
-      state.scopes.length === 0
+      blocked ? el('p', { text: blocked }) : null,
+      ...(onWorkspace && !blocked
+        ? (state.preflight.warnings || []).map((warning) => el('p', { text: warning }))
+        : []),
+      !state.workspaceId && state.scopes.length === 0
         ? el('p', {
             text: 'Create a workstream with your request in Workstreams, then refresh this page.'
           })
         : null,
-      activeRun
+      !onWorkspace && activeRun
         ? el('p', { text: 'A pipeline is already running here. Open Run History to inspect it.' })
         : null,
       state.launchError ? el('p', { role: 'alert', text: state.launchError }) : null,
@@ -251,18 +288,34 @@ function renderLaunch(selected) {
     const projectKey = state.projectKey
     render()
     try {
-      const result = await invoke('panel.action', {
-        projectKey,
-        action: 'run.apply',
-        payload: {
-          operationId: state.operationId,
-          pipelineId: selected.id,
-          scopeId: state.target,
-          ...(state.goal.trim() ? { goal: state.goal.trim() } : {})
-        }
-      })
+      const result = onWorkspace
+        ? await invoke('panel.action', {
+            projectKey,
+            action: 'oneOff.start',
+            payload: {
+              operationId: state.operationId,
+              pipelineId: selected.id,
+              workspaceId: state.workspaceId,
+              workspaceLabel: workspaceName(),
+              goal: state.goal.trim()
+            }
+          })
+        : await invoke('panel.action', {
+            projectKey,
+            action: 'run.apply',
+            payload: {
+              operationId: state.operationId,
+              pipelineId: selected.id,
+              scopeId: state.target,
+              ...(state.goal.trim() ? { goal: state.goal.trim() } : {})
+            }
+          })
       if (result.status === 'refused') {
         state.operationId = null
+        if (onWorkspace) {
+          state.launchError = oneOffRefusal(result)
+          return
+        }
         throw new Error(result.reason || 'Pipeline did not start.')
       }
       state.operationId = null
@@ -698,7 +751,7 @@ async function openPendingSlot() {
   state.projectKey = projectKey
   scopeSelect.value = projectKey
   state.workspaceId = /^(worktree|folder):/.test(resourceId || '') ? resourceId : ''
-  state.target = ''
+  state.target = state.workspaceId ? WORKSPACE_TARGET : ''
   keptPipelineId = null
   state.selectedId = null
   state.selectedRunId = null
