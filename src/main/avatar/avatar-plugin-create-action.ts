@@ -18,6 +18,7 @@ const ACTIONS = PluginRunActionParams.omit({ input: true })
     createSummary: z.string().trim().min(1).max(128).optional(),
     statusSummary: z.string().trim().min(1).max(128).optional(),
     readOnly: z.boolean().optional(),
+    listedInFull: z.literal(true).optional(),
     inputSchema: z.looseObject({
       type: z.literal('object'),
       properties: z.record(z.string(), z.union([z.boolean(), z.looseObject({})])),
@@ -38,6 +39,14 @@ const PROJECTS = z.looseObject({
 const FOLDERS = z.looseObject({
   folderWorkspaces: z.array(z.looseObject({ id: z.string(), name: z.string() }))
 })
+
+// a refusal past this size could be cut before the avatar reads it, like an oversized listing
+const SCHEMA_HINT_LIMIT = 8 * 1024
+
+function schemaHint(action: z.infer<typeof ACTIONS>[number]): string {
+  const schema = JSON.stringify(action.inputSchema)
+  return schema.length > SCHEMA_HINT_LIMIT ? '' : ` Its input schema is ${schema}`
+}
 
 export type AvatarPluginCreation = {
   context: AvatarRuleContext
@@ -74,13 +83,28 @@ export async function planPluginCreation(
       )
     : undefined
   if (action === undefined) {
-    return null
+    const listed = catalog?.success
+      ? catalog.data.filter(
+          (candidate) =>
+            candidate.pluginKey === params.pluginKey && candidate.projectKey === params.projectKey
+        )
+      : []
+    // an older host or a cut listing can omit real actions, which the host may still run
+    if (!listed.some((candidate) => candidate.listedInFull === true)) {
+      return null
+    }
+    const generations = [...new Set(listed.map((candidate) => candidate.generation))]
+    throw svc.refuse(
+      frame,
+      'invalid_args',
+      `No action ran. ${params.pluginKey} has no action named "${params.name}" for ${params.projectKey}. Its listed actions are: ${listed.map((candidate) => candidate.name).join(', ')}. Its current generation is ${generations.join(' or ')}. Retry with the exact listed name and that generation.`
+    )
   }
   if (action.generation !== params.generation) {
     throw svc.refuse(
       frame,
       'invalid_args',
-      'No action ran. Refresh plugins.listActions on this host and retry with its current generation and input schema.'
+      `No action ran. ${params.pluginKey} is at generation ${action.generation} for ${params.projectKey}, not ${params.generation}. Retry ${action.name} with that generation. Refresh plugins.listActions only if the retry is refused again.${schemaHint(action)}`
     )
   }
   let inputSchema: z.ZodType
@@ -97,7 +121,7 @@ export async function planPluginCreation(
     throw svc.refuse(
       frame,
       'invalid_args',
-      `No action ran. Fix the fields before retrying: ${fields.join('; ')}`
+      `No action ran. Fix the fields before retrying: ${fields.join('; ')}.${schemaHint(action)}`
     )
   }
   const issueUpdate = action.statusSummary !== undefined

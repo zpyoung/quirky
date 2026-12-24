@@ -276,9 +276,13 @@ describe('read-only plugin actions through the avatar', () => {
     })
     harness.rpc.on(REMOTE_HOST, 'plugins.listActions', () => catalog)
     const { readOnly: _readOnly, ...args } = call.args
+    // a complete listing without the name sends the call back before any card
     await expect(harness.gate.invoke(SESSION_ID, { ...call, args })).rejects.toMatchObject({
-      code: 'avatar_floor_declined'
+      code: failure === 'wrong-action' ? 'invalid_args' : 'avatar_floor_declined'
     })
+    if (failure === 'wrong-action') {
+      expect(harness.floor.holds).toEqual([])
+    }
     expect(harness.rpc.calls.some(({ hostId }) => hostId === REMOTE_HOST)).toBe(false)
     expect(invokeCommand).not.toHaveBeenCalled()
   })

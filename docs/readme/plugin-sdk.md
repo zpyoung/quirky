@@ -182,6 +182,9 @@ and plugin.
 
 The local Avatar calls `plugins.listActions` to discover the selected project's
 actions. The host intersects approved declarations with the live tool catalog.
+Every declared read is listed. Writes are listed per plugin and project, whole or
+not at all, within a size budget, and each entry of a project listed whole carries
+`listedInFull: true`.
 `plugins.runAction` takes the listed plugin key, project key, generation, version,
 name and a matching input object. It uses Avatar's scoped write policy. A reload,
 disabled plugin or revoked grant invalidates the selection.
@@ -189,8 +192,12 @@ disabled plugin or revoked grant invalidates the selection.
 The Pipelines plugin exposes `runs_apply` and `one_off_start`. Workstreams exposes
 `workstreams_create`, which can start its coordinator with `launchOrchestrator: true`.
 Each `plugins.runAction` request is held for the owner's approval of the exact action
-and input before execution. These actions don't let Avatar answer owner-only stage
-or workstream decisions.
+and input before execution. A request whose name isn't among a plugin and project's
+actions listed in full, whose generation is stale, or whose input doesn't match the
+listed schema, is sent back to Avatar before any approval is shown. The refusal names
+the listed actions, the plugin's current generation and the action's input schema, so
+Avatar can retry without reading the listing again. These actions don't let Avatar answer
+owner-only stage or workstream decisions.
 
 ## Migrations and downgrades
 
