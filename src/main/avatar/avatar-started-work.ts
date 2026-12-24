@@ -5,7 +5,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { isRootAgentJournalItem } from '../../shared/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import { endAvatarChatReportWait, pendingAvatarChatReport } from './avatar-chat-follow-up'
-import { personSentTurn, sendOpenedTurn, type AvatarJournalPage } from './avatar-turn-reading'
+import { sendOpenedTurn, type AvatarJournalPage } from './avatar-turn-reading'
 import { offerToAvatar } from './avatar-offer'
 import {
   automationRunOfferInput,
@@ -39,7 +39,7 @@ export function isAvatarStartedTarget(
 }
 
 /**
- * Offers one report for the message the avatar is waiting on, unless a person took the chat over.
+ * Offers one report for the avatar's awaited message, even when a person adds a follow-up.
  * Failures keep their existing recap and notification path.
  */
 export async function offerAvatarTurnCompletion(
@@ -80,16 +80,6 @@ export async function offerAvatarTurnCompletion(
         submission.clientMessageId === wait.messageId ||
         (wait.queuedMessageId !== undefined && submission.queuedMessageId === wait.queuedMessageId)
     )
-    const takenOver = page.submissions.some(
-      (submission) =>
-        submission !== awaited &&
-        submission.submittedAt >= wait.requestedAt &&
-        personSentTurn(page, {}, submission.clientMessageId)
-    )
-    if (takenOver) {
-      endAvatarChatReportWait(wait)
-      return
-    }
     const reported = page.items.some((item) => {
       const lifecycle = isRootAgentJournalItem(item) ? readAgentJournalTurn(item.body) : null
       return (
