@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { WorkstreamClose } from './domain/workstream-close'
 import { WorkstreamCoordination } from './domain/workstream-coordination'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
+import { resubmitOpenQuestions } from './domain/workstream-decision-resubmit'
 import { WorkstreamDecisions } from './domain/workstream-decisions'
 import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
 import { withinSyncDeadline } from './domain/workstream-sync-deadline'
@@ -209,6 +210,8 @@ export default definePlugin({
           ...context.ownerApprovals,
           changes: (input) =>
             withinSyncDeadline(approvalDeadline, () => context.ownerApprovals.changes(input)),
+          submit: (input) =>
+            withinSyncDeadline(approvalDeadline, () => context.ownerApprovals.submit(input)),
           withdraw: (input) =>
             withinSyncDeadline(approvalDeadline, () => context.ownerApprovals.withdraw(input))
         },
@@ -266,6 +269,7 @@ export default definePlugin({
                 approvalCursors[projectKey] = cursor
               }
               await services.decisions.deliverSettlements(projectKey)
+              await resubmitOpenQuestions(services.db, syncContext.ownerApprovals, projectKey)
             } catch (error) {
               console.error('Could not sync Workstream answers', projectKey, error)
             }
