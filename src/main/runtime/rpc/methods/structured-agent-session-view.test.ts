@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentJournalItemKey } from '../../../../shared/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session-journal-types'
 import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../shared/view-spec/view-spec-catalog-interaction'
@@ -193,6 +193,20 @@ describe('agentSession.view.* authority', () => {
 
     expect(failures.map((each) => each.code)).toEqual(Array(4).fill('not-found'))
     expect(await views()).toEqual([])
+  })
+
+  it('refuses a write on a host that may only read the chat, and still reads it', async () => {
+    const viewId = await openView(SPEC)
+    const before = await views()
+    const readOnly = vi.spyOn(hostTestState().store, 'readOnly', 'get').mockReturnValue(true)
+
+    const error = await viewFailure(writeView('update', { viewId, spec: SPEC }))
+    const read = await readView(viewId)
+    readOnly.mockRestore()
+
+    expect(error.code).toBe('session-refused')
+    expect(read).toMatchObject({ version: 1, spec: SPEC })
+    expect(await views()).toEqual(before)
   })
 
   it('refuses a call with no session claim or another session', async () => {
