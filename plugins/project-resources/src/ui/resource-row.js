@@ -113,13 +113,13 @@ function rowButtons(row, actions) {
 }
 
 /** The same moves as dragging, for a keyboard or a screen reader. */
-function orderButtons(row, { neighbors, move }, quiet) {
-  const { first, last, beforePrevious, next } = neighbors(row)
+function orderButtons(row, { neighbors, move, moveDown }, quiet) {
+  const { first, last, beforePrevious } = neighbors(row)
   return [
     quiet('Move up', 'up', () => move(row, beforePrevious, 'up'), 'Move {name} up', {
       disabled: first ? '' : null
     }),
-    quiet('Move down', 'down', () => move(row, next, 'down'), 'Move {name} down', {
+    quiet('Move down', 'down', () => moveDown(row), 'Move {name} down', {
       disabled: last ? '' : null
     })
   ]

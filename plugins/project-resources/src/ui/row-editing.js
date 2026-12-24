@@ -5,6 +5,7 @@ import { resourceRow } from './resource-row.js'
 import { isEdited, isForm, ROW_CHANGES } from './row-changes.js'
 
 export const NEEDS_PURPOSE = 'Say why it matters in this collection.'
+const ORDER_CHANGED = 'The order changed somewhere else. Check it and move this again.'
 
 /** Draws the rows and runs the one change that can be open in them. */
 export function createRowEditing(panel, list) {
@@ -52,6 +53,7 @@ export function createRowEditing(panel, list) {
           copy: (text) =>
             copyText(text) ? say('Copied.') : say("Couldn't copy. Try again.", true),
           move: (moved, after, used) => void move(moved, after, used),
+          moveDown: (moved) => void moveDown(moved),
           drop: moveBeside,
           showCollection: (collectionId) => panel.goTo(state.key, collectionId),
           save: () => void commit(),
@@ -186,7 +188,7 @@ export function createRowEditing(panel, list) {
     }
     open = null
     render()
-    say('The order changed somewhere else. Check it and move this again.', true)
+    say(ORDER_CHANGED, true)
   }
 
   function focusAfter({ id, kind, used }) {
@@ -204,7 +206,7 @@ export function createRowEditing(panel, list) {
     const index = memberIndex(membership.id)
     return {
       first: index === 0,
-      last: index === state.rows.length - 1,
+      last: index === state.rows.length - 1 && !state.cursor,
       beforePrevious: state.rows[index - 2]?.membership.id ?? null,
       next: state.rows[index + 1]?.membership.id ?? null
     }
@@ -217,6 +219,22 @@ export function createRowEditing(panel, list) {
     begin(row, 'move', { after, used, quiet: true, revision: state.collection.revision })
     if (open?.quiet && open.id === row.entry.id) {
       await commit()
+    }
+  }
+
+  /** The row to pass can be on a page that isn't loaded yet. */
+  async function moveDown(row) {
+    if (panel.isBusy()) {
+      return
+    }
+    const { revision } = state.collection
+    if (!neighbors(row).next && !(await read({ append: true }))) {
+      return
+    }
+    if (state.collection.revision === revision) {
+      await move(row, neighbors(row).next, 'down')
+    } else {
+      say(ORDER_CHANGED, true)
     }
   }
 

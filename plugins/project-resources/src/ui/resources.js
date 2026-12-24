@@ -333,7 +333,8 @@ async function saveResource() {
     return
   }
   submission = null
-  if (result.code === 'revision_conflict') {
+  // Only the collection can be missing here, and a read says so.
+  if (['revision_conflict', 'not_found'].includes(result.code)) {
     if (await read()) {
       say('This collection changed somewhere else. Your text is kept. Try again.', true)
     }

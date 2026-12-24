@@ -1,4 +1,4 @@
-import type { FrameLocator, Page, TestInfo } from '@stablyai/playwright-test'
+import type { FrameLocator, Locator, Page, TestInfo } from '@stablyai/playwright-test'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -150,6 +150,21 @@ async function press(frame: FrameLocator, name: string) {
   await expect(button).toBeEnabled()
   await button.dispatchEvent('click')
 }
+
+/** A hidden window's frame drops real input until it has painted. */
+async function acceptInput(page: Page, target: Locator) {
+  await paintHiddenWindow(page)
+  await expect
+    .poll(async () => {
+      await target.hover()
+      return target.evaluate((element) => element.matches(':hover'))
+    })
+    .toBe(true)
+}
+
+/** A hidden window's frame can hold the keyboard while its document has no window focus. */
+const expectKeyboardOn = (target: Locator) =>
+  expect.poll(() => target.evaluate((element) => element === document.activeElement)).toBe(true)
 
 async function showScope(frame: FrameLocator, key: string) {
   await frame.getByLabel('Project or folder').selectOption(key)
@@ -323,6 +338,7 @@ async function curate(testInfo: TestInfo, base: string, repository: string) {
     await approve(page)
     let frame = await openResources(page)
     await showScope(frame, project)
+    await acceptInput(page, frame.locator('#refresh'))
     const feedback = frame.locator('#feedback')
     const rows = () => frame.locator('#resources > li')
     const activate = (name: string) =>
@@ -330,7 +346,7 @@ async function curate(testInfo: TestInfo, base: string, repository: string) {
     const createCollection = async (name: string) => {
       await activate('New collection')
       const field = frame.getByLabel('Collection name')
-      await expect(field).toBeFocused()
+      await expectKeyboardOn(field)
       await field.fill(name)
       await field.press('Enter')
       await expect(feedback).toHaveText('Collection created.')
@@ -376,19 +392,12 @@ async function curate(testInfo: TestInfo, base: string, repository: string) {
     await activate(`Move ${markupName} up`)
     await expect(feedback).toHaveText('Moved.')
     await expect(rows().first()).toContainText(markupName)
-    await expect(
+    await expectKeyboardOn(
       frame.getByRole('button', { name: `Move ${markupName} down`, exact: true })
-    ).toBeFocused()
+    )
 
     const grip = rows().first().locator('.grip')
-    await paintHiddenWindow(page)
-    // The drag needs real input, which a hidden window's frame drops until it has painted.
-    await expect
-      .poll(async () => {
-        await grip.hover()
-        return grip.evaluate((element) => element.matches(':hover'))
-      })
-      .toBe(true)
+    await acceptInput(page, grip)
     const below = rows().nth(1)
     const size = await below.boundingBox()
     await grip.dragTo(below, { targetPosition: { x: 40, y: (size?.height ?? 8) - 4 } })
@@ -402,6 +411,7 @@ async function curate(testInfo: TestInfo, base: string, repository: string) {
     await waitForSessionReady(page)
     await waitForActiveWorktree(page)
     frame = await openResources(page)
+    await acceptInput(page, frame.locator('#refresh'))
     await showScope(frame, folder)
     await expect(frame.getByLabel('Collection', { exact: true }).locator('option')).toHaveText([
       'All resources'

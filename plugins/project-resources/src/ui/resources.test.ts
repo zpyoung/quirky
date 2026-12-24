@@ -35,6 +35,7 @@ type Request = {
   after: string | null
   members: { resourceId: string; purpose: string }[]
   confirmedMemberships: string[]
+  cursor?: string
 }
 type Slot = (target: { slotId: string; projectKey: string }) => void
 type View = { capture: () => unknown; restore: (value: unknown) => void }
@@ -347,6 +348,45 @@ it('moves a row from the keyboard, keeps focus on it and asks again after a conf
     ['in-a', 'in-b', 4],
     ['in-a', 'in-b', 5]
   ])
+})
+
+it('loads the next page to move the last loaded row down', async () => {
+  const requests: Request[] = []
+  const guide: [Entry, Member] = [entry('a', 'Guide'), member('a', 'Why costs rose')]
+  const plan: [Entry, Member] = [entry('b', 'Plan'), member('b', 'What we agreed')]
+  answers['collections.read'] = ({ cursor }) => {
+    const { ok, value } = collectionPage(4, [cursor ? plan : guide])
+    return { ok, value: { ...value, nextCursor: cursor ? null : 'second-page' } }
+  }
+  answers['memberships.move'] = (request) => {
+    requests.push(request)
+    answers['collections.read'] = () => collectionPage(5, [plan, guide])
+    return { ok: true, value: { status: 'moved', collection: collection(5, 2) } }
+  }
+  await openCollection()
+  expect(rows()).toEqual(['Guide'])
+  press('Move Guide down')
+  await vi.waitFor(() => expect(rows()).toEqual(['Plan', 'Guide']))
+  expect(requests.map(({ id, after, expectedRevision }) => [id, after, expectedRevision])).toEqual([
+    ['in-a', 'in-b', 4]
+  ])
+})
+
+it('keeps the typed address when the collection was deleted before the save', async () => {
+  answers['resources.save'] = () => {
+    const gone = { ok: false, code: 'not_found', message: '' }
+    answers['collections.read'] = () => gone
+    return gone
+  }
+  await openCollection()
+  find<HTMLInputElement>('#address').value = 'https://example.com/b'
+  find<HTMLInputElement>('#purpose').value = 'Compare both'
+  press('Save')
+  await vi.waitFor(() =>
+    expect(find('#feedback').textContent).toBe('This collection was deleted somewhere else.')
+  )
+  expect(find<HTMLSelectElement>('#collection').value).toBe('')
+  expect(find<HTMLInputElement>('#address').value).toBe('https://example.com/b')
 })
 
 it('moves a dragged row before the one it is dropped on', async () => {
