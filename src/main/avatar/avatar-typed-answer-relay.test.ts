@@ -30,6 +30,7 @@ type Asker = {
   projectLabel: string | null
   workspaceLabel: string
   agentLabel?: string | null
+  required?: boolean
 }
 const SHOPSCOUT: Asker = {
   question: QUESTION,
@@ -43,6 +44,19 @@ const RUNEWRIGHT: Asker = {
   projectLabel: 'workday-runewright',
   workspaceLabel: 'wrk-31-daily-challenge'
 }
+// a later question and the whole message typed for it (rounds/31/evidence/w155-card.yml, w155-turns.txt)
+const GREETING: Asker = {
+  question: 'What should the greeting on the test page say?',
+  options: [
+    { value: 'hello', label: 'Hello' },
+    { value: 'goodbye', label: 'Goodbye' }
+  ],
+  projectLabel: null,
+  workspaceLabel: 'main',
+  required: false
+}
+const GREETING_SENT =
+  'For the greeting: Hello, but followed by the weekday, and only in the morning.'
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -70,7 +84,7 @@ function questionWorld(text = SENT) {
           id: 'watch',
           type: 'select',
           question: where.question,
-          required: true,
+          required: where.required ?? true,
           options: where.options
         }
       ]
@@ -305,6 +319,33 @@ describe('a typed answer to a choice question reaches the agent once, in your wo
     await expect(shopScout.answer({ text: TYPED })).rejects.toMatchObject({
       code: 'avatar_floor_declined'
     })
+  })
+
+  it('passes the whole "For the greeting:" message on without a card when it is the one question open', async () => {
+    const { harness, ask } = questionWorld(GREETING_SENT)
+    const greeting = await ask(GREETING)
+
+    await expect(greeting.answer({ text: GREETING_SENT })).resolves.toMatchObject({
+      result: { item: { id: greeting.item.id, state: 'resolved' } }
+    })
+
+    expect(harness.floor.holds).toEqual([])
+    expect(await greeting.received()).toMatchObject({
+      status: 'answered',
+      answers: { watch: { value: GREETING_SENT, source: 'other' } }
+    })
+  })
+
+  it('asks when the whole "For the greeting:" message is sent while a second question is open', async () => {
+    const { harness, ask } = questionWorld(GREETING_SENT)
+    const greeting = await ask(GREETING)
+    await ask(SHOPSCOUT)
+    harness.floor.outcome = 'declined'
+
+    await expect(greeting.answer({ text: GREETING_SENT })).rejects.toMatchObject({
+      code: 'avatar_floor_declined'
+    })
+    expect(harness.floor.holds[0]?.reasons).toEqual(['no-rule'])
   })
 
   it('asks once for a reworded answer, then sends it rather than coming back with a bare option', async () => {
