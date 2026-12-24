@@ -15,6 +15,7 @@ import {
   scopedIssueWork,
   requestsWorkstreamIssue
 } from './avatar-issue-request'
+import { describeIssueUpdate } from './avatar-issue-update-summary'
 
 const ACTIONS = PluginRunActionParams.omit({ input: true })
   .extend({
@@ -172,9 +173,17 @@ export async function planPluginCreation(
   }
   const title = typeof params.input.title === 'string' ? params.input.title : params.name
   const host = frame.hostId === AVATAR_LOCAL_HOST_ID ? '' : ` (host ${frame.hostId})`
-  const summary = issueUpdate
-    ? `${action.statusSummary} ${String(params.input.id)}${typeof params.input.status === 'string' ? ` to ${params.input.status}` : ''}`
-    : `${action.createSummary} “${title}”`
+  const summary =
+    action.statusSummary !== undefined
+      ? await describeIssueUpdate(
+          svc,
+          frame,
+          params,
+          action.statusSummary,
+          catalog?.success ? catalog.data : [],
+          !requestedIssueUpdate
+        )
+      : `${action.createSummary} “${title}”`
   const scopedWork =
     !issueUpdate &&
     identity?.inScope === true &&

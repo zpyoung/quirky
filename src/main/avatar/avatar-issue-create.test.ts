@@ -617,7 +617,12 @@ describe('filing requested issues through the avatar', () => {
     const input = { id: 'TEST-14', status: 'done', ifRevision: 1 }
     await harness.gate.invoke(SESSION_ID, { ...update, args: { ...update.args, input } })
     expect(harness.floor.holds).toHaveLength(1)
-    expect(actionCalls(harness)).toHaveLength(1)
+    // the card's issue reads are the only other plugin calls
+    expect(
+      actionCalls(harness)
+        .map(({ params }) => PluginRunActionParams.parse(params).name)
+        .filter((name) => name !== 'show')
+    ).toEqual(['update'])
     expect(saved).toEqual([{ id: 'update', input: { ...input, target: { project: projectKey } } }])
   })
 
@@ -698,7 +703,7 @@ describe('filing requested issues through the avatar', () => {
     ).rejects.toMatchObject({ code: 'avatar_floor_declined' })
     expect(saved).toHaveLength(2)
     expect(harness.floor.holds[0]?.summary).toBe(
-      'Edit issue TEST-99 to canceled in workday-billing'
+      'Edit issue TEST-99 to canceled (it won’t be done; Quirky couldn’t read this issue’s title or status) in workday-billing'
     )
     expect(harness.floor.holds[0]?.actionDetails).toContain('cancelReason: wont_do')
   })
@@ -908,7 +913,9 @@ describe('filing requested issues through the avatar', () => {
       })
     ).rejects.toMatchObject({ code: 'avatar_state_changed' })
     expect(harness.floor.holds).toHaveLength(1)
-    expect(actionCalls(harness)).toEqual([])
+    expect(
+      actionCalls(harness).map(({ params }) => PluginRunActionParams.parse(params).name)
+    ).not.toContain('update')
     expect(saved).toEqual([])
   })
 
