@@ -67,6 +67,7 @@ export async function cleanByAtomicMove(input: {
   env: NodeJS.ProcessEnv
   lfsFilters: readonly string[]
   protectedLfsPaths?: Set<string>
+  liveIgnoredPaths?: ReadonlySet<string>
   getLiveAttrsEnv?: () => NodeJS.ProcessEnv | undefined
   getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
@@ -100,11 +101,12 @@ export async function cleanWithoutBackup(input: {
   env: NodeJS.ProcessEnv
   lfsFilters: readonly string[]
   protectedLfsPaths?: Set<string>
+  liveIgnoredPaths?: ReadonlySet<string>
   getLiveAttrsEnv?: () => NodeJS.ProcessEnv | undefined
   getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
 }): Promise<boolean> {
-  const { targets, skippedLfs, attrPaths } = await discoverCleanTargetsPreservingLfs({
+  const { targets, skippedProtected, attrPaths } = await discoverCleanTargetsPreservingLfs({
     ...input,
     liveAttrsEnv: input.getLiveAttrsEnv?.(),
     liveAttrsGitArgs: input.getLiveAttrsGitArgs?.(),
@@ -116,7 +118,7 @@ export async function cleanWithoutBackup(input: {
   if (attrPaths.length > 0) {
     await input.syncLiveAttributes?.(attrPaths)
   }
-  if (!skippedLfs && input.lfsFilters.length === 0) {
+  if (!skippedProtected && input.lfsFilters.length === 0) {
     const cleaned = await runCheckpointGit(input.target, ['clean', '-fd', '--', '.'], {
       env: { ...input.env, LC_ALL: 'C' },
       allowNonZeroExit: true,
@@ -139,12 +141,13 @@ export async function cleanWithoutBackup(input: {
   return true
 }
 
-/** Run up to 4 cleanup passes (handling newly removed `.gitignore` layers) while preserving LFS paths. */
+/** Run up to 4 cleanup passes (handling newly removed `.gitignore` layers) while preserving live-ignored and LFS paths. */
 export async function runRestoreCleanPasses(input: {
   target: CheckpointGitTarget
   env: NodeJS.ProcessEnv
   lfsFilters: readonly string[]
   protectedLfsPaths: Set<string>
+  liveIgnoredPaths: ReadonlySet<string>
   getLiveAttrsEnv?: () => NodeJS.ProcessEnv | undefined
   getLiveAttrsGitArgs?: () => readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
