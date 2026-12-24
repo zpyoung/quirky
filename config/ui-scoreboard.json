@@ -599,6 +599,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "avatar-queued-reply-context",
+      "sourceSha": "1ea08e8ba7c0f4a32b1f84475ef36e9a5c23c4fe",
+      "runId": 51555595170,
+      "specs": ["tests/e2e/avatar-queued-reply-context.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-status-board",
       "sourceSha": "9a1f951518fe4c5bcc22733ca8c4ffdf0edd4326",
       "runId": 49381503406,

@@ -48,7 +48,8 @@ import type {
 import { translateSharedSkillSend } from '../shared-skills/shared-skill-send'
 import { pickedSkillUseItems, type SkillUseLedger } from './structured-agent-session-shared-skills'
 import { isWorkspaceRestoreWaitTimeoutError } from '../checkpoints/rewind-checkpoint-workspace-scope'
-import { botReviewHandoverFence } from '../../avatar/avatar-launch-binding'
+import { botReviewHandoverFence, isAvatarSession } from '../../avatar/avatar-launch-binding'
+import { withAvatarQueuedReplyContext } from '../../avatar/avatar-queued-reply-context'
 import {
   attachFileChangeNoteToSend,
   type AttachedFileChangeNote,
@@ -235,7 +236,13 @@ export async function beginSubmissionHandover(
               : await dispatchSafely(
                   ctx,
                   clientMessageId,
-                  handoff?.body ?? prefixed,
+                  !translated.runsAsSlashCommand && isAvatarSession(ctx.sessionId)
+                    ? withAvatarQueuedReplyContext(
+                        ctx.journal,
+                        submission,
+                        handoff?.body ?? prefixed
+                      )
+                    : (handoff?.body ?? prefixed),
                   requestedAt,
                   submission.options,
                   attempt?.signal
