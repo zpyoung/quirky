@@ -1,0 +1,12 @@
+{
+  "components": {
+    "pluginTab": {
+      "review": {
+        "title": "{{value0}} espera tu revisión",
+        "updateBody": "Su actualización pide permisos que aún no has aprobado. Revísalos para mostrar esta pestaña.",
+        "firstBody": "Revisa lo que pide para activarlo y mostrar esta pestaña.",
+        "action": "Revisar"
+      }
+    }
+  }
+}

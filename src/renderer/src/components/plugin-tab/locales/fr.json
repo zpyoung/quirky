@@ -1,0 +1,12 @@
+{
+  "components": {
+    "pluginTab": {
+      "review": {
+        "title": "{{value0}} attend votre vérification",
+        "updateBody": "Sa mise à jour demande des autorisations que vous n'avez pas encore approuvées. Vérifiez-les pour afficher cet onglet.",
+        "firstBody": "Vérifiez ce qu'il demande pour l'activer et afficher cet onglet.",
+        "action": "Vérifier"
+      }
+    }
+  }
+}

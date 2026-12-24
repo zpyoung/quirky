@@ -78,6 +78,7 @@ import { mercuryChangesCatalogs } from '../components/settings/fork-mercury-chan
 import { needsYouCatalogs } from '../components/needs-you/localization-catalog'
 import { chatDeliveryCatalogs } from '../components/chat/localization-catalog'
 import { appRailCatalogs } from '../app-shell/app-rail/localization-catalog'
+import { pluginTabCatalogs } from '../components/plugin-tab/localization-catalog'
 import launchFieldsEN from '../components/fork-automation-launch-settings/locales/en.json'
 import launchFieldsES from '../components/fork-automation-launch-settings/locales/es.json'
 import launchFieldsJA from '../components/fork-automation-launch-settings/locales/ja.json'
@@ -134,6 +135,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     needsYouCatalogs.en,
     chatDeliveryCatalogs.en,
     appRailCatalogs.en,
+    pluginTabCatalogs.en,
     askQuestionToolEN,
     launchFieldsEN,
     automationLaunchEN,
@@ -162,6 +164,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     needsYouCatalogs.es,
     chatDeliveryCatalogs.es,
     appRailCatalogs.es,
+    pluginTabCatalogs.es,
     askQuestionToolES,
     launchFieldsES,
     automationLaunchES,
@@ -175,7 +178,8 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     mercuryChangesCatalogs.fr,
     needsYouCatalogs.fr,
     chatDeliveryCatalogs.fr,
-    appRailCatalogs.fr
+    appRailCatalogs.fr,
+    pluginTabCatalogs.fr
   ],
   ja: [
     worktreeGroupsJA,
@@ -200,6 +204,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     needsYouCatalogs.ja,
     chatDeliveryCatalogs.ja,
     appRailCatalogs.ja,
+    pluginTabCatalogs.ja,
     askQuestionToolJA,
     launchFieldsJA,
     automationLaunchJA,
@@ -228,6 +233,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     needsYouCatalogs.ko,
     chatDeliveryCatalogs.ko,
     appRailCatalogs.ko,
+    pluginTabCatalogs.ko,
     askQuestionToolKO,
     launchFieldsKO,
     automationLaunchKO,
@@ -256,6 +262,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     needsYouCatalogs.zh,
     chatDeliveryCatalogs.zh,
     appRailCatalogs.zh,
+    pluginTabCatalogs.zh,
     askQuestionToolZH,
     launchFieldsZH,
     automationLaunchZH,

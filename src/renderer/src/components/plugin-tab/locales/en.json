@@ -1,0 +1,12 @@
+{
+  "components": {
+    "pluginTab": {
+      "review": {
+        "title": "{{value0}} is waiting for your review",
+        "updateBody": "Its update asks for permissions you have not approved yet. Review them to show this tab.",
+        "firstBody": "Review what it asks for to turn it on and show this tab.",
+        "action": "Review"
+      }
+    }
+  }
+}
