@@ -77,8 +77,8 @@ export type AvatarInboxDeps = {
  * Collects held items from this host's hold and every mirrored paired host, and wakes the avatar
  * with one batch per host and repository (or folder project). Unplaced items wake alone.
  * The window opens with the first item not yet woken and lasts
- * `AVATAR_BATCH_WINDOW_MS`; a blocked item closes it at once. Your actions on the avatar's targets
- * ride the next wake and never open a window themselves.
+ * `AVATAR_BATCH_WINDOW_MS`; a blocked item or a finished report closes it at once. Your actions
+ * on the avatar's targets ride the next wake and never open a window themselves.
  */
 export class AvatarInbox {
   private pendingItemIds: string[] = []
@@ -101,7 +101,8 @@ export class AvatarInbox {
       return
     }
     this.pendingItemIds.push(item.id)
-    if (item.blocked) {
+    // a finished report is the next step of work the avatar handed out, so it never waits the window
+    if (item.blocked || item.kind === 'finished') {
       this.flushNow()
       return
     }

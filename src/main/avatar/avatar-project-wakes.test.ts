@@ -270,7 +270,8 @@ describe('project-isolated avatar wakes', () => {
       setTimer: () => () => {}
     })
     const reports = recordedProjectWakes()[1]!
-    const first = reports[0]!
+    // a finished report wakes at once, so the waiting items need a kind that still waits the window
+    const first = inboxItem({ ...reports[0]!, kind: 'loop-needs-you' })
     const folder = (suffix: string) =>
       inboxItem({
         ...first,
