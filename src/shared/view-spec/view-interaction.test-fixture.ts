@@ -222,6 +222,14 @@ export const REFUSED_VIEWS: readonly (readonly [string, unknown, readonly string
     view('action', [{ type: 'stack', children: [preview] }, button('go')]),
     ['root.children[0].children[0].type']
   ],
+  ...['[docs](https://example.com)', 'See www.example.com'].map(
+    (text) =>
+      [
+        `the link in ${text}`,
+        view('action', [{ type: 'markdown', props: { text } }, button('go')]),
+        ['root.children[0].props.text']
+      ] as const
+  ),
   ['no version', view('action', [button('go')], { version: undefined }), ['interaction.version']],
   ['a newer version', view('action', [button('go')], { version: 2 }), ['interaction.version']],
   [
@@ -277,6 +285,14 @@ export const REFUSED_VIEWS: readonly (readonly [string, unknown, readonly string
     'a credential-shaped header',
     view('form', [textField('x', { header: 'API key' }), button('go')]),
     ['root.children[0].props.question.header']
+  ],
+  [
+    'a heading that asks for a credential to be typed',
+    view('form', [
+      { type: 'section', props: { title: 'Database password' }, children: [textField('x')] },
+      button('go')
+    ]),
+    ['root.children[0].props.title']
   ],
   [
     'plain text that asks for a credential to be typed',

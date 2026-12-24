@@ -8,6 +8,7 @@ import {
   type VisitedNode
 } from './view-spec-check-state'
 import { mentionsCredential } from './view-spec-credential-text'
+import { hasMarkdownLink } from './view-spec-markdown-links'
 import {
   MAX_VIEW_INTERACTION_TEXT_BYTES,
   MAX_VIEW_REPLY_FIELDS,
@@ -147,11 +148,22 @@ export function checkInteractiveTree(
   const buttons: VisitedNode[] = []
   const fields: VisitedNode[] = []
   const controlIds = new Map<string, 'button' | 'field'>()
+  const prompts: { path: string; text: string }[] = [
+    { path: 'title', text: title },
+    { path: 'interaction.text', text: interaction.text }
+  ]
   let takesText = false
   for (const visited of check.visited) {
     const { node, path } = visited
     if (!ALLOWED_IN_INTERACTIVE_VIEW[node.type]) {
       addError(check, `${path}.type`, `${node.type} is not allowed in an interactive view`)
+    }
+    const text = node.props?.text
+    if (node.type === 'markdown' && typeof text === 'string' && hasMarkdownLink(text)) {
+      addError(check, `${path}.props.text`, 'links are not allowed in an interactive view')
+    }
+    if (node.type === 'section' && typeof node.props?.title === 'string') {
+      prompts.push({ path: `${path}.props.title`, text: node.props.title })
     }
     let control: { id: unknown; path: string }
     if (node.type === 'button') {
@@ -180,11 +192,8 @@ export function checkInteractiveTree(
   }
   checkControlCounts(interaction.mode, buttons, fields, check)
   if (takesText) {
-    for (const [path, prompt] of [
-      ['title', title],
-      ['interaction.text', interaction.text]
-    ]) {
-      if (mentionsCredential(prompt)) {
+    for (const { path, text } of prompts) {
+      if (mentionsCredential(text)) {
         addError(check, path, 'credential-shaped text is not permitted with a text field')
       }
     }

@@ -84,7 +84,7 @@ export function interactionGuide(support: ViewInteractionSupport): string[] {
     `  text: the decision in plain text for a reader without the controls, at most ${MAX_VIEW_INTERACTION_TEXT_BYTES / 1024} KiB.`,
     `  action: 1 to ${MAX_OPTIONS} buttons and no fields; the user picks one.`,
     `  form: 1 to ${MAX_VIEW_REPLY_FIELDS} fields, then exactly one button after them that submits. Answers total at most ${MAX_VIEW_REPLY_BYTES / 1024} KiB.`,
-    '  Button actions and field ids share one id space and must be unique. Option values must be unique within a field. html and live-preview are refused.',
+    '  Button actions and field ids share one id space and must be unique. Option values must be unique within a field. html, live-preview and links in markdown are refused.',
     support === 'reply'
       ? '  The user can answer once. The answer arrives as a user message in this chat; no command waits for it. It is not an approval of any tool or permission.'
       : '  This host shows the decision but cannot accept an answer, so also ask in your message.',

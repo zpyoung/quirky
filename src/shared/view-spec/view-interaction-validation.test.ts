@@ -54,6 +54,13 @@ describe('interactive view specs', () => {
     expect(checkViewSpec({ ...spec, interaction }, { interaction: true }).ok).toBe(true)
   })
 
+  it('lets a choice show a URL as code, which draws no link', () => {
+    const [, spec] = INTERACTIVE_VIEWS[0]
+    const url = { type: 'markdown', props: { text: 'Deploy to `https://example.com`?' } }
+    const root = { ...spec.root, children: [url, ...(spec.root.children ?? [])] }
+    expect(checkViewSpec({ ...spec, root }, { interaction: true }).ok).toBe(true)
+  })
+
   it('refuses the metadata where the caller cannot serve replies', () => {
     expect(validateViewSpec(INTERACTIVE_VIEWS[0][1])).toEqual({
       ok: false,

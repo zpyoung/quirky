@@ -168,6 +168,11 @@ function unsafeMarkdownLinks(text: string): { destination: string; image: boolea
   return found.filter(({ destination, image }) => image || !/^https?:\/\/\S/i.test(destination))
 }
 
+/** True when accepted markdown draws a link, written out or as a bare URL; code is ignored. */
+export function hasMarkdownLink(text: string): boolean {
+  return /https?:\/\/|\bwww\./i.test(stripMarkdownCode(text))
+}
+
 /** Adds an error for each link that is not an absolute http(s) URL and for every image. */
 export function checkMarkdown(text: string, path: string, errors: ViewValidationError[]): void {
   for (const { destination, image } of unsafeMarkdownLinks(text)) {
