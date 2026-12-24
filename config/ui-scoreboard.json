@@ -124,6 +124,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "board-job-labels",
+      "sourceSha": "9bc11388739cfea96e1618855b3e0fe905c3c734",
+      "runId": 51607339187,
+      "specs": ["tests/e2e/workspace-board-agent-job-labels.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "packaged-local-modules-qualification",
       "sourceSha": "a64f22b9e01a2024a40581604de6ef90ef467495",
       "runId": 50151199705,
