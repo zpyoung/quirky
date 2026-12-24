@@ -11,6 +11,8 @@ import type { Store } from '../../../persistence/loading-store/store'
 import type { Repo } from '../../../../shared/repo-types'
 import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
 import { isFolderRepo } from '../../../../shared/repo-kind'
+import { composeWorktreeId } from '../../../../shared/worktree/id'
+import { getExternalVolumeRoot } from '../../external-volume-mounts'
 import { projectWorktreeLineageWithHostPeers } from '../../../worktree-lineage-host-peers'
 import type { DirectSshDetectedWorktreeRequest } from '../../../../shared/detected-worktree-provider-contract'
 import { isAdmissibleDirectSshAuthority } from '../../../../shared/ssh-retained-payload-admission'
@@ -172,6 +174,9 @@ export async function listDetectedWorktreesForCapturedRepo(
     loggedWorktreeListFailures.delete(`${repo.id}:${repo.path}`)
     // a listing begun before a visibility change can answer after a newer one
     const currentRepo = findExactRepoOwner(store, repo.id, getRepoExecutionHostId(repo)) ?? repo
+    const unmountedWorktreeIds = localRows
+      .filter((worktree) => worktree.prunable && getExternalVolumeRoot(worktree.path))
+      .map((worktree) => composeWorktreeId(repo.id, worktree.path))
     // Why the scan's generation, not the current one: the rows describe the catalog as of when the
     // scan began. A client orders this against the create and remove replies it has applied.
     return {
@@ -186,7 +191,8 @@ export async function listDetectedWorktreesForCapturedRepo(
         (worktree) => worktree.id,
         true,
         pendingAtScan
-      )
+      ),
+      ...(unmountedWorktreeIds.length > 0 ? { unmountedWorktreeIds } : {})
     }
   } catch (err) {
     const aborted = abortedResult()
