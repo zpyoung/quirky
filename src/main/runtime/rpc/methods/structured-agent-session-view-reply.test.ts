@@ -15,6 +15,7 @@ import type { AgentSessionJournal } from '../../../native-chat/agent-session-jou
 import { JournalViewReplyAcceptor } from '../../../native-chat/agent-session-journal/journal-view-reply-acceptance'
 import {
   HOST_TEST_SESSION as SESSION,
+  hostTestAttachParams,
   hostTestOperationId
 } from '../../../native-chat/agent-session-wire/structured-agent-session-host-test-data'
 import {
@@ -232,6 +233,25 @@ describe('the message that carries it', () => {
     expect(await delivery()).toBe('sent')
   })
 
+  it("is held by a Stop with the rest of the queue, and sent once by the person's Resume", async () => {
+    const viewId = await openView(DECISION)
+    const operationId = viewOperationId()
+    const working = await rig.workingSend()
+    await replyToView(keep(viewId), { operationId })
+
+    expect(await rig.stop()).toMatchObject({ ok: true })
+    await rig.settleAccepted(working, 'stopped')
+
+    await eventually(async () => expect(await rig.queuePause()).toEqual({ reason: 'stopped' }))
+    expect(await replyToView(keep(viewId), { operationId })).toMatchObject({
+      replayed: true,
+      delivery: 'queued'
+    })
+    expect(deliveredAnswers()).toEqual([])
+    expect(await rig.resume()).toMatchObject({ ok: true })
+    await eventually(() => expect(deliveredAnswers()).toEqual([KEEP_TEXT]))
+  })
+
   it('stays the answer when its card is deleted', async () => {
     const viewId = await openView(DECISION)
     await rig.workingSend()
@@ -314,15 +334,25 @@ describe('when the host stops', () => {
     }
   )
 
-  it('after the commit and before the hand-off, another device reads one answer, sent once', async () => {
+  /** An answer committed while the agent it asks for stays in its spawn until released. */
+  async function answerBeforeHandOff() {
     const viewId = await openView(DECISION)
-    // no child, and the one the answer asks for stays in its spawn until the host is gone
     await rig.host.close(SESSION, 'evict')
     const starts = rig.starts.mock.calls.length
     const releaseStart = rig.holdNextStart()
     const operationId = viewOperationId()
     expect(await replyToView(keep(viewId), { operationId })).toMatchObject({ ok: true })
     await eventually(() => expect(rig.starts.mock.calls.length).toBeGreaterThan(starts))
+    return { viewId, operationId, releaseStart }
+  }
+
+  function killHost(): void {
+    rig.crashRestartHostProcess()
+    setStructuredAgentSessionHost(rig.host)
+  }
+
+  it('after the commit and before the hand-off, another device reads one answer, sent once', async () => {
+    const { viewId, operationId, releaseStart } = await answerBeforeHandOff()
     const quit = rig.quitRestartHostProcess()
     releaseStart()
     await quit
@@ -338,6 +368,35 @@ describe('when the host stops', () => {
     expect(await rig.resume()).toMatchObject({ ok: true })
     await eventually(() => expect(deliveredAnswers()).toEqual([KEEP_TEXT]))
     expect(await replyToView(keep(viewId), { operationId })).toMatchObject({ replayed: true })
+    expect(deliveredAnswers()).toEqual([KEEP_TEXT])
+  })
+
+  it('killed right after the commit, the answer is kept with its message waiting', async () => {
+    const { viewId, operationId } = await answerBeforeHandOff()
+    killHost()
+
+    expect(await replyToView(keep(viewId), { operationId, as: PHONE_OWNER })).toMatchObject({
+      ok: true,
+      replayed: true,
+      delivery: 'queued'
+    })
+    expect(await replyToView(lazyLoad(viewId))).toMatchObject({ reason: 'answered' })
+    expect(await rig.drafts()).toEqual([{ messageId: operationId, state: 'waiting' }])
+  })
+
+  it('killed after the hand-off, the answer is in doubt and never sent again', async () => {
+    const viewId = await openView(DECISION)
+    const operationId = viewOperationId()
+    await replyToView(keep(viewId), { operationId })
+    await eventually(() => expect(deliveredAnswers()).toEqual([KEEP_TEXT]))
+    killHost()
+    const retry = () => replyToView(keep(viewId), { operationId, as: PHONE_OWNER })
+
+    expect(await retry()).toMatchObject({ ok: true, replayed: true, delivery: 'unconfirmed' })
+    expect(await replyToView(lazyLoad(viewId))).toMatchObject({ reason: 'answered' })
+    expect(await rig.drafts()).toEqual([])
+    await rig.settleAccepted(operationId, 'late')
+    expect(await retry()).toMatchObject({ delivery: 'sent' })
     expect(deliveredAnswers()).toEqual([KEEP_TEXT])
   })
 })
@@ -367,6 +426,27 @@ describe('an answer that is refused leaves the chat as it was', () => {
     await refused(replyToView(keep(closed, 2)), 'closed')
     await refused(replyToView(keep(revised)), 'stale-version')
     await refused(replyToView(keep(revised), { sessionId: 'session-elsewhere' }), 'session-refused')
+  })
+
+  it('for a view another chat shows', async () => {
+    const elsewhere = 'session-beta'
+    const { envelope } = hostTestAttachParams(null)
+    const attached = await rig.host.attach(
+      CALLER,
+      hostTestAttachParams(null, {
+        envelope: { ...envelope, sessionId: elsewhere },
+        providerHandle: { kind: 'codex', threadId: '019fd532-7c11-7a90-b6de-4e1a2c3d5f61' }
+      })
+    )
+    expect(attached).toMatchObject({ ok: true })
+    await writeView('open', { spec: DECISION }, { sessionId: elsewhere })
+    const [shown] = await journaledViews(rig.host, elsewhere)
+    if (!shown) {
+      throw new Error('expected the view')
+    }
+
+    await refused(replyToView(keep(shown.viewId)), 'not-found')
+    expect(await journaledViews(rig.host, elsewhere)).toEqual([shown])
   })
 
   it('for an answer the stored view does not offer, without repeating or logging what was typed', async () => {

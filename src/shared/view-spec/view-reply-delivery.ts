@@ -11,19 +11,26 @@ export type ViewReplyDeliverySource = {
     state: 'waiting' | 'returned' | 'dispatched' | 'withdrawn'
     /** The submission that carried the card, which may carry others with it. */
     consumedAs?: string | null
+    /** Host-only: what withdrew the card. Null when the agent proved to have its message already. */
+    settledByOp?: string | null
     /** A waiting card whose hand-off failed, as the host keeps it and as it is published. */
     holdReason?: string | null
     paused?: true
   }[]
 }
 
-function submissionDelivery(submission: AgentJournalSubmission): ViewReplyDelivery {
+function submissionDelivery(
+  submission: AgentJournalSubmission,
+  cardIsGone: boolean
+): ViewReplyDelivery {
   switch (submission.dispatchState) {
     case 'accepted':
       return 'sent'
     case 'rejected':
-      // the card it was kept as is gone, so the person deleted it
-      return submission.keptAsQueuedMessageId === undefined ? 'failed' : 'canceled'
+      // refused with a card to send again, and that card is gone: the person deleted it
+      return cardIsGone && (submission.keptAsQueuedMessageId ?? submission.queuedMessageId)
+        ? 'canceled'
+        : 'failed'
     case 'unknown':
       return 'unconfirmed'
     default:
@@ -46,12 +53,12 @@ export function viewReplyDelivery(
     return 'failed'
   }
   if (card?.state === 'withdrawn') {
-    return 'canceled'
+    return card.settledByOp === null ? 'sent' : 'canceled'
   }
   const carriedBy = card?.consumedAs
   const submission = submissions.findLast(
     (each) =>
       each.queuedMessageId === messageId || each.clientMessageId === (carriedBy ?? messageId)
   )
-  return submission && submissionDelivery(submission)
+  return submission && submissionDelivery(submission, card === undefined)
 }
