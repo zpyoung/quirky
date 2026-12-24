@@ -226,7 +226,18 @@ as operation IDs. Reconcile against `agents.completed` after gaps. Event deliver
 repeat. Workflow requests and responses are limited to 1 MiB. Job leases expire in
 60 seconds. A new generation can reclaim an unfinished job. An unknown handler
 version or repeated abandoned attempts pause the job. Checkpoint with the current
-lease. The host counts launch receipts against the configured limit for the scope.
+lease. The host counts launch receipts against the configured limit for the scope,
+except those for a launch it can prove never started.
+
+`agents.start`, `agents.message` and `projectAlerts.send` record a receipt before they
+act. Repeating an operation ID returns the recorded result, and runs the effect again only
+when nothing was sent the first time. Changed input is `revision_conflict`. A result that
+arrives after the job lease expired is still recorded: that call returns `stale_lease` and
+the next claim of the job reads the result.
+
+Receipts belong to the plugin's current set of project grants. Changing that set starts an
+empty one: the same operation ID runs again, including an unresolved effect, and the launch
+limit starts over. Restoring the earlier set brings its receipts back.
 
 A write or launch that loses confirmation can return `outcome_unknown`. Inspect the
 actual session or Issue and receipt before intervening. Do not invent another operation
@@ -796,3 +807,36 @@ writes to that target. A relative link to an ignored file dangles in the snapsho
 aren't copied. The host can compare up to 10,000 such files and 256 MiB. Above that, or when
 one can't be read, a check doesn't start (`git_unreadable`), and one that grew past the limit
 while running reports `sourceChanged: true`.
+
+## Effect receipts
+
+`@quirky/plugin-sdk/effect-receipts` is one rule for repeating a side effect: an agent
+launch, a sent prompt, an alert. Like the check results it calls no host API, needs no
+contract or grant, and stores nothing. Each engine keeps its own receipts. See the
+[types](../../src/packages/plugin-sdk/effect-receipts.d.ts).
+
+Save an `EffectIdentity` before you act. It names the effect (`kind`, `operationId`,
+`hostId`, `workspaceId`, `taskId`), digests its input, and records who authorized it and
+under which `policy`. Put IDs and digests in it, never tokens, prompts, commands or logs.
+`canonicalEffectInput(value)` gives JSON with sorted keys for you to hash. A folder
+workspace has `observedRevision: null`.
+
+`decideEffect({ stored, current, observed })` answers what to do:
+
+| Stored receipt                                        | Decision                                                             |
+| ----------------------------------------------------- | -------------------------------------------------------------------- |
+| None                                                  | `execute`                                                            |
+| Another kind, operation ID, target or input           | `conflict`                                                           |
+| `succeeded` or `canceled`                             | `replay`                                                             |
+| `failed`, meaning proven not to have started          | `execute`, or `replay` under `never`                                 |
+| `prepared`, `executing` or `unknown`, not yet checked | `reconcile`: ask the owner of the effect, then call again            |
+| the same, `observed: 'started'`                       | `replay`: record the success first                                   |
+| the same, `observed: 'not-started'`                   | `execute`, or `hold` under `never`                                   |
+| the same, `observed: 'unknown'` or `'unsupported'`    | `execute` only under `same-operation`, with the same ID, else `hold` |
+
+When the stored and current policies differ, the stricter one wins, and an unknown policy is
+`never`. A later attempt or a new lease doesn't make it a different effect.
+
+`@quirky/plugin-sdk/effect-receipts-fixtures` exports `EFFECT_DECISION_FIXTURES`, data-only
+cases with their expected decisions. Run them in each consumer. The host applies the rule to
+job effects. It can't look an effect up, so an unresolved one stays `outcome_unknown`.

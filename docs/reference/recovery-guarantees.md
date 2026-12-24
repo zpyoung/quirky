@@ -59,15 +59,15 @@ to the queue, and a person can resend an unknown message after a hold
 
 ### Plugin jobs
 
-|                     |                                                                                                                                                                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Storage owner       | The host's `plugins-data/workflows.sqlite` ([store](../../src/main/plugins/plugin-workflow-store.ts))                                                                                                              |
-| Stable key          | `(scope, operation)` for a job, `(scope, kind, operation)` and an input digest for an effect. A wait and its signal use the plugin installation, project, operation, occurrence and attempt                        |
-| Write order         | Effect receipt `uncertain` → effect → receipt `applied` → job checkpoint. `jobs.wait` saves the checkpoint, the wait and the parked job in one transaction, and `jobs.signal` saves the signal and its wake in one |
-| Lease or generation | 60-second job lease and a worker generation                                                                                                                                                                        |
-| Recovery entry      | `claim` in the store, driven by [plugin-workflows.ts](../../src/main/plugins/plugin-workflows.ts). It requeues expired jobs and jobs from an older generation, and wakes waits past their deadline                 |
-| Observations        | None for an effect: nothing looks up an `uncertain` receipt later. A wait is settled by a signal or its deadline, and its wake repeats until the next checkpoint                                                   |
-| Terminal states     | `done`, cancelled. `paused` after five attempts. A wait ends as `signal`, `timeout` or `cancelled`                                                                                                                 |
+|                     |                                                                                                                                                                                                                                                                                         |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage owner       | The host's `plugins-data/workflows.sqlite` ([store](../../src/main/plugins/plugin-workflow-store.ts))                                                                                                                                                                                   |
+| Stable key          | `(scope, operation)` for a job, `(scope, kind, operation)` and an input digest for an effect, which also saves its [effect identity](../../src/packages/plugin-sdk/effect-receipts.d.ts). A wait and its signal use the plugin installation, project, operation, occurrence and attempt |
+| Write order         | Effect receipt `uncertain` → effect → receipt `applied` → job lease check → job checkpoint. An effect proven never sent is saved as `failed`. `jobs.wait` saves the checkpoint, the wait and the parked job in one transaction, and `jobs.signal` saves the signal and its wake in one  |
+| Lease or generation | 60-second job lease and a worker generation                                                                                                                                                                                                                                             |
+| Recovery entry      | `claim` in the store, driven by [plugin-workflows.ts](../../src/main/plugins/plugin-workflows.ts). It requeues expired jobs and jobs from an older generation, and wakes waits past their deadline                                                                                      |
+| Observations        | None for an effect: nothing looks up an `uncertain` receipt, so [the shared rule](../../src/main/plugins/plugin-effect-receipts.ts) holds it as unknown. A wait is settled by a signal or its deadline, and its wake repeats until the next checkpoint                                  |
+| Terminal states     | `done`, cancelled. `paused` after five attempts. A wait ends as `signal`, `timeout` or `cancelled`                                                                                                                                                                                      |
 
 ### Host sessions that plugins start
 
@@ -227,6 +227,17 @@ the same results. Nothing in this table has two sessions or two prompts, althoug
 held launch again by itself. Giving each request a new launch or send id, or skipping the host's receipt check,
 made these tests fail with a second session or prompt.
 
+A plugin job's effect keeps its result when the job lease expires during the effect, though the old lease
+can't move the job on. Changed input under the same operation id is refused. A receipt written by an older
+release, or one saved under a stricter policy, is never sent again. **Test**: in
+[plugin-workflow-store.test.ts](../../src/main/plugins/plugin-workflow-store.test.ts). A start the host proves
+it never made runs on the retry, and one that failed without that proof stays unknown. **Fixture**:
+[plugin-job-exits.unit.test.ts](../../tests/e2e/recovery/plugin-job-exits.unit.test.ts). A revoked grant stops
+the result from being saved, so the effect stays unknown once the same set of grants is restored. The launch and
+send ports report a refused source as never sent, and a launch or send that fails afterwards stays unknown.
+**Test**: [plugin-workflow-ports.test.ts](../../src/main/plugins/plugin-workflow-ports.test.ts), with the session
+host and the launcher mocked.
+
 A [plugin job that waits](../../tests/e2e/recovery/plugin-job-exits.unit.test.ts) for a signal was also
 interrupted by a host exit. The engine here is a counted fixture, because no bundled plugin waits yet. **Fixture**:
 
@@ -330,6 +341,9 @@ Observed by a fixture or test and left as they are:
 - **A grant change does not move a parked job.** Its signals are kept, but the plugin has to register the wait
   again from a job in the new scope. **Test**:
   [plugin-job-waits.test.ts](../../src/main/plugins/plugin-job-waits.test.ts).
+- **A grant change forgets job effect receipts.** They belong to one set of project grants, so under a
+  changed set the same operation ID runs again, even if the earlier effect is unresolved, and the launch limit
+  starts over. **Read**.
 - **A woken job that fails five times stays paused** with its signal kept, and no surface shows it.
 - **After a host downgrade, a woken job can run without its wake.** The plugin has to read its own state again.
   **Read**.

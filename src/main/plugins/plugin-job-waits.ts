@@ -124,7 +124,8 @@ function takeStoredSignal(db: Database, wait: WaitRow, now: number) {
     return false
   }
   // Evidence received at or after the deadline is a timeout, which the next claim records.
-  if (wait.deadline !== null && signal.received >= wait.deadline) {
+  // Capped at now, so a clock moved back cannot make early evidence late.
+  if (wait.deadline !== null && Math.min(signal.received, now) >= wait.deadline) {
     return false
   }
   return wake(db, wait, 'signal', now)
@@ -312,10 +313,10 @@ export function reconcileJobWaits(db: Database, scope: string, now: number) {
       `SELECT ${WAIT_COLUMNS} FROM job_waits AS w WHERE scope=? AND state='open' AND EXISTS(
         SELECT 1 FROM job_signals AS s WHERE s.owner=w.owner AND s.project=w.project
           AND s.operation=w.operation AND s.occurrence=w.occurrence AND s.attempt=w.attempt
-          AND s.acknowledged IS NULL AND (w.deadline IS NULL OR s.received<w.deadline))
+          AND s.acknowledged IS NULL AND (w.deadline IS NULL OR min(s.received,?)<w.deadline))
       LIMIT 100`
     )
-    .all(scope)
+    .all(scope, now)
   for (const row of answered) {
     takeStoredSignal(db, waitRow.parse(row), now)
   }
@@ -361,6 +362,10 @@ export function jobWakeFor(db: Database, scope: string, job: string): JobWake | 
 export function purgeJobWaits(db: Database, identity: WorkflowIdentity) {
   db.prepare('DELETE FROM job_waits WHERE scope=?').run(identity.scope)
   if (identity.waits) {
+    // A job parked under other grants would keep its operation id with nothing left to wake it.
+    db.prepare(
+      "DELETE FROM jobs WHERE (scope,id) IN (SELECT scope,job FROM job_waits WHERE owner=? AND state<>'closed')"
+    ).run(identity.waits.owner)
     db.prepare('DELETE FROM job_waits WHERE owner=?').run(identity.waits.owner)
     db.prepare('DELETE FROM job_signals WHERE owner=?').run(identity.waits.owner)
   }

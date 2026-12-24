@@ -34,10 +34,10 @@ const manifest = pluginManifestSchema.parse({
   }
 })
 
-function identity(projects = [PROJECT]): WorkflowIdentity {
+function identity(projects = [PROJECT], pluginKey = 'lab.waits'): WorkflowIdentity {
   const plugin = authorizeSource(
     {
-      pluginKey: 'lab.waits',
+      pluginKey,
       manifest,
       rootDir: '/plugin',
       isDev: false,
@@ -45,7 +45,7 @@ function identity(projects = [PROJECT]): WorkflowIdentity {
       consentFingerprint: ''
     },
     '/origin',
-    { projectGrants: { 'lab.waits': projects } }
+    { projectGrants: { [pluginKey]: projects } }
   )
   if ('error' in plugin || !plugin.projectId) {
     throw new Error('Expected an authorized plugin')
@@ -290,6 +290,17 @@ it('lets no stale or foreign signal wake a wait', () => {
   expect(claim(who)).toBeNull()
 })
 
+it('keeps another plugin from waking or reading a wait on the same key', () => {
+  const who = identity()
+  const other = identity([PROJECT], 'lab.other')
+  wait(who, start(who).lease)
+  expect(send(other, { payload: { from: 'other' } })).toEqual({ state: 'stored' })
+  expect(claim(who)).toBeNull()
+  expect(send(who)).toEqual({ state: 'woken' })
+  expect(drain(who)).toEqual([expect.objectContaining({ payload: { ok: true } })])
+  expect(claim(other)).toBeNull()
+})
+
 it('refuses a bad expiry, an oversize payload and a second job on a live occurrence', () => {
   const who = identity()
   expect(() => send(who, { expiresAt: now })).toThrow('invalid_expiry')
@@ -423,6 +434,33 @@ it('never fires early or twice when the clock jumps', () => {
   expect(drain(who)).toEqual([])
 })
 
+it('hands out a woken job at once after the clock moves back', () => {
+  const who = identity()
+  wait(who, start(who).lease)
+  send(who)
+  now -= DAY
+  expect(claimed(who).wake).toMatchObject({ kind: 'signal' })
+})
+
+it('keeps a signal stored before the wait when the clock moves back between them', () => {
+  const who = identity()
+  const first = start(who)
+  send(who)
+  now -= 60_000
+  expect(wait(who, first.lease, { deadline: now + 30_000 })).toMatchObject({ state: 'woken' })
+  expect(drain(who)).toEqual([expect.objectContaining({ kind: 'signal' })])
+})
+
+it('keeps a signal sent during a grant change when the clock then moves back', () => {
+  const before = identity()
+  const registered = now
+  wait(before, start(before).lease, { deadline: registered + 30_000 })
+  now += 100_000
+  send(identity([PROJECT, 'project:web']))
+  now = registered
+  expect(drain(identity())).toEqual([expect.objectContaining({ kind: 'signal' })])
+})
+
 it('leaves a woken job queued until its handler version returns', () => {
   const who = identity()
   wait(who, start(who).lease, { deadline: now + 1 })
@@ -493,6 +531,14 @@ describe('limits and retention', () => {
     expect(() => wait(who, extra.lease, { operationId: 'extra' })).toThrow('quota_exceeded')
     expect(() => store.run(who, 'jobs.verify', { lease: extra.lease })).not.toThrow()
   }, 30_000)
+
+  it('lets a job parked under earlier grants be enqueued again after a purge', () => {
+    const before = identity()
+    wait(before, start(before).lease)
+    store.run(identity([PROJECT, 'project:web']), 'purge', {})
+    const restored = identity()
+    expect(start(restored).job.attempts).toBe(1)
+  })
 
   it('clears both tables when the plugin data is purged', () => {
     const who = identity()

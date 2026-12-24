@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { build } from 'esbuild'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import type { ValidDiscoveredPlugin } from '../../../src/main/plugins/plugin-discovery'
+import { EffectNotStartedError } from '../../../src/main/plugins/plugin-job-effects'
 import { jobClaim } from '../../../src/main/plugins/plugin-workflow-store'
 import { PluginWorkflows } from '../../../src/main/plugins/plugin-workflows'
 import type { JobWake } from '../../../src/shared/plugins/plugin-job-contract'
@@ -50,6 +51,7 @@ class JobHost {
   readonly boundaries = new ExitBoundaries(() => this.exit())
   launchRequests = 0
   sessionsStarted = 0
+  refusal: Error | null = null
   private live: { workflows: PluginWorkflows; plugin: ValidDiscoveredPlugin } | null = null
   private finishAttempt: (outcome: string) => void = () => {}
 
@@ -79,6 +81,11 @@ class JobHost {
         start: async () => {
           this.launchRequests += 1
           await this.boundaries.cross('agent start requested')
+          const { refusal } = this
+          this.refusal = null
+          if (refusal) {
+            throw refusal
+          }
           this.sessionsStarted += 1
           const session = `session-${this.sessionsStarted}`
           await this.boundaries.cross('agent start performed')
@@ -218,6 +225,35 @@ it.each(JOB_EXITS)(
       outcome,
       counters: { launchRequests, sessionsStarted }
     })
+  }
+)
+
+it.each([
+  {
+    proof: 'that nothing started',
+    refusal: new EffectNotStartedError(new Error('scope_denied')),
+    failure: 'scope_denied',
+    retry: 'done',
+    sessionsStarted: 1
+  },
+  {
+    proof: 'of nothing',
+    refusal: new Error('provider_lost'),
+    failure: 'provider_lost',
+    retry: 'outcome_unknown',
+    sessionsStarted: 0
+  }
+])(
+  'retries a job start that failed with proof $proof as $retry',
+  async ({ refusal, failure, retry, sessionsStarted }) => {
+    const host = await jobHost()
+    host.refusal = refusal
+    expect(await host.tick()).toBe(failure)
+    host.exit()
+    host.start()
+    expect(await host.tick()).toBe(retry)
+    host.exit()
+    expect(host.sessionsStarted).toBe(sessionsStarted)
   }
 )
 

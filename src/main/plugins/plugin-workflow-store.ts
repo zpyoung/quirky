@@ -9,6 +9,7 @@ import {
   reconcileJobWaits,
   settleJobWait
 } from './plugin-job-waits'
+import { authorizeJobEffect, settleJobEffect } from './plugin-effect-receipts'
 import { applyRecordSchema, checkRecordQuota } from './plugin-record-schema'
 import { randomUUID, createHash } from 'node:crypto'
 import { z } from 'zod'
@@ -286,7 +287,9 @@ export class PluginWorkflowStore {
         // A woken job waits for its handler version instead of being paused with its evidence.
         for (const row of db
           .prepare(
-            `SELECT id,handler,version FROM jobs WHERE scope=? AND state='queued' AND due<=?
+            `SELECT id,handler,version FROM jobs WHERE scope=? AND state='queued'
+            AND (due<=? OR EXISTS(SELECT 1 FROM job_waits AS w WHERE w.scope=jobs.scope
+              AND w.job=jobs.id AND w.state<>'closed' AND w.state='woken'))
             AND NOT EXISTS(SELECT 1 FROM job_waits AS w WHERE w.scope=jobs.scope AND w.job=jobs.id
               AND w.state<>'closed' AND w.state='woken'
               AND jobs.handler||'@'||jobs.version NOT IN (SELECT value FROM json_each(?)))
@@ -363,41 +366,17 @@ export class PluginWorkflowStore {
         )
       case 'authorize': {
         const data = action.parse(args)
-        this.requireLease(identity, data.lease)
-        const prior = this.receipt(scope, data.kind, id())
-        if (prior) {
-          if (prior.digest !== data.digest) {
-            throw new Error('revision_conflict')
-          }
-          if (prior.status !== 'applied') {
-            throw new Error('outcome_unknown')
-          }
-          return decode(prior.result)
-        }
-        if (data.kind === 'agents.start') {
-          const count = db
-            .prepare("SELECT count(*) AS n FROM receipts WHERE scope=? AND kind='agents.start'")
-            .get(scope)
-          if (Number(count?.n) >= identity.launchLimit) {
-            throw new Error('quota_exceeded')
-          }
-        }
-        db.prepare("INSERT INTO receipts VALUES(?,?,?,?,'uncertain',NULL,NULL)").run(
-          scope,
-          data.kind,
-          id(),
-          data.digest
-        )
-        return null
+        const job = this.job(scope, this.requireLease(identity, data.lease))
+        return authorizeJobEffect(db, scope, data, job, identity.launchLimit)
       }
       case 'complete': {
         const data = action.extend({ result: z.json() }).parse(args)
-        this.requireLease(identity, data.lease)
-        db.prepare(
-          "UPDATE receipts SET status='applied',result=? WHERE scope=? AND kind=? AND operation=? AND digest=? AND status='uncertain'"
-        ).run(JSON.stringify(data.result), scope, data.kind, id(), data.digest)
+        settleJobEffect(db, scope, data, { status: 'applied', result: data.result })
         return data.result
       }
+      case 'fail':
+        settleJobEffect(db, scope, action.parse(args), { status: 'failed' })
+        return null
       default:
         throw new Error('unsupported_contract')
     }

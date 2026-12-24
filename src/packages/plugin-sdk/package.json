@@ -18,6 +18,8 @@
     },
     "./check-results": "./check-results.js",
     "./check-results-fixtures": "./check-results-fixtures.js",
+    "./effect-receipts": "./effect-receipts.js",
+    "./effect-receipts-fixtures": "./effect-receipts-fixtures.js",
     "./panel": "./panel.js",
     "./panel.css": "./panel.css",
     "./test": "./test.js"
