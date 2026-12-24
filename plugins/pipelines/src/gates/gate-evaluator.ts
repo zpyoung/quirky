@@ -15,6 +15,7 @@ import {
   checkCouldNotRun,
   checkCouldNotRunReason,
   evidenceGateCommand,
+  failedCheckOutput,
   FOLDER_CHECK_UNAVAILABLE,
   makeResult
 } from './gate-member-results'
@@ -433,7 +434,7 @@ async function evaluateEvidenceGate(
           command,
           'check-error',
           currentRun.timedOut ? 'timeout' : 'spawn_error',
-          currentRun.stderr || currentRun.stdout || 'Check timed out or failed to execute.',
+          failedCheckOutput(currentRun) || 'Check timed out or failed to execute.',
           currentRun.headBefore,
           stageState,
           at
@@ -476,7 +477,8 @@ async function evaluateEvidenceGate(
         command,
         ok ? 'verified' : 'failed',
         ok ? 'check_verified' : expectedFail ? 'test_passed_unexpectedly' : 'check_failed',
-        currentRun.stderr || currentRun.stdout || `exit ${currentRun.exitCode}`,
+        (ok ? currentRun.stderr || currentRun.stdout : failedCheckOutput(currentRun)) ||
+          `exit ${currentRun.exitCode}`,
         currentRun.headBefore,
         stageState,
         at

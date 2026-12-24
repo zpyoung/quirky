@@ -106,6 +106,19 @@ export function evidenceGateCommand(
   return { command: gate.command ?? '', cwd: null }
 }
 
+/** The end of each stream: test runners name what failed last, and Cargo and pytest do it on stdout. */
+export function failedCheckOutput(run: { stdout: string; stderr: string }): string {
+  const streams = [run.stderr, run.stdout].filter((text) => text.trim())
+  const maxChars = Math.floor(1000 / streams.length) - 1
+  return streams
+    .map((text) => {
+      // Redacted before it is cut, so a cut can't separate a secret from the name that marks it.
+      const clean = redactDiagnostic(text.trim(), Number.POSITIVE_INFINITY)
+      return clean.length > maxChars ? `…${clean.slice(1 - maxChars)}` : clean
+    })
+    .join('\n')
+}
+
 const SHELL_COMMAND_NOT_FOUND =
   /^[\w./-]+:(?: line \d+:)? (?:[^\n:]+: command not found|command not found: \S+)\s*$/m
 

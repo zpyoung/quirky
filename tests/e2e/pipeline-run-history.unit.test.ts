@@ -315,12 +315,17 @@ it('keeps every attempt of a retried one-off, and what its agents cost, after it
   f.reports('unrelated-chat', 'turn-1', 10, minutes(4))
   expect((await f.detail(runId)).run.cost).toEqual(reported('250000'))
 
-  Object.assign(f.check, { exitCode: 1, stderr: 'FAIL cart.test.ts\nGITHUB_TOKEN=abc123def456' })
+  // Cargo and pytest name the failing test at the end of stdout, beside a long log on stderr.
+  Object.assign(f.check, {
+    exitCode: 1,
+    stdout: `${'test cart::total ... ok\n'.repeat(80)}test cart::discount ... FAILED\n`,
+    stderr: `${'   Compiling cart v0.1.0\n'.repeat(80)}FAIL cart.test.ts\nGITHUB_TOKEN=abc123def456`
+  })
   await f.call('stage_advance', { runId, stageId: 'build' })
   f.chats.delete('unrelated-chat')
   // The resumed agent counts its cost from zero again.
   f.reports('sess-1', 'turn-2', 0.05, minutes(5))
-  Object.assign(f.check, { exitCode: 0, stderr: '' })
+  Object.assign(f.check, { exitCode: 0, stdout: '', stderr: '' })
   await f.call('stage_advance', { runId, stageId: 'build' })
   await f.tick()
   expect((await f.detail(runId)).run.cost).toEqual({
@@ -365,6 +370,7 @@ it('keeps every attempt of a retried one-off, and what its agents cost, after it
       cost: reported('500000')
     }
   ])
+  expect(detail.stages[0]!.checks[0]!.diagnostic).toContain('cart::discount ... FAILED')
   expect(JSON.stringify(detail)).not.toContain('abc123def456')
 
   openPipelinesPanel((name, input) => f.command(name, input))

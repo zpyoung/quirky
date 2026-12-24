@@ -1,6 +1,8 @@
 import type { RunCost } from '../contracts/pipelines-exports-v1'
 import { sha256Hex } from '../store/pipelines-db'
 
+const SECRET_NAME = String.raw`(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)`
+
 const SECRET_PATTERNS: RegExp[] = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
   /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b/g,
@@ -10,10 +12,18 @@ const SECRET_PATTERNS: RegExp[] = [
   /\bxox[abeoprs]-[A-Za-z0-9-]{10,}/g,
   /\bsk-[A-Za-z0-9_-]{20,}\b/g,
   /\bAKIA[0-9A-Z]{16}\b/g,
-  /(:\/\/)[^\s/@:]*:[^\s/@]+(?=@)/g,
+  /\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}/g,
+  /(:\/\/)(?:[^\s/@:]*:[^\s/@]+|[^\s/@:]{8,})(?=@)/g,
   /\b(Bearer\s+)[A-Za-z0-9._~+/-]{16,}=*/gi,
-  /\b(Authorization:\s*Basic\s+)[A-Za-z0-9+/]{4,}=*/gi,
-  /((?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)["']?\s*[:=]\s*["']?)[^\s'",;]{4,}/gi
+  /\b(Authorization\\?["']?\s*[:=]\s*\\?["']?(?:[A-Za-z]+\s+)?)(?:[^\s'"\\]|\\(?!["'])){4,}/gi,
+  new RegExp(
+    String.raw`(${SECRET_NAME}["']?\s*[:=]\s*)(?:"(?:[^"\\\n]|\\.){4,}"|'(?:[^'\\\n]|\\.){4,}')`,
+    'gi'
+  ),
+  new RegExp(
+    String.raw`(${SECRET_NAME}\\?["']?\s*[:=]\s*\\?["']?)(?:[^\s'",;\\]|\\(?!["'])){4,}`,
+    'gi'
+  )
 ]
 
 export type UsageSample = {

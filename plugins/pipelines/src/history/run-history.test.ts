@@ -2,7 +2,7 @@ import type { AgentUsageSample } from '@quirky/plugin-sdk'
 import { describe, expect, it } from 'vitest'
 import { PipelinesDb } from '../store/pipelines-db'
 import { RunHistoryStore } from './run-history'
-import { redactDiagnostic } from './usage-cost-rollup'
+import { redactDiagnostic, usageSessionKeys } from './usage-cost-rollup'
 
 const PROJECT = 'project:p1'
 
@@ -87,6 +87,10 @@ describe('RunHistoryStore (#1017 history, redaction, cost attribution)', () => {
       'hunter2222',
       'json-secret-1',
       'url-secret-1',
+      'pass phrase, with spaces',
+      'url-token-1',
+      'scheme-token-1',
+      'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.c2lnbmF0dXJl',
       'key-body-1'
     ]
     const clean = redactDiagnostic(
@@ -94,6 +98,8 @@ describe('RunHistoryStore (#1017 history, redaction, cost attribution)', () => {
         'FAIL cart.test.ts',
         'Authorization: Bearer abcdef1234567890xyz token=supersecret123 ghp_1234567890abcdefghij1234',
         'DB_PASSWORD=hunter2222 {"access_token": "json-secret-1"} https://ci:url-secret-1@host/repo',
+        'password: "pass phrase, with spaces" https://url-token-1@host/repo',
+        'Authorization: token scheme-token-1 eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.c2lnbmF0dXJl',
         '-----BEGIN PRIVATE KEY-----\nkey-body-1\n-----END PRIVATE KEY-----'
       ].join('\n')
     )
@@ -141,6 +147,37 @@ describe('RunHistoryStore (#1017 history, redaction, cost attribution)', () => {
         ['run_2', second.run.cost]
       ])
     )
+  })
+
+  it('counts a session once after its repository moves to another project', () => {
+    const { history, add, usage } = projectWithRuns(['run_1'])
+    const moved = 'project:p2'
+    const reportedAs = (projectKey: string) => usageSessionKeys('sess_1', [projectKey])[1]!
+    add('run_1', 'implement', [['sess_1', 0]])
+    usage('old', reportedAs(PROJECT), 5, '1000')
+    history.usage.save(
+      moved,
+      [
+        { sampleId: 'new-1', capturedAt: 5, micros: '1000' },
+        { sampleId: 'new-2', capturedAt: 9, micros: '1500' }
+      ].map((sample) => ({
+        ...sample,
+        cursor: sample.sampleId,
+        sessionId: reportedAs(moved),
+        projectKey: moved,
+        workspaceId: null,
+        agent: 'claude',
+        model: null,
+        revision: 1,
+        currency: 'USD',
+        quality: 'reported' as const
+      }))
+    )
+    expect(history.getRunDetail(PROJECT, 'run_1')!.run.cost).toEqual({
+      currency: 'USD',
+      micros: '1500',
+      quality: 'reported'
+    })
   })
 
   it('reconciles late usage after completion and serves paged history + change cursors', () => {

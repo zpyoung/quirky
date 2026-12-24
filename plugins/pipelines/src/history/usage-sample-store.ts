@@ -162,17 +162,9 @@ export class UsageSampleStore {
     const projectKeys = projectKeyRows
       .parse(db.prepare('SELECT DISTINCT project_key FROM usage_samples').all())
       .map((row) => row.project_key)
-    const usesByKey = new Map<string, StageSessionUse[]>()
-    for (const use of uses) {
-      for (const key of usageSessionKeys(use.sessionId, projectKeys)) {
-        const sameSession = usesByKey.get(key)
-        if (sameSession) {
-          sameSession.push(use)
-        } else {
-          usesByKey.set(key, [use])
-        }
-      }
-    }
+    const keysBySession = new Map(
+      uses.map((use) => [use.sessionId, usageSessionKeys(use.sessionId, projectKeys)])
+    )
     const samples = usageSampleRows.parse(
       db
         .prepare(
@@ -180,8 +172,19 @@ export class UsageSampleStore {
            WHERE session_id IN (SELECT value FROM json_each(?))
            ORDER BY captured_at, sample_id`
         )
-        .all(JSON.stringify([...usesByKey.keys()]))
+        .all(JSON.stringify([...keysBySession.values()].flat()))
     )
+    const newestAt = new Map(samples.map((sample) => [sample.session_id, sample.captured_at]))
+    const usesByKey = new Map<string, StageSessionUse[]>()
+    for (const use of uses) {
+      // A repository moved to another project reports the same session again under that project.
+      const [key] = (keysBySession.get(use.sessionId) ?? []).toSorted(
+        (a, b) => (newestAt.get(b) ?? -1) - (newestAt.get(a) ?? -1)
+      )
+      if (key) {
+        usesByKey.set(key, [...(usesByKey.get(key) ?? []), use])
+      }
+    }
     return { costs: attributeSessionCosts(samples, usesByKey), uses }
   }
 }
