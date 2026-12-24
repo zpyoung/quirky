@@ -212,7 +212,7 @@ export async function beginSubmissionHandover(
             : translated.body
           consult = translated.runsAsSlashCommand
             ? null
-            : attachConsultContext(ctx, translated.body, delivered)
+            : attachConsultContext(ctx, translated.body, delivered, submission)
           note = translated.runsAsSlashCommand
             ? null
             : attachFileChangeNoteToSend(

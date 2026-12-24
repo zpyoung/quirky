@@ -23,7 +23,7 @@ import { mintAgentSessionOperationId } from '../../runtime/orchestration/structu
 import { leadMessageSource } from './consult-context-builder'
 import {
   dropOwnerConsultDelivery,
-  queueLeadContextForWords,
+  queueLeadTurnContext,
   queueLeadNote
 } from './consult-lead-delivery'
 import { consultCallerKey, type Consult, type PeerRun } from './consult-model'
@@ -252,7 +252,13 @@ export class DebateRunner {
         ? `Debate with ${debate.peer.name}: write the closing summary.`
         : `Debate with ${debate.peer.name} · round ${debate.round} of ${debate.rounds}: your turn.`
     const deliveryId = `debate:${debate.debateId}:${ports.randomId()}`
-    queueLeadContextForWords(leadSessionId, { id: deliveryId, words, context: instruction })
+    const operationId = mintAgentSessionOperationId(ports.now())
+    queueLeadTurnContext(leadSessionId, {
+      id: deliveryId,
+      messageId: operationId,
+      words,
+      context: instruction
+    })
     // a source keeps the runner's own sends from counting as owner messages
     const senderName = `${debate.peer.name} (debate)`
     const peerSessionId = this.engine.registry.findLive(leadSessionId, debate.peer.key)?.sessionId
@@ -271,7 +277,7 @@ export class DebateRunner {
           blocks: [{ type: 'text', text: words }],
           ...(from ? { from } : {})
         },
-        operationId: mintAgentSessionOperationId(ports.now()),
+        operationId,
         delivery: 'queue',
         stop: debate.leadStop.signal
       })

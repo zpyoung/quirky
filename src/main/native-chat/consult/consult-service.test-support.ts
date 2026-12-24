@@ -91,6 +91,7 @@ export function createConsultRig(
       (journals.get(sessionId) ?? []).forEach((item) =>
         visit(item.itemId, item.sequence, item.body)
       ),
+    queuedMessages: { list: () => [] },
     item: (itemId) => journals.get(sessionId)?.find((item) => item.itemId === itemId) ?? null,
     itemBody: (itemId) => journals.get(sessionId)?.find((item) => item.itemId === itemId)?.body,
     runningTurn: () => (runningLeadTurn ? { item: { itemId: runningLeadTurn } } : null)
