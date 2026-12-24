@@ -6,7 +6,10 @@ import {
   type InboxItemInput
 } from '../../../shared/avatar/avatar-types'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
-import { terminalProseQuestion } from '../../../shared/agent-prose-question'
+import {
+  finalProseQuestionTitle,
+  terminalProseQuestion
+} from '../../../shared/agent-prose-question'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status-ipc-payload'
 import { hookRowAgentPhase, type AgentPhase } from '../../../shared/agent-transitions'
 import {
@@ -162,7 +165,7 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
     return {
       startedAt: row.stateStartedAt,
       agentLabel,
-      title: question,
+      title: finalProseQuestionTitle(row.lastAssistantMessage) ?? question,
       command: null,
       context,
       hookless: false
