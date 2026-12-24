@@ -16,6 +16,10 @@
       "quirky-source": "./chat-view.js",
       "default": "./chat-view.js"
     },
+    "./harness-bridge": {
+      "types": "./harness-bridge.d.ts",
+      "default": "./harness-bridge.js"
+    },
     "./check-results": "./check-results.js",
     "./check-results-fixtures": "./check-results-fixtures.js",
     "./panel": "./panel.js",
