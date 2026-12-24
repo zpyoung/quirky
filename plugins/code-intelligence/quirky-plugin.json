@@ -1,0 +1,35 @@
+{
+  "manifestVersion": 1,
+  "pluginApi": 2,
+  "publisher": "quirky",
+  "id": "code-intelligence",
+  "name": "Code Intelligence",
+  "version": "1.0.0",
+  "description": "Experimental. Indexes the TypeScript and JavaScript of a workspace so agents and plugins can follow declarations, imports, calls and effects without reading every file.",
+  "engines": { "quirky": ">=__FIRST_V2_HOST__" },
+  "main": "worker.mjs",
+  "requires": {
+    "commands": 1,
+    "tools": 1,
+    "invocation": 1,
+    "projects": 1,
+    "profile": 1,
+    "jobs": 1,
+    "schedules": 1,
+    "sourceSnapshots": 1
+  },
+  "capabilities": [
+    { "kind": "projects:read" },
+    { "kind": "profile:own" },
+    { "kind": "jobs:own" },
+    { "kind": "sourceSnapshots:read" }
+  ],
+  "contributes": {
+    "tools": "index.tools",
+    "jobs": [{ "id": "index-sweep", "version": 1, "command": "index.sweep", "onActivation": true }],
+    "commands": [
+      { "id": "index.tools", "title": "Code Intelligence tools", "internal": true },
+      { "id": "index.sweep", "title": "Remove unused indexes", "internal": true }
+    ]
+  }
+}

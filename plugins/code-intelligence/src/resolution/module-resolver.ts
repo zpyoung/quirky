@@ -76,7 +76,9 @@ export class ModuleResolver {
 
   constructor(
     private readonly files: ReadonlySet<string>,
-    private readonly configurations: ReadonlyMap<string, ConfigurationFile>
+    private readonly configurations: ReadonlyMap<string, ConfigurationFile>,
+    /** The only folder the snapshot holds, or null when it holds the whole workspace. */
+    private readonly within: string | null = null
   ) {
     for (const path of [...configurations.keys()].sort()) {
       const file = configurations.get(path)
@@ -98,15 +100,13 @@ export class ModuleResolver {
     specifier: string
   ): ModuleResolution {
     if (/^\.\.?(\/|$)/.test(specifier)) {
-      return this.find(posix.join(posix.dirname(importer), specifier)) ?? { to: 'missing' }
+      const path = posix.join(posix.dirname(importer), specifier)
+      return this.find(path) ?? this.absent([path])
     }
     if (specifier.startsWith('#')) {
-      return this.packageImport(importer, specifier) ?? { to: 'missing' }
+      return this.packageImport(importer, specifier)
     }
-    return (
-      (project && this.mapped(project, specifier)) ??
-      this.workspacePackage(specifier) ?? { to: 'external' }
-    )
+    return (project && this.mapped(project, specifier)) ?? this.installed(specifier)
   }
 
   private mapped(project: TypeScriptProject, specifier: string): ModuleResolution | null {
@@ -128,20 +128,33 @@ export class ModuleResolver {
     return project.baseUrl === null ? null : this.find(posix.join(project.baseUrl, specifier))
   }
 
-  private packageImport(importer: string, specifier: string): ModuleResolution | null {
+  private packageImport(importer: string, specifier: string): ModuleResolution {
     for (const folder of folders(importer)) {
       const file = this.configurations.get(posix.join(folder, 'package.json'))
       if (file?.kind === 'package') {
         const targets = file.imports ? matchingTargets(file.imports, specifier) : []
         const outside = targets.find((target) => !target.startsWith('.'))
-        const inside = targets.map((target) => posix.join(folder, target))
-        return (
-          this.first(inside) ??
-          (outside ? (this.workspacePackage(outside) ?? { to: 'external' }) : null)
-        )
+        const inside = targets
+          .filter((target) => target.startsWith('.'))
+          .map((target) => posix.join(folder, target))
+        const found = this.first(inside)
+        return found ?? (outside ? this.installed(outside) : this.absent(inside))
       }
     }
-    return null
+    return { to: 'missing' }
+  }
+
+  private installed(specifier: string): ModuleResolution {
+    return this.workspacePackage(specifier) ?? { to: 'external' }
+  }
+
+  /** A file outside the captured folder may well exist, so it doesn't count as missing. */
+  private absent(paths: readonly string[]): ModuleResolution {
+    const { within } = this
+    const captured = paths.every(
+      (path) => within === null || path === within || path.startsWith(`${within}/`)
+    )
+    return { to: captured ? 'missing' : 'external' }
   }
 
   private workspacePackage(specifier: string): ModuleResolution | null {
