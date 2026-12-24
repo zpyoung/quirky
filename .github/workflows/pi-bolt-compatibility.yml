@@ -20,7 +20,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: pi-bolt-compatibility-${{ github.event.pull_request.number || github.ref }}-${{ inputs.platform || 'linux-x64' }}
+  # the closed-PR cleanup finds a run only by <file name>-<PR number>
+  group: pi-bolt-compatibility-${{ github.event.pull_request.number || format('{0}-{1}', github.ref, inputs.platform) }}
   cancel-in-progress: true
 
 jobs:
