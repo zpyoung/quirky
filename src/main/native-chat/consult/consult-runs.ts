@@ -47,7 +47,8 @@ import { resolveConsultPeer, savedPeersFrom } from './consult-peer-roster'
 import type { ConsultCaller } from './consult-service-contract'
 import { repliesText } from './consult-wait-envelope'
 import { PeerSessionRegistry } from './peer-session-registry'
-import { runPeerTurn, type PeerTurnResult } from './peer-turn-runner'
+import type { PeerTurnResult } from './peer-turn-result'
+import { runPeerTurn } from './peer-turn-runner'
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
