@@ -78,6 +78,9 @@ function defaultHandlers(): Map<string, Handler> {
       }
     })
     on('settings.get', () => ({ settings: {} }))
+    on('settings.getAgentLaunch', () => ({
+      settings: { agentCmdOverrides: {}, agentDefaultArgs: {} }
+    }))
     on('terminal.send', () => ({ send: { accepted: true } }))
     on('git.status', () => ({ upstreamStatus: { hasUpstream: true, ahead: 0 } }))
     on('worktree.ps', () => ({ worktrees: [] }))
@@ -118,6 +121,7 @@ const READ_METHODS = new Set([
   'hostedReview.show',
   'status.get',
   'settings.get',
+  'settings.getAgentLaunch',
   'agentSession.currentRequests',
   'agentSession.history',
   'avatarAgent.presence'

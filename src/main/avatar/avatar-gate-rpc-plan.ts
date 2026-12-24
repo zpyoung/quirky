@@ -20,6 +20,7 @@ import {
 import type { AvatarRpcVerb, PreparedAvatarCall } from '../../shared/avatar/avatar-verb-definition'
 import { chatWorktree } from './avatar-agent-location'
 import { requireAgentCapability } from './avatar-agent-message'
+import { requireAskBeforeCommandsHost } from './avatar-launch-permission-host'
 import { approvalFacts, approvedActionHolds, requestInputDigest } from './avatar-approval-judgment'
 import {
   readHeimdallApproval,
@@ -289,6 +290,7 @@ export async function planRpcCall(
         : error
     })
   }
+  await requireAskBeforeCommandsHost(svc, frame, verb.name, call.params)
   const approval = verb.name === 'approval.respond' ? await readApproval(svc, frame, call) : null
   const approvalTarget = await resolveApprovalTarget(svc, frame, approval)
   const resolved =

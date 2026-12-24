@@ -3,6 +3,8 @@ import { z } from 'zod'
 import type { AvatarRpcVerb, PreparedAvatarCall } from './avatar-verb-definition'
 import { AVATAR_VERBS, findAvatarVerb } from './avatar-verbs'
 import { WorktreeCreate } from '../rpc-contract/worktree-create-params'
+import { AgentLaunch } from '../rpc-contract/agent-launch-params'
+import { resolveAgentLaunchCommand } from '../tui-agent-launch-command'
 
 const SENTINEL_COMMAND = 'pnpm test -- --sentinel'
 const FORBIDDEN_FIELD =
@@ -320,6 +322,89 @@ describe('worktree.create on a pull request branch (SC-28)', () => {
     expect(verb.prepare({ ...base, branch: '' }, 'local').ok).toBe(false)
     expect(verb.prepare({ ...base, linkedPR: 0 }, 'local').ok).toBe(false)
     expect(verb.prepare({ ...base, linkedPR: 8.5 }, 'local').ok).toBe(false)
+  })
+})
+
+describe('a launch that asks before it runs commands', () => {
+  // the person's own words: "have it ask me before it runs commands, not full access"
+  const prompt =
+    'Add `pando rename <old> <new>`, which renames a worktree folder and its branch together.'
+
+  it('starts a new worktree agent in ask mode, the way the New workspace window does', () => {
+    const call = prepare('worktree.create', {
+      repo: 'workday-pando',
+      agent: 'claude',
+      prompt,
+      permissionMode: 'ask'
+    })
+    expect(call.params).toMatchObject({
+      startupAgent: 'claude',
+      startupLaunchOverrides: { optionValues: { permissionMode: 'ask' } }
+    })
+    expect(WorktreeCreate.parse(call.params).startupLaunchOverrides).toEqual({
+      optionValues: { permissionMode: 'ask' }
+    })
+  })
+
+  it('starts an agent in an existing worktree in ask mode, as a terminal or a chat', () => {
+    for (const surface of ['terminal', 'chat'] as const) {
+      const call = prepare('agent.launch', {
+        worktree: 'wrk4-31',
+        agent: 'claude',
+        surface,
+        prompt,
+        permissionMode: 'ask'
+      })
+      expect(AgentLaunch.parse(call.params).sessionOptions).toEqual({ permissionMode: 'ask' })
+    }
+  })
+
+  it('turns the settings’ full access into a Claude that asks, all the way to its command', () => {
+    for (const surface of [undefined, 'terminal'] as const) {
+      const call = prepare('agent.launch', {
+        worktree: 'wrk4-31',
+        agent: 'claude',
+        ...(surface ? { surface } : {}),
+        prompt,
+        permissionMode: 'ask'
+      })
+      const resolved = resolveAgentLaunchCommand({
+        agent: 'claude',
+        cmdOverrides: {},
+        platform: 'darwin',
+        shell: 'posix',
+        agentArgs: '--dangerously-skip-permissions',
+        sessionOptions: AgentLaunch.parse(call.params).sessionOptions
+      })
+      expect(resolved).toMatchObject({
+        ok: true,
+        command: "claude '--permission-mode' 'default'"
+      })
+    }
+  })
+
+  it('never asks for more access than the settings give', () => {
+    for (const permissionMode of ['accept-edits', 'auto', 'full-access', 'plan']) {
+      expect(
+        rpcVerb('agent.launch').prepare(
+          { worktree: 'wrk4-31', agent: 'claude', prompt, permissionMode },
+          'local'
+        ).ok
+      ).toBe(false)
+      expect(
+        rpcVerb('worktree.create').prepare(
+          { repo: 'workday-pando', agent: 'claude', permissionMode },
+          'local'
+        ).ok
+      ).toBe(false)
+    }
+  })
+
+  it('leaves the settings default alone when no mode is named', () => {
+    const create = prepare('worktree.create', { repo: 'workday-pando', agent: 'claude' })
+    const launch = prepare('agent.launch', { worktree: 'wrk4-31', agent: 'claude', prompt })
+    expect(create.params).not.toHaveProperty('startupLaunchOverrides')
+    expect(launch.params).not.toHaveProperty('sessionOptions')
   })
 })
 

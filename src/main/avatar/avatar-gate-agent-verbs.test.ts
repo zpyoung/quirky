@@ -24,6 +24,7 @@ import {
   pendingAvatarChatReport
 } from './avatar-chat-follow-up'
 import { fakeHost } from './avatar-runtime.test-fixture'
+import { TEST_PI_AGENT } from '../runtime/structured-agent-roster.test-support'
 
 const FoundVerbs = z.object({
   verbs: z.array(
@@ -787,5 +788,183 @@ describe('routed verbs', () => {
       args: { op: 'tasks' }
     })
     expect(harness.rpc.calls.map((call) => call.method)).toContain('orchestration.taskList')
+  })
+})
+
+describe('a launch that asks before it runs commands', () => {
+  // the person's own request from the avatar chat
+  const REQUEST =
+    "Start a Claude on Pando in its own terminal, and this time have it ask me before it runs commands, not full access. The job: `pando rename <old> <new>`, which renames a worktree's folder and its branch together. If Pando can already do that, say so and stop. Codex reviews, merge when green."
+  const launch = {
+    worktree: BILLING_WORKTREE,
+    agent: 'claude',
+    surface: 'terminal',
+    prompt:
+      'Add `pando rename <old> <new>`, which renames a worktree folder and its branch together.',
+    permissionMode: 'ask'
+  }
+
+  it('refuses on a paired host that would drop the choice, rather than starting with full access', async () => {
+    const harness = createGateHarness(userTurn(REQUEST))
+    harness.rpc.on(REMOTE_HOST, 'status.get', () => ({
+      capabilities: ['avatar-agent.v1'],
+      appVersion: '2026.1201'
+    }))
+    for (const call of [
+      { verb: 'agent.launch', args: launch },
+      {
+        verb: 'worktree.create',
+        args: { repo: 'repo-billing', agent: 'claude', permissionMode: 'ask' }
+      }
+    ]) {
+      const error = await refusal(harness.gate.invoke(SESSION_ID, { ...call, host: REMOTE_HOST }))
+      expect(error.code).toBe('not_on_host')
+      expect(error.message).toContain('asks before it runs commands')
+      expect(error.message).toContain('2026.1201')
+    }
+    expect(harness.rpc.mutations()).toEqual([])
+    expect(harness.floor.holds).toEqual([])
+  })
+
+  it('sends the choice to a paired host that honours it', async () => {
+    const harness = createGateHarness(userTurn(REQUEST))
+    harness.rpc.on(REMOTE_HOST, 'status.get', () => ({
+      capabilities: ['avatar-agent.v1', 'agent-launch-picker.v1']
+    }))
+    await harness.gate.invoke(SESSION_ID, { verb: 'agent.launch', args: launch, host: REMOTE_HOST })
+    const sent = harness.rpc.mutations().find((call) => call.method === 'agent.launch')
+    expect(sent?.params).toMatchObject({ sessionOptions: { permissionMode: 'ask' } })
+  })
+
+  function withLaunchSettings(
+    harness: ReturnType<typeof createGateHarness>,
+    settings: {
+      agentCmdOverrides?: Record<string, string>
+      agentDefaultArgs?: Record<string, string>
+    },
+    hostId: string = AVATAR_LOCAL_HOST_ID
+  ): void {
+    harness.rpc.on(hostId, 'settings.getAgentLaunch', () => ({
+      settings: { agentCmdOverrides: {}, agentDefaultArgs: {}, ...settings }
+    }))
+  }
+
+  it('starts the person’s Claude asking when the settings give it full access', async () => {
+    const harness = createGateHarness(userTurn(REQUEST))
+    withLaunchSettings(harness, { agentDefaultArgs: { claude: '--dangerously-skip-permissions' } })
+    await harness.gate.invoke(SESSION_ID, { verb: 'agent.launch', args: launch })
+    const sent = harness.rpc.mutations().find((call) => call.method === 'agent.launch')
+    expect(sent?.params).toMatchObject({ sessionOptions: { permissionMode: 'ask' } })
+  })
+
+  it('refuses rather than loosen settings that already check more than asking', async () => {
+    for (const [agent, args] of [
+      ['claude', '--permission-mode plan'],
+      ['claude', '--permission-mode dontAsk'],
+      ['codex', '--sandbox read-only --ask-for-approval untrusted']
+    ]) {
+      const harness = createGateHarness(userTurn(REQUEST))
+      withLaunchSettings(harness, { agentDefaultArgs: { [agent]: args } })
+      for (const call of [
+        { verb: 'agent.launch', args: { ...launch, agent } },
+        {
+          verb: 'worktree.create',
+          args: { repo: 'repo-billing', agent, permissionMode: 'ask' }
+        }
+      ]) {
+        const error = await refusal(harness.gate.invoke(SESSION_ID, call))
+        expect(error.code).toBe('avatar_verb_refused')
+        expect(error.message).toContain(args)
+      }
+      expect(harness.rpc.mutations()).toEqual([])
+    }
+  })
+
+  it('refuses when the agent’s command override grants its own access', async () => {
+    for (const [agent, override] of [
+      ['claude', 'claude --dangerously-skip-permissions'],
+      ['codex', 'codex --dangerously-bypass-approvals-and-sandbox']
+    ]) {
+      const harness = createGateHarness(userTurn(REQUEST))
+      withLaunchSettings(harness, {
+        agentCmdOverrides: { [agent]: override },
+        agentDefaultArgs: { [agent]: '' }
+      })
+      const error = await refusal(
+        harness.gate.invoke(SESSION_ID, { verb: 'agent.launch', args: { ...launch, agent } })
+      )
+      expect(error.code).toBe('avatar_verb_refused')
+      expect(error.message).toContain(override)
+      expect(harness.rpc.mutations()).toEqual([])
+    }
+  })
+
+  it('judges the agent the host will start, even with spaces around its name', async () => {
+    // AgentIdArg trims, so "claude " launches claude and must be checked as claude
+    for (const [agent, settings, shown] of [
+      [
+        'claude ',
+        { agentDefaultArgs: { claude: '--permission-mode plan' } },
+        '--permission-mode plan'
+      ],
+      [
+        'claude ',
+        {
+          agentCmdOverrides: { claude: 'claude --dangerously-skip-permissions' },
+          agentDefaultArgs: { claude: '' }
+        },
+        'claude --dangerously-skip-permissions'
+      ],
+      [' codex', { agentDefaultArgs: { codex: '--sandbox read-only' } }, '--sandbox read-only']
+    ] as const) {
+      for (const call of [
+        { verb: 'agent.launch', args: { ...launch, agent } },
+        { verb: 'worktree.create', args: { repo: 'repo-billing', agent, permissionMode: 'ask' } }
+      ]) {
+        const harness = createGateHarness(userTurn(REQUEST))
+        withLaunchSettings(harness, settings)
+        const error = await refusal(harness.gate.invoke(SESSION_ID, call))
+        expect(error.code).toBe('avatar_verb_refused')
+        expect(error.message).toContain(shown)
+        expect(harness.rpc.mutations()).toEqual([])
+      }
+    }
+  })
+
+  it('refuses a plugin chat that can’t ask, before any session is created', async () => {
+    for (const args of [
+      { ...launch, agent: TEST_PI_AGENT, surface: undefined },
+      { ...launch, agent: 'chat', engine: TEST_PI_AGENT, surface: undefined },
+      { ...launch, agent: TEST_PI_AGENT, surface: 'chat' }
+    ]) {
+      const harness = createGateHarness(userTurn(REQUEST))
+      const error = await refusal(harness.gate.invoke(SESSION_ID, { verb: 'agent.launch', args }))
+      expect(error.code).toBe('avatar_verb_refused')
+      expect(error.message).toContain('can’t ask before they run commands')
+      expect(harness.rpc.mutations()).toEqual([])
+    }
+  })
+
+  it('decides from the settings of the host that will run the agent', async () => {
+    const harness = createGateHarness(userTurn(REQUEST))
+    harness.rpc.on(REMOTE_HOST, 'status.get', () => ({
+      capabilities: ['avatar-agent.v1', 'agent-launch-picker.v1']
+    }))
+    withLaunchSettings(harness, { agentDefaultArgs: { claude: '--dangerously-skip-permissions' } })
+    withLaunchSettings(
+      harness,
+      { agentDefaultArgs: { claude: '--permission-mode plan' } },
+      REMOTE_HOST
+    )
+    const error = await refusal(
+      harness.gate.invoke(SESSION_ID, { verb: 'agent.launch', args: launch, host: REMOTE_HOST })
+    )
+    expect(error.code).toBe('avatar_verb_refused')
+    expect(harness.rpc.calls).toContainEqual({
+      hostId: REMOTE_HOST,
+      method: 'settings.getAgentLaunch',
+      params: null
+    })
+    expect(harness.rpc.mutations()).toEqual([])
   })
 })
