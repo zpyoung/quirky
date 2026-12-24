@@ -56,3 +56,14 @@ export function botMessageHeader(name: string): string {
 
 /** Last line of a verified hold card; updated clients strip it, old clients show it. */
 export const AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE = 'Approve this from an updated Quirky.'
+
+/**
+ * The hold text without the notice that tells an old client to approve elsewhere. Only a verified
+ * hold ends with it, so any other text comes back unchanged.
+ */
+export function withoutOldClientLine(question: string): string {
+  const lines = question.split('\n')
+  return lines.at(-1) === AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE
+    ? lines.slice(0, -1).join('\n').trimEnd()
+    : question
+}
