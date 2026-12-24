@@ -14,16 +14,29 @@ export function definitionYamlPath(profileDir: string, projectKey: string, id: s
   return join(projectYamlDir(profileDir, projectKey), `${id}.yaml`)
 }
 
+export type DefinitionYamlFile =
+  | { status: 'missing' }
+  | { status: 'read'; rawYaml: string; digest: string }
+  | { status: 'unreadable' }
+
 export function readDefinitionYamlFile(
   profileDir: string,
   projectKey: string,
   id: string
-): string | null {
+): DefinitionYamlFile {
   try {
-    return readFileSync(definitionYamlPath(profileDir, projectKey, id), 'utf8')
-  } catch {
-    return null
+    const rawYaml = readFileSync(definitionYamlPath(profileDir, projectKey, id), 'utf8')
+    return { status: 'read', rawYaml, digest: sha256Hex(rawYaml) }
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+      ? { status: 'missing' }
+      : { status: 'unreadable' }
   }
+}
+
+/** True when the file holds something other than the last version Quirky wrote. */
+export function isEditedOutside(file: DefinitionYamlFile, writtenDigest: string): boolean {
+  return file.status === 'unreadable' || (file.status === 'read' && file.digest !== writtenDigest)
 }
 
 export function writeDefinitionYamlAtomic(

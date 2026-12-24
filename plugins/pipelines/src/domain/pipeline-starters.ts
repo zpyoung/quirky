@@ -73,7 +73,6 @@ stages:
     gate:
       kind: evidence
       check: tests-pass
-      command: pnpm test
       timeoutSeconds: 600
       attempts: 3
     rounds: null

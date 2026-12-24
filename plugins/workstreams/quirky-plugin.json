@@ -137,6 +137,12 @@
         "consumers": ["quirky.pipelines"]
       },
       {
+        "name": "scope.testMetadata",
+        "version": 1,
+        "handler": "provide.scope.testMetadata",
+        "consumers": ["quirky.pipelines"]
+      },
+      {
         "name": "scope.get",
         "version": 1,
         "handler": "provide.scope.get",
