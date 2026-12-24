@@ -38,10 +38,10 @@ const LAUNCH_SETTINGS = z.looseObject({
 export async function requireAskBeforeCommandsHost(
   svc: AvatarGateServices,
   frame: CallFrame,
-  verbName: string,
+  method: string,
   params: unknown
 ): Promise<void> {
-  const launch = askingLaunch(verbName, params)
+  const launch = askingLaunch(method, params)
   if (launch === null) {
     return
   }
@@ -73,13 +73,13 @@ export async function requireAskBeforeCommandsHost(
   }
 }
 
-function askingLaunch(verbName: string, params: unknown): AskBeforeCommandsLaunch | null {
-  if (verbName === 'worktree.create') {
+function askingLaunch(method: string, params: unknown): AskBeforeCommandsLaunch | null {
+  if (method === 'worktree.create') {
     const create = ASKING_WORKTREE_CREATE.safeParse(params)
     // worktree.create starts its agent in the workspace's startup terminal, never a chat
     return create.success ? { agent: create.data.startupAgent, surface: 'terminal' } : null
   }
-  if (verbName !== 'agent.launch') {
+  if (method !== 'agent.launch') {
     return null
   }
   const launch = ASKING_AGENT_LAUNCH.safeParse(params)

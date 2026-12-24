@@ -291,7 +291,7 @@ export async function planRpcCall(
         : error
     })
   }
-  await requireAskBeforeCommandsHost(svc, frame, verb.name, call.params)
+  await requireAskBeforeCommandsHost(svc, frame, call.method, call.params)
   const approval = verb.name === 'approval.respond' ? await readApproval(svc, frame, call) : null
   const approvalTarget = await resolveApprovalTarget(svc, frame, approval)
   const resolved =

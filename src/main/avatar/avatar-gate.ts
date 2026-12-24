@@ -483,7 +483,7 @@ export class AvatarGate implements AvatarGateServices {
     if (
       frame.bot !== undefined &&
       frame.hostId !== AVATAR_LOCAL_HOST_ID &&
-      verb.name === 'agent.launch'
+      call.method === 'agent.launch'
     ) {
       this.deps.bots?.recordWorker?.(
         frame.sessionId,

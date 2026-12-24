@@ -372,9 +372,13 @@ const STARTED_ID_PATHS: Record<string, { kind: AvatarTarget['kind']; schema: z.Z
   {
     'worktree.create': {
       kind: 'worktree',
-      schema: z
-        .looseObject({ worktree: z.looseObject({ id: z.string() }) })
-        .transform((r) => r.worktree.id)
+      schema: z.union([
+        z
+          .looseObject({ worktree: z.looseObject({ id: z.string() }) })
+          .transform((r) => r.worktree.id),
+        // a plugin agent's worktree comes back from the agent.launch that created it
+        z.looseObject({ worktreeId: z.string().min(1) }).transform((r) => r.worktreeId)
+      ])
     },
     'loops:create': {
       kind: 'loop',

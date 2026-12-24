@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isPluginAgentId } from '../plugins/plugin-agent-id'
+import { WorktreeCreateArgs, worktreeCreateRoute } from './avatar-worktree-create-route'
 import { PluginRunActionParams } from '../rpc-contract/plugins-params'
 import { BOT_ONLY_RULE_VERBS } from '../bots/bot-rule-verbs'
 import { LoopPresetSchema } from '../fork-loops/loop-types'
@@ -46,39 +47,17 @@ const START_WORK_VERBS = [
   rpcVerb({
     name: 'worktree.create',
     tier: 'core',
-    method: 'worktree.create',
     summary: 'Create a new Quirky-managed worktree',
     effect: 'mutate',
     startsWork: true,
-    args: z
-      .object({
-        repo: NonEmpty,
-        agent: AgentIdArg,
-        prompt: PromptArg.optional(),
-        name: NonEmpty.optional(),
-        displayName: NonEmpty.optional(),
-        baseBranch: NonEmpty.optional(),
-        /** An existing branch to check out, such as a pull request's head branch. */
-        branch: NonEmpty.optional(),
-        linkedPR: z.number().int().positive().optional(),
-        permissionMode: AskBeforeCommands.arg.optional()
-      })
-      .strict(),
-    toParams: (args) => ({
-      repo: args.repo,
-      name: args.name,
-      displayName: args.displayName,
-      baseBranch: args.baseBranch,
-      startupAgent: args.agent,
-      startupPrompt: args.prompt,
-      ...(args.branch === undefined
-        ? {}
-        : { branchNameOverride: args.branch, branchIntent: 'reuse' as const }),
-      ...(args.linkedPR === undefined ? {} : { linkedPR: args.linkedPR }),
-      ...AskBeforeCommands.startup(args.permissionMode)
-    }),
+    args: WorktreeCreateArgs,
+    methods: ['worktree.create', 'agent.launch'],
+    routes: worktreeCreateRoute,
     target: (args, hostId) => targetOf('repo', args.repo, hostId, args.repo),
-    prompts: (params) => (params.startupPrompt === undefined ? [] : [params.startupPrompt])
+    prompts: (params) => {
+      const prompt = params.prompt?.text ?? params.startupPrompt
+      return prompt === undefined ? [] : [prompt]
+    }
   }),
   rpcVerb({
     name: 'agent.launch',

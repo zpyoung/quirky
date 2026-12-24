@@ -943,6 +943,16 @@ describe('a launch that asks before it runs commands', () => {
       expect(error.message).toContain('can’t ask before they run commands')
       expect(harness.rpc.mutations()).toEqual([])
     }
+    const harness = createGateHarness(userTurn(REQUEST))
+    const error = await refusal(
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'worktree.create',
+        args: { repo: 'repo-billing', agent: TEST_PI_AGENT, permissionMode: 'ask' }
+      })
+    )
+    expect(error.code).toBe('avatar_verb_refused')
+    expect(error.message).toContain('can’t ask before they run commands')
+    expect(harness.rpc.mutations()).toEqual([])
   })
 
   it('decides from the settings of the host that will run the agent', async () => {
