@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   readInjectedAgentSessionId,
@@ -10,6 +11,10 @@ import {
   isQuirkySessionId
 } from '../../../../../shared/quirky-session-address'
 import { askOfferInput } from '../../../../avatar/avatar-offer-inputs'
+import {
+  clearForcedHandoffPolicy,
+  installForcedHandoffPolicy
+} from '../../../../fork-ask-question-tool/forced-handoff-policy'
 import type { OrchestrationSessionCaller } from '../../../orchestration/orchestration-caller-identity'
 import type { RpcContext } from '../../core'
 import { resolveOrchestrationSessionCaller } from '../../orchestration-session-caller'
@@ -223,6 +228,124 @@ describe('ask.register places a question by where it was really asked', () => {
     expect(row?.origin).not.toBe('handoff')
     expect(row).toMatchObject({ handoff_dispatch_id: null, worktree_id: WORKTREE_A })
     expect(h.registry.sourceSessionIdFor(row?.ask_id ?? '')).toBe(chat.sessionId)
+  })
+
+  // B is a worker that kept running through a restart: its terminal is restored, so the runtime
+  // no longer holds its launch token, but the dispatch the host started it for keeps the hash
+  function seedRestoredWorkerB() {
+    const run = h.orchestrationDb.createRun({
+      objective: 'finish the migration',
+      coordinatorHandle: 'term_coord',
+      coordinatorPaneKey: 'tab_coord:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+    })
+    const task = h.orchestrationDb.createTask({ spec: 'migrate the tables', runId: run.id })
+    const started = h.orchestrationDb.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: Number.MAX_SAFE_INTEGER,
+      taskId: task.id,
+      startOptions: {}
+    })
+    h.orchestrationDb.prepareStartingWorkerAuthority({
+      dispatchId: started.dispatch.id,
+      handle: 'term_b',
+      paneKey: PANE_B,
+      processIncarnation: 'runtime:pty:term_b',
+      launchTokenHash: createHash('sha256').update('launch-token-b').digest('hex'),
+      worktreeId: WORKTREE_B,
+      setupState: 'not_applicable',
+      effects: []
+    })
+    return started.dispatch
+  }
+
+  const RESTORED_B: Partial<RpcContext> = {
+    ...LOCAL_CLI,
+    orchestrationCompatibilityEvidence: {
+      terminalHandle: 'term_b',
+      paneKey: PANE_B,
+      launchToken: 'launch-token-b'
+    }
+  }
+
+  // B's own CLI sends its pane, handle and worktree from its env, beside the launch evidence
+  function restoredAsk(requestId: string): Record<string, unknown> {
+    return {
+      spec: SPEC,
+      requestId,
+      paneKey: PANE_B,
+      terminalHandle: 'term_b',
+      worktreeId: WORKTREE_B,
+      cwd: '/project-b'
+    }
+  }
+
+  describe('a worker whose terminal was restored after a restart', () => {
+    afterEach(() => clearForcedHandoffPolicy())
+
+    it("hands its question to the run's coordinator on a forced run, even with a window open", async () => {
+      const dispatch = seedRestoredWorkerB()
+      installForcedHandoffPolicy({
+        runtime: h.runtime,
+        isForcedRun: (runId) => runId === dispatch.run_id
+      })
+
+      await h.call('ask.register', restoredAsk('restored-forced'), RESTORED_B)
+
+      expect(pendingRow('restored-forced')).toMatchObject({
+        origin: 'handoff',
+        handoff_dispatch_id: dispatch.id,
+        pane_key: null,
+        worktree_id: null
+      })
+    })
+
+    it("hands its question to the run's coordinator when no Quirky window is open", async () => {
+      const dispatch = seedRestoredWorkerB()
+      h.hasLocalRendererWindow.value = false
+
+      await h.call('ask.register', restoredAsk('restored-no-window'), RESTORED_B)
+
+      expect(pendingRow('restored-no-window')).toMatchObject({
+        origin: 'handoff',
+        handoff_dispatch_id: dispatch.id,
+        pane_key: null,
+        worktree_id: null
+      })
+    })
+
+    it('leaves its question with the owner, with no project, on an ordinary run with a window open', async () => {
+      seedRestoredWorkerB()
+
+      await h.call('ask.register', restoredAsk('restored-owner'), RESTORED_B)
+
+      expect(pendingRow('restored-owner')).toMatchObject({
+        origin: 'cli',
+        handoff_dispatch_id: null,
+        pane_key: null,
+        worktree_id: null
+      })
+    })
+
+    it("doesn't hand an agent in A that sends B's handle with a made-up token to B's coordinator, even on a forced run", async () => {
+      const dispatch = seedRestoredWorkerB()
+      installForcedHandoffPolicy({
+        runtime: h.runtime,
+        isForcedRun: (runId) => runId === dispatch.run_id
+      })
+
+      await h.call('ask.register', claimB('made-up'), {
+        ...LOCAL_CLI,
+        orchestrationCompatibilityEvidence: {
+          terminalHandle: 'term_b',
+          paneKey: PANE_B,
+          launchToken: 'made-up-by-a'
+        }
+      })
+
+      const row = pendingRow('made-up')
+      expect(row?.origin).not.toBe('handoff')
+      expect(row).toMatchObject({ handoff_dispatch_id: null, pane_key: null, worktree_id: null })
+    })
   })
 
   it("keeps a proven agent in a folder workspace on that folder's id", async () => {

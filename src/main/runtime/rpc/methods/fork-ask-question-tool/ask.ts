@@ -33,6 +33,7 @@ import {
   onHandoffAskChanged,
   resolveForcedHandoff,
   resolveHandoffDispatch,
+  resolveRestoredWorkerHandoff,
   updatePartialHandoff,
   waitHandoffChunk
 } from './ask-handoff-lifecycle'
@@ -220,7 +221,15 @@ export const ASK_METHODS = [
         )
       }
 
-      const handoff = resolveHandoffDispatch(attribution, runtime)
+      const handoff =
+        resolveHandoffDispatch(attribution, runtime) ??
+        (proven === null && !orchestrationCaller
+          ? resolveRestoredWorkerHandoff(
+              runtime,
+              ctx.orchestrationCompatibilityEvidence,
+              roster.hasLocalRendererWindow()
+            )
+          : null)
       if (handoff) {
         return registry.register(
           validation.spec,

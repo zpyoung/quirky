@@ -130,6 +130,11 @@ export class AskAttachedSurfaceRoster {
     }
   }
 
+  /** True while a local Quirky window is open, whatever phones are connected. */
+  hasLocalRendererWindow(): boolean {
+    return this.host.hasLocalRendererWindow()
+  }
+
   /**
    * True when some attached surface renders a pane-less ask that carries a worktree: the local
    * desktop's global ask stack, or a live connection (a phone) that shows such asks in that
