@@ -1112,8 +1112,8 @@
     },
     {
       "id": "plan-panel-beside-chat",
-      "sourceSha": "611f511eaa391e855d2c96b4d39c327d2d9b7aa3",
-      "runId": 51680245013,
+      "sourceSha": "9b2058dba48662ca914412764803a56dcd935bf7",
+      "runId": 51683117021,
       "specs": [
         "tests/e2e/native-chat-interaction-mode.spec.ts",
         "tests/e2e/terminal-search-results.spec.ts"

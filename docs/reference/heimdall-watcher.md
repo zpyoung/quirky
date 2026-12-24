@@ -834,6 +834,61 @@ Folder workspaces enroll at any requested cap but clamp to 1, with a note. A hos
 refused. Change the cap mid-run with `quirky heimdall set-concurrency <watcherId> <n>` or the fleet
 page control: lowering it drains in-flight work, and raising it takes effect on the next tick.
 
+#### Conflict-aware dispatch
+
+Off by default. The planner's file predictions can also order ready nodes, so two workers do not
+race on a file they are both expected to change (`conflict-scheduling.ts`).
+
+| Mode      | Effect                                                                               |
+| --------- | ------------------------------------------------------------------------------------ |
+| `off`     | Decisions and traces are the same as without the feature; nothing is recorded        |
+| `shadow`  | Decisions are still the same; the waits it would have caused are recorded            |
+| `enforce` | A ready node waits for a live writer of the same file; its slot goes to another node |
+
+Set it for the whole host that owns the watcher in
+`<profile>/fork-heimdall-objective/conflict-scheduling.json`:
+
+```json
+{ "mode": "shadow" }
+```
+
+The file is read on every tick, so an edit needs no restart and deleting it turns the feature off. An
+unreadable file counts as `off` and puts a `problem` in the trace. There is no app, CLI or mobile
+control yet.
+
+- **Same file.** A file is predicted by `declaredPaths`, or by a `territory` entry without wildcards.
+  A node that shares one with a running, queued or applying dispatch waits until that dispatch
+  applies, fails or is cancelled. Losing contact with a worker is none of these. Once the writer's
+  report is validated, its actual changed files replace its predictions.
+- **Overlapping globs** only move a node behind unaffected ones. They never leave a slot empty.
+- **No prediction** keeps the usual order.
+- Waits are worked out again on each decision from the approved plan and the live dispatches. They
+  never enter the plan's dependencies, and always point at running work, so they cannot form a cycle.
+- Files are only compared within one watcher. Folder workspaces and runs at cap 1 are serial, so the
+  feature does nothing there.
+
+In `shadow` and `enforce`, the trace's **Saw** has a `conflictScheduling` block with the newest waits:
+the node, the writer, the reason, the paths, when the wait began, `blockedMs` once it ended, and the
+files each side really changed (`null` until it reports). A wait shows up from the next tick. In
+`shadow`, `blockedMs` is the wait the node was spared. An enforced hold that leaves nothing to
+dispatch is also listed under **Declined**.
+
+`conflict-scheduling-replay.test.ts` replays fixed plans through the real scheduler, assuming 15
+minutes to repair one conflict. `shadow` matched `off` in every case.
+
+| Plan                                | Conflicts, off → enforce | Repair min | End to end min | Tasks per hour |
+| ----------------------------------- | ------------------------ | ---------- | -------------- | -------------- |
+| Shared file, independent work ready | 1 → 0                    | 15 → 0     | 75 → 60        | 3.2 → 4        |
+| Shared file, nothing else ready     | 1 → 0                    | 15 → 0     | 45 → 60        | 2.7 → 2        |
+| Shared file on two chains           | 1 → 0                    | 15 → 0     | 60 → 65        | 6 → 5.5        |
+| Broad globs, no real overlap        | 0 → 0                    | 0 → 0      | 60 → 60        | 4 → 4          |
+| Wrong prediction                    | 0 → 0                    | 0 → 0      | 30 → 60        | 4 → 2          |
+| No metadata                         | 1 → 1                    | 15 → 15    | 60 → 60        | 3 → 3          |
+
+Enforcing pays when independent work can fill the slot. When it cannot, or when the prediction is
+wrong, the run gets slower, by up to the writer's remaining time. Run `shadow` on real objectives and
+compare the predicted paths with the changed ones before enforcing.
+
 ### Tier
 
 Tier controls how many review roles must approve before work can land
@@ -1277,11 +1332,13 @@ Caveats worth knowing before you rely on paired reads:
 | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Kernel DB (enrollments, ledger, tick traces, terminal summaries — both kinds) | `<profile>/fork-heimdall/heimdall.db` (`database.ts:187`)                                                                                                        |
 | Objective plans and reports                                                   | `<profile>/fork-heimdall-objective/objective.db`                                                                                                                 |
+| Conflict-aware dispatch mode (optional)                                       | `<profile>/fork-heimdall-objective/conflict-scheduling.json`                                                                                                     |
 | Workspace lease holder                                                        | Git: `<absolute-git-dir>/quirky-heimdall/lease/epoch-<n>/holder.json`; folder: `<workspace>/.quirky/heimdall/lease/epoch-<n>/holder.json`, on the execution host |
 
-The objective database is schema v5: `plan_patch` (repair patches), `plan_review` (plan-review
-verdicts), and `gate_attempt` (objective gate results) are additive over v4, so an older build still
-opens the file read-only.
+The objective database is schema v6: `conflict_wait` (predicted waits from conflict-aware dispatch)
+is additive over v5, which added `plan_patch` (repair patches), `plan_review` (plan-review verdicts)
+and `gate_attempt` (objective gate results). An older build opens a newer file read-only; there,
+conflict-aware dispatch still orders nodes but records no waits.
 
 `<profile>` is the Electron userData directory: `~/Library/Application Support/quirky-dev` under
 `pnpm dev`. To reset, quit the app first. Heimdall's asynchronous shutdown joins Electron's quit

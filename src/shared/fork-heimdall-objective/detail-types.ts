@@ -16,6 +16,7 @@ import {
   ObjectiveWorkspacePathSchema,
   ObjectiveWorkspaceKindSchema
 } from './contract-types'
+import { ObjectiveConflictSchedulingSchema } from './conflict-scheduling-types'
 import { ObjectiveParallelProjectionSchema } from './parallel-types'
 import { ObjectivePlanLintSchema } from './plan-lint'
 import {
@@ -284,6 +285,7 @@ export const ObjectiveWorldSchema = z
     landingContext: ObjectiveLandingContextSchema,
     judgmentReports: z.array(JudgmentReportEvidenceSchema).optional(),
     parallel: ObjectiveParallelProjectionSchema.optional(),
+    conflictScheduling: ObjectiveConflictSchedulingSchema.optional(),
     judgment: JudgmentSnapshotSchema.optional()
   })
   .strict()

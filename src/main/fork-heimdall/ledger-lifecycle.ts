@@ -38,6 +38,8 @@ export type DispatchLifecycleInput = {
   allowConcurrent?: boolean
   allowBudgetExhausted?: boolean
   lease?: LeaseGuard
+  /** Guards recording the start's result; without the control fence, so a pause can't drop a live worker. */
+  recordingLease?: LeaseGuard
   dispatchKind?: 'planner' | 'child'
 }
 
@@ -395,7 +397,7 @@ export class WatcherLedgerLifecycle {
   ): Promise<DispatchResult> {
     await input.lease?.assertHeld()
     const result = await this.dependencies.adapter.dispatchWorker(this.adapterInput(input))
-    await input.lease?.assertHeld()
+    await (input.recordingLease ?? input.lease)?.assertHeld()
     this.recordDispatchResult(input.enrollment, attempt, result)
     return result
   }
