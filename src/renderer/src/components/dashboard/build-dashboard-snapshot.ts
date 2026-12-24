@@ -260,7 +260,11 @@ export function buildDashboardSnapshot(
             generatedTitlesEnabled,
             terminalLayoutsByTabId[row.tab.id],
             paneTitlesByTabId[row.tab.id],
-            { worktreeName: worktree.displayName, repoName: workspace.projectName }
+            {
+              worktreeName: worktree.displayName,
+              repoName: workspace.projectName,
+              path: worktree.path
+            }
           )
         ),
         ...(terminalInput ? { terminalInput } : {})

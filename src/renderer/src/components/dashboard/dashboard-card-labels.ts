@@ -5,6 +5,11 @@ import {
 } from '@/lib/agent-row-primary-text'
 import { getAgentRowConversationName } from '../../../../shared/agent-row-conversation-name'
 import { isKnownHarnessInjectedUserTurnText } from '../../../../shared/harness-injected-user-turns'
+import {
+  isAvatarHomeFolderPath,
+  isBotHomeFolderPath
+} from '../../../../shared/avatar/avatar-home-paths'
+import { parseScreenContextEnvelope } from '../../../../shared/avatar/avatar-envelopes'
 import type { AgentStatusEntry } from '../../../../shared/agent-status-types'
 import { DASHBOARD_MAX_LABEL_LENGTH } from '../../../../shared/dashboard-snapshot'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
@@ -30,7 +35,8 @@ function isHandoffLabel(value: string): boolean {
     /^from your avatar\b/i.test(value) ||
     BRIEF_LABEL.test(value) ||
     /^(?:<pasted_content\b|pasted content\b)/i.test(value) ||
-    /^you are working inside Quirky\b/i.test(value)
+    /^you are\s/i.test(value) ||
+    /^(?:<screen-context>|<inbox-batch\b|\[Quirky ping from\b)/i.test(value)
   )
 }
 
@@ -53,7 +59,9 @@ function withoutPastedPreviewEnvelope(text: string): string {
 
 /** The user's task text without coordinator or avatar delivery instructions. */
 export function dashboardPromptText(entry: TaskEntry): string {
-  const text = withoutPastedPreviewEnvelope(getAgentRowPrimaryText(entry))
+  const text = withoutPastedPreviewEnvelope(
+    parseScreenContextEnvelope(getAgentRowPrimaryText(entry)).rest
+  )
     .replace(PASTED_CONTENT_CLOSE, '')
     .replace(AVATAR_MESSAGE, '')
     .trim()
@@ -113,7 +121,7 @@ export function rowConversationName(
   generatedTitlesEnabled: boolean,
   layout: TerminalLayoutSnapshot | undefined,
   paneTitles: Record<number, string> | undefined,
-  workspace?: { worktreeName: string; repoName: string }
+  workspace?: { worktreeName: string; repoName: string; path?: string }
 ): string | undefined {
   const parentPaneKey = row.entry.orchestration?.parentPaneKey
   // Why: a child row rendered on its parent's tab does not own that tab's name.
@@ -154,6 +162,9 @@ export function rowConversationName(
       providerTitle.sessionId === row.entry.providerSession?.id)
   if (explicitlyNamed) {
     return name
+  }
+  if (isAvatarHomeFolderPath(workspace?.path) && !isBotHomeFolderPath(workspace?.path)) {
+    return workspace?.worktreeName
   }
   const dispatchName = orchestrationLabelsMatchLiveDispatch(row.entry)
     ? nonEmpty(row.entry.orchestration?.taskTitle) || nonEmpty(row.entry.orchestration?.displayName)
