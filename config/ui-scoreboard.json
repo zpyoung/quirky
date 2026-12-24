@@ -16,6 +16,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pipeline-approval-lifecycle",
+      "sourceSha": "14982833aa8b0c4cef7fcbba1a91242346f5ad6a",
+      "runId": 51585591776,
+      "specs": ["tests/e2e/pipeline-approval-lifecycle.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "needs-you-explicit-choice",
       "sourceSha": "c7ee341a81f1b3c50150ce91ffde4e039431a546",
       "runId": 51447030254,

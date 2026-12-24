@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { runsListParams } from './contracts/pipelines-exports-v1'
 import type { RunHistoryStore } from './history/run-history'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
+import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
 
 export const PIPELINE_TOOL_DEFINITIONS = [
   {
@@ -188,6 +189,7 @@ export async function dispatchPipelineTools(
         await deps.syncProjectUsage(context, history, projectKey)
         return { ok: true, value: history.listRuns(projectKey, runsListParams.parse(args)) }
       case 'runs_get':
+        await syncScopeEventsBeforeAnswer(context, opened, projectKey)
         await deps.syncProjectUsage(context, history, projectKey)
         return { ok: true, value: history.getRunDetail(projectKey, z.string().parse(args.runId)) }
       case 'runs_apply': {
@@ -227,6 +229,7 @@ export async function dispatchPipelineTools(
         }
       }
       case 'stage_advance': {
+        await syncScopeEventsBeforeAnswer(context, opened, projectKey)
         const { engine } = buildRuntimeCoordinators(context, opened)
         return {
           ok: true,

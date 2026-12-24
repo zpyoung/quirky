@@ -207,15 +207,20 @@ export async function releaseScopeLease(
       workspacePreserved: true
     })
   }
-  const now = nowMs()
-  lease.releasedAt = now
-  db.saveLease(lease)
   if (executionLeases) {
     await executionLeases.release({ projectKey, leaseId: lease.leaseId })
   }
+  const now = nowMs()
+  lease.releasedAt = now
+  db.saveLease(lease)
   if (lease.restricted) {
     const ws = db.getWorkstream(projectKey, lease.scopeId)
-    if (ws && ws.status !== 'archived') {
+    if (
+      ws &&
+      ws.status !== 'archived' &&
+      ws.lifecycleEpoch === lease.lifecycleEpoch &&
+      !db.hasNewerUnreleasedLease(ws.id, lease.leaseId)
+    ) {
       const prevRev = ws.revision
       db.releaseAllClaimsForWorkstream(ws.id)
       ws.status = 'archived'
