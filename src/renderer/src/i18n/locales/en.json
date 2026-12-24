@@ -13229,6 +13229,7 @@
           "outcome": {
             "activeServer": "Not done: this server is the default host for new projects. Choose another one in Advanced before stopping it.",
             "live": "Not done: terminals on this server are still running. Close them and try again.",
+            "chatsWorking": "Not done: chats on this server are still working, and this would cut them off. Let them finish or stop them, then try again.",
             "unverifiable": "Not done: Quirky couldn’t confirm what is running on this server. Try again when the host is reachable.",
             "movedProjects": "Not done: an older version of Quirky moved projects onto this server, and rolling back could lose them.",
             "deferred": "Not done yet: the server isn’t ready for this. Try again later.",

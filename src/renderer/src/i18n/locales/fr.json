@@ -12233,6 +12233,7 @@
           "outcome": {
             "activeServer": "Non effectué : ce serveur est l'hôte par défaut des nouveaux projets. Choisissez-en un autre dans Avancé avant de l'arrêter.",
             "live": "Non effectué : des terminaux sont encore en cours sur ce serveur. Fermez-les et réessayez.",
+            "chatsWorking": "Non effectué : des chats sont encore en cours de travail sur ce serveur et cette action les interromprait. Laissez-les se terminer ou arrêtez-les, puis réessayez.",
             "unverifiable": "Non effectué : Quirky n'a pas pu confirmer ce qui tourne sur ce serveur. Réessayez lorsque l'hôte est joignable.",
             "movedProjects": "Non effectué : une version antérieure de Quirky a déplacé des projets sur ce serveur, et un retour en arrière pourrait les faire perdre.",
             "deferred": "Pas encore effectué : le serveur n'est pas prêt pour cela. Réessayez plus tard.",
@@ -12563,7 +12564,7 @@
           "saveFailed": "Impossible d’enregistrer l’accès aux projets.",
           "cancel": "Annuler",
           "save": "Enregistrer"
-          },
+        },
         "PluginApproval": {
           "agentChangedTitle": "{{value0}} veut exécuter une autre commande",
           "agentRow": "Agent : {{value0}}",

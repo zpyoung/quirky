@@ -43,6 +43,17 @@ async function capBotItem(
   })
 }
 
+/** Your answers to a capped item's other questions, which no chat has seen since it paused. */
+export function answersHeldByCap(store: BotStore, item: BotItem | null): string[] {
+  if (item === null || item.cappedAt === null) {
+    return []
+  }
+  const activity = store.listActivity(item.id)
+  return activity
+    .slice(activity.findLastIndex(({ kind }) => kind === 'capped') + 1)
+    .flatMap(({ kind, text }) => (kind === 'answered' ? [text] : []))
+}
+
 /**
  * Whether an item's cap stops a trigger, pausing the item when a rewake finds it at the wake cap.
  * A closed item no longer limits its chat, even if it closed while capped.
@@ -114,6 +125,18 @@ export function resumeBotItem(store: BotStore, itemId: string, now: () => number
   store.saveItem(resumed)
   store.addActivity(item.id, 'status', 'Resumed with fresh limits')
   return resumed
+}
+
+/** What a bot is told when its item resumes, with any answers its cap held back. */
+export function resumedItemText(item: BotItem, heldAnswers: readonly string[]): string {
+  const resumed = `[Quirky: your owner resumed item ${item.id} (#${item.number}) with fresh limits. Carry on.]`
+  return heldAnswers.length === 0
+    ? resumed
+    : [
+        resumed,
+        '[Quirky: while it was paused, your owner answered your questions on it.]',
+        ...heldAnswers
+      ].join('\n')
 }
 
 /**

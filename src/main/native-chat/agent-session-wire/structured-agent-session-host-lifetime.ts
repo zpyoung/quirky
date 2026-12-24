@@ -10,6 +10,7 @@
 
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session-queued-submission'
 import type { AgentJournalSubmission } from '../../../shared/agent-session-journal-types'
+import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import { holdUnsentSends } from '../agent-session-journal/journal-unsent-send-hold'
 import {
   snapshotBeforeStructuredAgentSessionStop,
@@ -90,6 +91,7 @@ export async function holdClosedStructuredAgentSessionSends(
   const settled = await holdUnsentSends(journal, {
     fence,
     hostInstance: structuredAgentSessionHostInstance(),
+    agent: deps.store.getRecord(sessionId)?.provider,
     hold: { cause: 'chatClosed', ...(which ? { which } : {}) }
   }).then(
     (newest) => ({ ok: true, newest }),
@@ -118,12 +120,14 @@ export async function holdRestartedStructuredAgentSessionSends(
   logger: StructuredAgentSessionHostDeps['logger'],
   sessionId: string,
   journal: StructuredAgentSessionHostSession['journal'],
-  fence: number
+  fence: number,
+  agent: StructuredAgentId | undefined
 ): Promise<void> {
   const hostInstance = structuredAgentSessionHostInstance()
   const settled = await holdUnsentSends(journal, {
     fence,
     hostInstance,
+    agent,
     hold: { cause: 'hostRestarted' }
   })
   if (settled !== null) {
