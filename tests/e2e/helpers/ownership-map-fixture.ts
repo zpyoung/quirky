@@ -9,6 +9,7 @@ export const original = (path: string) => `// ${path}\n`
 export function fixtureMap(): OwnershipMap {
   return {
     ...QUIRKY_OWNERSHIP_MAP,
+    revision: 1,
     mechanisms: QUIRKY_OWNERSHIP_MAP.mechanisms.map((mechanism) => ({
       ...mechanism,
       authority: {
