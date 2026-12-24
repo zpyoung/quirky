@@ -16,7 +16,9 @@ import {
   annotateOmittedHostScope,
   type WithAnnotatedHostScope
 } from '../omitted-host-scope-selectors'
-import { RuntimeClientError } from '../runtime-client'
+import { RuntimeClientError, type RuntimeRpcSuccess } from '../runtime-client'
+import { callWorkspaceView, describeMissingViewTags } from '../workspace-view-request'
+import type { WorkspaceViewSummary } from '../../shared/workspace-view/workspace-view-listing'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
@@ -98,6 +100,10 @@ function getOptionalSetupDecision(
   return setup
 }
 
+type WorktreeListOutput = WithAnnotatedHostScope<RuntimeWorktreeListResult> & {
+  view?: WorkspaceViewSummary
+}
+
 export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree ps': async ({ flags, client, json }) => {
     const result = await client.call<WithAnnotatedHostScope<RuntimeWorktreePsResult>>(
@@ -115,13 +121,23 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'worktree list': async ({ flags, client, json }) => {
-    const result = await client.call<WithAnnotatedHostScope<RuntimeWorktreeListResult>>(
-      'worktree.list',
-      {
-        repo: getOptionalStringFlag(flags, 'repo'),
-        limit: getOptionalPositiveIntegerFlag(flags, 'limit')
+    const view = getPresentStringFlag(flags, 'view')
+    const params = {
+      repo: getOptionalStringFlag(flags, 'repo'),
+      limit: getOptionalPositiveIntegerFlag(flags, 'limit')
+    }
+    const result: RuntimeRpcSuccess<WorktreeListOutput> =
+      view === undefined
+        ? await client.call<WorktreeListOutput>('worktree.list', params)
+        : await callWorkspaceView<WorktreeListOutput>(client, 'workspaceView.worktrees', {
+            ...params,
+            view
+          })
+    if (result.result.view && !json) {
+      for (const line of describeMissingViewTags(result.result.view)) {
+        console.error(`note: ${line}`)
       }
-    )
+    }
     await annotateOmittedHostScope(result.result)
     const tag = getOptionalStringFlag(flags, 'tag')
     if (tag !== undefined) {

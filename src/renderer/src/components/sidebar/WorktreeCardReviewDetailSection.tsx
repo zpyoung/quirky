@@ -15,7 +15,10 @@ import {
 } from './WorktreeCardDetailSection'
 import { DetailHeader, MetadataActionIcon } from './WorktreeCardMetadataControls'
 import { ReviewChecksBadge, ReviewStateBadge } from './WorktreeCardMetadataStatusBadges'
-import { getCardReviewChecksStatus, type WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import {
+  getCardReviewChecksStatus,
+  type WorktreeCardPrDisplay
+} from '../../../../shared/sidebar-list/worktree-card-pr-display'
 import { getProviderName, getReviewLabel, ReviewIcon } from './worktree-review-helpers'
 import { HostedReviewUnlinkMenuItem } from '@/components/HostedReviewUnlinkMenuItem'
 

@@ -3,11 +3,9 @@ import { useShallow } from 'zustand/react/shallow'
 import { useAppStore } from '@/store'
 import { useNow } from '@/hooks/use-now'
 import { hydrateWorkspaceActivityWindow } from '../../../../../shared/fork-workspace-activity-window/workspace-activity-window'
+import { workspaceActivityWindowDays } from '../../../../../shared/fork-workspace-activity-window/workspace-activity-recency'
 import type { ForkFilterChromeState } from './workspace-filter-chrome'
-import {
-  workspaceActivityWindowDays,
-  type WorkspaceActivityFilterContext
-} from './workspace-activity-filter'
+import type { WorkspaceActivityFilterContext } from './workspace-activity-filter'
 import { selectWorkspaceActivityFilterInputs } from './workspace-activity-filter-context'
 
 export type { WorkspaceActivityFilterContext } from './workspace-activity-filter'

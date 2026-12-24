@@ -46,12 +46,15 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['worktree', 'list'],
     summary: 'List Quirky-managed worktrees',
-    usage: 'quirky worktree list [--repo <selector>] [--tag <name>] [--limit <n>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'repo', 'limit', 'tag'],
+    usage:
+      'quirky worktree list [--view <id|name>] [--repo <selector>] [--tag <name>] [--limit <n>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'view', 'repo', 'limit', 'tag'],
     notes: [
       ...WORKTREE_LISTING_SCOPE_NOTES,
-      '--tag filters the returned rows by tag name, case-insensitively. Hosts that predate tags return rows without tags, so they never match.'
-    ]
+      '--tag filters the returned rows by tag name, case-insensitively. Hosts that predate tags return rows without tags, so they never match.',
+      '--view returns the workspaces a saved view matches on the answering host, folder workspaces included, in the view order. Parents the sidebar shows only around a match are left out. See view list.'
+    ],
+    examples: ['quirky worktree list --json', 'quirky worktree list --view needs-you --json']
   },
   {
     path: ['worktree', 'show'],

@@ -370,7 +370,7 @@ Not in scope:
 - The status board.
 - Rule-based sections, and tags on projects or groups.
 - Tag editing and view saving on the phone.
-- View commands in the CLI.
+- Saving or deleting views from the CLI. Reading them shipped later as `quirky view list`, `quirky view show` and `quirky worktree list --view`.
 - Any change to Sleep.
 
 ## Deferred ideas
@@ -382,7 +382,7 @@ Each product idea has a GitHub issue. The [tech-spec] items go to the tech spec.
 - Rule-based sections that fill from a filter ([#763](https://github.com/zpyoung/quirky/issues/763)).
 - Tags on projects and project groups ([#764](https://github.com/zpyoung/quirky/issues/764)).
 - Tag editing and view saving on the phone ([#765](https://github.com/zpyoung/quirky/issues/765)).
-- `quirky view` commands, so agents can read saved views ([#766](https://github.com/zpyoung/quirky/issues/766)).
+- `quirky view` commands to save and delete views; the read commands shipped ([#766](https://github.com/zpyoung/quirky/issues/766)).
 - Auto card layout on the phone ([#767](https://github.com/zpyoung/quirky/issues/767)).
 - [tech-spec] Where each host stores its tag list and tag assignments, and how a desktop rename or recolor reaches hosts that were offline.
 - [tech-spec] How saved views and the per-window active view ride the synced Workspace options, and how phones and older desktops ignore fields they don't know.

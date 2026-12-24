@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  countNeedsYouRows,
-  narrowSectionsToNeedsYou,
-  phoneNeedsYouReasons
-} from './phone-needs-you'
+import { psRowNeedsYouReasons } from '../../../src/shared/workspace-view/ps-row-needs-you'
+import { countNeedsYouRows, narrowSectionsToNeedsYou } from './phone-needs-you'
 import type { Section, Worktree } from './workspace-list-types'
 import { mobileWorktree } from './mobile-worktree-row.test-fixture'
 
@@ -13,20 +10,20 @@ function row(overrides: Partial<Worktree> = {}): Worktree {
 
 describe('the phone Needs you rows', () => {
   it('gives a reason for waiting, unread and failing checks', () => {
-    expect(phoneNeedsYouReasons(row({ smartTier: 'needs-you' }))).toEqual(['waiting'])
-    expect(phoneNeedsYouReasons(row({ unread: true, unreadSource: 'agent' }))).toEqual(['unread'])
+    expect(psRowNeedsYouReasons(row({ smartTier: 'needs-you' }))).toEqual(['waiting'])
+    expect(psRowNeedsYouReasons(row({ unread: true, unreadSource: 'agent' }))).toEqual(['unread'])
     expect(
-      phoneNeedsYouReasons(row({ linkedPR: { number: 1, state: 'open', checksStatus: 'failure' } }))
+      psRowNeedsYouReasons(row({ linkedPR: { number: 1, state: 'open', checksStatus: 'failure' } }))
     ).toEqual(['checks-failing'])
   })
 
   it('never counts a bell-only unread, and counts one from a host that sends no source', () => {
-    expect(phoneNeedsYouReasons(row({ unread: true, unreadSource: 'bell' }))).toEqual([])
-    expect(phoneNeedsYouReasons(row({ unread: true }))).toEqual(['unread'])
+    expect(psRowNeedsYouReasons(row({ unread: true, unreadSource: 'bell' }))).toEqual([])
+    expect(psRowNeedsYouReasons(row({ unread: true }))).toEqual(['unread'])
   })
 
   it('reads a row without check status as unknown, not failing', () => {
-    expect(phoneNeedsYouReasons(row({ linkedPR: { number: 1, state: 'open' } }))).toEqual([])
+    expect(psRowNeedsYouReasons(row({ linkedPR: { number: 1, state: 'open' } }))).toEqual([])
   })
 
   it('counts and lists only rows that need the user, each with its reasons, and drops empty sections', () => {
