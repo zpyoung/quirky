@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { pathToFileURL } from 'node:url'
+import { preparePlugin } from '@quirky/plugin-sdk/test'
+
+const { path, hash } = JSON.parse(readFileSync('release.json', 'utf8'))
+const manifest = JSON.parse(readFileSync(join(path, 'quirky-plugin.json'), 'utf8'))
+
+test('the packed plugin reads runs through declared Pipelines routes and works without Pipelines', async (t) => {
+  const profile = mkdtempSync(join(tmpdir(), 'evaluations-release-'))
+  t.after(() => rmSync(profile, { recursive: true, force: true }))
+  const projectKey = 'project:p1'
+  const routes = manifest.contributes.requests.map(({ name }) => name)
+  assert.deepEqual(routes, ['runs.list', 'runs.get', 'runs.changes'])
+  assert.deepEqual(manifest.capabilities.map(({ kind }) => kind).toSorted(), [
+    'jobs:own',
+    'panel:invoke',
+    'profile:own',
+    'projects:read',
+    'requests:send'
+  ])
+
+  const run = {
+    runId: 'run-1',
+    scopeId: 'ws-1',
+    pipelineId: 'feature',
+    pipelineName: 'Feature',
+    oneOff: false,
+    status: 'completed',
+    currentStageId: null,
+    definition: { kind: 'snapshot', id: 'feature', revision: 1, digest: 'a'.repeat(64) },
+    revision: 2,
+    startedAt: '2026-08-01T10:00:00.000Z',
+    updatedAt: '2026-08-01T10:30:00.000Z',
+    finishedAt: '2026-08-01T10:30:00.000Z',
+    archivedAt: null,
+    coverage: 'complete',
+    cost: { currency: null, micros: null, quality: 'unavailable' }
+  }
+  const event = {
+    eventId: 'event-1',
+    cursor: 'event-1',
+    runId: 'run-1',
+    revision: 2,
+    status: 'completed',
+    at: run.updatedAt
+  }
+  let enabled = true
+  const context = {
+    projects: {
+      catalog: async () => ({
+        approved: [projectKey],
+        projects: [{ id: 'p1', displayName: 'Quirky', sourceRepoIds: [] }],
+        folders: []
+      })
+    },
+    profile: { directory: async () => ({ path: profile, generation: hash }) },
+    requests: {
+      send: async ({ pluginKey, name, version, input }) => {
+        assert.equal(pluginKey, 'quirky.pipelines')
+        assert.equal(version, 1)
+        assert.ok(routes.includes(name))
+        if (!enabled) {
+          return { available: false, reason: 'not_enabled' }
+        }
+        if (name === 'runs.get') {
+          return { available: true, result: { run, stages: [], cursor: null } }
+        }
+        return {
+          available: true,
+          result:
+            name === 'runs.list'
+              ? { runs: [run], cursor: null, coverage: 'complete' }
+              : { events: input.cursor === event.cursor ? [] : [event], cursor: null }
+        }
+      }
+    },
+    invocation: { kind: 'desktop', subject: 'owner', projectKeys: [projectKey] }
+  }
+
+  const { default: plugin } = await import(pathToFileURL(join(path, manifest.main)).href)
+  const invoke = await preparePlugin(
+    plugin,
+    manifest.contributes.commands.map(({ id }) => id)
+  )
+  const overview = () => invoke('panel.read', context, { projectKey, view: 'overview', filter: {} })
+
+  assert.deepEqual(await invoke('panel.sync', context, { projectKey }), {
+    state: 'ok',
+    complete: true
+  })
+  assert.equal((await overview()).measures.completed, 1)
+
+  enabled = false
+  assert.deepEqual(await invoke('panel.sync', context, { projectKey }), {
+    state: 'not_enabled',
+    complete: false
+  })
+  const stored = await overview()
+  assert.equal(stored.observation.provider, 'not_enabled')
+  assert.equal(stored.measures.runs, 1)
+  assert.equal(stored.measures.cost.quality, 'unavailable')
+
+  await invoke('panel.action', context, { projectKey, action: 'delete' })
+  assert.equal((await overview()).observedRuns, 0)
+  assert.ok(readdirSync(profile).every((file) => file.startsWith('evaluations.db')))
+  await assert.rejects(
+    invoke('panel.sync', context, { projectKey: 'project:other' }),
+    /scope_denied/
+  )
+})

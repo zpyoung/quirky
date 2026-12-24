@@ -1,0 +1,235 @@
+import { definePlugin, type Context } from '@quirky/plugin-sdk'
+import { z } from 'zod'
+import { buildOverview, overviewFilter, runDurationMs, runPurpose } from './overview/run-overview'
+import { createPipelineRunClient } from './pipeline-run-client'
+import { EvaluationsDb } from './store/evaluations-db'
+import { RunObservations, stageMayBeTruncated } from './store/run-observations'
+import { syncRunHistory, type SyncOutcome } from './sync/run-history-sync'
+
+const PANEL_BUDGET_MS = 10_000
+const JOB_BUDGET_MS = 20_000
+const JOB_INTERVAL_MS = 60_000
+
+const readInput = z.discriminatedUnion('view', [
+  z.strictObject({
+    projectKey: z.string().min(1),
+    view: z.literal('overview'),
+    filter: overviewFilter,
+    limit: z.number().int().min(1).max(500).default(25)
+  }),
+  z.strictObject({
+    projectKey: z.string().min(1),
+    view: z.literal('run'),
+    runId: z.string().min(1).max(128)
+  })
+])
+const syncInput = z.strictObject({
+  projectKey: z.string().min(1),
+  full: z.boolean().default(false)
+})
+const actionInput = z.strictObject({
+  projectKey: z.string().min(1),
+  action: z.enum(['pause', 'resume', 'delete'])
+})
+const jobInput = z.object({ lease: z.object({ jobId: z.string(), token: z.string() }) })
+
+let disposed = false
+
+function checkFence(): void {
+  if (disposed) {
+    throw new Error('stale_generation')
+  }
+}
+
+async function approvedProjects(context: Context): Promise<string[]> {
+  const caller = context.invocation
+  if (!caller) {
+    throw new Error('scope_denied')
+  }
+  const { approved } = await context.projects.catalog()
+  return approved.filter((key) => caller.projectKeys.includes(key))
+}
+
+async function withObservations<T>(
+  context: Context,
+  work: (observations: RunObservations) => T | Promise<T>
+): Promise<T> {
+  checkFence()
+  const { path, generation } = await context.profile.directory()
+  checkFence()
+  if (!generation) {
+    throw new Error('stale_generation')
+  }
+  const db = new EvaluationsDb(path, checkFence)
+  try {
+    return await work(new RunObservations(db))
+  } finally {
+    db.close()
+  }
+}
+
+async function withProject<T>(
+  context: Context,
+  projectKey: string,
+  work: (observations: RunObservations) => T | Promise<T>
+): Promise<T> {
+  if (!(await approvedProjects(context)).includes(projectKey)) {
+    throw new Error('scope_denied')
+  }
+  return withObservations(context, work)
+}
+
+const syncing = new Map<string, Promise<SyncOutcome>>()
+
+/** The panel and the job share one pass per project. */
+async function syncProject(
+  context: Context,
+  observations: RunObservations,
+  projectKey: string,
+  deadline: number
+): Promise<SyncOutcome> {
+  const running = syncing.get(projectKey)
+  if (running) {
+    const outcome = await running
+    if (Date.now() >= deadline || !observations.observation(projectKey).list_pending) {
+      return outcome
+    }
+    return syncProject(context, observations, projectKey, deadline)
+  }
+  const pass = syncRunHistory({
+    observations,
+    client: createPipelineRunClient(context.requests, deadline),
+    projectKey
+  })
+  syncing.set(projectKey, pass)
+  try {
+    return await pass
+  } finally {
+    syncing.delete(projectKey)
+  }
+}
+
+async function listProjects(context: Context) {
+  const [catalog, allowed] = await Promise.all([
+    context.projects.catalog(),
+    approvedProjects(context)
+  ])
+  const labels = new Map([
+    ...catalog.projects.map(({ id, displayName }): [string, string] => [
+      `project:${id}`,
+      displayName
+    ]),
+    ...catalog.folders.map(({ id, name }): [string, string] => [`folder:${id}`, name])
+  ])
+  return {
+    projects: allowed.map((key) => ({ key, label: labels.get(key) ?? key })),
+    canManage: context.invocation?.kind === 'desktop'
+  }
+}
+
+function readPanel(context: Context, rawInput: unknown) {
+  const input = readInput.parse(rawInput)
+  const { projectKey } = input
+  return withProject(context, projectKey, (observations) => {
+    if (input.view === 'run') {
+      const run = observations.run(projectKey, input.runId)
+      if (!run) {
+        return { run: null }
+      }
+      const related = observations.runs(projectKey)
+      return {
+        run: { ...run, purpose: runPurpose(run.purpose), durationMs: runDurationMs(run) },
+        stages: observations
+          .stages(projectKey, run.runId)
+          .map((stage) => ({ ...stage, mayBeTruncated: stageMayBeTruncated(stage) })),
+        parentObserved: related.some(({ runId }) => runId === run.parentRunId),
+        childRunIds: related
+          .filter(({ parentRunId }) => parentRunId === run.runId)
+          .map(({ runId }) => runId)
+      }
+    }
+    const state = observations.observation(projectKey)
+    return {
+      observation: {
+        observing: state.observing,
+        provider: state.provider_state,
+        syncedAt: state.synced_at,
+        listing: state.list_pending,
+        unresolvedRuns: observations.unresolvedRuns(projectKey)
+      },
+      ...buildOverview(observations.runs(projectKey), input.filter, Date.now(), input.limit)
+    }
+  })
+}
+
+async function followApprovedProjects(context: Context): Promise<void> {
+  const projects = await approvedProjects(context)
+  const deadline = Date.now() + JOB_BUDGET_MS
+  await withObservations(context, async (observations) => {
+    const due = projects
+      .map((projectKey) => ({
+        projectKey,
+        checkedAt: observations.observation(projectKey).checked_at ?? 0
+      }))
+      .sort((a, b) => a.checkedAt - b.checkedAt)
+    for (const [index, { projectKey }] of due.entries()) {
+      const now = Date.now()
+      const share = Math.max(0, deadline - now) / (due.length - index)
+      if (share === 0) {
+        return
+      }
+      try {
+        await syncProject(context, observations, projectKey, now + share)
+      } catch (error) {
+        checkFence()
+        console.error('Could not observe pipeline runs', projectKey, error)
+      }
+    }
+  })
+}
+
+export default definePlugin({
+  prepare(registry) {
+    disposed = false
+    registry.command('open', () => ({ panelId: 'overview' }))
+    registry.command('panel.projects', listProjects)
+    registry.command('panel.read', readPanel)
+    registry.command('panel.sync', async (context, rawInput) => {
+      const { projectKey, full } = syncInput.parse(rawInput)
+      return withProject(context, projectKey, (observations) => {
+        if (full) {
+          observations.requestFullList(projectKey)
+        }
+        return syncProject(context, observations, projectKey, Date.now() + PANEL_BUDGET_MS)
+      })
+    })
+    registry.command('panel.action', async (context, rawInput) => {
+      const { projectKey, action } = actionInput.parse(rawInput)
+      if (context.invocation?.kind !== 'desktop') {
+        throw new Error('scope_denied')
+      }
+      return withProject(context, projectKey, (observations) => {
+        if (action === 'delete') {
+          observations.deleteProject(projectKey)
+        } else {
+          observations.setObserving(projectKey, action === 'resume')
+        }
+        return { observing: action === 'resume' }
+      })
+    })
+    registry.command('job.tick', async (context, rawInput) => {
+      const { lease } = jobInput.parse(rawInput)
+      await context.jobs.checkpoint({
+        lease,
+        checkpoint: {},
+        status: 'queued',
+        dueAt: Date.now() + JOB_INTERVAL_MS
+      })
+      await followApprovedProjects(context)
+      return { ok: true }
+    })
+  },
+  dispose() {
+    disposed = true
+  }
+})
