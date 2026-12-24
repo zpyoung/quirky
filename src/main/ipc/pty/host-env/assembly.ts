@@ -14,6 +14,7 @@ import { resolveTerminalBrowserCommand } from './terminal-browser-command'
 import { appendManagedAgentDirsToChildPath } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { stripLegacyTerminalShimEnv } from '../../../pty/legacy-terminal-shim-dir'
 import { scheduleCodexHookReconcile } from '../../../codex/codex-hook-reconcile'
+import { scheduleClaudeHookReconcile } from '../../../claude/claude-hook-reconcile'
 import { buildConfiguredProxyEnv } from '../../../../shared/network-proxy'
 import { isTuiAgentEnabled } from '../../../../shared/tui-agent-selection'
 import type { BuildPtyHostEnvOptions } from './types'
@@ -206,6 +207,8 @@ export function buildPtyHostEnv(
 
   // Why each native spawn: a codex typed in the pane reads ~/.codex, and Codex may have updated since.
   scheduleCodexHookReconcile()
+  // Why each spawn too: another app's hook installer can drop Quirky's entries from ~/.claude/settings.json.
+  void scheduleClaudeHookReconcile()
 
   if (!opts.isPackaged) {
     baseEnv.QUIRKY_USER_DATA_PATH ??= opts.userDataPath
