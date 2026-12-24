@@ -168,6 +168,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "needs-you-terminal-reply",
+      "sourceSha": "2de2067e6a1e75eacd4c8bcf170b70c2fc142b7e",
+      "runId": 51569183255,
+      "specs": ["tests/e2e/terminal-reply-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-provider-reviews",
       "sourceSha": "315da293f345e456a3431ea29d788adad57c1fbf",
       "runId": 49304995484,

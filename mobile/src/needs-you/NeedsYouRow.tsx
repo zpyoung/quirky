@@ -5,6 +5,7 @@ import {
   PLUGIN_CONSENT_SOURCE_KIND
 } from '../../../src/shared/avatar/avatar-hold-keys'
 import type { InboxItem, InboxItemKind } from '../../../src/shared/avatar/avatar-types'
+import { acceptsTerminalReply } from '../../../src/shared/needs-you/needs-you-types'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { NeedsYouAnswerControls } from './NeedsYouAnswerControls'
 import { NeedsYouButton } from './NeedsYouButton'
@@ -176,14 +177,24 @@ export function NeedsYouRow({
                 <NeedsYouButton label="Review before deciding" onPress={() => onReview(row)} />
               </View>
             ) : item.answerShape === 'none' ? (
-              target !== null ? (
-                <View style={styles.actions}>
-                  <NeedsYouButton
-                    label={sourceLabel(item.kind)}
-                    onPress={() => onOpenSource(target)}
+              <>
+                {target !== null ? (
+                  <View style={styles.actions}>
+                    <NeedsYouButton
+                      label={sourceLabel(item.kind)}
+                      onPress={() => onOpenSource(target)}
+                    />
+                  </View>
+                ) : null}
+                {acceptsTerminalReply(item) ? (
+                  <NeedsYouAnswerControls
+                    item={item}
+                    busy={busy}
+                    onAnswer={(answer) => void run(onAnswer(row, answer))}
+                    onFocusChange={onAnswerFocusChange}
                   />
-                </View>
-              ) : null
+                ) : null}
+              </>
             ) : (
               <NeedsYouAnswerControls
                 item={item}

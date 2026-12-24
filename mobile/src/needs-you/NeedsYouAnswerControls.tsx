@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { TextInput, View } from 'react-native'
-import type { NeedsYouItem } from '../../../src/shared/needs-you/needs-you-types'
+import {
+  acceptsTerminalReply,
+  type NeedsYouItem
+} from '../../../src/shared/needs-you/needs-you-types'
 import { colors } from '../theme/mobile-theme'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { NeedsYouButton } from './NeedsYouButton'
@@ -57,20 +60,22 @@ export function NeedsYouAnswerControls({
     />
   )
 
+  const textAnswer = (
+    <View style={styles.textAnswer}>
+      {textInput(draft, 'Your answer', setDraft)}
+      <NeedsYouButton
+        label="Send answer"
+        disabled={busy || draft.trim() === ''}
+        onPress={() => onAnswer({ text: draft.trim() })}
+      />
+    </View>
+  )
+
   switch (item.answerShape) {
     case 'options':
     case 'allow-deny':
       if (options.length === 0) {
-        return (
-          <View style={styles.textAnswer}>
-            {textInput(draft, 'Your answer', setDraft)}
-            <NeedsYouButton
-              label="Send answer"
-              disabled={busy || draft.trim() === ''}
-              onPress={() => onAnswer({ text: draft.trim() })}
-            />
-          </View>
-        )
+        return textAnswer
       }
       return (
         <View style={styles.actions}>
@@ -120,6 +125,6 @@ export function NeedsYouAnswerControls({
       )
     }
     case 'none':
-      return null
+      return acceptsTerminalReply(item) ? textAnswer : null
   }
 }

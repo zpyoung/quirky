@@ -6,12 +6,15 @@ import type { CodexAsyncChoice } from '../../shared/codex-async-question-input'
 import {
   TERMINAL_APPROVAL_SOURCE_KIND,
   TERMINAL_QUESTION_SOURCE_KIND,
+  acceptsTerminalReply,
   type NeedsYouItem
 } from '../../shared/needs-you/needs-you-types'
 import { agentHookServer } from '../agent-hooks/server'
+import { createAvatarTerminalQuestionReader } from '../avatar/avatar-terminal-questions'
 import { AvatarItemActionError } from '../avatar/avatar-item-action-errors'
 import { waitForAgentPromptDelay } from '../runtime/quirky-runtime-core'
 import type { RpcContext } from '../runtime/rpc/core'
+import { assertTerminalAgentSendable } from '../runtime/rpc/terminal-agent-send-guard'
 import {
   commitMobileInputFloorClaim,
   isTerminalInputLockedForClient,
@@ -153,13 +156,122 @@ function selectedChoice(
   return index
 }
 
-/** Answers a still-live terminal choice or one-time Bash permission, then waits for provider evidence. */
+function answeringClient(context: AnswerContext): { id: string; type: 'mobile' | 'desktop' } {
+  const mobile = context.clientKind === 'mobile'
+  const client = {
+    id: mobile
+      ? (context.pairedDeviceId ?? context.clientId ?? '')
+      : (context.clientId ?? 'needs-you'),
+    type: mobile ? ('mobile' as const) : ('desktop' as const)
+  }
+  if (!client.id) {
+    refuse()
+  }
+  return client
+}
+
+/** Types a reply at the prompt of an agent whose finished turn still ends on the same prose question. */
+async function answerTerminalReply(
+  context: AnswerContext,
+  item: NeedsYouItem,
+  text: string
+): Promise<void> {
+  const { runtime, signal } = context
+  const read = createAvatarTerminalQuestionReader({
+    row: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
+    handle: (paneKey) => runtime.getTerminalHandleForPaneKey(paneKey)
+  })
+  const pending = read(item)
+  const ptyId = pending ? runtime.resolveLiveLeafForHandle(pending.handle)?.ptyId : undefined
+  if (!pending || !ptyId) {
+    refuse()
+  }
+  const client = answeringClient(context)
+  const assertNotTyping = (): void => {
+    const lastInputAt = runtime.terminalRunFacts.readLastDrivingInputAt(ptyId)
+    if (lastInputAt !== null && Date.now() - lastInputAt < 2000) {
+      refuse('You just typed in this terminal. Wait two seconds or answer in its terminal.')
+    }
+  }
+  const assertLive = (writePtyId?: string): void => {
+    signal?.throwIfAborted()
+    const current = read(item)
+    if (
+      current?.handle !== pending.handle ||
+      current.question !== pending.question ||
+      (writePtyId !== undefined && writePtyId !== ptyId) ||
+      runtime.resolveLiveLeafForHandle(pending.handle)?.ptyId !== ptyId ||
+      isTerminalInputLockedForClient(runtime, ptyId, client)
+    ) {
+      refuse()
+    }
+  }
+  assertNotTyping()
+  assertLive()
+  const floor: MobileInputFloorClaimHolder = { current: null }
+  let pasted = false
+  let accepted = false
+  try {
+    const result = await runtime.sendTerminalAgentPrompt(pending.handle, text, {
+      inputKind: 'driving',
+      ...(signal ? { observationSignal: signal } : {}),
+      beforeWrite: async (writePtyId) => {
+        // the second call guards Enter, after this reply's own paste counts as typing
+        if (!pasted) {
+          assertNotTyping()
+        }
+        pasted = true
+        await assertTerminalAgentSendable({
+          runtime,
+          handle: pending.handle,
+          assertWritable: () => assertLive(writePtyId)
+        })
+      },
+      ...(client.type === 'mobile'
+        ? {
+            reserveWrite: (writePtyId: string) => {
+              const claim = runtime.beginMobileInputFloor(writePtyId, client.id)
+              if (!claim) {
+                refuse('The terminal is busy. Open it before answering.')
+              }
+              floor.current = claim
+            },
+            afterWrite: () => commitMobileInputFloorClaim(floor)
+          }
+        : {})
+    })
+    accepted = result.accepted
+  } catch (error) {
+    if (error instanceof AvatarItemActionError) {
+      throw error
+    }
+    refuse('The agent has not confirmed your reply. Open the terminal before retrying.')
+  } finally {
+    floor.current?.rollback()
+  }
+  if (!accepted) {
+    refuse('The agent has not confirmed your reply. Open the terminal before retrying.')
+  }
+}
+
+/**
+ * Answers a still-live terminal choice or one-time Bash permission, then waits for provider
+ * evidence, or types a reply to a finished turn's still-open prose question.
+ */
 export async function answerTerminalQuestion(
   context: AnswerContext,
   item: NeedsYouItem,
   reply: { optionId?: string; text?: string }
 ): Promise<void> {
   const { runtime, signal } = context
+  if (acceptsTerminalReply(item)) {
+    const text = reply.text?.trim() ?? ''
+    if (reply.optionId !== undefined || text === '') {
+      refuse()
+    }
+    await answerTerminalReply(context, item, text)
+    return
+  }
   const key = parseHoldKey(item.holdKey)
   if (
     item.kind !== 'permission' ||
@@ -197,16 +309,8 @@ export async function answerTerminalQuestion(
   if (!ptyId) {
     refuse()
   }
-  const mobile = context.clientKind === 'mobile'
-  const client = {
-    id: mobile
-      ? (context.pairedDeviceId ?? context.clientId ?? '')
-      : (context.clientId ?? 'needs-you'),
-    type: mobile ? ('mobile' as const) : ('desktop' as const)
-  }
-  if (!client.id) {
-    refuse()
-  }
+  const client = answeringClient(context)
+  const mobile = client.type === 'mobile'
   const assertLive = (): void => {
     signal?.throwIfAborted()
     const current = readRow()

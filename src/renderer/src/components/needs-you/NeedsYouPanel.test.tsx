@@ -380,6 +380,38 @@ describe('NeedsYouPanel', () => {
     )
   })
 
+  it('replies to a Codex question that ended its turn without opening the terminal (rounds 12 and 14)', async () => {
+    const item = needsYouItemView(
+      inboxItem({
+        id: 'itm_go_ahead',
+        kind: 'permission',
+        source: { kind: 'terminal-reply', id: 'codex-pane', worktreeId: 'wt-rename' },
+        holdKey: 'perm:codex-pane:100',
+        title: '**Do I have your go-ahead to build WRK-23?**',
+        context:
+          '1. Add a Rename action directly in the saved formations list, with Save and Cancel controls.\n2. Update only the name and test that it persists after reload with every other detail unchanged.\n\n**Do I have your go-ahead to build WRK-23?**'
+      })
+    )
+    mocks.answer.mockResolvedValue(undefined)
+    const host = ledger(LOCAL, [item])
+    seed(host)
+    renderPanel()
+    const user = userEvent.setup()
+
+    expect(screen.getByRole('button', { name: /Go to terminal/ })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Reply…' }))
+    await user.type(
+      screen.getByRole('textbox', { name: 'Add a note' }),
+      'Yes, go ahead and build WRK-23.'
+    )
+    await user.click(screen.getByRole('button', { name: 'Send answer' }))
+
+    expect(mocks.answer).toHaveBeenCalledExactlyOnceWith(host, item.id, {
+      text: 'Yes, go ahead and build WRK-23.'
+    })
+    expect(await screen.findByText('Sent “Yes, go ahead and build WRK-23.”.')).toBeInTheDocument()
+  })
+
   it.each([
     { label: 'Yes', id: 'allow' },
     { label: 'No', id: 'deny' }

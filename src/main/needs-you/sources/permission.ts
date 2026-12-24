@@ -12,6 +12,7 @@ import { hookRowAgentPhase, type AgentPhase } from '../../../shared/agent-transi
 import {
   TERMINAL_APPROVAL_SOURCE_KIND,
   TERMINAL_QUESTION_SOURCE_KIND,
+  TERMINAL_REPLY_SOURCE_KIND,
   type NeedsYouItem
 } from '../../../shared/needs-you/needs-you-types'
 import {
@@ -64,6 +65,7 @@ type Wait = {
   hookless: boolean
   question?: CodexAsyncChoice
   approval?: string
+  prose?: true
 }
 
 type InteractivePrompt = {
@@ -119,7 +121,8 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
       title: question,
       command: null,
       context,
-      hookless: false
+      hookless: false,
+      prose: true
     }
   }
   if (row.interactivePrompt) {
@@ -201,7 +204,8 @@ function titleWait(at: number): Wait {
  * Items for terminal agents waiting on you: a tool permission or a question asked in the agent's
  * TUI, one per waiting episode. Hook rows say what the agent asks; a hookless agent's title only
  * says it asks, so its item carries no command. Supported single Codex questions carry their
- * choices, and complete Claude Bash permissions offer Yes/No; other waits offer Go to terminal.
+ * choices, complete Claude Bash permissions offer Yes/No, and a finished turn's prose question
+ * takes a typed reply; other waits offer Go to terminal.
  * Items end when the agent moves on or its pane goes away.
  */
 export class PermissionSource {
@@ -339,7 +343,9 @@ export class PermissionSource {
           ? TERMINAL_APPROVAL_SOURCE_KIND
           : wait.question
             ? TERMINAL_QUESTION_SOURCE_KIND
-            : 'terminal-agent',
+            : wait.prose
+              ? TERMINAL_REPLY_SOURCE_KIND
+              : 'terminal-agent',
         id: paneKey,
         worktreeId: workspace.worktreeId
       },
