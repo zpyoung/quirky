@@ -66,7 +66,7 @@ export function oneOffStageBrief(
 function commitInstruction(stage: PipelineStage): string {
   const outputs = stage.outputs.map((output) => output.path)
   const what = outputs.length > 0 ? outputs.join(' and ') : 'your changes'
-  return `In a Git worktree, commit ${what} before you hand the stage over: its check reads the committed work, and uncommitted files fail it.`
+  return `In a Git worktree, commit ${what} before you hand the stage over: its check reads the committed work, and uncommitted files fail it. Commit nothing that was already uncommitted before you started.`
 }
 
 function awaitsReviewer(stage: PipelineStage, state: StageRunState): boolean {
