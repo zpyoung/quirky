@@ -178,7 +178,7 @@ async function removeWorktreeBatch(
           ({ candidate }) =>
             `${candidate.repoName} / ${candidate.displayName || candidate.branch}\n${candidate.worktreeId}`
         ),
-        'Checked as merged, with no unsaved or unique local files at risk. Each is checked again before removal. Changed or unsafe worktrees stay and are reported. This approves only the worktrees listed above.',
+        'Checked as merged, with no unsaved or unique local files at risk. Ignored build output and logs are deleted without being listed. Each is checked again before removal. Changed or unsafe worktrees stay and are reported. This approves only the worktrees listed above.',
         ...(rows.length === 0
           ? []
           : [

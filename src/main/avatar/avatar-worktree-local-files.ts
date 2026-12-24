@@ -4,6 +4,34 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import type { AvatarRpcPort } from './avatar-rpc-port'
 
 const SCAN = z.looseObject({ candidates: z.array(z.unknown()) })
+const NOTES = z.looseObject({
+  worktreeId: z.string(),
+  localContext: z.looseObject({ diffCommentCount: z.number().int().nonnegative() })
+})
+
+/** Counts saved review notes on the owning host, including folder workspaces. */
+export async function readAvatarWorktreeReviewNotes(
+  rpc: AvatarRpcPort,
+  hostId: string,
+  worktreeId: string
+): Promise<number | null> {
+  try {
+    const scan = SCAN.parse(
+      await rpc.call(hostId, 'workspaceCleanup.scan', {
+        worktreeIds: [worktreeId],
+        includeAllWorkspaces: true
+      })
+    )
+    const matches = scan.candidates.flatMap((value) => {
+      const row = NOTES.safeParse(value)
+      return row.success && row.data.worktreeId === worktreeId ? [row.data] : []
+    })
+    return matches.length === 1 ? matches[0].localContext.diffCommentCount : null
+  } catch {
+    return null
+  }
+}
+
 const FILES = z.looseObject({
   worktreeId: z.string(),
   executionHostId: z.literal(LOCAL_EXECUTION_HOST_ID),

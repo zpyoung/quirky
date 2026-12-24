@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { REMOVAL_CONDITIONS } from '../../shared/avatar/avatar-floor-lifting'
+import { avatarWorktreeReviewNotesDisplay } from '../../shared/avatar/avatar-worktree-removal'
+import { readAvatarWorktreeReviewNotes } from './avatar-worktree-local-files'
 import type {
   AvatarTargetState,
   PreparedAvatarCall
@@ -60,7 +62,12 @@ export async function removalOrSettingsDisplay(
   }
   if (verbName === 'worktree.rm') {
     lines.push(
-      `Unmerged commits: ${state.unmergedCommitCount === undefined || state.unmergedCommitCount === null ? 'unknown' : state.unmergedCommitCount}`
+      `Unmerged commits: ${state.unmergedCommitCount === undefined || state.unmergedCommitCount === null ? 'unknown' : state.unmergedCommitCount}`,
+      avatarWorktreeReviewNotesDisplay(
+        resolved?.worktreeId
+          ? await readAvatarWorktreeReviewNotes(rpc, hostId, resolved.worktreeId)
+          : null
+      )
     )
   }
   return lines

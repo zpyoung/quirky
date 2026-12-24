@@ -60,6 +60,7 @@ async function setup({
   acknowledge = true,
   screenOnly = false,
   settleWrites = true,
+  connectionId = '',
   dialog = { command: COMMAND, tail: Array<string>() }
 } = {}) {
   const command = dialog.command
@@ -124,7 +125,7 @@ async function setup({
     if (!event) {
       throw new Error('Expected a Claude hook event')
     }
-    agentHookServer.ingestRemote(event, null)
+    agentHookServer.ingestRemote(event, connectionId || null)
   }
   const { ledger, dispose } = sourceTestLedger()
   const detector = new AgentTransitionDetector({
@@ -288,24 +289,29 @@ describe('Claude Bash permissions in Needs you', () => {
     }
   )
 
-  it.each(['allow', 'deny'])(
-    'delivers %s with Claude’s shell-parsing warning below the command fence',
-    async (optionId) => {
-      const rig = await setup({ dialog: CLAUDE_BASH_REMOVAL_WARNING_SCREEN })
-      const answer = answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId })
-      await vi.runAllTimersAsync()
-      await answer
-      expect(rig.editor.submitted).toBe(optionId === 'allow' ? 0 : 1)
-      expect(rig.writes).toEqual(optionId === 'allow' ? ['\r'] : ['\x1b[B', '\r'])
-      expect(rig.ledger.snapshot()).toEqual([])
-    }
-  )
+  it.each([
+    CLAUDE_BASH_REMOVAL_WARNING_SCREEN,
+    ...CLAUDE_BASH_MULTILINE_PERMISSION_SCREENS.filter(
+      (dialog) => dialog.name === 'reported screenshot-removal script'
+    ),
+    ...CLAUDE_BASH_TIMEOUT_PERMISSION_SCREENS
+  ])('refuses Yes but preserves No when Claude warns: $command', async (dialog) => {
+    const rig = await setup({ dialog })
+    await expect(
+      answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId: 'allow' })
+    ).rejects.toThrow('Claude warns about this command. Open its terminal')
+    expect(rig.writes).toEqual([])
+    const answer = answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId: 'deny' })
+    await vi.runAllTimersAsync()
+    await answer
+    expect(rig.editor.submitted).toBe(1)
+    expect(rig.writes).toEqual(['\x1b[B', '\r'])
+  })
 
   it.each(
-    [
-      ...CLAUDE_BASH_MULTILINE_PERMISSION_SCREENS,
-      ...CLAUDE_BASH_TIMEOUT_PERMISSION_SCREENS
-    ].flatMap((dialog) =>
+    CLAUDE_BASH_MULTILINE_PERMISSION_SCREENS.filter(
+      (dialog) => dialog.name !== 'reported screenshot-removal script'
+    ).flatMap((dialog) =>
       ['allow', 'deny'].map((optionId) => ({ name: dialog.name, dialog, optionId }))
     )
   )('delivers $optionId for $name', async ({ dialog, optionId }) => {
@@ -410,7 +416,7 @@ describe('Claude Bash permissions in Needs you', () => {
     expect(rig.editor.submitted).toBe(-1)
   })
 
-  it.each(['command', 'draft', 'selection', 'labels', 'episode', 'pty'])(
+  it.each(['command', 'draft', 'selection', 'labels', 'episode', 'pty', 'human-input', 'overlap'])(
     'rechecks %s at the final Enter write boundary',
     async (change) => {
       const rig = await setup({ extraOptions: true })
@@ -439,6 +445,20 @@ describe('Claude Bash permissions in Needs you', () => {
             })
           } else if (change === 'episode') {
             rig.ask('pwd')
+          } else if (change === 'human-input') {
+            rig.runtime.terminalRunFacts.recordInput('pty-prompt', 'driving', '\x1b[B')
+          } else if (change === 'overlap') {
+            rig.post({
+              hook_event_name: 'PreToolUse',
+              tool_name: 'Bash',
+              tool_input: { command: COMMAND },
+              tool_use_id: 'command-2'
+            })
+            rig.post({
+              hook_event_name: 'PermissionRequest',
+              tool_name: 'Bash',
+              tool_input: { command: COMMAND }
+            })
           } else {
             const leaf = rig.runtime.resolveLiveLeafForHandle(rig.handle)
             if (!leaf) {
@@ -504,6 +524,57 @@ describe('Claude Bash permissions in Needs you', () => {
         answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId: 'allow' })
       ).rejects.toThrow()
       expect(rig.writes).toEqual([])
+    }
+  )
+
+  it.each(['allow', 'deny'])(
+    'refuses %s on SSH without an authoritative request count',
+    async (optionId) => {
+      const rig = await setup({ connectionId: 'ssh-test' })
+      await expect(
+        answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId })
+      ).rejects.toThrow('exactly one')
+      expect(rig.writes).toEqual([])
+    }
+  )
+
+  it.each(['allow', 'deny'])('refuses %s with overlapping identical requests', async (optionId) => {
+    const rig = await setup()
+    rig.post({
+      hook_event_name: 'PreToolUse',
+      tool_name: 'Bash',
+      tool_input: { command: COMMAND },
+      tool_use_id: 'command-2'
+    })
+    rig.post({
+      hook_event_name: 'PermissionRequest',
+      tool_name: 'Bash',
+      tool_input: { command: COMMAND }
+    })
+    const item = rig.ledger.snapshot()[0]
+    if (!item) {
+      throw new Error('Expected the newest request')
+    }
+    await expect(
+      answerTerminalQuestion({ runtime: rig.runtime }, item, { optionId })
+    ).rejects.toThrow('exactly one')
+    expect(rig.writes).toEqual([])
+  })
+
+  it.each(['allow', 'deny'])(
+    'refuses %s after human input until two seconds pass',
+    async (optionId) => {
+      const rig = await setup()
+      rig.runtime.terminalRunFacts.recordInput('pty-prompt', 'driving', '\x1b[B')
+      await expect(
+        answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId })
+      ).rejects.toThrow('just typed')
+      expect(rig.writes).toEqual([])
+      await vi.advanceTimersByTimeAsync(2000)
+      const answer = answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId })
+      await vi.runAllTimersAsync()
+      await answer
+      expect(rig.editor.submitted).toBe(optionId === 'allow' ? 0 : 1)
     }
   )
 

@@ -310,26 +310,45 @@ describe('NeedsYouPanel', () => {
     }
   )
 
-  it('shows the complete long command before offering Yes and No', () => {
-    const command = `printf '%s' '${'a'.repeat(240)}'`
-    const item = needsYouItemView({
-      ...permission(),
-      command,
-      title: `Run ${command}`.slice(0, 200),
-      source: { kind: 'terminal-approval', id: 'pane-1' },
-      answerOptions: [
-        { id: 'allow', label: 'Yes' },
-        { id: 'deny', label: 'No' }
-      ]
-    })
-    seed(ledger(LOCAL, [item]))
-    renderPanel()
-    expect(screen.queryByRole('button', { name: 'Yes' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Review before deciding' }))
-    expect(document.querySelector('pre[data-needs-you-command]')?.textContent).toBe(command)
-    expect(screen.getByRole('button', { name: 'Yes' })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'No' })).toBeVisible()
-  })
+  it.each([
+    {
+      kind: 'permission' as const,
+      source: 'terminal-approval',
+      command: `printf '%s' '${'a'.repeat(240)}'`
+    },
+    {
+      kind: 'permission' as const,
+      source: 'terminal-approval',
+      command: '# tidy build output\nrm -rf ~/work/x'
+    },
+    {
+      kind: 'chat-prompt' as const,
+      source: 'chat-approval',
+      command: '# tidy build output\nrm -rf ~/work/x'
+    }
+  ])(
+    'shows the complete $source command before offering Yes and No: $command',
+    ({ kind, source, command }) => {
+      const item = needsYouItemView({
+        ...permission(),
+        kind,
+        command,
+        title: `Run ${command}`.slice(0, 200),
+        source: { kind: source, id: 'pane-1' },
+        answerOptions: [
+          { id: 'allow', label: 'Yes' },
+          { id: 'deny', label: 'No' }
+        ]
+      })
+      seed(ledger(LOCAL, [item]))
+      renderPanel()
+      expect(screen.queryByRole('button', { name: 'Yes' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Review before deciding' }))
+      expect(document.querySelector('pre[data-needs-you-command]')?.textContent).toBe(command)
+      expect(screen.getByRole('button', { name: 'Yes' })).toBeVisible()
+      expect(screen.getByRole('button', { name: 'No' })).toBeVisible()
+    }
+  )
 
   it('counts a question while the avatar holds it and offers its answer with the other waits', () => {
     const held = needsYouItemView(

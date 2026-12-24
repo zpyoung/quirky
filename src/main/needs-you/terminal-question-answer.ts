@@ -41,7 +41,7 @@ function sameApprovalChoices(
   previous: ClaudeApprovalSelection,
   current: ClaudeApprovalSelection | null
 ): boolean {
-  if (!current || previous.deny !== current.deny) {
+  if (!current || previous.deny !== current.deny || previous.warning !== current.warning) {
     return false
   }
   return previous.labels.every((label, index) => {
@@ -210,6 +210,22 @@ export async function answerTerminalQuestion(
   const assertLive = (): void => {
     signal?.throwIfAborted()
     const current = readRow()
+    const lastInputAt = runtime.terminalRunFacts.readLastDrivingInputAt(ptyId)
+    if (lastInputAt !== null && Date.now() - lastInputAt < 2000) {
+      refuse('You just typed in this terminal. Wait two seconds or answer in its terminal.')
+    }
+    if (
+      question.provider === 'claude' &&
+      !agentHookServer.canAnswerClaudePermission(
+        key.paneKey,
+        row.stateStartedAt,
+        row.interactivePrompt
+      )
+    ) {
+      refuse(
+        'That question changed. Could not confirm exactly one waiting request. Open its terminal to answer it.'
+      )
+    }
     if (
       current?.stateStartedAt !== row.stateStartedAt ||
       JSON.stringify(choiceOf(current)) !== JSON.stringify(question) ||
@@ -319,6 +335,9 @@ export async function answerTerminalQuestion(
         refuse(
           'The permission dialog changed or its full command is not visible. Open the terminal to answer it.'
         )
+      }
+      if (approvalSelection.warning && option.id === 'allow') {
+        refuse('Claude warns about this command. Open its terminal to answer it.')
       }
       target = optionIndex === 1 ? approvalSelection.deny : 0
     }

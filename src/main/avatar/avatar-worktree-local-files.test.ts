@@ -35,6 +35,7 @@ function scan(files: unknown) {
       {
         worktreeId: BILLING_WORKTREE,
         executionHostId: AVATAR_LOCAL_HOST_ID,
+        localContext: { diffCommentCount: 2 },
         git: { atRiskLocalFiles: files }
       }
     ]
@@ -59,6 +60,7 @@ describe('avatar single-worktree file-loss review', () => {
         expect(display).toContain('.memsearch/')
         expect(display).toContain('.env')
         expect(display).toContain('would be lost')
+        expect(display).toContain('2 review notes will be discarded with this workspace.')
       }
       await invoke()
       expect(harness.rpc.mutations().map((call) => call.method)).toEqual(['worktree.rm'])
@@ -85,6 +87,7 @@ describe('avatar single-worktree file-loss review', () => {
           worktreeId: FOLDER_WORKTREE,
           executionHostId: AVATAR_LOCAL_HOST_ID,
           blockers: ['folder-repo'],
+          localContext: { diffCommentCount: 1 },
           git: { atRiskLocalFiles: null }
         }
       ]
@@ -97,6 +100,9 @@ describe('avatar single-worktree file-loss review', () => {
     expect(card?.reasons).not.toContain('irreversible')
     expect(card?.verified?.display.join('\n')).not.toContain('may be lost')
     expect(card?.verified?.display.join('\n')).toContain('does not delete files on disk')
+    expect(card?.verified?.display.join('\n')).toContain(
+      '1 review note will be discarded with this workspace.'
+    )
   })
 
   it('does not let a merged-removal rule waive ignored-file loss', async () => {

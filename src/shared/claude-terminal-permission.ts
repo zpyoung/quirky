@@ -9,6 +9,7 @@ const BASH_COMMAND = z
   .refine(
     (text) =>
       text.trim().length > 0 &&
+      !/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(text) &&
       [...text].every((character) => {
         const code = character.charCodeAt(0)
         return code === 9 || code === 10 || (code >= 32 && code !== 127)
@@ -43,7 +44,7 @@ export function parseClaudeBashApproval(prompt: string | undefined): string | nu
 export function claudeBashApprovalSelection(
   screen: Pick<RuntimeTerminalRead, 'tail' | 'draft'>,
   command: string
-): { selected: number; deny: number; labels: string[] } | null {
+): { selected: number; deny: number; labels: string[]; warning: boolean } | null {
   const lines = screen.tail.filter((line) => line.trim() !== '')
   const question = lines.findLastIndex((line) => line.trim() === 'Do you want to proceed?')
   const heading = lines.findLastIndex((line) => line.trim() === 'Bash command')
@@ -69,6 +70,7 @@ export function claudeBashApprovalSelection(
     .split('\n')
   const gutter = bodyLines.findIndex((line) => /^\s*│/.test(line))
   const commandLines: string[] = []
+  let hasWarning = false
   if (gutter !== -1) {
     let index = gutter
     while (index < bodyLines.length && /^\s*│/.test(bodyLines[index])) {
@@ -89,6 +91,7 @@ export function claudeBashApprovalSelection(
         )
       ) {
         warning = true
+        hasWarning = true
       } else if (/^\s*│/.test(line)) {
         if (!warning) {
           return null
@@ -168,7 +171,7 @@ export function claudeBashApprovalSelection(
   ) {
     return null
   }
-  return { selected: selected[0], deny, labels: rows.map((row) => row.label) }
+  return { selected: selected[0], deny, labels: rows.map((row) => row.label), warning: hasWarning }
 }
 
 /** Whether Claude's live screen shows the Yes/No tool-permission dialog, not a plan or question. */
