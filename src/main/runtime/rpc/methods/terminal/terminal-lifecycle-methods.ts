@@ -6,6 +6,8 @@ import {
   resolveRuntimeNavigationTarget
 } from '../../../../../shared/runtime-navigation'
 import { withTerminalCloseAttribution } from '../../terminal-close-attribution'
+import { isAgentRpcCaller } from '../../rpc-caller-identity'
+import { refusePluginSessionClose } from '../../../../plugins/plugin-session-close-guard'
 import {
   AgentTeamsPrepareLaunch,
   AgentTeamsTmuxCompat,
@@ -138,7 +140,12 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     name: 'terminal.closeAll',
     permission: 'workspace',
     params: TerminalCloseAll,
-    handler: async (params, { runtime }) => runtime.closeTerminalsForWorktree(params.worktree)
+    handler: async (params, { runtime, caller }) => {
+      if (isAgentRpcCaller(caller) && params.acknowledgePluginSessions !== true) {
+        await refusePluginSessionClose(runtime, { worktree: params.worktree })
+      }
+      return runtime.closeTerminalsForWorktree(params.worktree)
+    }
   }),
   defineMethod({
     name: 'terminal.sleep',
@@ -228,7 +235,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         context,
         'terminal',
         params.terminal,
-        () => context.runtime.closeTerminal(params.terminal)
+        () => context.runtime.closeTerminal(params.terminal),
+        params.acknowledgePluginSessions === true
       )
     })
   }),
@@ -242,7 +250,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         context,
         'terminal-tab',
         params.terminal,
-        () => context.runtime.closeTerminalTab(params.terminal)
+        () => context.runtime.closeTerminalTab(params.terminal),
+        params.acknowledgePluginSessions === true
       )
     })
   }),

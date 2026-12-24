@@ -23,6 +23,7 @@ import {
   readTerminals
 } from './plugin-session-inventory'
 import { launchRow, type LaunchRow, type StartedSession } from './plugin-session-launches'
+import { installPluginSessionCloseGuard } from './plugin-session-close-guard'
 import { pluginSessionRuntime, type PluginSessionRuntime } from './plugin-session-runtime'
 import {
   pluginFolderPath,
@@ -79,6 +80,9 @@ export function sessionsOwner(
     z.enum(['pending', 'sent'])
   )
   const launching = new Map<string, Promise<SessionLaunchResult>>()
+  installPluginSessionCloseGuard(runtime, async () =>
+    (await launches.entries()).map(([, row]) => row)
+  )
 
   const launchedBy = async (pluginKey: string, projectKey: string) =>
     (await launches.entries())
