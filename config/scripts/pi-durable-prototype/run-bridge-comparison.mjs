@@ -1,14 +1,15 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { parseArgs } from 'node:util'
+import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { closeProviderTimelineRigs } from '../../../src/main/native-chat/agent-session-timeline/provider-timeline-assembler-test-support.ts'
-import { DOCUMENTED_CAPABILITIES, gradeCapabilities } from './bridge-capabilities.mjs'
+import { gradeCapabilities, readDocumentedCapabilities } from './bridge-capabilities.mjs'
 import { openExternalWorld } from './external-world.mjs'
 import { openNarrowSessionAdapter } from './narrow-session-adapter.mjs'
 import { openQuirkyAcpHost } from './quirky-acp-host.mjs'
 
 const { values: options } = parseArgs({ options: { out: { type: 'string' } } })
+const DECISION = new URL('../../../docs/reference/pi-durable-decision.md', import.meta.url)
 const CI_PLAN = 'plan: ci:main'
 const EDIT_PLAN = 'plan: edit:x'
 const ACP_SESSION = 'durable-session-1'
@@ -54,6 +55,13 @@ const toolRows = (rows) =>
   rows.filter(({ body }) => body.kind === 'tool-call').map(({ body }) => body.name)
 
 const isHeld = (calls) => calls.some(({ kind }) => kind === 'held')
+const isRunning = (pid) => {
+  try {
+    return process.kill(pid, 0)
+  } catch {
+    return false
+  }
+}
 const hasExited = (events) => events.some(({ type }) => type === 'ended')
 
 /** Kills the agent at `point` of one ordinary send and reads what Quirky recorded about it. */
@@ -219,15 +227,44 @@ async function compareCancellation() {
   await host.start()
   await host.send('client-1', CI_PLAN)
   await eventually(stateOf(host), isParked('run_ci'), 'the CI wait')
-  const stopped = await host.stop()
+  const agent = host.pid()
+  const stoppedAt = Date.now()
+  const stopped = await host.cancel()
   const after = await eventually(stateOf(host), (state) => state.live.length === 0, 'the stop')
+  const runningAfterCancel = isRunning(agent)
+  await host.endStoppedSession(stoppedAt)
   const acp = {
     cancelled: stopped.cancelled,
     ciCancelled: isCancelled(world),
     workLeft: after.live.length,
-    stopEndsSession: host.adapter.stopEndsSession()
+    runningAfterCancel,
+    runningAfterStop: isRunning(agent)
   }
   await host.close()
+
+  const extended = await openAcp()
+  await extended.host.start()
+  await extended.host.send('client-1', CI_PLAN)
+  await eventually(stateOf(extended.host), isParked('run_ci'), 'the CI wait')
+  await extended.host.extension('_quirky/stop', {})
+  const left = (await extended.host.extension('_quirky/state', {})).live.length
+  await eventually(
+    async () => extended.host.adapter.holdsDispatch('session-timeline'),
+    (holds) => !holds,
+    "Quirky's turn to end"
+  )
+  await extended.host.extension('_quirky/submit', { requestId: 'client-2', text: 'Carry on' })
+  const carriedOn = await eventually(
+    () => receiptOf(extended.host, 'client-2'),
+    ({ status }) => status === 'done',
+    'the next message to be answered'
+  )
+  const privateRequests = {
+    ciCancelled: isCancelled(extended.world),
+    workLeft: left,
+    sameProcessTakesNextMessage: carriedOn.status === 'done'
+  }
+  await extended.host.close()
 
   const narrow = await openNarrow()
   await narrow.host.acquire()
@@ -239,6 +276,7 @@ async function compareCancellation() {
   await narrow.host.kill()
   return {
     acp,
+    privateRequests,
     narrow: {
       ciCancelled: isCancelled(narrow.world),
       workLeft: ended.live.length,
@@ -335,10 +373,13 @@ await closeProviderTimelineRigs()
 await Promise.all(directories.map((path) => rm(path, { recursive: true, force: true })))
 
 const capabilities = gradeCapabilities(observed)
-const passed = Object.entries(DOCUMENTED_CAPABILITIES).every(
-  ([capability, cells]) => Object.values(capabilities[capability]).join() === cells.join()
-)
+const documented = readDocumentedCapabilities(await readFile(DECISION, 'utf8'))
+const passed = isDeepStrictEqual(documented, capabilities)
 console.table(capabilities)
+if (!passed) {
+  console.error('The decision document grades these paths differently:')
+  console.table(documented)
+}
 if (options.out) {
   await mkdir(dirname(options.out), { recursive: true })
   const report = { passed, node: process.version, capabilities, observed }

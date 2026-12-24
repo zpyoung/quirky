@@ -39,10 +39,14 @@ export function gradeCapabilities({
       acp: grade(
         cancellation.acp.ciCancelled &&
           cancellation.acp.workLeft === 0 &&
-          !cancellation.acp.stopEndsSession,
+          cancellation.acp.runningAfterStop,
         cancellation.acp.ciCancelled && cancellation.acp.workLeft === 0
       ),
-      privateRequests: 'same as acp',
+      privateRequests: grade(
+        cancellation.privateRequests.ciCancelled &&
+          cancellation.privateRequests.workLeft === 0 &&
+          cancellation.privateRequests.sameProcessTakesNextMessage
+      ),
       narrow: grade(
         cancellation.narrow.ciCancelled &&
           cancellation.narrow.workLeft === 0 &&
@@ -73,13 +77,31 @@ export function gradeCapabilities({
   }
 }
 
-/** What the decision document says. A run that grades differently fails, so the two can't drift. */
-export const DOCUMENTED_CAPABILITIES = {
-  'stable request identity': ['unsupported', 'supported', 'supported'],
-  'load after a crash': ['partial', 'partial', 'supported'],
-  'steering that keeps the running work': ['unsupported', 'supported', 'supported'],
-  cancellation: ['partial', 'same as acp', 'supported'],
-  'parked approval after a crash': ['unsupported', 'supported', 'supported'],
-  'task telemetry': ['partial', 'supported', 'supported'],
-  'authoritative receipt lookup': ['unsupported', 'supported', 'supported']
+const COLUMNS = ['acp', 'privateRequests', 'narrow']
+const TABLE_HEADING = /^\| Capability +\| Library +\|/
+
+/**
+ * The grades in the decision document's own table, so a run fails when the document and the paths
+ * disagree. The Library column is a summary of the recovery suite and is not graded here.
+ */
+export function readDocumentedCapabilities(markdown) {
+  const lines = markdown.split('\n')
+  const heading = lines.findIndex((line) => TABLE_HEADING.test(line))
+  const rows = lines.slice(heading + 2)
+  const table = rows.slice(
+    0,
+    rows.findIndex((line) => !line.startsWith('|'))
+  )
+  return Object.fromEntries(
+    table.map((line) => {
+      const [capability, , ...cells] = line
+        .split('|')
+        .slice(1, -1)
+        .map((cell) => cell.replaceAll('*', '').trim().toLowerCase())
+      return [
+        capability,
+        Object.fromEntries(COLUMNS.map((column, index) => [column, cells[index]]))
+      ]
+    })
+  )
 }

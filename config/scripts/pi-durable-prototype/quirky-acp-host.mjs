@@ -100,7 +100,16 @@ export async function openQuirkyAcpHost(directory, options) {
         body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
         fence: FENCE
       }),
-    stop: () => adapter.cancelTurn({ sessionId: SESSION, fence: FENCE }),
+    pid: () => connection.pid,
+    /** The first half of a person's Stop: the cancel Quirky sends the agent. */
+    cancel: () => adapter.cancelTurn({ sessionId: SESSION, fence: FENCE }),
+    /** The second half, in the host's own order: wait for the turn, then end the agent if asked to. */
+    async endStoppedSession(stoppedAt) {
+      await adapter.awaitStoppedRequestEnd(SESSION, stoppedAt)
+      if (adapter.stopEndsSession(SESSION)) {
+        await adapter.closeSession(SESSION)
+      }
+    },
     history: () => adapter.providerHistoryWindow({ identity }),
     taskStops: () => adapter.backgroundTaskStops(SESSION),
     extension: (method, params) => connection.requestExtension(method, params),

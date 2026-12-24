@@ -122,7 +122,7 @@ const handlers = {
     protocolVersion: 1,
     agentCapabilities: {
       loadSession: true,
-      _meta: { quirky: { receipt: true, submit: true, state: true } }
+      _meta: { quirky: { receipt: true, submit: true, state: true, stop: true } }
     }
   }),
   'session/new': async () => ({ sessionId: SESSION_ID }),
@@ -143,6 +143,7 @@ const handlers = {
     return { live, unproven, queued, saved, approvals: await session.pendingApprovals() }
   },
   '_quirky/approve': ({ taskId, operation, allow }) => session.approve(taskId, operation, allow),
+  '_quirky/stop': () => session.stop(),
   '_quirky/ci': ({ status }) => session.deliverCi(status)
 }
 
