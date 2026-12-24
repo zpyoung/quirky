@@ -320,6 +320,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "workstream-update-time",
+      "sourceSha": "9a9a4dff7986eb4d18d78cf26949b8dacc12228a",
+      "runId": 51570218733,
+      "specs": ["tests/e2e/needs-you-workstream-update-time.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-pipeline-automation",
       "sourceSha": "4309fee2f1ff7762d054d50d84021aa87f3e7ce9",
       "runId": 49408104356,

@@ -422,6 +422,42 @@ describe('NeedsYouScreen', () => {
     expect(button('Clear all updates')).toBeUndefined()
   })
 
+  it('times each update from its report, not from when the host delivered it', async () => {
+    const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    const report = (id: string, title: string, occurredAt: number) =>
+      inboxItem(id, 'agent-finished', title, {
+        source: { kind: 'plugin-approval', id: `hold:${id}` },
+        blocked: false,
+        informational: true,
+        occurredAt,
+        // after an app update every report is delivered in the same moment
+        createdAt: NOW,
+        updatedAt: NOW
+      })
+    render()
+    await settle()
+    publish(buildBox, [
+      report('itm_digest', 'WRK3-3: Copy a week of the digest as Markdown', NOW - 1200 * MINUTE),
+      report(
+        'itm_search',
+        'WRK2-12: Search finds day notes and change notes, and says which matched',
+        NOW - 60 * MINUTE
+      )
+    ])
+
+    const rows = tree.root.findAll(
+      (node) => isHost(node, 'View') && node.props.testID === 'needs-you-update-row'
+    )
+    const times = rows.map((row) => {
+      const lines = row.findAll((node) => isHost(node, 'Text')).map(flatten)
+      return [lines[0], lines[1]?.split(' · ').at(-1)]
+    })
+    expect(times).toEqual([
+      ['WRK2-12: Search finds day notes and change notes, and says which matched', '1h'],
+      ['WRK3-3: Copy a week of the digest as Markdown', '20h']
+    ])
+  })
+
   it("shows who answered when a late answer loses to another device's (SC-12)", async () => {
     const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
     const decision = inboxItem('itm_dec', 'workstream-decision', 'Deploy now or wait?', {

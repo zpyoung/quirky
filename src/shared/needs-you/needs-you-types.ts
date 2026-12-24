@@ -143,6 +143,14 @@ export function needsYouAnswerShapeOf(
   }
 }
 
+/** When the reported event happened, never later than the item was recorded. */
+function waitStartOf(item: InboxItem): number {
+  const { occurredAt, createdAt } = item
+  return occurredAt !== undefined && Number.isFinite(occurredAt)
+    ? Math.min(occurredAt, createdAt)
+    : createdAt
+}
+
 /** The item with its group, answer shape, whether it counts, and when its wait began. Pure, so host and clients agree. */
 export function needsYouItemView(item: InboxItem): NeedsYouItem {
   const group = needsYouGroupOf(item.kind, item.blocked)
@@ -151,7 +159,7 @@ export function needsYouItemView(item: InboxItem): NeedsYouItem {
     group,
     answerShape: needsYouAnswerShapeOf(item),
     counted: group === 'blocking' && COUNTED_STATES.has(item.state),
-    waitStartAt: item.createdAt
+    waitStartAt: waitStartOf(item)
   }
 }
 

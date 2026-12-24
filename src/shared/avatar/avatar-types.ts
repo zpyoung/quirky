@@ -343,6 +343,8 @@ export type InboxItemInput = {
   permissionWarning?: string
   /** Claude's dialog scrolled part of the command away, so only the terminal can answer it. */
   commandClipped?: boolean
+  /** When the reported event happened, if before the item was recorded. */
+  occurredAt?: number
 }
 
 export type InboxItem = InboxItemInput & {

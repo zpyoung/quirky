@@ -35,7 +35,7 @@ export function NeedsYouUpdateRow({
   const where = [
     showHost ? row.hostLabel : null,
     ...originParts(item),
-    waitLabel(item.updatedAt, now)
+    waitLabel(item.waitStartAt, now)
   ]
     .filter((part): part is string => part !== null && part !== '')
     .join(' · ')

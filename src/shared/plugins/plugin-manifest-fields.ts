@@ -204,6 +204,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['executionLeases', 1],
   ['ownerApprovals', 1],
   ['ownerApprovals.updates', 1],
+  ['ownerApprovals.occurredAt', 1],
   ['panels.project', 1],
   ['panels.mobile', 1],
   ['panels.shortcuts', 1],

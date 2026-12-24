@@ -621,7 +621,8 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   with free text if it has none. Older phone apps can answer only
   two-option questions. With a `floor`, only the owner at the desktop or on their
   phone can answer. `informational: true` (needs `ownerApprovals.updates@1`) posts a
-  notice that nobody answers. The host keeps pending approvals and resolutions in memory,
+  notice that nobody answers. When the host offers `ownerApprovals.occurredAt@1`, pass
+  `occurredAt` (epoch ms) so the row shows when the reported event happened. The host keeps pending approvals and resolutions in memory,
   so resubmit every open `correlationId` when your worker activates: an item still shown
   is re-attached without a second alert, and it can't be answered until you do. A cursor
   from before a restart reads from the start, and only the newest 500 resolutions per

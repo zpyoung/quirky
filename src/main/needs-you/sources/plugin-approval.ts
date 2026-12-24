@@ -268,6 +268,7 @@ function itemOf(
   if (params.informational) {
     return {
       ...shared,
+      ...(params.occurredAt === undefined ? {} : { occurredAt: params.occurredAt }),
       kind: 'agent-finished',
       floor: null,
       blocked: false,
