@@ -8,6 +8,7 @@ import { ruleRemovalOutcome, type AvatarRuleContext } from '../../shared/avatar/
 import type { InboxItem } from '../../shared/avatar/avatar-types'
 import { AvatarAnswerArgs } from '../../shared/avatar/avatar-verb-arg-schemas'
 import { agentWorktreeId, chatWorktree } from './avatar-agent-location'
+import { avatarAgentLabel } from './avatar-agent-label'
 import { AvatarAgentMessenger, requireAgentCapability } from './avatar-agent-message'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError } from './avatar-gate-contract'
@@ -30,11 +31,11 @@ export type InHostPlan = { reasons: AvatarFloorReason[]; card: AvatarHoldCard; r
 function describeAgent(target: AgentTarget): string {
   switch (target.kind) {
     case 'chat':
-      return `chat ${target.sessionId}`
+      return 'the chat agent'
     case 'terminal':
-      return `terminal ${target.handle}`
+      return 'the terminal agent'
     case 'worker':
-      return `worker ${target.workerId} of run ${target.runId}`
+      return 'the worker'
   }
 }
 
@@ -105,7 +106,7 @@ export async function planAgentMessage(
     reasons,
     ...(ruleId === null ? {} : { ruleId }),
     card: {
-      summary: `Send to ${describeAgent(target)}`,
+      summary: `Send to ${reasons.length > 0 ? await avatarAgentLabel(svc.deps.rpc, frame.hostId, target) : describeAgent(target)}`,
       commands: [],
       prompts: [text],
       worktreeId: null
