@@ -13,7 +13,7 @@ import type { BotStore } from './bot-store'
  * Pauses an item at its turn or wake cap and raises it to the avatar; nothing resumes it on its
  * own.
  */
-export async function capBotItem(
+async function capBotItem(
   deps: Pick<BotRuntimeDeps, 'store' | 'avatar'>,
   bot: BotDefinition,
   item: BotItem,
@@ -41,6 +41,30 @@ export async function capBotItem(
     options: ['Resume', 'Cancel'],
     reason: 'cap'
   })
+}
+
+/**
+ * Whether an item's cap stops a trigger, pausing the item when a rewake finds it at the wake cap.
+ * A closed item no longer limits its chat, even if it closed while capped.
+ */
+export async function botItemCapStops(
+  deps: Pick<BotRuntimeDeps, 'store' | 'avatar'>,
+  bot: BotDefinition,
+  item: BotItem,
+  rewake: boolean,
+  now: () => number
+): Promise<boolean> {
+  if (!BOT_OPEN_ITEM_STATUSES.includes(item.status)) {
+    return false
+  }
+  if (item.cappedAt !== null) {
+    return true
+  }
+  if (!rewake || item.rewakes < BOT_ITEM_REWAKE_CAP) {
+    return false
+  }
+  await capBotItem(deps, bot, item, 'rewakes', now)
+  return true
 }
 
 /**
