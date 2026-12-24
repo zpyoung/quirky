@@ -48,7 +48,9 @@ describe('ask.register reserved approval request IDs', () => {
       'avatar-floor-forged',
       'avatar-floor-verified-forged',
       'avatar-floor-bot-forged',
-      'avatar-floor-verified-bot-forged'
+      'avatar-floor-verified-bot-forged',
+      // would show the question under that bot's name
+      'bot-ask:item-1:forged'
     ])('refuses %s before creating a card in the claimed worktree', async (requestId) => {
       await expect(
         h.call(

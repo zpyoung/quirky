@@ -31,10 +31,13 @@ export type OrchestrationCompatibilityEvidence = {
    * the caller's identity: the dispatch entry resolves it, and a declared handle must name it.
    */
   agentSessionId?: string
+  /** `QUIRKY_AGENT_SESSION_PROOF` beside the id; only the session's own processes hold it. */
+  agentSessionProof?: string
 }
 
 const SECRET_KEYS = new Set([
   'launchToken',
+  'agentSessionProof',
   'connectionIncarnation',
   'attachmentId',
   'compatibilityEvidence',

@@ -37,6 +37,7 @@ import {
 import { lookupQuirkyAgentSession } from '../orchestration/structured-session-mail-address'
 import { readAgentSessionRecordStore } from '../orchestration/structured-session-lineage'
 import { structuredWorkerHostScope } from '../structured-worker-identity'
+import { leaseAdmitsCallerProof } from '../agent-session-caller-proof'
 import { AgentSessionViewError } from '../../native-chat/agent-session-wire/agent-session-view-error'
 import type { RpcRequest } from './core'
 
@@ -178,7 +179,11 @@ async function resolveAttributingSessionClaim(
     return {
       request: {
         ...request,
-        orchestrationCompatibilityEvidence: evidence && { ...evidence, agentSessionId: undefined }
+        orchestrationCompatibilityEvidence: evidence && {
+          ...evidence,
+          agentSessionId: undefined,
+          agentSessionProof: undefined
+        }
       }
     }
   }
@@ -218,7 +223,10 @@ async function resolveSessionClaim(
   const caller: OrchestrationSessionCaller = Object.freeze({
     ...resolveQuirkySessionParty(sessionId, db),
     sessionId,
-    workspaceId: record.location.workspaceId
+    workspaceId: record.location.workspaceId,
+    ...(leaseAdmitsCallerProof(record.lease, evidence?.agentSessionProof)
+      ? { holdsSessionProof: true as const }
+      : {})
   })
   return {
     request: {
