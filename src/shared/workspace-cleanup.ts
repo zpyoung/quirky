@@ -53,6 +53,7 @@ export type WorkspaceCleanupBlocker =
   | 'recent-visible-context'
   | 'live-agent'
   | 'open-pr'
+  | 'pr-state-unknown'
   | 'workstream-member'
   | 'avatar-held'
   | 'ssh-disconnected'

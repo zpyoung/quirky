@@ -27,6 +27,7 @@ export const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCau
   'workstream-member': 'in an open workstream',
   'avatar-held': 'held by the avatar',
   'open-pr': 'pull request still open',
+  'pr-state-unknown': "pull request state couldn't be checked",
   'terminal-running': 'terminal running a process',
   'terminal-unknown': 'terminal state unknown',
   'unsaved-editor-changes': 'unsaved editor changes',

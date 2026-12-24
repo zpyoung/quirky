@@ -28,6 +28,7 @@ const BLOCKER_SEVERITY: Record<WorkspaceCleanupBlocker, number> = {
   'terminal-liveness-unknown': 55,
   'ssh-disconnected': 50,
   'open-pr': 47,
+  'pr-state-unknown': 46,
   'unpushed-commits': 45,
   'ignored-files': 42,
   'dirty-files': 40,

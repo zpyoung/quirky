@@ -1,0 +1,9 @@
+{
+  "components": {
+    "workspace": {
+      "cleanup": {
+        "prStateUnknown": "풀 리퀘스트 상태를 확인하지 못했습니다"
+      }
+    }
+  }
+}

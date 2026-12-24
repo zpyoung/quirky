@@ -71,6 +71,11 @@ export function getWorkspaceCleanupBlockerLabel(blocker: WorkspaceCleanupBlocker
         'auto.components.workspace.cleanup.candidateRow.openPrBlocker',
         'Open pull request'
       )
+    case 'pr-state-unknown':
+      return translate(
+        'components.workspace.cleanup.prStateUnknown',
+        "Pull request state couldn't be checked"
+      )
     case 'ignored-files':
       return translate(
         'auto.components.workspace.cleanup.candidateRow.ignoredFilesBlocker',

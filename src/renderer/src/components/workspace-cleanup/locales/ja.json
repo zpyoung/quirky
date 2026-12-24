@@ -1,0 +1,9 @@
+{
+  "components": {
+    "workspace": {
+      "cleanup": {
+        "prStateUnknown": "プルリクエストの状態を確認できませんでした"
+      }
+    }
+  }
+}
