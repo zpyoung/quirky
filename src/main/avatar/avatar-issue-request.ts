@@ -23,6 +23,8 @@ const FILING_CONDITION = /^(?:only\s+)?(?:if|unless|once|before|after|when)\b/iu
 const CLOSE_COMMAND = /^(?:please\s+)?(?:and\s+)?(?:close|complete|cancel|mark)\s/iu
 const CLOSE_EXCLUSION =
   /\b(?:but|except|keep|leave|instead of|rather than|other than|apart from)\b/iu
+const WORK_EXCLUSION =
+  /^(?:(?:please|just|only)\s+)*(?:do not|don['’]t|never|not|except|rather than|instead of|other than|apart from)\b/iu
 
 function words(text: string): string[] {
   return (
@@ -89,6 +91,19 @@ export function requestsIssueFiling(
   })
 }
 
+/** Keeps an explicit issue-filing instruction on the dictated-title consent path. */
+export function dictatesIssue(frame: CallFrame): boolean {
+  return (frame.turn?.userText ?? '')
+    .split(/[.!;\n]+|,?\s+(?:and|then)\s+(?=(?:please\s+)?(?:file|create)\b)/iu)
+    .some((clause) => {
+      return [clause, clause.replace(/^[^:!?]+:\s*/u, '')].some((part) =>
+        /^(?:please\s+)?(?:and\s+)?(?:(?:file|create)\s+(?:(?:an?|the|another)\s+)?(?:new\s+)?(?:issue|ticket|bug|task)|file\s+(?:it|this|that|one))\b/iu.test(
+          part.trim().replace(/^(?:can|could|would|will)\s+you\s+/iu, '')
+        )
+      )
+    })
+}
+
 /** A project mention needs an unnegated instruction containing the issue's own title. */
 export function requestsScopedIssue(frame: CallFrame, title: unknown): boolean {
   const text = frame.turn?.userText ?? ''
@@ -128,6 +143,92 @@ export function requestsScopedIssue(frame: CallFrame, title: unknown): boolean {
       ) && unconditionalIssueRequest(instruction)
     )
   })
+}
+
+/** Separates typed work from questions and exclusions before resolving its project scope. */
+export function scopedIssueWork(frame: CallFrame): { text: string; excluded: string } | null {
+  const text = frame.turn?.userText ?? ''
+  if (
+    frame.bot !== undefined ||
+    frame.turn?.origin !== 'user' ||
+    /^(?:yes|yeah|yep|ok|okay|sure|thanks|thank you|sounds good|no)[.!]?$/iu.test(text.trim()) ||
+    /\b(?:says?|said|wrote|writes?|suggests?|suggested|reports?|reported)(?:\s*:|\s+that\b)|^\s*[“”"`>]/imu.test(
+      text
+    )
+  ) {
+    return null
+  }
+  const work: string[] = []
+  const excluded: string[] = []
+  let workLabel = ''
+  for (const sentence of text.split(/(?<=[.!?])\s+|[;\n]+/u)) {
+    const instruction = sentence.replace(/^[^:!?]+:\s*/u, '').trim()
+    const conditional = FILING_CONDITION.test(instruction)
+    const noFiling =
+      /\b(?:do not|don['’]t|never|not\s+to|please\s+not)\s+(?:(?:file|create|open|record|log)\s+(?:(?:an?|the|any|another|new)\s+)?(?:issues?|tickets?|anything|it|one|that)|(?:add|make|raise|write)\s+(?:(?:an?|the|any|another|new)\s+)?(?:issues?|tickets?))\b|\bwithout\s+(?:filing|creating|opening|recording|logging|adding|making|raising|writing)\s+(?:(?:an?|the|any|another|new)\s+)?(?:issues?|tickets?|anything|it|one|that)\b|\bno\s+(?:new\s+)?(?:filing|issues?|tickets?)\b/iu.test(
+        sentence
+      )
+    if (noFiling && !conditional) {
+      return null
+    }
+    if (
+      conditional &&
+      (noFiling || /\b(?:just|only)\s+(?:tell|explain|describe)\b/iu.test(instruction))
+    ) {
+      continue
+    }
+    if (
+      WORK_EXCLUSION.test(instruction) ||
+      /\bleave\s+(?:that|it|this)\s+alone\b/iu.test(sentence)
+    ) {
+      excluded.push(sentence)
+      continue
+    }
+    const parts = sentence.split(
+      /,?\s+(?=(?:but|except|not|rather than|instead of|other than|apart from)\b)/iu
+    )
+    for (const part of parts) {
+      const clause = part.trim()
+      const request = clause.replace(/^[^:!?]+:\s*/u, '').replace(/^(?:but|and|then)\s+/iu, '')
+      if (
+        WORK_EXCLUSION.test(request) ||
+        /\b(?:leave\b[^.!?]*\balone|(?:do not|don['’]t|never)\s+(?:touch|change|build|implement))\b/iu.test(
+          request
+        )
+      ) {
+        excluded.push(clause)
+        continue
+      }
+      const question = request.replace(/^(?:can|could|would|will)\s+you\s+/iu, '')
+      if (
+        /^(?:(?:please|just|only)\s+)*(?:look\s+at|take\s+a\s+look\s+at|have\s+a\s+look|show\s+(?:me\s+)?[^.!?]*\bstatus\b|check\s+on|open|list)\b/iu.test(
+          question
+        ) ||
+        /^I\s+(?:heard|read|saw)\b/iu.test(question) ||
+        /^[^.!?]+\s+(?:is|are)\s+(?:fine|ok|okay|working)(?:\s+(?:now|already))?[.!]?$/iu.test(
+          question
+        ) ||
+        /^(?:what(?:['’]s|\s+is)?|which|why|where|who|how|is|are|does|did|have\s+you|do\s+you\s+know|when\s+(?:is|does|will|did))\b/iu.test(
+          question
+        ) ||
+        /^(?:(?:please|just|only)\s+)*(?:tell\s+(?:me|us)|explain|describe|summarize|confirm|check\s+whether|find\s+out|let\s+me\s+know)\b/iu.test(
+          question
+        ) ||
+        (/\?\s*$/u.test(request) && !/^(?:can|could|would|will)\s+you\b/iu.test(request))
+      ) {
+        if (text.trimStart().startsWith(clause)) {
+          workLabel = clause.match(/^[^:!?]+:/u)?.[0] ?? ''
+        }
+        continue
+      }
+      if (clause) {
+        work.push(clause)
+      }
+    }
+  }
+  return work.length > 0
+    ? { text: [workLabel, ...work].filter(Boolean).join(' '), excluded: excluded.join(' ') }
+    : null
 }
 
 function unconditionalIssueRequest(text: string): boolean {
