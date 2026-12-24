@@ -31,6 +31,7 @@ import { matchesPattern, patternScriptDigest } from './avatar-command-pattern'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError } from './avatar-gate-contract'
 import { needsVerifiedHold, verifiedDisplay } from './avatar-gate-verified'
+import { undelegatedRuleLimit } from './avatar-rule-limit'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { readRemovalConditions, type RemovalConditionFacts } from './avatar-removal-conditions'
@@ -432,7 +433,8 @@ export async function planRpcCall(
     })),
     prompts: inboxStartsWork || frame.bot?.origin === 'outsider' ? call.prompts : [],
     ...(exactAction === undefined ? {} : { actionDetails: exactAction }),
-    worktreeId: resolved?.worktreeId ?? null
+    worktreeId: resolved?.worktreeId ?? null,
+    ...(delegated || frame.bot ? {} : undelegatedRuleLimit(rules, actionRuleId, reasons))
   }
   if (reasons.length > 0 && needsVerifiedHold(verb.name, call)) {
     card.verified = {

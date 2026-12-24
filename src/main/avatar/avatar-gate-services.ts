@@ -66,6 +66,19 @@ export type AvatarHoldCard = {
   actionDetails?: string[]
   worktreeId: string | null
   verified?: { display: string[] }
+  /** Why an allow rule you confirmed did not cover this call. */
+  ruleLimit?: string
+}
+
+/** The optional parts of a hold card, as the floor hold takes them. */
+export function holdCardDetails(
+  card: AvatarHoldCard
+): Pick<AvatarFloorHoldInput, 'actionDetails' | 'verified' | 'ruleLimit'> {
+  return {
+    ...(card.actionDetails === undefined ? {} : { actionDetails: card.actionDetails }),
+    ...(card.verified === undefined ? {} : { verified: card.verified }),
+    ...(card.ruleLimit === undefined ? {} : { ruleLimit: card.ruleLimit })
+  }
 }
 
 /** What the planning code of each verb kind needs from the gate. Internal to `avatar-gate*`. */

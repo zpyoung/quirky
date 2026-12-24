@@ -65,6 +65,8 @@ export type AvatarFloorHoldInput = {
   outsiderSender?: string
   actionDetails?: string[]
   worktreeId: string | null
+  /** Why an allow rule you confirmed did not cover this call. */
+  ruleLimit?: string
   /**
    * Marks a hold your client must be able to show exactly: the host-built lines of what would run,
    * from fresh state and never from the avatar's words.
@@ -98,6 +100,9 @@ export function isBotFloorRequestId(requestId: string): boolean {
 function describeHold(input: AvatarFloorHoldInput): string {
   const lines = [`${input.botName ?? 'The avatar'} wants to: ${input.summary}`, '']
   lines.push(...input.reasons.map((reason) => REASON_TEXT[reason]))
+  if (input.ruleLimit !== undefined) {
+    lines.push(input.ruleLimit)
+  }
   if (input.outsiderSender !== undefined) {
     lines.push(`Started by ${input.outsiderSender} · outsider floor`)
   }

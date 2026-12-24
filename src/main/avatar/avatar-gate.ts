@@ -40,6 +40,7 @@ import { boundBotWorkerLaunchProof } from '../bots/bot-worker-launch-proof'
 import { planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
 import { isReadOnlyPluginAction } from './avatar-plugin-read-action'
 import {
+  holdCardDetails,
   hostIdFrom,
   type AvatarGateDeps,
   type AvatarGateServices,
@@ -432,9 +433,8 @@ export class AvatarGate implements AvatarGateServices {
             ? frame.bot.outsider.text
             : avatarOriginalTextFor(this, frame),
         ...(frame.bot?.origin === 'outsider' ? { outsiderSender: frame.bot.outsider.sender } : {}),
-        ...(card.actionDetails === undefined ? {} : { actionDetails: card.actionDetails }),
         worktreeId: card.worktreeId,
-        ...(card.verified === undefined ? {} : { verified: card.verified }),
+        ...holdCardDetails(card),
         ...(frame.bot === undefined
           ? {}
           : { botName: this.deps.bots?.botName(frame.bot.botId) ?? 'A bot' })
