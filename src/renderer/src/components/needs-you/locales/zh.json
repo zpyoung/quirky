@@ -80,6 +80,7 @@
       },
       "cancelFailed": "无法在来源处取消。",
       "goToFailed": "无法在此窗口中打开来源。",
+      "commandClipped": "Claude 的屏幕无法显示完整命令，请在终端中回答。",
       "moreActions": "更多操作",
       "count": {
         "none": "没有需要你处理的事项",

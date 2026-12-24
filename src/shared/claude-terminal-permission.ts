@@ -200,28 +200,39 @@ export function claudeBashApprovalSelection(
   return { selected: selected[0], deny, labels: rows.map((row) => row.label), warning: hasWarning }
 }
 
-/** Displays Claude's fenced warning or auto-block countdown, even when the command cannot be verified for an answer. */
+/** Reads Claude's own warning between the command and its question, whatever Claude says there. */
 export function claudeBashPermissionWarning(screen: readonly string[]): string | null {
   const question = screen.findLastIndex((line) => line.trim() === 'Do you want to proceed?')
   if (question === -1) {
     return null
   }
-  const body = screen.slice(0, question)
-  const fence = body.findLastIndex((line) => COMMAND_RULE.test(line))
-  if (fence === -1) {
+  const heading = screen.slice(0, question).findLastIndex((line) => line.trim() === 'Bash command')
+  if (heading === -1 && !claudeBashCommandClipped(screen)) {
     return null
   }
-  const notice = body.slice(fence + 1).map((line) => line.replace(/^\s*│ ?/, '').trim())
-  if (
-    !notice.some((line) =>
-      /^(?:Dangerous rm operation|(?:⚠\s*)?Claude Code\b|This .+ command\b|A variable in this command can't be checked)/.test(
-        line
-      )
-    )
-  ) {
+  const body = screen.slice(heading + 1, question)
+  const rules = body.flatMap((line, index) => (COMMAND_RULE.test(line) ? [index] : []))
+  const gutter = body.findLastIndex((line) => /^\s*│/.test(line))
+  // with the heading visible, a lone rule opens the command rather than closing it
+  const closing = heading === -1 || rules.length >= 2 ? rules.at(-1) : undefined
+  const start = closing ?? (gutter === -1 ? undefined : gutter)
+  if (start === undefined) {
     return null
   }
-  return notice.filter(Boolean).join(' ')
+  const notice = body
+    .slice(start + 1)
+    .map((line) => line.replace(/^\s*│ ?/, '').trim())
+    .filter(Boolean)
+  return notice.length === 0 ? null : notice.join(' ')
+}
+
+/** Whether Claude scrolled part of the command out of its dialog, so no screen shows all of it. */
+export function claudeBashCommandClipped(screen: readonly string[]): boolean {
+  const question = screen.findLastIndex((line) => line.trim() === 'Do you want to proceed?')
+  return (
+    question !== -1 &&
+    screen.slice(question + 1).some((line) => /^\s*↑\s*\d+ more lines?\s*$/.test(line))
+  )
 }
 
 /** Whether Claude's live screen shows the Yes/No tool-permission dialog, not a plan or question. */

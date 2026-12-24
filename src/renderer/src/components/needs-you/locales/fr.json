@@ -80,6 +80,7 @@
       },
       "cancelFailed": "Impossible d’annuler à la source.",
       "goToFailed": "Impossible d’ouvrir l’origine dans cette fenêtre.",
+      "commandClipped": "L’écran de Claude ne peut pas afficher toute la commande, répondez-y donc dans le terminal.",
       "moreActions": "Plus d’actions",
       "count": {
         "none": "Rien ne vous attend",

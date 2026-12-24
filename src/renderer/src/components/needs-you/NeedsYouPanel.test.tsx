@@ -19,6 +19,7 @@ import { INBOX_ITEM_KIND_VALUES, type InboxItem } from '../../../../shared/avata
 import type { Tab } from '../../../../shared/tab-types'
 import { needsYouOriginPath } from './needs-you-presentation'
 import { CLAUDE_BASH_ROUND24_SCREENS } from '../../../../shared/__fixtures__/claude-bash-round24-screens'
+import { CLAUDE_BASH_ROUND29_SCREENS } from '../../../../shared/__fixtures__/claude-bash-round29-screens'
 import {
   needsYouItemView,
   worktreeKeysWaiting,
@@ -233,9 +234,9 @@ afterEach(() => {
 })
 
 describe('NeedsYouPanel', () => {
-  it.each(CLAUDE_BASH_ROUND24_SCREENS)(
+  it.each([...CLAUDE_BASH_ROUND24_SCREENS, ...CLAUDE_BASH_ROUND29_SCREENS])(
     'shows only the permission warning, not chat prose, on collapsed $name',
-    ({ command, warning }) => {
+    ({ command, warning, clipped }) => {
       const chat = 'I need to rebuild before the tests.'
       seed(
         ledger(LOCAL, [
@@ -247,19 +248,29 @@ describe('NeedsYouPanel', () => {
               command,
               context: chat,
               permissionWarning: warning ?? '',
+              commandClipped: clipped,
               answerOptions: []
             })
           )
         ])
       )
       renderPanel()
+      const clippedNote =
+        "Claude's screen can't show the whole command, so answer it in the terminal."
       const row = document.querySelector('[data-needs-you-row]')
       expect(row).not.toHaveTextContent(chat)
-      expect(row?.querySelectorAll('p')).toHaveLength(warning ? 1 : 0)
+      expect(row?.querySelectorAll('p')).toHaveLength((warning ? 1 : 0) + (clipped ? 1 : 0))
       expect(screen.getByRole('button', { name: /^Go to terminal$/ })).toBeVisible()
       expect(screen.queryByRole('button', { name: /^Yes$/ })).not.toBeInTheDocument()
       if (warning) {
         expect(screen.getByText(warning, { exact: true })).toBeVisible()
+      }
+      if (clipped) {
+        expect(screen.getByText(clippedNote, { exact: true })).toBeVisible()
+        fireEvent.click(screen.getByRole('button', { name: /^Run / }))
+        expect(screen.getByText(clippedNote, { exact: true })).toBeVisible()
+      } else {
+        expect(screen.queryByText(clippedNote)).not.toBeInTheDocument()
       }
     }
   )

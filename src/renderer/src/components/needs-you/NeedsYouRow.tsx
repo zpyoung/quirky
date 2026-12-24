@@ -237,6 +237,8 @@ export function NeedsYouRow({
   const [menuError, setMenuError] = useState<string | null>(null)
   const title = needsYouItemTitle(item)
   const settled = outcome !== null
+  const terminalOnly =
+    item.source.kind === TERMINAL_APPROVAL_SOURCE_KIND && item.answerShape === 'none'
   return (
     <div
       role="listitem"
@@ -309,6 +311,14 @@ export function NeedsYouRow({
           </p>
         ) : null}
         {expanded ? <ExpandedContext entry={entry} /> : null}
+        {terminalOnly && item.commandClipped ? (
+          <p className="text-xs text-muted-foreground">
+            {translate(
+              'components.needsYou.commandClipped',
+              "Claude's screen can't show the whole command, so answer it in the terminal."
+            )}
+          </p>
+        ) : null}
         {settled ? (
           <div
             role="status"

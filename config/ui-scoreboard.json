@@ -405,6 +405,13 @@
       "artifacts": ["appearance-screenshots-plugins"]
     },
     {
+      "id": "heredoc-warning",
+      "sourceSha": "c24bb02c9ca21441a91bc6b085eefa1f9a73d536",
+      "runId": 51591480316,
+      "specs": ["tests/e2e/terminal-permission-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-follow-ups",
       "sourceSha": "b7f822390000dc262eaa0cd5fe256a50523d19ef",
       "runId": 49111231401,

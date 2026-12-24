@@ -14,6 +14,7 @@ import {
 import { CLAUDE_BASH_ROUND22_SCREENS } from '../../src/shared/__fixtures__/claude-bash-round22-screens'
 import { expectTerminalAccessibilityText } from './helpers/terminal-accessibility-tree'
 import { CLAUDE_BASH_ROUND24_SCREENS } from '../../src/shared/__fixtures__/claude-bash-round24-screens'
+import { CLAUDE_BASH_ROUND29_SCREENS } from '../../src/shared/__fixtures__/claude-bash-round29-screens'
 
 const permissions = [
   {
@@ -28,7 +29,8 @@ const permissions = [
     labels: ['Yes', 'No'],
     review: true,
     terminalOnly: false,
-    warning: null
+    warning: null,
+    moreLines: null
   },
   {
     name: 'countdown',
@@ -47,7 +49,8 @@ const permissions = [
     review: false,
     terminalOnly: false,
     warning:
-      '⚠ Claude Code will automatically block this request in 1:32, to avoid holding up an unattended session'
+      '⚠ Claude Code will automatically block this request in 1:32, to avoid holding up an unattended session',
+    moreLines: null
   },
   ...CLAUDE_BASH_ROUND22_SCREENS.filter(
     ({ name }) => name === 'perm7-refused' || name === 'perm10'
@@ -61,7 +64,8 @@ const permissions = [
     }),
     review: false,
     terminalOnly: false,
-    warning: null
+    warning: null,
+    moreLines: null
   })),
   ...CLAUDE_BASH_ROUND24_SCREENS.map((dialog) => ({
     name: dialog.name,
@@ -70,7 +74,21 @@ const permissions = [
     labels: ['Yes', 'Yes, and don’t ask again', 'Yes, and switch to auto mode', 'No'],
     review: false,
     terminalOnly: true,
-    warning: dialog.warning
+    warning: dialog.warning,
+    moreLines: dialog.tail.find((line) => line.includes('more lines'))?.trim() ?? null
+  })),
+  ...CLAUDE_BASH_ROUND29_SCREENS.map((dialog) => ({
+    name: dialog.name,
+    command: dialog.command,
+    lines: dialog.tail.slice(0, dialog.tail.indexOf(' Do you want to proceed?')),
+    labels: dialog.tail.flatMap((line) => {
+      const row = /^\s*(?:❯\s*)?\d+\. (.+)$/.exec(line)
+      return row ? [row[1]] : []
+    }),
+    review: false,
+    terminalOnly: true,
+    warning: dialog.warning,
+    moreLines: dialog.tail.find((line) => line.includes('more lines'))?.trim() ?? null
   }))
 ]
 
@@ -149,8 +167,8 @@ def paint():
     for i, label in enumerate(labels):
         prefix = ("❯" if selected == i else " ") + " " + str(i + 1) + ". "
         lines += textwrap.wrap(label, width=os.get_terminal_size(fd).columns - 1, initial_indent=prefix, subsequent_indent="     ", break_long_words=False, break_on_hyphens=False)
-    if ${permission.name === 'clipped-worktree-script' ? 'True' : 'False'}:
-        lines += ["↑ 30 more lines"]
+    if ${permission.moreLines ? 'True' : 'False'}:
+        lines += [${JSON.stringify(permission.moreLines ?? '')}]
     lines += ["tab to amend · esc to cancel"]
     sys.stdout.write("\\r\\n".join(lines) + "\\r\\n")
     sys.stdout.flush()
@@ -190,11 +208,24 @@ finally:
         if (permission.warning) {
           await expect(row.getByText(permission.warning, { exact: true })).toBeVisible()
         }
+        const clippedNote = row.getByText(
+          "Claude's screen can't show the whole command, so answer it in the terminal.",
+          { exact: true }
+        )
+        await expect(clippedNote).toHaveCount(permission.moreLines ? 1 : 0)
         await page.screenshot({
           path: testInfo.outputPath(`appearance-screenshots/${permission.name}-terminal-only.png`)
         })
         await row.getByRole('button', { name: /^Run / }).click()
         await expect(row.locator('pre[data-needs-you-command]')).toHaveText(COMMAND)
+        if (permission.warning) {
+          await expect(row.getByText(permission.warning, { exact: true })).toBeVisible()
+        }
+        await page.screenshot({
+          path: testInfo.outputPath(
+            `appearance-screenshots/${permission.name}-terminal-only-opened.png`
+          )
+        })
         await expect(row.getByRole('button', { name: 'Yes', exact: true })).toHaveCount(0)
         await expect(row.getByRole('button', { name: 'No', exact: true })).toHaveCount(0)
         await row.getByRole('button', { name: 'Go to terminal', exact: true }).click()

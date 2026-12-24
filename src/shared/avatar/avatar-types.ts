@@ -341,6 +341,8 @@ export type InboxItemInput = {
   context?: string
   /** Claude's own permission warning, distinct from the agent's chat context. */
   permissionWarning?: string
+  /** Claude's dialog scrolled part of the command away, so only the terminal can answer it. */
+  commandClipped?: boolean
 }
 
 export type InboxItem = InboxItemInput & {
