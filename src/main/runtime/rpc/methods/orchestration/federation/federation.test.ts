@@ -401,6 +401,54 @@ describe('orchestration federation', () => {
     ).toMatchObject({ acked_at: expect.any(String) })
   })
 
+  it('refuses an answer too large to relay without settling the question', async () => {
+    const task = createHomeTask()
+    await homeDispatcher.dispatch(startRequest(task.id))
+    const dispatch = homeDb.getDispatchContext(task.id)!
+    const asked = await workerDispatcher.dispatch({
+      id: 'rpc_remote_ask_oversized',
+      authToken: 'worker-local-token',
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationRequestId: 'remote_question_oversized_request',
+      method: 'orchestration.ask',
+      params: { from: 'term_linux_worker', question: 'Which spec applies?', timeoutMs: 1 }
+    })
+    const questionId = (asked as { result: { messageId: string } }).result.messageId
+    await syncFederationBarrier(homeRuntime, homeDb)
+    const reply = (requestId: string, body: string) =>
+      homeDispatcher.dispatch({
+        id: `rpc_${requestId}`,
+        authToken: 'coordinator-token',
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+        orchestrationRequestId: requestId,
+        method: 'orchestration.reply',
+        params: { id: questionId, body, from: 'term_coord' }
+      })
+
+    await expect(reply('oversized_reply', 'x'.repeat(64 * 1024))).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'relay_quota_exceeded' }
+    })
+    expect(homeDb.getQuestion(questionId)?.status).toBe('pending')
+
+    await expect(reply('shorter_reply', 'The short one')).resolves.toMatchObject({
+      ok: true,
+      result: { duplicate: false, question: { status: 'answered' } }
+    })
+    expect(
+      homeDb.listFederationRelay({
+        dispatchId: dispatch.id,
+        direction: 'to_worker',
+        afterSequence: 0
+      })
+    ).toHaveLength(1)
+    await syncFederationBarrier(homeRuntime, homeDb)
+    expect(workerDb.getRemoteQuestion(questionId)).toMatchObject({
+      status: 'answered',
+      answer_body: 'The short one'
+    })
+  })
+
   it('keeps a timed-out remote question resumable', async () => {
     const task = createHomeTask()
     await homeDispatcher.dispatch(startRequest(task.id))

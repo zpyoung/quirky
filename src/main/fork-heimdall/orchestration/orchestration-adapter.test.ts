@@ -125,7 +125,6 @@ type FakeDatabase = {
   getDispatchContextById: Mock
   getWorkerDispatch: Mock
   getFederatedDispatch: Mock
-  enqueueFederationRelay: Mock
   listTasks: Mock
   listWorkerTerminalResources: Mock
   listFederatedDispatchesByIds: Mock
@@ -152,7 +151,6 @@ function fakeDb(id: string): FakeDatabase {
     getDispatchContextById: vi.fn(),
     getWorkerDispatch: vi.fn(),
     getFederatedDispatch: vi.fn(),
-    enqueueFederationRelay: vi.fn(),
     listTasks: vi.fn(() => []),
     listWorkerTerminalResources: vi.fn(() => []),
     listFederatedDispatchesByIds: vi.fn(() => []),
@@ -454,7 +452,7 @@ describe('Heimdall orchestration adapter', () => {
       body: 'Use the prepared commit.'
     })
     expect(world.runtime.notifyMessageArrived).toHaveBeenCalledWith('dispatch:dispatch-1', 'status')
-    expect(db.enqueueFederationRelay).not.toHaveBeenCalled()
+    expect(world.runtime.ensureOrchestrationFederationRelay).not.toHaveBeenCalled()
   })
 
   it('translates an answer race without writing a second answer', async () => {
