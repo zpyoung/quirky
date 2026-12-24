@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
+import type { AgentJournalRenderItem } from '../../shared/agent-session-journal-types'
 import {
   AVATAR_BATCH_WINDOW_MS,
   AVATAR_DELIVERY_DEADLINE_MS
@@ -26,6 +27,23 @@ import {
   reportRow,
   rig
 } from './avatar-started-work.test-fixture'
+
+function assistantRow(
+  itemId: string,
+  sequence: number,
+  turnItemId: string,
+  text: string
+): AgentJournalRenderItem {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a report is read for its turn scope, role and text blocks only.
+  return {
+    itemId,
+    revision: 1,
+    sequence,
+    observedAt: 1,
+    turnScope: { kind: 'turn', turnItemId },
+    body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
+  } as AgentJournalRenderItem
+}
 
 describe('avatar follow-up when an agent reports', () => {
   it('wakes without a user message, once for the awaited report, carrying the chat to read', async () => {
@@ -97,6 +115,33 @@ describe('avatar follow-up when an agent reports', () => {
       expect(rig.state()).toMatchObject({ needsYou: 0, items: [] })
     }
   )
+
+  it("titles a chat report from its reply and shows that turn's reply alone", async () => {
+    const messageId = rig.worker.sent.at(-1)!.clientMessageId
+    const reply =
+      'Plan ready for WRK6-9 in price-since-last-ask: show the price change since the last ask.\nPi-Bolt can build it next.'
+    rig.worker.journal.items = [
+      assistantRow('earlier-reply', 1, 'turn:turn-earlier', 'Looked at the ShopScout repo.'),
+      reportRow(messageId),
+      assistantRow('report-reply', 3, 'turn:turn-report', reply),
+      assistantRow('later-reply', 4, 'turn:turn-later', 'Started on the next ask.')
+    ]
+    await rig.report()
+
+    expect(rig.item()).toMatchObject({
+      title:
+        'Plan ready for WRK6-9 in price-since-last-ask: show the price change since the last ask.',
+      context: reply,
+      originalText: `Chat ${SESSION} finished a turn. Read its report and follow up on any work waiting for it.`
+    })
+  })
+
+  it('keeps a plain title for a chat report with no reply text', async () => {
+    await rig.report()
+
+    expect(rig.item()?.title).toBe('An agent has a report ready')
+    expect(rig.item()?.context).toBeUndefined()
+  })
 
   it('cannot pass a report to the person as a needs-you notification', async () => {
     await rig.report()

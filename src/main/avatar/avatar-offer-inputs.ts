@@ -7,6 +7,8 @@ import {
   type InboxItemKind
 } from '../../shared/avatar/avatar-types'
 import type { AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
+import type { AgentType } from '../../shared/agent-status-types'
+import { formatAgentTypeLabel } from '../../shared/agent-type-label'
 type DecisionFloor = 'scope-change' | 'irreversible'
 type Decision = {
   id: string
@@ -396,12 +398,18 @@ export function askOfferInput(ask: {
 /** A report for the avatar alone, without a question or notification for the person. */
 export function finishedTurnOfferInput(
   turn: { turnId: string; workspaceId: string } & (
-    | { sessionId: string }
-    | { terminalHandle: string; paneKey: string; lastAssistantMessage?: string }
+    | { sessionId: string; reply?: string }
+    | {
+        terminalHandle: string
+        paneKey: string
+        lastAssistantMessage?: string
+        agentType?: AgentType
+      }
   )
 ): InboxItemInput {
   const chat = 'sessionId' in turn
   const id = chat ? turn.sessionId : turn.terminalHandle
+  const report = (chat ? turn.reply : turn.lastAssistantMessage)?.trim() ?? ''
   const body = chat
     ? `Chat ${id} finished a turn. Read its report and follow up on any work waiting for it.`
     : `Terminal ${id} finished a turn. Read its report and follow up on any work waiting for it.\n${turn.lastAssistantMessage ?? ''}`
@@ -423,8 +431,21 @@ export function finishedTurnOfferInput(
       agentLabel: chat ? 'Chat' : 'Terminal',
       ...(!chat ? { paneKey: turn.paneKey } : {})
     }),
-    title: 'An agent has a report ready'
+    title: reportTitle(chat ? null : formatAgentTypeLabel(turn.agentType), report),
+    ...(report === '' ? {} : { context: verbatim(report) })
   }
+}
+
+/** Names the agent when known and leads with its report's first line, without markdown markers. */
+function reportTitle(agent: string | null, report: string): string {
+  const line = titleOf(report)
+    .replace(/^(?:#{1,6}|[-*+>]|\d+[.)])\s+/, '')
+    .replace(/\*\*|`/g, '')
+    .trim()
+  if (line === '') {
+    return `${agent ?? 'An agent'} has a report ready`
+  }
+  return agent === null ? titleOf(line) : titleOf(`${agent}: ${line}`)
 }
 
 /** A failed turn of a session the avatar started: recorded for the recap, never held. */

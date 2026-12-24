@@ -250,6 +250,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "needs-you-terminal-report",
+      "sourceSha": "2315be9e071ef3f302f54d040f46d8a7a3a025c1",
+      "runId": 51569425266,
+      "specs": ["tests/e2e/needs-you-terminal-report.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "follow-ups-provider",
       "sourceSha": "003e2214a6a4145cb7a97c61e55bc2d4f29a56c7",
       "runId": 49298612680,

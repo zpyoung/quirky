@@ -4,6 +4,7 @@ import type { AutomationRun, AutomationRunStatus } from '../../shared/automation
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
 import { isRootAgentJournalItem } from '../../shared/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
+import { finalReply, turnItems } from '../../shared/agent-journal-turn-reply'
 import { endAvatarChatReportWait, pendingAvatarChatReport } from './avatar-chat-follow-up'
 import { sendOpenedTurn, type AvatarJournalPage } from './avatar-turn-reading'
 import { offerToAvatar } from './avatar-offer'
@@ -80,7 +81,7 @@ export async function offerAvatarTurnCompletion(
         submission.clientMessageId === wait.messageId ||
         (wait.queuedMessageId !== undefined && submission.queuedMessageId === wait.queuedMessageId)
     )
-    const reported = page.items.some((item) => {
+    const reported = page.items.find((item) => {
       const lifecycle = isRootAgentJournalItem(item) ? readAgentJournalTurn(item.body) : null
       return (
         lifecycle?.turnId === turnId &&
@@ -90,7 +91,8 @@ export async function offerAvatarTurnCompletion(
     })
     if (reported) {
       endAvatarChatReportWait(wait)
-      offerToAvatar(finishedTurnOfferInput(turn))
+      const reply = finalReply(turnItems(page.items, reported.itemId))
+      offerToAvatar(finishedTurnOfferInput({ ...turn, ...(reply === null ? {} : { reply }) }))
     }
   } catch (error) {
     console.warn('[avatar] could not read the awaited chat report', error)
