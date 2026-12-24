@@ -78,6 +78,7 @@
         "resolved": "Resuelto"
       },
       "cancelFailed": "No se pudo cancelar en su origen.",
+      "goToFailed": "No se pudo abrir el origen en esta ventana.",
       "moreActions": "Más acciones",
       "count": {
         "none": "Nada te necesita",

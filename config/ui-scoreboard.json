@@ -190,6 +190,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "needs-you-workstream-go-to",
+      "sourceSha": "807106de9219e9316d5a005921f4b50cec2a00bf",
+      "runId": 51573337187,
+      "specs": ["tests/e2e/needs-you-workstream-go-to.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "avatar-typed-work-consent",
       "sourceSha": "fa601d8a632be71e8a65b2932d8beb3e00412bc2",
       "runId": 51518526271,

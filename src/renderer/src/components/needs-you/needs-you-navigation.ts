@@ -7,7 +7,9 @@ import {
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import { parseGitHubIssueOrPRLink } from '../../../../shared/github/links'
 import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
+import { ensurePluginTab } from '@/lib/ensure-plugin-tab'
 import { useAppStore } from '@/store'
+import { usePluginPanelsStore } from '@/store/plugin-panels'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
 import { PLUGIN_CONSENT_SOURCE_KIND } from '../../../../shared/avatar/avatar-hold-keys'
 import { usePluginApprovalRequest } from '../settings/plugin-approval-request'
@@ -80,6 +82,32 @@ function openPullRequest(entry: NeedsYouEntry): boolean {
   return true
 }
 
+const WORKSTREAMS_PLUGIN_KEY = 'quirky.workstreams'
+
+/** Opens the Workstreams page in the active workspace, as Plugins does; false when it can't. */
+function openWorkstreams(entry: NeedsYouEntry): boolean {
+  if (isRemoteEntry(entry)) {
+    return false
+  }
+  const plugin = usePluginPanelsStore
+    .getState()
+    .plugins.find((candidate) => candidate.pluginKey === WORKSTREAMS_PLUGIN_KEY)
+  const panel = plugin?.panels.find((candidate) => candidate.location === 'main')
+  const store = useAppStore.getState()
+  if (
+    !plugin?.generation ||
+    plugin.needsReconsent ||
+    !['idle', 'running', 'restarting'].includes(plugin.status) ||
+    !panel ||
+    !store.activeWorktreeId
+  ) {
+    return false
+  }
+  ensurePluginTab(store.activeWorktreeId, panel.tabKey)
+  store.setActiveView('terminal')
+  return true
+}
+
 function openPane(entry: NeedsYouEntry, worktreeId: string | null): boolean {
   const paneKey = entry.item.origin?.paneKey
   const pane = paneKey ? parsePaneKey(paneKey) : null
@@ -117,6 +145,9 @@ export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
   switch (item.kind) {
     case 'workstream-decision':
     case 'workstream-escalation':
+      if (openWorkstreams(entry)) {
+        return true
+      }
       break
     case 'heimdall-approval':
     case 'heimdall-escalation':

@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -39,6 +40,7 @@ vi.mock('@/fork-hosted-review-sitter/fix-checks-agent-launch', () => ({
 }))
 
 import NeedsYouPanel from './NeedsYouPanel'
+import { goToNeedsYouSource } from './needs-you-navigation'
 import { NeedsYouAlreadyResolvedError } from './needs-you-client'
 
 const NOW = Date.UTC(2026, 11, 7, 12, 0, 0)
@@ -640,6 +642,55 @@ describe('NeedsYouPanel', () => {
       }
     )
     expect(await screen.findByText('Sent “Keep the existing dependency”.')).toBeInTheDocument()
+  })
+
+  it('says so when Go to workstream cannot open the question it came from', async () => {
+    const question =
+      'What should the week page compare with last week? A) change counts, total and per repo (recommended). B) total and per repo, plus by category. C) one total line per week. (I could not read WRK2-11: the tracker returned scope_denied.'
+    const holdKey = 'plugin-approval:local:quirky.workstreams:project:digest:corr-1'
+    const item = needsYouItemView(
+      inboxItem({
+        id: 'itm_week_page',
+        kind: 'workstream-decision',
+        source: { kind: 'plugin-choice', id: holdKey },
+        holdKey,
+        title: question.slice(0, 200),
+        context: question,
+        originalText: question,
+        answerOptions: [
+          { id: 'a', label: 'A' },
+          { id: 'b', label: 'B' },
+          { id: 'c', label: 'C' }
+        ],
+        origin: {
+          projectLabel: 'workday-digest-service',
+          workspaceLabel: 'Workstreams',
+          workspaceKind: null,
+          worktreeId: null,
+          paneKey: null,
+          workstreamId: null,
+          workstreamLabel: null,
+          loopLabel: null,
+          agentLabel: null
+        },
+        createdAt: NOW - 21 * MINUTE
+      })
+    )
+    seed(ledger(LOCAL, [item]))
+    renderPanel()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: item.title }))
+    vi.mocked(goToNeedsYouSource).mockReturnValueOnce(false)
+    const toastError = vi.spyOn(toast, 'error').mockReturnValue('toast-1')
+
+    await user.click(screen.getByRole('button', { name: /Go to workstream/ }))
+
+    expect(goToNeedsYouSource).toHaveBeenCalledWith(expect.objectContaining({ item }))
+    // a toast, because the row's own error line sits below the answers, off screen for a long question
+    expect(toastError).toHaveBeenCalledExactlyOnceWith(
+      "Couldn't open where this came from in this window."
+    )
+    toastError.mockRestore()
   })
 
   it('opens an irreversible item as a detail that names the action and needs a reason to reject', async () => {

@@ -78,6 +78,7 @@
         "resolved": "已解决"
       },
       "cancelFailed": "无法在来源处取消。",
+      "goToFailed": "无法在此窗口中打开来源。",
       "moreActions": "更多操作",
       "count": {
         "none": "没有需要你处理的事项",
