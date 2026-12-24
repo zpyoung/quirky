@@ -11,6 +11,7 @@ import {
   shouldAutoReloadCombinedDiffFromGitStatus
 } from './combined-diff-entries'
 import { getRetainedResolvedSnapshotEntries } from './combined-diff-git-status-signature'
+import { keepUnsavedSectionEntries } from '../remember-view/unsaved-combined-diff-sections'
 
 // Why: stable identities so the store selectors don't resubscribe on every empty read.
 export const EMPTY_GIT_STATUS_ENTRIES: GitStatusEntry[] = []
@@ -37,11 +38,13 @@ export function useCombinedDiffEntrySet({
   file,
   gitStatusEntries,
   liveBranchEntries,
+  readUnsavedSections,
   sectionsRef
 }: {
   file: OpenFile
   gitStatusEntries: GitStatusEntry[]
   liveBranchEntries: GitBranchChangeEntry[]
+  readUnsavedSections: () => readonly DiffSection[]
   sectionsRef: React.RefObject<DiffSection[]>
 }): CombinedDiffEntrySet {
   const isBranchMode = file.diffSource === 'combined-branch'
@@ -59,16 +62,16 @@ export function useCombinedDiffEntrySet({
     [file.uncommittedEntriesSnapshot]
   )
   const uncommittedEntries = React.useMemo(() => {
-    if (!snapshotEntries) {
-      return getCombinedUncommittedEntries(gitStatusEntries, file.combinedAreaFilter)
-    }
-    // Why: row load-state changes must not rebuild the snapshot list; the ref is consulted only when live Git status changes.
-    return resolveCombinedUncommittedSnapshotEntries(
-      snapshotEntries,
-      gitStatusEntries,
-      getRetainedResolvedSnapshotEntries(sectionsRef.current)
-    )
-  }, [snapshotEntries, gitStatusEntries, file.combinedAreaFilter, sectionsRef])
+    // Why: row load-state changes must not rebuild the list; sections are consulted only when live Git status changes.
+    const listedEntries = snapshotEntries
+      ? resolveCombinedUncommittedSnapshotEntries(
+          snapshotEntries,
+          gitStatusEntries,
+          getRetainedResolvedSnapshotEntries(sectionsRef.current)
+        )
+      : getCombinedUncommittedEntries(gitStatusEntries, file.combinedAreaFilter)
+    return keepUnsavedSectionEntries(listedEntries, readUnsavedSections())
+  }, [snapshotEntries, gitStatusEntries, file.combinedAreaFilter, readUnsavedSections, sectionsRef])
   const branchEntries = React.useMemo<GitBranchChangeEntry[]>(() => {
     return getCombinedBranchEntries(file.branchEntriesSnapshot, liveBranchEntries)
   }, [file.branchEntriesSnapshot, liveBranchEntries])

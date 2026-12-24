@@ -20,6 +20,7 @@ import { useCombinedDiffSectionRevalidation } from './load-sections/use-combined
 import { useCombinedDiffViewPersist } from './remember-view/use-combined-diff-view-persist'
 import { useCombinedDiffViewRestore } from './remember-view/use-combined-diff-view-restore'
 import { buildCombinedDiffViewTabSuccession } from './remember-view/combined-diff-view-tab-scope'
+import { useUnsavedCombinedDiffSectionReader } from './remember-view/use-unsaved-combined-diff-section-reader'
 import { useCombinedDiffDirectScrollInput } from './scroll-viewport/use-combined-diff-direct-scroll-input'
 import { useCombinedDiffScrollAnchors } from './scroll-viewport/use-combined-diff-scroll-anchors'
 import { useCombinedDiffScrollPersistence } from './scroll-viewport/use-combined-diff-scroll-persistence'
@@ -83,10 +84,18 @@ export default function CombinedDiffViewer({
   const scrollContainerRef = useRef<HTMLDivElement>(null)
 
   const registry = useCombinedDiffSectionLoadRegistry(sections)
+  const succession = buildCombinedDiffViewTabSuccession(file.id, viewStateScopeId)
+  const readUnsavedSections = useUnsavedCombinedDiffSectionReader({
+    file,
+    registry,
+    succession,
+    viewStateKey
+  })
   const entrySet = useCombinedDiffEntrySet({
     file,
     gitStatusEntries,
     liveBranchEntries,
+    readUnsavedSections,
     sectionsRef: registry.sectionsRef
   })
   const notes = useCombinedDiffNotesActions({
@@ -108,11 +117,12 @@ export default function CombinedDiffViewer({
     entrySet,
     file,
     gitStatusEntries,
+    readUnsavedSections,
     registry,
     setGeneration,
     setSectionHeights,
     setSections,
-    succession: buildCombinedDiffViewTabSuccession(file.id, viewStateScopeId),
+    succession,
     viewStateKey
   })
   const { loadSection, loadDeferredSection } = useCombinedDiffSectionLoader({

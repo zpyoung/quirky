@@ -18,6 +18,8 @@ import type { CombinedDiffSectionLoadRegistry } from '../load-sections/combined-
 import { clearPendingSectionReloadTimers } from '../load-sections/combined-diff-section-load-registry'
 import { combinedDiffViewPreferences } from './combined-diff-view-memory'
 import { retainCombinedDiffEntryMetadata } from './retain-combined-diff-entry-metadata'
+import { hasUnsavedEdit } from './unsaved-combined-diff-sections'
+import { getCombinedDiffSectionsOwnerKey } from './use-unsaved-combined-diff-section-reader'
 import {
   claimCombinedDiffView,
   readCombinedDiffViewMemory,
@@ -39,6 +41,7 @@ export function useCombinedDiffViewRestore({
   entrySet,
   file,
   gitStatusEntries,
+  readUnsavedSections,
   registry,
   setGeneration,
   setSectionHeights,
@@ -49,6 +52,7 @@ export function useCombinedDiffViewRestore({
   entrySet: CombinedDiffEntrySet
   file: OpenFile
   gitStatusEntries: GitStatusEntry[]
+  readUnsavedSections: () => readonly DiffSection[]
   registry: CombinedDiffSectionLoadRegistry
   setGeneration: React.Dispatch<React.SetStateAction<number>>
   setSectionHeights: React.Dispatch<React.SetStateAction<Record<number, number>>>
@@ -84,10 +88,12 @@ export function useCombinedDiffViewRestore({
     loadingIndicesRef,
     reloadTimersRef,
     sectionLoadTokensRef,
+    sectionsOwnerKeyRef,
     sectionsRef,
     requestSectionReloadRef,
     supersededLoadIndicesRef
   } = registry
+  const sectionsOwnerKey = getCombinedDiffSectionsOwnerKey(file, viewStateKey)
 
   // Why useState and not `useRef(expr)`: the latter re-reads the cache on every render and
   // throws the result away, and an anchor seeds legitimately to null so a nullish guard would keep
@@ -161,6 +167,13 @@ export function useCombinedDiffViewRestore({
       sourceKey,
       entrySet
     }
+    // Why before the owner moves: until then the reader can still tell whose sections are mounted.
+    const unsavedSections = new Map(
+      readUnsavedSections()
+        .filter(hasUnsavedEdit)
+        .map((section) => [section.key, section])
+    )
+    sectionsOwnerKeyRef.current = sectionsOwnerKey
     let requiresFreshSections =
       initializedEntryState?.viewStateKey === viewStateKey &&
       (initializedEntryState.ownerKey !== ownerKey || initializedEntryState.sourceKey !== sourceKey)
@@ -241,38 +254,51 @@ export function useCombinedDiffViewRestore({
     // `all` mode merges passes that fail independently, so a counted branch row
     // must not vouch for an uncommitted pass that counted nothing.
     const countedPasses = collectCountedCombinedDiffPasses(entries)
-    setSections(
-      entries.map((entry) => {
-        const loadOnDemand = shouldLoadCombinedDiffOnDemand({
-          added: 'added' in entry ? entry.added : undefined,
-          removed: 'removed' in entry ? entry.removed : undefined,
-          path: entry.path,
-          area: 'area' in entry ? entry.area : undefined,
-          submodule: 'submodule' in entry ? entry.submodule : undefined,
-          hasCountedSiblings: countedPasses.has(getCombinedDiffCountingPassKey(entry))
-        })
+    const unsavedIndices: number[] = []
+    const rebuiltSections = entries.map((entry, index): DiffSection => {
+      const key = getCombinedDiffFileTreeSectionKey(treeMode, entry)
+      const unsavedSection = unsavedSections.get(key)
+      if (unsavedSection) {
+        unsavedIndices.push(index)
         return {
-          key: getCombinedDiffFileTreeSectionKey(treeMode, entry),
-          path: entry.path,
+          ...unsavedSection,
           status: entry.status,
-          area: 'area' in entry ? entry.area : undefined,
           oldPath: entry.oldPath,
-          added: 'added' in entry ? entry.added : undefined,
-          removed: 'removed' in entry ? entry.removed : undefined,
-          originalContent: '',
-          modifiedContent: '',
-          collapsed: combinedDiffViewPreferences.collapsed ?? false,
-          loading: !loadOnDemand,
-          loadOnDemand,
-          error: undefined,
-          dirty: false,
-          diffResult: null,
-          largeDiffRenderLimit: null
+          added: entry.added,
+          removed: entry.removed
         }
+      }
+      const loadOnDemand = shouldLoadCombinedDiffOnDemand({
+        added: 'added' in entry ? entry.added : undefined,
+        removed: 'removed' in entry ? entry.removed : undefined,
+        path: entry.path,
+        area: 'area' in entry ? entry.area : undefined,
+        submodule: 'submodule' in entry ? entry.submodule : undefined,
+        hasCountedSiblings: countedPasses.has(getCombinedDiffCountingPassKey(entry))
       })
-    )
+      return {
+        key,
+        path: entry.path,
+        status: entry.status,
+        area: 'area' in entry ? entry.area : undefined,
+        oldPath: entry.oldPath,
+        added: 'added' in entry ? entry.added : undefined,
+        removed: 'removed' in entry ? entry.removed : undefined,
+        originalContent: '',
+        modifiedContent: '',
+        collapsed: combinedDiffViewPreferences.collapsed ?? false,
+        loading: !loadOnDemand,
+        loadOnDemand,
+        error: undefined,
+        dirty: false,
+        diffResult: null,
+        largeDiffRenderLimit: null
+      }
+    })
+    sectionsRef.current = rebuiltSections
+    setSections(rebuiltSections)
     setSectionHeights({})
-    loadedIndicesRef.current.clear()
+    loadedIndicesRef.current = new Set(unsavedIndices)
     loadingIndicesRef.current.clear()
     sectionLoadTokensRef.current.clear()
     supersededLoadIndicesRef.current.clear()
@@ -291,8 +317,11 @@ export function useCombinedDiffViewRestore({
     loadSchedulerRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    readUnsavedSections,
     reloadTimersRef,
     sectionLoadTokensRef,
+    sectionsOwnerKey,
+    sectionsOwnerKeyRef,
     sectionsRef,
     requestSectionReloadRef,
     supersededLoadIndicesRef,

@@ -18,6 +18,7 @@ import {
   type CombinedDiffViewSuccession
 } from './combined-diff-view-cache'
 import { useCombinedDiffViewRestore } from './use-combined-diff-view-restore'
+import { useUnsavedCombinedDiffSectionReader } from './use-unsaved-combined-diff-section-reader'
 import { createStore } from 'zustand/vanilla'
 import { createEditorModelRegistry } from '@/lib/editor-model-registry'
 import { attachClosedEditorTabCleanup } from '../../closed-editor-tab-controller'
@@ -66,19 +67,27 @@ function mountRestore(
 ) {
   return renderHook(() => {
     const registry = useCombinedDiffSectionLoadRegistry([])
+    const file: OpenFile = {
+      id: viewStateKey,
+      worktreeId: 'wt-1',
+      filePath: '/repo',
+      relativePath: '',
+      language: 'plaintext',
+      isDirty: false,
+      mode: 'diff',
+      diffSource: 'combined-all'
+    }
+    const readUnsavedSections = useUnsavedCombinedDiffSectionReader({
+      file,
+      registry,
+      succession,
+      viewStateKey
+    })
     return useCombinedDiffViewRestore({
       entrySet,
-      file: {
-        id: viewStateKey,
-        worktreeId: 'wt-1',
-        filePath: '/repo',
-        relativePath: '',
-        language: 'plaintext',
-        isDirty: false,
-        mode: 'diff',
-        diffSource: 'combined-all'
-      },
+      file,
       gitStatusEntries: [],
+      readUnsavedSections,
       registry,
       setGeneration: () => {},
       setSectionHeights: () => {},

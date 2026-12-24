@@ -1,6 +1,7 @@
 import type { VirtualizedScrollAnchor } from '@/hooks/useVirtualizedScrollAnchor'
 import { joinPath } from '@/lib/path'
 import type { DiffSection } from '../../diff-section-types'
+import { hasUnsavedEdit } from './unsaved-combined-diff-sections'
 
 export type CachedCombinedDiffViewState = {
   entrySignature: string
@@ -241,10 +242,6 @@ export function rememberCombinedDiffView(
     ...(lease.owner ? { owner: lease.owner } : {})
   })
   trimInactiveDiffBodies()
-}
-
-function hasUnsavedEdit(section: DiffSection): boolean {
-  return Boolean(section.dirty || section.saveConflict)
 }
 
 // Dirty edits and save conflicts must survive invalidation; loading and on-demand sections hold no body to release.
