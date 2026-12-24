@@ -5,7 +5,7 @@ import {
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
 
-export const OBJECTIVE_DATABASE_SCHEMA_VERSION = 5
+export const OBJECTIVE_DATABASE_SCHEMA_VERSION = 6
 export const OBJECTIVE_DATABASE_BUSY_TIMEOUT_MS = 5_000
 
 export type ObjectiveProfileDirectoryProvider = ScopedDatabaseDirectoryProvider
@@ -238,12 +238,33 @@ CREATE INDEX objective_gate_attempt_watcher
   ON gate_attempt (watcher_id, started_at_ms, id);
 `
 
+const OBJECTIVE_SCHEMA_V6_SQL = `
+CREATE TABLE conflict_wait (
+  watcher_id TEXT NOT NULL,
+  revision_id TEXT NOT NULL REFERENCES plan_revision(id),
+  task_key TEXT NOT NULL,
+  writer_task_key TEXT NOT NULL,
+  writer_attempt_fingerprint TEXT NOT NULL,
+  strength TEXT NOT NULL CHECK (strength IN ('hold', 'prefer-later')),
+  writer_path_source TEXT NOT NULL CHECK (writer_path_source IN ('planned', 'reported')),
+  paths_json TEXT NOT NULL,
+  mode TEXT NOT NULL CHECK (mode IN ('shadow', 'enforce')),
+  since_ms INTEGER NOT NULL,
+  released_at_ms INTEGER,
+  release_reason TEXT,
+  PRIMARY KEY (watcher_id, revision_id, task_key, writer_attempt_fingerprint)
+);
+CREATE INDEX objective_conflict_wait_open
+  ON conflict_wait (watcher_id, released_at_ms, since_ms);
+`
+
 const OBJECTIVE_MIGRATIONS = [
   OBJECTIVE_SCHEMA_V1_SQL,
   OBJECTIVE_SCHEMA_V2_SQL,
   OBJECTIVE_SCHEMA_V3_SQL,
   OBJECTIVE_SCHEMA_V4_SQL,
-  OBJECTIVE_SCHEMA_V5_SQL
+  OBJECTIVE_SCHEMA_V5_SQL,
+  OBJECTIVE_SCHEMA_V6_SQL
 ]
 
 /** Lazily owns the profile-scoped objective persistence database. */
