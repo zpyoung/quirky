@@ -886,6 +886,43 @@ describe('Heimdall orchestration adapter', () => {
     expect(upstream.startLocalWorker).not.toHaveBeenCalled()
   })
 
+  it('recovers a worker started with inputs the write-ahead record does not hold', async () => {
+    const db = fakeDb('run-1')
+    const adapter = createAdapter(fakeRuntime(db))
+    const recorded = {
+      enrollment: enrollment({ orchestrationRunId: 'run-1' }),
+      spec: 'work',
+      agent: 'codex',
+      attemptFingerprint: 'attempt-with-launch-overrides'
+    }
+    await adapter.dispatchWorker({ ...recorded, model: 'gpt-5', effort: 'high' })
+    const [request, params] = upstream.mutationRun.mock.calls[0]!
+    const receipt = {
+      method: request.method,
+      payload_hash: hashCanonical({ method: request.method, params }),
+      state: 'completed',
+      receipt: JSON.stringify({ state: 'ready', dispatchId: 'dispatch-1' })
+    }
+
+    db.getMutationReceipt.mockReturnValue(receipt)
+    await expect(adapter.recoverDispatch(recorded)).resolves.toEqual({
+      status: 'dispatched',
+      dispatchId: 'dispatch-1'
+    })
+
+    db.getMutationReceipt.mockReturnValue({ ...receipt, state: 'pending', receipt: null })
+    await expect(adapter.recoverDispatch(recorded)).resolves.toEqual({
+      status: 'indeterminate',
+      requestId: request.orchestrationRequestId
+    })
+
+    db.getMutationReceipt.mockReturnValue({ ...receipt, method: 'orchestration.send' })
+    await expect(adapter.recoverDispatch(recorded)).resolves.toMatchObject({
+      status: 'refused',
+      reason: 'capability-invalid'
+    })
+  })
+
   it('maps a superseded coordinator generation to a fenced refusal', async () => {
     const world = fakeRuntime()
     const adapter = createAdapter(world)

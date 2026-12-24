@@ -39,6 +39,7 @@ describe('Objective database initialization', () => {
       [
         'acceptance_criterion',
         'check_attempt',
+        'conflict_wait',
         'gate_attempt',
         'landing_evidence',
         'objective_dispatch',
@@ -176,7 +177,7 @@ describe('Objective database initialization', () => {
     )
   })
 
-  it('migrates a v4 database to v5 preserving existing rows', () => {
+  it('migrates a v4 database to the current schema preserving existing rows', () => {
     const path = join(root, 'fork-heimdall-objective', 'objective.db')
     mkdirSync(join(root, 'fork-heimdall-objective'), { recursive: true })
     const legacy = new Database(path)
