@@ -1,0 +1,123 @@
+# Run History subscriptions: Quirky mechanisms or Chord?
+
+FAB-129 decides whether three [Chord](https://github.com/earendil-works/pi/blob/a6f957f279b5ae6285b0e72070719d962ba17c20/packages/chord/README.md)
+modules justify a dependency for live plugin resources: `watch`, `delta` and `output`. It authorizes
+an experiment only. This page is for whoever builds the resource contract next (FAB-143). The
+experiment lives in [`config/experiments/run-history-subscriptions`](../../config/experiments/run-history-subscriptions/README.md).
+
+The rules below were committed before the benchmark first ran. Change them only by adding a dated
+amendment that says which run prompted it.
+
+## What is compared
+
+Every arm replays the same committed records from the same seed into the real Pipelines store, and
+serves the same nine observers over the same simulated links.
+
+| Arm                   | Mechanism                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------------- |
+| `cursor-reads`        | Today's Run History reads: page `runs.list`, then `runs.get`, 200 ms after an invalidation hint |
+| `native-subscription` | Shared projection, one frame in flight, whole changed records, epoch and sequence cursor        |
+| `chord-watch`         | The native subscription with its delivery loop replaced by Chord `Watch`                        |
+| `chord-delta`         | The native subscription with its frames replaced by Chord delta operations                      |
+| `output-native`       | `RecentPtyOutputBuffer` with a line bound and dropped totals, on a separate gate output stream  |
+| `output-chord`        | Chord `OutputBuffer` on the same stream                                                         |
+
+Each Chord arm changes one mechanism, so a difference belongs to that module.
+
+## Gates
+
+An arm is compared only after it passes all of these at 10, 100 and 1,000 runs:
+
+- Every connected observer ends on the store's final state, and the store matches a tally kept by the
+  dataset generator.
+- No payload crosses projects. An observer without a grant is refused. A revoked observer loses its
+  view and receives nothing more.
+- Undelivered work per observer stays inside the arm's stated limit, including behind a stalled link
+  that misses 12,000 changes.
+- Closing every observer leaves no subscription behind.
+- The `runs.changes` ledger replays every stage change once and in order, and refuses an expired cursor.
+  Live views may skip revisions. History may not.
+
+One failed gate fails the job and no timing is reported.
+
+## Decision rules
+
+[`decision-criteria.json`](../../config/experiments/run-history-subscriptions/decision-criteria.json)
+holds the same rules in the form the report script reads.
+
+- A **gain** needs the candidate's median at or below the stated share of the reference, with the
+  middle halves of the two sets of trials not overlapping.
+- A **limit** needs the candidate's median at or below the stated share of the reference.
+- All gains and limits met: adopt the candidate.
+- No gain met: keep the reference.
+- Anything between is inconclusive. Defer the module and keep the existing Quirky mechanism.
+
+| Decision                                  | Gains required                                                                                 | Limits                                                                               |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Native subscription or cursor reads       | Desktop p95 latency ≤ 50% at every size; phone bytes ≤ 50% at 100 and 1,000 runs               | CPU ≤ 100% at 100 and 1,000 runs; retained heap ≤ 150% at 1,000                      |
+| Chord `watch` or the native delivery loop | CPU ≤ 90% at 100 and 1,000 runs; mechanism source lines ≤ 80%                                  | Desktop and phone p95 latency ≤ 110%; retained heap ≤ 110%; at most 4 KiB gzip added |
+| Chord `delta` or whole changed records    | Phone bytes after the first view ≤ 50% at 100 and 1,000 runs; phone p95 latency ≤ 80% at 1,000 | CPU ≤ 125%; retained heap ≤ 125%; resume time ≤ 110%; at most 16 KiB gzip added      |
+| Chord `output` or the Quirky buffer       | CPU ≤ 70%                                                                                      | Retained heap ≤ 110%; at most 4 KiB gzip added                                       |
+
+A module that meets its rules but cannot load on the phone's JavaScript engine, or needs a Node
+built-in, may be used on the host only.
+
+Even a module that wins stays behind a Quirky interface: no Chord type may appear in the public plugin
+SDK, a wire contract or stored data.
+
+## Limits of the method
+
+- Links are simulated and all nine observers share one process, so phone CPU, radio behaviour,
+  encryption and transport compression are not measured. Compression would narrow a byte gain.
+- `cursor-reads` is a favourable reading of today's panel. Nothing publishes the `history.invalidated`
+  hint the panel listens for, so the panel really refreshes on demand. The arm supplies that hint,
+  reads 100 runs a page instead of 25 and never overlaps refreshes. It loads every page, where the
+  panel waits for "Load more runs".
+- Compute adds to a change's latency but does not delay the simulated schedule. A busy arm would look
+  worse on a loaded host.
+- CPU covers the whole replay except store commits, so it includes the simulated clock and every
+  observer's decoding. That work is the same in kind for every arm and pulls CPU ratios towards 100%.
+- Repeats use one seed. They measure runner noise, not variation between workloads.
+
+One finding needs no benchmark: `runs.changes` cannot replace re-reading the list. A late cost
+correction writes no run event and does not advance the run's revision, so a reader that follows only
+that cursor keeps the old cost. A live resource needs its own change position that covers costs.
+
+## Compatibility and cost, read from the source
+
+These come from Chord 1.11.0, the version at the pinned revision. The job repeats the engine and size
+checks and puts them in its summary.
+
+- **Package.** `@earendil-works/chord` is on npm under MIT and brings `pi-schema` and `pi-telemetry` at
+  the same exact version. The tarball has no licence text, so shipping it means adding the notice from
+  the Pi repository.
+- **React Native.** The `hermes-compiler` version the phone app uses refuses private class fields,
+  which all three modules use, so the app's bundler must lower them. `watch` also
+  calls `Promise.withResolvers`, and `output` creates a `TextEncoder` and `TextDecoder` when it loads.
+- **Packaged headless.** Chord needs Node 22.19 or newer. Quirky packages Node 24. The three modules
+  import no Node built-in.
+- **Schema translation.** `watch` and `output` carry Quirky values unchanged. `delta` replaces records
+  with path operations, so `exportedRunSummarySchema` can no longer check a frame. The receiver would
+  have to apply it first and validate the result. Its path dictionary is per connection, so two
+  observers cannot share an encoded frame.
+- **Grants.** No module knows about them. The host must filter before it diffs, and keep one delta
+  stream per distinct set of visible fields. Changes to a record nobody was allowed or asked to see
+  leave a gap, so that observer needs a snapshot to resume.
+- **Removal.** Each module sits behind one file: `chord-watch-delivery.ts`, `chord-delta-frames.ts` or
+  `chord-output-tail.ts`. Nothing is stored. Removing `delta` later would still need a negotiated
+  frame version, because released phones would expect its operations.
+
+## Results
+
+Pending. No run has finished yet, so nothing below is decided and the existing Quirky mechanisms stay.
+Fill this in from the `run-history-subscriptions` artifact of one passing run, and link that run.
+
+- Source SHA:
+- Actions run:
+
+| Decision              | Rule outcome | Decision |
+| --------------------- | ------------ | -------- |
+| `native-subscription` | Pending      | Pending  |
+| `watch`               | Pending      | Pending  |
+| `delta`               | Pending      | Pending  |
+| `output`              | Pending      | Pending  |
