@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   BILLING_WORKTREE,
   WEB_WORKTREE,
+  FOLDER_WORKTREE,
   REMOTE_HOST,
   SESSION_ID,
   createGateHarness,
@@ -133,7 +134,7 @@ describe('agent reports do not acquire cross-project authority', () => {
     }
   )
 
-  it('holds delegation when reports from different projects share one waking batch', async () => {
+  it('holds delegation outside the projects sharing one waking batch', async () => {
     const harness = createGateHarness(
       inboxTurn([`worktree:local:${BILLING_WORKTREE}`, `worktree:local:${WEB_WORKTREE}`])
     )
@@ -142,7 +143,7 @@ describe('agent reports do not acquire cross-project authority', () => {
     await expect(
       harness.gate.invoke(SESSION_ID, {
         verb: 'agent.launch',
-        args: { worktree: WEB_WORKTREE, agent: 'claude', prompt: report }
+        args: { worktree: FOLDER_WORKTREE, agent: 'claude', prompt: report }
       })
     ).rejects.toMatchObject({ code: 'avatar_floor_declined' })
     expect(harness.floor.holds[0]?.reasons).toEqual(['out-of-scope', 'inbox-starts-work'])

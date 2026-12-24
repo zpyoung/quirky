@@ -15,7 +15,7 @@ import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gat
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, isAvatarNotFoundError } from './avatar-rpc-port'
 import { inboxItemRuleContextFor, resolveAvatarTarget } from './avatar-target-resolution'
 import { askAnswerDetails } from './avatar-item-actions'
-import { userSuppliedReply, wakeCoversTarget } from './avatar-user-request'
+import { userSuppliedReply, wakeCoversTarget, wakeScopeCoversTarget } from './avatar-user-request'
 
 const MESSAGE_ARGS = z.object({ target: AgentTargetSchema, text: z.string() })
 const ANSWER_ARGS = z.object({
@@ -87,7 +87,10 @@ export async function planAgentMessage(
           hostId: frame.hostId,
           repoId: null
         })
-        covered = await wakeCoversTarget(frame.turn, svc.deps.rpc, resolved)
+        covered =
+          ruleId !== null
+            ? await wakeCoversTarget(frame.turn, svc.deps.rpc, resolved)
+            : await wakeScopeCoversTarget(frame.turn, svc.deps.rpc, resolved)
       } catch {
         covered = false
       }

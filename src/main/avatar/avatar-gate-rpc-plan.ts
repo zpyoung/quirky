@@ -40,7 +40,7 @@ import {
   type ResolvedAvatarTarget
 } from './avatar-target-resolution'
 import { targetInTurnScope } from './avatar-turn-scope'
-import { wakeCoversTarget } from './avatar-user-request'
+import { wakeCoversTarget, wakeScopeCoversTarget } from './avatar-user-request'
 import { planPluginRead } from './avatar-plugin-read-action'
 import { planPluginCreation } from './avatar-plugin-create-action'
 import { readAvatarWorktreeLocalFiles } from './avatar-worktree-local-files'
@@ -321,7 +321,7 @@ export async function planRpcCall(
   const scope = await svc.turnScope(frame.turn)
   const targetInScope =
     frame.turn?.origin === 'inbox'
-      ? wakeCovered
+      ? await wakeScopeCoversTarget(frame.turn, deps.rpc, resolved)
       : resolved !== null && scope !== null && targetInTurnScope(scope, resolved)
   const releaseItem =
     frame.bot === undefined ? openItemCheck(svc, frame, call, resolved, scope) : null
