@@ -2,9 +2,6 @@ import type { PipelineStage } from '../domain/pipeline-schema'
 import type { EnabledAgentDescriptor } from '../engine/cast-resolver'
 import type { PipelineEngine } from '../engine/pipeline-engine'
 import type { PipelineRunRecord, StageRunState, StageSessionRole } from '../engine/run-state'
-import type { PipelineRunStore } from '../engine/run-store'
-import type { WorkstreamsScopePort } from '../engine/scope-port'
-import { sendStageFiling } from '../engine/stage-decision-filing'
 import { sha256Hex } from '../store/pipelines-db'
 
 // the plugin host exposes no agent catalog, so stages get the same default agent as a workstream's coordinator.
@@ -37,13 +34,24 @@ function stageInstructions(stage: PipelineStage, role: StageSessionRole): string
 export function oneOffStageBrief(
   run: PipelineRunRecord,
   stage: PipelineStage,
-  role: StageSessionRole
+  role: StageSessionRole,
+  memberKey?: string
 ): string {
   const goal = run.oneOff?.goal.trim()
   const advanceInput = JSON.stringify({
     runId: run.runId,
     stageId: stage.id,
-    handoffNote: 'What this stage produced, in a sentence or two.'
+    handoffNote: 'What this stage produced, in a sentence or two.',
+    ...(stage.gate.kind === 'evidence' && stage.gate.check === 'test-fails-now'
+      ? {
+          declaredTest: {
+            memberKey: memberKey ?? 'the workspace member key',
+            command: 'the command that runs only your failing test',
+            testFilePath: 'its path from the workspace root',
+            contents: 'the whole test file'
+          }
+        }
+      : {})
   })
   const verdictInput = JSON.stringify({
     runId: run.runId,
@@ -153,7 +161,7 @@ export async function launchOneOffStageAgent(
       role,
       operationId: `stage_${sha256Hex(`${run.runId}:${stage.id}:${state.attempts}:${state.round}:${role}`).slice(0, 24)}`,
       enabledAgents: ONE_OFF_STAGE_AGENTS,
-      promptOverride: oneOffStageBrief(run, stage, role)
+      promptOverride: oneOffStageBrief(run, stage, role, memberKey)
     })
     return { status: launched.status }
   } catch (error) {
@@ -166,57 +174,5 @@ export async function launchOneOffStageAgent(
       }
     }
     return { status: 'unknown' }
-  }
-}
-
-/**
- * Starts the agent each running one-off run's current stage is waiting for, after an approval or
- * a hand-over moved it on. Runs from the background tick only, because starting the next agent
- * ends the earlier one, which may be the caller of a tool request. A saved question is sent again
- * first, since a stage waiting on it may have no agent left to retry.
- */
-export async function startWaitingOneOffStageAgents(
-  projectKey: string,
-  deps: { runs: PipelineRunStore; engine: PipelineEngine; scope: WorkstreamsScopePort },
-  deadline: number
-): Promise<void> {
-  for (const run of deps.runs.listActiveOneOffs(projectKey)) {
-    if (Date.now() >= deadline) {
-      return
-    }
-    const stage = run.definition.stages.find((candidate) => candidate.id === run.currentStageId)
-    if (!stage) {
-      continue
-    }
-    const filing = run.stages[stage.id]?.filing
-    if (filing) {
-      const nowIso = new Date().toISOString()
-      await sendStageFiling(deps.runs, deps.scope, run, stage, filing, nowIso).catch(
-        (error: unknown) => {
-          console.error('Could not send the saved one-off stage question', run.runId, error)
-        }
-      )
-      continue
-    }
-    if (!oneOffStageAgentRole(run, stage)) {
-      continue
-    }
-    const fetched = await deps.scope.get(projectKey, run.scopeId).catch((error: unknown) => {
-      console.error('Could not read the one-off scope', run.runId, error)
-      return null
-    })
-    const memberKey = fetched?.found ? fetched.snapshot.members[0]?.memberKey : undefined
-    if (!memberKey) {
-      continue
-    }
-    const launch = await launchOneOffStageAgent(deps.engine, run, memberKey)
-    if (launch.status === 'refused') {
-      console.error(
-        'Could not start the next one-off stage agent',
-        run.runId,
-        stage.id,
-        launch.reason
-      )
-    }
   }
 }

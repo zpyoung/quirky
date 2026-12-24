@@ -17,6 +17,10 @@ import {
   evidenceGateCommand,
   makeResult
 } from './gate-member-results'
+import { declaredTestProblem } from './declared-test'
+import { evaluateDraftPrMember } from './draft-pr-member-result'
+import { gateExpectedMembers } from './gate-expected-members'
+import { reproductionWaivedWithoutTest } from './locked-test'
 import { scopeGateExecution } from './scoped-gate-execution'
 
 export type GateExecutionPorts = {
@@ -42,6 +46,8 @@ export type GateEvaluationSummary = {
   degradedReasons: string[]
   reason: string
   prUrl?: string | null
+  /** Set when a passing gate found nothing to check, so the stage is skipped. */
+  skipReason?: string
 }
 
 /**
@@ -133,7 +139,57 @@ async function evaluateEvidenceGate(
     }
   }
 
+  const problem =
+    gate.check === 'test-fails-now' && stageState.declaredTest
+      ? declaredTestProblem(
+          stageState.declaredTest,
+          members.map((member) => member.memberKey)
+        )
+      : null
+  if (problem) {
+    return {
+      outcome: 'failed',
+      results: members.map((m) =>
+        makeResult(
+          m,
+          gate.check,
+          null,
+          'failed',
+          'invalid_declared_test',
+          problem,
+          null,
+          stageState,
+          at
+        )
+      ),
+      degradedReasons: [],
+      reason: problem
+    }
+  }
+
   if (gate.check === 'fails-at-base-passes-now' && !stageState.lockedTest) {
+    if (reproductionWaivedWithoutTest(run, stage)) {
+      const reason =
+        'The reproduction was approved or skipped without a test to lock, so the fix cannot be checked.'
+      return {
+        outcome: 'needs-approval',
+        results: members.map((m) =>
+          makeResult(
+            m,
+            gate.check,
+            null,
+            'unavailable',
+            'missing_locked_test',
+            reason,
+            null,
+            stageState,
+            at
+          )
+        ),
+        degradedReasons: ['missing-locked-test'],
+        reason
+      }
+    }
     return {
       outcome: 'failed',
       results: members.map((m) =>
@@ -154,117 +210,15 @@ async function evaluateEvidenceGate(
     }
   }
 
-  for (const member of members) {
+  const expected = gateExpectedMembers(stage, stageState, members)
+  for (const member of expected) {
     if (gate.check === 'draft-pr-open') {
-      if (member.kind === 'folder' || !member.repoId || !ports.inspectRepository) {
-        degradedReasons.push(`folder-or-unsupported:${member.memberKey}`)
-        results.push(
-          makeResult(
-            member,
-            gate.check,
-            null,
-            'unavailable',
-            member.kind === 'folder' ? 'folder_workspace' : 'repository_review_unavailable',
-            'Draft PR verification is unavailable on folder or unmapped workspaces.',
-            null,
-            stageState,
-            at
-          )
-        )
-        continue
+      const review = await evaluateDraftPrMember(run, stage, stageState, member, ports, at)
+      results.push(review.result)
+      if (review.degradedReason) {
+        degradedReasons.push(review.degradedReason)
       }
-      const state = await ports.readWorkspaceState({
-        projectKey: run.projectKey,
-        workspaceId: member.workspaceId,
-        hostId: member.hostId
-      })
-      if (state.state !== 'git' || !state.branch) {
-        degradedReasons.push(`git-unverifiable:${member.memberKey}`)
-        results.push(
-          makeResult(
-            member,
-            gate.check,
-            null,
-            'unavailable',
-            'git_unreadable',
-            'Cannot read Git branch for draft PR verification.',
-            null,
-            stageState,
-            at
-          )
-        )
-        continue
-      }
-      const review = await ports
-        .inspectRepository({
-          projectKey: run.projectKey,
-          repoId: member.repoId,
-          kind: 'review',
-          branch: state.branch,
-          headCommit: state.headOid,
-          ...(ports.supportsScopeExecution && run.lease
-            ? {
-                scope: {
-                  workspaceId: member.workspaceId,
-                  hostId: member.hostId,
-                  scope: {
-                    runId: run.runId,
-                    scopeId: run.scopeId,
-                    leaseId: run.lease.leaseId,
-                    token: run.lease.token
-                  }
-                }
-              }
-            : {})
-        })
-        .catch(() => null)
-      if (!review) {
-        degradedReasons.push(`review-unavailable:${member.memberKey}`)
-        results.push(
-          makeResult(
-            member,
-            gate.check,
-            null,
-            'unavailable',
-            'repository_review_unavailable',
-            'Cannot inspect the review for this workspace; refresh its grants and run lease, then retry.',
-            null,
-            stageState,
-            at
-          )
-        )
-        continue
-      }
-      if (review.state === 'draft' || review.state === 'open') {
-        prUrl = `https://${review.identity.provider === 'github' ? 'github.com' : 'gitlab.com'}/${review.identity.repo}/pull/${review.identity.number}`
-        results.push(
-          makeResult(
-            member,
-            gate.check,
-            null,
-            'verified',
-            'draft_pr_found',
-            `${review.state} review #${review.identity.number} verified.`,
-            review.headSha,
-            stageState,
-            at
-          )
-        )
-      } else {
-        results.push(
-          makeResult(
-            member,
-            gate.check,
-            null,
-            'failed',
-            `review_${review.state}`,
-            `Expected open or draft PR for branch ${state.branch}, found ${review.state}.`,
-            state.headOid,
-            stageState,
-            at
-          )
-        )
-      }
+      prUrl = review.prUrl ?? prUrl
       continue
     }
 
@@ -305,6 +259,35 @@ async function evaluateEvidenceGate(
       continue
     }
 
+    const testGate = gate.check === 'test-fails-now' || gate.check === 'fails-at-base-passes-now'
+    // for these a failing command proves something, so one that never ran must not count.
+    const neverRan = (exitCode: number, output: string) =>
+      testGate && exitCode !== 0 && (exitCode === 126 || checkCouldNotRun(exitCode, output))
+
+    // an older declaration has no contents, so there is nothing to lock for the fix.
+    if (gate.check === 'test-fails-now' && stageState.declaredTest?.contents === undefined) {
+      degradedReasons.push(`test-contents-missing:${member.memberKey}`)
+      results.push(
+        makeResult(
+          member,
+          gate.check,
+          command,
+          'unavailable',
+          'test_contents_missing',
+          'The declaration has no test file contents. Send them as declaredTest.contents.',
+          null,
+          stageState,
+          at
+        )
+      )
+      continue
+    }
+    const test = gate.check === 'test-fails-now' ? stageState.declaredTest : stageState.lockedTest
+    const overlays =
+      testGate && test?.contents !== undefined
+        ? [{ relativePath: test.testFilePath, content: test.contents }]
+        : undefined
+
     // Base check for fails-at-base-passes-now using isolated baseRef snapshot + locked test overlay.
     if (gate.check === 'fails-at-base-passes-now') {
       const baseRef =
@@ -315,12 +298,7 @@ async function evaluateEvidenceGate(
         workspaceId: member.workspaceId,
         hostId: member.hostId,
         baseRef,
-        overlays: [
-          {
-            relativePath: stageState.lockedTest!.testFilePath,
-            content: stageState.lockedTest!.contents
-          }
-        ],
+        overlays,
         command,
         timeoutSeconds: gate.timeoutSeconds
       })
@@ -341,7 +319,33 @@ async function evaluateEvidenceGate(
         )
         continue
       }
-      if (baseRun.timedOut || baseRun.exitCode === 0 || baseRun.exitCode === null) {
+      const baseOutput = `${baseRun.stdout}\n${baseRun.stderr}`
+      const baseError = baseRun.timedOut
+        ? 'timeout'
+        : baseRun.exitCode === null
+          ? 'spawn_error'
+          : neverRan(baseRun.exitCode, baseOutput)
+            ? 'check_cannot_run'
+            : null
+      if (baseError) {
+        results.push(
+          makeResult(
+            member,
+            gate.check,
+            command,
+            'check-error',
+            baseError,
+            baseRun.stderr ||
+              baseRun.stdout ||
+              `The check at base ${baseRef.slice(0, 8)} did not run.`,
+            baseRef,
+            stageState,
+            at
+          )
+        )
+        continue
+      }
+      if (baseRun.exitCode === 0) {
         results.push(
           makeResult(
             member,
@@ -365,15 +369,7 @@ async function evaluateEvidenceGate(
       projectKey: run.projectKey,
       workspaceId: member.workspaceId,
       hostId: member.hostId,
-      overlays:
-        gate.check === 'fails-at-base-passes-now' && stageState.lockedTest
-          ? [
-              {
-                relativePath: stageState.lockedTest.testFilePath,
-                content: stageState.lockedTest.contents
-              }
-            ]
-          : undefined,
+      overlays,
       command,
       timeoutSeconds: gate.timeoutSeconds
     })
@@ -432,6 +428,22 @@ async function evaluateEvidenceGate(
     }
 
     const output = `${currentRun.stdout}\n${currentRun.stderr}`
+    if (neverRan(currentRun.exitCode, output)) {
+      results.push(
+        makeResult(
+          member,
+          gate.check,
+          command,
+          'check-error',
+          'check_cannot_run',
+          currentRun.stderr || currentRun.stdout || `exit ${currentRun.exitCode}`,
+          currentRun.headBefore,
+          stageState,
+          at
+        )
+      )
+      continue
+    }
     if (
       (gate.check === 'tests-pass' || gate.check === 'shell') &&
       currentRun.exitCode !== 0 &&
@@ -499,13 +511,22 @@ async function evaluateEvidenceGate(
         : `Verification unavailable (${degradedReasons.join(', ')}); explicit approval required.`
     }
   }
-  if (results.length === members.length && results.every((r) => r.outcome === 'verified')) {
+  // #1011: every expected member has a result, and nothing but verified or skipped passes.
+  if (
+    expected.length > 0 &&
+    results.length === expected.length &&
+    results.every((r) => r.outcome === 'verified' || r.outcome === 'skipped')
+  ) {
+    const skipReason = results.every((r) => r.outcome === 'skipped')
+      ? 'Nothing changed, so there is no pull request to check.'
+      : undefined
     return {
       outcome: 'passed',
       results,
       degradedReasons: [],
-      reason: 'Positive evidence verified for all expected members.',
-      prUrl
+      reason: skipReason ?? 'Positive evidence verified for all expected members.',
+      prUrl,
+      ...(skipReason ? { skipReason } : {})
     }
   }
   return {

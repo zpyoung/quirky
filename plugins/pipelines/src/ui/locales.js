@@ -15,7 +15,13 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'Execution is unavailable because the Workstreams provider is not enabled for this project. Library, editor, and run history remain usable.',
     noRuns: 'No pipeline runs recorded for this project yet.',
-    costUnavailable: 'Cost unavailable'
+    costUnavailable: 'Cost unavailable',
+    stagePassedVerified: 'passed · verified',
+    stagePassedReviewUnchecked: 'passed · reviewer passed, independence not checked',
+    stagePassedApproved: 'passed · approved by you, not verified',
+    stagePassedLiaisonApproved: 'passed · approved by the liaison, not verified',
+    stagePassedAccepted: 'passed · accepted with findings',
+    stageSkipped: 'skipped'
   },
   es: {
     title: 'Pipelines',
@@ -33,7 +39,13 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'La ejecución no está disponible porque el proveedor Workstreams no está habilitado. La biblioteca, el editor y el historial siguen disponibles.',
     noRuns: 'Aún no hay ejecuciones registradas en este proyecto.',
-    costUnavailable: 'Costo no disponible'
+    costUnavailable: 'Costo no disponible',
+    stagePassedVerified: 'superada · verificada',
+    stagePassedReviewUnchecked: 'superada · revisión aprobada, independencia no comprobada',
+    stagePassedApproved: 'superada · aprobada por ti, sin verificar',
+    stagePassedLiaisonApproved: 'superada · aprobada por el enlace, sin verificar',
+    stagePassedAccepted: 'superada · aceptada con observaciones',
+    stageSkipped: 'omitida'
   },
   fr: {
     title: 'Pipelines',
@@ -51,7 +63,13 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'Exécution indisponible sans le fournisseur Workstreams. La bibliothèque, l’éditeur et l’historique restent accessibles.',
     noRuns: 'Aucune exécution enregistrée pour ce projet.',
-    costUnavailable: 'Coût indisponible'
+    costUnavailable: 'Coût indisponible',
+    stagePassedVerified: 'réussie · vérifiée',
+    stagePassedReviewUnchecked: 'réussie · relecture validée, indépendance non contrôlée',
+    stagePassedApproved: 'réussie · approuvée par vous, non vérifiée',
+    stagePassedLiaisonApproved: 'réussie · approuvée par la liaison, non vérifiée',
+    stagePassedAccepted: 'réussie · acceptée avec réserves',
+    stageSkipped: 'ignorée'
   },
   ja: {
     title: 'パイプライン',
@@ -69,7 +87,13 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'Workstreams プロバイダーが無効なため実行できません。ライブラリ、エディタ、履歴は引き続き利用できます。',
     noRuns: 'このプロジェクトの実行履歴はまだありません。',
-    costUnavailable: 'コスト不明'
+    costUnavailable: 'コスト不明',
+    stagePassedVerified: '合格 · 検証済み',
+    stagePassedReviewUnchecked: '合格 · レビュー合格、独立性は未確認',
+    stagePassedApproved: '合格 · あなたが承認、未検証',
+    stagePassedLiaisonApproved: '合格 · 連絡担当が承認、未検証',
+    stagePassedAccepted: '合格 · 指摘事項ありで受け入れ',
+    stageSkipped: 'スキップ'
   },
   ko: {
     title: '파이프라인',
@@ -87,7 +111,13 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       'Workstreams 공급자가 비활성화되어 실행할 수 없습니다. 라이브러리, 편집기 및 실행 기록은 계속 사용할 수 있습니다.',
     noRuns: '이 프로젝트에 기록된 실행이 아직 없습니다.',
-    costUnavailable: '비용 정보 없음'
+    costUnavailable: '비용 정보 없음',
+    stagePassedVerified: '통과 · 검증됨',
+    stagePassedReviewUnchecked: '통과 · 리뷰 통과, 독립성 미확인',
+    stagePassedApproved: '통과 · 직접 승인함, 검증되지 않음',
+    stagePassedLiaisonApproved: '통과 · 연락 담당이 승인, 검증되지 않음',
+    stagePassedAccepted: '통과 · 지적 사항을 감수하고 수락',
+    stageSkipped: '건너뜀'
   },
   zh: {
     title: '流水线',
@@ -105,7 +135,13 @@ export const PIPELINES_LOCALES = {
     workstreamsUnavailable:
       '由于未启用 Workstreams 提供程序，无法执行流水线。定义库、编辑器和历史记录仍可正常使用。',
     noRuns: '此项目尚无流水线运行记录。',
-    costUnavailable: '成本不可用'
+    costUnavailable: '成本不可用',
+    stagePassedVerified: '已通过 · 已验证',
+    stagePassedReviewUnchecked: '已通过 · 评审通过，独立性未检查',
+    stagePassedApproved: '已通过 · 由你批准，未验证',
+    stagePassedLiaisonApproved: '已通过 · 由联络人批准，未验证',
+    stagePassedAccepted: '已通过 · 带问题接受',
+    stageSkipped: '已跳过'
   }
 }
 

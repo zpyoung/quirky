@@ -1,3 +1,4 @@
+import type { ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
 import type { ScopeEvent, ScopeLease, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
@@ -23,6 +24,27 @@ import {
   finalizeTerminalRun,
   reportRunMilestone
 } from './stage-transitions'
+
+type ReviewedMember = {
+  memberKey: string
+  reviewedHeadOid: string | null
+  unpinnedReason?: 'dirty' | 'unreadable'
+}
+
+/** A commit is reviewed only when the tree was read and held nothing uncommitted; null is a folder. */
+function reviewedMember(
+  memberKey: string,
+  state: ExecutionSnapshotStateResult | null
+): ReviewedMember {
+  if (!state) {
+    return { memberKey, reviewedHeadOid: null }
+  }
+  if (state.state === 'git' && state.dirty === false && state.headOid) {
+    return { memberKey, reviewedHeadOid: state.headOid }
+  }
+  const unpinnedReason = state.state === 'git' && state.dirty ? 'dirty' : 'unreadable'
+  return { memberKey, reviewedHeadOid: null, unpinnedReason }
+}
 
 export type PipelineEngineDeps = {
   runs: PipelineRunStore
@@ -263,7 +285,12 @@ export class PipelineEngine {
       findingKeys?: string[]
       memberKey?: string
     }
-  ): Promise<{ recordedFor: string[]; roundEnded: boolean; decisionId: string | null }> {
+  ): Promise<{
+    recordedFor: string[]
+    roundEnded: boolean
+    decisionId: string | null
+    unpinned?: { memberKey: string; reason: 'dirty' | 'unreadable' }[]
+  }> {
     const initial = this.requireRunning(projectKey, input.runId)
     if (initial.currentStageId !== input.stageId) {
       throw new Error('stage_not_current')
@@ -282,7 +309,7 @@ export class PipelineEngine {
       throw new Error('member_not_in_scope')
     }
     const ports = scopeGateExecution(initial, this.deps.gates)
-    const pinned: { memberKey: string; reviewedHeadOid: string | null }[] = []
+    const pinned: ReviewedMember[] = []
     for (const member of members) {
       const state =
         member.kind === 'git'
@@ -292,10 +319,7 @@ export class PipelineEngine {
               hostId: member.hostId
             })
           : null
-      pinned.push({
-        memberKey: member.memberKey,
-        reviewedHeadOid: state?.state === 'git' ? state.headOid : null
-      })
+      pinned.push(reviewedMember(member.memberKey, state))
     }
     const run = this.requireRunning(projectKey, input.runId)
     const before = initial.stages[input.stageId]!
@@ -308,7 +332,14 @@ export class PipelineEngine {
       members: pinned,
       independenceUnchecked: true
     })
-    return { recordedFor: pinned.map((member) => member.memberKey), ...recorded }
+    const unpinned = pinned.flatMap((member) =>
+      member.unpinnedReason ? [{ memberKey: member.memberKey, reason: member.unpinnedReason }] : []
+    )
+    return {
+      recordedFor: pinned.map((member) => member.memberKey),
+      ...recorded,
+      ...(unpinned.length > 0 ? { unpinned } : {})
+    }
   }
 
   /** Checks the current stage's gate and moves the run on when it passes. */

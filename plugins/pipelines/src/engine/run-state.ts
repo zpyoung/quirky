@@ -56,6 +56,8 @@ export type StageVerdict = {
   at: string
   /** Set when Quirky couldn't tell whether the reviewer is a different agent from the author. */
   independenceUnchecked?: boolean
+  /** Why a Git workspace's verdict has no reviewed commit. */
+  unpinnedReason?: 'dirty' | 'unreadable'
 }
 
 export type MemberGateCheckResult = {
@@ -107,6 +109,7 @@ export type StageDecisionRecord = {
   round: number | null
   optionId: string | null
   degradedReasons?: string[]
+  settledBy?: string
 }
 
 /** A decision request saved before it is sent, until its card is recorded or refused. */
@@ -121,6 +124,13 @@ export type StageDecisionFiling = {
     at: string
     degradedReasons: string[]
   }
+}
+
+export type DeclaredTest = {
+  memberKey: string
+  command: string
+  testFilePath: string
+  contents?: string
 }
 
 export type CastOverride = {
@@ -145,7 +155,7 @@ export type StageRunState = {
   verdicts: StageVerdict[]
   lastFailFindingsSignature: string | null
   gateResults: MemberGateCheckResult[]
-  declaredTest: { memberKey: string; command: string; testFilePath: string } | null
+  declaredTest: DeclaredTest | null
   lockedTest: LockedTest | null
   reproTestModifiedByFix: boolean
   outputs: Record<string, string>
@@ -196,6 +206,9 @@ export type PipelineRunRecord = {
   finishedAt: string | null
   archivedAt: string | null
 }
+
+/** Why the stages before the one a run started at were skipped. */
+export const STARTED_LATER_SKIP_REASON = 'Started at later stage'
 
 export function createInitialStageState(stage: PipelineStage): StageRunState {
   return {

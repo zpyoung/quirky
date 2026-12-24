@@ -3,7 +3,12 @@ import type { PipelineDefinition } from '../domain/pipeline-schema'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import type { StoredDefinition } from '../library/definition-library'
 import { readPipelineStartingCommits } from './pipeline-startup'
-import { createInitialStagesMap, type OneOffMetadata, type PipelineRunRecord } from './run-state'
+import {
+  createInitialStagesMap,
+  STARTED_LATER_SKIP_REASON,
+  type OneOffMetadata,
+  type PipelineRunRecord
+} from './run-state'
 import { pipelineRunId, type PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import type { SkipFacts } from './skip-evaluator'
@@ -93,7 +98,7 @@ export async function commitAppliedPipelineRun(
     const s = run.stages[definition.stages[i]!.id]!
     s.status = 'skipped'
     s.skippedBy = 'user'
-    s.skipReason = 'Started at later stage'
+    s.skipReason = STARTED_LATER_SKIP_REASON
     s.finishedAt = nowIso
   }
 

@@ -124,6 +124,8 @@ export class PluginRecoveryHost {
   )
   readonly agents: CountedAgentRuntime
   readonly logs: string[] = []
+  /** Answers a host call in place of the real host, keyed `<plugin key> <method or request>`. */
+  readonly intercepts = new Map<string, () => unknown>()
   private live: Processes | null = null
 
   private constructor(
@@ -298,6 +300,19 @@ export class PluginRecoveryHost {
     return plugin
   }
 
+  /** Takes one plugin away, as disabling it does. The returned call brings it back. */
+  remove(name: PluginName): () => void {
+    const live = this.running()
+    const plugin = this.plugin(name)
+    live.plugins.delete(plugin.pluginKey)
+    void this.kill(live, plugin.pluginKey)
+    live.workflows.reconcile([...live.plugins.values()])
+    return () => {
+      live.plugins.set(plugin.pluginKey, plugin)
+      live.workflows.reconcile([...live.plugins.values()])
+    }
+  }
+
   private ensure(plugin: ValidDiscoveredPlugin): Promise<PluginWorkerHandle> {
     const live = this.running()
     let worker = live.workers.get(plugin.pluginKey)
@@ -338,9 +353,12 @@ export class PluginRecoveryHost {
     const boundary = `${plugin.pluginKey} ${route}`
     await this.untilExited(live)
     await this.boundaries.cross(`${boundary} requested`, plugin.pluginKey)
-    const value = method.startsWith('jobs.')
-      ? live.jobs.run(this.jobIdentity(plugin), method, params)
-      : await live.workflows.bind(plugin, scope)(method, params)
+    const intercept = this.intercepts.get(boundary)
+    const value = intercept
+      ? intercept()
+      : method.startsWith('jobs.')
+        ? live.jobs.run(this.jobIdentity(plugin), method, params)
+        : await live.workflows.bind(plugin, scope)(method, params)
     await this.untilExited(live)
     await this.boundaries.cross(`${boundary} answered`, plugin.pluginKey)
     return value

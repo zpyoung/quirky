@@ -3,21 +3,24 @@ import { z } from 'zod'
 import { LAUNCH_EXITS, type Loss } from './exit-boundaries'
 import { recoveryHosts, type PluginRecoveryHost } from './plugin-recovery-host'
 import {
+  answerOnlyDecision,
   approveIssueWork,
   callWorkstreams,
   createPipeline,
+  gatedOneOff,
   LOCAL_WORKTREE,
   offerIssueWork,
+  onlyDecision as routeDecision,
+  onlyWorkstream as routeWorkstream,
   readIssueRun,
   runBackgroundWork,
-  runIssuesJob,
-  startOneOff
+  runIssuesJob
 } from './plugin-work-routes'
 import { recordObservation } from './recovery-observation'
 import { countWork, readAnswerCursor, readRuns, readWorkstreams } from './work-counters'
 
 const openHost = recoveryHosts()
-const { projectKey, caller } = LOCAL_WORKTREE
+const { projectKey } = LOCAL_WORKTREE
 const owner = 'plugin folder'
 
 function createWorkstream(host: PluginRecoveryHost): Promise<unknown> {
@@ -29,31 +32,10 @@ function createWorkstream(host: PluginRecoveryHost): Promise<unknown> {
   })
 }
 
-function onlyWorkstream(host: PluginRecoveryHost) {
-  const [workstream, extra] = readWorkstreams(host, projectKey)
-  if (!workstream || extra) {
-    throw new Error('Expected one Workstream')
-  }
-  return workstream
-}
-
-function onlyDecision(host: PluginRecoveryHost) {
-  const [decision, extra] = onlyWorkstream(host).decisions
-  if (!decision || extra) {
-    throw new Error('Expected one decision')
-  }
-  return decision
-}
-
-function answer(host: PluginRecoveryHost, optionId: string) {
-  return host.approvals.resolve({
-    pluginKey: 'quirky.workstreams',
-    projectKey,
-    correlationId: onlyDecision(host).id,
-    optionId,
-    actor: 'owner'
-  })
-}
+const onlyWorkstream = (host: PluginRecoveryHost) => routeWorkstream(host, projectKey)
+const onlyDecision = (host: PluginRecoveryHost) => routeDecision(host, projectKey)
+const answer = (host: PluginRecoveryHost, optionId: string) =>
+  answerOnlyDecision(host, projectKey, optionId)
 
 /** Creation answers before its orchestrator starts, so wait for the saved outcome. */
 async function orchestratorSaved(host: PluginRecoveryHost): Promise<void> {
@@ -295,29 +277,11 @@ it.each(SEND_EXITS)(
   }
 )
 
-async function gatedOneOff(): Promise<PluginRecoveryHost> {
-  const host = await openHost()
-  await createPipeline(host, projectKey)
-  await startOneOff(host, LOCAL_WORKTREE, 'start-1')
-  await host.invoke(
-    'pipelines',
-    'tools.dispatch',
-    {
-      method: 'call',
-      projectKey,
-      name: 'stage_advance',
-      input: { runId: readRuns(host, projectKey)[0]?.runId, stageId: 'work' }
-    },
-    caller
-  )
-  expect(readRuns(host, projectKey)[0]?.stages.work?.status).toBe('waiting-on-you')
-  return host
-}
-
 it.each(['none', 'host'] as const)(
   'moves the run once for a Pipeline gate answer, with %s lost before it is read',
   async (lost) => {
-    const host = await gatedOneOff()
+    const host = await openHost()
+    await gatedOneOff(host)
     if (lost === 'host') {
       host.restart()
       await runBackgroundWork(host)
@@ -344,7 +308,8 @@ it.each(['none', 'host'] as const)(
 it.each(['worker', 'host'] as const)(
   'moves the run once when the %s exits after the run is saved and before its cursor is',
   async (loss) => {
-    const host = await gatedOneOff()
+    const host = await openHost()
+    await gatedOneOff(host)
     const before = readRuns(host, projectKey)[0]
     expect(answer(host, 'approve')).toMatchObject({ ok: true })
     host.advance(61_000)

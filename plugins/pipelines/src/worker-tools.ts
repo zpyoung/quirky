@@ -1,7 +1,9 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { runsListParams } from './contracts/pipelines-exports-v1'
+import { declaredTestInput } from './gates/declared-test'
 import type { RunHistoryStore } from './history/run-history'
+import { withStageCompletions } from './history/stage-completion'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
 import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
 
@@ -109,6 +111,21 @@ export const PIPELINE_TOOL_DEFINITIONS = [
           type: 'string',
           description:
             'What this stage produced, in a sentence or two. The owner reads it on the approval card.'
+        },
+        declaredTest: {
+          type: 'object',
+          required: ['memberKey', 'command', 'testFilePath', 'contents'],
+          description:
+            'Only for a stage that must prove a failing test, such as Reproduce. The test runs in that workspace with these contents, and the next stage must make the same test pass.',
+          properties: {
+            memberKey: {
+              type: 'string',
+              description: "The workspace's memberKey in the workstream."
+            },
+            command: { type: 'string', description: 'Command that runs only this test.' },
+            testFilePath: { type: 'string', description: 'Path relative to the workspace root.' },
+            contents: { type: 'string', description: 'The whole test file, at most 256 KB.' }
+          }
         }
       }
     }
@@ -215,7 +232,14 @@ export async function dispatchPipelineTools(
       case 'runs_get':
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
         await deps.syncProjectUsage(context, history, projectKey)
-        return { ok: true, value: history.getRunDetail(projectKey, z.string().parse(args.runId)) }
+        const runId = z.string().parse(args.runId)
+        return {
+          ok: true,
+          value: withStageCompletions(
+            history.getRunDetail(projectKey, runId),
+            opened.runs.getRun(projectKey, runId)
+          )
+        }
       case 'runs_apply': {
         const input = z
           .strictObject({
@@ -260,7 +284,8 @@ export async function dispatchPipelineTools(
           value: await engine.advanceStage(projectKey, {
             runId: z.string().parse(args.runId),
             stageId: z.string().parse(args.stageId),
-            handoffNote: z.string().optional().parse(args.handoffNote)
+            handoffNote: z.string().optional().parse(args.handoffNote),
+            declaredTest: declaredTestInput.optional().parse(args.declaredTest)
           })
         }
       }

@@ -621,7 +621,7 @@ function renderHistory() {
         ...state.selectedRunDetail.stages.map((stage) =>
           el('div', { className: 'stage-pill' }, [
             el('div', {
-              text: `${stage.name} · ${stage.status} · attempts: ${stage.attempts} · ${formatCost(stage.cost)}`
+              text: `${stage.name} · ${stageStatusText(stage)} · attempts: ${stage.attempts} · ${formatCost(stage.cost)}`
             }),
             ...stage.checks.map((c) =>
               el('div', { text: `[${c.outcome}] ${c.memberKey}: ${c.diagnostic}` })
@@ -634,6 +634,23 @@ function renderHistory() {
       ])
 
   return el('div', { className: 'split-grid' }, [list, detail])
+}
+
+function stageStatusText(stage) {
+  const completion = stage.completion
+  if (!completion) {
+    return stage.status
+  }
+  if (completion.kind === 'skipped') {
+    return completion.reason ? `${t.stageSkipped} · ${completion.reason}` : t.stageSkipped
+  }
+  return {
+    verified: t.stagePassedVerified,
+    'review-unchecked': t.stagePassedReviewUnchecked,
+    approved: t.stagePassedApproved,
+    'liaison-approved': t.stagePassedLiaisonApproved,
+    accepted: t.stagePassedAccepted
+  }[completion.kind]
 }
 
 function renderSettings() {

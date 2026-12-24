@@ -1,6 +1,6 @@
 import { sha256Hex } from '../store/pipelines-db'
 import type { PipelineStage } from '../domain/pipeline-schema'
-import type { PipelineRunRecord } from './run-state'
+import type { PipelineRunRecord, StageVerdict } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { findingsSignature } from './skip-evaluator'
@@ -26,7 +26,11 @@ export async function commitStageVerdicts(
     findingKeys?: string[]
     summary?: string
     relayed?: boolean
-    members: { memberKey: string; reviewedHeadOid: string | null }[]
+    members: {
+      memberKey: string
+      reviewedHeadOid: string | null
+      unpinnedReason?: StageVerdict['unpinnedReason']
+    }[]
     independenceUnchecked: boolean
   }
 ): Promise<{ roundEnded: boolean; decisionId: string | null }> {
@@ -49,6 +53,7 @@ export async function commitStageVerdicts(
       bySessionId: input.bySessionId,
       relayed: input.relayed ?? false,
       reviewedHeadOid: member.reviewedHeadOid,
+      ...(member.unpinnedReason ? { unpinnedReason: member.unpinnedReason } : {}),
       findingKeys: keys,
       summary: input.summary ?? '',
       at: deps.nowIso(),

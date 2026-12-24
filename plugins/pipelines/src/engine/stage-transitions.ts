@@ -1,7 +1,7 @@
 import type { ScopeEvent } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateEvaluationSummary } from '../gates/gate-evaluator'
-import { sha256Hex } from '../store/pipelines-db'
+import { lockDeclaredTest } from '../gates/locked-test'
 import type { PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
@@ -142,6 +142,7 @@ export function applySettledDecisionToRun(
   }
   dec.state = 'settled'
   dec.by = event.actor ?? event.settledBy
+  dec.settledBy = event.settledBy
   dec.optionId = event.optionId
 
   for (const other of stageState.decisions) {
@@ -152,6 +153,10 @@ export function applySettledDecisionToRun(
 
   const opt = event.optionId
   if (opt === 'approve' || opt === 'accept') {
+    // an owner can pass a reproduction whose check was unavailable; the fix still needs its test.
+    if (opt === 'approve') {
+      lockDeclaredTest(run, stage)
+    }
     stageState.status = 'passed'
     stageState.passedBy = opt === 'approve' ? 'approved' : 'accepted'
     stageState.finishedAt = nowIso
@@ -198,8 +203,6 @@ export async function commitGateEvaluation(deps: {
   stage: PipelineStage
   evaluation: GateEvaluationSummary
   expectedRevision: number
-  defaultHostId: string
-  lockedTestContents?: string
   nowIso: string
 }): Promise<{
   outcome: 'passed' | 'failed' | 'needs-approval' | 'check-error'
@@ -210,30 +213,15 @@ export async function commitGateEvaluation(deps: {
   st.gateResults.push(...evaluation.results)
 
   if (evaluation.outcome === 'passed') {
-    if (
-      stage.gate.kind === 'evidence' &&
-      stage.gate.check === 'test-fails-now' &&
-      st.declaredTest &&
-      deps.lockedTestContents !== undefined
-    ) {
-      const nextStage =
-        run.definition.stages[run.definition.stages.findIndex((s) => s.id === stage.id) + 1]
-      if (nextStage) {
-        run.stages[nextStage.id]!.lockedTest = {
-          memberKey: st.declaredTest.memberKey,
-          hostId: deps.defaultHostId,
-          command: st.declaredTest.command,
-          testFilePath: st.declaredTest.testFilePath,
-          commitOid: st.startingCommitByMember[st.declaredTest.memberKey] ?? '',
-          contentsSha256: sha256Hex(deps.lockedTestContents),
-          contents: deps.lockedTestContents
-        }
-      }
-    }
+    lockDeclaredTest(run, stage)
     if (evaluation.prUrl && run.oneOff) {
       run.oneOff.prUrl = evaluation.prUrl
     }
-    if (stage.handoffApproval) {
+    if (evaluation.skipReason) {
+      st.status = 'skipped'
+      st.skippedBy = 'condition'
+      st.skipReason = evaluation.skipReason
+    } else if (stage.handoffApproval) {
       st.status = 'waiting-on-you'
       run.revision += 1
       run.updatedAt = nowIso
@@ -250,8 +238,10 @@ export async function commitGateEvaluation(deps: {
       )
       return { outcome: 'needs-approval', run: runs.getRun(run.projectKey, run.runId) }
     }
-    st.status = 'passed'
-    st.passedBy = 'gate'
+    if (!evaluation.skipReason) {
+      st.status = 'passed'
+      st.passedBy = 'gate'
+    }
     st.finishedAt = nowIso
     st.consecutiveCheckErrors = 0
     const idx = run.definition.stages.findIndex((s) => s.id === stage.id)
@@ -265,7 +255,8 @@ export async function commitGateEvaluation(deps: {
     run.revision += 1
     run.updatedAt = nowIso
     runs.commitRun(run, expectedRevision)
-    await reportRunMilestone(scope, run, 'stage-passed', `Stage ${stage.name} passed`)
+    const moved = evaluation.skipReason ? 'skipped' : 'passed'
+    await reportRunMilestone(scope, run, `stage-${moved}`, `Stage ${stage.name} ${moved}`)
     if (nextStatus === 'completed') {
       await finalizeTerminalRun(scope, run, 'finished', runs)
     }

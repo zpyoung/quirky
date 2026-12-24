@@ -474,6 +474,7 @@ export class WorkstreamDecisions {
       ws.revision += 1
       ws.updatedAt = now
       this.db.updateWorkstreamCas(ws, prevRev)
+      this.db.retractDecisionSettlements(ws.projectKey, ws.id, dec.id)
       return { ok: true as const, decision: dec, workstream: ws }
     })
   }

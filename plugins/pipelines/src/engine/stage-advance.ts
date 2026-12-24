@@ -1,6 +1,6 @@
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { evaluateStageGate, type GateExecutionPorts } from '../gates/gate-evaluator'
-import type { PipelineRunRecord } from './run-state'
+import type { DeclaredTest, PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { sendStageFiling } from './stage-decision-filing'
@@ -9,7 +9,7 @@ import { commitGateEvaluation } from './stage-transitions'
 export type StageAdvanceInput = {
   runId: string
   stageId: string
-  declaredTest?: { memberKey: string; command: string; testFilePath: string }
+  declaredTest?: DeclaredTest
   lockedTestContents?: string
   handoffNote?: string
 }
@@ -98,6 +98,9 @@ export async function advanceCurrentStage(
   if (input.declaredTest) {
     state.declaredTest = input.declaredTest
   }
+  if (input.lockedTestContents !== undefined && state.declaredTest) {
+    state.declaredTest = { ...state.declaredTest, contents: input.lockedTestContents }
+  }
   state.handoffNote = input.handoffNote ?? null
   state.status = 'checking-gate'
   run.revision += 1
@@ -153,8 +156,6 @@ export async function advanceCurrentStage(
       stage,
       evaluation,
       expectedRevision: origin.runRevision,
-      defaultHostId: fetched.snapshot.members[0]?.hostId ?? 'local',
-      lockedTestContents: input.lockedTestContents,
       nowIso: deps.nowIso()
     })
   } catch (error) {

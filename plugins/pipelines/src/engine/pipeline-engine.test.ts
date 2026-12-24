@@ -595,7 +595,7 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
     db.close()
   })
 
-  it('#1013: blocks reviewer gate on null HEAD, dirty tree, unreadable Git, or author-tainted reviewer', async () => {
+  it('#1013: blocks reviewer gate on null HEAD or a dirty tree, and passes a clean matching HEAD', async () => {
     let gitState: Awaited<ReturnType<GateExecutionPorts['readWorkspaceState']>> = {
       state: 'git',
       headOid: null,

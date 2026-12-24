@@ -530,7 +530,8 @@ describe('Workstreams owner question recovery', () => {
     expect(f.decisions()[0]?.state).toBe('waiting-on-you')
     f.broker.answer(projectKey, `${decision.id}:g1`)
     expect(await f.sync()).toMatchObject({ settled: 1 })
-    expect(f.settledEvents()).toBe(2)
+    // reopening retracted the first answer from the feed.
+    expect(f.settledEvents()).toBe(1)
     f.db.close()
   })
 
