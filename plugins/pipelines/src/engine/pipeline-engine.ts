@@ -12,6 +12,7 @@ import {
 } from './run-state'
 import { pipelineRunId, type PipelineRunStore } from './run-store'
 import { readPipelineStartingCommits, releaseFailedPipelineStart } from './pipeline-startup'
+import { stopPipelineRun } from './pipeline-stop'
 import type { WorkstreamsScopePort } from './scope-port'
 import { findingsSignature, type SkipFacts } from './skip-evaluator'
 import { launchStageWorkerForRun } from './stage-launch'
@@ -60,6 +61,9 @@ export class PipelineEngine {
     const prior = this.deps.runs.getAppliedRun(projectKey, input.operationId)
     if (prior) {
       return prior
+    }
+    if (this.deps.runs.getActiveRunByScope(projectKey, input.scopeId)) {
+      throw new Error('pipeline_already_active')
     }
 
     const rollback = this.deps.runs.getReceipt<ScopeLease>(
@@ -360,6 +364,9 @@ export class PipelineEngine {
     }
     const stage = this.stageDef(initial, input.stageId)
     const initialStage = initial.stages[input.stageId]!
+    if (initialStage.decisions.some((decision) => decision.state === 'pending')) {
+      return { outcome: 'needs-approval', run: initial }
+    }
     if (initialStage.status === 'checking-gate') {
       throw new Error('stage_gate_in_progress')
     }
@@ -451,7 +458,13 @@ export class PipelineEngine {
   /** Consumes scope lifecycle and decision settlement events idempotently. */
   async handleScopeEvent(projectKey: string, event: ScopeEvent): Promise<boolean> {
     const run = this.deps.runs.getActiveRunByScope(projectKey, event.scopeId)
-    if (!run) {
+    if (!run || event.lifecycleEpoch < run.scopeEpoch) {
+      return false
+    }
+    if (
+      event.kind === 'scope.member.removed' &&
+      event.membershipRevision <= run.membershipRevision
+    ) {
       return false
     }
     if (event.kind === 'scope.closed' || event.kind === 'scope.member.removed') {
@@ -476,7 +489,8 @@ export class PipelineEngine {
       await finalizeTerminalRun(
         this.deps.scope,
         run,
-        run.status === 'completed' ? 'finished' : 'stopped'
+        run.status === 'completed' ? 'finished' : 'stopped',
+        this.deps.runs
       )
     }
     return true
@@ -488,40 +502,14 @@ export class PipelineEngine {
     runId: string,
     reason: 'stopped' | 'switched' | 'worktree-removed' = 'stopped'
   ): Promise<PipelineRunRecord | null> {
-    const run = this.deps.runs.getRun(projectKey, runId)
-    if (!run || run.status !== 'running') {
-      return run
-    }
-    const expectedRevision = run.revision
-    const nowIso = this.nowIso()
-    run.status = 'stopped'
-    run.finishedAt = nowIso
-    run.updatedAt = nowIso
-    if (run.oneOff) {
-      run.oneOff.outcome = reason === 'worktree-removed' ? 'worktree-removed' : 'stopped'
-      run.archivedAt = nowIso
-    }
-    for (const st of Object.values(run.stages)) {
-      for (const d of st.decisions) {
-        if (d.state === 'pending') {
-          d.state = 'withdrawn'
-        }
-      }
-      for (const s of st.sessions) {
-        if (s.endedAt === null) {
-          s.endedAt = nowIso
-          s.outcome = 'stopped'
-        }
-      }
-    }
-    run.revision += 1
-    this.deps.runs.commitRun(run, expectedRevision)
-    await finalizeTerminalRun(
+    return stopPipelineRun(
+      this.deps.runs,
       this.deps.scope,
-      run,
-      reason === 'worktree-removed' ? 'worktree-removed' : 'stopped'
+      projectKey,
+      runId,
+      reason,
+      this.nowIso()
     )
-    return run
   }
 
   private requireRunning(projectKey: string, runId: string): PipelineRunRecord {

@@ -81,7 +81,8 @@ export async function reportRunMilestone(
 export async function finalizeTerminalRun(
   scope: WorkstreamsScopePort,
   run: PipelineRunRecord,
-  outcome: 'finished' | 'stopped' | 'worktree-removed'
+  outcome: 'finished' | 'stopped' | 'worktree-removed',
+  runs: PipelineRunStore
 ): Promise<void> {
   if (!run.lease) {
     return
@@ -92,7 +93,7 @@ export async function finalizeTerminalRun(
     outcome === 'finished' ? 'pipeline-complete' : 'pipeline-stopped',
     outcome === 'finished' ? `Completed ${run.pipelineName}` : `Stopped ${run.pipelineName}`
   ).catch(() => {})
-  await scope
+  const released = await scope
     .release(run.projectKey, {
       operationId: `rel_${run.runId}_${outcome}`,
       leaseId: run.lease.leaseId,
@@ -101,7 +102,18 @@ export async function finalizeTerminalRun(
       outcome,
       prUrl: run.oneOff?.prUrl ?? null
     })
-    .catch(() => {})
+    .catch(() => null)
+  if (released && released.status !== 'refused') {
+    runs.saveReceipt(
+      run.projectKey,
+      run.runId,
+      'engine.finalize',
+      'completed',
+      {},
+      null,
+      Date.now()
+    )
+  }
 }
 
 export async function fileStageDecision(
@@ -114,6 +126,12 @@ export async function fileStageDecision(
   degradedReasons: string[],
   nowIso: string
 ): Promise<string> {
+  const pending = runs
+    .getRun(run.projectKey, run.runId)
+    ?.stages[stage.id]?.decisions.find((decision) => decision.state === 'pending')
+  if (pending) {
+    return pending.decisionId
+  }
   if (!run.lease) {
     throw new Error('missing_scope_lease')
   }
@@ -176,6 +194,12 @@ export function applySettledDecisionToRun(
   dec.state = 'settled'
   dec.by = event.actor ?? event.settledBy
   dec.optionId = event.optionId
+
+  for (const other of stageState.decisions) {
+    if (other.state === 'pending') {
+      other.state = 'withdrawn'
+    }
+  }
 
   const opt = event.optionId
   if (opt === 'approve' || opt === 'accept') {
@@ -294,7 +318,7 @@ export async function commitGateEvaluation(deps: {
     runs.commitRun(run, expectedRevision)
     await reportRunMilestone(scope, run, 'stage-passed', `Stage ${stage.name} passed`)
     if (nextStatus === 'completed') {
-      await finalizeTerminalRun(scope, run, 'finished')
+      await finalizeTerminalRun(scope, run, 'finished', runs)
     }
     return { outcome: 'passed', run }
   }

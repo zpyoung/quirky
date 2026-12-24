@@ -5,6 +5,7 @@ import {
   scopeChangesResult,
   scopeGetParams,
   scopeGetResult,
+  scopeReleaseParams,
   scopeReportParams,
   scopeReportResult,
   scopeRequestDecisionParams,
@@ -131,8 +132,22 @@ export class WorkstreamsScopeProvider {
     )
   }
 
-  release(projectKey: string, rawInput: unknown): Promise<ScopeReleaseResult> {
-    return releaseScopeLease(this.db, this.ports.executionLeases, this.nowMs, projectKey, rawInput)
+  async release(projectKey: string, rawInput: unknown): Promise<ScopeReleaseResult> {
+    const params = scopeReleaseParams.parse(rawInput)
+    const result = await releaseScopeLease(
+      this.db,
+      this.ports.executionLeases,
+      this.nowMs,
+      projectKey,
+      params
+    )
+    if (result.status !== 'refused') {
+      const lease = this.db.getLease(params.leaseId)
+      if (lease) {
+        await this.decisions.withdrawRequestedDecisions(projectKey, params.scopeId, lease)
+      }
+    }
+    return result
   }
 
   async startWorker(projectKey: string, rawInput: unknown): Promise<ScopeStartWorkerResult> {
@@ -349,6 +364,29 @@ export class WorkstreamsScopeProvider {
         operationId: params.operationId,
         code: filed.code === 'epoch_mismatch' ? 'epoch_mismatch' : 'scope_inactive',
         reason: filed.reason
+      })
+    }
+    this.db.saveReceipt(
+      projectKey,
+      `scope.decision-owner:${filed.decision.id}`,
+      'scope.decision-owner',
+      check.lease.leaseId,
+      this.nowMs()
+    )
+    const current = this.validateLease(
+      projectKey,
+      params.leaseId,
+      params.token,
+      params.scopeId,
+      params.expectedEpoch
+    )
+    if (!current.ok) {
+      await this.decisions.withdrawRequestedDecisions(projectKey, params.scopeId, check.lease)
+      return scopeRequestDecisionResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: current.code,
+        reason: current.reason
       })
     }
     const result: ScopeRequestDecisionResult = scopeRequestDecisionResult.parse({
