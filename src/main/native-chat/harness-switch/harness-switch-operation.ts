@@ -381,7 +381,10 @@ async function swapSegments(
   }
   const plan: AgentSessionSegmentSwitchPlan = {
     outgoingSegmentId: fromSegmentId,
-    endedAfterItemId: items.findLast((item) => isRootAgentJournalItem(item))?.itemId ?? null,
+    // A handoff still owed never reached this agent, so it knows nothing past where that one starts.
+    endedAfterItemId: owed
+      ? owed.sinceItemId
+      : (items.findLast((item) => isRootAgentJournalItem(item))?.itemId ?? null),
     target: planned.resume
       ? {
           kind: 'resume',

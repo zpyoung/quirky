@@ -1,11 +1,20 @@
-import { expect, it, vi } from 'vitest'
+import type { query } from '@anthropic-ai/claude-agent-sdk'
+import { afterEach, expect, it, vi } from 'vitest'
 import { DaemonClient } from '../daemon/client'
+import * as daemonProcessInspection from '../daemon/daemon-process-inspection'
 import type {
   ProviderRelayAttachResult,
   ProviderRelayDataEvent
 } from '../daemon/daemon-provider-relay-protocol'
+import * as relayConnection from '../provider-relay/connect-provider-relay-channel'
 import { ProviderRelayChannel } from '../provider-relay/provider-relay-channel'
 import { openKeptClaudeRelayConnection } from './claude-relay-connection'
+import { openClaudeStreamJsonConnection } from './claude-stream-json-connection'
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 function setup() {
   const client = new DaemonClient({ socketPath: 'unused', tokenPath: 'unused' })
@@ -16,13 +25,18 @@ function setup() {
       events = undefined
     }
   })
-  vi.spyOn(client, 'onDisconnected').mockReturnValue(() => {})
+  let disconnected: (() => void) | undefined
+  vi.spyOn(client, 'onDisconnected').mockImplementation((listener) => {
+    disconnected = listener
+    return () => {}
+  })
   vi.spyOn(client, 'disconnect').mockImplementation(() => {})
   const request = vi.spyOn(client, 'request').mockResolvedValue({})
   const channel = new ProviderRelayChannel(client, 52, 'test-start', true)
   return {
     placement: { channel, relayId: 'claude', pid: 123, reattaching: true, fromSeq: 0 },
     request,
+    loseDaemon: () => disconnected?.(),
     line(event: ProviderRelayDataEvent['event'], seq: number, value: unknown) {
       events?.({
         type: 'event',
@@ -113,4 +127,72 @@ it('never turns a missing cached initialize reply into a fresh launch or a child
     'could not be reattached'
   )
   expect(request.mock.calls.map(([kind]) => kind)).toEqual(['relayAttach'])
+})
+
+it('reports an adopted Claude as exited once its daemon died and its process group is gone', async () => {
+  vi.spyOn(relayConnection, 'connectProviderRelayChannel').mockResolvedValue(null)
+  vi.spyOn(daemonProcessInspection, 'inspectProcessSignal').mockReturnValue('missing')
+  const { line, request, placement, loseDaemon } = setup()
+  request.mockImplementationOnce(async () => {
+    line('relayInitialize', 0, cached)
+    return { ...attach, replayThroughSeq: 0, pending: [] }
+  })
+  const exited = Promise.withResolvers<unknown>()
+  const onExit = vi.fn((_error: Error, exit?: { expected: boolean }) => exited.resolve(exit))
+  const connection = await openKeptClaudeRelayConnection(placement, { onExit })
+  await connection.relay?.releaseReplay()
+
+  loseDaemon()
+  expect(connection.exitVerdict.root).toBe('unverifiable')
+  await expect(exited.promise).resolves.toEqual({ expected: false })
+  expect(connection.exitVerdict.root).toBe('exited')
+  await expect(connection.close()).resolves.toBe(true)
+  expect(onExit).toHaveBeenCalledOnce()
+})
+
+it('reports a lost SDK Claude as exited even though its reader closed first', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  vi.spyOn(relayConnection, 'connectProviderRelayChannel').mockResolvedValue(null)
+  const group = vi
+    .spyOn(daemonProcessInspection, 'inspectProcessSignal')
+    .mockReturnValue('occupied')
+  const { request, placement, loseDaemon } = setup()
+  request.mockResolvedValueOnce({
+    ...attach,
+    replayThroughSeq: 0,
+    pending: [],
+    initializeResultSent: false
+  })
+  const readerClosed = Promise.withResolvers<never>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This injected query exercises only the async iterator used by the connection.
+  const queryImpl = ((params: Parameters<typeof query>[0]) => {
+    const child = params.options?.spawnClaudeCodeProcess?.({
+      command: 'claude',
+      args: [],
+      env: {},
+      signal: new AbortController().signal
+    })
+    child?.on('error', readerClosed.reject)
+    return { [Symbol.asyncIterator]: () => ({ next: () => readerClosed.promise }) }
+  }) as unknown as typeof query
+  const exited = Promise.withResolvers<unknown>()
+  const onExit = vi.fn((_error: Error, exit?: { expected: boolean }) => exited.resolve(exit))
+  const connection = await openClaudeStreamJsonConnection(
+    { pathToClaudeCodeExecutable: 'claude', options: {}, cwd: '/work/repo' },
+    { onExit },
+    () => {
+      throw new Error('The relay owns this launch')
+    },
+    queryImpl,
+    async (launch) => (launch ? { ...placement, reattaching: false } : null)
+  )
+
+  loseDaemon()
+  await expect(readerClosed.promise).rejects.toThrow('Lost contact with the provider relay')
+  expect(onExit).not.toHaveBeenCalled()
+  group.mockReturnValue('missing')
+  await vi.advanceTimersByTimeAsync(1_000)
+  await expect(exited.promise).resolves.toEqual({ expected: false })
+  await expect(connection.close()).resolves.toBe(true)
+  expect(onExit).toHaveBeenCalledOnce()
 })
