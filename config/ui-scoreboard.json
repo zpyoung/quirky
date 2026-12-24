@@ -421,6 +421,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "needs-you-row-actions",
+      "sourceSha": "d97749a1722cb35f61c5a8ad944d5637afc8fd82",
+      "runId": 51569814948,
+      "specs": ["tests/e2e/pull-request-billing-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "avatar-mercury-providers",
       "sourceSha": "44d3e6776105b5fa3c5b6c122cb16756c4338701",
       "runId": 49661395329,

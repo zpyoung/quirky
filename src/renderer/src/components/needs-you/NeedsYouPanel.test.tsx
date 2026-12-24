@@ -193,7 +193,7 @@ function renderPanel(): void {
 
 function rowTitles(): string[] {
   return [...document.querySelectorAll('[data-needs-you-row]')].map(
-    (row) => row.querySelector('button[aria-expanded]')?.textContent ?? ''
+    (row) => row.querySelector('button[aria-expanded]:not([aria-haspopup])')?.textContent ?? ''
   )
 }
 
