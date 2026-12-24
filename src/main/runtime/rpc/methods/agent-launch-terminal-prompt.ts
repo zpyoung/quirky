@@ -23,7 +23,10 @@
 
 import { randomUUID } from 'node:crypto'
 import type { TuiAgent } from '../../../../shared/tui-agent'
-import type { RuntimeTerminalWait } from '../../../../shared/runtime-terminal-contracts'
+import type {
+  RuntimeTerminalWait,
+  RuntimeTerminalWaitBlockedReason
+} from '../../../../shared/runtime-terminal-contracts'
 import { isAgentPromptStalledError } from '../../agent-prompt-submission-verification'
 import {
   waitForLaunchedAgentComposer,
@@ -39,10 +42,14 @@ import {
 const AGENT_READY_TIMEOUT_MS = 60_000
 /** How often a launch re-checks a blocking prompt the user may still dismiss. */
 const BLOCKED_RECHECK_MS = 1_000
+const UPDATE_PROMPT_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason> = new Set([
+  'agent-update-prompt',
+  'codex-update-prompt'
+])
 
 type TerminalPromptRuntime = LaunchedAgentReadinessRuntime &
   LaunchedAgentWriteGuardRuntime &
-  Pick<QuirkyRuntimeService, 'sendTerminalAgentPrompt'>
+  Pick<QuirkyRuntimeService, 'sendTerminalAgentPrompt' | 'sendTerminal'>
 
 type ReadinessClock = { now: () => number; sleep: (ms: number) => Promise<void> }
 
@@ -54,8 +61,11 @@ const REAL_CLOCK: ReadinessClock = {
 /**
  * The launched agent's readiness, waiting out a blocking prompt until the budget ends.
  *
- * A trust or update dialog is the user's to answer, and they often do within seconds; giving up on
- * the first sight of it dropped a prompt the pane was about to accept. A dialog still up when the
+ * A trust dialog is the user's to answer, and they often do within seconds; giving up on the first
+ * sight of it dropped a prompt the pane was about to accept. Codex's update dialog on a pane this
+ * launch started is skipped with Esc on every launch that brings a prompt, whoever started it: the
+ * prompt cannot arrive while the dialog is up, often nobody is watching the pane, and skipping
+ * changes nothing installed, so Codex asks again on its next start. A dialog still up when the
  * budget ends is reported as it is, and nothing is written into it.
  */
 async function waitThroughBlockingPrompts(
@@ -63,9 +73,11 @@ async function waitThroughBlockingPrompts(
   handle: string,
   agent: TuiAgent,
   freshLaunch: boolean,
-  clock: ReadinessClock
+  clock: ReadinessClock,
+  beforeWrite: (ptyId: string) => Promise<void>
 ): Promise<RuntimeTerminalWait | undefined> {
   const deadline = clock.now() + AGENT_READY_TIMEOUT_MS
+  let skippedUpdatePrompt = false
   for (;;) {
     // At least 1 ms: the terminal wait reads 0 as "use the 5-minute default", and a late sleep can
     // land past the deadline.
@@ -77,7 +89,64 @@ async function waitThroughBlockingPrompts(
     if (!wait?.blockedReason || wait.satisfied || deadline - clock.now() <= BLOCKED_RECHECK_MS) {
       return wait
     }
+    if (
+      freshLaunch &&
+      agent === 'codex' &&
+      UPDATE_PROMPT_REASONS.has(wait.blockedReason) &&
+      !skippedUpdatePrompt
+    ) {
+      // esc, not enter: enter picks the dialog's default, `Update now`, which runs an install.
+      // once: a dialog that lingers in the text copy could send a second esc into the turn and stop it.
+      skippedUpdatePrompt = await sendUpdatePromptSkip(runtime, handle, beforeWrite)
+    }
     await clock.sleep(BLOCKED_RECHECK_MS)
+  }
+}
+
+/**
+ * Whether the Esc may have reached the pane. A foreground read that could not find Codex refuses
+ * the write before any byte goes out, so that is a `false` the next check can try again after.
+ */
+async function sendUpdatePromptSkip(
+  runtime: TerminalPromptRuntime,
+  handle: string,
+  beforeWrite: (ptyId: string) => Promise<void>
+): Promise<boolean> {
+  try {
+    await runtime.sendTerminal(handle, { text: '\x1b' }, { inputKind: 'launch', beforeWrite })
+    return true
+  } catch (error) {
+    if (error instanceof Error && error.message === 'agent_not_in_foreground') {
+      return false
+    }
+    throw error
+  }
+}
+
+/**
+ * Gets a fresh Codex whose prompt rode its launch command past Codex's update dialog, which would
+ * otherwise hold that prompt until someone opens the tab. Reads and Esc only; never throws. Both
+ * routes call it: a terminal created in an existing workspace, and a new worktree's startup terminal.
+ */
+export async function skipLaunchedCodexUpdatePrompt(args: {
+  runtime: TerminalPromptRuntime
+  handle: string
+  clock?: ReadinessClock
+}): Promise<void> {
+  const guard = createLaunchedAgentWriteGuard(args.runtime, 'codex')
+  try {
+    await waitThroughBlockingPrompts(
+      args.runtime,
+      args.handle,
+      'codex',
+      true,
+      args.clock ?? REAL_CLOCK,
+      guard.beforeWrite
+    )
+  } catch {
+    // the prompt already rode the command line, so a pane that closed or never got ready has nothing left to deliver
+  } finally {
+    guard.dispose()
   }
 }
 
@@ -116,7 +185,8 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       args.handle,
       args.agent,
       args.freshLaunch,
-      args.clock ?? REAL_CLOCK
+      args.clock ?? REAL_CLOCK,
+      guard.beforeWrite
     )
     // An unsatisfied wait is a composer that never opened — a dialog left up, a dead process, an
     // agent that showed no readiness. Pasting anyway would answer whatever is on screen with it.

@@ -26,6 +26,7 @@ import { toAgentLaunchPreferencesWithOptionValues } from '../../../../shared/for
 import type { AgentLaunchParams } from '../../../../shared/rpc-contract/agent-launch-params'
 import { agentLaunchFolderWorkspaceCreator } from './agent-launch-folder-workspace-creation'
 import { agentLaunchMovesHostWindow } from './agent-launch-tab-publication'
+import { skipLaunchedCodexUpdatePrompt } from './agent-launch-terminal-prompt'
 
 type WorktreeCreateParams = Extract<
   AgentLaunchParams['target'],
@@ -33,6 +34,8 @@ type WorktreeCreateParams = Extract<
 >['create']
 
 const STRUCTURED_SETUP_WAIT_TIMEOUT_MS = 60_000
+/** A Codex that waits for setup starts only once setup ends, so its dialog watch waits that long. */
+const CODEX_STARTUP_SETUP_WAIT_TIMEOUT_MS = 15 * 60_000
 
 export function agentLaunchWorkspaceFactory(
   context: RpcContext,
@@ -120,7 +123,13 @@ export function agentLaunchWorkspaceFactory(
           observeSetupCompletion: true
         })
         if (!startupAgent) {
-          await waitForStructuredSetup(runtime, result.setupReceipt)
+          await waitForSetup(runtime, result.setupReceipt, STRUCTURED_SETUP_WAIT_TIMEOUT_MS)
+        }
+        const startupHandle = result.startupTerminal?.handle
+        if (promptRodeLaunchCommand && startupAgent === 'codex' && startupHandle) {
+          void waitForSetup(runtime, result.setupReceipt, CODEX_STARTUP_SETUP_WAIT_TIMEOUT_MS).then(
+            () => skipLaunchedCodexUpdatePrompt({ runtime, handle: startupHandle })
+          )
         }
         finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
         const warning =
@@ -162,9 +171,10 @@ function withoutHostActivation(params: WorktreeCreateParams): WorktreeCreatePara
   }
 }
 
-async function waitForStructuredSetup(
+async function waitForSetup(
   runtime: Pick<QuirkyRuntimeService, 'waitForSetupTerminalCompletion'>,
-  receipt: Awaited<ReturnType<QuirkyRuntimeService['createManagedWorktree']>>['setupReceipt']
+  receipt: Awaited<ReturnType<QuirkyRuntimeService['createManagedWorktree']>>['setupReceipt'],
+  timeoutMs: number
 ): Promise<void> {
   if (
     !receipt ||
@@ -181,9 +191,9 @@ async function waitForStructuredSetup(
       runtime.waitForSetupTerminalCompletion(receipt.terminalHandle, abort.signal),
       new Promise<void>((resolve) => {
         timer = setTimeout(() => {
-          abort.abort(new Error('structured_setup_wait_timeout'))
+          abort.abort(new Error('setup_wait_timeout'))
           resolve()
-        }, STRUCTURED_SETUP_WAIT_TIMEOUT_MS)
+        }, timeoutMs)
       })
     ])
   } catch {
