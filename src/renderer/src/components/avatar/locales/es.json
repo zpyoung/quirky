@@ -4,6 +4,17 @@
       "blocks": {
         "action": {
           "failed": "falló: {{code}}",
+          "failedVerb": {
+            "createAutomation": "No se pudo crear la automatización",
+            "createWorktree": "No se pudo crear el worktree",
+            "mergeReview": "No se pudo fusionar la revisión",
+            "other": "No se hizo: {{action}}",
+            "removeWorktree": "No se pudo eliminar el worktree",
+            "runAutomation": "No se pudo ejecutar la automatización",
+            "startAgent": "No se pudo iniciar el agente",
+            "startLoop": "No se pudo iniciar el bucle"
+          },
+          "folderWorkspace": "un espacio de trabajo de carpeta",
           "unknown": "Actuó",
           "verb": {
             "addedRule": "Añadió una regla",

@@ -4,6 +4,17 @@
       "blocks": {
         "action": {
           "failed": "échec : {{code}}",
+          "failedVerb": {
+            "createAutomation": "Impossible de créer l’automatisation",
+            "createWorktree": "Impossible de créer le worktree",
+            "mergeReview": "Impossible de fusionner la revue",
+            "other": "Non effectué : {{action}}",
+            "removeWorktree": "Impossible de supprimer le worktree",
+            "runAutomation": "Impossible d’exécuter l’automatisation",
+            "startAgent": "Impossible de démarrer l’agent",
+            "startLoop": "Impossible de démarrer la boucle"
+          },
+          "folderWorkspace": "un espace de travail de dossier",
           "unknown": "A agi",
           "verb": {
             "addedRule": "A ajouté une règle",
