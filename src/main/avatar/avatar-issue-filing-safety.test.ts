@@ -77,7 +77,8 @@ const REFUSALS = [
   "Pando: fix the recap. Don't\nfile anything.",
   "Pando: fix the recap. If it already exists, tell me\nelse don't file.",
   "Pando: fix the recap. If it already exists, tell me\n\nDon't file.",
-  'ShopScout: the app does not record my last search. Fix it.'
+  'ShopScout: the app does not record my last search. Fix it.',
+  "Billing: I want JSON output. Don't file an issue: if one already exists, tell me."
 ]
 
 function reviewedRequest(
@@ -267,7 +268,8 @@ describe('the reviewed issue-filing boundary', () => {
   it.each([
     'Pando: add JSON output\nHas ShopScout shipped yet',
     'Pando: add JSON output; is ShopScout live yet',
-    "Pando: fix the recap; don't touch ShopScout"
+    "Pando: fix the recap; don't touch ShopScout",
+    'Pando: add JSON output. dont touch ShopScout.'
   ])('keeps a separate question or exclusion out of the work scope: %s', async (text) => {
     const { harness, call, plugin, saved } = reviewedRequest(text, AVATAR_LOCAL_HOST_ID, 'pando')
     plugin.projectScopes.push('project:shopscout')
