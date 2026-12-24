@@ -1,5 +1,4 @@
 import { isDeepStrictEqual } from 'node:util'
-import { getUnresolvedAttempts } from '../../shared/fork-heimdall/ledger-queries'
 import type {
   AttemptEntry,
   AttemptResolvedEntry,
@@ -75,14 +74,6 @@ export function assertAttemptTransition(ledger: WatcherLedger, candidate: Attemp
     if (latest.state === 'running' && candidate.state === 'attempted') {
       throw new Error(`Heimdall attempt ${candidate.attemptId} cannot move backward`)
     }
-  }
-
-  const unresolved = getUnresolvedAttempts({
-    watcherId: candidate.watcherId,
-    entries: [...ledger.entries, candidate]
-  })
-  if (unresolved.length > 1) {
-    throw new Error(`Heimdall watcher ${candidate.watcherId} already has an unresolved attempt`)
   }
 }
 
