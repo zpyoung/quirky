@@ -26,6 +26,7 @@ import {
   getOptionalStringFlag,
   getRequiredStringFlag
 } from '../flags'
+import { isRequestUnsent } from '../runtime/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime-client'
 
 const NOT_IN_CHAT = 'quirky view runs inside a Quirky chat'
@@ -202,13 +203,9 @@ function provesNothingWasWritten(error: unknown): boolean {
   if (error instanceof RuntimeRpcFailureError) {
     return error.code !== 'runtime_error'
   }
-  if (!(error instanceof RuntimeClientError)) {
-    return false
-  }
-  const { code, data } = error
   return (
-    code === 'incompatible_runtime' ||
-    (typeof data === 'object' && data !== null && Reflect.get(data, 'requestSent') === false)
+    (error instanceof RuntimeClientError && error.code === 'incompatible_runtime') ||
+    isRequestUnsent(error)
   )
 }
 

@@ -1,267 +1,251 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { agentJournalItemKey } from '../../../../shared/agent-session-journal-item-key'
-import type {
-  AgentJournalItemBody,
-  AgentJournalTurnScope
-} from '../../../../shared/agent-session-journal-types'
-import { AgentSessionViewError } from '../../../native-chat/agent-session-wire/agent-session-view-error'
-import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
-import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
-import {
-  StructuredAgentSessionVisuals,
-  visualIdentity,
-  type VisualJournal
-} from '../../../native-chat/agent-session-wire/structured-agent-session-visuals'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session-journal-types'
 import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../shared/view-spec/view-spec-catalog-interaction'
-import { eraseRpcMethods, type RpcContext } from '../core'
-import { STRUCTURED_AGENT_SESSION_VIEW_METHODS } from './structured-agent-session-view'
+import { codexProviderHandle } from '../../../../shared/agent-session-provider-handle-encoding'
+import {
+  attach,
+  attachParams,
+  CALLER,
+  hostTestState
+} from '../../../native-chat/agent-session-wire/structured-agent-session-host-test-harness'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_SESSION as SESSION,
+  HOST_TEST_THREAD
+} from '../../../native-chat/agent-session-wire/structured-agent-session-host-test-data'
+import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
+import { visualIdentity } from '../../../native-chat/agent-session-wire/structured-agent-session-visuals'
+import {
+  journaledViews,
+  openView,
+  PASSIVE_VIEW_SPEC as SPEC,
+  readView,
+  viewCallContext,
+  viewFailure,
+  writeView
+} from './structured-agent-session-view-calls.test-fixture'
 
-const SESSION = 'session-alpha'
-const SPEC = { title: 'Plan', root: { type: 'markdown', props: { text: 'hello' } } }
+const retitle = (value: string) => ({ ops: [{ op: 'replace', path: '/title', value }] })
 
-type Write = { itemId: string; body: AgentJournalItemBody; turnScope: AgentJournalTurnScope }
+beforeEach(async () => {
+  setStructuredAgentSessionHost(hostTestState().host)
+  await attach()
+})
 
-function fakeJournal(runningTurnItemId?: string) {
-  const items = new Map<string, { body: AgentJournalItemBody; turnScope: AgentJournalTurnScope }>()
-  const writes: Write[] = []
-  const put = (itemId: string, body: AgentJournalItemBody, turnScope: AgentJournalTurnScope) => {
-    items.set(itemId, { body, turnScope })
-    writes.push({ itemId, body, turnScope })
-  }
-  const journal: VisualJournal = {
-    itemBody: (itemId) => items.get(itemId)?.body ?? null,
-    item: (itemId) => {
-      const held = items.get(itemId)
-      return held ? { turnScope: held.turnScope } : null
+afterEach(() => setStructuredAgentSessionHost(null))
+
+const views = (sessionId?: string) => journaledViews(hostTestState().host, sessionId)
+
+async function turnRow(state: 'running' | 'completed'): Promise<string> {
+  const { host, store } = hostTestState()
+  const identity = {
+    provider: 'codex',
+    threadId: HOST_TEST_THREAD,
+    turnId: 'turn-1',
+    ordinal: 900
+  } as const
+  await (
+    await host.conversationJournal(SESSION)
+  ).appendItem(
+    identity,
+    {
+      kind: 'turn',
+      turnId: 'turn-1',
+      state,
+      startedAt: 1,
+      ...(state === 'running' ? {} : { completedAt: 2 })
     },
-    runningTurn: () => (runningTurnItemId ? { item: { itemId: runningTurnItemId } } : null),
-    appendItem: async (identity, body, options) => {
-      put(agentJournalItemKey(identity), body, options.turnScope)
-    },
-    appendResolvedItem: async (resolve, options) => {
-      const resolved = resolve()
-      if (resolved === null) {
-        return null
-      }
-      put(agentJournalItemKey(resolved.identity), resolved.body, options.turnScope)
-      return {}
+    {
+      fence: store.getRecord(SESSION)?.lease.runtimeFence ?? 0,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
     }
-  }
-  return { journal, writes }
-}
-
-function installHost(journal: VisualJournal) {
-  const visuals = new StructuredAgentSessionVisuals({ fence: () => 1, newViewId: () => 'view-1' })
-  const host = {
-    sessionAgent: () => 'claude',
-    openView: async (id: string, input: Parameters<typeof visuals.open>[2]) =>
-      visuals.open(id, journal, input),
-    updateView: async (id: string, input: Parameters<typeof visuals.update>[2]) =>
-      visuals.update(id, journal, input),
-    patchView: async (id: string, input: Parameters<typeof visuals.patch>[2]) =>
-      visuals.patch(id, journal, input),
-    closeView: async (id: string, input: Parameters<typeof visuals.close>[2]) =>
-      visuals.close(id, journal, input),
-    readView: async (_id: string, input: Parameters<typeof visuals.read>[1]) =>
-      visuals.read(journal, input)
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the view methods use only the five view calls and sessionAgent of the host.
-  setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
-}
-
-function contextFor(sessionId: string | undefined): RpcContext {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the view methods read only orchestrationCaller, clientKind and runtime.ensureStructuredAgentSessionHost.
-  return {
-    runtime: { ensureStructuredAgentSessionHost: vi.fn(async () => undefined) },
-    ...(sessionId ? { orchestrationCaller: { sessionId } } : {})
-  } as unknown as RpcContext
-}
-
-const envelope = {
-  sessionId: SESSION,
-  clientOperationId: '1800000000000-00000000000000000000000000000001',
-  expectedRuntimeFence: 1,
-  payloadFingerprint: 'f'.repeat(64)
-}
-
-async function run(
-  name: string,
-  params: Record<string, unknown>,
-  ctx: RpcContext = contextFor(SESSION)
-): Promise<unknown> {
-  const method = eraseRpcMethods(STRUCTURED_AGENT_SESSION_VIEW_METHODS).find(
-    (each) => each.name === name
   )
-  if (!method?.params) {
-    throw new Error(`no method ${name}`)
-  }
-  return method.handler(method.params.parse(params), ctx)
+  return agentJournalItemKey(identity)
 }
 
-async function failure(promise: Promise<unknown>): Promise<AgentSessionViewError> {
-  const error = await promise.then(
-    () => null,
-    (caught: unknown) => caught
-  )
-  if (!(error instanceof AgentSessionViewError)) {
-    throw new Error('expected an AgentSessionViewError')
-  }
-  return error
-}
+describe('agentSession.view.* for a view that asks for nothing', () => {
+  it('open writes version 1 and says where the view stands', async () => {
+    const opened = await writeView('open', { spec: SPEC, title: 'Plan', placement: 'pane' })
 
-describe('agentSession.view.*', () => {
-  let fake: ReturnType<typeof fakeJournal>
-
-  beforeEach(() => {
-    fake = fakeJournal()
-    installHost(fake.journal)
-  })
-
-  afterEach(() => setStructuredAgentSessionHost(null))
-
-  const itemId = agentJournalItemKey(visualIdentity('view-1'))
-  const bodyOf = () => fake.journal.itemBody(itemId)
-
-  it('open writes a version 1 visual item under a stable identity', async () => {
-    const result = await run('agentSession.view.open', { envelope, spec: SPEC, title: 'Plan' })
-
-    expect(result).toEqual({ viewId: 'view-1', version: 1 })
-    expect(bodyOf()).toMatchObject({
-      kind: 'visual',
-      viewId: 'view-1',
+    expect(opened).toEqual({
+      viewId: expect.any(String),
       version: 1,
-      placement: 'inline',
-      title: 'Plan'
+      closed: false,
+      interaction: null,
+      replayed: false
     })
-    const body = bodyOf()
-    expect(body?.kind).toBe('visual')
-    expect(JSON.parse(body?.kind === 'visual' ? body.spec.head : '')).toEqual(SPEC)
+    const [body, ...others] = await views()
+    expect(others).toEqual([])
+    expect(body).toMatchObject({ version: 1, placement: 'pane', title: 'Plan' })
+    expect(JSON.parse(body?.spec.head ?? '')).toEqual(SPEC)
   })
 
-  it('open places a visual opened mid-turn in that turn', async () => {
-    fake = fakeJournal('turn-7')
-    installHost(fake.journal)
+  it('update and patch need no version and keep the row, placement and turn it was opened in', async () => {
+    const turnItemId = await turnRow('running')
+    const viewId = await openView(SPEC)
+    await turnRow('completed')
 
-    await run('agentSession.view.open', { envelope, spec: SPEC, placement: 'pane' })
+    const updated = await writeView('update', { viewId, spec: { ...SPEC, title: 'Plan 2' } })
+    const patched = await writeView('patch', { viewId, patch: retitle('Plan 3') })
 
-    expect(fake.writes[0]?.turnScope).toEqual({ kind: 'turn', turnItemId: 'turn-7' })
-    expect(bodyOf()).toMatchObject({ placement: 'pane' })
+    expect(updated).toMatchObject({ viewId, version: 2, replayed: false })
+    expect(patched).toMatchObject({ viewId, version: 3, replayed: false })
+    expect(await readView(viewId)).toEqual({
+      viewId,
+      version: 3,
+      closed: false,
+      interaction: null,
+      spec: { ...SPEC, title: 'Plan 3' }
+    })
+    expect(await views()).toEqual([expect.objectContaining({ viewId, placement: 'inline' })])
+    const journal = await hostTestState().host.conversationJournal(SESSION)
+    expect(journal.item(agentJournalItemKey(visualIdentity(viewId)))?.turnScope).toEqual({
+      kind: 'turn',
+      turnItemId
+    })
   })
 
-  it('update and patch each write the next version of the same item', async () => {
-    await run('agentSession.view.open', { envelope, spec: SPEC })
+  it('holds a revision to a version the caller does name', async () => {
+    const viewId = await openView(SPEC)
+    await writeView('update', { viewId, spec: SPEC, expectedVersion: 1 })
 
-    const updated = await run('agentSession.view.update', {
-      envelope,
-      viewId: 'view-1',
-      spec: { ...SPEC, title: 'Plan 2' }
-    })
-    const patched = await run('agentSession.view.patch', {
-      envelope,
-      viewId: 'view-1',
-      patch: { ops: [{ op: 'replace', path: '/title', value: 'Plan 3' }] }
-    })
+    const stale = await viewFailure(writeView('close', { viewId, expectedVersion: 1 }))
 
-    expect(updated).toEqual({ version: 2 })
-    expect(patched).toEqual({ version: 3 })
-    const read = await run('agentSession.view.get', { sessionId: SESSION, viewId: 'view-1' })
-    expect(read).toMatchObject({ version: 3, closed: false, spec: { title: 'Plan 3' } })
-    expect(new Set(fake.writes.map((write) => write.itemId))).toEqual(new Set([itemId]))
+    expect(stale.code).toBe('stale-version')
+    expect(await views()).toEqual([expect.objectContaining({ version: 2 })])
+    expect((await views())[0]).not.toHaveProperty('closed')
   })
 
-  it('writes nothing for an invalid spec and says what is wrong', async () => {
-    const error = await failure(
-      run('agentSession.view.open', { envelope, spec: { title: 'x', root: { type: 'nope' } } })
+  it('writes nothing for an invalid spec and lists only so many of its errors', async () => {
+    const children = Array.from({ length: 60 }, () => ({ type: 'nope' }))
+    const error = await viewFailure(
+      writeView('open', { spec: { title: 'x', root: { type: 'stack', children } } })
     )
 
     expect(error.code).toBe('invalid-spec')
-    expect(error.details?.errors).toEqual(expect.any(Array))
-    expect(fake.writes).toEqual([])
+    expect(error.details?.errors).toHaveLength(21)
+    expect(await views()).toEqual([])
   })
 
   it('writes nothing when a patch leaves an invalid spec', async () => {
-    await run('agentSession.view.open', { envelope, spec: SPEC })
+    const viewId = await openView(SPEC)
+    const before = await views()
 
-    const error = await failure(
-      run('agentSession.view.patch', {
-        envelope,
-        viewId: 'view-1',
+    const error = await viewFailure(
+      writeView('patch', {
+        viewId,
         patch: { ops: [{ op: 'replace', path: '/root/type', value: 'nope' }] }
       })
     )
 
     expect(error.code).toBe('invalid-spec')
-    expect(fake.writes).toHaveLength(1)
+    expect(await views()).toEqual(before)
   })
 
-  it('refuses to open an interactive view or to patch a passive one into one', async () => {
-    const { action } = INTERACTIVE_VIEW_EXAMPLES
-    const opened = await failure(run('agentSession.view.open', { envelope, spec: action }))
-    const { interaction, ...passive } = action
-    await run('agentSession.view.open', { envelope, spec: passive })
-    const patched = await failure(
-      run('agentSession.view.patch', {
-        envelope,
-        viewId: 'view-1',
+  it('never starts asking for a decision', async () => {
+    const { interaction, ...passive } = INTERACTIVE_VIEW_EXAMPLES.action
+    const viewId = await openView(passive)
+    const before = await views()
+
+    const patched = await viewFailure(
+      writeView('patch', {
+        viewId,
+        expectedVersion: 1,
         patch: { ops: [{ op: 'add', path: '/interaction', value: interaction }] }
       })
     )
+    const updated = await viewFailure(
+      writeView('update', { viewId, expectedVersion: 1, spec: INTERACTIVE_VIEW_EXAMPLES.action })
+    )
 
-    expect([opened.code, patched.code]).toEqual(['invalid-spec', 'invalid-spec'])
-    expect(fake.writes).toHaveLength(1)
-    expect(bodyOf()).not.toHaveProperty('interaction')
-  })
-
-  it.each([
-    ['agentSession.view.update', { envelope, viewId: 'missing', spec: SPEC }],
-    [
-      'agentSession.view.patch',
-      {
-        envelope,
-        viewId: 'missing',
-        patch: { ops: [{ op: 'replace', path: '/title', value: 'a' }] }
-      }
-    ],
-    ['agentSession.view.close', { envelope, viewId: 'missing' }],
-    ['agentSession.view.get', { sessionId: SESSION, viewId: 'missing' }]
-  ])('%s reports an unknown view as not-found', async (name, params) => {
-    expect((await failure(run(name, params))).code).toBe('not-found')
-    expect(fake.writes).toEqual([])
+    expect([patched.code, updated.code]).toEqual(['not-interactive', 'not-interactive'])
+    expect(await views()).toEqual(before)
   })
 
   it('refuses update and patch of a closed view but lets get and close through', async () => {
-    await run('agentSession.view.open', { envelope, spec: SPEC })
-    await run('agentSession.view.close', { envelope, viewId: 'view-1' })
-    const writesAfterClose = fake.writes.length
+    const viewId = await openView(SPEC)
+    await writeView('close', { viewId })
+    const closed = await views()
 
-    const update = await failure(
-      run('agentSession.view.update', { envelope, viewId: 'view-1', spec: SPEC })
-    )
-    const patch = await failure(
-      run('agentSession.view.patch', {
-        envelope,
-        viewId: 'view-1',
-        patch: { ops: [{ op: 'replace', path: '/title', value: 'a' }] }
-      })
-    )
-    const closeAgain = await run('agentSession.view.close', { envelope, viewId: 'view-1' })
-    const read = await run('agentSession.view.get', { sessionId: SESSION, viewId: 'view-1' })
+    const update = await viewFailure(writeView('update', { viewId, spec: SPEC }))
+    const patch = await viewFailure(writeView('patch', { viewId, patch: retitle('a') }))
+    const closeAgain = await writeView('close', { viewId, expectedVersion: 1 })
 
     expect([update.code, patch.code]).toEqual(['closed', 'closed'])
-    expect(closeAgain).toEqual({ ok: true })
-    expect(read).toMatchObject({ closed: true, version: 2, spec: SPEC })
-    expect(fake.writes).toHaveLength(writesAfterClose)
+    expect(closeAgain).toMatchObject({ ok: true, version: 2, closed: true })
+    expect(await readView(viewId)).toMatchObject({ closed: true, version: 2, spec: SPEC })
+    expect(await views()).toEqual(closed)
+  })
+})
+
+describe('agentSession.view.* authority', () => {
+  it('reports every call on a view this chat never opened as not-found', async () => {
+    const viewId = 'missing'
+    const failures = await Promise.all(
+      [
+        writeView('update', { viewId, spec: SPEC }),
+        writeView('patch', { viewId, patch: retitle('a') }),
+        writeView('close', { viewId }),
+        readView(viewId)
+      ].map(viewFailure)
+    )
+
+    expect(failures.map((each) => each.code)).toEqual(Array(4).fill('not-found'))
+    expect(await views()).toEqual([])
   })
 
   it('refuses a call with no session claim or another session', async () => {
-    const noClaim = await failure(
-      run('agentSession.view.open', { envelope, spec: SPEC }, contextFor(undefined))
-    )
-    const other = await failure(
-      run('agentSession.view.open', { envelope, spec: SPEC }, contextFor('session-beta'))
+    const viewId = await openView(SPEC)
+    const before = await views()
+    const failures = await Promise.all(
+      [null, 'session-beta'].map((claim) =>
+        viewFailure(writeView('close', { viewId }, { ctx: viewCallContext(claim) }))
+      )
     )
 
-    expect([noClaim.code, other.code]).toEqual(['session-refused', 'session-refused'])
-    expect(fake.writes).toEqual([])
+    expect(failures.map((each) => each.code)).toEqual(['session-refused', 'session-refused'])
+    expect(await views()).toEqual(before)
+  })
+
+  it("answers another chat's view id as one it does not know", async () => {
+    const other = 'session-beta'
+    const threadId = '019fd532-7c11-7a90-b6de-4e1a2c3d5f61'
+    const { acquire, host } = hostTestState()
+    acquire.mockImplementationOnce(async ({ fence, spawnToken }) => ({
+      acquisitionGeneration: globalThis.crypto.randomUUID(),
+      process: { hostId: 'local', pid: 4343, processStartTimeMs: HOST_TEST_NOW, spawnToken },
+      link: {
+        linkId: 'link-beta',
+        handle: codexProviderHandle(threadId),
+        origin: 'created',
+        mintedAtFence: fence,
+        observedAt: HOST_TEST_NOW
+      }
+    }))
+    expect(
+      await host.attach(
+        CALLER,
+        attachParams({
+          envelope: { ...attachParams().envelope, sessionId: other },
+          providerHandle: { kind: 'codex', threadId }
+        })
+      )
+    ).toMatchObject({ ok: true })
+    const viewId = await openView(SPEC)
+    const before = await views()
+
+    const failures = await Promise.all(
+      [
+        writeView('update', { viewId, spec: SPEC }, { sessionId: other }),
+        writeView('patch', { viewId, patch: retitle('a') }, { sessionId: other }),
+        writeView('close', { viewId }, { sessionId: other }),
+        readView(viewId, other)
+      ].map(viewFailure)
+    )
+
+    expect(failures.map((each) => each.code)).toEqual(Array(4).fill('not-found'))
+    expect(await views()).toEqual(before)
+    expect(await views(other)).toEqual([])
   })
 })
