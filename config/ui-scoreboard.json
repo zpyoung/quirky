@@ -1097,6 +1097,18 @@
         "tests/e2e/sidebar-workspace-rows.spec.ts"
       ],
       "artifacts": ["e2e-build-out"]
+    },
+    {
+      "id": "workstream-decision-delivery",
+      "sourceSha": "736116b94ea21c3bfeca9e8a87705f6d5fde668a",
+      "runId": 51665553100,
+      "specs": [
+        "tests/e2e/packaged-workstreams.spec.ts",
+        "tests/e2e/needs-you-workstream-go-to.spec.ts",
+        "tests/e2e/needs-you-workstream-update-time.spec.ts",
+        "tests/e2e/pipeline-approval-lifecycle.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
