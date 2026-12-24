@@ -375,6 +375,71 @@ describe('wrapShellSpawnForMacosTccAttribution', () => {
     })
   })
 
+  it.each(['/nowhere-x', "/tmp/Quirky's copy $(printf injected); = home"])(
+    'restores the requested HOME %s after login resets it',
+    async (home) => {
+      setPlatform('darwin')
+      await prepareMacosTccLoginShell()
+      const wrapped = wrapShellSpawnForMacosTccAttribution(
+        '/bin/sh',
+        ['-c', 'printf "%s\\n" "$HOME" "$SHELL" "$1"', 'home-check', 'literal argument'],
+        { HOME: home, SHELL: '/opt/homebrew/bin/fish' }
+      )
+
+      expect(wrapped.file).toBe('/usr/bin/login')
+      expect(wrapped.args.slice(0, 3)).toEqual(['-flpq', 'ada', '/bin/bash'])
+      // login(1) has already replaced HOME and SHELL when this trampoline starts.
+      const result = spawnSync('/bin/bash', wrapped.args.slice(3), {
+        encoding: 'utf8',
+        env: { ...process.env, HOME: '/Users/ada', SHELL: '/bin/zsh' }
+      })
+
+      expect(result.status).toBe(0)
+      expect(result.stdout).toBe(`${home}\n/opt/homebrew/bin/fish\nliteral argument\n`)
+      expect(result.stderr).toBe('')
+    }
+  )
+
+  it('restores HOME before the non-login Bash rcfile runs', async () => {
+    setPlatform('darwin')
+    await prepareMacosTccLoginShell()
+    const wrapped = wrapShellSpawnForMacosTccAttribution(
+      '/bin/bash',
+      [
+        '--rcfile',
+        '/dev/stdin',
+        '-i',
+        '-c',
+        'if shopt -q login_shell; then exit 9; fi; printf "%s\\n" "$HOME" "$SHELL" "$QUIRKY_TEST_RCFILE_HOME" "$1"',
+        'home-check',
+        'literal argument'
+      ],
+      { HOME: '/nowhere-x', SHELL: '/bin/bash' }
+    )
+
+    expect(wrapped.file).toBe('/usr/bin/login')
+    const result = spawnSync('/bin/bash', wrapped.args.slice(3), {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: '/Users/ada', SHELL: '/bin/zsh' },
+      input: 'export QUIRKY_TEST_RCFILE_HOME="$HOME"\n'
+    })
+
+    expect(result.status).toBe(0)
+    expect(result.stdout).toBe('/nowhere-x\n/bin/bash\n/nowhere-x\nliteral argument\n')
+  })
+
+  it.each([undefined, '', '/Users/ada'])(
+    'leaves login HOME alone when the spawn HOME is %s',
+    async (home) => {
+      setPlatform('darwin')
+      await prepareMacosTccLoginShell()
+      const wrapped = wrapShellSpawnForMacosTccAttribution('/bin/zsh', ['-l'], { HOME: home })
+
+      expect(wrapped.args).toContain('export SHELL="$1"; shift; exec -l -- "$@"')
+      expect(wrapped.args.slice(-3)).toEqual(['/bin/zsh', '/bin/zsh', '-l'])
+    }
+  )
+
   it('falls back to the spawned shell for SHELL when the env value is empty', async () => {
     setPlatform('darwin')
     await prepareMacosTccLoginShell()
