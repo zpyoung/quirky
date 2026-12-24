@@ -16,6 +16,10 @@
     <button id="navigate-anchor-form">Try anchor and form navigation</button>
     <button id="navigate-meta">Try meta refresh navigation</button>
     <button id="busy">Enter busy loop (watchdog probe)</button>
+    <form id="send-form">
+      <textarea name="message">In one sentence, what does this repo do?</textarea>
+      <button type="submit">Send</button>
+    </form>
     <script>
       'use strict'
       // The main-process guard must bind the frame before plugin parsing.
@@ -100,6 +104,11 @@
         } catch (error) {
           report('self-navigation', true, error.name)
         }
+      })
+
+      document.getElementById('send-form').addEventListener('submit', function (event) {
+        event.preventDefault()
+        document.documentElement.dataset.sentMessage = new FormData(event.target).get('message')
       })
 
       document.getElementById('navigate-anchor-form').addEventListener('click', function () {
