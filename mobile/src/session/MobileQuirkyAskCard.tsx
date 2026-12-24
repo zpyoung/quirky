@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import {
   askDraftsToPartial,
   buildAskSubmission,
+  hasAnyAskInput,
   initialAskDrafts,
   type AskDrafts,
   type AskQuestionDraft
@@ -118,6 +119,7 @@ export function MobileQuirkyAskCard({
     })
 
   const disabled = busy || !connected
+  const submitDisabled = disabled || !hasAnyAskInput(spec, drafts)
 
   return (
     <View style={styles.card}>
@@ -144,12 +146,15 @@ export function MobileQuirkyAskCard({
           <Text style={styles.cancelText}>Decline</Text>
         </Pressable>
         <Pressable
-          style={[styles.submit, disabled && styles.submitDisabled]}
+          style={[styles.submit, submitDisabled && styles.submitDisabled]}
           onPress={submit}
-          disabled={disabled}
+          disabled={submitDisabled}
           accessibilityRole="button"
+          accessibilityState={{ disabled: submitDisabled }}
         >
-          <Text style={[styles.submitText, disabled && styles.submitTextDisabled]}>Submit</Text>
+          <Text style={[styles.submitText, submitDisabled && styles.submitTextDisabled]}>
+            Submit
+          </Text>
         </Pressable>
       </View>
     </View>
