@@ -2,6 +2,13 @@
   "schemaVersion": 1,
   "entries": [
     {
+      "id": "agent-board-unlisted-reviewer",
+      "sourceSha": "f39c6ce31775ad17b88239b96ff6d0e79edbac82",
+      "runId": 51486740527,
+      "specs": ["tests/e2e/agent-dashboard-unlisted-workspace.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "needs-you-explicit-choice",
       "sourceSha": "c7ee341a81f1b3c50150ce91ffde4e039431a546",
       "runId": 51447030254,
