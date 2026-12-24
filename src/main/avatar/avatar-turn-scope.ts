@@ -16,6 +16,8 @@ export type TurnScopeLookups = {
   onTargetLabel?(target: AvatarTarget, label: string): void
   /** Absence of a named destination is authoritative only with complete catalogs. */
   requireCompleteCatalog?: boolean
+  /** A typed turn may name the sibling projects in a catalog-backed family. */
+  allowProjectFamilies?: boolean
 }
 
 const WORKTREE_LIST_LIMIT = 500
@@ -146,20 +148,65 @@ function normalizedName(text: string): string {
     .toLocaleLowerCase()
 }
 
-function mentionsCatalogName(text: string, name: string, names: readonly string[]): boolean {
-  const normalized = normalizedName(name)
-  const words = normalized.split(' ')
-  return words.some((_, index) => {
-    const alias = words.slice(index).join(' ')
-    return (
-      alias.length >= 3 &&
-      names.filter((candidate) => {
-        const other = normalizedName(candidate)
-        return other === alias || other.endsWith(` ${alias}`)
-      }).length === 1 &&
-      mentionsWholeWord(normalizedName(text), alias)
+function namedCatalogNames(
+  text: string,
+  names: readonly string[],
+  allowFamilies = false
+): Set<string> {
+  const catalog = names.map(normalizedName)
+  const normalizedText = normalizedName(text)
+  const selected = new Set<string>()
+  const specificAliases = new Set(catalog)
+  for (const name of catalog) {
+    const words = name.split(' ')
+    for (let index = 0; index < words.length; index += 1) {
+      const alias = words.slice(index).join(' ')
+      if (
+        alias.length >= 3 &&
+        catalog.filter((other) => other === alias || other.endsWith(` ${alias}`)).length === 1
+      ) {
+        specificAliases.add(alias)
+        if (mentionsWholeWord(normalizedText, alias)) {
+          selected.add(name)
+        }
+      }
+    }
+  }
+  if (!allowFamilies) {
+    return selected
+  }
+  // a specific member name must not also select the rest of its family
+  let groupText = normalizedText
+  for (const alias of [...specificAliases].sort((a, b) => b.length - a.length)) {
+    groupText = groupText.replace(
+      new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(alias)}(?![\\p{L}\\p{N}_])`, 'giu'),
+      ' '
     )
-  })
+  }
+  for (const name of catalog) {
+    const words = name.split(' ')
+    for (let end = 1; end < words.length; end += 1) {
+      const prefix = words.slice(0, end).join(' ')
+      const members = catalog.filter((other) => other.startsWith(`${prefix} `))
+      const children = members.map((member) => member.slice(prefix.length + 1).split(' ')[0])
+      if (new Set(members).size < 2 || new Set(children).size !== members.length) {
+        continue
+      }
+      for (let start = 1; start < end; start += 1) {
+        const alias = words.slice(start, end).join(' ')
+        if (
+          alias.length >= 3 &&
+          mentionsWholeWord(groupText, alias) &&
+          catalog.filter((other) => mentionsWholeWord(other, alias)).length === members.length
+        ) {
+          for (const member of members) {
+            selected.add(member)
+          }
+        }
+      }
+    }
+  }
+  return selected
 }
 
 async function addUserTurnHost(
@@ -169,9 +216,17 @@ async function addUserTurnHost(
   sets: ScopeSets
 ): Promise<void> {
   const catalog = await readHostCatalog(lookups, hostId)
-  const repoNames = catalog.repos.map((repo) => repo.displayName)
-  const projectNames = catalog.projects.map((project) => project.displayName)
   const text = ctx.userText ?? ''
+  const repoNames = namedCatalogNames(
+    text,
+    catalog.repos.map((repo) => repo.displayName),
+    lookups.allowProjectFamilies
+  )
+  const projectNames = namedCatalogNames(
+    text,
+    catalog.projects.map((project) => project.displayName),
+    lookups.allowProjectFamilies
+  )
   const screenWorktreeId =
     ctx.screenContext !== null && (ctx.screenContext.hostId ?? AVATAR_LOCAL_HOST_ID) === hostId
       ? ctx.screenContext.worktreeId
@@ -183,7 +238,7 @@ async function addUserTurnHost(
     )
     if (
       mentionsWholeWord(text, repo.displayName) ||
-      mentionsCatalogName(text, repo.displayName, repoNames)
+      repoNames.has(normalizedName(repo.displayName))
     ) {
       sets.repoIds.add(repo.id)
     }
@@ -191,7 +246,7 @@ async function addUserTurnHost(
   for (const project of catalog.projects) {
     if (
       mentionsWholeWord(text, project.displayName) ||
-      mentionsCatalogName(text, project.displayName, projectNames)
+      projectNames.has(normalizedName(project.displayName))
     ) {
       sets.projectIds.add(project.id)
     }

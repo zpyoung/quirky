@@ -176,12 +176,15 @@ export function requestsScopedIssue(frame: CallFrame, title: unknown): boolean {
 }
 
 /** Separates typed work from questions and exclusions before resolving its project scope. */
-export function scopedIssueWork(frame: CallFrame): { text: string; excluded: string } | null {
+export function scopedIssueWork(
+  frame: CallFrame,
+  dictatedFiling = false
+): { text: string; excluded: string } | null {
   const text = frame.turn?.userText ?? ''
   if (
     frame.bot !== undefined ||
     frame.turn?.origin !== 'user' ||
-    !permitsIssueCreation(frame) ||
+    (!dictatedFiling && !permitsIssueCreation(frame)) ||
     /\b(?:says?|said|wrote|writes?|suggests?|suggested|reports?|reported)(?:\s*:|\s+that\b)|^\s*[“”"`>]/imu.test(
       text
     )

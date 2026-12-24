@@ -4,15 +4,12 @@ import type { AvatarRuleContext } from '../../shared/avatar/avatar-rules'
 import type { PreparedAvatarCall } from '../../shared/avatar/avatar-verb-definition'
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
+import * as issueRequest from './avatar-issue-request'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { buildTurnScope, mentionsWholeWord } from './avatar-turn-scope'
 import {
   issueContentMatch,
-  permitsDictatedIssue,
-  permitsIssueCreation,
   requestsIssueFiling,
-  requestsScopedIssue,
-  scopedIssueWork,
   requestsWorkstreamIssue
 } from './avatar-issue-request'
 
@@ -122,10 +119,10 @@ export async function planPluginCreation(
     !issueUpdate && frame.turn !== null
       ? { ...frame, turn: { ...frame.turn, screenContext: null } }
       : frame
-  const identity = await avatarPluginProject(svc, projectFrame, params.projectKey)
+  const identity = await avatarPluginProject(svc, projectFrame, params.projectKey, !issueUpdate)
   const content = issueContentMatch(frame, params.input)
-  const creationPermitted = permitsIssueCreation(frame)
-  const dictationPermitted = permitsDictatedIssue(frame, params)
+  const creationPermitted = issueRequest.permitsIssueCreation(frame)
+  const dictationPermitted = issueRequest.permitsDictatedIssue(frame, params)
   const dictatedIssue =
     dictationPermitted &&
     identity !== null &&
@@ -134,7 +131,7 @@ export async function planPluginCreation(
     action.createSummary !== undefined &&
     frame.hostId === AVATAR_LOCAL_HOST_ID &&
     requestsIssueFiling(frame, params) &&
-    (await hasNoNamedProject(svc, frame))
+    (await hasNoNamedProject(svc, frame, true))
   const namedWorkstream =
     creationPermitted &&
     identity !== null &&
@@ -145,7 +142,7 @@ export async function planPluginCreation(
     params.name === 'create' &&
     !frame.dryRun &&
     requestsWorkstreamIssue(frame) &&
-    (await hasNoNamedProject(svc, frame)) &&
+    (await hasNoNamedProject(svc, frame, true)) &&
     catalog?.success === true &&
     (await namesWorkstreamProject(svc, frame, params.projectKey, catalog.data))
   if ((dictatedIssue || namedWorkstream) && content !== 'exact') {
@@ -180,11 +177,18 @@ export async function planPluginCreation(
     identity?.inScope === true &&
     ((dictationPermitted &&
       content === 'exact' &&
-      requestsScopedIssue(frame, params.input.title)) ||
+      (issueRequest.requestsScopedIssue(frame, params.input.title) ||
+        (requestsIssueFiling(frame, params) &&
+          (await requestedWorkInProject(svc, projectFrame, params.projectKey, true))))) ||
       (creationPermitted && (await requestedWorkInProject(svc, projectFrame, params.projectKey))))
+  if (identity !== null && !issueUpdate) {
+    identity.inScope = scopedWork
+  }
   return {
     context: identity?.context ?? { workstreamId: null, repoId: null, projectId: null },
-    inScope: issueUpdate ? requestedIssueUpdate : scopedWork || dictatedIssue || namedWorkstream,
+    inScope: issueUpdate
+      ? requestedIssueUpdate
+      : (identity?.inScope ?? false) || dictatedIssue || namedWorkstream,
     summary: `${summary} in ${identity?.label ?? params.projectKey}${host}`,
     actionDetails: Object.entries(params.input).map(
       ([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`
@@ -195,9 +199,10 @@ export async function planPluginCreation(
 async function requestedWorkInProject(
   svc: AvatarGateServices,
   frame: CallFrame,
-  projectKey: string
+  projectKey: string,
+  dictatedFiling = false
 ): Promise<boolean> {
-  const work = scopedIssueWork(frame)
+  const work = issueRequest.scopedIssueWork(frame, dictatedFiling)
   if (work === null || frame.turn === null) {
     return false
   }
@@ -207,7 +212,8 @@ async function requestedWorkInProject(
       ...frame,
       turn: { ...frame.turn, userText: work.text }
     },
-    projectKey
+    projectKey,
+    true
   )
   if (!requested?.inScope) {
     return false
@@ -221,7 +227,8 @@ async function requestedWorkInProject(
       ...frame,
       turn: { ...frame.turn, userText: work.excluded, screenContext: null }
     },
-    projectKey
+    projectKey,
+    true
   )
   return excluded !== null && !excluded.inScope
 }
@@ -281,7 +288,11 @@ async function namesUniqueIssueProject(
   )
 }
 
-async function hasNoNamedProject(svc: AvatarGateServices, frame: CallFrame): Promise<boolean> {
+async function hasNoNamedProject(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  allowProjectFamilies = false
+): Promise<boolean> {
   if (frame.turn?.origin !== 'user') {
     return false
   }
@@ -291,7 +302,8 @@ async function hasNoNamedProject(svc: AvatarGateServices, frame: CallFrame): Pro
       {
         rpc: svc.deps.rpc,
         hostIds: () => [frame.hostId],
-        requireCompleteCatalog: true
+        requireCompleteCatalog: true,
+        allowProjectFamilies
       }
     )
     if (scope.projectIds.length > 0 || scope.repoIds.length > 0) {
@@ -383,7 +395,8 @@ async function namesWorkstreamProject(
 export async function avatarPluginProject(
   svc: AvatarGateServices,
   frame: CallFrame,
-  projectKey: string
+  projectKey: string,
+  allowProjectFamilies = false
 ): Promise<{ context: AvatarRuleContext; label: string; inScope: boolean } | null> {
   const { rpc } = svc.deps
   const turn = frame.turn
@@ -401,7 +414,11 @@ export async function avatarPluginProject(
         projects.filter((candidate) => candidate.sourceRepoIds.includes(repoId)).length === 1
       const scope =
         turn?.origin === 'user'
-          ? await buildTurnScope(turn, { rpc, hostIds: () => [frame.hostId] })
+          ? await buildTurnScope(turn, {
+              rpc,
+              hostIds: () => [frame.hostId],
+              allowProjectFamilies
+            })
           : null
       return {
         label: project.displayName,
