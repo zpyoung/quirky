@@ -1,9 +1,9 @@
 # Quirky Project Resources Plugin (`quirky.project-resources`)
 
-First-party API 2 plugin that keeps links, tracker items, text snippets and other references with a
+First-party API 2 plugin that keeps links, tracker items, text snippets, files and folders with a
 project or folder after its temporary workspaces are gone, and organizes them into ordered collections.
-It stores references and the user's own text only. It never opens, copies or
-changes the original, a workspace's linked items or the `quirky reference` commands.
+It stores references and the user's own text only. It never copies or changes the original, a
+workspace's linked items or the `quirky reference` commands.
 
 ## Where records live
 
@@ -22,20 +22,21 @@ All steps run in one transaction, so a failed upgrade leaves the older store as 
 | ------- | ----------------------------------------------------------------- |
 | 1       | Resources and operation receipts                                  |
 | 2       | Collections, memberships, the shared note, pins and text snippets |
+| 3       | What a path was, saved lines and items outside the project        |
 
 There is no downgrade. A plugin older than the file answers `unsupported_version` and writes nothing,
 so updating the plugin again brings everything back. To go back for good, restore a copy of the profile
-directory from before the upgrade. [`store-v1.sql`](./src/fixtures/store-v1.sql) is a version 1 file
-that the upgrade test starts from.
+directory from before the upgrade. [`store-v1.sql`](./src/fixtures/store-v1.sql) and
+[`store-v2.sql`](./src/fixtures/store-v2.sql) are the older files that the upgrade tests start from.
 
-## Entry v2
+## Entry v3
 
 [`resource-entry.ts`](./src/resource-entry.ts) defines the entry and
-[`resource-entries-v2.json`](./src/fixtures/resource-entries-v2.json) has one example of each kind.
+[`resource-entries-v3.json`](./src/fixtures/resource-entries-v3.json) has one example of each kind.
 
 - `id` is the catalog's own ID. It isn't a provider ID or the address of a live resource snapshot.
-- `source` is what was saved. Its `kind` is `link`, `tracker`, `project-path`, `workspace-path` or
-  `snippet`.
+- `source` is what was saved. Its `kind` is `link`, `tracker`, `project-path`, `workspace-path`,
+  `external-item` or `snippet`.
 - `user` is what the user called it. Renaming changes only this.
 - `guidance` is the note that every collection shows: a description, an assumption, the source revision
   it describes, its author and when it was edited.
@@ -43,8 +44,38 @@ that the upgrade test starts from.
 - `revision` goes up with each edit.
 
 A `project-path` means the same path in any checkout. A `workspace-path` means one exact worktree or
-folder. Both hold relative paths only. A `snippet` is up to 2,000 characters of plain text that can only
+folder. Both hold relative paths only, with the `item` it was (`file` or `folder`) and the `lines` the
+user selected, if any. Lines are kept as a start, an end and a digest, never as text. An
+`external-item` is outside the project. It holds a name and a handle that only the owning host can
+read. A `snippet` is up to 2,000 characters of plain text that can only
 be shown and copied.
+
+## Files and folders
+
+The host's `fileReferences` contract does everything that touches a disk: it shows the chooser, checks
+the real path against the project's workspaces on every call, and opens the item. This plugin never sees
+contents, a listing or a path outside the project, and it doesn't use `workspaces:manage`. A folder is
+one entry, and saving it grants nothing inside it.
+
+"Save file or selection to Project Resources" takes the file open in the editor. If it has unsaved
+changes, only the whole file is taken, because the selected lines may not match the file on disk.
+
+`resources.check` returns a `state` for each file, and a `repair` the desktop app can offer:
+
+| Repair         | When                                        | What it does                              |
+| -------------- | ------------------------------------------- | ----------------------------------------- |
+| `accept`       | The lines changed, or the file ends earlier | Keeps the current lines or the whole file |
+| `any_checkout` | Its checkout is gone, but another has it    | Turns it into a `project-path`            |
+| `choose`       | It is missing, replaced or leads outside    | Asks for the file or folder again         |
+| `retry`        | Its disk isn't connected or didn't answer   | Checks again                              |
+
+A repair keeps the entry's ID, name, notes and collections. Removing the project's grant stops all of
+this at once.
+
+Quirky versions without `fileReferences@1` or `editorLocation.range@1` refuse this plugin before it runs
+and leave its data as it is. On a host without a window, files can be checked but not chosen or opened.
+
+## Identity
 
 Tracker items use the same identity as a workspace's linked items, so one pull request saved from two
 addresses is one entry. Web addresses match only when the URL standard says they are equal. Query,
@@ -77,6 +108,11 @@ Every write also needs an `operationId`, and a change to an existing record need
 | `resources.annotate` | `description`, `assumption`, `sourceRevision` | `{status, entry}`                             |
 | `resources.pin`      | `pinned`                                      | `{status, entry}`                             |
 | `resources.unlink`   | `confirmedMemberships?`                       | `{status, id}`                                |
+| `resources.relink`   | `target`, a file or folder                    | `{status, entry}`                             |
+| `resources.check`    | `ids`, up to 50                               | `{states}`                                    |
+| `resources.open`     | `id`, `workspaceKey?`                         | `{opened, state, reason}`                     |
+| `files.pick`         | `operationId`, `item`                         | `{status, target?, checkout?}`                |
+| `files.describe`     | `workspaceKey`, `path`, `lines?`              | `{target, checkout}`                          |
 | `collections.list`   |                                               | `{items}`                                     |
 | `collections.read`   | `id`, `limit?`, `cursor?`                     | `{collection, items, placements, nextCursor}` |
 | `collections.create` | `name`                                        | `{status, collection}`                        |
@@ -97,7 +133,8 @@ removed entry.
 nothing. `collections.add` adds every member or none. `resources.save` with `addTo` saves and adds
 together or does neither.
 
-Paired devices can list, read and copy. Only the owning host's desktop app can write.
+Paired devices can list, read and copy, and see whether a saved file is still there. Only the owning
+host's desktop app can write, or choose and open files.
 
 Addresses with credentials, signed links and schemes other than `http` and `https` are refused, and so
 is any text with a known credential format. The error never repeats the value.

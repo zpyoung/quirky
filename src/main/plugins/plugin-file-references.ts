@@ -232,11 +232,11 @@ export class PluginFileReferences {
       } else {
         await port.desktop.openFile(at.workspaceId, at.path, reference.lines?.start)
       }
-      return { opened: true, result }
     } catch {
       // The error names the file's absolute path, so none of it goes back.
-      return { opened: false, result: { state: 'offline' } }
+      return { opened: false, result }
     }
+    return { opened: true, result }
   }
 }
 

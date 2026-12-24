@@ -9,6 +9,11 @@ const MESSAGES = {
   name_in_use: 'Another collection here has this name. Choose a different one.',
   limit_reached:
     'A project or folder can have 100 collections, and a collection can hold 500 resources.',
+  invalid_path: "This path can't be saved.",
+  unknown_workspace: 'This checkout is no longer part of the project.',
+  lines_changed: 'These lines changed after you chose them. Choose them again.',
+  file_unavailable: "This file or folder isn't there now. Choose it again.",
+  already_saved: 'This project already has that file or folder saved.',
   unsupported_version: 'Update Project Resources to open this data.',
   read_only: 'Paired devices can view resources but not change them.'
 }

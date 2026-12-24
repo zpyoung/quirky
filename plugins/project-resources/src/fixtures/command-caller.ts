@@ -1,8 +1,8 @@
-import type { Invocation, ProjectCatalog } from '@quirky/plugin-sdk'
+import type { FileReferencesContext, Invocation, ProjectCatalog } from '@quirky/plugin-sdk'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, vi } from 'vitest'
+import { afterEach, beforeEach, vi, type Mock } from 'vitest'
 import { z } from 'zod'
 import type { ResourceContext } from '../approved-projects'
 import { resourceCommands } from '../resource-commands'
@@ -38,11 +38,26 @@ export function prepareResourceCommands() {
     directory: string
     approved: string[]
     worktrees: ProjectCatalog['worktrees']
-  } = { directory: '', approved: [], worktrees: [] }
+    files: {
+      pick: Mock<FileReferencesContext['pick']>
+      inspect: Mock<FileReferencesContext['inspect']>
+      open: Mock<FileReferencesContext['open']>
+    }
+  } = {
+    directory: '',
+    approved: [],
+    worktrees: [],
+    files: { pick: vi.fn(), inspect: vi.fn(), open: vi.fn() }
+  }
   beforeEach(() => {
     host.directory = mkdtempSync(join(tmpdir(), 'project-resources-'))
     host.approved = [APP, TWIN, NOTES]
     host.worktrees = [{ id: 'repo-app::/work/app', repoId: 'repo-app', projectId: 'app' }]
+    host.files.pick.mockReset().mockResolvedValue({ status: 'cancelled' })
+    host.files.inspect.mockReset().mockImplementation(async ({ references }) => ({
+      results: references.map(() => ({ state: 'available' }))
+    }))
+    host.files.open.mockReset()
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -70,6 +85,7 @@ export function prepareResourceCommands() {
     }
     return {
       invocation,
+      fileReferences: host.files,
       projects: { catalog: async () => catalog },
       profile: { directory: async () => ({ path: directory, generation: 'one' }) }
     }

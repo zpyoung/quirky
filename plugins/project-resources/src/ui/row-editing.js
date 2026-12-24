@@ -1,6 +1,7 @@
 import { copyText } from './copy-text.js'
 import { refusalMessage } from './refusal-messages.js'
 import { titleOf } from './resource-name.js'
+import { createFileRows } from './file-rows.js'
 import { resourceRow } from './resource-row.js'
 import { isEdited, isForm, ROW_CHANGES } from './row-changes.js'
 
@@ -18,6 +19,7 @@ export function createRowEditing(panel, list) {
   /** A form to open again once its row is loaded. */
   let kept = null
 
+  const files = createFileRows(panel, render)
   const rowOf = (id) => state.rows.find(({ entry }) => entry.id === id)
   const memberIndex = (id) => state.rows.findIndex(({ membership }) => membership?.id === id)
   const control = (id, name) =>
@@ -57,7 +59,8 @@ export function createRowEditing(panel, list) {
           drop: moveBeside,
           showCollection: (collectionId) => panel.goTo(state.key, collectionId),
           save: () => void commit(),
-          cancel: close
+          cancel: close,
+          ...files.actions
         })
       )
     )
@@ -271,6 +274,7 @@ export function createRowEditing(panel, list) {
 
   const editor = {
     render,
+    checkFiles: files.refresh,
     holdsDraft,
     markGone,
     focus: () => (control(open.id, 'save') ?? control(open.id, 'cancel'))?.focus(),

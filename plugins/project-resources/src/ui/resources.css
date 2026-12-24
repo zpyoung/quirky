@@ -55,6 +55,19 @@ h1 {
 #save-form label {
   flex: 1 1 14rem;
 }
+#file-field {
+  display: grid;
+  flex: 1 1 100%;
+  gap: 0.5rem;
+}
+#file-field label.choice {
+  display: flex;
+  gap: 0.5rem;
+}
+#chosen {
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
 .form {
   display: grid;
   gap: 0.5rem;

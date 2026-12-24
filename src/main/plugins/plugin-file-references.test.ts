@@ -432,8 +432,7 @@ it('checks references without a window but neither picks nor opens there', async
 it('never passes on an error that names a path', async () => {
   const { library, desktop, at } = host
   desktop.openFile.mockRejectedValueOnce(new Error(`EACCES: ${at('main/src/app.ts')}`))
-  expect(await library.open(inCheckout('src/app.ts'))).toEqual({
-    opened: false,
-    result: { state: 'offline' }
-  })
+  const answer = await library.open(inCheckout('src/app.ts'))
+  expect(answer).toMatchObject({ opened: false, result: { state: 'available' } })
+  expect(JSON.stringify(answer)).not.toMatch(new RegExp(`EACCES|${host.directory}`))
 })

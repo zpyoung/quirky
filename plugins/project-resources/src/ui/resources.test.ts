@@ -50,6 +50,7 @@ const host = vi.hoisted(() => {
 })
 vi.mock('@quirky/plugin-sdk/panel', () => ({
   invoke: host.invoke,
+  onPanelCommand: () => {},
   onPanelSlot: (handler: Slot) => {
     host.slot = handler
   },

@@ -1,21 +1,25 @@
+import { fileKind, fileProblem, isFile, repairLabel } from './file-description.js'
 import { button, element } from './panel-element.js'
 import { titleOf } from './resource-name.js'
 import { isForm } from './row-changes.js'
 import { dragToReorder } from './row-drag.js'
 import { rowForm, rowQuestion } from './row-prompts.js'
 
-function kindOf({ source }, t) {
+function kindOf(entry, t) {
+  const { source } = entry
+  if (isFile(entry)) {
+    return t(fileKind(entry))
+  }
   if (source.kind === 'tracker') {
     return t({ issue: 'Issue', pr: 'Pull request', mr: 'Merge request' }[source.itemType])
   }
-  return t(
-    {
-      link: 'Link',
-      snippet: 'Text snippet',
-      'project-path': 'Project path',
-      'workspace-path': 'Workspace path'
-    }[source.kind]
-  )
+  return t({ link: 'Link', snippet: 'Text snippet' }[source.kind])
+}
+
+function fileState(row, { t, stateOf }) {
+  const known = isFile(row.entry) ? stateOf(row) : null
+  const problem = known && fileProblem(known)
+  return problem ? element('p', { class: 'meta', 'data-state': known.state }, t(problem)) : null
 }
 
 const detail = (name, text) =>
@@ -71,6 +75,7 @@ function contentOf(row, actions) {
     url ? element('a', { href: url }, title) : element('strong', {}, title),
     membership ? element('p', { class: 'purpose' }, membership.purpose) : null,
     element('p', { class: 'meta' }, facts.filter(Boolean).join(' · ')),
+    fileState(row, actions),
     text ? element('pre', { class: 'snippet' }, text) : null,
     membership?.note ? detail(t('Note for this collection'), membership.note) : null,
     sharedNote(entry, actions),
@@ -98,6 +103,7 @@ function rowButtons(row, actions) {
   }
   return [
     ...(membership ? orderButtons(row, actions, quiet) : []),
+    ...(isFile(entry) ? fileButtons(row, actions, quiet) : []),
     ...copying,
     quiet('Pin', 'pin', () => pin(row), 'Pin {name}', {
       'aria-pressed': String(entry.pinnedAt !== null)
@@ -109,6 +115,51 @@ function rowButtons(row, actions) {
     membership
       ? quiet('Remove', 'leave', () => begin(row, 'leave'), 'Remove {name} from this collection')
       : quiet('Remove', 'remove', () => begin(row, 'remove'), 'Remove {name}')
+  ]
+}
+
+function fileButtons(row, actions, quiet) {
+  const { t, stateOf, checkoutOf, chooseCheckout, openFile, repairFile } = actions
+  const known = stateOf(row)
+  const repair = known && repairLabel(known)
+  const checkouts = known?.checkouts ?? []
+  // The current lines of a changed file can still be opened. Nothing else can until it is fixed.
+  const opens =
+    !known || ['available', 'ambiguous'].includes(known.state) || known.repair === 'accept'
+  const checkout =
+    checkouts.length > 0
+      ? element(
+          'select',
+          {
+            'data-control': 'checkout',
+            'aria-label': t('Checkout to open {name} from', { name: titleOf(row) }),
+            change: ({ target }) => chooseCheckout(known, target.value)
+          },
+          ...checkouts.map(({ workspaceKey, name }) =>
+            element('option', { value: workspaceKey }, name)
+          )
+        )
+      : null
+  if (checkout) {
+    checkout.value = checkoutOf(known)
+  }
+  const outside = row.entry.source.kind === 'external-item'
+  return [
+    repair
+      ? button(t(repair), 'repair', () => repairFile(row), {
+          class: 'quiet',
+          'aria-label': `${t(repair)}: ${titleOf(row)}`
+        })
+      : null,
+    checkout,
+    opens
+      ? quiet(
+          outside ? 'Show in Finder' : 'Open',
+          'open',
+          () => openFile(row),
+          outside ? 'Show {name} in Finder' : 'Open {name}'
+        )
+      : null
   ]
 }
 

@@ -117,7 +117,11 @@ export const fileCommands: Readonly<Record<string, Command>> = {
       )
       if (!canRepair) {
         return {
-          states: found.map(({ id: entryId, result: { state } }) => ({ id: entryId, state }))
+          states: found.map(({ id: entryId, result: { state } }) => ({
+            id: entryId,
+            // Which checkout to open is a question for the desktop. To a reader it is simply there.
+            state: state === 'ambiguous' ? 'available' : state
+          }))
         }
       }
       const lost = found.flatMap(({ id: entryId, reference, result }) =>

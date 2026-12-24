@@ -18,6 +18,7 @@
     <div class="kinds" role="group" aria-label="What to save">
       <button type="button" id="save-link" aria-pressed="true">Link</button>
       <button type="button" id="save-text" aria-pressed="false">Text snippet</button>
+      <button type="button" id="save-file" aria-pressed="false">File or folder</button>
     </div>
     <label id="address-field">
       <span>Web address</span>
@@ -34,6 +35,25 @@
       <span>Text to keep and copy</span>
       <textarea id="text" rows="3" maxlength="2000" spellcheck="false"></textarea>
     </label>
+    <div id="file-field" role="group" aria-label="File or folder" hidden>
+      <div class="actions">
+        <button type="button" id="choose-file">Choose file</button>
+        <button type="button" id="choose-folder">Choose folder</button>
+        <output id="chosen" for="choose-file choose-folder"></output>
+      </div>
+      <p id="chosen-hint" class="hint"></p>
+      <label id="lines-field" class="choice" hidden>
+        <input id="only-lines" type="checkbox" checked />
+        <span></span>
+      </label>
+      <label id="mode-field" hidden>
+        <span>Where to look for it</span>
+        <select id="mode">
+          <option value="any">The same path in any checkout</option>
+          <option id="mode-exact" value="exact"></option>
+        </select>
+      </label>
+    </div>
     <label>
       <span>Name (optional)</span>
       <input id="name" type="text" maxlength="200" autocomplete="off" />

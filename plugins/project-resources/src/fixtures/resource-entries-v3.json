@@ -1,0 +1,273 @@
+[
+  {
+    "target": {
+      "kind": "url",
+      "url": "HTTPS://Docs.Example.com:443/guide/?tab=api&lang=en#install"
+    },
+    "entry": {
+      "version": 3,
+      "id": "res_00000000-0000-4000-8000-000000000001",
+      "scope": {
+        "hostId": "local",
+        "projectKey": "project:app"
+      },
+      "source": {
+        "kind": "link",
+        "identity": "[\"url\",\"https://docs.example.com/guide/?tab=api&lang=en#install\"]",
+        "name": "docs.example.com/guide/?tab=api&lang=en#install",
+        "url": "https://docs.example.com/guide/?tab=api&lang=en#install"
+      },
+      "user": {
+        "label": null
+      },
+      "guidance": null,
+      "pinnedAt": null,
+      "revision": 1,
+      "provenance": {
+        "savedFrom": "desktop"
+      },
+      "createdAt": 1790000000000,
+      "updatedAt": 1790000000000
+    }
+  },
+  {
+    "target": {
+      "kind": "url",
+      "url": "https://github.com/Acme/App/pull/7"
+    },
+    "entry": {
+      "version": 3,
+      "id": "res_00000000-0000-4000-8000-000000000002",
+      "scope": {
+        "hostId": "local",
+        "projectKey": "project:app"
+      },
+      "source": {
+        "kind": "tracker",
+        "identity": "[\"github\",\"pr\",\"github.com\",\"/acme/app/pull/7\"]",
+        "name": "Acme/App#7",
+        "url": "https://github.com/Acme/App/pull/7",
+        "provider": "github",
+        "itemType": "pr"
+      },
+      "user": {
+        "label": null
+      },
+      "guidance": null,
+      "pinnedAt": null,
+      "revision": 1,
+      "provenance": {
+        "savedFrom": "desktop"
+      },
+      "createdAt": 1790000000000,
+      "updatedAt": 1790000000000
+    }
+  },
+  {
+    "target": {
+      "kind": "project-path",
+      "path": "docs//./plan.md"
+    },
+    "entry": {
+      "version": 3,
+      "id": "res_00000000-0000-4000-8000-000000000003",
+      "scope": {
+        "hostId": "local",
+        "projectKey": "project:app"
+      },
+      "source": {
+        "kind": "project-path",
+        "identity": "[\"project-path\",\"docs/plan.md\"]",
+        "name": "docs/plan.md",
+        "path": "docs/plan.md"
+      },
+      "user": {
+        "label": null
+      },
+      "guidance": null,
+      "pinnedAt": null,
+      "revision": 1,
+      "provenance": {
+        "savedFrom": "desktop"
+      },
+      "createdAt": 1790000000000,
+      "updatedAt": 1790000000000
+    }
+  },
+  {
+    "target": {
+      "kind": "workspace-path",
+      "workspaceKey": "worktree:repo-app::/work/app",
+      "path": "docs/plan.md"
+    },
+    "entry": {
+      "version": 3,
+      "id": "res_00000000-0000-4000-8000-000000000004",
+      "scope": {
+        "hostId": "local",
+        "projectKey": "project:app"
+      },
+      "source": {
+        "kind": "workspace-path",
+        "identity": "[\"workspace-path\",\"94757c2e38fcba3eda2a0461e903e5cd86283e3c249c8b70a888557e23bcd79c\",\"docs/plan.md\"]",
+        "name": "docs/plan.md",
+        "path": "docs/plan.md",
+        "workspaceKey": "worktree:repo-app::/work/app"
+      },
+      "user": {
+        "label": null
+      },
+      "guidance": null,
+      "pinnedAt": null,
+      "revision": 1,
+      "provenance": {
+        "savedFrom": "desktop"
+      },
+      "createdAt": 1790000000000,
+      "updatedAt": 1790000000000
+    }
+  },
+  {
+    "target": {
+      "kind": "snippet",
+      "text": "\n  # Baseline\n  <img src=x onerror=alert(1)>\n{name}\n"
+    },
+    "entry": {
+      "version": 3,
+      "id": "res_00000000-0000-4000-8000-000000000005",
+      "scope": {
+        "hostId": "local",
+        "projectKey": "project:app"
+      },
+      "source": {
+        "kind": "snippet",
+        "identity": "[\"snippet\",\"acee21473404812f8cd6e110f47ce5b03dde85e8b441ec1e3b526a86dc9ebc28\"]",
+        "name": "# Baseline",
+        "text": "  # Baseline\n  <img src=x onerror=alert(1)>\n{name}"
+      },
+      "user": {
+        "label": null
+      },
+      "guidance": null,
+      "pinnedAt": null,
+      "revision": 1,
+      "provenance": {
+        "savedFrom": "desktop"
+      },
+      "createdAt": 1790000000000,
+      "updatedAt": 1790000000000
+    }
+  },
+  {
+    "target": {
+      "kind": "project-path",
+      "path": "src/app.ts",
+      "item": "file",
+      "lines": {
+        "start": 12,
+        "end": 30,
+        "digest": "d1a749ad879b6c07e1f356b260ba81f9cb5b4376072280c9994a5c125165b701"
+      }
+    },
+    "entry": {
+      "version": 3,
+      "id": "res_00000000-0000-4000-8000-000000000006",
+      "scope": {
+        "hostId": "local",
+        "projectKey": "project:app"
+      },
+      "source": {
+        "kind": "project-path",
+        "identity": "[\"project-path\",\"src/app.ts\",12,30]",
+        "name": "src/app.ts:12-30",
+        "path": "src/app.ts",
+        "item": "file",
+        "lines": {
+          "start": 12,
+          "end": 30,
+          "digest": "d1a749ad879b6c07e1f356b260ba81f9cb5b4376072280c9994a5c125165b701"
+        }
+      },
+      "user": {
+        "label": null
+      },
+      "guidance": null,
+      "pinnedAt": null,
+      "revision": 1,
+      "provenance": {
+        "savedFrom": "desktop"
+      },
+      "createdAt": 1790000000000,
+      "updatedAt": 1790000000000
+    }
+  },
+  {
+    "target": {
+      "kind": "workspace-path",
+      "workspaceKey": "worktree:repo-app::/work/app",
+      "path": ".",
+      "item": "folder"
+    },
+    "entry": {
+      "version": 3,
+      "id": "res_00000000-0000-4000-8000-000000000007",
+      "scope": {
+        "hostId": "local",
+        "projectKey": "project:app"
+      },
+      "source": {
+        "kind": "workspace-path",
+        "identity": "[\"workspace-path\",\"94757c2e38fcba3eda2a0461e903e5cd86283e3c249c8b70a888557e23bcd79c\",\".\"]",
+        "name": "App",
+        "path": ".",
+        "item": "folder",
+        "workspaceKey": "worktree:repo-app::/work/app"
+      },
+      "user": {
+        "label": null
+      },
+      "guidance": null,
+      "pinnedAt": null,
+      "revision": 1,
+      "provenance": {
+        "savedFrom": "desktop"
+      },
+      "createdAt": 1790000000000,
+      "updatedAt": 1790000000000
+    }
+  },
+  {
+    "target": {
+      "kind": "external-item",
+      "handle": "c2VhbGVkLXBsYWNl",
+      "name": "brief.pdf",
+      "item": "file"
+    },
+    "entry": {
+      "version": 3,
+      "id": "res_00000000-0000-4000-8000-000000000008",
+      "scope": {
+        "hostId": "local",
+        "projectKey": "project:app"
+      },
+      "source": {
+        "kind": "external-item",
+        "identity": "[\"external-item\",\"c0954b5e0b4834d794efff2a4f1e7cdfcf11477750d39cc4cfda2adab672fd07\"]",
+        "name": "brief.pdf",
+        "item": "file",
+        "handle": "c2VhbGVkLXBsYWNl"
+      },
+      "user": {
+        "label": null
+      },
+      "guidance": null,
+      "pinnedAt": null,
+      "revision": 1,
+      "provenance": {
+        "savedFrom": "desktop"
+      },
+      "createdAt": 1790000000000,
+      "updatedAt": 1790000000000
+    }
+  }
+]

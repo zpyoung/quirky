@@ -90,6 +90,35 @@ test('the packed plugin keeps entries and collections per scope across a restart
     )
   }
 
+  const place = (reference) => reference.place
+  const asked = []
+  const withFiles = {
+    ...context(scopes[1]),
+    fileReferences: {
+      inspect: async ({ references }) => {
+        asked.push(...references.map(place))
+        return { results: references.map(() => ({ state: 'available', item: 'folder' })) }
+      },
+      open: async ({ reference }) => {
+        asked.push(place(reference))
+        return { opened: true, result: { state: 'available', item: 'folder' } }
+      }
+    }
+  }
+  const { value: savedFolder } = await invoke('resources.save', withFiles, {
+    projectKey: scopes[1],
+    operationId: 'release-folder',
+    target: { kind: 'project-path', path: 'designs', item: 'folder' }
+  })
+  const folder = { projectKey: scopes[1], id: savedFolder.entry.id }
+  assert.equal((await invoke('resources.open', withFiles, folder)).value.opened, true)
+  assert.deepEqual(asked, Array(2).fill({ kind: 'project', path: 'designs' }))
+  const removed = await call('resources.unlink', scopes[1], {
+    id: savedFolder.entry.id,
+    expectedRevision: 1
+  })
+  assert.equal(removed.ok, true)
+
   const { items, placements } = (await call('resources.list', scopes[0])).value
   const [entry] = items
   const change = { id: entry.id, expectedRevision: entry.revision }

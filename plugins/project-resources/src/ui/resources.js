@@ -1,6 +1,7 @@
-import { invoke, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
+import { invoke, onPanelCommand, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
 import { createCollectionNaming } from './collection-naming.js'
 import { createCollectionPicking } from './collection-picking.js'
+import { createFileChoosing } from './file-choosing.js'
 import { panelMessages } from './messages.js'
 import { element } from './panel-element.js'
 import { refusalMessage } from './refusal-messages.js'
@@ -25,7 +26,7 @@ const choice = find('#collection')
 const feedback = find('#feedback')
 const more = find('#more')
 
-for (const node of document.querySelectorAll('h1, button, label > span')) {
+for (const node of document.querySelectorAll('h1, button, label > span, option')) {
   node.textContent = t(node.textContent)
 }
 for (const node of document.querySelectorAll('[aria-label]')) {
@@ -49,7 +50,9 @@ let submission = null
 let reads = 0
 let busy = false
 
-const saveForm = createSaveForm(() => void saveResource())
+/** What was open in the editor when the user ran the command, until its project is shown. */
+let editorChoice = null
+
 const panel = {
   t,
   language,
@@ -62,9 +65,11 @@ const panel = {
   goTo,
   leaveDrafts,
   isBusy: () => busy,
-  focusSave: () => saveForm.focus('content'),
+  focusSave: (input = 'content') => saveForm.focus(input),
   editors: []
 }
+const files = createFileChoosing(panel)
+const saveForm = createSaveForm(() => void saveResource(), files)
 const rows = createRowEditing(panel, find('#resources'))
 const naming = createCollectionNaming(panel, find('#collection-form'))
 const picking = createCollectionPicking(panel, find('#picker'))
@@ -190,11 +195,12 @@ async function read({ append = false } = {}) {
   say('')
   render()
   sayIfEmpty()
+  rows.checkFiles({ append })
   return true
 }
 
 /** Shows a collection, or every resource, and closes what was open somewhere else. */
-function show(key, collectionId = null) {
+async function show(key, collectionId = null) {
   if (state.key !== key || state.collectionId !== collectionId) {
     if (state.key !== key) {
       state.collections = []
@@ -204,7 +210,28 @@ function show(key, collectionId = null) {
     panel.editors.forEach((editor) => editor.reset())
   }
   render()
-  return read()
+  const shown = await read()
+  if (shown) {
+    await takeEditorChoice()
+  }
+  return shown
+}
+
+async function takeEditorChoice() {
+  const choice = editorChoice
+  editorChoice = null
+  if (!choice || !state.canEdit) {
+    return
+  }
+  if (!choice.editor || choice.key !== state.key) {
+    say(
+      'Open a saved file from a project shared with this plugin, then run the command again.',
+      true
+    )
+    return
+  }
+  saveForm.choose('file')
+  await files.fromEditor(choice.editor)
 }
 
 function goTo(key, collectionId = null) {
@@ -286,12 +313,15 @@ async function change(command, input) {
   }
 }
 
-function missingFrom({ kind, content, purpose }) {
-  if (!content.trim()) {
-    return {
-      input: 'content',
-      message: kind === 'url' ? refusalMessage('invalid_address') : 'Enter the text to save.'
-    }
+const NOTHING_TO_SAVE = {
+  url: refusalMessage('invalid_address'),
+  snippet: 'Enter the text to save.',
+  file: 'Choose a file or folder first.'
+}
+
+function missingFrom({ kind, target, purpose }) {
+  if (!target) {
+    return { input: 'content', message: NOTHING_TO_SAVE[kind] }
   }
   return state.collectionId && !purpose ? { input: 'purpose', message: NEEDS_PURPOSE } : null
 }
@@ -309,10 +339,7 @@ async function saveResource() {
     return
   }
   const input = {
-    target:
-      draft.kind === 'url'
-        ? { kind: 'url', url: draft.content }
-        : { kind: 'snippet', text: draft.content },
+    target: draft.target,
     label: draft.name || null,
     ...(collection
       ? {
@@ -386,6 +413,19 @@ function want(place) {
 onPanelSlot(({ slotId, projectKey }) => {
   if (slotId === 'resources-workspace' && projectKey) {
     want({ key: projectKey, collectionId: projectKey === state.key ? state.collectionId : null })
+  }
+})
+
+onPanelCommand((command, selection) => {
+  if (command !== 'file.save') {
+    return
+  }
+  editorChoice = { key: selection?.projectKey ?? null, editor: selection?.editor ?? null }
+  if (selection) {
+    const { projectKey } = selection
+    want({ key: projectKey, collectionId: projectKey === state.key ? state.collectionId : null })
+  } else if (state.key && !main.hasAttribute('aria-busy')) {
+    void takeEditorChoice()
   }
 })
 
