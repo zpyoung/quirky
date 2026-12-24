@@ -119,11 +119,14 @@ export function fieldsOutsideAllowlist(
 }
 
 // The records' names cannot start with a slash, so a copied path has lost its first one
-const PERSONAL_FOLDER = /(?:^|[/:@])(?:Users|home|root|private|tmp|Volumes)\//i
+const PERSONAL_FOLDER = /(?:^|[/:@])(?:Users|home|root|private|tmp|Volumes|var\/folders)\//i
+const EMAIL_ADDRESS = /[\w.+-]@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}/i
 
-/** Whether text looks like a secret, a credential or a path on somebody's machine. */
+/** Whether text looks like a secret, an email address or a path on somebody's machine. */
 const isPersonalOrSecret = (text: string): boolean =>
-  PERSONAL_FOLDER.test(text) || sanitizeCrashReportString(text, Infinity) !== text
+  PERSONAL_FOLDER.test(text) ||
+  EMAIL_ADDRESS.test(text) ||
+  sanitizeCrashReportString(text, Infinity) !== text
 
 /** Every text in `value`, wherever it is. */
 function textsIn(value: unknown): string[] {
