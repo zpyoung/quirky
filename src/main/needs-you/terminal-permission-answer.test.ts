@@ -25,6 +25,8 @@ import {
   CLAUDE_BASH_TIMEOUT_PERMISSION_SCREENS
 } from '../../shared/__fixtures__/claude-bash-permission-screens'
 
+import { CLAUDE_BASH_ROUND22_SCREENS } from '../../shared/__fixtures__/claude-bash-round22-screens'
+
 vi.mock('../git/worktree', () => ({
   listWorktrees: vi
     .fn()
@@ -81,7 +83,12 @@ async function setup({
   let post: (payload: Record<string, unknown>) => void = () => {}
   const terminal = await createAgentPromptSubmissionRuntime(
     (_runtime, data) => {
-      const last = editor.extraOptions ? 3 : 1
+      const denyRow = dialog.tail.find((line) => /^\s*\d+\. No$/.test(line))
+      const last = denyRow
+        ? Number(/^\s*(\d+)\./.exec(denyRow)?.[1]) - 1
+        : editor.extraOptions
+          ? 3
+          : 1
       if (data === '\x1b[B' || data === '\x1b[A') {
         const next = editor.selected + (data === '\x1b[B' ? 1 : -1)
         editor.selected = editor.wraps
@@ -215,6 +222,60 @@ async function setup({
 }
 
 describe('Claude Bash permissions in Needs you', () => {
+  it.each(
+    CLAUDE_BASH_ROUND22_SCREENS.flatMap((dialog) =>
+      ['allow', 'deny'].map((optionId) => ({ name: dialog.name, dialog, optionId }))
+    )
+  )('answers $optionId safely on the recorded $name screen', async ({ dialog, optionId }) => {
+    const rig = await setup({ dialog, extraOptions: true })
+    if (dialog.warning && optionId === 'allow') {
+      await expect(
+        answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId })
+      ).rejects.toThrow('Claude warns about this command')
+      expect(rig.writes).toEqual([])
+      expect(rig.editor.submitted).toBe(-1)
+      expect(rig.ledger.snapshot()).toHaveLength(1)
+      return
+    }
+    const answer = answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId })
+    await vi.runAllTimersAsync()
+    await answer
+    expect(rig.editor.submitted).toBe(optionId === 'allow' ? 0 : dialog.deny)
+    expect(rig.editor.visited).toEqual(optionId === 'allow' ? [0] : [0, dialog.deny])
+    expect(rig.writes).toEqual(optionId === 'allow' ? ['\r'] : ['\x1b[A', '\r'])
+    expect(rig.ledger.snapshot()).toEqual([])
+  })
+
+  it.each(['allow', 'deny'])(
+    'explains the warning and countdown without sending %s when command lines are off screen',
+    async (optionId) => {
+      const rig = await setup({
+        dialog: {
+          command: 'rm $S/*.png; node $S/shot.mjs $S; echo $?; ls $S/*.png',
+          tail: [
+            ' │ rm $S/*.png; node $S/shot.mjs $S; echo $?; ls $S/*.png',
+            ' ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌',
+            ' │ Dangerous rm operation on possibly-empty variable path: $S/*.png in `rm $S/*.png` (rewrite it as',
+            ' │ "${S:?}"/*.png or use a literal path)',
+            ' ⚠ Claude Code will automatically block this request in 1:10, to avoid holding up an unattended',
+            ' session',
+            ' Do you want to proceed?',
+            ' ❯ 1. Yes',
+            '   2. No',
+            ' ↑ 12 more lines',
+            ' tab to amend · ctrl+x r to report unwanted prompt · esc to cancel'
+          ]
+        }
+      })
+      await expect(
+        answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { optionId })
+      ).rejects.toThrow('dangerous removal; its screen says it will block this request in 1:10')
+      expect(rig.writes).toEqual([])
+      expect(rig.editor.submitted).toBe(-1)
+      expect(rig.ledger.snapshot()).toHaveLength(1)
+    }
+  )
+
   it.each(['desktop', 'phone'] as const)(
     'delivers a one-time Yes from %s and records the answer',
     async (surface) => {

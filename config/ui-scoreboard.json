@@ -129,6 +129,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "w-103-round22-terminal-permissions",
+      "sourceSha": "07bb1d988ebd7b1466b0391208f4ed09bf8be616",
+      "runId": 51515336216,
+      "specs": ["tests/e2e/terminal-permission-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-workflow-pause",
       "sourceSha": "908a35f6b97af8fb29d725832be93b08a4c09003",
       "runId": 49653038103,

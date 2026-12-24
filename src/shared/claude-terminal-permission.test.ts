@@ -10,7 +10,80 @@ import {
   CLAUDE_BASH_TIMEOUT_PERMISSION_SCREENS
 } from './__fixtures__/claude-bash-permission-screens'
 
+import { CLAUDE_BASH_ROUND22_SCREENS } from './__fixtures__/claude-bash-round22-screens'
+
 describe('live Claude Bash permission selection', () => {
+  it.each(CLAUDE_BASH_ROUND22_SCREENS)(
+    'reads the complete recorded $name dialog and preserves its warning',
+    ({ command, tail, deny, warning }) => {
+      expect(claudeBashApprovalSelection({ tail }, command)).toMatchObject({
+        selected: 0,
+        deny,
+        warning
+      })
+      expect(claudeBashApprovalSelection({ tail }, `${command}; rm -rf build`)).toBeNull()
+      expect(claudeBashApprovalSelection({ tail }, command.slice(1))).toBeNull()
+      expect(claudeBashApprovalSelection({ tail, draft: 'My unsent note' }, command)).toBeNull()
+    }
+  )
+
+  it.each(
+    CLAUDE_BASH_ROUND22_SCREENS.filter(({ name }) => name === 'perm7-refused' || name === 'perm10')
+  )('requires both fences and exactly the complete command in $name', ({ command, tail }) => {
+    expect(
+      claudeBashApprovalSelection({ tail: tail.filter((line) => !line.includes('╌')) }, command)
+    ).toBeNull()
+    expect(
+      claudeBashApprovalSelection(
+        {
+          tail: tail.flatMap((line) => (line.trim() === command ? [line, ' rm -rf build'] : [line]))
+        },
+        command
+      )
+    ).toBeNull()
+    expect(
+      claudeBashApprovalSelection(
+        { tail: tail.map((line) => (line.trim() === command ? `${line}; rm -rf build` : line)) },
+        command
+      )
+    ).toBeNull()
+  })
+
+  it.each(CLAUDE_BASH_ROUND22_SCREENS.filter(({ warning }) => warning))(
+    'rejects unrecognized or incomplete notices after the command in $name',
+    ({ command, tail }) => {
+      const changed = tail.map((line) =>
+        line.includes("A variable in this command can't be checked")
+          ? ' An unrecognized warning; rm -rf build'
+          : line
+      )
+      expect(claudeBashApprovalSelection({ tail: changed }, command)).toBeNull()
+      const truncated = tail
+        .filter((line) => !line.trim().startsWith('before it runs'))
+        .map((line) => line.replace(' before it runs', ''))
+      expect(claudeBashApprovalSelection({ tail: truncated }, command)).toBeNull()
+    }
+  )
+
+  it('keeps rule-looking heredoc lines in an unframed legacy command', () => {
+    const command = 'cat <<EOF\n---\ntext\n---\nEOF'
+    expect(
+      claudeBashApprovalSelection(
+        {
+          tail: [
+            ' Bash command',
+            ...command.split('\n').map((line) => `  ${line}`),
+            ' Do you want to proceed?',
+            ' ❯ 1. Yes',
+            '   2. No',
+            ' tab to amend · esc to cancel'
+          ]
+        },
+        command
+      )
+    ).toMatchObject({ selected: 0, deny: 1, warning: false })
+  })
+
   it.each([
     '\u061c',
     '\u200e',
