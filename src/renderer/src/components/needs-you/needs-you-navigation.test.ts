@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { usePluginPanelsStore } from '@/store/plugin-panels'
+import type { PluginHostListEntry } from '../../../../preload/api-types'
 import {
   makeCreatedAgentWorktree,
   seedAlreadyActiveWorktree
@@ -14,6 +16,8 @@ import {
 } from '../../../../shared/structured-agent-session-projection'
 import type { Tab } from '../../../../shared/tab-types'
 import type * as runtimeRpcClient from '@/runtime/runtime-rpc-client'
+import { attachPanelNavigation } from '@/lib/plugin-panel-navigation'
+import { holdKeyOf } from '../../../../shared/avatar/avatar-hold-keys'
 
 const mocks = vi.hoisted(() => ({ callRuntimeRpc: vi.fn(async () => ({ ok: true })) }))
 vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) => ({
@@ -24,6 +28,7 @@ vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) => ({
 import { goToNeedsYouSource } from './needs-you-navigation'
 
 const initialState = useAppStore.getState()
+const initialPlugins = usePluginPanelsStore.getState()
 const worktree = makeCreatedAgentWorktree()
 const LOCAL: NeedsYouHostRef = { hostKey: 'local', environmentId: null, label: 'This computer' }
 const REMOTE: NeedsYouHostRef = {
@@ -81,6 +86,7 @@ beforeEach(() => {
 
 afterEach(() => {
   useAppStore.setState(initialState, true)
+  usePluginPanelsStore.setState(initialPlugins, true)
   vi.restoreAllMocks()
 })
 
@@ -325,5 +331,170 @@ describe('Needs you source navigation', () => {
     expect(useAppStore.getState().activeView).toBe('terminal')
     expect(useAppStore.getState().rightSidebarTab).toBe('checks')
     expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+  })
+
+  describe('a workstream question', () => {
+    const WORKSTREAMS_TAB = 'plugin:quirky.workstreams/workstreams'
+    // the question from the report, raised by the Workstreams plugin with no pane or worktree
+    const question =
+      'What should the week page compare with last week? A) change counts, total and per repo (recommended). B) total and per repo, plus by category. C) one total line per week. (I could not read WRK2-11: the tracker returned scope_denied.'
+    const workstreams: PluginHostListEntry = {
+      pluginKey: 'quirky.workstreams',
+      consentFingerprint: 'sha256-consent',
+      name: 'Workstreams',
+      version: '1.0.0',
+      publisher: 'quirky',
+      status: 'running',
+      needsReconsent: false,
+      generation: 'gen-1',
+      isDev: false,
+      official: true,
+      bundled: true,
+      capabilities: [],
+      panels: [
+        { id: 'workstreams', title: 'Workstreams', location: 'main', tabKey: WORKSTREAMS_TAB }
+      ],
+      commands: [],
+      hasWorker: true,
+      restarts: 0,
+      source: {
+        kind: 'bundled',
+        reference: 'bundled:quirky.workstreams',
+        resolvedCommit: null,
+        contentHash: 'sha256-content'
+      }
+    }
+
+    function workstreamQuestion(host = LOCAL): NeedsYouEntry {
+      const holdKey = `plugin-approval:${host.hostKey}:quirky.workstreams:project:digest:corr-1`
+      return entry(
+        {
+          kind: 'workstream-decision',
+          source: { kind: 'plugin-choice', id: holdKey },
+          holdKey,
+          title: question.slice(0, 200),
+          context: question,
+          originalText: question,
+          answerOptions: [
+            { id: 'a', label: 'A' },
+            { id: 'b', label: 'B' },
+            { id: 'c', label: 'C' }
+          ],
+          origin: {
+            projectLabel: 'workday-digest-service',
+            workspaceLabel: 'Workstreams',
+            workspaceKind: null,
+            worktreeId: null,
+            paneKey: null,
+            workstreamId: null,
+            workstreamLabel: null,
+            loopLabel: null,
+            agentLabel: null
+          }
+        },
+        host
+      )
+    }
+
+    function workstreamsTabs() {
+      return (useAppStore.getState().unifiedTabsByWorktree[worktree.id] ?? []).filter(
+        (tab) => tab.contentType === 'plugin' && tab.entityId === WORKSTREAMS_TAB
+      )
+    }
+
+    it('opens the Workstreams page in the current workspace', () => {
+      usePluginPanelsStore.setState({ plugins: [workstreams] })
+      useAppStore.setState({ activeView: 'tasks' })
+
+      expect(goToNeedsYouSource(workstreamQuestion())).toBe(true)
+
+      expect(useAppStore.getState().activeView).toBe('terminal')
+      expect(useAppStore.getState().activeWorktreeId).toBe(worktree.id)
+      expect(workstreamsTabs()).toHaveLength(1)
+      expect(useAppStore.getState().activeTabTypeByWorktree[worktree.id]).toBe('plugin')
+    })
+
+    // the hold key Workstreams gives WRK2-11's question: its project and decision id
+    const wrk211HoldKey = holdKeyOf({
+      kind: 'plugin-approval',
+      hostId: 'local',
+      pluginKey: 'quirky.workstreams',
+      projectKey: 'project:workday-digest-service',
+      correlationId: 'dec_3f9a1c2b7e'
+    })
+
+    function sentTo(tabId: string) {
+      const sent: unknown[] = []
+      attachPanelNavigation({ tabId, generation: 'gen-1' }, (command) => sent.push(command))()
+      return sent
+    }
+
+    it.each([
+      ['a new tab', false],
+      ['the tab already open', true]
+    ])('sends the question’s project and decision to %s', (_case, alreadyOpen) => {
+      usePluginPanelsStore.setState({ plugins: [workstreams] })
+      const question = {
+        ...workstreamQuestion(),
+        item: { ...workstreamQuestion().item, holdKey: wrk211HoldKey }
+      }
+      if (alreadyOpen) {
+        expect(goToNeedsYouSource(workstreamQuestion())).toBe(true)
+      }
+
+      expect(goToNeedsYouSource(question)).toBe(true)
+
+      expect(workstreamsTabs()).toHaveLength(1)
+      expect(sentTo(workstreamsTabs()[0].id)).toEqual([
+        {
+          slotId: 'workstreams-workspace',
+          projectKey: 'project:workday-digest-service',
+          resourceId: 'dec_3f9a1c2b7e'
+        }
+      ])
+    })
+
+    it('opens the page without a target when the hold key does not parse', () => {
+      usePluginPanelsStore.setState({ plugins: [workstreams] })
+
+      expect(goToNeedsYouSource(workstreamQuestion())).toBe(true)
+
+      expect(sentTo(workstreamsTabs()[0].id)).toEqual([])
+    })
+
+    it('focuses the Workstreams tab already open instead of adding another', () => {
+      usePluginPanelsStore.setState({ plugins: [workstreams] })
+
+      expect(goToNeedsYouSource(workstreamQuestion())).toBe(true)
+      expect(goToNeedsYouSource(workstreamQuestion())).toBe(true)
+
+      expect(workstreamsTabs()).toHaveLength(1)
+    })
+
+    it.each([
+      ['the plugin is turned off', { ...workstreams, status: 'disabled' as const }],
+      ['the plugin waits for its update to be reviewed', { ...workstreams, needsReconsent: true }],
+      ['the plugin has no page', { ...workstreams, panels: [] }]
+    ])('reports it cannot open when %s', (_case, plugin) => {
+      usePluginPanelsStore.setState({ plugins: [plugin] })
+
+      expect(goToNeedsYouSource(workstreamQuestion())).toBe(false)
+      expect(workstreamsTabs()).toHaveLength(0)
+    })
+
+    it('reports it cannot open without an active workspace', () => {
+      usePluginPanelsStore.setState({ plugins: [workstreams] })
+      useAppStore.setState({ activeWorktreeId: null, activeView: 'settings' })
+
+      expect(goToNeedsYouSource(workstreamQuestion())).toBe(false)
+      expect(useAppStore.getState().activeView).toBe('settings')
+    })
+
+    it('does not open the local Workstreams page for a paired host question', () => {
+      usePluginPanelsStore.setState({ plugins: [workstreams] })
+
+      expect(goToNeedsYouSource(workstreamQuestion(REMOTE))).toBe(false)
+      expect(workstreamsTabs()).toHaveLength(0)
+    })
   })
 })

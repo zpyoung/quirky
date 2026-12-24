@@ -78,6 +78,7 @@
         "resolved": "Resolved"
       },
       "cancelFailed": "Couldn't cancel it at its source.",
+      "goToFailed": "Couldn't open where this came from in this window.",
       "moreActions": "More actions",
       "count": {
         "none": "Nothing needs you",
