@@ -104,7 +104,13 @@ A hook counts as unsupported only when it never ran and the guide shipped with t
 
 ### Modules
 
-`chat` needs only a chat with no extension loaded. `managed-extension` needs the extension to load, a hook the build lacks to be harmless, and a chat to survive every optional hook failing. The other hook modules each depend on their own checks, so one failed hook turns off one module.
+`chat` needs only a chat with no extension loaded. `managed-extension` needs the extension to load and a hook the build lacks to be harmless. Each other module lists the hooks it uses in `PI_BOLT_HARNESS_MODULES`.
+
+A lost hook turns off every module that uses it, any module that requires one of those, and nothing else. Most hooks serve one module, but `tool_call` serves `tool-trace`, `edit-undo` and `tool-guard`, `tool_result` serves `edit-undo` and `output-trimming`, and `before_provider_request` serves `request-options`, which the signed compaction workaround and context clearing both require.
+
+A check therefore also throws an error in the hooks it relies on and needs the chat to go on. An error in `tool_call` blocks the call on purpose, so `broken-extension` tests that one. It used to break `before_provider_request` too, which now belongs to `change-request`.
+
+`run-hook-isolation.mjs <program>` proves this on a real build. For each hook it runs the local checks twice, once as if the build lacked the hook and once as if an error in it ended `pi-bolt`. It fails when another module is lost, when a dependent one isn't, or when a missing hook isn't recorded as `unsupported`. It leaves out the paid checks, so it can't show what `claude-context-clearing` loses without `provider_stream_event`. It takes about a minute.
 
 Compaction has three separate entries:
 
@@ -114,4 +120,4 @@ Compaction has three separate entries:
 
 ### CI
 
-`.github/workflows/pi-bolt-compatibility.yml` runs the local checks on the releases in `pinned-releases.json`, after checking each signature and checksum, and compares them with the committed results. After a change to the test extension or a check, run the workflow, download its reports and commit them. To add macOS results, dispatch it with `darwin-arm64`: that run fails until its reports are committed.
+`.github/workflows/pi-bolt-compatibility.yml` runs the local checks on the releases in `pinned-releases.json`, after checking each signature and checksum, and compares them with the committed results. It then runs `run-hook-isolation.mjs` on each. After a change to the test extension or a check, run the workflow, download its reports and commit them. The committed reports cover `linux-x64` only, so none yet describes a platform Quirky runs on. To add macOS results, dispatch the workflow with `darwin-arm64` once it is on the default branch: that run fails until its reports are committed.
