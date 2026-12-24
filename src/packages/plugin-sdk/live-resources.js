@@ -302,7 +302,13 @@ function continuityProblem(held, { kind, cursor, reset, base }) {
     return kind === 'snapshot' ? null : 'gap'
   }
   if (kind === 'snapshot' && reset !== null) {
-    return null
+    // Two reads can finish out of order. Only `cursor_ahead` means that the provider went back.
+    const isLate =
+      reset !== 'cursor_ahead' &&
+      cursor.schema === held.cursor.schema &&
+      cursor.epoch === held.cursor.epoch &&
+      cursor.revision < held.cursor.revision
+    return isLate ? 'regressed' : null
   }
   if (cursor.schema !== held.cursor.schema) {
     return 'schema_changed'

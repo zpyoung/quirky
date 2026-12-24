@@ -119,6 +119,13 @@ test('shows nothing after a grant is lost and starts over once it returns', asyn
   assert.equal(host.requests.at(-1).since, null)
 })
 
+test('never continues a held view with a build that took over its key', async () => {
+  const { host, show } = await probe()
+  await show()
+  host.offered = { ...declared, keyspace: 2 }
+  assert.deepEqual(await show(), { status: 'unavailable', reason: 'replaced' })
+})
+
 test('reopens a saved address as the same build or not at all', async () => {
   const before = await probe()
   const { address } = await before.show()

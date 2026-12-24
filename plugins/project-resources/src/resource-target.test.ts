@@ -178,3 +178,9 @@ it('refuses a live address from another project or host', () => {
     )
   }
 })
+
+it('refuses a live address whose key is a credential', () => {
+  const key = `ghp_${'a1'.repeat(18)}`
+  const address = { ...SAVED_BUILD_ADDRESS, projectKey: 'project:app', key }
+  expect(refusal({ kind: 'live', address })).toMatchObject({ code: 'credentials_refused' })
+})

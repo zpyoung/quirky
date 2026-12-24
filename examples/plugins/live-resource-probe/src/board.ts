@@ -60,6 +60,10 @@ export class Board {
         this.views.set(id, next.view)
         return shown(next.view)
       }
+      // The key names something else now, so opening it again would show the wrong build.
+      if (next.status === 'refused' && next.reason === 'replaced') {
+        return { status: 'unavailable', reason: 'replaced' }
+      }
     }
     return { status: 'unavailable', reason: 'unreadable_frame' }
   }

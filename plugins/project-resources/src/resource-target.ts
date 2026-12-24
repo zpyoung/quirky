@@ -2,6 +2,7 @@ import type { ProjectCatalog } from '@quirky/plugin-sdk'
 import { resourceIdentity } from '@quirky/plugin-sdk/live-resources'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { holdsCredential } from './address-credentials'
 import { ReferenceRefusal } from './reference-refusal'
 import { normalizeRelativePath } from './relative-path'
 import { liveAddressSchema, OWNING_HOST, type ResourceSource } from './resource-entry'
@@ -89,6 +90,9 @@ export function resolveTarget(
       const { address } = target
       if (address.projectKey !== projectKey || address.hostId !== OWNING_HOST) {
         throw new ReferenceRefusal('invalid_argument')
+      }
+      if (holdsCredential(address.key)) {
+        throw new ReferenceRefusal('credentials_refused')
       }
       return { kind: 'live', identity: resourceIdentity(address), name: address.key, address }
     }

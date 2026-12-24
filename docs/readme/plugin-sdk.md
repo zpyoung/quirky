@@ -768,6 +768,7 @@ changed. Apply each frame with `applyResourceFrame(held, frame, expected)` from
 | --------- | ------------------------------------------------------------------------- |
 | `updated` | Show the new `view`.                                                      |
 | `refused` | Keep the held view as it is and open again without `since`.               |
+|           | If the reason is `replaced`, drop the view: the key names something else. |
 | `closed`  | Drop the held view. The reason says whether it expired, was revoked, etc. |
 
 Every call checks both plugins' approval, declarations and project grants, before and after the
@@ -815,13 +816,13 @@ new field can't reach a reader of an older version. A new field needs a new sche
 Save `frame.address`, never the view or its cursor. It holds the host, provider, project, type,
 keyspace, key and schema version. It grants nothing, and opening it checks today's access.
 
-| Change in the provider                        | Opening the saved address                              |
-| --------------------------------------------- | ------------------------------------------------------ |
-| Reload, update, restart, new title            | The same resource. Held cursors may get a reset.       |
-| Saved version dropped, but both know another  | The same resource in the other version. Save it again. |
-| No shared version                             | `unsupported_version`. Keep the reference.             |
-| Resource deleted                              | `missing`, even if another one now has the same title  |
-| Keys now mean other things, `keyspace` raised | `replaced`. It never opens what has the key now.       |
+| Change in the provider                        | Opening the saved address                             |
+| --------------------------------------------- | ----------------------------------------------------- |
+| Reload, update, restart, new title            | The same resource. Held cursors may get a reset.      |
+| Saved version dropped, but both know another  | The same resource in the other version.               |
+| No shared version                             | `unsupported_version`. Keep the reference.            |
+| Resource deleted                              | `missing`, even if another one now has the same title |
+| Keys now mean other things, `keyspace` raised | `replaced`. It never opens what has the key now.      |
 
 Keys must be opaque IDs that you never reuse within a keyspace, and never titles or paths. Two
 addresses name the same resource when `resourceIdentity` is equal, which ignores the schema version.

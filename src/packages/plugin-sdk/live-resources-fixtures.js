@@ -316,6 +316,18 @@ export const RESOURCE_FRAME_FIXTURES = [
     replacement
   ),
   stream(
+    'late older reset',
+    [snapshot, change, { ...snapshot, reset: 'cursor_compacted' }],
+    ['updated', 'updated', 'regressed'],
+    { revision: 6, records: { linux: record('linux', 'passed').value } }
+  ),
+  stream(
+    'provider that went back to an older revision',
+    [snapshot, change, { ...snapshot, reset: 'cursor_ahead' }],
+    Array(3).fill('updated'),
+    held
+  ),
+  stream(
     'unknown schema',
     [
       {
