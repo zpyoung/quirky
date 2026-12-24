@@ -94,7 +94,7 @@ export function assembleArm(armId, role, outcomeOf, changes = {}) {
 
 /** A consistent export of one repetition, for tests that need particular outcomes. */
 export function assembleRunRecords(arms) {
-  return {
+  const value = {
     contract: RUN_RECORDS_CONTRACT,
     version: RUN_RECORDS_CONTRACT_VERSION,
     corpus: {
@@ -119,4 +119,6 @@ export function assembleRunRecords(arms) {
       })
     )
   }
+  // A JSON copy shares nothing, so a test can edit one record without changing the others.
+  return JSON.parse(JSON.stringify(value))
 }
