@@ -303,7 +303,6 @@ export function NeedsYouRow({
         {!expanded && item.command ? <CommandLine command={item.command} /> : null}
         {!expanded &&
         item.source.kind === TERMINAL_APPROVAL_SOURCE_KIND &&
-        item.answerShape === 'none' &&
         item.permissionWarning ? (
           <p className="text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
             {item.permissionWarning}

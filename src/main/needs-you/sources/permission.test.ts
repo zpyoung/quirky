@@ -178,6 +178,54 @@ describe('PermissionSource', () => {
     dispose()
   })
 
+  // the countdown and removal lines are the user's own terminal text from rounds 20 and 22
+  it.each([
+    {
+      name: 'a countdown alone keeps Yes and No',
+      notice: [
+        ' ⚠ Claude Code will automatically block this request in 1:32, to avoid holding up an unattended',
+        ' session'
+      ],
+      answerShape: 'allow-deny',
+      warning:
+        '⚠ Claude Code will automatically block this request in 1:32, to avoid holding up an unattended session'
+    },
+    {
+      name: 'a removal warning with its countdown stays terminal-only',
+      notice: [
+        ' │ Dangerous rm operation on possibly-empty variable path: $S/*.png in `rm $S/*.png` (rewrite it as',
+        ' │ "${S:?}"/*.png or use a literal path)',
+        ' ⚠ Claude Code will automatically block this request in 1:10, to avoid holding up an unattended',
+        ' session'
+      ],
+      answerShape: 'none',
+      warning:
+        'Dangerous rm operation on possibly-empty variable path: $S/*.png in `rm $S/*.png` (rewrite it as "${S:?}"/*.png or use a literal path) ⚠ Claude Code will automatically block this request in 1:10, to avoid holding up an unattended session'
+    }
+  ])('says Claude will block the request by itself: $name', ({ notice, answerShape, warning }) => {
+    const { source, state, open, dispose } = setup()
+    const command = 'rm $S/*.png; node $S/shot.mjs $S; echo $?; ls $S/*.png'
+    state.row = row({
+      state: 'waiting',
+      interactivePrompt: deriveInteractivePrompt('Bash', { command }, 'PermissionRequest')
+    })
+    state.screen = [
+      ' Bash command',
+      ' Retake the week screenshots',
+      ` ${'╌'.repeat(100)}`,
+      ` │ ${command}`,
+      ` ${'╌'.repeat(100)}`,
+      ...notice,
+      ' Do you want to proceed?',
+      ' ❯ 1. Yes',
+      '   2. No',
+      ' tab to amend · ctrl+x r to report unwanted prompt · esc to cancel'
+    ]
+    source.observe(moved('needs-you'))
+    expect(open()[0]).toMatchObject({ answerShape, permissionWarning: warning, context: warning })
+    dispose()
+  })
+
   it('removes inline answers when a verified dialog becomes unreadable, without replacing the item', () => {
     const { source, state, open, dispose } = setup()
     state.row = row({

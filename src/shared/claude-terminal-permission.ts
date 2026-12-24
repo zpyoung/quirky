@@ -200,7 +200,7 @@ export function claudeBashApprovalSelection(
   return { selected: selected[0], deny, labels: rows.map((row) => row.label), warning: hasWarning }
 }
 
-/** Displays Claude's fenced warning even when the command cannot be verified for an answer. */
+/** Displays Claude's fenced warning or auto-block countdown, even when the command cannot be verified for an answer. */
 export function claudeBashPermissionWarning(screen: readonly string[]): string | null {
   const question = screen.findLastIndex((line) => line.trim() === 'Do you want to proceed?')
   if (question === -1) {
@@ -214,7 +214,7 @@ export function claudeBashPermissionWarning(screen: readonly string[]): string |
   const notice = body.slice(fence + 1).map((line) => line.replace(/^\s*│ ?/, '').trim())
   if (
     !notice.some((line) =>
-      /^(?:Dangerous rm operation|Claude Code\b|This .+ command\b|A variable in this command can't be checked)/.test(
+      /^(?:Dangerous rm operation|(?:⚠\s*)?Claude Code\b|This .+ command\b|A variable in this command can't be checked)/.test(
         line
       )
     )

@@ -30,6 +30,25 @@ const permissions = [
     terminalOnly: false,
     warning: null
   },
+  {
+    name: 'countdown',
+    command: 'rm $S/*.png; node $S/shot.mjs $S; echo $?; ls $S/*.png',
+    lines: [
+      ' Bash command',
+      ' Retake the week screenshots',
+      ' ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌',
+      ' │ rm $S/*.png; node $S/shot.mjs $S; echo $?; ls $S/*.png',
+      ' ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌',
+      ' ⚠ Claude Code will automatically block this request in 1:32,',
+      ' to avoid holding up an unattended',
+      ' session'
+    ],
+    labels: ['Yes', 'No'],
+    review: false,
+    terminalOnly: false,
+    warning:
+      '⚠ Claude Code will automatically block this request in 1:32, to avoid holding up an unattended session'
+  },
   ...CLAUDE_BASH_ROUND22_SCREENS.filter(
     ({ name }) => name === 'perm7-refused' || name === 'perm10'
   ).map((dialog) => ({
@@ -193,6 +212,9 @@ finally:
       }
       await expect(row.getByRole('button', { name: 'Yes', exact: true })).toBeVisible()
       await expect(row.getByRole('button', { name: 'No', exact: true })).toBeVisible()
+      if (permission.warning) {
+        await expect(row.getByText(permission.warning, { exact: true })).toBeVisible()
+      }
       await expect(page.getByRole('button', { name: '1 needs you', exact: true })).toBeVisible()
       await page.screenshot({
         path: testInfo.outputPath(
