@@ -38,6 +38,7 @@ function bound(name, applicability, reasons, shared) {
   return fixture(name, applicability, reasons, { recorded: shared, current: shared })
 }
 
+const uncoercible = { toString: 1, valueOf: 1 }
 const dirty = { ...worktree, changes: sha('4') }
 const folder = { kind: 'folder-manifest', manifest: sha('5') }
 const buffer = { kind: 'unsaved-buffer', buffer: sha('6') }
@@ -119,6 +120,17 @@ export const CHECK_RESULT_FIXTURES = [
   ),
   bound('unknown environment', 'unavailable', ['environment_unknown'], { environment: null }),
   bound('unknown test definition', 'unavailable', ['test_unknown'], { testDigest: null }),
+  fixture('stale mark about other inputs', 'stale', ['input_changed'], {
+    recorded: { status: 'stale' },
+    current: { input: dirty }
+  }),
+  // Wire JSON can hold objects that throw when turned into a string or a property key.
+  fixture('input kind that is not text', 'unavailable', ['malformed_result'], {
+    recorded: { input: { kind: uncoercible } }
+  }),
+  fixture('observation time that is not text', 'unavailable', ['malformed_result'], {
+    recorded: { observedAt: uncoercible }
+  }),
   fixture('newer result version', 'unavailable', ['unsupported_version'], {
     recorded: { version: 2 }
   }),
@@ -140,3 +152,26 @@ export const CHECK_RESULT_FIXTURES = [
   status('unavailable', 'unavailable', 'check_cannot_run'),
   fixture('marked stale', 'stale', ['marked_stale'], { recorded: { status: 'stale' } })
 ]
+
+/** What Pipelines records for one passing check, so other consumers read a produced value. */
+export const PIPELINE_GATE_RESULT = {
+  version: 1,
+  checkId: 'verify:tests-pass',
+  member: { key: 'service', host: 'local' },
+  input: worktree,
+  testDigest: '928254c4e71025dd3a77a0a628c12d53e1e296d18597b4f95a138e4eb846f473',
+  configDigest: '96e3f506ab91968e749a3585348c9e5d14ff572c94b16005b73faba1003657b4',
+  environment: 'snapshot:local',
+  requirementRevision: null,
+  grant: { id: 'lease-1', revision: '1' },
+  attempt: 1,
+  status: 'passed',
+  reason: 'check_verified',
+  observedAt: '2026-12-24T10:00:00.000Z',
+  evidence: [
+    {
+      id: 'gate_09e06287ae07b3af391ddfe268d17889',
+      digest: '839a0bf06650ec6b1cf8a35a4fd7c22ba0dd8ae7435ee09580af29ec1347af5c'
+    }
+  ]
+}

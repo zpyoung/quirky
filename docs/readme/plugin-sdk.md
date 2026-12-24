@@ -702,12 +702,16 @@ value unreadable.
 and returns `{ applicability, reasons }`. Both arguments are validated, so pass wire data as
 received. It never throws on a bad value.
 
-| Applicability    | When                                                                                                                                    |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `applies`        | `status` is `passed` and every binding is known and equal                                                                               |
-| `stale`          | The input, test, configuration, environment, requirement, grant or attempt changed                                                      |
-| `unavailable`    | A value is unreadable, an input, test, configuration or environment is unknown, or the check was unavailable                            |
-| `not-certifying` | It's another check or member, or the check failed, is pending, was canceled or was skipped. A result recorded as `stale` reads `stale`. |
+| Applicability    | When                                                                                                         |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ |
+| `applies`        | `status` is `passed` and every binding is known and equal                                                    |
+| `stale`          | The input, test, configuration, environment, requirement, grant or attempt changed                           |
+| `unavailable`    | A value is unreadable, an input, test, configuration or environment is unknown, or the check was unavailable |
+| `not-certifying` | It's another check or member, or the check failed, is pending, was canceled or was skipped                   |
+
+A result recorded as `stale` reads `stale`. Its reason is `marked_stale` when it's about the
+current bindings, and otherwise names what differs. A consumer picking among records lets a newest
+`marked_stale` one withdraw an older pass.
 
 Only `applies` certifies. An owner who approves an unavailable or waived check makes a decision
 in that engine. The result stays `unavailable` or `skipped` and never becomes `passed`.
@@ -733,13 +737,22 @@ their expected answers. Run them in each consumer.
 
 ### Current producers
 
-Pipelines maps a gate result in `plugins/pipelines/src/gates/gate-check-result.ts`. The host
+Pipelines maps a gate result in `plugins/pipelines/src/gates/gate-check-result.ts`. A review
+result also binds the stage's prompt, skill, cast and rounds, the review round and the latest
+verdict, so it doesn't carry to another revision, definition, round or verdict. A relayed review
+pass is `unavailable` with `reviewer_pass_relayed`. A `draft-pr-open` result is `unavailable` with
+`review_state_unbound`, because nothing binds the pull request's state. The attempt to expect is
+the member's own latest recorded one, so another member's failure doesn't supersede it. The host
 reports no digest of uncommitted files or folder contents, so only a clean Git checkout, read
 before and after the check, gets a known input. A dirty worktree or a folder is `unavailable`.
 The caller supplies `environment` and `grant`. The engine doesn't store or enforce these values
 yet. `src/shared/required-check-assessment.ts` reads them without Pi or Pipelines.
 
 `sourceChanged` on an isolated execution snapshot also covers the contents of untracked,
-non-ignored files. The host can compare up to 10,000 such files and 256 MiB. Above that, or when
+non-ignored files. An untracked symlink is copied into the snapshot as a link, and only its
+target text is compared: a change to a target outside the snapshot, including one reached by an
+absolute path back into the worktree, goes unnoticed, and a check that writes through such a link
+writes to that target. A relative link to an ignored file dangles in the snapshot, as ignored files
+aren't copied. The host can compare up to 10,000 such files and 256 MiB. Above that, or when
 one can't be read, a check doesn't start (`git_unreadable`), and one that grew past the limit
 while running reports `sourceChanged: true`.

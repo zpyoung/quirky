@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { assessCheckResult, type CheckExpectation } from '../packages/plugin-sdk/check-results'
-import { CHECK_RESULT_FIXTURES } from '../packages/plugin-sdk/check-results-fixtures'
+import {
+  CHECK_RESULT_FIXTURES,
+  PIPELINE_GATE_RESULT
+} from '../packages/plugin-sdk/check-results-fixtures'
 import { assessRequiredChecks } from './required-check-assessment'
 
 const digest = (character: string) => character.repeat(64)
@@ -58,6 +61,33 @@ describe('assessRequiredChecks', () => {
     ])
   })
 
+  it('lets a newer stale mark for these inputs withdraw an older pass', () => {
+    const withdrawn = { ...passed(service, '2026-12-24T11:00:00.000Z'), status: 'stale' }
+
+    expect(assessRequiredChecks([service], [passed(service), withdrawn])[0]).toMatchObject({
+      applicability: 'stale',
+      reasons: ['marked_stale']
+    })
+  })
+
+  it('keeps a current pass over a later stale mark about other inputs', () => {
+    const other = { ...service, input: { kind: 'folder-manifest' as const, manifest: digest('d') } }
+    const withdrawn = { ...passed(other, '2026-12-24T11:00:00.000Z'), status: 'stale' }
+
+    expect(assessRequiredChecks([service], [passed(service), withdrawn])[0]).toMatchObject({
+      applicability: 'applies'
+    })
+  })
+
+  it('assesses every check when one record carries a time that is not text', () => {
+    const broken = { ...passed(service), observedAt: { toString: 1, valueOf: 1 } }
+
+    expect(assessRequiredChecks([service, web], [...records, broken])).toMatchObject([
+      { applicability: 'applies' },
+      { applicability: 'applies' }
+    ])
+  })
+
   it('never certifies a check no harness recorded', () => {
     expect(assessRequiredChecks([service], [passed(web), null, 'passed'])[0]).toMatchObject({
       applicability: 'unavailable',
@@ -76,5 +106,43 @@ describe('assessRequiredChecks', () => {
       applicability: 'not-certifying',
       reasons: ['status_failed', 'check_failed']
     })
+  })
+})
+
+describe('a result Pipelines produced', () => {
+  const {
+    status: _status,
+    reason: _reason,
+    observedAt: _observedAt,
+    evidence: _evidence,
+    ...current
+  } = PIPELINE_GATE_RESULT
+  const other = digest('e')
+
+  // The reasons match the Pipeline's own cases in gate-check-result.test.ts.
+  it.each<[string, Partial<CheckExpectation>, string, string[]]>([
+    ['nothing changed', {}, 'applies', []],
+    ['the test', { testDigest: other }, 'stale', ['test_changed']],
+    ['the gate config', { configDigest: other }, 'stale', ['config_changed']],
+    ['the grant', { grant: null }, 'stale', ['grant_changed']],
+    ['the environment', { environment: 'snapshot:other' }, 'stale', ['environment_changed']],
+    [
+      'the commit',
+      { input: { kind: 'git-worktree', base: null, head: 'b'.repeat(40), changes: 'clean' } },
+      'stale',
+      ['input_changed']
+    ],
+    [
+      'an uncommitted edit',
+      { input: { kind: 'unavailable', reason: 'dirty_content_unknown' } },
+      'unavailable',
+      ['current_input_unavailable', 'dirty_content_unknown']
+    ],
+    // Records are looked up by member, so another member simply has none.
+    ['the member', { member: { key: 'web', host: 'local' } }, 'unavailable', ['missing_result']]
+  ])('is judged the same after %s', (_name, change, applicability, reasons) => {
+    expect(
+      assessRequiredChecks([{ ...current, ...change }], [PIPELINE_GATE_RESULT])[0]
+    ).toMatchObject({ applicability, reasons })
   })
 })

@@ -1,6 +1,7 @@
 import type { ExecutionSnapshotStateQuery, ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import { redactDiagnostic } from '../history/usage-cost-rollup'
+import { currentReviewVerdict, reviewVerdictDigest } from './gate-member-results'
 import type { MemberGateCheckResult, PipelineRunRecord, StageRunState } from '../engine/run-state'
 
 export async function evaluateReviewerGateMembers(
@@ -38,14 +39,13 @@ export async function evaluateReviewerGateMembers(
       inputFingerprint: fingerprint,
       attempt: stageState.attempts + 1,
       round: stageState.round,
+      reviewVerdictDigest: reviewVerdictDigest(currentReviewVerdict(stageState, member.memberKey)),
       at
     })
   }
 
   for (const member of members) {
-    const verdict = stageState.verdicts.findLast(
-      (v) => v.round === stageState.round && v.memberKey === member.memberKey
-    )
+    const verdict = currentReviewVerdict(stageState, member.memberKey)
 
     if (!verdict) {
       push(
@@ -135,7 +135,7 @@ export async function evaluateReviewerGateMembers(
     push(
       member,
       'verified',
-      'reviewer_passed',
+      verdict.relayed ? 'reviewer_pass_relayed' : 'reviewer_passed',
       verdict.independenceUnchecked
         ? `Reviewer passed (Quirky did not check that the reviewer is a different agent)${verdict.summary ? `: ${verdict.summary}` : '.'}`
         : verdict.summary || 'Independent reviewer passed.',

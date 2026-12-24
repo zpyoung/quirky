@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createServer } from 'node:net'
-import { mkdtemp, mkdir, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, mkdir, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -18,6 +18,7 @@ import {
 import { PluginWorkflows } from './plugin-workflows'
 
 const execFileAsync = promisify(execFile)
+type Overlay = { relativePath: string; content: string }
 const tempDirs: string[] = []
 
 async function makeTempDir(prefix: string): Promise<string> {
@@ -289,6 +290,59 @@ describe('executionSnapshots@1', () => {
     )
 
     expect(result).toMatchObject({ status: 'completed', sourceChanged: false })
+  })
+
+  async function runNow(repoDir: string, command: string, overlays = [] as Overlay[]) {
+    const host = createExecutionSnapshotsHost({
+      profileDirectory: await makeTempDir('quirky-snap-profile-'),
+      async resolveWorkspace() {
+        return { kind: 'git', path: repoDir, remote: false }
+      },
+      countActiveSessions: () => 0
+    })
+    return host.run(
+      'lab.snapshot-probe',
+      {
+        operationId: 'op-now',
+        projectKey: 'project:p1',
+        workspaceId: 'worktree:wt-1',
+        overlays,
+        command,
+        timeoutSeconds: 30
+      },
+      new AbortController().signal
+    )
+  }
+
+  it('copies an untracked nested folder, keeping the executable bit', async () => {
+    const { repoDir } = await createRepo()
+    await mkdir(join(repoDir, 'newdir', 'deep'), { recursive: true })
+    const script = join(repoDir, 'newdir', 'deep', 'run.sh')
+    await writeFile(script, '#!/bin/sh\necho ran\n', 'utf8')
+    await chmod(script, 0o755)
+
+    expect(await runNow(repoDir, './newdir/deep/run.sh')).toMatchObject({
+      status: 'completed',
+      exitCode: 0,
+      stdout: 'ran\n',
+      sourceChanged: false
+    })
+  })
+
+  it('copies an untracked symlink as a link and never writes an overlay through it', async () => {
+    const { repoDir } = await createRepo()
+    const outside = await makeTempDir('quirky-snap-outside-')
+    const target = join(outside, 'target.txt')
+    await writeFile(target, 'outside\n', 'utf8')
+    await symlink(target, join(repoDir, 'link.txt'))
+    await symlink(target, join(repoDir, 'test.txt'))
+
+    expect(
+      await runNow(repoDir, 'readlink link.txt && cat test.txt', [
+        { relativePath: 'test.txt', content: 'overlay\n' }
+      ])
+    ).toMatchObject({ status: 'completed', exitCode: 0, stdout: `${target}\noverlay\n` })
+    expect(await readFile(target, 'utf8')).toBe('outside\n')
   })
 
   it('never reports untracked content too large to hash as unchanged', async () => {

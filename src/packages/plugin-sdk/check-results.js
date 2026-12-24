@@ -54,7 +54,10 @@ function nullable(value, pattern) {
 }
 
 function isInput(input) {
-  const fields = Object.hasOwn(INPUT_FIELDS, input?.kind) ? INPUT_FIELDS[input.kind] : null
+  const fields =
+    typeof input?.kind === 'string' && Object.hasOwn(INPUT_FIELDS, input.kind)
+      ? INPUT_FIELDS[input.kind]
+      : null
   return (
     fields !== null &&
     hasExactKeys(input, ['kind', ...Object.keys(fields)]) &&
@@ -172,9 +175,6 @@ export function assessCheckResult(result, expected) {
   if (result.member.key !== expected.member.key || result.member.host !== expected.member.host) {
     return verdict('not-certifying', ['member_mismatch'])
   }
-  if (result.status === 'stale') {
-    return verdict('stale', ['marked_stale'])
-  }
   const unknown = unknownCoverage(result, expected)
   if (unknown.length > 0) {
     return verdict('unavailable', unknown)
@@ -185,6 +185,10 @@ export function assessCheckResult(result, expected) {
   }
   if (result.status === 'passed') {
     return verdict('applies', [])
+  }
+  // Last, so `marked_stale` says the withdrawn result is about these inputs.
+  if (result.status === 'stale') {
+    return verdict('stale', ['marked_stale'])
   }
   return verdict(result.status === 'unavailable' ? 'unavailable' : 'not-certifying', [
     `status_${result.status}`,

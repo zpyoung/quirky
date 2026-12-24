@@ -1,7 +1,13 @@
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { StageGate } from '../domain/pipeline-schema'
-import type { GateCheckOutcome, MemberGateCheckResult, StageRunState } from '../engine/run-state'
+import type {
+  GateCheckOutcome,
+  MemberGateCheckResult,
+  StageRunState,
+  StageVerdict
+} from '../engine/run-state'
 import { redactDiagnostic } from '../history/usage-cost-rollup'
+import { sha256Hex } from '../store/pipelines-db'
 
 /** One member's gate check result for the current attempt and round, with its output redacted. */
 export function makeResult(
@@ -28,6 +34,20 @@ export function makeResult(
     round: stageState.round,
     at
   }
+}
+
+/** The verdict a reviewer gate reads for this member: the latest one in the current round. */
+export function currentReviewVerdict(
+  stageState: StageRunState,
+  memberKey: string
+): StageVerdict | undefined {
+  return stageState.verdicts.findLast(
+    (verdict) => verdict.round === stageState.round && verdict.memberKey === memberKey
+  )
+}
+
+export function reviewVerdictDigest(verdict: StageVerdict | undefined): string {
+  return sha256Hex(JSON.stringify(verdict ?? null))
 }
 
 /** The command an evidence gate runs: the stage's declared or locked test, else its own. */

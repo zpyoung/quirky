@@ -1,4 +1,4 @@
-import type { CheckApplicability } from './check-results.js'
+import type { CheckApplicability, CheckResult } from './check-results.js'
 
 /** Results and expectations are untyped: several cases are deliberately unreadable. */
 export const CHECK_RESULT_FIXTURES: ({
@@ -6,3 +6,5 @@ export const CHECK_RESULT_FIXTURES: ({
   result: Record<string, unknown>
   expected: Record<string, unknown>
 } & CheckApplicability)[]
+
+export const PIPELINE_GATE_RESULT: CheckResult

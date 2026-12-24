@@ -10,7 +10,11 @@ import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { MemberGateCheckResult, StageRunState } from '../engine/run-state'
 import { sha256Hex } from '../store/pipelines-db'
-import { evidenceGateCommand } from './gate-member-results'
+import {
+  currentReviewVerdict,
+  evidenceGateCommand,
+  reviewVerdictDigest
+} from './gate-member-results'
 
 /** What the engine can't see for itself; null means unknown (environment) or none (grant). */
 export type GateCheckBindings = Pick<CheckExpectation, 'environment' | 'grant'>
@@ -20,7 +24,15 @@ function unavailableInput(reason: string): CheckInput {
 }
 
 /** The host reports no content digest, so only a clean checkout has a known input. */
-function workspaceInput(state: ExecutionSnapshotStateResult, base: string | null): CheckInput {
+function workspaceInput(
+  stage: PipelineStage,
+  state: ExecutionSnapshotStateResult,
+  base: string | null
+): CheckInput {
+  // The pull request's live state is what this check reads, and no binding carries it.
+  if (stage.gate.kind === 'evidence' && stage.gate.check === 'draft-pr-open') {
+    return unavailableInput('review_state_unbound')
+  }
   if (state.state === 'unavailable') {
     return unavailableInput(state.reason)
   }
@@ -47,6 +59,10 @@ function testDigest(
   stageState: StageRunState,
   command: string | null
 ): string {
+  if (stage.gate.kind === 'reviewer') {
+    const { skill, prompt, cast, rounds } = stage
+    return sha256Hex(JSON.stringify([skill, prompt, cast, rounds]))
+  }
   const locked =
     stage.gate.kind === 'evidence' && stage.gate.check === 'fails-at-base-passes-now'
       ? stageState.lockedTest
@@ -54,6 +70,20 @@ function testDigest(
   return sha256Hex(
     JSON.stringify([command, locked?.testFilePath ?? null, locked?.contentsSha256 ?? null])
   )
+}
+
+/** A review also belongs to its round and verdict; an unknown verdict never certifies. */
+function configDigest(
+  stage: PipelineStage,
+  round: number,
+  verdictDigest: string | undefined
+): string | null {
+  if (stage.gate.kind !== 'reviewer') {
+    return sha256Hex(JSON.stringify(stage.gate))
+  }
+  return verdictDigest === undefined
+    ? null
+    : sha256Hex(JSON.stringify([stage.gate, round, verdictDigest]))
 }
 
 function checkName(stage: PipelineStage): string {
@@ -74,24 +104,39 @@ export function gateCheckExpectation(
     stage.gate.kind === 'evidence' && stage.gate.check !== 'draft-pr-open'
       ? evidenceGateCommand(stage.gate, stageState)
       : null
+  const check = checkName(stage)
+  // Per member, so another member's failure doesn't supersede an unchanged result.
+  const attempts = stageState.gateResults
+    .filter(
+      (result) =>
+        result.check === check &&
+        result.memberKey === member.memberKey &&
+        result.hostId === member.hostId
+    )
+    .map((result) => result.attempt)
   return {
     version: CHECK_RESULT_VERSION,
-    checkId: `${stage.id}:${checkName(stage)}`,
+    checkId: `${stage.id}:${check}`,
     member: { key: member.memberKey, host: member.hostId },
-    input: workspaceInput(input.observed, baseOid(stage, stageState, member.memberKey)),
+    input: workspaceInput(stage, input.observed, baseOid(stage, stageState, member.memberKey)),
     testDigest: testDigest(stage, stageState, command),
-    configDigest: sha256Hex(JSON.stringify(stage.gate)),
+    configDigest: configDigest(
+      stage,
+      stageState.round,
+      reviewVerdictDigest(currentReviewVerdict(stageState, member.memberKey))
+    ),
     environment: input.environment,
     requirementRevision: null,
     grant: input.grant,
-    attempt: stageState.attempts + 1
+    attempt: attempts.length > 0 ? Math.max(...attempts) : stageState.attempts + 1
   }
 }
 
 function status({ outcome, reason }: MemberGateCheckResult): CheckStatus {
   switch (outcome) {
     case 'verified':
-      return 'passed'
+      // The engine sends a relayed pass to the owner, so it is not a verified pass.
+      return reason === 'reviewer_pass_relayed' ? 'unavailable' : 'passed'
     case 'failed':
       return 'failed'
     case 'skipped':
@@ -109,12 +154,13 @@ function status({ outcome, reason }: MemberGateCheckResult): CheckStatus {
  * Both reads must be clean and at the commit the gate fingerprinted, else it is unknown.
  */
 function recordedInput(
+  stage: PipelineStage,
   result: MemberGateCheckResult,
   observed: { before: ExecutionSnapshotStateResult; after: ExecutionSnapshotStateResult },
   base: string | null
 ): CheckInput {
-  const before = workspaceInput(observed.before, base)
-  const after = workspaceInput(observed.after, base)
+  const before = workspaceInput(stage, observed.before, base)
+  const after = workspaceInput(stage, observed.after, base)
   if (before.kind !== 'git-worktree') {
     return before
   }
@@ -144,9 +190,14 @@ export function gateCheckResult(
     version: CHECK_RESULT_VERSION,
     checkId: `${stage.id}:${result.check}`,
     member: { key: result.memberKey, host: result.hostId },
-    input: recordedInput(result, input.observed, baseOid(stage, stageState, result.memberKey)),
+    input: recordedInput(
+      stage,
+      result,
+      input.observed,
+      baseOid(stage, stageState, result.memberKey)
+    ),
     testDigest: testDigest(stage, stageState, result.command),
-    configDigest: sha256Hex(JSON.stringify(stage.gate)),
+    configDigest: configDigest(stage, result.round, result.reviewVerdictDigest),
     environment: input.environment,
     requirementRevision: null,
     grant: input.grant,

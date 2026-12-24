@@ -69,6 +69,8 @@ export type MemberGateCheckResult = {
   inputFingerprint: string | null
   attempt: number
   round: number
+  /** Which reviewer verdict a reviewer gate read; absent on other gates and older records. */
+  reviewVerdictDigest?: string
   at: string
 }
 

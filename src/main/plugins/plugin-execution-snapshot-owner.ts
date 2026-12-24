@@ -1,6 +1,18 @@
 import { spawnProcess } from '@quirky/process-host'
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, realpath, rm, unlink, writeFile } from 'node:fs/promises'
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  readlink,
+  realpath,
+  rm,
+  symlink,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type {
@@ -16,7 +28,7 @@ import { gitExecFileAsync } from '../git/runner'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
-import { untrackedContentDigest } from './untracked-content-digest'
+import { listUntrackedPaths, untrackedContentDigest } from './untracked-content-digest'
 
 const MAX_OUTPUT_BYTES = 32 * 1024
 const GIT_TIMEOUT_MS = 30_000
@@ -152,16 +164,13 @@ async function ensureContainedPath(rootDir: string, relativePath: string): Promi
 
 async function applyWorkingTreeToSnapshot(sourcePath: string, snapshotPath: string): Promise<void> {
   // Mirror staged + unstaged tracked changes and untracked non-ignored files into the isolated snapshot.
-  const [staged, unstaged, status] = await Promise.all([
+  const [staged, unstaged, untracked] = await Promise.all([
     gitExecFileAsync(['diff', '--cached', '--binary'], {
       cwd: sourcePath,
       timeout: GIT_TIMEOUT_MS
     }),
     gitExecFileAsync(['diff', '--binary'], { cwd: sourcePath, timeout: GIT_TIMEOUT_MS }),
-    gitExecFileAsync(['status', '--porcelain=v1', '-z'], {
-      cwd: sourcePath,
-      timeout: GIT_TIMEOUT_MS
-    })
+    listUntrackedPaths(sourcePath, GIT_TIMEOUT_MS)
   ])
   for (const patch of [staged.stdout, unstaged.stdout]) {
     if (!patch) {
@@ -178,14 +187,15 @@ async function applyWorkingTreeToSnapshot(sourcePath: string, snapshotPath: stri
       await unlink(patchFile).catch(() => {})
     }
   }
-  for (const record of parsePorcelainV1Records(status.stdout)) {
-    if (record.xy !== '??') {
-      continue
-    }
-    const sourceFile = await ensureContainedPath(sourcePath, record.path)
-    const destFile = await ensureContainedPath(snapshotPath, record.path)
+  for (const path of untracked) {
+    const sourceFile = await ensureContainedPath(sourcePath, path)
+    const destFile = await ensureContainedPath(snapshotPath, path)
     await mkdir(dirname(destFile), { recursive: true })
-    await writeFile(destFile, await readFile(sourceFile))
+    // Copying a link's target could bring outside content in; Git checks tracked links out as links.
+    const stats = await lstat(sourceFile)
+    await (stats.isSymbolicLink()
+      ? symlink(await readlink(sourceFile), destFile)
+      : copyFile(sourceFile, destFile))
   }
 }
 
@@ -437,6 +447,10 @@ export function createExecutionSnapshotsHost(deps: {
         for (const overlay of request.overlays ?? []) {
           const target = await ensureContainedPath(snapshotPath, overlay.relativePath)
           await mkdir(dirname(target), { recursive: true })
+          // Writing through a link would land outside the snapshot.
+          if ((await lstat(target).catch(() => null))?.isSymbolicLink()) {
+            await unlink(target)
+          }
           await writeFile(target, overlay.content, 'utf8')
         }
         const cwd = request.cwdRelative

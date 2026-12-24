@@ -7,13 +7,17 @@ import { gitExecFileAsync } from '../git/runner'
 const MAX_UNTRACKED_FILES = 10_000
 const MAX_UNTRACKED_BYTES = 256 * 1024 * 1024
 
-/** Digests untracked, non-ignored content; null when it is too large or unreadable to compare. */
-export async function untrackedContentDigest(cwd: string, timeout: number): Promise<string | null> {
+export async function listUntrackedPaths(cwd: string, timeout: number): Promise<string[]> {
   const listed = await gitExecFileAsync(['ls-files', '--others', '--exclude-standard', '-z'], {
     cwd,
     timeout
   })
-  const paths = listed.stdout.split('\0').filter(Boolean)
+  return listed.stdout.split('\0').filter(Boolean)
+}
+
+/** Digests untracked, non-ignored content; null when it is too large or unreadable to compare. */
+export async function untrackedContentDigest(cwd: string, timeout: number): Promise<string | null> {
+  const paths = await listUntrackedPaths(cwd, timeout)
   if (paths.length > MAX_UNTRACKED_FILES) {
     return null
   }
