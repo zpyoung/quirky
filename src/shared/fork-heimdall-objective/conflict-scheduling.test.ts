@@ -342,6 +342,10 @@ describe('conflict-aware dispatch', () => {
     expect(result.constraints).toMatchObject([
       { taskKey: 'b', writerAttemptFingerprint: 'fingerprint-resolver-1', strength: 'hold' }
     ])
+    expect(result.decision).toMatchObject({
+      reason: 'node-retry-exhausted',
+      considered: [{}, { reason: 'held-for-live-writer' }]
+    })
   })
 
   it('holds for an owner-directed retry of a task still projected as failed', () => {
