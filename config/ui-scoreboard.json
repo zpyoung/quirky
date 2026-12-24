@@ -93,6 +93,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pipeline-start-review-text",
+      "sourceSha": "2914f2f0a11ca4b0cc988cadb119e1c9669e3038",
+      "runId": 51605451619,
+      "specs": ["tests/e2e/issue-work-start.spec.ts", "tests/e2e/issue-workstream-review.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "avatar-authority-boundaries",
       "sourceSha": "dbf36c7bbdf329b668e9745341d83663536b1d9e",
       "runId": 51506486998,
@@ -419,6 +426,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "avatar-host-note-lines",
+      "sourceSha": "4ed2466c5dcb68679531b8748d5146b6afe936ef",
+      "runId": 51602373230,
+      "specs": ["tests/e2e/avatar-queued-reply-context.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "pipeline-launch",
       "sourceSha": "f0efa6ee63f57f7217ee804f44688d7fffa8f8e2",
       "runId": 51512613141,
@@ -547,6 +561,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "avatar-failed-action-reason",
+      "sourceSha": "15478e961699bed22a3f9c4600de1a791f2d4f65",
+      "runId": 51602270356,
+      "specs": ["tests/e2e/avatar-failed-action-reason.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "mercury-spend-settings",
       "sourceSha": "ba7262c50698ad520652b8cd36a8ebe11de2e00e",
       "runId": 49144674132,
@@ -669,6 +690,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "ask-submit-grey",
+      "sourceSha": "6767a7b6ed3c7afadc56c0912aa86d60db2df6f0",
+      "runId": 51599625616,
+      "specs": ["tests/e2e/ask-card-submit-gate.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "mercury-phone-learning",
       "sourceSha": "ba7262c50698ad520652b8cd36a8ebe11de2e00e",
       "runId": 49144674132,
@@ -713,6 +741,13 @@
       "sourceSha": "1d92d4634b21e1934dba92c2ab2198f9ceac1452",
       "runId": 51511152669,
       "specs": ["tests/e2e/needs-you-origin-fallback.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "issues-merged-pr-link",
+      "sourceSha": "b8ffb1e89e6d653cdc6ad90b1cdb08af994be924",
+      "runId": 51605342251,
+      "specs": ["tests/e2e/issue-workstream-review.spec.ts"],
       "artifacts": ["appearance-screenshots"]
     },
     {
