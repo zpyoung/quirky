@@ -4,6 +4,16 @@
       "blocks": {
         "action": {
           "failed": "失败：{{code}}",
+          "failedVerb": {
+            "createAutomation": "无法创建自动化",
+            "createWorktree": "无法创建 worktree",
+            "mergeReview": "无法合并评审",
+            "other": "未执行：{{action}}",
+            "removeWorktree": "无法移除 worktree",
+            "runAutomation": "无法运行自动化",
+            "startAgent": "无法启动代理",
+            "startLoop": "无法启动循环"
+          },
           "unknown": "已操作",
           "verb": {
             "addedRule": "添加了一条规则",

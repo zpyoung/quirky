@@ -119,6 +119,17 @@ export function bindBotWorkerLaunch(
   }
 }
 
+const FAILURE_REASON_MAX_CHARS = 1000
+
+/** The host's own sentence for a failed call, kept so the action row can say why. */
+function failureReason(error: AvatarRpcCallError): { reason?: string } {
+  const reason = error.message.trim()
+  if (reason === '' || reason === error.code) {
+    return {}
+  }
+  return { reason: reason.slice(0, FAILURE_REASON_MAX_CHARS) }
+}
+
 /** Sends the planned call to its host, in the form the method takes, logging a failure the host reports. */
 export async function dispatchPlan(
   svc: AvatarGateServices,
@@ -148,7 +159,8 @@ export async function dispatchPlan(
           verb: frame.verb.name,
           method: plan.call.method,
           host: frame.hostId,
-          failed: error.code
+          failed: error.code,
+          ...failureReason(error)
         }
       })
     }

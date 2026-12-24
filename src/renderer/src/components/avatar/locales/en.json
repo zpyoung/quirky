@@ -4,6 +4,16 @@
       "blocks": {
         "action": {
           "failed": "failed: {{code}}",
+          "failedVerb": {
+            "createAutomation": "Couldn't create an automation",
+            "createWorktree": "Couldn't create a worktree",
+            "mergeReview": "Couldn't merge the review",
+            "other": "Didn't happen: {{action}}",
+            "removeWorktree": "Couldn't remove the worktree",
+            "runAutomation": "Couldn't run the automation",
+            "startAgent": "Couldn't start an agent",
+            "startLoop": "Couldn't start a loop"
+          },
           "unknown": "Acted",
           "verb": {
             "addedRule": "Added a rule",
