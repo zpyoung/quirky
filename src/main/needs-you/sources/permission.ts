@@ -66,15 +66,56 @@ type Wait = {
   approval?: string
 }
 
+type PromptQuestion = { question?: unknown; title?: unknown; options?: unknown }
+
 type InteractivePrompt = {
-  questions?: { question?: unknown; title?: unknown }[]
+  questions?: PromptQuestion[]
   context?: unknown
   approval?: { tool?: unknown; summary?: unknown }
 }
 
-function promptPresentationOf(
-  interactivePrompt: string
-): { title: string | null; context: string | null; command?: string } | null {
+function questionTextOf(question: PromptQuestion | undefined): string | null {
+  const text = typeof question?.question === 'string' ? question.question : question?.title
+  return typeof text === 'string' && text.trim() !== '' ? text.trim() : null
+}
+
+function optionLabelOf(option: unknown): string | null {
+  const label =
+    option !== null && typeof option === 'object' && 'label' in option ? option.label : option
+  return typeof label === 'string' && label.trim() !== '' ? label.trim() : null
+}
+
+/** Every question of a prompt that asks several at once, with its choices; null for one question. */
+function questionListOf(
+  questions: PromptQuestion[] | undefined
+): { count: number; text: string } | null {
+  const asked = (Array.isArray(questions) ? questions : []).flatMap((question) => {
+    const text = questionTextOf(question)
+    if (text === null) {
+      return []
+    }
+    const options = Array.isArray(question.options) ? question.options : []
+    const labels = options.flatMap((option) => optionLabelOf(option) ?? [])
+    return [{ text, labels }]
+  })
+  if (asked.length < 2) {
+    return null
+  }
+  const list = asked
+    .map(
+      ({ text, labels }, index) =>
+        `${index + 1}. ${text}${labels.map((label) => `\n   • ${label}`).join('')}`
+    )
+    .join('\n')
+  return { count: asked.length, text: list }
+}
+
+function promptPresentationOf(interactivePrompt: string): {
+  title: string | null
+  context: string | null
+  questionList?: string | null
+  command?: string
+} | null {
   try {
     const parsed: InteractivePrompt = JSON.parse(interactivePrompt)
     if (typeof parsed.approval?.tool === 'string' && parsed.approval.tool.trim() !== '') {
@@ -86,11 +127,12 @@ function promptPresentationOf(
         command: command || parsed.approval.tool
       }
     }
-    const first = parsed.questions?.[0]
-    const text = typeof first?.question === 'string' ? first.question : first?.title
+    const title = questionTextOf(parsed.questions?.[0])
+    const questionList = questionListOf(parsed.questions)
     return {
-      title: typeof text === 'string' && text.trim() !== '' ? text.trim() : null,
-      context: typeof parsed.context === 'string' ? parsed.context.trim() || null : null
+      title: title !== null && questionList ? `${questionList.count} questions: ${title}` : title,
+      context: typeof parsed.context === 'string' ? parsed.context.trim() || null : null,
+      questionList: questionList?.text ?? null
     }
   } catch {
     return null
@@ -132,6 +174,10 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
         ? parseClaudeBashApproval(row.interactivePrompt)
         : null
     const presentation = promptPresentationOf(row.interactivePrompt)
+    const questionList = presentation?.questionList
+      ? `${presentation.questionList}\n\nAnswer them in its terminal${row.agentType === 'codex' ? ' (Shift+← opens them)' : ''}, or tell the avatar your choices.`
+      : null
+    const promptContext = presentation?.context ?? context
     return {
       startedAt: row.stateStartedAt,
       agentLabel,
@@ -144,7 +190,10 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
         approval ??
         presentation?.command ??
         (presentation?.title || !row.toolName ? null : row.toolInput || row.toolName),
-      context: presentation?.context ?? context,
+      context:
+        questionList && promptContext
+          ? `${questionList}\n\n${promptContext}`
+          : (questionList ?? promptContext),
       hookless: false,
       ...(choice ? { question: choice } : {}),
       ...(approval ? { approval } : {})
