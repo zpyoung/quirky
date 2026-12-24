@@ -12,6 +12,7 @@ import {
   requestsIssueFiling,
   requestsWorkstreamIssue
 } from './avatar-issue-request'
+import { describeIssueUpdate, withIssueTitle } from './avatar-issue-update-summary'
 
 const ACTIONS = PluginRunActionParams.omit({ input: true })
   .extend({
@@ -193,9 +194,17 @@ export async function planPluginCreation(
   }
   const title = typeof params.input.title === 'string' ? params.input.title : params.name
   const host = frame.hostId === AVATAR_LOCAL_HOST_ID ? '' : ` (host ${frame.hostId})`
-  const summary = issueUpdate
-    ? `${action.statusSummary} ${String(params.input.id)}${typeof params.input.status === 'string' ? ` to ${params.input.status}` : ''}`
-    : `${action.createSummary} “${title}”`
+  const described =
+    action.statusSummary !== undefined
+      ? await describeIssueUpdate(
+          svc,
+          frame,
+          params,
+          action.statusSummary,
+          catalog?.success ? catalog.data : [],
+          !requestedIssueUpdate
+        )
+      : { change: `${action.createSummary} “${title}”`, title: null }
   const scopedWork =
     !issueUpdate &&
     identity?.inScope === true &&
@@ -213,7 +222,10 @@ export async function planPluginCreation(
     inScope: issueUpdate
       ? requestedIssueUpdate
       : (identity?.inScope ?? false) || dictatedIssue || namedWorkstream,
-    summary: `${summary} in ${identity?.label ?? params.projectKey}${host}`,
+    summary: withIssueTitle(
+      `${described.change} in ${identity?.label ?? params.projectKey}${host}`,
+      described.title
+    ),
     actionDetails: Object.entries(params.input).map(
       ([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`
     )

@@ -705,7 +705,7 @@ describe('filing requested issues through the avatar', () => {
     ).rejects.toMatchObject({ code: 'avatar_floor_declined' })
     expect(saved).toHaveLength(2)
     expect(harness.floor.holds[0]?.summary).toBe(
-      'Edit issue TEST-99 to canceled in workday-billing'
+      'Edit issue TEST-99 to canceled (it won’t be done; Quirky couldn’t read this issue’s title or status) in workday-billing'
     )
     expect(harness.floor.holds[0]?.actionDetails).toContain('cancelReason: wont_do')
   })

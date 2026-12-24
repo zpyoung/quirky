@@ -531,7 +531,15 @@ describe('Quirky Issues tracker reads', () => {
       })
     ).rejects.toMatchObject({ code: 'avatar_floor_declined' })
     expect(harness.floor.holds).toHaveLength(1)
-    expect(harness.rpc.calls.some(({ method }) => method === 'plugins.runAction')).toBe(false)
+    expect(harness.floor.holds[0]?.summary).toMatch(
+      /^Edit issue WRK2-1 \(\w+\) in .+: “Avatar cannot read my issue”$/u
+    )
+    // the card reads the issue it names; the write itself must not run
+    expect(
+      harness.rpc.calls
+        .filter(({ method }) => method === 'plugins.runAction')
+        .map(({ params }) => PluginRunActionParams.parse(params).name)
+    ).toEqual(['show'])
   })
 
   it('fails closed for a disabled plugin or stale listing and keeps missing issues native', async () => {

@@ -308,8 +308,12 @@ describe('read-only plugin actions through the avatar', () => {
     await expect(
       harness.gate.invoke(SESSION_ID, { ...call, args: writeArgs })
     ).rejects.toMatchObject({ code: 'avatar_floor_declined' })
+    // the card reads the issue it names, but the held write never reaches the plugin
     expect(
-      invokeCommand.mock.calls.every(([, , params]) => toolRequest.parse(params).method === 'list')
+      invokeCommand.mock.calls.every(([, , params]) => {
+        const request = toolRequest.parse(params)
+        return request.method === 'list' || request.name === 'show'
+      })
     ).toBe(true)
   })
 
