@@ -1,9 +1,5 @@
 import { holdKeyOf } from '../../../shared/avatar/avatar-hold-keys'
-import {
-  AVATAR_ORIGINAL_TEXT_MAX,
-  INBOX_ITEM_TITLE_MAX,
-  type InboxItemInput
-} from '../../../shared/avatar/avatar-types'
+import { INBOX_ITEM_TITLE_MAX, type InboxItemInput } from '../../../shared/avatar/avatar-types'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
 import { terminalProseQuestion } from '../../../shared/agent-prose-question'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status-ipc-payload'
@@ -291,7 +287,7 @@ export class PermissionSource {
     const input: InboxItemInput = {
       kind: 'permission',
       source: { kind: 'terminal-agent', id: paneKey, worktreeId: workspace.worktreeId },
-      originalText: (wait.command ?? wait.title).slice(0, AVATAR_ORIGINAL_TEXT_MAX),
+      originalText: wait.command ?? wait.title,
       floor: null,
       blocked: true,
       informational: false,

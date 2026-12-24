@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { AVATAR_ORIGINAL_TEXT_MAX } from '../../../shared/avatar/avatar-types'
 import type { AskRegistryEvent } from '../../../shared/fork-ask-question-tool/ask-question-schema'
 import type { NeedsYouResolution } from '../../../shared/needs-you/needs-you-types'
 import { ApprovalSource, askEndResolution } from './approval'
@@ -59,6 +60,68 @@ describe('ApprovalSource', () => {
         origin: expect.objectContaining({ agentLabel: 'Claude', paneKey: 'tab-1:leaf-1' })
       })
     ])
+    dispose()
+  })
+
+  it('says how much of a long approval it left out, and where to read the rest', () => {
+    // the round-22 cleanup card's own lines, doubled to the 46 worktrees that overflow the card
+    const names = [
+      'boss-wave-finish',
+      'chore-rate-limit',
+      'chore-webhook-signature',
+      'docs-config-loading',
+      'docs-link-preview',
+      'docs-modal-focus',
+      'docs-rate-limit',
+      'docs-session-timeout',
+      'feat-log-rotation',
+      'feat-login-redirect',
+      'feat-token-refresh',
+      'feat-undo-delete',
+      'fix-session-timeout',
+      'refactor-env-validation',
+      'refactor-markdown-tables',
+      'refactor-sort-order',
+      'refactor-version-check',
+      'spike-markdown-tables',
+      'wave-balance-check',
+      'wrk-22-clear-out-the-screenshots-and',
+      'wrk-28-best-wave-title',
+      'wrk-29-sell-button-amount',
+      'wrk17-sim/base'
+    ]
+    const worktrees = [...names, ...names.map((name) => `${name}-2`)].map(
+      (name) =>
+        `workday-runewright / ${name}\ne30a1185-d479-4565-bd12-82c1ef8edb7d::/Users/zpyoung/.workday-copy/home/quirky/workspaces/workday-runewright/${name}`
+    )
+    const detail = [
+      'It is destructive.',
+      "It can't be undone.",
+      '',
+      'Host: local',
+      ...worktrees,
+      'Checked as merged, with no unsaved or unique local files at risk. Each is checked again before removal. Changed or unsafe worktrees stay and are reported. This approves only the worktrees listed above.'
+    ].join('\n')
+    const question = `The avatar wants to: Remove these 46 merged worktrees from Quirky and git\n${detail}`
+    const { source, open, dispose } = setup()
+
+    source.observe(event({ spec: { questions: [{ ...SPEC.questions[0], question }] } }))
+
+    const [item] = open()
+    for (const [shown, full] of [
+      [item?.context, detail],
+      [item?.originalText, question]
+    ] as const) {
+      const notice =
+        /\n\n… ([\d,]+) more characters aren't shown here\. Open where this came from to read all of it before you answer\.$/.exec(
+          shown ?? ''
+        )
+      expect(notice).not.toBeNull()
+      expect(shown?.length).toBeLessThanOrEqual(AVATAR_ORIGINAL_TEXT_MAX)
+      const kept = (shown ?? '').slice(0, notice?.index)
+      expect(full.startsWith(`${kept}\n`)).toBe(true)
+      expect(Number(notice?.[1].replace(/,/g, ''))).toBe(full.length - kept.length)
+    }
     dispose()
   })
 

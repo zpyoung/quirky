@@ -1,7 +1,6 @@
 import {
   AVATAR_BLOCKED_DEADLINE_MS,
   AVATAR_DELIVERY_DEADLINE_MS,
-  AVATAR_ORIGINAL_TEXT_MAX,
   AVATAR_RESOLVED_ITEM_RETENTION_MS,
   INBOX_ITEM_TITLE_MAX,
   type InboxItem,
@@ -17,6 +16,7 @@ import {
   type NeedsYouSurface
 } from '../../shared/needs-you/needs-you-types'
 import { isJudgmentKind, type AvatarHold, type AvatarHoldPersistence } from '../avatar/avatar-hold'
+import { clippedForNeedsYou } from '../../shared/needs-you/needs-you-text-clip'
 import { createTimeOrderedId } from '../time-ordered-id'
 
 const OPEN_STATES: readonly InboxItemState[] = ['direct', 'held', 'batched', 'delivered-direct']
@@ -53,10 +53,9 @@ function withDerivedResolution(item: InboxItem): InboxItem {
 function bounded(input: InboxItemInput): InboxItemInput {
   return {
     ...input,
+    originalText: clippedForNeedsYou(input.originalText),
     ...(input.title === undefined ? {} : { title: input.title.slice(0, INBOX_ITEM_TITLE_MAX) }),
-    ...(input.context === undefined
-      ? {}
-      : { context: input.context.slice(0, AVATAR_ORIGINAL_TEXT_MAX) })
+    ...(input.context === undefined ? {} : { context: clippedForNeedsYou(input.context) })
   }
 }
 
@@ -236,7 +235,7 @@ export class NeedsYouLedger {
     if (existing !== null && existing.hostId === this.deps.hostId) {
       const [updated] = this.deps.persistence.transition([existing.id], OPEN_STATES, (open) => ({
         ...open,
-        originalText: input.originalText.slice(0, AVATAR_ORIGINAL_TEXT_MAX),
+        originalText: input.originalText,
         ...(input.title === undefined ? {} : { title: input.title }),
         ...(input.context === undefined ? {} : { context: input.context }),
         ...(input.command === undefined ? {} : { command: input.command }),
@@ -251,7 +250,6 @@ export class NeedsYouLedger {
     const at = this.now()
     const saved = this.deps.persistence.save({
       ...input,
-      originalText: input.originalText.slice(0, AVATAR_ORIGINAL_TEXT_MAX),
       id: createTimeOrderedId('itm_', at),
       hostId: this.deps.hostId,
       remoteItemId: null,

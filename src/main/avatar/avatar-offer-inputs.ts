@@ -1,6 +1,5 @@
 import { holdKeyOf } from '../../shared/avatar/avatar-hold-keys'
 import {
-  AVATAR_ORIGINAL_TEXT_MAX,
   INBOX_ITEM_TITLE_MAX,
   type InboxItemAnswerOption,
   type InboxItemInput,
@@ -15,6 +14,7 @@ type Decision = {
   options?: { id: string; label: string; description?: string }[]
   presented?: { options?: { id: string; label: string; description?: string }[] } | null
 }
+import { clippedForNeedsYou } from '../../shared/needs-you/needs-you-text-clip'
 import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
 import { describeItemOrigin } from '../needs-you/sources/item-origin'
 
@@ -23,10 +23,6 @@ import { describeItemOrigin } from '../needs-you/sources/item-origin'
  * the hold records. They are pure, so the mapping of each site (kind, blocked, floor, hold key and
  * direct notice) reads in one place and is tested as a table.
  */
-
-function verbatim(text: string): string {
-  return text.length > AVATAR_ORIGINAL_TEXT_MAX ? text.slice(0, AVATAR_ORIGINAL_TEXT_MAX) : text
-}
 
 /** The first line of the words an item shows as its title. */
 function titleOf(text: string): string {
@@ -65,7 +61,7 @@ export function decisionOfferInput(offer: DecisionOffer): InboxItemInput {
       workstreamId,
       worktreeId: offer.worktreeId
     },
-    originalText: verbatim(offer.question),
+    originalText: clippedForNeedsYou(offer.question),
     floor: decision.floor,
     blocked: !offer.canMove || decision.source.workerSessionId !== null,
     informational: false,
@@ -105,7 +101,7 @@ export function escalationOfferInput(offer: EscalationOffer): InboxItemInput {
       workstreamId: offer.workstreamId,
       worktreeId: offer.worktreeId
     },
-    originalText: verbatim(offer.question),
+    originalText: clippedForNeedsYou(offer.question),
     floor: offer.floor,
     blocked: true,
     informational: false,
@@ -137,7 +133,7 @@ export function milestoneOfferInput(offer: MilestoneOffer): InboxItemInput {
       workstreamId: offer.workstreamId,
       worktreeId: offer.worktreeId
     },
-    originalText: verbatim(offer.text),
+    originalText: clippedForNeedsYou(offer.text),
     floor: null,
     blocked: false,
     informational: true,
@@ -190,7 +186,7 @@ export function heimdallApprovalOfferInput(
   return {
     kind: 'heimdall-approval',
     source: watcherSource(subject),
-    originalText: verbatim(text.body),
+    originalText: clippedForNeedsYou(text.body),
     floor: 'approval',
     blocked: true,
     informational: false,
@@ -210,7 +206,7 @@ export function heimdallTerminalOfferInput(
   return {
     kind: outcome,
     source: watcherSource(subject),
-    originalText: verbatim(text.body),
+    originalText: clippedForNeedsYou(text.body),
     floor: null,
     blocked: false,
     informational: true,
@@ -232,7 +228,7 @@ export function heimdallEscalationOfferInput(
   return {
     kind: 'heimdall-escalation',
     source: watcherSource(subject),
-    originalText: verbatim(reason),
+    originalText: clippedForNeedsYou(reason),
     floor: null,
     blocked: true,
     informational: false,
@@ -242,7 +238,7 @@ export function heimdallEscalationOfferInput(
       request: {
         source: 'avatar',
         title: 'A watcher needs you',
-        body: verbatim(reason),
+        body: clippedForNeedsYou(reason),
         ...(subject.worktreeId ? { worktreeId: subject.worktreeId } : {}),
         isActiveWorktree: false
       }
@@ -294,7 +290,7 @@ export function loopOfferInput(
   return {
     kind,
     source: { kind: 'loop', id: loop.id, worktreeId: loop.worktreeId },
-    originalText: verbatim(text.body),
+    originalText: clippedForNeedsYou(text.body),
     floor: null,
     blocked,
     informational: !blocked,
@@ -366,7 +362,9 @@ export function askOfferInput(ask: {
       ...(ask.botItemId === undefined ? {} : { botItemId: ask.botItemId }),
       ...(ask.worktreeId ? { worktreeId: ask.worktreeId } : {})
     },
-    originalText: verbatim(ask.spec.questions.map((question) => question.question).join('\n')),
+    originalText: clippedForNeedsYou(
+      ask.spec.questions.map((question) => question.question).join('\n')
+    ),
     floor: null,
     blocked: true,
     informational: false,
@@ -459,7 +457,7 @@ function automationRunFields(
 }
 
 function automationRunFailure(run: AutomationRunSubject): string {
-  return verbatim(run.error ? `${run.title}: ${run.error}` : run.title)
+  return clippedForNeedsYou(run.error ? `${run.title}: ${run.error}` : run.title)
 }
 
 /**
@@ -472,7 +470,7 @@ export function automationRunOfferInput(run: AutomationRunSubject): InboxItemInp
     return {
       ...fields,
       kind: 'finished',
-      originalText: verbatim(`${run.title} finished.`),
+      originalText: clippedForNeedsYou(`${run.title} finished.`),
       floor: null,
       blocked: false,
       informational: true,
@@ -505,7 +503,7 @@ export function automationRunOfferInput(run: AutomationRunSubject): InboxItemInp
 /** An automation run that ended on its own, whoever started it: an update, so it never notifies. */
 export function automationRunUpdateInput(run: AutomationRunSubject): InboxItemInput {
   const fields = automationRunFields(run)
-  const body = run.failed ? automationRunFailure(run) : verbatim(`${run.title} finished.`)
+  const body = run.failed ? automationRunFailure(run) : clippedForNeedsYou(`${run.title} finished.`)
   return {
     ...fields,
     kind: run.failed ? 'failed' : 'finished',

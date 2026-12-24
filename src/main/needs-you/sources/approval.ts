@@ -1,9 +1,5 @@
 import { holdKeyOf } from '../../../shared/avatar/avatar-hold-keys'
-import {
-  AVATAR_ORIGINAL_TEXT_MAX,
-  INBOX_ITEM_TITLE_MAX,
-  type InboxItemInput
-} from '../../../shared/avatar/avatar-types'
+import { INBOX_ITEM_TITLE_MAX, type InboxItemInput } from '../../../shared/avatar/avatar-types'
 import { isTerminalAskStatus } from '../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { AskRegistryEvent } from '../../../shared/fork-ask-question-tool/ask-question-schema'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
@@ -106,7 +102,7 @@ export class ApprovalSource {
         id: event.askId,
         ...(event.worktreeId ? { worktreeId: event.worktreeId } : {})
       },
-      originalText: text.slice(0, AVATAR_ORIGINAL_TEXT_MAX),
+      originalText: text,
       floor: null,
       blocked: true,
       informational: false,

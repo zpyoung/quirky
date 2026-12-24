@@ -322,9 +322,9 @@ describe('offer site mapping', () => {
     const approval = heimdallApprovalOfferInput(WATCHER, TEXT, NOTICE)
     expect(approval.directNotice?.request).toMatchObject({ ...NOTICE, ...TEXT })
     const long = 'x'.repeat(AVATAR_ORIGINAL_TEXT_MAX + 10)
-    expect(heimdallEscalationOfferInput(WATCHER, long).originalText).toHaveLength(
-      AVATAR_ORIGINAL_TEXT_MAX
-    )
+    const capped = heimdallEscalationOfferInput(WATCHER, long).originalText
+    expect(capped.length).toBeLessThanOrEqual(AVATAR_ORIGINAL_TEXT_MAX)
+    expect(capped).toMatch(/\n\n… 1\d\d more characters aren't shown here\./)
   })
 
   it('formats every hold key so it parses back', () => {
