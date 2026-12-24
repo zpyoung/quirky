@@ -1,4 +1,3 @@
-import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import type { JournalOperationReceipt } from '../agent-session-journal/journal-row-writer'
 import {
@@ -30,16 +29,13 @@ import { hostStructuredAgentSessionCurrentWork } from './structured-agent-sessio
 import { conversationCommandBlocked } from './structured-conversation-command-admission'
 import { rewindOutcomes, rewindResultAtCurrentPosition } from './structured-rewind-replay'
 import { rewindRefusal, rewindRefusalBehindClear } from './structured-rewind-refusal'
-import {
-  isStructuredRewindTarget,
-  providerItemIdOf,
-  structuredRewindCut
-} from './structured-rewind-cut'
+import { isStructuredRewindTarget, providerItemIdOf } from './structured-rewind-cut'
 import { persistRewindRecord, recoverStructuredRewind } from './structured-rewind-recovery'
 import {
   discardDormantSegments,
   freshSegmentRewindKept,
   harnessSwitchHost,
+  providerRewindCut,
   settleOnSegment,
   type RewindSwitchRow,
   type SegmentRestore
@@ -156,7 +152,15 @@ async function rewindOnLiveSegment(
           if (!isStructuredRewindTarget(ctx.journal, params.itemId)) {
             return rewindRefusal('invalid-target')
           }
-          if (portable) {
+          const behindClear = rewindRefusalBehindClear(ctx.journal, params)
+          if (behindClear) {
+            return behindClear
+          }
+          const cut = portable ? 'outside' : providerRewindCut(ctx.journal, record, params.itemId)
+          if (!cut) {
+            return rewindRefusal('invalid-target')
+          }
+          if (cut === 'outside') {
             return rewindPortableStructuredAgentSession({
               context,
               attachContext,
@@ -170,18 +174,6 @@ async function rewindOnLiveSegment(
                 return ctx.operationReceipt!
               }
             })
-          }
-          // The head belongs to the record's provider: the record store refuses any other.
-          const head = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
-          const cut = head
-            ? structuredRewindCut(ctx.journal, {
-                itemId: params.itemId,
-                provider: record.provider,
-                nativeId: head.nativeId
-              })
-            : null
-          if (!cut) {
-            return rewindRefusal('invalid-target')
           }
           await stageStructuredRewindUndo(context, ctx.journal, original ?? record, params)
           const restored = await restoreStructuredRewindFilesFirst(context, sessionId, params)

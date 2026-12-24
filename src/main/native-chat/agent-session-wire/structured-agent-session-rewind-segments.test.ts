@@ -1,4 +1,7 @@
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemIdentity
+} from '../../../shared/agent-session-journal-types'
 import { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -15,8 +18,7 @@ import { buildPendingHarnessHandoff } from '../harness-switch/harness-switch-han
 import { segmentOfItem } from '../harness-switch/segment-attribution'
 import type {
   StructuredAgentSessionAdapter,
-  StructuredAgentSessionAcquireInput,
-  AgentSessionDispatchOutcome
+  StructuredAgentSessionAcquireInput
 } from './structured-agent-session-adapter'
 import type { StructuredAgentSessionEventSink } from './structured-agent-session-event-sink'
 import {
@@ -30,6 +32,7 @@ import {
 } from './structured-agent-session-host-test-data'
 import { openTestJournalHostDatabase } from '../agent-session-journal/journal-host-database-test-support'
 import { createStructuredAgentSessionLogger } from './structured-agent-session-logger'
+import { activeProviderContext } from '../../../shared/agent-session-provider-context'
 import {
   claudeProviderHandle,
   codexProviderHandle
@@ -100,6 +103,7 @@ describe('host rewind across harness segments', () => {
       ordinal: 0
     })
   const forkForRewind = vi.fn<NonNullable<StructuredAgentSessionAdapter['forkForRewind']>>()
+  const dispatch = vi.fn<StructuredAgentSessionAdapter['dispatch']>()
 
   /** One host over both agents. `codexRewinds` decides whether Codex declares a native rewind. */
   async function openChat(startOn: 'claude' | 'codex', codexRewinds: boolean) {
@@ -112,12 +116,16 @@ describe('host rewind across harness segments', () => {
         materialized: true
       }
     }))
+    dispatch.mockReset().mockResolvedValue({ state: 'admitted' })
     const base = {
       supportsCreate: () => true,
       supportsLocation: () => true,
       acquire: async (input: StructuredAgentSessionAcquireInput) => {
         sink = input.events!
         const claude = input.identity.agent === 'claude'
+        const context = activeProviderContext(store.getRecord(HOST_TEST_SESSION)!)
+        // A provider never reuses the thread a fresh start left behind.
+        const thread = context.pendingClear ? `${HOST_TEST_THREAD}-fresh` : HOST_TEST_THREAD
         return {
           process: {
             hostId: 'local',
@@ -135,11 +143,11 @@ describe('host rewind across harness segments', () => {
               : ('created' as const),
             handle: claude
               ? claudeProviderHandle(CLAUDE_SESSION, 'answer-2')
-              : codexProviderHandle(HOST_TEST_THREAD)
+              : codexProviderHandle(context.head?.handle.nativeId ?? thread)
           }
         }
       },
-      dispatch: vi.fn(async (): Promise<AgentSessionDispatchOutcome> => ({ state: 'admitted' })),
+      dispatch,
       cancelTurn: async () => ({ cancelled: false }),
       answerPrompt: async () => {},
       setOption: async () => {},
@@ -318,6 +326,159 @@ describe('host rewind across harness segments', () => {
       ok: false,
       reason: 'undo-unavailable'
     })
+  })
+
+  /** Sends `text` as the person does, taken by the provider as `providerIdentity`. */
+  async function send(text: string, providerIdentity: AgentJournalItemIdentity) {
+    dispatch.mockResolvedValueOnce({ state: 'accepted', providerIdentity })
+    const body = hostTestMessage(text)
+    const clientOperationId = hostTestOperationId()
+    const sent = await host.send(caller, {
+      body,
+      envelope: {
+        sessionId: HOST_TEST_SESSION,
+        clientOperationId,
+        expectedRuntimeFence: store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
+        payloadFingerprint: computeAgentSessionPayloadFingerprint({
+          method: 'agentSession.send',
+          sessionId: HOST_TEST_SESSION,
+          fields: { body }
+        })
+      }
+    })
+    expect(sent).toMatchObject({ ok: true })
+    await vi.waitFor(
+      async () => {
+        const { submissions } = await host.journalSnapshot(HOST_TEST_SESSION)
+        expect(
+          submissions.find((entry) => entry.clientMessageId === clientOperationId)
+        ).toMatchObject({ dispatchState: 'accepted' })
+      },
+      { timeout: 10_000 }
+    )
+  }
+
+  async function messageId(text: string): Promise<string> {
+    const { items } = await host.journalSnapshot(HOST_TEST_SESSION)
+    return items.find(
+      ({ body }) =>
+        body.kind === 'message' && body.blocks[0]?.type === 'text' && body.blocks[0].text === text
+    )!.itemId
+  }
+
+  /** Three sent messages, a native rewind to the last one, and its undo. */
+  async function undoneNativeRewind(agent: 'claude' | 'codex') {
+    await openChat(agent, true)
+    for (const text of ['first', 'second', 'third']) {
+      await send(
+        text,
+        agent === 'claude'
+          ? { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: text }
+          : { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: text, ordinal: 0 }
+      )
+    }
+    const request = await params(await messageId('third'))
+    expect(await host.rewind(caller, request)).toMatchObject({ ok: true })
+    expect(await texts()).toEqual(['first', 'second'])
+    expect(
+      await host.undoRewind({
+        sessionId: HOST_TEST_SESSION,
+        action: 'restore',
+        operationId: request.envelope.clientOperationId
+      })
+    ).toMatchObject({ ok: true })
+    expect(await texts()).toEqual(['first', 'second', 'third'])
+  }
+
+  /** The restored history reached the fresh conversation with the last send. */
+  const handoffSent = () =>
+    vi.waitFor(() => expect(store.getRecord(HOST_TEST_SESSION)?.pendingHandoff).toBeUndefined(), {
+      timeout: 10_000
+    })
+
+  it.each(['claude', 'codex'] as const)(
+    'rewinds an undone %s chat again before any new message',
+    async (agent) => {
+      await undoneNativeRewind(agent)
+
+      expect(await host.rewind(caller, await params(await messageId('second')))).toMatchObject({
+        ok: true
+      })
+
+      expect(await texts()).toEqual(['first'])
+      expect(store.getRecord(HOST_TEST_SESSION)).toMatchObject({
+        provider: agent,
+        providerHandleChain: [],
+        pendingHandoff: { kind: 'full', untilItemId: await messageId('first') }
+      })
+      expect(agent === 'claude' ? forkForRewind : rewind).toHaveBeenCalledOnce()
+    }
+  )
+
+  it('rewinds an undone Codex chat past a message its new thread took', async () => {
+    await undoneNativeRewind('codex')
+    await send('later', {
+      provider: 'codex',
+      threadId: `${HOST_TEST_THREAD}-fresh`,
+      turnId: 'later',
+      ordinal: 0
+    })
+    await handoffSent()
+
+    expect(await host.rewind(caller, await params(await messageId('second')))).toMatchObject({
+      ok: true
+    })
+
+    expect(await texts()).toEqual(['first'])
+    expect(store.getRecord(HOST_TEST_SESSION)).toMatchObject({
+      providerHandleChain: [],
+      pendingHandoff: { kind: 'full', untilItemId: await messageId('first') }
+    })
+    expect(rewind).toHaveBeenCalledOnce()
+  })
+
+  it('forks an undone Claude chat from its original conversation once a new message ran', async () => {
+    await undoneNativeRewind('claude')
+    await send('later', { provider: 'claude', sessionId: CLAUDE_SESSION, uuid: 'later' })
+    await handoffSent()
+
+    expect(await host.rewind(caller, await params(await messageId('second')))).toMatchObject({
+      ok: true
+    })
+
+    expect(await texts()).toEqual(['first'])
+    expect(forkForRewind).toHaveBeenLastCalledWith(
+      expect.objectContaining({ beforeMessage: { sessionId: CLAUDE_SESSION, uuid: 'second' } })
+    )
+  })
+
+  it('refuses a message behind a clear instead of starting fresh there', async () => {
+    await openChat('claude', true)
+    claudeTurn('prompt-1', 'user')
+    claudeTurn('answer-1', 'assistant')
+    await host.flushStreamedEvents(HOST_TEST_SESSION)
+    const fields = { command: 'clear' as const }
+    expect(
+      await host.conversationCommand(caller, {
+        ...fields,
+        envelope: {
+          sessionId: HOST_TEST_SESSION,
+          clientOperationId: hostTestOperationId(),
+          expectedRuntimeFence: store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
+          payloadFingerprint: computeAgentSessionPayloadFingerprint({
+            method: 'agentSession.conversationCommand',
+            sessionId: HOST_TEST_SESSION,
+            fields
+          })
+        }
+      })
+    ).toMatchObject({ ok: true })
+
+    expect(await host.rewind(caller, await params(claudeKey('prompt-1')))).toMatchObject({
+      ok: false,
+      refusal: { rewindReason: 'invalid-target' }
+    })
+    expect(await texts()).toEqual(['prompt-1', 'answer-1'])
   })
 
   it.each(['undo', 'expire'] as const)('retains workspace checkpoints until %s', async (mode) => {

@@ -1,11 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type Database from '../../sqlite/sync-database'
 import {
-  agentJournalSubmissionKey,
-  parseAgentJournalItemKey
-} from '../../../shared/agent-session-journal-item-key'
-import { agentJournalLinkageFields } from '../../../shared/agent-session-journal-producer'
-import {
   isPersistedAgentSessionRecord,
   type AgentSessionRecord
 } from '../../../shared/agent-session-record'
@@ -13,9 +8,9 @@ import {
   decodePersistedAgentSessionRecord,
   encodeAgentSessionRecord
 } from '../../../shared/agent-session-record-stored-form'
-import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session-queued-submission'
 import type { AgentJournalCursor } from '../../../shared/agent-session-journal-types'
 import { rewindUndoItemId } from '../checkpoints/rewind-checkpoint-schema'
+import { carriedJournalItem, carriedSubmissionKeys } from './journal-carried-items'
 import type { JournalHostDatabase } from './journal-host-database'
 import { startJournalRowFold } from './journal-open'
 import { deleteJournalEpochRows, iterateJournalEpochRows } from './journal-row-table'
@@ -209,31 +204,22 @@ export function restoreJournalRewindUndo(
   if (damage || newer || state.lastSequence === 0) {
     return null
   }
-  const ignored = new Set<string>()
-  for (const submission of state.submissions.values()) {
-    if (isQueuedAgentJournalSubmission(submission) || submission.dispatchState === 'rejected') {
-      ignored.add(agentJournalSubmissionKey(submission.clientMessageId))
-    }
-  }
+  const { providerKey, omitted } = carriedSubmissionKeys(state.submissions.values())
   const items: JournalReplacementItem[] = []
   for (const item of renderJournalState(state).items) {
-    if (ignored.has(item.itemId)) {
+    if (omitted.has(item.itemId)) {
       continue
     }
-    const identity = parseAgentJournalItemKey(item.itemId)
-    if (!identity) {
+    const carried = carriedJournalItem(item, journalItemProvenance(state, item.itemId), providerKey)
+    if (!carried) {
       return null
     }
-    const { ownerFence, executionOwner } = journalItemProvenance(state, item.itemId)
-    items.push({
-      identity,
-      body: item.body,
-      observedAt: item.observedAt,
-      ownerFence: ownerFence ?? 0,
-      ...(executionOwner === undefined ? {} : { executionOwner }),
-      ...(item.turnScope ? { turnScope: item.turnScope } : {}),
-      ...agentJournalLinkageFields(item)
-    })
+    items.push(carried)
   }
-  return { record, items }
+  // A segment left right after a sent message names that message, so it follows the rename.
+  const dormantSegments = record.dormantSegments?.map((segment) => ({
+    ...segment,
+    endedAfterItemId: segment.endedAfterItemId && providerKey(segment.endedAfterItemId)
+  }))
+  return { record: dormantSegments ? { ...record, dormantSegments } : record, items }
 }
