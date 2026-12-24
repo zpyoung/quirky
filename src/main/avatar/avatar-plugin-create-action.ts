@@ -9,9 +9,11 @@ import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { buildTurnScope, mentionsWholeWord } from './avatar-turn-scope'
 import {
   issueContentMatch,
+  issueTitleCopiedFromRequest,
   requestsIssueFiling,
   requestsWorkstreamIssue
 } from './avatar-issue-request'
+import { reportedIssueProject } from './avatar-issue-follow-up'
 
 const ACTIONS = PluginRunActionParams.omit({ input: true })
   .extend({
@@ -145,7 +147,28 @@ export async function planPluginCreation(
     (await hasNoNamedProject(svc, frame, true)) &&
     catalog?.success === true &&
     (await namesWorkstreamProject(svc, frame, params.projectKey, catalog.data))
-  if ((dictatedIssue || namedWorkstream) && content !== 'exact') {
+  const followUpWork = issueRequest.scopedIssueWork(frame)
+  const plainFollowUp = issueRequest.plainFollowUp(frame)
+  const reportedFollowUp =
+    followUpWork !== null &&
+    identity !== null &&
+    !identity.inScope &&
+    action.createSummary !== undefined &&
+    params.name === 'create' &&
+    plainFollowUp !== null &&
+    (await hasNoNamedProject(svc, frame, true)) &&
+    followUpWork.excluded === '' &&
+    (await reportedIssueProject(
+      svc,
+      frame,
+      params.projectKey,
+      plainFollowUp.tried,
+      plainFollowUp.instruction
+    ))
+  if (
+    ((dictatedIssue || namedWorkstream) && content !== 'exact') ||
+    (reportedFollowUp && !issueTitleCopiedFromRequest(frame, params.input))
+  ) {
     throw svc.refuse(
       frame,
       'invalid_args',
@@ -188,7 +211,7 @@ export async function planPluginCreation(
     context: identity?.context ?? { workstreamId: null, repoId: null, projectId: null },
     inScope: issueUpdate
       ? requestedIssueUpdate
-      : (identity?.inScope ?? false) || dictatedIssue || namedWorkstream,
+      : scopedWork || dictatedIssue || namedWorkstream || reportedFollowUp,
     summary: `${summary} in ${identity?.label ?? params.projectKey}${host}`,
     actionDetails: Object.entries(params.input).map(
       ([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`

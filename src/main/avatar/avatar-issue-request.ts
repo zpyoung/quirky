@@ -282,6 +282,53 @@ export function requestsWorkstreamIssue(frame: CallFrame): boolean {
   )
 }
 
+const FOLLOW_UP_TRIED =
+  /^(?:I|we)(?:\s+have|['’]ve)?(?:\s+just)?\s+(?:tried|used|tested)\s+([^,:]+?)(?:\s+in\s+(?!.*\b(?:and|or|but|then)\b)[\p{L}\p{N}-]+(?:\s+[\p{L}\p{N}-]+)?)?[.!]$/iu
+const FOLLOW_UP_INSTRUCTION =
+  /^(?:please\s+)?(?:fix|change|add|remove|show(?!\s+(?:me|us)\b)|make|update)(?:\s+[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*)+[.!]?$/iu
+const FOLLOW_UP_HOLD =
+  /\b(?:and|or|then|so|in|on|at|to|from|for|of|inside|within|across|with|if|unless|once|before|after|when|until|but|except|without|not|never|no|later|tomorrow)\b|n['’]t\b/iu
+
+/**
+ * Accepts only a two-sentence follow-up: "I tried <work> (in <place>)." then one plain instruction
+ * that names no place, other work or condition. Anything else keeps the File issue card.
+ */
+export function plainFollowUp(frame: CallFrame): { tried: string; instruction: string } | null {
+  if (frame.bot !== undefined || frame.turn?.origin !== 'user') {
+    return null
+  }
+  const sentences = (frame.turn.userText ?? '').trim().split(/(?<=[.!?])\s+|[;\n]+/u)
+  if (sentences.length !== 2) {
+    return null
+  }
+  const tried = FOLLOW_UP_TRIED.exec(sentences[0])?.[1]
+  const instruction = sentences[1]
+  if (
+    tried === undefined ||
+    !FOLLOW_UP_INSTRUCTION.test(instruction) ||
+    /\s\p{Lu}/u.test(instruction.replace(/^please\s+/iu, '')) ||
+    FOLLOW_UP_HOLD.test(instruction)
+  ) {
+    return null
+  }
+  return { tried, instruction }
+}
+
+/** Copied subject and instruction chunks may form a title without adding work to the request. */
+export function issueTitleCopiedFromRequest(
+  frame: CallFrame,
+  input: Record<string, unknown>
+): boolean {
+  if (typeof input.title !== 'string') {
+    return false
+  }
+  const request = ` ${words(frame.turn?.userText ?? '').join(' ')} `
+  return input.title.split(/[:–—]/u).every((part) => {
+    const title = words(part)
+    return title.length >= 2 && request.includes(` ${title.join(' ')} `)
+  })
+}
+
 function clauses(turn: AvatarTurnContext | null): string[] {
   if (turn?.origin !== 'user') {
     return []
