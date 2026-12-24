@@ -156,7 +156,20 @@ describe('interleaveAvatarFeed', () => {
       }
     }
     const placed = interleaveAvatarFeed(
-      [turn('t1', at(4, 15), [{ type: 'status', item: clear }])],
+      [
+        {
+          ...turn('t1', at(4, 15), [{ type: 'status', item: clear }]),
+          user: {
+            ...clear,
+            itemId: 'user-1',
+            body: {
+              kind: 'message',
+              role: 'user',
+              blocks: [{ type: 'text', text: 'Check my jobs' }]
+            }
+          }
+        }
+      ],
       { state: null, rules: null, log: [] },
       NO_JOURNAL
     )

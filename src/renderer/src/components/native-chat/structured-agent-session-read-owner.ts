@@ -48,7 +48,8 @@ function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
 function createReadOwner(
   key: string,
   sessionId: string,
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget,
+  avatarThread: boolean
 ): StructuredAgentSessionReadOwner {
   let snapshot: StructuredAgentSessionReadSnapshot = {
     state: EMPTY_STRUCTURED_AGENT_SESSION,
@@ -76,7 +77,7 @@ function createReadOwner(
     emit()
   }
   const apply = (action: StructuredAgentSessionAction): void => {
-    const state = reduceStructuredAgentSession(snapshot.state, action, Date.now())
+    const state = reduceStructuredAgentSession(snapshot.state, action, Date.now(), avatarThread)
     // Published even when the frame changed nothing: a caught-up resume is an empty batch.
     const current =
       snapshot.current ||
@@ -307,8 +308,11 @@ function createReadOwner(
 
 export function getStructuredAgentSessionReadOwner(
   sessionId: string,
-  target: RuntimeClientTarget
+  target: RuntimeClientTarget,
+  avatarThread = false
 ): StructuredAgentSessionReadOwner {
   const key = structuredReadOwnerKey(sessionId, target)
-  return getOrCreateStructuredReadOwner(key, () => createReadOwner(key, sessionId, target))
+  return getOrCreateStructuredReadOwner(key, () =>
+    createReadOwner(key, sessionId, target, avatarThread)
+  )
 }
