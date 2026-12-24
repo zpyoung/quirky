@@ -111,7 +111,7 @@ For remote worktrees, the right sidebar shows a **Ports** tab (toggle with `Cmd+
 
 On macOS 15 and later, a terminal on an SSH host can lose access to devices on the host's local network (for example `kubectl`, Homebrew `node` or `python`, or `.local` names fail with `no route to host`). macOS credits network access to the SSH session that started Quirky's server on the host, and when that session ends, programs started from the server's terminals are blocked. Apple's own tools such as `/usr/bin/curl` keep working, and loopback connections are unaffected. Full Disk Access granted through **Allow full disk access for remote users** may stop working the same way.
 
-When Quirky sees that this happened, the host's status in **Settings → SSH** says so and offers **Restart Quirky’s server…**, which starts the server again from your current connection. Quirky restarts it only when no terminals are running on the host, because terminals that are still open keep the lost access. Close them first.
+When Quirky sees that this happened, the host's status in **Settings → SSH** says so and offers **Restart Quirky’s server…**, which starts the server again from your current connection. Quirky restarts it only when no terminals are running on the host, because terminals that are still open keep the lost access. Close them first. It also refuses while chats are working on the host, because the restart would cut them off.
 
 To avoid the problem altogether, an administrator on the host can exempt local address ranges from the Local Network check (macOS 15.5 and later; see Apple's [TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)). The exemption applies to every app on that Mac for the listed ranges:
 
