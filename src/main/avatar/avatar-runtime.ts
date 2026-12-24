@@ -10,7 +10,7 @@ import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session
 import { structuredAgentSessionTabId } from '../../shared/structured-agent-session-projection'
 import type { AvatarSessionPort, AvatarTurnContext } from './avatar-gate'
 import { isAvatarHomeLocation } from './avatar-home'
-import { freshenInboxBatch } from './avatar-inbox'
+import { freshenInboxBatch, markInboxBatchQueued } from './avatar-inbox'
 import { watchAvatarItemAnswers } from './avatar-item-answer-delivery'
 import {
   avatarToolProfile,
@@ -72,7 +72,7 @@ export class AvatarRuntime implements AvatarSessionPort {
     this.current = {
       ...(loaded ?? emptyAvatarSessionState(this.now())),
       turnOriginsByTurnId: {},
-      ...(loaded?.status === 'down' ? { pendingWakes: {} } : {})
+      ...(loaded?.status === 'down' ? { pendingWakes: {}, queuedInboxWakes: [] } : {})
     }
     this.briefing = new AvatarSessionBriefing({
       stores: deps.stores,
@@ -113,6 +113,8 @@ export class AvatarRuntime implements AvatarSessionPort {
         !this.lifecycle.switching && this.current.status === 'running' && !this.unmeteredMercury(),
       pendingWakes: () => this.current.pendingWakes,
       setPendingWakes: (pendingWakes) => this.update({ pendingWakes }),
+      queuedInboxWakes: () => this.current.queuedInboxWakes ?? [],
+      setQueuedInboxWakes: (queuedInboxWakes) => this.update({ queuedInboxWakes }),
       refreshSeed: () => this.briefing.seed('refresh', this.current.sessionId),
       rules: this.briefing,
       freshen: (batch) => freshenInboxBatch(batch, deps.stores.inbox),
@@ -120,6 +122,10 @@ export class AvatarRuntime implements AvatarSessionPort {
       warn: (message, fields) => this.warn(message, fields),
       now: () => this.now()
     })
+    for (const { batch } of this.current.queuedInboxWakes ?? []) {
+      this.turns.rememberBatch(batch)
+      markInboxBatchQueued(batch, deps.stores.inbox)
+    }
     this.relaunch = new AvatarRelaunch({
       deps,
       state: () => this.current,
@@ -214,7 +220,18 @@ export class AvatarRuntime implements AvatarSessionPort {
 
   /** Idempotent: brings the session up when the avatar is on, and reports why when it can't. */
   start(): Promise<AvatarSessionState> {
-    this.startFlight ??= this.serialized(() => this.lifecycle.startNow(false)).finally(() => {
+    this.startFlight ??= this.serialized(async () => {
+      await this.lifecycle.startNow(false)
+      const sessionId = this.current.sessionId
+      if (sessionId !== null) {
+        try {
+          await this.hostTurns.flush(await this.host(), sessionId)
+        } catch (error) {
+          this.warn('a wake could not be sent', { error: errorText(error) })
+        }
+      }
+      return this.state()
+    }).finally(() => {
       this.startFlight = null
     })
     return this.startFlight
@@ -297,6 +314,7 @@ export class AvatarRuntime implements AvatarSessionPort {
     }
     this.turns.rememberBatch(batch)
     this.hostTurns.enqueue(batch)
+    markInboxBatchQueued(batch, this.deps.stores.inbox)
     void this.serialized(async () => {
       if (
         this.lifecycle.switching ||

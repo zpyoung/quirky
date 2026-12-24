@@ -155,6 +155,8 @@ export function fakeHost(): FakeHost {
       contextUsage: { current: contextUsageAt(journal.percent) }
     })),
     conversationJournal: async () => ({
+      submission: (id: string) =>
+        journal.submissions.find((row) => row.clientMessageId === id) ?? null,
       queuedMessages: {
         list: () => journal.queued,
         returnUnsent: async (row: FakeQueuedCard, reason: string) => {
@@ -225,6 +227,8 @@ function fakeLauncher(): { launcher: FakeLauncher; die: (sessionId: string) => v
 }
 
 export type AvatarRigOptions = {
+  stores?: AvatarStores
+  host?: FakeHost
   saved?: AvatarSessionState
   settings?: Partial<AvatarSettings>
   mercury?: AvatarMercuryPort
@@ -275,7 +279,7 @@ export type AvatarRig = {
 
 export function setup(options: AvatarRigOptions = {}): AvatarRig {
   const now = options.now ?? ((): number => NOW)
-  const stores = createAvatarStores(new AvatarDatabase(':memory:'), now)
+  const stores = options.stores ?? createAvatarStores(new AvatarDatabase(':memory:'), now)
   let saved: AvatarSessionState | null = options.saved ?? null
   const presence: boolean[] = []
   const timers: { run: () => void; delayMs: number }[] = []
@@ -285,7 +289,7 @@ export function setup(options: AvatarRigOptions = {}): AvatarRig {
     fallback: null,
     ...options.settings
   }
-  const host = fakeHost()
+  const host = options.host ?? fakeHost()
   const { launcher, die } = fakeLauncher()
   const workstreams: FakeWorkstreams = new Map()
   const alsoPresence = options.presence?.(stores)

@@ -81,7 +81,7 @@ function offer(
 ): InboxItemInput {
   return {
     kind,
-    source: { kind, id: holdKey },
+    source: { kind, id: holdKey, repoId: 'repo-billing' },
     originalText: text,
     floor: null,
     blocked,
@@ -253,7 +253,7 @@ function wakePayload(text: string): {
 }
 
 describe('AvatarInbox', () => {
-  it('wakes the avatar once for items from the liaison, a watcher and a remote loop in one window (SC-2)', async () => {
+  it('keeps local liaison and watcher items together but separates a paired host in the same window', async () => {
     const host = await avatarHost()
     await pastSeed(host)
     await mirrorConnected(host)
@@ -267,8 +267,10 @@ describe('AvatarInbox', () => {
     expect(host.host.sent).toHaveLength(0)
     host.inboxTimers.fire(AVATAR_BATCH_WINDOW_MS)
 
-    await vi.waitFor(() => expect(host.host.sent).toHaveLength(1))
-    const { items } = wakePayload(host.host.sent[0]!.text)
+    await vi.waitFor(() => expect(host.host.sent).toHaveLength(2))
+    const items = host.host.sent.flatMap((wake) => wakePayload(wake.text).items)
+    expect(wakePayload(host.host.sent[0]!.text).items).toHaveLength(2)
+    expect(wakePayload(host.host.sent[1]!.text).items).toHaveLength(1)
     expect(items.map((item) => item.kind)).toEqual([
       'workstream-decision',
       'heimdall-escalation',
