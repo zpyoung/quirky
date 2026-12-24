@@ -1,4 +1,7 @@
-import type { StructuredProviderRelayPlacement } from '../runtime/structured-provider-relay'
+import {
+  proveLostProviderRelayExit,
+  type StructuredProviderRelayPlacement
+} from '../runtime/structured-provider-relay'
 import type {
   ProviderRelayAttachResult,
   ProviderRelayExit
@@ -23,10 +26,15 @@ export function createCodexRelayTransport(
   let detaching = false
   let lastWrite: Promise<void> | undefined
   let disconnected = false
+  /** Contact broke with an agent this reader still has to end. */
+  let lost = false
+  /** A kept agent stays another reader's to adopt until its replay has landed here. */
+  let adopted = !placement.reattaching
   let exit: ProviderRelayExit | undefined
   let exitDelivered = false
   let finishingExit = false
   let closePending: Promise<boolean> | undefined
+  let lostExitProof: Promise<boolean> | undefined
   let notifyExit: (() => void) | undefined
   let journal: CodexRelayJournalBarrier | undefined
   let consumed = Math.max(placement.fromSeq, placement.knownReleasedThrough ?? 0)
@@ -45,10 +53,7 @@ export function createCodexRelayTransport(
       }
       scheduleAck()
     },
-    overflow: () => {
-      records.failed(new Error('Codex relay output exceeded the reader buffer'))
-      releaseChannel()
-    }
+    overflow: () => loseContact(new Error('Codex relay output exceeded the reader buffer'))
   })
 
   const releaseChannel = (): void => {
@@ -153,6 +158,30 @@ export function createCodexRelayTransport(
     )
   }
 
+  const proveLostExit = (): Promise<boolean> => {
+    lostExitProof ??= (async () => {
+      // An exit already settling behind the journal write announces itself.
+      if (!finishingExit && (exit || (await proveLostProviderRelayExit(placement)))) {
+        exit ??= { code: null, signal: null }
+        finishExit()
+      }
+      return exitDelivered
+    })().finally(() => {
+      lostExitProof = undefined
+    })
+    return lostExitProof
+  }
+
+  function loseContact(error: Error): void {
+    lost = adopted
+    notifyExit?.()
+    releaseChannel()
+    records.failed(error)
+    if (lost && !detaching) {
+      void proveLostExit()
+    }
+  }
+
   const observeExit = (status: ProviderRelayExit): void => {
     if (exit) {
       return
@@ -229,9 +258,10 @@ export function createCodexRelayTransport(
         // The attach reply can prove root exit before stdout has delivered its last record.
         return exit !== undefined || replay?.exit != null
       },
-      releaseReplay: (sink) => {
+      releaseReplay: async (sink) => {
         journal = sink
-        return queue.release()
+        await queue.release()
+        adopted = true
       },
       detach
     },
@@ -253,11 +283,7 @@ export function createCodexRelayTransport(
             ack()
           }
         },
-        disconnected: () => {
-          notifyExit?.()
-          releaseChannel()
-          records.failed(new Error('Lost contact with the Codex relay'))
-        }
+        disconnected: () => loseContact(new Error('Lost contact with the Codex relay'))
       })
       replay = await channel.attach(relayId, placement.fromSeq, placement.knownReleasedThrough)
       queue.attached(replay)
@@ -295,8 +321,12 @@ export function createCodexRelayTransport(
       if (exit && !queue.released) {
         finishExit()
       }
-      if (exitDelivered || disconnected) {
+      // A detached reader leaves its agent running on purpose; only a lost one is still ours.
+      if (exitDelivered || (disconnected && !lost)) {
         return Promise.resolve(exitDelivered)
+      }
+      if (lost) {
+        return proveLostExit()
       }
       closePending ??= (async () => {
         try {
@@ -306,7 +336,7 @@ export function createCodexRelayTransport(
             }
           } catch {
             if (!exit && !replay?.exit) {
-              return false
+              return lost ? await proveLostExit() : false
             }
           }
           if (exit && !queue.released) {
@@ -323,7 +353,7 @@ export function createCodexRelayTransport(
             }
             await promise
           }
-          return exitDelivered
+          return exitDelivered || (lost ? await proveLostExit() : false)
         } finally {
           closePending = undefined
         }
