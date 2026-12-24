@@ -2,6 +2,7 @@ import type { ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineDefinition } from '../domain/pipeline-schema'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import type { StoredDefinition } from '../library/definition-library'
+import type { RunLaunchContext } from '../replay/run-evidence'
 import { readPipelineStartingCommits } from './pipeline-startup'
 import { createInitialStagesMap, type OneOffMetadata, type PipelineRunRecord } from './run-state'
 import { pipelineRunId, type PipelineRunStore } from './run-store'
@@ -19,6 +20,7 @@ export type PipelineApplyInput = {
   requireCoordinator?: boolean
   skipFacts?: SkipFacts
   oneOff?: OneOffMetadata | null
+  launchContext?: RunLaunchContext
   preAcquired?: { snapshot: ScopeSnapshot; lease: NonNullable<PipelineRunRecord['lease']> }
 }
 
@@ -98,7 +100,11 @@ export async function commitAppliedPipelineRun(
     input.skipFacts,
     nowIso
   )
-  const committed = deps.runs.commitRun(run)
+  const committed = deps.runs.commitRun(run, undefined, {
+    members: snapshot.members,
+    brief: input.oneOff?.goal ?? input.goal ?? null,
+    context: input.launchContext ?? {}
+  })
   deps.runs.saveReceipt(
     projectKey,
     input.operationId,

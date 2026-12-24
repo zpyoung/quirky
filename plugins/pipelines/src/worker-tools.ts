@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { runsListParams } from './contracts/pipelines-exports-v1'
 import type { RunHistoryStore } from './history/run-history'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
+import { reportedFindingSchema } from './replay/reported-findings'
 import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
 
 export const PIPELINE_TOOL_DEFINITIONS = [
@@ -127,8 +128,34 @@ export const PIPELINE_TOOL_DEFINITIONS = [
         summary: { type: 'string', description: 'What the reviewer found, in a sentence or two.' },
         findings: {
           type: 'array',
-          items: { type: 'string' },
-          description: 'Short names of the problems found, for a fail.'
+          items: {
+            anyOf: [
+              { type: 'string' },
+              {
+                type: 'object',
+                required: ['id'],
+                additionalProperties: false,
+                properties: {
+                  id: {
+                    type: 'string',
+                    description:
+                      'Letters, digits and : . _ - only. Use the same id when the problem is still there in a later review.'
+                  },
+                  title: { type: 'string' },
+                  expected: { type: 'string', description: 'What should happen.' },
+                  observed: { type: 'string', description: 'What happens instead.' },
+                  reproduction: { type: 'string', description: 'How to see it.' },
+                  evidence: { type: 'string', description: 'Files, lines or output that show it.' },
+                  criterion: {
+                    type: 'string',
+                    description: 'ID of the approved requirement it breaks, if any.'
+                  }
+                }
+              }
+            ]
+          },
+          description:
+            'The problems found, for a fail: short names, or objects with what was expected and seen.'
         },
         memberKey: {
           type: 'string',
@@ -271,7 +298,7 @@ export async function dispatchPipelineTools(
             stageId: z.string().min(1),
             status: z.enum(['pass', 'fail']),
             summary: z.string().min(1),
-            findings: z.array(z.string().min(1)).optional(),
+            findings: z.array(reportedFindingSchema).optional(),
             memberKey: z.string().min(1).optional()
           })
           .parse(args)

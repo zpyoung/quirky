@@ -244,8 +244,8 @@ async function evaluateEvidenceGate(
       }
       if (review.state === 'draft' || review.state === 'open') {
         prUrl = `https://${review.identity.provider === 'github' ? 'github.com' : 'gitlab.com'}/${review.identity.repo}/pull/${review.identity.number}`
-        results.push(
-          makeResult(
+        results.push({
+          ...makeResult(
             member,
             gate.check,
             null,
@@ -255,8 +255,9 @@ async function evaluateEvidenceGate(
             review.headSha,
             stageState,
             at
-          )
-        )
+          ),
+          review: review.identity
+        })
       } else {
         results.push(
           makeResult(

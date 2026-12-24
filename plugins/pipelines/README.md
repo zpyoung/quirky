@@ -30,6 +30,37 @@ A run keeps its definition version, stage times, attempts, checks, agents and de
 
 Cost comes from what each agent session reports. A session resumed in a later stage or run is counted once, and each stage gets what the session added while working on it. **Partial** means at least one session has not reported its cost, and **Cost unavailable** means none has; neither means zero. Agents that a workstream's coordinator starts itself are not recorded on the run, so those runs show no cost.
 
+## Replay evidence
+
+Every run keeps a launch snapshot and one record for each attempt, agent start, hand-over, check, review, finding, resolution and decision. Records hold facts: commits, digests, IDs, times and outcomes. They are written once with the run and never changed, so later edits to a pipeline, ticket or resource don't reach them. What nobody recorded is `{ "unknown": "<reason>" }`, never zero or a pass.
+
+**Content is off by default.** Under **Settings → Run content** the owner can keep it for one project: briefs, instructions, resources, diffs, check output, hand-over notes and review findings. Then Pipelines also reads each Git workspace before and after a gate, and reads diffs in the background.
+
+- Content stays in this plugin's database on the computer that hosts the project. Recognized secrets are removed before it is hashed or saved. A body over 256 KiB is not kept.
+- It expires after 1 to 365 days (30 unless changed) and **Delete kept content** removes it at once. The record stays and says why the body is gone.
+- Transcripts and private reasoning are never read.
+- Only the desktop app can change these settings. A paired phone can't.
+
+### Reading it from another plugin
+
+Version 2 of the run exports is beside version 1, which hasn't changed. Ask for version 2 and use version 1 when the host answers `incompatible`. The schemas are in `src/contracts/pipelines-exports-v2.ts`, with an example of every answer in `src/contracts/pipelines-exports-v2.fixtures.json`.
+
+| Request (version 2) | Answers with                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `runs.start`        | Version 1's start, plus optional acceptance criteria, purpose, parent run, and requirement and mechanism references |
+| `runs.list`         | Version 1's list, plus purpose and parent run                                                                       |
+| `runs.get`          | Every record of every stage, over as many pages as it takes. A stage cut by a page returns with `continued`         |
+| `runs.snapshot`     | What the run was launched with, each member's final commit and review, and why it can't be repeated exactly         |
+| `runs.evidence`     | The records in order, by stage or kind if asked                                                                     |
+| `artifacts.get`     | One body in parts, or why it is unavailable                                                                         |
+
+`runs.changes` and `operations.get` stay at version 1 and cover both. Requirement and mechanism references are opaque: Pipelines stores the revision and digest it was given and never looks them up.
+
+- An `attempt` record is the manifest of one worker's start: parent attempt, checkpoint, input digests, session policy, reset reason and `allowedArtifacts`. Bodies marked `audit` are never in that list.
+- Sessions and reviews share a `chargeId`, so cost is counted once however many records mention it.
+- A finding reported again has the same `findingId`, and `firstReported` points at the first one.
+- Agents that a workstream's coordinator starts itself have no attempt record, and the snapshot says so.
+
 ## Independent Build & Verification
 
 ```sh

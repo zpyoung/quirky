@@ -269,6 +269,42 @@
         "version": 1,
         "handler": "provide.workflows.status",
         "consumers": ["quirky.issues"]
+      },
+      {
+        "name": "runs.start",
+        "version": 2,
+        "handler": "provide.v2.runs.start",
+        "consumers": ["quirky.issues", "quirky.workstreams"]
+      },
+      {
+        "name": "runs.list",
+        "version": 2,
+        "handler": "provide.v2.runs.list",
+        "consumers": ["quirky.evaluations"]
+      },
+      {
+        "name": "runs.get",
+        "version": 2,
+        "handler": "provide.v2.runs.get",
+        "consumers": ["quirky.evaluations"]
+      },
+      {
+        "name": "runs.snapshot",
+        "version": 2,
+        "handler": "provide.v2.runs.snapshot",
+        "consumers": ["quirky.evaluations"]
+      },
+      {
+        "name": "runs.evidence",
+        "version": 2,
+        "handler": "provide.v2.runs.evidence",
+        "consumers": ["quirky.evaluations"]
+      },
+      {
+        "name": "artifacts.get",
+        "version": 2,
+        "handler": "provide.v2.artifacts.get",
+        "consumers": ["quirky.evaluations"]
       }
     ],
     "requests": [
