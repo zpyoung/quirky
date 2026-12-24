@@ -228,6 +228,17 @@ function appendRunningTurn(): void {
   )
 }
 
+async function appendReply(agent: string, recordId: string): Promise<string> {
+  const identity = { provider: 'legacy', agent, sessionId: SESSION, recordId } as const
+  events!.appendItem(
+    identity,
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: recordId }] },
+    { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await host.flushStreamedEvents(SESSION)
+  return agentJournalItemKey(identity)
+}
+
 function appendPlanAwaitingApproval(text: string): void {
   events!.appendItem(
     { provider: 'legacy', agent: 'claude', sessionId: SESSION, recordId: 'plan-approval-1' },
@@ -931,5 +942,33 @@ describe('a second switch before the handoff was delivered', () => {
       sinceItemId: null,
       planDraft: { text: 'Step one' }
     })
+  })
+
+  it('still owes a resumed agent the turns it missed before the earlier, unsent catch-up', async () => {
+    const claudeEnd = await appendReply('claude', 'claude-reply')
+    await switchTo('codex')
+    const missedFirst = await appendReply('codex', 'codex-reply-1')
+    await switchTo('claude')
+    await switchTo('codex')
+    const missedSecond = await appendReply('codex', 'codex-reply-2')
+
+    const result = await switchTo('claude')
+
+    expect(result).toMatchObject({ status: 'switched', resumed: true })
+    expect((await items()).map((item) => item.itemId)).toEqual(
+      expect.arrayContaining([missedFirst, missedSecond])
+    )
+    expect(record().pendingHandoff).toMatchObject({ kind: 'catch-up', sinceItemId: claudeEnd })
+  })
+
+  it('owes the whole chat to a resumed agent whose first, full handoff was never sent', async () => {
+    await appendReply('claude', 'claude-reply')
+    await switchTo('codex')
+    await switchTo('claude')
+
+    const result = await switchTo('codex')
+
+    expect(result).toMatchObject({ status: 'switched', resumed: true })
+    expect(record().pendingHandoff).toMatchObject({ kind: 'catch-up', sinceItemId: null })
   })
 })
