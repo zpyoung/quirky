@@ -43,6 +43,7 @@ function controller(overrides: Record<string, unknown> = {}): ChatViewController
     rewind: { surface: undefined },
     subagentRoster: new Map(),
     messages: [],
+    submissions: [],
     epoch: 'epoch-1',
     backgroundTasks: {},
     status: 'ready',

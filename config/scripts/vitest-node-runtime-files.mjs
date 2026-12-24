@@ -108,6 +108,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/main/plugins/plugin-worker-supervision.integration.test.ts',
   'src/main/plugins/workstream-restart.integration.test.ts',
   'src/main/plugins/workstream-decision-restart.integration.test.ts',
+  'src/main/plugins/workstream-first-start.integration.test.ts',
+  'tests/e2e/pipeline-one-off-start.unit.test.ts',
   'src/main/plugins/workstream-restart-races.test.ts',
   // Reconciliation loads the real native Parcel watcher; Bun can abort on Linux ARM.
   'src/main/plugins/plugin-service-reconciliation.test.ts',

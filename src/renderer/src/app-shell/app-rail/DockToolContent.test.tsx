@@ -136,12 +136,17 @@ it('keeps WRK2-22 open and Start work focused when a dock badge disappears and r
     expect(document.activeElement).toBe(startWork)
 
     await render({ ...target, projectKey: projects[1].key })
+    expect(detail()).toBe(heading)
+    expect(document.querySelector<HTMLSelectElement>('#scope')?.value).toBe(projects[0].key)
+
+    await render({ ...target, projectKey: projects[1].key, slotId: 'issues.workspace' })
     expect(detail()).toBeNull()
     expect(document.querySelector<HTMLSelectElement>('#scope')?.value).toBe(projects[1].key)
     expect(document.querySelector('#view')?.textContent).toContain('No issues here.')
 
-    await render(target, false)
-    await render(target)
+    const back = { ...target, slotId: 'issues.workspace' }
+    await render(back, false)
+    await render(back)
     expect(document.querySelector('[data-id="WRK2-22"]')).not.toBeNull()
   } finally {
     detach()
