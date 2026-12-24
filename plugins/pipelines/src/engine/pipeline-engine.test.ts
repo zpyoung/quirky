@@ -798,3 +798,132 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
     db.close()
   })
 })
+
+describe('PipelineEngine reviewer verdicts recorded through stage_verdict', () => {
+  const gitMember = (memberKey: string) =>
+    scopeMemberSchema.parse({
+      memberKey,
+      workspaceId: `worktree:${memberKey}`,
+      hostId: 'local',
+      repoId: memberKey,
+      label: memberKey,
+      kind: 'git',
+      ownership: 'owned',
+      remote: false
+    })
+
+  it('records one fail for both workspaces, and files the no-progress card only when the same fail comes again', async () => {
+    const { db, engine, runs, ws } = setupEngine()
+    ws.seedScope({
+      scopeId: 'ws_two',
+      projectKey: 'project:p1',
+      members: [gitMember('workday-digest-service'), gitMember('workday-digest-web')]
+    })
+    try {
+      const run = await engine.apply('project:p1', {
+        scopeId: 'ws_two',
+        pipelineId: 'feature',
+        operationId: 'op-two-workspaces',
+        startStageId: 'review'
+      })
+      const fail = {
+        runId: run.runId,
+        stageId: 'review',
+        bySessionId: 'tool:agent',
+        status: 'fail' as const,
+        summary: 'The week goal is not cleared when the week ends.',
+        findingKeys: ['week-goal-not-cleared']
+      }
+      const first = await engine.recordReviewerVerdict('project:p1', fail)
+      expect(first).toEqual({
+        recordedFor: ['workday-digest-service', 'workday-digest-web'],
+        roundEnded: false,
+        decisionId: null
+      })
+      const afterFirst = runs.getRun('project:p1', run.runId)!.stages.review!
+      expect(afterFirst.verdicts.map((verdict) => verdict.memberKey)).toEqual([
+        'workday-digest-service',
+        'workday-digest-web'
+      ])
+      expect(afterFirst.decisions).toEqual([])
+
+      const repeated = await engine.recordReviewerVerdict('project:p1', fail)
+      expect(repeated.roundEnded).toBe(true)
+      expect(repeated.decisionId).not.toBeNull()
+      expect(runs.getRun('project:p1', run.runId)!.stages.review!.decisions).toHaveLength(1)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('refuses a verdict while the gate is being checked, then accepts it once the check is done', async () => {
+    let releaseRead: () => void = () => {}
+    let readHeld: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      readHeld = resolve
+    })
+    let holdNextRead = false
+    const head = 'a'.repeat(40)
+    const { db, engine } = setupEngine({
+      async readWorkspaceState() {
+        if (holdNextRead) {
+          holdNextRead = false
+          readHeld()
+          await new Promise<void>((resolve) => {
+            releaseRead = resolve
+          })
+          return {
+            state: 'git',
+            headOid: head,
+            dirty: true,
+            dirtyPaths: ['docs/tech.md'],
+            branch: 'feat/test',
+            activeSessions: 1
+          }
+        }
+        return {
+          state: 'git',
+          headOid: head,
+          dirty: false,
+          dirtyPaths: [],
+          branch: 'feat/test',
+          activeSessions: 0
+        }
+      }
+    })
+    try {
+      const run = await engine.apply('project:p1', {
+        scopeId: 'ws_1',
+        pipelineId: 'feature',
+        operationId: 'op-verdict-mid-check',
+        startStageId: 'review'
+      })
+      const pass = {
+        runId: run.runId,
+        stageId: 'review',
+        bySessionId: 'tool:agent',
+        status: 'pass' as const,
+        summary: 'Reviewed the diff: no bugs found.'
+      }
+      await engine.recordReviewerVerdict('project:p1', pass)
+      holdNextRead = true
+      const advancing = engine.advanceStage('project:p1', { runId: run.runId, stageId: 'review' })
+      await held
+      await expect(engine.recordReviewerVerdict('project:p1', pass)).rejects.toThrow(
+        'stage_gate_in_progress'
+      )
+      releaseRead()
+      expect((await advancing).outcome).toBe('failed')
+
+      await engine.recordReviewerVerdict('project:p1', pass)
+      const advanced = await engine.advanceStage('project:p1', {
+        runId: run.runId,
+        stageId: 'review'
+      })
+      expect(advanced.outcome).toBe('passed')
+      expect(advanced.run?.currentStageId).toBe('draft-pr')
+    } finally {
+      db.close()
+    }
+  })
+})

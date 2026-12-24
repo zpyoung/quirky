@@ -106,6 +106,10 @@ async function setup(ports: ScopeProviderPorts = {}) {
     return { available: true, result: z.record(z.string(), z.unknown()).parse(result) }
   })
   const checkpoint = vi.fn<Context['jobs']['checkpoint']>()
+  const readState = vi.fn<Context['executionSnapshots']['readState']>(async () => ({
+    state: 'folder',
+    activeSessions: 0
+  }))
   // SAFETY: the worker commands exercised here use only these supplied host capabilities.
   const context = {
     invocation: { kind: 'desktop', subject: 'owner', projectKeys: [projectKey] },
@@ -129,7 +133,7 @@ async function setup(ports: ScopeProviderPorts = {}) {
     },
     requests: { send },
     jobs: { checkpoint },
-    executionSnapshots: { readState: async () => ({ state: 'folder', activeSessions: 0 }) }
+    executionSnapshots: { readState }
   } as unknown as Context
   const invoke = await preparePlugin(plugin, commands)
   const call = (name: string, input: Record<string, unknown>) =>
@@ -166,6 +170,8 @@ async function setup(ports: ScopeProviderPorts = {}) {
     invoke('job.tick', context, { lease: { jobId: 'pipelines.tick', token: 'test-lease' } })
   return {
     db,
+    lifecycle,
+    readState,
     directory,
     call,
     apply,
@@ -565,4 +571,128 @@ it('still answers runs_get from the saved run when the Workstreams feed fails', 
     value: { run: { runId, currentStageId: 'discovery' } }
   })
   expect(logged).toHaveBeenCalled()
+})
+
+async function reachTechSpec(f: Awaited<ReturnType<typeof setup>>, headOid: () => string) {
+  const attached = f.lifecycle.attachMember({
+    projectKey,
+    workstreamId: f.scopeId,
+    expectedRevision: f.db.getWorkstream(projectKey, f.scopeId)!.revision,
+    workspaceId: 'worktree:wrk5-7-save-chat-markdown',
+    hostId: 'local',
+    label: 'wrk5-7-save-chat-markdown',
+    isFolder: false,
+    repoId: 'workday-digest-service'
+  })
+  expect(attached.ok).toBe(true)
+  f.readState.mockImplementation(async () => ({
+    state: 'git',
+    headOid: headOid(),
+    dirty: false,
+    dirtyPaths: [],
+    branch: 'wrk5-7-save-chat-markdown',
+    activeSessions: 1
+  }))
+  const runId = await f.apply()
+  await f.call('stage_advance', { runId, stageId: 'discovery' })
+  const discovery = f.db.getWorkstream(projectKey, f.scopeId)!.decisions[0]!
+  await f.decisions.settleDecision({
+    projectKey,
+    workstreamId: f.scopeId,
+    decisionId: discovery.id,
+    optionId: 'approve',
+    actor: 'owner',
+    role: 'owner'
+  })
+  await f.tick()
+  expect(f.readRun(runId).currentStageId).toBe('tech-spec')
+  return runId
+}
+
+it("counts a separate reviewer's pass on Tech spec so the Feature run moves on to Implement", async () => {
+  const f = await setup()
+  let headOid = 'a'.repeat(40)
+  const runId = await reachTechSpec(f, () => headOid)
+
+  // the coordinator's first hand-over, before anyone could record a verdict.
+  expect(await f.call('stage_advance', { runId, stageId: 'tech-spec' })).toMatchObject({
+    value: { outcome: 'failed' }
+  })
+  expect(f.readRun(runId).stages['tech-spec']!.gateResults.at(-1)?.reason).toBe('missing_verdict')
+
+  const tools = z
+    .object({ tools: z.array(z.object({ name: z.string() })) })
+    .parse(await f.invoke('tools.dispatch', f.context, { method: 'list', projectKey }))
+  expect(tools.tools.map((tool) => tool.name)).toContain('stage_verdict')
+  const summary =
+    'Tech spec is written and a separate Claude reviewed it: PASS (review-tech-spec.md), minor fixes applied.'
+  expect(
+    await f.call('stage_verdict', { runId, stageId: 'tech-spec', status: 'pass', summary })
+  ).toMatchObject({ value: { roundEnded: false } })
+
+  headOid = 'b'.repeat(40)
+  expect(await f.call('stage_advance', { runId, stageId: 'tech-spec' })).toMatchObject({
+    value: { outcome: 'failed' }
+  })
+  expect(f.readRun(runId).stages['tech-spec']!.gateResults.at(-1)?.reason).toBe(
+    'head_changed_since_review'
+  )
+  await f.call('stage_verdict', { runId, stageId: 'tech-spec', status: 'pass', summary })
+
+  expect(await f.call('stage_advance', { runId, stageId: 'tech-spec' })).toMatchObject({
+    value: { outcome: 'needs-approval' }
+  })
+  const passed = f
+    .readRun(runId)
+    .stages['tech-spec']!.gateResults.findLast((result) => result.reason === 'reviewer_passed')
+  expect(passed?.diagnostic).toBe(
+    `Reviewer passed (Quirky did not check that the reviewer is a different agent): ${summary}`
+  )
+  const handoff = f.db
+    .getWorkstream(projectKey, f.scopeId)!
+    .decisions.find((decision) => decision.state !== 'settled')!
+  expect(handoff.question).toMatch(
+    /^Goal for the week: Tech spec is done and waiting for your approval to hand off/
+  )
+  await f.decisions.settleDecision({
+    projectKey,
+    workstreamId: f.scopeId,
+    decisionId: handoff.id,
+    optionId: 'approve',
+    actor: 'owner',
+    role: 'owner'
+  })
+  await f.tick()
+  expect(f.readRun(runId)).toMatchObject({
+    currentStageId: 'implement',
+    stages: { 'tech-spec': { status: 'passed', passedBy: 'approved' } }
+  })
+  await expect(
+    f.call('stage_verdict', { runId, stageId: 'implement', status: 'pass', summary })
+  ).rejects.toThrow('stage_has_no_reviewer_gate')
+})
+
+it("keeps Tech spec open with the reviewer's own reason when the reviewer fails it", async () => {
+  const f = await setup()
+  const runId = await reachTechSpec(f, () => 'a'.repeat(40))
+  const summary =
+    'FAIL: tech.md never says where the week goal is stored or when it stops showing after the week ends.'
+  expect(
+    await f.call('stage_verdict', {
+      runId,
+      stageId: 'tech-spec',
+      status: 'fail',
+      summary,
+      findings: ['goal-storage-unspecified']
+    })
+  ).toMatchObject({ value: { roundEnded: false, decisionId: null } })
+  expect(await f.call('stage_advance', { runId, stageId: 'tech-spec' })).toMatchObject({
+    value: { outcome: 'failed' }
+  })
+  const run = f.readRun(runId)
+  expect(run.currentStageId).toBe('tech-spec')
+  expect(run.stages['tech-spec']!.gateResults.at(-1)).toMatchObject({
+    reason: 'reviewer_rejected',
+    diagnostic: summary
+  })
 })

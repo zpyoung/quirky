@@ -1,6 +1,7 @@
 import type { ScopeEvent, ScopeLease, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { evaluateStageGate, type GateExecutionPorts } from '../gates/gate-evaluator'
+import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
 import { sha256Hex } from '../store/pipelines-db'
 import type { EnabledAgentDescriptor, SkillAvailabilityLookup } from './cast-resolver'
@@ -8,14 +9,13 @@ import type { PipelineRunRecord, StageSessionRole } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import { commitAppliedPipelineRun, type PipelineApplyInput } from './pipeline-apply-commit'
 import { releaseFailedPipelineStart } from './pipeline-startup'
+import { commitStageVerdicts, type StageVerdictDeps } from './stage-verdicts'
 import { stopPipelineRun } from './pipeline-stop'
 import type { WorkstreamsScopePort } from './scope-port'
-import { findingsSignature } from './skip-evaluator'
 import { launchStageWorkerForRun } from './stage-launch'
 import {
   applySettledDecisionToRun,
   commitGateEvaluation,
-  fileStageDecision,
   finalizeTerminalRun,
   reportRunMilestone
 } from './stage-transitions'
@@ -223,68 +223,78 @@ export class PipelineEngine {
     }
   ): Promise<{ roundEnded: boolean; decisionId: string | null }> {
     const run = this.requireRunning(projectKey, input.runId)
-    if (run.currentStageId !== input.stageId) {
-      throw new Error('stage_not_current')
-    }
-    const stage = this.stageDef(run, input.stageId)
-    const stageState = run.stages[input.stageId]!
-    const expectedRevision = run.revision
-    const binding = stageState.sessions.find((s) => s.sessionId === input.bySessionId)
+    const stageState = run.stages[input.stageId]
+    const binding = stageState?.sessions.find((s) => s.sessionId === input.bySessionId)
     if (binding && input.touchedFiles) {
       binding.taintedAsAuthor = true
       if (!run.authorSessionIds.includes(input.bySessionId)) {
         run.authorSessionIds.push(input.bySessionId)
       }
     }
-    const keys = input.findingKeys ?? []
-    stageState.verdicts.push({
-      round: stageState.round,
-      memberKey: input.memberKey,
-      status: input.status,
-      bySessionId: input.bySessionId,
-      relayed: input.relayed ?? false,
-      reviewedHeadOid: input.reviewedHeadOid,
-      findingKeys: keys,
-      summary: input.summary ?? '',
-      at: this.nowIso()
+    return commitStageVerdicts(this.verdictDeps(), run, {
+      ...input,
+      members: [{ memberKey: input.memberKey, reviewedHeadOid: input.reviewedHeadOid }],
+      independenceUnchecked: false
     })
+  }
 
-    let capReason: string | null = null
-    if (input.status === 'fail' && stage.rounds) {
-      const sig = findingsSignature(keys)
-      if (
-        stage.rounds.stopOnNoProgress &&
-        keys.length > 0 &&
-        stageState.lastFailFindingsSignature === sig
-      ) {
-        capReason = 'no-progress'
-      }
-      stageState.lastFailFindingsSignature = sig
-      if (stageState.round + 1 >= stage.rounds.max + stageState.extraRounds) {
-        capReason = capReason ?? 'round-cap'
-      }
+  /**
+   * Records a reviewer's verdict for every workspace of a review-gated stage (or the one named),
+   * pinned to each Git workspace's current commit so a later change invalidates the pass.
+   * The caller's identity can't be told apart from the author's, so the verdict is marked as such.
+   */
+  async recordReviewerVerdict(
+    projectKey: string,
+    input: {
+      runId: string
+      stageId: string
+      bySessionId: string
+      status: 'pass' | 'fail'
+      summary: string
+      findingKeys?: string[]
+      memberKey?: string
     }
-
-    run.revision += 1
-    run.updatedAt = this.nowIso()
-    this.deps.runs.commitRun(run, expectedRevision)
-
-    if (capReason) {
-      const decisionId = await fileStageDecision(
-        this.deps.runs,
-        this.deps.scope,
-        run,
-        stage,
-        'round-cap',
-        capReason === 'no-progress'
-          ? 'Review findings repeated without progress.'
-          : 'Maximum review rounds reached.',
-        [],
-        this.nowIso()
-      )
-      return { roundEnded: true, decisionId }
+  ): Promise<{ recordedFor: string[]; roundEnded: boolean; decisionId: string | null }> {
+    const initial = this.requireRunning(projectKey, input.runId)
+    if (initial.currentStageId !== input.stageId) {
+      throw new Error('stage_not_current')
     }
-    return { roundEnded: false, decisionId: null }
+    if (this.stageDef(initial, input.stageId).gate.kind !== 'reviewer') {
+      throw new Error('stage_has_no_reviewer_gate')
+    }
+    const fetched = await this.deps.scope.get(projectKey, initial.scopeId)
+    if (!fetched.found || fetched.snapshot.lifecycleEpoch !== initial.scopeEpoch) {
+      throw new Error('stale_scope_epoch')
+    }
+    const members = fetched.snapshot.members.filter(
+      (member) => input.memberKey === undefined || member.memberKey === input.memberKey
+    )
+    if (input.memberKey !== undefined && members.length === 0) {
+      throw new Error('member_not_in_scope')
+    }
+    const ports = scopeGateExecution(initial, this.deps.gates)
+    const pinned: { memberKey: string; reviewedHeadOid: string | null }[] = []
+    for (const member of members) {
+      const state =
+        member.kind === 'git'
+          ? await ports.readWorkspaceState({
+              projectKey: initial.projectKey,
+              workspaceId: member.workspaceId,
+              hostId: member.hostId
+            })
+          : null
+      pinned.push({
+        memberKey: member.memberKey,
+        reviewedHeadOid: state?.state === 'git' ? state.headOid : null
+      })
+    }
+    const run = this.requireRunning(projectKey, input.runId)
+    const recorded = await commitStageVerdicts(this.verdictDeps(), run, {
+      ...input,
+      members: pinned,
+      independenceUnchecked: true
+    })
+    return { recordedFor: pinned.map((member) => member.memberKey), ...recorded }
   }
 
   /**
@@ -454,6 +464,10 @@ export class PipelineEngine {
       reason,
       this.nowIso()
     )
+  }
+
+  private verdictDeps(): StageVerdictDeps {
+    return { runs: this.deps.runs, scope: this.deps.scope, nowIso: () => this.nowIso() }
   }
 
   private requireRunning(projectKey: string, runId: string): PipelineRunRecord {

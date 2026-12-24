@@ -35,10 +35,19 @@ export function oneOffStageBrief(
     stageId: stage.id,
     handoffNote: 'What this stage produced, in a sentence or two.'
   })
+  const verdictInput = JSON.stringify({
+    runId: run.runId,
+    stageId: stage.id,
+    status: 'pass or fail',
+    summary: 'What you found, in a sentence or two.'
+  })
   const parts = [
     `You are running the ${stage.name} stage of the ${run.pipelineName} pipeline.`,
     stageInstructions(stage, role),
     goal ? `The owner wants:\n${goal}` : null,
+    stage.gate.kind === 'reviewer' && role === 'check'
+      ? `You are the reviewer. Record your verdict before handing the stage over:\nquirky plugin call quirky.pipelines stage_verdict --project ${JSON.stringify(run.projectKey)} --input '${verdictInput}' --json`
+      : null,
     `When this stage is done, hand it over so the pipeline can check it and move on:\nquirky plugin call quirky.pipelines stage_advance --project ${JSON.stringify(run.projectKey)} --input '${advanceInput}' --json`
   ]
   return parts.filter((part): part is string => part !== null).join('\n\n')
