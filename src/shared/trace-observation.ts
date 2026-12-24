@@ -1,0 +1,87 @@
+/** What Observe may keep: sanitized trajectory facts for one project and agent on this host. */
+
+/** Raise it when a policy change needs new consent. A grant made under another version is off. */
+export const TRACE_POLICY_VERSION = 1
+
+export const TRACE_OBSERVATION_RUNTIME_CAPABILITY = 'trace-observation.v1' as const
+
+const MIB = 1024 * 1024
+
+export const TRACE_LIMITS = {
+  maxAgeDays: { minimum: 1, default: 14, maximum: 90 },
+  maxBytes: { minimum: MIB, default: 32 * MIB, maximum: 512 * MIB }
+} as const
+
+export type TraceHolding = 'queue' | 'traces' | 'index' | 'findings' | 'cache'
+
+export type TraceStoreFailure = 'offline' | 'timeout' | 'failed'
+
+export type TraceDeletionStore = {
+  id: string
+  /** Null when the store is not connected now, so what it holds is unknown. */
+  holds: TraceHolding[] | null
+  /** Set when the store confirmed that its copy is gone. */
+  acknowledgedAt: string | null
+  attempts: number
+  lastFailure: TraceStoreFailure | null
+}
+
+export type TraceDeletion = {
+  id: string
+  status: 'pending' | 'complete'
+  requestedAt: string
+  stores: TraceDeletionStore[]
+}
+
+export type TraceObservationScope = {
+  /** `project:<id>` or `folder:<id>`, the keys plugin grants use. */
+  project: string
+  agent: string
+  state: 'observing' | 'stopped' | 'needs-consent'
+  policyVersion: number
+  /** Null means every workspace in the project. */
+  workspaces: string[] | null
+  /** Git branches. Null means every branch, and workspaces without one. */
+  branches: string[] | null
+  /** Workspaces kept out whatever else is allowed, such as evaluation holdouts. */
+  holdouts: string[]
+  /** Stores that may receive sanitized events. */
+  exportTo: string[]
+  limits: { maxAgeDays: number; maxBytes: number }
+  collections: { id: string; openedAt: string; closedAt: string | null }[]
+  /** Null when the trace storage can't be read, which is not the same as empty. */
+  stored: { events: number; bytes: number } | null
+  deletions: TraceDeletion[]
+}
+
+export type TraceObservationStatus = { scopes: TraceObservationScope[] }
+
+export type TraceObservationRefusal =
+  | 'not_enabled'
+  | 'session_unproven'
+  | 'scope_unresolved'
+  | 'cross_project'
+  | 'workspace_out_of_scope'
+  | 'branch_out_of_scope'
+  | 'held_out'
+  | 'collection_closed'
+  | 'version_unsupported'
+  | 'project_not_found'
+  | 'workspace_not_found'
+  | 'store_not_found'
+  | 'storage_unavailable'
+
+/** One per event, in order. */
+export type TraceReceipt = {
+  status: 'accepted' | 'revised' | 'duplicate' | 'superseded' | 'skipped' | 'rejected' | 'dropped'
+  reason:
+    | 'unsupported_version'
+    | 'malformed_event'
+    | 'revision_conflict'
+    | 'scope_mismatch'
+    /** Erased or expired before. It can't come back. */
+    | 'erased'
+    /** History was erased, and nothing shows that this event happened afterwards. */
+    | 'time_unproven'
+    | null
+}

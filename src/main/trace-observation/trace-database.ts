@@ -1,0 +1,35 @@
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
+import { withImmediateTransaction } from '../fork-heimdall/transaction-scope'
+import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
+import Database from '../sqlite/sync-database'
+
+/** Never rebuilds a file it can't read: that would report erased data that may still be there. */
+export function openTraceDatabase(path: string, version: number, schema: string): Database {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+  const db = new Database(path, { timeout: 5_000 })
+  try {
+    db.pragma('journal_mode = WAL')
+    // Freed pages are overwritten, so erased rows don't stay readable in the file.
+    db.pragma('secure_delete = ON')
+    const found = db.pragma('user_version', { simple: true })
+    if (found === 0) {
+      withImmediateTransaction(db, () => db.exec(`${schema}; PRAGMA user_version = ${version};`))
+    } else if (found !== version) {
+      throw new Error('trace_database_version_unsupported')
+    }
+    hardenSqliteDatabaseFiles(path)
+    return db
+  } catch (error) {
+    db.close()
+    throw error
+  }
+}
+
+/** Empties the write-ahead log, which still has the bytes of rows deleted since the last checkpoint. */
+export function discardDeletedBytes(db: Database): void {
+  const [result] = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').all()
+  if (result?.busy !== 0) {
+    throw new Error('trace_database_busy')
+  }
+}

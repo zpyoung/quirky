@@ -1,7 +1,7 @@
 import { pullRequestObservation } from '../../shared/plugins/plugin-events'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerController } from './plugin-worker-controller'
-import type { ProjectIdentities } from './plugin-project-scopes'
+import { worktreeProjectKey, type ProjectIdentities } from './plugin-project-scopes'
 
 type Observation = {
   repoId: string
@@ -13,13 +13,7 @@ export type SubscribeToPullRequests = (receive: (event: Observation) => void) =>
 
 function projectFor(catalog: ProjectIdentities, { repoId, worktreeId }: Observation) {
   const tree = catalog.worktrees.find((w) => w.id === worktreeId && w.repoId === repoId)
-  if (!tree) {
-    return
-  }
-  const owners = catalog.projects.filter(
-    (p) => p.sourceRepoIds.includes(repoId) && (!tree.projectId || tree.projectId === p.id)
-  )
-  return owners.length === 1 ? `project:${owners[0]!.id}` : undefined
+  return tree && worktreeProjectKey(catalog, tree)
 }
 
 export class ScopedPullRequests {

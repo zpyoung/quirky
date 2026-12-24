@@ -1,0 +1,71 @@
+import { join } from 'node:path'
+import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import { getFolderWorkspaceHostId } from '../../shared/folder-workspace-execution-host'
+import type { Store } from '../persistence'
+import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
+import { loadOrCreateHostInstallationId } from '../runtime/host-descriptor'
+import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import type { TraceProjectCatalog } from './trace-session-scope'
+import { TraceObservationService } from './trace-observation-service'
+
+const services = new WeakMap<QuirkyRuntimeService, TraceObservationService>()
+
+export function getTraceObservation(
+  runtime: QuirkyRuntimeService
+): TraceObservationService | undefined {
+  return services.get(runtime)
+}
+
+export function setTraceObservation(
+  runtime: QuirkyRuntimeService,
+  service: TraceObservationService
+): void {
+  services.set(runtime, service)
+}
+
+async function localCatalog(
+  runtime: QuirkyRuntimeService,
+  store: Store
+): Promise<TraceProjectCatalog> {
+  const local = new Set(
+    runtime
+      .listRepos()
+      .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+      .map(({ id }) => id)
+  )
+  const groups = store.getProjectGroups()
+  return {
+    projects: store
+      .getProjects()
+      .filter((project) => project.sourceRepoIds.some((id) => local.has(id))),
+    folders: store
+      .getFolderWorkspaces()
+      .filter((folder) => getFolderWorkspaceHostId(folder, groups) === LOCAL_EXECUTION_HOST_ID),
+    worktrees: (await runtime.listPluginWorkspaceIdentities()).filter(({ repoId }) =>
+      local.has(repoId)
+    )
+  }
+}
+
+/**
+ * Desktop main and each quirkyd observe only the projects whose files are on their own machine.
+ * Observe is opt-in, so a failure here never blocks app readiness.
+ */
+export function startTraceObservation(
+  runtime: QuirkyRuntimeService,
+  store: Store
+): TraceObservationService | null {
+  try {
+    const service = new TraceObservationService({
+      directory: join(store.getProfileStorageDirectory(), 'trace-observation'),
+      hostId: () => loadOrCreateHostInstallationId(getProfileUserDataPath()),
+      catalog: () => localCatalog(runtime, store)
+    })
+    setTraceObservation(runtime, service)
+    void service.start()
+    return service
+  } catch {
+    console.warn('[trace-observation] did not start')
+    return null
+  }
+}

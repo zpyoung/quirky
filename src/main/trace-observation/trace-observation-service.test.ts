@@ -1,0 +1,397 @@
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TRAJECTORY_CAPABILITIES } from '../../packages/plugin-sdk/trajectory'
+import { TRACE_LIMITS, type TraceObservationScope } from '../../shared/trace-observation'
+import {
+  TraceObservationError,
+  TraceObservationService,
+  type TraceEnableRequest,
+  type TraceSessionCaller
+} from './trace-observation-service'
+import {
+  ALPHA,
+  ALPHA_HOLDOUT,
+  ALPHA_WORKSPACE,
+  BETA,
+  BETA_WORKSPACE,
+  FakeExporter,
+  toolEvent,
+  TRACE_CATALOG
+} from './trace-observation-test-fixture'
+
+const DAY_MS = 24 * 60 * 60_000
+const PAGE = { limit: 256 }
+
+let root: string
+let now: number
+let hostId: string
+let service: TraceObservationService
+let exporter: FakeExporter
+let logged: string[]
+
+const directory = (): string => join(root, 'trace-observation')
+
+function session(workspaceId = ALPHA_WORKSPACE, sessionId = 'session-raw-id'): TraceSessionCaller {
+  return {
+    record: {
+      sessionId,
+      provider: 'pi',
+      location: {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId,
+        workspaceKind: 'git-worktree'
+      }
+    },
+    holdsProof: true
+  }
+}
+
+async function startService(): Promise<void> {
+  service = new TraceObservationService({
+    directory: directory(),
+    hostId: async () => hostId,
+    catalog: async () => TRACE_CATALOG,
+    now: () => now
+  })
+  service.connectStore(exporter)
+  await service.start()
+  await service.settled()
+}
+
+async function restart(): Promise<void> {
+  service.stop()
+  exporter = new FakeExporter(join(root, 'exporter.json'))
+  await startService()
+}
+
+const enable = (request: Partial<TraceEnableRequest> = {}): Promise<TraceObservationScope> =>
+  service.enable({
+    project: ALPHA,
+    agent: 'pi',
+    workspaces: null,
+    branches: null,
+    holdouts: [],
+    exportTo: [],
+    limits: {
+      maxAgeDays: TRACE_LIMITS.maxAgeDays.default,
+      maxBytes: TRACE_LIMITS.maxBytes.default
+    },
+    ...request
+  })
+
+/** Opens the collection and sends one tool call for each ID. */
+async function send(
+  ids: string[],
+  caller = session(),
+  fields?: Record<string, unknown>
+): Promise<{ collection: string; batch: unknown[]; receipts: unknown[] }> {
+  const { collection, scope } = await service.openCollection(caller, TRAJECTORY_CAPABILITIES)
+  const batch = ids.map((id) => toolEvent(id, scope, now, fields))
+  return { collection, batch, receipts: await service.ingest(caller, collection, batch) }
+}
+
+const refusal = (run: Promise<unknown>): Promise<unknown> =>
+  run.then(
+    () => 'allowed',
+    (error: unknown) => (error instanceof TraceObservationError ? error.refusal : error)
+  )
+
+const databaseBytes = (): string =>
+  readdirSync(directory())
+    .map((file) => readFileSync(join(directory(), file), 'latin1'))
+    .join('')
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'quirky-trace-observation-'))
+  now = Date.parse('2026-12-24T12:00:00.000Z')
+  hostId = 'host-raw-id'
+  logged = []
+  for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+    vi.spyOn(console, level).mockImplementation((...args) => void logged.push(args.join(' ')))
+  }
+  exporter = new FakeExporter(join(root, 'exporter.json'))
+  await startService()
+})
+
+afterEach(() => {
+  service.stop()
+  vi.restoreAllMocks()
+  rmSync(root, { recursive: true, force: true })
+})
+
+describe('the Observe grant', () => {
+  it('is off, and writes nothing, until a person enables one project and agent', async () => {
+    expect(await refusal(service.openCollection(session(), TRAJECTORY_CAPABILITIES))).toBe(
+      'not_enabled'
+    )
+    expect(await service.status()).toEqual({ scopes: [] })
+    expect(readdirSync(root)).toEqual(['exporter.json'])
+
+    await enable()
+
+    expect((await send(['call-1'])).receipts).toEqual([{ status: 'accepted', reason: null }])
+    expect(
+      await refusal(service.openCollection(session(BETA_WORKSPACE), TRAJECTORY_CAPABILITIES))
+    ).toBe('not_enabled')
+  })
+
+  it('refuses holdouts, workspaces and branches outside it, and unproven sessions', async () => {
+    const open = (caller: TraceSessionCaller): Promise<unknown> =>
+      refusal(service.openCollection(caller, TRAJECTORY_CAPABILITIES))
+
+    await enable({ holdouts: [ALPHA_HOLDOUT] })
+    expect(await open(session(ALPHA_HOLDOUT))).toBe('held_out')
+    expect(await open({ ...session(), holdsProof: false })).toBe('session_unproven')
+    await enable({ workspaces: [ALPHA_WORKSPACE] })
+    expect(await open(session(ALPHA_HOLDOUT))).toBe('workspace_out_of_scope')
+    await enable({ branches: ['main'] })
+    expect(await open(session(ALPHA_HOLDOUT))).toBe('branch_out_of_scope')
+    expect(await open(session())).toBe('allowed')
+    expect(await refusal(enable({ holdouts: [BETA_WORKSPACE] }))).toBe('workspace_not_found')
+  })
+
+  it('does not follow a profile that is copied to another host', async () => {
+    await enable()
+    await send(['call-1'])
+    hostId = 'another-host'
+    await restart()
+
+    expect((await service.status()).scopes).toMatchObject([
+      { state: 'stopped', stored: { events: 1 } }
+    ])
+  })
+})
+
+describe('what is kept', () => {
+  it('has no seeded marker in storage, exports, logs, status or reads', async () => {
+    const markers = ['prompt', 'command', 'path', 'result', 'exception', 'secret'].map(
+      (source) => `leakmarker_${source}`
+    )
+    const [prompt, command, path, result, exception, secret] = markers
+    await enable({ exportTo: [exporter.id] })
+    const sent = await send([prompt!], session(), {
+      name: command,
+      call: path,
+      span: result,
+      coverage: { status: 'partial', missing: [exception] },
+      actor: { kind: 'agent', id: secret }
+    })
+    const malformed = await service.ingest(session(), sent.collection, [
+      { ...toolEvent('call-2', { project: 'p', host: 'h', session: 's' }, now), note: secret },
+      secret,
+      { version: 1, id: prompt, error: exception }
+    ])
+    await service.settled()
+
+    expect(sent.receipts).toEqual([{ status: 'accepted', reason: null }])
+    expect(malformed.map((receipt) => receipt.status)).not.toContain('accepted')
+    const page = await service.readAsSession(session(), undefined, PAGE)
+    expect(page).toMatchObject({ status: 'page', events: [{ type: 'tool' }] })
+    expect(exporter.read().exported).toHaveLength(1)
+    const everywhere = [
+      databaseBytes(),
+      exporter.text(),
+      logged.join('\n'),
+      JSON.stringify([sent.receipts, malformed, page, await service.status()])
+    ].join('\n')
+    for (const raw of ['leakmarker', 'session-raw-id', 'host-raw-id']) {
+      expect(everywhere).not.toContain(raw)
+    }
+  })
+
+  it('stays within the age and byte limits and reports what it dropped', async () => {
+    await enable({ limits: { maxAgeDays: 1, maxBytes: TRACE_LIMITS.maxBytes.minimum } })
+    const first = await send(['old-call'])
+    now += DAY_MS + 1
+    expect(await service.readAsSession(session(), undefined, PAGE)).toMatchObject({ events: [] })
+
+    for (let batch = 0; batch < 8; batch += 1) {
+      await send(Array.from({ length: 256 }, (_, index) => `call-${batch}-${index}`))
+    }
+
+    const [scope] = (await service.status()).scopes
+    expect(scope!.stored!.bytes).toBeLessThanOrEqual(TRACE_LIMITS.maxBytes.minimum)
+    expect(scope!.stored!.events).toBeGreaterThan(256)
+    const dropped = 8 * 256 + 1 - scope!.stored!.events
+    expect(await service.readAsSession(session(), undefined, PAGE)).toMatchObject({
+      coverage: { removed: dropped }
+    })
+    expect(await service.ingest(session(), first.collection, first.batch)).toEqual([
+      { status: 'rejected', reason: 'erased' }
+    ])
+  })
+})
+
+describe('reading', () => {
+  it('gives a session its own project only, and refuses a cursor from another one', async () => {
+    await enable()
+    await enable({ project: BETA })
+    await send(['alpha-1', 'alpha-2'])
+    await send(['beta-1'], session(BETA_WORKSPACE))
+    const alpha = await service.readAsSession(session(), undefined, { limit: 1 })
+
+    expect(alpha).toMatchObject({ status: 'page', more: true })
+    expect(await refusal(service.readAsSession(session(BETA_WORKSPACE), ALPHA, PAGE))).toBe(
+      'cross_project'
+    )
+    const cursor = alpha.status === 'page' ? alpha.cursor : ''
+    expect(
+      await service.readAsSession(session(BETA_WORKSPACE), undefined, { ...PAGE, cursor })
+    ).toEqual({ status: 'reset', reason: 'unknown_cursor' })
+    expect(await service.readAsSession(session(), undefined, { ...PAGE, cursor })).toMatchObject({
+      events: [{ type: 'tool' }],
+      more: false
+    })
+  })
+})
+
+describe('stop and erase', () => {
+  it('stop ends collection and agent reads at once but keeps history for the person', async () => {
+    await enable()
+    const { collection, batch } = await send(['call-1'])
+
+    const stopped = await service.stopCollecting(ALPHA, 'pi')
+
+    expect(stopped).toMatchObject({ state: 'stopped', stored: { events: 1 }, deletions: [] })
+    expect(await refusal(service.ingest(session(), collection, batch))).toBe('not_enabled')
+    expect(await refusal(service.readAsSession(session(), undefined, PAGE))).toBe('not_enabled')
+    expect(await service.readAsPerson(ALPHA, 'pi', PAGE)).toMatchObject({ events: [{}] })
+    await enable()
+    expect((await send(['call-2'])).collection).not.toBe(collection)
+  })
+
+  it('refuses erased events that a producer sends again after a restart', async () => {
+    await enable()
+    const sent = await send(['call-1'])
+    const before = await service.openCollection(session(), TRAJECTORY_CAPABILITIES)
+    now += 1000
+    await service.erase(ALPHA, 'pi')
+    await restart()
+    now += 1000
+
+    const after = await service.openCollection(session(), TRAJECTORY_CAPABILITIES)
+    expect(after.scope.project).not.toBe(before.scope.project)
+    expect(await refusal(service.ingest(session(), sent.collection, sent.batch))).toBe(
+      'collection_closed'
+    )
+    const retry = (fields: Record<string, unknown>) =>
+      service.ingest(session(), after.collection, [toolEvent('call-1', after.scope, now, fields)])
+    // The same event again, with its time changed, with no time, and as a later revision.
+    expect(await retry({ observedAt: '2026-12-24T12:00:00.000Z' })).toMatchObject([
+      { reason: 'erased' }
+    ])
+    expect(await retry({})).toMatchObject([{ reason: 'erased' }])
+    expect(await retry({ revision: 9 })).toMatchObject([{ reason: 'erased' }])
+    expect(
+      await service.ingest(session(), after.collection, [
+        toolEvent('call-new', after.scope, now, { observedAt: { unknown: 'not_reported' } }),
+        toolEvent('call-newer', after.scope, now)
+      ])
+    ).toEqual([
+      { status: 'rejected', reason: 'time_unproven' },
+      { status: 'accepted', reason: null }
+    ])
+  })
+
+  it('keeps an erase pending while event storage is offline, and finishes it after a restart', async () => {
+    await enable()
+    const { batch } = await send(['call-1'])
+    service.stop()
+    const events = join(directory(), 'events.sqlite')
+    renameSync(events, `${events}.away`)
+    mkdirSync(events)
+    await startService()
+    now += 1000
+
+    const erased = await service.erase(ALPHA, 'pi')
+    expect(erased).toMatchObject({
+      stored: null,
+      deletions: [{ status: 'pending', stores: [{ id: 'quirky.host', lastFailure: 'offline' }] }]
+    })
+    expect(await refusal(service.readAsPerson(ALPHA, 'pi', PAGE))).toBe('storage_unavailable')
+
+    service.stop()
+    rmSync(events, { recursive: true })
+    renameSync(`${events}.away`, events)
+    await startService()
+
+    expect((await service.status()).scopes).toMatchObject([
+      { stored: { events: 0, bytes: 0 }, deletions: [{ status: 'complete' }] }
+    ])
+    const { collection } = await service.openCollection(session(), TRAJECTORY_CAPABILITIES)
+    expect(await service.ingest(session(), collection, batch)).toMatchObject([
+      { status: 'rejected' }
+    ])
+  })
+
+  it('revokes a queued export and a retry in flight, and neither returns after a restart', async () => {
+    await enable({ exportTo: [exporter.id] })
+    let release = (): void => {}
+    exporter.hang = new Promise((resolve) => {
+      release = resolve
+    })
+    const inFlight = await send(['leakmarker-in-flight'])
+    await vi.waitFor(() => expect(exporter.read().retries).toHaveLength(1))
+    const queued = await send(['leakmarker-queued'])
+    const [stale] = exporter.read().retries
+    const names = stale!.events.map((event) => event.id)
+
+    now += 1000
+    exporter.offline = true
+    await service.stopCollecting(ALPHA, 'pi')
+    const erased = await service.erase(ALPHA, 'pi')
+    expect(erased.state).toBe('stopped')
+    expect(erased.deletions).toMatchObject([
+      {
+        status: 'pending',
+        stores: [
+          { id: 'fake.exporter', holds: ['queue', 'index'], acknowledgedAt: null },
+          { id: 'quirky.host', acknowledgedAt: expect.any(String) }
+        ]
+      }
+    ])
+    release()
+    await service.settled()
+    expect((await service.status()).scopes[0]!.deletions[0]).toMatchObject({
+      status: 'pending',
+      stores: [{ lastFailure: 'offline', attempts: 1 }, {}]
+    })
+
+    // The exporter comes back with the retry still in its own queue.
+    await restart()
+    expect((await service.status()).scopes[0]!.deletions[0]!.status).toBe('complete')
+    exporter.flush()
+    const { purges, ...held } = exporter.read()
+    expect(held).toEqual({ retries: [], exported: [] })
+    expect(purges).toEqual([
+      {
+        version: 1,
+        purge: erased.deletions[0]!.id,
+        collections: [inFlight.collection],
+        requestedAt: '2026-12-24T12:00:01.000Z'
+      }
+    ])
+
+    await enable({ exportTo: [exporter.id] })
+    const { collection, scope } = await service.openCollection(session(), TRAJECTORY_CAPABILITIES)
+    for (const batch of [inFlight.batch, queued.batch]) {
+      expect(await refusal(service.ingest(session(), inFlight.collection, batch))).toBe(
+        'collection_closed'
+      )
+      const rescoped = batch.map((_, index) =>
+        toolEvent(['leakmarker-in-flight', 'leakmarker-queued'][index]!, scope, now)
+      )
+      expect(await service.ingest(session(), collection, rescoped)).toMatchObject([
+        { status: 'rejected', reason: 'erased' }
+      ])
+    }
+    await service.settled()
+    const everywhere = `${databaseBytes()}\n${exporter.text()}\n${logged.join('\n')}`
+    for (const gone of ['leakmarker', ...names]) {
+      expect(everywhere).not.toContain(gone)
+    }
+  })
+})

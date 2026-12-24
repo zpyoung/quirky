@@ -765,8 +765,9 @@ while running reports `sourceChanged: true`.
 `@quirky/plugin-sdk/trajectory` is a portable event contract for what an agent run did: launches,
 model usage, tool calls, child work, edits, checks, compactions, interventions and settlements. It
 calls no host API and is bundled into your plugin, so it needs no contract, grant or minimum host.
-It collects and stores nothing. No Quirky host, desktop or phone app emits or reads these events
-yet. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
+It collects and stores nothing. A Quirky host can store these events for its own agent sessions once
+a person turns on [Observe](../reference/trace-observation.md), but nothing in the desktop or phone
+app emits them yet. See the [types](../../src/packages/plugin-sdk/trajectory.d.ts).
 
 ### Events
 
