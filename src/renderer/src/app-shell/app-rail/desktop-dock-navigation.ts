@@ -1,5 +1,6 @@
 import { useLayoutEffect } from 'react'
 import { useAppStore, type AppState } from '@/store'
+import { applyWorktreeNavViewEntry } from '@/lib/worktree-nav-view-history-replay'
 import { isPluginPanelTabKey } from '../../../../shared/plugins/plugin-tab-key'
 import type { ActiveRightSidebarTab, TopLevelView } from '../../../../shared/ui-chrome-types'
 import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
@@ -72,6 +73,28 @@ export function openDesktopRailPage(id: RailPageId): void {
         useAppStore.setState({ activeView: 'plugin-page', activePluginPage: id })
       }
   }
+}
+
+/** Returns an active task detail to its list before toggling the page back to the workspace. */
+export function selectDesktopRailPage(id: RailPageId): void {
+  const state = useAppStore.getState()
+  if (id !== selectedRailPage(state.activeView, state.activePluginPage)) {
+    openDesktopRailPage(id)
+    return
+  }
+  const data = state.taskPageData
+  if (
+    id === 'tasks' &&
+    (data.openGitHubWorkItem ||
+      data.openGitLabWorkItem ||
+      data.openLinearIssue ||
+      data.openJiraIssue)
+  ) {
+    state.recordViewVisit('tasks')
+    applyWorktreeNavViewEntry('tasks')
+    return
+  }
+  closeDesktopRailPage()
 }
 
 export function selectedRailPage(
