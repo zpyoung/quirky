@@ -27,7 +27,7 @@ The sidebar should answer two questions at a glance: which worktree needs me, an
 
 ### How the data moves
 
-A tag is created and assigned on the desktop or through the CLI, and the write goes to the host that owns the worktree. Each host reports its tags with its worktree rows, the desktop merges them by name, and the phone reads them from the host it's connected to. A rename or recolor made on the desktop goes to every connected host, and a host that was offline picks it up when it reconnects.
+A tag is created and assigned on the desktop or through the CLI, and the write goes to the host that owns the worktree. Each host reports its tags with its worktree rows, the desktop merges them by name, and the phone reads them from the host it's connected to. A rename or recolor made on the desktop goes to every connected host, and a host that was offline picks it up when it reconnects. Views that filter on a renamed tag follow it to the new name.
 
 Saved views travel with today's synced Workspace options, so every window, paired desktop and phone sees the same list. Which view is showing is remembered separately for each window and phone.
 

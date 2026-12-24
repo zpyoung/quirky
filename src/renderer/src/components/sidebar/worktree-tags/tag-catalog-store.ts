@@ -19,6 +19,7 @@ import {
   PENDING_TAG_OP_MAX_AGE_MS,
   type PendingTagCatalogOp
 } from '../../../../../shared/workspace-view/workspace-view-ui'
+import { renameTagInViews } from '../workspace-views/rename-tag-in-views'
 import { LOCAL_TAG_HOST_KEY, mergeTagCatalogs, type MergedTag } from './merge-tag-catalogs'
 
 type TagCatalogState = {
@@ -140,6 +141,10 @@ async function replayPendingOps(hostKey: string, hostTags: readonly WorktreeTag[
       } else if (op.op === 'rename' && op.newName !== undefined) {
         names.delete(key)
         names.add(normalizeTagName(op.newName))
+        // Why only the first host: views already follow a rename any host took.
+        if (!op.appliedHostIds?.length) {
+          renameTagInViews(op.name, op.newName)
+        }
       }
     } else {
       stalled.add(key)
@@ -380,6 +385,9 @@ async function fanOutToHostsHolding(
     }
   }
   recordOp({ ...op, appliedHostIds: applied })
+  if (op.newName !== undefined && applied.length > 0) {
+    renameTagInViews(name, op.newName)
+  }
   await refreshTagCatalog()
   return firstFailure ?? { ok: true }
 }
