@@ -29,6 +29,7 @@ import { ledgerIdentityForAlert } from './sources/ledger-alert-identity'
 import { readHostLedger } from './sources/ledger-port'
 import { PermissionSource, setPermissionSource, type HooklessWaitAlert } from './sources/permission'
 import { PullRequestSource, setPullRequestSource } from './sources/pull-request'
+import { hasConfirmedAvatarRule } from '../runtime/rpc/methods/avatar'
 import {
   AskedPullRequestRecheck,
   settleAsksOfEndedPullRequest,
@@ -260,6 +261,14 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
       (await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)).worktrees,
     readRepos: () => store.getRepos(),
     now: Date.now,
+    couldApplyAvatarRule: () => {
+      const lease = getAvatarHold()?.liveLease()
+      // rules live only on the avatar's own host, so another host's avatar may still have one
+      if (lease && lease.avatarHostId !== runtime.getRuntimeId()) {
+        return true
+      }
+      return hasConfirmedAvatarRule(runtime)
+    },
     onPullRequestMerged: (merged) => {
       try {
         settleAsksOfEndedPullRequest(runtime.getAskServices().registry, merged)

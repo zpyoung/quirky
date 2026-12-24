@@ -48,6 +48,19 @@ export function bindAvatarStores(runtime: RuntimeConstructionServices, stores: A
   avatarStores.set(runtime, stores)
 }
 
+/**
+ * True when this runtime's avatar has at least one confirmed rule; false when it has no stores.
+ * An unreadable rule store counts as having one, since a spare turn costs less than a skipped rule.
+ */
+export function hasConfirmedAvatarRule(runtime: RuntimeConstructionServices): boolean {
+  try {
+    return (avatarStores.get(runtime)?.rules.listActive().length ?? 0) > 0
+  } catch (error) {
+    console.warn('[avatar] could not read confirmed rules', error)
+    return true
+  }
+}
+
 /** Records a successful Needs you answer that did not go through avatar settlement. */
 export function recordAvatarUserAnswer(
   runtime: RuntimeConstructionServices,

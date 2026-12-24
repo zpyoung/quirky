@@ -37,6 +37,8 @@ export type PullRequestSourceDeps = {
   now: () => number
   /** Told of every pull request the cache holds as merged. */
   onPullRequestMerged?: (ended: EndedPullRequest) => void
+  /** True when a confirmed avatar rule could apply; a merge wakes the avatar for follow-up only then. */
+  couldApplyAvatarRule?: () => boolean
 }
 
 type PullRequestKind = Extract<InboxItemKind, 'ci-failing' | 'pr-ready' | 'pr-merged'>
@@ -385,7 +387,7 @@ export class PullRequestSource {
         !open.has(merged)
       ) {
         raise('pr-merged')
-        if (isAvatarPresent()) {
+        if (isAvatarPresent() && this.deps.couldApplyAvatarRule?.() === true) {
           const mergedInput = pullRequestInput('pr-merged', repo.id, worktree, branch, pr)
           ledger.record({
             ...mergedInput,

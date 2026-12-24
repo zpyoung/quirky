@@ -16,6 +16,19 @@ const REQUEST =
   'Yes, restart the digest, and from now on do that by yourself whenever a digest change is merged.'
 const cleanups: (() => void)[] = []
 
+function proposeRestartRule(rig: ReturnType<typeof setup>) {
+  return rig.stores.rules.add(
+    {
+      text: RULE,
+      kind: 'judgment',
+      action: null,
+      scope: { kind: 'global', id: null },
+      coversKinds: ['pr-merged', 'finished', 'agent-finished']
+    },
+    'avatar'
+  )
+}
+
 afterEach(() => {
   setAvatarHold(null)
   for (const cleanup of cleanups.splice(0)) {
@@ -58,7 +71,8 @@ function digestMerge(repoName = 'workday-digest-web', number = 28) {
     ledger: () => ledger,
     listWorktrees: async () => [worktree],
     readRepos: () => [repo],
-    now: () => clock
+    now: () => clock,
+    couldApplyAvatarRule: () => rig.stores.rules.listActive().length > 0
   })
   const pr: PRInfo = {
     number,
@@ -109,16 +123,7 @@ describe('digest merge follow-up', () => {
     'wakes the avatar for %s after the restart rule was confirmed half an hour earlier',
     async (repo, number, clearAll) => {
       const rig = digestMerge(repo, number)
-      const proposed = rig.stores.rules.add(
-        {
-          text: RULE,
-          kind: 'judgment',
-          action: null,
-          scope: { kind: 'global', id: null },
-          coversKinds: ['pr-merged', 'finished', 'agent-finished']
-        },
-        'avatar'
-      )
+      const proposed = proposeRestartRule(rig)
       rig.stores.rules.confirm(proposed.id)
       await rig.runtime.start()
       rig.runtime.launchBinding().observeInit('avatar-1', [AVATAR_TOOL_FULL_NAME])
@@ -197,8 +202,23 @@ describe('digest merge follow-up', () => {
     expect(rig.delivered).not.toHaveBeenCalled()
   })
 
+  it('spends no avatar turn on a merge while the restart rule is still only proposed', async () => {
+    const rig = digestMerge()
+    const proposed = proposeRestartRule(rig)
+    expect(rig.stores.rules.get(proposed.id)?.state).toBe('proposed')
+    rig.present()
+    await rig.observe('open')
+    await rig.observe('merged')
+    rig.inbox.flushNow()
+    expect(rig.ledger.snapshot().map((item) => item.kind)).toEqual(['pr-merged'])
+    expect(rig.reports()).toEqual([])
+    expect(rig.host.sent).toEqual([])
+    expect(rig.delivered).not.toHaveBeenCalled()
+  })
+
   it('resolves an undelivered merge follow-up quietly when the avatar lease ends', async () => {
     const rig = digestMerge()
+    rig.stores.rules.confirm(proposeRestartRule(rig).id)
     rig.present()
     await rig.observe('open')
     await rig.observe('merged')

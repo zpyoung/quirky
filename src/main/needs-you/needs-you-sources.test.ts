@@ -5,6 +5,9 @@ import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { observePRRefreshOutcome } from '../github/pr-refresh-observers'
 import { enqueuePRRefresh } from '../github/pr-refresh-coordinator'
+import { AVATAR_PRESENCE_TTL_MS } from '../../shared/avatar/avatar-types'
+import { setAvatarHold } from '../avatar/avatar-hold'
+import { bindAvatarStores } from '../runtime/rpc/methods/avatar'
 import { setNeedsYouLedger } from './needs-you-ledger'
 import { sourceTestLedger } from './sources/source-test-ledger.test-fixture'
 import { startNeedsYouSources } from './needs-you-sources'
@@ -51,6 +54,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   stop()
+  setAvatarHold(null)
   setNeedsYouLedger(null)
   dispose()
   vi.useRealTimers()
@@ -133,4 +137,94 @@ describe('Needs you host PR refreshes', () => {
       expect(enqueuePRRefresh).not.toHaveBeenCalled()
     }
   )
+})
+
+const RESTART_RULE =
+  'Whenever a digest change (workday-digest-service or workday-digest-web) is merged, update and restart the running digest without asking. Start the service the normal way, never with HOME= in front.'
+
+describe('Needs you merge follow-up for the avatar', () => {
+  async function mergeWithAvatarOn(avatarHostId: string, rule: 'none' | 'confirmed') {
+    const { ledger, hold, stores, dispose: closeLedger } = sourceTestLedger()
+    dispose = closeLedger
+    setNeedsYouLedger(ledger)
+    setAvatarHold(hold)
+    hold.setPresence({ avatarHostId, expiresAt: Date.now() + AVATAR_PRESENCE_TTL_MS })
+    if (rule === 'confirmed') {
+      const proposed = stores.rules.add(
+        {
+          text: RESTART_RULE,
+          kind: 'judgment',
+          action: null,
+          scope: { kind: 'global', id: null },
+          coversKinds: ['pr-merged', 'finished', 'agent-finished']
+        },
+        'avatar'
+      )
+      stores.rules.confirm(proposed.id)
+    }
+    const store = {
+      getRepo: (id: string) => (id === REMOTE_REPO.id ? REMOTE_REPO : undefined),
+      getRepos: () => [REMOTE_REPO],
+      getGitHubCache: () => ({
+        pr: { 'ssh:remote::repo-1::notes': { data: PR, fetchedAt: 1 } }
+      }),
+      getWorktreeMeta: () => undefined,
+      getFolderWorkspaces: () => [],
+      getProjectGroups: () => []
+    }
+    const runtime = {
+      getRuntimeId: () => 'this-host',
+      getAskServices: () => ({ registry: { listOpen: () => [], settleOvertaken: () => {} } }),
+      agentTransitions: { subscribe: () => () => {} },
+      workspaceLayoutReads: { onLayoutOperationCommitted: () => () => {} },
+      listManagedWorktrees: async () => ({
+        worktrees: [
+          {
+            id: 'repo-1::/work/notes',
+            repoId: 'repo-1',
+            branch: 'refs/heads/notes',
+            linkedPR: null,
+            hostId: 'ssh:remote'
+          }
+        ]
+      })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only source subscriptions, the runtime id and the worktree listing are reached.
+    const sourceRuntime = runtime as unknown as QuirkyRuntimeService
+    // this host's avatar.db: empty unless the rule above was confirmed here
+    bindAvatarStores(sourceRuntime, stores)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this store supplies every catalog/cache read used by source startup and PR routing.
+    stop = startNeedsYouSources(sourceRuntime, store as unknown as Store)
+    await vi.advanceTimersByTimeAsync(0)
+    const candidate = vi.mocked(enqueuePRRefresh).mock.calls[0]?.[0]
+    if (!candidate) {
+      throw new Error('Expected an outstanding PR refresh')
+    }
+    observePRRefreshOutcome(candidate, {
+      kind: 'found',
+      pr: { ...PR, state: 'merged' },
+      fetchedAt: Date.now()
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ledger.snapshot()).toEqual([
+      expect.objectContaining({ kind: 'pr-merged', title: '#23 was merged' })
+    ])
+    return hold.items(['held']).filter((item) => item.kind === 'finished')
+  }
+
+  it('wakes an avatar running on another host, whose rules this host cannot read', async () => {
+    const followUps = await mergeWithAvatarOn('mac-avatar-host', 'none')
+    expect(followUps).toEqual([
+      expect.objectContaining({ holdKey: expect.stringMatching(/^avatar-follow-up:/) })
+    ])
+  })
+
+  it('spends no turn for an avatar on this host with no confirmed rule', async () => {
+    expect(await mergeWithAvatarOn('this-host', 'none')).toEqual([])
+  })
+
+  it('wakes an avatar on this host once when it has a confirmed rule', async () => {
+    const followUps = await mergeWithAvatarOn('this-host', 'confirmed')
+    expect(followUps).toHaveLength(1)
+  })
 })
