@@ -1,6 +1,6 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { sha256Hex, type WorkstreamsDb } from '../store/workstreams-db'
-import { withdrawDecisionGeneration } from './workstream-decision-dispatch'
+import { withdrawDecisionGenerations } from './workstream-decision-dispatch'
 import type { WorkstreamDecision, WorkstreamRecord } from './workstream-types'
 
 export type DecisionPorts = {
@@ -62,8 +62,16 @@ export async function deliverDecisionSettlements(
         continue
       }
       // an intent without an approval id may still have reached the host before a crash
-      if (decision.approvalId || decision.submitOperationId) {
-        await withdrawDecisionGeneration(db, ports.ownerApprovals, projectKey, decision, nowMs)
+      if (ports.ownerApprovals && (decision.approvalId || decision.submitOperationId)) {
+        await withdrawDecisionGenerations(
+          db,
+          ports.ownerApprovals,
+          projectKey,
+          decision,
+          nowMs
+        ).catch((error: unknown) =>
+          console.error('Could not withdraw Workstream question', decision.id, error)
+        )
       }
       const current = db.getWorkstream(projectKey, ws.id)
       const sessionId = current?.orchestratorSessionId

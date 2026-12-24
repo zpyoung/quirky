@@ -642,6 +642,63 @@ describe('Workstreams owner question recovery', () => {
     f.db.close()
   })
 
+  async function reopenedStopped(f: Awaited<ReturnType<typeof approvalFixture>>) {
+    const decision = await filed(f)
+    const ws = f.db.getWorkstream(projectKey, f.workstreamId)!
+    ws.status = 'stopped'
+    f.db.updateWorkstreamCas(ws, ws.revision)
+    await new WorkstreamLifecycle(f.db, {}).reopen({ projectKey, workstreamId: f.workstreamId })
+    return decision
+  }
+
+  it.each(['settled in the panel', 'closed'])(
+    'withdraws the card from before a reopen when it is %s before the next tick',
+    async (ending) => {
+      const f = await approvalFixture()
+      const decision = await reopenedStopped(f)
+      if (ending === 'closed') {
+        const closer = new WorkstreamClose(f.db, { ownerApprovals: f.broker })
+        const preview = await closer.preview({ projectKey, workstreamId: f.workstreamId })
+        if (!preview.ok) {
+          throw new Error(preview.reason)
+        }
+        await closer.commit({
+          operationId: 'close',
+          projectKey,
+          workstreamId: f.workstreamId,
+          previewId: preview.preview.previewId,
+          removeMemberKeys: []
+        })
+      } else {
+        await f.worker().settleDecision({
+          projectKey,
+          workstreamId: f.workstreamId,
+          decisionId: decision.id,
+          text: 'From the panel.',
+          actor: 'owner',
+          role: 'owner'
+        })
+      }
+      expect(() => f.broker.answer(projectKey, decision.id)).toThrow('No open question')
+      f.db.close()
+    }
+  )
+
+  it('holds the new opening back until the earlier card is withdrawn', async () => {
+    const f = await approvalFixture()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const decision = await reopenedStopped(f)
+    vi.spyOn(f.broker, 'withdraw').mockRejectedValueOnce(new Error('workstream_sync_deadline'))
+    await f.worker().dispatchOpenQuestions(projectKey)
+    expect(f.broker.shown).toEqual([decision.id])
+    expect(f.decisions()).toMatchObject([{ approvalId: null, unsentReason: 'unreachable' }])
+    await f.worker().dispatchOpenQuestions(projectKey)
+    expect(f.broker.shown).toEqual([decision.id, `${decision.id}:g1`])
+    expect(() => f.broker.answer(projectKey, decision.id)).toThrow('No open question')
+    log.mockRestore()
+    f.db.close()
+  })
+
   it('leaves no pending question behind when a revoked grant refuses it', async () => {
     const f = await approvalFixture()
     f.broker.revoked = true

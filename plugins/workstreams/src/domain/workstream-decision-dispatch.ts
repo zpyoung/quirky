@@ -100,25 +100,28 @@ export function parseDecisionCorrelationId(correlationId: string): {
     : { decisionId: correlationId, generation: 0 }
 }
 
-export async function withdrawDecisionGeneration(
+/** Withdraws each opening up to this one that the host has not confirmed; throws on failure. */
+export async function withdrawDecisionGenerations(
   db: WorkstreamsDb,
-  ownerApprovals: Pick<Context['ownerApprovals'], 'withdraw'> | undefined,
+  ownerApprovals: Pick<Context['ownerApprovals'], 'withdraw'>,
   projectKey: string,
   decision: DecisionGeneration,
   nowMs: () => number
 ): Promise<void> {
-  const receiptId = `decision:${decision.id}:${decision.reopenCount}:withdraw`
-  if (!ownerApprovals || db.getReceipt(projectKey, receiptId)) {
-    return
-  }
-  try {
-    const result = await ownerApprovals.withdraw({
-      projectKey,
-      correlationId: decisionCorrelationId(decision)
+  const { id, reopenCount, submitOperationId } = decision
+  for (let generation = 0; generation <= reopenCount; generation += 1) {
+    const receiptId = `decision:${id}:${generation}:withdraw`
+    if (db.getReceipt(projectKey, receiptId)) {
+      continue
+    }
+    const correlationId = decisionCorrelationId({
+      id,
+      reopenCount: generation,
+      submitOperationId:
+        generation === reopenCount ? submitOperationId : askOperationId(id, generation)
     })
+    const result = await ownerApprovals.withdraw({ projectKey, correlationId })
     db.saveReceipt(projectKey, receiptId, 'decision.withdraw', result, nowMs())
-  } catch (error) {
-    console.error('Could not withdraw Workstream question', decision.id, error)
   }
 }
 
@@ -233,15 +236,9 @@ export async function askOwner(
         return true
       })
     } else if (generation > 0 && !decision.approvalId) {
-      for (let earlier = 0; earlier < generation; earlier += 1) {
-        await withdrawDecisionGeneration(
-          db,
-          ownerApprovals,
-          projectKey,
-          { id: decisionId, reopenCount: earlier, submitOperationId: askId },
-          nowMs
-        )
-      }
+      // a failure leaves this opening unsent, so two cards never stand for one question
+      const earlier = { id: decisionId, reopenCount: generation - 1, submitOperationId: askId }
+      await withdrawDecisionGenerations(db, ownerApprovals, projectKey, earlier, nowMs)
     }
     // an answer or close may have landed during an await
     decision = read()
