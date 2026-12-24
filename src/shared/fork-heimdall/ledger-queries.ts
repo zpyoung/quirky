@@ -151,6 +151,16 @@ export function getCurrentEscalationOccurrence(
   return revisions
 }
 
+/** A later park proves a re-arm, so only a disarm no park has followed still holds. */
+export function latestHaltWasExplicitDisarm(ledger: WatcherLedger): boolean {
+  const halt = ledger.entries.findLast(
+    (entry) =>
+      entry.kind === 'escalation' &&
+      (entry.escalationKind.startsWith('park-') || entry.escalationKind === 'control-disarm')
+  )
+  return halt?.kind === 'escalation' && halt.escalationKind === 'control-disarm'
+}
+
 export function getLatestUnresolvedAwaitingApprovalEscalation(
   ledger: WatcherLedger,
   scope: ApprovalScope
