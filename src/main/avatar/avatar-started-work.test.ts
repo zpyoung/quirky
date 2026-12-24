@@ -47,7 +47,13 @@ import { AvatarHold, setAvatarHold } from './avatar-hold'
 import { createInboxStoreHoldPersistence } from './avatar-hold-persistence'
 import { AvatarInbox, freshenInboxBatch, readAvatarState } from './avatar-inbox'
 import { AvatarPass } from './avatar-pass'
-import { fakeHost, rootSubmission, running, runningTurn } from './avatar-runtime.test-fixture'
+import {
+  fakeHost,
+  rootSubmission,
+  running,
+  runningTurn,
+  userRow
+} from './avatar-runtime.test-fixture'
 import { setAvatarSessionIdProvider } from './avatar-session-identity'
 import {
   BILLING_WORKTREE,
@@ -89,12 +95,12 @@ function completion(
   }
 }
 
-function reportRow(messageId: string) {
+function reportRow(messageId: string, turnId = 'turn-report') {
   return {
-    ...runningTurn('turn-report', agentJournalSubmissionKey(messageId), 2),
+    ...runningTurn(turnId, agentJournalSubmissionKey(messageId), 2),
     body: {
       kind: 'turn' as const,
-      turnId: 'turn-report',
+      turnId,
       state: 'completed' as const,
       outcome: 'success' as const,
       userItemId: agentJournalSubmissionKey(messageId),
@@ -302,17 +308,57 @@ describe('avatar follow-up when an agent reports', () => {
     expect(pendingAvatarChatReport(SESSION)).not.toBeNull()
   })
 
-  it('stops waiting once a person prompts the steered chat, even on later agent turns', async () => {
-    rig.worker.journal.submissions.push(rootSubmission('person-prompt', { submittedAt: NOW + 1 }))
-    await rig.report(completion({ turnId: 'person-turn', completedAt: NOW + 2 }))
-    rig.worker.journal.submissions.pop()
-    await rig.report(completion({ completedAt: NOW + 3 }))
-    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+  it.each(['steered', 'queued'] as const)(
+    'keeps the awaited report after a person adds a %s wish',
+    async (delivery) => {
+      const avatarMessageId = rig.worker.sent[0]!.clientMessageId
+      rig.worker.journal.items = [
+        runningTurn('turn-report', agentJournalSubmissionKey(avatarMessageId), 2)
+      ]
+      await vi.advanceTimersByTimeAsync(1)
+      const person = rootSubmission('refund-prompt', {
+        submittedAt: NOW + 1,
+        ...(delivery === 'queued'
+          ? { origin: 'host', source: undefined, queuedMessageId: 'refund-follow-up' }
+          : {})
+      })
+      rig.worker.journal.submissions.push(person)
+      rig.worker.journal.items.push(
+        userRow(
+          agentJournalSubmissionKey(person.clientMessageId),
+          3,
+          'Also show the refund on the Undo button, like "Undo (+120)".'
+        )
+      )
+      const wait = pendingAvatarChatReport(SESSION)
 
-    expect(pendingAvatarChatReport(SESSION)).toBeNull()
-    expect(rig.ledger.snapshot()).toEqual([])
-    expect(rig.woken).toEqual([])
-  })
+      await rig.report(completion({ turnId: 'previous-turn', completedAt: NOW + 2 }))
+      await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+      expect(pendingAvatarChatReport(SESSION)).toBe(wait)
+      expect(rig.woken).toEqual([])
+
+      rig.worker.journal.items[0] = reportRow(avatarMessageId)
+      await rig.report(completion({ completedAt: Date.now() }))
+      await rig.report(completion({ completedAt: Date.now() }))
+      rig.worker.journal.items.push({
+        ...reportRow(person.clientMessageId, 'person-turn'),
+        sequence: 4
+      })
+      await rig.report(completion({ turnId: 'person-turn', completedAt: Date.now() }))
+      await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+
+      expect(pendingAvatarChatReport(SESSION)).toBeNull()
+      expect(rig.woken).toHaveLength(1)
+      expect(rig.woken[0]?.items).toEqual([
+        expect.objectContaining({
+          kind: 'finished',
+          holdKey: HOLD_KEY,
+          source: { kind: 'agent-session', id: SESSION, worktreeId: WORKSPACE }
+        })
+      ])
+      expect(rig.delivered).toEqual([])
+    }
+  )
 
   it('follows an avatar message queued behind a turn, using its handoff identity', async () => {
     vi.spyOn(rig.worker.host, 'send').mockResolvedValueOnce({

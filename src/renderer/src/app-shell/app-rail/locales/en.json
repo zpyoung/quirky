@@ -1,5 +1,6 @@
 {
   "appRail": {
+    "pluginCatalogLoadFailed": "Plugins could not be loaded. Quirky is trying again.",
     "tools": {
       "worktrees": "Worktrees",
       "needsYou": "Needs you",

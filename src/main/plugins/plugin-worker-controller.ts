@@ -38,6 +38,8 @@ export type PluginWorkerControllerOptions = {
   onWorkerGone: (pluginKey: string) => void
 }
 
+class PluginActivationChangedError extends Error {}
+
 export class PluginWorkerController {
   private readonly manager: PluginWorkerManager
   private readonly profileSetup: PluginProfileSetup
@@ -114,7 +116,7 @@ export class PluginWorkerController {
       }
       const capabilities = this.options.capabilities(plugin.pluginKey)
       if (!capabilities) {
-        throw new Error(`plugin ${plugin.pluginKey} is no longer approved`)
+        throw new PluginActivationChangedError(`plugin ${plugin.pluginKey} is no longer approved`)
       }
       const spec = buildPluginWorkerSpawnSpec(plugin, capabilities)
       const handle = await this.manager.ensureActive(spec, () => this.assertCurrentApproved(plugin))
@@ -122,7 +124,9 @@ export class PluginWorkerController {
         if (this.manager.trackedSpecs().get(plugin.pluginKey) === spec) {
           await this.manager.deactivate(plugin.pluginKey)
         }
-        throw new Error(`plugin ${plugin.pluginKey} changed or was disabled during activation`)
+        throw new PluginActivationChangedError(
+          `plugin ${plugin.pluginKey} changed or was disabled during activation`
+        )
       }
       const declaredCommands = new Set(
         plugin.manifest.contributes.commands
@@ -142,10 +146,16 @@ export class PluginWorkerController {
           `plugin ${plugin.pluginKey} registered undeclared command ${undeclaredCommand}`
         )
       }
-      this.activationErrors.delete(plugin.pluginKey)
+      const recovered = this.activationErrors.delete(plugin.pluginKey)
       this.registerCommands(plugin, spec, handle.commands)
+      if (recovered) {
+        this.options.onStateChanged(plugin.pluginKey)
+      }
       return handle
     } catch (error) {
+      if (error instanceof PluginActivationChangedError) {
+        throw error
+      }
       this.activationErrors.set(
         plugin.pluginKey,
         error instanceof Error ? error.message : String(error)
@@ -157,7 +167,9 @@ export class PluginWorkerController {
 
   private assertCurrentApproved(plugin: ValidDiscoveredPlugin): void {
     if (!this.options.isCurrentApproved(plugin)) {
-      throw new Error(`plugin ${plugin.pluginKey} changed or is no longer approved`)
+      throw new PluginActivationChangedError(
+        `plugin ${plugin.pluginKey} changed or is no longer approved`
+      )
     }
   }
 

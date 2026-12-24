@@ -75,6 +75,7 @@ export function PluginPanelSurface({
   client: PluginPanelClient | undefined
 }): React.JSX.Element {
   const setPanelHealth = usePluginPanelsStore((state) => state.setPanelHealth)
+  const fetchStatus = usePluginPanelsStore((state) => state.fetchStatus)
   const [entryState, setEntryState] = useState<PluginPanelEntryState>({ status: 'loading' })
   const [documentGeneration, setDocumentGeneration] = useState<string>()
   const [sessionToken, setSessionToken] = useState<string | null>(null)
@@ -310,9 +311,18 @@ export function PluginPanelSurface({
   if (!panel) {
     return (
       <PluginPanelMessage>
-        {translate(
-          'auto.components.right.sidebar.PluginPanel.unavailable',
-          'This plugin panel is no longer available.'
+        {fetchStatus === 'error' ? (
+          <p role="status">
+            {translate(
+              'appRail.pluginCatalogLoadFailed',
+              'Plugins could not be loaded. Quirky is trying again.'
+            )}
+          </p>
+        ) : (
+          translate(
+            'auto.components.right.sidebar.PluginPanel.unavailable',
+            'This plugin panel is no longer available.'
+          )
         )}
       </PluginPanelMessage>
     )

@@ -211,7 +211,7 @@ describe('ssh remote command builders', () => {
     )
 
     expect(posixCommand).toContain('.install-lock')
-    expect(posixCommand).toContain('.install-lock.steal')
+    expect(posixCommand).toContain('steal_root="$lock_dir.steal";')
     expect(posixCommand).toContain('steal_generation')
     expect(posixCommand).toContain('mtime=${lock_key%%:*}')
     expect(posixCommand).toContain('-gt 1200')
@@ -221,7 +221,7 @@ describe('ssh remote command builders', () => {
     expect(posixCommand).toContain('trap')
   })
 
-  it('recovers and cleans more than eight orphaned numbered steal claims', () => {
+  it('recovers past more than eight orphaned claims without removing other claims', () => {
     const root = mkdtempSync(join(tmpdir(), 'quirky-install-lock-'))
     try {
       const lockDir = join(root, '.install-lock')
@@ -240,7 +240,12 @@ describe('ssh remote command builders', () => {
 
       expect(output.trim()).toBe('OK')
       expect(existsSync(lockDir)).toBe(true)
-      expect(readdirSync(root).filter((name) => name.includes('.steal.'))).toHaveLength(0)
+      expect(
+        readdirSync(root)
+          .filter((name) => name.includes('.steal.'))
+          .sort()
+      ).toEqual(Array.from({ length: 12 }, (_, i) => `.install-lock.steal.${i}`).sort())
+      expect(existsSync(`${lockDir}.steal.12`)).toBe(false)
       expect(Math.floor(statSync(lockDir).mtimeMs / 1000)).toBeGreaterThan(lockMtimeSeconds)
     } finally {
       rmSync(root, { recursive: true, force: true })

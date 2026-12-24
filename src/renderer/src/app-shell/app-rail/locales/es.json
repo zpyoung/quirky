@@ -1,5 +1,6 @@
 {
   "appRail": {
+    "pluginCatalogLoadFailed": "No se pudieron cargar los plugins. Quirky lo está intentando de nuevo.",
     "tools": {
       "worktrees": "Árboles de trabajo",
       "needsYou": "Requiere tu atención",

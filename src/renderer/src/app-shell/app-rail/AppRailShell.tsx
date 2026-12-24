@@ -134,7 +134,7 @@ export function AppRailShell({
         pageOpen={pageOpen}
         dispatch={dispatch}
         selectTool={toggleTool}
-        selectPage={(id) => (id === activePage ? onBackToWorkspace() : onSelectRailPage(id))}
+        selectPage={onSelectRailPage}
         configureShortcut={setShortcutTool}
         account={account}
       >
