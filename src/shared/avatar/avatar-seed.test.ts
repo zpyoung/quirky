@@ -54,7 +54,9 @@ describe('avatar issue filing briefing', () => {
       expect(seed).not.toContain('quirky.issues')
       expect(seed).toMatch(/project ledger, proposal, Markdown note or avatar inbox item is not/)
       expect(seed).toMatch(/File or find each requested issue before implementation starts/)
-      expect(seed).toMatch(/only if it lists the Issues action for the intended project/)
+      expect(seed).toMatch(
+        /for the Issues action in the intended project, even when that list comes back cut/
+      )
       expect(seed).toMatch(
         /filing-only task.*return the saved issue reference before doing any implementation/
       )

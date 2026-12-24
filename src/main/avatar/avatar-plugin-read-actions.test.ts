@@ -188,8 +188,9 @@ describe('read-only plugin actions through the avatar', () => {
       const { readOnly: _readOnly, ...args } = call.args
       harness.floor.outcome = 'declined'
       new PluginGenerations().reconcile([plugin])
+      // an unmarked read at the old generation gets the gate's refusal, which names the new one
       await expect(harness.gate.invoke(SESSION_ID, { ...call, args })).rejects.toThrow(
-        'stale_generation: No action ran. Call plugins.listActions again on this same host'
+        `No action ran. quirky.issues is at generation ${plugin.generation} for ${PROJECT}, not ${GENERATION}. Retry show with that generation. Refresh plugins.listActions only if the retry is refused again. Its input schema is {`
       )
       expect(
         invokeCommand.mock.calls.every(

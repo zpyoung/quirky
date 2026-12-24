@@ -454,7 +454,7 @@ export const AVATAR_VERBS = [
       ? {
           ...verb,
           summary:
-            'Discover plugin actions and input schemas to create, start or steer workstreams and pipelines in the selected project; use plugins.runAction to run a listed action',
+            "Discover plugin actions and input schemas to create, start or steer workstreams and pipelines in the selected project; use plugins.runAction to run a listed action. If this list comes back cut or too large to read, call plugins.runAction straight away with the plugin key, the action name, generation 00000000-0000-0000-0000-000000000000, readOnly left out, and as project key project: plus the project's id from project.list. Start with a read such as Issues list or show. With a key built that way, for a project the plugin is shared with, nothing runs and no card is shown: the refusal gives the plugin's current generation, which every action of that plugin uses, and the input schema. Then run the action with that generation; Issues actions are list, show, create, update and comment.",
           keywords: [...verb.keywords, 'workstream', 'workstreams', 'pipeline', 'pipelines']
         }
       : verb

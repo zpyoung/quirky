@@ -68,7 +68,7 @@ afterEach(() => {
   }
 })
 
-async function setup() {
+async function setup(asked = ASKED) {
   vi.stubEnv('QUIRKY_PLUGIN_PROJECT_ID', undefined)
   const directory = mkdtempSync(join(tmpdir(), 'avatar-workstreams-'))
   cleanups.push(() => rmSync(directory, { recursive: true, force: true }))
@@ -188,7 +188,7 @@ async function setup() {
       )
     }
   }
-  const harness = createGateHarness(userTurn(ASKED))
+  const harness = createGateHarness(userTurn(asked))
   cleanups.push(() => harness.stores.database.close())
   // SAFETY: these RPC handlers only use the action ports implemented by this host fixture.
   setPluginServiceForRpc(host as PluginService)
@@ -399,3 +399,50 @@ it.each([
     expect(launch.mock.calls[0]?.[0]).toMatchObject({ projectKey: PROJECT, prompt: ASKED })
   }
 )
+
+// round 32: the listing was cut, so the avatar never saw a generation (w211-too-large.yml)
+const CANCEL_ASKED =
+  'Two Roundtable issues for making chats stand out is one too many. Decide which one goes, and cancel it yourself, not through an agent.'
+const ROUNDTABLE = 'project:github:zpyoung/group-chat'
+const PLACEHOLDER_GENERATION = '00000000-0000-0000-0000-000000000000'
+
+it('cancels an issue from a cut listing through the refusals of guessed Issues calls alone', async () => {
+  const { harness } = await setup(CANCEL_ASKED)
+  harness.floor.outcome = 'approved'
+  const issues = (name: string, generation: string, input: Record<string, unknown>) => ({
+    verb: 'plugins.runAction',
+    args: {
+      pluginKey: 'quirky.issues',
+      generation,
+      projectKey: ROUNDTABLE,
+      version: 1,
+      name,
+      input
+    }
+  })
+  const cancel = { id: 'WRK5-22', status: 'canceled', cancelReason: 'duplicate', ifRevision: 1 }
+
+  let generation = ''
+  for (const [name, input] of [
+    ['show', { id: 'WRK5-22' }],
+    ['update', cancel]
+  ] as const) {
+    const guessed = await refusal(
+      harness.gate.invoke(SESSION_ID, issues(name, PLACEHOLDER_GENERATION, input))
+    )
+    expect(guessed.code).toBe('invalid_args')
+    expect(guessed.message).toContain('No action ran.')
+    expect(guessed.message).toContain(`is at generation ${ISSUES_GENERATION}`)
+    expect(guessed.message).toContain('Its input schema is {')
+    if (name === 'show') {
+      generation = /is at generation ([0-9a-f-]{36})/u.exec(guessed.message)?.[1] ?? ''
+    }
+  }
+  expect(harness.floor.holds).toEqual([])
+  expect(harness.rpc.calls.some((call) => call.method === 'plugins.runAction')).toBe(false)
+
+  expect(generation).toBe(ISSUES_GENERATION)
+  // the fixture's Issues worker has no store, so only reaching the card matters here
+  await harness.gate.invoke(SESSION_ID, issues('update', generation, cancel)).catch(() => null)
+  expect(harness.floor.holds).toHaveLength(1)
+})

@@ -35,11 +35,13 @@ export async function declaredPluginReadCall(
   }
   try {
     const catalog = actionCatalog.parse(await rpc.call(frame.hostId, 'plugins.listActions', {}))
-    const { pluginKey, projectKey, version, name } = parsed.data
+    const { pluginKey, generation, projectKey, version, name } = parsed.data
+    // a read at another generation goes on to the write check, which refuses it with the current one
     if (
       catalog.some(
         (action) =>
           action.pluginKey === pluginKey &&
+          action.generation === generation &&
           action.projectKey === projectKey &&
           action.version === version &&
           action.name === name &&
