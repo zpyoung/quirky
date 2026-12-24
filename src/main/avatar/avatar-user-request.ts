@@ -113,7 +113,7 @@ export async function mergeRequestRestrictsWorktree(
   return false
 }
 
-/** Every waking source must name the target or its repository on the same host to delegate. */
+/** A standing rule can delegate when any waking source names the target or its repository on the same host. */
 export async function wakeCoversTarget(
   turn: AvatarTurnContext | null,
   rpc: AvatarRpcPort,
@@ -122,27 +122,41 @@ export async function wakeCoversTarget(
   if (turn?.origin !== 'inbox' || resolved === null) {
     return false
   }
-  let covered = false
   for (const key of turn.batchTargetKeys) {
     if (key === avatarTargetKey(resolved.target)) {
-      covered = true
-      continue
+      return true
     }
     const target = targetFromKey(key)
     if (target === null || target.hostId !== resolved.target.hostId) {
-      return false
+      continue
     }
     try {
       const wake = await resolveAvatarTarget(rpc, target)
-      if (wake.context.repoId === null || wake.context.repoId !== resolved.context.repoId) {
-        return false
+      if (wake.context.repoId !== null && wake.context.repoId === resolved.context.repoId) {
+        return true
       }
-      covered = true
     } catch {
+      continue
+    }
+  }
+  return false
+}
+
+/** Without delegated authority, every waking source must cover the target on the same host. */
+export async function wakeScopeCoversTarget(
+  turn: AvatarTurnContext | null,
+  rpc: AvatarRpcPort,
+  resolved: ResolvedAvatarTarget | null
+): Promise<boolean> {
+  if (turn?.origin !== 'inbox' || resolved === null || turn.batchTargetKeys.length === 0) {
+    return false
+  }
+  for (const key of turn.batchTargetKeys) {
+    if (!(await wakeCoversTarget({ ...turn, batchTargetKeys: [key] }, rpc, resolved))) {
       return false
     }
   }
-  return covered
+  return true
 }
 
 function normalized(text: string): string {
