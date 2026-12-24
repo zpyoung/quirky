@@ -1,5 +1,4 @@
 import type { RequestDependency, RequestScope } from './plugin-requests'
-import { botAction, projectAlert } from '../../shared/plugins/plugin-workflows'
 import type { PluginPreparation, PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -21,6 +20,7 @@ import { buildPluginWorkerEnv } from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { isGenericHostContractMethod } from './plugin-host-contract-dispatch'
 import { permitsRelatedProjectRead } from './plugin-related-project-reads'
+import { refusesCallerProject } from './plugin-host-call-project-scope'
 
 // Grace between the shutdown message and SIGKILL: long enough for plugin
 // cleanup, short enough that disable/quit never feels stuck.
@@ -263,25 +263,15 @@ export async function startPluginWorker(
             message.invocationId === undefined
               ? undefined
               : pendingCommands.get(message.invocationId)
-          if (message.method === 'projectAlerts.send' || message.method === 'botItems.execute') {
-            const schema = message.method === 'botItems.execute' ? botAction : projectAlert
-            const jobRequest = schema.safeParse(message.params)
-            const caller = invocation?.caller
-            if (
-              !jobRequest.success ||
-              caller?.kind !== 'job' ||
-              caller.subject !== jobRequest.data.lease.jobId ||
-              !caller.projectKeys.includes(jobRequest.data.projectKey)
-            ) {
-              sendToChild({
-                type: 'hostResult',
-                callId: message.callId,
-                ok: false,
-                errorCode: 'capability_denied',
-                error: 'scope_denied'
-              })
-              return
-            }
+          if (refusesCallerProject(message.method, message.params, invocation?.caller)) {
+            sendToChild({
+              type: 'hostResult',
+              callId: message.callId,
+              ok: false,
+              errorCode: 'capability_denied',
+              error: 'scope_denied'
+            })
+            return
           }
           const readOnly = invocation && options.prepare?.readOnly?.includes(invocation.commandId)
           if (
@@ -352,6 +342,7 @@ export async function startPluginWorker(
                   'records.get',
                   'records.commit',
                   'jobs.enqueue',
+                  'jobs.signal',
                   'projects.catalog',
                   'profile.directory'
                 ].includes(message.method))

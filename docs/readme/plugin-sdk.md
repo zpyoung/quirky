@@ -72,6 +72,7 @@ Do not keep an invocation context in module state. Optional `dispose()` runs on 
 | `storage`      | `get`, `keys`, `set`                          | `storage` grants 1,024 keys, 256 KiB per value and 5 MiB total. Use a preferences command for writes.                                               |
 | `records`      | `get`, `list`, `commit`                       | `records:own` grants scoped records. A transaction checks up to 100 expected revisions. Use 0 for creation. The record quota is 100 MiB per plugin. |
 | `jobs`         | `enqueue`, `checkpoint`, `cancel`, `verify`   | `jobs:own` and a declared handler ID, version and worker command. Use epoch milliseconds for `dueAt`.                                               |
+| `jobs.waits`   | `jobs.wait`, `jobs.signal`                    | Needs `jobs@1` and `projects@1` or `profile@1`. See [Durable waits and signals](#durable-waits-and-signals).                                        |
 | `agents`       | `completed`, `inspect`, `start`, `message`    | `agents:read`, `agents:launch` and `agents:message` are separate. Use opaque references. Prompts are limited to 4,096 characters.                   |
 | `requests`     | `send`, `verify`                              | Declare the provider, name and version. The caller needs `requests:send`, an authenticated invocation and a project granted to both plugins.        |
 | `plugins`      | `call`                                        | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                |
@@ -93,6 +94,42 @@ These contracts also have major 1. The
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.
 - `schedules` allows `"onActivation": true` on a job. It needs `invocation@1` and
   `projects:read`.
+
+### Durable waits and signals
+
+`jobs.waits@1` parks a job until a result arrives, without a lease or a running worker. It needs
+`projects@1` or `profile@1`, because every key names a granted project. Listing it in `requires` means an older host refuses that version. To keep working on older hosts, leave it
+out and check `context.contracts['jobs.waits'] === 1`. Raise the job handler's `version` when it
+starts waiting, so a downgraded plugin doesn't receive work it can't read.
+
+- `ctx.jobs.wait({ lease, checkpoint, wait: { projectKey, operationId, occurrence, attempt, signal: { name, version }, deadline? } })`
+  saves the checkpoint and releases the lease in one step. It returns `waiting`, or `woken` when the
+  signal had already arrived.
+- `ctx.jobs.signal({ projectKey, operationId, occurrence, attempt, signal, payload, expiresAt? })`
+  returns `stored`, `woken` or `closed`. Command and `agent.session.completed` handlers can call it.
+- The next claim of a woken job carries `wake`: `{ kind: 'signal', key, signal, payload, receivedAt }`
+  or `{ kind: 'timeout', key, deadline }`.
+
+Name the key after what you await: `operationId` is the operation whose outcome you want,
+`occurrence` is which outcome, and `attempt` counts your retries from 1. A key settles once.
+
+- A wake repeats until your next `checkpoint` or `wait`. Save the key with your own state change and
+  ignore one you already applied.
+- A claim without `wake` for a job that was waiting means: read your own state again.
+- Send the same value when you retry a signal. Reordered object keys count as a different payload
+  and are refused as `revision_conflict`. If a `wait` reply is lost, the retry gets `stale_lease`;
+  the claim loop still delivers any wake.
+- A signal received before the deadline wins. Deadlines are wall-clock, checked about every
+  2 seconds, later while another of your jobs runs, and not while the plugin is off.
+- After a grant change, register the wait again from a new job. Stored signals are kept. A wake the
+  old job hadn't acknowledged moves to the new one, and `wait` returns `woken`. The old job is
+  removed, so its `operationId` can be enqueued again.
+- Payloads are JSON objects up to 64 KiB, and a waiting checkpoint up to 896 KiB. Each project holds
+  1,000 unread signals and each grant set 1,000 waiting jobs. A signal expires after 7 days, or up
+  to 30 with `expiresAt`. Settled records are kept for 30 days.
+
+Errors: `scope_denied`, `stale_lease`, `occurrence_closed`, `revision_conflict`,
+`unsupported_schema`, `quota_exceeded`, `invalid_expiry` and `payload_too_large`.
 
 ### Reading pipeline runs
 

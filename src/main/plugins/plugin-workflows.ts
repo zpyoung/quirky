@@ -25,6 +25,7 @@ import { type Completion, workflowKey } from '../../shared/plugins/plugin-workfl
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import { jobClaim, operationDigest, type WorkflowIdentity } from './plugin-workflow-store'
 import { PluginWorkflowClient } from './plugin-workflow-client'
+import { workflowIdentity } from './plugin-workflow-identity'
 import { PluginWorkstreamReads } from './plugin-workstream-reads'
 
 export type WorkflowPorts = {
@@ -82,41 +83,12 @@ export class PluginWorkflows {
       find: (key) => this.active.get(key)?.plugin
     })
   }
-  private identity(
-    plugin: ValidDiscoveredPlugin,
-    projectId: string,
-    generation: string
-  ): WorkflowIdentity {
-    const { pluginKey, manifest } = plugin
-    const guard = new Int32Array(new SharedArrayBuffer(4))
-    Atomics.store(guard, 0, 1)
-    const identity = {
-      launchLimit: Math.max(
-        0,
-        Number.parseInt(process.env.QUIRKY_PLUGIN_LAUNCH_LIMIT ?? '0', 10) || 0
-      ),
-      projectId,
-      pluginKey,
-      scope: operationDigest([
-        plugin.grantKey ?? plugin.dataNamespace ?? 'installed',
-        pluginKey,
-        projectId
-      ]),
-      generation,
-      guard,
-      range: manifest.dataSchema,
-      schema: manifest.dataSchema?.write ?? 1,
-      handlers: manifest.contributes.jobs ?? []
-    }
-
-    return identity
-  }
   async purge(plugin: ValidDiscoveredPlugin) {
     if (this.active.has(plugin.pluginKey)) {
       throw new Error('busy')
     }
     if (plugin.projectId) {
-      const identity = this.identity(plugin, plugin.projectId, 'purge')
+      const identity = workflowIdentity(plugin, plugin.projectId, 'purge')
       try {
         await this.db.call(identity, 'purge', {})
       } finally {
@@ -130,7 +102,7 @@ export class PluginWorkflows {
     if (!plugin.projectId || !plugin.manifest.requires?.records) {
       return
     }
-    const identity = this.identity(plugin, plugin.projectId, plugin.generation ?? 'prepare')
+    const identity = workflowIdentity(plugin, plugin.projectId, plugin.generation ?? 'prepare')
     const stop = () => Atomics.store(identity.guard, 0, 0)
     signal.addEventListener('abort', stop, { once: true })
     try {
@@ -187,7 +159,7 @@ export class PluginWorkflows {
         prior.plugin = plugin
         continue
       }
-      const identity = this.identity(plugin, projectId, generation)
+      const identity = workflowIdentity(plugin, projectId, generation)
       this.active.set(pluginKey, {
         identity,
         plugin,

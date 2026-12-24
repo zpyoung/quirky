@@ -1,4 +1,14 @@
 import type { PluginManifest } from '../../shared/plugins/plugin-manifest'
+import { jobWake } from '../../shared/plugins/plugin-job-contract'
+import {
+  depositJobSignal,
+  jobWaitTables,
+  jobWakeFor,
+  openJobWait,
+  purgeJobWaits,
+  reconcileJobWaits,
+  settleJobWait
+} from './plugin-job-waits'
 import { applyRecordSchema, checkRecordQuota } from './plugin-record-schema'
 import { randomUUID, createHash } from 'node:crypto'
 import { z } from 'zod'
@@ -30,6 +40,7 @@ export type WorkflowIdentity = {
   range?: PluginManifest['dataSchema']
   schema: number
   handlers: { id: string; version: number }[]
+  waits?: { owner: string; projects: string[] }
 }
 export function operationDigest(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -49,7 +60,7 @@ const record = z.strictObject({
   schema: z.number(),
   value: z.string()
 })
-const claim = z.strictObject({ job: jobSchema, lease })
+const claim = z.strictObject({ job: jobSchema, lease, wake: jobWake.optional() })
 export type ClaimedJob = z.infer<typeof claim>
 export const jobClaim = claim.nullable()
 const operation = z.strictObject({ operationId: workflowKey, digest: z.string().length(64) })
@@ -59,6 +70,7 @@ const action = operation.extend({
 })
 export class PluginWorkflowStore {
   private readonly database: ScopedSqliteDatabase
+  private extended = false
   constructor(
     directory: string,
     private readonly quota = 100 * 1024 * 1024,
@@ -77,10 +89,16 @@ export class PluginWorkflowStore {
     })
   }
   private get db() {
-    return this.database.connection()
+    const db = this.database.connection()
+    if (!this.extended && !this.database.isReadOnly()) {
+      db.exec(jobWaitTables)
+      this.extended = true
+    }
+    return db
   }
   close() {
     this.database.close()
+    this.extended = false
   }
   run(identity: WorkflowIdentity, method: string, input: unknown): unknown {
     requireGrant(identity)
@@ -93,6 +111,7 @@ export class PluginWorkflowStore {
     try {
       if (method === 'purge') {
         const { scope, pluginKey } = identity
+        purgeJobWaits(db, identity)
         if (db.prepare('SELECT 1 FROM owners WHERE scope=? AND plugin=?').get(scope, pluginKey)) {
           db.prepare('DELETE FROM records WHERE scope=?').run(scope)
           db.prepare('DELETE FROM jobs WHERE scope=?').run(scope)
@@ -260,14 +279,20 @@ export class PluginWorkflowStore {
       }
       case 'claim': {
         const now = this.now()
+        reconcileJobWaits(db, scope, now)
         db.prepare(
           "UPDATE jobs SET state=CASE WHEN attempts>=5 THEN 'paused' ELSE 'queued' END,token=NULL WHERE scope=? AND state='running' AND (expires<=? OR generation<>?)"
         ).run(scope, now, generation)
+        // A woken job waits for its handler version instead of being paused with its evidence.
         for (const row of db
           .prepare(
-            "SELECT id,handler,version FROM jobs WHERE scope=? AND state='queued' AND due<=? ORDER BY due,id LIMIT 100"
+            `SELECT id,handler,version FROM jobs WHERE scope=? AND state='queued' AND due<=?
+            AND NOT EXISTS(SELECT 1 FROM job_waits AS w WHERE w.scope=jobs.scope AND w.job=jobs.id
+              AND w.state<>'closed' AND w.state='woken'
+              AND jobs.handler||'@'||jobs.version NOT IN (SELECT value FROM json_each(?)))
+            ORDER BY due,id LIMIT 100`
           )
-          .all(scope, now)) {
+          .all(scope, now, JSON.stringify(handlers.map((h) => `${h.id}@${h.version}`)))) {
           const jobId = z.uuid().parse(row.id)
           if (!handlers.some((h) => h.id === row.handler && h.version === row.version)) {
             db.prepare("UPDATE jobs SET state='paused' WHERE scope=? AND id=?").run(scope, jobId)
@@ -277,7 +302,8 @@ export class PluginWorkflowStore {
           db.prepare(
             "UPDATE jobs SET state='running',generation=?,token=?,expires=?,attempts=attempts+1 WHERE scope=? AND id=?"
           ).run(generation, token, now + 60000, scope, jobId)
-          return { job: this.job(scope, jobId), lease: { jobId, token } }
+          const wake = jobWakeFor(db, scope, jobId)
+          return { job: this.job(scope, jobId), lease: { jobId, token }, ...(wake ? { wake } : {}) }
         }
         return null
       }
@@ -299,13 +325,25 @@ export class PluginWorkflowStore {
           scope,
           jobId
         )
+        settleJobWait(db, scope, jobId, this.now())
         return this.job(scope, jobId)
       }
+      case 'jobs.wait': {
+        const state = openJobWait(db, identity, args, this.now(), () =>
+          this.requireLease(identity, args.lease)
+        )
+        return { job: this.job(scope, lease.parse(args.lease).jobId), state }
+      }
+      case 'jobs.signal':
+        return {
+          state: depositJobSignal(db, identity, args, this.now(), operationDigest(args.payload))
+        }
       case 'jobs.cancel': {
         const jobId = z.uuid().parse(args.jobId)
         db.prepare(
           "UPDATE jobs SET state='cancelled',token=NULL WHERE scope=? AND id=? AND state NOT IN ('done','cancelled')"
         ).run(scope, jobId)
+        settleJobWait(db, scope, jobId, this.now(), true)
         return this.job(scope, jobId)
       }
       case 'delivered':
