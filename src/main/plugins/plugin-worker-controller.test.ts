@@ -64,6 +64,7 @@ function controller(options: {
   verify: () => Promise<void>
   isApproved: () => boolean
   logs?: PluginLogBuffer
+  onStateChanged?: (pluginKey: string) => void
 }): PluginWorkerController {
   return new PluginWorkerController({
     entryPath: '/host-entry.js',
@@ -76,7 +77,7 @@ function controller(options: {
     invokeCommand: vi.fn(async () => null),
     executeHostCall: vi.fn(async () => ({ ok: true as const, value: null })),
     log: (key) => options.logs?.capture(key) ?? vi.fn(),
-    onStateChanged: vi.fn(),
+    onStateChanged: options.onStateChanged ?? vi.fn(),
     onWorkerGone: vi.fn()
   })
 }
@@ -137,6 +138,62 @@ describe('PluginWorkerController activation authority', () => {
 
     await expect(activation).rejects.toThrow('no longer approved')
     expect(factory).not.toHaveBeenCalled()
+    await subject.dispose()
+  })
+
+  it('does not latch a temporary refresh authority gate as a worker failure', async () => {
+    const subjectPlugin = await plugin()
+    let approved = true
+    const verification = Promise.withResolvers<void>()
+    const verify = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const handle = worker(['run'])
+    const factory = vi.fn<PluginWorkerFactory>().mockResolvedValue(handle)
+    const onStateChanged = vi.fn()
+    const subject = controller({ factory, verify, isApproved: () => approved, onStateChanged })
+    await subject.ensure(subjectPlugin)
+    onStateChanged.mockClear()
+    verify.mockReturnValueOnce(verification.promise)
+
+    const activation = subject.ensure(subjectPlugin)
+    approved = false
+    verification.resolve()
+    await expect(activation).rejects.toThrow('no longer approved')
+
+    expect(subject.activationError(subjectPlugin.pluginKey)).toBeNull()
+    expect(subject.state(subjectPlugin.pluginKey).state).toBe('running')
+    expect(handle.dispose).not.toHaveBeenCalled()
+    expect(onStateChanged).not.toHaveBeenCalled()
+    approved = true
+    await expect(subject.ensure(subjectPlugin)).resolves.toBe(handle)
+    expect(factory).toHaveBeenCalledOnce()
+    await subject.dispose()
+  })
+
+  it('notifies when an existing worker clears its activation error without restarting', async () => {
+    const subjectPlugin = await plugin()
+    const verify = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+    const handle = worker(['run'])
+    const factory = vi.fn<PluginWorkerFactory>().mockResolvedValue(handle)
+    const observedErrors: (string | null)[] = []
+    const onStateChanged = vi.fn(() => {
+      observedErrors.push(subject.activationError(subjectPlugin.pluginKey))
+    })
+    const subject = controller({ factory, verify, isApproved: () => true, onStateChanged })
+    await subject.ensure(subjectPlugin)
+    const failure = new Error('integrity verification interrupted')
+    verify.mockRejectedValueOnce(failure)
+    await expect(subject.ensure(subjectPlugin)).rejects.toBe(failure)
+    expect(subject.activationError(subjectPlugin.pluginKey)).toBe(failure.message)
+    expect(subject.state(subjectPlugin.pluginKey).state).toBe('running')
+    onStateChanged.mockClear()
+    observedErrors.length = 0
+
+    await expect(subject.ensure(subjectPlugin)).resolves.toBe(handle)
+
+    expect(subject.activationError(subjectPlugin.pluginKey)).toBeNull()
+    expect(factory).toHaveBeenCalledOnce()
+    expect(onStateChanged).toHaveBeenCalledExactlyOnceWith(subjectPlugin.pluginKey)
+    expect(observedErrors).toEqual([null])
     await subject.dispose()
   })
 

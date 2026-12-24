@@ -1,5 +1,6 @@
 {
   "appRail": {
+    "pluginCatalogLoadFailed": "プラグインを読み込めませんでした。Quirky が再試行しています。",
     "tools": {
       "worktrees": "ワークツリー",
       "needsYou": "要対応",

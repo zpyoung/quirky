@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PluginHostListEntry } from '../../../preload/api-types'
 import {
   collectActivePluginCommands,
+  collectActivePluginPanels,
   collectEditablePluginCommands,
   usePluginPanelsStore
 } from './plugin-panels'
@@ -28,11 +29,16 @@ function plugin(pluginKey: string): PluginHostListEntry {
   }
 }
 
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+})
+
 afterEach(() => {
   usePluginPanelsStore.getState().setPlugins([])
   usePluginPanelsStore.setState({ plugins: [], panelErrors: {}, fetchStatus: 'idle' })
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('plugin panel list loading', () => {
@@ -159,7 +165,7 @@ describe('plugin panel list loading', () => {
     })
   })
 
-  it('recovers automatically from a transient list failure with bounded backoff', async () => {
+  it('recovers after a transient list failure and cancels further retries', async () => {
     vi.useFakeTimers()
     const list = vi
       .fn()
@@ -177,5 +183,114 @@ describe('plugin panel list loading', () => {
       fetchStatus: 'ready',
       plugins: [expect.objectContaining({ pluginKey: 'quirky-samples.recovered' })]
     })
+    expect(vi.getTimerCount()).toBe(0)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(list).toHaveBeenCalledTimes(2)
   })
+
+  it.each(['rejection', 'activation error'] as const)(
+    '"I expected only Roundtable to stop": recovers after %s without approval',
+    async (failureKind) => {
+      vi.useFakeTimers()
+      const running = ['Issues', 'Pipelines', 'Workstreams'].map((name): PluginHostListEntry => ({
+        ...plugin(`quirky.${name.toLowerCase()}`),
+        name,
+        status: 'running',
+        generation: 'approved',
+        panels: [{ id: 'home', title: name, tabKey: `plugin:quirky.${name.toLowerCase()}/home` }],
+        commands: [
+          {
+            id: 'home',
+            title: name,
+            context: 'global',
+            handler: { type: 'panel', panelId: 'home' },
+            keybindings: []
+          }
+        ]
+      }))
+      const roundtable: PluginHostListEntry = {
+        ...plugin('workday.roundtable'),
+        name: 'Roundtable',
+        status: 'pending',
+        needsReconsent: true,
+        panels: [{ id: 'home', title: 'Roundtable', tabKey: 'plugin:workday.roundtable/home' }],
+        commands: [
+          {
+            id: 'home',
+            title: 'Roundtable',
+            context: 'global',
+            handler: { type: 'panel', panelId: 'home' },
+            keybindings: []
+          }
+        ]
+      }
+      const catalog = [...running, roundtable]
+      usePluginPanelsStore.getState().setPlugins(catalog)
+      const failure = new Error('simulated list rejection; original cause unknown')
+      const erroredCatalog = [
+        ...running.map((plugin): PluginHostListEntry => ({
+          ...plugin,
+          status: 'errored',
+          error: 'plugin changed or is no longer approved'
+        })),
+        roundtable
+      ]
+      const list = vi.fn()
+      for (let attempt = 0; attempt < 4; attempt++) {
+        if (failureKind === 'rejection') {
+          list.mockRejectedValueOnce(failure)
+        } else {
+          list.mockResolvedValueOnce(erroredCatalog)
+        }
+      }
+      list.mockResolvedValue(catalog)
+      vi.stubGlobal('window', { api: { plugins: { list } } })
+
+      await usePluginPanelsStore.getState().fetchPlugins()
+      for (const delayMs of [250, 500, 1000]) {
+        const state = usePluginPanelsStore.getState()
+        expect(state.fetchStatus).toBe(failureKind === 'rejection' ? 'error' : 'ready')
+        expect(collectActivePluginPanels(state.plugins)).toEqual([])
+        expect(collectActivePluginCommands(state.plugins)).toEqual([])
+        expect(vi.getTimerCount()).toBe(1)
+        await vi.advanceTimersByTimeAsync(delayMs)
+      }
+      expect(list).toHaveBeenCalledTimes(4)
+      expect(usePluginPanelsStore.getState().fetchStatus).toBe(
+        failureKind === 'rejection' ? 'error' : 'ready'
+      )
+      if (failureKind === 'rejection') {
+        expect(console.error).toHaveBeenCalledExactlyOnceWith(
+          'Failed to load plugins; retrying:',
+          failure
+        )
+      } else {
+        expect(console.error).not.toHaveBeenCalled()
+      }
+
+      await vi.advanceTimersByTimeAsync(2000)
+
+      const state = usePluginPanelsStore.getState()
+      expect(state.fetchStatus).toBe('ready')
+      expect(collectActivePluginPanels(state.plugins).map((panel) => panel.title)).toEqual([
+        'Issues',
+        'Pipelines',
+        'Workstreams'
+      ])
+      expect(collectActivePluginCommands(state.plugins).map((command) => command.title)).toEqual([
+        'Issues',
+        'Pipelines',
+        'Workstreams'
+      ])
+      expect(state.plugins.find((entry) => entry.name === 'Roundtable')).toEqual(roundtable)
+      expect(vi.getTimerCount()).toBe(0)
+
+      list.mockRejectedValueOnce(failure)
+      await state.fetchPlugins()
+      expect(console.error).toHaveBeenCalledTimes(failureKind === 'rejection' ? 2 : 1)
+      await vi.advanceTimersByTimeAsync(250)
+      expect(usePluginPanelsStore.getState().fetchStatus).toBe('ready')
+      expect(vi.getTimerCount()).toBe(0)
+    }
+  )
 })
