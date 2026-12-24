@@ -54,7 +54,7 @@
       }
     ],
     "commands": [
-      { "id": "open", "title": "Open Pipelines" },
+      { "id": "open", "title": "Open Pipelines", "internal": true },
       { "id": "slot.run", "title": "Run pipeline…", "internal": true },
       { "id": "slot.history", "title": "Pipeline runs…", "internal": true },
       { "id": "slot.badge", "title": "Pipeline status", "internal": true },
