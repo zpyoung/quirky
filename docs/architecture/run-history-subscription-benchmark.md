@@ -64,3 +64,58 @@ built-in, may be used on the host only.
 
 Even a module that wins stays behind a Quirky interface: no Chord type may appear in the public plugin
 SDK, a wire contract or stored data.
+
+## Limits of the method
+
+- Links are simulated and all nine observers share one process, so phone CPU, radio behaviour,
+  encryption and transport compression are not measured. Compression would narrow a byte gain.
+- `cursor-reads` is a favourable reading of today's panel. Nothing publishes the `history.invalidated`
+  hint the panel listens for, so the panel really refreshes on demand. The arm supplies that hint,
+  reads 100 runs a page instead of 25 and never overlaps refreshes. It loads every page, where the
+  panel waits for "Load more runs".
+- Compute adds to a change's latency but does not delay the simulated schedule. A busy arm would look
+  worse on a loaded host.
+- Repeats use one seed. They measure runner noise, not variation between workloads.
+
+One finding needs no benchmark: `runs.changes` cannot replace re-reading the list. A late cost
+correction writes no run event and does not advance the run's revision, so a reader that follows only
+that cursor keeps the old cost. A live resource needs its own change position that covers costs.
+
+## Compatibility and cost, read from the source
+
+These come from Chord 1.11.0, the version at the pinned revision. The job repeats the engine and size
+checks and puts them in its summary.
+
+- **Package.** `@earendil-works/chord` is on npm under MIT and brings `pi-schema` and `pi-telemetry` at
+  the same exact version. The tarball has no licence text, so shipping it means adding the notice from
+  the Pi repository.
+- **React Native.** The `hermes-compiler` version the phone app uses refuses private class fields,
+  which all three modules use, so the app's bundler must lower them. `watch` also
+  calls `Promise.withResolvers`, and `output` creates a `TextEncoder` and `TextDecoder` when it loads.
+- **Packaged headless.** Chord needs Node 22.19 or newer. Quirky packages Node 24. The three modules
+  import no Node built-in.
+- **Schema translation.** `watch` and `output` carry Quirky values unchanged. `delta` replaces records
+  with path operations, so `exportedRunSummarySchema` can no longer check a frame. The receiver would
+  have to apply it first and validate the result. Its path dictionary is per connection, so two
+  observers cannot share an encoded frame.
+- **Grants.** No module knows about them. The host must filter before it diffs, and keep one delta
+  stream per distinct set of visible fields. Changes to a record nobody was allowed or asked to see
+  leave a gap, so that observer needs a snapshot to resume.
+- **Removal.** Each module sits behind one file: `chord-watch-delivery.ts`, `chord-delta-frames.ts` or
+  `chord-output-tail.ts`. Nothing is stored. Removing `delta` later would still need a negotiated
+  frame version, because released phones would expect its operations.
+
+## Results
+
+Pending. No run has finished yet, so nothing below is decided and the existing Quirky mechanisms stay.
+Fill this in from the `run-history-subscriptions` artifact of one passing run, and link that run.
+
+- Source SHA:
+- Actions run:
+
+| Decision              | Rule outcome | Decision |
+| --------------------- | ------------ | -------- |
+| `native-subscription` | Pending      | Pending  |
+| `watch`               | Pending      | Pending  |
+| `delta`               | Pending      | Pending  |
+| `output`              | Pending      | Pending  |
