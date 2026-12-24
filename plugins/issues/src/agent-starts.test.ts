@@ -134,6 +134,8 @@ describe('agent starts', () => {
     expect((await startAgent(store, host.context, catalog, input)).status).toBe('uncertain')
     expect(pendingAgentStarts(store.connection(), QUIRKY_KEY)).toHaveLength(1)
     await expect(service.reserveStart({ id }, HUMAN)).rejects.toMatchObject({
+      message:
+        "The last start of this issue isn't confirmed yet. Press Check outcome in Reviews, or release the issue there if no agent is running.",
       details: { reason: 'start_in_progress' }
     })
 
