@@ -279,6 +279,14 @@ function updateRowProgress(ws) {
 
 function updateProgress() {
   const ws = state.active.find((item) => item.id === state.selectedId)
+  if (
+    state.tab === 'active' &&
+    ws &&
+    Boolean(document.getElementById('ws-restart')) !== canRestartCoordinator(ws)
+  ) {
+    render()
+    return
+  }
   const section = document.getElementById('ws-progress')
   if (ws && section) {
     section.replaceWith(renderProgress(ws))
@@ -435,6 +443,39 @@ function stoppedReason(ws) {
     return 'The agent started but did not receive its job. Restart agent will stop the old session and send the saved brief to a new one.'
   }
   return ws.stopReason || 'The workstream stopped.'
+}
+
+function canRestartCoordinator(ws) {
+  if (ws.status === 'stopped') {
+    return true
+  }
+  if (
+    ws.status !== 'active' ||
+    (ws.ownerHostId && ws.ownerHostId !== 'local') ||
+    ws.orchestratorRestart ||
+    !state.progress
+  ) {
+    return false
+  }
+  const deadline = startupDeadlines.get(ws.id)
+  if (deadline && Date.now() < deadline) {
+    return false
+  }
+  const coordinators = new Set(
+    (ws.sessions || [])
+      .filter((session) => session.role === 'orchestrator')
+      .map((session) => session.sessionId)
+  )
+  if (ws.orchestratorSessionId) {
+    coordinators.add(ws.orchestratorSessionId)
+  }
+  if (coordinators.size === 0 && ws.lifecycleEpoch === 1) {
+    return false
+  }
+  return [...coordinators].every((sessionId) => {
+    const live = state.progress.sessions.find((session) => session.sessionId === sessionId)
+    return live?.state === 'ended' || live?.state === 'missing'
+  })
 }
 
 function workstreamStatusText(ws) {
@@ -694,10 +735,11 @@ function renderDetail(ws) {
           await loadData()
         }
       }),
-      ws.status === 'stopped'
+      canRestartCoordinator(ws)
         ? el('button', {
             type: 'button',
             className: 'ws-restart',
+            id: 'ws-restart',
             text: t.restart,
             ...disabled,
             onClick: () =>
@@ -726,6 +768,11 @@ function renderDetail(ws) {
       ? el('p', { role: 'alert', text: actionErrors.get(actionKey) })
       : null,
     closeSection,
+    ws.status === 'active' && ws.ownerHostId && ws.ownerHostId !== 'local'
+      ? el('p', {
+          text: 'To restart this workstream, open Workstreams on its owning host. If that host is unavailable, use Safe close preview to archive it and create a new workstream with the saved brief.'
+        })
+      : null,
     renderProgress(ws),
     el('p', { text: ws.goal || 'No goal specified.' }),
     el('p', {

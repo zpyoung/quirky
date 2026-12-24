@@ -33,7 +33,7 @@ export function recoverInterruptedOrchestratorRestarts(
   }
 }
 
-/** Replaces a stopped coordinator only after its previous sessions have been stopped. */
+/** Restarts stopped or abandoned coordination only after ruling out a live previous coordinator. */
 export async function restartWorkstreamOrchestrator(
   db: WorkstreamsDb,
   ports: { sessions?: Context['sessions']; workspaces?: Context['workspaces'] },
@@ -49,11 +49,12 @@ export async function restartWorkstreamOrchestrator(
   | { ok: false; code: string; reason: string }
 > {
   const ws = db.getWorkstream(input.projectKey, input.workstreamId)
-  if (!ws || ws.status !== 'stopped') {
+  if (!ws || (ws.status !== 'stopped' && ws.status !== 'active') || ws.orchestratorRestart) {
     return {
       ok: false,
       code: 'not_stopped',
-      reason: 'Only a stopped workstream can be restarted. Refresh to see its current state.'
+      reason:
+        'Only a stopped workstream or one without a live coordinator can be restarted. Refresh to see its current state.'
     }
   }
   if (input.expectedRevision !== undefined && ws.revision !== input.expectedRevision) {
@@ -72,11 +73,70 @@ export async function restartWorkstreamOrchestrator(
     }
   }
   const { sessions, workspaces } = ports
-  if (!sessions || !workspaces || !ws.homeWorkspaceId) {
+  if (!sessions || !workspaces) {
     return {
       ok: false,
       code: 'sessions_unavailable',
       reason: 'The previous agent cannot be checked on this host. Nothing was started.'
+    }
+  }
+
+  if (!ws.homeWorkspaceId) {
+    return {
+      ok: false,
+      code: 'workspace_missing',
+      reason:
+        'This workstream has no home workspace. Use Safe close preview to archive it, then create a new workstream with the saved brief.'
+    }
+  }
+  if (ws.status === 'active') {
+    try {
+      if (ws.ownerHostId !== 'local') {
+        throw new Error(
+          'Open Workstreams on the owning host to restart its coordinator. If that host is unavailable, use Safe close preview to archive this workstream and create a new one with the saved brief. Nothing was started.'
+        )
+      }
+      const previous = new Set(
+        ws.sessions
+          .filter((session) => session.role === 'orchestrator')
+          .map((session) => session.sessionId)
+      )
+      if (ws.orchestratorSessionId) {
+        previous.add(ws.orchestratorSessionId)
+      }
+      // only reopen advances the epoch; an empty first epoch may still be launching its first agent.
+      if (previous.size === 0 && ws.lifecycleEpoch === 1) {
+        return {
+          ok: false,
+          code: 'coordinator_starting',
+          reason: 'The agent is still starting. Nothing was started. Refresh to check its progress.'
+        }
+      }
+      for (const sessionId of previous) {
+        const checked = await sessions.inspect({ projectKey: ws.projectKey, sessionId })
+        if (checked.state !== 'ended' && checked.state !== 'missing') {
+          throw new Error(
+            'The coordinator is still running or could not be checked. Nothing was started.'
+          )
+        }
+      }
+      const directory = await sessions.list({ projectKey: ws.projectKey })
+      if (
+        directory.sessions.some(
+          (session) =>
+            previous.has(session.sessionId) ||
+            (session.workspaceId === ws.homeWorkspaceId &&
+              session.title === `${ws.name} · Orchestrator`)
+        )
+      ) {
+        throw new Error('A coordinator is still listed in Agent sessions. Nothing was started.')
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        code: 'coordinator_unavailable',
+        reason: error instanceof Error ? error.message : String(error)
+      }
     }
   }
 
@@ -104,8 +164,15 @@ export async function restartWorkstreamOrchestrator(
       workspaceId: ws.homeWorkspaceId,
       hostId: ws.ownerHostId
     })
-    if (!home.exists || !home.reachable) {
-      throw new Error('The workstream workspace could not be reached. Nothing was started.')
+    if (!home.exists) {
+      throw new Error(
+        'The home workspace was removed. Use Safe close preview to archive this workstream, then create a new one with the saved brief.'
+      )
+    }
+    if (!home.reachable) {
+      throw new Error(
+        'The workstream workspace could not be reached. Reconnect its host and try again. Nothing was started.'
+      )
     }
     const previous = new Set(
       ws.sessions
@@ -168,6 +235,7 @@ export async function restartWorkstreamOrchestrator(
           previous.has(session.sessionId) ||
           !ws.sessions.some((recorded) => recorded.sessionId === session.sessionId)
       ) ||
+      !quietHome.exists ||
       !quietHome.reachable ||
       quietHome.activeSessions > otherSessions.length
     ) {
@@ -199,7 +267,10 @@ export async function restartWorkstreamOrchestrator(
     })
     reason = orchestratorLaunchFailure(launched)
   } catch (error) {
-    reason = `Could not restart the agent. ${error instanceof Error ? error.message : String(error)}`
+    reason =
+      error instanceof Error && error.message === 'scope_denied'
+        ? 'The home workspace is missing or is no longer granted to Workstreams. Restore its project grant in Plugins, or use Safe close preview to archive this workstream and create a new one with the saved brief. Nothing was started.'
+        : `Could not restart the agent. ${error instanceof Error ? error.message : String(error)}`
   }
 
   const saved = db.transaction(() => {

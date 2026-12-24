@@ -50,7 +50,7 @@ export const WORKSTREAM_TOOL_CATALOG = [
   {
     name: 'workstreams_restart',
     description:
-      'Restart a stopped workstream with its saved goal. Read workstreams_show first and pass its revision as expectedRevision. Stops and verifies the previous coordinator before launching one replacement. Refuses when the old agent cannot be checked, or after three attempts. Do not create another workstream just because startup failed.',
+      'Restart a stopped workstream, or an active workstream whose coordinator has ended or is missing, including after Reopen, with its saved goal. Read workstreams_show first and pass its revision as expectedRevision. Stops and verifies the previous coordinator before launching one replacement. Refuses while a coordinator is running or starting, when the old agent cannot be checked, or after three attempts. Do not create another workstream just because startup failed.',
     inputSchema: {
       type: 'object',
       required: ['id', 'expectedRevision'],

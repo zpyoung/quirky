@@ -790,6 +790,68 @@ it('restarts a stopped job from its detail without submitting twice', async () =
   expect(panel.status()).toContain('Active')
 })
 
+it.each(['ended', 'missing', 'active', 'idle', 'waiting', 'unavailable', 'not-granted'])(
+  'offers Restart for reopened WRK2-9 only with a confirmed absent coordinator: %s',
+  async (state) => {
+    const panel = await openPanel({ existing: true })
+    panel.update({
+      name: "WRK2-9: Show which days I haven't read yet",
+      status: 'active',
+      orchestratorSessionId: 'old',
+      sessions: [{ sessionId: 'old', role: 'orchestrator', agent: 'claude', stoppedAt: null }]
+    })
+    panel.progress({
+      checkedAt: Date.now(),
+      agentsIdle: true,
+      members: [],
+      sessions: [{ sessionId: 'old', state }]
+    })
+    await panel.refresh()
+    expect(panel.text()).toContain("WRK2-9: Show which days I haven't read yet")
+    expect(Boolean(panel.button('Restart agent'))).toBe(state === 'ended' || state === 'missing')
+  }
+)
+
+it('offers Restart after manual Reopen clears the old coordinator identity', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.update({
+    name: "WRK2-9: Show which days I haven't read yet",
+    orchestratorSessionId: null,
+    lifecycleEpoch: 2
+  })
+  panel.progress({ checkedAt: Date.now(), agentsIdle: true, members: [], sessions: [] })
+  await panel.refresh()
+  expect(panel.button('Restart agent')).toBeTruthy()
+})
+
+it('does not offer Restart for a first coordinator created elsewhere or after panel reload', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.progress({ checkedAt: Date.now(), agentsIdle: true, members: [], sessions: [] })
+  await panel.refresh()
+  expect(panel.button('Restart agent')).toBeNull()
+})
+
+it('does not offer Restart for a remote owner and gives an archive-and-create recovery path', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.update({
+    ownerHostId: 'remote-host',
+    lifecycleEpoch: 2,
+    sessions: [
+      { sessionId: 'old', role: 'orchestrator', agent: 'claude', stoppedAt: '2026-12-24T00:00:00Z' }
+    ]
+  })
+  panel.progress({
+    checkedAt: Date.now(),
+    agentsIdle: true,
+    members: [],
+    sessions: [{ sessionId: 'old', state: 'ended' }]
+  })
+  await panel.refresh()
+  expect(panel.button('Restart agent')).toBeNull()
+  expect(panel.text()).toContain('open Workstreams on its owning host')
+  expect(panel.text()).toContain('create a new workstream with the saved brief')
+})
+
 it('keeps restart and close failures visible and places close confirmation before the long brief', async () => {
   const panel = await openPanel({ existing: true })
   panel.update({

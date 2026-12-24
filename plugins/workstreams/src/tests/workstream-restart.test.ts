@@ -4,6 +4,7 @@ import { WorkstreamCoordination } from '../domain/workstream-coordination'
 import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import { WorkstreamClose } from '../domain/workstream-close'
 import { recoverInterruptedOrchestratorRestarts } from '../domain/workstream-orchestrator-restart'
+import { reopenWorkstreamRecord } from '../domain/workstream-membership'
 import { WorkstreamsDb } from '../store/workstreams-db'
 
 const databases: WorkstreamsDb[] = []
@@ -19,15 +20,15 @@ async function fixture() {
   const created = await new WorkstreamLifecycle(db, {}).create({
     operationId: 'create',
     projectKey: 'folder:project',
-    name: 'Weekly summary',
-    goal: 'Copy my week as plain text.',
+    name: "WRK2-9: Show which days I haven't read yet",
+    goal: "Show which days I haven't read yet",
     launchOrchestrator: false
   })
   if (created.status !== 'created') {
     throw new Error(created.reason)
   }
   const ws = created.workstream
-  ws.homeWorkspaceId = 'quirky.workstreams:folder:weekly-summary'
+  ws.homeWorkspaceId = 'quirky.workstreams:folder:wrk2-9-show-which-days-i-haven-t-read-yet'
   ws.status = 'stopped'
   ws.stopReason = 'The agent never received its job.'
   ws.orchestratorSessionId = 'old'
@@ -135,9 +136,287 @@ it('stops the old coordinator, delivers the saved goal, records its replacement 
   expect(order).toEqual(['stop', 'launch'])
   expect(await f.coordination.restartOrchestrator(f.input)).toMatchObject({
     ok: false,
-    code: 'not_stopped'
+    code: 'stale_revision'
   })
   expect(f.sessions.launch).toHaveBeenCalledOnce()
+})
+
+it('refuses restart while a newly created WRK2-9 coordinator is still starting and records its first launch', async () => {
+  const f = await fixture()
+  const pending = Promise.withResolvers<Awaited<ReturnType<Context['sessions']['launch']>>>()
+  vi.mocked(f.sessions.launch).mockReturnValue(pending.promise)
+  vi.mocked(f.workspaces.createFolder).mockResolvedValue({
+    status: 'created',
+    workspaceId: 'starting-home',
+    path: '/starting-home',
+    hostId: 'local',
+    createdFiles: []
+  })
+  const lifecycle = new WorkstreamLifecycle(f.db, f.ports)
+  const created = await lifecycle.create({
+    operationId: 'initial-launch',
+    projectKey: f.ws.projectKey,
+    name: f.ws.name,
+    goal: f.ws.goal
+  })
+  if (created.status !== 'created') {
+    throw new Error(created.reason)
+  }
+  const before = f.db.getWorkstream(f.ws.projectKey, created.workstream.id)
+  expect(
+    await f.coordination.restartOrchestrator({
+      ...f.input,
+      workstreamId: created.workstream.id,
+      expectedRevision: created.workstream.revision
+    })
+  ).toMatchObject({ ok: false, code: 'coordinator_starting' })
+  expect(f.sessions.launch).toHaveBeenCalledOnce()
+  expect(f.sessions.stop).not.toHaveBeenCalled()
+  expect(f.db.getWorkstream(f.ws.projectKey, created.workstream.id)).toEqual(before)
+  pending.resolve({
+    status: 'started',
+    sessionId: 'first',
+    surface: 'chat',
+    agent: 'claude',
+    model: null,
+    startedAt: new Date().toISOString()
+  })
+  await lifecycle.whenIdle()
+  expect(f.db.getWorkstream(f.ws.projectKey, created.workstream.id)).toMatchObject({
+    status: 'active',
+    orchestratorSessionId: 'first',
+    sessions: [{ sessionId: 'first' }]
+  })
+})
+
+it('leaves a remote-owned WRK2-9 unchanged and explains how to continue on its owner or replace it', async () => {
+  const f = await fixture()
+  f.ws.status = 'active'
+  f.ws.ownerHostId = 'remote-host'
+  f.db.updateWorkstreamCas(f.ws, f.ws.revision)
+  expect(await f.coordination.restartOrchestrator(f.input)).toMatchObject({
+    ok: false,
+    code: 'coordinator_unavailable',
+    reason: expect.stringContaining('Safe close preview')
+  })
+  expect(f.sessions.launch).not.toHaveBeenCalled()
+  expect(f.sessions.stop).not.toHaveBeenCalled()
+  expect(f.db.getWorkstream(f.ws.projectKey, f.ws.id)).toEqual(f.ws)
+})
+
+it.each(['ended', 'missing'] as const)(
+  'restarts WRK2-9 while active when its coordinator is %s',
+  async (state) => {
+    const f = await fixture()
+    f.ws.status = 'active'
+    f.db.updateWorkstreamCas(f.ws, f.ws.revision)
+    vi.mocked(f.sessions.inspect).mockResolvedValue({
+      found: state === 'ended',
+      state,
+      workspaceId: f.ws.homeWorkspaceId,
+      hostId: 'local',
+      waitingReason: null
+    })
+    expect(await f.coordination.restartOrchestrator(f.input)).toMatchObject({
+      ok: true,
+      workstream: { status: 'active', orchestratorSessionId: 'replacement' }
+    })
+    expect(f.sessions.launch).toHaveBeenCalledWith(
+      expect.objectContaining({ prompt: "Show which days I haven't read yet" })
+    )
+  }
+)
+
+it.each(['active', 'idle', 'waiting', 'unavailable'] as const)(
+  'leaves an active WRK2-9 coordinator alone when it is %s',
+  async (state) => {
+    const f = await fixture()
+    f.ws.status = 'active'
+    f.db.updateWorkstreamCas(f.ws, f.ws.revision)
+    if (state === 'unavailable') {
+      vi.mocked(f.sessions.inspect).mockRejectedValue(new Error('Host offline'))
+    } else {
+      vi.mocked(f.sessions.inspect).mockResolvedValue({
+        found: true,
+        state,
+        workspaceId: f.ws.homeWorkspaceId,
+        hostId: 'local',
+        waitingReason: null
+      })
+    }
+    expect(await f.coordination.restartOrchestrator(f.input)).toMatchObject({
+      ok: false,
+      code: 'coordinator_unavailable'
+    })
+    expect(f.sessions.stop).not.toHaveBeenCalled()
+    expect(f.sessions.launch).not.toHaveBeenCalled()
+    expect(f.db.getWorkstream(f.ws.projectKey, f.ws.id)).toEqual(f.ws)
+  }
+)
+
+it.each([false, true])(
+  'restarts reopened WRK2-9 after close, with cleared member worktrees: %s',
+  async (cleared) => {
+    const f = await fixture()
+    const closer = new WorkstreamClose(f.db, f.ports)
+    const preview = await closer.preview(f.input)
+    if (!preview.ok) {
+      throw new Error(preview.reason)
+    }
+    await closer.commit({
+      ...f.input,
+      operationId: 'close',
+      previewId: preview.preview.previewId,
+      removeMemberKeys: []
+    })
+    if (cleared) {
+      vi.mocked(f.workspaces.inspect).mockRejectedValue(new Error('scope_denied'))
+    }
+    const reopened = await reopenWorkstreamRecord(f.db, f.ports, Date.now, f.input)
+    if (!reopened.ok) {
+      throw new Error(reopened.reason)
+    }
+    expect(reopened.workstream).toMatchObject({ status: 'active', orchestratorSessionId: null })
+    const result = await f.coordination.restartOrchestrator({
+      ...f.input,
+      expectedRevision: reopened.workstream.revision
+    })
+    if (cleared) {
+      expect(result).toMatchObject({
+        ok: false,
+        reason: expect.stringContaining('create a new one with the saved brief')
+      })
+      expect(f.sessions.launch).not.toHaveBeenCalled()
+      expect(f.db.getWorkstream(f.ws.projectKey, f.ws.id)?.orchestratorRestartCount).toBe(0)
+    } else {
+      expect(result).toMatchObject({
+        ok: true,
+        workstream: { orchestratorSessionId: 'replacement' }
+      })
+    }
+  }
+)
+
+it('restarts automatically archived WRK2-9 from its preserved home after both digest worktrees were cleared', async () => {
+  const f = await fixture()
+  f.ws.status = 'archived'
+  f.ws.members = [
+    {
+      memberKey: 'home',
+      kind: 'home',
+      workspaceId: f.ws.homeWorkspaceId!,
+      hostId: 'local',
+      repoId: null,
+      branch: null,
+      label: f.ws.name,
+      isFolder: true,
+      attachedAt: Date.now(),
+      createdByOpId: null
+    },
+    ...['workday-digest-service/wrk2-9-unread-days', 'workday-digest-web/wrk2-9-unread-days'].map(
+      (workspaceId) => ({
+        memberKey: workspaceId,
+        kind: 'owned' as const,
+        workspaceId,
+        hostId: 'local',
+        repoId: null,
+        branch: 'wrk2-9-unread-days',
+        label: workspaceId,
+        isFolder: false,
+        attachedAt: Date.now(),
+        createdByOpId: null
+      })
+    )
+  ]
+  f.ws.activity.push({
+    id: 'completed',
+    kind: 'lifecycle',
+    actor: 'system',
+    summary: 'Work completed',
+    payload: { completion: true },
+    createdAt: Date.now()
+  })
+  f.db.updateWorkstreamCas(f.ws, f.ws.revision)
+  const home = await f.workspaces.inspect({
+    projectKey: f.ws.projectKey,
+    workspaceId: f.ws.homeWorkspaceId!
+  })
+  vi.mocked(f.workspaces.inspect).mockImplementation(async ({ workspaceId }) => {
+    if (workspaceId !== f.ws.homeWorkspaceId) {
+      throw new Error('scope_denied')
+    }
+    return home
+  })
+  const reopened = await reopenWorkstreamRecord(f.db, f.ports, Date.now, f.input)
+  if (!reopened.ok) {
+    throw new Error(reopened.reason)
+  }
+  expect(reopened.workstream).toMatchObject({ status: 'active', orchestratorSessionId: 'old' })
+  expect(
+    await f.coordination.restartOrchestrator({
+      ...f.input,
+      expectedRevision: reopened.workstream.revision
+    })
+  ).toMatchObject({ ok: true, workstream: { orchestratorSessionId: 'replacement' } })
+  expect(f.sessions.launch).toHaveBeenCalledWith(
+    expect.objectContaining({
+      workspaceId: f.ws.homeWorkspaceId,
+      prompt: "Show which days I haven't read yet"
+    })
+  )
+})
+
+it.each(['removed', 'unreachable', 'no home'] as const)(
+  'gives recovery instructions for WRK2-9 with %s workspace',
+  async (state) => {
+    const f = await fixture()
+    f.ws.status = 'active'
+    if (state === 'no home') {
+      f.ws.homeWorkspaceId = null
+    }
+    f.db.updateWorkstreamCas(f.ws, f.ws.revision)
+    const home = await f.workspaces.inspect({ projectKey: f.ws.projectKey, workspaceId: 'home' })
+    vi.mocked(f.workspaces.inspect).mockResolvedValue({
+      ...home,
+      exists: state !== 'removed',
+      reachable: state !== 'unreachable'
+    })
+    expect(await f.coordination.restartOrchestrator(f.input)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining(
+        state === 'unreachable' ? 'Reconnect its host' : 'create a new'
+      )
+    })
+    expect(f.sessions.launch).not.toHaveBeenCalled()
+  }
+)
+
+it('refuses an unrecorded live coordinator after Reopen cleared its identity', async () => {
+  const f = await fixture()
+  f.ws.status = 'active'
+  f.ws.lifecycleEpoch = 2
+  f.ws.orchestratorSessionId = null
+  f.ws.sessions = []
+  f.db.updateWorkstreamCas(f.ws, f.ws.revision)
+  vi.mocked(f.sessions.list).mockResolvedValue({
+    sessions: [
+      {
+        sessionId: 'orphan',
+        workspaceId: f.ws.homeWorkspaceId!,
+        workspaceName: f.ws.name,
+        title: `${f.ws.name} · Orchestrator`,
+        agent: 'claude',
+        state: 'idle',
+        unavailable: null
+      }
+    ]
+  })
+  expect(await f.coordination.restartOrchestrator(f.input)).toMatchObject({
+    ok: false,
+    code: 'coordinator_unavailable'
+  })
+  expect(f.sessions.stop).not.toHaveBeenCalled()
+  expect(f.sessions.launch).not.toHaveBeenCalled()
 })
 
 it('finds and stops an orphan coordinator when the earlier launch returned no session identity', async () => {
@@ -316,6 +595,62 @@ it('keeps an undelivered replacement stopped and caps repeated failed launches',
     await f.coordination.restartOrchestrator({ ...f.input, expectedRevision: current.revision })
   ).toMatchObject({ ok: false, code: 'restart_cap_reached' })
   expect(f.sessions.launch).toHaveBeenCalledTimes(3)
+})
+
+it('refuses a close whose removal inspection overlaps restart instead of deleting under the replacement', async () => {
+  const f = await fixture()
+  f.ws.status = 'active'
+  f.ws.members.push({
+    memberKey: 'service',
+    kind: 'owned',
+    workspaceId: 'wrk2-9-unread-days',
+    hostId: 'local',
+    repoId: null,
+    branch: 'wrk2-9-unread-days',
+    label: 'Digest service',
+    isFolder: false,
+    attachedAt: Date.now(),
+    createdByOpId: null
+  })
+  f.db.updateWorkstreamCas(f.ws, f.ws.revision)
+  const home = await f.workspaces.inspect({
+    projectKey: f.ws.projectKey,
+    workspaceId: f.ws.homeWorkspaceId!
+  })
+  const safe = { ...home, kind: 'git' as const, dirty: false, unpushedCommits: 0, merged: true }
+  vi.mocked(f.workspaces.inspect).mockResolvedValue(safe)
+  const closer = new WorkstreamClose(f.db, f.ports)
+  const preview = await closer.preview(f.input)
+  if (!preview.ok) {
+    throw new Error(preview.reason)
+  }
+  const inspecting = Promise.withResolvers<void>()
+  const pending = Promise.withResolvers<typeof safe>()
+  vi.mocked(f.workspaces.inspect).mockImplementation(async ({ workspaceId }) => {
+    if (workspaceId === 'wrk2-9-unread-days') {
+      inspecting.resolve()
+      return pending.promise
+    }
+    return home
+  })
+  const closing = closer.commit({
+    ...f.input,
+    operationId: 'close',
+    previewId: preview.preview.previewId,
+    removeMemberKeys: ['service']
+  })
+  await inspecting.promise
+  expect(await f.coordination.restartOrchestrator(f.input)).toMatchObject({ ok: true })
+  pending.resolve(safe)
+  expect(await closing).toMatchObject({ status: 'refused', code: 'preview_stale' })
+  expect(f.workspaces.removeWorktree).not.toHaveBeenCalled()
+  expect(f.sessions.stop).not.toHaveBeenCalledWith(
+    expect.objectContaining({ sessionId: 'replacement' })
+  )
+  expect(f.db.getWorkstream(f.ws.projectKey, f.ws.id)).toMatchObject({
+    status: 'active',
+    orchestratorSessionId: 'replacement'
+  })
 })
 
 it('stops a late replacement when close overlaps its launch', async () => {
