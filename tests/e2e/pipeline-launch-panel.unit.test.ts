@@ -220,7 +220,7 @@ it.each(['git', 'folder', 'unavailable'] as const)(
       await navigate({
         slotId: 'workspace-run-pipeline',
         projectKey: 'project:shopscout',
-        resourceId: workspaceId
+        workspaceKey: workspaceId
       })
       expect(preflight).toHaveBeenCalledWith('project:shopscout', { workspaceId })
       expect(document.querySelector<HTMLSelectElement>('#project-scope')?.value).toBe(
@@ -301,7 +301,7 @@ it('shows why the workspace refused a run and lets me press Run pipeline again',
   await navigate({
     slotId: 'workspace-run-pipeline',
     projectKey: 'project:shopscout',
-    resourceId: workspaceId
+    workspaceKey: workspaceId
   })
   typeGoal(goal)
   button('Run pipeline').click()
@@ -357,7 +357,7 @@ it('names folder workspaces without exposing their ids', async () => {
   await navigate({
     slotId: 'workspace-run-pipeline',
     projectKey: 'folder:notes',
-    resourceId: 'folder:notes'
+    workspaceKey: 'folder:notes'
   })
   const target = document.querySelector<HTMLSelectElement>('[aria-label="Run on"]')!
   expect(target.selectedOptions[0]?.textContent).toBe('Notes')
@@ -466,7 +466,7 @@ it('opens workspace history without requiring a launch and drops the workspace o
   await navigate({
     slotId: 'workspace-pipeline-runs',
     projectKey: 'project:shopscout',
-    resourceId: workspaceId
+    workspaceKey: workspaceId
   })
   expect(document.body.textContent).toContain('No pipeline runs recorded')
   const project = document.querySelector<HTMLSelectElement>('#project-scope')!

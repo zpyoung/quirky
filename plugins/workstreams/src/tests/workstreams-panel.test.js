@@ -233,7 +233,7 @@ async function openPanel({
       nodes.get('ws-project').listeners.get('change')()
       await vi.advanceTimersByTimeAsync(0)
     },
-    openFromNeedsYou: async (target) => {
+    openFromSlot: async (target) => {
       panelSlot.handler(target)
       await vi.advanceTimersByTimeAsync(0)
     },
@@ -408,10 +408,25 @@ describe('opening from a Needs you question', () => {
     await panel.pickProject('project:workday-group-chat')
     expect(panel.selected()).toContain('Group chat threads')
 
-    await panel.openFromNeedsYou(target)
+    await panel.openFromSlot(target)
 
     expect(panel.project()).toBe('project:workday-digest-service')
     expect(panel.selected()).toContain('WRK2-11')
+  })
+
+  it('keeps what the tab shows when it is opened from a workspace menu', async () => {
+    const panel = await openPanel({ projects, activeByProject })
+    await panel.select('ws-wrk2-10')
+    expect(panel.selected()).toContain('WRK2-10')
+
+    await panel.openFromSlot({
+      slotId: 'workstreams-workspace',
+      projectKey: 'project:workday-group-chat',
+      workspaceKey: 'worktree:group-chat::/workspaces/threads'
+    })
+
+    expect(panel.project()).toBe('project:workday-digest-service')
+    expect(panel.selected()).toContain('WRK2-10')
   })
 
   it('keeps the target when the tab restores its older view afterwards', async () => {

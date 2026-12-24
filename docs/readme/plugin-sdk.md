@@ -141,6 +141,11 @@ and `resourceId` in `onPanelSlot`, including when the panel is already open. Onl
 items for projects in the caller's grants. A title and ID can each contain up to 256
 characters. Descriptions (512) and badges (32) are optional. Keep each field on one line.
 
+When a workspace menu, badge or status action opens the panel, `onPanelSlot` receives
+`workspaceKey` instead: the `folder:<id>` or `worktree:<id>` the action was used on.
+`resourceId` is only ever one of your own IDs. Older hosts never send `workspaceKey`, so
+treat it as optional.
+
 To open the resource from an existing row, include `workspaceKey` (`folder:<id>` or
 `worktree:<id>`) and its `hostId` (defaults to `local`). Worktrees must belong to the
 specified project. For a granted folder, `homePath` can match its exact path instead

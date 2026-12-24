@@ -26,6 +26,9 @@ export declare function onPanelSlot(
     slotId: string
     projectKey?: string
     groupId?: string
+    /** The workspace the slot was opened on. Older hosts never send it. */
+    workspaceKey?: `folder:${string}` | `worktree:${string}`
+    /** An id your plugin chose, such as a sidebar item's. Never a workspace. */
     resourceId?: string
   }) => void
 ): () => void

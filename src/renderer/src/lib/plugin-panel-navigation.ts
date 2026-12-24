@@ -1,8 +1,10 @@
+import type { WorkspaceKey } from '../../../shared/folder-workspace-types'
 import type { PanelSelection } from './plugin-command-selection'
 export type PanelSlotTarget = {
   slotId: string
   projectKey?: string
   groupId?: string
+  workspaceKey?: WorkspaceKey
   resourceId?: string
 }
 type Navigation =

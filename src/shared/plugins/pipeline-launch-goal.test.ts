@@ -76,7 +76,7 @@ it('keeps Feature across a project change and sends what I want with the run', a
   await navigate({
     slotId: 'workspace-run-pipeline',
     projectKey: 'project:shopscout',
-    resourceId: 'worktree:shopscout::/workspaces/wrk6-30-save-picked-offers'
+    workspaceKey: 'worktree:shopscout::/workspaces/wrk6-30-save-picked-offers'
   })
   await vi.waitFor(() => expect(button('Feature (r1)').getAttribute('aria-current')).toBe('true'))
   expect(document.querySelector('.launch-form textarea')).not.toBeNull()
@@ -106,6 +106,28 @@ it('keeps Feature across a project change and sends what I want with the run', a
       }
     })
   )
+})
+
+it.each([
+  ['a host that sends no workspace', {}],
+  [
+    'a slot opened on one of its own resources',
+    { resourceId: 'worktree:digest::/workspaces/week-page' }
+  ]
+])('offers no workspace to run on for %s', async (_, sent) => {
+  await open()
+  await navigate({
+    slotId: 'workspace-run-pipeline',
+    projectKey: 'project:digest',
+    ...sent
+  })
+  const target = document.querySelector<HTMLSelectElement>('[aria-label="Run on"]')!
+  expect([...target.options].map((option) => option.textContent)).toEqual([
+    'Choose a workstream',
+    wrk230
+  ])
+  expect(target.value).toBe('')
+  expect(invoke.mock.calls.some(([, input]) => input?.action === 'oneOff.preflight')).toBe(false)
 })
 
 it.each([
