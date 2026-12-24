@@ -8,7 +8,10 @@
  */
 
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
-import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt'
+import {
+  deliverTerminalAgentLaunchPrompt,
+  skipLaunchedCodexUpdatePrompt
+} from './agent-launch-terminal-prompt'
 import { AGENT_PROMPT_STALLED_ERROR } from '../../agent-prompt-submission-verification'
 
 type SendResult = { handle: string; accepted: boolean; bytesWritten: number }
@@ -45,16 +48,27 @@ function runtimeStub(overrides: {
   const sendTerminalAgentPrompt = vi.fn<SendFn>(
     overrides.send ?? (async () => ({ handle: 'term_1', accepted: true, bytesWritten: 12 }))
   )
+  const sendTerminal = vi.fn(
+    async (handle: string, _action: { text?: string }, options: Record<string, unknown>) => {
+      const { beforeWrite } = options
+      if (typeof beforeWrite === 'function') {
+        await beforeWrite('pty-1')
+      }
+      return { handle, accepted: true, bytesWritten: 1 }
+    }
+  )
   return {
     waitForTerminal,
     waitForFreshWorkerComposer,
     sendTerminalAgentPrompt,
+    sendTerminal,
     readLaunchedAgentForeground,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the deliverer reaches exactly these five runtime methods; anything else would throw rather than read a wrong value.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the deliverer reaches exactly these six runtime methods; anything else would throw rather than read a wrong value.
     runtime: {
       waitForTerminal,
       waitForFreshWorkerComposer,
       sendTerminalAgentPrompt,
+      sendTerminal,
       readLaunchedAgentForeground,
       subscribeToTerminalData
     } as unknown as Parameters<typeof deliverTerminalAgentLaunchPrompt>[0]['runtime']
@@ -427,6 +441,98 @@ describe('writing a launch prompt into a terminal agent', () => {
       ).resolves.toBe(false)
     }
   )
+})
+
+describe('a new Codex stopped at its own update dialog', () => {
+  // the dialog a new Codex showed instead of reading the avatar's brief: `Update available ·
+  // 0.178.0 → 0.179.0`, `1. Update now`, `2. Skip`, `enter continue · esc skip`
+  const updateDialog = { satisfied: false, status: 'running', blockedReason: 'agent-update-prompt' }
+  const brief =
+    "From the user's avatar. Review Runewright PR #9 (save and load whole tower layouts): https://github.com/zpyoung/workday-runewright/pull/9. Review only: don't edit, commit, push or merge."
+
+  it('skips it with Esc, never Enter, then hands over the brief', async () => {
+    const stub = runtimeStub({ waits: [updateDialog, { satisfied: true, status: 'running' }] })
+
+    const delivered = await deliverTerminalAgentLaunchPrompt({
+      runtime: stub.runtime,
+      handle: 'term_1',
+      agent: 'codex',
+      freshLaunch: true,
+      text: brief,
+      clock: fakeClock()
+    })
+
+    expect(delivered).toBe(true)
+    expect(stub.sendTerminal).toHaveBeenCalledTimes(1)
+    expect(stub.sendTerminal).toHaveBeenCalledWith(
+      'term_1',
+      { text: '\x1b' },
+      expect.objectContaining({ inputKind: 'launch' })
+    )
+    expect(stub.readLaunchedAgentForeground).toHaveBeenCalledWith('pty-1', 'codex')
+    expect(stub.sendTerminalAgentPrompt.mock.calls[0]?.[1]).toBe(brief)
+  })
+
+  it('presses Esc only once, however long the dialog stays in the text', async () => {
+    const stub = runtimeStub({ wait: updateDialog })
+
+    const delivered = await deliverTerminalAgentLaunchPrompt({
+      runtime: stub.runtime,
+      handle: 'term_1',
+      agent: 'codex',
+      freshLaunch: true,
+      text: brief,
+      clock: fakeClock()
+    })
+
+    expect(delivered).toBe(false)
+    expect(stub.sendTerminal).toHaveBeenCalledTimes(1)
+    expect(stub.sendTerminalAgentPrompt).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['a trust dialog on Codex', 'codex', true, 'agent-trust-workspace'],
+    ['an update dialog on another agent', 'claude', true, 'agent-update-prompt'],
+    ['an update dialog on a reused Codex pane', 'codex', false, 'agent-update-prompt']
+  ] as const)('leaves %s for the user', async (_label, agent, freshLaunch, blockedReason) => {
+    const stub = runtimeStub({ wait: { satisfied: false, status: 'running', blockedReason } })
+
+    await deliverTerminalAgentLaunchPrompt({
+      runtime: stub.runtime,
+      handle: 'term_1',
+      agent,
+      freshLaunch,
+      text: brief,
+      clock: fakeClock()
+    })
+
+    expect(stub.sendTerminal).not.toHaveBeenCalled()
+  })
+
+  it('skips it when the brief already rode the launch command', async () => {
+    const stub = runtimeStub({ waits: [updateDialog, { satisfied: true, status: 'running' }] })
+
+    await skipLaunchedCodexUpdatePrompt({
+      runtime: stub.runtime,
+      handle: 'term_1',
+      clock: fakeClock()
+    })
+
+    expect(stub.sendTerminal).toHaveBeenCalledTimes(1)
+    expect(stub.sendTerminal.mock.calls[0]?.[1]).toEqual({ text: '\x1b' })
+    // the brief is already Codex's argv, so nothing else may be typed into it
+    expect(stub.sendTerminalAgentPrompt).not.toHaveBeenCalled()
+  })
+
+  it('never throws when the pane goes away while it waits', async () => {
+    const stub = runtimeStub({})
+    stub.waitForTerminal.mockRejectedValue(new Error('terminal_not_found'))
+
+    await expect(
+      skipLaunchedCodexUpdatePrompt({ runtime: stub.runtime, handle: 'term_1', clock: fakeClock() })
+    ).resolves.toBeUndefined()
+    expect(stub.sendTerminal).not.toHaveBeenCalled()
+  })
 })
 
 function fakeClock() {
