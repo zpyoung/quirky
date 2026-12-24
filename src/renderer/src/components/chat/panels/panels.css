@@ -66,6 +66,7 @@
 
 .native-chat-panel-version-list {
   display: flex;
+  flex: none;
   margin: 0;
   padding: calc(var(--spacing) * 2);
   gap: calc(var(--spacing) * 1.5);
