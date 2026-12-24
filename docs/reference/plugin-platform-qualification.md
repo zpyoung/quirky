@@ -19,7 +19,8 @@ and Pipelines and Workstreams have since moved into plugins.
   after a host restart.
 - **No old application is ever launched** against a new plugin, host or client.
 - **No folder project** is exercised by the plugin end-to-end tests.
-- **The panel timing target is not reliably met** on the CI Mac. See [Timing](#timing).
+- **The panel timing target is not reliably met** on the CI Mac. The owner accepted this on
+  2026-12-24. See [Timing](#timing).
 - **Plugin host changes don't trigger the packaged Mac job.** The path filter in
   [`macos-packaged-startup.yml`](../../.github/workflows/macos-packaged-startup.yml) lists the
   packaged specs but not `src/main/plugins/**` or `src/shared/plugins/**`.
@@ -91,8 +92,8 @@ between releases.
 
 ## Timing
 
-**The panel target (p95 at most 1,000 ms) is not reliably met on this runner.** Whether to
-accept that or change the budget is the owner's decision, and neither has been made.
+**The panel target (p95 at most 1,000 ms) is not reliably met on this runner.** On 2026-12-24
+the owner accepted the figures below. The target is unchanged.
 
 40 successful packaged Mac runs, 2026-12-23 23:24Z to 2026-12-24 17:27Z, runs 51463091053 to
 51634404482, across different commits. Each reports 100 swaps and 20 rejected edits on
@@ -143,10 +144,7 @@ host's own reload log (the last 41 or so reloads of each run, 1,640 in all) show
 debounce from publication leaves roughly 235 ms at p50 that nothing times separately: watcher
 delivery, rediscovery and hashing, and notification. That split is inferred, not measured.
 
-### What would close it
+### If the target is revisited
 
-Any one of these, chosen by the owner:
-
-1. Name the reference Mac and run the swap spec there with a packaged build.
-2. Accept the observed virtual-runner figures, or change the target, and record the decision.
-3. Keep the target and shorten publication, after timing its unlogged part.
+Name the reference Mac and run the swap spec there with a packaged build, or shorten
+publication after timing its unlogged part.
