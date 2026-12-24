@@ -37,6 +37,7 @@ export const FolderWorkspaceCreate = z
     connectionId: OptionalString.nullable().optional(),
     linkedTask: FolderWorkspaceLinkedTask.optional(),
     linkedItems: WorkspaceAttachmentsSchema.optional(),
+    tags: z.array(z.string()).optional(),
 
     linkedTaskSourceContext: TaskSourceContextSchema.nullable().optional(),
     createdWithAgent: z.string().refine(isTuiAgent).optional(),

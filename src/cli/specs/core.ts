@@ -71,11 +71,11 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['worktree', 'create'],
-    repeatableFlags: ['reference'],
+    repeatableFlags: ['reference', 'tag'],
     booleanFlags: ['no-parent'],
     summary: 'Create a new Quirky-managed worktree',
     usage:
-      'quirky worktree create --name <name> [--repo <selector>|--project <id-or-name> [--host <host>]|--project-host-setup <id>] [--agent <id|chat>] [--engine <agent>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--setup run|skip|inherit] [--base-branch <ref>] [--branch <name>] [--reference <url-or-jira-key>...] [--reference-site <id>] [--issue <number>] [--pr <number>] [--linear-issue <identifier-or-url>] [--gitlab-issue <number-or-url>] [--gitlab-mr <number-or-url>] [--comment <text>] [--parent-worktree <selector>] [--no-parent] [--run-hooks] [--activate] [--retry-launch <operationId>] [--json]',
+      'quirky worktree create --name <name> [--repo <selector>|--project <id-or-name> [--host <host>]|--project-host-setup <id>] [--agent <id|chat>] [--engine <agent>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--setup run|skip|inherit] [--base-branch <ref>] [--branch <name>] [--reference <url-or-jira-key>...] [--reference-site <id>] [--issue <number>] [--pr <number>] [--linear-issue <identifier-or-url>] [--gitlab-issue <number-or-url>] [--gitlab-mr <number-or-url>] [--comment <text>] [--tag <name>]... [--parent-worktree <selector>] [--no-parent] [--run-hooks] [--activate] [--retry-launch <operationId>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'repo',
@@ -100,6 +100,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'gitlab-issue',
       'gitlab-mr',
       'comment',
+      'tag',
       'setup',
       'parent-worktree',
       'no-parent',
@@ -108,6 +109,8 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     ],
     notes: [
       'Repeat --reference to attach full issue or review URLs, or Jira issue keys, before setup or agent startup. Use --reference-site to choose the Jira site for keys. Other providers require full URLs. Cannot combine with legacy link flags.',
+      'Repeat --tag to assign several tags. The execution host matches names case-insensitively and creates unknown ones in grey, as worktree set does.',
+      'If the command reports that tags were not assigned, the worktree exists: add them with the `quirky worktree set` command from the error instead of creating it again.',
       'This creates a new checkout. For a fresh agent in an existing worktree, use `quirky agent launch` instead.',
       'By default, Quirky records the new worktree as a child of the caller context when it can infer one from the Quirky terminal or current directory.',
       'If --repo is omitted, Quirky infers the repo from the current Quirky-managed worktree.',
@@ -136,6 +139,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'quirky worktree create --repo id:<repoId> --name agent-task --agent codex --prompt "hi" --json',
       'quirky worktree create --repo id:<repoId> --name folder-child --parent-worktree folder:<folderId> --json',
       'quirky worktree create --repo id:<repoId> --name related-task --parent-worktree active --json',
+      'quirky worktree create --repo id:<repoId> --name release-notes --tag docs --tag "needs review" --json',
       'quirky worktree create --repo id:<repoId> --name independent-task --no-parent --json'
     ]
   },

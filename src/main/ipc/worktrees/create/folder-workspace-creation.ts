@@ -13,6 +13,7 @@ import {
   isPortRangeExhausted
 } from '../../../ports/workspace-port-block-assignment'
 import { prepareFolderWorkspaceSetup } from '../../../folder-workspace-hooks'
+import { workspaceCreateTagFields } from '../../../workspace-create-tags'
 
 export async function createFolderWorkspace(
   args: CreateWorktreeArgsWithSystemProvenance,
@@ -62,6 +63,7 @@ export async function createFolderWorkspace(
     ...(args.linkedGitLabMR !== undefined ? { linkedGitLabMR: args.linkedGitLabMR } : {}),
     ...(args.linkedWorkItem !== undefined ? { linkedWorkItem: args.linkedWorkItem } : {}),
     ...(args.linkedItems !== undefined ? { linkedItems: args.linkedItems } : {}),
+    ...workspaceCreateTagFields(store, args.tags),
     ...(args.linkedTaskSourceContext !== undefined
       ? { linkedTaskSourceContext: args.linkedTaskSourceContext }
       : {})

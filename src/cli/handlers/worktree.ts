@@ -58,6 +58,12 @@ import {
   getCreateReferenceInputs,
   resolveReferenceInputs
 } from '../reference-input'
+import {
+  confirmCreatedWorktreeTags,
+  createTaggedWorktree,
+  getCreateTagNames,
+  requireTagSupport
+} from '../worktree-create-tags'
 
 function getOptionalStartupAgent(flags: Map<string, string | boolean>): CliAgentChoice | undefined {
   const agent = getPresentStringFlag(flags, 'agent')
@@ -142,6 +148,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree create': async (context) => {
     const { flags, client, cwd, json, rawArgs } = context
     const referenceInputs = getCreateReferenceInputs(flags)
+    const tags = getCreateTagNames(flags)
     assertWorktreeParentFlagsCompatible(flags)
     assertWorkspaceTargetFlagsCompatible(flags)
     const branchNameOverride = getPresentStringFlag(flags, 'branch')
@@ -201,6 +208,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     if (linkedItems) {
       await assertReferenceWritesSupported(client)
     }
+    const tagHost = tags.length > 0 ? await requireTagSupport(client) : undefined
     const create = {
       // Older hosts drop `repoHostId` and keep refusing an id on several hosts, as before.
       ...repoTarget,
@@ -212,6 +220,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       ...reviewLinks,
       ...linearIssueLink,
       ...(linkedItems ? { linkedItems } : {}),
+      ...(tagHost ? { tags } : {}),
       comment: getOptionalStringFlag(flags, 'comment'),
       runHooks: flags.get('run-hooks') === true,
       activate,
@@ -231,12 +240,30 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       cliProvenanceRequest: callerTerminalHandle ? { callerTerminalHandle } : {}
     }
     if (agentLaunch) {
-      await createWorktreeWithAgent({ client, flags, create, launch: agentLaunch, json, rawArgs })
+      await createWorktreeWithAgent({
+        client,
+        flags,
+        create,
+        launch: agentLaunch,
+        tags,
+        json,
+        rawArgs
+      })
       return
     }
     const result = await withSetupDecisionRecovery(
-      client.call<RuntimeWorktreeCreateResult>('worktree.create', create)
+      tagHost
+        ? createTaggedWorktree(client, tagHost, { ...create, tags })
+        : client.call<RuntimeWorktreeCreateResult>('worktree.create', create)
     )
+    if (tagHost) {
+      const { worktree } = result.result
+      result.result.worktree = await confirmCreatedWorktreeTags(
+        client,
+        { worktreeId: worktree.id, worktree },
+        tags
+      )
+    }
     printHookWarning(result.result, json)
     printLineageSummary(result.result, json)
     printResult(result, json, formatWorktreeShow)
