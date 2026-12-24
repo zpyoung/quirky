@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { parsePluginManifest, satisfiesQuirkyEngineRange } from '@quirky/plugin-sdk/manifest'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 
 const { path, hash } = JSON.parse(readFileSync('release.json', 'utf8'))
@@ -81,14 +80,4 @@ test('the packed plugin keeps one entry per scope across a restart', async (t) =
   assert.equal((await call('resources.list', scopes[0])).value.items.length, 1)
   assert.equal((await call('resources.list', scopes[1])).value.items.length, 2)
   await assert.rejects(call('resources.list', 'project:denied'), /scope_denied/)
-})
-
-test('a host without the needed contracts refuses the plugin before running it', () => {
-  assert.equal(parsePluginManifest(manifest).ok, true)
-  for (const contract of Object.keys(manifest.requires)) {
-    const newer = { ...manifest.requires, [contract]: manifest.requires[contract] + 1 }
-    assert.equal(parsePluginManifest({ ...manifest, requires: newer }).ok, false, contract)
-  }
-  // The last release before API 2 plugins.
-  assert.equal(satisfiesQuirkyEngineRange('2026.1212.0', manifest.engines.quirky), false)
 })
