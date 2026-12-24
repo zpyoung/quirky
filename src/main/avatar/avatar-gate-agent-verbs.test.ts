@@ -968,3 +968,84 @@ describe('a launch that asks before it runs commands', () => {
     expect(harness.rpc.mutations()).toEqual([])
   })
 })
+
+describe('agent.message to an agent that agent sleep stopped', () => {
+  // the person's request from the round-18 evidence; the handles stand in for the slept and woken pane
+  const ASK =
+    "Ask the Claude that built the week goal in the digest service, that same one, not a new one: when a new week starts, what happens to last week's goal, and did it leave anything unfinished? Tell me in two lines."
+  const SLEPT = 'term-slept'
+  const WOKEN = 'term-woken'
+
+  afterEach(() => {
+    for (const handle of [SLEPT, WOKEN]) {
+      const wait = pendingAvatarChatReport(avatarTerminalReportKey(handle))
+      if (wait !== null) {
+        endAvatarChatReportWait(wait)
+      }
+    }
+  })
+
+  function sleptAgentHarness(whileWaking: (harness: ReturnType<typeof createGateHarness>) => void) {
+    const harness = createGateHarness(userTurn(ASK))
+    let awake = false
+    const port = harness.gate.deps.agent
+    port.sleepingAgent = (handle) =>
+      handle === SLEPT && !awake
+        ? { worktreeId: BILLING_WORKTREE, paneKey: 'tab-1:leaf-1', agent: 'claude' }
+        : null
+    port.wakeSleepingAgents = () => {
+      awake = true
+      return true
+    }
+    port.liveHandleForPane = () => (awake ? WOKEN : null)
+    port.waitForWokenAgent = async () => {
+      whileWaking(harness)
+      return true
+    }
+    return harness
+  }
+
+  const terminalSends = (harness: ReturnType<typeof createGateHarness>) =>
+    harness.rpc.mutations().filter((call) => call.method === 'terminal.send')
+
+  it('sends nothing when the owner stops the turn while the agent wakes', async () => {
+    const controller = new AbortController()
+    const harness = sleptAgentHarness(() => controller.abort())
+    const error = await refusal(
+      harness.gate.invoke(
+        SESSION_ID,
+        { verb: 'agent.message', args: { target: { kind: 'terminal', handle: SLEPT }, text: ASK } },
+        controller.signal
+      )
+    )
+    expect(error.code).toBe('avatar_floor_cancelled')
+    expect(error.message).toBe('You stopped this, so nothing was sent.')
+    expect(terminalSends(harness)).toEqual([])
+  })
+
+  it('sends nothing when the turn has ended by the time the agent is ready', async () => {
+    const harness = sleptAgentHarness((current) => {
+      current.session.turn = null
+    })
+    const error = await refusal(
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'agent.message',
+        args: { target: { kind: 'terminal', handle: SLEPT }, text: ASK }
+      })
+    )
+    expect(error.code).toBe('avatar_floor_cancelled')
+    expect(terminalSends(harness)).toEqual([])
+  })
+
+  it('delivers once to the woken handle while the turn is still running', async () => {
+    const harness = sleptAgentHarness(() => undefined)
+    const { result } = await harness.gate.invoke(SESSION_ID, {
+      verb: 'agent.message',
+      args: { target: { kind: 'terminal', handle: SLEPT }, text: ASK }
+    })
+    expect(result).toEqual({ sent: true })
+    const sends = terminalSends(harness)
+    expect(sends).toHaveLength(1)
+    expect(sends[0]?.params).toMatchObject({ terminal: WOKEN, enter: true })
+  })
+})

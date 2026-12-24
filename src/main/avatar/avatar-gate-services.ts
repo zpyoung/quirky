@@ -102,3 +102,12 @@ export function hostIdFrom(host: string | undefined): string {
   }
   return host.startsWith('runtime:') ? host : `runtime:${encodeURIComponent(host)}`
 }
+
+/** False once the call's turn was stopped, its session replaced, or another turn began. */
+export function isCallFrameCurrent(svc: AvatarGateServices, frame: CallFrame): boolean {
+  return (
+    frame.signal?.aborted !== true &&
+    svc.deps.session.currentSessionId() === frame.sessionId &&
+    svc.deps.session.currentTurn()?.turnId === frame.turn?.turnId
+  )
+}

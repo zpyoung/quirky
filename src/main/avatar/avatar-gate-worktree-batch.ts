@@ -8,7 +8,7 @@ import {
 } from '../../shared/avatar/avatar-worktree-removal'
 import { findAvatarVerb } from '../../shared/avatar/avatar-verbs'
 import type { AvatarFloorReason } from './avatar-floor-hold'
-import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
+import { isCallFrameCurrent, type AvatarGateServices, type CallFrame } from './avatar-gate-services'
 import { planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
 import { dispatchPlan, recheckAfterApproval } from './avatar-gate-dispatch'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from './avatar-rpc-port'
@@ -63,11 +63,7 @@ export class AvatarWorktreeBatchCalls {
 }
 
 function assertCurrent(svc: AvatarGateServices, frame: CallFrame): void {
-  if (
-    frame.signal?.aborted ||
-    svc.deps.session.currentSessionId() !== frame.sessionId ||
-    svc.deps.session.currentTurn()?.turnId !== frame.turn?.turnId
-  ) {
+  if (!isCallFrameCurrent(svc, frame)) {
     throw svc.refuse(
       frame,
       'avatar_floor_cancelled',

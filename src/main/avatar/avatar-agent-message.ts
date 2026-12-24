@@ -18,6 +18,7 @@ import {
 import { AvatarGateError } from './avatar-gate-contract'
 import { mintAvatarOperationId } from './avatar-host-turns'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, type AvatarRpcPort } from './avatar-rpc-port'
+import type { TuiAgent } from '../../shared/tui-agent'
 
 /** What the gate needs from this host to message and read the people at its own agents. */
 export type AvatarAgentPort = {
@@ -26,6 +27,20 @@ export type AvatarAgentPort = {
   sendChat(sessionId: string, text: string, speaker?: AgentSpeaker): Promise<void>
   /** Records the avatar's write to a local terminal before it happens, so it isn't read as typing. */
   noteTerminalWrite(handle: string, at: number): void
+  /** The pane to wake when agent sleep stopped the agent behind `handle`; null when awake. */
+  sleepingAgent?(handle: string): { worktreeId: string; paneKey: string; agent: TuiAgent } | null
+  /** Asks this host's window to wake the worktree's sleeping agents; false when no window can. */
+  wakeSleepingAgents?(worktreeId: string): boolean
+  /** The handle of the process running in the pane now; a wake issues a new one. */
+  liveHandleForPane?(paneKey: string): string | null
+  /** True once the agent a wake started in `handle` can take a message, within `timeoutMs`. */
+  waitForWokenAgent?(handle: string, agent: TuiAgent, timeoutMs: number): Promise<boolean>
+}
+
+/** What a send to a slept agent checks while it waits for the wake. */
+export type AvatarAgentSendOptions = {
+  /** Throws to stop the send; runs during the wake's wait and again just before the text goes in. */
+  assertStillWanted?: () => void | Promise<void>
 }
 
 const STATUS = z.looseObject({
@@ -33,6 +48,18 @@ const STATUS = z.looseObject({
   appVersion: z.string().optional()
 })
 const PRESENCE = z.looseObject({ lastPersonInputAt: z.number().nullable(), focused: z.boolean() })
+const WAKE_TIMEOUT_MS = 60_000
+const WAKE_POLL_MS = 1_000
+const ASLEEP_WITHOUT_WINDOW =
+  "That agent is asleep: Quirky's agent sleep stopped it after it went idle. No Quirky window is open to wake it, so nothing was sent. Opening its worktree wakes it with its history."
+const WAKE_NOT_STARTED =
+  "That agent was asleep. I asked Quirky to wake it, but it hadn't started again within a minute, so nothing was sent. Find it with agent.list before trying again."
+const WAKE_TYPED_IN =
+  'That agent was asleep. I woke it, but someone typed in its terminal while it started, so nothing was sent and their text was left alone.'
+
+function wakeNotReady(handle: string): string {
+  return `That agent was asleep. I woke it, but it wasn't ready for a message within a minute, so nothing was sent. It now runs as terminal ${handle}; send to that handle to try again.`
+}
 const UNCONFIRMED_TERMINAL_SUBMISSION =
   "The agent hasn't confirmed submission. The message may still be in its input box; inspect the terminal before retrying. Don't start another agent to resend it."
 
@@ -73,7 +100,12 @@ export async function requireAgentCapability(
  */
 export class AvatarAgentMessenger {
   constructor(
-    private readonly deps: { rpc: AvatarRpcPort; agent: AvatarAgentPort; now: () => number }
+    private readonly deps: {
+      rpc: AvatarRpcPort
+      agent: AvatarAgentPort
+      now: () => number
+      delay?: (ms: number) => Promise<void>
+    }
   ) {}
 
   /** True when a person typed to the agent lately or is viewing it. Unreadable counts as talking. */
@@ -103,7 +135,8 @@ export class AvatarAgentMessenger {
     hostId: string,
     target: AgentTarget,
     text: string,
-    speaker?: AgentSpeaker
+    speaker?: AgentSpeaker,
+    options: AvatarAgentSendOptions = {}
   ): Promise<void> {
     const { rpc, agent } = this.deps
     const local = hostId === AVATAR_LOCAL_HOST_ID
@@ -128,20 +161,21 @@ export class AvatarAgentMessenger {
         })
         return
       case 'terminal': {
+        const handle = local ? await this.awakeHandle(target.handle, options) : target.handle
         if (speaker === undefined) {
           if (local) {
             await sendAvatarTerminalPrompt({
-              handle: target.handle,
+              handle,
               text,
               now: this.deps.now,
-              noteWrite: (handle, at) => agent.noteTerminalWrite(handle, at),
+              noteWrite: (written, at) => agent.noteTerminalWrite(written, at),
               send: (params) => rpc.call(hostId, 'terminal.send', params)
             })
             return
           }
           try {
             await rpc.call(hostId, 'avatarAgent.message', {
-              terminal: target.handle,
+              terminal: handle,
               text,
               operationId: mintAvatarOperationId(this.deps.now())
             })
@@ -149,12 +183,12 @@ export class AvatarAgentMessenger {
           } catch (error) {
             // older hosts reject the terminal shape before entering the message handler
             if (!(error instanceof AvatarRpcCallError) || error.code !== 'invalid_argument') {
-              throw terminalSubmissionError(error, target.handle)
+              throw terminalSubmissionError(error, handle)
             }
           }
         }
         if (local) {
-          agent.noteTerminalWrite(target.handle, this.deps.now())
+          agent.noteTerminalWrite(handle, this.deps.now())
         }
         if (
           speaker === undefined &&
@@ -163,16 +197,16 @@ export class AvatarAgentMessenger {
               TERMINAL_GUARDED_PROMPT_CAPABILITY
             ) === true)
         ) {
-          await this.sendGuardedTerminal(hostId, target.handle, {
+          await this.sendGuardedTerminal(hostId, handle, {
             text: avatarAgentMessageText(text),
             enter: true,
             agentPrompt: true
           })
         } else {
-          await this.sendGuardedTerminal(hostId, target.handle, {
+          await this.sendGuardedTerminal(hostId, handle, {
             text: avatarAgentMessageText(text, speaker?.header)
           })
-          await this.sendGuardedTerminal(hostId, target.handle, { enter: true })
+          await this.sendGuardedTerminal(hostId, handle, { enter: true })
         }
         return
       }
@@ -185,6 +219,62 @@ export class AvatarAgentMessenger {
           body: text
         })
     }
+  }
+
+  /**
+   * The handle to message on this host. An agent that agent sleep stopped is woken in the
+   * background, and its new handle comes back once the runtime reads it ready for input, so the
+   * message is sent once, to the same session. Nothing is sent when someone typed in the woken
+   * pane meanwhile. Any other handle is returned unchanged, never swapped for a later pane process.
+   */
+  private async awakeHandle(handle: string, options: AvatarAgentSendOptions): Promise<string> {
+    const { agent } = this.deps
+    const asleep = agent.sleepingAgent?.(handle) ?? null
+    if (asleep === null) {
+      return handle
+    }
+    if (agent.wakeSleepingAgents?.(asleep.worktreeId) !== true) {
+      throw new AvatarGateError('avatar_state_changed', ASLEEP_WITHOUT_WINDOW, {
+        terminal: handle,
+        asleep: true
+      })
+    }
+    const delay = this.deps.delay ?? ((ms) => new Promise<void>((done) => setTimeout(done, ms)))
+    const wakeStartedAt = this.deps.now()
+    const deadline = wakeStartedAt + WAKE_TIMEOUT_MS
+    // a wake drops the slept handle, so only the pane leads to the new one
+    let woken = agent.liveHandleForPane?.(asleep.paneKey) ?? null
+    while (woken === null && this.deps.now() < deadline) {
+      await options.assertStillWanted?.()
+      await delay(WAKE_POLL_MS)
+      woken = agent.liveHandleForPane?.(asleep.paneKey) ?? null
+    }
+    if (woken === null) {
+      throw new AvatarGateError('avatar_state_changed', WAKE_NOT_STARTED, {
+        terminal: handle,
+        asleep: true
+      })
+    }
+    await options.assertStillWanted?.()
+    const ready =
+      (await agent
+        .waitForWokenAgent?.(woken, asleep.agent, Math.max(1, deadline - this.deps.now()))
+        .catch(() => false)) === true
+    const current = agent.liveHandleForPane?.(asleep.paneKey) ?? woken
+    if (!ready || current !== woken) {
+      throw new AvatarGateError('avatar_state_changed', wakeNotReady(current), {
+        terminal: current,
+        asleep: true
+      })
+    }
+    const presence = await agent
+      .presence({ kind: 'terminal', handle: woken }, this.deps.now())
+      .catch(() => null)
+    if (presence === null || (presence.lastPersonInputAt ?? 0) >= wakeStartedAt) {
+      throw new AvatarGateError('avatar_state_changed', WAKE_TYPED_IN, { terminal: woken })
+    }
+    await options.assertStillWanted?.()
+    return woken
   }
 
   /** Refuses an unconfirmed write or submission without retrying text that may already be present. */

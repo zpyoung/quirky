@@ -12,7 +12,12 @@ import { avatarAgentLabel } from './avatar-agent-label'
 import { AvatarAgentMessenger, requireAgentCapability } from './avatar-agent-message'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError } from './avatar-gate-contract'
-import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
+import {
+  isCallFrameCurrent,
+  type AvatarGateServices,
+  type AvatarHoldCard,
+  type CallFrame
+} from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, isAvatarNotFoundError } from './avatar-rpc-port'
 import { inboxItemRuleContextFor, resolveAvatarTarget } from './avatar-target-resolution'
 import { askAnswerDetails } from './avatar-item-actions'
@@ -124,6 +129,13 @@ function isAgentGoneError(error: unknown): boolean {
   )
 }
 
+/** A wake can hold a send for a minute; once the owner stops the turn, nothing is sent. */
+function assertMessageStillWanted(svc: AvatarGateServices, frame: CallFrame): void {
+  if (!isCallFrameCurrent(svc, frame)) {
+    throw new AvatarGateError('avatar_floor_cancelled', 'You stopped this, so nothing was sent.')
+  }
+}
+
 export async function runAgentMessage(
   svc: AvatarGateServices,
   frame: CallFrame,
@@ -134,7 +146,9 @@ export async function runAgentMessage(
       ? await chatWorktree(svc.deps.rpc, frame.hostId, plan.target.sessionId)
       : null
   try {
-    await messenger(svc).send(frame.hostId, plan.target, plan.text)
+    await messenger(svc).send(frame.hostId, plan.target, plan.text, undefined, {
+      assertStillWanted: () => assertMessageStillWanted(svc, frame)
+    })
   } catch (error) {
     if (error instanceof AvatarGateError) {
       throw svc.refuse(frame, error.code, error.message, error.detail)

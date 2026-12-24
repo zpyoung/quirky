@@ -1,4 +1,6 @@
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { waitForLaunchedAgentComposer } from '../runtime/launched-agent-composer-readiness'
+import type { TuiAgent } from '../../shared/tui-agent'
 import { approvalCategoryFor, destructiveSpecFor } from '../runtime/rpc/public-contract-gate'
 import { avatarAgentPresenceDeps, avatarAgentSendDeps } from '../runtime/rpc/methods/avatar-agent'
 import type { AvatarAgentPort } from './avatar-agent-message'
@@ -60,7 +62,39 @@ export function isDestructiveAvatarMethod(method: string, params: unknown): bool
   return destructive !== undefined || approvalCategoryFor(method, params, destructive) !== undefined
 }
 
-function createAvatarAgentPort(
+const DIALOG_RECHECK_MS = 1_000
+
+/**
+ * True once a woken agent can take a message. A resumed agent is a fresh process in its pane, so
+ * it reads ready the way a launch does; a start-up dialog is the person's to answer, so it is
+ * waited out until the budget ends and never typed into.
+ */
+async function waitForWokenAgentComposer(
+  runtime: QuirkyRuntimeService,
+  handle: string,
+  agent: TuiAgent,
+  timeoutMs: number
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const wait = await waitForLaunchedAgentComposer(
+      runtime,
+      handle,
+      agent,
+      Math.max(1, deadline - Date.now())
+    )
+    if (wait.satisfied && wait.blockedReason === undefined) {
+      return true
+    }
+    if (wait.blockedReason === undefined || deadline - Date.now() <= DIALOG_RECHECK_MS) {
+      return false
+    }
+    await new Promise<void>((done) => setTimeout(done, DIALOG_RECHECK_MS))
+  }
+}
+
+/** The avatar's view of this host's agents, read from and written through `runtime`. */
+export function createAvatarAgentPort(
   runtime: QuirkyRuntimeService,
   avatarSessionId: () => string | null
 ): AvatarAgentPort {
@@ -80,7 +114,15 @@ function createAvatarAgentPort(
       if (ptyId) {
         avatarTerminalWriteLog().noteAvatarWrite(ptyId, at)
       }
-    }
+    },
+    sleepingAgent: (handle) => runtime.sleepingAgentForTerminalHandle(handle),
+    wakeSleepingAgents: (worktreeId) => runtime.wakeSleepingAgents(worktreeId),
+    liveHandleForPane: (paneKey) =>
+      runtime.hasLiveTerminalForPaneKey(paneKey)
+        ? runtime.getTerminalHandleForPaneKey(paneKey)
+        : null,
+    waitForWokenAgent: (handle, agent, timeoutMs) =>
+      waitForWokenAgentComposer(runtime, handle, agent, timeoutMs)
   }
 }
 
