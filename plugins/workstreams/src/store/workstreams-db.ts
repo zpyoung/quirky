@@ -31,6 +31,8 @@ export class WorkstreamsDb {
       mkdirSync(dirname(dbPath), { recursive: true })
     }
     this.db = new DatabaseSync(dbPath)
+    // the plugin worker can hold the same file; set before the first statement that takes a lock
+    this.db.exec('PRAGMA busy_timeout = 5000;')
     this.db.exec('PRAGMA journal_mode = WAL;')
     this.db.exec('PRAGMA foreign_keys = ON;')
     this.db.exec(WORKSTREAMS_SCHEMA_SQL)
