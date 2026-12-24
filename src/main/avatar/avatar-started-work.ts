@@ -9,7 +9,11 @@ import { AGENT_SESSION_QUIRKY_STOP_PRESENTATION } from '../../shared/agent-sessi
 import { isRootAgentJournalItem } from '../../shared/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import { finalReply, turnItems } from '../../shared/agent-journal-turn-reply'
-import { endAvatarChatReportWait, pendingAvatarChatReport } from './avatar-chat-follow-up'
+import {
+  endAvatarChatReportWait,
+  pendingAvatarChatReport,
+  pendingAvatarChatReportByHeader
+} from './avatar-chat-follow-up'
 import { sendOpenedTurn, type AvatarJournalPage } from './avatar-turn-reading'
 import { offerToAvatar } from './avatar-offer'
 import {
@@ -146,6 +150,35 @@ async function failedTurnReason(
     console.warn('[avatar] could not read why a turn failed', error)
     return null
   }
+}
+
+/**
+ * Takes a launched chat's own finish ping as its report: ends that wait and offers one finished
+ * item scoped to the chat's workspace, so the turn end after it stays quiet. False when no wait of
+ * this chat carried the header, which leaves the ping an ordinary message.
+ */
+export function receiveAvatarChatReport(report: {
+  sessionId: string
+  workspaceId: string
+  messageId: string
+  result: string
+}): boolean {
+  const wait = pendingAvatarChatReportByHeader(report.sessionId, report.messageId)
+  if (wait === null) {
+    return false
+  }
+  endAvatarChatReportWait(wait)
+  offerToAvatar(
+    finishedTurnOfferInput({
+      sessionId: report.sessionId,
+      turnId: `report-${wait.messageId}`,
+      workspaceId: report.workspaceId,
+      reply: report.result,
+      // the chat pings before its turn ends, so the wake must carry the report it can't yet read
+      replyInText: true
+    })
+  )
+  return true
 }
 
 /** How a run reads to the avatar once it ends; null while it runs or for a skip that needs nobody. */

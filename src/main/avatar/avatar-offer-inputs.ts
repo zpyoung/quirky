@@ -396,7 +396,7 @@ export function askOfferInput(ask: {
 /** A report for the avatar alone, without a question or notification for the person. */
 export function finishedTurnOfferInput(
   turn: { turnId: string; workspaceId: string } & (
-    | { sessionId: string; reply?: string }
+    | { sessionId: string; reply?: string; replyInText?: boolean }
     | {
         terminalHandle: string
         paneKey: string
@@ -409,7 +409,7 @@ export function finishedTurnOfferInput(
   const id = chat ? turn.sessionId : turn.terminalHandle
   const report = (chat ? turn.reply : turn.lastAssistantMessage)?.trim() ?? ''
   const body = chat
-    ? `Chat ${id} finished a turn. Read its report and follow up on any work waiting for it.`
+    ? `Chat ${id} finished a turn. Read its report and follow up on any work waiting for it.${turn.replyInText === true && report !== '' ? `\n${report}` : ''}`
     : `Terminal ${id} finished a turn. Read its report and follow up on any work waiting for it.\n${turn.lastAssistantMessage ?? ''}`
   return {
     kind: 'finished',

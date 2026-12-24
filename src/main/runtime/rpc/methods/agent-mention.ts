@@ -18,6 +18,8 @@ import { AgentMentionError } from '../../agent-mentions/agent-mention-error'
 import { currentAvatarSessionId, isAvatarSession } from '../../../avatar/avatar-session-identity'
 import { parseQuirkySessionAddress } from '../../../../shared/quirky-session-address'
 import { readAvatarTerminalReport } from '../../../avatar/avatar-terminal-report'
+import { pendingAvatarChatReportByHeader } from '../../../avatar/avatar-chat-follow-up'
+import { receiveAvatarChatReport } from '../../../avatar/avatar-started-work'
 import {
   newAgentMentionPingId,
   type AgentMentionSender
@@ -99,6 +101,38 @@ export const AGENT_MENTION_METHODS = [
           origin: 'agent',
           to: target,
           delivery: 'accepted'
+        }
+      }
+      if (
+        sender.kind === 'agent-session' &&
+        ctx.orchestrationCaller?.holdsSessionProof === true &&
+        report !== null &&
+        recipient !== null &&
+        isAvatarSession(recipient) &&
+        avatar !== null &&
+        pendingAvatarChatReportByHeader(sender.sessionId, report.messageId) !== null
+      ) {
+        const [target, chat] = await Promise.all([
+          service.directory.describeSession(avatar),
+          service.directory.describeSession(sender.sessionId)
+        ])
+        if (
+          target !== null &&
+          chat !== null &&
+          chat.workspaceId !== null &&
+          receiveAvatarChatReport({
+            sessionId: sender.sessionId,
+            workspaceId: chat.workspaceId,
+            ...report
+          })
+        ) {
+          return {
+            pingId: params.pingId ?? newAgentMentionPingId(),
+            hop: 1,
+            origin: 'agent',
+            to: target,
+            delivery: 'accepted'
+          }
         }
       }
       return service.send({

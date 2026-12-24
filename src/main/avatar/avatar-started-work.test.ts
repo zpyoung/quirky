@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { isQuirkySessionId } from '../../shared/quirky-session-address'
+import { formatInboxBatchEnvelope } from '../../shared/avatar/avatar-envelopes'
 import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
 import { agentSessionFailureWords } from '../../shared/agent-session-failure-words'
 import { agentSessionFailureFact, providerDiagnostic } from '../../shared/agent-session-failure'
@@ -10,7 +13,11 @@ import {
   AVATAR_BATCH_WINDOW_MS,
   AVATAR_DELIVERY_DEADLINE_MS
 } from '../../shared/avatar/avatar-types'
-import { pendingAvatarChatReport } from './avatar-chat-follow-up'
+import {
+  endAvatarChatReportWait,
+  pendingAvatarChatReport,
+  pendingAvatarChatReports
+} from './avatar-chat-follow-up'
 import { freshenInboxBatch } from './avatar-inbox'
 import { AvatarPass } from './avatar-pass'
 import { rootSubmission, runningTurn, userRow } from './avatar-runtime.test-fixture'
@@ -18,11 +25,24 @@ import {
   BILLING_WORKTREE,
   FOLDER_WORKTREE,
   createGateHarness,
+  inboxTurn,
   SESSION_ID,
   userTurn
 } from './avatar-gate.test-fixture'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { offerAvatarTurnCompletion } from './avatar-started-work'
+import { inboxBatchTargetKeys } from './avatar-turn-reading'
+import { terminalReportCommandParams } from './avatar-terminal-report-rows.test-fixture'
+import { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { buildRegistry, isStreamingMethod } from '../runtime/rpc/core'
+import { AGENT_MENTION_METHODS } from '../runtime/rpc/methods/agent-mention'
+import * as mentionRuntime from '../runtime/agent-mentions/agent-mention-runtime'
+import { AgentMentionService } from '../runtime/agent-mentions/agent-mention-service'
+import {
+  chatRecord,
+  mentionTestDirectory,
+  mentionTestStore
+} from '../runtime/agent-mentions/agent-mention-test-store.test-fixture'
 import {
   NOW,
   WORKSPACE,
@@ -485,5 +505,263 @@ describe('avatar follow-up when an agent reports', () => {
         context: "The chat didn't record why. Open it to see whether the agent carried on."
       })
     ])
+  })
+})
+
+describe("a launched chat's own finish ping", () => {
+  // Pi-Bolt's session and its #46 report, from the chat the avatar reported twice in round 13
+  const piBolt = 'pi-bolt-p6bbc767439_125c2a42_78de_44da_8023_c67662aafc30'
+  const otherChat = 'pi-bolt-p6bbc767439_060bbad9_d878_489a_8ac2_e43916eaf6ca'
+  const result =
+    'Built and linked WRK6-9 to https://github.com/zpyoung/workday-shopscout/pull/46. All 262 frontend tests and the production build passed locally; GitHub checks have not reported yet.'
+  const harnesses: ReturnType<typeof createGateHarness>[] = []
+
+  afterEach(() => {
+    for (const session of [piBolt, otherChat, 'claude-reviewer']) {
+      for (const wait of pendingAvatarChatReports(session)) {
+        endAvatarChatReportWait(wait)
+      }
+    }
+    for (const harness of harnesses.splice(0)) {
+      harness.stores.database.close()
+    }
+    vi.restoreAllMocks()
+  })
+
+  async function launchPiBolt(): Promise<string> {
+    const harness = createGateHarness(
+      userTurn('start an agent', { screenWorktreeId: FOLDER_WORKTREE })
+    )
+    harnesses.push(harness)
+    let launchText = ''
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'agent.launch', (params) => {
+      launchText = z.object({ prompt: z.object({ text: z.string() }) }).parse(params).prompt.text
+      return {
+        outcome: { kind: 'structured', sessionId: piBolt, handle: 'chat-handle' },
+        worktreeId: FOLDER_WORKTREE,
+        receipt: {
+          mode: 'structured',
+          preferred: 'structured',
+          reason: 'user_default',
+          detail: 'Chat'
+        },
+        prompt: { outcome: 'journaled', messageId: 'launch-send', delivery: 'submit' }
+      }
+    })
+    await harness.gate.invoke(SESSION_ID, {
+      verb: 'agent.launch',
+      args: { worktree: FOLDER_WORKTREE, agent: 'claude', prompt: 'Build WRK6-9 from the plan.' }
+    })
+    expect(pendingAvatarChatReport(piBolt)?.messageId).toBe('launch-send')
+    return launchText
+  }
+
+  function pingRpc() {
+    const avatarId = rig.avatar.runtime.currentSessionId()
+    if (avatarId === null) {
+      throw new Error('the avatar must have a session')
+    }
+    const location = {
+      ...chatRecord(piBolt).location,
+      workspaceId: FOLDER_WORKTREE,
+      workspaceKind: 'folder' as const
+    }
+    // the avatar sits in its side panel, so no chat tab lists it and an ordinary ping can't reach it
+    const store = mentionTestStore(
+      [
+        chatRecord(avatarId, { mentionHandle: 'avatar-chat' }),
+        chatRecord(piBolt, { mentionHandle: 'pi-bolt', location }),
+        chatRecord(otherChat, { mentionHandle: 'pi-bolt-2', location })
+      ],
+      () => []
+    )
+    const host = mentionRuntime.createAgentMentionHostPort()
+    const sendTurn = vi.spyOn(host, 'sendTurn')
+    vi.spyOn(mentionRuntime, 'agentMentionServiceFor').mockReturnValue(
+      new AgentMentionService({ directory: mentionTestDirectory(store), host })
+    )
+    const runtime = new QuirkyRuntimeService()
+    vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+    const method = buildRegistry(AGENT_MENTION_METHODS).get('agentMention.send')
+    if (method === undefined || method.params === null || isStreamingMethod(method)) {
+      throw new Error('the ping RPC must be registered')
+    }
+    const schema = method.params
+    const send = (
+      from: string,
+      params: { to: unknown; text: unknown },
+      proof: { holdsSessionProof?: true } = { holdsSessionProof: true }
+    ) => {
+      if (!isQuirkySessionId(from)) {
+        throw new Error('a reporting chat must have a Quirky session ID')
+      }
+      return method.handler(schema.parse(params), {
+        runtime,
+        caller: { kind: 'local-cli' },
+        orchestrationCaller: {
+          sessionId: from,
+          quirkySessionId: from,
+          address: `quirky_session_id:${from}`,
+          terminalHandle: null,
+          paneKey: null,
+          workspaceId: FOLDER_WORKTREE,
+          ...proof
+        }
+      })
+    }
+    return { send, sendTurn }
+  }
+
+  async function endPiBoltTurn(): Promise<void> {
+    rig.worker.journal.submissions = [
+      rootSubmission('launch-prompt', {
+        clientMessageId: 'launch-send',
+        submittedAt: NOW,
+        origin: 'host',
+        source: { kind: 'user' }
+      })
+    ]
+    rig.worker.journal.items = [reportRow('launch-send')]
+    await offerAvatarTurnCompletion(
+      completion({
+        sessionId: piBolt,
+        completedAt: NOW + 60_000,
+        scope: { ...completion().completion.scope, workspaceId: FOLDER_WORKTREE }
+      }),
+      async () => rig.worker.journal
+    )
+    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+  }
+
+  it("wakes the avatar once, with the report and the chat's workspace, when the chat pings then ends its turn", async () => {
+    const launchText = await launchPiBolt()
+    const { send, sendTurn } = pingRpc()
+
+    await expect(
+      send(piBolt, terminalReportCommandParams(launchText, result))
+    ).resolves.toMatchObject({ delivery: 'accepted' })
+    expect(sendTurn).not.toHaveBeenCalled()
+    expect(pendingAvatarChatReport(piBolt)).toBeNull()
+    await endPiBoltTurn()
+
+    expect(rig.woken).toHaveLength(1)
+    expect(rig.woken[0]?.items).toEqual([
+      expect.objectContaining({
+        kind: 'finished',
+        source: { kind: 'agent-session', id: piBolt, worktreeId: FOLDER_WORKTREE }
+      })
+    ])
+    // the envelope is all the avatar reads, and the chat is still mid-turn when it arrives
+    const envelope = formatInboxBatchEnvelope(rig.woken[0]!)
+    expect(envelope).toContain('https://github.com/zpyoung/workday-shopscout/pull/46')
+    expect(envelope).toContain('All 262 frontend tests')
+  })
+
+  it('lets that wake start the reviewer under the confirmed rule, where the bare ping could not', async () => {
+    const launchText = await launchPiBolt()
+    await pingRpc().send(piBolt, terminalReportCommandParams(launchText, result))
+    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+    const wake = rig.woken[0]
+    if (wake === undefined) {
+      throw new Error('the report must wake the avatar')
+    }
+    const startReviewer = async (targetKeys: string[]) => {
+      const harness = createGateHarness(inboxTurn(targetKeys))
+      harnesses.push(harness)
+      harness.stores.rules.add(
+        {
+          text: "Don't ask before starting agents: when the user asks for work, that is a yes.",
+          kind: 'action',
+          action: { verb: 'agent.launch', effect: 'allow' },
+          scope: { kind: 'global', id: null }
+        },
+        'user'
+      )
+      harness.floor.outcome = 'declined'
+      harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'agent.launch', () => ({
+        outcome: { kind: 'structured', sessionId: 'claude-reviewer', handle: 'reviewer-handle' },
+        worktreeId: FOLDER_WORKTREE,
+        receipt: {
+          mode: 'structured',
+          preferred: 'structured',
+          reason: 'user_default',
+          detail: 'Chat'
+        },
+        prompt: { outcome: 'journaled', messageId: 'review-send', delivery: 'submit' }
+      }))
+      await harness.gate
+        .invoke(SESSION_ID, {
+          verb: 'agent.launch',
+          args: {
+            worktree: FOLDER_WORKTREE,
+            agent: 'claude',
+            prompt: 'Review https://github.com/zpyoung/workday-shopscout/pull/46 for WRK6-9.'
+          }
+        })
+        .catch(() => null)
+      return harness
+    }
+
+    const fromReport = await startReviewer(inboxBatchTargetKeys(wake.items))
+    expect(fromReport.floor.holds).toEqual([])
+    expect(fromReport.rpc.calls.some((call) => call.method === 'agent.launch')).toBe(true)
+    // a ping's own turn has no scope, which is why the report must not arrive as one
+    const fromPing = await startReviewer([])
+    expect(fromPing.floor.holds).toHaveLength(1)
+    expect(fromPing.rpc.calls.some((call) => call.method === 'agent.launch')).toBe(false)
+  })
+
+  it.each([
+    ["another chat sends Pi-Bolt's header", otherChat, undefined],
+    ['Pi-Bolt sends a header it was never given', piBolt, 'term-pane-elsewhere']
+  ])('treats the ping as ordinary when %s', async (_case, from, header) => {
+    const launchText = await launchPiBolt()
+    const params = terminalReportCommandParams(launchText, result)
+    const text = z.string().parse(params.text)
+    const sent =
+      header === undefined
+        ? text
+        : text.replace(/^\[avatar-terminal-report:[^\]]+\]/, `[avatar-terminal-report:${header}]`)
+    const wait = pendingAvatarChatReport(piBolt)
+
+    await expect(pingRpc().send(from, { ...params, text: sent })).rejects.toMatchObject({
+      code: 'mention_target_unreachable'
+    })
+    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+    expect(pendingAvatarChatReport(piBolt)).toBe(wait)
+    expect(rig.woken).toEqual([])
+  })
+
+  it("leaves the wait alone when a ping claims Pi-Bolt's session without its proof", async () => {
+    const launchText = await launchPiBolt()
+    const wait = pendingAvatarChatReport(piBolt)
+
+    // another project's agent can read the header from the chat's history and claim its session id
+    await expect(
+      pingRpc().send(piBolt, terminalReportCommandParams(launchText, result), {})
+    ).rejects.toMatchObject({ code: 'mention_target_unreachable' })
+    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+    expect(pendingAvatarChatReport(piBolt)).toBe(wait)
+    expect(rig.woken).toEqual([])
+
+    await endPiBoltTurn()
+    expect(rig.woken).toHaveLength(1)
+    expect(rig.woken[0]?.items[0]?.source).toEqual({
+      kind: 'agent-session',
+      id: piBolt,
+      worktreeId: FOLDER_WORKTREE
+    })
+  })
+
+  it('still reports once when the chat ends its turn without pinging', async () => {
+    await launchPiBolt()
+    await endPiBoltTurn()
+
+    expect(rig.woken).toHaveLength(1)
+    expect(rig.woken[0]?.items[0]?.source).toEqual({
+      kind: 'agent-session',
+      id: piBolt,
+      worktreeId: FOLDER_WORKTREE
+    })
   })
 })
