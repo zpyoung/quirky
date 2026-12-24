@@ -200,6 +200,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "plugin-panel-form-submit",
+      "sourceSha": "e695f1fdf9dbe994c665c9a2217f016a8866be4d",
+      "runId": 51583313920,
+      "specs": ["tests/e2e/plugin-panel-containment.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-provider-reviews",
       "sourceSha": "315da293f345e456a3431ea29d788adad57c1fbf",
       "runId": 49304995484,
