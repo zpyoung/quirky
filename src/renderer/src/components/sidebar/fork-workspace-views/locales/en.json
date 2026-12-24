@@ -75,6 +75,9 @@
           "hosts": "Selected hosts",
           "tags": "Tags"
         },
+        "WorkspaceBoardViewBadge": {
+          "view": "View: {{name}}"
+        },
         "WorkspaceViewTabs": {
           "unsavedChanges": "Unsaved changes",
           "moreViews": "More views",

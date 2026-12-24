@@ -34,6 +34,8 @@ export function useVisibleSidebarWorktrees(args: {
   sortedIds: string[]
   repoMap: Map<string, Repo>
   worktreeLineageById: Record<string, WorktreeLineage>
+  /** False for a surface without nesting, which lists only the rows the filters keep. */
+  injectLineageAncestors?: boolean
   /** Pre-derived focused host; the whole `settings` object would re-key this
    *  423-workspace scan on every unrelated settings write. */
   defaultHostId: ExecutionHostId
@@ -141,6 +143,7 @@ export function useVisibleSidebarWorktrees(args: {
       workspaceActivity,
       workspaceReview,
       worktreeLineageById,
+      injectLineageAncestors: args.injectLineageAncestors,
       preserveLineageParentOrder: sortBy === 'manual',
       // Switch point: the stamp sort ranks by host identity (use-sort-order.ts).
       sortedByHostIdentity: QUIRKY_SIDEBAR_INPUTS_IS_MAIN,
@@ -153,6 +156,7 @@ export function useVisibleSidebarWorktrees(args: {
     )
   }, [
     args.agentSendTargetWorktreeId,
+    args.injectLineageAncestors,
     worktreeIdsWithLiveAgent,
     sleepingSweepExemptWorktreeIds,
     filterRepoIds,
