@@ -466,6 +466,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "avatar-message-destination",
+      "sourceSha": "6bfae58b6efcad54a65d672cc987f467a0ea5b9f",
+      "runId": 51550255639,
+      "specs": ["tests/e2e/avatar-confirmation-needs-you.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issue-workflows-automation",
       "sourceSha": "f1b7ad048b171e0dd2b2a509c2ecce0d97c1fe28",
       "runId": 49402504547,
