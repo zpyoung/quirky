@@ -4,24 +4,19 @@ import { evaluateStageGate, type GateExecutionPorts } from '../gates/gate-evalua
 import type { DefinitionLibrary } from '../library/definition-library'
 import { sha256Hex } from '../store/pipelines-db'
 import type { EnabledAgentDescriptor, SkillAvailabilityLookup } from './cast-resolver'
-import {
-  createInitialStagesMap,
-  type OneOffMetadata,
-  type PipelineRunRecord,
-  type StageSessionRole
-} from './run-state'
-import { pipelineRunId, type PipelineRunStore } from './run-store'
-import { readPipelineStartingCommits, releaseFailedPipelineStart } from './pipeline-startup'
+import type { PipelineRunRecord, StageSessionRole } from './run-state'
+import type { PipelineRunStore } from './run-store'
+import { commitAppliedPipelineRun, type PipelineApplyInput } from './pipeline-apply-commit'
+import { releaseFailedPipelineStart } from './pipeline-startup'
 import { stopPipelineRun } from './pipeline-stop'
 import type { WorkstreamsScopePort } from './scope-port'
-import { findingsSignature, type SkipFacts } from './skip-evaluator'
+import { findingsSignature } from './skip-evaluator'
 import { launchStageWorkerForRun } from './stage-launch'
 import {
   applySettledDecisionToRun,
   commitGateEvaluation,
   fileStageDecision,
   finalizeTerminalRun,
-  openNextEligibleStage,
   reportRunMilestone
 } from './stage-transitions'
 
@@ -46,18 +41,7 @@ export class PipelineEngine {
   }
 
   /** Applies a pinned pipeline definition to an active Workstream scope. */
-  async apply(
-    projectKey: string,
-    input: {
-      scopeId: string
-      pipelineId: string
-      operationId: string
-      startStageId?: string
-      skipFacts?: SkipFacts
-      oneOff?: OneOffMetadata | null
-      preAcquired?: { snapshot: ScopeSnapshot; lease: NonNullable<PipelineRunRecord['lease']> }
-    }
-  ): Promise<PipelineRunRecord> {
+  async apply(projectKey: string, input: PipelineApplyInput): Promise<PipelineRunRecord> {
     const prior = this.deps.runs.getAppliedRun(projectKey, input.operationId)
     if (prior) {
       return prior
@@ -95,14 +79,28 @@ export class PipelineEngine {
       if (!fetched.found) {
         throw new Error(`scope_${fetched.reason}`)
       }
-      const acquired = await this.deps.scope.acquire(projectKey, {
-        mode: 'attach',
+      if (input.requireCoordinator && !fetched.snapshot.orchestratorSessionId) {
+        throw new Error('scope_no_coordinator')
+      }
+      const acquireRequest = {
+        mode: 'attach' as const,
         // a released acquisition receipt cannot be reused for a new startup attempt.
         operationId: `acq_${sha256Hex(rollback?.result ? `${input.operationId}:${rollback.result.leaseId}` : input.operationId).slice(0, 24)}`,
         scopeId: input.scopeId,
         expectedEpoch: fetched.snapshot.lifecycleEpoch,
         expectedMembershipRevision: fetched.snapshot.membershipRevision
-      })
+      }
+      let acquired: Awaited<ReturnType<WorkstreamsScopePort['acquire']>>
+      try {
+        acquired = await this.deps.scope.acquire(projectKey, acquireRequest)
+      } catch (error) {
+        // the provider may have kept a lease whose reply was lost; asking again returns it.
+        const kept = await this.deps.scope.acquire(projectKey, acquireRequest).catch(() => null)
+        if (kept?.status === 'acquired') {
+          await this.rollBackStart(projectKey, input.operationId, kept.lease)
+        }
+        throw error
+      }
       if (acquired.status !== 'acquired') {
         throw new Error(`scope_acquire_refused:${acquired.code}`)
       }
@@ -110,97 +108,45 @@ export class PipelineEngine {
       lease = acquired.lease
     }
 
-    const nowIso = this.nowIso()
-    const runId = pipelineRunId(projectKey, snapshot.scopeId, input.operationId)
-    const definition = structuredClone(storedDef.definition)
-    const stages = createInitialStagesMap(definition)
-
-    const startingCommitByMember = await readPipelineStartingCommits(
-      { ...this.deps, nowMs: this.nowMs },
-      projectKey,
-      { operationId: input.operationId, runId, snapshot, lease, ownsLease: !input.preAcquired }
-    )
-
-    const run: PipelineRunRecord = {
-      projectKey,
-      runId,
-      scopeId: snapshot.scopeId,
-      pipelineId: storedDef.id,
-      pipelineName: definition.name,
-      definitionRevision: storedDef.revision,
-      definitionDigest: storedDef.digest,
-      definition,
-      oneOff: input.oneOff ?? null,
-      status: 'running',
-      currentStageId: null,
-      revision: 1,
-      scopeEpoch: snapshot.lifecycleEpoch,
-      membershipRevision: snapshot.membershipRevision,
-      lease,
-      stages,
-      authorSessionIds: [],
-      authorFamiliesByMember: {},
-      orchestratorUnresponsiveSince: null,
-      rewakeSentAt: null,
-      startedAt: nowIso,
-      updatedAt: nowIso,
-      finishedAt: null,
-      archivedAt: null
+    try {
+      return await commitAppliedPipelineRun(
+        { ...this.deps, nowMs: this.nowMs },
+        projectKey,
+        input,
+        { stored: storedDef, pinned: storedDef.definition },
+        snapshot,
+        lease
+      )
+    } catch (error) {
+      if (!input.preAcquired && !this.deps.runs.getAppliedRun(projectKey, input.operationId)) {
+        await this.rollBackStart(projectKey, input.operationId, lease)
+      }
+      throw error
     }
+  }
 
-    const startIndex = input.startStageId
-      ? Math.max(
-          0,
-          definition.stages.findIndex((s) => s.id === input.startStageId)
-        )
-      : 0
-
-    for (let i = 0; i < startIndex; i++) {
-      const s = run.stages[definition.stages[i]!.id]!
-      s.status = 'skipped'
-      s.skippedBy = 'user'
-      s.skipReason = 'Started at later stage'
-      s.finishedAt = nowIso
+  /** Releases a start's lease without ever throwing, so the caller can rethrow the start's own error. */
+  private async rollBackStart(
+    projectKey: string,
+    operationId: string,
+    lease: ScopeLease
+  ): Promise<void> {
+    try {
+      this.deps.runs.saveReceipt(
+        projectKey,
+        operationId,
+        'engine.apply.rollback',
+        'pending',
+        { scopeId: lease.scopeId },
+        lease,
+        this.nowMs()
+      )
+    } catch {
+      // the release below must still run, or the lease blocks every new press for its hour.
     }
-
-    const nextStatus = openNextEligibleStage(
-      run,
-      startIndex,
-      startingCommitByMember,
-      input.skipFacts,
-      nowIso
+    await releaseFailedPipelineStart(this.deps.scope, projectKey, operationId, lease).catch(
+      () => undefined
     )
-    const committed = this.deps.runs.commitRun(run)
-    this.deps.runs.saveReceipt(
-      projectKey,
-      input.operationId,
-      'engine.apply',
-      'committed',
-      { scopeId: snapshot.scopeId, pipelineId: input.pipelineId },
-      { runId: committed.runId },
-      this.nowMs()
-    )
-
-    // Persist final record BEFORE releasing scope when all stages skipped (no orchestrator launch).
-    if (nextStatus === 'completed' && committed.lease) {
-      await this.deps.scope.release(projectKey, {
-        operationId: `rel_${committed.runId}_all_skipped`,
-        leaseId: committed.lease.leaseId,
-        token: committed.lease.token,
-        scopeId: committed.scopeId,
-        outcome: 'finished',
-        prUrl: null
-      })
-      return committed
-    }
-
-    await reportRunMilestone(
-      this.deps.scope,
-      committed,
-      'pipeline-applied',
-      `Applied pipeline ${definition.name}`
-    )
-    return committed
   }
 
   /** Switches an active scope to a new pipeline, invalidating prior in-flight checks (#1012). */

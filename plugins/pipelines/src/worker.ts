@@ -301,7 +301,9 @@ async function handlePanelAction(context: Context, rawInput: unknown) {
           scopeId: z.string().parse(p.scopeId),
           pipelineId: z.string().parse(p.pipelineId),
           operationId: z.string().parse(p.operationId),
-          startStageId: z.string().optional().parse(p.startStageId)
+          startStageId: z.string().optional().parse(p.startStageId),
+          goal: z.string().max(1500).optional().parse(p.goal),
+          requireCoordinator: true
         })
       }
       case 'run.switch': {

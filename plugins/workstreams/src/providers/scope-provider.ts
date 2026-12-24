@@ -25,6 +25,11 @@ import type { WorkstreamDecisions } from '../domain/workstream-decisions'
 import type { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import type { ScopeLeaseRecord, WorkstreamRecord } from '../domain/workstream-types'
 import type { WorkstreamsDb } from '../store/workstreams-db'
+import {
+  deliverPipelineHandoffs,
+  PIPELINE_APPLIED_REPORT_KIND,
+  queuePipelineHandoff
+} from '../domain/pipeline-handoff-delivery'
 import { acquireScopeLease, releaseScopeLease } from './scope-lease-ops'
 
 export type ScopeProviderPorts = {
@@ -308,6 +313,9 @@ export class WorkstreamsScopeProvider {
         reason: recorded.reason
       })
     }
+    if (params.kind === PIPELINE_APPLIED_REPORT_KIND) {
+      queuePipelineHandoff(this.db, recorded.workstream, recorded.activityId, this.nowMs())
+    }
     const result: ScopeReportResult = scopeReportResult.parse({
       status: 'recorded',
       operationId: params.operationId,
@@ -321,6 +329,11 @@ export class WorkstreamsScopeProvider {
       this.nowMs()
     )
     return result
+  }
+
+  /** Hands queued pipeline-applied reports to each workstream's coordinator session. */
+  async deliverPipelineHandoffs(projectKey: string): Promise<void> {
+    await deliverPipelineHandoffs(this.db, this.ports.sessions, projectKey, this.nowMs)
   }
 
   async requestDecision(

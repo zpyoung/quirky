@@ -22,6 +22,7 @@ const state = {
   workspaceId: '',
   scopes: [],
   target: '',
+  goal: '',
   preflight: null,
   busy: false,
   launchError: '',
@@ -69,6 +70,7 @@ function formatCost(cost) {
 let overviewVersion = 0
 let runDetailVersion = 0
 let viewTouched = false
+let keptPipelineId = null
 
 for (const event of ['click', 'input', 'change']) {
   viewRoot.addEventListener(event, () => {
@@ -102,6 +104,7 @@ async function loadOverview() {
   state.tierOverrides = data.tierOverrides || {}
   if (!state.selectedId && state.definitions.length > 0) {
     const initial =
+      state.definitions.find((d) => d.id === keptPipelineId) ||
       (state.workspaceId && state.definitions.find((d) => d.id === 'feature')) ||
       state.definitions[0]
     state.selectedId = initial.id
@@ -152,8 +155,21 @@ function actionError(error, fallback) {
   if (message.includes('scope_denied')) {
     return 'Quirky could not authorize this action. Reopen Pipelines in the desktop app and try again.'
   }
-  if (message.includes('scope_acquire_refused:')) {
+  if (message.includes('scope_no_coordinator')) {
+    return 'No agent is running this workstream, so nobody would work on the pipeline. Open it in Workstreams, press Restart agent, then press Run pipeline again. If you just created it, wait a moment and try again.'
+  }
+  if (message.includes('scope_acquire_refused:already_leased')) {
     return 'This workstream could not be reserved. Refresh and check whether a pipeline is already running.'
+  }
+  if (message.includes('scope_acquire_refused:')) {
+    return 'This workstream could not be reserved right now. Refresh and try again.'
+  }
+  if (message.includes('pipeline_already_active')) {
+    return 'A pipeline is already running on this workstream. Open Run History to see it.'
+  }
+  const sentence = /(A pipeline cannot span .*|This workstream has a workspace .*)$/s.exec(message)
+  if (sentence) {
+    return sentence[1]
   }
   if (message.includes('pipeline_invalid_or_not_found')) {
     return 'This pipeline is unavailable. Refresh and choose a valid pipeline.'
@@ -183,6 +199,16 @@ function renderLaunch(selected) {
     !selected.archivedAt &&
     state.scopes.some((scope) => scope.scopeId === state.target) &&
     !activeRun
+  const goal = el('textarea', {
+    rows: 3,
+    maxlength: 1500,
+    placeholder: 'Add to the workstream brief (optional)',
+    disabled: state.busy || undefined
+  })
+  goal.value = state.goal
+  goal.addEventListener('input', () => {
+    state.goal = goal.value
+  })
   const submit = el('button', {
     type: 'button',
     className: 'primary-action',
@@ -194,6 +220,7 @@ function renderLaunch(selected) {
     { className: 'launch-form', role: 'group', 'aria-label': 'Run pipeline' },
     [
       el('label', { text: 'Run on' }, [target]),
+      el('label', { text: 'What you want' }, [goal]),
       state.workspaceId
         ? el('p', {
             text: `A pipeline can't start directly in ${workspaceName()} from here yet. Choose an existing workstream to run its brief.`
@@ -230,7 +257,8 @@ function renderLaunch(selected) {
         payload: {
           operationId: state.operationId,
           pipelineId: selected.id,
-          scopeId: state.target
+          scopeId: state.target,
+          ...(state.goal.trim() ? { goal: state.goal.trim() } : {})
         }
       })
       if (result.status === 'refused') {
@@ -238,6 +266,7 @@ function renderLaunch(selected) {
         throw new Error(result.reason || 'Pipeline did not start.')
       }
       state.operationId = null
+      state.goal = ''
       state.tab = 'history'
       await loadOverview()
       await loadRunDetail(result.run?.runId || result.runId)
@@ -596,6 +625,7 @@ for (const btn of document.querySelectorAll('[role="tab"]')) {
 scopeSelect.addEventListener('change', () => {
   viewTouched = true
   state.projectKey = scopeSelect.value
+  keptPipelineId = state.selectedId
   state.selectedId = null
   state.selectedRunId = null
   state.selectedRunDetail = null
@@ -669,6 +699,7 @@ async function openPendingSlot() {
   scopeSelect.value = projectKey
   state.workspaceId = /^(worktree|folder):/.test(resourceId || '') ? resourceId : ''
   state.target = ''
+  keptPipelineId = null
   state.selectedId = null
   state.selectedRunId = null
   state.selectedRunDetail = null

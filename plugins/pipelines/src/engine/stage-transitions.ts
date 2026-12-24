@@ -61,12 +61,14 @@ export async function reportRunMilestone(
   scope: WorkstreamsScopePort,
   run: PipelineRunRecord,
   kind: string,
-  summary: string
+  summary: string,
+  payload?: Record<string, string>
 ): Promise<void> {
   if (!run.lease) {
     return
   }
   await scope.report(run.projectKey, {
+    ...(payload ? { payload } : {}),
     operationId: `rep_${run.runId}_${run.revision}_${kind}`,
     leaseId: run.lease.leaseId,
     token: run.lease.token,

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FakeWorkstreamsProvider } from '../contracts/fake-workstreams-provider'
+import { scopeMemberSchema } from '../contracts/workstreams-scope-v1'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import { DefinitionLibrary } from '../library/definition-library'
 import { PipelinesDb } from '../store/pipelines-db'
@@ -86,13 +87,7 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
       }
       const input = { scopeId: 'ws_1', pipelineId: 'feature', operationId: 'op-read-denied' }
       try {
-        await expect(engine.apply('project:p1', input)).rejects.toThrow(
-          cleanup === 'released'
-            ? 'scope_denied'
-            : cleanup === 'refused'
-              ? 'scope_release_refused:peer_unreachable'
-              : 'release reply lost'
-        )
+        await expect(engine.apply('project:p1', input)).rejects.toThrow('scope_denied')
         expect(runs.getAppliedRun('project:p1', input.operationId)).toBeNull()
         read.mockResolvedValue({
           state: 'git',
@@ -124,6 +119,134 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
       }
     }
   )
+
+  // the owner saw "The pipeline did not start", then "This workstream could not be reserved".
+  it.each(['acquire reply lost', 'run not saved'] as const)(
+    'lets the next Run pipeline start after the first start failed (%s)',
+    async (failure) => {
+      const { db, engine, runs, scope } = setupEngine()
+      if (failure === 'acquire reply lost') {
+        const acquire = scope.acquire.bind(scope)
+        vi.spyOn(scope, 'acquire').mockImplementationOnce(async (projectKey, request) => {
+          await acquire(projectKey, request)
+          throw new Error('request reply lost')
+        })
+      } else {
+        vi.spyOn(runs, 'commitRun').mockImplementationOnce(() => {
+          throw new Error('database is locked')
+        })
+        const saveReceipt = runs.saveReceipt.bind(runs)
+        vi.spyOn(runs, 'saveReceipt').mockImplementation((...args) => {
+          if (args[2] === 'engine.apply.rollback') {
+            throw new Error('database is locked')
+          }
+          return saveReceipt(...args)
+        })
+      }
+      try {
+        await expect(
+          engine.apply('project:p1', {
+            scopeId: 'ws_1',
+            pipelineId: 'feature',
+            operationId: 'first-press'
+          })
+        ).rejects.toThrow(
+          failure === 'acquire reply lost' ? 'request reply lost' : 'database is locked'
+        )
+        const run = await engine.apply('project:p1', {
+          scopeId: 'ws_1',
+          pipelineId: 'feature',
+          operationId: 'second-press'
+        })
+        expect(run.status).toBe('running')
+      } finally {
+        db.close()
+      }
+    }
+  )
+
+  it('hands the owner request to the workstream with the applied pipeline', async () => {
+    const { db, engine, scope } = setupEngine()
+    const report = vi.spyOn(scope, 'report')
+    try {
+      await engine.apply('project:p1', {
+        scopeId: 'ws_1',
+        pipelineId: 'feature',
+        operationId: 'with-goal',
+        goal: 'Save this day as a text file from the day page'
+      })
+      expect(report).toHaveBeenCalledWith(
+        'project:p1',
+        expect.objectContaining({
+          kind: 'pipeline-applied',
+          summary:
+            'Applied pipeline Feature. The owner wants: Save this day as a text file from the day page',
+          payload: expect.objectContaining({
+            pipelineName: 'Feature',
+            firstStage: expect.any(String),
+            runId: expect.any(String),
+            request: 'Save this day as a text file from the day page'
+          })
+        })
+      )
+    } finally {
+      db.close()
+    }
+  })
+
+  it('refuses before reserving a workstream that has no coordinator to do the work', async () => {
+    const { db, engine, scope, runs } = setupEngine()
+    const get = scope.get.bind(scope)
+    vi.spyOn(scope, 'get').mockImplementation(async (projectKey, scopeId) => {
+      const fetched = await get(projectKey, scopeId)
+      return fetched.found
+        ? { ...fetched, snapshot: { ...fetched.snapshot, orchestratorSessionId: null } }
+        : fetched
+    })
+    const acquire = vi.spyOn(scope, 'acquire')
+    try {
+      await expect(
+        engine.apply('project:p1', {
+          scopeId: 'ws_1',
+          pipelineId: 'feature',
+          operationId: 'no-coordinator',
+          goal: 'Save this day as a text file from the day page',
+          requireCoordinator: true
+        })
+      ).rejects.toThrow('scope_no_coordinator')
+      expect(acquire).not.toHaveBeenCalled()
+      expect(runs.getActiveRunByScope('project:p1', 'ws_1')).toBeNull()
+      // runs_apply and other callers that don't ask for a coordinator still start.
+      expect(
+        (
+          await engine.apply('project:p1', {
+            scopeId: 'ws_1',
+            pipelineId: 'feature',
+            operationId: 'no-coordinator-tool'
+          })
+        ).status
+      ).toBe('running')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('accepts the member keys Workstreams gives worktrees its coordinator attached', () => {
+    expect(
+      scopeMemberSchema.safeParse({
+        memberKey:
+          'attached:1:64f3ca8d-2b1e-4c55-9a0f-7d3e1b6c9a21::/Users/owner/quirky/workspaces/workday-digest-service/wrk2-30-save-this-day-as-a-text-file-service',
+        workspaceId:
+          'worktree:64f3ca8d-2b1e-4c55-9a0f-7d3e1b6c9a21::/Users/owner/quirky/workspaces/workday-digest-service/wrk2-30-save-this-day-as-a-text-file-service',
+        hostId: 'local',
+        repoId: null,
+        label: 'wrk2-30-save-this-day-as-a-text-file-service',
+        kind: 'git',
+        ownership: 'attached',
+        remote: false
+      }).success
+    ).toBe(true)
+  })
 
   it('keeps reviewer state reads bound to the same run lease as startup', async () => {
     const readWorkspaceState = vi.fn<GateExecutionPorts['readWorkspaceState']>(async () => ({

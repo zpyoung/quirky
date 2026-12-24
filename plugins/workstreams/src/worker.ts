@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
+import { deliverPipelineHandoffs } from './domain/pipeline-handoff-delivery'
 import { WorkstreamClose } from './domain/workstream-close'
 import { WorkstreamCoordination } from './domain/workstream-coordination'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
@@ -269,6 +270,9 @@ export default definePlugin({
                 approvalCursors[projectKey] = cursor
               }
               await services.decisions.deliverSettlements(projectKey)
+              await deliverPipelineHandoffs(services.db, syncContext.sessions, projectKey, () =>
+                Date.now()
+              )
               await resubmitOpenQuestions(services.db, syncContext.ownerApprovals, projectKey)
             } catch (error) {
               console.error('Could not sync Workstream answers', projectKey, error)
@@ -327,7 +331,17 @@ export default definePlugin({
       ['scope.acquire', (p, pk, c, input) => p.acquire(pk, c, input)],
       ['scope.release', (p, pk, _c, input) => p.release(pk, input)],
       ['scope.startWorker', (p, pk, _c, input) => p.startWorker(pk, input)],
-      ['scope.report', (p, pk, _c, input) => p.report(pk, input)],
+      [
+        'scope.report',
+        async (p, pk, _c, input) => {
+          const result = p.report(pk, input)
+          // a slow coordinator must not fail the report; the job retries what was not sent.
+          await withinSyncDeadline(Date.now() + 5_000, () => p.deliverPipelineHandoffs(pk)).catch(
+            () => undefined
+          )
+          return result
+        }
+      ],
       ['scope.requestDecision', (p, pk, _c, input) => p.requestDecision(pk, input)]
     ]
     for (const [name, fn] of scopeHandlers) {

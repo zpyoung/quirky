@@ -292,6 +292,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pipeline-launch-goal-box",
+      "sourceSha": "5cf43cae7f6492e12749da845d024de7b399c7f3",
+      "runId": 51590639386,
+      "specs": ["tests/e2e/pipeline-launch.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "needs-you-terminal-report",
       "sourceSha": "2315be9e071ef3f302f54d040f46d8a7a3a025c1",
       "runId": 51569425266,
