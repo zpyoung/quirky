@@ -55,7 +55,7 @@ function saveJson(name, value) {
   writeFileSync(join(options.out, name), `${JSON.stringify(value)}\n`)
 }
 
-function checkWorkloads(fixtures) {
+function checkWorkloads() {
   return fixtures.workloads.map(({ runs, sha256 }) => {
     const { sha256: actual, workload } = runTrial('workload', '', runs)
     saveJson(`workload-${runs}.json`, workload)
@@ -92,8 +92,9 @@ function checkChordIsolation() {
   }
 }
 
-function runGates(arms, fixtures) {
-  const checks = [checkChordIsolation(), ...checkWorkloads(fixtures)]
+function runGates(arms) {
+  const { checks } = results
+  checks.push(checkChordIsolation(), ...checkWorkloads())
   const label = (arm, runs) => (entry) => ({ arm, runs, ...entry })
   for (const arm of arms.subscriptions) {
     const stalled = runTrial('stall', arm)
@@ -104,7 +105,6 @@ function runGates(arms, fixtures) {
     progress(`checked ${arm}`)
   }
   checks.push(...runTrial('check-output').checks.map(label('output', null)))
-  return checks
 }
 
 /** Starts each round with a different arm, so runner drift does not favour one of them. */
@@ -113,10 +113,10 @@ function rotated(arms, round) {
   return [...arms.slice(offset), ...arms.slice(0, offset)]
 }
 
-function runTimedTrials(arms, sizes) {
-  const trials = []
+function runTimedTrials(arms) {
+  const { trials } = results
   for (let round = 0; round < trialCount; round += 1) {
-    for (const runs of sizes) {
+    for (const { runs } of fixtures.workloads) {
       for (const arm of rotated(arms.subscriptions, round)) {
         const raw = runTrial('measure', arm, runs)
         trials.push({ round, arm, runs, metrics: replayMetrics(raw), raw })
@@ -128,7 +128,20 @@ function runTimedTrials(arms, sizes) {
     }
     progress(`finished round ${round + 1} of ${trialCount}`)
   }
-  return trials
+}
+
+async function runExperiment() {
+  const arms = runTrial('list')
+  runGates(arms)
+  if (!results.checks.every((entry) => entry.passed)) {
+    return
+  }
+  results.footprint = await measureFootprint()
+  progress('measured sizes and compatibility')
+  runTimedTrials(arms)
+  results.aggregates = aggregateTrials(results.trials)
+  results.unrepeated = findUnrepeatedMetrics(results.aggregates)
+  results.decisions = decideModules(criteria, results.aggregates, results.footprint)
 }
 
 rmSync(options.out, { recursive: true, force: true })
@@ -154,20 +167,15 @@ const environment = {
   logicalCpus: cpus().length,
   trials: trialCount
 }
-const arms = runTrial('list')
-const checks = runGates(arms, fixtures)
-const results = { schemaVersion: 1, environment, criteria, fixtures, checks }
-const gatesPassed = checks.every((entry) => entry.passed)
-if (gatesPassed) {
-  results.trials = runTimedTrials(
-    arms,
-    fixtures.workloads.map(({ runs }) => runs)
-  )
-  results.aggregates = aggregateTrials(results.trials)
-  results.unrepeated = findUnrepeatedMetrics(results.aggregates)
-  results.footprint = await measureFootprint()
-  results.decisions = decideModules(criteria, results.aggregates, results.footprint)
-} else {
+const results = { schemaVersion: 1, environment, criteria, fixtures, checks: [], trials: [] }
+try {
+  await runExperiment()
+} catch (error) {
+  // Everything measured so far is still saved below.
+  results.failure = error instanceof Error ? error.message : String(error)
+  console.error(error)
+}
+if (!results.decisions) {
   process.exitCode = 1
 }
 saveJson('measurements.json', results)
@@ -177,4 +185,4 @@ if (process.env.GITHUB_STEP_SUMMARY) {
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary)
 }
 console.log(summary)
-progress(gatesPassed ? 'done' : 'gates failed')
+progress(results.decisions ? 'done' : 'stopped without a result')

@@ -32,9 +32,13 @@ The `run-history-subscriptions` artifact holds:
 
 1. Rebuild each dataset and compare it with the digest in `fixtures/run-history-workloads.json`.
 2. Put every arm through the gates in `src/checks`. One failure stops the job before any timing.
-3. Run five timed rounds. Each trial is a new process that replays once to warm up and once to
+3. Measure bundles, Hermes compatibility and source size.
+4. Run five timed rounds. Each trial is a new process that replays once to warm up and once to
    measure. Rounds start with a different arm each time.
-4. Measure bundles, Hermes compatibility and source size, then apply `decision-criteria.json`.
+5. Apply `decision-criteria.json`.
+
+If a trial crashes, the job fails and `measurements.json` keeps what finished, with the error in
+`failure` and no decisions.
 
 Links, latency and coalescing run on a virtual clock, so bytes, refreshes and reads repeat exactly.
 CPU and heap are real. A change's latency is its simulated time plus the measured compute that served it.

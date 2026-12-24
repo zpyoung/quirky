@@ -75,6 +75,8 @@ SDK, a wire contract or stored data.
   panel waits for "Load more runs".
 - Compute adds to a change's latency but does not delay the simulated schedule. A busy arm would look
   worse on a loaded host.
+- CPU covers the whole replay except store commits, so it includes the simulated clock and every
+  observer's decoding. That work is the same in kind for every arm and pulls CPU ratios towards 100%.
 - Repeats use one seed. They measure runner noise, not variation between workloads.
 
 One finding needs no benchmark: `runs.changes` cannot replace re-reading the list. A late cost

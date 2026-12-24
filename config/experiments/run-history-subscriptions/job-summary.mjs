@@ -153,7 +153,10 @@ export function renderSummary(results) {
     ...checkSection(checks)
   ]
   if (!decisions) {
-    return `${[...sections, 'Timing was skipped because a gate failed.'].join('\n\n')}\n`
+    const reason = results.failure
+      ? `Stopped before a result:\n\n\`\`\`\n${results.failure}\n\`\`\``
+      : 'Timing was skipped because a gate failed.'
+    return `${[...sections, reason].join('\n\n')}\n`
   }
   const sizes = [...new Set(aggregates.map((entry) => entry.runs))]
   return `${[

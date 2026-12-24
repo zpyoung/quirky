@@ -28,8 +28,6 @@ jobs:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: ./.github/actions/install-node-dependencies
-      - name: Build the process host
-        run: pnpm run build:packages
       # Installed apart from the app, so Chord never enters its lockfile.
       - name: Install the experiment's pinned dependencies
         working-directory: config/experiments/run-history-subscriptions
