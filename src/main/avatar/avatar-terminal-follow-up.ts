@@ -13,6 +13,7 @@ import {
 } from './avatar-chat-follow-up'
 import { offerToAvatar } from './avatar-offer'
 import { finishedTurnOfferInput } from './avatar-offer-inputs'
+import { permissionWaitOfRow } from '../needs-you/sources/permission'
 
 export type AvatarTerminalFollowUpDeps = {
   readHookRow(paneKey: string): AgentStatusIpcPayload | null
@@ -29,6 +30,7 @@ type AwaitedTerminalTurn = {
   startedAt: number
   finished: boolean
   resumedWithoutStart: boolean
+  awaitingAnswer: boolean
 }
 
 type AwaitedTerminalReport = { news: TerminalAgentTurnNewsItem; turn: AwaitedTerminalTurn }
@@ -39,6 +41,7 @@ export class AvatarTerminalFollowUp {
   private readonly turns = new Map<string, AwaitedTerminalTurn>()
   private readonly waitsByPane = new Map<string, Set<AvatarChatReportWait>>()
   private readonly explicitOnly = new WeakSet<AvatarChatReportWait>()
+  private readonly answerInputs = new WeakMap<AvatarChatReportWait, number>()
   private readonly processes = new WeakMap<
     AvatarChatReportWait,
     { handle: string; incarnation: string }
@@ -77,6 +80,28 @@ export class AvatarTerminalFollowUp {
     })
   }
 
+  /** Keeps typing into a live pending prompt from taking the avatar's job away. */
+  notePersonInput(paneKey: string, data: string, at: number): void {
+    const handle = this.deps.getHandle(paneKey)
+    const row = this.deps.readHookRow(paneKey)
+    const question = this.isLiveTerminal(row) ? permissionWaitOfRow(row) : null
+    for (const wait of this.trackWaits(paneKey, handle)) {
+      if (at <= wait.requestedAt) {
+        continue
+      }
+      if (
+        question === null ||
+        question.startedAt < wait.requestedAt ||
+        data.includes('\x03') ||
+        data.includes('\x04')
+      ) {
+        this.cancel(paneKey, wait, 'person takeover')
+      } else {
+        this.answerInputs.set(wait, at)
+      }
+    }
+  }
+
   /** Follows live terminal turns only; restored and structured rows cannot produce a report. */
   observe(change: AgentPaneChange): void {
     const handle = this.deps.getHandle(change.paneKey)
@@ -98,13 +123,22 @@ export class AvatarTerminalFollowUp {
       const row = this.deps.readHookRow(change.paneKey)
       if (
         (change.kind === 'moved' && change.to === 'rest') ||
-        (handle !== null && (this.deps.personInputAt(handle) ?? -1) > wait.requestedAt)
+        (handle !== null && this.personTookOver(handle, wait))
       ) {
         this.cancel(
           change.paneKey,
           wait,
           change.kind === 'moved' && change.to === 'rest' ? 'pane rested' : 'person takeover'
         )
+      } else if (
+        this.isLiveTerminal(row) &&
+        permissionWaitOfRow(row) !== null &&
+        this.turns.get(change.paneKey)?.wait === wait
+      ) {
+        const turn = this.turns.get(change.paneKey)
+        if (turn !== undefined) {
+          turn.awaitingAnswer = true
+        }
       } else if (
         wait === waits.at(-1) &&
         handle !== null &&
@@ -144,7 +178,7 @@ export class AvatarTerminalFollowUp {
                   expectedProcess.incarnation !== processIncarnation)) ||
               (turn?.wait === wait && turn.processIncarnation !== processIncarnation)
             ? 'process changed'
-            : (this.deps.personInputAt(handle) ?? -1) > wait.requestedAt
+            : this.personTookOver(handle, wait)
               ? 'person takeover'
               : null
     if (reason !== null || wait === null) {
@@ -193,8 +227,9 @@ export class AvatarTerminalFollowUp {
           (startedAt === undefined && previous.resumedWithoutStart)
         ) {
           previous.finished = false
+          previous.awaitingAnswer = false
         } else if (
-          previous.finished &&
+          (previous.finished || previous.awaitingAnswer) &&
           (startedAt === undefined || startedAt >= wait.requestedAt)
         ) {
           // a milestone can resume without a new opening event, which clears the host's turn clock
@@ -202,7 +237,8 @@ export class AvatarTerminalFollowUp {
             ...previous,
             startedAt: startedAt ?? previous.startedAt,
             resumedWithoutStart: startedAt === undefined,
-            finished: false
+            finished: false,
+            awaitingAnswer: false
           })
         } else {
           this.dropped(paneKey, wait, 'turn changed while working; awaiting explicit report')
@@ -220,9 +256,15 @@ export class AvatarTerminalFollowUp {
         processIncarnation,
         startedAt,
         finished: false,
-        resumedWithoutStart: false
+        resumedWithoutStart: false,
+        awaitingAnswer: false
       })
     }
+  }
+
+  private personTookOver(handle: string, wait: AvatarChatReportWait): boolean {
+    const at = this.deps.personInputAt(handle)
+    return at !== null && at > wait.requestedAt && at !== this.answerInputs.get(wait)
   }
 
   private waitFor(paneKey: string, handle: string | null): AvatarChatReportWait | null {
@@ -311,7 +353,7 @@ export class AvatarTerminalFollowUp {
                     ? 'handle changed'
                     : this.deps.getProcessIncarnation(handle) !== turn.processIncarnation
                       ? 'process changed'
-                      : (this.deps.personInputAt(handle) ?? -1) > wait.requestedAt
+                      : this.personTookOver(handle, wait)
                         ? 'person takeover'
                         : null
     if (reason !== null || current === null) {

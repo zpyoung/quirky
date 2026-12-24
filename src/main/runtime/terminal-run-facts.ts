@@ -47,10 +47,14 @@ export class TerminalRunFactsRegister {
     string,
     { incarnationId: string | null; firstInputAt: number | null }
   >()
-  private readonly inputListeners = new Set<(ptyId: string, now: number) => void>()
+  private readonly inputListeners = new Set<
+    (ptyId: string, now: number, inputKind: TerminalInputKind, data: string) => void
+  >()
 
   /** Called on driving input from any client (not launch writes or replies); keep it cheap. */
-  onInput(listener: (ptyId: string, now: number) => void): () => void {
+  onInput(
+    listener: (ptyId: string, now: number, inputKind: TerminalInputKind, data: string) => void
+  ): () => void {
     this.inputListeners.add(listener)
     return () => this.inputListeners.delete(listener)
   }
@@ -122,7 +126,7 @@ export class TerminalRunFactsRegister {
         this.lastDrivingInputAtByPtyId.set(ptyId, now)
       }
       for (const listener of this.inputListeners) {
-        listener(ptyId, now)
+        listener(ptyId, now, inputKind, data)
       }
       const pending = this.pendingByPtyId.get(ptyId)
       if (pending) {

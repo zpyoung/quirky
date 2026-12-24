@@ -183,7 +183,7 @@ describe('avatar terminal message delivery', () => {
   )
 
   it.each(['local', 'paired'] as const)(
-    'discovers and submits to an unshown plugin-folder agent that has no workspace row (%s), then wakes the avatar on its own completion',
+    'follows an unshown plugin-folder agent through a directly typed answer and completion (%s)',
     async (route) => {
       vi.useFakeTimers()
       const hooks = new AgentHookServer()
@@ -192,7 +192,8 @@ describe('avatar terminal message delivery', () => {
         hookRows.splice(0, hookRows.length, ...hooks.getStatusSnapshot())
       })
       let paneKey: string | null = null
-      function ingest(state: 'working' | 'done'): void {
+      let answeringDirectly = false
+      function ingest(state: 'working' | 'done' | 'waiting'): void {
         const pane = paneKey === null ? null : parsePaneKey(paneKey)
         if (paneKey === null || pane === null) {
           throw new Error('the unshown terminal must retain its reserved pane identity')
@@ -206,11 +207,16 @@ describe('avatar terminal message delivery', () => {
             hookEventName: state === 'working' ? 'UserPromptSubmit' : 'Stop',
             payload: {
               agentType: 'codex',
-              state,
+              state: state === 'waiting' ? 'done' : state,
               prompt: TEXT,
-              ...(state === 'done'
-                ? { lastAssistantMessage: 'Both PRs merged; digest restarted.' }
-                : {})
+              ...(state === 'working'
+                ? {}
+                : {
+                    lastAssistantMessage:
+                      state === 'waiting'
+                        ? 'Which option should I build?'
+                        : 'Both PRs merged; digest restarted.'
+                  })
             }
           },
           null
@@ -218,6 +224,10 @@ describe('avatar terminal message delivery', () => {
       }
       const terminal = await terminalMessenger(
         (runtime, data) => {
+          // the stub controller stands in for the host's input-recording write funnel
+          if (answeringDirectly) {
+            runtime.terminalRunFacts.recordInput('pty-prompt', 'driving', data)
+          }
           if (data === '\r') {
             setTimeout(() => {
               ingest('working')
@@ -328,6 +338,22 @@ describe('avatar terminal message delivery', () => {
       setNeedsYouLedger(ledger)
       try {
         expect(hold.liveLease()).not.toBeNull()
+        await vi.advanceTimersByTimeAsync(10)
+        ingest('waiting')
+        expect(hooks.getStatusSnapshotForPane(paneKey)[0]?.state).toBe('waiting')
+        answeringDirectly = true
+        const answering = terminal.runtime.sendTerminal(
+          terminal.handle,
+          { text: 'Use option one', enter: true },
+          { inputKind: 'driving' }
+        )
+        await vi.advanceTimersByTimeAsync(1_000)
+        await answering
+        expect(
+          terminal.runtime.terminalRunFacts.readLastDrivingInputAt('pty-prompt')
+        ).not.toBeNull()
+        expect(pendingAvatarChatReport(avatarTerminalReportKey(terminal.handle))).toBe(wait)
+        expect(woken).toEqual([])
         ingest('done')
         expect(hooks.getStatusSnapshotForPane(paneKey)[0]).toMatchObject({
           state: 'done',
