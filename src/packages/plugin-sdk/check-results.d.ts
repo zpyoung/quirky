@@ -10,6 +10,8 @@ export type CheckStatus =
   | 'unavailable'
   | 'stale'
 
+export const CHECK_STATUSES: readonly CheckStatus[]
+
 export type CheckInput =
   | {
       kind: 'git-worktree'
@@ -52,3 +54,6 @@ export type CheckApplicability = {
 
 /** Both values are validated, so wire data can be passed as received. */
 export function assessCheckResult(result: unknown, expected: unknown): CheckApplicability
+
+export function isCheckInput(value: unknown): value is CheckInput
+export function isSameCheckInput(left: CheckInput, right: CheckInput): boolean
