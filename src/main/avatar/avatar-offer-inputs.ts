@@ -426,11 +426,11 @@ export function finishedTurnOfferInput(
       turnId: turn.turnId
     }),
     directNotice: null,
-    origin: describeItemOrigin({
-      worktreeId: turn.workspaceId,
-      agentLabel: chat ? 'Chat' : 'Terminal',
-      ...(!chat ? { paneKey: turn.paneKey } : {})
-    }),
+    origin: describeItemOrigin(
+      chat
+        ? { worktreeId: turn.workspaceId, sessionId: id }
+        : { worktreeId: turn.workspaceId, agentLabel: 'Terminal', paneKey: turn.paneKey }
+    ),
     title: reportTitle(chat ? null : formatAgentTypeLabel(turn.agentType), report),
     ...(report === '' ? {} : { context: verbatim(report) })
   }

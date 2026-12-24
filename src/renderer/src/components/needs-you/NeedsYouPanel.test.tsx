@@ -12,7 +12,11 @@ import type {
   NeedsYouHostState
 } from '@/store/slices/needs-you/needs-you-host-state'
 import type * as clientModule from './needs-you-client'
+import type * as statusFeedModule from '@/runtime/structured-agent-session-status-feed'
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session-wire'
 import { INBOX_ITEM_KIND_VALUES, type InboxItem } from '../../../../shared/avatar/avatar-types'
+import type { Tab } from '../../../../shared/tab-types'
 import { needsYouOriginPath } from './needs-you-presentation'
 import { CLAUDE_BASH_ROUND24_SCREENS } from '../../../../shared/__fixtures__/claude-bash-round24-screens'
 import {
@@ -25,7 +29,9 @@ const mocks = vi.hoisted(() => ({
   answer: vi.fn(),
   cancel: vi.fn(),
   clear: vi.fn(),
-  recent: vi.fn()
+  recent: vi.fn(),
+  localStatus: new Map<string, AgentSessionStatusSummary>(),
+  remoteStatus: new Map<string, AgentSessionStatusSummary>()
 }))
 
 vi.mock('./needs-you-client', async (importOriginal) => ({
@@ -34,6 +40,14 @@ vi.mock('./needs-you-client', async (importOriginal) => ({
   cancelNeedsYouItem: mocks.cancel,
   clearNeedsYouUpdates: mocks.clear,
   readNeedsYouRecent: mocks.recent
+}))
+vi.mock('@/runtime/structured-agent-session-status-feed', async (importOriginal) => ({
+  ...(await importOriginal<typeof statusFeedModule>()),
+  getStructuredAgentSessionStatusFeed: (target: RuntimeClientTarget) => ({
+    activate: () => () => {},
+    subscribe: () => () => {},
+    getSnapshot: () => (target.kind === 'local' ? mocks.localStatus : mocks.remoteStatus)
+  })
 }))
 vi.mock('./needs-you-navigation', () => ({ goToNeedsYouSource: vi.fn(() => true) }))
 vi.mock('@/fork-hosted-review-sitter/fix-checks-agent-launch', () => ({
@@ -207,6 +221,9 @@ beforeEach(() => {
   mocks.clear.mockReset()
   mocks.recent.mockReset()
   mocks.recent.mockResolvedValue([])
+  vi.mocked(goToNeedsYouSource).mockClear()
+  mocks.localStatus.clear()
+  mocks.remoteStatus.clear()
 })
 
 afterEach(() => {
@@ -538,6 +555,196 @@ describe('NeedsYouPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open Recent' }))
     expect(await screen.findByText('Nothing in the last 7 days')).toBeInTheDocument()
+  })
+
+  it('identifies repeated reports and same-number PRs in Recent without changing their history', async () => {
+    const report = needsYouItemView(
+      inboxItem({
+        id: 'report',
+        kind: 'finished',
+        source: { kind: 'agent-session', id: 'review-session', worktreeId: 'wrk-27-mute-key' },
+        title: 'An agent has a report ready',
+        originalText: 'An agent has a report ready',
+        state: 'resolved',
+        origin: {
+          projectLabel: 'workday-runewright',
+          workspaceLabel: 'wrk-27-mute-key',
+          workspaceKind: 'git',
+          worktreeId: 'wrk-27-mute-key',
+          paneKey: null,
+          workstreamId: null,
+          workstreamLabel: null,
+          loopLabel: null,
+          agentLabel: 'Chat'
+        }
+      })
+    )
+    const reportTab: Tab = {
+      id: 'agent-session:review-session',
+      entityId: 'review-session',
+      worktreeId: 'wrk-27-mute-key',
+      groupId: 'chat-group',
+      executionHostId: BUILD_BOX.hostKey,
+      contentType: 'agent-session',
+      label: 'Chat',
+      customLabel: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: NOW
+    }
+    useAppStore.setState({
+      unifiedTabsByWorktree: {
+        'wrk-27-mute-key': [
+          { ...reportTab, executionHostId: LOCAL.hostKey, customLabel: 'Wrong host' },
+          reportTab,
+          {
+            ...reportTab,
+            id: 'agent-session:cleanup',
+            entityId: 'cleanup',
+            label: 'Claude Chat',
+            customLabel: null
+          }
+        ]
+      }
+    })
+    for (const [sessionId, conversationName] of [
+      ['review-session', 'Check WRK-26 defeat message'],
+      ['cleanup', 'Runewright merged-PR worktree cleanup']
+    ] as const) {
+      mocks.remoteStatus.set(sessionId, {
+        sessionId,
+        workspaceId: 'wrk-27-mute-key',
+        agent: 'claude',
+        status: 'idle',
+        latestPrompt: '',
+        updatedAt: NOW,
+        conversationName
+      })
+    }
+    mocks.localStatus.set('review-session', {
+      ...mocks.remoteStatus.get('review-session')!,
+      conversationName: 'Wrong host'
+    })
+    const secondReport = needsYouItemView(
+      inboxItem({
+        ...report,
+        id: 'cleanup-report',
+        source: { ...report.source, id: 'cleanup' },
+        updatedAt: NOW - 6 * MINUTE
+      })
+    )
+    const ready = needsYouItemView(
+      inboxItem({
+        ...report,
+        id: 'ready',
+        kind: 'pr-ready',
+        source: {
+          kind: 'pull-request',
+          id: '41',
+          repoId: 'runewright',
+          worktreeId: 'wrk-27-mute-key'
+        },
+        title: 'Checks passed on #41',
+        originalText: 'Checks passed on #41: WRK-27 Toggle game sound with M',
+        context:
+          'WRK-27 Toggle game sound with M\nhttps://github.com/zpyoung/workday-runewright/pull/41',
+        resolution: { by: 'source', reason: 'withdrawn', at: NOW - MINUTE }
+      })
+    )
+    const other = needsYouItemView(
+      inboxItem({
+        ...ready,
+        id: 'pando-ready',
+        source: { kind: 'pull-request', id: '41', repoId: 'pando' },
+        origin: {
+          ...report.origin!,
+          projectLabel: 'workday-pando',
+          workspaceLabel: 'chore-notification-badge',
+          workspaceKind: 'folder-workspace'
+        },
+        context: undefined
+      })
+    )
+    const answered = needsYouItemView(
+      inboxItem({
+        ...report,
+        id: 'tower-choice',
+        kind: 'ask',
+        source: { kind: 'ask', id: 'tower-question', worktreeId: 'wrk-27-mute-key' },
+        title:
+          "Which new tower should I build? Today's Spire and Ground seal both live on their own generator and start each wave empty. Each idea here is a new tower body that changes that.",
+        resolution: {
+          by: 'you',
+          surface: 'desktop',
+          reason: 'answered',
+          answerLabel: 'Crucible: fed by kills',
+          at: NOW - 5 * MINUTE
+        }
+      })
+    )
+    mocks.recent.mockResolvedValue([report, ready, other, answered, secondReport])
+    seed(ledger(BUILD_BOX, []))
+    renderPanel()
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Recent' }))
+    expect(await screen.findAllByText('An agent has a report ready')).toHaveLength(2)
+    const rows = screen.getAllByRole('listitem')
+    expect(rows).toHaveLength(5)
+    expect(rows[0]).toHaveTextContent(
+      'build-box · workday-runewright · wrk-27-mute-key · Check WRK-26 defeat message'
+    )
+    expect(rows[0]).toHaveTextContent('Resolved')
+    expect(within(rows[0]).getByText(/build-box · workday-runewright/)).not.toHaveTextContent(
+      'Chat'
+    )
+    expect(rows[1]).toHaveTextContent('WRK-27 Toggle game sound with M')
+    expect(rows[1]).toHaveTextContent('No longer needs attention')
+    expect(rows[1]).not.toHaveTextContent('Merged')
+    expect(rows[2]).toHaveTextContent('workday-pando · chore-notification-badge')
+    expect(rows[3]).toHaveTextContent('Crucible: fed by kills')
+    expect(rows[3]).toHaveTextContent('You · desktop')
+    expect(rows[4]).toHaveTextContent('Runewright merged-PR worktree cleanup')
+    expect(within(rows[4]).getByText(/build-box · workday-runewright/)).not.toHaveTextContent(
+      'Claude Chat'
+    )
+    act(() => useAppStore.setState({ unifiedTabsByWorktree: {} }))
+    expect(rows[0]).toHaveTextContent('Check WRK-26 defeat message')
+    expect(rows[4]).toHaveTextContent('Runewright merged-PR worktree cleanup')
+    expect(screen.queryByText(/Wrong host/)).toBeNull()
+    expect(screen.queryByText('Withdrawn')).toBeNull()
+
+    await userEvent.setup().click(within(rows[1]).getByRole('button'))
+    expect(goToNeedsYouSource).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        host: expect.objectContaining(BUILD_BOX),
+        item: ready
+      })
+    )
+    expect(mocks.clear).not.toHaveBeenCalled()
+    expect(mocks.answer).not.toHaveBeenCalled()
+  })
+
+  it('keeps older history readable and explains when its source cannot be opened', async () => {
+    mocks.recent.mockResolvedValue([
+      needsYouItemView(
+        inboxItem({
+          id: 'gone',
+          kind: 'ci-failing',
+          source: { kind: 'pull-request', id: '26' },
+          title: 'Checks failing on #26',
+          state: 'resolved',
+          resolution: { by: 'source', reason: 'source-gone', at: NOW }
+        })
+      )
+    ])
+    seed(ledger(LOCAL, []))
+    renderPanel()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('tab', { name: 'Recent' }))
+    const open = await screen.findByRole('button', { name: 'Checks failing on #26' })
+    expect(screen.getByText('its source is gone')).toBeInTheDocument()
+    vi.mocked(goToNeedsYouSource).mockReturnValueOnce(false)
+    await user.click(open)
+    expect(screen.getByRole('status')).toHaveTextContent('The source is no longer available here.')
   })
 
   it('hides a host without contact and shows only an older host’s pending asks', () => {

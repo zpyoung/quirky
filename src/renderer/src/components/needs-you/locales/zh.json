@@ -72,7 +72,8 @@
         "opened": "你打开时",
         "checksGreen": "检查已通过",
         "cancelled": "已取消",
-        "withdrawn": "已撤回",
+        "withdrawn": "不再需要处理",
+        "sourceUnavailable": "此处已无法打开来源。",
         "timedOut": "已超时",
         "sourceGone": "其来源已不存在",
         "resolved": "已解决"

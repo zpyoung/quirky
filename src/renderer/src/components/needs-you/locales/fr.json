@@ -72,7 +72,8 @@
         "opened": "à l’ouverture",
         "checksGreen": "vérifications réussies",
         "cancelled": "Annulé",
-        "withdrawn": "Retiré",
+        "withdrawn": "Ne nécessite plus d’attention",
+        "sourceUnavailable": "La source n’est plus disponible ici.",
         "timedOut": "expiré",
         "sourceGone": "sa source n’existe plus",
         "resolved": "Résolu"

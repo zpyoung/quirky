@@ -72,7 +72,8 @@
         "opened": "열었을 때",
         "checksGreen": "검사 통과",
         "cancelled": "취소됨",
-        "withdrawn": "철회됨",
+        "withdrawn": "더 이상 확인이 필요하지 않음",
+        "sourceUnavailable": "여기서는 더 이상 출처를 열 수 없습니다.",
         "timedOut": "시간 초과",
         "sourceGone": "출처가 없어짐",
         "resolved": "해결됨"

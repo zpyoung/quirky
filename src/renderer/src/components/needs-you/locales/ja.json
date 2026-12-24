@@ -72,7 +72,8 @@
         "opened": "開いたとき",
         "checksGreen": "チェックに成功",
         "cancelled": "キャンセル済み",
-        "withdrawn": "取り下げ済み",
+        "withdrawn": "対応は不要になりました",
+        "sourceUnavailable": "送信元はここでは利用できなくなりました。",
         "timedOut": "期限切れ",
         "sourceGone": "送信元がなくなりました",
         "resolved": "解決済み"
