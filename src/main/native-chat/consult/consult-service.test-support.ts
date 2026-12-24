@@ -134,6 +134,8 @@ export function createConsultRig(
       },
       journalSnapshot: async () => ({ items: [], submissions: [] }),
       cancelTurn: async () => undefined,
+      queuedCardState: async () => null,
+      withdrawQueuedCard: async () => undefined,
       fence: () => 1
     },
     isWorking: async () => working,
