@@ -28,6 +28,8 @@ type PluginPanelsState = {
 let pluginListGeneration = 0
 const PLUGIN_LIST_INITIAL_RETRY_MS = 250
 const PLUGIN_LIST_MAX_RETRY_MS = 5000
+const PLUGIN_LIST_MAX_ERRORED_RETRIES = 4
+let pluginListErroredRetries = 0
 let pluginListRetryDelayMs = PLUGIN_LIST_INITIAL_RETRY_MS
 let pluginListFailureLogged = false
 let pluginListRetryTimer: ReturnType<typeof setTimeout> | null = null
@@ -41,7 +43,9 @@ function clearPluginListRetryTimer(): void {
 
 function needsPluginListRetry(state: PluginPanelsState): boolean {
   return (
-    state.fetchStatus === 'error' || state.plugins.some((plugin) => plugin.status === 'errored')
+    state.fetchStatus === 'error' ||
+    (pluginListErroredRetries < PLUGIN_LIST_MAX_ERRORED_RETRIES &&
+      state.plugins.some((plugin) => plugin.status === 'errored'))
   )
 }
 
@@ -59,6 +63,9 @@ function schedulePluginListRetry(generation: number): void {
     pluginListRetryTimer = null
     const state = usePluginPanelsStore.getState()
     if (generation === pluginListGeneration && needsPluginListRetry(state)) {
+      if (state.fetchStatus === 'ready') {
+        pluginListErroredRetries += 1
+      }
       void state.fetchPlugins()
     }
   }, delayMs)
@@ -76,6 +83,7 @@ export const usePluginPanelsStore = create<PluginPanelsState>()((set, get) => ({
     const pluginsApi = window.api?.plugins
     if (!pluginsApi) {
       if (generation === pluginListGeneration) {
+        pluginListErroredRetries = 0
         pluginListRetryDelayMs = PLUGIN_LIST_INITIAL_RETRY_MS
         pluginListFailureLogged = false
         set({ fetchStatus: 'ready', plugins: [], panelErrors: {} })
@@ -94,11 +102,11 @@ export const usePluginPanelsStore = create<PluginPanelsState>()((set, get) => ({
           fetchStatus: 'ready',
           panelErrors: retainInstalledPanelErrors(state.panelErrors, plugins)
         }))
-        if (needsPluginListRetry(get())) {
-          schedulePluginListRetry(generation)
-        } else {
+        if (!plugins.some((plugin) => plugin.status === 'errored')) {
+          pluginListErroredRetries = 0
           pluginListRetryDelayMs = PLUGIN_LIST_INITIAL_RETRY_MS
         }
+        schedulePluginListRetry(generation)
       }
     } catch (error) {
       if (generation === pluginListGeneration) {
@@ -114,6 +122,7 @@ export const usePluginPanelsStore = create<PluginPanelsState>()((set, get) => ({
   },
   setPlugins: (plugins) => {
     pluginListGeneration += 1
+    pluginListErroredRetries = 0
     pluginListRetryDelayMs = PLUGIN_LIST_INITIAL_RETRY_MS
     pluginListFailureLogged = false
     clearPluginListRetryTimer()
@@ -158,6 +167,8 @@ export function ensurePluginPanelsLoaded(): void {
   if (!changeSubscriptionStarted && window.api?.plugins?.onChanged) {
     changeSubscriptionStarted = true
     window.api.plugins.onChanged(() => {
+      pluginListErroredRetries = 0
+      pluginListRetryDelayMs = PLUGIN_LIST_INITIAL_RETRY_MS
       void usePluginPanelsStore.getState().fetchPlugins()
     })
   }
