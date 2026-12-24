@@ -446,16 +446,26 @@ function reportTitle(agent: string | null, report: string): string {
   return agent === null ? titleOf(line) : titleOf(`${agent}: ${line}`)
 }
 
-/** A failed turn of a session the avatar started: recorded for the recap, never held. */
+/**
+ * A failed turn of a session the avatar started: recorded for the recap, never held. It carries the
+ * chat's own error line when one was recorded, so the update says what failed.
+ */
 export function failedTurnOfferInput(turn: {
   sessionId: string
   turnId: string
   workspaceId: string
+  reason?: string
 }): InboxItemInput {
+  const reason = turn.reason?.trim() ?? ''
+  const context =
+    reason === ''
+      ? "The chat didn't record why. Open it to see whether the agent carried on."
+      : reason
   return {
     kind: 'failed',
     source: { kind: 'agent-session', id: turn.sessionId, worktreeId: turn.workspaceId },
-    originalText: 'A turn failed.',
+    originalText: clippedForNeedsYou(reason === '' ? 'A turn failed.' : `A turn failed: ${reason}`),
+    context: clippedForNeedsYou(context),
     floor: null,
     blocked: false,
     informational: true,

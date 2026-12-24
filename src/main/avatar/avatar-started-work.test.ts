@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
-import type { AgentJournalRenderItem } from '../../shared/agent-session-journal-types'
+import { agentSessionFailureWords } from '../../shared/agent-session-failure-words'
+import { agentSessionFailureFact, providerDiagnostic } from '../../shared/agent-session-failure'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalStatusItem
+} from '../../shared/agent-session-journal-types'
 import {
   AVATAR_BATCH_WINDOW_MS,
   AVATAR_DELIVERY_DEADLINE_MS
@@ -42,6 +47,35 @@ function assistantRow(
     observedAt: 1,
     turnScope: { kind: 'turn', turnItemId },
     body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
+  } as AgentJournalRenderItem
+}
+
+function failedTurnRow(itemId: string, sequence: number, turnId: string): AgentJournalRenderItem {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: turn reading uses only the item's sequence, root-ness and turn body.
+  return {
+    itemId,
+    revision: 3,
+    sequence,
+    observedAt: 1,
+    turnScope: { kind: 'thread' },
+    body: { kind: 'turn', turnId, state: 'completed', outcome: 'failure' }
+  } as AgentJournalRenderItem
+}
+
+function statusRow(
+  itemId: string,
+  sequence: number,
+  turnItemId: string,
+  body: AgentJournalStatusItem
+): AgentJournalRenderItem {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a failure is read for its turn scope and status body only.
+  return {
+    itemId,
+    revision: 1,
+    sequence,
+    observedAt: 1,
+    turnScope: { kind: 'turn', turnItemId },
+    body
   } as AgentJournalRenderItem
 }
 
@@ -380,5 +414,76 @@ describe('avatar follow-up when an agent reports', () => {
       })
     ])
     expect(rig.woken).toEqual([])
+  })
+
+  it('says what failed on the ShopScout review chat, from its own Codex error row', async () => {
+    const turnId = '01a2a560-e62b-7eb1-9555-eab30d37eb3e'
+    const lifecycleId = `legacy:codex:${SESSION}:turn-lifecycle%3A${turnId}`
+    const text = "The 'gpt-6' model is not supported when using Codex with a ChatGPT account."
+    rig.worker.journal.items = [
+      failedTurnRow(lifecycleId, 10, turnId),
+      statusRow('quirky:provider-frame%3Acodex%3Ab253c05f%3A2', 8, lifecycleId, {
+        kind: 'status',
+        text,
+        tone: 'error',
+        providerFrame: {
+          provider: 'codex',
+          kind: 'notification:error',
+          payload: { head: '{}', byteLength: 2, digest: 'fbd8b208', truncated: false }
+        }
+      })
+    ]
+    await rig.report(completion({ outcome: 'failure', turnId }))
+    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+
+    expect(rig.ledger.snapshot()).toEqual([
+      expect.objectContaining({ kind: 'failed', title: 'A turn failed', context: text })
+    ])
+  })
+
+  it('names a usage limit, which the chat stores as a warning, as the reason', async () => {
+    const words = agentSessionFailureWords(
+      agentSessionFailureFact('usageLimitReached', {
+        detail: providerDiagnostic("You've hit your limit · resets 7pm", 'person')
+      }),
+      { agentName: 'Claude', provider: 'claude', surface: 'row' }
+    )
+    rig.worker.journal.items = [
+      failedTurnRow('turn:turn-report', 2, 'turn-report'),
+      statusRow('codex-warning', 3, 'turn:turn-report', {
+        kind: 'status',
+        tone: 'warning',
+        text: 'Under-development features enabled: memories.'
+      }),
+      statusRow('usage-limit', 4, 'turn:turn-report', {
+        kind: 'status',
+        tone: 'warning',
+        ...words
+      }),
+      statusRow('later-warning', 5, 'turn:turn-report', {
+        kind: 'status',
+        tone: 'warning',
+        text: 'Reconnecting... 1/5'
+      })
+    ]
+    await rig.report(completion({ outcome: 'failure' }))
+    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+
+    expect(rig.ledger.snapshot()).toEqual([
+      expect.objectContaining({ kind: 'failed', context: words.text })
+    ])
+  })
+
+  it('says the chat gave no reason, rather than nothing, when no error row was recorded', async () => {
+    rig.worker.journal.items = []
+    await rig.report(completion({ outcome: 'failure' }))
+    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
+
+    expect(rig.ledger.snapshot()).toEqual([
+      expect.objectContaining({
+        kind: 'failed',
+        context: "The chat didn't record why. Open it to see whether the agent carried on."
+      })
+    ])
   })
 })

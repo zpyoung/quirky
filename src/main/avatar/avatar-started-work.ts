@@ -2,6 +2,10 @@ import type { AvatarTarget } from '../../shared/avatar/avatar-types'
 import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session-turn-completion-wire'
 import type { AutomationRun, AutomationRunStatus } from '../../shared/automations-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host'
+import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
+import type { AgentJournalStatusItem } from '../../shared/agent-session-journal-types'
+import { readAgentSessionFailureFact } from '../../shared/agent-session-failure'
+import { AGENT_SESSION_QUIRKY_STOP_PRESENTATION } from '../../shared/agent-session-quirky-stop'
 import { isRootAgentJournalItem } from '../../shared/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import { finalReply, turnItems } from '../../shared/agent-journal-turn-reply'
@@ -63,7 +67,8 @@ export async function offerAvatarTurnCompletion(
         hostId: LOCAL_EXECUTION_HOST_ID
       })
     ) {
-      offerToAvatar(failedTurnOfferInput(turn))
+      const reason = readPage ? await failedTurnReason(sessionId, turnId, readPage) : null
+      offerToAvatar(failedTurnOfferInput({ ...turn, ...(reason === null ? {} : { reason }) }))
     }
     return
   }
@@ -96,6 +101,50 @@ export async function offerAvatarTurnCompletion(
     }
   } catch (error) {
     console.warn('[avatar] could not read the awaited chat report', error)
+  }
+}
+
+/** Whether a status row says why its turn failed: an error, or a usage limit, which is stored as a warning. */
+function reportsTurnFailure(body: AgentJournalStatusItem): boolean {
+  return (
+    (body.tone === 'error' ||
+      readAgentSessionFailureFact(body.failure)?.kind === 'usageLimitReached') &&
+    body.presentation !== AGENT_SESSION_QUIRKY_STOP_PRESENTATION
+  )
+}
+
+/**
+ * The sentence the chat recorded for why `turnId` failed: the turn's last error row, or for a send
+ * refused before any turn, its rejection. Null when the page holds neither or cannot be read.
+ */
+async function failedTurnReason(
+  sessionId: string,
+  turnId: string,
+  readPage: (sessionId: string) => Promise<AvatarJournalPage>
+): Promise<string | null> {
+  try {
+    const page = await readPage(sessionId)
+    const lifecycle = page.items.find(
+      (item) => isRootAgentJournalItem(item) && readAgentJournalTurn(item.body)?.turnId === turnId
+    )
+    if (lifecycle) {
+      const failure = turnItems(page.items, lifecycle.itemId).findLast(
+        (item) => item.body.kind === 'status' && reportsTurnFailure(item.body)
+      )
+      return failure?.body.kind === 'status' && failure.body.text.trim() !== ''
+        ? failure.body.text
+        : null
+    }
+    const refused = page.submissions.find(
+      (submission) =>
+        agentJournalSubmissionKey(submission.clientMessageId) === turnId &&
+        submission.dispatchState === 'rejected' &&
+        submission.rejection !== undefined
+    )
+    return refused?.reason ?? null
+  } catch (error) {
+    console.warn('[avatar] could not read why a turn failed', error)
+    return null
   }
 }
 
