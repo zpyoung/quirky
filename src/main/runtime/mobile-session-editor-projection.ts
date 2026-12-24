@@ -9,6 +9,7 @@ import type {
   RuntimeMobileSessionTabsSnapshot
 } from '../../shared/runtime-types'
 import type { Tab } from '../../shared/tab-types'
+import { EDITOR_TAB_UNSAVED_DRAFT_ERROR } from '../../shared/session-tab-close'
 import { editorRowHost } from '../../shared/session-tab-file-host'
 import {
   editorTabNamesFile,
@@ -82,8 +83,6 @@ function editorTab(
   return { ...common, type: 'file', language: file.language, mode: 'edit' }
 }
 
-export const HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR = 'editor_tab_has_unsaved_draft'
-
 export function buildHeadlessMobileSessionEditorTabs(
   worktreeId: string,
   session: WorkspaceSessionState
@@ -125,7 +124,7 @@ export function retireHeadlessEditorTab(
   }
   // No window here can prompt to save, and the draft lives nowhere else.
   if (file.dirtyDraftContent !== undefined && !force) {
-    throw new Error(HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR)
+    throw new Error(EDITOR_TAB_UNSAVED_DRAFT_ERROR)
   }
   const unifiedTabId = editorUnifiedTab(session, worktreeId, file)?.id ?? tab.id
   const withoutTab = (ids: readonly string[] | undefined): string[] | undefined =>

@@ -20,6 +20,7 @@ export type SessionTabCloseRequestListener = (data: {
   tabId: string
   worktreeId: string
   expiresAt?: number
+  force?: true
 }) => void
 export type TerminalTabCloseRequestListener = (data: {
   requestId: string
@@ -109,6 +110,8 @@ export async function mountForCloseRouting({
         browserPagesByWorkspace: {},
         browserAnnotationsByPageId: {},
         openFiles: [],
+        editorBufferIdOf: {},
+        editorBufferViews: {},
         unifiedTabsByWorktree: {},
         closeBrowserTab: vi.fn(),
         closeBrowserPage: vi.fn(),

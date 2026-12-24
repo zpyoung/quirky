@@ -1,7 +1,14 @@
 import { hasUnsentBrowserNotes } from '@/store/slices/browser/browser-page-annotation'
 import { isLocalSessionTabCloseOwned } from '@/runtime/local-session-tab-close-owner'
-import { closeMobileSessionTabInStore } from '@/runtime/mobile-session-tab-close'
 import {
+  closeMobileSessionTabInStore,
+  resolveSessionTabEditorFileId
+} from '@/runtime/mobile-session-tab-close'
+import { requestEditorFileClose } from '@/components/editor/editor-autosave'
+import { flushPendingEditorBuffer } from '@/components/editor/editor-pending-flush'
+import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buffer-close-rule'
+import {
+  EDITOR_TAB_UNSAVED_DRAFT_ERROR,
   SESSION_TAB_CLOSE_CANCELED_ERROR,
   SESSION_TAB_CLOSE_FAILED_ERROR,
   SESSION_TAB_NOT_FOUND_ERROR,
@@ -20,6 +27,17 @@ import {
 } from '@/components/tab-group/tab-group-layout-owner-commands'
 import { resolveBrowserSessionTabTarget } from './browser-session-tab-target'
 import { resolveWindowTabIdForHostTab } from './host-session-tab-target'
+
+/** The editor file whose unsaved edits closing this tab would discard, or null. */
+function findUnsavedSessionEditorFileId(worktreeId: string, tabId: string): string | null {
+  const store = useAppStore.getState()
+  const fileId = resolveSessionTabEditorFileId(store, worktreeId, tabId)
+  if (fileId === null) {
+    return null
+  }
+  flushPendingEditorBuffer(store, fileId)
+  return needsSavePromptOnClose(useAppStore.getState(), fileId) ? fileId : null
+}
 
 export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
@@ -43,6 +61,11 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
         isPinned: isUnifiedTabPinned(store, worktreeId, localTabId),
         tabLabel: resolvePinnedTabLabel(store, worktreeId, localTabId),
         onClose: () => {
+          const unsavedFileId = findUnsavedSessionEditorFileId(worktreeId, localTabId)
+          if (unsavedFileId !== null) {
+            requestEditorFileClose(unsavedFileId)
+            return
+          }
           const currentStore = useAppStore.getState()
           closeMobileSessionTabInStore(currentStore, worktreeId, localTabId)
         }
@@ -51,7 +74,7 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
   )
 
   unsubs.push(
-    window.api.ui.onSessionTabCloseRequest(({ requestId, tabId, worktreeId, expiresAt }) => {
+    window.api.ui.onSessionTabCloseRequest(({ requestId, tabId, worktreeId, expiresAt, force }) => {
       const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
       const store = useAppStore.getState()
       const browserTarget = resolveBrowserSessionTabTarget(store, worktreeId, localTabId)
@@ -86,6 +109,11 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
           if (browserTarget) {
             useAppStore.getState().closeBrowserTab(browserTarget.workspaceId)
             respond()
+            return
+          }
+          // Refuse rather than prompt: whoever asked may be away from this window.
+          if (!force && findUnsavedSessionEditorFileId(worktreeId, localTabId) !== null) {
+            respond(EDITOR_TAB_UNSAVED_DRAFT_ERROR)
             return
           }
           const closed = closeMobileSessionTabInStore(

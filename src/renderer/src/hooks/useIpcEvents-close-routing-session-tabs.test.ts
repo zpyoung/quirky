@@ -323,6 +323,53 @@ describe('useIpcEvents session and terminal tab close routing', () => {
     expect(session.respond).toHaveBeenCalledWith({ requestId: 'close-session-tab' })
   })
 
+  async function mountEditorCloseRequest(file: Record<string, unknown>) {
+    const closeFile = vi.fn()
+    const session = await mountSessionCloseRequest({
+      closeFile,
+      browserTabsByWorktree: {},
+      openFiles: [file],
+      unifiedTabsByWorktree: unpinnedTab('editor-tab-1', 'file-1', 'editor')
+    })
+    const close = (requestId: string, options: { force?: true } = {}) =>
+      session.requestClose({ requestId, tabId: 'editor-tab-1', worktreeId: 'wt-1', ...options })
+    return { close, closeFile, respond: session.respond }
+  }
+
+  it('closes a saved editor for a phone or the CLI', async () => {
+    const editor = await mountEditorCloseRequest({ id: 'file-1', worktreeId: 'wt-1' })
+
+    editor.close('close-saved')
+
+    expect(editor.closeFile).toHaveBeenCalledWith('file-1')
+    expect(editor.respond).toHaveBeenCalledWith({ requestId: 'close-saved' })
+  })
+
+  it.each([
+    ['recorded as unsaved', true],
+    ['not yet flushed from the editor', false]
+  ])('refuses to discard edits %s unless the close is forced', async (_edits, isDirty) => {
+    const file = { id: 'file-1', worktreeId: 'wt-1', isDirty }
+    const editor = await mountEditorCloseRequest(file)
+    const { registerPendingEditorFlush } = await import('@/components/editor/editor-pending-flush')
+    registerPendingEditorFlush('file-1', () => {
+      file.isDirty = true
+    })
+
+    editor.close('close-unsaved')
+
+    expect(editor.closeFile).not.toHaveBeenCalled()
+    expect(editor.respond).toHaveBeenCalledWith({
+      requestId: 'close-unsaved',
+      error: 'editor_tab_has_unsaved_draft'
+    })
+
+    editor.close('close-forced', { force: true })
+
+    expect(editor.closeFile).toHaveBeenCalledWith('file-1')
+    expect(editor.respond).toHaveBeenCalledWith({ requestId: 'close-forced' })
+  })
+
   it('acknowledges an initiating command without re-prompting or removing its tab early', async () => {
     const closeUnifiedTab = vi.fn()
     const session = await mountSessionCloseRequest({
