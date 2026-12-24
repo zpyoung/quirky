@@ -1,5 +1,11 @@
 {
   "es": {
+    "Start {count} issues": "Iniciar {count} incidencias",
+    "One new agent per issue. Each receives its issue details.": "Un agente nuevo por incidencia. Cada uno recibe los detalles de su incidencia.",
+    "{count} selected": "{count} seleccionadas",
+    "Start selected…": "Iniciar seleccionadas…",
+    "Clear selection": "Borrar selección",
+    "Select {id}": "Seleccionar {id}",
     "{field} was changed elsewhere while you were editing.": "Alguien cambió {field} mientras editabas.",
     "Keep yours": "Conservar lo tuyo",
     "Take theirs": "Usar lo guardado",
@@ -54,6 +60,12 @@
     "Still starting. This can take a few minutes.": "Aún se está iniciando. Puede tardar unos minutos."
   },
   "fr": {
+    "Start {count} issues": "Démarrer {count} tickets",
+    "One new agent per issue. Each receives its issue details.": "Un nouvel agent par ticket. Chacun reçoit les détails de son ticket.",
+    "{count} selected": "{count} sélectionnés",
+    "Start selected…": "Démarrer la sélection…",
+    "Clear selection": "Effacer la sélection",
+    "Select {id}": "Sélectionner {id}",
     "{field} was changed elsewhere while you were editing.": "{field} : modifié ailleurs pendant que vous l’éditiez.",
     "Keep yours": "Garder ma version",
     "Take theirs": "Prendre l’autre version",
@@ -108,6 +120,12 @@
     "Still starting. This can take a few minutes.": "Démarrage toujours en cours. Cela peut prendre quelques minutes."
   },
   "ja": {
+    "Start {count} issues": "{count}件の課題を開始",
+    "One new agent per issue. Each receives its issue details.": "課題ごとに新しいエージェントを起動し、それぞれの課題の詳細を渡します。",
+    "{count} selected": "{count}件選択中",
+    "Start selected…": "選択した課題を開始…",
+    "Clear selection": "選択を解除",
+    "Select {id}": "{id}を選択",
     "{field} was changed elsewhere while you were editing.": "編集中に{field}が別の場所で変更されました。",
     "Keep yours": "自分の内容を残す",
     "Take theirs": "保存済みを使う",
@@ -162,6 +180,12 @@
     "Still starting. This can take a few minutes.": "まだ開始処理中です。数分かかることがあります。"
   },
   "ko": {
+    "Start {count} issues": "이슈 {count}개 시작",
+    "One new agent per issue. Each receives its issue details.": "이슈마다 새 에이전트를 시작하고 해당 이슈의 세부 정보를 전달합니다.",
+    "{count} selected": "{count}개 선택됨",
+    "Start selected…": "선택한 이슈 시작…",
+    "Clear selection": "선택 해제",
+    "Select {id}": "{id} 선택",
     "{field} was changed elsewhere while you were editing.": "편집하는 동안 다른 곳에서 {field} 항목이 변경되었습니다.",
     "Keep yours": "내 내용 유지",
     "Take theirs": "저장된 내용 사용",
@@ -216,6 +240,12 @@
     "Still starting. This can take a few minutes.": "아직 시작하는 중입니다. 몇 분 걸릴 수 있습니다."
   },
   "zh": {
+    "Start {count} issues": "启动 {count} 个问题",
+    "One new agent per issue. Each receives its issue details.": "每个问题启动一个新代理，并向其提供该问题的详细信息。",
+    "{count} selected": "已选择 {count} 个",
+    "Start selected…": "启动所选问题…",
+    "Clear selection": "清除选择",
+    "Select {id}": "选择 {id}",
     "{field} was changed elsewhere while you were editing.": "编辑期间，{field}已在别处被修改。",
     "Keep yours": "保留我的",
     "Take theirs": "使用已保存的",

@@ -2,11 +2,7 @@ import { button, element, field, group, heading, note, t, words } from './contro
 import { closeModal, openModal } from './modal.js'
 import { providerStart } from './provider-start.js'
 
-// These refusals prove nothing started, so a later attempt may use a new operation.
-const definitive = new Set(['conflict', 'not_found', 'invalid_argument', 'ambiguous'])
-// Creating a worktree and booting an agent outlasts one panel call, so the dialog asks again.
-const CHECK_EVERY_MS = 3000
-const CHECKS = 60
+import { settleAgentStart } from './agent-start-request.js'
 const sessionStates = { active: 'Working', idle: 'Idle', waiting: 'Waiting for input' }
 
 /** Offers every way to start on an issue. An unsettled attempt replays with the same operation. */
@@ -223,16 +219,6 @@ export function openStartWork(ctx, model) {
       )
     }
 
-    async function attempt(pending) {
-      try {
-        return await call('agent.start', pending)
-      } catch (error) {
-        return definitive.has(error.code)
-          ? { status: 'refused', reason: error.message, code: error.code }
-          : { status: 'uncertain', reason: error.message, running: /timed out/.test(error.message) }
-      }
-    }
-
     async function start() {
       submit.disabled = true
       outcome.replaceChildren(note(t('Starting…')))
@@ -240,15 +226,14 @@ export function openStartWork(ctx, model) {
       if (!draft.pending) {
         keep('pending', request())
       }
-      let result = await attempt(draft.pending)
-      for (let check = 0; result.running && check < CHECKS; check++) {
-        outcome.replaceChildren(note(t('Still starting. This can take a few minutes.')))
-        await new Promise((resolve) => setTimeout(resolve, CHECK_EVERY_MS))
-        if (!agentStart.isConnected) {
-          // Closed by the user. The saved request picks this up when they come back.
-          return
-        }
-        result = await attempt(draft.pending)
+      const result = await settleAgentStart(
+        call,
+        draft.pending,
+        () => outcome.replaceChildren(note(t('Still starting. This can take a few minutes.'))),
+        () => agentStart.isConnected
+      )
+      if (!result) {
+        return
       }
       submit.disabled = false
       if (result.status === 'applied') {
