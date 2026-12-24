@@ -30,7 +30,7 @@ type WorkspaceViewMenuProps = {
 function disabledTooltip(): string {
   return translate(
     'auto.components.sidebar.SidebarWorkspaceViewMenus.needsYouFixed',
-    'Needs you is built in. Switch to All or a saved view to change this.'
+    'Attention is built in. Switch to All or a saved view to change this.'
   )
 }
 

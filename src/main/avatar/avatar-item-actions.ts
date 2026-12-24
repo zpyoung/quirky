@@ -113,13 +113,24 @@ type SnapshotQuestion = NonNullable<
   z.infer<typeof ASK_SNAPSHOT>['asks'][number]['spec']
 >['questions'][number]
 
-function askAnswerFor(question: SnapshotQuestion, answer: AvatarItemAnswer): AskAnswer | null {
+function askAnswerFor(
+  question: SnapshotQuestion,
+  answer: AvatarItemAnswer,
+  yourWords: boolean
+): AskAnswer | null {
   const option = question.options?.find((candidate) => candidate.value === answer.optionId)
+  const ownWords = yourWords && answer.optionId === undefined ? answer.text?.trim() : undefined
   switch (question.type) {
     case 'select':
-      return option ? { value: option.value, label: option.label, source: 'option' } : null
+      if (option) {
+        return { value: option.value, label: option.label, source: 'option' }
+      }
+      return ownWords ? { value: ownWords, source: 'other' } : null
     case 'multiselect':
-      return option ? { values: [option.value], labels: [option.label], source: 'options' } : null
+      if (option) {
+        return { values: [option.value], labels: [option.label], source: 'options' }
+      }
+      return ownWords ? { values: [], labels: [], other: ownWords, source: 'options' } : null
     case 'text':
       return answer.text ? { value: answer.text, source: 'input' } : null
     case 'number': {
@@ -183,7 +194,8 @@ async function answerAsk(
   run: AvatarItemActionRunner,
   item: InboxItem,
   askId: string,
-  answer: AvatarItemAnswer
+  answer: AvatarItemAnswer,
+  yourWords = false
 ): Promise<string[]> {
   const snapshot = ASK_SNAPSHOT.safeParse(await run(item.hostId, 'ask.snapshot', {}))
   const ask = snapshot.success ? snapshot.data.asks.find((row) => row.askId === askId) : undefined
@@ -204,7 +216,7 @@ async function answerAsk(
         'For a multi-part CLI ask, supply answers keyed by question id and optional skipped ids.'
       )
     }
-    const built = askAnswerFor(question, answer)
+    const built = askAnswerFor(question, answer, yourWords)
     if (built === null) {
       fail('answer-does-not-fit', `That answer doesn't fit a ${question.type} question.`)
     }
@@ -395,13 +407,15 @@ async function answerApproval(
 /**
  * Runs the action an answer to this item means, by kind, and returns what ran. `settle` is the
  * avatar under a confirmed rule and never covers your kinds; `user` is your answer. Throws
- * `AvatarItemActionError` when the item or answer can't be turned into an action.
+ * `AvatarItemActionError` when the item or answer can't be turned into an action. Free text on a
+ * choice question goes through only as `yourWords`: an answer you typed or approved, never a rule's.
  */
 export async function runItemAction(
   run: AvatarItemActionRunner,
   item: InboxItem,
   answer: AvatarItemAnswer,
-  mode: 'settle' | 'user'
+  mode: 'settle' | 'user',
+  yourWords = mode === 'user'
 ): Promise<string[]> {
   if (answer.answers !== undefined && item.kind !== 'ask') {
     return fail('answer-does-not-fit', 'Per-question answers are only for CLI ask cards.')
@@ -414,7 +428,7 @@ export async function runItemAction(
     case 'ask': {
       const key = holdKeyOf(item)
       return key.kind === 'ask'
-        ? answerAsk(run, item, key.askId, answer)
+        ? answerAsk(run, item, key.askId, answer, yourWords)
         : fail('unknown-hold-key', `Unrecognized hold key ${item.holdKey}`)
     }
     case 'heimdall-escalation':

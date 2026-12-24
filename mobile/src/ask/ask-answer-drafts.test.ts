@@ -3,6 +3,7 @@ import type { AskSpec } from '../../../src/shared/fork-ask-question-tool/ask-que
 import {
   askDraftsToPartial,
   buildAskSubmission,
+  hasAnyAskInput,
   initialAskDrafts,
   type AskDrafts
 } from './ask-answer-drafts'
@@ -117,5 +118,61 @@ describe('ask drafts', () => {
       when: { draft: '2026-02-28' },
       ok: { confirm: false }
     })
+  })
+})
+
+describe('hasAnyAskInput', () => {
+  // the lone optional question from the card that went out blank when Submit was pressed early
+  const hideStore: AskSpec = {
+    questions: [
+      {
+        id: 'hide_scope',
+        type: 'select',
+        question:
+          'How far back should Hide store go? Both choices hide store offers from new shopping searches (even cached ones), comparisons, both watch checks, and alerts. You can undo it. I\u2019d pick A: it stops new recommendations and alerts without changing your saved record. General web search stays as-is.',
+        options: [
+          {
+            value: 'forward',
+            label:
+              'A \u00b7 Going forward (my pick): keep past answers and recorded prices as they were.'
+          },
+          {
+            value: 'past',
+            label:
+              'B \u00b7 Hide past matches too: hide old watch hits and prices, and set aside saved answers that showed those offers, so their old verdicts can\u2019t recommend the store.'
+          }
+        ]
+      }
+    ]
+  }
+  const blank = { selected: [], freeText: '', text: '', confirm: null }
+
+  it('is false while the hide-store question is untouched', () => {
+    expect(hasAnyAskInput(hideStore, initialAskDrafts(hideStore, {}))).toBe(false)
+  })
+
+  it('is false when only spaces were typed', () => {
+    expect(hasAnyAskInput(hideStore, { hide_scope: { ...blank, freeText: '   ' } })).toBe(false)
+  })
+
+  it('is true once A is picked', () => {
+    expect(hasAnyAskInput(hideStore, { hide_scope: { ...blank, selected: ['forward'] } })).toBe(
+      true
+    )
+  })
+
+  it('is true for an invalid entry so Submit can flag it', () => {
+    const withEmail: AskSpec = {
+      questions: [
+        ...hideStore.questions,
+        { id: 'mail', type: 'text', question: 'Email?', format: 'email' }
+      ]
+    }
+    expect(
+      hasAnyAskInput(withEmail, {
+        hide_scope: blank,
+        mail: { ...blank, text: 'not-an-email' }
+      })
+    ).toBe(true)
   })
 })

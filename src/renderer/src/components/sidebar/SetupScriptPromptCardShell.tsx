@@ -54,34 +54,32 @@ export function SetupScriptPromptCardShell({
   const [reviewOpen, setReviewOpen] = useState(false)
   const showDetected = !isInspectionError && !sharedSetupIgnored && detectedSetupPreview !== null
   return (
-    <div
-      data-setup-script-prompt-layer=""
-      className="pointer-events-none absolute inset-x-0 bottom-full z-40 px-3 pb-2"
-    >
-      <div className="pointer-events-auto rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-[0_10px_24px_rgba(0,0,0,0.18)]">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm font-semibold leading-snug">
+    <div data-setup-script-prompt-layer="" className="shrink-0 px-3 pb-2">
+      <div className="rounded-lg border border-border bg-card p-2 text-card-foreground">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <p className="shrink-0 text-xs font-semibold leading-snug">
             {translate(
               'auto.components.sidebar.SetupScriptPromptCard.ff1e819a11',
               'Add a setup script'
             )}
           </p>
+          <p className="flex min-w-0 flex-1 items-center gap-1 text-2xs text-muted-foreground">
+            <RepoBadgeMark color={repoBadgeColor} />
+            <span className="truncate">{repoDisplayName}</span>
+          </p>
           <DismissButton onDismiss={onDismiss} />
         </div>
 
-        <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <RepoBadgeMark color={repoBadgeColor} />
-          <span className="truncate font-medium text-foreground">{repoDisplayName}</span>
-        </p>
-
-        <p className="mt-1 text-xs leading-snug text-muted-foreground">
-          <SetupScriptPromptBody
-            isInspectionError={isInspectionError}
-            sharedSetupIgnored={sharedSetupIgnored}
-            isPackageManagerSuggestion={isPackageManagerSuggestion}
-            candidateSource={candidateSource}
-          />
-        </p>
+        {showDetected && detectedSetupPreview.editable ? null : (
+          <p className="mt-1 truncate text-xs leading-snug text-muted-foreground">
+            <SetupScriptPromptBody
+              isInspectionError={isInspectionError}
+              sharedSetupIgnored={sharedSetupIgnored}
+              isPackageManagerSuggestion={isPackageManagerSuggestion}
+              candidateSource={candidateSource}
+            />
+          </p>
+        )}
 
         {showDetected && detectedSetupPreview.editable ? (
           <DetectedSetupPreview

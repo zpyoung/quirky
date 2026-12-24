@@ -8,6 +8,7 @@ import { CHAT_SESSION, REQUEST_ID, chatWithToolRequest } from './avatar-gate.app
 import { AvatarGateError } from './avatar-gate'
 import type { GateBotPort, GateBotPRPort } from './avatar-gate-bots'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
+import { AvatarGateHoldIds } from './avatar-gate-hold-ids'
 import { BILLING_WORKTREE, REMOTE_HOST, createGateHarness } from './avatar-gate.test-fixture'
 
 const BOT_SESSION = 'bot-session'
@@ -301,6 +302,24 @@ describe('the gate with bot sessions', () => {
     expect(own.floor.holds).toEqual([])
     expect(own.rpc.mutations().map((call) => call.method)).toEqual(['loops:steer'])
   })
+  it.each([
+    { name: "an owner's bot", ports: () => botPort() },
+    { name: 'an outsider', ports: () => botPort({ outsider }) }
+  ])('never records a hold for $name as one of the avatar gate own cards', async ({ ports }) => {
+    const ownHolds = new AvatarGateHoldIds()
+    const harness = createGateHarness(null, { bots: ports(), ownHolds })
+    harness.floor.askId = 'ask_bot-hold'
+    harness.floor.outcome = 'declined'
+    await gateError(
+      harness.gate.invoke(BOT_SESSION, {
+        verb: 'loops:steer',
+        args: { loopId: 'loop-billing', text: 'focus on the parser' }
+      })
+    )
+    expect(harness.floor.holds).toHaveLength(1)
+    expect(ownHolds.targetKeyOf('ask_bot-hold')).toBeNull()
+  })
+
   it('shows verbatim outsider input and exact args, and does not mutate when declined', async () => {
     const ports = botPort({ outsider })
     const harness = createGateHarness(null, { bots: ports })

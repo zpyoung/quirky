@@ -3,6 +3,7 @@ import { isPluginPanelTabKey } from '../../../../shared/plugins/plugin-manifest'
 import {
   PANEL_PING_TYPE,
   PANEL_PUSH_TYPE,
+  PANEL_SHOWN_TOPIC,
   PLUGIN_PANEL_FRAME_NAME_PREFIX
 } from '../../../../shared/plugins/plugin-panel-bridge'
 import {
@@ -191,11 +192,25 @@ export function PluginPanelSurface({
     if (!frame) {
       return
     }
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting) {
-        watchdog.start()
-      } else {
-        watchdog.stop()
+    let hidden = false
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          watchdog.start()
+          if (hidden) {
+            frame.contentWindow?.postMessage(
+              {
+                type: PANEL_PUSH_TYPE,
+                pushes: [{ kind: 'publish', topic: PANEL_SHOWN_TOPIC, data: null }]
+              },
+              '*'
+            )
+          }
+          hidden = false
+        } else {
+          watchdog.stop()
+          hidden = true
+        }
       }
     })
     observer.observe(frame)

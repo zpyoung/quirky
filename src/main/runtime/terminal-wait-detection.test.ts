@@ -117,6 +117,21 @@ const LIVE_CODEX_PROMPTS: { name: string; lines: string[]; reason: string }[] = 
     reason: 'agent-update-prompt'
   },
   {
+    // copied from the pane that held a new Codex's brief on the user's Runewright review
+    name: 'Codex 0.178 update',
+    lines: [
+      'Update available · 0.178.0 → 0.179.0',
+      'Release notes: https://github.com/openai/codex/releases/latest',
+      "› 1. Update now (runs `sh -c 's=$(curl -fsSL https://chatgpt.com/codex/install.sh) &&",
+      '     CODEX_NON_INTERACTIVE=1 eval "$s"\'`)',
+      '  2. Skip',
+      '  3. Skip until next version',
+      '',
+      'enter continue · esc skip'
+    ],
+    reason: 'agent-update-prompt'
+  },
+  {
     name: 'cwd selection',
     lines: [
       'Choose working directory to resume this session',

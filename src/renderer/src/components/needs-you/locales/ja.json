@@ -72,12 +72,15 @@
         "opened": "開いたとき",
         "checksGreen": "チェックに成功",
         "cancelled": "キャンセル済み",
-        "withdrawn": "取り下げ済み",
+        "withdrawn": "対応は不要になりました",
+        "sourceUnavailable": "送信元はここでは利用できなくなりました。",
         "timedOut": "期限切れ",
         "sourceGone": "送信元がなくなりました",
         "resolved": "解決済み"
       },
       "cancelFailed": "送信元でキャンセルできませんでした。",
+      "goToFailed": "このウィンドウでは送信元を開けませんでした。",
+      "commandClipped": "Claude の画面にコマンド全体を表示できないため、ターミナルで回答してください。",
       "moreActions": "その他の操作",
       "count": {
         "none": "あなたを待っているものはありません",

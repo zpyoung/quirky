@@ -423,9 +423,12 @@ describe('registerPtyHandlers', () => {
       // present that session as its orchestration caller instead of its own terminal.
       const env = await spawnAndGetEnv(undefined, {
         QUIRKY_AGENT_SESSION_ID: 'a0b1c2d3-0000-4000-8000-00000000abcd',
+        QUIRKY_AGENT_SESSION_PROOF: 'proof-of-that-chat',
         QUIRKY_STRUCTURED_SESSION: '1'
       })
       expect(env.QUIRKY_AGENT_SESSION_ID).toBeUndefined()
+      // session ids are listed publicly, so the proof is what would let a pane pass as that chat
+      expect(env.QUIRKY_AGENT_SESSION_PROOF).toBeUndefined()
       expect(env.QUIRKY_STRUCTURED_SESSION).toBeUndefined()
     })
     it('keeps an explicitly requested Claude child-session stamp on a local spawn', async () => {

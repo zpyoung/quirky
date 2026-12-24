@@ -273,6 +273,17 @@ export class WorkstreamsDb {
     return null
   }
 
+  /** Keeps an old lease's cleanup from ending a replacement scope, even after expiry. */
+  hasNewerUnreleasedLease(scopeId: string, leaseId: string): boolean {
+    return Boolean(
+      this.db
+        .prepare(
+          'SELECT lease_id FROM scope_leases WHERE scope_id = ? AND rowid > (SELECT rowid FROM scope_leases WHERE lease_id = ?) AND released_at IS NULL LIMIT 1'
+        )
+        .get(scopeId, leaseId)
+    )
+  }
+
   saveLease(lease: ScopeLeaseRecord): void {
     this.db
       .prepare(

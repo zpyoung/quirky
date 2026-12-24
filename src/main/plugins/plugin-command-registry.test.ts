@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { fingerprintPluginConsent } from '../../shared/plugins/plugin-consent-fingerprint'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
@@ -261,5 +262,32 @@ describe('PluginCommandRegistry', () => {
 
     expect(registry.list()).toHaveLength(1)
     expect(registry.error(first.pluginKey)).toBeNull()
+  })
+
+  it('keeps the Pipelines panel opener out of search, where its returned panel is ignored', () => {
+    // the user searched "Pipelines", picked "Open Pipelines" and nothing opened
+    const manifest = pluginManifestSchema.parse(
+      JSON.parse(
+        readFileSync('plugins/pipelines/quirky-plugin.json', 'utf8').replace(
+          '__FIRST_V2_HOST__',
+          '1.0.0'
+        )
+      )
+    )
+    const plugin: ValidDiscoveredPlugin = {
+      pluginKey: 'quirky.pipelines',
+      rootDir: '/plugins/pipelines',
+      manifest,
+      consentFingerprint: fingerprintPluginConsent(manifest, 'content-pipelines'),
+      consentContentHash: 'content-pipelines',
+      contentHash: 'content-pipelines',
+      isDev: false
+    }
+    const registry = new PluginCommandRegistry()
+    registry.reconcile([plugin], () => true)
+    expect(registry.list().map((command) => command.title)).not.toContain('Open Pipelines')
+    expect(
+      manifest.contributes.slots?.find((slot) => slot.id === 'settings-pipelines')?.command
+    ).toBe('open')
   })
 })

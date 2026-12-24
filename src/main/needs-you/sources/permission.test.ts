@@ -5,6 +5,10 @@ import { setWorkspaceLabelReader } from './item-origin'
 import { PermissionSource, type HooklessWaitAlert } from './permission'
 import { sourceTestLedger } from './source-test-ledger.test-fixture'
 import { deriveInteractivePrompt } from '../../../shared/agent-hook-listener/interactive-tool'
+import { parseClaudeBashApproval } from '../../../shared/claude-terminal-permission'
+import { CLAUDE_BASH_ROUND24_SCREENS } from '../../../shared/__fixtures__/claude-bash-round24-screens'
+import { CLAUDE_BASH_ROUND29_SCREENS } from '../../../shared/__fixtures__/claude-bash-round29-screens'
+import { CLAUDE_BASH_REMOVAL_WARNING_SCREEN } from '../../../shared/__fixtures__/claude-bash-permission-screens'
 
 const WORKSPACE = { worktreeId: 'repo-1::/work/invoice-rounding', sshHostId: null }
 const PANE = 'tab-1:11111111-1111-4111-8111-111111111111'
@@ -39,13 +43,31 @@ function moved(to: 'needs-you' | 'working' | 'done' | 'rest', at = 5_000): Agent
 
 function setup(workspace = WORKSPACE, readTerminalName?: (paneKey: string) => string | null) {
   const { ledger, dispose } = sourceTestLedger(() => 9_000)
-  const state: { row: AgentStatusIpcPayload | null } = { row: row() }
+  const state: { row: AgentStatusIpcPayload | null; screen?: readonly string[] | null } = {
+    row: row()
+  }
   const alerts: HooklessWaitAlert[] = []
   const source = new PermissionSource({
     ledger: () => ledger,
     readHookRow: () => state.row,
     workspaceOfRow: () => workspace,
     readTerminalName,
+    readApprovalScreen: () => {
+      if (state.screen !== undefined) {
+        return state.screen
+      }
+      const command = parseClaudeBashApproval(state.row?.interactivePrompt)
+      return command
+        ? [
+            'Bash command',
+            ...command.split('\n'),
+            'Do you want to proceed?',
+            '❯ 1. Yes',
+            '  2. No',
+            'tab to amend · esc to cancel'
+          ]
+        : null
+    },
     alertHooklessWait: (alert) => alerts.push(alert),
     now: () => 9_000
   })
@@ -110,6 +132,138 @@ describe('PermissionSource', () => {
       ],
       context: 'I need to rebuild before the tests.'
     })
+    dispose()
+  })
+
+  it.each([...CLAUDE_BASH_ROUND24_SCREENS, ...CLAUDE_BASH_ROUND29_SCREENS])(
+    'keeps $name terminal-only before an answer and displays Claude’s own warning',
+    ({ command, tail, warning, clipped }) => {
+      const { source, state, open, dispose } = setup()
+      state.row = row({
+        state: 'waiting',
+        interactivePrompt: deriveInteractivePrompt('Bash', { command }, 'PermissionRequest')
+      })
+      state.screen = null
+      source.observe(moved('needs-you'))
+      const id = open()[0]?.id
+      expect(open()[0]).toMatchObject({ answerShape: 'none', answerOptions: [] })
+      state.screen = tail
+      source.itemFor(PANE)
+      expect(open()[0]).toMatchObject({
+        id,
+        command,
+        answerShape: 'none',
+        answerOptions: [],
+        permissionWarning: warning ?? '',
+        commandClipped: clipped,
+        context: warning ?? 'I need to rebuild before the tests.'
+      })
+      dispose()
+    }
+  )
+
+  it('keeps a complete dialog terminal-only when Claude warns about the command', () => {
+    const { source, state, open, dispose } = setup()
+    const { command, tail } = CLAUDE_BASH_REMOVAL_WARNING_SCREEN
+    state.row = row({
+      state: 'waiting',
+      interactivePrompt: deriveInteractivePrompt('Bash', { command }, 'PermissionRequest')
+    })
+    state.screen = tail
+    source.observe(moved('needs-you'))
+    expect(open()[0]).toMatchObject({
+      answerShape: 'none',
+      answerOptions: [],
+      context:
+        "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal. Read the command, and don't go ahead if you can't tell what it does. ⚠ Claude Code will automatically block this request in 1:32, to avoid holding up an unattended session"
+    })
+    dispose()
+  })
+
+  const countdownCommand = 'rm $S/*.png; node $S/shot.mjs $S; echo $?; ls $S/*.png'
+  const countdown =
+    '⚠ Claude Code will automatically block this request in 1:32, to avoid holding up an unattended session'
+
+  // neither round showed a countdown alone; this screen takes round 20's countdown without its removal warning
+  it('keeps Yes, No and the agent’s words beside a countdown alone', () => {
+    const { source, state, open, dispose } = setup()
+    state.row = row({
+      state: 'waiting',
+      interactivePrompt: deriveInteractivePrompt(
+        'Bash',
+        { command: countdownCommand },
+        'PermissionRequest'
+      )
+    })
+    state.screen = [
+      ' Bash command',
+      ' Retake the week screenshots',
+      ` ${'╌'.repeat(100)}`,
+      ` │ ${countdownCommand}`,
+      ` ${'╌'.repeat(100)}`,
+      ' ⚠ Claude Code will automatically block this request in 1:32, to avoid holding up an unattended',
+      ' session',
+      ' Do you want to proceed?',
+      ' ❯ 1. Yes',
+      '   2. No',
+      ' tab to amend · ctrl+x r to report unwanted prompt · esc to cancel'
+    ]
+    source.observe(moved('needs-you'))
+    expect(open()[0]).toMatchObject({
+      answerShape: 'allow-deny',
+      permissionWarning: countdown,
+      context: `${countdown}\n\nI need to rebuild before the tests.`
+    })
+    dispose()
+  })
+
+  // round 22's clipped dialog (perm8-terminal.png): the heading has scrolled away and 12 lines are hidden
+  it('shows the removal warning and its countdown on a clipped dialog, with no Yes or No', () => {
+    const { source, state, open, dispose } = setup()
+    const command = `node $S/shot.mjs <<'EOF'\nprocess.exit(0);\nEOF\n${countdownCommand}`
+    state.row = row({
+      state: 'waiting',
+      interactivePrompt: deriveInteractivePrompt('Bash', { command }, 'PermissionRequest')
+    })
+    state.screen = [
+      ' │ process.exit(0);',
+      ' │ EOF',
+      ` │ ${countdownCommand}`,
+      ` ${'╌'.repeat(100)}`,
+      ' │ Dangerous rm operation on possibly-empty variable path: $S/*.png in `rm $S/*.png` (rewrite it as',
+      ' │ "${S:?}"/*.png or use a literal path)',
+      ' ⚠ Claude Code will automatically block this request in 1:10, to avoid holding up an unattended',
+      ' session',
+      ' Do you want to proceed?',
+      ' ❯ 1. Yes',
+      '   2. No',
+      ' ↑ 12 more lines',
+      ' tab to amend · ctrl+x r to report unwanted prompt · esc to cancel'
+    ]
+    source.observe(moved('needs-you'))
+    const warning =
+      'Dangerous rm operation on possibly-empty variable path: $S/*.png in `rm $S/*.png` (rewrite it as "${S:?}"/*.png or use a literal path) ⚠ Claude Code will automatically block this request in 1:10, to avoid holding up an unattended session'
+    expect(open()[0]).toMatchObject({
+      answerShape: 'none',
+      answerOptions: [],
+      permissionWarning: warning,
+      context: warning
+    })
+    dispose()
+  })
+
+  it('removes inline answers when a verified dialog becomes unreadable, without replacing the item', () => {
+    const { source, state, open, dispose } = setup()
+    state.row = row({
+      state: 'waiting',
+      interactivePrompt: deriveInteractivePrompt('Bash', { command: 'pwd' }, 'PermissionRequest')
+    })
+    source.observe(moved('needs-you'))
+    const id = open()[0]?.id
+    expect(open()[0]?.answerShape).toBe('allow-deny')
+    state.screen = null
+    source.itemFor(PANE)
+    expect(open()[0]).toMatchObject({ id, answerShape: 'none', answerOptions: [] })
     dispose()
   })
 
@@ -203,6 +357,60 @@ describe('PermissionSource', () => {
     source.observe(moved('needs-you'))
 
     expect(open()[0]).toMatchObject({ title: 'Pick a region' })
+    dispose()
+  })
+
+  it('shows every question and its choices when Codex asks two at once', () => {
+    const { source, state, open, dispose } = setup()
+    // the Runewright WRK-34 card, as the avatar read it off the Codex screen
+    state.row = row({
+      state: 'waiting',
+      agentType: 'codex',
+      toolName: 'request_user_input_async',
+      toolInput: undefined,
+      lastAssistantMessage: undefined,
+      interactivePrompt: JSON.stringify({
+        questions: [
+          {
+            title: 'What would help you recognise enemies while they move?',
+            options: [
+              'Different shapes for each kind',
+              'Letters inside the dots',
+              'Patterns inside the dots'
+            ]
+          },
+          {
+            title: 'When should the new markings appear?',
+            options: [
+              'Always, keeping the current colours',
+              'Only when I switch them on',
+              'Always, in black and white'
+            ]
+          }
+        ]
+      })
+    })
+
+    source.observe(moved('needs-you'))
+
+    expect(open()).toEqual([
+      expect.objectContaining({
+        title: '2 questions: What would help you recognise enemies while they move?',
+        context: [
+          '1. What would help you recognise enemies while they move?',
+          '   • Different shapes for each kind',
+          '   • Letters inside the dots',
+          '   • Patterns inside the dots',
+          '2. When should the new markings appear?',
+          '   • Always, keeping the current colours',
+          '   • Only when I switch them on',
+          '   • Always, in black and white',
+          '',
+          'Answer them in its terminal (Shift+← opens them), or tell the avatar your choices.'
+        ].join('\n'),
+        answerShape: 'none'
+      })
+    ])
     dispose()
   })
 

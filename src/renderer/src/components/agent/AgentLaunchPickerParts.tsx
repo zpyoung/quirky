@@ -47,11 +47,13 @@ export function LaunchPickerSummary({
   pick,
   details,
   label,
+  mode,
   executionHostId
 }: {
   pick: AgentLaunchPick
   details: readonly (string | undefined)[]
   label: string
+  mode?: { label: string; warning: boolean }
   executionHostId: string
 }) {
   return (
@@ -67,6 +69,17 @@ export function LaunchPickerSummary({
           <span className="hidden shrink-0 @min-[12.5rem]:inline">· {details[2]}</span>
         )}
       </span>
+      {/* the mode never collapses: it is what decides whether the agent asks before acting */}
+      {mode && (
+        <span
+          className={cn(
+            'shrink-0',
+            mode.warning ? 'text-status-warning-foreground' : 'text-muted-foreground'
+          )}
+        >
+          {mode.label}
+        </span>
+      )}
       <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
     </>
   )

@@ -12,6 +12,7 @@ import type { AvatarGate } from './avatar-gate'
 import type { AvatarHome } from './avatar-home'
 import type { AvatarSessionStatePort } from './avatar-session-state-file'
 import type { AvatarStores } from './avatar-stores'
+import type { AvatarGateHoldIds } from './avatar-gate-hold-ids'
 import type { MercuryDispatchOrigin } from '../mercury/mercury-dispatch-origins'
 
 /** The host ledger's caller for wakes and seeds: never a client, so the journal records host origin. */
@@ -115,6 +116,8 @@ export type AvatarRuntimeDeps = {
   now?: () => number
   setTimer?: (run: () => void, delayMs: number) => () => void
   logger?: AvatarRuntimeLogger
+  /** The ask ids of the avatar gate's own cards, so an approval of one can be told from any other. */
+  ownHolds?: Pick<AvatarGateHoldIds, 'targetKeyOf' | 'approvedTargetKeyOf' | 'isReleased'>
 }
 
 export type AvatarThread = { sessionId: string; tabId: string; worktreeId: string }

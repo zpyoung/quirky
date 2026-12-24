@@ -1,9 +1,6 @@
+import { withoutOldClientLine } from '../../../shared/avatar/avatar-agent-contract'
 import { holdKeyOf } from '../../../shared/avatar/avatar-hold-keys'
-import {
-  AVATAR_ORIGINAL_TEXT_MAX,
-  INBOX_ITEM_TITLE_MAX,
-  type InboxItemInput
-} from '../../../shared/avatar/avatar-types'
+import { INBOX_ITEM_TITLE_MAX, type InboxItemInput } from '../../../shared/avatar/avatar-types'
 import { isTerminalAskStatus } from '../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import type { AskRegistryEvent } from '../../../shared/fork-ask-question-tool/ask-question-schema'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
@@ -99,7 +96,9 @@ export class ApprovalSource {
     ) {
       return
     }
-    const text = event.spec.questions.map((question) => question.question).join('\n')
+    const asked = event.spec.questions.map((question) => question.question).join('\n')
+    // this row is drawn by an updated client, so the old-client notice would only send you elsewhere
+    const text = isAvatarFloorRequestId(requestId) ? withoutOldClientLine(asked) : asked
     const [firstLine = text, ...rest] = text.split('\n')
     const requester = APPROVAL_WANTS_TO.exec(firstLine)?.[1]
     const input: InboxItemInput = {
@@ -109,7 +108,7 @@ export class ApprovalSource {
         id: event.askId,
         ...(event.worktreeId ? { worktreeId: event.worktreeId } : {})
       },
-      originalText: text.slice(0, AVATAR_ORIGINAL_TEXT_MAX),
+      originalText: text,
       floor: null,
       blocked: true,
       informational: false,

@@ -137,6 +137,7 @@
     "Pipelines unavailable. {reason}": "Pipelines no está disponible. {reason}",
     "Possible duplicate of {id}": "Posible duplicado de {id}",
     "Possible duplicates": "Posibles duplicados",
+    "Could not check for duplicates.": "No se pudieron comprobar los duplicados.",
     "Possible regression": "Posible regresión",
     "Press N to file an issue, / to search the list, or Escape to return.": "Pulsa N para registrar una incidencia, / para buscar en la lista o Esc para volver.",
     "Preview runs": "Previsualizar ejecuciones",
@@ -304,7 +305,11 @@
     "Follow up after merge": "Hacer seguimiento tras la fusión",
     "Start from scratch": "Empezar de cero",
     "Could not refresh workflow status.": "No se pudo actualizar el estado de la automatización.",
-    "Accepting this revision also enables the rule.": "Si aceptas esta revisión, también se activará la regla."
+    "Accepting this revision also enables the rule.": "Si aceptas esta revisión, también se activará la regla.",
+    "PR #{number} merged": "PR #{number} fusionada",
+    "PR #{number} open": "PR #{number} abierta",
+    "PR #{number} closed": "PR #{number} cerrada",
+    "PR #{number} draft": "PR #{number} borrador"
   },
   "fr": {
     " (detached)": " (détaché)",
@@ -444,6 +449,7 @@
     "Pipelines unavailable. {reason}": "Pipelines indisponible. {reason}",
     "Possible duplicate of {id}": "Doublon possible de {id}",
     "Possible duplicates": "Doublons possibles",
+    "Could not check for duplicates.": "Impossible de vérifier les doublons.",
     "Possible regression": "Régression possible",
     "Press N to file an issue, / to search the list, or Escape to return.": "Appuyez sur N pour créer un ticket, / pour rechercher dans la liste ou Échap pour revenir.",
     "Preview runs": "Prévisualiser les exécutions",
@@ -611,7 +617,11 @@
     "Follow up after merge": "Assurer le suivi après fusion",
     "Start from scratch": "Partir de zéro",
     "Could not refresh workflow status.": "Impossible d’actualiser l’état du flux de travail.",
-    "Accepting this revision also enables the rule.": "Accepter cette révision active aussi la règle."
+    "Accepting this revision also enables the rule.": "Accepter cette révision active aussi la règle.",
+    "PR #{number} merged": "PR #{number} fusionnée",
+    "PR #{number} open": "PR #{number} ouverte",
+    "PR #{number} closed": "PR #{number} fermée",
+    "PR #{number} draft": "PR #{number} brouillon"
   },
   "ja": {
     " (detached)": "（未接続）",
@@ -751,6 +761,7 @@
     "Pipelines unavailable. {reason}": "Pipelines は利用できません。{reason}",
     "Possible duplicate of {id}": "{id} と重複の可能性",
     "Possible duplicates": "重複の可能性",
+    "Could not check for duplicates.": "重複を確認できませんでした。",
     "Possible regression": "再発の可能性",
     "Press N to file an issue, / to search the list, or Escape to return.": "N で課題を登録、/ で一覧を検索、Esc で戻ります。",
     "Preview runs": "実行をプレビュー",
@@ -918,7 +929,11 @@
     "Follow up after merge": "マージ後にフォローアップ",
     "Start from scratch": "最初から作成",
     "Could not refresh workflow status.": "ワークフローの状態を更新できませんでした。",
-    "Accepting this revision also enables the rule.": "このリビジョンを承認すると、ルールも有効になります。"
+    "Accepting this revision also enables the rule.": "このリビジョンを承認すると、ルールも有効になります。",
+    "PR #{number} merged": "PR #{number} マージ済み",
+    "PR #{number} open": "PR #{number} オープン",
+    "PR #{number} closed": "PR #{number} クローズ済み",
+    "PR #{number} draft": "PR #{number} 下書き"
   },
   "ko": {
     " (detached)": " (분리됨)",
@@ -1058,6 +1073,7 @@
     "Pipelines unavailable. {reason}": "Pipelines를 사용할 수 없습니다. {reason}",
     "Possible duplicate of {id}": "{id}와 중복 가능성",
     "Possible duplicates": "중복 가능성",
+    "Could not check for duplicates.": "중복 항목을 확인하지 못했습니다.",
     "Possible regression": "회귀 가능성",
     "Press N to file an issue, / to search the list, or Escape to return.": "N으로 이슈 등록, /로 목록 검색, Esc로 돌아갈 수 있습니다.",
     "Preview runs": "실행 미리 보기",
@@ -1225,7 +1241,11 @@
     "Follow up after merge": "병합 후 후속 작업",
     "Start from scratch": "처음부터 시작",
     "Could not refresh workflow status.": "워크플로 상태를 새로 고칠 수 없습니다.",
-    "Accepting this revision also enables the rule.": "이 수정본을 수락하면 규칙도 활성화됩니다."
+    "Accepting this revision also enables the rule.": "이 수정본을 수락하면 규칙도 활성화됩니다.",
+    "PR #{number} merged": "PR #{number} 병합됨",
+    "PR #{number} open": "PR #{number} 열림",
+    "PR #{number} closed": "PR #{number} 닫힘",
+    "PR #{number} draft": "PR #{number} 초안"
   },
   "zh": {
     " (detached)": "（未连接）",
@@ -1365,6 +1385,7 @@
     "Pipelines unavailable. {reason}": "Pipelines 不可用。{reason}",
     "Possible duplicate of {id}": "可能与 {id} 重复",
     "Possible duplicates": "可能重复",
+    "Could not check for duplicates.": "无法检查重复问题。",
     "Possible regression": "可能复发",
     "Press N to file an issue, / to search the list, or Escape to return.": "按 N 提交问题，按 / 搜索列表，按 Esc 返回。",
     "Preview runs": "预览运行",
@@ -1532,6 +1553,10 @@
     "Follow up after merge": "合并后跟进",
     "Start from scratch": "从头开始",
     "Could not refresh workflow status.": "无法刷新工作流状态。",
-    "Accepting this revision also enables the rule.": "接受此修订也会启用规则。"
+    "Accepting this revision also enables the rule.": "接受此修订也会启用规则。",
+    "PR #{number} merged": "PR #{number} 已合并",
+    "PR #{number} open": "PR #{number} 开放中",
+    "PR #{number} closed": "PR #{number} 已关闭",
+    "PR #{number} draft": "PR #{number} 草稿"
   }
 }

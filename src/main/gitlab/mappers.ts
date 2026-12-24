@@ -231,6 +231,7 @@ type GitLabMRRawForWorkItem = {
   web_url?: string
   url?: string
   updated_at?: string
+  merged_at?: string | null
   source_branch?: string
   target_branch?: string
   author?: { username?: string | null } | null
@@ -264,6 +265,7 @@ export function mapMRToWorkItem(
     url: data.web_url ?? data.url ?? '',
     labels,
     updatedAt: data.updated_at ?? '',
+    ...(data.merged_at ? { mergedAt: data.merged_at } : {}),
     author: data.author?.username ?? null,
     branchName: data.source_branch,
     baseRefName: data.target_branch,

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { clampOrchestrationAskTimeoutMs } from '../../../../../shared/orchestration-ask-timeout'
 import {
   isTerminalAskStatus,
@@ -24,6 +25,7 @@ import { getForcedHandoffPolicy } from '../../../../fork-ask-question-tool/force
 import type { OrchestrationDb } from '../../../orchestration/db'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import type { DispatchContextRow } from '../../../orchestration/types'
+import type { OrchestrationCompatibilityEvidence } from '../../../../../shared/orchestration-compatibility-evidence'
 import type { QuirkyRuntimeService } from '../../../quirky-runtime'
 import { envelopeFromAskRow, unknownAskEnvelope } from './ask-envelope-from-row'
 import type { AskAttribution } from './ask-pane-attribution'
@@ -117,6 +119,35 @@ export function resolveHandoffDispatch(
     resolveIdentityDispatch(db, attribution.dispatchLookupHandle, attribution.paneKey) ??
     findActiveDispatchForWorktree(db, attribution.worktreeId)
   return dispatch ? handoffOriginFor(db, dispatch, attribution.dispatchLookupHandle) : null
+}
+
+/**
+ * The hand-off for a worker whose terminal was restored after a restart, so this runtime no longer
+ * holds its launch token. The dispatch the host started it for keeps that token's hash, and only a
+ * match counts. It goes to the run's coordinator only where it would have before the restart: a
+ * forced run, or no Quirky window to show it to the owner. It never carries a pane or project.
+ */
+export function resolveRestoredWorkerHandoff(
+  runtime: QuirkyRuntimeService,
+  evidence: OrchestrationCompatibilityEvidence | undefined,
+  localWindowOpen: boolean
+): AskHandoffOrigin | null {
+  const handle = evidence?.terminalHandle?.trim() ?? ''
+  const paneKey = evidence?.paneKey?.trim() ?? ''
+  const launchToken = evidence?.launchToken?.trim() ?? ''
+  if (!handle || !paneKey || !launchToken) {
+    return null
+  }
+  const db = runtime.getOrchestrationDb()
+  const dispatch = resolveIdentityDispatch(db, handle, paneKey)
+  const launchTokenHash = createHash('sha256').update(launchToken).digest('hex')
+  if (!dispatch?.launch_token_hash || dispatch.launch_token_hash !== launchTokenHash) {
+    return null
+  }
+  if (localWindowOpen && !getForcedHandoffPolicy()?.isForcedRun(dispatch.run_id)) {
+    return null
+  }
+  return handoffOriginFor(db, dispatch, dispatch.assignee_handle ?? handle)
 }
 
 /**

@@ -30,7 +30,10 @@ import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../shared/startup-cwd-fa
 import { structuredCallerFor } from './structured-agent-session-gate'
 import { createStructuredAgentSessionForWorktree } from './structured-agent-session-create'
 import { commitStructuredAgentSessionLaunchPrompt } from './agent-launch-structured-prompt'
-import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt'
+import {
+  deliverTerminalAgentLaunchPrompt,
+  skipLaunchedCodexUpdatePrompt
+} from './agent-launch-terminal-prompt'
 import { AgentLaunchSessionAlreadyExistsError } from '../../../../shared/agent-launch-session-already-exists'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../shared/agent-session-create-capabilities'
 import { createStructuredAgentSessionId } from '../../../../shared/structured-agent-session-create'
@@ -220,6 +223,9 @@ export function agentLaunchSurfaceFactory(
         // that rode the command line reached the agent, which is stopped a moment after it starts.
         await context.runtime.closeTerminal(terminal.handle).catch(() => {})
         throw new AgentLaunchTabClosedError()
+      }
+      if (promptRodeLaunchCommand && agent === 'codex') {
+        void skipLaunchedCodexUpdatePrompt({ runtime: context.runtime, handle: terminal.handle })
       }
       return {
         handle: terminal.handle,

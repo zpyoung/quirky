@@ -5,6 +5,7 @@ import {
   scopeChangesResult,
   scopeGetParams,
   scopeGetResult,
+  scopeReleaseParams,
   scopeReportParams,
   scopeReportResult,
   scopeRequestDecisionParams,
@@ -24,6 +25,11 @@ import type { WorkstreamDecisions } from '../domain/workstream-decisions'
 import type { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import type { ScopeLeaseRecord, WorkstreamRecord } from '../domain/workstream-types'
 import type { WorkstreamsDb } from '../store/workstreams-db'
+import {
+  deliverPipelineHandoffs,
+  PIPELINE_APPLIED_REPORT_KIND,
+  queuePipelineHandoff
+} from '../domain/pipeline-handoff-delivery'
 import { acquireScopeLease, releaseScopeLease } from './scope-lease-ops'
 
 export type ScopeProviderPorts = {
@@ -131,8 +137,22 @@ export class WorkstreamsScopeProvider {
     )
   }
 
-  release(projectKey: string, rawInput: unknown): Promise<ScopeReleaseResult> {
-    return releaseScopeLease(this.db, this.ports.executionLeases, this.nowMs, projectKey, rawInput)
+  async release(projectKey: string, rawInput: unknown): Promise<ScopeReleaseResult> {
+    const params = scopeReleaseParams.parse(rawInput)
+    const result = await releaseScopeLease(
+      this.db,
+      this.ports.executionLeases,
+      this.nowMs,
+      projectKey,
+      params
+    )
+    if (result.status !== 'refused') {
+      const lease = this.db.getLease(params.leaseId)
+      if (lease) {
+        await this.decisions.withdrawRequestedDecisions(projectKey, params.scopeId, lease)
+      }
+    }
+    return result
   }
 
   async startWorker(projectKey: string, rawInput: unknown): Promise<ScopeStartWorkerResult> {
@@ -166,6 +186,9 @@ export class WorkstreamsScopeProvider {
         code: ws.restricted ? 'restricted_scope_violation' : 'not_found',
         reason: `Member ${params.memberKey} is not in scope ${ws.id}.`
       })
+    }
+    if (ws.restricted) {
+      await this.endEarlierOneOffWorkers(projectKey, ws, params.operationId)
     }
     const activeWorkers = ws.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt).length
     if (activeWorkers >= ws.workerCap) {
@@ -251,6 +274,36 @@ export class WorkstreamsScopeProvider {
     return result
   }
 
+  /**
+   * A one-off run asks for one agent per stage, in turn, and only once the stage before it was
+   * handed over, so its earlier agents are closed to give their slot to the next one.
+   */
+  private async endEarlierOneOffWorkers(
+    projectKey: string,
+    ws: WorkstreamRecord,
+    operationId: string
+  ): Promise<void> {
+    const live = ws.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt)
+    const toEnd = live.slice(0, Math.max(0, live.length - ws.workerCap + 1))
+    if (toEnd.length === 0) {
+      return
+    }
+    const prevRev = ws.revision
+    for (const session of toEnd) {
+      if (this.ports.sessions) {
+        await this.ports.sessions.stop({
+          operationId: `scope-worker-handover:${operationId}:${session.sessionId}`,
+          projectKey,
+          sessionId: session.sessionId
+        })
+      }
+      session.stoppedAt = new Date(this.nowMs()).toISOString()
+    }
+    ws.revision += 1
+    ws.updatedAt = this.nowMs()
+    this.db.updateWorkstreamCas(ws, prevRev)
+  }
+
   report(projectKey: string, rawInput: unknown): ScopeReportResult {
     const params = scopeReportParams.parse(rawInput)
     const prior = this.db.getReceipt(projectKey, `scope.report:${params.operationId}`)
@@ -293,6 +346,9 @@ export class WorkstreamsScopeProvider {
         reason: recorded.reason
       })
     }
+    if (params.kind === PIPELINE_APPLIED_REPORT_KIND) {
+      queuePipelineHandoff(this.db, recorded.workstream, recorded.activityId, this.nowMs())
+    }
     const result: ScopeReportResult = scopeReportResult.parse({
       status: 'recorded',
       operationId: params.operationId,
@@ -306,6 +362,11 @@ export class WorkstreamsScopeProvider {
       this.nowMs()
     )
     return result
+  }
+
+  /** Hands queued pipeline-applied reports to each workstream's coordinator session. */
+  async deliverPipelineHandoffs(projectKey: string): Promise<void> {
+    await deliverPipelineHandoffs(this.db, this.ports.sessions, projectKey, this.nowMs)
   }
 
   async requestDecision(
@@ -337,7 +398,7 @@ export class WorkstreamsScopeProvider {
       projectKey,
       workstreamId: params.scopeId,
       expectedEpoch: params.expectedEpoch,
-      question: `${params.title}\n\n${params.body}`.slice(0, 2000),
+      question: `${check.ws.name}: ${params.title}\n\n${params.body}`.slice(0, 2000),
       options: params.options,
       floor: params.floor === 'required-stage' ? 'irreversible' : null,
       correlationId: params.correlationId,
@@ -349,6 +410,29 @@ export class WorkstreamsScopeProvider {
         operationId: params.operationId,
         code: filed.code === 'epoch_mismatch' ? 'epoch_mismatch' : 'scope_inactive',
         reason: filed.reason
+      })
+    }
+    this.db.saveReceipt(
+      projectKey,
+      `scope.decision-owner:${filed.decision.id}`,
+      'scope.decision-owner',
+      check.lease.leaseId,
+      this.nowMs()
+    )
+    const current = this.validateLease(
+      projectKey,
+      params.leaseId,
+      params.token,
+      params.scopeId,
+      params.expectedEpoch
+    )
+    if (!current.ok) {
+      await this.decisions.withdrawRequestedDecisions(projectKey, params.scopeId, check.lease)
+      return scopeRequestDecisionResult.parse({
+        status: 'refused',
+        operationId: params.operationId,
+        code: current.code,
+        reason: current.reason
       })
     }
     const result: ScopeRequestDecisionResult = scopeRequestDecisionResult.parse({

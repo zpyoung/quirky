@@ -285,15 +285,30 @@ describe('a bot messaging the owning session', () => {
     const harness = createGateHarness(null, { bots: botPort(world) })
     await message(harness, 'Please push the fix.')
     const sends = harness.rpc.calls.filter(({ method }) => method === 'terminal.send')
+    // one guarded prompt, so the host confirms Claude took it instead of leaving it in the box
     expect(sends.map(({ params }) => params)).toEqual([
       {
         terminal: 'term-owner',
         text: 'From your bot Shepherd:\nPlease push the fix.',
+        enter: true,
+        agentPrompt: true,
         requireAgentStatus: 'sendable'
-      },
-      { terminal: 'term-owner', enter: true, requireAgentStatus: 'sendable' }
+      }
     ])
     expect(harness.agent.terminalWrites).toEqual(['term-owner'])
+  })
+
+  it('refuses when the agent has not confirmed the submission, saying it may sit in the box', async () => {
+    const world = newWorld({ owner: terminalOwner() })
+    const harness = createGateHarness(null, { bots: botPort(world) })
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'terminal.send', () => {
+      throw new Error('agent_prompt_stalled')
+    })
+    const error = await gateError(message(harness, 'Please push the fix.'))
+    expect(error.code).toBe('avatar_state_changed')
+    expect(error.message).toContain('may still be in its input box')
+    expect(harness.rpc.calls.filter(({ method }) => method === 'terminal.send')).toHaveLength(1)
+    expect(world.rates.size).toBe(0)
   })
 
   it('refuses a terminal that is not taking input, and records no rate row', async () => {

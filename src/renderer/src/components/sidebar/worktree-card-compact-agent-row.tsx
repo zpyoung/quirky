@@ -7,7 +7,7 @@ import { RowAgentIdentityIcon } from './worktree-agent-row-identity-icon'
 import { resolveRowAgentIdentity, rowAgentIdentityLabel } from './worktree-agent-row-type'
 import { cn } from '@/lib/utils'
 import { getAgentDotState } from './worktree-card-agent-summary'
-import { getAgentRowPrimaryText } from '@/lib/agent-row-primary-text'
+import { dashboardPromptText, nonEmpty } from '@/components/dashboard/dashboard-card-labels'
 import { formatAgentToolPreview } from '@/lib/agent-row-tool-preview'
 import { agentNoUpdateLabel } from '../../../../shared/agent-row-decay-state'
 import { useAgentRowConversationName } from '@/components/dashboard/use-agent-row-conversation-name'
@@ -24,12 +24,24 @@ import {
 } from '../../../../shared/program-status/presentation'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 
-function getCompactAgentPrimary(
+/** The row's job: a name the user gave wins as typed; inferred names and prompts lose handoff wrappers. */
+export function getCompactAgentPrimary(
   agent: DashboardAgentRowData,
   conversationName: string | null
 ): string {
-  const prompt = conversationName ?? getAgentRowPrimaryText(agent.entry)
-  return prompt || agentStateLabel(getAgentDotState(agent))
+  if (conversationName === null) {
+    return nonEmpty(dashboardPromptText(agent.entry)) || agentStateLabel(getAgentDotState(agent))
+  }
+  const userGivenName =
+    conversationName === agent.tab.customTitle?.trim() ||
+    conversationName === agent.tab.quickCommandLabel?.trim()
+  return (
+    (userGivenName
+      ? conversationName
+      : nonEmpty(dashboardPromptText({ prompt: conversationName }))) ||
+    nonEmpty(dashboardPromptText(agent.entry)) ||
+    agentStateLabel(getAgentDotState(agent))
+  )
 }
 
 export function getCompactAgentSecondary(

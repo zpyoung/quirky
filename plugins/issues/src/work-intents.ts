@@ -9,7 +9,10 @@ import { IssuesError } from './issues-error'
 import { upsertLink } from './issues-relations'
 import type { ProjectCatalog } from './projects'
 import { resolveProjectKey } from './issue-project-resolution'
+import { buildIssueStartPrompt } from './issue-start-prompt'
+import { readActivity } from './issues-activity'
 
+const MAX_WORK_PROMPT = 32_768
 const hash = z.string().regex(/^[a-f0-9]{64}$/)
 const base = {
   projectKey: z.string().min(1),
@@ -32,6 +35,7 @@ const confirm = z.strictObject({ projectKey: base.projectKey, digest: hash })
 const snapshot = z.strictObject({
   selection: plan,
   brief: z.string().min(1).max(300),
+  prompt: z.string().min(1).max(MAX_WORK_PROMPT).optional(),
   tracker: referenceSchema.extend({ namespace: z.literal('quirky.issues') })
 })
 const intentSchema = z.object({
@@ -61,15 +65,50 @@ function describe(intent: Intent) {
   if (intent.digest !== fingerprint(intent.subject, intent.payload, intent.expires_at)) {
     throw new IssuesError('conflict', 'Damaged operation')
   }
-  const { selection, brief, tracker } = snapshot.parse(JSON.parse(intent.payload))
+  const { selection, brief, prompt, tracker } = snapshot.parse(JSON.parse(intent.payload))
   return {
-    request: { ...selection, brief, tracker },
+    request: { ...selection, brief, tracker, ...(prompt ? { prompt } : {}) },
     subject: intent.subject,
     status: intent.status,
     expiresAt: intent.expires_at,
     digest: intent.digest,
     reference: intent.reference
   }
+}
+// the host refuses a request whose input is larger than this as JSON
+const MAX_REQUEST_BYTES = 65_536
+type Selection = z.infer<typeof plan>
+type Approval = { subject: string; digest: string; expiresAt: number }
+function providerInput(
+  request: Selection,
+  saved: Pick<z.infer<typeof snapshot>, 'brief' | 'prompt' | 'tracker'>,
+  approval: Approval
+) {
+  return {
+    operationId: request.operationId,
+    workspace: request.workspace,
+    brief: saved.brief,
+    ...(saved.prompt ? { prompt: saved.prompt } : {}),
+    tracker: saved.tracker,
+    approval,
+    ...('definition' in request ? { definition: request.definition } : {})
+  }
+}
+function workPrompt(
+  issue: Parameters<typeof buildIssueStartPrompt>[0],
+  activity: Parameters<typeof buildIssueStartPrompt>[1],
+  input: (prompt: string) => ReturnType<typeof providerInput>,
+  workspaceLine: string
+) {
+  const withWorkspace = (text: string) => [text, workspaceLine].join('\n\n')
+  const fits = (text: string) => {
+    const prompt = withWorkspace(text)
+    return (
+      prompt.length <= MAX_WORK_PROMPT &&
+      new TextEncoder().encode(JSON.stringify(input(prompt))).length <= MAX_REQUEST_BYTES
+    )
+  }
+  return withWorkspace(buildIssueStartPrompt(issue, activity, fits))
 }
 function checkWorkspace(request: z.infer<typeof plan>, catalog: ProjectCatalog) {
   if (resolveProjectKey({ workspace: request.workspace }, catalog) !== request.projectKey) {
@@ -101,14 +140,27 @@ function stage(store: IssueStore, subject: string, catalog: ProjectCatalog, inpu
     if (issue.revision !== request.revision) {
       throw new IssuesError('conflict', 'Issue revision changed')
     }
+    const expires = now + 10 * 60_000
+    const title = brief(issue.title)
+    const tracker = { namespace: 'quirky.issues' as const, ...referenceOf(issue) }
+    const approval = { subject, digest: '0'.repeat(64), expiresAt: expires }
     const payload = JSON.stringify(
       snapshot.parse({
         selection: request,
-        brief: brief(issue.title),
-        tracker: { namespace: 'quirky.issues', ...referenceOf(issue) }
+        brief: title,
+        ...(request.provider === 'quirky.workstreams'
+          ? {
+              prompt: workPrompt(
+                issue,
+                readActivity(db, issue.uid, issue.id),
+                (prompt) => providerInput(request, { brief: title, prompt, tracker }, approval),
+                `Workspace: ${request.workspace}`
+              )
+            }
+          : {}),
+        tracker
       })
     )
-    const expires = now + 10 * 60_000
     db.prepare(`INSERT INTO work_intents(project_key,operation,subject,payload,expires_at,digest,status)
     VALUES(?,?,?,?,?,?,'pending')`).run(
       projectKey,
@@ -190,7 +242,7 @@ export async function runWorkCommand(
           const response = await context.availability.check({
             pluginKey,
             name,
-            version: 1,
+            version: pluginKey === 'quirky.workstreams' && name === 'work.create' ? 2 : 1,
             projectKey
           })
           if (!response.available) {
@@ -241,7 +293,13 @@ export async function runWorkCommand(
   }
   checkWorkspace(request, catalog)
   const send = (name: string, body: Record<string, unknown>) =>
-    context.requests.send({ name, pluginKey, projectKey, version: 1, input: body })
+    context.requests.send({
+      name,
+      pluginKey,
+      projectKey,
+      version: name === 'work.create' && request.prompt ? 2 : 1,
+      input: body
+    })
   const prepared = store.write(Date.now(), (scope) => {
     const current = read()
     if (current.status !== 'pending') {
@@ -277,18 +335,14 @@ export async function runWorkCommand(
   let refusal: string | undefined
   try {
     const start = () =>
-      send(pluginKey === 'quirky.workstreams' ? 'work.create' : 'runs.start', {
-        operationId,
-        workspace: request.workspace,
-        brief: request.brief,
-        tracker: request.tracker,
-        approval: {
+      send(
+        pluginKey === 'quirky.workstreams' ? 'work.create' : 'runs.start',
+        providerInput(request, request, {
           subject: caller.subject,
           digest: approval.digest,
           expiresAt: prior.expiresAt
-        },
-        ...('definition' in request ? { definition: request.definition } : {})
-      })
+        })
+      )
     let response = prepared.dispatch ? await start() : await send('operations.get', { operationId })
     if (!prepared.dispatch && response.available) {
       const outcome =

@@ -126,11 +126,42 @@ describe('interleaveAvatarFeed', () => {
     const turns = [turn('t1', at(4, 9)), turn('t2', at(4, 15))]
     const placed = interleaveAvatarFeed(turns, { state: null, rules, log }, NO_JOURNAL)
     expect(placed.map(types)).toEqual([
-      ['avatar-day', 'avatar-action', 'avatar-rule-suggestion'],
-      ['avatar-rule-confirm', 'avatar-batch', 'avatar-settled']
+      ['avatar-day', 'avatar-action'],
+      ['avatar-rule-confirm', 'avatar-batch', 'avatar-settled', 'avatar-rule-suggestion']
     ])
     const settled = placed[1].blocks[2]
     expect(settled.type === 'avatar-settled' && settled.reopened).toBe(true)
+  })
+
+  it('keeps an old proposed rule after the latest user message, even outside loaded history', () => {
+    const yes = turn('yes', at(23, 12, 20))
+    yes.user = {
+      itemId: 'user-yes',
+      revision: 1,
+      sequence: 1,
+      observedAt: yes.at,
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Yes to the digest start rule' }]
+      }
+    }
+    const proposal = rule({
+      text: 'Start the digest service the normal way, never with HOME= set in front of the command. Tell any agent that will start or restart it. Proposed after reading the pending questions.',
+      createdAt: at(23, 12)
+    })
+    const feed = { state: null, rules: { rules: [proposal], workstreamRules: [] }, log: [] }
+    const placed = interleaveAvatarFeed([turn('earlier', at(23, 12, 10)), yes], feed, NO_JOURNAL)
+    expect(types(placed[0])).not.toContain('avatar-rule-suggestion')
+    expect(placed[1].user).toBe(yes.user)
+    expect(placed[1].blocks.at(-1)).toEqual({ type: 'avatar-rule-suggestion', rule: proposal })
+    const confirmed = { ...proposal, state: 'active' as const, confirmedAt: at(23, 12, 22) }
+    const after = interleaveAvatarFeed(
+      [yes],
+      { ...feed, rules: { rules: [confirmed], workstreamRules: [] } },
+      NO_JOURNAL
+    )
+    expect(types(after[0])).toEqual(['avatar-day', 'avatar-rule-confirm'])
   })
 
   it('leaves out rows older than the first turn', () => {

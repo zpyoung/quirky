@@ -1,7 +1,6 @@
 import {
   AVATAR_BLOCKED_DEADLINE_MS,
   AVATAR_DELIVERY_DEADLINE_MS,
-  AVATAR_ORIGINAL_TEXT_MAX,
   AVATAR_RESOLVED_ITEM_RETENTION_MS,
   INBOX_ITEM_TITLE_MAX,
   type InboxItem,
@@ -17,6 +16,8 @@ import {
   type NeedsYouSurface
 } from '../../shared/needs-you/needs-you-types'
 import { isJudgmentKind, type AvatarHold, type AvatarHoldPersistence } from '../avatar/avatar-hold'
+import { isAvatarPullRequestReport } from '../avatar/avatar-follow-up-report'
+import { clippedForNeedsYou } from '../../shared/needs-you/needs-you-text-clip'
 import { createTimeOrderedId } from '../time-ordered-id'
 
 const OPEN_STATES: readonly InboxItemState[] = ['direct', 'held', 'batched', 'delivered-direct']
@@ -53,10 +54,12 @@ function withDerivedResolution(item: InboxItem): InboxItem {
 function bounded(input: InboxItemInput): InboxItemInput {
   return {
     ...input,
+    originalText: clippedForNeedsYou(input.originalText),
     ...(input.title === undefined ? {} : { title: input.title.slice(0, INBOX_ITEM_TITLE_MAX) }),
-    ...(input.context === undefined
+    ...(input.context === undefined ? {} : { context: clippedForNeedsYou(input.context) }),
+    ...(input.permissionWarning === undefined
       ? {}
-      : { context: input.context.slice(0, AVATAR_ORIGINAL_TEXT_MAX) })
+      : { permissionWarning: clippedForNeedsYou(input.permissionWarning) })
   }
 }
 
@@ -242,11 +245,15 @@ export class NeedsYouLedger {
       }
       const [updated] = this.deps.persistence.transition([existing.id], OPEN_STATES, (open) => ({
         ...open,
-        originalText: input.originalText.slice(0, AVATAR_ORIGINAL_TEXT_MAX),
+        originalText: input.originalText,
         blocked: input.blocked,
         informational: input.informational,
         ...(input.title === undefined ? {} : { title: input.title }),
         ...(input.context === undefined ? {} : { context: input.context }),
+        ...(input.permissionWarning === undefined
+          ? {}
+          : { permissionWarning: input.permissionWarning }),
+        ...(input.commandClipped === undefined ? {} : { commandClipped: input.commandClipped }),
         ...(input.command === undefined ? {} : { command: input.command }),
         ...(input.answerOptions === undefined ? {} : { answerOptions: input.answerOptions }),
         ...(input.origin === undefined ? {} : { origin: input.origin })
@@ -259,7 +266,6 @@ export class NeedsYouLedger {
     const at = this.now()
     const saved = this.deps.persistence.save({
       ...input,
-      originalText: input.originalText.slice(0, AVATAR_ORIGINAL_TEXT_MAX),
       id: createTimeOrderedId('itm_', at),
       hostId: this.deps.hostId,
       remoteItemId: null,
@@ -305,11 +311,11 @@ export class NeedsYouLedger {
   }
 
   private ownItems(states: readonly InboxItemState[]): InboxItem[] {
-    return this.deps.hold.items(states)
+    return this.deps.hold.items(states).filter((item) => !isAvatarPullRequestReport(item))
   }
 
   private emit(item: InboxItem): void {
-    if (item.hostId !== this.deps.hostId) {
+    if (item.hostId !== this.deps.hostId || isAvatarPullRequestReport(item)) {
       return
     }
     const view = toView(item)

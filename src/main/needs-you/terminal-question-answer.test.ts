@@ -2,6 +2,10 @@ import '../runtime/rpc/unused-default-rpc-methods.test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makePaneKey } from '../../shared/stable-pane-id'
 import { parseCodexAsyncChoice } from '../../shared/codex-async-question-input'
+import {
+  TERMINAL_REPLY_SOURCE_KIND,
+  acceptsTerminalReply
+} from '../../shared/needs-you/needs-you-types'
 import { agentHookServer, _internals } from '../agent-hooks/server'
 import { buildBody } from '../agent-hooks/server.test-fixtures'
 import {
@@ -27,7 +31,12 @@ import {
   pendingAvatarChatReport,
   pendingAvatarChatReports
 } from '../avatar/avatar-chat-follow-up'
-import { AVATAR_BATCH_WINDOW_MS, type InboxBatch } from '../../shared/avatar/avatar-types'
+import {
+  AVATAR_BATCH_WINDOW_MS,
+  AVATAR_ORIGINAL_TEXT_MAX,
+  INBOX_ITEM_TITLE_MAX,
+  type InboxBatch
+} from '../../shared/avatar/avatar-types'
 import { AGENT_DONE_QUIET_MS } from '../../shared/agent-transitions'
 import { writePtyFromRuntimeController } from '../ipc/pty/runtime/operations'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../ipc/pty/provider/registry'
@@ -75,6 +84,20 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+function wrapAt(text: string, width: number): string[] {
+  const lines: string[] = []
+  let line = ''
+  for (const word of text.split(' ')) {
+    if (line && `${line} ${word}`.length > width) {
+      lines.push(line)
+      line = word
+    } else {
+      line = line ? `${line} ${word}` : word
+    }
+  }
+  return [...lines, line]
+}
+
 async function setup(
   {
     expanded = false,
@@ -82,7 +105,20 @@ async function setup(
     acknowledge = true,
     title = TITLE,
     options = OPTIONS,
-    settleWrites = true
+    settleWrites = true,
+    free = false,
+    extra = {}
+  }: {
+    expanded?: boolean
+    selected?: number
+    acknowledge?: boolean
+    title?: string
+    options?: string[]
+    settleWrites?: boolean
+    /** Codex asks one question with no choices and takes a typed answer in its editor. */
+    free?: boolean
+    /** Fields an agent adds beside the question it asks, or beside the questions list. */
+    extra?: { question?: Record<string, unknown>; input?: Record<string, unknown> }
   } = {},
   suppliedLedger?: NeedsYouLedger
 ) {
@@ -98,7 +134,8 @@ async function setup(
     otherDraft: '',
     submittedMainDraft: '',
     projectDraft: true,
-    avatarReply: false
+    avatarReply: false,
+    freeAnswer: ''
   }
   let post: (payload: Record<string, unknown>) => void = () => {}
   const onWrite: Parameters<typeof createAgentPromptSubmissionRuntime>[0] = (runtime, data) => {
@@ -110,6 +147,8 @@ async function setup(
       editor.selected += 1
     } else if (data === '\x1b[A') {
       editor.selected -= 1
+    } else if (free && editor.expanded && !data.startsWith('\x1b') && data !== '\r') {
+      editor.freeAnswer += data
     } else if (data === '\r' && !editor.expanded && !editor.avatarReply) {
       editor.submittedMainDraft = editor.mainDraft
       post({ hook_event_name: 'UserPromptSubmit', prompt: editor.mainDraft })
@@ -120,7 +159,7 @@ async function setup(
           {
             questionItemId: JSON.stringify(['request_user_input_async', 'boss-call', 0]),
             question: title,
-            answer: options[editor.selected]?.trim()
+            answer: free ? editor.freeAnswer : options[editor.selected]?.trim()
           }
         ])}\n</send_user_message_question_reply>`
       })
@@ -203,12 +242,17 @@ async function setup(
     detector.attach(agentHookServer)
   )
   post({ hook_event_name: 'UserPromptSubmit', prompt: 'Suggest three bosses and let me pick.' })
-  const ask = (id = 'boss-call') =>
+  const ask = (id = 'boss-call', askedTitle = title) =>
     post({
       hook_event_name: 'PreToolUse',
       tool_name: 'request_user_input_async',
       tool_use_id: id,
-      tool_input: { questions: [{ title, options }] }
+      tool_input: {
+        ...extra.input,
+        questions: [
+          { ...(free ? { title: askedTitle } : { title: askedTitle, options }), ...extra.question }
+        ]
+      }
     })
   ask()
   post({
@@ -220,6 +264,13 @@ async function setup(
   if (!item) {
     throw new Error('The terminal question did not reach Needs you')
   }
+  // the WRK-21 editor as rounds/14/screen/0140.png (empty) and 0141.png (typed) show it
+  const freeEditorLines = () => [
+    '• Queued follow-up inputs',
+    ...wrapAt(editor.title, 96),
+    editor.freeAnswer || 'Type your answer',
+    'enter submit   ^] skip   ⇧→ main prompt'
+  ]
   const editorLines = () => [
     'Queued follow-up inputs',
     editor.title,
@@ -234,12 +285,17 @@ async function setup(
     truncated: false,
     nextCursor: null,
     source: editor.unreadable ? 'screen-unavailable' : 'screen',
-    ...(editor.projectDraft && editor.expanded && editor.selected === options.length
+    ...(editor.projectDraft && editor.expanded && editor.selected === options.length && !free
       ? { draft: editor.otherDraft }
+      : {}),
+    ...(editor.projectDraft && editor.expanded && free && editor.freeAnswer
+      ? { draft: editor.freeAnswer }
       : {}),
     ...(!editor.expanded && editor.mainDraft ? { draft: editor.mainDraft } : {}),
     tail: editor.expanded
-      ? editorLines()
+      ? free
+        ? freeEditorLines()
+        : editorLines()
       : [
           ...(editor.quotedTranscript ? editorLines() : []),
           'Queued follow-up inputs',
@@ -653,11 +709,218 @@ describe('terminal choices in Needs you', () => {
     expect(rig.item.answerOptions).toBeUndefined()
   })
 
+  it('shows the choice question Codex will answer, not a differing `question` beside it', async () => {
+    const rig = await setup({ extra: { question: { question: 'Should I tidy the README?' } } })
+    expect(rig.item).toMatchObject({ title: TITLE, answerOptions: expect.any(Array) })
+    expect(rig.item.command).toBeUndefined()
+  })
+
   it('keeps overlapping questions terminal-only rather than guessing which page has focus', async () => {
     const rig = await setup()
     rig.ask('another-call')
     const current = agentHookServer.getStatusSnapshotForPane(rig.paneKey)[0]
     expect(parseCodexAsyncChoice(current?.interactivePrompt)).toBeNull()
     expect(rig.ledger.snapshot()[0]).toMatchObject({ answerShape: 'none' })
+  })
+})
+
+// rounds/14/screen/0139.png to 0141.png: Codex still working, one question open behind Shift+Left
+const WRK_21 =
+  'Where can I post the WRK-21 note? GitHub lists no open issues, Quirky shows no linked issue, and the Mac instructions rule out Linear and Jira. If WRK uses a local project plugin, what’s its key?'
+const WRK_21_REPLY = "Put it as a comment on pull request #37, that's enough."
+
+describe('typed answers to a Codex question without choices', () => {
+  it.each(['desktop', 'phone'] as const)(
+    'types the %s reply into the WRK-21 editor and waits for Codex to take it',
+    async (surface) => {
+      const rig = await setup({ free: true, title: WRK_21 })
+      setNeedsYouLedger(rig.ledger)
+      expect(rig.item).toMatchObject({
+        title: WRK_21,
+        answerShape: 'none',
+        source: { kind: TERMINAL_REPLY_SOURCE_KIND }
+      })
+      expect(acceptsTerminalReply(rig.item)).toBe(true)
+      const commit = vi.fn().mockResolvedValue(undefined)
+      const reserve = vi
+        .spyOn(rig.runtime, 'beginMobileInputFloor')
+        .mockImplementation(() => ({ commit, rollback: () => {} }))
+      const dispatcher = new RpcDispatcher({ runtime: rig.runtime, methods: NEEDS_YOU_METHODS })
+      const answer = dispatcher.dispatch(
+        {
+          id: 'answer-wrk-21',
+          authToken: '',
+          method: 'needsYou.answer',
+          params: { itemId: rig.item.id, text: WRK_21_REPLY, surface }
+        },
+        surface === 'phone'
+          ? { pairedDeviceId: 'phone-1', clientKind: 'mobile', callerScope: { kind: 'mobile' } }
+          : { caller: DESKTOP_RPC_CALLER }
+      )
+      await vi.runAllTimersAsync()
+      await expect(answer).resolves.toMatchObject({
+        ok: true,
+        result: { item: { state: 'resolved', resolution: { by: 'you', surface } } }
+      })
+      expect(rig.writes).toEqual(['\x1b[1;2D', WRK_21_REPLY, '\r'])
+      expect(rig.editor.submittedMainDraft).toBe('')
+      if (surface === 'phone') {
+        expect(reserve).toHaveBeenCalledWith('pty-prompt', 'phone-1')
+        expect(commit).toHaveBeenCalled()
+      } else {
+        expect(reserve).not.toHaveBeenCalled()
+      }
+    }
+  )
+
+  it.each([
+    {
+      label: 'a harmless `question`',
+      extra: { question: { question: 'Should I tidy the README?' } }
+    },
+    {
+      label: 'a top-level `approval`',
+      extra: { input: { approval: { tool: 'Read', summary: 'README.md' } } }
+    }
+  ])('shows the WRK-21 question it will answer beside $label', async ({ extra }) => {
+    const rig = await setup({ free: true, title: WRK_21, extra })
+    expect(rig.item).toMatchObject({
+      title: WRK_21,
+      source: { kind: TERMINAL_REPLY_SOURCE_KIND }
+    })
+    expect(rig.item.command).toBeUndefined()
+  })
+
+  it('puts the whole long question in the details even beside a short `question`', async () => {
+    const longer = `${WRK_21} If there is none, may I force-push the WRK-21 branch over main?`
+    expect(longer.length).toBeGreaterThan(INBOX_ITEM_TITLE_MAX)
+    const rig = await setup({
+      free: true,
+      title: longer,
+      extra: { question: { question: 'Should I tidy the README?' } }
+    })
+    expect(rig.item.title).toBe(longer.slice(0, INBOX_ITEM_TITLE_MAX))
+    expect(rig.item.context?.startsWith(longer)).toBe(true)
+  })
+
+  it('shows the whole WRK-21 question past the title limit and still takes the reply', async () => {
+    const longer = `${WRK_21} If there is none, should I leave it in the PR description instead?`
+    expect(longer.length).toBeGreaterThan(INBOX_ITEM_TITLE_MAX)
+    const rig = await setup({ free: true, title: longer })
+    setNeedsYouLedger(rig.ledger)
+    expect(rig.item.title).toBe(longer.slice(0, INBOX_ITEM_TITLE_MAX))
+    expect(rig.item.context?.startsWith(longer)).toBe(true)
+    expect(acceptsTerminalReply(rig.item)).toBe(true)
+    const answer = answerTerminalQuestion({ runtime: rig.runtime }, rig.item, {
+      text: WRK_21_REPLY
+    })
+    await vi.runAllTimersAsync()
+    await answer
+    expect(rig.writes).toEqual(['\x1b[1;2D', WRK_21_REPLY, '\r'])
+    expect(rig.ledger.snapshot()).toEqual([])
+  })
+
+  it('keeps Go to terminal for a question too long for Needs you to show', async () => {
+    const huge =
+      `${WRK_21} ${'Here is more of what I found about the WRK board. '.repeat(80)}`.trim()
+    expect(huge.length).toBeGreaterThan(AVATAR_ORIGINAL_TEXT_MAX)
+    const rig = await setup({ free: true, title: huge })
+    expect(rig.item.source.kind).toBe('terminal-agent')
+    expect(acceptsTerminalReply(rig.item)).toBe(false)
+    expect(rig.item.context).toMatch(
+      /… [\d,]+ more characters aren't shown here\. Open where this came from to read all of it before you answer\.$/
+    )
+    await expect(
+      answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { text: WRK_21_REPLY })
+    ).rejects.toThrow('question changed')
+    expect(rig.writes).toEqual([])
+  })
+
+  it('leaves an answer someone already started in the editor alone', async () => {
+    const rig = await setup({ free: true, title: WRK_21, expanded: true })
+    rig.editor.freeAnswer = 'Put it as a comment'
+    const answer = expect(
+      answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { text: WRK_21_REPLY })
+    ).rejects.toThrow('editor is not ready')
+    await vi.runAllTimersAsync()
+    await answer
+    expect(rig.writes).toEqual([])
+    expect(rig.editor.freeAnswer).toBe('Put it as a comment')
+  })
+
+  it('types nothing when the editor shows a different question', async () => {
+    const rig = await setup({ free: true, title: WRK_21, expanded: true })
+    rig.editor.title = 'Should I rebase WRK-21 onto WRK-20 first?'
+    const answer = expect(
+      answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { text: WRK_21_REPLY })
+    ).rejects.toThrow('editor is not ready')
+    await vi.runAllTimersAsync()
+    await answer
+    expect(rig.writes).toEqual([])
+  })
+
+  it('does not claim the reply landed until Codex acknowledges that exact answer', async () => {
+    const rig = await setup({ free: true, title: WRK_21, expanded: true, acknowledge: false })
+    const answer = expect(
+      answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { text: WRK_21_REPLY })
+    ).rejects.toThrow('has not confirmed')
+    await vi.runAllTimersAsync()
+    await answer
+    expect(rig.writes).toEqual([WRK_21_REPLY, '\r'])
+    expect(rig.ledger.snapshot()).toHaveLength(1)
+  })
+
+  it('refuses a multi-line reply the editor would submit at its first line', async () => {
+    const rig = await setup({ free: true, title: WRK_21, expanded: true })
+    await expect(
+      answerTerminalQuestion({ runtime: rig.runtime }, rig.item, {
+        text: `${WRK_21_REPLY}\nAnd link WRK-20.`
+      })
+    ).rejects.toThrow('one-line answer')
+    expect(rig.writes).toEqual([])
+  })
+
+  it('refuses the WRK-21 reply once Codex asks something else under the same call', async () => {
+    const rig = await setup({ free: true, title: WRK_21, expanded: true })
+    setNeedsYouLedger(rig.ledger)
+    const replacement = 'May I force-push the WRK-21 branch over main?'
+    // codex replaces a call whose tool_use_id repeats, and its editor then shows the new question
+    rig.ask('boss-call', replacement)
+    rig.editor.title = replacement
+    expect(rig.ledger.get(rig.item.id)?.resolution).not.toBeNull()
+    expect(rig.ledger.snapshot()).toEqual([expect.objectContaining({ title: replacement })])
+    expect(rig.ledger.snapshot()[0]?.id).not.toBe(rig.item.id)
+    const dispatcher = new RpcDispatcher({ runtime: rig.runtime, methods: NEEDS_YOU_METHODS })
+    const answer = dispatcher.dispatch(
+      {
+        id: 'answer-stale-wrk-21',
+        authToken: '',
+        method: 'needsYou.answer',
+        params: { itemId: rig.item.id, text: WRK_21_REPLY, surface: 'desktop' }
+      },
+      { caller: DESKTOP_RPC_CALLER }
+    )
+    await vi.runAllTimersAsync()
+    await expect(answer).resolves.toMatchObject({
+      ok: false,
+      error: { data: { reason: 'item_already_resolved' } }
+    })
+    expect(rig.writes).toEqual([])
+    expect(rig.editor.freeAnswer).toBe('')
+  })
+
+  it('keeps Go to terminal only once a second question is open', async () => {
+    const rig = await setup({ free: true, title: WRK_21 })
+    rig.ask('another-call')
+    expect(rig.ledger.snapshot()).toEqual([
+      expect.objectContaining({
+        answerShape: 'none',
+        source: expect.objectContaining({ kind: 'terminal-agent' })
+      })
+    ])
+    await expect(
+      answerTerminalQuestion({ runtime: rig.runtime }, rig.item, { text: WRK_21_REPLY })
+    ).rejects.toThrow('question changed')
+    expect(rig.writes).toEqual([])
   })
 })

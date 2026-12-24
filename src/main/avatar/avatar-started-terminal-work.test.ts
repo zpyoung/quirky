@@ -177,6 +177,10 @@ describe('avatar follow-up from terminal agents', () => {
       source: { kind: 'terminal', id: handle, worktreeId: WORKSPACE }
     })
     expect(report.originalText).toContain('The import is fixed.')
+    expect(report.title).toBe(
+      'Claude: The import is fixed. Open Products and try the import again.'
+    )
+    expect(report.context).toBe('The import is fixed. Open Products and try the import again.')
     expect(countNeedsYou(terminalItems().map(needsYouItemView))).toBe(0)
     const notify = vi.fn(async () => true)
     const pass = new AvatarPass({ stores: rig.stores, hold: rig.hold, notify, dismiss: () => {} })

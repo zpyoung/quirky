@@ -10,7 +10,7 @@ import type {
 } from '../../../../shared/fork-ask-question-tool/ask-question-schema'
 import type { AskCardModel } from './ask-card-model'
 import { initialDraftFor, draftsToPartial, type AskQuestionDraft } from './ask-question-draft'
-import { buildAskSubmission } from './build-ask-submission'
+import { buildAskSubmission, hasAnyAskInput } from './build-ask-submission'
 import { AskQuestionFrame } from './AskQuestionFrame'
 import { AskFieldControl } from './AskFieldControl'
 import { AskCollapsedSummary } from './AskCollapsedSummary'
@@ -145,7 +145,11 @@ export function AskCard({
         <Button type="button" variant="ghost" onClick={onCancel} disabled={isSubmitting}>
           {translate('components.fork-ask-question-tool.askCard.cancel', 'Cancel')}
         </Button>
-        <Button type="button" onClick={handleSubmit} disabled={isSubmitting}>
+        <Button
+          type="button"
+          onClick={handleSubmit}
+          disabled={isSubmitting || !hasAnyAskInput(model.spec.questions, drafts)}
+        >
           {isSubmitting
             ? translate('components.fork-ask-question-tool.askCard.submitting', 'Submitting…')
             : translate('components.fork-ask-question-tool.askCard.submit', 'Submit')}

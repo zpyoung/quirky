@@ -168,7 +168,8 @@ describe('native plugin panel slots', () => {
       expect(navigate).toHaveBeenCalledWith({
         slotId: 'workspace',
         projectKey: kind === 'folder' ? key : localProjectKey(TEST_REPO),
-        groupId: undefined
+        groupId: undefined,
+        resourceId: key
       })
       detach()
     }

@@ -20,6 +20,7 @@ import {
   type WorkflowsFindResult,
   type WorkflowsLaunchResult
 } from '../contracts/work-start-v1'
+import { workCreateWithPromptSchema } from '../contracts/work-start-v2'
 import type { WorkstreamCoordination } from '../domain/workstream-coordination'
 import type { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import type { WorkstreamsDb } from '../store/workstreams-db'
@@ -41,8 +42,15 @@ export class WorkstreamsWorkStartProvider {
     private readonly pending: PendingWorkStarts = new Map()
   ) {}
 
-  async workCreate(projectKey: string, rawInput: unknown): Promise<WorkOperationOutcome> {
-    const params = workCreateParamsSchema.parse(rawInput)
+  async workCreate(
+    projectKey: string,
+    rawInput: unknown,
+    version: 1 | 2 = 1
+  ): Promise<WorkOperationOutcome> {
+    const params =
+      version === 2
+        ? workCreateWithPromptSchema.parse(rawInput)
+        : workCreateParamsSchema.parse(rawInput)
     const key = JSON.stringify([projectKey, params.operationId])
     const prior = this.pending.get(key)
     if (prior) {
@@ -59,7 +67,7 @@ export class WorkstreamsWorkStartProvider {
 
   private async createWork(
     projectKey: string,
-    params: WorkCreateParams
+    params: WorkCreateParams & { prompt?: string }
   ): Promise<WorkOperationOutcome> {
     const prior = this.savedOutcome(projectKey, params.operationId)
     if (prior) {
@@ -94,7 +102,7 @@ export class WorkstreamsWorkStartProvider {
       operationId: `wc:${params.operationId}`,
       projectKey,
       name: `${params.tracker.id}: ${params.brief.slice(0, 64)}`,
-      goal: params.brief,
+      goal: params.prompt ?? params.brief,
       tracker: params.tracker,
       launchOrchestrator: true
     })

@@ -203,6 +203,8 @@ export type AvatarSessionState = {
   turnOriginsByTurnId: Record<string, AvatarTurnOriginRecord>
   /** Batch id of each wake sent and not yet matched to its turn, keyed by the send's `clientMessageId`. */
   pendingWakes: Record<string, string>
+  /** Unsent inbox turns and any send interrupted before acknowledgement; absent on older hosts. */
+  queuedInboxWakes?: AvatarQueuedInboxWake[]
   /** Fingerprint of the rules the session was last shown, by its seed or a rules update; absent from older hosts. */
   rulesRevision?: string | null
   /** The last chat each engine ran, so switching back resumes that engine's own conversation. */
@@ -337,6 +339,12 @@ export type InboxItemInput = {
   command?: string
   /** Expanded-row text, at most `AVATAR_ORIGINAL_TEXT_MAX` characters. */
   context?: string
+  /** Claude's own permission warning, distinct from the agent's chat context. */
+  permissionWarning?: string
+  /** Claude's dialog scrolled part of the command away, so only the terminal can answer it. */
+  commandClipped?: boolean
+  /** When the reported event happened, if before the item was recorded. */
+  occurredAt?: number
 }
 
 export type InboxItem = InboxItemInput & {
@@ -394,6 +402,12 @@ export type InboxBatch = {
   items: InboxItem[]
   userActions: AvatarLogEntry[]
   openedAt: number
+}
+
+/** A durable host turn; an interrupted send reuses its operation and verbatim payload. */
+export type AvatarQueuedInboxWake = {
+  batch: InboxBatch
+  send?: { operationId: string; text: string }
 }
 
 /** The inputs a seed is built from: Quirky state only, never a chat summary or harness handoff. */

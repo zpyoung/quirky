@@ -1,5 +1,8 @@
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
-import { hasUserTransportProvenance } from '../../user-transport-provenance'
+import {
+  hasRuntimePairedProvenance,
+  hasUserTransportProvenance
+} from '../../user-transport-provenance'
 import { isTerminalAskStatus } from '../../../../../shared/fork-ask-question-tool/ask-answer-envelope'
 import {
   ASK_DEFAULT_CHUNK_MS,
@@ -19,6 +22,7 @@ import {
   AVATAR_FLOOR_VERIFIED_REQUEST_ID_PREFIX
 } from '../../../../../shared/avatar/avatar-types'
 import { AVATAR_VERIFIED_HOLD_CAPABILITY } from '../../../../../shared/avatar/avatar-capability'
+import { BOT_ASK_REQUEST_ID_PREFIX } from '../../../../bots/bot-asks'
 import { AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE } from '../../../../../shared/avatar/avatar-agent-contract'
 import { PublicRpcError } from '../../public-rpc-error'
 import { validateAskAnswerSubmission } from '../../../../../shared/fork-ask-question-tool/ask-answer-validation'
@@ -29,10 +33,15 @@ import {
   onHandoffAskChanged,
   resolveForcedHandoff,
   resolveHandoffDispatch,
+  resolveRestoredWorkerHandoff,
   updatePartialHandoff,
   waitHandoffChunk
 } from './ask-handoff-lifecycle'
-import { resolveAskAttribution, type AskAttribution } from './ask-pane-attribution'
+import {
+  resolveAskAttribution,
+  type AskAttribution,
+  type ProvenAskOrigin
+} from './ask-pane-attribution'
 import {
   AskAnswerParams,
   AskCancelParams,
@@ -50,6 +59,53 @@ function buildNoUiUnavailableReason(attribution: AskAttribution, fromChat: boole
   return attribution.anyIdentityClaimed
     ? 'no attached UI and no active orchestration run to hand off to'
     : 'no attached UI: set QUIRKY_PANE_KEY, QUIRKY_TERMINAL_HANDLE, QUIRKY_WORKTREE_ID, or QUIRKY_WORKSPACE_ID'
+}
+
+/**
+ * Where the host itself places an agent's ask. A CLI's pane and handle params, and a chat's session
+ * id, are only what its environment says, so they count only once a secret the host gave proves
+ * them: the terminal's launch token, or the session's proof. The desktop, phones and Quirky's own
+ * callers are unchanged.
+ */
+function provenAskOrigin(
+  ctx: Pick<
+    RpcContext,
+    | 'runtime'
+    | 'caller'
+    | 'clientKind'
+    | 'orchestrationCaller'
+    | 'orchestrationCompatibilityEvidence'
+  >
+): ProvenAskOrigin | undefined {
+  const mustProve =
+    ctx.caller?.kind === 'local-cli' ||
+    hasRuntimePairedProvenance(ctx.caller, ctx.clientKind) ||
+    (ctx.caller === undefined && ctx.clientKind !== undefined)
+  if (!mustProve) {
+    return undefined
+  }
+  if (ctx.orchestrationCaller) {
+    return ctx.orchestrationCaller.holdsSessionProof
+      ? {
+          paneKey: ctx.orchestrationCaller.paneKey,
+          terminalHandle: ctx.orchestrationCaller.terminalHandle,
+          // the chat branch places it by workspace; a worktree here would hand it to a worker's run
+          worktreeId: null
+        }
+      : null
+  }
+  const terminal = ctx.runtime.verifyOrchestrationCompatibilityCaller(
+    ctx.orchestrationCompatibilityEvidence,
+    { currentRuntimeLaunchOnly: true }
+  )
+  if (!terminal) {
+    return null
+  }
+  return {
+    paneKey: terminal.paneKey,
+    terminalHandle: terminal.terminalHandle,
+    worktreeId: ctx.runtime.getTerminalWorktreeIdForPaneKey(terminal.paneKey)
+  }
 }
 
 function avatarFloorRequiresUser(verb: 'answered' | 'cancelled'): PublicRpcError {
@@ -115,10 +171,12 @@ export const ASK_METHODS = [
     params: AskRegisterParams,
     // C3/C4 own attribution and capability gating: register never blocks, and an ask is never
     // durably inserted for a surface no attached client can render.
-    handler: async (params, { runtime, orchestrationCaller }) => {
+    handler: async (params, ctx) => {
+      const { runtime, orchestrationCaller } = ctx
       if (
         isApprovalRequestId(params.requestId) ||
-        params.requestId.startsWith(AVATAR_FLOOR_REQUEST_ID_PREFIX)
+        params.requestId.startsWith(AVATAR_FLOOR_REQUEST_ID_PREFIX) ||
+        params.requestId.startsWith(BOT_ASK_REQUEST_ID_PREFIX)
       ) {
         throw new PublicRpcError(
           'invalid_argument',
@@ -126,20 +184,22 @@ export const ASK_METHODS = [
           [
             {
               command: 'use a different requestId',
-              why: 'approval- and avatar-floor- are reserved'
+              why: 'approval-, avatar-floor- and bot-ask: are reserved'
             }
           ],
           undefined,
-          "Request IDs starting with approval- or avatar-floor- are reserved for Quirky's own approval gates."
+          "Request IDs starting with approval-, avatar-floor- or bot-ask: are reserved for Quirky's own approval gates and bots."
         )
       }
       const validation = validateAskSpec(params.spec)
       if (!validation.ok) {
         throw new Error(formatSpecErrors(validation.errors))
       }
-      const attribution = await resolveAskAttribution(params, runtime)
+      const proven = provenAskOrigin(ctx)
+      const attribution = await resolveAskAttribution(params, runtime, proven)
       const { registry, roster } = runtime.getAskServices()
-      const sourceSessionId = orchestrationCaller?.sessionId ?? undefined
+      const provenChat = proven === null ? undefined : orchestrationCaller
+      const sourceSessionId = provenChat?.sessionId ?? undefined
 
       const forced = resolveForcedHandoff(runtime, {
         handle: attribution.dispatchLookupHandle,
@@ -161,7 +221,15 @@ export const ASK_METHODS = [
         )
       }
 
-      const handoff = resolveHandoffDispatch(attribution, runtime)
+      const handoff =
+        resolveHandoffDispatch(attribution, runtime) ??
+        (proven === null && !orchestrationCaller
+          ? resolveRestoredWorkerHandoff(
+              runtime,
+              ctx.orchestrationCompatibilityEvidence,
+              roster.hasLocalRendererWindow()
+            )
+          : null)
       if (handoff) {
         return registry.register(
           validation.spec,
@@ -174,7 +242,16 @@ export const ASK_METHODS = [
       if (orchestrationCaller && roster.hasGlobalAskSurface()) {
         return registry.register(
           validation.spec,
-          { paneKey: null, worktreeId: orchestrationCaller.workspaceId, sourceSessionId },
+          { paneKey: null, worktreeId: provenChat?.workspaceId ?? null, sourceSessionId },
+          { requestId: params.requestId, timeoutMs: params.timeoutMs }
+        )
+      }
+
+      // still shown to the owner, but with no project, so no project's rules count for it
+      if (attribution.claimUnproven && roster.hasGlobalAskSurface()) {
+        return registry.register(
+          validation.spec,
+          { paneKey: null, worktreeId: null },
           { requestId: params.requestId, timeoutMs: params.timeoutMs }
         )
       }

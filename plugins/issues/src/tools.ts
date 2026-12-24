@@ -4,6 +4,8 @@ import * as p from './issues-params'
 import * as w from './workflows/workflow-params'
 import { instructions, ruleInstructions } from './agent-guide'
 
+const CREATE_DESCRIPTION = 'File an issue and check for possible duplicates.'
+
 // Deliberately omit owner actions, provider exports, jobs and approval receipts.
 // The public names also meet MCP's portable tool-name restrictions.
 const definitions: [string, string, z.ZodObject][] = [
@@ -13,7 +15,7 @@ const definitions: [string, string, z.ZodObject][] = [
     p.IssueListQuerySchema
   ],
   ['show', 'Inspect an issue, activity and links by ID.', p.IssueRefSchema],
-  ['create', 'File an issue and check for possible duplicates.', p.IssueCreateInputSchema],
+  ['create', CREATE_DESCRIPTION, p.IssueCreateInputSchema],
   [
     'update',
     'Edit an issue or transition its status with a revision check.',
@@ -96,6 +98,9 @@ function buildTool([id, description, schema]: (typeof definitions)[number]) {
   }
 }
 
+const AVATAR_DUPLICATE_RULE =
+  'Leave notDuplicate out at first. If matches come back, read them with show, and set notDuplicate to true only when the request is different work.'
+
 const tools = definitions.map(buildTool)
 const cliTools = [...tools, ...authoring.map(buildTool)]
 const avatarTools = definitions
@@ -105,12 +110,22 @@ const avatarTools = definitions
       return buildTool([id, description, p.IssueUpdateInputSchema.required({ ifRevision: true })])
     }
     if (id === 'create') {
-      return buildTool([id, description, p.IssueCreateInputSchema.omit({ notDuplicate: true })])
+      return buildTool([id, `${description} ${AVATAR_DUPLICATE_RULE}`, schema])
     }
     return buildTool([id, description, schema])
   })
 
-const botTools = avatarTools.filter(({ id }) => id !== 'update')
+const botTools = avatarTools
+  .filter(({ id }) => id !== 'update')
+  .map((tool) =>
+    tool.id === 'create'
+      ? buildTool([
+          tool.id,
+          CREATE_DESCRIPTION,
+          p.IssueCreateInputSchema.omit({ notDuplicate: true })
+        ])
+      : tool
+  )
 
 const request = z.discriminatedUnion('method', [
   z.strictObject({ method: z.literal('list'), projectKey: z.string() }),

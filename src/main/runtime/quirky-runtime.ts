@@ -419,6 +419,15 @@ class QuirkyRuntimeService extends QuirkyRuntimeSidebarBase {
     return this.getPtyRecordForPaneKey(paneKey)?.connected === true
   }
 
+  /** Asks the window to wake the worktree's sleeping agents in the background; false without one. */
+  wakeSleepingAgents(worktreeId: string): boolean {
+    if (!this.notifier?.resumeSleepingAgents || !this.getAvailableAuthoritativeWindow()) {
+      return false
+    }
+    this.notifier.resumeSleepingAgents(worktreeId)
+    return true
+  }
+
   protected orchestrationRunPartyLiveness(): RunPartyLiveness {
     return {
       isLiveHandle: (handle) => this.isLiveOrchestrationHandle(handle),

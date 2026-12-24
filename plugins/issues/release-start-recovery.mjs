@@ -111,7 +111,12 @@ export async function checkStartRecovery({
         continue
       }
       assert.equal(first.value.status, 'uncertain')
-      assert.equal((await plainStart()).value.code, 'start_in_progress')
+      const held = (await plainStart()).value
+      assert.equal(held.code, 'start_in_progress')
+      assert.equal(
+        held.reason,
+        "The last start of this issue isn't confirmed yet. Press Check outcome in Reviews. If it still can't tell, press it again in 10 minutes, once the start approval runs out."
+      )
       const rechecked = await invoke('start.approve', recovering, approval)
       if (outcome === 'refused') {
         assert.equal(rechecked.value.status, 'refused')

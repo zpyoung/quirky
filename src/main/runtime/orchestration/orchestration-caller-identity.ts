@@ -24,6 +24,8 @@ export type OrchestrationSessionCaller = OrchestrationCallerIdentity &
     sessionId: QuirkySessionId
     /** Where the session runs, from its record; `worker-start --worktree current` places here. */
     workspaceId: string
+    /** The request carried the proof only this session's own processes hold; the id alone is public. */
+    holdsSessionProof?: true
   }>
 
 /** A caller with neither a pane nor an Quirky session id can never be bound to a Run. */

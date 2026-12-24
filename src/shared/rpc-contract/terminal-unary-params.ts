@@ -9,7 +9,9 @@ import { OptionalExecutionHostId } from './worktree-params'
 export const TerminalHandle = z.object({
   terminal: requiredString('Missing terminal handle'),
   // Additive fence understood by newer hosts; legacy hosts safely ignore it.
-  expectedIncarnationId: requiredString('Missing PTY incarnation').optional()
+  expectedIncarnationId: requiredString('Missing PTY incarnation').optional(),
+  /** Only close methods honor this acknowledgement of plugin-launched agents. */
+  acknowledgePluginSessions: z.boolean().optional()
 })
 
 export const TerminalReadKittyFile = TerminalHandle.extend({
@@ -263,7 +265,9 @@ export const TerminalSplit = z
   })
 
 export const TerminalStop = z.object({
-  worktree: requiredString('Missing worktree selector')
+  worktree: requiredString('Missing worktree selector'),
+  /** Only closeAll honors this acknowledgement of plugin-launched agents. */
+  acknowledgePluginSessions: z.boolean().optional()
 })
 
 export const TerminalCloseAll = TerminalStop

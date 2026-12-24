@@ -263,6 +263,83 @@ describe('OneOffCoordinator lifecycle and isolation invariants', () => {
     }
   )
 
+  it("starts an agent on Discovery with the owner's request when a one-off Feature run starts from an issue", async () => {
+    const { db, coordinator, runs, scope } = setupOneOff()
+    const startWorker = vi.spyOn(scope, 'startWorker')
+    // the owner's own issue text from the round-16 report: the title alone reached nobody.
+    const goal = 'WRK5-7 Save a whole chat as a Markdown file\n\nIf I already have this, stop.'
+    const started = await coordinator.start('project:p1', {
+      operationId: 'op-issue-start',
+      workspaceId: 'worktree:wt-issue',
+      workspaceLabel: 'wrk5-7-save-chat-markdown',
+      pipelineId: 'feature',
+      goal,
+      startedBy: 'plugin',
+      trackerRef: { kind: 'issue', id: 'WRK5-7' }
+    })
+    expect(started.status).toBe('started')
+    if (started.status !== 'started') {
+      return
+    }
+    expect(startWorker).toHaveBeenCalledTimes(1)
+    const request = startWorker.mock.calls[0]![1]
+    expect(request).toMatchObject({ role: 'work', agent: 'claude', interactive: true })
+    expect(request.prompt).toContain('Explore requirements and design with the user')
+    expect(request.prompt).toContain('If I already have this, stop.')
+    expect(request.prompt).toContain('quirky plugin call quirky.pipelines stage_advance')
+    expect(request.prompt).toContain(`"runId":"${started.run.runId}","stageId":"discovery"`)
+
+    const saved = runs.getRun('project:p1', started.run.runId)!
+    expect(saved.currentStageId).toBe('discovery')
+    expect(saved.stages.discovery!.sessions).toMatchObject([
+      { role: 'work', agent: 'claude', outcome: 'running' }
+    ])
+    expect(started.run.stages.discovery!.sessions).toHaveLength(1)
+
+    // replaying the same start must not put a second agent on the stage.
+    await coordinator.start('project:p1', {
+      operationId: 'op-issue-start',
+      workspaceId: 'worktree:wt-issue',
+      workspaceLabel: 'wrk5-7-save-chat-markdown',
+      pipelineId: 'feature',
+      goal,
+      startedBy: 'plugin',
+      trackerRef: { kind: 'issue', id: 'WRK5-7' }
+    })
+    expect(startWorker).toHaveBeenCalledTimes(1)
+    db.close()
+  })
+
+  it('stops the run and says why when Claude cannot start on Discovery', async () => {
+    const { db, coordinator, runs, scope } = setupOneOff()
+    const release = vi.spyOn(scope, 'release')
+    vi.spyOn(scope, 'startWorker').mockResolvedValueOnce({
+      status: 'refused',
+      operationId: 'refused-launch',
+      code: 'scope_denied',
+      reason: 'Claude is turned off in Settings.'
+    })
+    const input = {
+      operationId: 'op-claude-off',
+      workspaceId: 'worktree:wt-claude-off',
+      workspaceLabel: 'wrk5-7-save-chat-markdown',
+      pipelineId: 'feature',
+      goal: 'WRK5-7 Save a whole chat as a Markdown file',
+      startedBy: 'plugin' as const
+    }
+    const refused = await coordinator.start('project:p1', input)
+    expect(refused).toEqual({
+      status: 'refused',
+      code: 'one_off_stage_agent_refused',
+      reason:
+        'Claude could not start on Discovery: Claude is turned off in Settings. The run was stopped, so start it again once that is fixed.'
+    })
+    expect(release).toHaveBeenCalled()
+    expect(runs.getActiveOneOffByWorkspace('project:p1', 'worktree:wt-claude-off')).toBeNull()
+    expect(await coordinator.start('project:p1', input)).toEqual(refused)
+    db.close()
+  })
+
   it('surfaces dirty-tree and live-agent warnings, blocks folder git-only pipelines, and prevents duplicate starts', async () => {
     const { db, coordinator, ws } = setupOneOff()
 

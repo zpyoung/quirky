@@ -11,6 +11,8 @@ import type { NeedsYouItem } from '../../../shared/needs-you/needs-you-types'
 import type { Repo } from '../../../shared/repo-types'
 import { isGitHubPRSuppressed } from '../../../shared/worktree/github-pr-suppression'
 import type { Worktree } from '../../../shared/worktree/types'
+import { isAvatarPresent } from '../../avatar/avatar-offer'
+import type { EndedPullRequest } from '../../fork-ask-question-tool/ask-pull-request-settlement'
 import { describeItemOrigin } from './item-origin'
 import { stamped, type NeedsYouLedgerReader } from './ledger-port'
 
@@ -33,6 +35,10 @@ export type PullRequestSourceDeps = {
     'id' | 'path' | 'displayName' | 'kind' | 'connectionId' | 'executionHostId'
   >[]
   now: () => number
+  /** Told of every pull request the cache holds as merged. */
+  onPullRequestMerged?: (ended: EndedPullRequest) => void
+  /** True when a confirmed avatar rule could apply; a merge wakes the avatar for follow-up only then. */
+  couldApplyAvatarRule?: () => boolean
 }
 
 type PullRequestKind = Extract<InboxItemKind, 'ci-failing' | 'pr-ready' | 'pr-merged'>
@@ -273,6 +279,7 @@ export class PullRequestSource {
     const current = new Set<string>()
     const candidates = new Map<string, GitHubPRRefreshCandidate>()
     const activeCacheKeys = new Set<string>()
+    const ended = new Map<string, EndedPullRequest>()
     const recent = ledger.recent(this.deps.now())
     const dismissed = (holdKey: string): boolean =>
       recent.some((item) => item.holdKey === holdKey && item.resolution?.by === 'you')
@@ -296,6 +303,15 @@ export class PullRequestSource {
       const pr = repo && branch ? this.cachedPullRequest(cache, repo, branch, worktree) : null
       if (!repo || repo.kind === 'folder' || !pr) {
         continue
+      }
+      // a cached close may predate a reopen, so only a merge is final enough to read from the cache
+      if (pr.state === 'merged') {
+        ended.set(`${repo.id}#${pr.number}`, {
+          repoId: repo.id,
+          number: pr.number,
+          outcome: 'merged',
+          fetchedAt: this.deps.now()
+        })
       }
       if (pr.state === 'open' || pr.state === 'draft') {
         const cacheKey = getGitHubPRCacheKeyCandidates(repo, branch)[0]
@@ -371,6 +387,21 @@ export class PullRequestSource {
         !open.has(merged)
       ) {
         raise('pr-merged')
+        if (isAvatarPresent() && this.deps.couldApplyAvatarRule?.() === true) {
+          const mergedInput = pullRequestInput('pr-merged', repo.id, worktree, branch, pr)
+          ledger.record({
+            ...mergedInput,
+            kind: 'finished',
+            informational: false,
+            holdKey: `avatar-follow-up:${mergedInput.holdKey}`,
+            originalText: [
+              mergedInput.originalText,
+              `Repository: ${repo.displayName ?? repo.path}`,
+              pr.url,
+              'Apply your confirmed standing rules to this merge. If no confirmed rule calls for follow-up, or you have already handled this merge, do nothing and say nothing. Otherwise follow through on the required work, or tell the user why you cannot.'
+            ].join('\n')
+          })
+        }
       }
     }
 
@@ -388,6 +419,9 @@ export class PullRequestSource {
         // the worktree or its PR left the cache, so the update has nothing left to point at
         end(holdKey, 'source-gone')
       }
+    }
+    for (const pullRequest of ended.values()) {
+      this.deps.onPullRequestMerged?.(pullRequest)
     }
   }
 

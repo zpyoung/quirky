@@ -28,6 +28,14 @@ export function onPanelCommand(handler) {
   )
 }
 
+export function onPanelShown(handler) {
+  return window.quirky.on('publish', ({ topic }) => {
+    if (topic === 'quirky.shown') {
+      handler()
+    }
+  })
+}
+
 export function closePanel() {
   window.quirky.close?.()
 }

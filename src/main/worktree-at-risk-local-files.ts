@@ -63,16 +63,21 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     }
     signal.addEventListener('abort', () => resolve('unknown'), { once: true })
   })
-  const listedPaths = listing.paths
+  const expanded = await Promise.race([
+    expandIgnoredHuskyDirectory(listing.paths, args.worktreePath, signal),
+    deadline
+  ])
+  const listedPaths = expanded === 'unknown' ? listing.paths : expanded.paths
+  const listingComplete = listing.complete && expanded !== 'unknown' && expanded.complete
   if (signal.aborted) {
     if (parentSignal?.aborted) {
       throw createAbortError()
     }
     // With a main checkout, only compared paths are at risk; the rest stay unverified.
-    return summarizeAtRiskPaths(args.mainCheckoutPath === null ? listing.paths : [], false)
+    return summarizeAtRiskPaths(args.mainCheckoutPath === null ? listedPaths : [], false)
   }
   if (args.mainCheckoutPath === null) {
-    return summarizeAtRiskPaths(listedPaths, listing.complete)
+    return summarizeAtRiskPaths(listedPaths, listingComplete)
   }
   const worktreeRealPath = await Promise.race([
     realpath(args.worktreePath).catch(() => args.worktreePath),
@@ -91,14 +96,16 @@ export async function readWorktreeAtRiskLocalFiles(args: {
       unverified = true
       break
     }
-    const verdict = await Promise.race([
-      readEntryVerdict(
-        join(args.worktreePath, relativePath),
-        join(args.mainCheckoutPath, relativePath),
-        budget
-      ),
-      deadline
-    ])
+    const verdict = relativePath.startsWith('.husky/_/')
+      ? 'unsaved'
+      : await Promise.race([
+          readEntryVerdict(
+            join(args.worktreePath, relativePath),
+            join(args.mainCheckoutPath, relativePath),
+            budget
+          ),
+          deadline
+        ])
     if (verdict === 'unsaved') {
       atRiskPaths.push(relativePath)
     } else if (verdict === 'unknown') {
@@ -108,7 +115,57 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   if (parentSignal?.aborted) {
     throw createAbortError()
   }
-  return summarizeAtRiskPaths(atRiskPaths, listing.complete && !unverified)
+  return summarizeAtRiskPaths(atRiskPaths, listingComplete && !unverified)
+}
+
+async function expandIgnoredHuskyDirectory(
+  paths: string[],
+  worktreePath: string,
+  signal: AbortSignal
+): Promise<{ paths: string[]; complete: boolean }> {
+  const isHuskyDirectory = (relativePath: string): boolean =>
+    relativePath === '.husky/' ||
+    (relativePath.startsWith('.husky/_/') && relativePath.endsWith('/'))
+  const directories = paths
+    .filter(isHuskyDirectory)
+    .map((relativePath) => relativePath.slice(0, -1))
+  if (directories.length === 0) {
+    return { paths, complete: true }
+  }
+  const expanded = paths.filter((relativePath) => !isHuskyDirectory(relativePath))
+  try {
+    let visited = 0
+    while (directories.length > 0) {
+      const relativeDirectory = directories.pop()
+      if (!relativeDirectory || signal.aborted) {
+        return { paths: expanded, complete: false }
+      }
+      const directory = join(worktreePath, relativeDirectory)
+      const info = await lstat(directory)
+      if (info.isSymbolicLink()) {
+        continue
+      }
+      for await (const child of await opendir(directory)) {
+        visited += 1
+        if (signal.aborted || visited > MAX_VISITED_ENTRIES) {
+          return { paths: expanded, complete: false }
+        }
+        const relativePath = `${relativeDirectory}/${child.name}`
+        if (relativeDirectory === '.husky' && child.name !== '_') {
+          if (!isRegenerableEntry(child.name, child.isDirectory())) {
+            expanded.push(`${relativePath}${child.isDirectory() ? '/' : ''}`)
+          }
+        } else if (child.isDirectory()) {
+          directories.push(relativePath)
+        } else if (!child.isFile() || !isRegenerablePath(relativePath)) {
+          expanded.push(relativePath)
+        }
+      }
+    }
+    return { paths: expanded, complete: true }
+  } catch {
+    return { paths: expanded, complete: false }
+  }
 }
 
 async function listIgnoredPaths(

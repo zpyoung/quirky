@@ -18,6 +18,7 @@ export async function evaluateReviewerGateMembers(
   const results: MemberGateCheckResult[] = []
   const degradedReasons: string[] = []
   const authorSet = new Set(run.authorSessionIds)
+  let independenceUnchecked = false
 
   const push = (
     member: ScopeMember,
@@ -128,11 +129,16 @@ export async function evaluateReviewerGateMembers(
     if (verdict.relayed) {
       degradedReasons.push(`remote-check:${member.memberKey}`)
     }
+    if (verdict.independenceUnchecked) {
+      independenceUnchecked = true
+    }
     push(
       member,
       'verified',
       'reviewer_passed',
-      verdict.summary || 'Independent reviewer passed.',
+      verdict.independenceUnchecked
+        ? `Reviewer passed (Quirky did not check that the reviewer is a different agent)${verdict.summary ? `: ${verdict.summary}` : '.'}`
+        : verdict.summary || 'Independent reviewer passed.',
       verdict.reviewedHeadOid
     )
   }
@@ -158,7 +164,9 @@ export async function evaluateReviewerGateMembers(
       outcome: 'passed',
       results,
       degradedReasons: [],
-      reason: 'All members passed independent reviewer verification.'
+      reason: independenceUnchecked
+        ? 'All members passed reviewer verification; Quirky did not check that the reviewer is a different agent.'
+        : 'All members passed independent reviewer verification.'
     }
   }
   return { outcome: 'failed', results, degradedReasons, reason: 'Incomplete reviewer evidence.' }

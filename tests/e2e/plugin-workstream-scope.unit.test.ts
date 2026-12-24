@@ -766,6 +766,13 @@ describe('host-confirmed workstream reads', () => {
 
   it('executes a two-project Feature run through the real scope provider, host launch, and tests-pass gate', async () => {
     const f = await setup()
+    // workstreams saves members with raw ids, as round 31's WRK2-31 shows; its snapshot adds the prefix.
+    const serviceTree =
+      '64f3ca8d-bbf8-4480-be4f-6809d5beb5a6::/Users/owner/.workday-copy/projects/workday-digest-service'
+    const webTree =
+      'f12c15ae-19e0-4d9b-938f-7767ab2e18d1::/Users/owner/.workday-copy/home/quirky/workspaces/workday-digest-web/wrk2-31-t-jumps-to-today'
+    f.catalog.worktrees[0]!.id = serviceTree
+    f.catalog.worktrees[1]!.id = webTree
     const db = new PipelinesDb(':memory:', { inMemory: true })
     const workstreamsDb = new WorkstreamsDb(':memory:')
     const lifecycle = new WorkstreamLifecycle(workstreamsDb, {})
@@ -849,14 +856,14 @@ describe('host-confirmed workstream reads', () => {
         launchOrchestrator: false,
         attachedWorkspaces: [
           {
-            workspaceId: 'worktree:service-tree',
+            workspaceId: serviceTree,
             repoId: 'service-repo',
             hostId: 'local',
             label: 'Service',
             isFolder: false
           },
           {
-            workspaceId: 'worktree:web-tree',
+            workspaceId: webTree,
             repoId: 'web-repo',
             hostId: 'peer-web',
             label: 'Web',
@@ -892,7 +899,7 @@ describe('host-confirmed workstream reads', () => {
         f.provider.pluginKey,
         expect.objectContaining({
           projectKey: 'project:web',
-          workspaceId: 'worktree:web-tree',
+          workspaceId: webTree,
           hostId: 'peer-web'
         }),
         owner
@@ -906,8 +913,11 @@ describe('host-confirmed workstream reads', () => {
       expect(f.runSnapshot).toHaveBeenCalledTimes(2)
       expect(f.runSnapshot).toHaveBeenCalledWith(
         f.consumer.pluginKey,
-        expect.objectContaining({ projectKey: 'project:web', workspaceId: 'worktree:web-tree' }),
+        expect.objectContaining({ projectKey: 'project:web', workspaceId: `worktree:${webTree}` }),
         expect.any(AbortSignal)
+      )
+      expect(f.readState).toHaveBeenCalledWith(
+        expect.objectContaining({ projectKey: 'project:web', workspaceId: `worktree:${webTree}` })
       )
     } finally {
       db.close()
@@ -972,12 +982,19 @@ describe('host-confirmed workstream reads', () => {
     }
   })
 
-  it('rejects ambiguous legacy worktree ownership', async () => {
-    const f = await setup()
-    f.catalog.worktrees[1]!.projectId = null
-    f.catalog.projects[0]!.sourceRepoIds.push('web-repo')
-    await f.call('requests.send', f.acquire())
-    await expect(f.read()).rejects.toThrow('scope_denied')
-    expect(f.readState).not.toHaveBeenCalled()
+  it('rejects ambiguous legacy worktree ownership and logs which check refused it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const f = await setup()
+      f.catalog.worktrees[1]!.projectId = null
+      f.catalog.projects[0]!.sourceRepoIds.push('web-repo')
+      await f.call('requests.send', f.acquire())
+      await expect(f.read()).rejects.toThrow('scope_denied')
+      expect(f.readState).not.toHaveBeenCalled()
+      // the person only ever sees scope_denied, so the app log is where the refusing check is read.
+      expect(warn.mock.calls.flat().join('\n')).toContain(': worktree_not_in_granted_projects')
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

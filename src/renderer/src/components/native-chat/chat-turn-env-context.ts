@@ -48,6 +48,9 @@ export type ChatTurnEnv = {
   /** Opens the chat a fork made, on the harness that made the turn it forked from. */
   onForked?: (sessionId: string, agent: string) => void
   onReply?: ((reply: ChatReplyTarget) => void) | undefined
+  /** Ids of user items Quirky itself sent, by their submission's origin; only these may draw as
+   *  Quirky's quiet note instead of the person's bubble. Absent: every message is the person's. */
+  hostSentItemIds?: ReadonlySet<string>
   /** The chat's consult and debate calls; absent where its host serves none, which leaves peer
    *  cards, rounds and Open markers as history with no actions. */
   consult?: ConsultTurnEnv

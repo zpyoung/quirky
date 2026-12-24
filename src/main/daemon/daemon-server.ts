@@ -351,7 +351,8 @@ export class DaemonServer {
             !socket.destroyed &&
             this.connections.get(clientId)?.controlSocket === socket &&
             !this.endpoint.hasLostOwnership(),
-          () => this.automaticWork.gate.recheckWaiters()
+          () => this.automaticWork.gate.recheckWaiters(),
+          () => this.automaticWork.gate.terminalsInUse()
         ) ??
         this.requestRouter.route(clientId, request))
       if (!isNotify) {

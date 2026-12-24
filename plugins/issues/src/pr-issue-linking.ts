@@ -16,13 +16,14 @@ export type ObservedPullRequest = {
 
 export type PullRequestIssueLinkerService = Pick<
   IssuesService,
-  'resolveProjectKey' | 'summary' | 'list' | 'get' | 'link' | 'update'
+  'resolveProjectKey' | 'summary' | 'list' | 'get' | 'link' | 'update' | 'comment'
 >
 
 const LINKING_ACTOR: IssueActor = { kind: 'unknown-agent' }
 const VIA_PRECEDENCE: readonly PrLinkVia[] = ['started', 'branch', 'title', 'body']
 const CLOSING_VIAS: ReadonlySet<PrLinkVia> = new Set(['started', 'branch', 'title'])
 const FOLDER_KEY_PREFIX = 'folder:'
+const MAX_SUMMARY_LENGTH = 20000
 
 type Candidate = { via: PrLinkVia; issue: IssueRecord }
 
@@ -71,7 +72,7 @@ export class PullRequestIssueLinker {
     const failures: unknown[] = []
     for (const candidate of candidates) {
       try {
-        await this.reconcile(scope.key, pr, candidate, closingIds, complete)
+        await this.reconcile(scope.key, pr, candidate, closingIds, { body, complete })
       } catch (error) {
         failures.push(error)
       }
@@ -91,7 +92,7 @@ export class PullRequestIssueLinker {
     pr: PRInfo,
     { via, issue }: Candidate,
     closingIds: ReadonlySet<string>,
-    bodyComplete: boolean
+    { body, complete: bodyComplete }: { body: string; complete: boolean }
   ): Promise<void> {
     const target = { project: key }
     let state = pr.state
@@ -99,6 +100,7 @@ export class PullRequestIssueLinker {
     if (pr.state === 'merged' && previous?.state !== 'merged' && isOpen(issue)) {
       if (CLOSING_VIAS.has(via) || closingIds.has(issue.id)) {
         await this.service.update({ id: issue.id, target, status: 'done' }, LINKING_ACTOR)
+        await this.recordSummary(issue.id, target, body)
       } else if (!bodyComplete) {
         state = previous?.state ?? 'open'
       }
@@ -107,6 +109,14 @@ export class PullRequestIssueLinker {
       { id: issue.id, target, work: this.prLink(pr, via, state) },
       LINKING_ACTOR
     )
+  }
+
+  /** The PR description is the agent's own account of the change, so the closed issue keeps it. */
+  private async recordSummary(id: string, target: { project: string }, body: string) {
+    const summary = body.trim().slice(0, MAX_SUMMARY_LENGTH)
+    if (summary) {
+      await this.service.comment({ id, target, body: summary }, LINKING_ACTOR)
+    }
   }
 
   private async resolveScope(worktreeId: string): Promise<{ key: string; prefix: string } | null> {

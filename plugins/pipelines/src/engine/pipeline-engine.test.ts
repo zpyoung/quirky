@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FakeWorkstreamsProvider } from '../contracts/fake-workstreams-provider'
+import { scopeMemberSchema } from '../contracts/workstreams-scope-v1'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import { DefinitionLibrary } from '../library/definition-library'
 import { PipelinesDb } from '../store/pipelines-db'
@@ -87,11 +88,7 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
       const input = { scopeId: 'ws_1', pipelineId: 'feature', operationId: 'op-read-denied' }
       try {
         await expect(engine.apply('project:p1', input)).rejects.toThrow(
-          cleanup === 'released'
-            ? 'scope_denied'
-            : cleanup === 'refused'
-              ? 'scope_release_refused:peer_unreachable'
-              : 'release reply lost'
+          `This workstream has a workspace Quirky wouldn't let Pipelines read for this run: "Repo A", so nothing was started.`
         )
         expect(runs.getAppliedRun('project:p1', input.operationId)).toBeNull()
         read.mockResolvedValue({
@@ -124,6 +121,134 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
       }
     }
   )
+
+  // the owner saw "The pipeline did not start", then "This workstream could not be reserved".
+  it.each(['acquire reply lost', 'run not saved'] as const)(
+    'lets the next Run pipeline start after the first start failed (%s)',
+    async (failure) => {
+      const { db, engine, runs, scope } = setupEngine()
+      if (failure === 'acquire reply lost') {
+        const acquire = scope.acquire.bind(scope)
+        vi.spyOn(scope, 'acquire').mockImplementationOnce(async (projectKey, request) => {
+          await acquire(projectKey, request)
+          throw new Error('request reply lost')
+        })
+      } else {
+        vi.spyOn(runs, 'commitRun').mockImplementationOnce(() => {
+          throw new Error('database is locked')
+        })
+        const saveReceipt = runs.saveReceipt.bind(runs)
+        vi.spyOn(runs, 'saveReceipt').mockImplementation((...args) => {
+          if (args[2] === 'engine.apply.rollback') {
+            throw new Error('database is locked')
+          }
+          return saveReceipt(...args)
+        })
+      }
+      try {
+        await expect(
+          engine.apply('project:p1', {
+            scopeId: 'ws_1',
+            pipelineId: 'feature',
+            operationId: 'first-press'
+          })
+        ).rejects.toThrow(
+          failure === 'acquire reply lost' ? 'request reply lost' : 'database is locked'
+        )
+        const run = await engine.apply('project:p1', {
+          scopeId: 'ws_1',
+          pipelineId: 'feature',
+          operationId: 'second-press'
+        })
+        expect(run.status).toBe('running')
+      } finally {
+        db.close()
+      }
+    }
+  )
+
+  it('hands the owner request to the workstream with the applied pipeline', async () => {
+    const { db, engine, scope } = setupEngine()
+    const report = vi.spyOn(scope, 'report')
+    try {
+      await engine.apply('project:p1', {
+        scopeId: 'ws_1',
+        pipelineId: 'feature',
+        operationId: 'with-goal',
+        goal: 'Save this day as a text file from the day page'
+      })
+      expect(report).toHaveBeenCalledWith(
+        'project:p1',
+        expect.objectContaining({
+          kind: 'pipeline-applied',
+          summary:
+            'Applied pipeline Feature. The owner wants: Save this day as a text file from the day page',
+          payload: expect.objectContaining({
+            pipelineName: 'Feature',
+            firstStage: expect.any(String),
+            runId: expect.any(String),
+            request: 'Save this day as a text file from the day page'
+          })
+        })
+      )
+    } finally {
+      db.close()
+    }
+  })
+
+  it('refuses before reserving a workstream that has no coordinator to do the work', async () => {
+    const { db, engine, scope, runs } = setupEngine()
+    const get = scope.get.bind(scope)
+    vi.spyOn(scope, 'get').mockImplementation(async (projectKey, scopeId) => {
+      const fetched = await get(projectKey, scopeId)
+      return fetched.found
+        ? { ...fetched, snapshot: { ...fetched.snapshot, orchestratorSessionId: null } }
+        : fetched
+    })
+    const acquire = vi.spyOn(scope, 'acquire')
+    try {
+      await expect(
+        engine.apply('project:p1', {
+          scopeId: 'ws_1',
+          pipelineId: 'feature',
+          operationId: 'no-coordinator',
+          goal: 'Save this day as a text file from the day page',
+          requireCoordinator: true
+        })
+      ).rejects.toThrow('scope_no_coordinator')
+      expect(acquire).not.toHaveBeenCalled()
+      expect(runs.getActiveRunByScope('project:p1', 'ws_1')).toBeNull()
+      // runs_apply and other callers that don't ask for a coordinator still start.
+      expect(
+        (
+          await engine.apply('project:p1', {
+            scopeId: 'ws_1',
+            pipelineId: 'feature',
+            operationId: 'no-coordinator-tool'
+          })
+        ).status
+      ).toBe('running')
+    } finally {
+      db.close()
+    }
+  })
+
+  it('accepts the member keys Workstreams gives worktrees its coordinator attached', () => {
+    expect(
+      scopeMemberSchema.safeParse({
+        memberKey:
+          'attached:1:64f3ca8d-2b1e-4c55-9a0f-7d3e1b6c9a21::/Users/owner/quirky/workspaces/workday-digest-service/wrk2-30-save-this-day-as-a-text-file-service',
+        workspaceId:
+          'worktree:64f3ca8d-2b1e-4c55-9a0f-7d3e1b6c9a21::/Users/owner/quirky/workspaces/workday-digest-service/wrk2-30-save-this-day-as-a-text-file-service',
+        hostId: 'local',
+        repoId: null,
+        label: 'wrk2-30-save-this-day-as-a-text-file-service',
+        kind: 'git',
+        ownership: 'attached',
+        remote: false
+      }).success
+    ).toBe(true)
+  })
 
   it('keeps reviewer state reads bound to the same run lease as startup', async () => {
     const readWorkspaceState = vi.fn<GateExecutionPorts['readWorkspaceState']>(async () => ({
@@ -590,5 +715,215 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
     expect(await engine.handleScopeEvent('project:p1', changes.events.at(-1)!)).toBe(true)
     expect(runs.getRun('project:p1', run.runId)!.currentStageId).toBe('tech-spec')
     db.close()
+  })
+
+  // the owner approved "Discovery: stage-approval / Stage requires explicit owner approval." blind
+  it('files a Discovery approval that says what the stage did and what a yes starts', async () => {
+    const { db, engine, scope } = setupEngine()
+    const filed = vi.spyOn(scope, 'requestDecision')
+    const run = await engine.apply('project:p1', {
+      scopeId: 'ws_1',
+      pipelineId: 'feature',
+      operationId: 'op-card',
+      startStageId: 'discovery'
+    })
+    const adv = await engine.advanceStage('project:p1', {
+      runId: run.runId,
+      stageId: 'discovery',
+      handoffNote: 'Discovery design is in logic.md. No code yet.'
+    })
+    expect(adv.outcome).toBe('needs-approval')
+    const request = filed.mock.lastCall?.[1]
+    expect(request?.title).toBe('Discovery is waiting for your approval')
+    expect(request?.body).toBe(
+      [
+        'What Discovery was asked to do: Explore requirements and design with the user and write logic.md.',
+        'What it reported: Discovery design is in logic.md. No code yet.',
+        'If you approve, Tech spec starts next, then Implement, Simplify, Review and Draft PR.',
+        'Send back keeps it in Discovery.'
+      ].join('\n')
+    )
+    expect(request?.body).not.toContain('Stage requires explicit owner approval')
+    db.close()
+  })
+
+  it('says so on the approval card when the stage left no summary', async () => {
+    const { db, engine, scope } = setupEngine()
+    const filed = vi.spyOn(scope, 'requestDecision')
+    const run = await engine.apply('project:p1', {
+      scopeId: 'ws_1',
+      pipelineId: 'feature',
+      operationId: 'op-card-bare',
+      startStageId: 'discovery'
+    })
+    await engine.advanceStage('project:p1', { runId: run.runId, stageId: 'discovery' })
+    expect(filed.mock.lastCall?.[1].body).toContain(
+      'Its agent left no summary, so open the workstream to see what it did.'
+    )
+    db.close()
+  })
+
+  it('does not repeat the earlier report on the card after a send-back', async () => {
+    const { db, engine, scope, ws } = setupEngine()
+    const filed = vi.spyOn(scope, 'requestDecision')
+    const run = await engine.apply('project:p1', {
+      scopeId: 'ws_1',
+      pipelineId: 'feature',
+      operationId: 'op-card-resend',
+      startStageId: 'discovery'
+    })
+    const first = await engine.advanceStage('project:p1', {
+      runId: run.runId,
+      stageId: 'discovery',
+      handoffNote: 'Discovery design is in logic.md. No code yet.'
+    })
+    ws.settleDecision({
+      scopeId: 'ws_1',
+      decisionId: first.run!.stages.discovery!.decisions[0]!.decisionId,
+      optionId: 'send-back',
+      text: null,
+      settledBy: 'owner'
+    })
+    const changes = await createFakeScopePort(ws).changes('project:p1', { scopeId: 'ws_1' })
+    expect(await engine.handleScopeEvent('project:p1', changes.events.at(-1)!)).toBe(true)
+
+    const second = await engine.advanceStage('project:p1', {
+      runId: run.runId,
+      stageId: 'discovery'
+    })
+    expect(second.outcome).toBe('needs-approval')
+    const body = filed.mock.lastCall?.[1].body
+    expect(body).toContain('Its agent left no summary, so open the workstream to see what it did.')
+    expect(body).not.toContain('Discovery design is in logic.md')
+    db.close()
+  })
+})
+
+describe('PipelineEngine reviewer verdicts recorded through stage_verdict', () => {
+  const gitMember = (memberKey: string) =>
+    scopeMemberSchema.parse({
+      memberKey,
+      workspaceId: `worktree:${memberKey}`,
+      hostId: 'local',
+      repoId: memberKey,
+      label: memberKey,
+      kind: 'git',
+      ownership: 'owned',
+      remote: false
+    })
+
+  it('records one fail for both workspaces, and files the no-progress card only when the same fail comes again', async () => {
+    const { db, engine, runs, ws } = setupEngine()
+    ws.seedScope({
+      scopeId: 'ws_two',
+      projectKey: 'project:p1',
+      members: [gitMember('workday-digest-service'), gitMember('workday-digest-web')]
+    })
+    try {
+      const run = await engine.apply('project:p1', {
+        scopeId: 'ws_two',
+        pipelineId: 'feature',
+        operationId: 'op-two-workspaces',
+        startStageId: 'review'
+      })
+      const fail = {
+        runId: run.runId,
+        stageId: 'review',
+        bySessionId: 'tool:agent',
+        status: 'fail' as const,
+        summary: 'The week goal is not cleared when the week ends.',
+        findingKeys: ['week-goal-not-cleared']
+      }
+      const first = await engine.recordReviewerVerdict('project:p1', fail)
+      expect(first).toEqual({
+        recordedFor: ['workday-digest-service', 'workday-digest-web'],
+        roundEnded: false,
+        decisionId: null
+      })
+      const afterFirst = runs.getRun('project:p1', run.runId)!.stages.review!
+      expect(afterFirst.verdicts.map((verdict) => verdict.memberKey)).toEqual([
+        'workday-digest-service',
+        'workday-digest-web'
+      ])
+      expect(afterFirst.decisions).toEqual([])
+
+      const repeated = await engine.recordReviewerVerdict('project:p1', fail)
+      expect(repeated.roundEnded).toBe(true)
+      expect(repeated.decisionId).not.toBeNull()
+      expect(runs.getRun('project:p1', run.runId)!.stages.review!.decisions).toHaveLength(1)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('refuses a verdict while the gate is being checked, then accepts it once the check is done', async () => {
+    let releaseRead: () => void = () => {}
+    let readHeld: () => void = () => {}
+    const held = new Promise<void>((resolve) => {
+      readHeld = resolve
+    })
+    let holdNextRead = false
+    const head = 'a'.repeat(40)
+    const { db, engine } = setupEngine({
+      async readWorkspaceState() {
+        if (holdNextRead) {
+          holdNextRead = false
+          readHeld()
+          await new Promise<void>((resolve) => {
+            releaseRead = resolve
+          })
+          return {
+            state: 'git',
+            headOid: head,
+            dirty: true,
+            dirtyPaths: ['docs/tech.md'],
+            branch: 'feat/test',
+            activeSessions: 1
+          }
+        }
+        return {
+          state: 'git',
+          headOid: head,
+          dirty: false,
+          dirtyPaths: [],
+          branch: 'feat/test',
+          activeSessions: 0
+        }
+      }
+    })
+    try {
+      const run = await engine.apply('project:p1', {
+        scopeId: 'ws_1',
+        pipelineId: 'feature',
+        operationId: 'op-verdict-mid-check',
+        startStageId: 'review'
+      })
+      const pass = {
+        runId: run.runId,
+        stageId: 'review',
+        bySessionId: 'tool:agent',
+        status: 'pass' as const,
+        summary: 'Reviewed the diff: no bugs found.'
+      }
+      await engine.recordReviewerVerdict('project:p1', pass)
+      holdNextRead = true
+      const advancing = engine.advanceStage('project:p1', { runId: run.runId, stageId: 'review' })
+      await held
+      await expect(engine.recordReviewerVerdict('project:p1', pass)).rejects.toThrow(
+        'stage_gate_in_progress'
+      )
+      releaseRead()
+      expect((await advancing).outcome).toBe('failed')
+
+      await engine.recordReviewerVerdict('project:p1', pass)
+      const advanced = await engine.advanceStage('project:p1', {
+        runId: run.runId,
+        stageId: 'review'
+      })
+      expect(advanced.outcome).toBe('passed')
+      expect(advanced.run?.currentStageId).toBe('draft-pr')
+    } finally {
+      db.close()
+    }
   })
 })

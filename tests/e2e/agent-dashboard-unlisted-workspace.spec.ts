@@ -125,4 +125,38 @@ test('finds the working Runewright reviewer even though its worktree is not in t
       await cdp.detach()
     }
   }
+
+  await reviewer.click()
+  const notice = board.getByRole('alert').filter({
+    hasText: "This agent's workspace isn't in the sidebar, so it can't be opened from the board."
+  })
+  await expect(notice).toBeVisible()
+  await expect(board).toBeVisible()
+  // toBeVisible ignores anything drawn over the message, so check it is the topmost element
+  await expect
+    .poll(() =>
+      notice.evaluate((element) => {
+        const box = element.getBoundingClientRect()
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+        return hit !== null && element.contains(hit)
+      })
+    )
+    .toBe(true)
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      })
+  )
+  const cdp = await page.context().newCDPSession(page)
+  try {
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+    const name = 'agent-board-unlisted-reviewer-click-light'
+    const screenshot = testInfo.outputPath('appearance-screenshots', `${name}.png`)
+    await mkdir(path.dirname(screenshot), { recursive: true })
+    await writeFile(screenshot, Buffer.from(data, 'base64'))
+    await testInfo.attach(name, { path: screenshot, contentType: 'image/png' })
+  } finally {
+    await cdp.detach()
+  }
 })

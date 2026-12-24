@@ -159,6 +159,53 @@ describe('plugin approvals in Needs you', () => {
     expect(dispatchMobileNotification).toHaveBeenCalledTimes(1)
   })
 
+  it('titles a finished workstream by its name and dates it from when it was reported', async () => {
+    const { ledger, port } = host()
+    const broker = new PluginOwnerApprovalBroker()
+    const reportedAt = Date.now() - 20 * 60 * 60 * 1000
+    const update = (operationId: string, name: string, occurredAt: number) => ({
+      operationId,
+      projectKey: 'folder:digest',
+      correlationId: operationId,
+      informational: true as const,
+      occurredAt,
+      question: `${name}\n\nReported: Service PR #16 and web PR #15 merged after independent review.\n\nNext: Open the digest waiting list.`
+    })
+
+    await broker.submit(
+      'quirky.workstreams',
+      update('summary:ws-1:1', 'WRK3-3: Copy a week of the digest as Markdown', reportedAt),
+      port(broker)
+    )
+    // a clock running ahead on the plugin side must not date an update after it arrived
+    await broker.submit(
+      'quirky.workstreams',
+      update('summary:ws-2:1', 'Notes on changes', Date.now() + 60_000),
+      port(broker)
+    )
+
+    const items = ledger.snapshot()
+    expect(items.find((entry) => entry.title?.startsWith('WRK3-3'))).toMatchObject({
+      kind: 'agent-finished',
+      group: 'update',
+      title: 'WRK3-3: Copy a week of the digest as Markdown',
+      waitStartAt: reportedAt
+    })
+    const notes = items.find((entry) => entry.title === 'Notes on changes')
+    expect(notes?.waitStartAt).toBe(notes?.createdAt)
+  })
+
+  it('keeps a question waiting from when it arrived even if it claims an earlier time', async () => {
+    const { ledger, port } = host()
+    const broker = new PluginOwnerApprovalBroker()
+
+    await broker.submit('quirky.example', { ...ASK, occurredAt: 1 }, port(broker))
+
+    const [question] = ledger.snapshot()
+    expect(question?.kind).toBe('approval')
+    expect(question?.waitStartAt).toBe(question?.createdAt)
+  })
+
   it('keeps the plugin’s own options answerable and alerts once across a host restart', async () => {
     const { ledger, port, dispatchMobileNotification } = host()
     const first = new PluginOwnerApprovalBroker()

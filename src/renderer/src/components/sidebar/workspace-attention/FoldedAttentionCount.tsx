@@ -8,14 +8,14 @@ export function foldedAttentionLabel(count: number): string {
   return count === 1
     ? translate(
         'auto.components.sidebar.FoldedAttentionCount.needsYou_one',
-        '{{count}} needs you',
+        '{{count}} needs attention',
         {
           count
         }
       )
     : translate(
         'auto.components.sidebar.FoldedAttentionCount.needsYou_other',
-        '{{count}} need you',
+        '{{count}} need attention',
         {
           count
         }

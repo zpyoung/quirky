@@ -3,6 +3,7 @@ import {
   resolveStartupManagedHookAction,
   shouldContinueManagedHookStartup
 } from './managed-agent-hook-controls'
+import { startClaudeHookReconcile } from '../claude/claude-hook-reconcile'
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
 
@@ -18,6 +19,7 @@ export function reconcileStartupManagedAgentHooks(host: {
   if (resolveStartupManagedHookAction(host.getSettings()) !== 'install') {
     return
   }
+  startClaudeHookReconcile({ getSettings: host.getSettings, isQuitting: host.isQuitting })
   void installManagedAgentHooks(host.getSettings(), {
     shouldHydrateShellPath: host.shouldHydrateShellPath,
     shouldContinue: (agent) =>

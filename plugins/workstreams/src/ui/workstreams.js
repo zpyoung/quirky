@@ -1,4 +1,4 @@
-import { invoke, registerView } from '@quirky/plugin-sdk/panel'
+import { invoke, onPanelShown, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
 import { pickLocale } from './locales.js'
 
 const t = pickLocale(navigator.language)
@@ -26,6 +26,11 @@ const progressVersions = new Map()
 const rowProgressById = new Map()
 const pendingActions = new Map()
 const actionErrors = new Map()
+/** The project and decision Needs you asked to show; kept until the project's workstreams load. */
+let target = null
+let targeted = false
+let projectsLoaded = false
+let creating = false
 
 async function workstreamAction(ws, action, payload, onSuccess) {
   const projectKey = state.projectKey
@@ -122,42 +127,78 @@ registerView(
     if (!saved || typeof saved !== 'object') {
       return
     }
-    Object.assign(state, saved)
+    // a target from Needs you outranks whatever the tab showed last
+    Object.assign(
+      state,
+      saved,
+      targeted ? { projectKey: state.projectKey, tab: state.tab, selectedId: state.selectedId } : {}
+    )
     render()
   }
 )
 
-async function loadData() {
+/**
+ * Reloads the open tab. `inPlace` keeps the current progress on screen while the new reads
+ * run, so a background refresh never flashes Loading or drops what the person is doing.
+ */
+async function loadData({ inPlace = false } = {}) {
   const sequence = ++loadSequence
-  progressVersions.clear()
-  state.progress = null
-  state.progressStatus = 'loading'
-  rowProgressById.clear()
+  if (!inPlace) {
+    progressVersions.clear()
+    state.progress = null
+    state.progressStatus = 'loading'
+    rowProgressById.clear()
+  }
   if (!state.projectKey) {
     statusEl.textContent = 'No approved projects granted to Workstreams.'
     rootEl.replaceChildren()
     return
   }
-  statusEl.textContent = 'Loading…'
+  if (!inPlace) {
+    statusEl.textContent = 'Loading…'
+  }
   const data = await invoke('panel.read', {
     projectKey: state.projectKey,
     view: 'overview',
     includeArchived: true,
     query: state.tab === 'archive' ? state.archiveQuery : undefined
   })
-  if (sequence !== loadSequence) {
+  if (sequence !== loadSequence || (inPlace && creating)) {
     return
   }
   state.active = data.active || []
   state.archived = data.archived || []
   state.liaisonPolicy = data.liaisonPolicy || null
+  const shownId = state.selectedId
+  selectTargetWorkstream()
   if (!state.selectedId || !state.active.some((ws) => ws.id === state.selectedId)) {
     state.selectedId = state.active[0]?.id ?? null
   }
+  if (state.selectedId !== shownId) {
+    state.closePreview = null
+    state.progress = null
+    state.progressStatus = 'loading'
+  }
   updateCounts()
+  const scroller = document.scrollingElement
+  const scrollTop = scroller?.scrollTop
   render()
+  if (scroller && typeof scrollTop === 'number') {
+    scroller.scrollTop = scrollTop
+  }
   void loadOtherProgress(sequence)
-  await loadProgress()
+  await loadProgress({ inPlace })
+}
+
+async function refreshInPlace() {
+  if (!state.projectKey || pendingActions.size > 0 || creating) {
+    return
+  }
+  try {
+    await loadData({ inPlace: true })
+  } catch (error) {
+    statusEl.textContent = `Could not refresh workstreams: ${error instanceof Error ? error.message : String(error)}`
+  }
 }
 
 async function loadOtherProgress(sequence) {
@@ -201,7 +242,7 @@ function updateCounts() {
   }`
 }
 
-async function loadProgress() {
+async function loadProgress({ inPlace = false } = {}) {
   const sequence = loadSequence
   const projectKey = state.projectKey
   const workstreamId = state.selectedId
@@ -209,9 +250,11 @@ async function loadProgress() {
     return
   }
   const version = nextProgressVersion(workstreamId)
-  state.progress = null
-  state.progressStatus = 'loading'
-  updateProgress()
+  if (!inPlace) {
+    state.progress = null
+    state.progressStatus = 'loading'
+    updateProgress()
+  }
   try {
     const data = await invoke('panel.read', { projectKey, view: 'detail', workstreamId })
     if (
@@ -279,6 +322,14 @@ function updateRowProgress(ws) {
 
 function updateProgress() {
   const ws = state.active.find((item) => item.id === state.selectedId)
+  if (
+    state.tab === 'active' &&
+    ws &&
+    Boolean(document.getElementById('ws-restart')) !== canRestartCoordinator(ws)
+  ) {
+    render()
+    return
+  }
   const section = document.getElementById('ws-progress')
   if (ws && section) {
     section.replaceWith(renderProgress(ws))
@@ -318,6 +369,34 @@ function rowProgress(ws) {
   return `${currentStep(ws)} · ${lastReport(ws)}`
 }
 
+/** True when a task or decision changed after the coordinator last reported. */
+function summaryOutdated(ws) {
+  const reportedAt = ws.summary?.updatedAt ?? 0
+  return (
+    ws.todos.some((todo) => todo.updatedAt > reportedAt) ||
+    ws.decisions.some(
+      (decision) => Math.max(decision.requestedAt ?? 0, decision.answeredAt ?? 0) > reportedAt
+    )
+  )
+}
+
+/** The reported next step while it is current, otherwise the next step the tasks and decisions show. */
+function nextStep(ws, pending) {
+  const p = t.progress
+  if (ws.summary?.next && !summaryOutdated(ws)) {
+    return ws.summary.next
+  }
+  const decision = pending[0]
+  if (decision) {
+    return `${p[decision.state]}: ${decision.question}`
+  }
+  return (
+    ws.todos.find((todo) => todo.state === 'in-progress')?.text ||
+    ws.todos.find((todo) => todo.state === 'open')?.text ||
+    p.noNext
+  )
+}
+
 function renderProgress(ws) {
   const p = t.progress
   const progress = state.progress
@@ -326,7 +405,7 @@ function renderProgress(ws) {
     [p.issue, ws.tracker ? `${ws.tracker.id} · ${ws.tracker.namespace}` : p.noIssue],
     [p.state, p[ws.status] || ws.status],
     [p.current, currentStep(ws)],
-    [p.next, ws.summary?.next || ws.todos.find((todo) => todo.state === 'open')?.text || p.noNext]
+    [p.next, nextStep(ws, pending)]
   ]
   const memberRows = ws.members.map((member) => {
     const live = progress?.members.find((item) => item.memberKey === member.memberKey)
@@ -435,6 +514,39 @@ function stoppedReason(ws) {
     return 'The agent started but did not receive its job. Restart agent will stop the old session and send the saved brief to a new one.'
   }
   return ws.stopReason || 'The workstream stopped.'
+}
+
+function canRestartCoordinator(ws) {
+  if (ws.status === 'stopped') {
+    return true
+  }
+  if (
+    ws.status !== 'active' ||
+    (ws.ownerHostId && ws.ownerHostId !== 'local') ||
+    ws.orchestratorRestart ||
+    !state.progress
+  ) {
+    return false
+  }
+  const deadline = startupDeadlines.get(ws.id)
+  if (deadline && Date.now() < deadline) {
+    return false
+  }
+  const coordinators = new Set(
+    (ws.sessions || [])
+      .filter((session) => session.role === 'orchestrator')
+      .map((session) => session.sessionId)
+  )
+  if (ws.orchestratorSessionId) {
+    coordinators.add(ws.orchestratorSessionId)
+  }
+  if (coordinators.size === 0 && ws.lifecycleEpoch === 1) {
+    return false
+  }
+  return [...coordinators].every((sessionId) => {
+    const live = state.progress.sessions.find((session) => session.sessionId === sessionId)
+    return live?.state === 'ended' || live?.state === 'missing'
+  })
 }
 
 function workstreamStatusText(ws) {
@@ -549,12 +661,14 @@ function renderActiveTab() {
         }
         const button = event.currentTarget
         button.disabled = true
+        creating = true
         try {
           const res = await invoke('panel.action', {
             projectKey: state.projectKey,
             action: 'workstream.create',
             payload: { name: state.draftName.trim(), goal: state.draftGoal.trim() }
           })
+          creating = false
           if (res.status === 'created') {
             state.selectedId = res.workstream.id
             if (
@@ -573,6 +687,7 @@ function renderActiveTab() {
         } catch (error) {
           statusEl.textContent = `Could not create workstream: ${error instanceof Error ? error.message : String(error)}`
         } finally {
+          creating = false
           button.disabled = false
         }
       }
@@ -694,10 +809,11 @@ function renderDetail(ws) {
           await loadData()
         }
       }),
-      ws.status === 'stopped'
+      canRestartCoordinator(ws)
         ? el('button', {
             type: 'button',
             className: 'ws-restart',
+            id: 'ws-restart',
             text: t.restart,
             ...disabled,
             onClick: () =>
@@ -726,6 +842,11 @@ function renderDetail(ws) {
       ? el('p', { role: 'alert', text: actionErrors.get(actionKey) })
       : null,
     closeSection,
+    ws.status === 'active' && ws.ownerHostId && ws.ownerHostId !== 'local'
+      ? el('p', {
+          text: 'To restart this workstream, open Workstreams on its owning host. If that host is unavailable, use Safe close preview to archive it and create a new workstream with the saved brief.'
+        })
+      : null,
     renderProgress(ws),
     el('p', { text: ws.goal || 'No goal specified.' }),
     el('p', {
@@ -932,6 +1053,46 @@ projectEl.addEventListener('change', () => {
   void loadData()
 })
 
+/** Switches to the target's project when it is granted; otherwise the page opens as it would anyway. */
+function applyTarget() {
+  if (!target || !projectsLoaded) {
+    return false
+  }
+  if (!state.projects.some((p) => p.key === target.projectKey)) {
+    target = null
+    targeted = false
+    return false
+  }
+  state.projectKey = target.projectKey
+  state.tab = 'active'
+  state.selectedId = null
+  projectEl.value = state.projectKey
+  return true
+}
+
+function selectTargetWorkstream() {
+  if (!target || target.projectKey !== state.projectKey) {
+    return
+  }
+  const decisionId = target.decisionId
+  target = null
+  const owner = state.active.find((ws) => ws.decisions?.some((dec) => dec.id === decisionId))
+  if (owner) {
+    state.selectedId = owner.id
+  }
+}
+
+onPanelSlot(({ slotId, projectKey, resourceId }) => {
+  if (slotId !== 'workstreams-workspace' || !projectKey || !resourceId) {
+    return
+  }
+  target = { projectKey, decisionId: resourceId }
+  targeted = true
+  if (applyTarget()) {
+    void loadData()
+  }
+})
+
 async function init() {
   const res = await invoke('panel.projects', {})
   state.projects = res.projects || []
@@ -941,7 +1102,10 @@ async function init() {
   if (!state.projectKey || !state.projects.some((p) => p.key === state.projectKey)) {
     state.projectKey = state.projects[0]?.key || ''
   }
+  projectsLoaded = true
+  applyTarget()
   projectEl.value = state.projectKey
+  onPanelShown(() => void refreshInPlace())
   await loadData()
 }
 

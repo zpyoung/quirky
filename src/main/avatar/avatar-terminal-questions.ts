@@ -7,6 +7,7 @@ import { AvatarAgentMessenger, type AvatarAgentPort } from './avatar-agent-messa
 import { AvatarGateError } from './avatar-gate-contract'
 import type { AvatarItemAnswer } from './avatar-item-actions'
 import { offerToAvatar } from './avatar-offer'
+import { permissionWaitOfRow, permissionWaitStamp } from '../needs-you/sources/permission'
 import { isLocalAvatarHost, type AvatarRpcPort } from './avatar-rpc-port'
 
 export type AvatarTerminalQuestionPort = {
@@ -51,9 +52,12 @@ export function createAvatarTerminalQuestionReader(deps: {
       row.paneKey !== key.paneKey ||
       (row.terminalHandle !== undefined && row.terminalHandle !== handle) ||
       (row.worktreeId !== undefined && row.worktreeId !== item.source.worktreeId) ||
-      String(row.stateStartedAt) !== key.startedAt ||
       (row.lastAssistantMessage?.trim() ?? '') !== item.context
     ) {
+      return null
+    }
+    const wait = permissionWaitOfRow(row)
+    if (!wait?.prose || permissionWaitStamp(wait) !== key.startedAt) {
       return null
     }
     const question = terminalProseQuestion(row)

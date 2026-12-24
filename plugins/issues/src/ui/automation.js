@@ -18,6 +18,7 @@ import {
   code
 } from './controls.js'
 import { confirmed } from './editor/confirm'
+import { startReview } from './start-review.js'
 
 export { runDetail } from './editor/run-view'
 
@@ -298,7 +299,9 @@ export async function approvalQueue(ctx) {
       article(
         heading(t('Start work')),
         meta(item.request.tracker.id, words(item.status), time(item.expiresAt)),
-        shown(t('Details'), code(item.request)),
+        item.request.provider === 'agent'
+          ? shown(t('Details'), code(item.request))
+          : startReview(ctx.project, item.request),
         actions(
           button(item.status === 'uncertain' ? t('Check outcome') : t('Approve start'), () =>
             approveStart(ctx, item.digest)

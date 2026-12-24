@@ -41,6 +41,10 @@ export {
  *  process gate confirms the sandbox stays outside the host renderer. */
 export const PANEL_WATCHDOG_PING_INTERVAL_MS = 10_000
 
+/** Publish topic the host sends a panel frame when its tab is shown again after being hidden,
+ *  so the panel can catch up on what changed. Older hosts never send it. */
+export const PANEL_SHOWN_TOPIC = 'quirky.shown'
+
 export const panelActionRequestSchema = panelRequestEnvelope.extend({
   action: panelRequestEnvelope.shape.action.refine(
     isPluginPanelAction,

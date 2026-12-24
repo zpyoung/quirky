@@ -23,14 +23,18 @@ const mocks = vi.hoisted(() => ({
   offPopoutOpenChanged: vi.fn(),
   offSnapshotRequested: vi.fn(),
   activateTabAndFocusPane: vi.fn(),
-  activateAndRevealWorkspace: vi.fn()
+  activateAndRevealWorkspace: vi.fn(),
+  toastError: vi.fn()
 }))
+
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 
 vi.mock('@/store', () => ({
   useAppStore: {
     getState: () => ({
       acknowledgeAgents: mocks.acknowledgeAgents,
-      setActiveWorktree: mocks.setActiveWorktree
+      setActiveWorktree: mocks.setActiveWorktree,
+      unifiedTabsByWorktree: {}
     }),
     subscribe: mocks.subscribeStore
   }
@@ -225,6 +229,27 @@ describe('useDashboardPopoutBridge', () => {
       })
     )
 
+    expect(mocks.activateTabAndFocusPane).not.toHaveBeenCalled()
+  })
+
+  it('says why the pop-out click showed nothing for the unlisted Runewright reviewer', async () => {
+    mocks.toastError.mockClear()
+    mocks.activateAndRevealWorkspace.mockReturnValue(false)
+    await act(async () => root.render(<Harness enabled />))
+
+    await act(async () =>
+      mocks.onRevealAgent.mock.calls[0][0]({
+        repoId: 'e30a1185-d479-4565-bd12-82c1ef8edb7d',
+        worktreeId:
+          'e30a1185-d479-4565-bd12-82c1ef8edb7d::/Users/zpyoung/.workday-copy/home/quirky/workspaces/workday-runewright/run-time',
+        tabId: 'run-time-reviewer',
+        leafId: '11111111-1111-4111-8111-111111111111'
+      })
+    )
+
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "This agent's workspace isn't in the sidebar, so it can't be opened from the board."
+    )
     expect(mocks.activateTabAndFocusPane).not.toHaveBeenCalled()
   })
 

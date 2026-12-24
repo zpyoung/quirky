@@ -21,6 +21,7 @@ import {
 } from './structured-session-mail-target'
 import { exitedChatDispatchesForSession } from './chat-assignee'
 import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../shared/terminal-exit-cause'
+import type { TuiAgent } from '../../../shared/tui-agent'
 import { resolveTerminalIdentityFromProbes } from '../terminal-identity-probe'
 
 export abstract class QuirkyRuntimeWithGetPtyRecordForPaneKey extends QuirkyRuntimeWithPruneMobileSessionTabGroupLayout {
@@ -83,6 +84,35 @@ export abstract class QuirkyRuntimeWithGetPtyRecordForPaneKey extends QuirkyRunt
       return null
     }
     return record.worktreeId
+  }
+
+  /** The pane behind `handle` when agent sleep stopped its agent and no process runs there now. */
+  sleepingAgentForTerminalHandle(
+    handle: string
+  ): { worktreeId: string; paneKey: string; agent: TuiAgent } | null {
+    const paneKey = this.getPaneKeyForTerminalHandle(handle)
+    const worktreeId = this.getTerminalWorktreeIdForHandle(handle)
+    if (paneKey === null || worktreeId === null) {
+      return null
+    }
+    const panePty = this.getPtyRecordForPaneKey(paneKey)
+    const handlePtyId =
+      this.getLivePtyForHandle(handle)?.pty.ptyId ?? this.handles.get(handle)?.ptyId ?? null
+    // the pane's record must be this handle's own pty, so a later agent's sleep can't answer for it
+    if (
+      !panePty ||
+      panePty.connected === true ||
+      handlePtyId === null ||
+      handlePtyId !== panePty.ptyId
+    ) {
+      return null
+    }
+    const record =
+      this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[paneKey]
+    // a tab-open-only record resumes only when its tab opens, so a background wake can't reach it
+    return record?.worktreeId === worktreeId && record.restoreOnTabOpenOnly !== true
+      ? { worktreeId, paneKey, agent: record.agent }
+      : null
   }
 
   protected setPtyManagementTitleFromObservedTitle(

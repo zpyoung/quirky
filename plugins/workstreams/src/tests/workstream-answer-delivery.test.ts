@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Context } from '@quirky/plugin-sdk'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, type Mock, vi } from 'vitest'
 import { z } from 'zod'
+import { WorkstreamClose } from '../domain/workstream-close'
 import { WorkstreamDecisions } from '../domain/workstream-decisions'
 import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import { WorkstreamsDb } from '../store/workstreams-db'
@@ -679,4 +680,146 @@ it('checkpoints approval pagination when a page stalls and retries that page nex
   } finally {
     vi.useRealTimers()
   }
+})
+
+const askedAgain = (submit: Mock<Context['ownerApprovals']['submit']>) =>
+  submit.mock.calls.flatMap(([input]) =>
+    input.operationId.endsWith(':ask') ? [input.correlationId] : []
+  )
+
+it.each([
+  { ending: 'a worktree removal fails', status: 'stopped' },
+  { ending: 'stopping the coordinator fails midway', status: 'closing' }
+] as const)(
+  'does not ask a question withdrawn by close again after a restart when $ending',
+  async ({ status }) => {
+    const f = await fixture()
+    const decisionId = await f.request()
+    const ws = f.db.getWorkstream(f.projectKey, f.ws.id)!
+    ws.members.push({
+      memberKey: 'digest',
+      kind: 'owned',
+      workspaceId: 'compare-weeks',
+      hostId: 'local',
+      repoId: null,
+      branch: 'compare-weeks',
+      label: 'Weekly digest',
+      isFolder: false,
+      attachedAt: 0,
+      createdByOpId: null
+    })
+    f.db.updateWorkstreamCas(ws, ws.revision)
+    const workspaces: Context['workspaces'] = {
+      inspect: vi.fn(async () => ({
+        exists: true,
+        reachable: true,
+        kind: 'git' as const,
+        branch: 'compare-weeks',
+        headOid: 'abc123',
+        dirty: false,
+        dirtyPaths: [],
+        unpushedCommits: 0,
+        merged: true,
+        activeSessions: 0
+      })),
+      createFolder: vi.fn(),
+      deleteFolder: vi.fn(),
+      createWorktree: vi.fn(),
+      removeWorktree: vi.fn(async () => ({
+        status: 'refused' as const,
+        code: 'busy',
+        reason: 'Worktree is in use'
+      })),
+      readFile: vi.fn(),
+      writeFile: vi.fn(),
+      copyFile: vi.fn()
+    }
+    const sessions: Context['sessions'] = {
+      launch: vi.fn(),
+      stop: vi.fn(async () => {
+        if (status === 'closing') {
+          throw new Error('Quirky quit while closing')
+        }
+        return { status: 'stopped' as const }
+      }),
+      inspect: vi.fn(),
+      list: vi.fn(),
+      setTitle: vi.fn(),
+      agents: vi.fn(),
+      send: vi.fn()
+    }
+    const closer = new WorkstreamClose(f.db, {
+      workspaces,
+      sessions,
+      ownerApprovals: f.context.ownerApprovals
+    })
+    const preview = await closer.preview({ projectKey: f.projectKey, workstreamId: f.ws.id })
+    if (!preview.ok) {
+      throw new Error(preview.reason)
+    }
+    await closer
+      .commit({
+        operationId: 'close',
+        projectKey: f.projectKey,
+        workstreamId: f.ws.id,
+        previewId: preview.preview.previewId,
+        removeMemberKeys: ['digest']
+      })
+      .catch(() => undefined)
+    expect(f.withdraw).toHaveBeenCalledWith({ projectKey: f.projectKey, correlationId: decisionId })
+    expect(f.db.getWorkstream(f.projectKey, f.ws.id)).toMatchObject({
+      status,
+      decisions: [{ id: decisionId, state: 'waiting-on-you' }]
+    })
+
+    await f.tick()
+    expect(askedAgain(f.submit)).toEqual([])
+  }
+)
+
+it('asks again the question of a workstream stopped because its coordinator never started', async () => {
+  const f = await fixture()
+  const decisionId = await f.request()
+  const ws = f.db.getWorkstream(f.projectKey, f.ws.id)!
+  ws.status = 'stopped'
+  ws.stopReason = 'The agent never received its job.'
+  f.db.updateWorkstreamCas(ws, ws.revision)
+  await f.tick()
+  expect(askedAgain(f.submit)).toEqual([decisionId])
+})
+
+it('does not ask again a question answered in the panel while the tick was asking another', async () => {
+  const f = await fixture()
+  const first = await f.request('What should the week page compare?')
+  const second = await f.request('Which days should be compared?')
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let started = () => {}
+  const asking = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  f.submit.mockImplementationOnce(async (input) => {
+    started()
+    await held
+    return {
+      status: 'already_submitted',
+      approvalId: `approval:${input.correlationId}`,
+      correlationId: input.correlationId
+    }
+  })
+  const ticking = f.tick()
+  await asking
+  expect(
+    await f.call('workstreams_decision_settle', {
+      id: f.ws.id,
+      decisionId: second,
+      optionId: 'counts',
+      text: 'Only matching weekdays.'
+    })
+  ).toMatchObject({ ok: true })
+  release()
+  await ticking
+  expect(askedAgain(f.submit)).toEqual([first])
 })

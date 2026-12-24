@@ -104,14 +104,14 @@ Non-zero exit means a usage error, nothing else: invalid `--spec` JSON, a schema
 | `partial`     | yes       | user submitted with ≥1 question skipped                                                                                                                                                                      |
 | `declined`    | yes       | user closed the card, interrupted the turn, or you ran `ask cancel` — these are indistinguishable in the envelope                                                                                            |
 | `timed_out`   | yes       | `--timeout-ms` elapsed: each question resolves to its declared `default` (`source: "default"`) if one exists, else the user's own in-progress answer if they'd gotten that far, else it lands in `skipped[]` |
-| `unavailable` | yes       | no capable surface — see below                                                                                                                                                                               |
+| `unavailable` | yes       | nowhere to show it, its pane closed or was lost, or its pull request merged or closed (see below)                                                                                                            |
 
 **A `declined` result is a normal answer to reason about, not an error to retry.** The natural instinct on a non-answer is to ask again; resist it — the user chose not to answer, and re-asking the same question doesn't change that.
 
 **`unavailable` has two different shapes**, depending on when it happens — don't assume `askId` is present without checking:
 
 - At registration time, when no attached UI exists and there's nowhere to hand the ask off to: `{"status":"unavailable","reason":"..."}` — no `askId`, since one was never issued. The reason is one of two literal strings: `"no attached UI and no active orchestration run to hand off to"`, or `"no attached UI: set QUIRKY_PANE_KEY, QUIRKY_TERMINAL_HANDLE, QUIRKY_WORKTREE_ID, or QUIRKY_WORKSPACE_ID"` if Quirky couldn't even attribute you to a pane.
-- On `wait`/`cancel` against an id that's unknown or expired, whose owning pane disconnected and didn't reconnect within a 10-minute grace window, or whose pane (or the agent process in it) was closed: the full terminal shape — `{"status":"unavailable","askId":"...","reason":"...","answers":{},"skipped":[...],"summary":"..."}`.
+- On `wait`/`cancel` against an id that's unknown or expired, whose owning pane disconnected and didn't reconnect within a 10-minute grace window, whose pane (or the agent process in it) was closed, or whose pull request merged or closed first (see Questions About Merging A Pull Request): the full terminal shape — `{"status":"unavailable","askId":"...","reason":"...","answers":{},"skipped":[...],"summary":"..."}`.
 
 ## Question Schema
 
@@ -137,6 +137,12 @@ Every question has:
 An option (`select`/`multiselect`) is `{value, label, description?, preview?}` — `value` and `label` are required strings, and `value` must be unique within the question; `preview` is `{format: "markdown" | "html", content: string}` for a richer option write-up, rendered sandboxed in the card UI.
 
 **`default` applies only when `--timeout-ms` expires** — never on an ordinary submit, even if the user leaves a question blank (that's a skip, not a default). Its value is validated against the question's own domain at registration time, same as any other field — an out-of-domain default is rejected before the ask is ever registered.
+
+## Questions About Merging A Pull Request
+
+When the question decides whether or how a pull request merges ("PR #15 is green. Merge it now, or try it first?"), add `about` beside `questions`: `{"about": {"pullRequest": 15, "decision": "merge"}, "questions": [...]}`. `pullRequest` is the PR's number in the repo of the worktree you're asking from, and `decision` is always `"merge"`. `about` covers the whole ask, so put the merge question in an ask of its own: any other question in that ask goes unanswered once the PR merges.
+
+If the user merges or closes that pull request themselves while you wait, Quirky settles the ask for you and Needs you drops it. You get `unavailable` with a reason that starts `overtaken: pull request #15 was merged` (or `closed`). Take that as their answer: the PR is merged or closed, so carry on from there and don't ask again. Leave `about` out of every other question, including follow-ups about a PR that's already merged.
 
 ## Escape Hatches Are Structural
 

@@ -213,6 +213,8 @@ export type OwnerApprovalsContext = {
     batchWindowMs?: number
     /** Records a notice that waits on nobody. Requires ownerApprovals.updates@1. */
     informational?: true
+    /** When the event a notice reports happened, in epoch ms. Send only when the host offers ownerApprovals.occurredAt@1. */
+    occurredAt?: number
   }): Promise<{
     status: 'pending' | 'already_submitted'
     approvalId: string

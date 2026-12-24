@@ -41,6 +41,10 @@ only if \`git branch -d\` allows it.
 
 Note that ignored files are deleted along with a reaped worktree, apart from .memsearch notes, which are copied out first. Should I have these lines added?`
 
+// a person's send of a real report envelope must stay their bubble (round 6, screen 0201)
+const SHOPSCOUT_REPORT =
+  'PR #26 is merged: ShopScout now says which source failed and why. Codex found five small issues; two are fixed and three were left. Open the first option for the steps to try it. How does it look on the page?'
+
 test('a queued yes carries the offer from before the three reports', async ({
   quirkyPage: page,
   claudeStub
@@ -115,7 +119,23 @@ test('a queued yes carries the offer from before the three reports', async ({
     clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
     expectedRuntimeFence: history.result.page.fence,
     body: structuredAgentSessionSendBody(
-      '<inbox-batch id="abat_reports">{"items":[],"userActions":[]}</inbox-batch>',
+      `<inbox-batch id="abat_reports">${JSON.stringify({
+        items: [
+          {
+            id: 'itm_01MAGFDZBXE7CZVB2BMTAZRJ8W',
+            kind: 'ask',
+            source: {
+              kind: 'ask',
+              id: 'ask_8a83c356-103d-430a-a330-341074e016fa',
+              worktreeId: 'repo::/workspaces/workday-shopscout/show-failed-sources'
+            },
+            floor: null,
+            blocked: true,
+            originalText: SHOPSCOUT_REPORT
+          }
+        ],
+        userActions: []
+      })}</inbox-batch>`,
       []
     )
   })
@@ -157,6 +177,10 @@ test('a queued yes carries the offer from before the three reports', async ({
   )
   expect(JSON.stringify(stored)).not.toContain('<avatar-reply-context>')
   await expect(pane.getByText(/^Replied to:/)).toHaveCount(0)
+  await expect(
+    pane.getByLabel('Your message', { exact: true }).filter({ hasText: SHOPSCOUT_REPORT })
+  ).toBeVisible()
+  await expect(pane.getByText(`Passed to the avatar: ${SHOPSCOUT_REPORT}`)).toHaveCount(0)
   for (const theme of ['dark', 'light'] as const) {
     await page.evaluate(
       (theme) => window.__store?.getState().updateSettingsOrThrow({ theme }),

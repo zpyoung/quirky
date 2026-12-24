@@ -214,7 +214,7 @@ export function PluginsSettingsSection({
     }
     const plugin = plugins.find((entry) => entry.pluginKey === consentRequest)
     usePluginApprovalRequest.setState({ consentPluginKey: null })
-    if (plugin?.status === 'pending' && plugin.needsReconsent) {
+    if (plugin && (plugin.status === 'pending' || plugin.needsReconsent)) {
       setConsentPluginId(consentRequest)
     }
   }, [

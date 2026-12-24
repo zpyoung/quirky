@@ -23,7 +23,7 @@ export async function exerciseWorkstreamsPanel(
   page: Page,
   root: string,
   first: { hash: string },
-  rebuild: () => Promise<{ hash: string }>,
+  rebuild: (edit?: string | RegExp) => Promise<{ hash: string }>,
   getDevDiagnostics: () => string,
   resetDevDiagnostics: () => void
 ): Promise<WorkstreamsLiveDevJourney> {
@@ -132,8 +132,10 @@ export async function exerciseWorkstreamsPanel(
     await expect(progress).toContainText('Checking checkout changes')
     await expect(progress).toContainText('Summary reported:')
     await expect(progress.locator('dd').nth(2)).not.toContainText('Checking checkout changes')
-    await expect(progress).toContainText('Open the review')
-    await expect(progress).toContainText('Waiting on you: May I apply the checkout migration?')
+    await expect(progress.locator('dd').nth(3)).toHaveText(
+      'Waiting on you: May I apply the checkout migration?'
+    )
+    await expect(progress).not.toContainText('Open the review')
     await expect(progress).toContainText('Not applicable to folders', { timeout: 15000 })
     await expect(progress).toContainText('No recorded agents')
     await expect(
@@ -176,13 +178,13 @@ export async function exerciseWorkstreamsPanel(
       )
     const stopped = z.object({ ok: z.literal(true), value: z.object({ id: z.string() }) }).parse(
       await tool('workstreams_create', {
-        name: 'Restart a stopped job',
-        goal: 'Keep this brief when retrying.',
+        name: "WRK2-9: Show which days I haven't read yet",
+        goal: "Show which days I haven't read yet",
         orchestratorAgent: 'restart-proof-unavailable'
       })
     ).value
     await click('Refresh')
-    await click(/^Restart a stopped job/)
+    await click(/^WRK2-9: Show which days/)
     await expect
       .poll(async () => {
         await click('Refresh')
@@ -201,19 +203,52 @@ export async function exerciseWorkstreamsPanel(
     await expect(frame.getByRole('region', { name: 'Safe close preview' })).toBeVisible()
     await capture('workstreams-stopped-close-preview')
     await click('Archive workstream')
-    await expect(frame.getByRole('button', { name: /^Restart a stopped job/ })).toHaveCount(0)
+    await expect(frame.getByRole('button', { name: /^WRK2-9: Show which days/ })).toHaveCount(0)
     expect(await tool('workstreams_show', { id: stopped.id })).toMatchObject({
       ok: true,
       value: { status: 'archived' }
     })
+    await frame.getByRole('tab', { name: 'Archive' }).dispatchEvent('click')
+    await click('Reopen')
+    await expect(frame.locator('[data-workstream-status]')).toContainText('Active')
+    await expect(frame.getByRole('button', { name: 'Restart agent', exact: true })).toBeVisible()
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
+      await capture(`workstreams-reopened-restart-${theme}`)
+    }
+    await click('Restart agent')
+    await expect(frame.getByRole('alert')).toContainText('could not start')
+    await expect(frame.locator('[data-workstream-status]')).toContainText('Stopped')
+    await click('Safe close preview')
+    await click('Archive workstream')
+    await expect(frame.getByRole('button', { name: /^WRK2-9: Show which days/ })).toHaveCount(0)
     await click(/^Checkout Cutover/)
 
+    // the owner's case: a workstream started while the Workstreams tab sat behind another tab
+    // shows up when they switch back, without Refresh
+    const activeHeading = frame.locator('.ws-list > strong')
+    const activeBefore = Number(/\((\d+)\)/.exec((await activeHeading.textContent()) ?? '')?.[1])
+    const workstreamsTab = page
+      .locator('[data-tab-id][data-active="true"]')
+      .filter({ hasText: 'Workstreams' })
+      .first()
+    const workstreamsTabId = await workstreamsTab.getAttribute('data-tab-id')
+    expect(workstreamsTabId).toBeTruthy()
+    await page.getByRole('button', { name: 'New tab', exact: true }).first().click()
+    await page
+      .getByRole('menuitem', { name: /New Terminal/i })
+      .first()
+      .click()
+    const panelFrame = page.locator('iframe[title="Workstreams"]')
+    await expect(panelFrame).toBeHidden()
     const quiet = z
       .object({ ok: z.literal(true), value: z.object({ id: z.string() }) })
       .parse(
         await tool('workstreams_create', { name: 'Snooze a change', launchOrchestrator: false })
       ).value
-    await click('Refresh')
+    await page.locator(`[data-tab-id="${workstreamsTabId}"]`).click()
+    await expect(panelFrame).toBeVisible()
+    await expect(activeHeading).toHaveText(`Active (${activeBefore + 1})`)
     const quietRow = frame.getByRole('button', { name: /^Snooze a change/ })
     await expect(quietRow).toContainText('No agent is working · No report recorded')
     await expect(quietRow).toHaveAttribute('aria-pressed', 'false')
@@ -314,7 +349,7 @@ export async function exerciseWorkstreamsPanel(
       )
     )
 
-    const changed = await rebuild()
+    const changed = await rebuild(updatedPolicyNotice)
     expect(changed.hash).not.toBe(first.hash)
 
     await expect(

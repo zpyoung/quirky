@@ -37,6 +37,7 @@ import { avatarHoldFor, createAvatarAuthority, onAvatarItemResolved } from './av
 import { dismissAvatarNotification, dispatchAvatarBatchNotice } from './avatar-batch-notice'
 import { bindAvatarEnabledSetting } from './avatar-enabled-setting'
 import { holdForYou } from './avatar-floor-hold'
+import { AvatarGateHoldIds } from './avatar-gate-hold-ids'
 import type { AvatarGate } from './avatar-gate'
 import { getAvatarHold } from './avatar-hold'
 import {
@@ -206,6 +207,7 @@ function createAvatarCollection(parts: AvatarCollectionParts): { apply(enabled: 
       if (next) {
         bindAvatarUserActions(parts.runtime, parts.userActions)
         parts.remoteInbox.start()
+        parts.inbox.resume()
         void parts.pass
           .resumeSending()
           .catch((error: unknown) =>
@@ -261,6 +263,7 @@ export function startAvatar(
     avatarHostId: () => runtime.getRuntimeId()
   })
   let writeEnabled: ((enabled: boolean) => void) | null = null
+  const ownHolds = new AvatarGateHoldIds()
   const avatar = new AvatarRuntime({
     settings: () => avatarSettings(store),
     setEnabledSetting: (enabled) => {
@@ -280,7 +283,8 @@ export function startAvatar(
       endTurn: (turnId) => gate?.endTurn(turnId)
     },
     presence,
-    mercury: avatarMercuryPort()
+    mercury: avatarMercuryPort(),
+    ownHolds
   })
   bindAvatarMercurySupervision({
     switchEngineWhenIdle: (write, stopRunning) => avatar.switchEngineWhenIdle(write, stopRunning),
@@ -296,6 +300,7 @@ export function startAvatar(
     userDataPath,
     session: avatar,
     hold,
+    ownHolds,
     pass: (args) => pass.pass(args),
     botVerbs: avatarBotVerbs
   }).gate

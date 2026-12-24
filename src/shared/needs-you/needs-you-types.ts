@@ -55,6 +55,23 @@ export const TERMINAL_QUESTION_SOURCE_KIND = 'terminal-question'
 /** A complete terminal Bash permission with a guarded, one-time Yes/No answer channel. */
 export const TERMINAL_APPROVAL_SOURCE_KIND = 'terminal-approval'
 
+/**
+ * A terminal agent's finished turn that ends on a question in prose, answered by typing a reply at
+ * its prompt. Its answer shape stays `none` so clients that predate the reply box keep Go to terminal.
+ */
+export const TERMINAL_REPLY_SOURCE_KIND = 'terminal-reply'
+
+/** Whether the item takes a typed reply its host sends to the waiting terminal agent. */
+export function acceptsTerminalReply(
+  item: Pick<InboxItem, 'kind' | 'source' | 'answerOptions'>
+): boolean {
+  return (
+    item.kind === 'permission' &&
+    item.source.kind === TERMINAL_REPLY_SOURCE_KIND &&
+    (item.answerOptions?.length ?? 0) === 0
+  )
+}
+
 const UPDATE_KINDS: ReadonlySet<InboxItemKind> = new Set([
   'finished',
   'failed',
@@ -126,6 +143,14 @@ export function needsYouAnswerShapeOf(
   }
 }
 
+/** When the reported event happened, never later than the item was recorded. */
+function waitStartOf(item: InboxItem): number {
+  const { occurredAt, createdAt } = item
+  return occurredAt !== undefined && Number.isFinite(occurredAt)
+    ? Math.min(occurredAt, createdAt)
+    : createdAt
+}
+
 /** The item with its group, answer shape, whether it counts, and when its wait began. Pure, so host and clients agree. */
 export function needsYouItemView(item: InboxItem): NeedsYouItem {
   const group = needsYouGroupOf(item.kind, item.blocked)
@@ -134,7 +159,7 @@ export function needsYouItemView(item: InboxItem): NeedsYouItem {
     group,
     answerShape: needsYouAnswerShapeOf(item),
     counted: group === 'blocking' && COUNTED_STATES.has(item.state),
-    waitStartAt: item.createdAt
+    waitStartAt: waitStartOf(item)
   }
 }
 

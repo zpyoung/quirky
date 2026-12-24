@@ -23,7 +23,7 @@ export function NeedsYouEmptyState(): React.JSX.Element {
     >
       <div className="flex flex-col items-center gap-2 px-4 py-6 text-center text-[11px] text-muted-foreground">
         <span>
-          {translate('auto.components.sidebar.NeedsYouEmptyState.nothing', 'Nothing needs you')}
+          {translate('auto.components.sidebar.NeedsYouEmptyState.nothing', 'Nothing needs attention')}
         </span>
         <Button
           variant="secondary"

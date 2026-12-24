@@ -47,7 +47,13 @@ export function avatarCallSummary(
   const on =
     frame.target === null ? '' : ` on ${label ?? `${frame.target.kind} ${frame.target.id}`}`
   const host = frame.hostId === AVATAR_LOCAL_HOST_ID ? '' : ` (host ${frame.hostId})`
-  return `${bot}${frame.verb.summary}${on}${host}`
+  return `${bot}${cardAction(frame.verb.summary)}${on}${host}`
+}
+
+// later sentences of a verb summary instruct the avatar, not the person reading the card
+function cardAction(summary: string): string {
+  const first = summary.split(/(?<=\.)\s+/u)[0]
+  return first === summary ? summary : first.replace(/\.$/u, '')
 }
 
 /** The original inbox words for the consent card's target, when an open item names it. */

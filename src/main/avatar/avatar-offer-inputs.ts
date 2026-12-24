@@ -1,12 +1,13 @@
 import { holdKeyOf } from '../../shared/avatar/avatar-hold-keys'
 import {
-  AVATAR_ORIGINAL_TEXT_MAX,
   INBOX_ITEM_TITLE_MAX,
   type InboxItemAnswerOption,
   type InboxItemInput,
   type InboxItemKind
 } from '../../shared/avatar/avatar-types'
 import type { AskSpec } from '../../shared/fork-ask-question-tool/ask-question-schema'
+import type { AgentType } from '../../shared/agent-status-types'
+import { formatAgentTypeLabel } from '../../shared/agent-type-label'
 type DecisionFloor = 'scope-change' | 'irreversible'
 type Decision = {
   id: string
@@ -15,6 +16,7 @@ type Decision = {
   options?: { id: string; label: string; description?: string }[]
   presented?: { options?: { id: string; label: string; description?: string }[] } | null
 }
+import { clippedForNeedsYou } from '../../shared/needs-you/needs-you-text-clip'
 import type { NotificationDispatchRequest } from '../../shared/notification-settings-types'
 import { describeItemOrigin } from '../needs-you/sources/item-origin'
 
@@ -23,10 +25,6 @@ import { describeItemOrigin } from '../needs-you/sources/item-origin'
  * the hold records. They are pure, so the mapping of each site (kind, blocked, floor, hold key and
  * direct notice) reads in one place and is tested as a table.
  */
-
-function verbatim(text: string): string {
-  return text.length > AVATAR_ORIGINAL_TEXT_MAX ? text.slice(0, AVATAR_ORIGINAL_TEXT_MAX) : text
-}
 
 /** The first line of the words an item shows as its title. */
 function titleOf(text: string): string {
@@ -65,7 +63,7 @@ export function decisionOfferInput(offer: DecisionOffer): InboxItemInput {
       workstreamId,
       worktreeId: offer.worktreeId
     },
-    originalText: verbatim(offer.question),
+    originalText: clippedForNeedsYou(offer.question),
     floor: decision.floor,
     blocked: !offer.canMove || decision.source.workerSessionId !== null,
     informational: false,
@@ -105,7 +103,7 @@ export function escalationOfferInput(offer: EscalationOffer): InboxItemInput {
       workstreamId: offer.workstreamId,
       worktreeId: offer.worktreeId
     },
-    originalText: verbatim(offer.question),
+    originalText: clippedForNeedsYou(offer.question),
     floor: offer.floor,
     blocked: true,
     informational: false,
@@ -137,7 +135,7 @@ export function milestoneOfferInput(offer: MilestoneOffer): InboxItemInput {
       workstreamId: offer.workstreamId,
       worktreeId: offer.worktreeId
     },
-    originalText: verbatim(offer.text),
+    originalText: clippedForNeedsYou(offer.text),
     floor: null,
     blocked: false,
     informational: true,
@@ -190,7 +188,7 @@ export function heimdallApprovalOfferInput(
   return {
     kind: 'heimdall-approval',
     source: watcherSource(subject),
-    originalText: verbatim(text.body),
+    originalText: clippedForNeedsYou(text.body),
     floor: 'approval',
     blocked: true,
     informational: false,
@@ -210,7 +208,7 @@ export function heimdallTerminalOfferInput(
   return {
     kind: outcome,
     source: watcherSource(subject),
-    originalText: verbatim(text.body),
+    originalText: clippedForNeedsYou(text.body),
     floor: null,
     blocked: false,
     informational: true,
@@ -232,7 +230,7 @@ export function heimdallEscalationOfferInput(
   return {
     kind: 'heimdall-escalation',
     source: watcherSource(subject),
-    originalText: verbatim(reason),
+    originalText: clippedForNeedsYou(reason),
     floor: null,
     blocked: true,
     informational: false,
@@ -242,7 +240,7 @@ export function heimdallEscalationOfferInput(
       request: {
         source: 'avatar',
         title: 'A watcher needs you',
-        body: verbatim(reason),
+        body: clippedForNeedsYou(reason),
         ...(subject.worktreeId ? { worktreeId: subject.worktreeId } : {}),
         isActiveWorktree: false
       }
@@ -294,7 +292,7 @@ export function loopOfferInput(
   return {
     kind,
     source: { kind: 'loop', id: loop.id, worktreeId: loop.worktreeId },
-    originalText: verbatim(text.body),
+    originalText: clippedForNeedsYou(text.body),
     floor: null,
     blocked,
     informational: !blocked,
@@ -366,7 +364,9 @@ export function askOfferInput(ask: {
       ...(ask.botItemId === undefined ? {} : { botItemId: ask.botItemId }),
       ...(ask.worktreeId ? { worktreeId: ask.worktreeId } : {})
     },
-    originalText: verbatim(ask.spec.questions.map((question) => question.question).join('\n')),
+    originalText: clippedForNeedsYou(
+      ask.spec.questions.map((question) => question.question).join('\n')
+    ),
     floor: null,
     blocked: true,
     informational: false,
@@ -396,19 +396,25 @@ export function askOfferInput(ask: {
 /** A report for the avatar alone, without a question or notification for the person. */
 export function finishedTurnOfferInput(
   turn: { turnId: string; workspaceId: string } & (
-    | { sessionId: string }
-    | { terminalHandle: string; paneKey: string; lastAssistantMessage?: string }
+    | { sessionId: string; reply?: string; replyInText?: boolean }
+    | {
+        terminalHandle: string
+        paneKey: string
+        lastAssistantMessage?: string
+        agentType?: AgentType
+      }
   )
 ): InboxItemInput {
   const chat = 'sessionId' in turn
   const id = chat ? turn.sessionId : turn.terminalHandle
+  const report = (chat ? turn.reply : turn.lastAssistantMessage)?.trim() ?? ''
   const body = chat
-    ? `Chat ${id} finished a turn. Read its report and follow up on any work waiting for it.`
+    ? `Chat ${id} finished a turn. Read its report and follow up on any work waiting for it.${turn.replyInText === true && report !== '' ? `\n${report}` : ''}`
     : `Terminal ${id} finished a turn. Read its report and follow up on any work waiting for it.\n${turn.lastAssistantMessage ?? ''}`
   return {
     kind: 'finished',
     source: { kind: chat ? 'agent-session' : 'terminal', id, worktreeId: turn.workspaceId },
-    originalText: verbatim(body),
+    originalText: clippedForNeedsYou(body),
     floor: null,
     blocked: false,
     informational: false,
@@ -418,25 +424,48 @@ export function finishedTurnOfferInput(
       turnId: turn.turnId
     }),
     directNotice: null,
-    origin: describeItemOrigin({
-      worktreeId: turn.workspaceId,
-      agentLabel: chat ? 'Chat' : 'Terminal',
-      ...(!chat ? { paneKey: turn.paneKey } : {})
-    }),
-    title: 'An agent has a report ready'
+    origin: describeItemOrigin(
+      chat
+        ? { worktreeId: turn.workspaceId, sessionId: id }
+        : { worktreeId: turn.workspaceId, agentLabel: 'Terminal', paneKey: turn.paneKey }
+    ),
+    title: reportTitle(chat ? null : formatAgentTypeLabel(turn.agentType), report),
+    ...(report === '' ? {} : { context: clippedForNeedsYou(report) })
   }
 }
 
-/** A failed turn of a session the avatar started: recorded for the recap, never held. */
+/** Names the agent when known and leads with its report's first line, without markdown markers. */
+function reportTitle(agent: string | null, report: string): string {
+  const line = titleOf(report)
+    .replace(/^(?:#{1,6}|[-*+>]|\d+[.)])\s+/, '')
+    .replace(/\*\*|`/g, '')
+    .trim()
+  if (line === '') {
+    return `${agent ?? 'An agent'} has a report ready`
+  }
+  return agent === null ? titleOf(line) : titleOf(`${agent}: ${line}`)
+}
+
+/**
+ * A failed turn of a session the avatar started: recorded for the recap, never held. It carries the
+ * chat's own error line when one was recorded, so the update says what failed.
+ */
 export function failedTurnOfferInput(turn: {
   sessionId: string
   turnId: string
   workspaceId: string
+  reason?: string
 }): InboxItemInput {
+  const reason = turn.reason?.trim() ?? ''
+  const context =
+    reason === ''
+      ? "The chat didn't record why. Open it to see whether the agent carried on."
+      : reason
   return {
     kind: 'failed',
     source: { kind: 'agent-session', id: turn.sessionId, worktreeId: turn.workspaceId },
-    originalText: 'A turn failed.',
+    originalText: clippedForNeedsYou(reason === '' ? 'A turn failed.' : `A turn failed: ${reason}`),
+    context: clippedForNeedsYou(context),
     floor: null,
     blocked: false,
     informational: true,
@@ -471,7 +500,7 @@ function automationRunFields(
 }
 
 function automationRunFailure(run: AutomationRunSubject): string {
-  return verbatim(run.error ? `${run.title}: ${run.error}` : run.title)
+  return clippedForNeedsYou(run.error ? `${run.title}: ${run.error}` : run.title)
 }
 
 /**
@@ -484,7 +513,7 @@ export function automationRunOfferInput(run: AutomationRunSubject): InboxItemInp
     return {
       ...fields,
       kind: 'finished',
-      originalText: verbatim(`${run.title} finished.`),
+      originalText: clippedForNeedsYou(`${run.title} finished.`),
       floor: null,
       blocked: false,
       informational: true,
@@ -517,7 +546,7 @@ export function automationRunOfferInput(run: AutomationRunSubject): InboxItemInp
 /** An automation run that ended on its own, whoever started it: an update, so it never notifies. */
 export function automationRunUpdateInput(run: AutomationRunSubject): InboxItemInput {
   const fields = automationRunFields(run)
-  const body = run.failed ? automationRunFailure(run) : verbatim(`${run.title} finished.`)
+  const body = run.failed ? automationRunFailure(run) : clippedForNeedsYou(`${run.title} finished.`)
   return {
     ...fields,
     kind: run.failed ? 'failed' : 'finished',

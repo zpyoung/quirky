@@ -43,7 +43,7 @@ export abstract class QuirkyRuntimeWithVerifyOrchestrationCompatibilityCaller ex
 
   verifyOrchestrationCompatibilityCaller(
     evidence: OrchestrationCompatibilityEvidence | null | undefined,
-    options?: { currentRuntimeLaunchSufficient?: boolean }
+    options?: { currentRuntimeLaunchSufficient?: boolean; currentRuntimeLaunchOnly?: boolean }
   ): OrchestrationCompatibilityCallerAuthority | null {
     const terminalHandle =
       typeof evidence?.terminalHandle === 'string' ? evidence.terminalHandle.trim() : ''
@@ -83,10 +83,15 @@ export abstract class QuirkyRuntimeWithVerifyOrchestrationCompatibilityCaller ex
       }
       terminalProvenance = 'restored'
     }
+    const exactCurrentLaunch =
+      terminalProvenance === 'current_runtime' && claimedPaneKey === terminal.paneKey
+    if (options?.currentRuntimeLaunchOnly && !exactCurrentLaunch) {
+      // a hook report can save any token as a pane's commitment, so it proves nothing here
+      return null
+    }
     if (
-      options?.currentRuntimeLaunchSufficient &&
-      terminalProvenance === 'current_runtime' &&
-      claimedPaneKey === terminal.paneKey
+      (options?.currentRuntimeLaunchSufficient || options?.currentRuntimeLaunchOnly) &&
+      exactCurrentLaunch
     ) {
       // Why: the checks above bind a fresh launch to its live PTY, host, and
       // launch secret. Only an exact live-pane match may skip hook attestation.

@@ -54,6 +54,8 @@ export type StageVerdict = {
   findingKeys: string[]
   summary: string
   at: string
+  /** Set when Quirky couldn't tell whether the reviewer is a different agent from the author. */
+  independenceUnchecked?: boolean
 }
 
 export type MemberGateCheckResult = {

@@ -7,9 +7,11 @@ import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { AvatarCheck } from '../../../../../shared/avatar/avatar-types'
 import type { AvatarCheckGetResult } from '../../../../../shared/rpc-contract/avatar-params'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { parseExecutionHostId } from '../../../../../shared/execution-host'
 import { useChatTurnEnv } from '../../native-chat/chat-turn-env-context'
 import { useAvatarChat } from './avatar-chat-context'
 import type { ClaimMarkerKind } from './claim-marker-syntax'
+import { useAvatarTerminalName } from './avatar-terminal-name'
 
 // a check never changes once written, so one read per id serves every chip that cites it
 const checkReads = new Map<string, Promise<AvatarCheck | null>>()
@@ -118,7 +120,17 @@ function RelayedChip({ id, edges }: { id: string; edges: ChipEdges }): React.JSX
   const entry = item ? undefined : feed?.log.find((candidate) => candidate.id === id)
   const source = item ? item.source.id : (entry?.target?.id ?? null)
   const at = item?.createdAt ?? entry?.at
-  if (source === null || at === undefined) {
+  const { target } = useChatTurnEnv()
+  const host = parseExecutionHostId(item?.hostId ?? entry?.target?.hostId ?? 'local')
+  const environmentId = host?.kind === 'runtime' ? host.environmentId : null
+  const readTarget: RuntimeClientTarget = environmentId
+    ? { kind: 'environment', environmentId }
+    : target
+  const terminalName = useAvatarTerminalName(readTarget, source)
+  const sourceName = source?.startsWith('term_')
+    ? (terminalName ?? translate('components.avatar.blocks.claim.agent', 'Agent'))
+    : source
+  if (sourceName === null || at === undefined) {
     return <>{edges.after}</>
   }
   return (
@@ -126,7 +138,7 @@ function RelayedChip({ id, edges }: { id: string; edges: ChipEdges }): React.JSX
       <Badge variant="secondary" data-avatar-claim="relayed" className={WRAPPING_CHIP}>
         <MessageSquareQuote aria-hidden="true" />
         {translate('components.avatar.blocks.claim.relayed', 'per {{source}} · {{age}}', {
-          source,
+          source: sourceName,
           age: formatUiRelativeTime(at - renderedAt)
         })}
       </Badge>

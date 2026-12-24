@@ -1,5 +1,5 @@
-// A CLI send, wait or read on a saved pane main holds with no terminal yet
-// starts it through main's one starter, then delivers to the started terminal.
+// A CLI send or wait on a saved pane main holds with no terminal yet starts it through
+// main's one starter, then delivers to the started terminal. A read leaves it asleep.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../shared/runtime-types'
 
@@ -18,8 +18,6 @@ await import('./rpc/unused-default-rpc-methods.test-fixture')
 const { RpcDispatcher } = await import('./rpc/dispatcher')
 const { MOBILE_TERMINAL_SURFACE_TIMEOUT_MS } = await import('./quirky-runtime-core')
 const { TERMINAL_METHODS } = await import('./rpc/methods/terminal')
-
-type Runtime = ReturnType<typeof surfaceRuntime>['runtime']
 
 /**
  * A windowless host whose saved tab gained a third pane no terminal is bound to yet. Its start
@@ -136,31 +134,34 @@ describe('a CLI trigger on a saved pane with no terminal', () => {
     const { runtime, handle, spawn, started, write } = await restoredPane()
 
     const send = runtime.sendTerminal(handle, { text: 'echo hi', enter: true }, DRIVING)
-    const read = runtime.readTerminal(handle)
     const wait = runtime.waitForTerminal(handle, { condition: 'exit', timeoutMs: 5_000 })
     await vi.waitFor(() => expect(spawn).toHaveBeenCalled())
     started.resolve({ id: 'pty-c' })
     await expect(send).resolves.toMatchObject({ handle, accepted: true })
     expect(write).toHaveBeenCalledWith('pty-c', 'echo hi', 'driving')
-    await expect(read).resolves.toMatchObject({ handle, status: 'running' })
+    await expect(runtime.readTerminal(handle)).resolves.toMatchObject({
+      handle,
+      status: 'running'
+    })
     runtime.onPtyExit('pty-c', 0)
 
     await expect(wait).resolves.toMatchObject({ handle, condition: 'exit', satisfied: true })
     expect(spawn).toHaveBeenCalledOnce()
   })
 
-  it('a read starts the pane once and reads the started terminal', async () => {
-    const { runtime, handle, spawn, started } = await restoredPane()
+  // the user's report: "reading the screens of sleeping terminals woke them. That started new
+  // shells and resumed earlier Claude sessions in several merged worktrees."
+  it.each([
+    ['a read', {}, 'stream'],
+    ['a screen read', { screen: true }, 'screen-unavailable']
+  ])('%s of a sleeping pane leaves it asleep', async (_name, opts, source) => {
+    const { runtime, handle, spawn, write } = await restoredPane()
 
-    const read = runtime.readTerminal(handle)
-    await vi.waitFor(() => expect(spawn).toHaveBeenCalled())
-    started.resolve({ id: 'pty-c' })
+    await expect(runtime.readTerminal(handle, opts)).resolves.toMatchObject({ handle, source })
+    await new Promise((resolve) => setTimeout(resolve, 10))
 
-    await expect(read).resolves.toMatchObject({ handle, status: 'running' })
-    runtime.onPtyData('pty-c', 'ready\r\n', Date.now())
-    const again = await runtime.readTerminal(handle)
-    expect(again.tail.join('\n')).toContain('ready')
-    expect(spawn).toHaveBeenCalledOnce()
+    expect(spawn).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
   })
 
   it('a CLI send and a phone opening the pane together start it once', async () => {
@@ -233,18 +234,11 @@ describe('a CLI trigger on a saved pane with no terminal', () => {
       vi.useRealTimers()
     })
 
-    it.each([
-      ['a read', (runtime: Runtime, handle: string) => runtime.readTerminal(handle)],
-      [
-        'a tui-idle wait with no timeout',
-        (runtime: Runtime, handle: string) =>
-          runtime.waitForTerminal(handle, { condition: 'tui-idle' })
-      ]
-    ])('%s', async (_name, call) => {
+    it('a tui-idle wait with no timeout', async () => {
       const { runtime, handle, spawn } = await restoredPane()
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 
-      const outcome = call(runtime, handle).then(
+      const outcome = runtime.waitForTerminal(handle, { condition: 'tui-idle' }).then(
         () => 'settled',
         (error: unknown) => (error instanceof Error ? error.message : String(error))
       )

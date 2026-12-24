@@ -6,6 +6,7 @@ import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import { ensurePluginPanelsLoaded, usePluginPanelsStore } from '@/store/plugin-panels'
 import type { PluginHostListEntry } from '../../../../preload/api-types'
+import { openPluginReview } from '../settings/open-plugin-review'
 import PluginPanel from '../right-sidebar/PluginPanel'
 
 type PluginMainTabProps = {
@@ -257,11 +258,45 @@ export function PluginMainTab({ tabKey, tabId }: PluginMainTabProps): React.JSX.
     )
   }
 
-  if (entry.status === 'disabled' || entry.status === 'pending') {
+  if (entry.status === 'pending') {
+    return (
+      <PluginTabPlaceholder
+        title={translate(
+          'components.pluginTab.review.title',
+          '{{value0}} is waiting for your review',
+          { value0: entry.name }
+        )}
+        description={
+          entry.needsReconsent
+            ? translate(
+                'components.pluginTab.review.updateBody',
+                'It was updated since you last approved it. Review the update to show this tab.'
+              )
+            : translate(
+                'components.pluginTab.review.firstBody',
+                'Review what it asks for to turn it on and show this tab.'
+              )
+        }
+        action={
+          <Button size="sm" onClick={() => openPluginReview(entry.pluginKey)}>
+            {translate('components.pluginTab.review.action', 'Review')}
+          </Button>
+        }
+      />
+    )
+  }
+
+  if (entry.status === 'disabled') {
     const enable = (): void => {
       setEnabling(true)
       window.api.plugins
         .setEnabled({ pluginKey: entry.pluginKey, enabled: true })
+        .then((nextPlugins) => {
+          const next = nextPlugins.find((plugin) => plugin.pluginKey === entry.pluginKey)
+          if (next?.status === 'pending') {
+            openPluginReview(entry.pluginKey)
+          }
+        })
         .catch((error: unknown) => {
           toast.error(error instanceof Error ? error.message : String(error))
         })

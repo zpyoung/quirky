@@ -194,7 +194,8 @@ export class AvatarTerminalFollowUp {
         paneKey,
         workspaceId,
         turnId: `${processIncarnation}-${messageId}`,
-        lastAssistantMessage: result
+        lastAssistantMessage: result,
+        agentType: this.deps.readHookRow(paneKey)?.agentType
       })
     )
     return true
@@ -367,7 +368,8 @@ export class AvatarTerminalFollowUp {
         paneKey: news.paneKey,
         workspaceId: news.worktreeId,
         turnId: `${turn.processIncarnation}-${wait.messageId}`,
-        lastAssistantMessage: current.lastAssistantMessage
+        lastAssistantMessage: current.lastAssistantMessage,
+        agentType: current.agentType
       })
     )
   }

@@ -76,8 +76,12 @@ import { loopsCatalogs } from '@/fork-loops/localization-catalog'
 import { avatarCatalogs } from '../components/avatar/localization-catalog'
 import { mercuryChangesCatalogs } from '../components/settings/fork-mercury-changes/localization-catalog'
 import { needsYouCatalogs } from '../components/needs-you/localization-catalog'
+import { agentBoardCatalogs } from '../components/dashboard/localization-catalog'
 import { chatDeliveryCatalogs } from '../components/chat/localization-catalog'
 import { appRailCatalogs } from '../app-shell/app-rail/localization-catalog'
+import { taskMergeCatalogs } from '../components/task-page/github/localization-catalog'
+import { pluginTabCatalogs } from '../components/plugin-tab/localization-catalog'
+import { workspaceCleanupCatalogs } from '../components/workspace-cleanup/localization-catalog'
 import launchFieldsEN from '../components/fork-automation-launch-settings/locales/en.json'
 import launchFieldsES from '../components/fork-automation-launch-settings/locales/es.json'
 import launchFieldsJA from '../components/fork-automation-launch-settings/locales/ja.json'
@@ -132,8 +136,12 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     avatarCatalogs.en,
     mercuryChangesCatalogs.en,
     needsYouCatalogs.en,
+    agentBoardCatalogs.en,
     chatDeliveryCatalogs.en,
     appRailCatalogs.en,
+    taskMergeCatalogs.en,
+    pluginTabCatalogs.en,
+    workspaceCleanupCatalogs.en,
     askQuestionToolEN,
     launchFieldsEN,
     automationLaunchEN,
@@ -160,8 +168,12 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     avatarCatalogs.es,
     mercuryChangesCatalogs.es,
     needsYouCatalogs.es,
+    agentBoardCatalogs.es,
     chatDeliveryCatalogs.es,
     appRailCatalogs.es,
+    taskMergeCatalogs.es,
+    pluginTabCatalogs.es,
+    workspaceCleanupCatalogs.es,
     askQuestionToolES,
     launchFieldsES,
     automationLaunchES,
@@ -174,8 +186,12 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     avatarCatalogs.fr,
     mercuryChangesCatalogs.fr,
     needsYouCatalogs.fr,
+    agentBoardCatalogs.fr,
     chatDeliveryCatalogs.fr,
-    appRailCatalogs.fr
+    appRailCatalogs.fr,
+    taskMergeCatalogs.fr,
+    pluginTabCatalogs.fr,
+    workspaceCleanupCatalogs.fr
   ],
   ja: [
     worktreeGroupsJA,
@@ -198,8 +214,12 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     avatarCatalogs.ja,
     mercuryChangesCatalogs.ja,
     needsYouCatalogs.ja,
+    agentBoardCatalogs.ja,
     chatDeliveryCatalogs.ja,
     appRailCatalogs.ja,
+    taskMergeCatalogs.ja,
+    pluginTabCatalogs.ja,
+    workspaceCleanupCatalogs.ja,
     askQuestionToolJA,
     launchFieldsJA,
     automationLaunchJA,
@@ -226,8 +246,12 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     avatarCatalogs.ko,
     mercuryChangesCatalogs.ko,
     needsYouCatalogs.ko,
+    agentBoardCatalogs.ko,
     chatDeliveryCatalogs.ko,
     appRailCatalogs.ko,
+    taskMergeCatalogs.ko,
+    pluginTabCatalogs.ko,
+    workspaceCleanupCatalogs.ko,
     askQuestionToolKO,
     launchFieldsKO,
     automationLaunchKO,
@@ -254,8 +278,12 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     avatarCatalogs.zh,
     mercuryChangesCatalogs.zh,
     needsYouCatalogs.zh,
+    agentBoardCatalogs.zh,
     chatDeliveryCatalogs.zh,
     appRailCatalogs.zh,
+    taskMergeCatalogs.zh,
+    pluginTabCatalogs.zh,
+    workspaceCleanupCatalogs.zh,
     askQuestionToolZH,
     launchFieldsZH,
     automationLaunchZH,

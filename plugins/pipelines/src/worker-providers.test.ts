@@ -258,7 +258,11 @@ describe('run-bound multi-project pipeline startup', () => {
         const { engine } = buildRuntimeCoordinators(f.context, opened)
         const read = f.readState.getMockImplementation()!
         f.readState.mockImplementationOnce(read).mockRejectedValueOnce(new Error('scope_denied'))
-        await expect(engine.apply(projectKey, input)).rejects.toThrow('scope_denied')
+        const refusal = engine.apply(projectKey, input)
+        await expect(refusal).rejects.toThrow(
+          `This workstream has a workspace Quirky wouldn't let Pipelines read for this run: "Web", so nothing was started. If it is in another project, start one run per project with "Run pipeline…" on a new workspace in each project.`
+        )
+        await expect(refusal).rejects.not.toThrow('scope_denied')
         expect(f.runs.getAppliedRun(projectKey, input.operationId)).toBeNull()
         const failedLease = f.readState.mock.calls[0]![0].scope!.leaseId
         expect(

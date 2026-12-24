@@ -27,7 +27,8 @@ export function useMobileNativeChatSessionLane({
   enabled,
   connState,
   onSendError,
-  onActionResolved
+  onActionResolved,
+  avatarThread
 }: {
   client: RpcClient | null
   queueSettingsClient?: RpcClient | null
@@ -51,6 +52,7 @@ export function useMobileNativeChatSessionLane({
   onSendError: MobileNativeChatSendErrorReporter
   /** Called on any accepted queued-card action; retires the route's failure banner. */
   onActionResolved?: () => void
+  avatarThread?: boolean
 }): {
   structuredSession: ReturnType<typeof useMobileStructuredAgentSession>
   session: ReturnType<typeof useMobileNativeChatSession>
@@ -82,7 +84,8 @@ export function useMobileNativeChatSessionLane({
     connected: connState === 'connected',
     agent: structured ? agent : null,
     onSendError,
-    ...(onActionResolved ? { onActionResolved } : {})
+    ...(onActionResolved ? { onActionResolved } : {}),
+    ...(avatarThread ? { avatarThread } : {})
   })
   return {
     structuredSession,

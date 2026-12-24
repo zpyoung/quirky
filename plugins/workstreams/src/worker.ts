@@ -1,9 +1,11 @@
 import { join } from 'node:path'
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
+import { deliverPipelineHandoffs } from './domain/pipeline-handoff-delivery'
 import { WorkstreamClose } from './domain/workstream-close'
 import { WorkstreamCoordination } from './domain/workstream-coordination'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
+import { resubmitOpenQuestions } from './domain/workstream-decision-resubmit'
 import { WorkstreamDecisions } from './domain/workstream-decisions'
 import { WorkstreamLifecycle } from './domain/workstream-lifecycle'
 import { withinSyncDeadline } from './domain/workstream-sync-deadline'
@@ -209,6 +211,8 @@ export default definePlugin({
           ...context.ownerApprovals,
           changes: (input) =>
             withinSyncDeadline(approvalDeadline, () => context.ownerApprovals.changes(input)),
+          submit: (input) =>
+            withinSyncDeadline(approvalDeadline, () => context.ownerApprovals.submit(input)),
           withdraw: (input) =>
             withinSyncDeadline(approvalDeadline, () => context.ownerApprovals.withdraw(input))
         },
@@ -266,6 +270,10 @@ export default definePlugin({
                 approvalCursors[projectKey] = cursor
               }
               await services.decisions.deliverSettlements(projectKey)
+              await deliverPipelineHandoffs(services.db, syncContext.sessions, projectKey, () =>
+                Date.now()
+              )
+              await resubmitOpenQuestions(services.db, syncContext.ownerApprovals, projectKey)
             } catch (error) {
               console.error('Could not sync Workstream answers', projectKey, error)
             }
@@ -298,6 +306,16 @@ export default definePlugin({
       return { ok: true }
     })
 
+    registry.command('provide.scope.list', async (context, raw) => {
+      const req = await verifyConsumerRequest(context, 'scope.list', 1, raw)
+      return withServices(context, ({ db }) => ({
+        items: db
+          .listWorkstreams(req.projectKey)
+          .filter((ws) => ws.status === 'active' && !ws.restricted)
+          .map((ws) => ({ scopeId: ws.id, name: ws.name }))
+      }))
+    })
+
     // 7 frozen scope.* v1 providers for quirky.pipelines (#1058) and generic consumers
     const scopeHandlers: [
       string,
@@ -313,7 +331,17 @@ export default definePlugin({
       ['scope.acquire', (p, pk, c, input) => p.acquire(pk, c, input)],
       ['scope.release', (p, pk, _c, input) => p.release(pk, input)],
       ['scope.startWorker', (p, pk, _c, input) => p.startWorker(pk, input)],
-      ['scope.report', (p, pk, _c, input) => p.report(pk, input)],
+      [
+        'scope.report',
+        async (p, pk, _c, input) => {
+          const result = p.report(pk, input)
+          // a slow coordinator must not fail the report; the job retries what was not sent.
+          await withinSyncDeadline(Date.now() + 5_000, () => p.deliverPipelineHandoffs(pk)).catch(
+            () => undefined
+          )
+          return result
+        }
+      ],
       ['scope.requestDecision', (p, pk, _c, input) => p.requestDecision(pk, input)]
     ]
     for (const [name, fn] of scopeHandlers) {
@@ -332,9 +360,9 @@ export default definePlugin({
       })
     }
 
-    // 7 versioned work/workflows.* v1 providers for quirky.issues (#1057)
     const workHandlers: [
       string,
+      1 | 2,
       (
         provider: WorkstreamsWorkStartProvider,
         projectKey: string,
@@ -342,17 +370,19 @@ export default definePlugin({
         context: Context
       ) => unknown
     ][] = [
-      ['work.create', (p, pk, input) => p.workCreate(pk, input)],
-      ['operations.get', (p, pk, input) => p.operationsGet(pk, input)],
-      ['workflows.catalog', (p, pk, input, ctx) => p.workflowsCatalog(pk, input, ctx.projects)],
-      ['workflows.find', (p, pk, input) => p.workflowsFind(pk, input)],
-      ['workflows.launch', (p, pk, input) => p.workflowsLaunch(pk, input)],
-      ['workflows.resume', (p, pk, input) => p.workflowsResume(pk, input)],
-      ['workflows.status', (p, pk, input) => p.workflowsStatus(pk, input)]
+      ['work.create', 1, (p, pk, input) => p.workCreate(pk, input)],
+      ['work.create', 2, (p, pk, input) => p.workCreate(pk, input, 2)],
+      ['operations.get', 1, (p, pk, input) => p.operationsGet(pk, input)],
+      ['workflows.catalog', 1, (p, pk, input, ctx) => p.workflowsCatalog(pk, input, ctx.projects)],
+      ['workflows.find', 1, (p, pk, input) => p.workflowsFind(pk, input)],
+      ['workflows.launch', 1, (p, pk, input) => p.workflowsLaunch(pk, input)],
+      ['workflows.resume', 1, (p, pk, input) => p.workflowsResume(pk, input)],
+      ['workflows.status', 1, (p, pk, input) => p.workflowsStatus(pk, input)]
     ]
-    for (const [name, fn] of workHandlers) {
-      registry.command(`provide.${name}`, async (context, raw) => {
-        const req = await verifyConsumerRequest(context, name, 1, raw)
+    for (const [name, version, fn] of workHandlers) {
+      const handler = `provide.${name}${version === 2 ? '.v2' : ''}`
+      registry.command(handler, async (context, raw) => {
+        const req = await verifyConsumerRequest(context, name, version, raw)
         return withServices(context, (services) => {
           const provider = new WorkstreamsWorkStartProvider(
             services.db,

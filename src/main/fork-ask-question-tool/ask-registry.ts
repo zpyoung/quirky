@@ -45,6 +45,7 @@ type LiveAsk = {
   askId: string
   requestId: string
   paneKey: string | null
+  scope: Pick<AskRow, 'worktree_id' | 'origin' | 'created_at'>
   sourceSessionId?: string
   spec: AskSpec
   surfaced: boolean
@@ -54,6 +55,10 @@ type LiveAsk = {
   livenessGraceTimer: ReturnType<typeof setTimeout> | null
   waiters: Set<(envelope: AskEnvelope) => void>
 }
+
+export type OpenAsk = Readonly<
+  Pick<LiveAsk, 'askId' | 'paneKey' | 'requestId' | 'scope' | 'spec' | 'surfaced'>
+>
 
 function assertValidAskId(askId: string): void {
   if (typeof askId !== 'string' || askId.length === 0) {
@@ -85,12 +90,16 @@ export class AskRegistry {
   }
 
   /** Asks still waiting on an answer, from memory; cheap enough to read on every workstream list. */
-  listOpen(): { askId: string; paneKey: string | null; requestId: string }[] {
-    return [...this.live.values()].map(({ askId, paneKey, requestId }) => ({
-      askId,
-      paneKey,
-      requestId
-    }))
+  listOpen(): OpenAsk[] {
+    return [...this.live.values()]
+  }
+
+  /** Settles an open ask whose question was decided elsewhere, so its asker stops waiting. */
+  settleOvertaken(askId: string, reason: string): void {
+    const live = this.live.get(askId)
+    if (live) {
+      this.commitUnavailable(live, reason)
+    }
   }
 
   sourceSessionIdFor(askId: string): string | undefined {
@@ -133,6 +142,7 @@ export class AskRegistry {
       askId: row.ask_id,
       requestId: row.request_id,
       paneKey: row.pane_key,
+      scope: row,
       ...(origin.sourceSessionId === undefined ? {} : { sourceSessionId: origin.sourceSessionId }),
       spec,
       surfaced: row.pane_key === null,
@@ -393,6 +403,7 @@ export class AskRegistry {
       askId: row.ask_id,
       requestId: row.request_id,
       paneKey: row.pane_key,
+      scope: row,
       spec: JSON.parse(row.spec_json) as AskSpec,
       surfaced: true,
       restored: false,

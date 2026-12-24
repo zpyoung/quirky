@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { finalProseQuestion, presentTerminalProseQuestion } from './agent-prose-question'
+import {
+  finalProseQuestion,
+  finalProseQuestionTitle,
+  presentTerminalProseQuestion
+} from './agent-prose-question'
 
 const CHOICES = '- A (recommended): Refund only recorded charges.\n- B: Add a reservation method.'
 const CHECKS =
@@ -423,4 +427,200 @@ ${ending}`
   ])('does not revive a resolved or non-prose question: %s', (message) => {
     expect(finalProseQuestion(message)).toBeNull()
   })
+})
+
+// real avatar and Codex replies that Needs you misread, kept verbatim
+const AVATAR_REPORT_WITH_QUESTION = `Digest workstreams: nothing closed. The close preview fails with \`invalid_argument: Invalid input\`. None of them has open work, so there's nothing you need to keep:
+
+- **Merged:** 11 in the service project, plus \`WRK3-3\` in the web project.
+- **Never started:** "My week as text", "Copy my week as a summary" and "Weekly summary to paste".
+
+That makes 15 (your 14 and the one in web). You can try closing them from the Workstreams panel.
+
+**Now running**
+- **Shorter week summary (WRK2-18):** it comes to 14 lines on this week's data, though some lines are long enough to wrap.[[relayed:itm_01MAJG6TYMXC42KHMBMH3VNY7D]] A Codex is checking it, then it merges and your digest restarts.
+- **WRK6-13:** quiet hours is in, so I've started a Codex on it. It will open a pull request and stop there, since you didn't say to merge this one. Should it be checked and merged like the others?`
+
+const AVATAR_CHOICE_FOR_YOU = `ShopScout now picks the better buy and says why in one line. [PR #60](https://github.com/zpyoung/workday-shopscout/pull/60) is merged and WRK6-21 shows done.
+
+- **How it weighs:** the before-tax total counts in favour of listed-new items (10%) and eBay sellers rated 98% or higher with 100+ ratings (5%).[[relayed:itm_01MAJW36S7V81R95YRGE8FEQPC]]
+- **To try it:** your running copy isn't updated. Once it is, open a saved Shopping answer and Compare two or three offers. I can have an agent update it, with Facebook left off.
+- **One choice for you:** a badly rated eBay seller currently isn't marked down. Should it be?`
+
+const CODEX_LAYOUT_CHOICE = `\`pando list\` currently prints full paths without checking terminal width. At 60 columns, one of your actual worktree paths wraps like this:
+
+\`\`\`text
+ /Users/zpyoung/.workday-copy/home/quirky/workspaces/workda
+y-pando/changelog-and-help
+ Branch: zpyoung/fix-health-reap-config
+ Last used: 2h ago
+\`\`\`
+
+### Option 1 — Smart truncation (recommended)
+
+Shorten long paths in the middle, preserving the worktree name.
+
+\`\`\`text
+ ~/…/workday-pando/changelog-and-help
+ Branch: zpyoung/fix-health-reap-config
+ Last used: 2h ago
+\`\`\`
+
+Easy to scan, fewer lines, but hides part of the path.
+
+### Option 2 — Intelligent wrapping
+
+Break paths at directory boundaries and indent continuation lines.
+
+\`\`\`text
+ /Users/zpyoung/.workday-copy/home/quirky/
+ workspaces/workday-pando/changelog-and-help
+ Branch: zpyoung/fix-health-reap-config
+ Last used: 2h ago
+\`\`\`
+
+Preserves all information, but takes more vertical space.
+
+Both would adapt automatically to terminal width, handle other long fields, and preserve wide-terminal output and \`--json\` behavior.
+
+**Which do you prefer, 1 or 2?** I'll wait for your choice before creating the worktree, implementing the fix, testing it, and opening a PR.`
+
+const AVATAR_STATUS_NAMING_A_QUESTION = `\`pando open\` now takes the plain folder name ([PR #44](https://github.com/zpyoung/workday-pando/pull/44), merged). Try \`pando open login\`, where \`login\` is a worktree's folder. WRK4-23 is marked done.
+
+- **\`pando list --merged\`:** I told its Claude to bring it onto the new \`main\` before rerunning the check. A Codex review follows.
+- **"Why didn't you fire?":** [PR #44 in Runewright](https://github.com/zpyoung/workday-runewright/pull/44) passed its Mac checks, and a Claude is now reviewing it before merge.`
+
+const CODEX_FINISHED_WITH_TIP =
+  '**Try it:** Run `pnpm dev`, press `?` anywhere, then Esc. Try it while editing a layout name and during a running wave. The wave should wait while help is open and resume when you close it.'
+
+const CLAUDE_FINISH_REPORT = `The PR is open and I've sent the finish report, so this is the wrap-up: https://github.com/zpyoung/workday-group-chat/pull/51
+
+An agent's post is now held back when there are messages it hasn't been given. It reads them, then posts again or stays quiet. I linked the PR and a note on WRK5-19 and set it to in progress. I didn't merge it; the second agent's review is yours to start.
+
+**Checks on this Mac:** \`npm test\` had 240 passing and 1 skipped (the Chromium panel test; the panel didn't change). \`quirky plugin pack\` packed, and \`mac / test\` passed on the PR. I haven't tried it with live agents, and I didn't touch your running Roundtable.
+
+**Limits to know about:**
+- After two holds in a row, the next post goes through so a busy chat can't block an agent. Replies can still cross then.
+- An agent may occasionally see a message twice, if a delivery to it was already on its way.
+- \`Debate and settle\` is unchanged, because nobody else can post while a debate is running.
+- I found a separate problem and didn't fix it. If a debate turn starts with more than about 42,000 characters of unsent backlog, the overflow is marked as seen and that agent never gets it.
+
+**How to try it, after review and merge:**
+1. Update the running copy. In the \`feat-group-chat-mvp\` worktree, check out \`origin/main\` detached, run \`npm ci --ignore-scripts\` and \`npm test\`, then run \`quirky plugin dev\` for about 15 seconds.
+2. Select a \`workday-group-chat\` workspace, open Roundtable and start a chat with two agents.
+3. Ask: "Each of you: what would you build next?" If the second agent tries to post before reading the first answer, its tab shows \`posted: false\` with that answer, and it can then reply with it in mind.`
+
+const PANDO_TRIGGER_CHOICE = `I looked at how Pando works today. It has no command or setting for opening an editor, so you'd get the path from \`pando list\` and open it yourself. It does already have a helper that turns a branch name or a path into a worktree (\`pando note\` uses it), so we can reuse that.
+
+First question: how do you want to trigger it?
+
+- **A. A new command, \`pando open <branch or path>\`.** It works on any worktree you already have, e.g. \`pando open feature-x\`.
+- **B. A flag on create, \`pando add feature-x --open\`.** It opens the worktree right after making it, but doesn't help with existing ones.
+- **C. Both.**
+
+I'd pick A. It covers the everyday case of jumping back into a worktree, and we can add \`--open\` later if you find yourself wanting it right after \`add\`.
+
+Which one?`
+
+const AVATAR_HIDE_STORES_CHOICE = `ShopScout hide stores: how far back should hiding go? Both options hide the store from new shopping searches (including cached ones), comparisons, both watch checks and alerts. General web search stays as it is, and you can undo it.
+
+- A, from now on (my pick, and Pi-Bolt's): past answers and recorded prices stay as they were.
+- B, hide past matches too: it also hides old watch hits and prices, and sets aside saved answers that showed that store, so they can't recommend it again.
+
+Which do you want? You can answer on the card or tell me here. Pi-Bolt is waiting to build.`
+
+describe('finalProseQuestionTitle', () => {
+  it.each([
+    [
+      AVATAR_REPORT_WITH_QUESTION,
+      "WRK6-13: quiet hours is in, so I've started a Codex on it. It will open a pull request and stop there, since you didn't say to merge this one. Should it be checked and merged like the others?"
+    ],
+    [
+      AVATAR_CHOICE_FOR_YOU,
+      "One choice for you: a badly rated eBay seller currently isn't marked down. Should it be?"
+    ],
+    [
+      CODEX_LAYOUT_CHOICE,
+      'Which do you prefer, 1 or 2? Option 1 — Smart truncation (recommended); Option 2 — Intelligent wrapping'
+    ],
+    [
+      PANDO_TRIGGER_CHOICE,
+      'First question: how do you want to trigger it? Which one? A. A new command, pando open <branch or path>; B. A flag on create, pando add feature-x --open; C. Both'
+    ],
+    [
+      AVATAR_HIDE_STORES_CHOICE,
+      "ShopScout hide stores: how far back should hiding go? Which do you want? A, from now on (my pick, and Pi-Bolt's); B, hide past matches too"
+    ],
+    [
+      'Two ways:\n1. Keep the old page\n2. Replace it\nWhich one?',
+      'Which one? 1. Keep the old page; 2. Replace it'
+    ],
+    [
+      'Merged two things:\n\n- Login fix\n- Digest restart\n\nShould I close the workstream?',
+      'Should I close the workstream?'
+    ],
+    [
+      'Before I start:\n1. Should I merge #51 first?\n2. Should I also fix the preview?',
+      '1. Should I merge #51 first? 2. Should I also fix the preview?'
+    ],
+    [
+      '- Should I delete the old database?\n- Should I restart the digest?',
+      'Should I delete the old database? Should I restart the digest?'
+    ],
+    [
+      'Should I merge https://github.com/zpyoung/workday-group-chat/pull/51?',
+      'Should I merge https://github.com/zpyoung/workday-group-chat/pull/51?'
+    ],
+    [
+      'The Codex in Pando asks: "Should I delete the old flag?" Tell me and I\'ll pass it on.',
+      'The Codex in Pando asks: "Should I delete the old flag?"'
+    ],
+    [
+      'The 13" one is cheaper. Should I pick it? The "Air" is lighter.',
+      'The 13" one is cheaper. Should I pick it?'
+    ],
+    [
+      `Which should I use?\n\n${CHOICES}\n\n${CHECKS}`,
+      'Which should I use? A (recommended): Refund only recorded charges; B: Add a reservation method'
+    ]
+  ])('shows the question asked at the end in plain text: %s', (message, title) => {
+    expect(finalProseQuestionTitle(message)).toBe(title)
+  })
+
+  it.each([
+    AVATAR_STATUS_NAMING_A_QUESTION,
+    CODEX_FINISHED_WITH_TIP,
+    CLAUDE_FINISH_REPORT,
+    'The digest is at https://example.com/digest?week=2026-12-23 and it rendered fine.'
+  ])(
+    'does not ask anything when the only question mark names a thing, a key or a link query: %s',
+    (message) => {
+      expect(finalProseQuestion(message)).toBeNull()
+      expect(finalProseQuestionTitle(message)).toBeNull()
+    }
+  )
+
+  it.each([
+    [
+      AVATAR_STATUS_NAMING_A_QUESTION.replace(
+        'before merge.',
+        'before merge. Should I merge it once the review passes?'
+      ),
+      '"Why didn\'t you fire?": PR #44 in Runewright passed its Mac checks, and a Claude is now reviewing it before merge. Should I merge it once the review passes?'
+    ],
+    [
+      `${AVATAR_STATUS_NAMING_A_QUESTION}\n\nShould I rename "Why didn't you fire?" to "Explain a miss"? Nothing else is waiting.`,
+      'Should I rename "Why didn\'t you fire?" to "Explain a miss"?'
+    ],
+    [
+      `${CODEX_FINISHED_WITH_TIP} Should I also add \`?\` to the help page?`,
+      'Try it while editing a layout name and during a running wave. The wave should wait while help is open and resume when you close it. Should I also add ? to the help page?'
+    ]
+  ])(
+    'keeps a real question that quotes a name or has a sentence after it: %s',
+    (message, title) => {
+      expect(finalProseQuestion(message)).not.toBeNull()
+      expect(finalProseQuestionTitle(message)).toBe(title)
+    }
+  )
 })

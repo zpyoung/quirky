@@ -156,9 +156,43 @@ window.addEventListener('click', function (event) {
     node = node.parentNode
   }
 }, true)
+// The frame has no allow-forms, so the browser never fires submit; the shell fires it for the plugin's own handlers.
+var submitSeen = false
+var implicitSubmitTypes = ['text', 'search', 'url', 'tel', 'email', 'password', 'date', 'month', 'week', 'time', 'datetime-local', 'number']
+function isSubmitButton(node) {
+  if (!node || node.nodeType !== 1 || !node.form) return false
+  if (node.tagName === 'BUTTON') return node.type === 'submit'
+  return node.tagName === 'INPUT' && (node.type === 'submit' || node.type === 'image')
+}
+function submitForm(form, submitter) {
+  if (!form.noValidate && !(submitter && submitter.formNoValidate) && !form.reportValidity()) return
+  var init = { bubbles: true, cancelable: true, submitter: submitter || null }
+  form.dispatchEvent(typeof window.SubmitEvent === 'function' ? new window.SubmitEvent('submit', init) : new window.Event('submit', init))
+}
+function submitAfterDefault(event, form, submitter) {
+  submitSeen = false
+  setTimeout(function () {
+    if (!event.defaultPrevented && !submitSeen && form.isConnected) submitForm(form, submitter)
+  }, 0)
+}
+try { window.HTMLFormElement.prototype.requestSubmit = function (submitter) { submitForm(this, submitter) } } catch {}
 window.addEventListener('submit', function (event) {
+  submitSeen = true
   event.preventDefault()
-  event.stopImmediatePropagation()
+}, true)
+window.addEventListener('click', function (event) {
+  var target = event.target
+  var button = target && typeof target.closest === 'function' ? target.closest('button, input') : null
+  if (isSubmitButton(button) && !button.disabled) submitAfterDefault(event, button.form, button)
+}, true)
+window.addEventListener('keydown', function (event) {
+  var field = event.target
+  if (event.key !== 'Enter' || event.isComposing || !field || field.tagName !== 'INPUT' || !field.form) return
+  if (implicitSubmitTypes.indexOf(field.type) === -1) return
+  var elements = Array.prototype.slice.call(field.form.elements)
+  if (elements.some(isSubmitButton)) return
+  var fields = elements.filter(function (node) { return node.tagName === 'INPUT' && implicitSubmitTypes.indexOf(node.type) !== -1 })
+  if (fields.length === 1) submitAfterDefault(event, field.form, null)
 }, true)
 var pendingCalls = {}
 var pushHandlers = ${pushHandlers}

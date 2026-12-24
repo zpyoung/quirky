@@ -1,0 +1,8 @@
+{
+  "components": {
+    "agentBoard": {
+      "chatUnavailable": "无法在此处打开此智能体的聊天。",
+      "workspaceUnavailable": "此智能体的工作区不在侧边栏中，因此无法从看板打开。"
+    }
+  }
+}

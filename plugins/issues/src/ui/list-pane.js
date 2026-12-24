@@ -1,4 +1,5 @@
 import { issueBoard, layoutPicker } from './board.js'
+import { openBatchStart } from './batch-start.js'
 import {
   button,
   details,
@@ -33,7 +34,10 @@ export async function loadList(call, state) {
  * The issue list or board. It outlives opening an issue and redraws only what changed, so scroll,
  * focus and half-filled filters stay put.
  */
-export function createListPane({ state, call, save, perform, go, render, open, message }) {
+export function createListPane({ state, call, save, perform, go, render, open, message, context }) {
+  const selected = new Map()
+  let projectKey
+  const selection = group('actions')
   const tools = element('div', { class: 'stack' })
   const rows = element('div', {})
   const paging = element('div', {})
@@ -41,6 +45,7 @@ export function createListPane({ state, call, save, perform, go, render, open, m
     'div',
     { class: 'list-pane', role: 'region', 'aria-label': t('Issue list') },
     tools,
+    selection,
     rows,
     paging
   )
@@ -48,6 +53,7 @@ export function createListPane({ state, call, save, perform, go, render, open, m
   let rowsKey
 
   function listPage(filter) {
+    selected.clear()
     state.filters = filter
     state.pages = []
     return go('Issues')
@@ -139,6 +145,53 @@ export function createListPane({ state, call, save, perform, go, render, open, m
     return [filters, group('bar', layout, details(t('Save this view'), saveFilter), claim)]
   }
 
+  function updateSelection() {
+    selection.hidden = !selected.size
+    if (selection.firstChild) {
+      selection.firstChild.textContent = t('{count} selected', { count: selected.size })
+      return
+    }
+    selection.replaceChildren(
+      element('span', {}, t('{count} selected', { count: selected.size })),
+      button(
+        t('Start selected…'),
+        () => openBatchStart(context(), [...selected.values()]),
+        'primary'
+      ),
+      button(t('Clear selection'), () => {
+        selected.clear()
+        for (const checkbox of rows.querySelectorAll('[data-selection]')) {
+          checkbox.checked = false
+        }
+        updateSelection()
+      })
+    )
+  }
+
+  function checkbox(issue) {
+    if (!context().owner) {
+      return null
+    }
+    if (!['todo', 'backlog', 'triage'].includes(issue.status)) {
+      return element('span', { class: 'issue-selection', 'aria-hidden': 'true' })
+    }
+    const input = element('input', {
+      type: 'checkbox',
+      'aria-label': t('Select {id}', { id: issue.id }),
+      'data-selection': issue.uid,
+      checked: selected.has(issue.uid),
+      change: () => {
+        if (input.checked) {
+          selected.set(issue.uid, issue)
+        } else {
+          selected.delete(issue.uid)
+        }
+        updateSelection()
+      }
+    })
+    return element('label', { class: 'issue-selection' }, input)
+  }
+
   const move = (issue, status, cancelReason) =>
     perform(async () => {
       await call('update', { id: issue.id, ifRevision: issue.revision, status, cancelReason })
@@ -158,6 +211,10 @@ export function createListPane({ state, call, save, perform, go, render, open, m
     node,
     reset() {
       toolsKey = rowsKey = undefined
+      if (projectKey !== state.key) {
+        selected.clear()
+        projectKey = state.key
+      }
     },
     mark(id) {
       for (const row of rows.querySelectorAll('[data-id]')) {
@@ -173,6 +230,10 @@ export function createListPane({ state, call, save, perform, go, render, open, m
     },
     /** `background` marks a timed refresh, which yields to whatever the user is doing. */
     update({ result, views }, background = false) {
+      if (projectKey !== state.key) {
+        selected.clear()
+        projectKey = state.key
+      }
       const nextTools = JSON.stringify([state.filters, views, state.board])
       if (nextTools !== toolsKey && !(background && tools.contains(document.activeElement))) {
         toolsKey = nextTools
@@ -187,20 +248,36 @@ export function createListPane({ state, call, save, perform, go, render, open, m
       const focused = rows.contains(document.activeElement)
         ? document.activeElement.closest('[data-issue]')?.dataset.issue
         : undefined
+      const focusedSelection = document.activeElement?.dataset.selection
+      for (const uid of selected.keys()) {
+        const item = result.items.find((item) => item.uid === uid)
+        if (item && ['todo', 'backlog', 'triage'].includes(item.status)) {
+          selected.set(uid, item)
+        } else {
+          selected.delete(uid)
+        }
+      }
+      updateSelection()
       const scrolled = node.scrollTop
       rows.replaceChildren(
         state.board
-          ? issueBoard(result.items, open, move)
+          ? issueBoard(result.items, open, move, checkbox)
           : result.items.length
             ? group(
                 'list',
-                result.items.map((item) => issueRow(item, open))
+                result.items.map((item) =>
+                  group('selectable-issue', checkbox(item), issueRow(item, open))
+                )
               )
             : empty(t('No issues here. Change filters or file a new issue.'))
       )
       paging.replaceChildren(pageControls(state.pages, result.before, () => go('Issues')))
       node.scrollTop = scrolled
-      if (focused) {
+      if (focusedSelection) {
+        rows
+          .querySelector(`[data-selection="${CSS.escape(focusedSelection)}"]`)
+          ?.focus({ preventScroll: true })
+      } else if (focused) {
         rows.querySelector(`[data-issue="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true })
       }
     }

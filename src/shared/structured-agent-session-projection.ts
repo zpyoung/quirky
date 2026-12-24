@@ -292,6 +292,18 @@ export function structuredAgentSessionTabId(sessionId: string): string {
   return `${STRUCTURED_AGENT_SESSION_TAB_ID_PREFIX}${sessionId}`
 }
 
+/** The chat session a tab id from `structuredAgentSessionTabId` names, or null for any other tab. */
+export function structuredAgentSessionIdFromTabId(tabId: string): string | null {
+  if (!tabId.startsWith(STRUCTURED_AGENT_SESSION_TAB_ID_PREFIX)) {
+    return null
+  }
+  // mirrored host tabs that collide get a `:history-N` suffix on the same session id
+  const sessionId = tabId
+    .slice(STRUCTURED_AGENT_SESSION_TAB_ID_PREFIX.length)
+    .replace(/:history-\d+$/, '')
+  return sessionId.length > 0 ? sessionId : null
+}
+
 /** Whether a pane key names a chat session, as main builds one from `structuredAgentSessionTabId`. */
 export function isStructuredAgentSessionPaneKey(paneKey: string): boolean {
   return paneKey.startsWith(STRUCTURED_AGENT_SESSION_TAB_ID_PREFIX)

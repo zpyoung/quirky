@@ -3,6 +3,10 @@ import { z } from 'zod'
 export const WORKSTREAMS_SCOPE_CONTRACT_VERSION = 1 as const
 
 export const scopeToken = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
+export const scopeMemberKey = z
+  .string()
+  .regex(/^[A-Za-z0-9][^\0\r\n]*$/)
+  .max(4200)
 export const workspaceHandle = z
   .string()
   .regex(/^(worktree|folder):[^\0\r\n]+$/)
@@ -12,7 +16,7 @@ export const scopeMemberOwnership = z.enum(['home', 'owned', 'attached'])
 export const scopeMemberKind = z.enum(['git', 'folder'])
 
 export const scopeMemberSchema = z.strictObject({
-  memberKey: scopeToken,
+  memberKey: scopeMemberKey,
   workspaceId: workspaceHandle,
   hostId: z.string().min(1).max(256),
   repoId: z.string().min(1).max(256).nullable(),
@@ -94,7 +98,7 @@ export const scopeEventSchema = z.discriminatedUnion('kind', [
     membershipRevision: z.number().int().nonnegative(),
     at: z.string().min(1).max(64),
     kind: z.literal('scope.member.changed'),
-    memberKey: scopeToken
+    memberKey: scopeMemberKey
   }),
   z.strictObject({
     eventId: scopeToken,
@@ -104,7 +108,7 @@ export const scopeEventSchema = z.discriminatedUnion('kind', [
     membershipRevision: z.number().int().nonnegative(),
     at: z.string().min(1).max(64),
     kind: z.literal('scope.member.removed'),
-    memberKey: scopeToken,
+    memberKey: scopeMemberKey,
     workspaceId: workspaceHandle
   }),
   z.strictObject({
@@ -131,7 +135,7 @@ export const scopeEventSchema = z.discriminatedUnion('kind', [
     at: z.string().min(1).max(64),
     kind: z.literal('scope.worker.ended'),
     sessionId: scopeToken,
-    memberKey: scopeToken.nullable(),
+    memberKey: scopeMemberKey.nullable(),
     outcome: z.enum(['completed', 'failed', 'cancelled', 'crashed', 'timeout']),
     summary: z.string().max(4096).nullable()
   }),
@@ -249,7 +253,7 @@ export const scopeStartWorkerParams = z.strictObject({
   scopeId: scopeToken,
   expectedEpoch: z.number().int().positive(),
   expectedMembershipRevision: z.number().int().nonnegative(),
-  memberKey: scopeToken,
+  memberKey: scopeMemberKey,
   hostId: z.string().min(1).max(256),
   role: z.enum(['work', 'check', 'fix']),
   agent: z.string().min(1).max(128),

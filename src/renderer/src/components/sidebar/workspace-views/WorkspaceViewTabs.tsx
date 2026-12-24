@@ -32,6 +32,14 @@ import {
   switchWorkspaceView
 } from './workspace-view-actions'
 
+/**
+ * The sidebar view of every workspace that wants a look: waiting, unread or failing checks. Named
+ * apart from the titlebar's Needs you, which counts only items waiting on the user.
+ */
+export function attentionViewName(): string {
+  return translate('auto.components.sidebar.WorkspaceViewTabs.needsYou', 'Attention')
+}
+
 function ViewTab({
   active,
   dirty,
@@ -112,7 +120,7 @@ function ViewsOverflowMenu({
           ))}
           {needsYouHidden ? (
             <DropdownMenuItem onSelect={() => switchWorkspaceView(BUILTIN_NEEDS_YOU_VIEW_ID)}>
-              {translate('auto.components.sidebar.WorkspaceViewTabs.needsYou', 'Needs you')}
+              {attentionViewName()}
             </DropdownMenuItem>
           ) : null}
           <DropdownMenuSeparator />
@@ -120,14 +128,14 @@ function ViewsOverflowMenu({
             <DropdownMenuItem onSelect={() => setNeedsYouTabHidden(false)}>
               {translate(
                 'auto.components.sidebar.WorkspaceViewTabs.showNeedsYou',
-                'Show Needs you tab'
+                'Show Attention tab'
               )}
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem onSelect={() => setNeedsYouTabHidden(true)}>
               {translate(
                 'auto.components.sidebar.WorkspaceViewTabs.hideNeedsYou',
-                'Hide Needs you tab'
+                'Hide Attention tab'
               )}
             </DropdownMenuItem>
           )}
@@ -177,7 +185,7 @@ function ViewsOverflowMenu({
   )
 }
 
-/** The view tab strip: All, Needs you with its count, starred views, and a chevron for the rest. */
+/** The view tab strip: All, Attention with its count, starred views, and a chevron for the rest. */
 export function WorkspaceViewTabs(): React.JSX.Element {
   const savedViews = useAppStore((s) => s.savedWorkspaceViews)
   const needsYouHidden = useAppStore((s) =>
@@ -211,7 +219,7 @@ export function WorkspaceViewTabs(): React.JSX.Element {
             active={view.viewId === BUILTIN_NEEDS_YOU_VIEW_ID}
             onSelect={() => switchWorkspaceView(BUILTIN_NEEDS_YOU_VIEW_ID)}
           >
-            {translate('auto.components.sidebar.WorkspaceViewTabs.needsYou', 'Needs you')}
+            {attentionViewName()}
             {count > 0 ? (
               <span
                 data-tone={erroredCount > 0 ? 'red' : 'amber'}

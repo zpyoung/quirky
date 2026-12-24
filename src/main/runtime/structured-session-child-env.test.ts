@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installFakeAppEnvironment } from '../../../config/scripts/vitest-host-ports-setup'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
+import { agentSessionCallerProof } from './agent-session-caller-proof'
 
 import {
   SEALED_TEST_SPAWN_TOKEN,
@@ -75,7 +76,9 @@ describe('sealStructuredSessionChild identity', () => {
       QUIRKY_ENVIRONMENT: '',
       QUIRKY_PAIRING_CODE: '',
       QUIRKY_REMOTE_PAIRING: '',
-      QUIRKY_AGENT_SESSION_SPAWN_TOKEN: SEALED_TEST_SPAWN_TOKEN
+      QUIRKY_AGENT_SESSION_SPAWN_TOKEN: SEALED_TEST_SPAWN_TOKEN,
+      // What shows a request came from this session; the id alone is listed by `quirky chat list`.
+      QUIRKY_AGENT_SESSION_PROOF: agentSessionCallerProof(SEALED_TEST_SPAWN_TOKEN, SESSION_ID)
     })
     // A chat names itself by its id alone: no handle, no pane key.
     expect(env.QUIRKY_TERMINAL_HANDLE).toBeUndefined()

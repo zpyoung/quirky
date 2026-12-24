@@ -18,7 +18,7 @@ const STATUS_EDIT = z.strictObject({
   status: z.enum(['done', 'canceled']),
   cancelReason: z.enum(['wont_do', 'duplicate', 'already_fixed', 'cannot_reproduce']).optional()
 })
-const UNSURE = /\b(?:if|unless|once|after|before|when|as soon as|not|never|don['’]t|do not)\b|\?/iu
+const UNSURE = /\b(?:if|unless|once|after|before|when|as soon as|not|never|don['’]?t|do not)\b|\?/iu
 const FILING_CONDITION = /^(?:only\s+)?(?:if|unless|once|before|after|when)\b/iu
 const TRACKER_MENTION =
   /\b(?:issues?|tickets?|tracker|backlog|filing)\b|\b(?:fil(?:e[sd]?|ing)|log(?:s|ged|ging)?|rais(?:e[sd]?|ing)|record(?:s|ed|ing)?|track(?:s|ed|ing)?|open(?:s|ed|ing)?|creat(?:e[sd]?|ing))\b(?:[^\p{L}\p{N}"“”`]+[\p{L}\p{N}'’]+){0,3}[^\p{L}\p{N}"“”`]+(?:it|this|that|one|any|anything|nothing|something|issues?|tickets?|tasks?|cards?|bugs?)\b|\bwrite\s+it\s+up\b/iu
@@ -29,15 +29,29 @@ const CLOSE_COMMAND = /^(?:please\s+)?(?:and\s+)?(?:close|complete|cancel|mark)\
 const CLOSE_EXCLUSION =
   /\b(?:but|except|keep|leave|instead of|rather than|other than|apart from)\b/iu
 const WORK_EXCLUSION =
-  /^(?:(?:please|just|only)\s+)*(?:do not|don['’]t|never|not|except|rather than|instead of|other than|apart from)\b/iu
+  /^(?:(?:please|just|only)\s+)*(?:do not|don['’]?t|never|not|except|rather than|instead of|other than|apart from)\b/iu
 
-function words(text: string): string[] {
+const FILLER_WORDS = new Set(['a', 'an', 'the', 'that', 'which', 'who'])
+const FILLER_PATTERN = [...FILLER_WORDS].join('|')
+
+function allWords(text: string): string[] {
   return (
     text
       .normalize('NFKC')
       .toLowerCase()
       .match(/[\p{L}\p{N}]+/gu) ?? []
   )
+}
+
+// the avatar's titles drop or add articles and relative pronouns, which never change the work
+function words(text: string): string[] {
+  return allWords(text).filter((word) => !FILLER_WORDS.has(word))
+}
+
+/** Long enough as typed, and never a title made only of filler that would match anything. */
+function matchableTitle(title: string): string[] | null {
+  const kept = words(title)
+  return allWords(title).length >= 3 && kept.length >= 2 ? kept : null
 }
 
 /** Matches dictated titles without allowing added words to expand the requested work. */
@@ -48,17 +62,22 @@ export function issueContentMatch(
   if (frame.bot !== undefined || frame.turn?.origin !== 'user' || typeof input.title !== 'string') {
     return 'none'
   }
+  const userText = frame.turn.userText ?? ''
   const title = words(input.title)
-  const request = ` ${words(frame.turn.userText ?? '').join(' ')} `
-  if (title.length >= 3 && request.includes(` ${title.join(' ')} `)) {
+  if (
+    matchableTitle(input.title) !== null &&
+    ` ${words(userText).join(' ')} `.includes(` ${title.join(' ')} `)
+  ) {
     return 'exact'
   }
-  const length = Math.min(4, title.length)
+  const typedTitle = allWords(input.title)
+  const typedRequest = ` ${allWords(userText).join(' ')} `
+  const length = Math.min(4, typedTitle.length)
   return length >= 3 &&
-    title.some(
+    typedTitle.some(
       (_, index) =>
-        index + length <= title.length &&
-        request.includes(` ${title.slice(index, index + length).join(' ')} `)
+        index + length <= typedTitle.length &&
+        typedRequest.includes(` ${typedTitle.slice(index, index + length).join(' ')} `)
     )
     ? 'partial'
     : 'none'
@@ -74,7 +93,7 @@ export function requestsIssueFiling(
   }
   const text = frame.turn.userText ?? ''
   if (
-    /\b(?:do not|don['’]t|never|not(?:\s+to)?)\s+(?:file|create)\b|\bno\s+(?:filing|issues)\b/iu.test(
+    /\b(?:do not|don['’]?t|never|not(?:\s+to)?)\s+(?:file|create)\b|\bno\s+(?:filing|issues)\b/iu.test(
       text
     )
   ) {
@@ -97,7 +116,11 @@ export function requestsIssueFiling(
 }
 
 function existingIssueCondition(sentence: string): boolean {
-  const instruction = sentence.replace(/^[^:!?]+:\s*/u, '').trim()
+  const label = sentence.match(/^[^:!?]+:/u)?.[0] ?? ''
+  if (TRACKER_MENTION.test(label) || TRACKER_REFUSAL.test(label)) {
+    return false
+  }
+  const instruction = sentence.slice(label.length).trim()
   return EXISTING_ISSUE_CONDITION.test(instruction) && !/\b(?:otherwise|else)\b/iu.test(sentence)
 }
 
@@ -141,7 +164,7 @@ export function requestsScopedIssue(frame: CallFrame, title: unknown): boolean {
     frame.bot !== undefined ||
     frame.turn?.origin !== 'user' ||
     typeof title !== 'string' ||
-    /\b(?:do not|don['’]t|never|not(?:\s+to)?)\s+(?:file|create)\b|\bno\s+(?:filing|issues)\b/iu.test(
+    /\b(?:do not|don['’]?t|never|not(?:\s+to)?)\s+(?:file|create)\b|\bno\s+(?:filing|issues)\b/iu.test(
       text
     ) ||
     /\b(?:says?|said|wrote|writes?|suggests?|suggested|reports?|reported)\s*:|^\s*[“”"`>]/imu.test(
@@ -150,12 +173,12 @@ export function requestsScopedIssue(frame: CallFrame, title: unknown): boolean {
   ) {
     return false
   }
-  const titleWords = words(title)
-  if (titleWords.length < 3) {
+  const titleWords = matchableTitle(title)
+  if (titleWords === null) {
     return false
   }
   const titlePattern = new RegExp(
-    `(?<![\\p{L}\\p{N}])${titleWords.join('[^\\p{L}\\p{N}]+')}(?![\\p{L}\\p{N}])`,
+    `(?<![\\p{L}\\p{N}])${titleWords.join(`(?:[^\\p{L}\\p{N}]+(?:${FILLER_PATTERN}))*[^\\p{L}\\p{N}]+`)}(?![\\p{L}\\p{N}])`,
     'iu'
   )
   return text.split(/[.!;\n]+/u).some((clause) => {
@@ -176,12 +199,15 @@ export function requestsScopedIssue(frame: CallFrame, title: unknown): boolean {
 }
 
 /** Separates typed work from questions and exclusions before resolving its project scope. */
-export function scopedIssueWork(frame: CallFrame): { text: string; excluded: string } | null {
+export function scopedIssueWork(
+  frame: CallFrame,
+  dictatedFiling = false
+): { text: string; excluded: string } | null {
   const text = frame.turn?.userText ?? ''
   if (
     frame.bot !== undefined ||
     frame.turn?.origin !== 'user' ||
-    !permitsIssueCreation(frame) ||
+    (!dictatedFiling && !permitsIssueCreation(frame)) ||
     /\b(?:says?|said|wrote|writes?|suggests?|suggested|reports?|reported)(?:\s*:|\s+that\b)|^\s*[“”"`>]/imu.test(
       text
     )
@@ -215,7 +241,7 @@ export function scopedIssueWork(frame: CallFrame): { text: string; excluded: str
       const request = clause.replace(/^[^:!?]+:\s*/u, '').replace(/^(?:but|and|then)\s+/iu, '')
       if (
         WORK_EXCLUSION.test(request) ||
-        /\b(?:leave\b[^.!?]*\balone|(?:do not|don['’]t|never)\s+(?:touch|change|build|implement))\b/iu.test(
+        /\b(?:leave\b[^.!?]*\balone|(?:do not|don['’]?t|never)\s+(?:touch|change|build|implement))\b/iu.test(
           request
         )
       ) {
@@ -257,7 +283,7 @@ export function scopedIssueWork(frame: CallFrame): { text: string; excluded: str
 }
 
 function unconditionalIssueRequest(text: string): boolean {
-  return !/\b(?:if|unless|once|before|after|when|as soon as)\b|\b(?:do not|don['’]t|never|not(?:\s+to)?)\s+(?:file|create|build|implement|fix|change|add|remove|show|make|update)\b|\bno\s+(?:filing|issues)\b|\?/iu.test(
+  return !/\b(?:if|unless|once|before|after|when|as soon as)\b|\b(?:do not|don['’]?t|never|not(?:\s+to)?)\s+(?:file|create|build|implement|fix|change|add|remove|show|make|update)\b|\bno\s+(?:filing|issues)\b|\?/iu.test(
     text
   )
 }
@@ -363,7 +389,10 @@ export class AvatarIssueRequests {
     }
     const title = params.data.input.title
     const text = frame.turn.userText ?? ''
-    if (typeof title !== 'string' || /\b(?:do not|don't|never)\s+(?:file|create)\b/iu.test(text)) {
+    if (
+      typeof title !== 'string' ||
+      /\b(?:do not|don['’]?t|never)\s+(?:file|create)\b/iu.test(text)
+    ) {
       return
     }
     this.created.push({

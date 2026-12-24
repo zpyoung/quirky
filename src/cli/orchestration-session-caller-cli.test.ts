@@ -553,6 +553,19 @@ describe('the orchestration envelope', () => {
     }
   })
 
+  it("sends the session's proof beside its id, and never a proof without an id", () => {
+    expect(
+      createOrchestrationCompatibilityEnvelope({
+        QUIRKY_AGENT_SESSION_ID: SESSION,
+        QUIRKY_AGENT_SESSION_PROOF: 'sealed-proof'
+      }).orchestrationCompatibilityEvidence
+    ).toEqual({ agentSessionId: SESSION, agentSessionProof: 'sealed-proof' })
+    expect(
+      createOrchestrationCompatibilityEnvelope({ QUIRKY_AGENT_SESSION_PROOF: 'sealed-proof' })
+        .orchestrationCompatibilityEvidence
+    ).toBeUndefined()
+  })
+
   it('claims no session without an injected id', () => {
     expect(
       createOrchestrationCompatibilityEnvelope({ QUIRKY_AGENT_SESSION_ID: '  ' })

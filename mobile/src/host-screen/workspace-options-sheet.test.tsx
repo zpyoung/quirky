@@ -160,7 +160,7 @@ describe('the phone Workspace options sheet', () => {
     expect(shown).not.toContain('Agent activity layout')
   })
 
-  it('lists All, Needs you with its count and the saved views, and switches on a tap', () => {
+  it('lists All, Attention with its count and the saved views, and switches on a tap', () => {
     const savedView: SavedWorkspaceView = {
       id: 'v1',
       name: 'Release 2.4',
@@ -176,12 +176,12 @@ describe('the phone Workspace options sheet', () => {
       savedViews: [savedView]
     })
     const shown = texts()
-    for (const label of ['Views', 'All', 'Needs you', '3', 'Release 2.4']) {
+    for (const label of ['Views', 'All', 'Attention', '3', 'Release 2.4']) {
       expect(shown).toContain(label)
     }
     press('Release 2.4')
     expect(settings.switchView).toHaveBeenCalledWith('v1')
-    press('Needs you')
+    press('Attention')
     expect(settings.switchView).toHaveBeenCalledWith('needs-you')
   })
 

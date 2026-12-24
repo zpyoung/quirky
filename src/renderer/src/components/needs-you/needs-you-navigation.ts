@@ -7,10 +7,16 @@ import {
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import { parseGitHubIssueOrPRLink } from '../../../../shared/github/links'
 import { activateAndRevealWorkspace } from '@/lib/worktree-activation'
+import { ensurePluginTab } from '@/lib/ensure-plugin-tab'
+import { navigatePluginPanel } from '@/lib/plugin-panel-navigation'
 import { useAppStore } from '@/store'
+import { usePluginPanelsStore } from '@/store/plugin-panels'
 import { parsePaneKey } from '../../../../shared/stable-pane-id'
-import { PLUGIN_CONSENT_SOURCE_KIND } from '../../../../shared/avatar/avatar-hold-keys'
-import { usePluginApprovalRequest } from '../settings/plugin-approval-request'
+import {
+  PLUGIN_CONSENT_SOURCE_KIND,
+  parseHoldKey
+} from '../../../../shared/avatar/avatar-hold-keys'
+import { openPluginReview } from '../settings/open-plugin-review'
 import type { NeedsYouEntry } from '@/store/slices/needs-you/needs-you-view'
 import { isRemoteEntry } from './needs-you-presentation'
 
@@ -80,6 +86,47 @@ function openPullRequest(entry: NeedsYouEntry): boolean {
   return true
 }
 
+const WORKSTREAMS_PLUGIN_KEY = 'quirky.workstreams'
+const WORKSTREAMS_WORKSPACE_SLOT = 'workstreams-workspace'
+
+/**
+ * Opens the Workstreams page in the active workspace, as Plugins does, on the workstream that
+ * asked the question when its hold key names one; false when the page can't open.
+ */
+function openWorkstreams(entry: NeedsYouEntry): boolean {
+  if (isRemoteEntry(entry)) {
+    return false
+  }
+  const plugin = usePluginPanelsStore
+    .getState()
+    .plugins.find((candidate) => candidate.pluginKey === WORKSTREAMS_PLUGIN_KEY)
+  const panel = plugin?.panels.find((candidate) => candidate.location === 'main')
+  const store = useAppStore.getState()
+  if (
+    !plugin?.generation ||
+    plugin.needsReconsent ||
+    !['idle', 'running', 'restarting'].includes(plugin.status) ||
+    !panel ||
+    !store.activeWorktreeId
+  ) {
+    return false
+  }
+  const tabId = ensurePluginTab(store.activeWorktreeId, panel.tabKey)
+  store.setActiveView('terminal')
+  const key = parseHoldKey(entry.item.holdKey)
+  if (key?.kind === 'plugin-approval' && key.pluginKey === WORKSTREAMS_PLUGIN_KEY) {
+    navigatePluginPanel(
+      { tabId, generation: plugin.generation },
+      {
+        slotId: WORKSTREAMS_WORKSPACE_SLOT,
+        projectKey: key.projectKey,
+        resourceId: key.correlationId
+      }
+    )
+  }
+  return true
+}
+
 function openPane(entry: NeedsYouEntry, worktreeId: string | null): boolean {
   const paneKey = entry.item.origin?.paneKey
   const pane = paneKey ? parsePaneKey(paneKey) : null
@@ -110,13 +157,15 @@ export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
     if (!local) {
       return false
     }
-    usePluginApprovalRequest.setState({ consentPluginKey: item.source.id })
-    store.openSettingsTarget({ pane: 'plugins', repoId: null })
+    openPluginReview(item.source.id)
     return true
   }
   switch (item.kind) {
     case 'workstream-decision':
     case 'workstream-escalation':
+      if (openWorkstreams(entry)) {
+        return true
+      }
       break
     case 'heimdall-approval':
     case 'heimdall-escalation':

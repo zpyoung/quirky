@@ -15,6 +15,7 @@ import {
 import { sendPluginRequest, type RequestScope } from './plugin-requests'
 import type { PluginWorkerController } from './plugin-worker-controller'
 import { approvedCatalog, type ProjectIdentities } from './plugin-project-scopes'
+import { rawWorkspaceId } from './plugin-session-workspaces'
 
 const member = z.object({
   memberKey: z.string(),
@@ -50,6 +51,18 @@ const request = z.object({
   name: z.string(),
   input: z.record(z.string(), z.unknown())
 })
+/** Refuses a scoped read the same way as before, and logs which check refused it so a failed start can be traced. */
+function refuseScopedRead(
+  check: string,
+  consumer: ValidDiscoveredPlugin,
+  target: { projectKey: string; workspaceId: string }
+): Error {
+  console.warn(
+    `[plugin-workstream-reads] refused ${consumer.pluginKey} access to ${target.workspaceId} for ${target.projectKey}: ${check}`
+  )
+  return new Error('scope_denied')
+}
+
 type ReadLease = {
   lease: z.infer<typeof acquired>['result']['lease']
   consumerPluginKey: string
@@ -225,7 +238,12 @@ export class PluginWorkstreamReads {
       })
       .parse(await this.getScope(consumer, projectKey, req.scopeId, check)).result.snapshot
     const target = live.members.find((m) => m.memberKey === req.memberKey)
-    if (!target || target.workspaceId !== params.workspaceId || target.hostId !== params.hostId) {
+    // workstreams launches with the raw member id it saved, while its snapshot carries the prefixed key.
+    if (
+      !target ||
+      rawWorkspaceId(target.workspaceId) !== rawWorkspaceId(params.workspaceId) ||
+      target.hostId !== params.hostId
+    ) {
       throw new Error('scope_denied')
     }
     const resolved = await this.authorizeQuery(
@@ -319,21 +337,29 @@ export class PluginWorkstreamReads {
   ): Promise<ExecutionSnapshotStateQuery> {
     const scope = query.scope
     if (!scope || !provider) {
-      throw new Error('scope_denied')
+      throw refuseScopedRead(scope ? 'workstreams_not_running' : 'no_scope', consumer, query)
     }
     const key = this.key(query.projectKey, scope.leaseId)
     const record = this.leases.get(key)
+    if (!record) {
+      throw refuseScopedRead('lease_not_witnessed', consumer, query)
+    }
     if (
-      !record ||
       record.consumerPluginKey !== consumer.pluginKey ||
       record.consumerGeneration !== consumer.generation ||
-      record.lease.expiresAt <= this.nowMs() ||
-      record.providerGeneration !== provider.generation ||
+      record.providerGeneration !== provider.generation
+    ) {
+      throw refuseScopedRead('plugin_reloaded_since_acquire', consumer, query)
+    }
+    if (record.lease.expiresAt <= this.nowMs()) {
+      throw refuseScopedRead('lease_expired', consumer, query)
+    }
+    if (
       record.lease.token !== scope.token ||
       record.lease.scopeId !== scope.scopeId ||
       (record.runId !== undefined && record.runId !== scope.runId)
     ) {
-      throw new Error('scope_denied')
+      throw refuseScopedRead('lease_mismatch', consumer, query)
     }
     record.runId = scope.runId
     const live = z
@@ -350,27 +376,38 @@ export class PluginWorkstreamReads {
       projectKey: query.projectKey,
       leaseId: scope.leaseId
     }).lease
+    if (this.leases.get(key) !== record) {
+      throw refuseScopedRead('lease_released_during_read', consumer, query)
+    }
+    if (!hostLease?.active) {
+      throw refuseScopedRead('host_lease_inactive', consumer, query)
+    }
+    // the lease holds raw member ids; the live-member check below still matches the prefixed key and kind.
+    const leasedWorkspaceId = rawWorkspaceId(query.workspaceId)
+    if (!hostLease.allowedWorkspaceIds.some((id) => rawWorkspaceId(id) === leasedWorkspaceId)) {
+      throw refuseScopedRead('outside_host_lease', consumer, query)
+    }
+    if (!live.active || live.scopeId !== scope.scopeId || live.projectKey !== query.projectKey) {
+      throw refuseScopedRead('workstream_inactive', consumer, query)
+    }
     if (
-      this.leases.get(key) !== record ||
-      !hostLease?.active ||
-      !hostLease.allowedWorkspaceIds.includes(query.workspaceId) ||
-      !live.active ||
-      live.scopeId !== scope.scopeId ||
-      live.projectKey !== query.projectKey ||
       live.lifecycleEpoch !== record.lease.lifecycleEpoch ||
       live.membershipRevision !== record.lease.membershipRevision
     ) {
-      throw new Error('scope_denied')
+      throw refuseScopedRead('membership_changed_since_acquire', consumer, query)
     }
     const target = live.members.find((m) => m.workspaceId === query.workspaceId)
-    if (!target || (query.hostId !== undefined && query.hostId !== target.hostId)) {
-      throw new Error('scope_denied')
+    if (!target) {
+      throw refuseScopedRead('not_a_member', consumer, query)
+    }
+    if (query.hostId !== undefined && query.hostId !== target.hostId) {
+      throw refuseScopedRead('member_host_mismatch', consumer, query)
     }
     const approved = approvedCatalog(catalog, consumer.projectScopes ?? [])
     let projectKey: string
     if (target.kind === 'folder') {
       if (!approved.folders.some((f) => `folder:${f.id}` === target.workspaceId)) {
-        throw new Error('scope_denied')
+        throw refuseScopedRead('folder_not_granted', consumer, query)
       }
       projectKey = target.workspaceId
     } else {
@@ -380,7 +417,11 @@ export class PluginWorkstreamReads {
           tree && (tree.projectId ? p.id === tree.projectId : p.sourceRepoIds.includes(tree.repoId))
       )
       if (owners.length !== 1) {
-        throw new Error('scope_denied')
+        throw refuseScopedRead(
+          tree ? 'worktree_owner_ambiguous' : 'worktree_not_in_granted_projects',
+          consumer,
+          query
+        )
       }
       projectKey = `project:${owners[0]!.id}`
     }

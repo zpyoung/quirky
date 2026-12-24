@@ -7,6 +7,7 @@ import type { PipelineRunRecord, StageDecisionKind } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { decisionOptionsFor, evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
+import { stageApprovalBody, stageDecisionTitle } from './stage-approval-text'
 
 const LIAISON_MIRRORED_KINDS: Record<string, true> = {
   'pipeline-applied': true,
@@ -60,12 +61,14 @@ export async function reportRunMilestone(
   scope: WorkstreamsScopePort,
   run: PipelineRunRecord,
   kind: string,
-  summary: string
+  summary: string,
+  payload?: Record<string, string>
 ): Promise<void> {
   if (!run.lease) {
     return
   }
   await scope.report(run.projectKey, {
+    ...(payload ? { payload } : {}),
     operationId: `rep_${run.runId}_${run.revision}_${kind}`,
     leaseId: run.lease.leaseId,
     token: run.lease.token,
@@ -81,7 +84,8 @@ export async function reportRunMilestone(
 export async function finalizeTerminalRun(
   scope: WorkstreamsScopePort,
   run: PipelineRunRecord,
-  outcome: 'finished' | 'stopped' | 'worktree-removed'
+  outcome: 'finished' | 'stopped' | 'worktree-removed',
+  runs: PipelineRunStore
 ): Promise<void> {
   if (!run.lease) {
     return
@@ -92,7 +96,7 @@ export async function finalizeTerminalRun(
     outcome === 'finished' ? 'pipeline-complete' : 'pipeline-stopped',
     outcome === 'finished' ? `Completed ${run.pipelineName}` : `Stopped ${run.pipelineName}`
   ).catch(() => {})
-  await scope
+  const released = await scope
     .release(run.projectKey, {
       operationId: `rel_${run.runId}_${outcome}`,
       leaseId: run.lease.leaseId,
@@ -101,7 +105,18 @@ export async function finalizeTerminalRun(
       outcome,
       prUrl: run.oneOff?.prUrl ?? null
     })
-    .catch(() => {})
+    .catch(() => null)
+  if (released && released.status !== 'refused') {
+    runs.saveReceipt(
+      run.projectKey,
+      run.runId,
+      'engine.finalize',
+      'completed',
+      {},
+      null,
+      Date.now()
+    )
+  }
 }
 
 export async function fileStageDecision(
@@ -114,6 +129,12 @@ export async function fileStageDecision(
   degradedReasons: string[],
   nowIso: string
 ): Promise<string> {
+  const pending = runs
+    .getRun(run.projectKey, run.runId)
+    ?.stages[stage.id]?.decisions.find((decision) => decision.state === 'pending')
+  if (pending) {
+    return pending.decisionId
+  }
   if (!run.lease) {
     throw new Error('missing_scope_lease')
   }
@@ -127,7 +148,7 @@ export async function fileStageDecision(
     correlationId,
     kind,
     floor: stage.required ? 'required-stage' : 'advisory',
-    title: `${stage.name}: ${kind}`,
+    title: stageDecisionTitle(stage, kind),
     body,
     options: decisionOptionsFor(kind)
   })
@@ -176,6 +197,12 @@ export function applySettledDecisionToRun(
   dec.state = 'settled'
   dec.by = event.actor ?? event.settledBy
   dec.optionId = event.optionId
+
+  for (const other of stageState.decisions) {
+    if (other.state === 'pending') {
+      other.state = 'withdrawn'
+    }
+  }
 
   const opt = event.optionId
   if (opt === 'approve' || opt === 'accept') {
@@ -271,7 +298,7 @@ export async function commitGateEvaluation(deps: {
         run,
         stage,
         'handoff-approval',
-        'Approve stage handoff.',
+        stageApprovalBody(run, stage, null),
         [],
         nowIso
       )
@@ -294,7 +321,7 @@ export async function commitGateEvaluation(deps: {
     runs.commitRun(run, expectedRevision)
     await reportRunMilestone(scope, run, 'stage-passed', `Stage ${stage.name} passed`)
     if (nextStatus === 'completed') {
-      await finalizeTerminalRun(scope, run, 'finished')
+      await finalizeTerminalRun(scope, run, 'finished', runs)
     }
     return { outcome: 'passed', run }
   }
@@ -311,7 +338,7 @@ export async function commitGateEvaluation(deps: {
         run,
         stage,
         'stage-approval',
-        evaluation.reason,
+        stageApprovalBody(run, stage, stage.gate.kind === 'approval' ? null : evaluation.reason),
         evaluation.degradedReasons,
         nowIso
       )

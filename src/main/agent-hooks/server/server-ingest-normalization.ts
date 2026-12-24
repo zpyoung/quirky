@@ -1,6 +1,7 @@
 import { retainOpenCodeWriterTopology } from './cli-writer-observation'
 import { buildSpoolHookBody, type SpoolRecord } from '../../../shared/agent-hook-spool'
 import { checkHookOwnerPresence } from '../../../shared/agent-hook-owner-presence'
+import { isSameAgentProcess } from '../../../shared/agent-process-presence'
 import { normalizeHookPayload } from '../../../shared/agent-hook-listener'
 import { isAgentHookSource, type AgentHookSource } from '../../../shared/agent-hook-relay'
 import {
@@ -8,6 +9,7 @@ import {
   isOpenCodeSharedServerPost
 } from '../../../shared/agent-hook-listener/opencode-session-registry'
 import type { NormalizedLocalHook } from './server-types'
+import type { AgentExitEvidence } from './agent-exit-evidence'
 import { AgentHookServerTmuxStatus } from './server-tmux-status'
 import { getClaudeObservedConfigDirs } from '../../claude-accounts/claude-profile-installed-router'
 
@@ -95,6 +97,9 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     }
     const token = this.token
     const statusHookGeneration = this.statusHookGeneration
+    const exitBeforeProbe = this.agentExitedAtByPaneKey.get(
+      this.resolvePaneKeyAlias(record.paneKey)
+    )
     const apply = () => {
       if (
         !this.statusHooksEnabled ||
@@ -103,7 +108,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       ) {
         throw new Error('Status hook spool replay interrupted')
       }
-      this.applySpoolHook(record, body)
+      this.applySpoolHook(record, body, exitBeforeProbe)
     }
     const body = this.normalizeHookBodyPaneKeyAlias(buildSpoolHookBody(record))
     const pending = checkHookOwnerPresence(this.state, record.source, body, this.env, (paneKey) =>
@@ -112,7 +117,11 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
     return pending ? pending.then(apply) : apply()
   }
 
-  private applySpoolHook(record: SpoolRecord, body: unknown): void {
+  private applySpoolHook(
+    record: SpoolRecord,
+    body: unknown,
+    exitBeforeProbe: AgentExitEvidence | undefined
+  ): void {
     if (!isAgentHookSource(record.source)) {
       return
     }
@@ -121,9 +130,14 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       return
     }
     const exit = this.agentExitedAtByPaneKey.get(this.resolvePaneKeyAlias(normalized.event.paneKey))
-    // Why: a hook spooled a full second before a proven exit (stamps are whole seconds) describes
-    // the dead agent; replaying it would install an obsolete owner. A same-second one may not.
-    if (exit && record.receivedAt + 1000 <= exit.at) {
+    const sender = normalized.event.agentPresence?.process
+    // only a newly probed exit can postdate a successor already writing the spool
+    if (
+      exit &&
+      record.receivedAt + 1000 <= exit.at &&
+      (exit === exitBeforeProbe ||
+        !(sender && exit.process && !isSameAgentProcess(sender, exit.process)))
+    ) {
       return
     }
     const replay = { ...normalized.event, isReplay: true as const }

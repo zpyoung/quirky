@@ -56,7 +56,10 @@ export const terminalCloseHandler: CommandHandler = async ({ flags, client, cwd,
     }
     try {
       const result = await client.call<RuntimeWorktreeTerminalCloseResult>('terminal.closeAll', {
-        worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+        worktree: await getRequiredWorktreeSelector(flags, 'worktree', cwd, client),
+        ...(flags.get('acknowledge-plugin-sessions') === true
+          ? { acknowledgePluginSessions: true }
+          : {})
       })
       const failure = terminalCloseAllFailure(result.result)
       if (failure) {
@@ -89,7 +92,10 @@ export const terminalCloseHandler: CommandHandler = async ({ flags, client, cwd,
   }
   const method = flags.get('tab') === true ? 'terminal.closeTab' : 'terminal.close'
   const result = await client.call<{ close: RuntimeTerminalClose }>(method, {
-    terminal: await getTerminalHandle(flags, cwd, client)
+    terminal: await getTerminalHandle(flags, cwd, client),
+    ...(flags.get('acknowledge-plugin-sessions') === true
+      ? { acknowledgePluginSessions: true }
+      : {})
   })
   // Why: a transport-level success must not hide a live or unverifiable PTY. Keep the receipt in
   // error.data so JSON callers retain the host's exact evidence while receiving a failing outcome.

@@ -218,6 +218,14 @@ async function invoke(context: Context, id: string, input: unknown, tool = false
       catalog: () => catalog,
       approved: () => approved
     })
+    if (id === 'similar') {
+      const candidate = params.IssueCreateInputSchema.pick({
+        target: true,
+        title: true,
+        location: true
+      }).parse(input)
+      return { ok: true, value: await service.similar(candidate) }
+    }
     if (id === 'agent.options') {
       const value = await agentOptions(context, service, catalog, caller.projectKeys[0], input)
       return { ok: true, value }

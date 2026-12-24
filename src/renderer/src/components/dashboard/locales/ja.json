@@ -1,0 +1,8 @@
+{
+  "components": {
+    "agentBoard": {
+      "chatUnavailable": "この Agent のチャットはここでは開けません。",
+      "workspaceUnavailable": "この Agent のワークスペースはサイドバーにないため、ボードから開けません。"
+    }
+  }
+}

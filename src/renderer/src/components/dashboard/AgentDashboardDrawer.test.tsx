@@ -9,8 +9,11 @@ const mocks = vi.hoisted(() => ({
   blockingOverlay: false,
   boardProps: null as Record<string, unknown> | null,
   activateTabAndFocusPane: vi.fn(),
-  activateAndRevealWorkspace: vi.fn(() => ({ primaryTabId: null }) as unknown)
+  activateAndRevealWorkspace: vi.fn(() => ({ primaryTabId: null }) as unknown),
+  toastError: vi.fn()
 }))
+
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 
 vi.mock('@/lib/activate-tab-and-focus-pane', () => ({
   activateTabAndFocusPane: mocks.activateTabAndFocusPane
@@ -56,6 +59,7 @@ beforeEach(() => {
   mocks.useLiveDashboardSnapshot.mockClear()
   mocks.activateTabAndFocusPane.mockClear()
   mocks.activateAndRevealWorkspace.mockClear()
+  mocks.toastError.mockClear()
   mocks.activateAndRevealWorkspace.mockReturnValue({ primaryTabId: null })
   mocks.blockingOverlay = false
   mocks.boardProps = null
@@ -150,6 +154,34 @@ describe('AgentDashboardDrawer', () => {
 
     revealFromBoard('ssh:devbox')
 
+    expect(mocks.activateTabAndFocusPane).not.toHaveBeenCalled()
+  })
+
+  // tests/e2e/agent-dashboard-unlisted-workspace.spec.ts: the board lists this reviewer even though
+  // its worktree is not in the sidebar, so the workspace cannot be activated here.
+  it('keeps the board open and says why for the unlisted Runewright reviewer', () => {
+    mocks.activateAndRevealWorkspace.mockReturnValue(false)
+    render(<AgentDashboardDrawer statusBarVisible />)
+    act(() => useAppStore.setState({ agentDashboardDrawerOpen: true }))
+    const onRevealAgent = mocks.boardProps?.onRevealAgent
+    expect(onRevealAgent).toBeTypeOf('function')
+
+    act(() => {
+      ;(onRevealAgent as RevealAgent)({
+        repoId: 'e30a1185-d479-4565-bd12-82c1ef8edb7d',
+        worktreeId:
+          'e30a1185-d479-4565-bd12-82c1ef8edb7d::/Users/zpyoung/.workday-copy/home/quirky/workspaces/workday-runewright/run-time',
+        tabId: 'run-time-reviewer',
+        leafId: '11111111-1111-4111-8111-111111111111'
+      })
+    })
+
+    expect(useAppStore.getState().agentDashboardDrawerOpen).toBe(true)
+    // a toast would sit behind the non-modal sheet, so the board itself carries the sentence
+    expect(mocks.boardProps?.notice).toBe(
+      "This agent's workspace isn't in the sidebar, so it can't be opened from the board."
+    )
+    expect(mocks.toastError).not.toHaveBeenCalled()
     expect(mocks.activateTabAndFocusPane).not.toHaveBeenCalled()
   })
 })

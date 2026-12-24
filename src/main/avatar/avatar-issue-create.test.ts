@@ -22,6 +22,13 @@ import {
   issueActionCalls as actionCalls
 } from './avatar-issue-create.test.fixture'
 
+// the gate reads an issue before a status-only update, so count only the writes
+function writeCalls(harness: ReturnType<typeof createGateHarness>) {
+  return actionCalls(harness).filter(
+    ({ params }) => PluginRunActionParams.parse(params).readOnly !== true
+  )
+}
+
 async function workstreamCatalog(
   harness: ReturnType<typeof createGateHarness>,
   host: Parameters<typeof runAvatarAction>[0],
@@ -575,12 +582,12 @@ describe('filing requested issues through the avatar', () => {
           ? withoutKind
           : mode === 'invalid-kind'
             ? { ...call.args.input, kind: 'unknown' }
-            : { ...call.args.input, notDuplicate: true }
+            : { ...call.args.input, filedBy: 'avatar' }
       await expect(
         harness.gate.invoke(SESSION_ID, { ...call, args: { ...call.args, input } })
       ).rejects.toMatchObject({
         code: 'invalid_args',
-        message: expect.stringContaining(mode === 'extra-field' ? 'notDuplicate' : 'kind')
+        message: expect.stringContaining(mode === 'extra-field' ? 'filedBy' : 'kind')
       })
       expect(harness.floor.holds).toEqual([])
       expect(saved).toEqual([])
@@ -617,7 +624,7 @@ describe('filing requested issues through the avatar', () => {
     const input = { id: 'TEST-14', status: 'done', ifRevision: 1 }
     await harness.gate.invoke(SESSION_ID, { ...update, args: { ...update.args, input } })
     expect(harness.floor.holds).toHaveLength(1)
-    expect(actionCalls(harness)).toHaveLength(1)
+    expect(writeCalls(harness)).toHaveLength(1)
     expect(saved).toEqual([{ id: 'update', input: { ...input, target: { project: projectKey } } }])
   })
 
@@ -698,7 +705,7 @@ describe('filing requested issues through the avatar', () => {
     ).rejects.toMatchObject({ code: 'avatar_floor_declined' })
     expect(saved).toHaveLength(2)
     expect(harness.floor.holds[0]?.summary).toBe(
-      'Edit issue TEST-99 to canceled in workday-billing'
+      'Edit issue TEST-99 to canceled (it won’t be done; Quirky couldn’t read this issue’s title or status) in workday-billing'
     )
     expect(harness.floor.holds[0]?.actionDetails).toContain('cancelReason: wont_do')
   })
@@ -759,6 +766,35 @@ describe('filing requested issues through the avatar', () => {
     ).rejects.toMatchObject({ code: 'avatar_floor_declined' })
     expect(saved).toHaveLength(1)
     expect(saved[0]).toMatchObject({ id: 'update', input: { id: 'WRK-5' } })
+  })
+
+  it('files a request the tracker flags as a done duplicate once the avatar marks it distinct', async () => {
+    const { harness, host, call, save, saved } = setup(
+      AVATAR_LOCAL_HOST_ID,
+      PROJECT,
+      "Pando: pando recap should also say which of those worktrees have an open pull request, and whether it's waiting on me. If GitHub can't be reached, the rest should still show. A Claude builds it, a Codex reviews and merges."
+    )
+    const create = (await listAvatarActions(host, SESSION_ID)).find(
+      (action) => action.projectKey === PROJECT && action.name === 'create'
+    )
+    expect(create?.description).toContain('set notDuplicate to true only when')
+    expect(create?.inputSchema.properties).toHaveProperty('notDuplicate')
+    save.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        kind: 'duplicates',
+        matches: [{ issue: { id: 'WRK4-16' }, possibleRegression: true }]
+      }
+    })
+    const input = { ...call.args.input, title: 'Show PR status in pando recap' }
+    await harness.gate.invoke(SESSION_ID, { ...call, args: { ...call.args, input } })
+    expect(saved).toEqual([])
+    await harness.gate.invoke(SESSION_ID, {
+      ...call,
+      args: { ...call.args, input: { ...input, notDuplicate: true } }
+    })
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({ id: 'create', input: { ...input, notDuplicate: true } })
   })
 
   it.each(['extra-edit', 'wrong-status', 'inbox', 'later-turn', 'other-host', 'duplicate'])(
@@ -908,7 +944,7 @@ describe('filing requested issues through the avatar', () => {
       })
     ).rejects.toMatchObject({ code: 'avatar_state_changed' })
     expect(harness.floor.holds).toHaveLength(1)
-    expect(actionCalls(harness)).toEqual([])
+    expect(writeCalls(harness)).toEqual([])
     expect(saved).toEqual([])
   })
 

@@ -8,14 +8,10 @@ import type {
 } from '@quirky/plugin-sdk'
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
-import { redactDiagnostic } from '../history/usage-cost-rollup'
-import type {
-  GateCheckOutcome,
-  MemberGateCheckResult,
-  PipelineRunRecord,
-  StageRunState
-} from '../engine/run-state'
+import { sha256Hex } from '../store/pipelines-db'
+import type { MemberGateCheckResult, PipelineRunRecord, StageRunState } from '../engine/run-state'
 import { evaluateReviewerGateMembers } from './reviewer-gate'
+import { checkCouldNotRun, checkCouldNotRunReason, makeResult } from './gate-member-results'
 import { scopeGateExecution } from './scoped-gate-execution'
 
 export type GateExecutionPorts = {
@@ -27,38 +23,20 @@ export type GateExecutionPorts = {
   nowIso?: () => string
 }
 
+/** Names a member inside a snapshot operation id, which the host caps at a 128-character token. */
+function snapshotOperationMember(memberKey: string): string {
+  // attached members get keys like "attached:0:<repo uuid>::/Users/.../worktree", too long and with slashes.
+  return /^[A-Za-z0-9:._-]{1,32}$/.test(memberKey)
+    ? memberKey
+    : `m${sha256Hex(memberKey).slice(0, 16)}`
+}
+
 export type GateEvaluationSummary = {
   outcome: 'passed' | 'failed' | 'needs-approval' | 'check-error'
   results: MemberGateCheckResult[]
   degradedReasons: string[]
   reason: string
   prUrl?: string | null
-}
-
-function makeResult(
-  member: ScopeMember,
-  check: string,
-  command: string | null,
-  outcome: GateCheckOutcome,
-  reason: string,
-  diagnostic: string,
-  inputFingerprint: string | null,
-  stageState: StageRunState,
-  at: string
-): MemberGateCheckResult {
-  return {
-    memberKey: member.memberKey,
-    hostId: member.hostId,
-    check,
-    command,
-    outcome,
-    reason,
-    diagnostic: redactDiagnostic(diagnostic),
-    inputFingerprint,
-    attempt: stageState.attempts + 1,
-    round: stageState.round,
-    at
-  }
 }
 
 /**
@@ -332,7 +310,7 @@ async function evaluateEvidenceGate(
       const baseRef =
         stageState.startingCommitByMember[member.memberKey] ?? stageState.lockedTest!.commitOid
       const baseRun = await ports.runSnapshot({
-        operationId: `${run.runId}_${stage.id}_base_${stageState.attempts + 1}_${member.memberKey}`,
+        operationId: `${run.runId}_${stage.id}_base_${stageState.attempts + 1}_${snapshotOperationMember(member.memberKey)}`,
         projectKey: run.projectKey,
         workspaceId: member.workspaceId,
         hostId: member.hostId,
@@ -383,7 +361,7 @@ async function evaluateEvidenceGate(
 
     // Current snapshot check (with locked-test overlay when fix check runs).
     const currentRun = await ports.runSnapshot({
-      operationId: `${run.runId}_${stage.id}_now_${stageState.attempts + 1}_${member.memberKey}`,
+      operationId: `${run.runId}_${stage.id}_now_${stageState.attempts + 1}_${snapshotOperationMember(member.memberKey)}`,
       projectKey: run.projectKey,
       workspaceId: member.workspaceId,
       hostId: member.hostId,
@@ -453,10 +431,31 @@ async function evaluateEvidenceGate(
       continue
     }
 
+    const output = `${currentRun.stdout}\n${currentRun.stderr}`
+    if (
+      (gate.check === 'tests-pass' || gate.check === 'shell') &&
+      currentRun.exitCode !== 0 &&
+      checkCouldNotRun(currentRun.exitCode, output)
+    ) {
+      degradedReasons.push(`check_cannot_run:${member.memberKey}`)
+      results.push(
+        makeResult(
+          member,
+          gate.check,
+          command,
+          'unavailable',
+          'check_cannot_run',
+          currentRun.stderr || currentRun.stdout || `exit ${currentRun.exitCode}`,
+          currentRun.headBefore,
+          stageState,
+          at
+        )
+      )
+      continue
+    }
+
     const expectedFail = gate.check === 'test-fails-now'
-    const patternOk =
-      !gate.failedTestPattern ||
-      new RegExp(gate.failedTestPattern).test(`${currentRun.stdout}\n${currentRun.stderr}`)
+    const patternOk = !gate.failedTestPattern || new RegExp(gate.failedTestPattern).test(output)
     const ok = expectedFail ? currentRun.exitCode !== 0 && patternOk : currentRun.exitCode === 0
 
     results.push(
@@ -495,7 +494,9 @@ async function evaluateEvidenceGate(
       outcome: 'needs-approval',
       results,
       degradedReasons,
-      reason: `Verification unavailable (${degradedReasons.join(', ')}); explicit approval required.`
+      reason: results.some((r) => r.reason === 'check_cannot_run')
+        ? checkCouldNotRunReason(gate.command ?? '', members, results)
+        : `Verification unavailable (${degradedReasons.join(', ')}); explicit approval required.`
     }
   }
   if (results.length === members.length && results.every((r) => r.outcome === 'verified')) {

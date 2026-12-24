@@ -165,7 +165,7 @@ export function buildNeedsYouView(inputs: readonly NeedsYouHostInput[], now: num
 
   waiting.sort((a, b) => waitStartOf(a) - waitStartOf(b))
   held.sort((a, b) => a.item.waitStartAt - b.item.waitStartAt)
-  updates.sort((a, b) => b.item.updatedAt - a.item.updatedAt)
+  updates.sort((a, b) => b.item.waitStartAt - a.item.waitStartAt)
   return {
     waiting,
     held,

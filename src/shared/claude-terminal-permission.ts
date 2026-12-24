@@ -200,6 +200,41 @@ export function claudeBashApprovalSelection(
   return { selected: selected[0], deny, labels: rows.map((row) => row.label), warning: hasWarning }
 }
 
+/** Reads Claude's own warning between the command and its question, whatever Claude says there. */
+export function claudeBashPermissionWarning(screen: readonly string[]): string | null {
+  const question = screen.findLastIndex((line) => line.trim() === 'Do you want to proceed?')
+  if (question === -1) {
+    return null
+  }
+  const heading = screen.slice(0, question).findLastIndex((line) => line.trim() === 'Bash command')
+  if (heading === -1 && !claudeBashCommandClipped(screen)) {
+    return null
+  }
+  const body = screen.slice(heading + 1, question)
+  const rules = body.flatMap((line, index) => (COMMAND_RULE.test(line) ? [index] : []))
+  const gutter = body.findLastIndex((line) => /^\s*│/.test(line))
+  // with the heading visible, a lone rule opens the command rather than closing it
+  const closing = heading === -1 || rules.length >= 2 ? rules.at(-1) : undefined
+  const start = closing ?? (gutter === -1 ? undefined : gutter)
+  if (start === undefined) {
+    return null
+  }
+  const notice = body
+    .slice(start + 1)
+    .map((line) => line.replace(/^\s*│ ?/, '').trim())
+    .filter(Boolean)
+  return notice.length === 0 ? null : notice.join(' ')
+}
+
+/** Whether Claude scrolled part of the command out of its dialog, so no screen shows all of it. */
+export function claudeBashCommandClipped(screen: readonly string[]): boolean {
+  const question = screen.findLastIndex((line) => line.trim() === 'Do you want to proceed?')
+  return (
+    question !== -1 &&
+    screen.slice(question + 1).some((line) => /^\s*↑\s*\d+ more lines?\s*$/.test(line))
+  )
+}
+
 /** Whether Claude's live screen shows the Yes/No tool-permission dialog, not a plan or question. */
 export function claudePermissionDialogVisible(screen: readonly string[]): boolean {
   const lines = screen.filter((line) => line.trim()).slice(-14)
@@ -210,6 +245,44 @@ export function claudePermissionDialogVisible(screen: readonly string[]): boolea
       /esc to cancel|enter to select|automatically block this request/i.test(line)
     )
   )
+}
+
+/**
+ * Whether Claude's screen shows this command declined: its `$` line, the interrupt right under it,
+ * then only the empty prompt. An older interrupt further up never counts, because more follows it.
+ */
+export function claudePermissionDeclined(screen: readonly string[], command: string): boolean {
+  if (claudePermissionDialogVisible(screen)) {
+    return false
+  }
+  const lines = screen.filter((line) => line.trim() !== '')
+  const interrupt = lines.findLastIndex((line) =>
+    /^\s*⎿\s+Interrupted · What should Claude do instead\?\s*$/.test(line)
+  )
+  const promptBox = lines.slice(interrupt + 1)
+  if (
+    interrupt === -1 ||
+    promptBox.length < 3 ||
+    promptBox.length > 5 ||
+    !/^\s*─+\s*$/.test(promptBox[0]) ||
+    !/^\s*❯\s*$/.test(promptBox[1]) ||
+    !/^\s*─+\s*$/.test(promptBox[2])
+  ) {
+    return false
+  }
+  const start = lines.slice(0, interrupt).findLastIndex((line) => /^\s*⎿\s+\$ /.test(line))
+  const continuation = lines.slice(start + 1, interrupt)
+  if (start === -1 || continuation.some((line) => !/^\s+[^\s⎿⏺❯]/.test(line))) {
+    return false
+  }
+  const shown = [lines[start].replace(/^\s*⎿\s+\$ /, ''), ...continuation]
+    .join('')
+    .replace(/\s+/g, '')
+  // claude may wrap a long command mid-word, so only the characters are compared
+  const full = command.replace(/\s+/g, '')
+  return shown.endsWith('…')
+    ? shown.length > 1 && full.startsWith(shown.slice(0, -1))
+    : shown === full
 }
 
 /** Positive execution evidence below a dismissed permission dialog; a blank repaint proves nothing. */

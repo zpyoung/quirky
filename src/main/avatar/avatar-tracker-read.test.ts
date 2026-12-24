@@ -5,9 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import type { Command, Context } from '@quirky/plugin-sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import issuesPlugin from '../../../plugins/issues/src/worker'
 import { initialize } from '../../../plugins/issues/src/profile.mjs'
-import { fixtureCatalog, fixtureProject } from '../../../plugins/issues/src/issues-fixtures'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { PluginRunActionParams } from '../../shared/rpc-contract/plugins-params'
 import { listAvatarActions } from '../plugins/plugin-avatar-actions'
@@ -26,6 +24,24 @@ import {
   userTurn
 } from './avatar-gate.test-fixture'
 import { findAvatarVerbs } from './avatar-verb-search'
+
+// computed specifiers keep the plugin's sources out of this project's file list; vitest still loads them
+const ISSUES_WORKER = '../../../plugins/issues/src/worker'
+const issuesPlugin: {
+  prepare(registry: {
+    command(id: string, handler: Command): void
+    on(): void
+    workflow(): void
+  }): Promise<void> | void
+} = (await import(/* @vite-ignore */ ISSUES_WORKER)).default
+const ISSUES_FIXTURES = '../../../plugins/issues/src/issues-fixtures'
+const {
+  fixtureCatalog,
+  fixtureProject
+}: {
+  fixtureCatalog(): { projects: unknown[] }
+  fixtureProject(id: string, displayName: string, sourceRepoIds: string[]): { id: string }
+} = await import(/* @vite-ignore */ ISSUES_FIXTURES)
 
 const GENERATION = 'f473bd2b-5295-432b-a3c9-e7bfd9073267'
 const PROJECT = 'project:p-quirky'
@@ -384,7 +400,22 @@ describe('Quirky Issues tracker reads', () => {
       actions.filter(({ name }) => name === 'list').map(({ projectKey }) => projectKey)
     ).toEqual(current.projectScopes)
     const readCount = 2 * (count + 2)
-    expect(actions).toHaveLength(hostId === REMOTE_HOST ? readCount : Math.max(128, readCount))
+    const writes = actions.filter(({ readOnly }) => readOnly !== true)
+    expect(actions).toHaveLength(readCount + writes.length)
+    // a project's writes are listed whole or not at all, and only a whole one is marked
+    for (const projectKey of current.projectScopes) {
+      const entries = actions.filter((entry) => entry.projectKey === projectKey)
+      const whole = entries.every(({ listedInFull }) => listedInFull === true)
+      expect(whole || entries.every(({ listedInFull }) => listedInFull === undefined)).toBe(true)
+      const names = writes
+        .filter((entry) => entry.projectKey === projectKey)
+        .map(({ name }) => name)
+        .sort()
+      expect(names).toEqual(whole && hostId !== REMOTE_HOST ? ['comment', 'create', 'update'] : [])
+      if (hostId === REMOTE_HOST || count === 26) {
+        expect(whole).toBe(true)
+      }
+    }
     for (const projectKey of [PROJECT, FOLDER]) {
       expect(await harness.gate.invoke(SESSION_ID, read(projectKey))).toMatchObject({
         result: {
@@ -500,7 +531,15 @@ describe('Quirky Issues tracker reads', () => {
       })
     ).rejects.toMatchObject({ code: 'avatar_floor_declined' })
     expect(harness.floor.holds).toHaveLength(1)
-    expect(harness.rpc.calls.some(({ method }) => method === 'plugins.runAction')).toBe(false)
+    expect(harness.floor.holds[0]?.summary).toMatch(
+      /^Edit issue WRK2-1 \(\w+\) in .+: “Avatar cannot read my issue”$/u
+    )
+    // the card reads the issue it names; the write itself must not run
+    expect(
+      harness.rpc.calls
+        .filter(({ method }) => method === 'plugins.runAction')
+        .map(({ params }) => PluginRunActionParams.parse(params).name)
+    ).toEqual(['show'])
   })
 
   it('fails closed for a disabled plugin or stale listing and keeps missing issues native', async () => {

@@ -1,5 +1,6 @@
 import { pairedClientContentBudget } from '../../remote-content-budget'
 import { defineMethod } from '../../core'
+import { withPluginSessionOwners } from '../../../../plugins/plugin-session-close-guard'
 import { remoteRpcResultExceedsContentBudget } from '../../../../../shared/remote-rpc-content-budget'
 import {
   TerminalHandle,
@@ -26,12 +27,16 @@ export const TERMINAL_QUERY_METHODS = [
         await runtime.placeUnshownLiveTerminalsOf(params.worktree)
       }
       const includePreview = params.includePreview !== false
-      const result = await runtime.listTerminals(params.worktree, params.limit, {
+      const listing = await runtime.listTerminals(params.worktree, params.limit, {
         handles: params.handles,
         requireFreshPtyLiveness: params.requireFreshPtyLiveness,
         includeVisualLayouts: params.includeVisualLayouts,
         alternateScreenGridPreviews: includePreview
       })
+      const result = {
+        ...listing,
+        terminals: await withPluginSessionOwners(runtime, listing.terminals)
+      }
       if (includePreview) {
         return result
       }

@@ -355,6 +355,26 @@ describe('NeedsYouScreen', () => {
     expect(mocks.answer).toHaveBeenCalledWith(host.client, 'itm_boss', { optionId: 'boss/1' })
   })
 
+  it('shows the plan a finished Codex turn asks about above its reply box', async () => {
+    const host = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    const message =
+      '1. Add a Rename action directly in the saved formations list, with Save and Cancel controls.\n2. Update only the name and test that it persists after reload with every other detail unchanged.\n\n**Do I have your go-ahead to build WRK-23?**'
+    const question = inboxItem('itm_go', 'permission', 'Do I have your go-ahead to build WRK-23?', {
+      source: { kind: 'terminal-reply', id: 'codex-pane' },
+      context: message
+    })
+    render()
+    await settle()
+    publish(host, [question])
+
+    const shown = texts()
+    expect(shown).toContain(message)
+    expect(shown.indexOf(message)).toBeGreaterThan(
+      shown.indexOf('Do I have your go-ahead to build WRK-23?')
+    )
+    expect(tree.root.findAll((node) => isHost(node, 'TextInput'))).toHaveLength(1)
+  })
+
   it('shows a paused plugin review with host instructions, without approval or cancellation controls', async () => {
     const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
     const review = inboxItem(
@@ -400,6 +420,42 @@ describe('NeedsYouScreen', () => {
     expect(texts()).not.toContain('Updates')
     expect(button('Go to source')).toBeDefined()
     expect(button('Clear all updates')).toBeUndefined()
+  })
+
+  it('times each update from its report, not from when the host delivered it', async () => {
+    const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    const report = (id: string, title: string, occurredAt: number) =>
+      inboxItem(id, 'agent-finished', title, {
+        source: { kind: 'plugin-approval', id: `hold:${id}` },
+        blocked: false,
+        informational: true,
+        occurredAt,
+        // after an app update every report is delivered in the same moment
+        createdAt: NOW,
+        updatedAt: NOW
+      })
+    render()
+    await settle()
+    publish(buildBox, [
+      report('itm_digest', 'WRK3-3: Copy a week of the digest as Markdown', NOW - 1200 * MINUTE),
+      report(
+        'itm_search',
+        'WRK2-12: Search finds day notes and change notes, and says which matched',
+        NOW - 60 * MINUTE
+      )
+    ])
+
+    const rows = tree.root.findAll(
+      (node) => isHost(node, 'View') && node.props.testID === 'needs-you-update-row'
+    )
+    const times = rows.map((row) => {
+      const lines = row.findAll((node) => isHost(node, 'Text')).map(flatten)
+      return [lines[0], lines[1]?.split(' · ').at(-1)]
+    })
+    expect(times).toEqual([
+      ['WRK2-12: Search finds day notes and change notes, and says which matched', '1h'],
+      ['WRK3-3: Copy a week of the digest as Markdown', '20h']
+    ])
   })
 
   it("shows who answered when a late answer loses to another device's (SC-12)", async () => {

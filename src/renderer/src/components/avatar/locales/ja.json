@@ -4,6 +4,17 @@
       "blocks": {
         "action": {
           "failed": "失敗: {{code}}",
+          "failedVerb": {
+            "createAutomation": "オートメーションを作成できませんでした",
+            "createWorktree": "worktree を作成できませんでした",
+            "mergeReview": "レビューをマージできませんでした",
+            "other": "実行されませんでした: {{action}}",
+            "removeWorktree": "worktree を削除できませんでした",
+            "runAutomation": "オートメーションを実行できませんでした",
+            "startAgent": "Agent を起動できませんでした",
+            "startLoop": "ループを開始できませんでした"
+          },
+          "folderWorkspace": "フォルダーワークスペース",
           "unknown": "操作しました",
           "verb": {
             "addedRule": "ルールを追加しました",
@@ -52,6 +63,7 @@
           "workstream_other": "ワークストリーム {{count}} 件"
         },
         "claim": {
+          "agent": "Agent",
           "checked": "{{label}} · {{state}} · {{time}} に確認",
           "relayed": "{{source}} による · {{age}}"
         },

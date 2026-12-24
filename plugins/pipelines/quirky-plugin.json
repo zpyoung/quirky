@@ -22,6 +22,7 @@
     "tools": 1,
     "avatarActions": 1,
     "panels.project": 1,
+    "panels.slots": 1,
     "ui.slots": 1,
     "executionSnapshots": 1,
     "agentUsage": 1,
@@ -53,7 +54,7 @@
       }
     ],
     "commands": [
-      { "id": "open", "title": "Open Pipelines" },
+      { "id": "open", "title": "Open Pipelines", "internal": true },
       { "id": "slot.run", "title": "Run pipeline…", "internal": true },
       { "id": "slot.history", "title": "Pipeline runs…", "internal": true },
       { "id": "slot.badge", "title": "Pipeline status", "internal": true },
@@ -97,7 +98,8 @@
           "ko": "파이프라인 실행…",
           "zh": "运行流水线…"
         },
-        "command": "slot.run"
+        "command": "slot.run",
+        "panel": "pipelines"
       },
       {
         "id": "workspace-pipeline-runs",
@@ -112,7 +114,8 @@
           "ko": "파이프라인 실행 기록…",
           "zh": "流水线运行记录…"
         },
-        "command": "slot.history"
+        "command": "slot.history",
+        "panel": "pipelines"
       },
       {
         "id": "workspace-pipeline-badge",
@@ -127,7 +130,8 @@
           "ko": "파이프라인",
           "zh": "流水线"
         },
-        "command": "slot.badge"
+        "command": "slot.badge",
+        "panel": "pipelines"
       }
     ],
     "tools": "tools.dispatch",
@@ -251,6 +255,7 @@
       }
     ],
     "requests": [
+      { "pluginKey": "quirky.workstreams", "name": "scope.list", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.get", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.changes", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.acquire", "version": 1 },

@@ -7,8 +7,9 @@ import {
   avatarWorktreeRemovalFingerprint
 } from '../../shared/avatar/avatar-worktree-removal'
 import { findAvatarVerb } from '../../shared/avatar/avatar-verbs'
+import { avatarWorktreeBatchDisplay } from '../../shared/avatar/avatar-worktree-batch-display'
 import type { AvatarFloorReason } from './avatar-floor-hold'
-import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
+import { isCallFrameCurrent, type AvatarGateServices, type CallFrame } from './avatar-gate-services'
 import { planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
 import { dispatchPlan, recheckAfterApproval } from './avatar-gate-dispatch'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from './avatar-rpc-port'
@@ -19,11 +20,14 @@ const REMOVED = z.looseObject({ removed: z.literal(true) })
 type BatchRow = { worktree: string; outcome: 'removed' | 'kept' | 'unconfirmed'; reason?: string }
 type Removal = { frame: CallFrame; plan: RpcPlan; candidate: AvatarWorktreeRemovalCandidate }
 
-/** Cancels a batch's approval and pending host request with either its MCP call or its turn. */
+/**
+ * Cancels a batch's approval and pending host request with either its MCP call or its turn,
+ * until its card outlives the turn; then only the card's answer ends it.
+ */
 export class AvatarWorktreeBatchCalls {
   private readonly calls = new Map<string, Set<AbortController>>()
 
-  /** Runs one batch only while its avatar turn remains active. */
+  /** Runs one batch while its avatar turn remains active, or after its card outlived that turn. */
   async run(
     svc: AvatarGateServices,
     frame: CallFrame,
@@ -42,9 +46,11 @@ export class AvatarWorktreeBatchCalls {
     const pending = this.calls.get(turnId) ?? new Set<AbortController>()
     pending.add(controller)
     this.calls.set(turnId, pending)
+    const stopWatchingRelease = frame.heldReply?.onRelease(() => pending.delete(controller))
     try {
       return await removeWorktreeBatch(svc, { ...frame, signal: controller.signal }, args)
     } finally {
+      stopWatchingRelease?.()
       frame.signal?.removeEventListener('abort', abort)
       pending.delete(controller)
       if (pending.size === 0) {
@@ -63,11 +69,7 @@ export class AvatarWorktreeBatchCalls {
 }
 
 function assertCurrent(svc: AvatarGateServices, frame: CallFrame): void {
-  if (
-    frame.signal?.aborted ||
-    svc.deps.session.currentSessionId() !== frame.sessionId ||
-    svc.deps.session.currentTurn()?.turnId !== frame.turn?.turnId
-  ) {
+  if (!isCallFrameCurrent(svc, frame)) {
     throw svc.refuse(
       frame,
       'avatar_floor_cancelled',
@@ -138,12 +140,6 @@ async function removeWorktreeBatch(
     return candidate.success ? [candidate.data] : []
   })
   const removals: Removal[] = []
-  const names = new Map(
-    candidates.map((candidate) => [
-      candidate.worktreeId,
-      `${candidate.repoName} / ${candidate.displayName || candidate.branch}`
-    ])
-  )
   for (const [worktree, entry] of plans) {
     const matches = candidates.filter((candidate) => candidate.worktreeId === worktree)
     const candidate = matches.length === 1 ? matches[0] : undefined
@@ -172,23 +168,12 @@ async function removeWorktreeBatch(
     commands: [],
     worktreeId: null,
     verified: {
-      display: [
-        `Host: ${frame.hostId}`,
-        ...removals.map(
-          ({ candidate }) =>
-            `${candidate.repoName} / ${candidate.displayName || candidate.branch}\n${candidate.worktreeId}`
-        ),
-        'Checked as merged, with no unsaved or unique local files at risk. Ignored build output and logs are deleted without being listed. Each is checked again before removal. Changed or unsafe worktrees stay and are reported. This approves only the worktrees listed above.',
-        ...(rows.length === 0
-          ? []
-          : [
-              `Keeping ${rows.length} ${rows.length === 1 ? 'worktree' : 'worktrees'} (nothing inside them will be deleted):`,
-              ...rows.map(
-                (row) =>
-                  `${names.get(row.worktree) ?? row.worktree}\n${row.worktree}\n${row.reason}`
-              )
-            ])
-      ]
+      display: avatarWorktreeBatchDisplay(
+        frame.hostId,
+        candidates,
+        removals.map(({ candidate }) => candidate),
+        rows
+      )
     }
   })
   for (const removal of removals) {

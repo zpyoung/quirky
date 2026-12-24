@@ -15,6 +15,8 @@ import type {
 } from '../fork-heimdall/fleet-environment-transport'
 import { AvatarHold, type AvatarPresenceLease } from './avatar-hold'
 import { AvatarInbox } from './avatar-inbox'
+import { finishedTurnOfferInput } from './avatar-offer-inputs'
+import { recordedProjectWakes } from './avatar-project-wakes.test-fixture'
 import type { AvatarInboxStore } from './avatar-inbox-store'
 import { AvatarPass } from './avatar-pass'
 import { AvatarRemoteInbox } from './avatar-remote-inbox'
@@ -81,7 +83,7 @@ function offer(
 ): InboxItemInput {
   return {
     kind,
-    source: { kind, id: holdKey },
+    source: { kind, id: holdKey, repoId: 'repo-billing' },
     originalText: text,
     floor: null,
     blocked,
@@ -245,7 +247,7 @@ async function mirrorConnected(host: Awaited<ReturnType<typeof avatarHost>>, cur
 }
 
 function wakePayload(text: string): {
-  items: { id: string; kind: string }[]
+  items: { id: string; kind: string; originalText: string }[]
   userActions: { method: string; target: { kind: string; id: string } | null }[]
 } {
   const body = text.slice(text.indexOf('>') + 1, text.lastIndexOf('</inbox-batch>'))
@@ -253,7 +255,7 @@ function wakePayload(text: string): {
 }
 
 describe('AvatarInbox', () => {
-  it('wakes the avatar once for items from the liaison, a watcher and a remote loop in one window (SC-2)', async () => {
+  it('keeps local liaison and watcher items together but separates a paired host in the same window', async () => {
     const host = await avatarHost()
     await pastSeed(host)
     await mirrorConnected(host)
@@ -267,8 +269,10 @@ describe('AvatarInbox', () => {
     expect(host.host.sent).toHaveLength(0)
     host.inboxTimers.fire(AVATAR_BATCH_WINDOW_MS)
 
-    await vi.waitFor(() => expect(host.host.sent).toHaveLength(1))
-    const { items } = wakePayload(host.host.sent[0]!.text)
+    await vi.waitFor(() => expect(host.host.sent).toHaveLength(2))
+    const items = host.host.sent.flatMap((wake) => wakePayload(wake.text).items)
+    expect(wakePayload(host.host.sent[0]!.text).items).toHaveLength(2)
+    expect(wakePayload(host.host.sent[1]!.text).items).toHaveLength(1)
     expect(items.map((item) => item.kind)).toEqual([
       'workstream-decision',
       'heimdall-escalation',
@@ -288,6 +292,29 @@ describe('AvatarInbox', () => {
 
     await vi.waitFor(() => expect(host.host.sent).toHaveLength(1))
     expect(wakePayload(host.host.sent[0]!.text).items).toHaveLength(2)
+  })
+
+  it("hands a terminal builder's finished report over at once, not after the window", async () => {
+    const host = await avatarHost()
+    await pastSeed(host)
+    const shopscout = recordedProjectWakes()[0]![2]!
+    const report = shopscout.originalText.slice(shopscout.originalText.indexOf('\n') + 1)
+
+    host.hold.offer(
+      finishedTurnOfferInput({
+        terminalHandle: shopscout.source.id,
+        paneKey: 'tab-shopscout:pane-1',
+        workspaceId: shopscout.source.worktreeId!,
+        turnId: 'proc-1-msg-1',
+        lastAssistantMessage: report
+      })
+    )
+
+    await vi.waitFor(() => expect(host.host.sent).toHaveLength(1))
+    const items = wakePayload(host.host.sent[0]!.text).items
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({ kind: 'finished' })
+    expect(items[0]!.originalText).toContain('Next: you start the Codex check.')
   })
 
   it("sends the wake as the host's own turn, never stamped as your send", async () => {

@@ -11,6 +11,10 @@ import {
 import { isTextBlock, type NativeChatBlock } from '../../../src/shared/native-chat-types'
 import { readChatReviewNotice } from '../../../src/shared/native-chat-review'
 import { MobileNativeChatReviewRow } from './MobileNativeChatReviewRow'
+import {
+  AVATAR_REFRESHED_LABEL,
+  AVATAR_REFRESHED_PRESENTATION
+} from '../avatar/avatar-refresh-transcript'
 import { usageLimitLineText } from '../../../src/shared/agent-session-usage-limit-words'
 import { MobileMarkdown } from '../components/MobileMarkdown'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
@@ -21,6 +25,16 @@ import { MONO_SIZE, TEXT_SIZE, scaledType } from './mobile-native-chat-message-s
 
 function toneColor(tone: NativeChatNoticeTone): string {
   return { warning: colors.statusAmber, error: colors.statusRed, notice: colors.textMuted }[tone]
+}
+
+function NoticeDivider({ label }: { label: string }): React.JSX.Element {
+  return (
+    <View style={styles.divider} accessibilityRole="text" accessibilityLabel={label}>
+      <View style={styles.rule} />
+      <Text style={styles.dividerLabel}>{label}</Text>
+      <View style={styles.rule} />
+    </View>
+  )
 }
 
 /** A row the agent did not write in its own words, drawn as desktop's `NativeChatNoticeRow` and
@@ -56,6 +70,9 @@ export function MobileNativeChatNoticeRow({
   if (review) {
     return <MobileNativeChatReviewRow notice={review} fontScale={fontScale} />
   }
+  if (notice.presentation === AVATAR_REFRESHED_PRESENTATION) {
+    return <NoticeDivider label={AVATAR_REFRESHED_LABEL} />
+  }
   const look = nativeChatNoticeLook(notice)
   switch (look.kind) {
     case 'divider': {
@@ -72,13 +89,7 @@ export function MobileNativeChatNoticeRow({
       const label = detail
         ? `${NATIVE_CHAT_NOTICE_COPY[look.label]} · ${detail}`
         : NATIVE_CHAT_NOTICE_COPY[look.label]
-      return (
-        <View style={styles.divider} accessibilityRole="text" accessibilityLabel={label}>
-          <View style={styles.rule} />
-          <Text style={styles.dividerLabel}>{label}</Text>
-          <View style={styles.rule} />
-        </View>
-      )
+      return <NoticeDivider label={label} />
     }
     case 'command-output':
       return (

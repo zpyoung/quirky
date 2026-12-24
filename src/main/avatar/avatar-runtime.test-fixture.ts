@@ -23,6 +23,7 @@ import type {
   AvatarSessionHost
 } from './avatar-runtime-ports'
 import { createAvatarStores, type AvatarStores } from './avatar-stores'
+import type { AvatarGateHoldIds } from './avatar-gate-hold-ids'
 
 // operation ids embed a 13-digit epoch, so the clock must look like a real one
 export const NOW = 1_765_000_000_000
@@ -155,6 +156,8 @@ export function fakeHost(): FakeHost {
       contextUsage: { current: contextUsageAt(journal.percent) }
     })),
     conversationJournal: async () => ({
+      submission: (id: string) =>
+        journal.submissions.find((row) => row.clientMessageId === id) ?? null,
       queuedMessages: {
         list: () => journal.queued,
         returnUnsent: async (row: FakeQueuedCard, reason: string) => {
@@ -225,6 +228,8 @@ function fakeLauncher(): { launcher: FakeLauncher; die: (sessionId: string) => v
 }
 
 export type AvatarRigOptions = {
+  stores?: AvatarStores
+  host?: FakeHost
   saved?: AvatarSessionState
   settings?: Partial<AvatarSettings>
   mercury?: AvatarMercuryPort
@@ -232,6 +237,8 @@ export type AvatarRigOptions = {
   now?: () => number
   /** Also told of every presence change, e.g. a real hold the test wires over the rig's stores. */
   presence?: (stores: AvatarStores) => AvatarPresencePort
+  /** The avatar gate's own cards, shared with a gate harness so its approvals can be recognised. */
+  ownHolds?: AvatarGateHoldIds
 }
 
 /** Workstreams by id with their standing rules, read the way the workstream service lists them. */
@@ -275,7 +282,7 @@ export type AvatarRig = {
 
 export function setup(options: AvatarRigOptions = {}): AvatarRig {
   const now = options.now ?? ((): number => NOW)
-  const stores = createAvatarStores(new AvatarDatabase(':memory:'), now)
+  const stores = options.stores ?? createAvatarStores(new AvatarDatabase(':memory:'), now)
   let saved: AvatarSessionState | null = options.saved ?? null
   const presence: boolean[] = []
   const timers: { run: () => void; delayMs: number }[] = []
@@ -285,7 +292,7 @@ export function setup(options: AvatarRigOptions = {}): AvatarRig {
     fallback: null,
     ...options.settings
   }
-  const host = fakeHost()
+  const host = options.host ?? fakeHost()
   const { launcher, die } = fakeLauncher()
   const workstreams: FakeWorkstreams = new Map()
   const alsoPresence = options.presence?.(stores)
@@ -319,6 +326,7 @@ export function setup(options: AvatarRigOptions = {}): AvatarRig {
       }
     },
     ...(options.mercury ? { mercury: options.mercury } : {}),
+    ...(options.ownHolds ? { ownHolds: options.ownHolds } : {}),
     now,
     setTimer: (run, delayMs) => {
       timers.push({ run, delayMs })

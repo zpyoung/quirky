@@ -23,7 +23,13 @@ import type { AvatarSettlement } from './avatar-settle'
 import type { AvatarStores } from './avatar-stores'
 import { resolveAvatarTarget } from './avatar-target-resolution'
 import { parseHoldKey } from '../../shared/avatar/avatar-hold-keys'
-import { userSuppliedReply } from './avatar-user-request'
+import {
+  addressedUserReply,
+  type UserReplyAddress,
+  type UserReplyRecipient
+} from './avatar-user-request'
+import { normalizedName } from './avatar-turn-scope'
+import { AGENT_NAMES, titleHasAgentName } from '../../shared/agent-name-token-match'
 
 export type AvatarQuestionDeps = {
   stores: Pick<AvatarStores, 'rules' | 'inbox' | 'log'>
@@ -48,6 +54,51 @@ const COVERED_KIND: Record<Exclude<QuestionSource['kind'], 'inbox-item'>, Avatar
   'heimdall-escalation': 'heimdall-escalation',
   'orchestration-gate': 'orchestration-gate',
   'agent-question': 'ask'
+}
+
+/** Whether the user's "For <name>," names this question's project in full, or by its last words. */
+function inNamedProject(item: InboxItem, name: string): boolean {
+  const wanted = normalizedName(name)
+  const project = item.origin?.projectLabel
+  const label = project ? normalizedName(project) : ''
+  return wanted.length > 0 && (label === wanted || label.endsWith(` ${wanted}`))
+}
+
+// a readable session name says nothing of the agent's type, so only another agent's name rules Claude out
+function mayBeClaude(label: string | null | undefined): boolean {
+  return (
+    !label ||
+    titleHasAgentName(label, 'claude') ||
+    !AGENT_NAMES.some((name) => titleHasAgentName(label, name))
+  )
+}
+
+function isAddressed(item: InboxItem, recipient: UserReplyRecipient): boolean {
+  const label = item.origin?.agentLabel
+  if (recipient.kind !== 'named') {
+    return recipient.kind === 'any' || mayBeClaude(label)
+  }
+  const key = parseHoldKey(item.holdKey)
+  const id =
+    key?.kind === 'chat-prompt'
+      ? key.sessionId
+      : key?.kind === 'heimdall'
+        ? key.watcherId
+        : item.origin?.paneKey
+  const wanted = recipient.name.normalize('NFKC').toLowerCase()
+  return [label, id].some((name) => name?.trim().normalize('NFKC').toLowerCase() === wanted)
+}
+
+/** Whether a waiting question can't be ruled out as the one the user's words address. */
+function mayBeAddressed(item: InboxItem, address: UserReplyAddress): boolean {
+  const label = item.origin?.agentLabel?.trim().normalize('NFKC').toLowerCase()
+  const recipientFits =
+    address.recipient.kind === 'claude'
+      ? !AGENT_NAMES.some((name) => name !== 'claude' && name === label)
+      : isAddressed(item, address.recipient)
+  const projectFits =
+    address.project === null || !item.origin?.projectLabel || inNamedProject(item, address.project)
+  return recipientFits && projectFits
 }
 
 function answerText(answer: AvatarItemAnswer): string {
@@ -76,19 +127,17 @@ export class AvatarQuestionAnswerer {
     reply: string,
     dryRun: boolean
   ): boolean {
-    if (
-      turn?.origin !== 'user' ||
-      this.usedReplies.has(turn.turnId) ||
-      !userSuppliedReply(turn, reply)
-    ) {
+    const address = turn?.origin === 'user' ? addressedUserReply(turn, reply) : null
+    if (turn === null || address === null || this.usedReplies.has(turn.turnId)) {
       return false
     }
-    const waiting = this.deps.stores.inbox
+    // any kind may be the question the user read, so every open item counts against the answer
+    const open = this.deps.stores.inbox
       .listByState(['held', 'batched', 'direct', 'delivered-direct'])
-      .filter(
-        (item) =>
-          !item.informational && ['ask', 'chat-prompt', 'heimdall-escalation'].includes(item.kind)
-      )
+      .filter((item) => !item.informational)
+    const waiting = open.filter((item) =>
+      ['ask', 'chat-prompt', 'heimdall-escalation'].includes(item.kind)
+    )
     const matches = (item: InboxItem): boolean => {
       if (source.kind === 'inbox-item') {
         return item.id === source.itemId
@@ -124,30 +173,14 @@ export class AvatarQuestionAnswerer {
     if (selected.length !== 1) {
       return false
     }
-    const recipient =
-      /^(?:please\s+)?(?:tell|message|reply to|send to|pass to)\s+([\p{L}\p{N}_.:@/-]+):\s/iu.exec(
-        turn.userText?.trim() ?? ''
-      )?.[1]
-    const isRecipient = (name: string | null | undefined): boolean =>
-      recipient !== undefined &&
-      name !== null &&
-      name !== undefined &&
-      recipient.normalize('NFKC').toLowerCase() === name.trim().normalize('NFKC').toLowerCase()
-    const named = waiting.filter((item) => {
-      const label = item.origin?.agentLabel
-      const key = parseHoldKey(item.holdKey)
-      const id =
-        key?.kind === 'chat-prompt'
-          ? key.sessionId
-          : key?.kind === 'heimdall'
-            ? key.watcherId
-            : item.origin?.paneKey
-      return isRecipient(label) || isRecipient(id)
-    })
+    const [chosen] = selected
     if (
-      (waiting.length !== 1 || recipient !== undefined) &&
-      (named.length !== 1 || named[0].id !== selected[0].id)
+      !isAddressed(chosen, address.recipient) ||
+      (address.project !== null && !inNamedProject(chosen, address.project))
     ) {
+      return false
+    }
+    if (open.filter((item) => mayBeAddressed(item, address)).length !== 1) {
       return false
     }
     if (!dryRun) {
@@ -304,7 +337,8 @@ export class AvatarQuestionAnswerer {
         (hostId, method, params) => rpc.call(hostId, method, params),
         item,
         answer,
-        'settle'
+        'settle',
+        true
       )
     } catch (error) {
       if (error instanceof AvatarItemActionError) {

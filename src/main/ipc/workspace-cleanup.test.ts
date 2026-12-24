@@ -8,6 +8,14 @@ import type { Repo } from '../../shared/repo-types'
 import type { WorktreeMeta } from '../../shared/worktree/meta-types'
 import type { GitWorktreeInfo } from '../../shared/worktree/types'
 import type { WorkspaceCleanupScanProgress } from '../../shared/workspace-cleanup'
+import type { PRInfo } from '../../shared/github/pull-request-types'
+import { getGitHubPRCacheKeyCandidates } from '../../shared/github/github-cache-key'
+import { evaluateWorkspaceCleanup } from '../../shared/workspace-cleanup-evaluation'
+import {
+  getDefaultWorkspaceCleanupRules,
+  resolveWorkspaceCleanupPolicy
+} from '../../shared/workspace-cleanup-policy'
+import { canQueueWorkspaceCleanupCandidate } from '../../shared/workspace-cleanup'
 
 const {
   lstatMock,
@@ -15,14 +23,20 @@ const {
   listRepoWorktreesMock,
   getStatusMock,
   gitExecFileAsyncMock,
-  listRegisteredPtysMock
+  listRegisteredPtysMock,
+  getWorkItemByOwnerRepoMock
 } = vi.hoisted(() => ({
   lstatMock: vi.fn(),
   readFileMock: vi.fn(),
   listRepoWorktreesMock: vi.fn(),
   getStatusMock: vi.fn(),
   gitExecFileAsyncMock: vi.fn(),
-  listRegisteredPtysMock: vi.fn()
+  listRegisteredPtysMock: vi.fn(),
+  getWorkItemByOwnerRepoMock: vi.fn()
+}))
+
+vi.mock('../github/client/fetch/get-work-item', () => ({
+  getWorkItemByOwnerRepo: getWorkItemByOwnerRepoMock
 }))
 
 vi.mock('../worktree-at-risk-local-files', () => ({
@@ -123,6 +137,8 @@ function makeStore(
     lastActivityAt?: number
     linkedIssue?: number | null
     repos?: Repo[]
+    pr?: PRInfo
+    branch?: string
   } = {}
 ): Store {
   const baseRef = Object.hasOwn(options, 'baseRef') ? options.baseRef : 'origin/main'
@@ -137,7 +153,13 @@ function makeStore(
     }),
     getAllWorktreeMeta: () => ({}),
     getGitHubCache: () => ({
-      pr: {},
+      pr: options.pr
+        ? {
+            [getGitHubPRCacheKeyCandidates(REPO, options.branch ?? 'feature')[0]]: {
+              data: options.pr
+            }
+          }
+        : {},
       issue: {}
     })
   } as unknown as Store
@@ -153,6 +175,7 @@ describe('workspace cleanup scan', () => {
     getStatusMock.mockReset()
     gitExecFileAsyncMock.mockReset()
     listRegisteredPtysMock.mockReset()
+    getWorkItemByOwnerRepoMock.mockReset()
     listRegisteredPtysMock.mockReturnValue([])
     lstatMock.mockResolvedValue({ mtimeMs: 0 })
     readFileMock.mockRejectedValue(new Error('not a gitdir pointer'))
@@ -198,6 +221,148 @@ describe('workspace cleanup scan', () => {
       }
     })
   })
+
+  it.each<[string, number, string]>([
+    ['workday-pando', 36, 'fix-remove-bugs'],
+    ['workday-pando', 9, 'feat-cleanup-preview'],
+    ['workday-pando', 37, 'wrk4-19-show-how-much-disk-space'],
+    ['workday-pando', 13, 'wrk4-2-sort-pando-list-by-last'],
+    ['workday-pando', 23, 'wrk4-7-say-how-much-space-pando'],
+    ['workday-pando', 24, 'wrk4-8-let-me-leave-a-note'],
+    ['workday-digest-web', 34, 'waiting-days']
+  ])(
+    'rechecks stale "Its pull request is still open" for %s #%s %s',
+    async (project, number, branch) => {
+      listRepoWorktreesMock.mockResolvedValue([
+        {
+          path: `/${project}/${branch}`,
+          head: 'abc123',
+          branch: `refs/heads/${branch}`,
+          isBare: false,
+          isMainWorktree: false
+        }
+      ])
+      const pr: PRInfo = {
+        number,
+        title: branch,
+        state: 'open',
+        url: `https://github.com/zpyoung/${project}/pull/${number}`,
+        checksStatus: 'success',
+        mergeable: 'UNKNOWN',
+        updatedAt: '2023-10-01T00:00:00Z'
+      }
+      const freshHead = 'a'.repeat(40)
+      gitExecFileAsyncMock.mockImplementation(async (argv: string[]) => ({
+        stdout: argv.includes('HEAD^{commit}') ? freshHead : '0\n',
+        stderr: ''
+      }))
+      getWorkItemByOwnerRepoMock.mockResolvedValue({
+        type: 'pr',
+        number,
+        state: 'merged',
+        headSha: freshHead
+      })
+      const result = await scanWorkspaceCleanup(makeStore({ pr, branch }))
+      const candidate = result.candidates[0]
+      expect(candidate.blockers).not.toContain('open-pr')
+      expect(candidate.blockers).not.toContain('pr-state-unknown')
+      expect(candidate.reasons).toContain('merged')
+      expect(candidate.git.merge?.mergedReview).toEqual({
+        number,
+        provider: 'github',
+        containsHead: true
+      })
+      expect(pr.state).toBe('open')
+      expect(getWorkItemByOwnerRepoMock).toHaveBeenCalledWith(
+        REPO.path,
+        { owner: 'zpyoung', repo: project, host: 'github.com' },
+        number,
+        'pr',
+        null,
+        { admissionTier: 'background' },
+        expect.any(AbortSignal)
+      )
+    }
+  )
+
+  it.each(['open', 'draft', 'closed', 'merged'] as const)(
+    'uses a fresh %s state even when the cached open state is recent',
+    async (state) => {
+      const pr: PRInfo = {
+        number: 36,
+        title: 'fix-remove-bugs',
+        state: 'open',
+        url: 'https://github.com/zpyoung/workday-pando/pull/36',
+        checksStatus: 'success',
+        mergeable: 'UNKNOWN',
+        updatedAt: new Date(NOW).toISOString()
+      }
+      getWorkItemByOwnerRepoMock.mockResolvedValue({ type: 'pr', number: 36, state })
+      const result = await scanWorkspaceCleanup(makeStore({ pr }))
+      expect(result.candidates[0].blockers.includes('open-pr')).toBe(
+        state === 'open' || state === 'draft'
+      )
+      expect(result.candidates[0].blockers).not.toContain('pr-state-unknown')
+    }
+  )
+
+  it.each(['unavailable', 'error', 'timeout'])(
+    'keeps a worktree when its pull request state cannot be checked: %s',
+    async (failure) => {
+      const pr: PRInfo = {
+        number: 36,
+        title: 'fix-remove-bugs',
+        state: 'draft',
+        url: 'https://github.com/zpyoung/workday-pando/pull/36',
+        checksStatus: 'success',
+        mergeable: 'UNKNOWN',
+        updatedAt: '2023-10-01T00:00:00Z'
+      }
+      if (failure === 'error') {
+        getWorkItemByOwnerRepoMock.mockRejectedValue(new Error('GitHub unreachable'))
+      } else if (failure === 'timeout') {
+        getWorkItemByOwnerRepoMock.mockImplementation(
+          (_path, _repository, _number, _type, _connection, _options, signal: AbortSignal) =>
+            new Promise((_, reject) => {
+              signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+            })
+        )
+      } else {
+        getWorkItemByOwnerRepoMock.mockResolvedValue(null)
+      }
+      const scanning = scanWorkspaceCleanup(makeStore({ pr }))
+      if (failure === 'timeout') {
+        await vi.advanceTimersByTimeAsync(8_001)
+      }
+      const result = await scanning
+      const candidate = result.candidates[0]
+      if (failure === 'timeout') {
+        expect(getWorkItemByOwnerRepoMock.mock.calls[0][6].aborted).toBe(true)
+      }
+      expect(candidate.blockers).toContain('pr-state-unknown')
+      expect(candidate.blockers).not.toContain('open-pr')
+      expect(canQueueWorkspaceCleanupCandidate(candidate)).toBe(true)
+      expect(candidate.tier).not.toBe('protected')
+      expect(
+        evaluateWorkspaceCleanup(
+          candidate,
+          resolveWorkspaceCleanupPolicy(
+            {
+              workspaceCleanupPolicy: {
+                ...getDefaultWorkspaceCleanupRules(),
+                unchanged: { enabled: true, afterDays: 1 }
+              }
+            },
+            null
+          ),
+          NOW
+        )
+      ).toMatchObject({
+        action: 'keep',
+        cause: 'pr-state-unknown'
+      })
+    }
+  )
 
   it('reports cleanup scan progress as inactive workspaces are checked', async () => {
     listRepoWorktreesMock.mockResolvedValue([

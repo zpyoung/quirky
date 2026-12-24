@@ -6,6 +6,7 @@ import { buildIssuePilot } from './helpers/issue-plugin-build'
 import { captureIssuePanel, prepareIssueArchive } from './helpers/issues-pilot'
 import { pilotVersion } from './helpers/run-history-pilot'
 import { test, expect } from './helpers/quirky-app'
+import { z } from 'zod'
 
 const tracker = 'quirky.issues'
 const pipelines = 'quirky.pipelines'
@@ -133,7 +134,7 @@ test.use({
   }
 })
 
-test('an owner cancels a plan and reconciles one Pipeline launch from the second page', async ({
+test('an owner can cancel and reconcile saved Pipeline requests without offering new pipeline starts', async ({
   quirkyPage: page
 }) => {
   test.setTimeout(150000)
@@ -172,25 +173,56 @@ test('an owner cancels a plan and reconciles one Pipeline launch from the second
   await click(open)
   await click('Start work…')
   await expect(frame.getByText(/Workstreams unavailable/)).toBeVisible()
-  await click('Review start')
-  await click('Cancel start')
-  await expect(frame.getByText('Start canceled.')).toBeVisible()
+  await expect(frame.getByLabel('Start with')).toHaveCount(0)
+  await expect(frame.getByRole('button', { name: 'Review start', exact: true })).toHaveCount(0)
   await click('Close')
+  const command = (name: string, input: Record<string, unknown> = {}) =>
+    page.evaluate(
+      ({ tracker, name, input }) =>
+        window.api.plugins.invokeCommand({
+          pluginKey: tracker,
+          commandId: 'panel.action',
+          args: { projectKey: 'folder:archive', name, input }
+        }),
+      { tracker, name, input }
+    )
+  const shown = z
+    .object({ value: z.object({ issue: z.object({ uid: z.string(), revision: z.number() }) }) })
+    .parse(await command('show', { id: 'ARC-41' })).value.issue
+  const definitions = z.object({
+    value: z.object({
+      items: z.array(z.object({ id: z.string(), revision: z.number(), digest: z.string() })),
+      cursor: z.string().nullable()
+    })
+  })
+  const first = definitions.parse(await command('pipeline.list')).value
+  expect(first.items).toHaveLength(25)
+  const second = definitions.parse(await command('pipeline.list', { cursor: first.cursor })).value
+  expect(second.items).toHaveLength(1)
+  const definition = second.items[0]
+  expect(definition.id).toBe('build-26')
+  const plan = async () => {
+    expect(
+      await command('start.plan', {
+        ...shown,
+        operationId: crypto.randomUUID(),
+        workspace: 'folder:archive',
+        provider: 'quirky.pipelines',
+        definition
+      })
+    ).toMatchObject({ ok: true })
+  }
+  await plan()
   await click('Reviews')
+  await click('Cancel start')
   await expect(frame.getByText('Nothing needs review.')).toBeVisible()
-  await click(/^Issues/)
-  await click(open)
-  await click('Start work…')
-  const picker = frame.getByLabel('Start with')
-  await picker.selectOption('build-3')
-  await click('More pipelines')
-  await expect(picker.locator('option')).toHaveCount(26)
-  await expect(picker).toHaveValue('build-3')
-  await picker.selectOption('build-26')
-  await click('Review start')
-  await expect(frame.getByText(/"id": "build-26"/)).toBeVisible()
-  await expect(frame.getByText(/"brief": "Review the archive"/)).toBeVisible()
-  await expect(frame.getByText(/"id": "ARC-41"/)).toBeVisible()
+  await plan()
+  await click('Refresh')
+  await expect(frame.getByText('Start a pipeline in Archive for ARC-41.')).toBeVisible()
+  await expect(
+    frame.getByText("Claude starts on the first stage. Later stages don't start by themselves yet.")
+  ).toBeVisible()
+  await expect(frame.getByText('Review the archive', { exact: true })).toBeVisible()
   const cdp = await page.context().newCDPSession(page)
   const capture = async (name: string) => {
     const dir = test.info().outputPath('appearance-screenshots')
@@ -203,10 +235,12 @@ test('an owner cancels a plan and reconciles one Pipeline launch from the second
     await frame.getByRole('button', { name: 'Approve start' }).scrollIntoViewIfNeeded()
     await capture('issues-review-start')
     await click('Approve start')
-    await expect(frame.getByText(/Open Reviews to check/)).toBeVisible()
-    await click('Close')
-    await click('Reviews')
-    await expect(frame.getByText(/"brief": "Review the archive"/)).toBeVisible()
+    await expect(frame.getByRole('button', { name: 'Check outcome', exact: true })).toBeVisible()
+    await expect(
+      frame.getByText(
+        "Claude starts on the first stage. Later stages don't start by themselves yet."
+      )
+    ).toBeVisible()
     await expect(frame.getByRole('button', { name: 'Cancel start' })).toHaveCount(0)
     await click('Check outcome')
     await expect(frame.getByText('Nothing needs review.')).toBeVisible()

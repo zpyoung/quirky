@@ -1,4 +1,7 @@
-import { QUIRKY_AGENT_SESSION_ID_ENV } from '../../../../shared/agent-session-caller-env'
+import {
+  QUIRKY_AGENT_SESSION_ID_ENV,
+  QUIRKY_AGENT_SESSION_PROOF_ENV
+} from '../../../../shared/agent-session-caller-env'
 import { QUIRKY_STRUCTURED_SESSION_ENV } from '../../../../shared/structured-session-marker'
 
 export const AGENT_HOOK_RUNTIME_ENV_KEYS = [
@@ -18,5 +21,6 @@ export { CLAUDE_CHILD_SESSION_STAMP_ENV_KEYS } from '../../../../shared/claude-p
 // Why: Quirky writes these only into a structured session's own spawn, so an inherited value means a pty host launched from inside one — every pane would claim that session as its orchestration caller.
 export const QUIRKY_AGENT_SESSION_CALLER_ENV_KEYS = [
   QUIRKY_AGENT_SESSION_ID_ENV,
+  QUIRKY_AGENT_SESSION_PROOF_ENV,
   QUIRKY_STRUCTURED_SESSION_ENV
 ] as const

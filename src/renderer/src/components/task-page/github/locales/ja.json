@@ -1,0 +1,10 @@
+{
+  "github": {
+    "merge": {
+      "waitingForParent": "#{{number}} を待機中",
+      "waitingForParentDescription": "マージ先は {{branch}} です。#{{number}} をマージしてから、このプルリクエストのベースブランチを確認してください。",
+      "destinationConfirmation": "GitHub の {{branch}} にマージします。",
+      "destination": "マージ先: {{branch}}"
+    }
+  }
+}

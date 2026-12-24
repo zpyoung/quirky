@@ -131,6 +131,12 @@
     ],
     "provides": [
       {
+        "name": "scope.list",
+        "version": 1,
+        "handler": "provide.scope.list",
+        "consumers": ["quirky.pipelines"]
+      },
+      {
         "name": "scope.get",
         "version": 1,
         "handler": "provide.scope.get",
@@ -176,6 +182,12 @@
         "name": "work.create",
         "version": 1,
         "handler": "provide.work.create",
+        "consumers": ["quirky.issues"]
+      },
+      {
+        "name": "work.create",
+        "version": 2,
+        "handler": "provide.work.create.v2",
         "consumers": ["quirky.issues"]
       },
       {

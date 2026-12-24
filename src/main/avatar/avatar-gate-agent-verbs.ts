@@ -11,8 +11,13 @@ import { agentWorktreeId, chatWorktree } from './avatar-agent-location'
 import { avatarAgentLabel } from './avatar-agent-label'
 import { AvatarAgentMessenger, requireAgentCapability } from './avatar-agent-message'
 import type { AvatarFloorReason } from './avatar-floor-hold'
-import { AvatarGateError } from './avatar-gate-contract'
-import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
+import { AvatarGateError, type AvatarGateResult } from './avatar-gate-contract'
+import {
+  isCallFrameCurrent,
+  type AvatarGateServices,
+  type AvatarHoldCard,
+  type CallFrame
+} from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, isAvatarNotFoundError } from './avatar-rpc-port'
 import { inboxItemRuleContextFor, resolveAvatarTarget } from './avatar-target-resolution'
 import { askAnswerDetails } from './avatar-item-actions'
@@ -90,7 +95,7 @@ export async function planAgentMessage(
         })
         covered =
           ruleId !== null
-            ? await wakeCoversTarget(frame.turn, svc.deps.rpc, resolved)
+            ? await wakeCoversTarget(frame.turn, svc.deps.rpc, resolved, 'agent.message')
             : await wakeScopeCoversTarget(frame.turn, svc.deps.rpc, resolved)
       } catch {
         covered = false
@@ -124,6 +129,13 @@ function isAgentGoneError(error: unknown): boolean {
   )
 }
 
+/** A wake can hold a send for a minute; once the owner stops the turn, nothing is sent. */
+function assertMessageStillWanted(svc: AvatarGateServices, frame: CallFrame): void {
+  if (!isCallFrameCurrent(svc, frame)) {
+    throw new AvatarGateError('avatar_floor_cancelled', 'You stopped this, so nothing was sent.')
+  }
+}
+
 export async function runAgentMessage(
   svc: AvatarGateServices,
   frame: CallFrame,
@@ -134,7 +146,9 @@ export async function runAgentMessage(
       ? await chatWorktree(svc.deps.rpc, frame.hostId, plan.target.sessionId)
       : null
   try {
-    await messenger(svc).send(frame.hostId, plan.target, plan.text)
+    await messenger(svc).send(frame.hostId, plan.target, plan.text, undefined, {
+      assertStillWanted: () => assertMessageStillWanted(svc, frame)
+    })
   } catch (error) {
     if (error instanceof AvatarGateError) {
       throw svc.refuse(frame, error.code, error.message, error.detail)
@@ -200,27 +214,46 @@ export async function planQuestionAnswer(
       call.answer.text ?? '',
       frame.dryRun
     )
+  const item = questions.itemOf(call.source)
   return {
     call,
     ruleCovers: refusal === null,
     ...(refusal === null && call.ruleId !== undefined ? { ruleId: call.ruleId } : {}),
     reasons: refusal === null || relayed ? [] : ['no-rule'],
     card: {
-      summary: `Answer ${call.source.kind} ${JSON.stringify(call.source)}`,
+      summary:
+        item === null
+          ? `Answer ${call.source.kind} ${JSON.stringify(call.source)}`
+          : `Answer: ${item.title ?? item.originalText.split('\n')[0]}`,
       commands: [],
       prompts:
-        call.answer.answers === undefined ? [call.answer.text ?? call.answer.optionId ?? ''] : [],
+        call.answer.answers === undefined && call.answer.text !== undefined
+          ? [call.answer.text]
+          : [],
       ...(call.answer.answers === undefined
-        ? {}
+        ? choiceDetails(item, call.answer.optionId)
         : {
             actionDetails: await askAnswerDetails(
               (hostId, method, params) => svc.deps.rpc.call(hostId, method, params),
-              questions.itemOf(call.source),
+              item,
               call.answer
             )
           }),
       worktreeId: null
     }
+  }
+}
+
+function choiceDetails(
+  item: InboxItem | null,
+  optionId: string | undefined
+): { actionDetails?: string[] } {
+  if (optionId === undefined) {
+    return {}
+  }
+  const label = item?.answerOptions?.find((option) => option.id === optionId)?.label
+  return {
+    actionDetails: [`It would pick: ${label === undefined ? optionId : `${label} (${optionId})`}`]
   }
 }
 
@@ -333,4 +366,24 @@ export async function planInHostVerb(
     card: { summary: svc.summarize(frame), commands: [], worktreeId: null },
     ...(ruleId === null ? {} : { ruleId })
   }
+}
+
+export async function invokeAgentMessage(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  rawArgs: unknown
+): Promise<AvatarGateResult> {
+  const plan = await planAgentMessage(svc, frame, rawArgs)
+  await svc.floor(frame, plan.reasons, plan.card)
+  return { result: await runAgentMessage(svc, frame, plan) }
+}
+
+export async function invokeQuestionAnswer(
+  svc: AvatarGateServices,
+  frame: CallFrame,
+  rawArgs: unknown
+): Promise<AvatarGateResult> {
+  const plan = await planQuestionAnswer(svc, frame, rawArgs)
+  await svc.floor(frame, plan.reasons, plan.card)
+  return { result: await runQuestionAnswer(svc, frame, plan) }
 }

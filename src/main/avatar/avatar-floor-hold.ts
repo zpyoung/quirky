@@ -65,6 +65,8 @@ export type AvatarFloorHoldInput = {
   outsiderSender?: string
   actionDetails?: string[]
   worktreeId: string | null
+  /** Why an allow rule you confirmed did not cover this call. */
+  ruleLimit?: string
   /**
    * Marks a hold your client must be able to show exactly: the host-built lines of what would run,
    * from fresh state and never from the avatar's words.
@@ -74,6 +76,10 @@ export type AvatarFloorHoldInput = {
   botName?: string
   /** Names the hold for good, so asking again after a restart re-opens the same card. */
   requestKey?: string
+  /** Told the ask id as soon as the card is up, before anyone can answer it. */
+  onRegistered?: (askId: string) => void
+  /** Told the ask id once you approve the card. */
+  onApproved?: (askId: string) => void
 }
 
 export type AvatarFloorOutcome = 'approved' | 'declined' | 'cancelled' | 'timed-out'
@@ -98,8 +104,14 @@ export function isBotFloorRequestId(requestId: string): boolean {
 function describeHold(input: AvatarFloorHoldInput): string {
   const lines = [`${input.botName ?? 'The avatar'} wants to: ${input.summary}`, '']
   lines.push(...input.reasons.map((reason) => REASON_TEXT[reason]))
+  if (input.ruleLimit !== undefined) {
+    lines.push(input.ruleLimit)
+  }
   if (input.outsiderSender !== undefined) {
     lines.push(`Started by ${input.outsiderSender} · outsider floor`)
+  }
+  if (input.verified !== undefined) {
+    lines.push('', ...input.verified.display)
   }
   if (input.actionDetails !== undefined) {
     lines.push('', 'Exact action:', ...input.actionDetails)
@@ -126,7 +138,7 @@ function describeHold(input: AvatarFloorHoldInput): string {
     }
   }
   if (input.verified !== undefined) {
-    lines.push('', ...input.verified.display, AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE)
+    lines.push(AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE)
   }
   return lines.join('\n')
 }
@@ -164,6 +176,19 @@ export async function holdForYou(
       }${input.botName === undefined ? '' : BOT_HOLD_MARKER}${input.requestKey ?? randomUUID()}`
     }
   )
+  input.onRegistered?.(askId)
+  const outcome = await settleHold(registry, askId, signal)
+  if (outcome === 'approved') {
+    input.onApproved?.(askId)
+  }
+  return outcome
+}
+
+async function settleHold(
+  registry: AvatarFloorRegistry,
+  askId: string,
+  signal: AbortSignal
+): Promise<AvatarFloorOutcome> {
   const envelope = await registry.waitChunk(askId, AVATAR_FLOOR_HOLD_TIMEOUT_MS, signal)
   switch (envelope.status) {
     case 'answered': {
