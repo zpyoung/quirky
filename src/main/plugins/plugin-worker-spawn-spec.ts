@@ -23,7 +23,8 @@ export function buildPluginWorkerSpawnSpec(
                 ...(plugin.manifest.contributes.panelCommands ?? [])
                   .filter((c) => c.access === 'read' || c.access === 'projects')
                   .map((c) => c.id),
-                ...(plugin.manifest.contributes.exports ?? []).map((e) => e.command)
+                ...(plugin.manifest.contributes.exports ?? []).map((e) => e.command),
+                ...(plugin.manifest.contributes.liveResources ?? []).map((r) => r.handler)
               ])
             ],
             activationId: plugin.generation ?? randomUUID(),
@@ -31,6 +32,7 @@ export function buildPluginWorkerSpawnSpec(
             workflows: plugin.manifest.contributes.chatWorkflows?.map((w) => w.handler),
             commands: [
               ...(plugin.manifest.contributes.provides ?? []).map((p) => p.handler),
+              ...(plugin.manifest.contributes.liveResources ?? []).map((r) => r.handler),
               ...plugin.manifest.contributes.commands.filter((c) => !c.openPanel).map((c) => c.id),
               ...(plugin.manifest.contributes.chatWorkflows ?? []).map((w) => w.handler)
             ],

@@ -147,6 +147,7 @@ export function createPluginWorkerRuntime(
             read: method('sourceSnapshots.read'),
             close: method('sourceSnapshots.close')
           },
+          liveResources: { open: method('liveResources.open') },
           agentUsage: {
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')

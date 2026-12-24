@@ -298,7 +298,8 @@ export async function startPluginWorker(
               message.method.startsWith('sessions.') ||
               message.method.startsWith('executionLeases.') ||
               message.method.startsWith('ownerApprovals.') ||
-              message.method.startsWith('sourceSnapshots.')) &&
+              message.method.startsWith('sourceSnapshots.') ||
+              message.method === 'liveResources.open') &&
               (!invocation?.caller ||
                 (invocation.caller.kind === 'plugin' &&
                   !isGenericHostContractMethod(message.method) &&
@@ -337,6 +338,7 @@ export async function startPluginWorker(
                   'sourceSnapshots.list',
                   'sourceSnapshots.read',
                   'sourceSnapshots.close',
+                  'liveResources.open',
                   'workspaces.inspect',
                   'workspaces.readFile',
                   'sessions.inspect',
@@ -381,6 +383,7 @@ export async function startPluginWorker(
               message.method === 'executionSnapshots.readState' ||
               message.method === 'executionSnapshots.run' ||
               message.method === 'sessions.launch' ||
+              message.method === 'liveResources.open' ||
               message.method.startsWith('sourceSnapshots.') ||
               message.method === 'repositoryReviews.inspect') &&
             invocation &&
@@ -396,6 +399,7 @@ export async function startPluginWorker(
                       exited ||
                       !child.connected ||
                       ((message.method === 'requests.send' ||
+                        message.method === 'liveResources.open' ||
                         message.method.startsWith('sourceSnapshots.')) &&
                         pendingCommands.get(invocationId) !== invocation)
                     ) {

@@ -1,0 +1,225 @@
+export const LIVE_RESOURCE_CONTRACT: 1
+export const RESOURCE_ADDRESS_VERSION: 1
+export const LIVE_RESOURCE_LIMITS: Readonly<{
+  /** Records in one frame, and in one held view. */
+  records: 1000
+  /** UTF-8 bytes of what a provider returns for one read. */
+  bytes: 524288
+}>
+
+/** Names one resource while a worker runs. A saved reference needs a `ResourceAddress`. */
+export type ResourceLocator = {
+  /** The providing plugin's `publisher.id` key. */
+  provider: string
+  type: string
+  /** The provider's opaque ID. Never a title, label or path. */
+  key: string
+}
+
+/** Safe to store: it names one resource and gives no access. */
+export type ResourceAddress = ResourceLocator & {
+  version: 1
+  /** `local` names the host that answered. */
+  hostId: string
+  projectKey: string
+  /** The provider raises this when its keys stop meaning the same things. */
+  keyspace: number
+  /** The schema version the reader last used. It isn't part of the identity. */
+  schema: number
+}
+
+/** A position in the changes to one resource. It proves nothing about access. */
+export type ResourceCursor = {
+  schema: number
+  /** Changes whenever the provider can't vouch for continuity. */
+  epoch: string
+  /** Only goes up within an epoch, and may skip. It isn't the domain object's own revision. */
+  revision: number
+}
+
+export type ResourceRecord = { id: string; value: Readonly<Record<string, unknown>> }
+
+export type ResourceCondition = {
+  freshness: {
+    /** When the provider last read its source, in epoch milliseconds. */
+    observedAt: number
+    /** When to stop calling this current. Null when the provider can't say. */
+    staleAt: number | null
+  }
+  /** `missing` holds declared field paths of this schema version only. */
+  coverage: { state: 'complete' | 'partial'; missing: string[] }
+  health: { state: 'healthy' | 'degraded' | 'unreachable'; reason: string | null }
+}
+
+export type ResourceResetReason =
+  | 'epoch_changed'
+  | 'cursor_ahead'
+  | 'cursor_compacted'
+  | 'schema_changed'
+
+type SnapshotBody = ResourceCondition & {
+  kind: 'snapshot'
+  /** Why the reader's own cursor could not continue. Null when it sent none. */
+  reset: ResourceResetReason | null
+  cursor: ResourceCursor
+  records: ResourceRecord[]
+}
+/** Holds whole changed records. With nothing changed it only refreshes the condition. */
+type ChangeBody = ResourceCondition & {
+  kind: 'change'
+  /** The revision this builds on. */
+  base: number
+  cursor: ResourceCursor
+  changed: ResourceRecord[]
+  removed: string[]
+}
+
+type FrameEnvelope = {
+  contract: 1
+  address: ResourceAddress
+}
+type ReadableFrame = FrameEnvelope & {
+  /** The host's grant for this read ends here. Reopen to keep showing it. */
+  expiresAt: number
+}
+export type ResourceSnapshot = ReadableFrame & SnapshotBody
+export type ResourceChange = ReadableFrame & ChangeBody
+export type ResourceCloseReason =
+  | 'released'
+  | 'expired'
+  | 'revoked'
+  | 'missing'
+  | 'replaced'
+  | 'unsupported_version'
+/** Ends a view. Everything received before it must be dropped. */
+export type ResourceClosed = FrameEnvelope & { kind: 'closed'; reason: ResourceCloseReason }
+export type ResourceFrame = ResourceSnapshot | ResourceChange | ResourceClosed
+
+/** What the host passes to a provider's handler. The project is in `ctx.invocation`. */
+export type ResourceProviderRequest = {
+  type: string
+  key: string
+  schema: number
+  since: ResourceCursor | null
+}
+/** What a provider's handler returns. The host adds the address, contract and expiry. */
+export type ResourceProviderFrame = SnapshotBody | ChangeBody | { kind: 'missing' }
+
+/** One entry of `contributes.liveResources`. */
+export type LiveResourceDeclaration = {
+  type: string
+  keyspace: number
+  handler: string
+  /** Every schema version the handler answers, with the only field paths each may carry. */
+  versions: { schema: number; fields: string[] }[]
+  consumers: string[]
+}
+/** One entry of `contributes.liveResourceReads`. */
+export type LiveResourceRead = { pluginKey: string; type: string; schemas: number[] }
+
+export type ResourceOpenRequest = {
+  projectKey: string
+  /** A locator, or a saved address to reopen under today's grants. */
+  resource: ResourceLocator | ResourceAddress
+  /** Continues from a held view. The answer is a change, or a snapshot that says why not. */
+  since?: ResourceCursor
+}
+export type ResourceUnavailableReason =
+  | 'not_enabled'
+  | 'not_provided'
+  | 'wrong_host'
+  | 'unsupported_client'
+  | 'unsupported_version'
+  | 'replaced'
+  | 'missing'
+  | 'provider_failed'
+export type ResourceOpenResult =
+  | { status: 'open'; frame: ResourceSnapshot | ResourceChange }
+  | { status: 'unavailable'; reason: ResourceUnavailableReason }
+export type LiveResourcesContext = {
+  open(input: ResourceOpenRequest): Promise<ResourceOpenResult>
+}
+
+/** Returns a clean copy, so callers never store fields the address doesn't have. */
+export function readResourceAddress(
+  value: unknown
+):
+  | { ok: true; address: ResourceAddress }
+  | { ok: false; reason: 'malformed' | 'unsupported_version' }
+
+/** Equal for two addresses only when they name the same resource. Schema versions don't count. */
+export function resourceIdentity(address: ResourceAddress): string
+
+export type ResourceReader = { contracts: number[]; schemas: number[] }
+/** The one set of version rules. The host and every reader of a saved address use it. */
+export function resolveResourceVersion(
+  saved: Pick<ResourceAddress, 'keyspace' | 'schema'> | null,
+  offered: Pick<LiveResourceDeclaration, 'keyspace' | 'versions'>,
+  reader: ResourceReader
+):
+  | { ok: true; schema: number; fields: string[] }
+  | { ok: false; reason: 'unsupported_client' | 'unsupported_version' | 'replaced' }
+
+/** Throws `invalid_resource_request` for anything the host would not have sent. */
+export function readResourceRequest(value: unknown): ResourceProviderRequest
+
+/** Whether a provider can answer `cursor` with a change, or needs a snapshot with this reset. */
+export function resolveResourceResume(
+  range: {
+    epoch: string
+    revision: number
+    /** Lowest revision whose change is still kept. */
+    oldestRevision: number
+  },
+  cursor: Pick<ResourceCursor, 'epoch' | 'revision'>
+):
+  | { ok: true; afterRevision: number }
+  | { ok: false; reset: Exclude<ResourceResetReason, 'schema_changed'> }
+
+export type ProviderFrameProblem =
+  | 'malformed'
+  | 'undeclared_field'
+  | 'wrong_schema'
+  | 'wrong_base'
+  | 'too_large'
+export function readProviderFrame(
+  value: unknown,
+  request: { schema: number; fields: readonly string[]; since: ResourceCursor | null }
+): { ok: true; frame: ResourceProviderFrame } | { ok: false; reason: ProviderFrameProblem }
+
+/** One consistent view, built only from frames that were accepted. */
+export type ResourceView = ResourceCondition & {
+  address: ResourceAddress
+  cursor: ResourceCursor
+  records: ReadonlyMap<string, ResourceRecord['value']>
+  expiresAt: number
+}
+export type ResourceFrameRefusal =
+  | 'malformed'
+  | 'unsupported_client'
+  | 'unsupported_version'
+  | 'wrong_resource'
+  | 'replaced'
+  | 'schema_changed'
+  | 'epoch_changed'
+  | 'regressed'
+  | 'gap'
+  | 'too_large'
+export type ResourceFrameResult =
+  | { status: 'updated'; view: ResourceView }
+  /** Drop the held view. */
+  | { status: 'closed'; reason: ResourceCloseReason }
+  /** The held view is unchanged. Open again to catch up. */
+  | { status: 'refused'; reason: ResourceFrameRefusal }
+
+/** Frames are validated here, so wire data can be passed as received. */
+export function applyResourceFrame(
+  held: ResourceView | null,
+  frame: unknown,
+  expected: {
+    resource: ResourceLocator & Pick<ResourceAddress, 'projectKey'>
+    schemas: readonly number[]
+  }
+): ResourceFrameResult
+
+export function resourceViewState(view: ResourceView, now: number): 'current' | 'stale' | 'expired'

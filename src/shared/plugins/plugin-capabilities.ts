@@ -25,6 +25,8 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'editorLocation:read',
   'executionSnapshots:run',
   'sourceSnapshots:read',
+  'liveResources:provide',
+  'liveResources:read',
   'agentUsage:read',
   'workspaces:manage',
   'sessions:manage',
@@ -70,6 +72,10 @@ export const workflowCapabilities = {
     'Inspect workspaces and run bounded commands in isolated temporary snapshots for approved projects',
   'sourceSnapshots:read':
     'Read source files, without changing or running them, in approved projects. Files that look like secrets, ignored files and build output are left out',
+  'liveResources:provide':
+    'Share the live data it declares with the plugins it names, in projects both can use',
+  'liveResources:read':
+    'Read live data shared by the plugins it names, in projects both can use, without changing it',
   'agentUsage:read': 'Read session usage and cost metrics for approved projects',
   'workspaces:manage':
     'Create, inspect, read/write scoped files, and remove owned workspaces in approved projects',

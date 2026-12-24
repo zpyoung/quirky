@@ -21,6 +21,7 @@ import {
   sourceSnapshotReadParams,
   sourceSnapshotReadResult
 } from './source-snapshots'
+import { liveResourceOpenParams, liveResourceOpenResult } from './live-resources'
 import {
   executionLeaseAcquireParams,
   executionLeaseAcquireResult,
@@ -77,8 +78,12 @@ import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
 import { z } from 'zod'
 import type { PluginCapabilityKind } from './plugin-capabilities'
+import { jobCheckpoint, jobSchema, lease } from './plugin-job'
+import { workflowKey } from './workflow-key'
 
-export const workflowKey = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
+export { jobSchema, lease, type PluginJob } from './plugin-job'
+export { workflowKey } from './workflow-key'
+
 const revision = z.number().int().nonnegative()
 const version = revision.min(1)
 const limit = z.number().int().min(1).max(100).default(25)
@@ -89,23 +94,6 @@ export const writeBatch = z
   .min(1)
   .max(100)
 const idempotency = { operationId: workflowKey }
-export const lease = z.strictObject({ jobId: z.uuid(), token: z.uuid() })
-const checkpoint = z.strictObject({
-  lease,
-  checkpoint: z.json(),
-  status: z.enum(['queued', 'done', 'paused']),
-  dueAt: revision.optional()
-})
-export const jobSchema = z.strictObject({
-  jobId: z.uuid(),
-  handler: workflowKey,
-  version,
-  status: z.enum(['queued', 'running', 'paused', 'done', 'cancelled']),
-  attempts: revision,
-  checkpoint: z.json(),
-  dueAt: revision
-})
-export type PluginJob = z.infer<typeof jobSchema>
 export const completionSchema = z.strictObject({
   eventId: workflowKey,
   session: workflowKey,
@@ -263,6 +251,13 @@ export const workflowMethods = [
     false,
     sourceSnapshotCloseParams,
     sourceSnapshotCloseResult
+  ),
+  method(
+    'liveResources.open',
+    'liveResources:read',
+    false,
+    liveResourceOpenParams,
+    liveResourceOpenResult
   ),
   method(
     'agentUsage.changes',
@@ -446,7 +441,7 @@ export const workflowMethods = [
     z.strictObject({ lease }),
     z.strictObject({ expiresAt: revision })
   ),
-  method('jobs.checkpoint', 'jobs:own', true, checkpoint, jobSchema),
+  method('jobs.checkpoint', 'jobs:own', true, jobCheckpoint, jobSchema),
   method('jobs.cancel', 'jobs:own', true, z.strictObject({ jobId: z.uuid() }), jobSchema),
   method(
     'agents.completed',
