@@ -7,6 +7,7 @@ import {
   avatarWorktreeRemovalFingerprint
 } from '../../shared/avatar/avatar-worktree-removal'
 import { findAvatarVerb } from '../../shared/avatar/avatar-verbs'
+import { avatarWorktreeBatchDisplay } from '../../shared/avatar/avatar-worktree-batch-display'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import type { AvatarGateServices, CallFrame } from './avatar-gate-services'
 import { planRpcCall, type RpcPlan } from './avatar-gate-rpc-plan'
@@ -138,12 +139,6 @@ async function removeWorktreeBatch(
     return candidate.success ? [candidate.data] : []
   })
   const removals: Removal[] = []
-  const names = new Map(
-    candidates.map((candidate) => [
-      candidate.worktreeId,
-      `${candidate.repoName} / ${candidate.displayName || candidate.branch}`
-    ])
-  )
   for (const [worktree, entry] of plans) {
     const matches = candidates.filter((candidate) => candidate.worktreeId === worktree)
     const candidate = matches.length === 1 ? matches[0] : undefined
@@ -172,23 +167,12 @@ async function removeWorktreeBatch(
     commands: [],
     worktreeId: null,
     verified: {
-      display: [
-        `Host: ${frame.hostId}`,
-        ...removals.map(
-          ({ candidate }) =>
-            `${candidate.repoName} / ${candidate.displayName || candidate.branch}\n${candidate.worktreeId}`
-        ),
-        'Checked as merged, with no unsaved or unique local files at risk. Ignored build output and logs are deleted without being listed. Each is checked again before removal. Changed or unsafe worktrees stay and are reported. This approves only the worktrees listed above.',
-        ...(rows.length === 0
-          ? []
-          : [
-              `Keeping ${rows.length} ${rows.length === 1 ? 'worktree' : 'worktrees'} (nothing inside them will be deleted):`,
-              ...rows.map(
-                (row) =>
-                  `${names.get(row.worktree) ?? row.worktree}\n${row.worktree}\n${row.reason}`
-              )
-            ])
-      ]
+      display: avatarWorktreeBatchDisplay(
+        frame.hostId,
+        candidates,
+        removals.map(({ candidate }) => candidate),
+        rows
+      )
     }
   })
   for (const removal of removals) {

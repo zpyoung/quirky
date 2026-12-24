@@ -101,6 +101,9 @@ function describeHold(input: AvatarFloorHoldInput): string {
   if (input.outsiderSender !== undefined) {
     lines.push(`Started by ${input.outsiderSender} · outsider floor`)
   }
+  if (input.verified !== undefined) {
+    lines.push('', ...input.verified.display)
+  }
   if (input.actionDetails !== undefined) {
     lines.push('', 'Exact action:', ...input.actionDetails)
   }
@@ -126,7 +129,7 @@ function describeHold(input: AvatarFloorHoldInput): string {
     }
   }
   if (input.verified !== undefined) {
-    lines.push('', ...input.verified.display, AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE)
+    lines.push(AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE)
   }
   return lines.join('\n')
 }

@@ -1,10 +1,12 @@
 import { useMemo } from 'react'
-import { AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE } from '../../../src/shared/avatar/avatar-agent-contract'
+import { withoutOldClientLine } from '../../../src/shared/avatar/avatar-agent-contract'
 import { avatarFloorPaneKey } from '../../../src/shared/avatar/avatar-floor-pane-key'
 import { liveAsksForPane, type MobileAsk } from '../ask/ask-registry-state'
 import { askAnswerRun } from '../ask/mobile-ask-operations'
 import { useHostAskRegistry } from '../ask/use-quirky-asks-for-worktree'
 import type { RpcClient } from '../transport/rpc-client'
+
+export { withoutOldClientLine }
 
 /** A call the avatar's floor is holding for your yes or no, read from the host's ask registry. */
 export type AvatarFloorHold = {
@@ -21,17 +23,6 @@ export type FloorHoldAnswerOutcome =
   | { kind: 'answered' }
   | { kind: 'closed' }
   | { kind: 'failed'; message: string }
-
-/**
- * The hold text without the notice that tells an old client to approve elsewhere. Only a verified
- * hold ends with it, so any other text comes back unchanged.
- */
-export function withoutOldClientLine(question: string): string {
-  const lines = question.split('\n')
-  return lines[lines.length - 1] === AVATAR_VERIFIED_HOLD_OLD_CLIENT_LINE
-    ? lines.slice(0, -1).join('\n').trimEnd()
-    : question
-}
 
 const NO_HOLDS: readonly AvatarFloorHold[] = []
 

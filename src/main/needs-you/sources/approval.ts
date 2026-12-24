@@ -1,3 +1,4 @@
+import { withoutOldClientLine } from '../../../shared/avatar/avatar-agent-contract'
 import { holdKeyOf } from '../../../shared/avatar/avatar-hold-keys'
 import {
   AVATAR_ORIGINAL_TEXT_MAX,
@@ -99,7 +100,9 @@ export class ApprovalSource {
     ) {
       return
     }
-    const text = event.spec.questions.map((question) => question.question).join('\n')
+    const asked = event.spec.questions.map((question) => question.question).join('\n')
+    // this row is drawn by an updated client, so the old-client notice would only send you elsewhere
+    const text = isAvatarFloorRequestId(requestId) ? withoutOldClientLine(asked) : asked
     const [firstLine = text, ...rest] = text.split('\n')
     const requester = APPROVAL_WANTS_TO.exec(firstLine)?.[1]
     const input: InboxItemInput = {
