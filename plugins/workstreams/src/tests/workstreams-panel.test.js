@@ -550,6 +550,129 @@ it('stops presenting the ended coordinator’s old report as current work', asyn
   expect(panel.text()).toContain('Status unavailable. Refresh to retry.')
 })
 
+it('works Next out from the tasks once they changed after the last report', async () => {
+  const panel = await openPanel({ existing: true })
+  const reportedAt = Date.parse('2026-12-23T17:56:53Z')
+  const pickedAt = Date.parse('2026-12-23T18:02:00Z')
+  const reviewAt = Date.parse('2026-12-23T18:25:00Z')
+  panel.update({
+    name: 'Labels on changes',
+    orchestratorSessionId: 'coordinator',
+    summary: {
+      stand:
+        'Feature pipeline refused to start (no run created). Tasks recorded and both worktrees registered; no code written.',
+      next: 'Owner picks how to build: without the pipeline, as two one-off Feature runs, or hold.',
+      updatedAt: reportedAt
+    },
+    decisions: [
+      {
+        id: 'd1',
+        state: 'settled',
+        question: 'How should the labels feature be built?',
+        requestedAt: reportedAt - 1000,
+        answeredAt: pickedAt
+      }
+    ],
+    todos: [
+      {
+        id: '1',
+        state: 'done',
+        text: 'Feature pipeline would not start; owner chose to build without it',
+        updatedAt: pickedAt
+      },
+      {
+        id: '2',
+        state: 'done',
+        text: 'Service: store labels and filter by one label, with contract and tests',
+        updatedAt: reviewAt
+      },
+      {
+        id: '3',
+        state: 'done',
+        text: 'Web: add/edit a label on a change and show only one label',
+        updatedAt: reviewAt
+      },
+      {
+        id: '4',
+        state: 'in-progress',
+        text: 'Another agent reviews the service PR',
+        updatedAt: reviewAt
+      },
+      {
+        id: '5',
+        state: 'in-progress',
+        text: 'Another agent reviews the web PR',
+        updatedAt: reviewAt
+      },
+      {
+        id: '6',
+        state: 'open',
+        text: 'Merge service PR after mac checks are green and review passed',
+        updatedAt: reportedAt
+      }
+    ]
+  })
+  await panel.refresh()
+  expect(panel.fact('Next')).toBe('Another agent reviews the service PR')
+  expect(panel.text()).toContain(`Summary reported: ${new Date(reportedAt).toLocaleString()}`)
+})
+
+it('shows a decision waiting as Next when it was asked after the last report', async () => {
+  const panel = await openPanel({ existing: true })
+  const reportedAt = Date.parse('2026-12-23T17:50:00Z')
+  panel.update({
+    summary: {
+      stand: 'Tasks recorded and both worktrees registered; no code written.',
+      next: 'Run the Feature pipeline on both halves.',
+      updatedAt: reportedAt
+    },
+    decisions: [
+      {
+        id: 'd1',
+        state: 'waiting-on-you',
+        question:
+          'Owner picks how to build: without the pipeline, as two one-off Feature runs, or hold.',
+        requestedAt: reportedAt + 60_000,
+        answeredAt: null
+      }
+    ],
+    todos: [
+      {
+        id: '1',
+        state: 'open',
+        text: 'Service: store labels and filter by one label, with contract and tests',
+        updatedAt: reportedAt
+      }
+    ]
+  })
+  await panel.refresh()
+  expect(panel.fact('Next')).toBe(
+    'Waiting on you: Owner picks how to build: without the pipeline, as two one-off Feature runs, or hold.'
+  )
+})
+
+it('keeps the reported Next while nothing changed after the report', async () => {
+  const panel = await openPanel({ existing: true })
+  const reportedAt = Date.parse('2026-12-23T18:30:00Z')
+  panel.update({
+    summary: {
+      stand: 'PRs #30 and #33 are open.',
+      next: 'Merge service PR after mac checks are green and review passed',
+      updatedAt: reportedAt
+    },
+    todos: [
+      {
+        id: '4',
+        state: 'in-progress',
+        text: 'Another agent reviews the service PR',
+        updatedAt: reportedAt - 60_000
+      }
+    ]
+  })
+  await panel.refresh()
+  expect(panel.fact('Next')).toBe('Merge service PR after mac checks are green and review passed')
+})
+
 it('shows quiet home-only work without inventing completion or a report', async () => {
   const panel = await openPanel({ existing: true })
   panel.update({ name: 'Snooze a change', orchestratorSessionId: 'coordinator' })
