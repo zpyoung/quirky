@@ -94,6 +94,8 @@ export class AvatarRuntime implements AvatarSessionPort {
         this.steerRulesUpdate(origin)
       },
       inboxItems: (states) => deps.stores.inbox.listByState(states),
+      inboxItem: (itemId) => deps.stores.inbox.get(itemId),
+      ...(deps.ownHolds === undefined ? {} : { ownHolds: deps.ownHolds }),
       onBatchDelivered: (items) => {
         const reports = items.filter(isAvatarFollowUpReport).map((item) => item.id)
         if (reports.length > 0) {
@@ -119,6 +121,7 @@ export class AvatarRuntime implements AvatarSessionPort {
       rules: this.briefing,
       freshen: (batch) => freshenInboxBatch(batch, deps.stores.inbox),
       log: (kind, body) => this.log(kind, body),
+      onSteer: (operationId, userActions) => this.turns.rememberSteer(operationId, userActions),
       warn: (message, fields) => this.warn(message, fields),
       now: () => this.now()
     })

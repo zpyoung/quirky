@@ -39,6 +39,8 @@ export type AvatarHostTurnQueueDeps = {
   /** The batch as it stands at send time, or null when nothing in it is left to send. */
   freshen(batch: InboxBatch): InboxBatch | null
   log(kind: AvatarLogKind, body: Record<string, unknown>): void
+  /** Told the operation id of a steer of your actions just before it is sent. */
+  onSteer?: (operationId: string, userActions: AvatarLogEntry[]) => void
   warn(message: string, fields: Record<string, unknown>): void
   now(): number
 }
@@ -234,7 +236,9 @@ export class AvatarHostTurnQueue {
       items: [],
       userActions
     })
-    return this.sendWithRules(host, sessionId, text, AVATAR_STEER_WAKE_ID)
+    const operationId = mintAvatarOperationId(this.deps.now())
+    this.deps.onSteer?.(operationId, userActions)
+    return this.sendWithRules(host, sessionId, text, AVATAR_STEER_WAKE_ID, operationId)
   }
 
   /** Steers the current rules into the running turn when the session hasn't seen them; false when nothing was sent. */
@@ -265,14 +269,16 @@ export class AvatarHostTurnQueue {
     host: AvatarSessionHost,
     sessionId: string,
     text: string,
-    wakeId: string
+    wakeId: string,
+    operationId?: string
   ): Promise<boolean> {
     const update = await this.readRulesUpdate()
     const sent = await this.send(
       host,
       sessionId,
       update === null ? text : `${update.text}\n\n${text}`,
-      wakeId
+      wakeId,
+      operationId
     )
     if (sent && update !== null) {
       this.deps.rules.markRulesSeen(update.revision)

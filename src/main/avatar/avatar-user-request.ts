@@ -113,16 +113,25 @@ export async function mergeRequestRestrictsWorktree(
   return false
 }
 
-/** A standing rule can delegate when any waking source names the target or its repository on the same host. */
+/**
+ * A standing rule can delegate when any waking source names the target or its repository on the
+ * same host. For a named verb other than a merge, so can a card of the avatar gate's own that you
+ * approved in this wake.
+ */
 export async function wakeCoversTarget(
   turn: AvatarTurnContext | null,
   rpc: AvatarRpcPort,
-  resolved: ResolvedAvatarTarget | null
+  resolved: ResolvedAvatarTarget | null,
+  verb: string | null = null
 ): Promise<boolean> {
   if (turn?.origin !== 'inbox' || resolved === null) {
     return false
   }
-  for (const key of turn.batchTargetKeys) {
+  const keys =
+    verb === null || verb === 'hostedReview.merge'
+      ? turn.batchTargetKeys
+      : [...turn.batchTargetKeys, ...(turn.approvedTargetKeys ?? [])]
+  for (const key of keys) {
     if (key === avatarTargetKey(resolved.target)) {
       return true
     }

@@ -17,6 +17,7 @@ import { createAvatarRpcPort, createUserItemActionRunner } from './avatar-rpc-di
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { AvatarSettlement, type AvatarSettlementDeps } from './avatar-settle'
 import type { AvatarStores } from './avatar-stores'
+import type { AvatarGateHoldIds } from './avatar-gate-hold-ids'
 import {
   createAvatarTerminalQuestionReader,
   createAvatarTerminalQuestions
@@ -55,6 +56,8 @@ export type AvatarAuthorityOptions = {
   bots?: GateBotPort
   /** The avatar's verbs that draft and message bots. */
   botVerbs?: AvatarBotVerbPort
+  /** The avatar's own gate only: where its cards' ask ids are remembered. */
+  ownHolds?: Pick<AvatarGateHoldIds, 'remember' | 'markApproved'>
 }
 
 /** True when the method is destructive or needs approval, so the gate always holds it for you. */
@@ -180,7 +183,8 @@ export function createAvatarAuthority(options: AvatarAuthorityOptions): {
     ...(options.bots === undefined
       ? { heldCallReplyMs: AVATAR_HELD_CALL_REPLY_MS }
       : { bots: options.bots }),
-    ...(options.botVerbs === undefined ? {} : { botVerbs: options.botVerbs })
+    ...(options.botVerbs === undefined ? {} : { botVerbs: options.botVerbs }),
+    ...(options.ownHolds === undefined ? {} : { ownHolds: options.ownHolds })
   })
   return { gate, settlement }
 }

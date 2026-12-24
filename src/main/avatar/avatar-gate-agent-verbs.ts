@@ -95,7 +95,7 @@ export async function planAgentMessage(
         })
         covered =
           ruleId !== null
-            ? await wakeCoversTarget(frame.turn, svc.deps.rpc, resolved)
+            ? await wakeCoversTarget(frame.turn, svc.deps.rpc, resolved, 'agent.message')
             : await wakeScopeCoversTarget(frame.turn, svc.deps.rpc, resolved)
       } catch {
         covered = false

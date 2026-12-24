@@ -10,6 +10,7 @@ import { AvatarQuestionAnswerer } from './avatar-question-answer'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, type AvatarRpcPort } from './avatar-rpc-port'
 import { AvatarSettlement } from './avatar-settle'
 import { createAvatarStores, type AvatarStores } from './avatar-stores'
+import type { AvatarGateHoldIds } from './avatar-gate-hold-ids'
 
 export const SESSION_ID = 'avatar-session'
 export const REMOTE_HOST = 'runtime:env-remote'
@@ -158,6 +159,8 @@ export type GateHarness = {
     holds: AvatarFloorHoldInput[]
     /** Runs while a hold waits, so a test can change the world before it is answered. */
     whileHeld?: () => void
+    /** The ask id each hold's card is registered under. */
+    askId?: string
   }
   releases: { itemIds: string[]; outcome: string }[]
   destructive: Set<string>
@@ -216,6 +219,8 @@ export function createGateHarness(
     /** Also delivers each chat send, so a test can run the host's real chat send path. */
     sendChat?: AvatarAgentPort['sendChat']
     hostIds?: () => string[]
+    /** Remembers the ask ids of this gate's own cards, as the avatar's gate does in the app. */
+    ownHolds?: AvatarGateHoldIds
   } = {}
 ): GateHarness {
   const stores = createAvatarStores(new AvatarDatabase(':memory:'))
@@ -262,12 +267,18 @@ export function createGateHarness(
     inHost: settlement,
     holdForYou: async (input) => {
       floor.holds.push(input)
+      const askId = floor.askId ?? `ask_fixture_${floor.holds.length}`
+      input.onRegistered?.(askId)
       floor.whileHeld?.()
+      if (floor.outcome === 'approved') {
+        input.onApproved?.(askId)
+      }
       return floor.outcome
     },
     isDestructive: isDestructive ?? ((method) => destructive.has(method)),
     hostIds: options.hostIds ?? (() => [AVATAR_LOCAL_HOST_ID]),
-    ...(bots === undefined ? {} : { bots })
+    ...(bots === undefined ? {} : { bots }),
+    ...(options.ownHolds === undefined ? {} : { ownHolds: options.ownHolds })
   })
   return { gate, stores, rpc, session, floor, releases, destructive, agent }
 }

@@ -23,6 +23,7 @@ import type {
   AvatarSessionHost
 } from './avatar-runtime-ports'
 import { createAvatarStores, type AvatarStores } from './avatar-stores'
+import type { AvatarGateHoldIds } from './avatar-gate-hold-ids'
 
 // operation ids embed a 13-digit epoch, so the clock must look like a real one
 export const NOW = 1_765_000_000_000
@@ -236,6 +237,8 @@ export type AvatarRigOptions = {
   now?: () => number
   /** Also told of every presence change, e.g. a real hold the test wires over the rig's stores. */
   presence?: (stores: AvatarStores) => AvatarPresencePort
+  /** The avatar gate's own cards, shared with a gate harness so its approvals can be recognised. */
+  ownHolds?: AvatarGateHoldIds
 }
 
 /** Workstreams by id with their standing rules, read the way the workstream service lists them. */
@@ -323,6 +326,7 @@ export function setup(options: AvatarRigOptions = {}): AvatarRig {
       }
     },
     ...(options.mercury ? { mercury: options.mercury } : {}),
+    ...(options.ownHolds ? { ownHolds: options.ownHolds } : {}),
     now,
     setTimer: (run, delayMs) => {
       timers.push({ run, delayMs })

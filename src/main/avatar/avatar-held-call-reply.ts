@@ -150,6 +150,9 @@ function logHeldOutcome(
         method: AVATAR_HELD_CALL_METHOD,
         verb: frame.verb.name,
         host: frame.hostId,
+        ...(frame.approvedHoldAskId === undefined
+          ? {}
+          : { approvedAskId: frame.approvedHoldAskId }),
         ...outcome
       }
     })

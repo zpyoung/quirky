@@ -1,4 +1,5 @@
 import type {
+  AvatarLogEntry,
   AvatarTurnOriginRecord,
   InboxBatch,
   InboxItem
@@ -6,6 +7,9 @@ import type {
 import type { AgentSessionStatusEvent } from '../../shared/agent-session-wire'
 import type { AvatarTurnContext } from './avatar-gate'
 import { readAvatarTail } from './avatar-host-turns'
+import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
+import type { AvatarGateHoldIds } from './avatar-gate-hold-ids'
+import { AVATAR_HELD_CALL_METHOD } from './avatar-held-call-reply'
 import {
   AVATAR_SEED_WAKE_ID,
   AVATAR_STEER_WAKE_ID,
@@ -28,10 +32,15 @@ export type AvatarTurnTrackerDeps = {
   record(turnId: string, origin: AvatarTurnOriginRecord, pendingWakes: Record<string, string>): void
   /** Inbox items in these states, for a batch whose targets this process didn't see woken. */
   inboxItems(states: InboxItem['state'][]): InboxItem[]
+  inboxItem(itemId: string): InboxItem | null
+  /** The avatar gate's own cards; without it no approval carries a standing rule into a turn. */
+  ownHolds?: Pick<AvatarGateHoldIds, 'targetKeyOf' | 'approvedTargetKeyOf'>
   /** A wake has reached a running turn, so report-only items no longer need a hold. */
   onBatchDelivered?: (items: readonly InboxItem[]) => void
   warn(message: string, fields: Record<string, unknown>): void
 }
+
+const REMEMBERED_STEERS = 16
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -48,6 +57,8 @@ export class AvatarTurnTracker {
   private reread = false
   private launchSeedPending = false
   private readonly batches = new Map<string, readonly InboxItem[]>()
+  private readonly approvals = new Map<string, string[]>()
+  private readonly steerApprovals = new Map<string, string[]>()
 
   constructor(private readonly deps: AvatarTurnTrackerDeps) {}
 
@@ -60,8 +71,66 @@ export class AvatarTurnTracker {
     this.launchSeedPending = true
   }
 
-  rememberBatch(batch: Pick<InboxBatch, 'batchId' | 'items'>): void {
+  rememberBatch(batch: Pick<InboxBatch, 'batchId' | 'items' | 'userActions'>): void {
     this.batches.set(batch.batchId, batch.items)
+    const approved = batch.userActions.flatMap((entry) => this.approvedOwnHold(entry))
+    if (approved.length > 0) {
+      this.approvals.set(batch.batchId, approved)
+    } else {
+      this.approvals.delete(batch.batchId)
+    }
+  }
+
+  /** A steer about to go under this operation id; only a turn that exact send opens gets its approvals. */
+  rememberSteer(operationId: string, userActions: readonly AvatarLogEntry[]): void {
+    const approved = userActions.flatMap((entry) => this.approvedOwnHold(entry))
+    if (approved.length === 0) {
+      return
+    }
+    this.steerApprovals.set(operationId, approved)
+    // a steer that joined a running turn never opens one, so only the newest few are kept
+    for (const stale of this.steerApprovals.keys()) {
+      if (this.steerApprovals.size <= REMEMBERED_STEERS) {
+        break
+      }
+      this.steerApprovals.delete(stale)
+    }
+  }
+
+  /** The card's target, only for your approval of a card the avatar's own gate raised on this host. */
+  private approvedOwnHold(entry: AvatarLogEntry): string[] {
+    const { itemId, answer, approvedAskId } = entry.body
+    if (
+      entry.kind === 'held' &&
+      entry.body.method === AVATAR_HELD_CALL_METHOD &&
+      typeof approvedAskId === 'string'
+    ) {
+      const target = this.deps.ownHolds?.approvedTargetKeyOf(approvedAskId) ?? null
+      return target === null ? [] : [target]
+    }
+    if (
+      entry.kind !== 'user-acted' ||
+      typeof itemId !== 'string' ||
+      typeof answer !== 'object' ||
+      answer === null ||
+      !('optionId' in answer) ||
+      answer.optionId !== 'approve'
+    ) {
+      return []
+    }
+    const item = this.deps.inboxItem(itemId)
+    if (
+      item === null ||
+      item.kind !== 'approval' ||
+      item.state !== 'resolved' ||
+      item.resolution?.by !== 'you' ||
+      item.hostId !== AVATAR_LOCAL_HOST_ID ||
+      item.source.kind !== 'ask'
+    ) {
+      return []
+    }
+    const target = this.deps.ownHolds?.targetKeyOf(item.source.id) ?? null
+    return target === null ? [] : [target]
   }
 
   reset(): void {
@@ -123,7 +192,10 @@ export class AvatarTurnTracker {
     if (wake) {
       delete pendingWakes[wake[0]]
       const batchless = wake[1] === AVATAR_SEED_WAKE_ID || wake[1] === AVATAR_STEER_WAKE_ID
-      context = this.inboxTurn(running.turnId, batchless ? null : wake[1])
+      const steered =
+        wake[1] === AVATAR_STEER_WAKE_ID ? this.steerApprovals.get(wake[0]) : undefined
+      this.steerApprovals.delete(wake[0])
+      context = this.inboxTurn(running.turnId, batchless ? null : wake[1], steered)
     } else if (this.launchSeedPending) {
       this.launchSeedPending = false
       context = this.inboxTurn(running.turnId, null)
@@ -156,14 +228,16 @@ export class AvatarTurnTracker {
     }
   }
 
-  private inboxTurn(turnId: string, batchId: string | null): AvatarTurnContext {
+  private inboxTurn(turnId: string, batchId: string | null, steered?: string[]): AvatarTurnContext {
+    const approvedTargetKeys = batchId === null ? steered : this.approvals.get(batchId)
     return {
       turnId,
       origin: 'inbox',
       batchId,
       userText: null,
       screenContext: null,
-      batchTargetKeys: batchId === null ? [] : this.targetsOf(batchId)
+      batchTargetKeys: batchId === null ? [] : this.targetsOf(batchId),
+      ...(approvedTargetKeys === undefined ? {} : { approvedTargetKeys })
     }
   }
 

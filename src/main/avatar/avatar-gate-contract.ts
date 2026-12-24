@@ -49,6 +49,8 @@ export type AvatarTurnContext = {
   screenContext: ScreenContext | null
   /** `avatarTargetKey`s of the targets the waking batch's items reference. */
   batchTargetKeys: string[]
+  /** Targets of the avatar gate's own cards you approved in this wake; only a standing rule may use them. */
+  approvedTargetKeys?: string[]
 }
 
 /** What the gate reads about the avatar session. `AvatarRuntime` implements it. */

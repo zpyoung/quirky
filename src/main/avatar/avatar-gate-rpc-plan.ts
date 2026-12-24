@@ -316,7 +316,7 @@ export async function planRpcCall(
   const merge = await prepareRequestedMerge(svc, frame, call, resolved, verdict)
   call = merge.call
   const actionRuleId = svc.applyActionRules(frame, context, merge.requestedByUser)
-  const wakeCovered = await wakeCoversTarget(frame.turn, deps.rpc, resolved)
+  const wakeCovered = await wakeCoversTarget(frame.turn, deps.rpc, resolved, verb.name)
   const delegated =
     frame.bot === undefined &&
     actionRuleId !== null &&

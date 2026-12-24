@@ -428,7 +428,7 @@ export class AvatarGate implements AvatarGateServices {
             : avatarOriginalTextFor(this, frame),
         ...(frame.bot?.origin === 'outsider' ? { outsiderSender: frame.bot.outsider.sender } : {}),
         worktreeId: card.worktreeId,
-        ...holdCardDetails(card),
+        ...holdCardDetails(card, frame, this.deps.ownHolds),
         ...(frame.bot === undefined
           ? {}
           : { botName: this.deps.bots?.botName(frame.bot.botId) ?? 'A bot' })

@@ -76,6 +76,10 @@ export type AvatarFloorHoldInput = {
   botName?: string
   /** Names the hold for good, so asking again after a restart re-opens the same card. */
   requestKey?: string
+  /** Told the ask id as soon as the card is up, before anyone can answer it. */
+  onRegistered?: (askId: string) => void
+  /** Told the ask id once you approve the card. */
+  onApproved?: (askId: string) => void
 }
 
 export type AvatarFloorOutcome = 'approved' | 'declined' | 'cancelled' | 'timed-out'
@@ -172,6 +176,19 @@ export async function holdForYou(
       }${input.botName === undefined ? '' : BOT_HOLD_MARKER}${input.requestKey ?? randomUUID()}`
     }
   )
+  input.onRegistered?.(askId)
+  const outcome = await settleHold(registry, askId, signal)
+  if (outcome === 'approved') {
+    input.onApproved?.(askId)
+  }
+  return outcome
+}
+
+async function settleHold(
+  registry: AvatarFloorRegistry,
+  askId: string,
+  signal: AbortSignal
+): Promise<AvatarFloorOutcome> {
   const envelope = await registry.waitChunk(askId, AVATAR_FLOOR_HOLD_TIMEOUT_MS, signal)
   switch (envelope.status) {
     case 'answered': {

@@ -21,6 +21,7 @@ import type {
 import type { AvatarQuestionAnswerer } from './avatar-question-answer'
 import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
 import type { AvatarStores } from './avatar-stores'
+import { ownHoldRegistration, type AvatarGateHoldIds } from './avatar-gate-hold-ids'
 import type { AvatarIssueRequests } from './avatar-issue-request'
 import type { AvatarHeldCallReply } from './avatar-held-call-reply'
 import type { ResolvedAvatarTarget } from './avatar-target-resolution'
@@ -48,6 +49,8 @@ export type AvatarGateDeps = {
    * and logs its outcome as `avatar.heldCall` for the avatar. Unset, every card holds the turn.
    */
   heldCallReplyMs?: number
+  /** Set on the avatar's gate: where its own cards' ask ids are remembered. */
+  ownHolds?: Pick<AvatarGateHoldIds, 'remember' | 'markApproved'>
 }
 
 /** One verb call as the gate is handling it. A dry run logs and holds nothing. */
@@ -65,6 +68,8 @@ export type CallFrame = {
   bot?: BotSessionRole
   /** The avatar call's link to its card; shared by every copy of the frame. */
   heldReply?: AvatarHeldCallReply
+  /** The ask id of the avatar gate's own card you approved for this call. */
+  approvedHoldAskId?: string
   /** The agents read in the turn before this call; reads made later can't have prompted it. */
   agentReads?: readonly string[]
 }
@@ -80,14 +85,20 @@ export type AvatarHoldCard = {
   ruleLimit?: string
 }
 
-/** The optional parts of a hold card, as the floor hold takes them. */
+/** The optional parts of a hold card, as the floor hold takes them, and where its ask id is kept. */
 export function holdCardDetails(
-  card: AvatarHoldCard
-): Pick<AvatarFloorHoldInput, 'actionDetails' | 'verified' | 'ruleLimit'> {
+  card: AvatarHoldCard,
+  frame: CallFrame,
+  ownHolds: AvatarGateDeps['ownHolds']
+): Pick<
+  AvatarFloorHoldInput,
+  'actionDetails' | 'verified' | 'ruleLimit' | 'onRegistered' | 'onApproved'
+> {
   return {
     ...(card.actionDetails === undefined ? {} : { actionDetails: card.actionDetails }),
     ...(card.verified === undefined ? {} : { verified: card.verified }),
-    ...(card.ruleLimit === undefined ? {} : { ruleLimit: card.ruleLimit })
+    ...(card.ruleLimit === undefined ? {} : { ruleLimit: card.ruleLimit }),
+    ...ownHoldRegistration(ownHolds, frame, card)
   }
 }
 
