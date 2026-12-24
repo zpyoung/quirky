@@ -45,3 +45,24 @@ describe('avatar issue filing briefing', () => {
     }
   )
 })
+
+describe('avatar answers to a workstream decision', () => {
+  it("leaves the workstream's job to the workstream after the user answers its card", () => {
+    const seed = buildAvatarSeed({
+      mode: 'fresh',
+      rules: [],
+      directives: [],
+      openItems: [],
+      recentLog: [],
+      now: 1_800_000_000_000
+    })
+
+    expect(seed).toMatch(/marked `sourceHasAnswer` already reached the workstream or plugin/)
+    expect(seed).toMatch(
+      /do not start agents, file issues, or plan reviews or merges for that job yourself unless the user asks you to/
+    )
+    expect(seed).toMatch(
+      /Work the user asks you for, including help with a workstream, is still yours/
+    )
+  })
+})

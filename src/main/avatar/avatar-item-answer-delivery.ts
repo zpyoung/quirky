@@ -1,3 +1,4 @@
+import { isPluginApprovalSource } from '../../shared/avatar/avatar-hold-keys'
 import {
   AVATAR_ORIGINAL_TEXT_MAX,
   type AvatarLogEntry,
@@ -50,6 +51,7 @@ async function deliverItemAnswer(
       source: item.source,
       hostId: item.hostId,
       state: item.state,
+      ...(isPluginApprovalSource(item.source.kind) ? { sourceHasAnswer: true } : {}),
       ...(answerLabel === undefined
         ? {}
         : { answerLabel: answerLabel.slice(0, AVATAR_ORIGINAL_TEXT_MAX) })
