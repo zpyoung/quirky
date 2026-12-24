@@ -36,6 +36,13 @@ function getSettingsTargetFromSectionId(sectionId: string): {
   return { pane: sectionId as SettingsNavTarget, repoId: null }
 }
 
+/** The agents board covers the main area, so whatever the palette opens there must come in front of it. */
+function closeAgentBoardOverPaletteTarget(): void {
+  if (useAppStore.getState().agentDashboardDrawerOpen) {
+    useAppStore.getState().setAgentDashboardDrawerOpen(false)
+  }
+}
+
 type WorktreeJumpPaletteSelectionActionsInput = WorktreeJumpPaletteStoreState &
   Pick<WorktreeJumpPaletteTaskSearch, 'taskItems'> &
   WorktreeJumpPaletteLocalState &
@@ -84,6 +91,7 @@ export function useWorktreeJumpPaletteSelectionActions({
       skipRestoreFocusRef.current = true
       skipPaletteExitAnimation()
       closeModal()
+      closeAgentBoardOverPaletteTarget()
       setSelectedItemId('')
       if (!queueWorkspaceActivationTerminalFocus(worktree.id, activation)) {
         focusFallbackSurface()
@@ -116,6 +124,7 @@ export function useWorktreeJumpPaletteSelectionActions({
       skipRestoreFocusRef.current = true
       skipPaletteExitAnimation()
       closeModal()
+      closeAgentBoardOverPaletteTarget()
       setSelectedItemId('')
       requestBrowserFocus({ pageId: activation.pageId, target: activation.focusTarget })
     },
@@ -145,6 +154,7 @@ export function useWorktreeJumpPaletteSelectionActions({
       skipRestoreFocusRef.current = true
       skipPaletteExitAnimation()
       closeModal()
+      closeAgentBoardOverPaletteTarget()
       setSelectedItemId('')
     },
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- controller refs and setters preserve their original stable identities.
@@ -173,6 +183,7 @@ export function useWorktreeJumpPaletteSelectionActions({
       skipRestoreFocusRef.current = true
       skipPaletteExitAnimation()
       closeModal()
+      closeAgentBoardOverPaletteTarget()
       setSelectedItemId('')
     },
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- controller refs and setters preserve their original stable identities.
@@ -187,6 +198,7 @@ export function useWorktreeJumpPaletteSelectionActions({
       skipRestoreFocusRef.current = true
       skipPaletteExitAnimation()
       closeModal()
+      closeAgentBoardOverPaletteTarget()
       setSelectedItemId('')
       openSettingsTarget(target)
       openSettingsPage()
@@ -203,6 +215,7 @@ export function useWorktreeJumpPaletteSelectionActions({
       skipRestoreFocusRef.current = true
       skipPaletteExitAnimation()
       closeModal()
+      closeAgentBoardOverPaletteTarget()
       setSelectedItemId('')
       const context = buildQuickActionContext()
       void action
