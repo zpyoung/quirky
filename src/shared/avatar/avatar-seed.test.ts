@@ -104,3 +104,41 @@ describe('avatar answers to a workstream decision', () => {
     )
   })
 })
+
+describe('avatar hand-offs on an existing issue', () => {
+  const seed = buildAvatarSeed({
+    mode: 'refresh',
+    rules: [],
+    directives: [],
+    openItems: [],
+    recentLog: [],
+    now: 1_800_000_000_000
+  })
+
+  // the agent's own question when the avatar said only "Leave WRK-21 in progress and note this on it"
+  it('tells the agent where an existing issue lives, so it doesn\'t ask "If WRK uses a local project plugin, what\'s its key?"', () => {
+    expect(seed).toMatch(
+      /send an agent to an issue that already exists in Quirky's Issues list, to work on it, read it, add a note or change its status/
+    )
+    expect(seed).toMatch(
+      /give it the host, the exact project\/folder key you read the issue through and the issue ID/
+    )
+    expect(seed).toMatch(/say it lives in that list.*not GitHub, Linear or Jira/)
+    expect(seed).toContain(
+      'For an issue in another tracker, name that tracker and give its key or link instead.'
+    )
+    expect(seed).toContain('Never leave the agent to find the list or ask the user for the key.')
+    expect(seed).not.toContain('quirky.issues')
+  })
+
+  // the catch-up asked "Do you want WRK5-2 started again?" over a note that began "Blocked: plugins have no way to interrupt an agent."
+  it('reads the last note on an unclaimed issue before asking to start it again', () => {
+    expect(seed).toMatch(
+      /Before offering to start, restart or reassign work on an issue nobody is on, read the issue and its latest comments/
+    )
+    expect(seed).toMatch(
+      /why the last agent stopped, what it found blocked or what is still unproven/
+    )
+    expect(seed).toMatch(/only then ask whether to start it again/)
+  })
+})
