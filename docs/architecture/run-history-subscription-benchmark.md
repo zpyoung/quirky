@@ -109,15 +109,36 @@ checks and puts them in its summary.
 
 ## Results
 
-Pending. No run has finished yet, so nothing below is decided and the existing Quirky mechanisms stay.
-Fill this in from the `run-history-subscriptions` artifact of one passing run, and link that run.
+No Chord module is adopted, and Run History keeps its cursor reads. The live resource contract
+(FAB-143) uses native Quirky code and needs no new dependency.
 
-- Source SHA:
-- Actions run:
+- Source SHA: `eb7d8cb9faf460b89201f03cf1dec3786ac40b7a`
+- Actions run: [51682841219](https://github.com/zpyoung/quirky/actions/runs/51682841219), five trials per
+  arm on Node 24.24.0. All 119 gates passed. The raw measurements are in its
+  `run-history-subscriptions` artifact.
 
-| Decision              | Rule outcome | Decision |
-| --------------------- | ------------ | -------- |
-| `native-subscription` | Pending      | Pending  |
-| `watch`               | Pending      | Pending  |
-| `delta`               | Pending      | Pending  |
-| `output`              | Pending      | Pending  |
+| Decision              | Rule outcome | Decision                                          |
+| --------------------- | ------------ | ------------------------------------------------- |
+| `native-subscription` | Inconclusive | Defer. Keep cursor reads in the Run History panel |
+| `watch`               | No gain met  | Use the native delivery loop                      |
+| `delta`               | Inconclusive | Defer. Send whole changed records                 |
+| `output`              | No gain met  | Use `RecentPtyOutputBuffer` with a line bound     |
+
+Medians, reference first:
+
+- **`native-subscription`** met its latency and CPU rules at every size. At 1,000 runs desktop p95 fell
+  from 795.5 ms to 1.0 ms, and CPU from 1,964 ms to 302 ms. It missed two rules. Phone bytes at 100 runs
+  were 52.6% of the reference (536.5 KiB to 282.4 KiB) against a limit of 50%. Retained heap at 1,000 runs
+  was 165% (2,797 KiB to 4,609 KiB) against a limit of 150%.
+- **`watch`** used more CPU than the native loop: 66.3 ms to 71.9 ms at 100 runs, and 301.6 ms to
+  311.5 ms at 1,000. It also took more code, 38 lines against 26.
+- **`delta`** met all its byte and phone latency rules. Phone bytes after the first view fell from
+  405.1 KiB to 70.2 KiB at 1,000 runs. It cost 2.7 times the CPU there (301.6 ms to 827.8 ms) and 125.4%
+  of the retained heap, and CPU at 100 runs was 159%. The limit for each is 125%.
+- **`output`** used 147% of the native buffer's CPU (113.0 ms to 166.4 ms). It needed to use 70% or less.
+
+Every module was also refused by the phone app's Hermes compiler as published, even after lowering to
+ES2020.
+
+A change that moves Run History onto live subscriptions (FAB-146) must first show that it fixes the two
+missed rules: phone bytes at 100 runs and retained heap at 1,000.
