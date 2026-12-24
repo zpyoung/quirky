@@ -674,6 +674,26 @@ project scope and workspace membership before and after every call.
   user's active working tree or index, and reports `sourceChanged: true` if the
   source workspace moved while the check ran.
 
+The host copies staged and unstaged edits byte for byte, ignoring external diff, colour and prefix
+settings, and reads the source without taking `.git/index.lock`. The command's whole process group
+is killed when it ends, or if the host process dies; only a process that starts its own session
+escapes. A command can't leave a server or daemon running.
+
+Ignored `node_modules`, `.venv` and `venv` folders are linked into the snapshot. Each is a real
+folder with one link per entry (per package inside a `node_modules` scope and `.bin`), so new
+top-level files and tool caches stay in the snapshot. Links to the repository's own packages resolve
+to the snapshot's copy; a package the snapshot doesn't have is missing rather than read from the
+live checkout. This is not a sandbox: a command that installs, or writes inside an existing
+dependency or virtualenv folder such as `.venv/lib`, changes the live copy. Other ignored files,
+such as a workspace package's built output, are not in the snapshot.
+
+A snapshot is a linked worktree, so it shares refs with the user's repository. A `git stash`,
+`git tag` or `git branch` run by the command stays in the user's repository after the snapshot is
+removed.
+
+Time spent in `ctx.executionSnapshots` calls doesn't count against the 30-second limit on a
+plugin command. `timeoutSeconds` bounds the check itself.
+
 ### Durable session usage
 
 Declare `agentUsage@1`, `projects@1` and `invocation@1` with `agentUsage:read` and
@@ -800,7 +820,7 @@ The caller supplies `environment` and `grant`. The engine doesn't store or enfor
 yet. `src/shared/required-check-assessment.ts` reads them without Pi or Pipelines.
 
 `sourceChanged` on an isolated execution snapshot also covers the contents of untracked,
-non-ignored files. An untracked symlink is copied into the snapshot as a link, and only its
+non-ignored files, including when `status.showUntrackedFiles` hides them. An untracked symlink is copied into the snapshot as a link, and only its
 target text is compared: a change to a target outside the snapshot, including one reached by an
 absolute path back into the worktree, goes unnoticed, and a check that writes through such a link
 writes to that target. A relative link to an ignored file dangles in the snapshot, as ignored files

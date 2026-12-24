@@ -80,7 +80,8 @@ function workerBundles(): Promise<string> {
             '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js'),
             '@quirky/plugin-sdk/effect-receipts': resolve(
               'src/packages/plugin-sdk/effect-receipts.js'
-            )
+            ),
+            '@quirky/plugin-sdk/check-results': resolve('src/packages/plugin-sdk/check-results.js')
           },
           logLevel: 'silent'
         })

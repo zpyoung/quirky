@@ -109,6 +109,20 @@ export type StageDecisionRecord = {
   degradedReasons?: string[]
 }
 
+/** A decision request saved before it is sent, until its card is recorded or refused. */
+export type StageDecisionFiling = {
+  operationId: string
+  title: string
+  body: string
+  decision: {
+    correlationId: string
+    kind: StageDecisionKind
+    round: number | null
+    at: string
+    degradedReasons: string[]
+  }
+}
+
 export type CastOverride = {
   selector: CastSelector | { kind: 'relax' }
   decisionId: string
@@ -137,6 +151,7 @@ export type StageRunState = {
   outputs: Record<string, string>
   handoffNote: string | null
   decisions: StageDecisionRecord[]
+  filing?: StageDecisionFiling | null
   passedBy: 'gate' | 'approved' | 'accepted' | null
   skippedBy: 'condition' | 'liaison' | 'user' | null
   skipReason: string | null
