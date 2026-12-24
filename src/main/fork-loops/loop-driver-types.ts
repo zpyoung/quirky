@@ -120,7 +120,11 @@ export type IterationContext = {
   loop: StoredLoop
   targets: LoopTargets | null
   before: TreeSnapshot | null
+  /** Adaptive loops only: where protected paths are checked from; see `uncheckedSince`. */
+  uncheckedSince?: TreeSnapshot | null
   usageBefore: UsageTotals | null
   error: string | null
   promptSent?: string
+  /** What the host last verified about an adaptive objective. */
+  objectiveStatus?: string[]
 }

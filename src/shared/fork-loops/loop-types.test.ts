@@ -34,7 +34,8 @@ const PAUSE_REASONS = [
   'interrupted-by-restart',
   'unverifiable',
   'ask-before-next',
-  'queue-exhausted'
+  'queue-exhausted',
+  'measurement-unavailable'
 ]
 
 describe('LoopConfigSchema', () => {

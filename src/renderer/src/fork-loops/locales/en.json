@@ -154,6 +154,7 @@
           "capTime": "Time cap reached",
           "crashed": "The agent kept crashing",
           "interruptedByRestart": "Interrupted by an app restart",
+          "measurementUnavailable": "The goal could not be measured",
           "noProgress": "No progress in recent iterations",
           "protectedPath": "Touched a protected path",
           "queueExhausted": "The queue is empty",
