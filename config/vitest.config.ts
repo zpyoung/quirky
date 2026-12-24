@@ -28,7 +28,7 @@ const transforms = {
   },
   resolve: {
     alias: [
-      ...createWorkspaceSourceResolver().aliases,
+      ...createWorkspaceSourceResolver(process.cwd(), { includeDirectSources: true }).aliases,
       { find: '@renderer', replacement: resolve('src/renderer/src') },
       { find: '@', replacement: resolve('src/renderer/src') },
       { find: 'fs/promises', replacement: 'node:fs/promises' },
