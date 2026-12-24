@@ -79,7 +79,7 @@ async function canReplay(
 export async function createTaggedWorktree(
   client: RuntimeClient,
   host: RuntimeStatus,
-  create: Record<string, unknown> & { name: string; tags: string[] }
+  create: Record<string, unknown> & { repo: string; name: string; tags: string[] }
 ): Promise<RuntimeRpcSuccess<RuntimeWorktreeCreateResult>> {
   const replayable = host.capabilities?.includes(WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY)
   const params = replayable ? { ...create, clientMutationId: randomUUID() } : create
@@ -105,7 +105,8 @@ export async function createTaggedWorktree(
       `Quirky could not confirm whether it created "${create.name}".`,
       {
         nextSteps: [
-          `Run quirky worktree list --tag ${quoteCliCommandArgument(create.tags[0])} --json on the same host and look for "${create.name}".`,
+          // Not filtered by tag: an older host creates the workspace without them.
+          `Run quirky worktree list --repo ${quoteCliCommandArgument(create.repo)} --json on the same host and look for "${create.name}".`,
           'Run worktree create again only if it is not listed; repeating it can make a second checkout.'
         ],
         cause: error instanceof Error ? error.message : String(error)

@@ -110,12 +110,15 @@ quirky worktree current --json
 quirky worktree show --worktree active --json
 quirky worktree create --repo id:<repoId> --name fix-login --json
 quirky worktree create --name child-task --agent codex --prompt "Investigate the flaky login test" --json
+quirky worktree create --name release-notes --tag docs --tag "needs review" --json
 quirky worktree set --worktree active --comment "reproduced failure; testing token refresh fix" --json
 quirky worktree set --worktree active --workspace-status in-review --unread --json
 quirky worktree rm --worktree id:<worktreeId> --force --json
 ```
 
 When `worktree create` runs from inside an Quirky-managed worktree, Quirky records the new worktree as a child when it can infer the relationship. Pass `--parent-worktree active` to be explicit, or `--no-parent` when the new work is independent.
+
+Repeat `worktree create --tag` to assign several tags. The execution host matches names case-insensitively and creates unknown ones. If the command reports that tags were not assigned, the worktree exists: add them with the `worktree set --tag` command from the error instead of creating it again.
 
 `worktree set --unread` puts the unread dot on the workspace in the sidebar, the same one Quirky shows when an agent finishes; `--read` clears it.
 

@@ -149,7 +149,12 @@ describe('a tagged create whose reply is lost', () => {
     expect(calledMethods()).toEqual(['status.get', 'worktree.create', 'status.get'])
     expect(lastJson().error).toMatchObject({
       code: 'worktree_create_unconfirmed',
-      data: { nextSteps: [expect.stringContaining('worktree list --tag docs'), expect.anything()] }
+      data: {
+        nextSteps: [
+          expect.stringContaining('worktree list --repo id:repo-1 --json'),
+          expect.anything()
+        ]
+      }
     })
   })
 
