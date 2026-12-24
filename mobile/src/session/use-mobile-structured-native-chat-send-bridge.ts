@@ -6,6 +6,10 @@ import type { MobileNativeChatSendOrigin } from './use-mobile-native-chat-drafts
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 
+export function prefixedNativeChatText(text: string, prefix: string | undefined): string {
+  return prefix ? `${prefix}\n${text}` : text
+}
+
 export function useMobileStructuredNativeChatSendBridge(args: {
   agent: StructuredAgentId | undefined
   sendStructured: (
@@ -27,7 +31,8 @@ export function useMobileStructuredNativeChatSendBridge(args: {
     deadline?: number,
     attachments?: readonly StructuredMobileSendAttachment[],
     sentAt?: number,
-    intent?: MobileChatFollowUpIntent
+    intent?: MobileChatFollowUpIntent,
+    prefix?: string
   ) => Promise<MobileNativeChatSendOutcome>
 } {
   const {
@@ -45,24 +50,26 @@ export function useMobileStructuredNativeChatSendBridge(args: {
       deadline?: number,
       attachments?: readonly StructuredMobileSendAttachment[],
       _sentAt?: number,
-      intent?: MobileChatFollowUpIntent
+      intent?: MobileChatFollowUpIntent,
+      prefix?: string
     ): Promise<MobileNativeChatSendOutcome> => {
       const origin = captureSendOrigin(text.trimEnd())
       if (!origin) {
         onSendError('Message not sent (disconnected)')
         return 'rejected'
       }
-      const isHostCommand = isStructuredAgentSessionComposerCommand(text, agent)
+      const outgoing = prefixedNativeChatText(text, prefix)
+      const isHostCommand = isStructuredAgentSessionComposerCommand(outgoing, agent)
       clearDraftForSend(origin, text)
       const outcome = intent
-        ? await sendStructured(text, images, deadline, attachments, intent)
+        ? await sendStructured(outgoing, images, deadline, attachments, intent)
         : attachments !== undefined
-          ? await sendStructured(text, images, deadline, attachments)
+          ? await sendStructured(outgoing, images, deadline, attachments)
           : deadline !== undefined
-            ? await sendStructured(text, images, deadline)
+            ? await sendStructured(outgoing, images, deadline)
             : images !== undefined
-              ? await sendStructured(text, images)
-              : await sendStructured(text)
+              ? await sendStructured(outgoing, images)
+              : await sendStructured(outgoing)
       // The structured session draws or holds a message the host took; a command's lost answer
       // comes back instead.
       if (outcome === 'rejected' || (outcome === 'unknown' && isHostCommand)) {
