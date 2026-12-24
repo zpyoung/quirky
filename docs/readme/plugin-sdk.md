@@ -859,6 +859,8 @@ same events give the same graph in any delivery order.
 - `replays` are recorded results that were handed back. They never replace the original's parent,
   outcome or charge. A usage event whose `charge` is `replayed` is one even without readable recovery
   fields. A replay whose original isn't held leaves the gap `missing_original`. Count an inference as billed only when its `charge` is `new`.
+  A usage event is one request. Never send a session's running total as one, or its cost is counted
+  again each time it grows. Report that cost as unknown.
 - `operations` has one entry per `recovery.operation`, with the calls that executed it and its
   replays. Count one effect per entry.
 - `signals` lists distinct signal IDs, so a repeated wake counts once.
