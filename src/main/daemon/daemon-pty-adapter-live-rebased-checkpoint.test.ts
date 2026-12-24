@@ -243,4 +243,101 @@ describe('DaemonPtyAdapter checkpoints rebased on live', () => {
       live.dispose()
     }
   })
+
+  describe('output drained while a full checkpoint is cooling down', () => {
+    type CheckpointInternals = {
+      checkpointDirtySessions: () => Promise<void>
+      lastFullCheckpointAt: Map<string, number>
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a protected static number, parked so only emitAndTick runs a pass.
+    const checkpointTimer = DaemonPtyAdapter as unknown as { CHECKPOINT_INTERVAL_MS: number }
+    const checkpointIntervalMs = checkpointTimer.CHECKPOINT_INTERVAL_MS
+
+    beforeEach(() => {
+      checkpointTimer.CHECKPOINT_INTERVAL_MS = 600_000
+    })
+
+    afterEach(() => {
+      checkpointTimer.CHECKPOINT_INTERVAL_MS = checkpointIntervalMs
+    })
+
+    async function emitAndTick(id: string, output: string): Promise<void> {
+      lastSubprocess._simulateData(output)
+      // The mock swallows the write; it only marks the session dirty.
+      historyAdapter?.write(id, 'noop')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runs the timer's own pass without waiting 5 s.
+      await (historyAdapter as unknown as CheckpointInternals).checkpointDirtySessions()
+    }
+
+    function expireCooldown(id: string): void {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: backdates the real cooldown entry instead of waiting 45 s.
+      const { lastFullCheckpointAt } = historyAdapter as unknown as CheckpointInternals
+      expect(lastFullCheckpointAt.has(id)).toBe(true)
+      lastFullCheckpointAt.set(id, Date.now() - 46_000)
+    }
+
+    async function readSavedRows(id: string): Promise<string[]> {
+      const restore = await new HistoryReader(historyDir).detectColdRestore(id, {
+        ignoreCleanEnd: true
+      })
+      const replayed = new HeadlessEmulator({ cols: 80, rows: 24, scrollback: 20_000 })
+      try {
+        expect(replayed.writeSync(restore?.snapshotAnsi ?? '')).toBe(true)
+        return replayed
+          .getBufferTailLines(Number.MAX_SAFE_INTEGER)
+          .map((row) => row.trimEnd())
+          .filter((row) => row.length > 0)
+      } finally {
+        replayed.dispose()
+      }
+    }
+
+    it.each([
+      { label: 'plain output', burstEnd: '' },
+      { label: 'a cleared scrollback', burstEnd: '\x1b[3J' }
+    ])('saves only the live window after an overflow ending in $label', async ({ burstEnd }) => {
+      historyAdapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath: historyDir })
+      const { id } = await historyAdapter.spawn({
+        cols: 80,
+        rows: 24,
+        sessionId: 'cooldown-overflow',
+        cwd: '/tmp'
+      })
+      lastSubprocess._simulateData(numberedLines(1, 4_500, 'OLD'))
+      await historyAdapter.getBufferSnapshot(id)
+
+      // Over the daemon's 2 MB pending buffer, so the tick drains a take whose records are gone.
+      await emitAndTick(id, numberedLines(1, 30_000, 'x'.repeat(70)) + burstEnd)
+      expect(await readSavedRows(id)).toContain('OLD_04500')
+
+      expireCooldown(id)
+      await emitAndTick(id, numberedLines(1, 5, 'LATE'))
+      const rows = await readSavedRows(id)
+      expect(rows.at(-1)).toBe('LATE_00005')
+      expect(rows.filter((row) => row.startsWith('OLD_'))).toEqual([])
+    })
+
+    it('keeps saved rows contiguous when the log cap defers the checkpoint', async () => {
+      historyAdapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath: historyDir })
+      const { id } = await historyAdapter.spawn({
+        cols: 80,
+        rows: 24,
+        sessionId: 'cooldown-log-cap',
+        cwd: '/tmp'
+      })
+      lastSubprocess._simulateData(numberedLines(1, 1_000))
+      await historyAdapter.getBufferSnapshot(id)
+
+      // Rowless bytes: two batches fit in the 5 MB log and the third does not.
+      const filler = `${`${'.'.repeat(78)}\r`.repeat(24_000)}\x1b[K`
+      await emitAndTick(id, filler + numberedLines(1_001, 2_000))
+      await emitAndTick(id, filler + numberedLines(2_001, 3_000))
+      await emitAndTick(id, filler + numberedLines(3_001, 4_000))
+      expect((await readSavedRows(id)).at(-1)).toBe('LINE_03000')
+
+      expireCooldown(id)
+      await emitAndTick(id, numberedLines(4_001, 4_010))
+      expect(await readSavedRows(id)).toEqual(numberedLines(1, 4_010).trimEnd().split('\r\n'))
+    })
+  })
 })
