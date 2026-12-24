@@ -21,13 +21,17 @@ type ClearFloorState = {
 /**
  * The rows a structured chat's transcript shows: from its latest `/clear` divider on. A clear
  * landing live fades the old transcript out before it goes; a divider paged in from history just
- * becomes the top, keeping the scroll.
+ * becomes the top, keeping the scroll. The avatar preserves its history across refreshes instead.
  */
 export function useNativeChatContextClearFloor(
   epoch: string | null,
-  items: readonly AgentJournalRenderItem[]
+  items: readonly AgentJournalRenderItem[],
+  preserveHistory = false
 ): { rows: readonly AgentJournalRenderItem[]; clearing: boolean; clears: number } {
-  const latest = useMemo(() => latestAgentSessionContextClearSequence(items), [items])
+  const latest = useMemo(
+    () => (preserveHistory ? 0 : latestAgentSessionContextClearSequence(items)),
+    [items, preserveHistory]
+  )
   const [state, setState] = useState<ClearFloorState>(() => ({
     epoch,
     floor: latest,

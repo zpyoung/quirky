@@ -32,7 +32,8 @@ export function replacePage(
   page: AgentSessionHistoryPage,
   fence: number | null,
   backgroundTasks?: AgentSessionBackgroundTaskState | null,
-  activity?: AgentSessionTurnActivity | null
+  activity?: AgentSessionTurnActivity | null,
+  preserveContextHistory = false
 ): StructuredAgentSessionState {
   return {
     epoch: page.epoch,
@@ -42,7 +43,9 @@ export function replacePage(
     submissions: page.submissions,
     retainedOwnItemLimit: Math.max(MAX_RETAINED_OWN_ITEMS, ownItemCount(page.items)),
     retainedItemCap: Math.max(MAX_RETAINED_ITEMS, page.items.length),
-    hasOlder: agentSessionHasOlderTranscript(page.items, page.hasOlder),
+    hasOlder: preserveContextHistory
+      ? page.hasOlder
+      : agentSessionHasOlderTranscript(page.items, page.hasOlder),
     status: 'ready',
     subagentRoster: foldStructuredAgentSubagentRosterPage(undefined, page),
     activity: activity ?? null,

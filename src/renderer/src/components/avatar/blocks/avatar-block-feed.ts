@@ -253,23 +253,70 @@ function withRefreshedRows(turn: ChatTurn): ChatTurn {
   }
 }
 
+function avatarConversationTurns(turns: readonly ChatTurn[]): ChatTurn[] {
+  const conversation: ChatTurn[] = []
+  const pending: ChatBlock[] = []
+  for (const original of turns) {
+    const turn = withRefreshedRows(original)
+    const user = turn.user?.body
+    const seed =
+      user?.kind === 'message' &&
+      user.role === 'user' &&
+      user.blocks.some(
+        (block) => block.type === 'text' && block.text.startsWith("You are the user's avatar:")
+      )
+    const blocks = turn.blocks
+    const maintenance =
+      (seed && blocks.length === 0) ||
+      (turn.user === null &&
+        blocks.length > 0 &&
+        blocks.every((block) => block.type === 'avatar-refreshed'))
+    if (maintenance) {
+      const previous = conversation.at(-1)
+      if (previous) {
+        conversation[conversation.length - 1] = {
+          ...previous,
+          blocks: [...previous.blocks, ...blocks]
+        }
+      } else {
+        pending.push(...blocks)
+      }
+      continue
+    }
+    conversation.push({
+      ...turn,
+      user: seed ? null : turn.user,
+      blocks: [...pending.splice(0), ...blocks]
+    })
+  }
+  if (pending.some((block) => block.type !== 'avatar-refreshed')) {
+    const first = turns[0]
+    if (first) {
+      conversation.push({ ...first, user: null, blocks: pending })
+    }
+  }
+  return conversation
+}
+
 /**
  * The avatar's chat with Quirky's own rows in it: context-clear rows become "Avatar refreshed"
  * dividers, log and rule rows land by time, and the first turn of each local day opens with a day
  * divider whose recap counts the log since the turn before it. Rows older than the first turn have
- * no turn to sit in and are left out.
+ * no turn to sit in and are left out. Seed instructions never appear as the user's message;
+ * their replies and activity remain visible below the refresh divider.
  */
 export function interleaveAvatarFeed(
   turns: readonly ChatTurn[],
   feed: Pick<AvatarFeed, 'state' | 'rules' | 'log' | 'botDrafts'>,
   journalItems: readonly Pick<AgentJournalRenderItem, 'itemId' | 'observedAt'>[]
 ): readonly ChatTurn[] {
-  const first = turns[0]
+  const conversation = avatarConversationTurns(turns)
+  const first = conversation[0]
   if (first === undefined) {
-    return turns
+    return conversation
   }
   const timed = avatarTimedBlocks(feed).filter(({ at }) => at >= first.at)
-  const placed = interleaveTimedBlocks(turns.map(withRefreshedRows), timed, journalItems)
+  const placed = interleaveTimedBlocks(conversation, timed, journalItems)
   return placed.map((turn, index) => {
     const previous = index === 0 ? null : placed[index - 1]
     const dayStart = localDayStart(turn.at)

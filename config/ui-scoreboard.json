@@ -30,6 +30,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "avatar-refresh-history",
+      "sourceSha": "3aaf8239a173956de0349a914268c24c163f9865",
+      "runId": 51488616369,
+      "specs": ["tests/e2e/avatar-refresh-history.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "terminal-permission-needs-you",
       "sourceSha": "e0374fa34afc2751a212f4bb2d3034b9273a9013",
       "runId": 51409827520,
