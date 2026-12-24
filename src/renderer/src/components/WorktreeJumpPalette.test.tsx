@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { fireEvent } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ReactI18Next from 'react-i18next'
+import type * as PluginPanelsModule from '@/store/plugin-panels'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { encodePaletteIdentity } from '@/lib/palette-match/palette-ranking'
@@ -69,6 +70,25 @@ const { activateWorkspaceTabPaletteResult } = vi.hoisted(() => ({
 vi.mock('@/lib/workspace-tab-palette-activation', () => ({
   activateWorkspaceTabPaletteResult: (result: unknown) => activateWorkspaceTabPaletteResult(result)
 }))
+
+const { ensurePluginTab, workstreamsPanels } = vi.hoisted(() => ({
+  ensurePluginTab: vi.fn(),
+  workstreamsPanels: [
+    {
+      id: 'workstreams',
+      title: 'Workstreams',
+      location: 'main' as const,
+      tabKey: 'plugin:quirky.workstreams/workstreams' as const,
+      pluginKey: 'quirky.workstreams',
+      pluginName: 'Workstreams'
+    }
+  ]
+}))
+vi.mock('@/lib/ensure-plugin-tab', () => ({ ensurePluginTab }))
+vi.mock('@/store/plugin-panels', async (importOriginal) => {
+  const actual = await importOriginal<typeof PluginPanelsModule>()
+  return { ...actual, usePluginPanels: () => workstreamsPanels }
+})
 
 vi.mock('@/components/ui/command', async () => {
   const React = await import('react')
@@ -203,6 +223,7 @@ describe('WorktreeJumpPalette', () => {
     setCommandQuery = null
     activateAndRevealWorkspace.mockReset().mockReturnValue({ primaryTabId: null })
     activateWorkspaceTabPaletteResult.mockReset().mockReturnValue({ status: 'activated' })
+    ensurePluginTab.mockReset()
     vi.mocked(toast.error).mockClear()
     useAppStore.setState(initialAppState, true)
     testContainer = document.createElement('div')
@@ -398,6 +419,32 @@ describe('WorktreeJumpPalette', () => {
       expect(useAppStore.getState().activeModal).toBe(opens ? 'none' : 'worktree-palette')
     }
   )
+
+  it('brings a page opened from search in front of the agents board', async () => {
+    // Why: the person had the agents board open, searched "Workstreams" and picked Open Workstreams.
+    await renderPalette({
+      worktreesByRepo: {},
+      folderWorkspaces: [makeFolderWorkspace()],
+      activeWorktreeId: 'folder:folder-1',
+      agentDashboardDrawerOpen: true
+    })
+    await act(async () => setCommandQuery?.('Workstreams'))
+    await flushEffects()
+    const row = [...testContainer.querySelectorAll<HTMLButtonElement>('[data-command-item]')].find(
+      (node) => node.textContent?.includes('Workstreams: Open Workstreams')
+    )
+    expect(row).toBeDefined()
+
+    await act(async () => fireEvent.click(row!))
+    await flushEffects()
+
+    expect(ensurePluginTab).toHaveBeenCalledWith(
+      'folder:folder-1',
+      'plugin:quirky.workstreams/workstreams'
+    )
+    expect(useAppStore.getState().activeModal).toBe('none')
+    expect(useAppStore.getState().agentDashboardDrawerOpen).toBe(false)
+  })
 
   it('includes open terminal tabs from folder workspaces in search', async () => {
     const workspaceId = 'folder:folder-1'
