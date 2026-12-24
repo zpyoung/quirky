@@ -1,6 +1,7 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { randomUUID } from 'node:crypto'
 import { sha256Hex, type WorkstreamsDb } from '../store/workstreams-db'
+import { isCoordinatorStarting } from './coordinator-launch'
 import { orchestratorLaunchFailure } from './workstream-launch-failure'
 import { buildOrchestratorPreamble, type WorkstreamRecord } from './workstream-types'
 
@@ -104,8 +105,7 @@ export async function restartWorkstreamOrchestrator(
       if (ws.orchestratorSessionId) {
         previous.add(ws.orchestratorSessionId)
       }
-      // only reopen advances the epoch; an empty first epoch may still be launching its first agent.
-      if (previous.size === 0 && ws.lifecycleEpoch === 1) {
+      if (previous.size === 0 && isCoordinatorStarting(ws.id)) {
         return {
           ok: false,
           code: 'coordinator_starting',

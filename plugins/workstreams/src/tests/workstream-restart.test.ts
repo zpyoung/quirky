@@ -189,6 +189,48 @@ it('refuses restart while a newly created WRK2-9 coordinator is still starting a
   })
 })
 
+it('starts the first coordinator of WRK2-32, created with launchOrchestrator false, instead of calling it still starting', async () => {
+  const f = await fixture()
+  vi.mocked(f.workspaces.createFolder).mockResolvedValue({
+    status: 'created',
+    workspaceId: 'quirky.workstreams:folder:wrk2-32-copy-a-day-s-summary-as-plain-text',
+    path: '/wrk2-32-copy-a-day-s-summary-as-plain-text',
+    hostId: 'local',
+    createdFiles: []
+  })
+  // the create call the round-31 Claude sent, without its two initialRepos
+  const created = await new WorkstreamLifecycle(f.db, f.ports).create({
+    operationId: 'wrk2-32-create-1',
+    projectKey: f.ws.projectKey,
+    name: "WRK2-32: Copy a day's summary as plain text",
+    goal: "WRK2-32: Copy a day's summary as plain text with one button.",
+    launchOrchestrator: false,
+    orchestratorAgent: 'claude'
+  })
+  if (created.status !== 'created') {
+    throw new Error(created.reason)
+  }
+  expect(f.sessions.launch).not.toHaveBeenCalled()
+  expect(
+    await f.coordination.restartOrchestrator({
+      ...f.input,
+      workstreamId: created.workstream.id,
+      expectedRevision: created.workstream.revision
+    })
+  ).toMatchObject({
+    ok: true,
+    sessionId: 'replacement',
+    workstream: { status: 'active', orchestratorSessionId: 'replacement' }
+  })
+  expect(f.sessions.launch).toHaveBeenCalledOnce()
+  expect(f.sessions.launch).toHaveBeenCalledWith(
+    expect.objectContaining({
+      title: "WRK2-32: Copy a day's summary as plain text · Orchestrator",
+      prompt: "WRK2-32: Copy a day's summary as plain text with one button."
+    })
+  )
+})
+
 it('leaves a remote-owned WRK2-9 unchanged and explains how to continue on its owner or replace it', async () => {
   const f = await fixture()
   f.ws.status = 'active'
