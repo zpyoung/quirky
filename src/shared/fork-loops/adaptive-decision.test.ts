@@ -126,7 +126,9 @@ function world(
     observe(values: Record<string, ObservationValue>) {
       state.now += 1000
       round += 1
-      const last = state.history.findLast((record) => (record.queueClaim ?? 'loop') === scope)
+      const last = state.history.findLast(
+        (record) => record.endReason === 'settled' && (record.queueClaim ?? 'loop') === scope
+      )
       for (const [signalId, value] of Object.entries(values)) {
         state.observations.push({
           seq: state.observations.length + 1,
@@ -270,6 +272,23 @@ describe('Complete objectives', () => {
     expect(w.decide().action).toMatchObject({ kind: 'observe', signals: ['e2e'] })
     w.observe({ e2e: FAIL })
     expect(w.decide().action).toMatchObject(START_ITERATION)
+  })
+
+  it('stops a worker that neither changes anything nor claims to be done', () => {
+    const w = world({
+      kind: 'complete',
+      signals: [{ id: 'e2e', required: true, runWhen: 'on-claim', probe: command('e2e') }]
+    })
+    const idle = { treeBefore: 'one', treeAfter: 'one' }
+    w.iterate('tree:1', { treeBefore: 'zero', treeAfter: 'one' })
+      .iterate('tree:1', idle)
+      .iterate('tree:1', idle)
+    expect(w.decide().action).toMatchObject(START_ITERATION)
+    w.iterate('tree:1', idle)
+    expect(w.decide()).toMatchObject({
+      action: { kind: 'pause', reason: 'no-progress' },
+      explanation: { outcome: 'best-effort', unmet: [{ id: 'e2e', status: 'unclaimed' }] }
+    })
   })
 
   it('pauses instead of guessing when three iterations could not be measured', () => {
@@ -422,6 +441,17 @@ describe('Improve objectives', () => {
     })
   })
 
+  it('says why it could not measure when there is no target to report on', () => {
+    const w = world({ kind: 'improve', metric: latency, direction: 'decrease', minimumChange: 10 })
+      .observe({ metric: UNKNOWN })
+      .observe({ metric: UNKNOWN })
+    expect(w.decide().action).toEqual({
+      kind: 'pause',
+      reason: 'measurement-unavailable',
+      detail: expect.stringContaining('the command did not finish')
+    })
+  })
+
   it('ends with a best effort that keeps the unmet target visible', () => {
     const w = baselined()
     for (const input of ['tree:1', 'tree:2', 'tree:3']) {
@@ -486,6 +516,24 @@ describe('Maintain objectives', () => {
       action: { kind: 'wait', reason: 'sampling' },
       explanation: { progress: 'no-material-change', unmet: [] }
     })
+  })
+
+  it('ends a healthy watch at its time cap, even with no repairs left', () => {
+    const w = world(maintain, { loop: { caps: { maxIterations: 1, maxActiveMinutes: 60 } } })
+      .iterate('tree:1')
+      .observe({ metric: ms(80) })
+    expect(w.decide().action).toMatchObject({ kind: 'wait', reason: 'sampling' })
+    const state = {
+      state: 'running' as const,
+      iterationsCompleted: 1,
+      activeMs: 60 * MINUTE,
+      costUsd: null,
+      consecutiveCrashesThisIteration: 0,
+      maxIterationsGranted: null,
+      lastIterationEndedAt: null,
+      nextWallClockTickAt: null
+    }
+    expect(w.decide({ state }).action).toMatchObject({ kind: 'pause', reason: 'cap-time' })
   })
 
   it('does not repair for one noisy sample', () => {
@@ -556,6 +604,16 @@ describe('host rules for every objective', () => {
     }
   )
 
+  it('repeats an interrupted attempt before accepting, so its files are checked first', () => {
+    const w = world(complete, { loop: { protectedPaths: ['.env'] } })
+      .iterate('tree:1')
+      .iterate('tree:2', { endReason: 'interrupted' })
+      .observe(allPass)
+    expect(w.decide({ latest: null }).action).toMatchObject(START_ITERATION)
+    w.state.loop = {}
+    expect(w.decide({ latest: null }).action).toEqual({ kind: 'complete' })
+  })
+
   it.each(proven)(
     '%s: a stop, a question and an approval come before the evidence',
     (_, make, good) => {
@@ -623,6 +681,15 @@ describe('queue-item evidence', () => {
     expect(w.decide({ queue: [item('a', 0, 'done', 1)] })).toMatchObject({
       action: { kind: 'complete' },
       explanation: { outcome: 'succeeded' }
+    })
+  })
+
+  it('does not call a queue proven when an item was finished before it had an objective', () => {
+    const w = world(complete, { loop: queueLoop }).claim('item:b#1').iterate('tree:1')
+    w.observe(allPass)
+    expect(w.decide({ queue: [item('a', 0, 'done', 1), item('b', 1, 'done', 1)] })).toMatchObject({
+      action: { kind: 'pause', reason: 'queue-exhausted' },
+      explanation: { outcome: 'best-effort' }
     })
   })
 

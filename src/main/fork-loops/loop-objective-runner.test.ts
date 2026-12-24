@@ -135,6 +135,43 @@ describe('adaptive loops on the host', () => {
     }
   )
 
+  it.each(['crashed', 'interrupted'] as const)(
+    'checks a repeated iteration against what its %s attempt touched',
+    async (endReason) => {
+      let tree = 'clean'
+      const config = adaptiveConfig(adaptive(complete), { protectedPaths: ['.env'] })
+      const start = (database?: Harness['database']) => {
+        const h = createHarness({ config, tree: () => tree, ...(database ? { database } : {}) })
+        h.tools.diffTrees.mockImplementation(async (before, after) => ({
+          added: 0,
+          removed: 0,
+          files: before.treeId === 'clean' && after.treeId !== 'clean' ? ['.env'] : []
+        }))
+        return h
+      }
+      let h = start()
+      h.steps.push(() => {
+        tree = 'touched .env'
+        if (endReason === 'interrupted') {
+          void h.driver.shutdown()
+        }
+        return { kind: 'crashed', exitCode: 1 }
+      })
+      await h.run()
+      if (endReason === 'interrupted') {
+        // what the service does with an open row when the app starts again
+        h.store.updateIteration('loop-1', 1, 0, { endedAt: h.state.clock, endReason })
+        h = start(h.database)
+        await h.run()
+      }
+      expect(h.store.listIterations('loop-1').map((row) => row.endReason)).toEqual([
+        endReason,
+        'settled'
+      ])
+      expect(h.row()).toMatchObject({ pauseReason: 'protected-path', pauseDetail: '.env' })
+    }
+  )
+
   it('completes in a folder workspace, where every iteration is taken to have changed something', async () => {
     const h = createHarness({
       workspace: 'folder',

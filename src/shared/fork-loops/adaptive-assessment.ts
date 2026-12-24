@@ -19,6 +19,7 @@ import {
   type ScopeEvidence
 } from './adaptive-evidence-groups'
 import type { ObservationReason } from './loop-decision-rules'
+import { isNoProgress } from './loop-progress'
 import { LOOP_NO_PROGRESS_ITERATIONS } from './loop-types'
 
 /** What the evidence says, before caps, approvals and pacing have their say. */
@@ -73,7 +74,11 @@ export function describeUnmet(unmet: readonly UnmetItem[]): string {
     .join('; ')
 }
 
-/** Reads the last iterations' outcomes: did all of them fail to advance, or fail to be readable? */
+/**
+ * Reads the last iterations' outcomes: did all of them fail to advance, or fail to be readable?
+ * Iterations nobody measured, such as ones an `on-claim` signal still waits for, stall like a
+ * Standard loop's: only when they changed nothing.
+ */
 function recentRun(
   evidence: ScopeEvidence,
   outcomes: ReadonlyMap<EvidenceGroup, GroupOutcome>
@@ -83,7 +88,9 @@ function recentRun(
   )
   const full = recent.length === LOOP_NO_PROGRESS_ITERATIONS
   return {
-    stalled: full && recent.every((o) => o !== undefined && !o.advanced && !o.unreadable),
+    stalled:
+      (full && recent.every((o) => o !== undefined && !o.advanced && !o.unreadable)) ||
+      (recent.every((o) => o === undefined) && isNoProgress(evidence.settled, null)),
     unreadable: full && recent.every((o) => o?.unreadable === true)
   }
 }
@@ -299,6 +306,10 @@ export function assessImprove(
     detail: [
       describe('baseline', baselineReading),
       describe('best verified', bestReading),
+      // with a target, the unmet target below already says why
+      ...(objective.target === undefined && metricEvidence.status === 'unavailable'
+        ? [`could not measure (${metricEvidence.detail ?? 'workspace unknown'})`]
+        : []),
       ...(unmet.length === 0 ? [] : [`missing ${describeUnmet(unmet)}`])
     ].join('; '),
     progress: outcomes.get(current)?.verdict ?? null,

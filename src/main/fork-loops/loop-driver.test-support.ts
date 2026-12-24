@@ -1,5 +1,10 @@
 import { vi } from 'vitest'
-import type { CheckOutcome, EvaluatorVerdict, LoopConfig } from '../../shared/fork-loops/loop-types'
+import type {
+  CheckOutcome,
+  EvaluatorVerdict,
+  LoopConfig,
+  TreeSnapshot
+} from '../../shared/fork-loops/loop-types'
 import type { RuntimeTerminalCreate } from '../../shared/runtime-terminal-contracts'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import { LoopDatabase, type LoopInsert, type StoredLoop } from './loop-database'
@@ -183,7 +188,7 @@ export function createHarness(options: {
       tree += 1
       return { treeId: options.tree?.() ?? `tree-${tree}`, headSha: 'head' }
     }),
-    diffTrees: vi.fn(async () => ({
+    diffTrees: vi.fn(async (_before: TreeSnapshot, _after: TreeSnapshot) => ({
       added: 3,
       removed: 1,
       files: options.diffFiles ?? ['src/app.ts']

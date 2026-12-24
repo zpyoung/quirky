@@ -18,6 +18,7 @@ import {
   pause,
   requestPause,
   resolveNextPrompt,
+  timeCapPause,
   usageLimitAction,
   type AdaptiveDecisionContext,
   type DecideNextInput,
@@ -74,10 +75,18 @@ function budgetAction(input: DecideNextInput, assessment: ObjectiveAssessment): 
     : usageLimitAction(loop, latest, now)
 }
 
-/** Watching uses time but no iterations or spend, so those caps wait until a repair is due. */
-function watchCap(input: DecideNextInput): LoopAction | null {
-  const capped = capPause(input, input.latest)
-  return capped?.kind === 'pause' && capped.reason === 'cap-time' ? capped : null
+/** A worker that never settled was never diffed, so what it touched cannot be accepted yet. */
+function hasUncheckedAttempt({ loop, history }: DecideNextInput): boolean {
+  const last = history.at(-1)
+  return (
+    (loop.protectedPaths?.length ?? 0) > 0 && last !== undefined && last.endReason !== 'settled'
+  )
+}
+
+/** Items finished before the queue's evidence was theirs, which nothing has proven. */
+function unprovenItemCount(input: DecideNextInput, context: AdaptiveDecisionContext): number {
+  const proven = new Set(context.observations.map(({ scope }) => scope))
+  return (input.queue ?? []).filter((item) => !proven.has(queueClaimKey(item))).length
 }
 
 function workAction(input: DecideNextInput, assessment: ObjectiveAssessment): LoopAction {
@@ -100,7 +109,7 @@ function assessmentAction(
   switch (next.kind) {
     case 'observe':
       return (
-        (next.reason === 'sample' ? watchCap(input) : holdWait(input.hold)) ?? {
+        (next.reason === 'sample' ? timeCapPause(input) : holdWait(input.hold)) ?? {
           kind: 'observe',
           signals: next.signals,
           reason: next.reason
@@ -109,7 +118,8 @@ function assessmentAction(
     case 'accept':
       return queueItemId === null ? { kind: 'complete' } : { kind: 'finish-item', queueItemId }
     case 'watch':
-      return watchCap(input) ?? { kind: 'wait', until: next.until, reason: 'sampling' }
+      // watching spends no iterations or money, so those caps wait until a repair is due
+      return timeCapPause(input) ?? { kind: 'wait', until: next.until, reason: 'sampling' }
     case 'unmeasurable':
       return pause('measurement-unavailable', assessment.detail)
     case 'work':
@@ -122,11 +132,12 @@ function nextItemAction(
   input: DecideNextInput,
   adaptive: AdaptiveLoopConfig,
   constraints: readonly HardConstraint[],
-  assessment: ObjectiveAssessment
+  assessment: ObjectiveAssessment,
+  unproven: number
 ): LoopAction {
   const next = resolveNextPrompt(input)
   if ('exhausted' in next) {
-    return { kind: 'complete' }
+    return unproven > 0 ? pause('queue-exhausted', assessment.detail) : { kind: 'complete' }
   }
   const { promptSource } = next
   if (adaptive.objective.kind === 'complete' || promptSource === 'repeat') {
@@ -221,15 +232,29 @@ export function decideAdaptive(
   const evidence = collectScopeEvidence(context, input.history, scope ?? 'item:none')
   const assessed = assess(input, adaptive, evidence)
   const emptied = scope === null && 'exhausted' in resolveNextPrompt(input)
-  const assessment: ObjectiveAssessment = emptied
-    ? { ...assessed, detail: 'no queue items remain', unmet: [] }
-    : assessed
+  const unproven = emptied ? unprovenItemCount(input, context) : 0
+  const assessment = ((): ObjectiveAssessment => {
+    if (emptied) {
+      const detail =
+        unproven > 0
+          ? `queue items finished without evidence: ${unproven}`
+          : 'no queue items remain'
+      return { ...assessed, detail, unmet: [] }
+    }
+    return assessed.next.kind === 'accept' && hasUncheckedAttempt(input)
+      ? {
+          ...assessed,
+          next: { kind: 'work' },
+          detail: `${assessed.detail}; the unfinished attempt is unchecked for protected paths`
+        }
+      : assessed
+  })()
   const action =
     interruptionAction(input) ??
     unreviewedHits(input, context.reviewedHitsThrough) ??
     (input.latest ? requestPause(input.latest) : null) ??
     (scope === null
-      ? nextItemAction(input, adaptive, adaptive.constraints ?? [], assessment)
+      ? nextItemAction(input, adaptive, adaptive.constraints ?? [], assessment, unproven)
       : assessmentAction(input, assessment, inFlight?.id ?? null))
   return { action, explanation: explain(action, assessment, context, adaptive, evidence, scope) }
 }

@@ -6,7 +6,8 @@ import type {
   IterationEndReason,
   IterationPhase,
   IterationRecord,
-  LoopRuntimeState
+  LoopRuntimeState,
+  TreeSnapshot
 } from '../../shared/fork-loops/loop-types'
 import { errorMessage } from './loop-agent-session'
 import type { StoredIteration, StoredLoop } from './loop-database'
@@ -179,6 +180,17 @@ export async function logIteration(
   }
 }
 
+/**
+ * The workspace before the first prompt since the last settled iteration. A crashed or interrupted
+ * attempt is never diffed, so the retry that settles answers for what both of them touched.
+ */
+export function uncheckedSince(rows: readonly StoredIteration[]): TreeSnapshot | null {
+  const treeId = rows
+    .slice(rows.findLastIndex((row) => row.endReason === 'settled') + 1)
+    .find((row) => row.promptSent !== '')?.treeBefore
+  return treeId ? { treeId, headSha: null } : null
+}
+
 export type GatherArgs = {
   ctx: IterationContext
   tools: LoopEvidenceTools
@@ -216,13 +228,18 @@ export async function gatherIterationEvidence(args: GatherArgs): Promise<Gathere
   const after = ws ? await tools.snapshotTree(ws) : null
   const diff = ctx.before && after && ws ? await tools.diffTrees(ctx.before, after, ws) : null
   const protectedPaths = config.protectedPaths ?? []
+  const since = ctx.uncheckedSince
+  let guarded = diff
+  if (protectedPaths.length > 0 && since !== undefined && since?.treeId !== ctx.before?.treeId) {
+    guarded = since && after && ws ? await tools.diffTrees(since, after, ws) : null
+  }
   // keyed off the loop row so a failed target resolution cannot read as "nothing protected was touched"
   // an adaptive result is accepted by the host, so a folder it cannot diff is unverified too
   const mustVerify = ctx.loop.workspaceKind === 'git' || config.adaptive !== undefined
   const hits =
-    mustVerify && protectedPaths.length > 0 && diff === null
+    mustVerify && protectedPaths.length > 0 && guarded === null
       ? [PROTECTED_PATHS_UNVERIFIED]
-      : protectedPathHits(diff?.files ?? [], protectedPaths)
+      : protectedPathHits(guarded?.files ?? [], protectedPaths)
   const check = config.done.check
   const claimed = markers.some((marker) => marker.kind === 'done')
   let checkOutcome: CheckOutcome | null = null

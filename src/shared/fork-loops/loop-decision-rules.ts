@@ -106,6 +106,13 @@ function costUnmeasurable(
     : state.iterationsCompleted > 0 && state.costUsd === null
 }
 
+export function timeCapPause({ loop, state }: DecideNextInput): LoopAction | null {
+  const { maxActiveMinutes } = loop.caps
+  return maxActiveMinutes !== undefined && state.activeMs >= maxActiveMinutes * MS_PER_MINUTE
+    ? pause('cap-time')
+    : null
+}
+
 export function capPause(
   input: DecideNextInput,
   latest: IterationEvidence | null
@@ -115,10 +122,11 @@ export function capPause(
   if (maxIterations !== undefined && state.iterationsCompleted >= maxIterations) {
     return pause('cap-iterations')
   }
-  const { maxActiveMinutes, maxCostUsd } = loop.caps
-  if (maxActiveMinutes !== undefined && state.activeMs >= maxActiveMinutes * MS_PER_MINUTE) {
-    return pause('cap-time')
+  const timedOut = timeCapPause(input)
+  if (timedOut) {
+    return timedOut
   }
+  const { maxCostUsd } = loop.caps
   if (maxCostUsd !== undefined && state.costUsd !== null && state.costUsd >= maxCostUsd) {
     return pause('cap-cost')
   }

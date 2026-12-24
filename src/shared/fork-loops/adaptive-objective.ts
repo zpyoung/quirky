@@ -10,7 +10,7 @@ const EvidenceIdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/)
 const LabelSchema = z.string().min(1).max(200)
 const TimeoutSecondsSchema = z.number().int().min(1).max(600)
 
-const CommandProbeShape = {
+const CommandProbeFields = {
   command: z.string().min(1),
   timeoutSeconds: TimeoutSecondsSchema
 }
@@ -19,13 +19,13 @@ const CommandProbeShape = {
  * A command whose last output line is the reading: a bare number, or a JSON object when `field`
  * names the dotted path of the number.
  */
-const MetricProbeShape = {
-  ...CommandProbeShape,
+const MetricProbeFields = {
+  ...CommandProbeFields,
   field: z.string().min(1).optional(),
   unit: z.string().min(1).max(40)
 }
 
-const CommandProbeSchema = z.object({ kind: z.literal('command'), ...CommandProbeShape }).strict()
+const CommandProbeSchema = z.object({ kind: z.literal('command'), ...CommandProbeFields }).strict()
 
 function boundsAreOrdered(bounds: { min?: number; max?: number }): boolean {
   return (
@@ -66,7 +66,7 @@ export const HardConstraintSchema = z
     probe: z.discriminatedUnion('kind', [
       CommandProbeSchema,
       z
-        .object({ kind: z.literal('metric'), ...MetricProbeShape, bounds: MetricBoundsSchema })
+        .object({ kind: z.literal('metric'), ...MetricProbeFields, bounds: MetricBoundsSchema })
         .strict()
     ])
   })
@@ -76,7 +76,7 @@ export type HardConstraint = z.infer<typeof HardConstraintSchema>
 export const ObjectiveMetricSchema = z
   .object({
     label: LabelSchema.optional(),
-    ...MetricProbeShape,
+    ...MetricProbeFields,
     /** Readings that must agree before the host believes a gain, a regression or a drift. */
     confirmReadings: z.number().int().min(1).max(10).optional()
   })

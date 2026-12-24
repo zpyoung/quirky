@@ -169,6 +169,8 @@ Lease takeover: [lease-store.test.ts](../../src/main/fork-heimdall/lease-store.t
 | Terminal states     | `completed`, `stopped`. `paused` can be resumed                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 After a host restart nothing runs until a person resumes, and resuming repeats the interrupted iteration.
+An adaptive loop measures first and may finish without repeating it. With protected paths it always repeats
+it, and checks what every attempt since the last settled iteration touched.
 **Test**: "pauses loops left running, closes their open iteration, and never auto-resumes" in
 [loop-service.test.ts](../../src/main/fork-loops/loop-service.test.ts), and "reproduces every stored decision
 after a restart" in
