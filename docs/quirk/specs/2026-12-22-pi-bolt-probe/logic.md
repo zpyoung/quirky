@@ -143,4 +143,6 @@ These come from public docs and Pi-Bolt's source. Nothing has been tested on the
 
 **Status:** Approved 2026-12-22
 
-**Amendments:** None
+**Amendments:**
+
+- **2026-12-24, FAB-39.** The Claude checks no longer run every time. They run only with `--claude` and are otherwise recorded as skipped. The local checks also run in CI on pinned releases, and the app can read the report. [tech.md](tech.md#compatibility-report) describes the report, the new checks and the module map.
