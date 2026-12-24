@@ -106,6 +106,10 @@ async function readRepositoryMergeMetadata(
       rebaseMergeAllowed
       squashMergeAllowed
       autoMergeAllowed
+      defaultBranchRef { name }
+      pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) {
+        nodes { number headRefName isCrossRepository }
+      }
       mergeQueue(branch: $branch) { id }
       ref(qualifiedName: $qualified) {
         rules(first: 50) { nodes { type${withRuleMergeMethods ? ' parameters { ... on PullRequestParameters { allowedMergeMethods } }' : ''} } }
@@ -119,6 +123,10 @@ async function readRepositoryMergeMetadata(
       rebaseMergeAllowed
       squashMergeAllowed
       autoMergeAllowed
+      defaultBranchRef { name }
+      pullRequests(first: 100, states: OPEN, orderBy: {field: UPDATED_AT, direction: DESC}) {
+        nodes { number headRefName isCrossRepository }
+      }
     }
   }`
   const runQuery = async (withRuleMergeMethods: boolean): Promise<string> => {
@@ -162,6 +170,10 @@ async function readRepositoryMergeMetadata(
           rebaseMergeAllowed?: unknown
           squashMergeAllowed?: unknown
           autoMergeAllowed?: unknown
+          defaultBranchRef?: { name?: unknown } | null
+          pullRequests?: {
+            nodes?: { number?: unknown; headRefName?: unknown; isCrossRepository?: unknown }[]
+          } | null
           mergeQueue?: { id?: unknown } | null
           ref?: {
             rules?: {
@@ -200,12 +212,32 @@ async function readRepositoryMergeMetadata(
         : null,
       autoMergeAllowed:
         typeof repository?.autoMergeAllowed === 'boolean' ? repository.autoMergeAllowed : null,
-      ...(mergeMethodSettings ? { mergeMethodSettings } : {})
+      ...(mergeMethodSettings ? { mergeMethodSettings } : {}),
+      ...(typeof repository?.defaultBranchRef?.name === 'string' && repository.defaultBranchRef.name
+        ? { defaultBranchName: repository.defaultBranchRef.name }
+        : {}),
+      ...(Array.isArray(repository?.pullRequests?.nodes)
+        ? {
+            openPullRequests: repository.pullRequests.nodes.flatMap((pr) =>
+              Number.isSafeInteger(pr.number) &&
+              typeof pr.number === 'number' &&
+              pr.number > 0 &&
+              typeof pr.headRefName === 'string' &&
+              pr.isCrossRepository === false
+                ? [{ number: pr.number, headRefName: pr.headRefName }]
+                : []
+            )
+          }
+        : {})
     }
     // Why: a payload without `repository` is all-unknown; keep it on the short TTL so it retries once the condition clears.
     publish(
       value,
-      repository ? MERGE_QUEUE_CACHE_TTL_MS : MERGE_QUEUE_UNKNOWN_CACHE_TTL_MS,
+      repository
+        ? value.openPullRequests
+          ? 120_000
+          : MERGE_QUEUE_CACHE_TTL_MS
+        : MERGE_QUEUE_UNKNOWN_CACHE_TTL_MS,
       Boolean(repository)
     )
     return value

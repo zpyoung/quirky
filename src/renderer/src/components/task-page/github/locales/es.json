@@ -1,0 +1,10 @@
+{
+  "github": {
+    "merge": {
+      "waitingForParent": "Esperando a #{{number}}",
+      "waitingForParentDescription": "El destino es {{branch}}. Fusiona #{{number}} y revisa la rama base de esta solicitud antes de fusionarla.",
+      "destinationConfirmation": "Se fusionará en {{branch}} en GitHub.",
+      "destination": "En {{branch}}"
+    }
+  }
+}

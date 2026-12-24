@@ -34,6 +34,8 @@ export type GitHubWorkItem = {
   authorAvatarUrl?: string
   branchName?: string
   baseRefName?: string
+  /** An open same-repository PR whose head is this PR's merge destination. */
+  mergeDependency?: { number: number; headRefName: string }
   // Why: PR checks are keyed by head commit; carrying this lets task rows use
   // the cached check-runs endpoint instead of one `gh pr checks` call per row.
   headSha?: string
