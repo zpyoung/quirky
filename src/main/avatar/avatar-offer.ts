@@ -57,6 +57,24 @@ export function resolveAvatarItem(holdKey: string): void {
   }
 }
 
+/** True when this host's open item under `holdKey` was recorded before `atMs`. */
+export function hasAvatarItemOlderThan(holdKey: string, atMs: number): boolean {
+  try {
+    const item = getNeedsYouLedger()?.openItemForHoldKey(holdKey)
+    return item !== null && item !== undefined && item.createdAt < atMs
+  } catch (error) {
+    warn('read an item', error)
+    return false
+  }
+}
+
+/** Ends an open item that belongs to an earlier wait than the one starting at `atMs`. */
+export function resolveAvatarItemOlderThan(holdKey: string, atMs: number): void {
+  if (hasAvatarItemOlderThan(holdKey, atMs)) {
+    resolveAvatarItem(holdKey)
+  }
+}
+
 /** Every open item whose key `matches` is resolved, for a source deleted with its items. */
 export function resolveAvatarItemsWhere(matches: (holdKey: string) => boolean): void {
   try {

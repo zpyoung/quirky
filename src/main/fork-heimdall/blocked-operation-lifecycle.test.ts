@@ -4,7 +4,7 @@ import type {
   BlockedOperationCommand
 } from '../../shared/fork-heimdall/blocked-operation'
 import { BLOCKED_OPERATION_HANDOFF_FIXTURE } from '../../shared/fork-heimdall/blocked-operation-handoff-fixture'
-import { getLatestEscalations } from '../../shared/fork-heimdall/ledger-queries'
+import { getLatestApproval, getLatestEscalations } from '../../shared/fork-heimdall/ledger-queries'
 import type { LedgerEntry } from '../../shared/fork-heimdall/ledger-types'
 import type { Deviation } from '../../shared/fork-heimdall/owner/deviation'
 import { HEIMDALL_CHANNELS, BlockedOperationsResultSchema } from '../../shared/fork-heimdall/api'
@@ -13,7 +13,11 @@ import { eraseRpcMethods, isStreamingMethod } from '../runtime/rpc/core'
 import { HEIMDALL_METHODS } from '../runtime/rpc/methods/fork-heimdall/heimdall'
 import { bindHeimdallKernel } from '../runtime/rpc/methods/fork-heimdall/kernel-binding'
 import { QuirkyRuntimeService } from '../runtime/quirky-runtime'
-import { HEIMDALL_OPERATOR_RESPONDER } from './blocked-operation-projection'
+import {
+  HEIMDALL_ENGINE_RESPONDER,
+  HEIMDALL_OPERATOR_RESPONDER,
+  heimdallBlockedOperations
+} from './blocked-operation-projection'
 import { HeimdallKernelHost } from './kernel-host'
 import { enrollmentInput, harness, kind } from './kernel-service-test-harness'
 import {
@@ -35,6 +39,8 @@ vi.mock('../avatar/avatar-offer', () => ({
   offerToAvatar: offer,
   isHeldByAvatar: () => false,
   resolveAvatarItem: () => {},
+  hasAvatarItemOlderThan: () => false,
+  resolveAvatarItemOlderThan: () => {},
   resolveAvatarItemsWhere: () => {}
 }))
 vi.mock('./owner/owner-session', () => ({
@@ -495,6 +501,101 @@ describe('Heimdall blocked operations', () => {
       openedAtMs: null,
       wait: { policy: 'indefinite' }
     })
+  })
+
+  it('dates a cancellation at the stop, not at the last thing the wait recorded', async () => {
+    const w = await world()
+    const watcherId = await enroll(w)
+    await timeOutOwner(w, watcherId)
+    const stoppedAtMs = w.clock.now + 1_000
+    // an earlier release's disarm, which left the escalated row unresolved
+    w.ledgerStore.append({
+      eventId: 'old-disarm',
+      watcherId,
+      atMs: stoppedAtMs,
+      origin: 'owner',
+      class: 'fact',
+      kind: 'escalation',
+      escalationId: 'control-disarm:old',
+      escalationKind: 'control-disarm',
+      status: 'resolved',
+      foldCount: 1
+    })
+
+    const operation = heimdallBlockedOperations(
+      w.enrollmentStore.get(watcherId)!,
+      w.ledgerStore.read(watcherId)
+    ).find((candidate) => candidate.kind === 'owner-decision')
+
+    expect(operation?.settled).toEqual({ disposition: 'cancelled', atMs: stoppedAtMs })
+    expect(operation?.history.at(-1)).toMatchObject({
+      event: 'settled',
+      disposition: 'cancelled',
+      atMs: stoppedAtMs
+    })
+  })
+
+  it('names no one to act on a deviation when no owner is configured', async () => {
+    const w = await world()
+    const enrolled = await w.service.enroll(
+      enrollmentInput({ wallClockActiveMs: 100_000_000, turns: 100 })
+    )
+    if (enrolled.status !== 'enrolled') {
+      throw new Error('expected enrollment')
+    }
+    const watcherId = enrolled.entry.enrollment.watcherId
+    recordDeviation(w.record, watcherId, DEVIATION)
+    await tick(w, watcherId)
+
+    expect(await onlyOperation(w, watcherId, 'owner-decision')).toMatchObject({
+      responder: HEIMDALL_ENGINE_RESPONDER,
+      allowedActions: [],
+      fallback: 'none'
+    })
+    expect(offer).not.toHaveBeenCalled()
+  })
+
+  it('gives a new approval wait nothing from the one approved before it', async () => {
+    const w = await world()
+    const watcherId = await enroll(w)
+    const scope = (contentIdentity: string) => ({
+      actionKind: 'merge',
+      contentIdentity,
+      evidenceKey: 'merge:1'
+    })
+    const hold = (eventId: string, contentIdentity: string) =>
+      w.ledgerStore.append({
+        eventId,
+        watcherId,
+        atMs: w.clock.now,
+        origin: 'owner',
+        class: 'fact',
+        kind: 'escalation',
+        escalationId: 'approval-1',
+        escalationKind: 'awaiting-approval',
+        status: 'open',
+        foldCount: 1,
+        approvalScope: scope(contentIdentity)
+      })
+    hold('first-hold', 'revision-1')
+    const earlier = await onlyOperation(w, watcherId, 'user-approval')
+    const { watcher } = await w.service.detail({
+      watcherId,
+      connectionId: null,
+      pairingRevision: null
+    })
+    await w.service.command({
+      target: watcher.target,
+      expectedOwner: watcher.ownerFence,
+      command: { kind: 'approve', scope: scope('revision-1') }
+    })
+    hold('second-hold', 'revision-2')
+
+    const later = await onlyOperation(w, watcherId, 'user-approval')
+    expect(later.occurrenceId).not.toBe(earlier.occurrenceId)
+    expect(later).toMatchObject({ allowedActions: ['approve'], settled: null })
+    expect(later.history.map((event) => event.event)).toEqual(['opened'])
+    expect(getLatestApproval(w.ledgerStore.read(watcherId), scope('revision-2'))).toBeNull()
   })
 
   it('reports wait age, transfers and the final disposition in the tick trace', async () => {

@@ -84,8 +84,8 @@ function resolveSettledWatcherItem(entry: LedgerEntry): void {
     entry.kind === 'escalation' &&
     (entry.status === 'resolved' ||
       entry.status === 'acknowledged' ||
-      // an answered escalation reopens for the owner, and its next escalation must notify again
-      (entry.status === 'open' && entry.humanReply !== undefined && entry.foldCount === 1))
+      // an owner deviation is yours only while escalated; its next escalation must notify again
+      (entry.status === 'open' && entry.escalationKind === 'owner-deviation'))
   ) {
     resolveAvatarItem(watcherHoldKey({ watcherId: entry.watcherId, entryId: entry.escalationId }))
   }

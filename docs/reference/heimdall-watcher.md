@@ -334,7 +334,14 @@ evidence references, its one responder, the allowed actions, a wait policy, a fa
 history. The **occurrence** changes when the same subject blocks again, the **generation** when the
 responder changes, and the **revision** with every durable change. A wait on a person is
 `indefinite` by policy. A pause has no recorded start time, so its wait age is unknown. Disarming a
-watcher or finishing it cancels what was waiting; nothing resumes it automatically.
+watcher or finishing it cancels what was waiting, dated at the stop; nothing resumes it
+automatically. After a re-arm, a deviation that is still there is a new occurrence with its own owner
+turns. An escalation whose deviation record this build cannot decode offers only `resume`.
+
+**Needs you.** An escalation's item ends when the escalation is answered, resumed or cancelled, once
+that change commits, so the next escalation is announced as a new item. An item that an earlier
+release left open for an earlier occurrence is replaced when the occurrence is next read; answering
+the old one is refused and the new one can be answered.
 
 Only `answer` is settled through this contract. Every other action stays on its existing command,
 with that command's approval and capability checks. Seeing or holding an operation grants no write,
@@ -360,8 +367,10 @@ owner-escalation park.
   to a later recurrence of the same escalation.
 - A desktop forwarding to an older owner does the same. An unreachable or unverified owner is an
   error, never a reason to fall back.
-- A connection that did not negotiate the capability reads identity and state only: no reason,
-  evidence or operation ids.
+- `heimdall:blockedOperations` omits the reason, evidence and operation ids for a connection that
+  did not negotiate the capability. This is version negotiation, not access control: the capability
+  is the client's own claim, and `heimdall:detail`, under the same `workspace` permission, returns
+  the ledger those fields come from.
 - Older clients keep `answer-escalation` unchanged. No ledger schema changed. An older host ignores
   the new keys, and may drop them if it rewrites an entry.
 
@@ -371,8 +380,10 @@ you saw earlier.
 
 **In the trace.** Each tick trace lists, under `snapshot.blockedOperations`, every current
 occurrence's kind, responder, wait age, number of transfers and disposition (`waiting`, `resolved`,
-`resumed` or `cancelled`). A disarmed or terminal watcher does not tick, so that final cancellation
-is visible in the operation itself and not in a trace.
+`resumed` or `cancelled`). The decision trace panel groups ticks that differ only in wait age. A
+disarmed or terminal watcher does not tick: after a re-arm the first tick reports `cancelled`, unless
+the same subject has already blocked again, and a terminal watcher's cancellation is visible only in
+the operation itself.
 
 `blocked-operation-handoff-fixture.ts`, beside the contract, is data for other consumers: one
 occurrence read before and after a transfer, the next occurrence, and the verdict for each replay.

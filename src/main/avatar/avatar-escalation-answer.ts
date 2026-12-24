@@ -47,7 +47,13 @@ export async function answerWaitingEscalation(
   }
   const operation = answerableBlockedOperation(operations, input.escalationId)
   if (!operation) {
-    return { status: 'not-waiting', detail: 'That escalation is no longer waiting.' }
+    const waiting = operations.some((candidate) => candidate.subjectId === input.escalationId)
+    return {
+      status: 'not-waiting',
+      detail: waiting
+        ? 'That escalation cannot be answered; resume the watcher instead.'
+        : 'That escalation is no longer waiting.'
+    }
   }
   if (
     input.shownAtMs !== null &&

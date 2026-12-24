@@ -55,16 +55,17 @@ export function heimdallBlockedOperationScope(
   }
 }
 
-/** A disarm or terminal entry after this position ended whatever was waiting there. */
-function stoppedAfter(ledger: WatcherLedger, eventId: string): boolean {
+/** When a disarm or terminal entry after this position ended whatever was waiting there. */
+function stoppedAtAfter(ledger: WatcherLedger, eventId: string): number | null {
   const from = ledger.entries.findIndex((entry) => entry.eventId === eventId)
-  return ledger.entries
+  const stop = ledger.entries
     .slice(from + 1)
-    .some(
+    .find(
       (entry) =>
         entry.kind === 'terminal' ||
         (entry.kind === 'escalation' && entry.escalationKind === 'control-disarm')
     )
+  return stop?.atMs ?? null
 }
 
 /** Disarm resolves every open row and then writes its marker, with nothing else in between. */
@@ -141,8 +142,8 @@ function ownerDeviationSteps(
         kind: 'owner-decision',
         reason,
         responder: HEIMDALL_OPERATOR_RESPONDER,
-        // only the parked escalation accepts an answer
-        allowedActions: parked ? ['answer'] : [],
+        // only the parked escalation accepts an answer, and only a readable one can record it
+        allowedActions: parked ? [decoded ? 'answer' : 'resume'] : [],
         wait: { policy: 'indefinite' },
         fallback: 'none'
       }
@@ -160,7 +161,7 @@ function ownerDeviationSteps(
           nextWakeAtMs: wakeAt,
           escalationDeadlineMs: retried ? wakeAt : null
         },
-        fallback: retried ? 'escalate-to-user' : 're-wake'
+        fallback: !enrollment.owner ? 'none' : retried ? 'escalate-to-user' : 're-wake'
       }
     }
     const answered =
@@ -187,7 +188,7 @@ function fold(
   ledger: WatcherLedger,
   identity: BlockedOperationIdentity,
   steps: BlockedOperationStep[],
-  terminal: boolean
+  terminalAtMs: number | null
 ): BlockedOperation | null {
   const [first, ...rest] = steps
   if (!first) {
@@ -195,14 +196,21 @@ function fold(
   }
   const operation = foldBlockedOperation(identity, [first, ...rest])
   const last = rest.at(-1) ?? first
-  if (operation.settled === null && (terminal || stoppedAfter(ledger, last.ref))) {
-    return {
-      ...operation,
-      allowedActions: [],
-      settled: { disposition: 'cancelled', atMs: last.atMs }
-    }
+  const atMs = stoppedAtAfter(ledger, last.ref) ?? terminalAtMs
+  if (operation.settled !== null || atMs === null) {
+    return operation
   }
-  return operation
+  const { responder, generation } = operation
+  const disposition = 'cancelled'
+  return {
+    ...operation,
+    allowedActions: [],
+    settled: { disposition, atMs },
+    history: [
+      ...operation.history,
+      { atMs, event: 'settled', responder, generation, operationId: null, disposition }
+    ]
+  }
 }
 
 /**
@@ -215,7 +223,6 @@ export function heimdallBlockedOperations(
   options: { nextWakeAtMs?: number | null } = {}
 ): BlockedOperation[] {
   const scope = heimdallBlockedOperationScope(enrollment)
-  const terminal = enrollment.terminalAtMs !== null
   const latest = getLatestEscalations(ledger)
   const park = latest.find(
     (entry) => entry.status === 'open' && entry.escalationKind === 'park-owner-escalation'
@@ -236,7 +243,7 @@ export function heimdallBlockedOperations(
           ledger,
           identity,
           ownerDeviationSteps(enrollment, ledger, revisions, parkedOn === entry.escalationId),
-          terminal
+          enrollment.terminalAtMs
         )
       )
     } else if (entry.escalationKind === 'awaiting-approval' && entry.approvalScope) {
@@ -250,7 +257,7 @@ export function heimdallBlockedOperations(
           fallback: 'none'
         })
       )
-      operations.push(fold(ledger, identity, steps, terminal))
+      operations.push(fold(ledger, identity, steps, enrollment.terminalAtMs))
     } else if (
       entry.escalationKind.startsWith('park-') &&
       entry.escalationKind !== 'park-owner-escalation'
@@ -265,7 +272,7 @@ export function heimdallBlockedOperations(
           fallback: 'none'
         })
       )
-      operations.push(fold(ledger, identity, steps, terminal))
+      operations.push(fold(ledger, identity, steps, enrollment.terminalAtMs))
     }
   }
   for (const attempt of getUnresolvedAttempts(ledger)) {
@@ -292,9 +299,9 @@ export function heimdallBlockedOperations(
       subjectId: attempt.attemptId,
       occurrenceId: attempt.attemptId
     }
-    operations.push(fold(ledger, identity, [step], terminal))
+    operations.push(fold(ledger, identity, [step], enrollment.terminalAtMs))
   }
-  if (enrollment.paused && !terminal) {
+  if (enrollment.paused && enrollment.terminalAtMs === null) {
     const subjectId = `pause:${enrollment.watcherId}`
     const occurrenceId = `${subjectId}#${enrollment.commandRevision}`
     operations.push(

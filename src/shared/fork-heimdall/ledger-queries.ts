@@ -125,7 +125,7 @@ export function getLatestEscalations(ledger: WatcherLedger): readonly Escalation
   return [...latestById.values()]
 }
 
-/** Revisions of `escalationId` since it was last reopened after settling. */
+/** Revisions of `escalationId` since it was last reopened after settling or a disarm. */
 export function getCurrentEscalationOccurrence(
   ledger: WatcherLedger,
   escalationId: string
@@ -133,7 +133,12 @@ export function getCurrentEscalationOccurrence(
   let revisions: EscalationEntry[] = []
   let settled = false
   for (const entry of ledger.entries) {
-    if (entry.kind !== 'escalation' || entry.escalationId !== escalationId) {
+    if (entry.kind !== 'escalation') {
+      continue
+    }
+    // a disarm ends every wait, including rows it left unresolved
+    settled ||= entry.escalationKind === 'control-disarm' && revisions.length > 0
+    if (entry.escalationId !== escalationId) {
       continue
     }
     const unsettled = entry.status === 'open' || entry.status === 'escalated'

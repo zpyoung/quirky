@@ -421,6 +421,34 @@ describe('avatar_settle', () => {
     ])
   })
 
+  it('keeps the rule on an item its source ended while the action ran', async () => {
+    const saved = save({ kind: 'loop-paused', holdKey: 'loop:loop_1:paused' })
+    const ruleId = confirmedRule()
+    const ending = new AvatarSettlement({
+      stores,
+      rpc: {
+        call: async (hostId, method, params) => {
+          stores.inbox.transition([saved.id], ['held'], (current) => ({
+            ...current,
+            state: 'resolved'
+          }))
+          return runner.run(hostId, method, params)
+        },
+        isPairedHost: () => false,
+        pairedHostIds: () => []
+      },
+      hold: { release: vi.fn(async () => ({ items: [] })) }
+    })
+
+    await ending.run(
+      'avatar_settle',
+      { itemId: saved.id, ruleId, answer: {} },
+      { sessionId: 's', turn: null }
+    )
+
+    expect(stores.inbox.get(saved.id)).toMatchObject({ state: 'settled', settledBy: { ruleId } })
+  })
+
   it('leaves the item as it was when the action fails', async () => {
     const saved = save({ kind: 'loop-paused', holdKey: 'loop:loop_1:paused' })
     const failing = new AvatarSettlement({

@@ -221,7 +221,7 @@ export class AvatarSettlement implements AvatarInHostPort {
         )
       }
     } catch (error) {
-      this.releaseClaim(item.id, resolution, terminalQuestion)
+      this.releaseClaim(item.id, resolution)
       if (error instanceof AvatarItemActionError) {
         throw cannotSettle(error.reason, { itemId: item.id })
       }
@@ -229,7 +229,8 @@ export class AvatarSettlement implements AvatarInHostPort {
     }
     const [settled] = stores.inbox.transition(
       [item.id],
-      terminalQuestion ? [...ANSWERABLE_STATES, 'resolved'] : ANSWERABLE_STATES,
+      // the source can end its own item while the action runs
+      [...ANSWERABLE_STATES, 'resolved'],
       (current) => ({
         ...current,
         state: 'settled',
@@ -394,7 +395,7 @@ export class AvatarSettlement implements AvatarInHostPort {
       body: { itemId: item.id, kind: item.kind, actions, answer }
     })
     this.deps.onResolved?.()
-    return { item: resolved ?? item }
+    return { item: resolved ?? stores.inbox.get(item.id) ?? item }
   }
 
   /**
@@ -538,21 +539,14 @@ export class AvatarSettlement implements AvatarInHostPort {
    * Gives back a claim whose action failed, so the item can be answered or settled again. Matches
    * the item in any open state because the hold may have delivered it directly meanwhile.
    */
-  private releaseClaim(
-    itemId: string,
-    resolution: NeedsYouResolution,
-    sourceMayHaveEnded = false
-  ): void {
-    this.deps.stores.inbox.transition(
-      [itemId],
-      sourceMayHaveEnded ? [...ANSWERABLE_STATES, 'resolved'] : ANSWERABLE_STATES,
-      (current) =>
-        current.resolution?.by === resolution.by && current.resolution.at === resolution.at
-          ? {
-              ...current,
-              resolution: current.state === 'resolved' ? { by: 'source', at: this.now() } : null
-            }
-          : current
+  private releaseClaim(itemId: string, resolution: NeedsYouResolution): void {
+    this.deps.stores.inbox.transition([itemId], [...ANSWERABLE_STATES, 'resolved'], (current) =>
+      current.resolution?.by === resolution.by && current.resolution.at === resolution.at
+        ? {
+            ...current,
+            resolution: current.state === 'resolved' ? { by: 'source', at: this.now() } : null
+          }
+        : current
     )
   }
 

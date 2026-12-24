@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { BlockedOperation } from '../../../shared/fork-heimdall/blocked-operation'
 import {
   getCurrentEscalationOccurrence,
   getLatestEscalations
@@ -9,8 +10,12 @@ import {
   ownerDeviationEscalationId,
   type Deviation
 } from '../../../shared/fork-heimdall/owner/deviation'
-import { offerToAvatar } from '../../avatar/avatar-offer'
-import { heimdallEscalationOfferInput } from '../../avatar/avatar-offer-inputs'
+import {
+  hasAvatarItemOlderThan,
+  offerToAvatar,
+  resolveAvatarItemOlderThan
+} from '../../avatar/avatar-offer'
+import { heimdallEscalationOfferInput, watcherHoldKey } from '../../avatar/avatar-offer-inputs'
 import type { RunnerLedgerStore } from '../runner-state'
 
 export { ownerDeviationEscalationId }
@@ -206,6 +211,19 @@ export type DeviationRecordDependencies = {
   createId(): string
 }
 
+/** Older releases left an escalated row in place on disarm; it no longer waits for anyone. */
+function isStillEscalated(ledger: WatcherLedger, entry: EscalationEntry): boolean {
+  return (
+    entry.status === 'escalated' &&
+    !ledger.entries
+      .slice(ledger.entries.findIndex((candidate) => candidate.eventId === entry.eventId) + 1)
+      .some(
+        (candidate) =>
+          candidate.kind === 'escalation' && candidate.escalationKind === 'control-disarm'
+      )
+  )
+}
+
 /**
  * Records `deviation` as an open escalation, deduping a repeat observation on a later tick the same
  * way a worker escalation dedupes. Returns the entry whether it was newly appended or already open.
@@ -222,7 +240,7 @@ export function recordDeviation(
 ): OwnerDeviationEscalation {
   const ledger = dependencies.ledgerStore.read(watcherId)
   const existing = findOwnerDeviationEscalation(ledger, watcherId, deviation)
-  if (existing && (existing.status === 'open' || existing.status === 'escalated')) {
+  if (existing?.status === 'open' || (existing && isStillEscalated(ledger, existing))) {
     return existing
   }
   const eventId = dependencies.createId()
@@ -297,21 +315,54 @@ export function reRaiseDeviation(
 export const OWNER_HANDOFF_NOTIFIED_EVIDENCE_KIND = 'owner-handoff-notified'
 
 /**
- * Offers a transferred escalation to the attention ledger, then records that it was. The offer is
- * deduped by escalation id, so repeating it after a crash in between adds nothing.
+ * Offers `entry` for your attention. An open item recorded before `sinceMs` belongs to an earlier
+ * wait and is replaced, so this one is announced; a repeat of the same offer adds nothing.
  */
+function offerOwnerEscalation(
+  watcherId: string,
+  entry: OwnerDeviationEscalation,
+  sinceMs: number
+): void {
+  const input = heimdallEscalationOfferInput(
+    { watcherId, entryId: entry.escalationId, repoId: null, worktreeId: null },
+    decodeReason(entry.reason)?.note ?? entry.reason ?? entry.escalationId
+  )
+  resolveAvatarItemOlderThan(input.holdKey, sinceMs)
+  offerToAvatar(input)
+}
+
+/** An item left open by an earlier wait would refuse every answer, so replace it before one is read. */
+export function replaceOutdatedOwnerItems(
+  ledger: WatcherLedger,
+  operations: readonly BlockedOperation[]
+): void {
+  for (const operation of operations) {
+    const entry = getLatestEscalations(ledger).find(
+      (candidate) => candidate.escalationId === operation.subjectId
+    )
+    if (
+      operation.openedAtMs !== null &&
+      operation.allowedActions.includes('answer') &&
+      entry &&
+      isOwnerDeviationEscalation(entry) &&
+      hasAvatarItemOlderThan(
+        watcherHoldKey({ watcherId: ledger.watcherId, entryId: entry.escalationId }),
+        operation.openedAtMs
+      )
+    ) {
+      offerOwnerEscalation(ledger.watcherId, entry, operation.openedAtMs)
+    }
+  }
+}
+
+/** Offers a transferred escalation to the attention ledger, then records that it was. */
 export function notifyOwnerHandoff(
   dependencies: DeviationRecordDependencies,
   watcherId: string,
   entry: OwnerDeviationEscalation
 ): void {
   const decoded = decodeReason(entry.reason)
-  offerToAvatar(
-    heimdallEscalationOfferInput(
-      { watcherId, entryId: entry.escalationId, repoId: null, worktreeId: null },
-      decoded?.note ?? entry.reason ?? entry.escalationId
-    )
-  )
+  offerOwnerEscalation(watcherId, entry, entry.atMs)
   if (decoded?.handoff) {
     dependencies.ledgerStore.append(watcherId, {
       eventId: dependencies.createId(),

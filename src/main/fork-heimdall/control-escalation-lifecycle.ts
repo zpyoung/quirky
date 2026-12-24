@@ -174,7 +174,11 @@ export class WatcherControlEscalationLifecycle {
 
   appendDisarmTransitions(watcherId: string): void {
     for (const entry of getLatestEscalations(this.dependencies.ledger.read(watcherId))) {
-      if (entry.status !== 'open') {
+      // an escalated owner deviation left behind would never reach the owner or you again
+      const waiting =
+        entry.status === 'open' ||
+        (entry.status === 'escalated' && entry.escalationKind === OWNER_DEVIATION_ESCALATION_KIND)
+      if (!waiting) {
         continue
       }
       this.dependencies.ledger.append({

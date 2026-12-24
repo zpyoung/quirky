@@ -51,6 +51,21 @@ describe('decision trace grouping', () => {
     expect(groups[0]?.representative).toBe(newer)
   })
 
+  it('collapses ticks that differ only in how long a wait has lasted', () => {
+    const waiting = (seq: number, responder: string): WatcherTickTrace => ({
+      ...watchingTrace(seq),
+      snapshot: { blockedOperations: [{ responder, waitAgeMs: seq * 1_000 }] }
+    })
+
+    const groups = groupDecisionTraces([
+      waiting(3, 'user'),
+      waiting(2, 'user'),
+      waiting(1, 'owner')
+    ])
+
+    expect(groups.map((group) => group.count)).toEqual([2, 1])
+  })
+
   it('collapses folded approval gate revisions for the same complete scope', () => {
     const older = watchingTrace(10)
     const newer = watchingTrace(11)
