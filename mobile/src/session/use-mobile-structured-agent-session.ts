@@ -8,6 +8,7 @@ import {
 import { withNativeChatCutTurnNotices } from '../../../src/shared/native-chat-cut-turn-notice'
 import { agentSessionTranscriptRows } from '../../../src/shared/agent-session-context-clear'
 import { mobileChatAgentName } from './mobile-host-agent-directory'
+import { avatarRefreshTranscript } from '../avatar/avatar-refresh-transcript'
 import { namePluginAgentsInSwitchItems } from './mobile-plugin-agent-transcript-names'
 import { useMobileHostAgentsVersion } from './use-mobile-plugin-agent'
 import { isStructuredAgentSessionMainAgentWorking } from '../../../src/shared/structured-agent-session-main-agent-working'
@@ -82,7 +83,8 @@ export function useMobileStructuredAgentSession(
     onActionResolved,
     onSendError,
     hostSupport,
-    skillCatalogRef
+    skillCatalogRef,
+    avatarThread = false
   } = args
   // Only a host that queues sends gets the delivery field; any host's published cards show.
   const queueCapable = hostSupport?.queuedMessages === true
@@ -104,7 +106,7 @@ export function useMobileStructuredAgentSession(
   const commandPendingRef = useRef(false)
   // Against a host that predates the quiet repeated Stop, a Stop of a turn still being stopped joins it.
   const inFlightStopsRef = useRef(new Map<string, Promise<boolean>>())
-  const stateArgs = { client, sessionId, sessionKey, enabled, connected }
+  const stateArgs = { client, sessionId, sessionKey, enabled, connected, avatarThread }
   const {
     state,
     stateRef,
@@ -170,10 +172,16 @@ export function useMobileStructuredAgentSession(
   // notice a cut turn with no row gets.
   const transcriptItems = useMemo(
     () =>
-      withNativeChatCutTurnNotices(agentSessionTranscriptRows(state.items), {
-        agentName: agent ? mobileChatAgentName(agent, agentHostId) : undefined
-      }),
-    [agent, agentHostId, state.items, hostAgentsVersion]
+      withNativeChatCutTurnNotices(
+        avatarThread ? state.items : agentSessionTranscriptRows(state.items),
+        { agentName: agent ? mobileChatAgentName(agent, agentHostId) : undefined }
+      ),
+    [agent, agentHostId, avatarThread, state.items, hostAgentsVersion]
+  )
+  // the host refuses a rewind or continue from behind a clear, so the avatar's older rows offer none
+  const currentContextItems = useMemo(
+    () => (avatarThread ? agentSessionTranscriptRows(transcriptItems) : transcriptItems),
+    [avatarThread, transcriptItems]
   )
   const sends = useMobileStructuredSends({
     sessionKey,
@@ -182,17 +190,23 @@ export function useMobileStructuredAgentSession(
     queuedMessages,
     onSendError
   })
-  const messages = useMemo(
+  const messages = useMemo(() => {
     // A message the host recorded and then rejected stays where it was sent, as not sent.
-    () =>
-      projectStructuredAgentSessionMessages(
-        namePluginAgentsInSwitchItems(transcriptItems, agentHostId),
-        sends.optimistic,
-        state.submissions,
-        projectStructuredQuestionMessages
-      ),
-    [transcriptItems, agentHostId, sends.optimistic, state.submissions, hostAgentsVersion]
-  )
+    const projected = projectStructuredAgentSessionMessages(
+      namePluginAgentsInSwitchItems(transcriptItems, agentHostId),
+      sends.optimistic,
+      state.submissions,
+      projectStructuredQuestionMessages
+    )
+    return avatarThread ? avatarRefreshTranscript(projected) : projected
+  }, [
+    transcriptItems,
+    agentHostId,
+    avatarThread,
+    sends.optimistic,
+    state.submissions,
+    hostAgentsVersion
+  ])
   const turnId = runningStructuredAgentSessionTurnId(state)
   const turnTiming = useMobileStructuredAgentTurnTiming(
     { ...state, items: transcriptItems },
@@ -275,7 +289,7 @@ export function useMobileStructuredAgentSession(
     connected: enabled && connected,
     busy: conversationBusy || servesAsPeer,
     state,
-    items: transcriptItems,
+    items: currentContextItems,
     ...(hostSupport?.itemDetail && client && sessionId
       ? { itemSource: { client, sessionId } }
       : {}),
@@ -291,7 +305,7 @@ export function useMobileStructuredAgentSession(
     supported: hostSupport ? hostSupport.phoneConversationControl === true : null,
     connected: enabled && connected,
     busy: conversationBusy || servesAsPeer || Boolean(queuedMessages?.length),
-    items: transcriptItems,
+    items: currentContextItems,
     submissions: state.submissions,
     reportError: onSendError,
     refresh

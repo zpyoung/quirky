@@ -2,7 +2,10 @@ import { useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 import type { AgentJournalRenderItem } from '../../../src/shared/agent-session-journal-types'
-import { isAgentSessionContextClear } from '../../../src/shared/agent-session-context-clear'
+import {
+  isAgentSessionContextClear,
+  isNativeChatContextClear
+} from '../../../src/shared/agent-session-context-clear'
 import { nativeChatNoticeBlock } from '../../../src/shared/native-chat-notice'
 import type { NativeChatMessage } from '../../../src/shared/native-chat-types'
 import { selectStructuredAgentContextUsage } from '../../../src/shared/structured-agent-session-context-usage'
@@ -49,7 +52,7 @@ export function MobileNativeChatContextTools({
         continue
       }
       const notice = nativeChatNoticeBlock(row.blocks)
-      if (notice?.presentation === 'context-cleared') {
+      if (isNativeChatContextClear(row) || notice?.presentation === 'context-cleared') {
         break
       }
       if (notice?.presentation === 'plan-document') {

@@ -95,6 +95,8 @@ export type MobileStructuredAgentSessionArgs = {
    *  by the file listed here. A ref because the composer reads the list after this session mounts. */
   skillCatalogRef?: { readonly current: readonly AgentSessionSlashCommand[] | undefined }
   agent: string | null
+  /** The avatar's thread: its refreshes keep the conversation above them and hide their seed. */
+  avatarThread?: boolean
   /** The active pane's live composer; Edit copies a card's text through it. */
   appendComposerText?: (text: string) => boolean
   onSendError: MobileNativeChatSendErrorReporter

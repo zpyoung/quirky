@@ -56,6 +56,8 @@ export function useMobileNativeChatController(args: {
   /** Retires a held failure banner. Any accepted chat write clears it — a delivered
    *  answer or permission reply must not sit under a stale "not sent". */
   onSendResolved: () => void
+  /** The avatar's thread, which reads across its refreshes. */
+  avatarThread?: boolean
 }): MobileNativeChatController {
   const {
     client,
@@ -69,7 +71,8 @@ export function useMobileNativeChatController(args: {
     connState,
     agentSessionHostSupport: executionHostSupport = null,
     onSendError,
-    onSendResolved
+    onSendResolved,
+    avatarThread = false
   } = args
   const relay = useContext(WorkspaceServerContext)
   const agentSessionHostSupport =
@@ -147,7 +150,8 @@ export function useMobileNativeChatController(args: {
       skillCatalogRef,
       appendComposerTextRef,
       onSendError,
-      onActionResolved: onSendResolved
+      onActionResolved: onSendResolved,
+      avatarThread
     })
   const {
     composerText: chatComposerText,
