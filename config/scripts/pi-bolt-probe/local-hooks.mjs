@@ -22,25 +22,17 @@ async function readBytes(file) {
  * Both hook sets always load, so each hook acts only when its own config key is set.
  */
 export function registerLocalHooks(pi, probe) {
-  function fail(hook) {
-    probe.log({ type: 'threw', hook })
-    throw new Error(`the probe broke ${hook}`)
-  }
-
   pi.on('tool_call', async (event, ctx) => {
     if (!FILE_TOOLS.includes(event.toolName)) {
       return undefined
     }
-    const { saveBeforeEdit, blockEdits, breakHooks } = probe.readConfig()
+    const { saveBeforeEdit, blockEdits } = probe.readConfig()
     const { toolCallId } = event
     if (saveBeforeEdit) {
       // a late read exposes a pi-bolt that does not wait for this hook
       await delay(10)
       const bytes = await readBytes(path.resolve(ctx.cwd, event.input.path))
       probe.log({ type: 'saved', toolCallId, bytes })
-    }
-    if (breakHooks) {
-      fail('tool_call')
     }
     if (blockEdits) {
       probe.log({ type: 'blocked', toolCallId })
@@ -65,10 +57,7 @@ export function registerLocalHooks(pi, probe) {
   })
 
   pi.on('before_provider_request', (event) => {
-    const { addToRequest, breakHooks } = probe.readConfig()
-    if (breakHooks) {
-      fail('before_provider_request')
-    }
+    const { addToRequest } = probe.readConfig()
     if (!addToRequest) {
       return undefined
     }

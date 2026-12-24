@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
-import { doesNotWork, works } from './check-outcomes.mjs'
+import { doesNotWork, hookGap, works } from './check-outcomes.mjs'
 import { BRANCH_COMMAND } from './local-hooks.mjs'
 import { readProbeLog } from './probe-run.mjs'
 
@@ -112,12 +112,20 @@ const changeRequest = {
   model: 'stand-in',
   async run(context) {
     const standin = await context.startStandin(() => ({ text: 'done' }))
-    const piBolt = await context.startPiBolt({ standin, config: { addToRequest: ADDED } })
+    const piBolt = await context.startPiBolt({
+      standin,
+      config: { observeHooks: true, addToRequest: ADDED }
+    })
     await piBolt.prompt('hello')
 
     const [request] = standin.requests
     if (!request) {
       return doesNotWork('a request reaches the model', 'none arrived')
+    }
+    const log = readProbeLog(context.workspace.logFile)
+    const gap = hookGap(log, ['before_provider_request'])
+    if (gap) {
+      return gap
     }
     if (!isDeepStrictEqual(request.body.context_management, ADDED.body.context_management)) {
       return doesNotWork(
@@ -125,7 +133,7 @@ const changeRequest = {
         'it was missing or different'
       )
     }
-    const set = readProbeLog(context.workspace.logFile).find((entry) => entry.type === 'set-betas')
+    const set = log.find((entry) => entry.type === 'set-betas')
     return set && request.headers['anthropic-beta'] === set.betas.join(',')
       ? works()
       : doesNotWork('the added beta arrives exactly as set', 'it was missing or different')

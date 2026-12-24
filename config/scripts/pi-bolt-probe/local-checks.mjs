@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { doesNotWork, works } from './check-outcomes.mjs'
-import { localChatChecks } from './local-chat-checks.mjs'
+import { localChatChecks, withFailingHooks } from './local-chat-checks.mjs'
 import { localCompactionChecks } from './local-compaction-checks.mjs'
 import { localEditChecks } from './local-edit-checks.mjs'
 import { localHistoryChecks } from './local-history-checks.mjs'
@@ -68,6 +68,19 @@ const extensionLoading = {
   }
 }
 
+// tool_call is left to broken-extension, because an error there blocks the call on purpose
+const FAILING_HOOKS = {
+  'save-before-edit': ['tool_result'],
+  'trim-output': ['tool_result'],
+  'process-restart': ['session_start'],
+  'change-request': ['before_provider_request'],
+  'before-start-context': ['before_agent_start'],
+  'tool-attribution': ['tool_execution_start', 'tool_execution_end'],
+  'one-continuation': ['agent_before_settle'],
+  'settled-order': ['agent_end', 'agent_settled'],
+  'extension-signed-compaction': ['provider_stream_event']
+}
+
 export const localChecks = [
   versions,
   extensionLoading,
@@ -77,4 +90,6 @@ export const localChecks = [
   ...localToolCallChecks,
   ...localTurnChecks,
   ...localCompactionChecks
-]
+].map((check) =>
+  FAILING_HOOKS[check.id] ? withFailingHooks(check, FAILING_HOOKS[check.id]) : check
+)

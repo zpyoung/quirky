@@ -39,6 +39,10 @@ describe('Pi-Bolt module availability', () => {
     ['one-continuation', ['turn-continuation']],
     ['before-start-context', ['turn-context']],
     ['blocked-calls', ['tool-guard']],
+    [
+      'change-request',
+      ['request-options', 'extension-signed-compaction', 'claude-context-clearing']
+    ],
     ['branch-back', ['history-branching', 'branch-after-reopen']],
     ['native-compaction', ['native-compaction']],
     ['extension-signed-compaction', ['extension-signed-compaction']]

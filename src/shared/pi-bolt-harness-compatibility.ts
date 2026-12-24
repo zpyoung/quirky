@@ -9,7 +9,6 @@ export const PI_BOLT_CHECK_IDS = [
   'plain-chat',
   'extension-loading',
   'missing-hook',
-  'failing-hooks',
   'save-before-edit',
   'block-edit',
   'broken-extension',
@@ -37,58 +36,107 @@ type PiBoltCheckId = (typeof PI_BOLT_CHECK_IDS)[number]
 
 /**
  * What each harness module needs. A module is available only when all its checks work and every
- * module it requires is available, so a failed check reaches no module that does not need it.
+ * module it requires is available. `hooks` are the ones the module cannot do without, so losing a
+ * hook turns off the modules that list it, whatever requires those, and nothing else.
  */
 export const PI_BOLT_HARNESS_MODULES = [
-  { id: 'chat', requires: [], checks: ['versions', 'plain-chat'] },
+  { id: 'chat', requires: [], hooks: [], checks: ['versions', 'plain-chat'] },
   {
     id: 'managed-extension',
     requires: ['chat'],
-    checks: ['extension-loading', 'missing-hook', 'failing-hooks']
+    hooks: [],
+    checks: ['extension-loading', 'missing-hook']
   },
-  { id: 'turn-context', requires: ['managed-extension'], checks: ['before-start-context'] },
-  { id: 'tool-trace', requires: ['managed-extension'], checks: ['tool-attribution'] },
+  {
+    id: 'turn-context',
+    requires: ['managed-extension'],
+    hooks: ['before_agent_start'],
+    checks: ['before-start-context']
+  },
+  {
+    id: 'tool-trace',
+    requires: ['managed-extension'],
+    hooks: ['tool_call', 'tool_execution_start', 'tool_execution_end'],
+    checks: ['tool-attribution', 'broken-extension']
+  },
   {
     id: 'edit-undo',
     requires: ['managed-extension'],
-    checks: ['save-before-edit', 'parallel-edits']
+    hooks: ['tool_call', 'tool_result'],
+    checks: ['save-before-edit', 'parallel-edits', 'broken-extension']
   },
   {
     id: 'tool-guard',
     requires: ['managed-extension'],
+    hooks: ['tool_call'],
     checks: ['block-edit', 'blocked-calls', 'broken-extension']
   },
-  { id: 'output-trimming', requires: ['managed-extension'], checks: ['trim-output'] },
-  { id: 'turn-continuation', requires: ['managed-extension'], checks: ['one-continuation'] },
+  {
+    id: 'output-trimming',
+    requires: ['managed-extension'],
+    hooks: ['tool_result'],
+    checks: ['trim-output']
+  },
+  {
+    id: 'turn-continuation',
+    requires: ['managed-extension'],
+    hooks: ['agent_before_settle'],
+    checks: ['one-continuation']
+  },
   {
     id: 'turn-settlement',
     requires: ['managed-extension'],
+    hooks: ['agent_end', 'agent_settled'],
     checks: ['cancellation', 'settled-order']
   },
-  { id: 'session-resume', requires: ['managed-extension'], checks: ['process-restart'] },
-  { id: 'history-branching', requires: ['managed-extension'], checks: ['branch-back'] },
+  {
+    id: 'session-resume',
+    requires: ['managed-extension'],
+    hooks: ['session_start'],
+    checks: ['process-restart']
+  },
+  {
+    id: 'history-branching',
+    requires: ['managed-extension'],
+    hooks: [],
+    checks: ['branch-back']
+  },
   {
     id: 'branch-after-reopen',
     requires: ['history-branching', 'session-resume'],
+    hooks: [],
     checks: ['close-and-reopen']
   },
-  { id: 'request-options', requires: ['managed-extension'], checks: ['change-request'] },
-  { id: 'native-compaction', requires: ['chat'], checks: ['native-compaction'] },
-  { id: 'native-signed-compaction', requires: ['chat'], checks: ['native-signed-compaction'] },
+  {
+    id: 'request-options',
+    requires: ['managed-extension'],
+    hooks: ['before_provider_request'],
+    checks: ['change-request']
+  },
+  { id: 'native-compaction', requires: ['chat'], hooks: [], checks: ['native-compaction'] },
+  {
+    id: 'native-signed-compaction',
+    requires: ['chat'],
+    hooks: [],
+    checks: ['native-signed-compaction']
+  },
   {
     id: 'extension-signed-compaction',
     requires: ['request-options'],
+    hooks: ['provider_stream_event'],
     checks: ['extension-signed-compaction', 'signed-compaction']
   },
-  { id: 'claude-model', requires: ['chat'], checks: ['claude-5-6-model'] },
+  { id: 'claude-model', requires: ['chat'], hooks: [], checks: ['claude-5-6-model'] },
   {
     id: 'claude-context-clearing',
     requires: ['request-options'],
+    hooks: ['provider_stream_event'],
     checks: ['context-clearing']
   }
 ] as const satisfies readonly {
   id: string
   requires: readonly string[]
+  hooks: readonly string[]
   checks: readonly PiBoltCheckId[]
 }[]
 

@@ -131,7 +131,7 @@ function localEnvironment(agentDir) {
   return { ...Object.fromEntries(inherited), PI_CODING_AGENT_DIR: agentDir, PI_OFFLINE: '1' }
 }
 
-function createCheckContext(command, check) {
+function createCheckContext(command, check, buildFaults) {
   const workspace = createWorkspace()
   const clients = []
   const standins = []
@@ -179,7 +179,7 @@ function createCheckContext(command, check) {
           writeFileSync(path.join(workspace.agentDir, 'settings.json'), JSON.stringify(settings))
         }
       }
-      writeFileSync(workspace.configFile, JSON.stringify(config))
+      writeFileSync(workspace.configFile, JSON.stringify({ ...config, ...buildFaults }))
       const client = startPiBoltRpc({
         command,
         cwd: workspace.projectDir,
@@ -237,8 +237,8 @@ function errorOutcome(error) {
   }
 }
 
-async function runCheck(check, command, timeLimits, signal) {
-  const { context, close } = createCheckContext(command, check)
+async function runCheck(check, { command, timeLimits, signal, buildFaults }) {
+  const { context, close } = createCheckContext(command, check, buildFaults)
   const isClaude = check.model === 'claude'
   const limitMs = timeLimits[isClaude ? 'claude' : 'local']
   let timer
@@ -285,13 +285,24 @@ async function runCheck(check, command, timeLimits, signal) {
  *
  * Everything started through `context` is stopped and the workspace removed when the check ends.
  * Aborting `signal` ends the current check the same way, then rejects with the abort reason.
+ *
+ * `buildFaults` makes every check see a lesser build: `absentHooks` are neither run nor
+ * documented, and an error in one of `fatalHooks` ends pi-bolt.
  */
-export async function runChecks(checks, { command, timeLimits = TIME_LIMITS_MS, signal }) {
+export async function runChecks(
+  checks,
+  { command, timeLimits = TIME_LIMITS_MS, signal, buildFaults }
+) {
   const results = []
   for (const check of checks) {
     signal?.throwIfAborted()
     const { id, title, model } = check
-    results.push({ id, title, model, ...(await runCheck(check, command, timeLimits, signal)) })
+    results.push({
+      id,
+      title,
+      model,
+      ...(await runCheck(check, { command, timeLimits, signal, buildFaults }))
+    })
   }
   signal?.throwIfAborted()
   return results

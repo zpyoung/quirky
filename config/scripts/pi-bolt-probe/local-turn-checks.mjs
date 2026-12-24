@@ -91,7 +91,8 @@ const oneContinuation = {
       )
     }
     const settled = events.filter(({ type }) => type === 'agent_settled').length
-    return settled === 1 && countHook(log, 'agent_settled') === 2
+    // a build without the agent_settled hook can still continue, and settled-order reports the gap
+    return settled === 1 && [0, 2].includes(countHook(log, 'agent_settled'))
       ? works()
       : doesNotWork('the run settles once, after the continuation', 'it settled at another time')
   }

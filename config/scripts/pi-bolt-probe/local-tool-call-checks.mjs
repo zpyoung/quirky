@@ -170,8 +170,15 @@ const blockedCalls = {
         'a completion event was missing or had the wrong outcome'
       )
     }
-    if (!sameIds(hookIds(log, 'tool_result'), ['allowed-edit'])) {
-      return doesNotWork('tool_result runs only for calls that ran', 'it ran for a blocked call')
+    const withResult = hookIds(log, 'tool_result')
+    // a build without tool_result can still guard calls, and parallel-edits reports the gap
+    if (withResult.length > 0 && !sameIds(withResult, ['allowed-edit'])) {
+      return doesNotWork(
+        'tool_result runs once, and only for the call that ran',
+        withResult.some((id) => blockedIds.includes(id))
+          ? 'it ran for a blocked call'
+          : 'it ran more than once'
+      )
     }
     const told = toolResults(standin.requests[1])
       .filter(({ content }) => JSON.stringify(content).includes(BLOCK_REASON))

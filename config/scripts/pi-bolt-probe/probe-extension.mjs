@@ -20,10 +20,25 @@ function documentedNames() {
   }
 }
 
+/** Pi as a build without `absentHooks` would offer it: they are neither run nor documented. */
+function withoutHooks(pi, absentHooks) {
+  return {
+    on: (name, handler) => (absentHooks.includes(name) ? undefined : pi.on(name, handler)),
+    registerCommand: (name, command) => pi.registerCommand(name, command)
+  }
+}
+
 /** The probe's test extension: records that it loaded, then adds each check group's hooks. */
-export default function probeExtension(pi) {
-  probe.log({ type: 'loaded', source: import.meta.filename, documentedNames: documentedNames() })
+export default function probeExtension(realPi) {
+  const { absentHooks = [] } = probe.readConfig()
+  const pi = withoutHooks(realPi, absentHooks)
+  probe.log({
+    type: 'loaded',
+    source: import.meta.filename,
+    documentedNames: documentedNames()?.filter((name) => !absentHooks.includes(name)) ?? null
+  })
+  // first, so that a hook is recorded before another handler can block or throw
+  registerLifecycleHooks(pi, probe)
   registerLocalHooks(pi, probe)
   registerClaudeHooks(pi, probe)
-  registerLifecycleHooks(pi, probe)
 }

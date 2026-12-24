@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
-import { doesNotWork, unsupported, works } from './check-outcomes.mjs'
+import { doesNotWork, hookGap, unsupported, works } from './check-outcomes.mjs'
+import { readProbeLog } from './probe-run.mjs'
 
 const PROMPTS = ['probe-old-prompt', 'probe-recent-prompt', 'probe-next-prompt']
 const SUMMARY = 'probe-summary-text'
@@ -101,8 +102,16 @@ const extensionSignedCompaction = {
   model: 'stand-in',
   async run(context) {
     const requests = await chatWithSignedCompaction(context, {
-      config: { signedCompaction: { compactPrompt: PROMPTS[1], maxTokens: 1024 } }
+      config: {
+        observeHooks: true,
+        signedCompaction: { compactPrompt: PROMPTS[1], maxTokens: 1024 }
+      }
     })
+    const log = readProbeLog(context.workspace.logFile)
+    const gap = hookGap(log, ['before_provider_request', 'provider_stream_event'])
+    if (gap) {
+      return gap
+    }
     if (!requests[1]?.body.compaction) {
       return doesNotWork(
         'the extension turns a prompt into a summary request',

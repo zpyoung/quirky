@@ -1,14 +1,14 @@
 /** A name no build has, so subscribing to it shows how pi-bolt treats a hook it lacks. */
 export const ABSENT_HOOK = 'quirky_probe_absent_hook'
 
-// tool_call is left out, because an error there blocks the call on purpose
-const OPTIONAL_HOOKS = [
+/** Every hook a harness module uses, each watched here and made to fail on request. */
+const WATCHED_HOOKS = [
   'session_start',
   'before_agent_start',
-  'agent_start',
-  'context',
-  'turn_end',
+  'before_provider_request',
+  'provider_stream_event',
   'tool_execution_start',
+  'tool_call',
   'tool_result',
   'tool_execution_end',
   'agent_end',
@@ -31,8 +31,7 @@ const FACTS = {
   tool_call: ({ toolCallId, toolName }) => ({ toolCallId, toolName }),
   tool_result: ({ toolCallId, toolName, isError }) => ({ toolCallId, toolName, isError }),
   tool_execution_end: ({ toolCallId, toolName, isError }) => ({ toolCallId, toolName, isError }),
-  agent_settled: ({ aborted }) => ({ aborted }),
-  session_compact: ({ fromExtension }) => ({ fromExtension })
+  agent_settled: ({ aborted }) => ({ aborted })
 }
 
 /**
@@ -59,11 +58,14 @@ export function registerLifecycleHooks(pi, probe) {
     }
   }
 
-  for (const name of [...OPTIONAL_HOOKS, 'tool_call', 'session_compact']) {
+  for (const name of WATCHED_HOOKS) {
     pi.on(name, (event) => {
       const config = probe.readConfig()
-      if (config.failHooks && OPTIONAL_HOOKS.includes(name)) {
+      if (config.failHooks?.includes(name)) {
         probe.log({ type: 'hook', name, threw: true })
+        if (config.fatalHooks?.includes(name)) {
+          process.exit(1)
+        }
         throw new Error(`the probe broke ${name}`)
       }
       if (config.observeHooks) {
@@ -75,5 +77,6 @@ export function registerLifecycleHooks(pi, probe) {
 
   if (probe.readConfig().subscribeToAbsentHook) {
     pi.on(ABSENT_HOOK, () => probe.log({ type: 'hook', name: ABSENT_HOOK }))
+    probe.log({ type: 'subscribed', name: ABSENT_HOOK })
   }
 }

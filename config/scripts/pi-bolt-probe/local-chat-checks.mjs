@@ -59,7 +59,14 @@ const missingHook = {
     if (problem) {
       return doesNotWork('a chat works when the extension asks for a hook pi-bolt lacks', problem)
     }
-    const ran = readProbeLog(context.workspace.logFile).filter(({ type }) => type === 'hook')
+    const log = readProbeLog(context.workspace.logFile)
+    if (!log.some(({ type, name }) => type === 'subscribed' && name === ABSENT_HOOK)) {
+      return doesNotWork(
+        'pi-bolt accepts an extension that asks for a hook it lacks',
+        'the extension never got past asking for it'
+      )
+    }
+    const ran = log.filter(({ type }) => type === 'hook')
     if (ran.some(({ name }) => name === ABSENT_HOOK)) {
       return doesNotWork('a hook pi-bolt lacks never runs', 'it ran')
     }
@@ -69,20 +76,31 @@ const missingHook = {
   }
 }
 
-const failingHooks = {
-  id: 'failing-hooks',
-  title: 'Failing hooks',
-  model: 'stand-in',
+/**
+ * `check`, which then also needs a chat to go on while `hooks` throw. It belongs to the check that
+ * relies on them, so that a hook whose errors end a chat turns off only the modules that use it.
+ */
+export const withFailingHooks = (check, hooks) => ({
+  ...check,
   async run(context) {
-    const problem = await chatProblem(context, { config: { failHooks: true } })
-    if (problem) {
-      return doesNotWork('a chat works while every optional hook fails', problem)
+    const outcome = await check.run(context)
+    if (outcome.status !== 'works') {
+      return outcome
     }
-    // a single hook that never runs is left to the check of the module that needs it
-    return readProbeLog(context.workspace.logFile).some(({ threw }) => threw)
-      ? works()
-      : doesNotWork('the hooks that fail are run at all', 'none ran')
+    const { logFile } = context.workspace
+    const logged = readProbeLog(logFile).length
+    const problem = await chatProblem(context, { config: { failHooks: hooks } })
+    if (problem) {
+      return doesNotWork(`a chat goes on while ${hooks.join(' and ')} fail`, problem)
+    }
+    const threw = readProbeLog(logFile)
+      .slice(logged)
+      .flatMap(({ name, threw: failed }) => (failed ? [name] : []))
+    const untested = hooks.find((name) => !threw.includes(name))
+    return untested
+      ? doesNotWork(`pi-bolt runs ${untested} in a chat, so that it can fail`, 'it never ran')
+      : works()
   }
-}
+})
 
-export const localChatChecks = [plainChat, missingHook, failingHooks]
+export const localChatChecks = [plainChat, missingHook]
