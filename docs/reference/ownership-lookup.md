@@ -20,6 +20,9 @@ confirms.
 | `workstreams.approval-settlement` | Workstreams, `workstream-decisions.ts` and its withdrawal file | `quirky.workstreams` `scope.changes@1` |
 | `pipelines.stage-advance`         | Pipelines, `stage-transitions.ts`                              | `quirky.pipelines` `runs.get@1`        |
 
+The lease also lists the host's `plugin-execution-leases.ts` as a writer. Workstreams checks its own
+claims, and the host refuses a workspace that any plugin's lease already holds.
+
 When a launch reply is lost, Issues keeps the intent and Pipelines alone says whether the run exists.
 Issues asks under the same operation ID. A retry loop that launches again skips that check. See
 [recovery guarantees](recovery-guarantees.md) for the write order.

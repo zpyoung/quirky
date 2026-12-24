@@ -124,6 +124,7 @@ export const OWNERSHIP_FIXTURES = [
       answer(
         'issues-recovery',
         'mapped',
+        match('consumer', 'issues.reviewed-launch', { via: ['path'] }),
         match('consumer'),
         match('consumer', 'pipelines.stage-advance', { via: ['path'] })
       )
@@ -217,6 +218,7 @@ export const OWNERSHIP_FIXTURES = [
       answer(
         'stage-caller',
         'mapped',
+        match('consumer', LAUNCH_RECEIPT, { via: ['path'] }),
         match('consumer', 'workstreams.workspace-lease', { via: ['path'] }),
         match('consumer', 'pipelines.stage-advance')
       )
