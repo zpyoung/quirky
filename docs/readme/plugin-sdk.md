@@ -858,3 +858,54 @@ owner decides that.
 
 `@quirky/plugin-sdk/trajectory-fixtures` exports `TRAJECTORY_SCENARIOS` and `TRAJECTORY_READ_CASES`,
 synthetic data-only cases with their expected receipts, graphs and reads. Run them in each adapter.
+
+## Ownership lookup
+
+`@quirky/plugin-sdk/ownership` answers which existing implementation owns a behavior that a plan or
+diff would change. It's a pure function over a static map, so it needs no contract, grant kind or
+minimum host. It reads no files, stores nothing and approves nothing. See the
+[types](../../src/packages/plugin-sdk/ownership.d.ts) and the
+[pilot](../reference/ownership-lookup.md), which covers the map, the review command and the results.
+
+`lookupOwnership(query, { map, grant, snapshot })` takes:
+
+| Argument   | Who supplies it | Meaning                                                                                                    |
+| ---------- | --------------- | ---------------------------------------------------------------------------------------------------------- |
+| `query`    | Any caller      | Project, member, baseline `input`, and changes with a behavior name, exact paths, contracts or a new claim |
+| `map`      | Owning host     | The map bound to that project and member, or `null` to turn the lookup off                                 |
+| `grant`    | Owning host     | The caller's access now, or `null`                                                                         |
+| `snapshot` | Owning host     | SHA-256 of each `ownershipEvidencePaths(map)` file, read at the same `input`                               |
+
+Never take the last three from the caller. `input` is the same value
+[check results](#shared-check-results) use, so a folder uses a manifest digest. Expand globs before
+you ask, and list both sides of a rename.
+
+| Answer        | When                                                                                                        |
+| ------------- | ----------------------------------------------------------------------------------------------------------- |
+| `denied`      | The grant is missing or doesn't cover the project and member. It says nothing else.                         |
+| `unavailable` | No map for this member, an unreadable or changed baseline, or a query this version can't read               |
+| `answered`    | One entry per change, the matched mechanisms with their freshness, and the `basis` a recorded review covers |
+
+Each change is `mapped`, `stale`, `ambiguous`, `unmapped` or `new`. Each match has a relation:
+
+| Relation     | Meaning                                                                                            |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| `writer`     | It edits the existing implementation                                                               |
+| `consumer`   | It names the published operation, or stays in files already listed as readers                      |
+| `competing`  | It names the behavior but does neither, so it would be a second writer                             |
+| `sanctioned` | A recorded exception covers its files at this mechanism revision                                   |
+| `unverified` | The mapping is stale, the name is ambiguous, the contract version differs or the plan has no files |
+
+A `writer` or `consumer` match with the reason `unlisted_paths` names the behavior and also has files
+that neither the map nor an exception lists. Read those files for a second implementation.
+
+Only `answered` with no `stale` or `ambiguous` change and no `unverified` match can support a
+review. `unmapped` is unknown, not clear. Relations repeat what the plan declares: naming the
+operation doesn't prove that the code calls it, so check the diff. Ownership says nothing about who
+does the task or who may merge.
+
+To keep a review, store `basis` with it, and ask again before relying on it. Any difference in the
+map revision, input or grant means it no longer applies. Mechanism IDs don't change on a reconnect.
+
+`@quirky/plugin-sdk/ownership-fixtures` exports `OWNERSHIP_FIXTURES`, data-only cases with their
+expected answers. Run them in each consumer. Without a consumer, planning and delivery work as before.

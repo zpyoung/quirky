@@ -5,6 +5,7 @@
     "*.js",
     "*.css",
     "*.d.ts",
+    "ownership-map.json",
     "examples"
   ],
   "type": "module",
@@ -18,6 +19,8 @@
     },
     "./check-results": "./check-results.js",
     "./check-results-fixtures": "./check-results-fixtures.js",
+    "./ownership": "./ownership.js",
+    "./ownership-fixtures": "./ownership-fixtures.js",
     "./panel": "./panel.js",
     "./panel.css": "./panel.css",
     "./test": "./test.js",
