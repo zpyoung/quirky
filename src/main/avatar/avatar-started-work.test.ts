@@ -28,13 +28,10 @@ import {
 } from './avatar-started-work.test-fixture'
 
 describe('avatar follow-up when an agent reports', () => {
-  it('wakes without a user message, once for the awaited report, carrying the chat to read', async () => {
+  it('wakes at once without a user message, once for the awaited report, carrying the chat to read', async () => {
     await rig.report()
     await rig.report()
     await rig.report(completion({ turnId: 'turn-second-report' }))
-
-    expect(rig.woken).toEqual([])
-    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
 
     expect(rig.woken).toHaveLength(1)
     const batch = rig.woken[0]!
@@ -269,11 +266,13 @@ describe('avatar follow-up when an agent reports', () => {
     expect(rig.woken).toEqual([])
   })
 
-  it('drops a pending follow-up if its report was already resolved', async () => {
+  it('keeps a report resolved right after its wake resolved, never passing it to you', async () => {
     await rig.report()
     rig.ledger.resolve(HOLD_KEY)
-    await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
-    expect(rig.woken).toEqual([])
+    await vi.advanceTimersByTimeAsync(AVATAR_DELIVERY_DEADLINE_MS)
+    expect(rig.woken).toHaveLength(1)
+    expect(rig.item()?.state).toBe('resolved')
+    expect(rig.delivered).toEqual([])
   })
 
   it('does not reopen a resolved report after a duplicate send and completion', async () => {
@@ -284,7 +283,7 @@ describe('avatar follow-up when an agent reports', () => {
     await rig.report()
     await vi.advanceTimersByTimeAsync(AVATAR_BATCH_WINDOW_MS)
 
-    expect(rig.woken).toEqual([])
+    expect(rig.woken).toHaveLength(1)
     expect(rig.stores.inbox.listByState(['resolved'])).toHaveLength(1)
     expect(rig.state()).toMatchObject({ needsYou: 0, items: [] })
   })

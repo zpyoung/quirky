@@ -83,7 +83,8 @@ export class AvatarInbox {
       return
     }
     this.pendingItemIds.push(item.id)
-    if (item.blocked) {
+    // a finished report is the next step of work the avatar handed out, so it never waits the window
+    if (item.blocked || item.kind === 'finished') {
       this.flushNow()
       return
     }

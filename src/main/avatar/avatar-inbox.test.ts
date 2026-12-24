@@ -15,6 +15,7 @@ import type {
 } from '../fork-heimdall/fleet-environment-transport'
 import { AvatarHold, type AvatarPresenceLease } from './avatar-hold'
 import { AvatarInbox } from './avatar-inbox'
+import { finishedTurnOfferInput } from './avatar-offer-inputs'
 import type { AvatarInboxStore } from './avatar-inbox-store'
 import { AvatarPass } from './avatar-pass'
 import { AvatarRemoteInbox } from './avatar-remote-inbox'
@@ -288,6 +289,29 @@ describe('AvatarInbox', () => {
 
     await vi.waitFor(() => expect(host.host.sent).toHaveLength(1))
     expect(wakePayload(host.host.sent[0]!.text).items).toHaveLength(2)
+  })
+
+  it("hands a terminal builder's finished report over at once, not after the window", async () => {
+    const host = await avatarHost()
+    await pastSeed(host)
+
+    host.hold.offer(offer('loop-needs-you', 'loop:billing:needs-you', 'pick a fixture'))
+    host.hold.offer(
+      // the builder's own last words are not in the evidence; this is the person's note of that finish
+      finishedTurnOfferInput({
+        terminalHandle: 'term_shopscout_builder',
+        paneKey: 'tab-shopscout:pane-1',
+        workspaceId: 'repo-shopscout::/workspaces/shopscout-59',
+        turnId: 'proc-1-msg-1',
+        lastAssistantMessage: "ShopScout #59's page says in plain words what it does and doesn't"
+      })
+    )
+
+    await vi.waitFor(() => expect(host.host.sent).toHaveLength(1))
+    expect(wakePayload(host.host.sent[0]!.text).items.map((item) => item.kind)).toEqual([
+      'loop-needs-you',
+      'finished'
+    ])
   })
 
   it("sends the wake as the host's own turn, never stamped as your send", async () => {
