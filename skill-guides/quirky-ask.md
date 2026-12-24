@@ -138,6 +138,12 @@ An option (`select`/`multiselect`) is `{value, label, description?, preview?}` �
 
 **`default` applies only when `--timeout-ms` expires** — never on an ordinary submit, even if the user leaves a question blank (that's a skip, not a default). Its value is validated against the question's own domain at registration time, same as any other field — an out-of-domain default is rejected before the ask is ever registered.
 
+## Questions About Merging A Pull Request
+
+When the question decides whether or how a pull request merges ("PR #15 is green. Merge it now, or try it first?"), add `about` beside `questions`: `{"about": {"pullRequest": 15, "decision": "merge"}, "questions": [...]}`. `pullRequest` is the PR's number in the repo of the worktree you're asking from, and `decision` is always `"merge"`.
+
+If the user merges or closes that pull request themselves while you wait, Quirky settles the ask for you and Needs you drops it. You get `unavailable` with a reason that starts `overtaken: pull request #15 was merged` (or `closed`). Take that as their answer: the PR is merged or closed, so carry on from there and don't ask again. Leave `about` out of every other question, including follow-ups about a PR that's already merged.
+
 ## Escape Hatches Are Structural
 
 Every `select`/`multiselect` question always accepts free text ("other") in addition to its declared options, and can always be skipped — regardless of what you wrote in the spec.

@@ -12,6 +12,7 @@ import type { Repo } from '../../../shared/repo-types'
 import { isGitHubPRSuppressed } from '../../../shared/worktree/github-pr-suppression'
 import type { Worktree } from '../../../shared/worktree/types'
 import { isAvatarPresent } from '../../avatar/avatar-offer'
+import type { EndedPullRequest } from '../../fork-ask-question-tool/ask-pull-request-settlement'
 import { describeItemOrigin } from './item-origin'
 import { stamped, type NeedsYouLedgerReader } from './ledger-port'
 
@@ -34,6 +35,10 @@ export type PullRequestSourceDeps = {
     'id' | 'path' | 'displayName' | 'kind' | 'connectionId' | 'executionHostId'
   >[]
   now: () => number
+  /** Worktrees whose open questions wait on a pull request, so its merge is noticed without a window. */
+  watchedWorktreeIds?: () => ReadonlySet<string>
+  /** Told of every pull request seen merged or closed, with all worktrees of its repo. */
+  onPullRequestEnded?: (ended: EndedPullRequest) => void
 }
 
 type PullRequestKind = Extract<InboxItemKind, 'ci-failing' | 'pr-ready' | 'pr-merged'>
@@ -234,6 +239,9 @@ export class PullRequestSource {
         .filter((item) => item.kind === 'pr-ready' || item.kind === 'ci-failing')
         .map((item) => item.source.worktreeId)
     )
+    for (const worktreeId of this.deps.watchedWorktreeIds?.() ?? []) {
+      worktrees.add(worktreeId)
+    }
     const candidates = [...this.candidates.values()]
       .filter((candidate) => worktrees.has(candidate.worktreeId))
       .sort(
@@ -274,6 +282,10 @@ export class PullRequestSource {
     const current = new Set<string>()
     const candidates = new Map<string, GitHubPRRefreshCandidate>()
     const activeCacheKeys = new Set<string>()
+    const ended = new Map<
+      string,
+      { repoId: string; number: number; outcome: 'merged' | 'closed' }
+    >()
     const recent = ledger.recent(this.deps.now())
     const dismissed = (holdKey: string): boolean =>
       recent.some((item) => item.holdKey === holdKey && item.resolution?.by === 'you')
@@ -297,6 +309,13 @@ export class PullRequestSource {
       const pr = repo && branch ? this.cachedPullRequest(cache, repo, branch, worktree) : null
       if (!repo || repo.kind === 'folder' || !pr) {
         continue
+      }
+      if (pr.state === 'merged' || pr.state === 'closed') {
+        ended.set(`${repo.id}#${pr.number}`, {
+          repoId: repo.id,
+          number: pr.number,
+          outcome: pr.state
+        })
       }
       if (pr.state === 'open' || pr.state === 'draft') {
         const cacheKey = getGitHubPRCacheKeyCandidates(repo, branch)[0]
@@ -404,6 +423,12 @@ export class PullRequestSource {
         // the worktree or its PR left the cache, so the update has nothing left to point at
         end(holdKey, 'source-gone')
       }
+    }
+    for (const { repoId, number, outcome } of ended.values()) {
+      const worktreeIds = new Set(
+        worktrees.filter((worktree) => worktree.repoId === repoId).map((worktree) => worktree.id)
+      )
+      this.deps.onPullRequestEnded?.({ worktreeIds, number, outcome })
     }
   }
 

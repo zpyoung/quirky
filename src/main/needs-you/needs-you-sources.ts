@@ -29,6 +29,10 @@ import { ledgerIdentityForAlert } from './sources/ledger-alert-identity'
 import { readHostLedger } from './sources/ledger-port'
 import { PermissionSource, setPermissionSource, type HooklessWaitAlert } from './sources/permission'
 import { PullRequestSource, setPullRequestSource } from './sources/pull-request'
+import {
+  settleAsksOfEndedPullRequest,
+  worktreesAwaitingPullRequests
+} from '../fork-ask-question-tool/ask-pull-request-settlement'
 
 const PERMISSION_SWEEP_DELAY_MS = 15_000
 
@@ -238,7 +242,19 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
     listWorktrees: async () =>
       (await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)).worktrees,
     readRepos: () => store.getRepos(),
-    now: Date.now
+    now: Date.now,
+    watchedWorktreeIds: () => {
+      try {
+        return worktreesAwaitingPullRequests(runtime.getAskServices().registry)
+      } catch (error) {
+        // the ask database failing to open must not stop the PR rechecks Needs you relies on
+        console.warn('[needs-you] could not read questions waiting on pull requests', error)
+        return new Set<string>()
+      }
+    },
+    onPullRequestEnded: (ended) => {
+      settleAsksOfEndedPullRequest(runtime.getAskServices().registry, ended)
+    }
   })
   setPullRequestSource(pullRequests)
   const stopPullRequests = addPRRefreshOutcomeObserver((candidate, outcome) => {
