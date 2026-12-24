@@ -3,14 +3,20 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
+import { isWorkspaceIgnored } from './git-checkpoint-repo-probe'
 
 const LIST_MAX_BUFFER = 16 * 1024 * 1024
 
 /** Paths from `target.cwd` ignored by the rules on disk now; ignored directories stay one `dir/` entry (`./` for the whole workspace). */
 export async function listLiveIgnoredPaths(
   target: CheckpointGitTarget,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv,
+  cwdPrefix: string
 ): Promise<Set<string>> {
+  // `ls-files --directory` dies when it collapses to an ignored ancestor of the cwd.
+  if (await isWorkspaceIgnored(target, cwdPrefix)) {
+    return new Set(['./'])
+  }
   const ignored = await runCheckpointGit(
     target,
     [

@@ -93,7 +93,7 @@ async function restoreGitCheckpointWithContext(
       ).stdout.trim() === 'true'
     const protectedLfsPaths = new Set<string>()
     // Listed before `.gitignore` is restored: undo snapshots leave ignored files out, so cleaning one would lose it.
-    const liveIgnoredPaths = await listLiveIgnoredPaths(target, scratchEnv)
+    const liveIgnoredPaths = await listLiveIgnoredPaths(target, scratchEnv, cwdPrefix)
     const gitInfoExcludePath = localCommonDir ? path.join(localCommonDir, 'info', 'exclude') : null
     if (hasTracked) {
       // Only disable filters declared in Git config (including leftover `required=true`); undeclared trailer/attribute names never reach `-c`.

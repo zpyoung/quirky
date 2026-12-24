@@ -351,6 +351,41 @@ describe('RewindCheckpointService', () => {
     }
   )
 
+  it.each([
+    { layout: 'only ignored files', gitignore: 'tmp/\n', workspace: 'tmp/play', tracked: false },
+    { layout: 'a force-added file', gitignore: 'tmp/\n', workspace: 'tmp/play', tracked: true },
+    { layout: 'a catch-all ignore', gitignore: '*\n', workspace: 'projects/foo', tracked: true }
+  ])(
+    'rewinds and undoes in a workspace nested inside an ignored directory with $layout',
+    async ({ gitignore, workspace, tracked }) => {
+      const repo = await createRepo()
+      const cwd = path.join(repo, workspace)
+      const trackedFile = path.join(cwd, 'forced.txt')
+      const scratchFile = path.join(cwd, 'scratch.txt')
+      await mkdir(cwd, { recursive: true })
+      await writeFile(path.join(repo, '.gitignore'), gitignore)
+      await writeFile(trackedFile, 'v1\n')
+      await git(repo, ['add', '-f', '.gitignore', ...(tracked ? [trackedFile] : [])])
+      await git(repo, ['commit', '-m', 'ignore the workspace'])
+      const { storage } = await createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger)
+      const undo = { sessionId: 'sess-nested-ignored', isWorkspaceBusy: notBusy }
+      const rewind = { ...undo, itemId: 'quirky:send:n1' }
+      await service.captureTurnBaseline({ ...rewind, cwd })
+
+      await writeFile(trackedFile, 'v2\n')
+      await writeFile(scratchFile, 'scratch\n')
+
+      expect(await service.restoreForRewind({ ...rewind, operationId: 'op' })).toEqual({ ok: true })
+      expect(await readFile(trackedFile, 'utf8')).toBe(tracked ? 'v1\n' : 'v2\n')
+      expect(await readFile(scratchFile, 'utf8')).toBe('scratch\n')
+
+      expect(await service.undoRewindFiles(undo)).toEqual({ ok: true })
+      expect(await readFile(trackedFile, 'utf8')).toBe('v2\n')
+      expect(await readFile(scratchFile, 'utf8')).toBe('scratch\n')
+    }
+  )
+
   it('uses only the named operation even when a newer snapshot is ready', async () => {
     const { tracked, service, rewind, undo } = await createUndoFixture()
     await writeFile(tracked, 'before first rewind\n')
