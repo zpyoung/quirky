@@ -28,7 +28,6 @@ export type AvatarTurnTrackerDeps = {
   record(turnId: string, origin: AvatarTurnOriginRecord, pendingWakes: Record<string, string>): void
   /** Inbox items in these states, for a batch whose targets this process didn't see woken. */
   inboxItems(states: InboxItem['state'][]): InboxItem[]
-  inboxItem(itemId: string): InboxItem | null
   /** A wake has reached a running turn, so report-only items no longer need a hold. */
   onBatchDelivered?: (items: readonly InboxItem[]) => void
   warn(message: string, fields: Record<string, unknown>): void
@@ -49,7 +48,6 @@ export class AvatarTurnTracker {
   private reread = false
   private launchSeedPending = false
   private readonly batches = new Map<string, readonly InboxItem[]>()
-  private readonly approvals = new Map<string, NonNullable<AvatarTurnContext['approvedItems']>>()
 
   constructor(private readonly deps: AvatarTurnTrackerDeps) {}
 
@@ -62,27 +60,8 @@ export class AvatarTurnTracker {
     this.launchSeedPending = true
   }
 
-  rememberBatch(batch: Pick<InboxBatch, 'batchId' | 'items' | 'userActions'>): void {
+  rememberBatch(batch: Pick<InboxBatch, 'batchId' | 'items'>): void {
     this.batches.set(batch.batchId, batch.items)
-    const approved: NonNullable<AvatarTurnContext['approvedItems']> = []
-    for (const entry of batch.userActions) {
-      const { itemId, answer } = entry.body
-      if (
-        entry.kind !== 'user-acted' ||
-        typeof itemId !== 'string' ||
-        typeof answer !== 'object' ||
-        answer === null ||
-        !('optionId' in answer) ||
-        answer.optionId !== 'approve'
-      ) {
-        continue
-      }
-      const item = this.deps.inboxItem(itemId)
-      if (item?.kind === 'approval' && item.state === 'resolved' && item.resolution?.by === 'you') {
-        approved.push({ hostId: item.hostId, source: { ...item.source } })
-      }
-    }
-    this.approvals.set(batch.batchId, approved)
   }
 
   reset(): void {
@@ -178,15 +157,13 @@ export class AvatarTurnTracker {
   }
 
   private inboxTurn(turnId: string, batchId: string | null): AvatarTurnContext {
-    const approvedItems = batchId === null ? [] : (this.approvals.get(batchId) ?? [])
     return {
       turnId,
       origin: 'inbox',
       batchId,
       userText: null,
       screenContext: null,
-      batchTargetKeys: batchId === null ? [] : this.targetsOf(batchId),
-      ...(approvedItems.length > 0 ? { approvedItems } : {})
+      batchTargetKeys: batchId === null ? [] : this.targetsOf(batchId)
     }
   }
 

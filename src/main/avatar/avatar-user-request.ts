@@ -1,10 +1,6 @@
 import type { AvatarTurnContext } from './avatar-gate-contract'
 import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
-import {
-  resolveAvatarTarget,
-  resolveInboxItemRuleContext,
-  type ResolvedAvatarTarget
-} from './avatar-target-resolution'
+import { resolveAvatarTarget, type ResolvedAvatarTarget } from './avatar-target-resolution'
 import { buildTurnScope, targetFromKey } from './avatar-turn-scope'
 import { avatarTargetKey } from '../../shared/avatar/avatar-types'
 
@@ -117,7 +113,8 @@ export async function mergeRequestRestrictsWorktree(
   return false
 }
 
-async function reportWakeCoversTarget(
+/** A standing rule can delegate when any waking source names the target or its repository on the same host. */
+export async function wakeCoversTarget(
   turn: AvatarTurnContext | null,
   rpc: AvatarRpcPort,
   resolved: ResolvedAvatarTarget | null
@@ -145,37 +142,6 @@ async function reportWakeCoversTarget(
   return false
 }
 
-/** A standing rule may act in a reporting or user-approved item's project, on that item's host. */
-export async function wakeCoversTarget(
-  turn: AvatarTurnContext | null,
-  rpc: AvatarRpcPort,
-  resolved: ResolvedAvatarTarget | null
-): Promise<boolean> {
-  if (turn?.origin !== 'inbox' || resolved === null) {
-    return false
-  }
-  if (await reportWakeCoversTarget(turn, rpc, resolved)) {
-    return true
-  }
-  for (const item of turn.approvedItems ?? []) {
-    if (item.hostId !== resolved.target.hostId) {
-      continue
-    }
-    try {
-      const context = await resolveInboxItemRuleContext(rpc, item)
-      if (
-        (context.repoId !== null && context.repoId === resolved.context.repoId) ||
-        (context.projectId !== null && context.projectId === resolved.context.projectId)
-      ) {
-        return true
-      }
-    } catch {
-      continue
-    }
-  }
-  return false
-}
-
 /** Without delegated authority, every waking source must cover the target on the same host. */
 export async function wakeScopeCoversTarget(
   turn: AvatarTurnContext | null,
@@ -186,7 +152,7 @@ export async function wakeScopeCoversTarget(
     return false
   }
   for (const key of turn.batchTargetKeys) {
-    if (!(await reportWakeCoversTarget({ ...turn, batchTargetKeys: [key] }, rpc, resolved))) {
+    if (!(await wakeCoversTarget({ ...turn, batchTargetKeys: [key] }, rpc, resolved))) {
       return false
     }
   }
