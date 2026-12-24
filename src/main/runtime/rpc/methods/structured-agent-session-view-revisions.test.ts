@@ -111,15 +111,14 @@ describe('revising a view that asks for a decision', () => {
     ['close', {}]
   ] as const)('%s needs the version it is based on', async (verb, fields) => {
     const viewId = await openView(DECISION)
-    const before = await onlyView()
 
     const unguarded = await viewFailure(writeView(verb, { viewId, ...fields }))
+    expect(await onlyView()).toMatchObject({ version: 1 })
     await writeView('update', { viewId, spec: titled('Newer'), expectedVersion: 1 })
     const newer = await onlyView()
     const stale = await viewFailure(writeView(verb, { viewId, ...fields, expectedVersion: 1 }))
 
     expect(unguarded).toMatchObject({ code: 'version-required', details: { version: 1 } })
-    expect(before.version).toBe(1)
     expect(stale).toMatchObject({
       code: 'stale-version',
       details: {

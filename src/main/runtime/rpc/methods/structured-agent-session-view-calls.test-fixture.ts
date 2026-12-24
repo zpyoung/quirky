@@ -17,8 +17,6 @@ export const PASSIVE_VIEW_SPEC = {
   root: { type: 'markdown', props: { text: 'hello' } }
 }
 
-export type ViewVerb = 'open' | 'update' | 'patch' | 'close' | 'get'
-
 let operations = 0
 
 export function viewOperationId(): string {
@@ -51,7 +49,7 @@ export async function callViewMethod(
 }
 
 export function writeView(
-  verb: Exclude<ViewVerb, 'get'>,
+  verb: 'open' | 'update' | 'patch' | 'close',
   fields: Record<string, unknown>,
   options: { operationId?: string; sessionId?: string; ctx?: RpcContext } = {}
 ): Promise<unknown> {
