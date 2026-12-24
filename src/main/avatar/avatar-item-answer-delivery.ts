@@ -31,7 +31,8 @@ async function deliverItemAnswer(
     return
   }
   const item = deps.stores.inbox.get(itemId)
-  if (item === null) {
+  // the agent already has this answer, and its text is the agent's, so it never reaches a turn
+  if (item === null || item.kind === 'permission' || item.kind === 'chat-prompt') {
     return
   }
   const answer = entry.body.answer

@@ -721,6 +721,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "avatar-agent-answers-quiet",
+      "sourceSha": "d5b8cc828b615027ea5157de83df3934d5b188cf",
+      "runId": 51555554348,
+      "specs": ["tests/e2e/avatar-agent-answers-quiet.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-panel-language",
       "sourceSha": "3f979263c9f89fb6cd6e0ad1744891e2b5e3542e",
       "runId": 49366161188,
