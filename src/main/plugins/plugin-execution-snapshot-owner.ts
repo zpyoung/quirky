@@ -16,6 +16,7 @@ import { gitExecFileAsync } from '../git/runner'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
+import { untrackedContentDigest } from './untracked-content-digest'
 
 const MAX_OUTPUT_BYTES = 32 * 1024
 const GIT_TIMEOUT_MS = 30_000
@@ -92,7 +93,7 @@ async function readGitState(cwd: string): Promise<
 
 async function gitFingerprint(cwd: string): Promise<string | null> {
   try {
-    const [head, status, diff, cached] = await Promise.all([
+    const [head, status, diff, cached, untracked] = await Promise.all([
       gitExecFileAsync(['rev-parse', '--verify', 'HEAD'], { cwd, timeout: GIT_TIMEOUT_MS }).catch(
         () => ({ stdout: '' })
       ),
@@ -101,8 +102,12 @@ async function gitFingerprint(cwd: string): Promise<string | null> {
       gitExecFileAsync(['diff', '--cached', '--no-ext-diff', '--binary'], {
         cwd,
         timeout: GIT_TIMEOUT_MS
-      })
+      }),
+      untrackedContentDigest(cwd, GIT_TIMEOUT_MS)
     ])
+    if (untracked === null) {
+      return null
+    }
     return createHash('sha256')
       .update(head.stdout)
       .update('\0')
@@ -111,6 +116,8 @@ async function gitFingerprint(cwd: string): Promise<string | null> {
       .update(diff.stdout)
       .update('\0')
       .update(cached.stdout)
+      .update('\0')
+      .update(untracked)
       .digest('hex')
   } catch {
     return null

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createServer } from 'node:net'
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -218,6 +218,95 @@ describe('executionSnapshots@1', () => {
     } finally {
       server.close()
     }
+  })
+
+  async function runWhileChanging(
+    repoDir: string,
+    change: () => Promise<void>,
+    operationId: string
+  ) {
+    const profileDir = await makeTempDir('quirky-snap-profile-')
+    const socketPath = join(profileDir, 'gate.sock')
+    const serverReady = Promise.withResolvers<void>()
+    const server = createServer((socket) => {
+      void change().then(() => socket.end('go'))
+    })
+    server.listen(socketPath, () => serverReady.resolve())
+    await serverReady.promise
+    const host = createExecutionSnapshotsHost({
+      profileDirectory: profileDir,
+      async resolveWorkspace() {
+        return { kind: 'git', path: repoDir, remote: false }
+      },
+      countActiveSessions: () => 0
+    })
+    try {
+      return await host.run(
+        'lab.snapshot-probe',
+        {
+          operationId,
+          projectKey: 'project:p1',
+          workspaceId: 'worktree:wt-1',
+          env: { GATE_SOCKET: socketPath },
+          command: `${JSON.stringify(process.execPath)} -e "const n=require('node:net');const s=n.connect(process.env.GATE_SOCKET);s.on('end',()=>process.exit(0))"`,
+          timeoutSeconds: 30
+        },
+        new AbortController().signal
+      )
+    } finally {
+      server.close()
+    }
+  }
+
+  it('detects an edit to the content of a file that was already untracked', async () => {
+    const { repoDir } = await createRepo()
+    await writeFile(join(repoDir, 'notes.txt'), 'first\n', 'utf8')
+
+    const result = await runWhileChanging(
+      repoDir,
+      () => writeFile(join(repoDir, 'notes.txt'), 'other\n', 'utf8'),
+      'op-untracked-edit'
+    )
+
+    expect(result).toMatchObject({ status: 'completed', sourceChanged: true })
+  })
+
+  it('does not count ignored files or what an untracked symlink points at', async () => {
+    const { repoDir } = await createRepo()
+    const outside = await makeTempDir('quirky-snap-outside-')
+    await writeFile(join(outside, 'target.txt'), 'first\n', 'utf8')
+    await writeFile(join(repoDir, '.gitignore'), 'build.log\n', 'utf8')
+    await writeFile(join(repoDir, 'build.log'), 'first\n', 'utf8')
+    await symlink(join(outside, 'target.txt'), join(repoDir, 'link.txt'))
+
+    const result = await runWhileChanging(
+      repoDir,
+      async () => {
+        await writeFile(join(repoDir, 'build.log'), 'other\n', 'utf8')
+        await writeFile(join(outside, 'target.txt'), 'other\n', 'utf8')
+      },
+      'op-untracked-ignored'
+    )
+
+    expect(result).toMatchObject({ status: 'completed', sourceChanged: false })
+  })
+
+  it('never reports untracked content too large to hash as unchanged', async () => {
+    const { repoDir } = await createRepo()
+    const large = join(repoDir, 'large.bin')
+    const grow = async () => {
+      await writeFile(large, '')
+      await truncate(large, 256 * 1024 * 1024 + 1)
+    }
+
+    expect(await runWhileChanging(repoDir, grow, 'op-grew')).toMatchObject({
+      status: 'completed',
+      sourceChanged: true
+    })
+    expect(await runWhileChanging(repoDir, async () => {}, 'op-too-large')).toEqual({
+      status: 'unavailable',
+      reason: 'git_unreadable'
+    })
   })
 
   it('reports folder workspaces and remote hosts explicitly as unavailable for snapshot runs', async () => {

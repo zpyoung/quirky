@@ -1,4 +1,5 @@
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
+import type { StageGate } from '../domain/pipeline-schema'
 import type { GateCheckOutcome, MemberGateCheckResult, StageRunState } from '../engine/run-state'
 import { redactDiagnostic } from '../history/usage-cost-rollup'
 
@@ -27,6 +28,20 @@ export function makeResult(
     round: stageState.round,
     at
   }
+}
+
+/** The command an evidence gate runs: the stage's declared or locked test, else its own. */
+export function evidenceGateCommand(
+  gate: Extract<StageGate, { kind: 'evidence' }>,
+  stageState: StageRunState
+): string {
+  if (gate.check === 'test-fails-now') {
+    return stageState.declaredTest?.command ?? ''
+  }
+  if (gate.check === 'fails-at-base-passes-now') {
+    return stageState.lockedTest?.command ?? ''
+  }
+  return gate.command ?? ''
 }
 
 const SHELL_COMMAND_NOT_FOUND =

@@ -1,0 +1,159 @@
+import type { ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
+import {
+  CHECK_RESULT_VERSION,
+  type CheckExpectation,
+  type CheckInput,
+  type CheckResult,
+  type CheckStatus
+} from '@quirky/plugin-sdk/check-results'
+import type { ScopeMember } from '../contracts/workstreams-scope-v1'
+import type { PipelineStage } from '../domain/pipeline-schema'
+import type { MemberGateCheckResult, StageRunState } from '../engine/run-state'
+import { sha256Hex } from '../store/pipelines-db'
+import { evidenceGateCommand } from './gate-member-results'
+
+/** What the engine can't see for itself; null means unknown (environment) or none (grant). */
+export type GateCheckBindings = Pick<CheckExpectation, 'environment' | 'grant'>
+
+function unavailableInput(reason: string): CheckInput {
+  return { kind: 'unavailable', reason }
+}
+
+/** The host reports no content digest, so only a clean checkout has a known input. */
+function workspaceInput(state: ExecutionSnapshotStateResult, base: string | null): CheckInput {
+  if (state.state === 'unavailable') {
+    return unavailableInput(state.reason)
+  }
+  if (state.state === 'folder') {
+    return unavailableInput('folder_manifest_unknown')
+  }
+  if (!state.headOid) {
+    return unavailableInput('unborn_head')
+  }
+  if (state.dirty) {
+    return unavailableInput('dirty_content_unknown')
+  }
+  return { kind: 'git-worktree', base, head: state.headOid, changes: 'clean' }
+}
+
+function baseOid(stage: PipelineStage, stageState: StageRunState, memberKey: string) {
+  return stage.gate.kind === 'evidence' && stage.gate.check === 'fails-at-base-passes-now'
+    ? (stageState.startingCommitByMember[memberKey] ?? stageState.lockedTest?.commitOid ?? null)
+    : null
+}
+
+function testDigest(
+  stage: PipelineStage,
+  stageState: StageRunState,
+  command: string | null
+): string {
+  const locked =
+    stage.gate.kind === 'evidence' && stage.gate.check === 'fails-at-base-passes-now'
+      ? stageState.lockedTest
+      : null
+  return sha256Hex(
+    JSON.stringify([command, locked?.testFilePath ?? null, locked?.contentsSha256 ?? null])
+  )
+}
+
+function checkName(stage: PipelineStage): string {
+  return stage.gate.kind === 'evidence' ? stage.gate.check : stage.gate.kind
+}
+
+/** What a result must be bound to in order to certify this member now. */
+export function gateCheckExpectation(
+  input: GateCheckBindings & {
+    stage: PipelineStage
+    stageState: StageRunState
+    member: ScopeMember
+    observed: ExecutionSnapshotStateResult
+  }
+): CheckExpectation {
+  const { stage, stageState, member } = input
+  const command =
+    stage.gate.kind === 'evidence' && stage.gate.check !== 'draft-pr-open'
+      ? evidenceGateCommand(stage.gate, stageState)
+      : null
+  return {
+    version: CHECK_RESULT_VERSION,
+    checkId: `${stage.id}:${checkName(stage)}`,
+    member: { key: member.memberKey, host: member.hostId },
+    input: workspaceInput(input.observed, baseOid(stage, stageState, member.memberKey)),
+    testDigest: testDigest(stage, stageState, command),
+    configDigest: sha256Hex(JSON.stringify(stage.gate)),
+    environment: input.environment,
+    requirementRevision: null,
+    grant: input.grant,
+    attempt: stageState.attempts + 1
+  }
+}
+
+function status({ outcome, reason }: MemberGateCheckResult): CheckStatus {
+  switch (outcome) {
+    case 'verified':
+      return 'passed'
+    case 'failed':
+      return 'failed'
+    case 'skipped':
+    case 'waived':
+      return 'skipped'
+    case 'unavailable':
+      return reason === 'cancelled' ? 'canceled' : 'unavailable'
+    case 'check-error':
+      return reason === 'member_changed' ? 'stale' : 'unavailable'
+  }
+}
+
+/**
+ * The recorded input is what the member held around the run, never what it holds later.
+ * Both reads must be clean and at the commit the gate fingerprinted, else it is unknown.
+ */
+function recordedInput(
+  result: MemberGateCheckResult,
+  observed: { before: ExecutionSnapshotStateResult; after: ExecutionSnapshotStateResult },
+  base: string | null
+): CheckInput {
+  const before = workspaceInput(observed.before, base)
+  const after = workspaceInput(observed.after, base)
+  if (before.kind !== 'git-worktree') {
+    return before
+  }
+  if (after.kind !== 'git-worktree') {
+    return after
+  }
+  return before.head === after.head && before.head === result.inputFingerprint
+    ? before
+    : unavailableInput('run_input_unconfirmed')
+}
+
+/** A gate result as the portable value, holding digests in place of its command and output. */
+export function gateCheckResult(
+  input: GateCheckBindings & {
+    runId: string
+    stage: PipelineStage
+    stageState: StageRunState
+    result: MemberGateCheckResult
+    observed: { before: ExecutionSnapshotStateResult; after: ExecutionSnapshotStateResult }
+  }
+): CheckResult {
+  const { stage, stageState, result } = input
+  const reference = sha256Hex(
+    JSON.stringify([input.runId, stage.id, result.memberKey, result.attempt, result.round])
+  )
+  return {
+    version: CHECK_RESULT_VERSION,
+    checkId: `${stage.id}:${result.check}`,
+    member: { key: result.memberKey, host: result.hostId },
+    input: recordedInput(result, input.observed, baseOid(stage, stageState, result.memberKey)),
+    testDigest: testDigest(stage, stageState, result.command),
+    configDigest: sha256Hex(JSON.stringify(stage.gate)),
+    environment: input.environment,
+    requirementRevision: null,
+    grant: input.grant,
+    attempt: result.attempt,
+    status: status(result),
+    reason: result.outcome === 'waived' ? 'owner_waived' : result.reason,
+    observedAt: result.at,
+    evidence: [{ id: `gate_${reference.slice(0, 32)}`, digest: sha256Hex(result.diagnostic) }]
+  }
+}

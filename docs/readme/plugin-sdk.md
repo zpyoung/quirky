@@ -9,17 +9,18 @@ a Node 24 project. The example source archives include the SDK under `sdk/`. The
 
 ## Compatibility
 
-| Host                | Caller                          | Behavior                                                                                            |
-| ------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------- |
-| 6110134a with API 1 | API 1 manifest                  | Existing registration, panels and commands                                                          |
-| 6110134a with API 1 | API 2 manifest                  | Refused during manifest parsing                                                                     |
-| Plugin system off   | API 1 and API 2                 | Discovery and execution stop for both API versions.                                                 |
-| Plugin system on    | Local desktop or headless owner | API 1 and 2, subject to grants, project and contract checks                                         |
-| Plugin system on    | Older paired desktop            | Only panels declaring `clientApi: 1` from API 2 plugins. No native slots or direct API 2 commands.  |
-| Plugin system on    | Paired phone                    | Read commands in eligible main panels over a leased connection. No preferences writes or approvals. |
+| Host                | Caller                          | Behavior                                                                                                                                         |
+| ------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 6110134a with API 1 | API 1 manifest                  | Existing registration, panels and commands                                                                                                       |
+| 6110134a with API 1 | API 2 manifest                  | Refused during manifest parsing                                                                                                                  |
+| Plugin system off   | API 1 and API 2                 | Discovery and execution stop for both API versions.                                                                                              |
+| Plugin system on    | Local desktop or headless owner | API 1 and 2, subject to grants, project and contract checks                                                                                      |
+| Plugin system on    | Older paired desktop            | Only panels declaring `clientApi: 1` from API 2 plugins. No native slots or direct API 2 commands.                                               |
+| Plugin system on    | Paired phone                    | Main panels over a leased connection. `read`, `project` and `projects` panel commands, never `preferences`. No plugin consent or grant approval. |
 
-Version 2026.1212.0 is the build stamp used for pilot testing. A stock release with
-the same stamp may lack API 2. Check `plugins.protocol` for majors, contracts, slots,
+The stock v2026.1212.0 release (6110134a) supports API 1 only. The
+[qualification record](../reference/plugin-platform-qualification.md) lists which pairings
+CI exercises. Check `plugins.protocol` for majors, contracts, slots,
 reload and bridge limits. A missing method means API 1. A remote caller advertises
 `plugins.catalog.v2` to receive the expanded catalog. Execution and data stay on the
 selected host. Only the local desktop can delete project data. Providers own approval decisions.
@@ -65,21 +66,48 @@ Unknown majors fail admission. Register declared handlers exactly once during
 `prepare(registry)`. The host supplies contexts per invocation after publication.
 Do not keep an invocation context in module state. Optional `dispose()` runs on shutdown.
 
-| Contract         | Operations                                    | Grant and bounds                                                                                                                                    |
-| ---------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `commands`       | `registry.command`, `registry.on`             | `panel:invoke` plus an explicit panel command list. Event listeners need `events:subscribe` and access to the source.                               |
-| `storage`        | `get`, `keys`, `set`                          | `storage` grants 1,024 keys, 256 KiB per value and 5 MiB total. Use a preferences command for writes.                                               |
-| `pipelines.runs` | `list`, `get`, `pipeline.run.changed`         | `pipelines:read` within the host-selected project. List pages contain up to 100 summaries.                                                          |
-| `records`        | `get`, `list`, `commit`                       | `records:own` grants scoped records. A transaction checks up to 100 expected revisions. Use 0 for creation. The record quota is 100 MiB per plugin. |
-| `jobs`           | `enqueue`, `checkpoint`, `cancel`             | `jobs:own` and a declared handler ID, version and worker command. Use epoch milliseconds for `dueAt`.                                               |
-| `agents`         | `completed`, `inspect`, `start`, `message`    | `agents:read`, `agents:launch` and `agents:message` are separate. Use opaque references. Prompts are limited to 4,096 characters.                   |
-| `requests`       | `send`, `verify`                              | Declare the provider, name and version. The caller needs `requests:send`, an authenticated invocation and a project granted to both plugins.        |
-| `plugins`        | `call`                                        | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                |
-| `ui.slots`       | Workspace, status and Settings actions        | Declare localized titles, built-in icons, a predicate and a command.                                                                                |
-| `sidebar`        | Desktop workspace links and resource lists    | `sidebar:contribute` and a workspace slot with a main panel. Up to 500 items per slot.                                                              |
-| `services`       | `window.quirky.service.fetch(id, path, init)` | `service` plus a declared port and health check. Use a loopback listener and verify the injected service token.                                     |
-| `agentHarness`   | `contributes.agentHarnesses`, no worker calls | `agentHarness:run`, then the owner allows each agent. See [Agent harnesses](#agent-harnesses).                                                      |
-| `chatView`       | `contributes.chatViews`, no worker calls      | `chatView:appCode`, then the owner allows each view. See [Chat views](#chat-views).                                                                 |
+| Contract       | Operations                                    | Grant and bounds                                                                                                                                    |
+| -------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `commands`     | `registry.command`, `registry.on`             | `panel:invoke` plus an explicit panel command list. Event listeners need `events:subscribe` and access to the source.                               |
+| `storage`      | `get`, `keys`, `set`                          | `storage` grants 1,024 keys, 256 KiB per value and 5 MiB total. Use a preferences command for writes.                                               |
+| `records`      | `get`, `list`, `commit`                       | `records:own` grants scoped records. A transaction checks up to 100 expected revisions. Use 0 for creation. The record quota is 100 MiB per plugin. |
+| `jobs`         | `enqueue`, `checkpoint`, `cancel`, `verify`   | `jobs:own` and a declared handler ID, version and worker command. Use epoch milliseconds for `dueAt`.                                               |
+| `agents`       | `completed`, `inspect`, `start`, `message`    | `agents:read`, `agents:launch` and `agents:message` are separate. Use opaque references. Prompts are limited to 4,096 characters.                   |
+| `requests`     | `send`, `verify`                              | Declare the provider, name and version. The caller needs `requests:send`, an authenticated invocation and a project granted to both plugins.        |
+| `plugins`      | `call`                                        | `plugins:call`, an exact declared target, name and version, and an export allowing this consumer in the same project                                |
+| `ui.slots`     | Workspace, status and Settings actions        | Declare localized titles, built-in icons, a predicate and a command.                                                                                |
+| `sidebar`      | Desktop workspace links and resource lists    | `sidebar:contribute` and a workspace slot with a main panel. Up to 500 items per slot.                                                              |
+| `services`     | `window.quirky.service.fetch(id, path, init)` | `service` plus a declared port and health check. Use a loopback listener and verify the injected service token.                                     |
+| `agentHarness` | `contributes.agentHarnesses`, no worker calls | `agentHarness:run`, then the owner allows each agent. See [Agent harnesses](#agent-harnesses).                                                      |
+| `chatView`     | `contributes.chatViews`, no worker calls      | `chatView:appCode`, then the owner allows each view. See [Chat views](#chat-views).                                                                 |
+
+These contracts also have major 1. The
+[manifest validator](../../src/shared/plugins/plugin-manifest.ts) enforces what each one needs.
+
+- `avatarReadActions`, `avatarCreateActions` and `avatarStatusActions` mark subsets of
+  `contributes.avatarActions`. Creations and status edits cannot also be reads.
+- `editorLocation` pairs `editorLocation:read` with an `openPanel` command that declares
+  `"selection": "editor"`.
+- `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
+- `projects.relatedReads` needs `projects@1`, `invocation@1` and `projects:read`.
+- `profile.setup` needs a `profileSetup` entry and `profile:own`.
+- `schedules` allows `"onActivation": true` on a job. It needs `invocation@1` and
+  `projects:read`.
+
+### Reading pipeline runs
+
+The host no longer has a pipeline runs contract: `pipelines.runs`, `pipelines:read` and the
+`pipeline.run.changed` event are gone. The `quirky.pipelines` plugin provides `runs.list`,
+`runs.get` and `runs.changes`, version 1, through `requests@1`. Call
+`ctx.requests.send({ pluginKey: 'quirky.pipelines', name: 'runs.list', version: 1, projectKey,
+input: { limit: 25 } })` and declare the same route in `contributes.requests`. Poll
+`runs.changes` with its cursor in place of the old event.
+
+Only the consumers named in the
+[Pipelines manifest](../../plugins/pipelines/quirky-plugin.json) can call these routes:
+`quirky.issues`, `quirky.workstreams`, `lab.run-history` and `quirky.avatar` (`quirky.avatar`
+has no `runs.changes`). A plugin with any other key cannot read pipeline runs until the
+provider lists it. Both plugins need a grant for the project.
 
 A service may opt into `prepareSafe: true` only on an automatic port. The old and
 new process can overlap. Avoid shared writers during preparation. For a fixed port,
@@ -211,9 +239,10 @@ owner-only stage or workstream decisions.
    and drain history delivery on the current host. Check for degraded history and
    pending workstream outbox entries before downgrading. Disable the plugin.
 4. Quit all processes using the profile. Copy the whole profile and installation
-   directory to a protected backup, including SQLite sidecars, workstream JSON,
-   `history/pipelines.sqlite`, `plugins-data/workflows.sqlite`, the lockfile and
-   `plugin-dev` selections. Verify readability on a separate copy. Keep the original
+   directory to a protected backup, including SQLite sidecars, each plugin's private
+   `plugin-data/<plugin key>/` directory (Pipelines keeps `pipelines.db` there),
+   `plugins-data/` (which holds `workflows.sqlite`), the lockfile and `plugin-dev`
+   selections. Verify readability on a separate copy. Keep the original
    untouched if opening it with an older host could discard fields.
 5. Use a plugin-specific offline converter on a copy for destructive schema changes.
    Quirky refuses incompatible hot rollback. Restore the full backup with its original
@@ -634,3 +663,83 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   is re-attached without a second alert, and it can't be answered until you do. A cursor
   from before a restart reads from the start, and only the newest 500 resolutions per
   plugin are kept.
+
+## Shared check results
+
+`@quirky/plugin-sdk/check-results` is a portable value for "this check had this result on
+exactly these inputs", and a pure function that says whether it still counts. It calls no
+host API and is bundled into your plugin, so it needs no contract, grant or minimum host.
+It stores, selects and runs nothing. Each engine keeps its own records and decides delivery.
+See the [types](../../src/packages/plugin-sdk/check-results.d.ts).
+
+A `CheckResult` binds a check ID and a member (`key`, `host`) to:
+
+| Field                 | Meaning                                                                                                    |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `input`               | `git-worktree`, `folder-manifest`, `unsaved-buffer` or `unavailable` with a reason                         |
+| `testDigest`          | SHA-256 of the test definition. `null` is unknown.                                                         |
+| `configDigest`        | SHA-256 of the check configuration. `null` is unknown.                                                     |
+| `environment`         | Identity of the environment the check ran in. `null` is unknown.                                           |
+| `requirementRevision` | Revision of the requirement being proved, or `null`                                                        |
+| `grant`               | ID and revision of the grant the check relied on, or `null`                                                |
+| `attempt`             | Attempt number, from 1                                                                                     |
+| `status`              | `passed`, `failed`, `pending`, `canceled`, `skipped`, `unavailable` or `stale`, with a `reason` code       |
+| `observedAt`          | ISO time the result was recorded. It never makes a result current.                                         |
+| `evidence`            | Up to 16 `{ id, digest }` references. IDs, reasons and environments are at most 128 characters, no spaces. |
+
+A `git-worktree` input has `base` (or `null`), `head`, and `changes`: `'clean'` or a digest of
+the relevant uncommitted files. A `folder-manifest` digest covers the paths and contents of a
+declared file set. Only compare manifest digests made the same way. An unsaved buffer never
+matches the saved file. Never make up a commit for a folder. When you can't identify an input,
+record `unavailable` with the reason.
+
+Put digests in the value, never commands, logs or answer text. Extra fields make the whole
+value unreadable.
+
+### Applicability
+
+`assessCheckResult(recorded, current)` takes the result and the same bindings as they are now,
+and returns `{ applicability, reasons }`. Both arguments are validated, so pass wire data as
+received. It never throws on a bad value.
+
+| Applicability    | When                                                                                                                                    |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `applies`        | `status` is `passed` and every binding is known and equal                                                                               |
+| `stale`          | The input, test, configuration, environment, requirement, grant or attempt changed                                                      |
+| `unavailable`    | A value is unreadable, an input, test, configuration or environment is unknown, or the check was unavailable                            |
+| `not-certifying` | It's another check or member, or the check failed, is pending, was canceled or was skipped. A result recorded as `stale` reads `stale`. |
+
+Only `applies` certifies. An owner who approves an unavailable or waived check makes a decision
+in that engine. The result stays `unavailable` or `skipped` and never becomes `passed`.
+Independent review belongs to the input it read and doesn't carry to another revision.
+
+A new session on the same member and host doesn't change any binding, so a result survives a
+remote reconnect. For revoked access, pass the current input as
+`{ kind: 'unavailable', reason: 'scope_denied' }`.
+
+### Versions and absent consumers
+
+The value carries `version: 1`. A reader returns `unavailable` with `unsupported_version` for
+any other number, and `malformed_result` or `malformed_expectation` for a version 1 value with
+missing, extra or invalid fields. Adding a field therefore needs a new version. Plugins, hosts
+and clients update independently, so treat both answers as no proof. An older host that can't
+report a member's state gives the current input `peer_unsupported`.
+
+Nothing requires a consumer. Without one, no result is recorded and gates, engine stores and the
+execution snapshot contract behave as before. A required check with no result is not verified.
+
+`@quirky/plugin-sdk/check-results-fixtures` exports `CHECK_RESULT_FIXTURES`, data-only cases with
+their expected answers. Run them in each consumer.
+
+### Current producers
+
+Pipelines maps a gate result in `plugins/pipelines/src/gates/gate-check-result.ts`. The host
+reports no digest of uncommitted files or folder contents, so only a clean Git checkout, read
+before and after the check, gets a known input. A dirty worktree or a folder is `unavailable`.
+The caller supplies `environment` and `grant`. The engine doesn't store or enforce these values
+yet. `src/shared/required-check-assessment.ts` reads them without Pi or Pipelines.
+
+`sourceChanged` on an isolated execution snapshot also covers the contents of untracked,
+non-ignored files. The host can compare up to 10,000 such files and 256 MiB. Above that, or when
+one can't be read, a check doesn't start (`git_unreadable`), and one that grew past the limit
+while running reports `sourceChanged: true`.

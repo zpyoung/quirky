@@ -11,7 +11,12 @@ import type { PipelineStage } from '../domain/pipeline-schema'
 import { sha256Hex } from '../store/pipelines-db'
 import type { MemberGateCheckResult, PipelineRunRecord, StageRunState } from '../engine/run-state'
 import { evaluateReviewerGateMembers } from './reviewer-gate'
-import { checkCouldNotRun, checkCouldNotRunReason, makeResult } from './gate-member-results'
+import {
+  checkCouldNotRun,
+  checkCouldNotRunReason,
+  evidenceGateCommand,
+  makeResult
+} from './gate-member-results'
 import { scopeGateExecution } from './scoped-gate-execution'
 
 export type GateExecutionPorts = {
@@ -281,12 +286,7 @@ async function evaluateEvidenceGate(
       continue
     }
 
-    const command =
-      gate.check === 'test-fails-now'
-        ? stageState.declaredTest!.command
-        : gate.check === 'fails-at-base-passes-now'
-          ? stageState.lockedTest!.command
-          : (gate.command ?? '')
+    const command = evidenceGateCommand(gate, stageState)
 
     if (!command.trim()) {
       results.push(
