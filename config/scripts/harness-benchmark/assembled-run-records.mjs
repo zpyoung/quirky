@@ -60,6 +60,15 @@ export const verified = (changes = {}) => ({
   ...changes
 })
 
+/** Cut short, so only part of its cost is known. */
+export const timedOut = verified({
+  status: 'timed-out',
+  reason: 'attempt-timeout',
+  firstPass: null,
+  final: null,
+  cost: { currency: 'USD', micros: '500000', quality: 'partial' }
+})
+
 export const notRun = (status, reason) => ({ ...NOT_RUN, status, reason })
 
 /** An arm and what happened to it: `outcomeOf(taskId)` is one of the outcomes above. */
