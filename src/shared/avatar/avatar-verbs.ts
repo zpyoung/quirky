@@ -22,6 +22,7 @@ import { inHostVerb, rpcVerb, targetOf, type AvatarVerb } from './avatar-verb-de
 import {
   AVATAR_HEIMDALL_COMMAND_KINDS,
   AgentIdArg,
+  AskBeforeCommands,
   AutomationArgs,
   AvatarAnswerArgs,
   AvatarAutomationUpdateArgs,
@@ -59,7 +60,8 @@ const START_WORK_VERBS = [
         baseBranch: NonEmpty.optional(),
         /** An existing branch to check out, such as a pull request's head branch. */
         branch: NonEmpty.optional(),
-        linkedPR: z.number().int().positive().optional()
+        linkedPR: z.number().int().positive().optional(),
+        permissionMode: AskBeforeCommands.arg.optional()
       })
       .strict(),
     toParams: (args) => ({
@@ -72,7 +74,8 @@ const START_WORK_VERBS = [
       ...(args.branch === undefined
         ? {}
         : { branchNameOverride: args.branch, branchIntent: 'reuse' as const }),
-      ...(args.linkedPR === undefined ? {} : { linkedPR: args.linkedPR })
+      ...(args.linkedPR === undefined ? {} : { linkedPR: args.linkedPR }),
+      ...AskBeforeCommands.startup(args.permissionMode)
     }),
     target: (args, hostId) => targetOf('repo', args.repo, hostId, args.repo),
     prompts: (params) => (params.startupPrompt === undefined ? [] : [params.startupPrompt])
@@ -91,7 +94,8 @@ const START_WORK_VERBS = [
         agent: AgentIdArg,
         engine: AgentIdArg.optional(),
         surface: z.enum(['chat', 'terminal']).optional(),
-        prompt: PromptArg
+        prompt: PromptArg,
+        permissionMode: AskBeforeCommands.arg.optional()
       })
       .strict(),
     toParams: (args) => ({
@@ -104,6 +108,7 @@ const START_WORK_VERBS = [
         : { surface: args.surface }),
       target: { kind: 'existing' as const, worktree: args.worktree },
       prompt: { text: args.prompt, delivery: 'submit' as const },
+      ...AskBeforeCommands.session(args.permissionMode),
       presentation: 'background' as const
     }),
     target: (args, hostId) => targetOf('worktree', args.worktree, hostId),

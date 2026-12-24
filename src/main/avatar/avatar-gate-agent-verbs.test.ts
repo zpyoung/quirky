@@ -789,3 +789,49 @@ describe('routed verbs', () => {
     expect(harness.rpc.calls.map((call) => call.method)).toContain('orchestration.taskList')
   })
 })
+
+describe('a launch that asks before it runs commands', () => {
+  // the person's own request from the avatar chat
+  const REQUEST =
+    'Start a Claude on Pando in its own terminal, and this time have it ask me before it runs commands, not full access.'
+  const launch = {
+    worktree: BILLING_WORKTREE,
+    agent: 'claude',
+    surface: 'terminal',
+    prompt:
+      'Add `pando rename <old> <new>`, which renames a worktree folder and its branch together.',
+    permissionMode: 'ask'
+  }
+
+  it('refuses on a paired host that would drop the choice, rather than starting with full access', async () => {
+    const harness = createGateHarness(userTurn(REQUEST))
+    harness.rpc.on(REMOTE_HOST, 'status.get', () => ({
+      capabilities: ['avatar-agent.v1'],
+      appVersion: '2026.1201'
+    }))
+    for (const call of [
+      { verb: 'agent.launch', args: launch },
+      {
+        verb: 'worktree.create',
+        args: { repo: 'repo-billing', agent: 'claude', permissionMode: 'ask' }
+      }
+    ]) {
+      const error = await refusal(harness.gate.invoke(SESSION_ID, { ...call, host: REMOTE_HOST }))
+      expect(error.code).toBe('not_on_host')
+      expect(error.message).toContain('asks before it runs commands')
+      expect(error.message).toContain('2026.1201')
+    }
+    expect(harness.rpc.mutations()).toEqual([])
+    expect(harness.floor.holds).toEqual([])
+  })
+
+  it('sends the choice to a paired host that honours it', async () => {
+    const harness = createGateHarness(userTurn(REQUEST))
+    harness.rpc.on(REMOTE_HOST, 'status.get', () => ({
+      capabilities: ['avatar-agent.v1', 'agent-launch-picker.v1']
+    }))
+    await harness.gate.invoke(SESSION_ID, { verb: 'agent.launch', args: launch, host: REMOTE_HOST })
+    const sent = harness.rpc.mutations().find((call) => call.method === 'agent.launch')
+    expect(sent?.params).toMatchObject({ sessionOptions: { permissionMode: 'ask' } })
+  })
+})

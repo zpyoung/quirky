@@ -37,10 +37,15 @@ const UNCONFIRMED_TERMINAL_SUBMISSION =
   "The agent hasn't confirmed submission. The message may still be in its input box; inspect the terminal before retrying. Don't start another agent to resend it."
 
 /**
- * Refuses `not_on_host` when a paired host doesn't serve the avatar's agent methods, naming its
+ * Refuses `not_on_host` when a paired host lacks `capability`, by default the avatar's agent methods, naming its
  * version. A host whose status can't be read is refused too: nothing falls back to an unlabeled send.
  */
-export async function requireAgentCapability(rpc: AvatarRpcPort, hostId: string): Promise<void> {
+export async function requireAgentCapability(
+  rpc: AvatarRpcPort,
+  hostId: string,
+  capability: string = AVATAR_AGENT_CAPABILITY,
+  what = 'do this'
+): Promise<void> {
   if (hostId === AVATAR_LOCAL_HOST_ID) {
     return
   }
@@ -51,11 +56,11 @@ export async function requireAgentCapability(rpc: AvatarRpcPort, hostId: string)
   } catch {
     status = null
   }
-  if (status?.capabilities?.includes(AVATAR_AGENT_CAPABILITY) !== true) {
+  if (status?.capabilities?.includes(capability) !== true) {
     const version = status?.appVersion
     throw new AvatarGateError(
       'not_on_host',
-      `That host can't do this yet${version === undefined ? '' : ` (Quirky ${version})`}; it needs an update.`,
+      `That host can't ${what} yet${version === undefined ? '' : ` (Quirky ${version})`}; it needs an update.`,
       { hostId, ...(version === undefined ? {} : { appVersion: version }) }
     )
   }
