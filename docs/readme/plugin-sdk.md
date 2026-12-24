@@ -786,7 +786,7 @@ Every event is flat, with a `type` (and a `phase` for `tool`, `child` and `task`
 | `recovery`           | Optional. Operation identity, task owner, checkpoint, signal, interruption, reconciliation and replay, with a `version` of its own. |
 
 A value nobody reported is `{ unknown: '<reason>' }`. `null` means there is none. Never write zero
-for a count you don't have. An inferred event can't claim a known outcome, so don't report a call as
+for a count you don't have. An inferred event can't claim a known outcome or interrupted effect, so don't report a call as
 finished because it left a live view. Report `unavailable` or an unknown outcome instead.
 
 A resume keeps its attempt and may have a new session. A fork, reset, retry or child is a new attempt
@@ -844,10 +844,11 @@ same events give the same graph in any delivery order.
 
 - Each call, inference and child has one node, and each call and child has one outcome. A call
   without an ending is `{ unknown: 'missing_close' }`, also after its turn settled. Two different endings are
-  `conflicting_outcomes`, unless one names the other in `recovery.reconciliation.supersedes`.
+  `conflicting_outcomes`, unless just one names the other in `recovery.reconciliation.supersedes`.
 - `gaps` lists what the events leave open. An empty list doesn't prove that the trace is whole.
 - `replays` are recorded results that were handed back. They never replace the original's parent,
-  outcome or charge. Count an inference as billed only when its `charge` is `new`.
+  outcome or charge. A usage event whose `charge` is `replayed` is one even without readable recovery
+  fields. A replay whose original isn't held leaves the gap `missing_original`. Count an inference as billed only when its `charge` is `new`.
 - `operations` has one entry per `recovery.operation`, with the calls that executed it and its
   replays. Count one effect per entry.
 - `signals` lists distinct signal IDs, so a repeated wake counts once.

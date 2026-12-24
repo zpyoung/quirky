@@ -73,8 +73,10 @@ function createSequenceLedger(limit) {
   }
 }
 
-/** Holds events in memory only. Name each instance's `epoch` so another's cursor is refused. */
-export function createMemoryTrajectory({ maxEvents = 10_000, epoch = 'memory' } = {}) {
+const newEpoch = () => Math.random().toString(36).slice(2)
+
+/** Holds events in memory only, so a cursor from an earlier instance must be refused. */
+export function createMemoryTrajectory({ maxEvents = 10_000, epoch = newEpoch() } = {}) {
   const held = new Map()
   const ledger = createSequenceLedger(maxEvents)
   const counts = { skipped: 0, rejected: 0, conflicts: 0, dropped: 0 }

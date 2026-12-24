@@ -535,6 +535,12 @@ export const TRAJECTORY_READ_CASES = [
     status: 'passed',
     provenance: { ...readable.provenance, basis: 'inferred' }
   }),
+  malformed('inferred effect of an interrupted call', {
+    ...recovered.deliveries[4],
+    outcome: unknown('exit_not_observed'),
+    provenance: { ...readable.provenance, basis: 'inferred' },
+    ...recovery({ interruption: { cause: 'host_restart', effect: 'applied' } })
+  }),
   malformed('replayed response charged as new', {
     ...parallel.deliveries[1],
     ...recovery({ replay: { of: 'usage' } })

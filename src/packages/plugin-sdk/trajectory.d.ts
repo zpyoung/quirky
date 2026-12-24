@@ -96,7 +96,7 @@ export type TrajectoryEnvelope = {
   provenance: {
     producer: string
     producerVersion: Known<string>
-    /** `inferred` events can't claim a known outcome. */
+    /** `inferred` events can't claim a known outcome or interrupted effect. */
     basis: 'observed' | 'imported' | 'inferred'
   }
   /** Workspace snapshot this happened on. `null` when there is none. */
@@ -288,7 +288,7 @@ export type TrajectoryHistoryPage =
       cursor: string
       more: boolean
     }
-  /** The cursor can't be continued. Read again from `null`; nothing was lost. */
+  /** The cursor can't be continued. Read again from `null`. */
   | { status: 'reset'; reason: string }
 
 export type TrajectoryConsumer = {
@@ -352,6 +352,6 @@ export function projectTrajectory(events: readonly TrajectoryEvent[]): Trajector
 export function createMemoryTrajectory(options?: {
   /** New events past this are dropped and counted. Revisions of held events still apply. */
   maxEvents?: number
-  /** A name no other instance uses, so a cursor from another one is refused. */
+  /** Random by default. A name no other instance uses, so another's cursor is refused. */
   epoch?: string
 }): TrajectoryConsumer & { history: TrajectoryHistoryReader }

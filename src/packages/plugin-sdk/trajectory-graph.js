@@ -44,7 +44,9 @@ function recoveryOf(event) {
   return event.recovery && !isTrajectoryUnknown(event.recovery) ? event.recovery : {}
 }
 
-const isReplay = (event) => recoveryOf(event).replay !== undefined
+// `charge` still says so when the recovery block is absent or of a newer version.
+const isReplay = (event) =>
+  recoveryOf(event).replay !== undefined || (event.type === 'usage' && event.charge === 'replayed')
 const isLinked = (origin) => origin.kind !== 'new' && origin.kind !== 'resume'
 
 function nodeId(event) {
@@ -66,13 +68,16 @@ function nodeId(event) {
   }
 }
 
+/** Keeps every content sent under the latest revision, so a contradiction shows as a conflict. */
 function latestRevisions(events) {
   const latest = new Map()
   for (const event of events) {
     const key = keyOf(event.scope.project, event.scope.host, event.id)
     const held = latest.get(key)
-    if (!held || held.revision < event.revision) {
-      latest.set(key, event)
+    if (!held || held[0].revision < event.revision) {
+      latest.set(key, [event])
+    } else if (held[0].revision === event.revision) {
+      held.push(event)
     }
   }
   return latest
@@ -91,7 +96,11 @@ function nodeOutcome(type, events) {
   const firsthand = standing.filter((event) => !isReplay(event))
   return agreed(
     (firsthand.length > 0 ? firsthand : standing).map((event) => event.outcome),
-    { missing: 'missing_close', conflict: 'conflicting_outcomes' }
+    {
+      // Endings that withdraw each other still ended the call.
+      missing: endings.length > 0 ? 'conflicting_outcomes' : 'missing_close',
+      conflict: 'conflicting_outcomes'
+    }
   )
 }
 
@@ -157,7 +166,16 @@ function breakCycles(nodes) {
   }
 }
 
-function nodeGaps(node, events, hasEvent) {
+/** A replay whose original isn't held, neither by ID nor as this node's own event. */
+function lacksOriginal(replay, events, hasOriginal) {
+  return (
+    isReplay(replay) &&
+    !hasOriginal(replay) &&
+    !events.some((event) => !isReplay(event) && event.phase === replay.phase)
+  )
+}
+
+function nodeGaps(node, events, hasOriginal) {
   const reasons = [node.parent, node.retryOf, node.outcome, node.charge].flatMap((value) =>
     isTrajectoryUnknown(value) ? [value.unknown] : []
   )
@@ -174,13 +192,13 @@ function nodeGaps(node, events, hasEvent) {
   if (events.some((event) => isTrajectoryUnknown(event.recovery))) {
     reasons.push('unsupported_recovery')
   }
-  if (node.events.length === 0 && !events.some((event) => hasEvent(event))) {
+  if (events.some((event) => lacksOriginal(event, events, hasOriginal))) {
     reasons.push('missing_original')
   }
   return sorted(reasons).map((reason) => ({ reason, node: node.id }))
 }
 
-function buildAttempt(events, hasEvent, attempts) {
+function buildAttempt(events, hasOriginal, attempts) {
   const { project, host, run, attempt } = events[0].scope
   const groups = grouped(events, nodeId)
   const nodesBySpan = new Map()
@@ -200,7 +218,7 @@ function buildAttempt(events, hasEvent, attempts) {
   )
   const settlement = nodes.find(({ id }) => id === 'settlement:attempt')
   const outcome = settlement ? settlement.outcome : unknown('missing_settlement')
-  const gaps = nodes.flatMap((node) => nodeGaps(node, groups.get(node.id), hasEvent))
+  const gaps = nodes.flatMap((node) => nodeGaps(node, groups.get(node.id), hasOriginal))
   const attemptReasons = [origin, outcome].flatMap((value) =>
     isTrajectoryUnknown(value) && !(settlement && value === outcome) ? [value.unknown] : []
   )
@@ -246,7 +264,7 @@ function buildOperation(events) {
 
 export function projectTrajectory(events) {
   const latest = latestRevisions(events)
-  const held = [...latest.values()]
+  const held = [...latest.values()].flat()
   const attempts = grouped(held, ({ scope }) => attemptKey(scope))
   const hasOriginal = (event) => {
     const original = recoveryOf(event).replay?.of

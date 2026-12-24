@@ -200,6 +200,9 @@ export const TRAJECTORY_CAPABILITIES = {
 }
 
 function hasSettledClaim(event) {
+  if (typeof event.recovery?.interruption?.effect === 'string') {
+    return true
+  }
   return event.type === 'check'
     ? event.status !== 'unavailable' && event.status !== 'pending'
     : Object.hasOwn(event, 'outcome') && !isTrajectoryUnknown(event.outcome)

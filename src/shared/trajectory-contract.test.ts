@@ -47,6 +47,14 @@ function numbered(sequence: number, event = launch): TrajectoryEvent {
   return { ...event, id: `event-${sequence}`, source: { ...event.source, sequence } }
 }
 
+function delivered(id: string): TrajectoryEvent {
+  const event = recovered.deliveries.find((delivery) => delivery.id === id)
+  if (!event) {
+    throw new Error(`No delivery ${id}`)
+  }
+  return event
+}
+
 describe('trajectory scenarios', () => {
   it.each(TRAJECTORY_SCENARIOS)(
     'round-trips $name through the in-memory adapter',
@@ -121,6 +129,48 @@ describe('projectTrajectory', () => {
     )
   })
 
+  it('calls an ending conflicted when two contents share its revision or withdraw each other', () => {
+    const [cutOff, receipt] = ['deploy-cut-off', 'deploy-receipt'].map(delivered)
+    const withdraws = (event: TrajectoryEvent, id: string): TrajectoryEvent => ({
+      ...event,
+      recovery: { version: 1, reconciliation: { supersedes: [id], receipt: null } }
+    })
+    const contradictions = [
+      [cutOff, { ...receipt, id: cutOff.id }],
+      [{ ...receipt, id: cutOff.id }, cutOff],
+      [withdraws(cutOff, receipt.id), withdraws(receipt, cutOff.id)]
+    ]
+
+    for (const events of contradictions) {
+      expect(projectTrajectory(events).attempts[0].nodes[0].outcome).toEqual({
+        unknown: 'conflicting_outcomes'
+      })
+    }
+  })
+
+  it('keeps a replay out of the bill when its recovery version is newer', () => {
+    const read = readTrajectoryEvent({
+      ...delivered('usage-replayed'),
+      recovery: { version: 2, operation: 'later' }
+    })
+    if (read.status !== 'read') {
+      throw new Error(`Expected an event, got ${read.reason}`)
+    }
+
+    expect(projectTrajectory([delivered('usage'), read.event]).attempts[0].nodes).toMatchObject([
+      { charge: 'new', events: ['usage'], replays: ['usage-replayed'] }
+    ])
+  })
+
+  it('names the lost ending when only its replay arrived', () => {
+    const events = ['deploy-start', 'deploy-replayed'].map(delivered)
+
+    expect(projectTrajectory(events).attempts[0].gaps).toContainEqual({
+      reason: 'missing_original',
+      node: 'tool:deploy'
+    })
+  })
+
   it('leaves a replayed result without its original marked as one, with no execution', () => {
     const replay = recovered.deliveries.filter(({ id }) => id === 'deploy-replayed')
     const { attempts, operations } = projectTrajectory(replay)
@@ -193,7 +243,7 @@ describe('createMemoryTrajectory', () => {
   })
 
   it('continues from an end-of-history cursor and reads a late correction', async () => {
-    const memory = createMemoryTrajectory({ epoch: 'first' })
+    const memory = createMemoryTrajectory()
     const empty = pageOf(await memory.history.read(project))
     await memory.accept([numbered(1), numbered(2)])
     const all = pageOf(await memory.history.read({ ...project, cursor: empty.cursor }))
@@ -205,7 +255,8 @@ describe('createMemoryTrajectory', () => {
       events: [corrected],
       more: false
     })
-    const restarted = createMemoryTrajectory({ epoch: 'second' })
+    const restarted = createMemoryTrajectory()
+    await restarted.accept([numbered(1), numbered(2), numbered(3)])
     expect(await restarted.history.read({ ...project, cursor: all.cursor })).toMatchObject({
       status: 'reset'
     })
