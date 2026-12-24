@@ -5,6 +5,7 @@ import {
 } from '../../../shared/agent-session-journal-types'
 import { queueBatchSelection } from '../../../shared/agent-session-queue-batch'
 import { SendParams } from '../../../shared/rpc-contract/structured-agent-session-params'
+import { AGENT_SESSION_SWITCH_HARNESS_METHOD } from '../../../shared/rpc-contract/structured-agent-session-switch-params'
 import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
@@ -19,6 +20,7 @@ import {
 
 const CLAUDE_HOME = { variable: 'CLAUDE_CONFIG_DIR', path: '/fixture/claude' }
 const CLAUDE_PICK = { model: 'sonnet', effort: 'high' }
+const CODEX_PICK = { model: 'gpt-6', effort: 'high' }
 const resolveAccountHome = vi.fn(async () => CLAUDE_HOME)
 let rig: QueuedMessageTestRig
 
@@ -43,6 +45,26 @@ async function pick(text: string, agent = 'claude', carried = CLAUDE_PICK) {
   const send = rig.send(text, undefined, { queuedAgent: agent, carried })
   expect(await send.result).toMatchObject({ ok: true, value: { queued: { messageId: send.id } } })
   return send.id
+}
+
+async function switchToClaude() {
+  const fields = {
+    agent: 'claude',
+    options: CLAUDE_PICK,
+    interrupt: 'none' as const,
+    carryPrompts: true
+  }
+  const envelope = {
+    ...rig.envelope(fields, AGENT_SESSION_SWITCH_HARNESS_METHOD, hostTestOperationId()),
+    expectedRuntimeFence: rig.store.getRecord(SESSION)?.lease.runtimeFence ?? 0
+  }
+  expect(
+    await rig.host.switchHarness(
+      CALLER,
+      { envelope, ...fields },
+      { resolveAccountHome, accountHomeResolves: async () => true }
+    )
+  ).toMatchObject({ status: 'switched' })
 }
 
 it('keeps a target and choices through a text edit, moving the card and reopening', async () => {
@@ -228,6 +250,66 @@ it('sends adjacent compatible groups in order and returns all originals of a ref
       { messageId: backToCodex, state: 'waiting' }
     ])
   )
+})
+
+it.each([
+  { card: 'a slash command', text: '/review the diff', sender: {}, release: () => rig.resume() },
+  {
+    card: 'an agent-sent message',
+    text: 'review the diff',
+    sender: {
+      internal: true as const,
+      from: { kind: 'agent' as const, senders: [], orchestration: null }
+    },
+    release: (id: string) => rig.sendNow(id)
+  }
+])('runs $card on the live agent’s choices after a switch', async ({ text, sender, release }) => {
+  const working = await rig.workingSend()
+  const queued = rig.send(text, 'queue-if-active', { ...sender, carried: CODEX_PICK })
+  expect(await queued.result).toMatchObject({
+    ok: true,
+    value: { queued: { messageId: queued.id } }
+  })
+  await rig.stop()
+  await rig.settleAccepted(working, 'stopped')
+  await switchToClaude()
+  expect(rig.dispatch).toHaveBeenCalledTimes(1)
+  expect(await release(queued.id)).toMatchObject({ ok: true })
+  await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
+  expect((await rig.handoff(queued.id))?.options).toEqual(CLAUDE_PICK)
+  expect(rig.dispatch.mock.lastCall?.[0].executionOptions).toEqual(CLAUDE_PICK)
+})
+
+it('sends all on the live agent’s choices when a close kept the cards before a switch', async () => {
+  await rig.host.close(SESSION, 'evict')
+  const startsBefore = rig.starts.mock.calls.length
+  const releaseStart = rig.holdNextStart()
+  const kept = ['first kept', 'second kept'].map((text) =>
+    rig.send(text, undefined, { carried: CODEX_PICK })
+  )
+  await Promise.all(kept.map(({ result }) => result))
+  await eventually(() => expect(rig.starts.mock.calls.length).toBeGreaterThan(startsBefore))
+  const closed = rig.host.close(SESSION, 'user-close')
+  releaseStart()
+  await closed
+  await switchToClaude()
+  const pinned = await pick('pinned to the old agent', 'codex', CODEX_PICK)
+  const waiting = await cards()
+  expect(waiting.map(({ messageId }) => messageId)).toEqual([...kept.map(({ id }) => id), pinned])
+  const entries = queueBatchSelection(SESSION, waiting)
+  if (!entries) {
+    throw new Error('missing batch selection')
+  }
+  const batch = { entries }
+  expect(
+    await rig.host.queuedMessagesSendAll(CALLER, {
+      envelope: rig.envelope(batch, 'agentSession.queuedMessagesSendAll', hostTestOperationId()),
+      ...batch
+    })
+  ).toMatchObject({ ok: true })
+  await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(1))
+  expect(rig.dispatch.mock.lastCall?.[0].executionOptions).toEqual(CLAUDE_PICK)
+  expect(await rig.handoff(pinned)).toBeUndefined()
 })
 
 it('does not accept an account path in a client pick', () => {
