@@ -40,11 +40,7 @@ export const MERCURY_SUPERVISOR_RUNTIME_REGISTRATION: StructuredAgentRuntimeRegi
           : {}),
         logger: context.deps.logger
       })
-      bindMercuryChatUse(
-        (sessionId) =>
-          resolveMercurySupervisorSession(sessionId) !== null ||
-          adapter.hasOwnedAcquisition(sessionId)
-      )
+      bindMercuryChatUse((sessionId) => adapter.chatInUse(sessionId))
       bindMercuryAdmissionLookup((sessionId, clientMessageId) =>
         adapter.admission(sessionId, clientMessageId)
       )
