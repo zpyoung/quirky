@@ -6,21 +6,30 @@ import {
   type InboxItemInput
 } from '../../../shared/avatar/avatar-types'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
-import { terminalProseQuestion } from '../../../shared/agent-prose-question'
+import {
+  finalProseQuestionTitle,
+  terminalProseQuestion
+} from '../../../shared/agent-prose-question'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status-ipc-payload'
 import { hookRowAgentPhase, type AgentPhase } from '../../../shared/agent-transitions'
 import {
   TERMINAL_APPROVAL_SOURCE_KIND,
   TERMINAL_QUESTION_SOURCE_KIND,
+  TERMINAL_REPLY_SOURCE_KIND,
   type NeedsYouItem
 } from '../../../shared/needs-you/needs-you-types'
 import {
   CODEX_ASYNC_QUESTION_TOOL,
   parseCodexAsyncChoice,
-  type CodexAsyncChoice
+  parseCodexAsyncFreeQuestion,
+  type CodexAsyncChoice,
+  type CodexAsyncFreeQuestion
 } from '../../../shared/codex-async-question-input'
 import {
   CLAUDE_PERMISSION_OPTIONS,
+  claudeBashApprovalSelection,
+  claudeBashCommandClipped,
+  claudeBashPermissionWarning,
   parseClaudeBashApproval
 } from '../../../shared/claude-terminal-permission'
 import type {
@@ -38,6 +47,8 @@ export type PermissionSourceDeps = {
   workspaceOfRow: (row: AgentStatusIpcPayload) => AgentPaneWorkspace | null
   /** The terminal's conversation name, for a pane with no named workspace. */
   readTerminalName?: (paneKey: string) => string | null
+  /** A screen fenced to the current hook row, never a scrollback preview. */
+  readApprovalScreen?: (paneKey: string) => readonly string[] | null
   /**
    * Alerts you to a wait that has no alert of its own: a hookless agent's title is the only sign
    * of it, and no other path announces that. Hook rows alert through the paths they always had.
@@ -63,18 +74,61 @@ type Wait = {
   context: string | null
   hookless: boolean
   question?: CodexAsyncChoice
+  freeQuestion?: CodexAsyncFreeQuestion
   approval?: string
+  prose?: true
 }
 
+type PromptQuestion = { question?: unknown; title?: unknown; options?: unknown }
+
 type InteractivePrompt = {
-  questions?: { question?: unknown; title?: unknown }[]
+  questions?: PromptQuestion[]
   context?: unknown
   approval?: { tool?: unknown; summary?: unknown }
 }
 
-function promptPresentationOf(
-  interactivePrompt: string
-): { title: string | null; context: string | null; command?: string } | null {
+function questionTextOf(question: PromptQuestion | undefined): string | null {
+  const text = typeof question?.question === 'string' ? question.question : question?.title
+  return typeof text === 'string' && text.trim() !== '' ? text.trim() : null
+}
+
+function optionLabelOf(option: unknown): string | null {
+  const label =
+    option !== null && typeof option === 'object' && 'label' in option ? option.label : option
+  return typeof label === 'string' && label.trim() !== '' ? label.trim() : null
+}
+
+/** Every question of a prompt that asks several at once, with its choices; null for one question. */
+function questionListOf(
+  questions: PromptQuestion[] | undefined
+): { count: number; text: string } | null {
+  const asked = (Array.isArray(questions) ? questions : []).flatMap((question) => {
+    const text = questionTextOf(question)
+    if (text === null) {
+      return []
+    }
+    const options = Array.isArray(question.options) ? question.options : []
+    const labels = options.flatMap((option) => optionLabelOf(option) ?? [])
+    return [{ text, labels }]
+  })
+  if (asked.length < 2) {
+    return null
+  }
+  const list = asked
+    .map(
+      ({ text, labels }, index) =>
+        `${index + 1}. ${text}${labels.map((label) => `\n   • ${label}`).join('')}`
+    )
+    .join('\n')
+  return { count: asked.length, text: list }
+}
+
+function promptPresentationOf(interactivePrompt: string): {
+  title: string | null
+  context: string | null
+  questionList?: string | null
+  command?: string
+} | null {
   try {
     const parsed: InteractivePrompt = JSON.parse(interactivePrompt)
     if (typeof parsed.approval?.tool === 'string' && parsed.approval.tool.trim() !== '') {
@@ -86,11 +140,12 @@ function promptPresentationOf(
         command: command || parsed.approval.tool
       }
     }
-    const first = parsed.questions?.[0]
-    const text = typeof first?.question === 'string' ? first.question : first?.title
+    const title = questionTextOf(parsed.questions?.[0])
+    const questionList = questionListOf(parsed.questions)
     return {
-      title: typeof text === 'string' && text.trim() !== '' ? text.trim() : null,
-      context: typeof parsed.context === 'string' ? parsed.context.trim() || null : null
+      title: title !== null && questionList ? `${questionList.count} questions: ${title}` : title,
+      context: typeof parsed.context === 'string' ? parsed.context.trim() || null : null,
+      questionList: questionList?.text ?? null
     }
   } catch {
     return null
@@ -116,22 +171,39 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
     return {
       startedAt: row.stateStartedAt,
       agentLabel,
-      title: question,
+      title: finalProseQuestionTitle(row.lastAssistantMessage) ?? question,
       command: null,
       context,
-      hookless: false
+      hookless: false,
+      prose: true
     }
   }
   if (row.interactivePrompt) {
-    const choice =
-      row.agentType === 'codex' && row.toolName === CODEX_ASYNC_QUESTION_TOOL
-        ? parseCodexAsyncChoice(row.interactivePrompt)
-        : null
+    const codexAsync = row.agentType === 'codex' && row.toolName === CODEX_ASYNC_QUESTION_TOOL
+    const choice = codexAsync ? parseCodexAsyncChoice(row.interactivePrompt) : null
+    const freeQuestion = codexAsync ? parseCodexAsyncFreeQuestion(row.interactivePrompt) : null
     const approval =
       row.agentType === 'claude' && row.toolName === 'Bash'
         ? parseClaudeBashApproval(row.interactivePrompt)
         : null
     const presentation = promptPresentationOf(row.interactivePrompt)
+    const questionList = presentation?.questionList
+      ? `${presentation.questionList}\n\nAnswer them in its terminal${row.agentType === 'codex' ? ' (Shift+← opens them)' : ''}, or tell the avatar your choices.`
+      : null
+    const promptContext = presentation?.context ?? context
+    const answeredTitle = choice?.title ?? freeQuestion?.title ?? null
+    if (answeredTitle !== null) {
+      return {
+        startedAt: row.stateStartedAt,
+        agentLabel,
+        title: answeredTitle,
+        command: null,
+        context: promptContext,
+        hookless: false,
+        ...(choice ? { question: choice } : {}),
+        ...(freeQuestion ? { freeQuestion } : {})
+      }
+    }
     return {
       startedAt: row.stateStartedAt,
       agentLabel,
@@ -144,9 +216,11 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
         approval ??
         presentation?.command ??
         (presentation?.title || !row.toolName ? null : row.toolInput || row.toolName),
-      context: presentation?.context ?? context,
+      context:
+        questionList && promptContext
+          ? `${questionList}\n\n${promptContext}`
+          : (questionList ?? promptContext),
       hookless: false,
-      ...(choice ? { question: choice } : {}),
       ...(approval ? { approval } : {})
     }
   }
@@ -177,11 +251,20 @@ export function permissionWaitOfRow(row: AgentStatusIpcPayload): Wait | null {
 
 /** Fences an answer to this episode and its exact, complete prompt. */
 export function permissionWaitStamp(wait: Wait): string {
+  const digest = (text: string) => createHash('sha256').update(text).digest('hex')
   if (wait.question) {
     return `${wait.startedAt}-${encodeURIComponent(wait.question.id)}`
   }
+  if (wait.freeQuestion) {
+    // a repeated tool_use_id may carry another question, so the title is part of the stamp
+    return `${wait.startedAt}-${encodeURIComponent(wait.freeQuestion.id)}-${digest(wait.freeQuestion.title)}`
+  }
   if (wait.approval) {
-    return `${wait.startedAt}-${createHash('sha256').update(wait.approval).digest('hex')}`
+    return `${wait.startedAt}-${digest(wait.approval)}`
+  }
+  // a later Stop in the same done episode replaces the message, so the message is part of the stamp
+  if (wait.prose && wait.context !== null) {
+    return `${wait.startedAt}-${digest(wait.context)}`
   }
   return String(wait.startedAt)
 }
@@ -201,7 +284,8 @@ function titleWait(at: number): Wait {
  * Items for terminal agents waiting on you: a tool permission or a question asked in the agent's
  * TUI, one per waiting episode. Hook rows say what the agent asks; a hookless agent's title only
  * says it asks, so its item carries no command. Supported single Codex questions carry their
- * choices, and complete Claude Bash permissions offer Yes/No; other waits offer Go to terminal.
+ * choices, complete Claude Bash permissions offer Yes/No, and a single Codex question without
+ * choices or a finished turn's prose question takes a typed reply; other waits offer Go to terminal.
  * Items end when the agent moves on or its pane goes away.
  */
 export class PermissionSource {
@@ -326,6 +410,22 @@ export class PermissionSource {
     if (!held || !wait || !workspace) {
       return
     }
+    const screen = wait.approval ? this.deps.readApprovalScreen?.(paneKey) : null
+    const selection =
+      wait.approval && screen
+        ? claudeBashApprovalSelection({ tail: [...screen] }, wait.approval)
+        : null
+    const canAnswerApproval = selection !== null && !selection.warning
+    const warning = screen ? claudeBashPermissionWarning(screen) : null
+    const waitContext =
+      wait.freeQuestion && wait.title.length > INBOX_ITEM_TITLE_MAX
+        ? [wait.title, wait.context].filter((part) => part !== null).join('\n\n')
+        : wait.context
+    const context =
+      canAnswerApproval && warning && waitContext
+        ? `${warning}\n\n${waitContext}`
+        : (warning ?? waitContext)
+    const clipped = screen ? claudeBashCommandClipped(screen) : false
     const title = wait.title.slice(0, INBOX_ITEM_TITLE_MAX)
     const origin = describeItemOrigin({
       worktreeId: workspace.worktreeId,
@@ -339,11 +439,14 @@ export class PermissionSource {
           ? TERMINAL_APPROVAL_SOURCE_KIND
           : wait.question
             ? TERMINAL_QUESTION_SOURCE_KIND
-            : 'terminal-agent',
+            : (wait.freeQuestion && wait.title.length <= AVATAR_ORIGINAL_TEXT_MAX) ||
+                (wait.prose && (wait.context ?? '').length <= AVATAR_ORIGINAL_TEXT_MAX)
+              ? TERMINAL_REPLY_SOURCE_KIND
+              : 'terminal-agent',
         id: paneKey,
         worktreeId: workspace.worktreeId
       },
-      originalText: (wait.command ?? wait.title).slice(0, AVATAR_ORIGINAL_TEXT_MAX),
+      originalText: wait.command ?? wait.title,
       floor: null,
       blocked: true,
       informational: false,
@@ -355,12 +458,16 @@ export class PermissionSource {
       },
       title,
       ...(wait.approval
-        ? { answerOptions: CLAUDE_PERMISSION_OPTIONS }
+        ? { answerOptions: canAnswerApproval ? CLAUDE_PERMISSION_OPTIONS : [] }
         : wait.question
           ? { answerOptions: wait.question.options }
           : {}),
       ...(wait.command === null ? {} : { command: wait.command }),
-      ...(wait.context === null ? {} : { context: wait.context })
+      ...(wait.approval
+        ? { context: context ?? '', permissionWarning: warning ?? '', commandClipped: clipped }
+        : context === null
+          ? {}
+          : { context })
     }
     this.deps.ledger()?.record(input)
   }

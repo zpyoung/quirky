@@ -163,6 +163,105 @@ test.describe('Setup script import prompt', () => {
     await waitForActiveWorktree(quirkyPage)
   })
 
+  test('keeps worktrees clickable beside setup tips in a short Worktrees panel', async ({
+    quirkyPage: page
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1496, height: 938 })
+    const needsYou = page.locator('[data-rail-tool="needs-you"]')
+    if ((await needsYou.getAttribute('aria-pressed')) !== 'true') {
+      await needsYou.click()
+    }
+    const panel = page.getByRole('region', { name: 'Worktrees', exact: true })
+    await expect.poll(async () => (await panel.boundingBox())?.height ?? 0).toBeLessThan(450)
+    const cases = [
+      { name: 'workday-shopscout', detected: false },
+      { name: 'workday-digest-service', detected: false },
+      { name: 'workday-pando', detected: true },
+      { name: 'workday-digest-web', detected: false }
+    ]
+    for (const entry of cases) {
+      const repoPath = testInfo.outputPath(entry.name)
+      createGitRepo(repoPath)
+      if (entry.detected) {
+        writeFileSync(path.join(repoPath, 'package.json'), '{"packageManager":"pnpm@10.0.0"}\n')
+      }
+      await addAndActivateRepo(page, repoPath)
+      await page.evaluate(() => {
+        const state = window.__store?.getState()
+        state?.setGroupBy('none')
+        state?.setFilterRepoIds(state.activeRepoId ? [state.activeRepoId] : [])
+        state?.setHideDefaultBranchWorkspace(false)
+        state?.setShowSleepingWorkspaces(true)
+      })
+      const prompt = page.locator('[data-setup-script-prompt-layer]')
+      await expect(prompt.getByText(entry.name, { exact: true })).toBeVisible()
+      await expect(prompt.getByText('Add a setup script', { exact: true })).toBeVisible()
+      const controls = [prompt.getByRole('button', { name: 'Dismiss setup scripts' })]
+      if (entry.detected) {
+        const command = prompt.getByRole('textbox', { name: 'Detected setup script' })
+        await expect(command).toHaveValue('pnpm install')
+        controls.push(
+          command,
+          prompt.getByRole('button', { name: 'Save', exact: true }),
+          prompt.getByRole('button', { name: 'Configure manually' })
+        )
+      } else {
+        await expect(
+          prompt.getByText('Add a setup command to run when Quirky creates new worktrees.')
+        ).toBeVisible()
+        controls.push(prompt.getByRole('button', { name: 'Configure', exact: true }))
+      }
+      const list = page.getByRole('listbox', { name: 'Worktrees', exact: true })
+      const row = list.getByRole('option').first()
+      await expect(row).toBeVisible()
+      const listBounds = await list.boundingBox()
+      const promptBounds = await prompt.boundingBox()
+      expect(listBounds).not.toBeNull()
+      expect(promptBounds).not.toBeNull()
+      if (!listBounds || !promptBounds) {
+        throw new Error('Worktrees and setup tip must both have layout space')
+      }
+      expect(listBounds.height).toBeGreaterThan(50)
+      const panelBounds = await panel.boundingBox()
+      expect(promptBounds.height).toBeLessThanOrEqual((panelBounds?.height ?? 0) * 0.35)
+      expect(listBounds.y + listBounds.height).toBeLessThanOrEqual(promptBounds.y + 1)
+      expect(await prompt.evaluate((element) => element.scrollHeight <= element.clientHeight)).toBe(
+        true
+      )
+      for (const control of controls) {
+        await expect(control).toBeVisible()
+        const bounds = await control.boundingBox()
+        if (!bounds) {
+          throw new Error('Setup tip controls must have visible bounds')
+        }
+        expect(bounds.x).toBeGreaterThanOrEqual(promptBounds.x)
+        expect(bounds.y).toBeGreaterThanOrEqual(promptBounds.y)
+        expect(bounds.x + bounds.width).toBeLessThanOrEqual(promptBounds.x + promptBounds.width)
+        expect(bounds.y + bounds.height).toBeLessThanOrEqual(promptBounds.y + promptBounds.height)
+      }
+      await row.locator('[data-worktree-card-surface]').first().click({ button: 'right' })
+      await expect(page.getByRole('menu')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('menu')).toBeHidden()
+      await page.mouse.move(600, 100)
+      const cdp = await page.context().newCDPSession(page)
+      const screenshot = await cdp.send('Page.captureScreenshot', { format: 'png' })
+      await cdp.detach()
+      const screenshotPath = testInfo.outputPath(
+        'appearance-screenshots',
+        `${entry.name}-setup-tip.png`
+      )
+      mkdirSync(path.dirname(screenshotPath), { recursive: true })
+      writeFileSync(screenshotPath, Buffer.from(screenshot.data, 'base64'))
+      await testInfo.attach(`${entry.name}-setup-tip`, {
+        path: screenshotPath,
+        contentType: 'image/png'
+      })
+      await prompt.getByRole('button', { name: 'Dismiss setup scripts' }).click()
+      await expect(prompt).toHaveCount(0)
+    }
+  })
+
   test('imports Superset local overlays through the prompt UI', async ({
     quirkyPage
   }, testInfo) => {

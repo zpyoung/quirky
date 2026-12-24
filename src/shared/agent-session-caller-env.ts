@@ -19,6 +19,17 @@ export const QUIRKY_OUTPUT_ENV = 'QUIRKY_OUTPUT'
  *  of that reservation from a same-pid stranger. */
 export const QUIRKY_AGENT_SESSION_SPAWN_TOKEN_ENV = 'QUIRKY_AGENT_SESSION_SPAWN_TOKEN'
 
+/** Proof derived from the spawn token, given to a session's own processes and its agent's commands;
+ *  unlike the id, which anyone can list, it shows a request came from inside that session. */
+export const QUIRKY_AGENT_SESSION_PROOF_ENV = 'QUIRKY_AGENT_SESSION_PROOF'
+
+export function readInjectedAgentSessionProof(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): string | undefined {
+  const value = env[QUIRKY_AGENT_SESSION_PROOF_ENV]?.trim()
+  return value ? value : undefined
+}
+
 export function readInjectedAgentSessionId(
   env: Readonly<Record<string, string | undefined>> = process.env
 ): string | undefined {

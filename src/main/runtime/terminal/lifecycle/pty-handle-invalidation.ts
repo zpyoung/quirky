@@ -182,14 +182,25 @@ export abstract class QuirkyRuntimeWithInvalidateAllHandlesForPty extends Quirky
     }
     this.mainDaemonAttachments.markSpawnPublished(ptyId)
     const pty = this.getOrCreatePtyWorktreeRecord(ptyId)
+    const newIncarnation =
+      incarnationId !== undefined && pty !== null && pty.incarnationId !== incarnationId
     if (pty) {
       if (incarnationId) {
         pty.incarnationId = incarnationId
       }
       pty.connected = true
       pty.disconnectedAt = null
+      if (newIncarnation) {
+        // a woken agent reuses its pty id; the slept process's exit must not mark the new one ended
+        pty.lastExitCode = null
+        pty.lastExitCause = null
+      }
     }
     for (const leaf of this.getLeavesForPty(ptyId)) {
+      if (newIncarnation) {
+        leaf.lastExitCode = null
+        leaf.lastExitCause = null
+      }
       leaf.connected = true
       leaf.writable = this.graphStatus === 'ready'
       this.adoptPreAllocatedHandle(leaf)

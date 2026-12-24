@@ -159,6 +159,45 @@ describe('terminal close CLI', () => {
     })
   })
 
+  it.each([
+    {
+      args: ['--terminal', 'term-claude'],
+      method: 'terminal.close',
+      target: { terminal: 'term-claude' }
+    },
+    {
+      args: ['--terminal', 'term-claude', '--tab'],
+      method: 'terminal.closeTab',
+      target: { terminal: 'term-claude' }
+    },
+    {
+      args: ['--worktree', 'id:group-chat', '--all'],
+      method: 'terminal.closeAll',
+      target: { worktree: 'id:group-chat' }
+    }
+  ])('passes an explicit plugin acknowledgement to $method', async ({ args, method, target }) => {
+    const parsed = parseArgs(
+      ['terminal', 'close', ...args, '--acknowledge-plugin-sessions', '--json'],
+      undefined,
+      COMMAND_SPECS
+    )
+    const call = vi.fn().mockResolvedValue({
+      result:
+        method === 'terminal.closeAll'
+          ? { closed: 2, stopped: 2 }
+          : { close: { handle: 'term-claude', tabId: 'naming-ideas', ptyKilled: true } }
+    })
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    await TERMINAL_HANDLERS['terminal close']({
+      flags: parsed.flags,
+      // SAFETY: this handler only uses the runtime client's call method.
+      client: { call } as unknown as RuntimeClient,
+      cwd: '/projects/workday-group-chat',
+      json: true
+    })
+    expect(call).toHaveBeenCalledWith(method, { ...target, acknowledgePluginSessions: true })
+  })
+
   it('fails JSON when bulk close cannot verify every PTY stopped', async () => {
     process.exitCode = undefined
     const call = vi.fn().mockResolvedValue({

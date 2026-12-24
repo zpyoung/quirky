@@ -27,12 +27,24 @@ function caller(sessionId: string, pluginKey: string, project: string) {
   return { kind: 'avatar' as const, subject }
 }
 
-/** Lists approved project actions; paired devices receive only declared reads in their grants. */
+type ListedAction = AvatarAction & { readOnly: boolean; listedInFull?: true }
+
+// keeps one reply well inside a paired client's 1 MiB inbound frame
+const LISTING_BUDGET_BYTES = 384 * 1024
+
+const listedBytes = (entries: ListedAction[]) =>
+  entries.reduce((total, entry) => total + Buffer.byteLength(JSON.stringify(entry), 'utf8'), 0)
+
+/**
+ * Lists approved project actions; paired devices receive only declared reads in their grants.
+ * Every declared read is listed. Writes are listed per plugin and project, whole or not at all, and
+ * each entry of a project whose actions are all listed carries `listedInFull`.
+ */
 export async function listAvatarActions(host: Host, sessionId: string, reader?: PairedReader) {
   await host.whenReady('invocation')
   const selectedProject = host.options.projectId
-  const reads: (AvatarAction & { readOnly: boolean })[] = []
-  const actions: (AvatarAction & { readOnly: boolean })[] = []
+  const reads: ListedAction[] = []
+  const groups: { reads: ListedAction[]; writes: ListedAction[] }[] = []
   for (const plugin of host.getDiscovered()) {
     if (
       'error' in plugin ||
@@ -62,6 +74,7 @@ export async function listAvatarActions(host: Host, sessionId: string, reader?: 
             reader ?? caller(sessionId, pluginKey, projectKey)
           )
         )
+        const group: { reads: ListedAction[]; writes: ListedAction[] } = { reads: [], writes: [] }
         for (const tool of catalog.tools) {
           if (
             avatarActions.includes(tool.name) &&
@@ -73,7 +86,7 @@ export async function listAvatarActions(host: Host, sessionId: string, reader?: 
             const status = plugin.manifest.contributes.avatarStatusActions?.find(
               ({ name }) => name === tool.name
             )
-            const action = {
+            const action: ListedAction = {
               pluginKey,
               projectKey,
               generation,
@@ -84,19 +97,34 @@ export async function listAvatarActions(host: Host, sessionId: string, reader?: 
               ...(status === undefined ? {} : { statusSummary: status.summary })
             }
             if (action.readOnly) {
-              reads.push(action)
-            } else if (actions.length < 128) {
-              actions.push(action)
+              group.reads.push(action)
+            } else {
+              group.writes.push(action)
             }
           }
         }
+        reads.push(...group.reads)
+        groups.push(group)
       } catch {
         // an unavailable project must not hide the other approved contributions
       }
     }
   }
-  // declared reads must remain discoverable even when mutations fill the budget
-  return [...reads, ...actions.slice(0, Math.max(0, 128 - reads.length))]
+  // declared reads must remain discoverable even when writes fill the budget
+  let budget = LISTING_BUDGET_BYTES - listedBytes(reads)
+  const writes: ListedAction[] = []
+  for (const group of groups) {
+    const bytes = listedBytes(group.writes)
+    if (bytes > budget) {
+      continue
+    }
+    budget -= bytes
+    writes.push(...group.writes)
+    for (const entry of [...group.reads, ...group.writes]) {
+      entry.listedInFull = true
+    }
+  }
+  return [...reads, ...writes]
 }
 
 /** Invokes an approved project action; read-only calls require a reviewed read declaration. */

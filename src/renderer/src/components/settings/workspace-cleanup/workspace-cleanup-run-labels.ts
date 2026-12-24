@@ -61,6 +61,11 @@ export function formatCleanupKeepCause(cause: WorkspaceCleanupKeepCause): string
         'components.settings.workspaceCleanup.keep.openPr',
         'Pull request still open'
       )
+    case 'pr-state-unknown':
+      return translate(
+        'components.workspace.cleanup.prStateUnknown',
+        "Pull request state couldn't be checked"
+      )
     case 'terminal-running':
       return translate(
         'components.settings.workspaceCleanup.keep.terminalRunning',

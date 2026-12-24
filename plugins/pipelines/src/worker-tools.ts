@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { runsListParams } from './contracts/pipelines-exports-v1'
 import type { RunHistoryStore } from './history/run-history'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
+import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
 
 export const PIPELINE_TOOL_DEFINITIONS = [
   {
@@ -104,7 +105,35 @@ export const PIPELINE_TOOL_DEFINITIONS = [
       properties: {
         runId: { type: 'string' },
         stageId: { type: 'string' },
-        handoffNote: { type: 'string' }
+        handoffNote: {
+          type: 'string',
+          description:
+            'What this stage produced, in a sentence or two. The owner reads it on the approval card.'
+        }
+      }
+    }
+  },
+  {
+    name: 'stage_verdict',
+    description:
+      "Record a reviewer's pass or fail for a stage whose gate is a review, such as Tech spec or Review, then call stage_advance. Only the reviewer records it, never the agent that wrote the work. Commit the reviewed work first: a pass counts for each workspace's current commit and is void once it changes.",
+    inputSchema: {
+      type: 'object',
+      required: ['runId', 'stageId', 'status', 'summary'],
+      properties: {
+        runId: { type: 'string' },
+        stageId: { type: 'string' },
+        status: { type: 'string', enum: ['pass', 'fail'] },
+        summary: { type: 'string', description: 'What the reviewer found, in a sentence or two.' },
+        findings: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'Short names of the problems found, for a fail.'
+        },
+        memberKey: {
+          type: 'string',
+          description: 'Only this workspace of the workstream. Leave out to cover all of them.'
+        }
       }
     }
   },
@@ -145,7 +174,7 @@ export async function dispatchPipelineTools(
       skill: {
         name: 'quirky-pipelines',
         instructions:
-          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
+          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
       },
       tools: PIPELINE_TOOL_DEFINITIONS
     }
@@ -184,6 +213,7 @@ export async function dispatchPipelineTools(
         await deps.syncProjectUsage(context, history, projectKey)
         return { ok: true, value: history.listRuns(projectKey, runsListParams.parse(args)) }
       case 'runs_get':
+        await syncScopeEventsBeforeAnswer(context, opened, projectKey)
         await deps.syncProjectUsage(context, history, projectKey)
         return { ok: true, value: history.getRunDetail(projectKey, z.string().parse(args.runId)) }
       case 'runs_apply': {
@@ -223,6 +253,7 @@ export async function dispatchPipelineTools(
         }
       }
       case 'stage_advance': {
+        await syncScopeEventsBeforeAnswer(context, opened, projectKey)
         const { engine } = buildRuntimeCoordinators(context, opened)
         return {
           ok: true,
@@ -230,6 +261,32 @@ export async function dispatchPipelineTools(
             runId: z.string().parse(args.runId),
             stageId: z.string().parse(args.stageId),
             handoffNote: z.string().optional().parse(args.handoffNote)
+          })
+        }
+      }
+      case 'stage_verdict': {
+        const input = z
+          .strictObject({
+            runId: z.string().min(1),
+            stageId: z.string().min(1),
+            status: z.enum(['pass', 'fail']),
+            summary: z.string().min(1),
+            findings: z.array(z.string().min(1)).optional(),
+            memberKey: z.string().min(1).optional()
+          })
+          .parse(args)
+        await syncScopeEventsBeforeAnswer(context, opened, projectKey)
+        const { engine } = buildRuntimeCoordinators(context, opened)
+        return {
+          ok: true,
+          value: await engine.recordReviewerVerdict(projectKey, {
+            runId: input.runId,
+            stageId: input.stageId,
+            bySessionId: `tool:${context.invocation?.subject ?? 'unknown'}`,
+            status: input.status,
+            summary: input.summary,
+            findingKeys: input.findings,
+            memberKey: input.memberKey
           })
         }
       }

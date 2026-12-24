@@ -10,7 +10,8 @@ export function answerTerminalLimitRequest(
   policy: HostTerminalPolicy | undefined,
   daemonNonce: string | null,
   isCurrent: () => boolean,
-  onSaved: () => void
+  onSaved: () => void,
+  terminalsInUse?: () => number
 ): Promise<TerminalLimitStatus> | undefined {
   if (
     !policy ||
@@ -23,7 +24,9 @@ export function answerTerminalLimitRequest(
     throw new Error(TERMINAL_LIMIT_CHANGED)
   }
   if (request.type === 'terminalLimitStatus') {
-    return policy.status(daemonNonce, isCurrent)
+    return policy
+      .status(daemonNonce, isCurrent)
+      .then((status) => (terminalsInUse ? { ...status, terminalsInUse: terminalsInUse() } : status))
   }
   const update = request.payload
   if (

@@ -1,7 +1,22 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }))
-vi.mock('@quirky/plugin-sdk/panel', () => ({ invoke, registerView: vi.fn() }))
+const { invoke, panelSlot, registerView, shownHandlers } = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  panelSlot: { handler: null },
+  registerView: vi.fn(),
+  shownHandlers: []
+}))
+vi.mock('@quirky/plugin-sdk/panel', () => ({
+  invoke,
+  registerView,
+  onPanelSlot: (handler) => {
+    panelSlot.handler = handler
+  },
+  onPanelShown: (handler) => {
+    shownHandlers.push(handler)
+    return () => {}
+  }
+}))
 
 class PanelNode {
   children = []
@@ -95,7 +110,13 @@ class PanelNode {
   }
 }
 
-async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } = {}) {
+async function openPanel({
+  existing = false,
+  homeWorkspaceId = 'folder:home',
+  projects = [{ key: 'folder:p1', label: 'Project' }],
+  activeByProject = null,
+  targetDuringProjects = null
+} = {}) {
   vi.resetModules()
   vi.useFakeTimers()
   const nodes = new Map(
@@ -110,6 +131,7 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
     return node
   })
   vi.stubGlobal('navigator', { language: 'en' })
+  shownHandlers.length = 0
   vi.stubGlobal('document', {
     getElementById: (id) =>
       nodes.get(id) ?? nodes.get('ws-root').find((node) => node.getAttribute('id') === id),
@@ -138,13 +160,31 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
   const otherDetails = new Map()
   const others = []
   let created = existing
+  let createDelay = null
+  let overviewDelay = null
+  let creates = 0
   invoke.mockReset().mockImplementation(async (command, input) => {
     if (command === 'panel.projects') {
-      return { projects: [{ key: 'folder:p1', label: 'Project' }] }
+      if (targetDuringProjects) {
+        panelSlot.handler(targetDuringProjects)
+      }
+      return { projects }
+    }
+    if (activeByProject && command === 'panel.read') {
+      const active = activeByProject[input.projectKey] ?? []
+      return input.view === 'detail'
+        ? { workstream: active.find((ws) => ws.id === input.workstreamId), progress: null }
+        : { active, archived: [] }
     }
     if (command === 'panel.action') {
       if (input.action === 'close.preview') {
         return { ok: true, preview: { previewId: 'preview', members: [] } }
+      }
+      creates += 1
+      const delay = createDelay
+      createDelay = null
+      if (delay) {
+        await delay
       }
       created = true
       return { status: 'created', workstream }
@@ -172,15 +212,35 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
       }
       return result
     }
-    return {
+    const overview = {
       active: [...(created && workstream.status !== 'archived' ? [workstream] : []), ...others],
       archived: created && workstream.status === 'archived' ? [workstream] : []
     }
+    const delay = overviewDelay
+    overviewDelay = null
+    if (delay) {
+      await delay
+    }
+    return overview
   })
   await import('../ui/workstreams.js')
   await vi.dynamicImportSettled()
   const root = nodes.get('ws-root')
   return {
+    project: () => nodes.get('ws-project').value,
+    pickProject: async (key) => {
+      nodes.get('ws-project').value = key
+      nodes.get('ws-project').listeners.get('change')()
+      await vi.advanceTimersByTimeAsync(0)
+    },
+    openFromNeedsYou: async (target) => {
+      panelSlot.handler(target)
+      await vi.advanceTimersByTimeAsync(0)
+    },
+    restoreView: async (saved) => {
+      registerView.mock.calls.at(-1)[2](saved)
+      await vi.advanceTimersByTimeAsync(0)
+    },
     status: () => root.querySelector().textContent,
     text: () => root.text(),
     actionError: () => root.find((node) => node.getAttribute('role') === 'alert')?.text(),
@@ -243,6 +303,26 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
       await nodes.get('ws-refresh').click()
       await vi.advanceTimersByTimeAsync(0)
     },
+    holdNextCreate: () => {
+      let release
+      createDelay = new Promise((resolve) => {
+        release = resolve
+      })
+      return () => release()
+    },
+    holdNextOverview: () => {
+      let release
+      overviewDelay = new Promise((resolve) => {
+        release = resolve
+      })
+      return () => release()
+    },
+    creates: () => creates,
+    showTabAgain: async () => {
+      shownHandlers.forEach((handler) => handler())
+      await vi.advanceTimersByTimeAsync(0)
+    },
+    statusLine: () => nodes.get('ws-status').textContent,
     update: (changes) => {
       workstream = { ...workstream, ...changes }
     },
@@ -253,6 +333,97 @@ async function openPanel({ existing = false, homeWorkspaceId = 'folder:home' } =
     }
   }
 }
+
+describe('opening from a Needs you question', () => {
+  // the project picker and workstreams of the person's own round, WRK2-12 listed first
+  const projects = [
+    'workday-digest-service',
+    'workday-digest-web',
+    'workday-group-chat',
+    'workday-pando',
+    'workday-runewright',
+    'workday-shopscout'
+  ].map((name) => ({ key: `project:${name}`, label: name }))
+  const decisionId = 'dec_3f9a1c2b7e'
+  const workstream = (id, name, decisions = []) => ({
+    id,
+    name,
+    status: 'active',
+    homeWorkspaceId: 'folder:home',
+    orchestratorSessionId: null,
+    lifecycleEpoch: 1,
+    revision: 1,
+    members: [],
+    sessions: [],
+    todos: [],
+    rules: [],
+    decisions
+  })
+  const activeByProject = {
+    'project:workday-digest-service': [
+      workstream(
+        'ws-wrk2-12',
+        'WRK2-12: Search finds day notes and change notes, and says which matched'
+      ),
+      workstream('ws-wrk2-11', 'WRK2-11: Compare this week with last week on the week page', [
+        {
+          id: decisionId,
+          state: 'pending',
+          question: 'What should the week page compare with last week?',
+          options: [
+            { id: 'a', label: 'A' },
+            { id: 'b', label: 'B' }
+          ]
+        }
+      ]),
+      workstream('ws-wrk2-10', 'WRK2-10: Write a line about my day at the top of the digest')
+    ],
+    'project:workday-group-chat': [workstream('ws-chat', 'Group chat threads')]
+  }
+  const target = {
+    slotId: 'workstreams-workspace',
+    projectKey: 'project:workday-digest-service',
+    resourceId: decisionId
+  }
+
+  it('selects the workstream that asked, in a new tab', async () => {
+    const panel = await openPanel({ projects, activeByProject, targetDuringProjects: target })
+
+    expect(panel.project()).toBe('project:workday-digest-service')
+    expect(panel.selected()).toContain('WRK2-11')
+  })
+
+  it('switches a tab already showing another project', async () => {
+    const panel = await openPanel({ projects, activeByProject })
+    await panel.pickProject('project:workday-group-chat')
+    expect(panel.selected()).toContain('Group chat threads')
+
+    await panel.openFromNeedsYou(target)
+
+    expect(panel.project()).toBe('project:workday-digest-service')
+    expect(panel.selected()).toContain('WRK2-11')
+  })
+
+  it('keeps the target when the tab restores its older view afterwards', async () => {
+    const panel = await openPanel({ projects, activeByProject, targetDuringProjects: target })
+
+    await panel.restoreView({ projectKey: 'project:workday-group-chat', selectedId: 'ws-chat' })
+
+    expect(panel.project()).toBe('project:workday-digest-service')
+    expect(panel.selected()).toContain('WRK2-11')
+  })
+
+  it('opens as usual when the project is not granted to Workstreams', async () => {
+    const panel = await openPanel({
+      projects,
+      activeByProject,
+      targetDuringProjects: { ...target, projectKey: 'project:not-granted' }
+    })
+
+    expect(panel.project()).toBe('project:workday-digest-service')
+    expect(panel.selected()).toContain('WRK2-12')
+  })
+})
 
 it('shows live cross-project workers and keeps reported intent separate from current status', async () => {
   const panel = await openPanel({ existing: true })
@@ -379,6 +550,129 @@ it('stops presenting the ended coordinator’s old report as current work', asyn
   expect(panel.text()).toContain('Status unavailable. Refresh to retry.')
 })
 
+it('works Next out from the tasks once they changed after the last report', async () => {
+  const panel = await openPanel({ existing: true })
+  const reportedAt = Date.parse('2026-12-23T17:56:53Z')
+  const pickedAt = Date.parse('2026-12-23T18:02:00Z')
+  const reviewAt = Date.parse('2026-12-23T18:25:00Z')
+  panel.update({
+    name: 'Labels on changes',
+    orchestratorSessionId: 'coordinator',
+    summary: {
+      stand:
+        'Feature pipeline refused to start (no run created). Tasks recorded and both worktrees registered; no code written.',
+      next: 'Owner picks how to build: without the pipeline, as two one-off Feature runs, or hold.',
+      updatedAt: reportedAt
+    },
+    decisions: [
+      {
+        id: 'd1',
+        state: 'settled',
+        question: 'How should the labels feature be built?',
+        requestedAt: reportedAt - 1000,
+        answeredAt: pickedAt
+      }
+    ],
+    todos: [
+      {
+        id: '1',
+        state: 'done',
+        text: 'Feature pipeline would not start; owner chose to build without it',
+        updatedAt: pickedAt
+      },
+      {
+        id: '2',
+        state: 'done',
+        text: 'Service: store labels and filter by one label, with contract and tests',
+        updatedAt: reviewAt
+      },
+      {
+        id: '3',
+        state: 'done',
+        text: 'Web: add/edit a label on a change and show only one label',
+        updatedAt: reviewAt
+      },
+      {
+        id: '4',
+        state: 'in-progress',
+        text: 'Another agent reviews the service PR',
+        updatedAt: reviewAt
+      },
+      {
+        id: '5',
+        state: 'in-progress',
+        text: 'Another agent reviews the web PR',
+        updatedAt: reviewAt
+      },
+      {
+        id: '6',
+        state: 'open',
+        text: 'Merge service PR after mac checks are green and review passed',
+        updatedAt: reportedAt
+      }
+    ]
+  })
+  await panel.refresh()
+  expect(panel.fact('Next')).toBe('Another agent reviews the service PR')
+  expect(panel.text()).toContain(`Summary reported: ${new Date(reportedAt).toLocaleString()}`)
+})
+
+it('shows a decision waiting as Next when it was asked after the last report', async () => {
+  const panel = await openPanel({ existing: true })
+  const reportedAt = Date.parse('2026-12-23T17:50:00Z')
+  panel.update({
+    summary: {
+      stand: 'Tasks recorded and both worktrees registered; no code written.',
+      next: 'Run the Feature pipeline on both halves.',
+      updatedAt: reportedAt
+    },
+    decisions: [
+      {
+        id: 'd1',
+        state: 'waiting-on-you',
+        question:
+          'Owner picks how to build: without the pipeline, as two one-off Feature runs, or hold.',
+        requestedAt: reportedAt + 60_000,
+        answeredAt: null
+      }
+    ],
+    todos: [
+      {
+        id: '1',
+        state: 'open',
+        text: 'Service: store labels and filter by one label, with contract and tests',
+        updatedAt: reportedAt
+      }
+    ]
+  })
+  await panel.refresh()
+  expect(panel.fact('Next')).toBe(
+    'Waiting on you: Owner picks how to build: without the pipeline, as two one-off Feature runs, or hold.'
+  )
+})
+
+it('keeps the reported Next while nothing changed after the report', async () => {
+  const panel = await openPanel({ existing: true })
+  const reportedAt = Date.parse('2026-12-23T18:30:00Z')
+  panel.update({
+    summary: {
+      stand: 'PRs #30 and #33 are open.',
+      next: 'Merge service PR after mac checks are green and review passed',
+      updatedAt: reportedAt
+    },
+    todos: [
+      {
+        id: '4',
+        state: 'in-progress',
+        text: 'Another agent reviews the service PR',
+        updatedAt: reportedAt - 60_000
+      }
+    ]
+  })
+  await panel.refresh()
+  expect(panel.fact('Next')).toBe('Merge service PR after mac checks are green and review passed')
+})
+
 it('shows quiet home-only work without inventing completion or a report', async () => {
   const panel = await openPanel({ existing: true })
   panel.update({ name: 'Snooze a change', orchestratorSessionId: 'coordinator' })
@@ -404,6 +698,22 @@ it('shows quiet home-only work without inventing completion or a report', async 
   await panel.refresh()
   expect(panel.fact('Current step')).toBe('Status unavailable. Refresh to retry.')
   expect(panel.text()).not.toContain('No agent is working')
+})
+
+it('says the coordinator is starting instead of an unavailable status', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.update({ name: 'Checkout Cutover', orchestratorSessionId: null })
+  panel.progress({
+    checkedAt: Date.now(),
+    agentsIdle: false,
+    currentStep: 'coordinator-starting',
+    members: [],
+    sessions: []
+  })
+  await panel.refresh()
+  expect(panel.fact('Current step')).toBe('Agent is starting')
+  expect(panel.row()).toContain('Agent is starting · No report recorded')
+  expect(panel.text()).not.toContain('Status unavailable. Refresh to retry.')
 })
 
 it.each(['review-open', 'decision-waiting'])(
@@ -790,6 +1100,68 @@ it('restarts a stopped job from its detail without submitting twice', async () =
   expect(panel.status()).toContain('Active')
 })
 
+it.each(['ended', 'missing', 'active', 'idle', 'waiting', 'unavailable', 'not-granted'])(
+  'offers Restart for reopened WRK2-9 only with a confirmed absent coordinator: %s',
+  async (state) => {
+    const panel = await openPanel({ existing: true })
+    panel.update({
+      name: "WRK2-9: Show which days I haven't read yet",
+      status: 'active',
+      orchestratorSessionId: 'old',
+      sessions: [{ sessionId: 'old', role: 'orchestrator', agent: 'claude', stoppedAt: null }]
+    })
+    panel.progress({
+      checkedAt: Date.now(),
+      agentsIdle: true,
+      members: [],
+      sessions: [{ sessionId: 'old', state }]
+    })
+    await panel.refresh()
+    expect(panel.text()).toContain("WRK2-9: Show which days I haven't read yet")
+    expect(Boolean(panel.button('Restart agent'))).toBe(state === 'ended' || state === 'missing')
+  }
+)
+
+it('offers Restart after manual Reopen clears the old coordinator identity', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.update({
+    name: "WRK2-9: Show which days I haven't read yet",
+    orchestratorSessionId: null,
+    lifecycleEpoch: 2
+  })
+  panel.progress({ checkedAt: Date.now(), agentsIdle: true, members: [], sessions: [] })
+  await panel.refresh()
+  expect(panel.button('Restart agent')).toBeTruthy()
+})
+
+it('does not offer Restart for a first coordinator created elsewhere or after panel reload', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.progress({ checkedAt: Date.now(), agentsIdle: true, members: [], sessions: [] })
+  await panel.refresh()
+  expect(panel.button('Restart agent')).toBeNull()
+})
+
+it('does not offer Restart for a remote owner and gives an archive-and-create recovery path', async () => {
+  const panel = await openPanel({ existing: true })
+  panel.update({
+    ownerHostId: 'remote-host',
+    lifecycleEpoch: 2,
+    sessions: [
+      { sessionId: 'old', role: 'orchestrator', agent: 'claude', stoppedAt: '2026-12-24T00:00:00Z' }
+    ]
+  })
+  panel.progress({
+    checkedAt: Date.now(),
+    agentsIdle: true,
+    members: [],
+    sessions: [{ sessionId: 'old', state: 'ended' }]
+  })
+  await panel.refresh()
+  expect(panel.button('Restart agent')).toBeNull()
+  expect(panel.text()).toContain('open Workstreams on its owning host')
+  expect(panel.text()).toContain('create a new workstream with the saved brief')
+})
+
 it('keeps restart and close failures visible and places close confirmation before the long brief', async () => {
   const panel = await openPanel({ existing: true })
   panel.update({
@@ -842,4 +1214,89 @@ it('does not expect an orchestrator without a home workspace', async () => {
   await vi.advanceTimersByTimeAsync(300_000)
   expect(detailReads() - reads).toBe(0)
   expect(vi.getTimerCount()).toBe(0)
+})
+
+it('brings a Workstreams tab left open up to date when it is shown again', async () => {
+  // the owner's words: "It showed three workstreams, last checked at 08:13, although it was
+  // 08:38 and I'd started a fourth. Refresh fixed it."
+  const panel = await openPanel({ existing: true })
+  const earlier = Date.parse('2026-12-23T08:13:26')
+  const later = Date.parse('2026-12-23T08:39:00')
+  panel.update({ name: 'Snooze a change' })
+  panel.addWorkstream({
+    id: 'today',
+    name: 'Bring today up to date',
+    summary: {
+      stand:
+        'Service PR #13 is open and green. The web worker is building the button and page age.',
+      updatedAt: earlier
+    }
+  })
+  panel.addWorkstream({
+    id: 'notes',
+    name: 'Notes on changes',
+    summary: {
+      stand:
+        'Both PRs are open and green: workday-digest-service #12 and workday-digest-web #12. Notes show in full, as the user chose.',
+      updatedAt: earlier
+    }
+  })
+  panel.progress({ checkedAt: earlier, members: [], sessions: [] })
+  await panel.refresh()
+  expect(panel.text()).toContain('Active (3)')
+  expect(panel.text()).toContain(`Checked: ${new Date(earlier).toLocaleString()}`)
+  panel.focusDraft()
+  await panel.click('Safe close preview')
+
+  panel.addWorkstream({
+    id: 'days',
+    name: 'Days waiting for me',
+    summary: {
+      stand:
+        'Two implementers running, one per repo (worktrees days-waiting-service and days-waiting-web).',
+      updatedAt: Date.parse('2026-12-23T08:33:05')
+    }
+  })
+  panel.progress({ checkedAt: later, members: [], sessions: [] })
+  const release = panel.holdNextDetail()
+  await panel.showTabAgain()
+
+  expect(panel.text()).toContain('Active (4)')
+  expect(panel.text()).toContain('Days waiting for me')
+  expect(panel.statusLine()).toBe('4 active · 0 archived')
+  expect(panel.text()).toContain(`Checked: ${new Date(earlier).toLocaleString()}`)
+  release()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(panel.text()).toContain(`Checked: ${new Date(later).toLocaleString()}`)
+  expect(panel.selected()).toContain('Snooze a change')
+  expect(panel.text()).toContain('Archive workstream')
+  expect(panel.focusedDraft()).toEqual({ value: 'Keep typing', start: 3, end: 5 })
+})
+
+it.each([
+  ['the tab is shown again while Create is running', false],
+  ['Create starts while a shown-again read is still out', true]
+])('keeps Create disabled when %s', async (_case, readFirst) => {
+  const panel = await openPanel({ existing: true })
+  panel.update({ name: 'Snooze a change' })
+  let releaseRead = () => {}
+  if (readFirst) {
+    releaseRead = panel.holdNextOverview()
+    await panel.showTabAgain()
+  }
+  const releaseCreate = panel.holdNextCreate()
+  const creation = panel.create()
+  await vi.advanceTimersByTimeAsync(0)
+  if (!readFirst) {
+    await panel.showTabAgain()
+  }
+  releaseRead()
+  await vi.advanceTimersByTimeAsync(0)
+
+  expect(panel.button('Create').disabled).toBe(true)
+  releaseCreate()
+  await creation
+  await vi.advanceTimersByTimeAsync(0)
+  expect(panel.creates()).toBe(1)
+  expect(panel.button('Create').disabled).toBeFalsy()
 })

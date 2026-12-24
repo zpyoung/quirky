@@ -3,6 +3,10 @@ import { z } from 'zod'
 export const PIPELINES_EXPORTS_CONTRACT_VERSION = 1 as const
 
 export const pipelineToken = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
+export const pipelineMemberKey = z
+  .string()
+  .regex(/^[A-Za-z0-9][^\0\r\n]*$/)
+  .max(4200)
 export const sha256Hex = z.string().regex(/^[0-9a-f]{64}$/)
 
 export const pinnedDefinitionRefSchema = z.strictObject({
@@ -207,7 +211,7 @@ export const exportedStageDetailSchema = z.strictObject({
   checks: z
     .array(
       z.strictObject({
-        memberKey: pipelineToken,
+        memberKey: pipelineMemberKey,
         outcome: z.enum(['verified', 'failed', 'skipped', 'waived', 'unavailable', 'check-error']),
         attempt: z.number().int().nonnegative(),
         round: z.number().int().nonnegative(),
@@ -220,7 +224,7 @@ export const exportedStageDetailSchema = z.strictObject({
     .array(
       z.strictObject({
         sessionId: pipelineToken,
-        memberKey: pipelineToken.nullable(),
+        memberKey: pipelineMemberKey.nullable(),
         role: z.enum(['work', 'fix', 'check']),
         attempt: z.number().int().nonnegative().nullable(),
         round: z.number().int().nonnegative().nullable(),

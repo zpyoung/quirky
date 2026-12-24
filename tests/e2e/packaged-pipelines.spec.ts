@@ -11,6 +11,7 @@ import { test, expect } from './helpers/quirky-app'
 import { exercisePipelinesPanel } from './helpers/pipelines-pilot'
 import { linkPilot } from './helpers/run-history-pilot'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
+import { devBuildIncludes } from './helpers/plugin-dev-build'
 
 const executablePath = process.env.QUIRKY_MAC_PACKAGED_EXECUTABLE
 const pluginKey = 'quirky.pipelines'
@@ -229,7 +230,7 @@ test('reloads Pipelines UI and gate policy live on one frozen host and installs 
 
   try {
     let last = ''
-    const rebuild = async () => {
+    const rebuild = async (edit?: string | RegExp) => {
       await expect
         .poll(
           async () => {
@@ -242,6 +243,9 @@ test('reloads Pipelines UI and gate policy live on one frozen host and installs 
             }
             const ready = z.object({ hash }).parse(JSON.parse(await readFile(file, 'utf8')))
             if (ready.hash === last) {
+              return false
+            }
+            if (edit && !(await devBuildIncludes(root, ready.hash, edit))) {
               return false
             }
             last = ready.hash

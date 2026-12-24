@@ -649,6 +649,40 @@ describe('avatar.answer', () => {
 })
 
 describe('avatar.ruleConfirm (SC-8)', () => {
+  it.each([
+    'Start the digest service the normal way, never with HOME= set in front of the command. Tell any agent that will start or restart it. Proposed after reading the pending questions.',
+    "When the agent and I (the avatar) agree on a small detail, go with it and tell the user afterwards. Only ask the user when it changes what they get, costs money or can't be undone."
+  ])('returns Mac and phone confirmation routes for %s without confirming it', async (text) => {
+    const result = await settlement.run(
+      'avatar_rule_add',
+      {
+        text,
+        kind: 'judgment',
+        scope: { kind: 'global', id: null },
+        coversKinds: ['ask']
+      },
+      { sessionId: 's', turn: null }
+    )
+    expect(result).toMatchObject({
+      rule: { text, state: 'proposed', confirmedAt: null },
+      confirmation: expect.stringContaining('Quirky on the Mac shows a "Make it a rule" button')
+    })
+    expect(result).toMatchObject({
+      confirmation: expect.stringContaining(
+        'Before saying a rule is still proposed, read `avatar.rules`'
+      )
+    })
+    expect(result).toMatchObject({
+      confirmation: expect.stringContaining(
+        'on the phone, use "Confirm" in the avatar\'s Rules screen'
+      )
+    })
+    expect(result).not.toMatchObject({
+      confirmation: expect.stringContaining('Do not send them to the Rules page')
+    })
+    expect(stores.rules.listLive().at(-1)?.confirmedAt).toBeNull()
+  })
+
   async function proposeFrom(item: InboxItem): Promise<AvatarRule> {
     await settlement.run(
       'avatar_rule_add',

@@ -229,7 +229,8 @@ export default function AgentLaunchPicker({
           [launchSelectDescriptor('permissionMode', 'Permission mode', modeChoices, mode, false)],
           !chat
         )
-  const selectedMode = permissionRows.find((row) => row.checked)?.label
+  const selectedModeRow = permissionRows.find((row) => row.checked)
+  const selectedMode = selectedModeRow?.label
   const current = modelState.model.kind.currentValue
   const queryTooLarge = open && isAgentPickerQueryTooLarge(query)
   const rawSearch = queryTooLarge ? '' : query.trim().toLocaleLowerCase()
@@ -540,6 +541,11 @@ export default function AgentLaunchPicker({
                       pick={value}
                       label={label}
                       details={details}
+                      mode={
+                        !open && selectedModeRow
+                          ? { label: selectedModeRow.label, warning: selectedModeRow.warning }
+                          : undefined
+                      }
                       executionHostId={executionHostId}
                     />
                   )}

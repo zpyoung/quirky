@@ -237,10 +237,15 @@ describe('registerPtyHandlers', () => {
         // and every daemon pane would present that session as its orchestration caller.
         const inherited = await daemonSpawnAndGetOptions(undefined, undefined, undefined, {
           QUIRKY_AGENT_SESSION_ID: 'a0b1c2d3-0000-4000-8000-00000000abcd',
+          QUIRKY_AGENT_SESSION_PROOF: 'proof-of-that-chat',
           QUIRKY_STRUCTURED_SESSION: '1'
         })
         expect(inherited.envToDelete).toEqual(
-          expect.arrayContaining(['QUIRKY_AGENT_SESSION_ID', 'QUIRKY_STRUCTURED_SESSION'])
+          expect.arrayContaining([
+            'QUIRKY_AGENT_SESSION_ID',
+            'QUIRKY_AGENT_SESSION_PROOF',
+            'QUIRKY_STRUCTURED_SESSION'
+          ])
         )
       })
       it('preserves an explicitly requested Claude child-session stamp', async () => {

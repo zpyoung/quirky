@@ -21,7 +21,7 @@ export async function exercisePipelinesPanel(
   page: Page,
   root: string,
   first: { hash: string },
-  rebuild: () => Promise<{ hash: string }>,
+  rebuild: (edit?: string | RegExp) => Promise<{ hash: string }>,
   getDevDiagnostics: () => string,
   resetDevDiagnostics: () => void
 ): Promise<PipelinesLiveDevJourney> {
@@ -99,6 +99,8 @@ export async function exercisePipelinesPanel(
     const originalGate = await readFile(gatePath, 'utf8')
     const originalWorker = await readFile(workerPath, 'utf8')
 
+    const updatedGatePolicy =
+      'Gate policy v2: positive verification evidence required for all expected members.'
     const started = Date.now()
     await writeFile(htmlPath, originalHtml.replace('>Refresh<', '>Reload pipelines<'))
     await writeFile(
@@ -109,11 +111,11 @@ export async function exercisePipelinesPanel(
       gatePath,
       originalGate.replace(
         'No scope members were available to produce positive verification evidence.',
-        'Gate policy v2: positive verification evidence required for all expected members.'
+        updatedGatePolicy
       )
     )
 
-    const changed = await rebuild()
+    const changed = await rebuild(updatedGatePolicy)
     expect(changed.hash).not.toBe(first.hash)
 
     await expect(frame.getByRole('button', { name: 'Reload pipelines', exact: true })).toBeVisible({

@@ -1,6 +1,5 @@
 import { holdKeyOf, parseHoldKey } from '../../../shared/avatar/avatar-hold-keys'
 import {
-  AVATAR_ORIGINAL_TEXT_MAX,
   INBOX_ITEM_TITLE_MAX,
   type InboxItemAnswerOption,
   type InboxItemInput
@@ -14,6 +13,7 @@ import type {
 import { isSingleUseApprovalOption } from '../../../shared/agent-session-approval-scope'
 import { approvalBlockedPathToShow } from '../../../shared/agent-session-approval-blocked-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host'
+import { clippedForNeedsYou } from '../../../shared/needs-you/needs-you-text-clip'
 import {
   CHAT_PROMPT_APPROVAL_SOURCE_KIND,
   CHAT_PROMPT_QUESTION_SOURCE_KIND
@@ -23,7 +23,7 @@ import {
   structuredAgentSessionTabId
 } from '../../../shared/structured-agent-session-projection'
 import { formatAgentTypeLabel } from '../../../shared/agent-type-label'
-import { finalProseQuestion } from '../../../shared/agent-prose-question'
+import { finalProseQuestionTitle } from '../../../shared/agent-prose-question'
 import { structuredAgentSessionAssistantProse } from '../../../shared/structured-agent-session-latest-request'
 import type { StructuredPromptSnapshot } from '../../native-chat/agent-session-wire/structured-agent-session-turn-completion-feed'
 import { botWorkerAsks, routeBotWorkerAsk } from '../../bots/bot-worker-ask-binding'
@@ -95,7 +95,7 @@ function describeQuestion(body: AgentJournalQuestionItem): PromptDescription {
 function describePrompt(body: AgentJournalItemBody): PromptDescription | null {
   if (body.kind === 'message' && body.role === 'assistant') {
     const prose = structuredAgentSessionAssistantProse(body)
-    const question = finalProseQuestion(prose)
+    const question = finalProseQuestionTitle(prose)
     return question === null
       ? null
       : {
@@ -211,7 +211,7 @@ export class ChatPromptSource {
         worktreeId: scope.workspaceId,
         chatPrompt: { epoch: snapshot.epoch, revision }
       },
-      originalText: description.originalText.slice(0, AVATAR_ORIGINAL_TEXT_MAX),
+      originalText: clippedForNeedsYou(description.originalText),
       floor: null,
       blocked: true,
       informational: false,

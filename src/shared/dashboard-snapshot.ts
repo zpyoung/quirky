@@ -49,6 +49,7 @@ export function dashboardCardDisplayState(
 }
 
 export type DashboardCardReview = {
+  url?: string
   number: number
   state: 'open' | 'closed' | 'merged' | 'draft'
 }
@@ -215,6 +216,8 @@ export type DashboardRevealAgentArgs = {
   executionHostId?: ExecutionHostId
   tabId: string
   leafId: string | null
+  /** Set for a chat card, which must never be revealed as a terminal pane. */
+  chat?: true
 }
 
 export type DashboardSpawnAgentArgs = {

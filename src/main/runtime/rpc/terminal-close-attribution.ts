@@ -1,6 +1,8 @@
 import { withSpan } from '../../observability/tracer'
 import type { RuntimeTerminalClose } from '../../../shared/runtime-types'
 import type { RpcContext } from './core'
+import { isAgentRpcCaller } from './rpc-caller-identity'
+import { refusePluginSessionClose } from '../../plugins/plugin-session-close-guard'
 
 type TerminalCloseMethod = 'terminal.close' | 'terminal.closeTab'
 type TerminalCloseTargetKind = 'terminal' | 'terminal-tab'
@@ -9,17 +11,24 @@ export function withTerminalCloseAttribution(
   method: TerminalCloseMethod,
   context: Pick<
     RpcContext,
-    'runtime' | 'clientKind' | 'pairedDeviceId' | 'connectionId' | 'requestId'
+    'runtime' | 'clientKind' | 'pairedDeviceId' | 'connectionId' | 'requestId' | 'caller'
   >,
   targetKind: TerminalCloseTargetKind,
   terminal: string,
-  close: () => Promise<RuntimeTerminalClose>
+  close: () => Promise<RuntimeTerminalClose>,
+  acknowledgePluginSessions = false
 ): Promise<RuntimeTerminalClose> {
   return withSpan(
     method,
     async (span) => {
       span.setAttribute('decision', 'allowed')
       try {
+        if (isAgentRpcCaller(context.caller) && !acknowledgePluginSessions) {
+          await refusePluginSessionClose(context.runtime, {
+            terminal,
+            wholeTab: targetKind === 'terminal-tab'
+          })
+        }
         const result = await close()
         span.setAttribute('outcome', 'succeeded')
         span.setAttribute('tabId', result.tabId)

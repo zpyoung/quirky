@@ -7,6 +7,7 @@ import {
   type InboxItem,
   type InboxItemState
 } from '../../shared/avatar/avatar-types'
+import { splitWorktreeId } from '../../shared/worktree/id'
 import { createTimeOrderedId } from '../time-ordered-id'
 import { unrefTimer } from './avatar-runtime-ports'
 import type { AvatarStores } from './avatar-stores'
@@ -49,6 +50,21 @@ export function freshenInboxBatch(
   return { ...batch, items }
 }
 
+/** Marks durably queued items so collection replay cannot enqueue them again after a restart. */
+export function markInboxBatchQueued(
+  batch: InboxBatch,
+  inbox: Pick<AvatarStores['inbox'], 'transition'>
+): void {
+  if (!batch.batchId.startsWith(AVATAR_BATCH_ID_PREFIX)) {
+    return
+  }
+  inbox.transition(
+    batch.items.map((item) => item.id),
+    ['held'],
+    (item) => ({ ...item, batchId: batch.batchId })
+  )
+}
+
 export type AvatarInboxDeps = {
   stores: Pick<AvatarStores, 'inbox'>
   /** Hands a batch to the session; false when the avatar is down and nothing was queued. */
@@ -59,9 +75,10 @@ export type AvatarInboxDeps = {
 
 /**
  * Collects held items from this host's hold and every mirrored paired host, and wakes the avatar
- * with one batch per window. The window opens with the first item not yet woken and lasts
- * `AVATAR_BATCH_WINDOW_MS`; a blocked item closes it at once. Your actions on the avatar's targets
- * ride the next wake and never open a window themselves.
+ * with one batch per host and repository (or folder project). Unplaced items wake alone.
+ * The window opens with the first item not yet woken and lasts
+ * `AVATAR_BATCH_WINDOW_MS`; a blocked item or a finished report closes it at once. Your actions
+ * on the avatar's targets ride the next wake and never open a window themselves.
  */
 export class AvatarInbox {
   private pendingItemIds: string[] = []
@@ -77,13 +94,15 @@ export class AvatarInbox {
     if (
       item.state !== 'held' ||
       item.informational ||
+      item.batchId?.startsWith(AVATAR_BATCH_ID_PREFIX) ||
       this.woken.has(item.id) ||
       this.pendingItemIds.includes(item.id)
     ) {
       return
     }
     this.pendingItemIds.push(item.id)
-    if (item.blocked) {
+    // a finished report is the next step of work the avatar handed out, so it never waits the window
+    if (item.blocked || item.kind === 'finished') {
       this.flushNow()
       return
     }
@@ -96,12 +115,19 @@ export class AvatarInbox {
     }
   }
 
+  /** Reoffers held items a restart left outside the runtime's durable wake queue. */
+  resume(): void {
+    for (const item of this.deps.stores.inbox.listByState(['held'])) {
+      this.add(item)
+    }
+  }
+
   /** A `user-acted` entry; it goes out with the next batch. */
   addUserAction(entry: AvatarLogEntry): void {
     this.pendingUserActions.push(entry)
   }
 
-  /** Closes the window: wakes with every pending item still held, or drops them if none are. */
+  /** Closes the window, keeping each project's held items in a separate wake. */
   flushNow(): void {
     this.cancelWindow?.()
     this.cancelWindow = null
@@ -114,19 +140,36 @@ export class AvatarInbox {
     if (items.length === 0) {
       return
     }
-    const batch: InboxBatch = {
-      batchId: createTimeOrderedId(AVATAR_BATCH_ID_PREFIX, this.now()),
-      items,
-      userActions: this.pendingUserActions,
-      openedAt
-    }
-    // a down avatar has no lease, so its holds deliver these items to you directly
-    if (!this.deps.wake(batch)) {
-      return
-    }
-    this.pendingUserActions = []
+    const projects = new Map<string, InboxItem[]>()
     for (const item of items) {
-      this.woken.add(item.id)
+      const workspace = item.source.worktreeId ? splitWorktreeId(item.source.worktreeId) : null
+      const repoId =
+        workspace?.repoId ||
+        item.source.repoId ||
+        (item.source.kind === 'repo' ? item.source.id : null)
+      const key = JSON.stringify([item.hostId, repoId || null, repoId ? null : item.id])
+      const project = projects.get(key) ?? []
+      project.push(item)
+      projects.set(key, project)
+    }
+    const ordered = [...projects.values()].sort(
+      (left, right) =>
+        Number(right.some((item) => item.blocked)) - Number(left.some((item) => item.blocked))
+    )
+    for (const project of ordered) {
+      const batch: InboxBatch = {
+        batchId: createTimeOrderedId(AVATAR_BATCH_ID_PREFIX, this.now()),
+        items: project,
+        userActions: this.pendingUserActions,
+        openedAt
+      }
+      if (!this.deps.wake(batch)) {
+        continue
+      }
+      this.pendingUserActions = []
+      for (const item of project) {
+        this.woken.add(item.id)
+      }
     }
     if (this.woken.size > WOKEN_PRUNE_AT) {
       this.pruneWoken()

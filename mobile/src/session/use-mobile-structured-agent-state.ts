@@ -48,6 +48,8 @@ export function useMobileStructuredAgentState(args: {
   /** Live transport only. The hold dies with the connection and has to be retaken,
    *  but the transcript must survive the outage rather than blank out with it. */
   connected: boolean
+  /** The avatar's thread pages past its refreshes, which every other chat treats as its start. */
+  avatarThread?: boolean
 }): {
   state: StructuredAgentSessionState
   stateRef: { readonly current: StructuredAgentSessionState }
@@ -61,7 +63,14 @@ export function useMobileStructuredAgentState(args: {
   /** `settled`: the page waits for it before it lands (the phone page, until the reader stops). */
   loadEarlier: (settled?: () => Promise<void>) => void
 } {
-  const { client, connected, enabled, sessionId, sessionKey } = args
+  const {
+    client,
+    connected,
+    enabled,
+    sessionId,
+    sessionKey,
+    avatarThread: preserveContextHistory = false
+  } = args
   // Keep a bounded cache so offline tab switches select the right transcript
   // synchronously without growing for the lifetime of the app.
   const [sessionStates, setSessionStates] = useState<Map<string, StructuredAgentSessionState>>(
@@ -106,7 +115,12 @@ export function useMobileStructuredAgentState(args: {
       }
       setSessionStates((current) => {
         const previous = current.get(sessionKey) ?? EMPTY_STRUCTURED_AGENT_SESSION
-        const next = reduceStructuredAgentSession(previous, action, Date.now())
+        const next = reduceStructuredAgentSession(
+          previous,
+          action,
+          Date.now(),
+          preserveContextHistory
+        )
         if (next === previous) {
           return current
         }
@@ -123,7 +137,7 @@ export function useMobileStructuredAgentState(args: {
         return updated
       })
     },
-    [sessionKey]
+    [preserveContextHistory, sessionKey]
   )
   const applyQueued = useCallback(
     (event: AgentSessionSubscribeEvent) => {

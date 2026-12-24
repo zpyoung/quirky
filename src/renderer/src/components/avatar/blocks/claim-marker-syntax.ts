@@ -2,6 +2,7 @@ import type { PhrasingContent, Root, Text } from 'mdast'
 import { SKIP, visit } from 'unist-util-visit'
 
 export const CLAIM_MARKER = /\[\[(checked|relayed):([A-Za-z0-9_-]{1,64})\]\]/g
+const TERMINAL_LOCATOR = /^term_[0-9a-f]{8}(?:-[0-9a-f-]+)?$/i
 
 export type ClaimMarkerKind = 'checked' | 'relayed'
 
@@ -98,8 +99,56 @@ function mergeAdjacentText(children: PhrasingContent[]): void {
  * Turns `[[checked:<id>]]` and `[[relayed:<id>]]` in prose into placeholders stamped with this
  * reply's nonce, keeping the marker as the placeholder's text. Code keeps its markers as written.
  */
-export function createRemarkClaimMarkers(nonce: string) {
+export function createRemarkClaimMarkers(nonce: string, agentNames: readonly string[] = []) {
   return () => (tree: Root) => {
+    visit(tree, 'inlineCode', (node, index, parent) => {
+      if (!parent || index === undefined || !TERMINAL_LOCATOR.test(node.value)) {
+        return
+      }
+      const before = parent.children[index - 1]
+      const namedAgent =
+        before?.type === 'text' &&
+        agentNames.some((name) => {
+          const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          return new RegExp(`(?:^|\\s)${escaped}\\s+at\\s+$`, 'i').test(before.value)
+        })
+      if (before?.type === 'text' && namedAgent) {
+        before.value = before.value.replace(/\s+at\s+$/, '')
+        parent.children.splice(index, 1)
+        return [SKIP, index]
+      }
+      parent.children.splice(index, 1, {
+        type: 'emphasis',
+        data: {
+          hName: CLAIM_PLACEHOLDER_TAG,
+          hProperties: {
+            [NONCE_PROPERTY]: nonce,
+            [KIND_PROPERTY]: 'terminal',
+            [ID_PROPERTY]: node.value
+          }
+        },
+        children: [node]
+      })
+      return [SKIP, index + 1]
+    })
+    // gfm can swallow an adjacent claim into an autolink, leaving its closing brackets outside
+    visit(tree, 'link', (node, index, parent) => {
+      const label = node.children.length === 1 ? node.children[0] : undefined
+      if (!parent || index === undefined || label?.type !== 'text') {
+        return
+      }
+      const marker = /\.?\[\[(?:checked|relayed):[A-Za-z0-9_-]{0,64}(?:\]\])?$/.exec(label.value)
+      if (!marker) {
+        return
+      }
+      const urlStart = node.url.search(/(?:\[\[|%5B%5B)(?:checked|relayed):/i)
+      if (urlStart === -1) {
+        return
+      }
+      node.url = node.url.slice(0, urlStart).replace(/\.$/, '')
+      label.value = label.value.slice(0, marker.index)
+      parent.children.splice(index + 1, 0, { type: 'text', value: marker[0] })
+    })
     // an unmatched `[` splits a text run, so a marker can arrive in pieces
     visit(tree, (node) => {
       if ('children' in node && node.type !== 'root' && Array.isArray(node.children)) {
@@ -111,6 +160,7 @@ export function createRemarkClaimMarkers(nonce: string) {
       if (!parent || index === undefined || !node.value.includes('[[')) {
         return
       }
+      node.value = node.value.replace(/[ \t]*\[\[(?:checked|relayed):[A-Za-z0-9_-]{0,64}$/, '')
       const parts = splitClaimMarkers(node.value)
       if (!parts.some((part) => part.kind !== 'text')) {
         return

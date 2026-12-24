@@ -38,6 +38,9 @@ export declare function onPanelCommand(
   ) => void
 ): () => void
 
+/** Runs when the panel's tab is shown again after being hidden. Older hosts never call it. */
+export declare function onPanelShown(handler: () => void): () => void
+
 /** Closes the dialog showing this panel. Does nothing when the panel is a tab. */
 export declare function closePanel(): void
 

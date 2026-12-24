@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isPluginAgentId } from '../plugins/plugin-agent-id'
+import { WorktreeCreateArgs, worktreeCreateRoute } from './avatar-worktree-create-route'
 import { PluginRunActionParams } from '../rpc-contract/plugins-params'
 import { BOT_ONLY_RULE_VERBS } from '../bots/bot-rule-verbs'
 import { LoopPresetSchema } from '../fork-loops/loop-types'
@@ -22,6 +23,7 @@ import { inHostVerb, rpcVerb, targetOf, type AvatarVerb } from './avatar-verb-de
 import {
   AVATAR_HEIMDALL_COMMAND_KINDS,
   AgentIdArg,
+  AskBeforeCommands,
   AutomationArgs,
   AvatarAnswerArgs,
   AvatarAutomationUpdateArgs,
@@ -45,37 +47,17 @@ const START_WORK_VERBS = [
   rpcVerb({
     name: 'worktree.create',
     tier: 'core',
-    method: 'worktree.create',
     summary: 'Create a new Quirky-managed worktree',
     effect: 'mutate',
     startsWork: true,
-    args: z
-      .object({
-        repo: NonEmpty,
-        agent: AgentIdArg,
-        prompt: PromptArg.optional(),
-        name: NonEmpty.optional(),
-        displayName: NonEmpty.optional(),
-        baseBranch: NonEmpty.optional(),
-        /** An existing branch to check out, such as a pull request's head branch. */
-        branch: NonEmpty.optional(),
-        linkedPR: z.number().int().positive().optional()
-      })
-      .strict(),
-    toParams: (args) => ({
-      repo: args.repo,
-      name: args.name,
-      displayName: args.displayName,
-      baseBranch: args.baseBranch,
-      startupAgent: args.agent,
-      startupPrompt: args.prompt,
-      ...(args.branch === undefined
-        ? {}
-        : { branchNameOverride: args.branch, branchIntent: 'reuse' as const }),
-      ...(args.linkedPR === undefined ? {} : { linkedPR: args.linkedPR })
-    }),
+    args: WorktreeCreateArgs,
+    methods: ['worktree.create', 'agent.launch'],
+    routes: worktreeCreateRoute,
     target: (args, hostId) => targetOf('repo', args.repo, hostId, args.repo),
-    prompts: (params) => (params.startupPrompt === undefined ? [] : [params.startupPrompt])
+    prompts: (params) => {
+      const prompt = params.prompt?.text ?? params.startupPrompt
+      return prompt === undefined ? [] : [prompt]
+    }
   }),
   rpcVerb({
     name: 'agent.launch',
@@ -91,7 +73,8 @@ const START_WORK_VERBS = [
         agent: AgentIdArg,
         engine: AgentIdArg.optional(),
         surface: z.enum(['chat', 'terminal']).optional(),
-        prompt: PromptArg
+        prompt: PromptArg,
+        permissionMode: AskBeforeCommands.arg.optional()
       })
       .strict(),
     toParams: (args) => ({
@@ -104,6 +87,7 @@ const START_WORK_VERBS = [
         : { surface: args.surface }),
       target: { kind: 'existing' as const, worktree: args.worktree },
       prompt: { text: args.prompt, delivery: 'submit' as const },
+      ...AskBeforeCommands.session(args.permissionMode),
       presentation: 'background' as const
     }),
     target: (args, hostId) => targetOf('worktree', args.worktree, hostId),
@@ -470,7 +454,7 @@ export const AVATAR_VERBS = [
       ? {
           ...verb,
           summary:
-            'Discover plugin actions and input schemas to create, start or steer workstreams and pipelines in the selected project; use plugins.runAction to run a listed action',
+            "Discover plugin actions and input schemas to create, start or steer workstreams and pipelines in the selected project; use plugins.runAction to run a listed action. If this list comes back cut or too large to read, call plugins.runAction straight away with the plugin key, the action name, generation 00000000-0000-0000-0000-000000000000, readOnly left out, and as project key project: plus the project's id from project.list. Start with a read such as Issues list or show. With a key built that way, for a project the plugin is shared with, nothing runs and no card is shown: the refusal gives the plugin's current generation, which every action of that plugin uses, and the input schema. Then run the action with that generation; Issues actions are list, show, create, update and comment.",
           keywords: [...verb.keywords, 'workstream', 'workstreams', 'pipeline', 'pipelines']
         }
       : verb

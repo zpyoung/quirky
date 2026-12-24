@@ -42,7 +42,9 @@ selected host. Only the local desktop can delete project data. Providers own app
 - `@quirky/plugin-sdk/panel` exports `invoke(id, input)` for bundled browser code.
   Inline HTML can call `window.quirky.commands.invoke` and subscribe with
   `window.quirky.on('publish', handler)`. Refresh authoritative data on load and
-  on the desktop's `quirky.resync` notification. Keep a versioned view in preferences
+  on the desktop's `quirky.resync` notification. `onPanelShown(handler)` runs when the
+  panel's tab is shown again after being hidden (the `quirky.shown` topic), so a tab left open
+  can catch up; older hosts never send it. Keep a versioned view in preferences
   for document replacements. Discard responses superseded by a later request.
   To transfer transient view state between open desktop documents, call
   `registerView(1, capture, restore)` from the panel entry point or use
@@ -180,6 +182,9 @@ and plugin.
 
 The local Avatar calls `plugins.listActions` to discover the selected project's
 actions. The host intersects approved declarations with the live tool catalog.
+Every declared read is listed. Writes are listed per plugin and project, whole or
+not at all, within a size budget, and each entry of a project listed whole carries
+`listedInFull: true`.
 `plugins.runAction` takes the listed plugin key, project key, generation, version,
 name and a matching input object. It uses Avatar's scoped write policy. A reload,
 disabled plugin or revoked grant invalidates the selection.
@@ -187,8 +192,12 @@ disabled plugin or revoked grant invalidates the selection.
 The Pipelines plugin exposes `runs_apply` and `one_off_start`. Workstreams exposes
 `workstreams_create`, which can start its coordinator with `launchOrchestrator: true`.
 Each `plugins.runAction` request is held for the owner's approval of the exact action
-and input before execution. These actions don't let Avatar answer owner-only stage
-or workstream decisions.
+and input before execution. A request whose name isn't among a plugin and project's
+actions listed in full, whose generation is stale, or whose input doesn't match the
+listed schema, is sent back to Avatar before any approval is shown. The refusal names
+the listed actions, the plugin's current generation and the action's input schema, so
+Avatar can retry without reading the listing again. These actions don't let Avatar answer
+owner-only stage or workstream decisions.
 
 ## Migrations and downgrades
 
@@ -619,7 +628,8 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   with free text if it has none. Older phone apps can answer only
   two-option questions. With a `floor`, only the owner at the desktop or on their
   phone can answer. `informational: true` (needs `ownerApprovals.updates@1`) posts a
-  notice that nobody answers. The host keeps pending approvals and resolutions in memory,
+  notice that nobody answers. When the host offers `ownerApprovals.occurredAt@1`, pass
+  `occurredAt` (epoch ms) so the row shows when the reported event happened. The host keeps pending approvals and resolutions in memory,
   so resubmit every open `correlationId` when your worker activates: an item still shown
   is re-attached without a second alert, and it can't be answered until you do. A cursor
   from before a restart reads from the start, and only the newest 500 resolutions per

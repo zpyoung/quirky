@@ -119,7 +119,8 @@ export function AvatarChat({
     connState,
     agentSessionHostSupport,
     onSendError: sendError.show,
-    onSendResolved: sendError.clear
+    onSendResolved: sendError.clear,
+    avatarThread: true
   })
   sendError.bannerMountedRef.current = true
   sendError.keepWhile(controller.nativeChatCommandRefusalCauses)

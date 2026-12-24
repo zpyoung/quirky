@@ -162,3 +162,89 @@ describe('panel shell prelude client', () => {
     await expect(pending).rejects.toMatchObject({ code: 'rate_limited', retryAfterMs: 5000 })
   })
 })
+
+describe('panel shell form submits', () => {
+  // The real panel frame has no allow-forms, so Chromium itself never fires submit there.
+  // markup from the Group chat plugin's src/ui/chat.html; its selects are filled at runtime.
+  const groupChatPanel = `
+      <form id="create">
+        <label>New chat<input id="title" required maxlength="120" placeholder="Chat title" value="Two agents again"></label>
+        <label>Workspace<select id="workspace" required><option value="w1">workday-group-chat</option></select></label>
+        <button>Start chat</button>
+      </form>
+      <form id="add">
+        <select id="agent" required aria-label="Agent"><option value="claude">Claude</option></select>
+        <button>Add agent</button>
+      </form>
+      <form id="compose">
+        <textarea id="text" rows="3" aria-label="Message" placeholder="Write a message" required maxlength="4000">In one sentence, what does this repo do?</textarea>
+        <button>Send</button>
+      </form>`
+
+  async function openPanel() {
+    const frame = new Window()
+    const html = buildPluginPanelShellHtml(groupChatPanel)
+    const script = html.match(/<script>\n([\s\S]*?)<\/script>/)?.[1]
+    new Function('window', 'document', script!)(frame, frame.document)
+    frame.document.body.innerHTML = groupChatPanel
+    const submitted: string[] = []
+    for (const form of frame.document.querySelectorAll('form')) {
+      form.onsubmit = (event) => {
+        event.preventDefault()
+        const submitter = 'submitter' in event ? event.submitter : null
+        const label = submitter instanceof frame.HTMLElement ? submitter.textContent : ''
+        submitted.push(`${form.id}:${label}`)
+      }
+    }
+    const click = async (label: string, prevent = false) => {
+      const button = [...frame.document.querySelectorAll('button')].find(
+        (node) => node.textContent === label
+      )
+      if (prevent) {
+        button!.addEventListener('click', (event) => event.preventDefault(), { once: true })
+      }
+      button!.dispatchEvent(new frame.MouseEvent('click', { bubbles: true, cancelable: true }))
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    return { frame, submitted, click }
+  }
+
+  it('runs the plugin submit handler for Send, Start chat and Add agent', async () => {
+    const { frame, submitted, click } = await openPanel()
+    try {
+      await click('Send')
+      await click('Start chat')
+      await click('Add agent')
+      expect(submitted).toEqual(['compose:Send', 'create:Start chat', 'add:Add agent'])
+    } finally {
+      await frame.happyDOM.close()
+    }
+  })
+
+  it('leaves a click the plugin cancelled, or an invalid form, unsubmitted', async () => {
+    const { frame, submitted, click } = await openPanel()
+    try {
+      await click('Send', true)
+      frame.document.querySelector('textarea')!.value = ''
+      await click('Send')
+      expect(submitted).toEqual([])
+    } finally {
+      await frame.happyDOM.close()
+    }
+  })
+
+  it('submits once through requestSubmit', async () => {
+    const { frame, submitted } = await openPanel()
+    try {
+      const form = frame.document.getElementById('compose')
+      expect(form).toBeInstanceOf(frame.HTMLFormElement)
+      if (form instanceof frame.HTMLFormElement) {
+        form.requestSubmit()
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(submitted).toEqual(['compose:'])
+    } finally {
+      await frame.happyDOM.close()
+    }
+  })
+})

@@ -294,6 +294,14 @@ export class FakeWorkstreamsProvider {
         `Peer ${member.hostId} offline`
       )
     }
+    if (stored.snapshot.restricted) {
+      for (const earlier of stored.activeWorkers) {
+        if (stored.activeWorkers.size < stored.snapshot.capabilities.workerLimit) {
+          break
+        }
+        stored.activeWorkers.delete(earlier)
+      }
+    }
     if (stored.activeWorkers.size >= stored.snapshot.capabilities.workerLimit) {
       return refuseReceipt(
         this.receipts,

@@ -1,0 +1,96 @@
+import type { Context } from '@quirky/plugin-sdk'
+import { sha256Hex, type WorkstreamsDb } from '../store/workstreams-db'
+import type { WorkstreamActivity, WorkstreamRecord } from './workstream-types'
+
+export const PIPELINE_APPLIED_REPORT_KIND = 'pipeline-applied'
+
+function handoffDeliveryId(activityId: string, sessionId: string): string {
+  return `pipeline-applied:${activityId}:send:${sha256Hex(sessionId).slice(0, 16)}`
+}
+
+function handoffQueuedId(activityId: string): string {
+  return `pipeline-applied:${activityId}:queued`
+}
+
+function handoffSentId(activityId: string): string {
+  return `pipeline-applied:${activityId}:sent`
+}
+
+function payloadText(activity: WorkstreamActivity, key: string): string | null {
+  const value = activity.payload?.[key]
+  return typeof value === 'string' && value.trim() ? value.trim() : null
+}
+
+/** Marks a pipeline-applied report for delivery to whichever coordinator the workstream has when it is next sent. */
+export function queuePipelineHandoff(
+  db: WorkstreamsDb,
+  ws: WorkstreamRecord,
+  activityId: string,
+  now: number
+): void {
+  db.saveReceipt(ws.projectKey, handoffQueuedId(activityId), 'pipeline.handoff.queued', {}, now)
+}
+
+function handoffPrompt(ws: WorkstreamRecord, activity: WorkstreamActivity): string {
+  const pipeline = payloadText(activity, 'pipelineName')
+  const runId = payloadText(activity, 'runId')
+  const stage = payloadText(activity, 'firstStage')
+  const request = payloadText(activity, 'request')
+  return [
+    `Pipeline ${pipeline ? `"${pipeline}" ` : ''}was applied to Workstream "${ws.name}" (${ws.id}).`,
+    ...(runId ? [`Run: ${runId}`] : []),
+    ...(stage ? [`First stage: ${stage}`] : []),
+    ...(request ? [`The owner wants: ${request}`] : []),
+    'Start the work for this stage now and follow the pipeline from here.'
+  ].join('\n\n')
+}
+
+/** Sends each queued pipeline handoff once, to the workstream's current coordinator; unsent ones wait for the next try or a restarted agent. */
+export async function deliverPipelineHandoffs(
+  db: WorkstreamsDb,
+  sessions: Pick<Context['sessions'], 'send'> | undefined,
+  projectKey: string,
+  nowMs: () => number
+): Promise<void> {
+  if (!sessions) {
+    return
+  }
+  const workstreams = db.listWorkstreams(projectKey, { includeRestricted: true })
+  for (const ws of workstreams) {
+    const sessionId = ws.orchestratorSessionId
+    if (ws.status !== 'active' || !sessionId) {
+      continue
+    }
+    for (const activity of ws.activity) {
+      if (activity.kind !== 'report' || activity.payload?.kind !== PIPELINE_APPLIED_REPORT_KIND) {
+        continue
+      }
+      if (
+        !db.getReceipt(projectKey, handoffQueuedId(activity.id)) ||
+        db.getReceipt(projectKey, handoffSentId(activity.id))
+      ) {
+        continue
+      }
+      const deliveryId = handoffDeliveryId(activity.id, sessionId)
+      try {
+        const result = await sessions.send({
+          operationId: deliveryId,
+          projectKey,
+          sessionId,
+          prompt: handoffPrompt(ws, activity)
+        })
+        if (result.status === 'sent') {
+          db.saveReceipt(
+            projectKey,
+            handoffSentId(activity.id),
+            'pipeline.handoff.send',
+            { ...result, sessionId },
+            nowMs()
+          )
+        }
+      } catch (error) {
+        console.error('Could not hand the applied pipeline to the coordinator', ws.id, error)
+      }
+    }
+  }
+}

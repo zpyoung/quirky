@@ -53,7 +53,8 @@ export function createRequestScopePort(context: Pick<Context, 'requests'>): Work
       name,
       version: 1,
       projectKey,
-      input
+      // the host's JSON document contract rejects keys whose value is undefined
+      input: JSON.parse(JSON.stringify(input))
     })
     if (!res.available) {
       throw new ProviderUnavailableError(res.reason)

@@ -174,6 +174,8 @@ export type GitLabWorkItem = {
   url: string
   labels: string[]
   updatedAt: string
+  /** When a merged MR was merged; older hosts and unmerged MRs omit it. */
+  mergedAt?: string
   author: string | null
   branchName?: string
   baseRefName?: string

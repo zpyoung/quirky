@@ -45,6 +45,8 @@ export async function uploadFileWithWindow(
   let readStream: ReadStream | undefined
   let writeStream: ReturnType<SFTPWrapper['createWriteStream']> | undefined
   let writeStreamErrors: SftpStreamErrorLatch | undefined
+  // Why: closing the handle ends the read stream without an error, so its 'Premature close' hides the real cause
+  let transferFailure: unknown
   const sessionClosed = watchSessionClose(sftp)
   const closeHandle = (): Promise<void> => {
     handleClose ??= handle.close()
@@ -84,9 +86,11 @@ export async function uploadFileWithWindow(
         options?.signal?.reason instanceof Error
           ? options.signal.reason
           : Object.assign(new Error('Upload aborted'), { name: 'AbortError' })
+      transferFailure ??= reason
+      // Why: destroying the stream closes the handle; a later close() resolves before the fd shuts
+      void closeHandle().catch(() => {})
       readStream?.destroy(reason)
       writeStream?.destroy()
-      void closeHandle().catch(() => {})
     }
     options?.signal?.addEventListener('abort', abortTransfer, { once: true })
     if (options?.signal?.aborted) {
@@ -94,10 +98,13 @@ export async function uploadFileWithWindow(
     }
     try {
       const readDone = finished(readStream, { cleanup: true }).catch((error: unknown) => {
+        transferFailure ??= error
         writeStream?.destroy()
         throw error
       })
       const writeDone = finished(writeStream, { cleanup: true }).catch((error: unknown) => {
+        transferFailure ??= error
+        void closeHandle().catch(() => {})
         readStream?.destroy(error instanceof Error ? error : undefined)
         throw error
       })
@@ -111,7 +118,7 @@ export async function uploadFileWithWindow(
       }
       const failure = results.find((result) => result.status === 'rejected')
       if (failure?.status === 'rejected') {
-        throw failure.reason
+        throw transferFailure ?? failure.reason
       }
     } finally {
       options?.signal?.removeEventListener('abort', abortTransfer)
@@ -119,8 +126,9 @@ export async function uploadFileWithWindow(
   } finally {
     sessionClosed.release()
     writeStreamErrors?.markTransferSettled()
+    const localClose = closeHandle()
     readStream?.destroy()
     writeStream?.destroy()
-    await closeHandle()
+    await localClose
   }
 }

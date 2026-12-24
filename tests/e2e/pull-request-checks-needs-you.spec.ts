@@ -23,10 +23,10 @@ test('passing PR checks do not recommend merging before an agent review', async 
   }, worktreeId)
   const key = getGitHubPRCacheKeyCandidates(owner.repo, owner.branch)[0]
   const pr: PRInfo = {
-    number: 42,
-    title: 'Limit paid searches to two calls at once',
+    number: 41,
+    title: 'WRK-27 Toggle game sound with M',
     state: 'open',
-    url: 'https://github.com/example/shopscout/pull/42',
+    url: 'https://github.com/zpyoung/workday-runewright/pull/41',
     checksStatus: 'success',
     mergeable: 'MERGEABLE',
     reviewDecision: null,
@@ -46,10 +46,10 @@ test('passing PR checks do not recommend merging before an agent review', async 
   await publish(pr)
   await page.locator('[data-rail-tool="needs-you"]').click()
   const row = page.locator('[data-needs-you-update][data-item-kind="pr-ready"]')
-  await expect(row.getByRole('button', { name: 'Checks passed on #42', exact: true })).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Checks passed on #41', exact: true })).toBeVisible()
   await expect(row.getByRole('img', { name: 'Checks passed', exact: true })).toBeVisible()
   await expect(row).not.toContainText('ready to merge')
-  await row.getByRole('button', { name: 'Checks passed on #42', exact: true }).click()
+  await row.getByRole('button', { name: 'Checks passed on #41', exact: true }).click()
   await expect(row.getByText(REVIEW_NOTICE, { exact: false })).toBeVisible()
   await expect(row.getByRole('button', { name: 'Go to PR' })).toBeVisible()
   await page.screenshot({
@@ -58,4 +58,31 @@ test('passing PR checks do not recommend merging before an agent review', async 
 
   await publish({ ...pr, reviewDecision: 'CHANGES_REQUESTED' })
   await expect(row).toHaveCount(0)
+  const panel = page.getByTestId('needs-you-panel')
+  await panel.getByRole('tab', { name: 'Recent', exact: true }).click()
+  const recent = panel.locator('[data-needs-you-recent-row]').filter({ hasText: pr.title })
+  await expect(recent).toHaveCount(1)
+  await expect(recent).toContainText('Checks passed on #41')
+  await expect(recent).toContainText('No longer needs attention')
+  await expect(recent.locator('[data-needs-you-recent-origin]')).toContainText(
+    owner.repo.displayName
+  )
+  await expect(recent).not.toContainText('Withdrawn')
+  await page.screenshot({
+    path: testInfo.outputPath('appearance-screenshots/recent-project-and-job.png')
+  })
+  await recent.getByRole('button', { name: /Checks passed on #41/ }).click()
+  await expect(page.getByRole('heading', { name: pr.title, exact: true })).toBeVisible()
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const state = window.__store?.getState()
+        return {
+          view: state?.activeView,
+          url: state?.taskPageData.openGitHubWorkItem?.url,
+          repoId: state?.taskPageData.openGitHubWorkItem?.repoId
+        }
+      })
+    )
+    .toEqual({ view: 'tasks', url: pr.url, repoId: owner.repo.id })
 })

@@ -29,6 +29,7 @@ const BLOCKER_LABELS: Record<WorkspaceCleanupBlocker, string> = {
   'recent-visible-context': 'It has recently used tabs or notes',
   'live-agent': 'An agent has not finished',
   'open-pr': 'Its pull request is still open',
+  'pr-state-unknown': 'Could not check whether its pull request is still open',
   'workstream-member': 'An open workstream still uses it',
   'avatar-held': 'The avatar still has an unresolved item about it',
   'ssh-disconnected': 'Its host is disconnected',

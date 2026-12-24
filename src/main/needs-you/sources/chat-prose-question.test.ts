@@ -138,7 +138,8 @@ describe('Chat final prose questions', () => {
       expect(h.open()).toEqual([
         expect.objectContaining({
           holdKey: 'chat:session-1:reply-1',
-          title: QUESTION,
+          title:
+            'Which should I use? A (recommended): Refund only recorded charges; B: Add a reservation method',
           context: REPLY,
           source: expect.objectContaining({
             kind: 'chat-prose-question',

@@ -33,17 +33,29 @@ export function findQuirkyDispatchPreambleStart(value: string): number {
   if (value.startsWith(QUIRKY_DISPATCH_PROMPT_LEAD_LINE, start)) {
     start = skipTrimWhitespace(value, start + QUIRKY_DISPATCH_PROMPT_LEAD_LINE.length, scanEnd)
   }
-  if (value.startsWith(PASTED_CONTENT_OPEN_TAG, start)) {
-    const tagLength = value.slice(start, start + PASTED_CONTENT_OPEN_TAG_MAX_LENGTH).indexOf('>')
-    if (tagLength === -1) {
-      return -1
-    }
-    start = skipTrimWhitespace(value, start + tagLength + 1, scanEnd)
-  }
-  return start + QUIRKY_DISPATCH_STATUS_PREAMBLE_PREFIX.length <= scanEnd &&
+  start = skipClaudePastedContentTag(value, start, scanEnd)
+  return start !== -1 &&
+    start + QUIRKY_DISPATCH_STATUS_PREAMBLE_PREFIX.length <= scanEnd &&
     value.startsWith(QUIRKY_DISPATCH_STATUS_PREAMBLE_PREFIX, start)
     ? start
     : -1
+}
+
+/**
+ * Index of the text inside Claude Code's `<pasted_content>` wrapper when one opens at `start`, past
+ * any whitespace, so both the raw prompt and its folded status preview read; `start` when none
+ * opens there, and -1 when the opening tag never closes.
+ */
+export function skipClaudePastedContentTag(
+  value: string,
+  start: number,
+  scanEnd = value.length
+): number {
+  if (!value.startsWith(PASTED_CONTENT_OPEN_TAG, start)) {
+    return start
+  }
+  const tagLength = value.slice(start, start + PASTED_CONTENT_OPEN_TAG_MAX_LENGTH).indexOf('>')
+  return tagLength === -1 ? -1 : skipTrimWhitespace(value, start + tagLength + 1, scanEnd)
 }
 
 function skipTrimWhitespace(value: string, from: number, scanEnd: number): number {

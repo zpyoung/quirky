@@ -24,9 +24,13 @@ import type * as LocalRegularFileRead from './local-regular-file-read'
 import type * as NodeFsPromises from 'node:fs/promises'
 
 const fileRead = vi.hoisted(() => {
-  const state: { understateSizeBy: number; hangPath: string | null; openError: Error | null } = {
+  const state: {
+    understateSizeBy: number
+    hang: { path: string; reached: () => void; release: Promise<void> } | null
+    openError: Error | null
+  } = {
     understateSizeBy: 0,
-    hangPath: null,
+    hang: null,
     openError: null
   }
   return state
@@ -81,9 +85,11 @@ vi.mock('./local-regular-file-read', async (importOriginal) => {
       if (fileRead.openError) {
         throw fileRead.openError
       }
-      if (filePath === fileRead.hangPath) {
-        // A read stuck on a dead network mount.
-        await new Promise(() => undefined)
+      const hang = fileRead.hang
+      if (filePath === hang?.path) {
+        // A read stuck on a dead network mount, until the test lets it go.
+        hang.reached()
+        await hang.release
       }
       const opened = await actual.openLocalRegularFile(filePath)
       opened.stats.size -= fileRead.understateSizeBy
@@ -94,13 +100,30 @@ vi.mock('./local-regular-file-read', async (importOriginal) => {
 
 let base: string
 
+/** Holds reads of `path` until released, so a stuck save can end before its folder is removed. */
+function holdReadOf(path: string) {
+  let reached: () => void = () => undefined
+  let release: () => void = () => undefined
+  const readReached = new Promise<void>((resolve) => {
+    reached = resolve
+  })
+  fileRead.hang = {
+    path,
+    reached,
+    release: new Promise<void>((resolve) => {
+      release = resolve
+    })
+  }
+  return { reached: readReached, release: () => release() }
+}
+
 beforeEach(async () => {
   base = await mkdtemp(join(await realpath(tmpdir()), 'quirky-disk-write-precondition-'))
 })
 
 afterEach(async () => {
   fileRead.understateSizeBy = 0
-  fileRead.hangPath = null
+  fileRead.hang = null
   fileRead.openError = null
   realpathFailure.path = null
   writeGates.clear()
@@ -401,16 +424,19 @@ describe('local provider guarded write', () => {
     await writeFile(stuck, 'original')
     await writeFile(other, 'original')
     zeroInodes.enabled = true
-    fileRead.hangPath = stuck
+    const stuckRead = holdReadOf(stuck)
     const fromBaseline = { expectedSignature: getDiskBaselineSignature('original') }
 
-    void provider().writeFileWithDiskPrecondition(stuck, 'edited', fromBaseline)
+    const stuckSave = provider().writeFileWithDiskPrecondition(stuck, 'edited', fromBaseline)
+    await stuckRead.reached
     const outcome = await Promise.race([
       provider().writeFileWithDiskPrecondition(other, 'edited', fromBaseline),
       new Promise((resolve) => setTimeout(() => resolve('blocked'), 1_000))
     ])
 
     expect(outcome).toEqual({ ok: true })
+    stuckRead.release()
+    await expect(stuckSave).resolves.toEqual({ ok: true })
   })
 
   it('keeps saves ordered when a queued restore creates the file mid-queue', async () => {
@@ -550,10 +576,11 @@ describe('local provider guarded write', () => {
     const other = join(base, 'other.ts')
     await writeFile(stuck, 'original')
     await writeFile(other, 'original')
-    fileRead.hangPath = stuck
+    const stuckRead = holdReadOf(stuck)
     const fromBaseline = { expectedSignature: getDiskBaselineSignature('original') }
 
-    void provider().writeFileWithDiskPrecondition(stuck, 'edited', fromBaseline)
+    const stuckSave = provider().writeFileWithDiskPrecondition(stuck, 'edited', fromBaseline)
+    await stuckRead.reached
     const otherSave = provider().writeFileWithDiskPrecondition(other, 'edited', fromBaseline)
     const outcome = await Promise.race([
       otherSave,
@@ -561,16 +588,19 @@ describe('local provider guarded write', () => {
     ])
 
     expect(outcome).toEqual({ ok: true })
+    stuckRead.release()
+    await expect(stuckSave).resolves.toEqual({ ok: true })
   })
 
   it('writes a save with no precondition directly, not queued behind a stuck guarded save', async () => {
     const filePath = join(base, 'stuck.ts')
     await writeFile(filePath, 'original')
-    fileRead.hangPath = filePath
+    const stuckRead = holdReadOf(filePath)
 
-    void provider().writeFileWithDiskPrecondition(filePath, 'guarded', {
+    const guardedSave = provider().writeFileWithDiskPrecondition(filePath, 'guarded', {
       expectedSignature: getDiskBaselineSignature('original')
     })
+    await stuckRead.reached
     const plainSave = provider().writeFileWithDiskPrecondition(filePath, 'plain', undefined)
     const outcome = await Promise.race([
       plainSave,
@@ -579,6 +609,8 @@ describe('local provider guarded write', () => {
 
     expect(outcome).toEqual({ ok: true })
     expect(await readFile(filePath, 'utf-8')).toBe('plain')
+    stuckRead.release()
+    await expect(guardedSave).resolves.toEqual({ ok: false, diskConflict: 'changed' })
   })
 
   it('does not read a permission error whose path names ENOENT as a missing file', async () => {

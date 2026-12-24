@@ -15,6 +15,7 @@ import type {
 import type { AgentSessionContextUsage } from '../../../shared/agent-session-context-usage'
 import type { AgentSessionTurnCompletionEvent } from '../../../shared/agent-session-turn-completion-wire'
 import { readAgentJournalTurn } from '../../../shared/agent-session-turn-record'
+import { finalReply, turnItems } from '../../../shared/agent-journal-turn-reply'
 import { classifyDispatchRejection } from '../../../shared/structured-agent-session-dispatch-rejection'
 import type { SubmissionRejectionKind } from '../../../shared/agent-session-failure'
 import { readAgentSessionUsageLimit } from '../../../shared/agent-session-usage-limit'
@@ -479,30 +480,6 @@ function findTurn(
         item.sequence > briefSequence && !submissionKeys.has(turn.userItemId ?? '')
     ) ?? null
   )
-}
-
-function turnItems(
-  items: readonly AgentJournalRenderItem[],
-  turnItemId: string
-): AgentJournalRenderItem[] {
-  return items.filter(
-    (item) => item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === turnItemId
-  )
-}
-
-/** The newest root assistant message of the turn, its text blocks joined; null when it wrote none. */
-export function finalReply(items: readonly AgentJournalRenderItem[]): string | null {
-  const message = items.findLast(
-    (item) =>
-      isRootAgentJournalItem(item) && item.body.kind === 'message' && item.body.role === 'assistant'
-  )
-  if (message?.body.kind !== 'message') {
-    return null
-  }
-  const text = message.body.blocks
-    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-    .join('\n')
-  return text.length > 0 ? text : null
 }
 
 /** One line for what the peer does now, from its newest root tool call: "reading reattach.ts". */

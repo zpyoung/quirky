@@ -2,7 +2,15 @@
   "components": {
     "chat": {
       "turn": {
-        "waitingForAcknowledgement": "正在等待智能体确认收到此消息。它可能要等当前命令结束后才能处理。使用“停止”可中断当前工作。"
+        "waitingForAcknowledgement": "正在等待智能体确认收到此消息。它可能要等当前命令结束后才能处理。使用“停止”可中断当前工作。",
+        "avatarReport": "已转给头像：{{report}}",
+        "avatarAnswered": "你的回答：{{answer}}",
+        "avatarActedOnCard": "你处理了一张卡片",
+        "avatarRulesSent": "已将你当前的规则发给头像",
+        "avatarHeldCallRan": "你在卡片上批准的操作已运行",
+        "avatarHeldCallUnanswered": "卡片无人回答，因此其操作未运行",
+        "avatarHeldCallFailed": "你在卡片上批准的操作失败了",
+        "avatarHeldCallNotRun": "卡片上的操作未运行"
       }
     }
   }

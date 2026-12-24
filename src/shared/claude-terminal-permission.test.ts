@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   claudeBashApprovalCommand,
-  claudeBashApprovalSelection
+  claudeBashApprovalSelection,
+  claudePermissionDeclined
 } from './claude-terminal-permission'
 import {
   CLAUDE_BASH_PERMISSION_SCREENS,
@@ -11,6 +12,10 @@ import {
 } from './__fixtures__/claude-bash-permission-screens'
 
 import { CLAUDE_BASH_ROUND22_SCREENS } from './__fixtures__/claude-bash-round22-screens'
+import {
+  CLAUDE_ROUND25_LINT,
+  CLAUDE_ROUND25_TEST_RUN
+} from './__fixtures__/claude-bash-round25-screens'
 
 describe('live Claude Bash permission selection', () => {
   it.each(CLAUDE_BASH_ROUND22_SCREENS)(
@@ -432,4 +437,58 @@ describe('live Claude Bash permission selection', () => {
       ).toBeNull()
     }
   )
+})
+
+describe('Claude declining a Bash command', () => {
+  it('reads round 25: the newest command interrupted, and not the older one above it', () => {
+    expect(claudePermissionDeclined(CLAUDE_ROUND25_LINT.afterNo, CLAUDE_ROUND25_LINT.command)).toBe(
+      true
+    )
+    expect(
+      claudePermissionDeclined(CLAUDE_ROUND25_LINT.afterNo, CLAUDE_ROUND25_TEST_RUN.command)
+    ).toBe(false)
+    expect(
+      claudePermissionDeclined(CLAUDE_ROUND25_LINT.closedWithoutAnswer, CLAUDE_ROUND25_LINT.command)
+    ).toBe(false)
+    expect(claudePermissionDeclined(CLAUDE_ROUND25_LINT.tail, CLAUDE_ROUND25_LINT.command)).toBe(
+      false
+    )
+    expect(claudePermissionDeclined(CLAUDE_ROUND25_LINT.afterNo, 'pnpm lint --fix')).toBe(false)
+  })
+
+  it('matches a long command that Claude wrapped in the middle of a path', () => {
+    expect(
+      claudePermissionDeclined(CLAUDE_ROUND25_TEST_RUN.afterNo, CLAUDE_ROUND25_TEST_RUN.command)
+    ).toBe(true)
+  })
+
+  it('matches the start of a command Claude shortened with an ellipsis', () => {
+    const command = [
+      "ls src/commands/branch src/commands/config; git log --all --oneline -i --grep='rename' | head;",
+      "git log --all --oneline --not origin/main --diff-filter=A --name-only -- 'src/commands/*rename*'",
+      "'src/commands/*move*' ; for w in $(git worktree list --porcelain | awk '/^worktree /{print $2}');",
+      'do s=$(git -C "$w" status --short | wc -l); echo "$w $s"; done'
+    ].join(' ')
+    // copied from a real terminal read of a Pando Claude after No
+    const screen = [
+      '  Read 2 files, no result recorded for 1 other call, did not run 1 other call',
+      "  ⎿  $ ls src/commands/branch src/commands/config; git log --all --oneline -i --grep='rename' | head;",
+      "     git log --all --oneline --not origin/main --diff-filter=A --name-only -- 'src/commands/*rename*'",
+      "     'src/commands/*move*' ; for w in $(git worktree list --porcelain | awk '/^worktree /{print $2}');",
+      '     do s=$(…',
+      '  ⎿  Interrupted · What should Claude do instead?',
+      '─'.repeat(103),
+      '❯',
+      '─'.repeat(103),
+      '  ⏵⏵ bypass permissions on (shift+tab to cycle)'
+    ]
+    expect(claudePermissionDeclined(screen, command)).toBe(true)
+    expect(claudePermissionDeclined(screen, `cd /tmp; ${command}`)).toBe(false)
+    expect(
+      claudePermissionDeclined(
+        screen.map((line) => (line === '❯' ? '❯ go on with the docs' : line)),
+        command
+      )
+    ).toBe(false)
+  })
 })

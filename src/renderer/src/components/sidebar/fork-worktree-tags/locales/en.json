@@ -27,8 +27,8 @@
           "layoutAuto": "Auto"
         },
         "FoldedAttentionCount": {
-          "needsYou_one": "{{count}} needs you",
-          "needsYou_other": "{{count}} need you"
+          "needsYou_one": "{{count}} needs attention",
+          "needsYou_other": "{{count}} need attention"
         },
         "WorktreeBulkBar": {
           "label": "Bulk actions",

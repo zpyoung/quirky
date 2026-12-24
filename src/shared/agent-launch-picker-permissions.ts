@@ -83,18 +83,7 @@ export function applyAgentLaunchPermissionArgs(
     throw new Error('Fix the agent’s CLI arguments before choosing a permission mode.')
   }
   const claude = isClaude(agent)
-  const parserAgent = claude ? 'claude' : agent
-  const flags = claude ? ['--permission-mode'] : ['-a', '--ask-for-approval', '-s', '--sandbox']
-  let tokens = removeAgentArgOption(parserAgent, parsed.tokens, flags)
-  const bareFlags = claude
-    ? ['--dangerously-skip-permissions', '--allow-dangerously-skip-permissions']
-    : ['--dangerously-bypass-approvals-and-sandbox', '--full-auto', '--approve-for-me']
-  tokens = removeAgentArgOption(parserAgent, tokens, bareFlags, undefined, false)
-  if (!claude) {
-    tokens = removeAgentArgOption(agent, tokens, ['-c', '--config'], (value) =>
-      /^(approval_policy|sandbox_mode|approvals_reviewer)\s*=/.test(value ?? '')
-    )
-  }
+  const tokens = removeLaunchPermissionArgs(agent, parsed.tokens)
   const preset =
     permissionMode === 'full-access'
       ? YOLO_TUI_AGENT_ARGS[agent]
@@ -104,4 +93,22 @@ export function applyAgentLaunchPermissionArgs(
           ? `--permission-mode ${permissionMode === 'accept-edits' ? 'acceptEdits' : permissionMode === 'plan' ? 'plan' : 'default'}`
           : '--ask-for-approval on-request --sandbox workspace-write'
   return [preset, ...tokens.map((token) => quoteStartupArg(token))].filter(Boolean).join(' ')
+}
+
+/** `tokens` without the flags a launch's own permission choice replaces, for Claude and Codex. */
+export function removeLaunchPermissionArgs(agent: TuiAgent, tokens: readonly string[]): string[] {
+  const claude = isClaude(agent)
+  const parserAgent = claude ? 'claude' : agent
+  const flags = claude ? ['--permission-mode'] : ['-a', '--ask-for-approval', '-s', '--sandbox']
+  let kept = removeAgentArgOption(parserAgent, tokens, flags)
+  const bareFlags = claude
+    ? ['--dangerously-skip-permissions', '--allow-dangerously-skip-permissions']
+    : ['--dangerously-bypass-approvals-and-sandbox', '--full-auto', '--approve-for-me']
+  kept = removeAgentArgOption(parserAgent, kept, bareFlags, undefined, false)
+  if (!claude) {
+    kept = removeAgentArgOption(agent, kept, ['-c', '--config'], (value) =>
+      /^(approval_policy|sandbox_mode|approvals_reviewer)\s*=/.test(value ?? '')
+    )
+  }
+  return kept
 }

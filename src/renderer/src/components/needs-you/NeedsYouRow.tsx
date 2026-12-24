@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { TERMINAL_APPROVAL_SOURCE_KIND } from '../../../../shared/needs-you/needs-you-types'
 import {
   isPluginApprovalSource,
   PLUGIN_CONSENT_SOURCE_KIND
@@ -16,6 +17,7 @@ import {
   Terminal,
   Workflow
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -69,7 +71,7 @@ function OriginLine({ entry }: { entry: NeedsYouEntry }): React.JSX.Element {
     <div
       data-needs-you-origin=""
       title={path.full}
-      className="flex min-w-0 items-center gap-1 overflow-hidden pr-14 text-xs whitespace-nowrap text-muted-foreground"
+      className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-xs whitespace-nowrap text-muted-foreground"
     >
       {path.host !== null ? (
         <Badge variant="hostContext">{truncateMiddle(path.host, 16)}</Badge>
@@ -96,6 +98,17 @@ function OriginLine({ entry }: { entry: NeedsYouEntry }): React.JSX.Element {
       ) : null}
     </div>
   )
+}
+
+function goToOrExplain(entry: NeedsYouEntry): void {
+  if (!goToNeedsYouSource(entry)) {
+    toast.error(
+      translate(
+        'components.needsYou.goToFailed',
+        "Couldn't open where this came from in this window."
+      )
+    )
+  }
 }
 
 function RowMenu({
@@ -148,7 +161,7 @@ function RowMenu({
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => goToNeedsYouSource(entry)}>
+        <DropdownMenuItem onSelect={() => goToOrExplain(entry)}>
           {goToLabelFor(entry.item)}
         </DropdownMenuItem>
         {cancelLabel === null ? null : (
@@ -224,6 +237,8 @@ export function NeedsYouRow({
   const [menuError, setMenuError] = useState<string | null>(null)
   const title = needsYouItemTitle(item)
   const settled = outcome !== null
+  const terminalOnly =
+    item.source.kind === TERMINAL_APPROVAL_SOURCE_KIND && item.answerShape === 'none'
   return (
     <div
       role="listitem"
@@ -232,7 +247,7 @@ export function NeedsYouRow({
       data-held={held ? 'true' : undefined}
       data-expanded={expanded ? 'true' : undefined}
       className={cn(
-        'group/row relative grid grid-cols-[44px_1fr] gap-x-2.5 border-t border-border py-2.25 pr-3 pl-2 first:border-t-0 hover:bg-accent/55',
+        'group/row grid grid-cols-[44px_1fr] gap-x-2.5 border-t border-border py-2.25 pr-3 pl-2 first:border-t-0 hover:bg-accent/55',
         expanded && 'bg-background'
       )}
     >
@@ -257,7 +272,25 @@ export function NeedsYouRow({
             {translate('components.needsYou.held.tag', 'Avatar is on it')}
           </span>
         ) : null}
-        <OriginLine entry={entry} />
+        <div className="flex min-w-0 items-center gap-1">
+          <OriginLine entry={entry} />
+          {settled ? null : (
+            <div data-needs-you-row-actions="" className="-my-1 flex shrink-0 items-center gap-0.5">
+              {expanded ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => goToOrExplain(entry)}
+                >
+                  {goToLabelFor(item)}
+                  <ExternalLink aria-hidden="true" />
+                </Button>
+              ) : null}
+              <RowMenu entry={entry} onError={setMenuError} />
+            </div>
+          )}
+        </div>
         <button
           type="button"
           aria-expanded={expanded}
@@ -270,7 +303,22 @@ export function NeedsYouRow({
           {title}
         </button>
         {!expanded && item.command ? <CommandLine command={item.command} /> : null}
+        {!expanded &&
+        item.source.kind === TERMINAL_APPROVAL_SOURCE_KIND &&
+        item.permissionWarning ? (
+          <p className="text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+            {item.permissionWarning}
+          </p>
+        ) : null}
         {expanded ? <ExpandedContext entry={entry} /> : null}
+        {terminalOnly && item.commandClipped ? (
+          <p className="text-xs text-muted-foreground">
+            {translate(
+              'components.needsYou.commandClipped',
+              "Claude's screen can't show the whole command, so answer it in the terminal."
+            )}
+          </p>
+        ) : null}
         {settled ? (
           <div
             role="status"
@@ -305,22 +353,6 @@ export function NeedsYouRow({
           </p>
         ) : null}
       </div>
-      {settled ? null : (
-        <div className="absolute top-1.5 right-2 flex items-center gap-0.5">
-          {expanded ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => goToNeedsYouSource(entry)}
-            >
-              {goToLabelFor(item)}
-              <ExternalLink aria-hidden="true" />
-            </Button>
-          ) : null}
-          <RowMenu entry={entry} onError={setMenuError} />
-        </div>
-      )}
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { agentHookServer } from '../agent-hooks/server'
 import { addPRRefreshOutcomeObserver } from '../github/pr-refresh-observers'
 import { enqueuePRRefresh } from '../github/pr-refresh-coordinator'
 import { validateAutomaticPRRefreshCandidate } from '../ipc/github-repo-routing'
@@ -28,8 +29,30 @@ import { ledgerIdentityForAlert } from './sources/ledger-alert-identity'
 import { readHostLedger } from './sources/ledger-port'
 import { PermissionSource, setPermissionSource, type HooklessWaitAlert } from './sources/permission'
 import { PullRequestSource, setPullRequestSource } from './sources/pull-request'
+import { hasConfirmedAvatarRule } from '../runtime/rpc/methods/avatar'
+import {
+  AskedPullRequestRecheck,
+  settleAsksOfEndedPullRequest,
+  type AskedPullRequestLookup
+} from '../fork-ask-question-tool/ask-pull-request-settlement'
+import { readPullRequestByNumber } from '../github/merged-pr-observation'
+import { isFolderRepo } from '../../shared/repo-kind'
 
 const PERMISSION_SWEEP_DELAY_MS = 15_000
+
+/** Reads a waited-on pull request in its own repo, so it settles even if no worktree holds its branch. */
+function lookUpAskedPullRequest(store: Pick<Store, 'getRepos'>): AskedPullRequestLookup {
+  return async ({ repoId, number }) => {
+    const repo = store.getRepos().find((candidate) => candidate.id === repoId)
+    if (!repo || isFolderRepo(repo)) {
+      return null
+    }
+    const read = await readPullRequestByNumber(repo, number, null, 'background')
+    return read?.outcome.kind === 'found'
+      ? { state: read.outcome.pr.state, fetchedAt: read.outcome.fetchedAt }
+      : null
+  }
+}
 
 /**
  * The project and worktree or folder names a row prints, read from this host's records for a
@@ -146,6 +169,8 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
     return address ? runtime.orchestrationSenderNames.sender(address).name : null
   })
 
+  const approvalReads = new Set<string>()
+  let stopped = false
   const permission = new PermissionSource({
     ledger: readHostLedger,
     readHookRow: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
@@ -156,6 +181,43 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
     readTerminalName: (paneKey) => {
       const handle = runtime.getTerminalHandleForPaneKey(paneKey)
       return handle ? runtime.orchestrationSenderNames.sender(handle).name : null
+    },
+    readApprovalScreen: (paneKey) => {
+      const row = runtime.agentTransitions.latestRow(paneKey)
+      if (
+        !row ||
+        !agentHookServer.canAnswerClaudePermission(
+          paneKey,
+          row.stateStartedAt,
+          row.interactivePrompt
+        )
+      ) {
+        return null
+      }
+      const screen = agentHookServer.readClaudePermissionScreen(paneKey)
+      const handle = runtime.getTerminalHandleForPaneKey(paneKey)
+      if (screen === null && handle && !approvalReads.has(paneKey)) {
+        approvalReads.add(paneKey)
+        void runtime
+          .readTerminal(handle, { screen: true })
+          .then((read) => {
+            if (
+              !stopped &&
+              read.source === 'screen' &&
+              runtime.getTerminalHandleForPaneKey(paneKey) === handle &&
+              agentHookServer.readClaudePermissionScreen(paneKey) === null
+            ) {
+              agentHookServer.cacheClaudePermissionScreen(
+                paneKey,
+                row,
+                read.draft?.trim() ? [] : read.tail
+              )
+            }
+          })
+          .catch((error) => console.warn('[needs-you] could not read the permission screen', error))
+          .finally(() => approvalReads.delete(paneKey))
+      }
+      return screen
     },
     alertHooklessWait: (alert) => alertHooklessWait(runtime, alert),
     now: Date.now
@@ -173,6 +235,9 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
       offerAvatarTerminalQuestion(permission.itemFor(change.paneKey), terminalQuestions)
     }
   })
+  const stopPermissionScreens = agentHookServer.subscribeClaudePermissionScreens((paneKey) =>
+    permission.itemFor(paneKey)
+  )
   const stopPermissionNames = runtime.workspaceLayoutReads.onLayoutOperationCommitted(() =>
     permission.refreshNames()
   )
@@ -195,26 +260,52 @@ export function startNeedsYouSources(runtime: QuirkyRuntimeService, store: Store
     listWorktrees: async () =>
       (await runtime.listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)).worktrees,
     readRepos: () => store.getRepos(),
-    now: Date.now
+    now: Date.now,
+    couldApplyAvatarRule: () => {
+      const lease = getAvatarHold()?.liveLease()
+      // rules live only on the avatar's own host, so another host's avatar may still have one
+      if (lease && lease.avatarHostId !== runtime.getRuntimeId()) {
+        return true
+      }
+      return hasConfirmedAvatarRule(runtime)
+    },
+    onPullRequestMerged: (merged) => {
+      try {
+        settleAsksOfEndedPullRequest(runtime.getAskServices().registry, merged)
+      } catch (error) {
+        // the ask database failing to open must not stop Needs you reading the PR cache
+        console.warn('[needs-you] could not settle questions about a merged pull request', error)
+      }
+    }
   })
+  const askedPullRequests = new AskedPullRequestRecheck(
+    () => runtime.getAskServices().registry,
+    lookUpAskedPullRequest(store)
+  )
   setPullRequestSource(pullRequests)
   const stopPullRequests = addPRRefreshOutcomeObserver((candidate, outcome) => {
     void pullRequests.observeOutcome(candidate, outcome)
   })
-  const refreshPullRequests = (): void =>
+  const refreshPullRequests = (): void => {
     pullRequests.refresh((candidate) => {
       const validated = validateAutomaticPRRefreshCandidate(candidate, store)
       if (validated.kind === 'ok') {
         enqueuePRRefresh(validated.candidate, 'watched', 20)
       }
     })
+    void askedPullRequests.sweep().catch((error: unknown) => {
+      console.warn('[needs-you] could not recheck pull requests that questions wait on', error)
+    })
+  }
   void pullRequests.observe(store.getGitHubCache().pr).then(refreshPullRequests)
   const prSweep = setInterval(refreshPullRequests, 2 * 60_000)
   prSweep.unref()
 
   return () => {
+    stopped = true
     clearTimeout(sweep)
     stopPermission()
+    stopPermissionScreens()
     stopPermissionNames()
     setPermissionSource(null)
     stopChatPrompts()

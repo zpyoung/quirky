@@ -42,6 +42,21 @@ const OrchestrationReadArgs = z.discriminatedUnion('op', [
   WorkerListParams.extend({ op: z.literal('workers') }).strict()
 ])
 
+const MergedSince = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2}))?$/, {
+    message: 'mergedSince is a date or a time with its offset, like 2026-12-24T09:00:00-06:00.'
+  })
+
+function githubReviewQuery(args: { state?: 'open' | 'merged'; mergedSince?: string }): string {
+  if (args.state !== 'merged') {
+    return 'is:pr is:open'
+  }
+  return args.mergedSince === undefined
+    ? 'is:pr is:merged'
+    : `is:pr is:merged merged:>=${args.mergedSince}`
+}
+
 const TRACKER_READ_METHODS = {
   'quirky-issue': 'plugins.runAction',
   'jira-issue': 'jira.getIssue',
@@ -111,7 +126,7 @@ export const AVATAR_LOOKUP_READ_VERBS = [
   rpcVerb({
     name: 'hostedReview.list',
     summary:
-      'List open PRs or MRs in a repo, including reviews with no Quirky worktree; GitHub search covers at most 1000 results',
+      'List open PRs or MRs in a repo, or with state merged the merged ones and their mergedAt, whoever merged them, including reviews with no Quirky worktree. A full page may have more; an error means that host could not answer, not that nothing merged. GitHub search covers at most 1000 results',
     effect: 'read',
     keywords: [
       'open pull requests',
@@ -119,13 +134,18 @@ export const AVATAR_LOOKUP_READ_VERBS = [
       'ready for review',
       'finished',
       'checks',
-      'what needs me'
+      'what needs me',
+      'merged',
+      'what changed since',
+      'merged by an agent'
     ],
     args: z
       .object({
         repo: NonEmpty,
         provider: z.enum(['github', 'gitlab']),
         repoHostId: NonEmpty.optional(),
+        state: z.enum(['open', 'merged']).optional(),
+        mergedSince: MergedSince.optional(),
         page: z.number().int().min(1).max(10_000).optional(),
         limit: z.number().int().min(1).max(50).optional()
       })
@@ -133,7 +153,14 @@ export const AVATAR_LOOKUP_READ_VERBS = [
       .refine(
         (args) => args.provider !== 'github' || (args.page ?? 1) * (args.limit ?? 20) <= 1000,
         { message: 'GitHub search covers only the first 1000 reviews; later results are unknown.' }
-      ),
+      )
+      .refine((args) => args.mergedSince === undefined || args.state === 'merged', {
+        message: 'mergedSince needs state merged.'
+      })
+      .refine((args) => args.mergedSince === undefined || args.provider === 'github', {
+        message:
+          'GitLab cannot filter by merge time; list state merged, newest updated first, and compare each mergedAt.'
+      }),
     methods: ['github.listWorkItems', 'gitlab.listMRs'],
     routes: (args): { method: string; params: Record<string, unknown> } => ({
       method: args.provider === 'github' ? 'github.listWorkItems' : 'gitlab.listMRs',
@@ -142,8 +169,8 @@ export const AVATAR_LOOKUP_READ_VERBS = [
         ...(args.repoHostId === undefined ? {} : { repoHostId: args.repoHostId }),
         page: args.page ?? 1,
         ...(args.provider === 'github'
-          ? { query: 'is:pr is:open', limit: args.limit ?? 20, noCache: true }
-          : { state: 'opened', perPage: args.limit ?? 20 })
+          ? { query: githubReviewQuery(args), limit: args.limit ?? 20, noCache: true }
+          : { state: args.state === 'merged' ? 'merged' : 'opened', perPage: args.limit ?? 20 })
       }
     }),
     target: (args, hostId) => targetOf('repo', args.repo, hostId, args.repo)

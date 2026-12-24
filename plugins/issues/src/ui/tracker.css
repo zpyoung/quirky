@@ -160,6 +160,25 @@ input[type='checkbox'] {
 .list > * + * {
   border-top: 1px solid var(--border);
 }
+.selectable-issue {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+.selectable-issue > button {
+  flex: 1;
+  min-width: 0;
+}
+.issue-selection {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+.issue-selection input {
+  accent-color: var(--primary);
+}
 .quirky-panel button.row {
   display: grid;
   grid-template-columns: 5rem minmax(0, 1fr) auto;

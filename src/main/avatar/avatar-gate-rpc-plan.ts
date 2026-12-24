@@ -20,6 +20,7 @@ import {
 import type { AvatarRpcVerb, PreparedAvatarCall } from '../../shared/avatar/avatar-verb-definition'
 import { chatWorktree } from './avatar-agent-location'
 import { requireAgentCapability } from './avatar-agent-message'
+import { requireAskBeforeCommandsHost } from './avatar-launch-permission-host'
 import { approvalFacts, approvedActionHolds, requestInputDigest } from './avatar-approval-judgment'
 import {
   readHeimdallApproval,
@@ -30,6 +31,7 @@ import { matchesPattern, patternScriptDigest } from './avatar-command-pattern'
 import type { AvatarFloorReason } from './avatar-floor-hold'
 import { AvatarGateError } from './avatar-gate-contract'
 import { needsVerifiedHold, verifiedDisplay } from './avatar-gate-verified'
+import { undelegatedRuleLimit } from './avatar-rule-limit'
 import type { AvatarGateServices, AvatarHoldCard, CallFrame } from './avatar-gate-services'
 import { AVATAR_LOCAL_HOST_ID } from './avatar-rpc-port'
 import { readRemovalConditions, type RemovalConditionFacts } from './avatar-removal-conditions'
@@ -41,7 +43,7 @@ import {
 } from './avatar-target-resolution'
 import { targetInTurnScope } from './avatar-turn-scope'
 import { wakeCoversTarget, wakeScopeCoversTarget } from './avatar-user-request'
-import { planPluginRead } from './avatar-plugin-read-action'
+import { planAlreadySetIssueStatus, planPluginRead } from './avatar-plugin-read-action'
 import { planPluginCreation } from './avatar-plugin-create-action'
 import { readAvatarWorktreeLocalFiles } from './avatar-worktree-local-files'
 import { avatarWorktreeLocalFilesDisplay } from '../../shared/avatar/avatar-worktree-removal'
@@ -289,6 +291,7 @@ export async function planRpcCall(
         : error
     })
   }
+  await requireAskBeforeCommandsHost(svc, frame, call.method, call.params)
   const approval = verb.name === 'approval.respond' ? await readApproval(svc, frame, call) : null
   const approvalTarget = await resolveApprovalTarget(svc, frame, approval)
   const resolved =
@@ -301,19 +304,19 @@ export async function planRpcCall(
     frame.target = resolved.target
   }
   const creation = await planPluginCreation(svc, frame, call)
+  const alreadySet = creation === null ? null : await planAlreadySetIssueStatus(svc, frame, call)
+  if (alreadySet !== null) {
+    return alreadySet
+  }
   const baseContext: AvatarRuleContext = creation?.context ??
-    resolved?.context ?? {
-      workstreamId: null,
-      repoId: null,
-      projectId: null
-    }
+    resolved?.context ?? { workstreamId: null, repoId: null, projectId: null }
   const context: AvatarRuleContext =
     frame.bot === undefined ? baseContext : { ...baseContext, botId: frame.bot.botId }
   const verdict = actionRuleVerdict(deps.stores.rules.listActive(), verb.name, context)
   const merge = await prepareRequestedMerge(svc, frame, call, resolved, verdict)
   call = merge.call
   const actionRuleId = svc.applyActionRules(frame, context, merge.requestedByUser)
-  const wakeCovered = await wakeCoversTarget(frame.turn, deps.rpc, resolved)
+  const wakeCovered = await wakeCoversTarget(frame.turn, deps.rpc, resolved, verb.name)
   const delegated =
     frame.bot === undefined &&
     actionRuleId !== null &&
@@ -362,7 +365,7 @@ export async function planRpcCall(
         (call.method === 'plugins.runAction' || !targetInScope)
       : !botMayAct(svc, frame.bot.botId, call, resolved))
   ) {
-    reasons.push(svc.agentReadTargets(frame.turn).length > 0 ? 'unsolicited' : 'out-of-scope')
+    reasons.push(svc.agentReadsFor(frame).length > 0 ? 'unsolicited' : 'out-of-scope')
   }
   if (call.uncapped) {
     reasons.push('uncapped-loop')
@@ -430,7 +433,8 @@ export async function planRpcCall(
     })),
     prompts: inboxStartsWork || frame.bot?.origin === 'outsider' ? call.prompts : [],
     ...(exactAction === undefined ? {} : { actionDetails: exactAction }),
-    worktreeId: resolved?.worktreeId ?? null
+    worktreeId: resolved?.worktreeId ?? null,
+    ...(delegated || frame.bot ? {} : undelegatedRuleLimit(rules, actionRuleId, reasons))
   }
   if (reasons.length > 0 && needsVerifiedHold(verb.name, call)) {
     card.verified = {

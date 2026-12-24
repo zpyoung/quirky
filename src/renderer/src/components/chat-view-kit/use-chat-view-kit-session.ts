@@ -89,7 +89,10 @@ export function useChatViewKitSession(props: ChatViewProps) {
     ...(wiring.peer || avatar ? {} : { consult: consultTurnEnv })
   })
   // Rewind, like fork, is offered only in the built-in Chat.
-  const turnEnv = useMemo(() => ({ ...sharedTurnEnv, rewind: undefined }), [sharedTurnEnv])
+  const turnEnv = useMemo(
+    () => ({ ...sharedTurnEnv, rewind: undefined, hostSentItemIds: undefined }),
+    [sharedTurnEnv]
+  )
   const modelLabel = useChatModelLabel(controller.optionSurface)
   const setTabCustomTitle = useAppStore((state) => state.setTabCustomTitle)
   const answered = useMemo(

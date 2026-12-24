@@ -86,29 +86,125 @@ describe('AskCard — select', () => {
     expect(answers.db_engine).toEqual({ value: 'CockroachDB', source: 'other' })
   })
 
-  it('skips an optional question left untouched', () => {
-    const { onSubmit } = renderCard([dbQuestion])
+  it('skips an optional question left untouched when another question is answered', () => {
+    const { onSubmit } = renderCard([dbQuestion, fruitsQuestion])
 
+    fireEvent.click(screen.getByRole('button', { name: 'Apple' }))
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
 
-    expect(onSubmit).toHaveBeenCalledWith({}, ['db_engine'])
+    expect(onSubmit).toHaveBeenCalledWith(
+      {
+        fruits: { values: ['apple'], labels: ['Apple'], other: undefined, source: 'options' }
+      },
+      ['db_engine']
+    )
   })
 
   it('blocks submit on a required question with neither an option nor free text, but a required question still accepts free text', () => {
     const required: AskSelectQuestion = { ...dbQuestion, required: true }
-    const { onSubmit } = renderCard([required])
+    const { onSubmit } = renderCard([required, fruitsQuestion])
 
+    fireEvent.click(screen.getByRole('button', { name: 'Apple' }))
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
     expect(onSubmit).not.toHaveBeenCalled()
     expect(screen.getByRole('alert')).toHaveTextContent('This question is required.')
 
-    fireEvent.change(screen.getByPlaceholderText('Add your own answer'), {
+    fireEvent.change(screen.getAllByPlaceholderText('Add your own answer')[0]!, {
       target: { value: 'CockroachDB' }
     })
     fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
 
     const answers = onSubmit.mock.calls[0]?.[0] as AskAnswers
     expect(answers.db_engine).toEqual({ value: 'CockroachDB', source: 'other' })
+  })
+})
+
+describe('AskCard — nothing picked yet', () => {
+  const hideStoreQuestion: AskSelectQuestion = {
+    id: 'hide_scope',
+    type: 'select',
+    question:
+      'How far back should Hide store go? Both choices hide store offers from new shopping searches (even cached ones), comparisons, both watch checks, and alerts. You can undo it. I\u2019d pick A: it stops new recommendations and alerts without changing your saved record. General web search stays as-is.',
+    options: [
+      {
+        value: 'forward',
+        label:
+          'A \u00b7 Going forward (my pick): keep past answers and recorded prices as they were.'
+      },
+      {
+        value: 'past',
+        label:
+          'B \u00b7 Hide past matches too: hide old watch hits and prices, and set aside saved answers that showed those offers, so their old verdicts can\u2019t recommend the store.'
+      }
+    ]
+  }
+
+  it('keeps Submit grey on a lone optional question until A or B is picked', () => {
+    const { onSubmit } = renderCard([hideStoreQuestion])
+    const submit = screen.getByRole('button', { name: 'Submit' })
+
+    expect(submit).toBeDisabled()
+    fireEvent.click(submit)
+    expect(onSubmit).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByPlaceholderText('Add your own answer'), {
+      target: { value: '   ' }
+    })
+    expect(submit).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: /^A · Going forward/ }))
+    expect(submit).toBeEnabled()
+    fireEvent.click(submit)
+    expect(onSubmit).toHaveBeenCalledWith(
+      {
+        hide_scope: {
+          value: 'forward',
+          label: hideStoreQuestion.options[0]!.label,
+          note: undefined,
+          source: 'option'
+        }
+      },
+      []
+    )
+  })
+
+  it('keeps Submit grey on the avatar hold until Yes or No is picked', () => {
+    const hold: AskConfirmQuestion = {
+      id: 'approve',
+      type: 'confirm',
+      header: 'The avatar needs you',
+      question:
+        'The avatar wants to: Run a project action from plugins.listActions with the listed generation and inputs\n\nIt acts on something outside what this turn is about.\n\nExact action:\nplugins.runAction\n{\n  "pluginKey": "quirky.issues",\n  "projectKey": "project:github:zpyoung/workday-shopscout",\n  "name": "update"\n}',
+      required: true,
+      default: false
+    }
+    const { onSubmit } = renderCard([hold])
+    const submit = screen.getByRole('button', { name: 'Submit' })
+
+    expect(submit).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'No' }))
+    expect(submit).toBeEnabled()
+    fireEvent.click(submit)
+    expect(onSubmit).toHaveBeenCalledWith({ approve: { value: false, source: 'input' } }, [])
+  })
+
+  it('lets Submit show the format error once something invalid is typed', () => {
+    const email: AskTextQuestion = {
+      id: 'email',
+      type: 'text',
+      question: 'Email?',
+      format: 'email'
+    }
+    const { onSubmit } = renderCard([email])
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Email?' }), {
+      target: { value: 'not-an-email' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid email address.')
   })
 })
 
@@ -207,14 +303,15 @@ describe('AskCard — date', () => {
     expect(onSubmit).toHaveBeenCalledWith({ due: { value: '2026-09-01', source: 'input' } }, [])
   })
 
-  it('flags aria-invalid on an unparseable date', () => {
+  it('keeps Submit grey while the date input holds no valid date', () => {
     const { onSubmit } = renderCard([dueDate])
 
-    const input = screen.getByLabelText('Due date?')
-    fireEvent.change(input, { target: { value: 'not-a-date' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Submit' }))
+    // a date input clears unparseable text to '', so nothing reaches the draft to send
+    fireEvent.change(screen.getByLabelText('Due date?'), { target: { value: 'not-a-date' } })
+    const submit = screen.getByRole('button', { name: 'Submit' })
+    fireEvent.click(submit)
 
-    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(submit).toBeDisabled()
     expect(onSubmit).not.toHaveBeenCalled()
   })
 })
@@ -252,6 +349,11 @@ describe('AskCard — question text', () => {
     expect(text.textContent).toContain(prompt)
     // happy-dom has no layout, so the class is what keeps the newlines on screen
     expect(text).toHaveClass('whitespace-pre-wrap')
+    // a long command scrolls here instead of pushing Yes and No out of the card
+    const detail = screen.getByRole('region', { name: 'The avatar needs you' })
+    expect(detail).toBe(text)
+    expect(detail).toHaveClass('overflow-y-auto')
+    expect(detail).toHaveAttribute('tabindex', '0')
   })
 })
 

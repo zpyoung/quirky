@@ -5,6 +5,8 @@ export type AvatarChatReportWait = {
   messageId: string
   requestedAt: number
   queuedMessageId?: string
+  /** The finish-report header a launch prompt carried, which a chat may still send as a ping. */
+  reportId?: string
 }
 
 const waiting = new Map<string, Set<AvatarChatReportWait>>()
@@ -14,9 +16,14 @@ export function waitForAvatarChatReport(
   agentKey: string,
   messageId: string,
   requestedAt: number,
-  options: { retainEarlier?: boolean } = {}
+  options: { retainEarlier?: boolean; reportId?: string } = {}
 ): AvatarChatReportWait {
-  const wait = { agentKey, messageId, requestedAt }
+  const wait: AvatarChatReportWait = {
+    agentKey,
+    messageId,
+    requestedAt,
+    ...(options.reportId === undefined ? {} : { reportId: options.reportId })
+  }
   const reports =
     (options.retainEarlier ? waiting.get(agentKey) : undefined) ?? new Set<AvatarChatReportWait>()
   const earlier = [...reports].find((report) => report.messageId === messageId)
@@ -53,6 +60,14 @@ export function endAvatarChatReportWait(wait: AvatarChatReportWait): void {
       waiting.delete(wait.agentKey)
     }
   }
+}
+
+/** The chat's outstanding wait whose launch prompt carried this finish-report header. */
+export function pendingAvatarChatReportByHeader(
+  agentKey: string,
+  reportId: string
+): AvatarChatReportWait | null {
+  return pendingAvatarChatReports(agentKey).find((wait) => wait.reportId === reportId) ?? null
 }
 
 /** Names a terminal by its handle, or by a launch's reserved pane before its handle exists. */

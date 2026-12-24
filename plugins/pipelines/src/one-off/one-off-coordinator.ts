@@ -7,6 +7,7 @@ import type { PipelineRunRecord } from '../engine/run-state'
 import { pipelineRunId, type PipelineRunStore } from '../engine/run-store'
 import type { WorkstreamsScopePort } from '../engine/scope-port'
 import type { SkipFacts } from '../engine/skip-evaluator'
+import { launchOneOffStageAgent } from './one-off-stage-launch'
 
 export type OneOffPreflightResult = {
   activeRunId: string | null
@@ -105,8 +106,8 @@ export class OneOffCoordinator {
   }
 
   /**
-   * Acquires an exclusive restricted scope, applies the pinned definition, and rolls back
-   * cleanly without touching user work on any startup failure.
+   * Acquires an exclusive restricted scope, applies the pinned definition, starts an agent on
+   * its first open stage, and rolls back cleanly without touching user work on any startup failure.
    */
   async start(
     projectKey: string,
@@ -238,7 +239,22 @@ export class OneOffCoordinator {
       }
       run = saved
     }
-    return this.recordStarted(projectKey, input.operationId, run)
+    const memberKey = acquired.snapshot.members[0]?.memberKey
+    const launch = memberKey ? await launchOneOffStageAgent(this.deps.engine, run, memberKey) : null
+    if (launch?.status === 'refused') {
+      await this.deps.engine.stopRun(projectKey, run.runId, 'stopped')
+      return this.recordRefusal(
+        projectKey,
+        input.operationId,
+        'one_off_stage_agent_refused',
+        launch.reason
+      )
+    }
+    return this.recordStarted(
+      projectKey,
+      input.operationId,
+      this.deps.runs.getRun(projectKey, run.runId) ?? run
+    )
   }
 
   private recordStarted(

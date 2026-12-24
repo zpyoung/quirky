@@ -1,18 +1,31 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import type { NeedsYouHostState } from '@/store/slices/needs-you/needs-you-host-state'
+import { selectNeedsYouView } from '@/store/slices/needs-you/needs-you-view'
+import { PLUGIN_CONSENT_SOURCE_KIND } from '../../../../../shared/avatar/avatar-hold-keys'
+import {
+  needsYouItemView,
+  type NeedsYouItem
+} from '../../../../../shared/needs-you/needs-you-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { ledgerWaitingFor, needsYouKeyOf, selectNeedsYouSet } from './needs-you'
+import { attentionViewName } from '../workspace-views/WorkspaceViewTabs'
+import { foldedAttentionLabel } from './FoldedAttentionCount'
+import { ledgerWaitingFor, needsYouKeyOf, selectNeedsYouSet, summarizeNeedsYou } from './needs-you'
+import { needsYouTooltip } from './NeedsYouToggleBadge'
 
 const initialState = useAppStore.getState()
 
-function ledgerHost(hostKey: 'local' | `runtime:${string}`, waiting: string[]): NeedsYouHostState {
+function ledgerHost(
+  hostKey: 'local' | `runtime:${string}`,
+  waiting: string[],
+  items: NeedsYouItem[] = []
+): NeedsYouHostState {
   return {
     hostKey,
     environmentId: hostKey === 'local' ? null : hostKey.slice('runtime:'.length),
     label: hostKey,
     mode: 'ledger',
-    items: [],
+    items,
     waitingWorktreeIds: new Set(waiting)
   }
 }
@@ -124,6 +137,49 @@ describe('selectNeedsYouSet on a host with a ledger', () => {
 
     expect(set.has(needsYouKeyOf(tiered))).toBe(false)
     expect(set.get(needsYouKeyOf(listed))?.reasons).toEqual(['waiting'])
+  })
+
+  it('names the sidebar set apart from the titlebar when their numbers differ', () => {
+    // rounds/8 0003: the titlebar's one item is a plugin review with no workspace
+    const pluginReview = needsYouItemView({
+      id: 'itm_review',
+      hostId: 'local',
+      remoteItemId: null,
+      kind: 'approval',
+      source: { kind: PLUGIN_CONSENT_SOURCE_KIND, id: 'quirky.issues' },
+      originalText: 'Issues is paused until you review its update',
+      floor: 'approval',
+      blocked: true,
+      informational: false,
+      holdKey: 'plugin-approval:local:quirky.issues:host:consent%3Aupdated',
+      directNotice: null,
+      summary: null,
+      deadlineAt: 0,
+      state: 'direct',
+      batchId: null,
+      settledBy: null,
+      createdAt: 1,
+      updatedAt: 1
+    })
+    // rounds/8 0291: rows reading "Mark as read ... Unread:"
+    const unread = [
+      'boss-wave-finish',
+      'share-layouts-lead',
+      'next-small-feature',
+      'sound-effects',
+      'compare-formations',
+      'ci-pr-checks'
+    ].map((name) => worktree({ id: `repo::/${name}`, isUnread: true, unreadSource: 'agent' }))
+    seed({ local: ledgerHost('local', [], [pluginReview]) }, unread)
+
+    const state = useAppStore.getState()
+    const { count } = summarizeNeedsYou(selectNeedsYouSet(state))
+
+    expect(selectNeedsYouView(state).count).toBe(1)
+    expect(count).toBe(unread.length)
+    expect(attentionViewName()).toBe('Attention')
+    expect(foldedAttentionLabel(count)).toBe('6 need attention')
+    expect(needsYouTooltip(count, 0)).toBe('6 worktrees need attention')
   })
 
   it('keeps the smart tier as a waiting reason on a host without a ledger', () => {

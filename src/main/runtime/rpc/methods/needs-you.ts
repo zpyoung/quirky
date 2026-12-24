@@ -4,7 +4,11 @@ import {
   parseHoldKey,
   type ParsedHoldKey
 } from '../../../../shared/avatar/avatar-hold-keys'
-import type { NeedsYouItem, NeedsYouResolution } from '../../../../shared/needs-you/needs-you-types'
+import {
+  acceptsTerminalReply,
+  type NeedsYouItem,
+  type NeedsYouResolution
+} from '../../../../shared/needs-you/needs-you-types'
 import {
   NeedsYouAnswerParams,
   NeedsYouCancelParams,
@@ -333,7 +337,7 @@ export const NEEDS_YOU_METHODS = [
         )
       }
       const isChatPrompt = item.kind === 'chat-prompt'
-      if (item.answerShape === 'none' && !isChatPrompt) {
+      if (item.answerShape === 'none' && !isChatPrompt && !acceptsTerminalReply(item)) {
         throw needsYouError('item_not_answerable', 'This item is answered at its source.')
       }
       if (

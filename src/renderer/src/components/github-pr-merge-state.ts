@@ -9,6 +9,8 @@ import { translate } from '@/i18n/i18n'
 export type GitHubPRMergeStateInput = GitHubPRAutoMergeAvailabilityInput & {
   checksStatus?: CheckStatus
   checksSummary?: ProviderCheckSummary
+  baseRefName?: string
+  mergeDependency?: { number: number; headRefName: string }
 }
 
 export type GitHubPRAutoMergeAction = {
@@ -139,6 +141,21 @@ export function presentGitHubPRMergeState(
       ),
       directMergeAvailable: false,
       autoMergeAction
+    }
+  }
+  if (item.mergeDependency && item.mergeDependency.headRefName === item.baseRefName) {
+    return {
+      label: translate('github.merge.waitingForParent', 'Waiting for #{{number}}', {
+        number: item.mergeDependency.number
+      }),
+      tone: WARNING_TONE,
+      tooltip: translate(
+        'github.merge.waitingForParentDescription',
+        'Targets {{branch}}. Merge #{{number}}, then check this pull request’s base before merging.',
+        { branch: item.baseRefName, number: item.mergeDependency.number }
+      ),
+      directMergeAvailable: false,
+      autoMergeAction: autoMergeAction?.kind === 'disable' ? autoMergeAction : null
     }
   }
   if (item.reviewDecision === 'REVIEW_REQUIRED') {

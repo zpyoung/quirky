@@ -5,6 +5,7 @@ import {
   agentSessionRecordFixture
 } from '../../shared/agent-session-record.test-fixture'
 import { testQuirkySessionId } from '../../shared/quirky-session-address-test-fixture'
+import { finishedTurnOfferInput } from '../avatar/avatar-offer-inputs'
 import { AskDb } from '../fork-ask-question-tool/ask-db'
 import { AskRegistry } from '../fork-ask-question-tool/ask-registry'
 import { offerAsksToAvatar } from '../fork-ask-question-tool/ask-avatar-offer'
@@ -201,6 +202,29 @@ describe('the name behind an agent question', () => {
     }
   )
 
+  it('keeps the conversation name on a finished report after its chat is gone', () => {
+    const rig = setup(null)
+    try {
+      const report = finishedTurnOfferInput({
+        sessionId: CHAT,
+        turnId: 'turn-1',
+        workspaceId: FOLDER
+      })
+      rig.ledger.record(report)
+      expect(rig.ledger.recent(Date.now())[0]).toMatchObject({
+        state: 'resolved',
+        title: 'An agent has a report ready',
+        origin: { agentLabel: NAME, workspaceLabel: 'Digest home', projectLabel: 'Digest' }
+      })
+      host.current = {}
+      expect(rig.ledger.recent(Date.now())[0]).toMatchObject({
+        title: 'An agent has a report ready',
+        origin: { agentLabel: NAME, workspaceLabel: 'Digest home', projectLabel: 'Digest' }
+      })
+    } finally {
+      rig.close()
+    }
+  })
   it.each([null, 'remote'])(
     'names a floating terminal on host %s without changing its question or answer',
     async (connectionId) => {

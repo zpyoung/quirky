@@ -235,8 +235,13 @@ export function useGitHubWorkItemDetails({
     }
     const rowIsNewer = Date.parse(workItem.updatedAt) > Date.parse(details.item.updatedAt)
     return rowIsNewer
-      ? { ...details.item, ...workItem }
-      : { ...workItem, ...details.item, repoId: workItem.repoId }
+      ? { ...details.item, ...workItem, mergeDependency: details.item.mergeDependency }
+      : {
+          ...workItem,
+          ...details.item,
+          repoId: workItem.repoId,
+          mergeDependency: details.item.mergeDependency
+        }
   }, [details?.item, workItem])
 
   const fetchDetailsRef = useRef(fetchDetails)

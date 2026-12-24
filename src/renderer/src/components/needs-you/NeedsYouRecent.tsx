@@ -1,7 +1,14 @@
+import { useState } from 'react'
 import { History } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { Badge } from '@/components/ui/badge'
-import { needsYouItemTitle, recentOutcomeOf } from './needs-you-presentation'
+import { useAppStore } from '@/store'
+import { findStructuredAgentSessionTab } from '@/lib/structured-agent-session-tab-activation'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
+import { useStructuredConversationName } from '@/runtime/structured-conversation-name'
+import { structuredChatDisplayName } from '../../../../shared/structured-chat-row-name'
+import { goToNeedsYouSource } from './needs-you-navigation'
+import { needsYouItemTitle, needsYouOriginPath, recentOutcomeOf } from './needs-you-presentation'
 import { formatWaitTime, startOfLocalDay, useNow } from './needs-you-time'
 import { endedAt, useNeedsYouRecent, type NeedsYouRecentEntry } from './use-needs-you-recent'
 
@@ -37,7 +44,26 @@ function RecentRow({
   sameDay: boolean
 }): React.JSX.Element {
   const { item } = entry
+  const sourceEntry = { ...entry, legacyAsk: null }
+  const origin = needsYouOriginPath(sourceEntry)
+  const workspaceId = item.origin?.worktreeId ?? item.source.worktreeId
+  const sessionId = item.source.kind === 'agent-session' ? item.source.id : null
+  const alias = useAppStore((state) =>
+    sessionId && workspaceId
+      ? findStructuredAgentSessionTab(state.unifiedTabsByWorktree, {
+          workspaceId,
+          sessionId,
+          target: runtimeTargetForOwnerEnvironment(entry.host.environmentId)
+        })?.customLabel
+      : null
+  )
+  const conversationName = useStructuredConversationName(entry.host.hostKey, sessionId)
+  const agent = sessionId
+    ? structuredChatDisplayName(alias, conversationName, origin.agent ?? '')
+    : origin.agent
+  const jobTitle = item.source.kind === 'pull-request' ? item.context?.trim().split('\n')[0] : null
   const outcome = recentOutcomeOf(item)
+  const [unavailable, setUnavailable] = useState(false)
   return (
     <div
       role="listitem"
@@ -48,7 +74,22 @@ function RecentRow({
         {whenText(endedAt(item), now, sameDay)}
       </div>
       <div className="min-w-0">
-        <div className="text-sm [overflow-wrap:anywhere]">{needsYouItemTitle(item)}</div>
+        <div
+          data-needs-you-recent-origin=""
+          className="text-xs text-muted-foreground [overflow-wrap:anywhere]"
+        >
+          {[origin.host, origin.project, origin.place, agent].filter(Boolean).join(' · ')}
+        </div>
+        <button
+          type="button"
+          onClick={() => setUnavailable(!goToNeedsYouSource(sourceEntry))}
+          className="block w-full rounded-sm text-left text-sm [overflow-wrap:anywhere] hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          {needsYouItemTitle(item)}
+          {jobTitle ? (
+            <span className="block text-xs text-muted-foreground">{jobTitle}</span>
+          ) : null}
+        </button>
         <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <strong className="font-medium text-foreground">{outcome.headline}</strong>
           {outcome.detail === null ? null : <span>{outcome.detail}</span>}
@@ -58,6 +99,14 @@ function RecentRow({
             </Badge>
           )}
         </div>
+        {unavailable ? (
+          <p role="status" className="mt-1 text-xs text-muted-foreground">
+            {translate(
+              'components.needsYou.recent.sourceUnavailable',
+              'The source is no longer available here.'
+            )}
+          </p>
+        ) : null}
       </div>
     </div>
   )

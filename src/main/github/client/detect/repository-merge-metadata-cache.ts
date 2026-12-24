@@ -10,6 +10,8 @@ export type GitHubRepositoryMergeMetadata = {
   mergeQueueRequired: boolean | null
   autoMergeAllowed: boolean | null
   mergeMethodSettings?: GitHubPRMergeMethodSettings
+  defaultBranchName?: string
+  openPullRequests?: { number: number; headRefName: string }[]
 }
 
 export const repositoryMergeMetadataCache = new Map<

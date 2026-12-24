@@ -1,4 +1,4 @@
-import { invoke, registerView } from '@quirky/plugin-sdk/panel'
+import { invoke, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
 import { pickLocale } from './locales.js'
 
 const t = pickLocale(navigator.language)
@@ -18,7 +18,16 @@ const state = {
   statusFilter: '',
   oneOffOnly: false,
   workstreams: { available: true },
-  tierOverrides: {}
+  tierOverrides: {},
+  workspaceId: '',
+  scopes: [],
+  target: '',
+  goal: '',
+  preflight: null,
+  busy: false,
+  launchError: '',
+  historyError: '',
+  operationId: null
 }
 
 const scopeSelect = document.getElementById('project-scope')
@@ -58,19 +67,48 @@ function formatCost(cost) {
   return `${cost.currency || 'USD'} ${usd.toFixed(4)} (${cost.quality})`
 }
 
+let overviewVersion = 0
+let runDetailVersion = 0
+let viewTouched = false
+let keptPipelineId = null
+
+for (const event of ['click', 'input', 'change']) {
+  viewRoot.addEventListener(event, () => {
+    viewTouched = true
+  })
+}
+
 async function loadOverview() {
   if (!state.projectKey) {
     return
   }
+  const version = ++overviewVersion
+  const projectKey = state.projectKey
   statusLine.textContent = 'Loading…'
-  const data = await invoke('panel.read', { projectKey: state.projectKey, view: 'overview' })
+  const data = await invoke('panel.read', { projectKey, view: 'overview' })
+  const preflight = state.workspaceId
+    ? await invoke('panel.action', {
+        projectKey,
+        action: 'oneOff.preflight',
+        payload: { workspaceId: state.workspaceId }
+      }).catch(() => null)
+    : null
+  if (version !== overviewVersion || projectKey !== state.projectKey) {
+    return
+  }
+  state.preflight = preflight
+  state.scopes = data.scopes || []
   state.definitions = data.definitions || []
   state.runs = data.runs?.runs || []
   state.workstreams = data.workstreams || { available: false }
   state.tierOverrides = data.tierOverrides || {}
   if (!state.selectedId && state.definitions.length > 0) {
-    state.selectedId = state.definitions[0].id
-    state.yamlDraft = state.definitions[0].rawYaml
+    const initial =
+      state.definitions.find((d) => d.id === keptPipelineId) ||
+      (state.workspaceId && state.definitions.find((d) => d.id === 'feature')) ||
+      state.definitions[0]
+    state.selectedId = initial.id
+    state.yamlDraft = initial.rawYaml
   }
   banner.hidden = Boolean(state.workstreams.available)
   banner.textContent = state.workstreams.available ? '' : t.workstreamsUnavailable
@@ -89,13 +127,211 @@ async function loadRevisions(id) {
 }
 
 async function loadRunDetail(runId) {
+  const version = ++runDetailVersion
+  const projectKey = state.projectKey
   state.selectedRunId = runId
-  state.selectedRunDetail = await invoke('panel.read', {
-    projectKey: state.projectKey,
-    view: 'run-detail',
-    runId
-  })
+  state.historyError = ''
+  const detail = await invoke('panel.read', { projectKey, view: 'run-detail', runId })
+  if (
+    version !== runDetailVersion ||
+    projectKey !== state.projectKey ||
+    runId !== state.selectedRunId
+  ) {
+    return
+  }
+  state.selectedRunDetail = detail
   render()
+}
+
+function workspaceName() {
+  if (state.workspaceId.startsWith('worktree:')) {
+    return state.workspaceId.split('::').at(-1)?.split('/').findLast(Boolean) || 'Workspace'
+  }
+  return state.projects.find((p) => p.key === state.projectKey)?.label || 'Workspace'
+}
+
+function actionError(error, fallback) {
+  const message = error instanceof Error ? error.message : String(error)
+  if (message.includes('scope_denied')) {
+    return 'Quirky could not authorize this action. Reopen Pipelines in the desktop app and try again.'
+  }
+  if (message.includes('scope_no_coordinator')) {
+    return 'No agent is running this workstream, so nobody would work on the pipeline. Open it in Workstreams, press Restart agent, then press Run pipeline again. If you just created it, wait a moment and try again.'
+  }
+  if (message.includes('scope_acquire_refused:already_leased')) {
+    return 'This workstream could not be reserved. Refresh and check whether a pipeline is already running.'
+  }
+  if (message.includes('scope_acquire_refused:')) {
+    return 'This workstream could not be reserved right now. Refresh and try again.'
+  }
+  if (message.includes('pipeline_already_active')) {
+    return 'A pipeline is already running on this workstream. Open Run History to see it.'
+  }
+  const sentence = /(A pipeline cannot span .*|This workstream has a workspace .*)$/s.exec(message)
+  if (sentence) {
+    return sentence[1]
+  }
+  if (message.includes('pipeline_invalid_or_not_found')) {
+    return 'This pipeline is unavailable. Refresh and choose a valid pipeline.'
+  }
+  return fallback
+}
+
+const WORKSPACE_TARGET = 'workspace'
+
+function workspaceBlock(selected) {
+  const preflight = state.preflight
+  if (!preflight) {
+    return `Quirky couldn't check ${workspaceName()}. Press Refresh and try again.`
+  }
+  if (preflight.workspaceKind === 'unavailable') {
+    return "This workspace can't be reached from here."
+  }
+  if (preflight.activeRunId) {
+    return `A pipeline is already running in ${workspaceName()}. Open Run History to see it.`
+  }
+  const entry = preflight.pipelines?.find((p) => p.id === selected.id)
+  if (entry?.blockedReason === 'needs-git') {
+    return `${selected.name} needs a git worktree, and ${workspaceName()} is a folder. Choose another pipeline.`
+  }
+  if (entry && !entry.available) {
+    return `${selected.name} can't run here. Choose another pipeline.`
+  }
+  return ''
+}
+
+function oneOffRefusal(result) {
+  if (result.code === 'one_off_run_active') {
+    return `A pipeline is already running in ${workspaceName()}. Open Run History to see it.`
+  }
+  if (result.code === 'one_off_goal_required') {
+    return 'Say what you want done, then press Run pipeline.'
+  }
+  return result.reason || 'The pipeline did not start. Refresh and try again.'
+}
+
+function renderLaunch(selected) {
+  const onWorkspace = Boolean(state.workspaceId) && state.target === WORKSPACE_TARGET
+  const target = el('select', { 'aria-label': 'Run on', disabled: state.busy || undefined }, [
+    state.workspaceId
+      ? el('option', { value: WORKSPACE_TARGET, text: workspaceName() })
+      : el('option', { value: '', text: 'Choose a workstream' }),
+    ...state.scopes.map((scope) => el('option', { value: scope.scopeId, text: scope.name }))
+  ])
+  target.value = state.target
+  target.addEventListener('change', () => {
+    state.target = target.value
+    state.operationId = null
+    state.launchError = ''
+    render()
+  })
+  const activeRun = state.runs.find(
+    (r) => r.scopeId === state.target && r.status === 'running'
+  )?.runId
+  const blocked = onWorkspace ? workspaceBlock(selected) : ''
+  const canStart = () =>
+    !state.busy &&
+    state.workstreams.available &&
+    selected.valid &&
+    !selected.archivedAt &&
+    (onWorkspace
+      ? !blocked && Boolean(state.goal.trim())
+      : state.scopes.some((scope) => scope.scopeId === state.target) && !activeRun)
+  const goal = el('textarea', {
+    rows: 3,
+    maxlength: 1500,
+    placeholder: onWorkspace ? 'Say what you want done' : 'Add to the workstream brief (optional)',
+    required: onWorkspace || undefined,
+    'aria-required': onWorkspace ? 'true' : undefined,
+    disabled: state.busy || undefined
+  })
+  goal.value = state.goal
+  const submit = el('button', {
+    type: 'button',
+    className: 'primary-action',
+    text: 'Run pipeline',
+    disabled: !canStart() || undefined
+  })
+  goal.addEventListener('input', () => {
+    state.goal = goal.value
+    submit.disabled = !canStart()
+  })
+  const form = el(
+    'div',
+    { className: 'launch-form', role: 'group', 'aria-label': 'Run pipeline' },
+    [
+      el('label', { text: 'Run on' }, [target]),
+      el('label', { text: 'What you want' }, [goal]),
+      blocked ? el('p', { text: blocked }) : null,
+      ...(onWorkspace && !blocked
+        ? (state.preflight.warnings || []).map((warning) => el('p', { text: warning }))
+        : []),
+      !state.workspaceId && state.scopes.length === 0
+        ? el('p', {
+            text: 'Create a workstream with your request in Workstreams, then refresh this page.'
+          })
+        : null,
+      !onWorkspace && activeRun
+        ? el('p', { text: 'A pipeline is already running here. Open Run History to inspect it.' })
+        : null,
+      state.launchError ? el('p', { role: 'alert', text: state.launchError }) : null,
+      submit
+    ]
+  )
+  submit.addEventListener('click', async () => {
+    if (!canStart()) {
+      return
+    }
+    state.busy = true
+    state.launchError = ''
+    state.operationId ||= crypto.randomUUID()
+    const projectKey = state.projectKey
+    render()
+    try {
+      const result = onWorkspace
+        ? await invoke('panel.action', {
+            projectKey,
+            action: 'oneOff.start',
+            payload: {
+              operationId: state.operationId,
+              pipelineId: selected.id,
+              workspaceId: state.workspaceId,
+              workspaceLabel: workspaceName(),
+              goal: state.goal.trim()
+            }
+          })
+        : await invoke('panel.action', {
+            projectKey,
+            action: 'run.apply',
+            payload: {
+              operationId: state.operationId,
+              pipelineId: selected.id,
+              scopeId: state.target,
+              ...(state.goal.trim() ? { goal: state.goal.trim() } : {})
+            }
+          })
+      if (result.status === 'refused') {
+        state.operationId = null
+        if (onWorkspace) {
+          state.launchError = oneOffRefusal(result)
+          return
+        }
+        throw new Error(result.reason || 'Pipeline did not start.')
+      }
+      state.operationId = null
+      state.goal = ''
+      state.tab = 'history'
+      await loadOverview()
+      await loadRunDetail(result.run?.runId || result.runId)
+    } catch (error) {
+      state.launchError = actionError(error, 'The pipeline did not start. Refresh and try again.')
+    } finally {
+      state.busy = false
+      render()
+      void openPendingSlot()
+    }
+  })
+  return form
 }
 
 function renderLibrary() {
@@ -131,8 +367,10 @@ function renderLibrary() {
           state.yamlDraft = def.rawYaml
           state.diffText = ''
           state.revisions = []
+          state.operationId = null
           render()
         },
+        disabled: state.busy || undefined,
         text: `${def.name} (r${def.revision})${def.archivedAt ? ' [archived]' : ''}${def.valid ? '' : ' [!]'}`
       })
     )
@@ -170,6 +408,7 @@ function renderLibrary() {
         })
       ])
     )
+    detailChildren.push(renderLaunch(selected))
     if (selected.externalEditDetected) {
       detailChildren.push(
         el('p', {
@@ -330,6 +569,7 @@ function renderHistory() {
             className: 'list-item',
             'aria-current': run.runId === state.selectedRunId ? 'true' : 'false',
             onClick: () => void loadRunDetail(run.runId),
+            disabled: state.busy || undefined,
             text: `${run.pipelineName} · ${run.status} · ${formatCost(run.cost)}`
           })
         ))
@@ -340,6 +580,44 @@ function renderHistory() {
         el('strong', {
           text: `${state.selectedRunDetail.run.pipelineName} (${state.selectedRunDetail.run.runId}) · ${formatCost(state.selectedRunDetail.run.cost)}`
         }),
+        state.selectedRunDetail.run.status === 'running'
+          ? el('button', {
+              type: 'button',
+              text: 'Stop pipeline',
+              disabled: state.busy || undefined,
+              onClick: async () => {
+                if (state.busy) {
+                  return
+                }
+                const run = state.selectedRunDetail.run
+                state.busy = true
+                state.historyError = ''
+                render()
+                try {
+                  const stopped = await invoke('panel.action', {
+                    projectKey: state.projectKey,
+                    action: run.oneOff ? 'oneOff.stop' : 'run.stop',
+                    payload: { runId: run.runId }
+                  })
+                  if (!stopped || stopped.status === 'refused') {
+                    throw new Error(stopped?.reason || 'Pipeline could not be stopped.')
+                  }
+                  await loadOverview()
+                  await loadRunDetail(run.runId)
+                } catch (error) {
+                  state.historyError = actionError(
+                    error,
+                    'The pipeline could not be stopped. Refresh and try again.'
+                  )
+                } finally {
+                  state.busy = false
+                  render()
+                  void openPendingSlot()
+                }
+              }
+            })
+          : null,
+        state.historyError ? el('p', { role: 'alert', text: state.historyError }) : null,
         ...state.selectedRunDetail.stages.map((stage) =>
           el('div', { className: 'stage-pill' }, [
             el('div', {
@@ -370,6 +648,12 @@ function renderSettings() {
 }
 
 function render() {
+  scopeSelect.disabled = state.busy
+  refreshBtn.disabled = state.busy
+  for (const btn of document.querySelectorAll('[role="tab"]')) {
+    btn.disabled = state.busy
+    btn.setAttribute('aria-selected', btn.getAttribute('data-tab') === state.tab ? 'true' : 'false')
+  }
   viewRoot.replaceChildren()
   if (state.tab === 'library') {
     viewRoot.appendChild(renderLibrary())
@@ -382,6 +666,7 @@ function render() {
 
 for (const btn of document.querySelectorAll('[role="tab"]')) {
   btn.addEventListener('click', () => {
+    viewTouched = true
     state.tab = btn.getAttribute('data-tab') || 'library'
     for (const other of document.querySelectorAll('[role="tab"]')) {
       other.setAttribute('aria-selected', other === btn ? 'true' : 'false')
@@ -391,10 +676,22 @@ for (const btn of document.querySelectorAll('[role="tab"]')) {
 }
 
 scopeSelect.addEventListener('change', () => {
+  viewTouched = true
   state.projectKey = scopeSelect.value
+  keptPipelineId = state.selectedId
   state.selectedId = null
   state.selectedRunId = null
   state.selectedRunDetail = null
+  state.workspaceId = ''
+  state.target = ''
+  state.preflight = null
+  state.operationId = null
+  state.launchError = ''
+  state.historyError = ''
+  state.definitions = []
+  state.scopes = []
+  state.runs = []
+  render()
   void loadOverview()
 })
 refreshBtn.addEventListener('click', () => void loadOverview())
@@ -403,9 +700,18 @@ registerView(
   1,
   () => ({ projectKey: state.projectKey, tab: state.tab, selectedId: state.selectedId }),
   (saved) => {
-    if (saved && typeof saved === 'object') {
+    if (saved && typeof saved === 'object' && !viewTouched) {
+      const projectKey = saved.projectKey || state.projectKey
+      if (state.projects.length && !state.projects.some((p) => p.key === projectKey)) {
+        return
+      }
+      state.projectKey = projectKey
       state.tab = saved.tab || 'library'
       state.selectedId = saved.selectedId || null
+      if (state.projects.length) {
+        scopeSelect.value = projectKey
+        void loadOverview()
+      }
     }
   }
 )
@@ -417,11 +723,56 @@ async function init() {
     ...state.projects.map((p) => el('option', { value: p.key, text: p.label }))
   )
   if (state.projects.length > 0) {
-    state.projectKey = state.projects[0].key
+    state.projectKey = state.projects.some((p) => p.key === state.projectKey)
+      ? state.projectKey
+      : state.projects[0].key
+    scopeSelect.value = state.projectKey
     await loadOverview()
   } else {
     statusLine.textContent = 'No approved projects granted to Pipelines.'
   }
 }
 
-void init()
+const ready = init().catch((error) => {
+  statusLine.textContent = `Could not load pipelines: ${error instanceof Error ? error.message : String(error)}`
+})
+let pendingSlot = null
+
+async function openPendingSlot() {
+  if (state.busy || !pendingSlot) {
+    return
+  }
+  const { slotId, projectKey, resourceId } = pendingSlot
+  pendingSlot = null
+  if (!state.projects.some((p) => p.key === projectKey)) {
+    return
+  }
+  viewTouched = true
+  state.projectKey = projectKey
+  scopeSelect.value = projectKey
+  state.workspaceId = /^(worktree|folder):/.test(resourceId || '') ? resourceId : ''
+  state.target = state.workspaceId ? WORKSPACE_TARGET : ''
+  keptPipelineId = null
+  state.selectedId = null
+  state.selectedRunId = null
+  state.selectedRunDetail = null
+  state.operationId = null
+  state.launchError = ''
+  state.historyError = ''
+  state.tab =
+    slotId === 'workspace-pipeline-runs' || slotId === 'workspace-pipeline-badge'
+      ? 'history'
+      : 'library'
+  state.definitions = []
+  state.scopes = []
+  state.runs = []
+  render()
+  await loadOverview()
+  viewRoot.querySelector('[aria-label="Run on"]')?.focus()
+}
+
+onPanelSlot(async (slot) => {
+  await ready
+  pendingSlot = slot
+  await openPendingSlot()
+})

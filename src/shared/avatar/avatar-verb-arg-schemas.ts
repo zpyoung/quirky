@@ -27,6 +27,22 @@ export const LoopArgs = z.object({ loopId: NonEmpty }).strict()
 export const WatcherArgs = z.object({ watcherId: NonEmpty }).strict()
 export const AutomationArgs = z.object({ id: NonEmpty }).strict()
 export const AgentIdArg = z.string().trim().min(1).max(64)
+/** The one permission choice a launch may make, and only where it adds checking. */
+export const AskBeforeCommands = {
+  arg: z
+    .literal('ask')
+    .describe(
+      "Start this one agent asking before it runs commands or edits when the settings give it more access. It is refused, and nothing starts, when the settings already check more, the agent's command override sets its own permissions, or the agent can't ask (terminal agents other than Claude or Codex, plugin chats). Codex asks when it judges a command needs approval."
+    ),
+  /** `worktree.create`'s field for it, the one the New workspace window sends. */
+  startup: (mode: 'ask' | undefined) =>
+    mode === undefined
+      ? {}
+      : { startupLaunchOverrides: { optionValues: { permissionMode: mode } } },
+  /** `agent.launch`'s field for it, read by chats and terminals alike. */
+  session: (mode: 'ask' | undefined) =>
+    mode === undefined ? {} : { sessionOptions: { permissionMode: mode } }
+}
 export const PromptArg = z
   .string()
   .min(1)

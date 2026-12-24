@@ -15,7 +15,8 @@ const present = existsSync(resolve('plugins/issues/quirky-plugin.json'))
 let repo = ''
 
 // Stands in for OpenCode: it opens a composer the way the real one does, then records its
-// arguments and input, since a launch may hand over the prompt either way.
+// arguments and input, since a launch may hand over the prompt either way. It reports busy
+// through the title and the real hook, so live-marker assertions skip the launch grace period.
 const agentDirectory = mkdtempSync(join(tmpdir(), 'quirky-cutover-agent-'))
 const received = join(agentDirectory, 'received.txt')
 writeFileSync(
@@ -29,8 +30,39 @@ if (process.argv.includes('--version')) {
 appendFileSync(${JSON.stringify(received)}, process.argv.slice(2).join(' '))
 process.stdin.setRawMode?.(true)
 process.stdin.resume()
-process.stdin.on('data', (data) => appendFileSync(${JSON.stringify(received)}, data))
+async function reportBusy() {
+  const response = await fetch('http://127.0.0.1:' + process.env.QUIRKY_AGENT_HOOK_PORT + '/hook/opencode', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Quirky-Agent-Hook-Token': process.env.QUIRKY_AGENT_HOOK_TOKEN
+    },
+    body: JSON.stringify({
+      paneKey: process.env.QUIRKY_PANE_KEY,
+      tabId: process.env.QUIRKY_TAB_ID,
+      worktreeId: process.env.QUIRKY_WORKTREE_ID,
+      launchToken: process.env.QUIRKY_AGENT_LAUNCH_TOKEN,
+      env: process.env.QUIRKY_AGENT_HOOK_ENV,
+      version: process.env.QUIRKY_AGENT_HOOK_VERSION,
+      payload: { hook_event_name: 'SessionBusy', sessionID: 'cutover-' + process.pid }
+    })
+  })
+  if (!response.ok) {
+    throw new Error('OpenCode fixture hook refused: ' + response.status)
+  }
+}
+const working = () => {
+  process.stdout.write('\\x1b]0;OpenCode working\\x07')
+  reportBusy().catch((error) => console.error(error))
+}
+process.stdin.on('data', (data) => {
+  appendFileSync(${JSON.stringify(received)}, data)
+  working()
+})
 process.stdout.write('\\x1b[?2004h\\x1b[2J\\x1b[HReady\\r\\n> \\x1b[?25h')
+if (process.argv.includes('--prompt')) {
+  working()
+}
 `,
   { mode: 0o755 }
 )
@@ -117,8 +149,177 @@ async function grantAndOpenImportedIssue(page: Page) {
   return { frame, click }
 }
 
+async function filePandoIssues(page: Page) {
+  const titles = ['Tell me how much disk space each worktree uses', 'Undo the last clean']
+  const description =
+    'Start both new Pando issues at the same time, WRK4-25 and WRK4-26, one agent each, reviewed by a different agent and merged.'
+  await page.evaluate(
+    async ({ pluginKey, projectKey, titles, description }) => {
+      for (const title of titles) {
+        const result = await window.api.plugins.invokeCommand({
+          pluginKey,
+          commandId: 'panel.action',
+          args: {
+            projectKey,
+            name: 'create',
+            input: { kind: 'task', status: 'backlog', title, description }
+          }
+        })
+        if (!result || typeof result !== 'object' || !('ok' in result) || result.ok !== true) {
+          throw new Error('Could not file the Pando evidence issues')
+        }
+      }
+    },
+    { pluginKey, projectKey, titles, description }
+  )
+  return titles
+}
+
 test.describe('an old tracker at schema version 2, as real profiles have it', () => {
   test.use({ profileSetup: legacyProfile(2) })
+
+  test('starts both new Pando issues from one selection and one dialog', async ({
+    quirkyPage: page,
+    registerPostElectronShutdownCleanup
+  }) => {
+    test.setTimeout(300000)
+    registerPostElectronShutdownCleanup(() => rm(repo, { recursive: true, force: true }))
+    const { frame, click } = await grantAndOpenImportedIssue(page)
+    const titles = await filePandoIssues(page)
+    await click('Back to issues')
+    await frame.getByRole('checkbox', { name: 'Select ARC-42', exact: true }).dispatchEvent('click')
+    await frame.getByRole('checkbox', { name: 'Select ARC-43', exact: true }).dispatchEvent('click')
+    await expect(frame.getByText('2 selected', { exact: true })).toBeVisible()
+    await click('Refresh')
+    await expect(frame.getByRole('checkbox', { name: 'Select ARC-42', exact: true })).toBeChecked()
+    await click('Board')
+    await expect(frame.getByRole('checkbox', { name: 'Select ARC-43', exact: true })).toBeChecked()
+    await click('List')
+    const cdp = await page.context().newCDPSession(page)
+    try {
+      await captureIssuePanel(page, cdp, 'issues-batch-selection')
+      await click('Start selected…')
+      const dialog = frame.getByRole('dialog', { name: 'Start 2 issues', exact: true })
+      await expect(dialog.getByLabel('Agent', { exact: true })).toHaveValue('opencode', {
+        timeout: 30000
+      })
+      for (const title of titles) {
+        await expect(dialog.getByText(new RegExp(title))).toBeVisible()
+      }
+      await captureIssuePanel(page, cdp, 'issues-batch-start')
+      await dialog.getByRole('button', { name: 'Start', exact: true }).dispatchEvent('click')
+      await expect(dialog.getByText('Working', { exact: true })).toHaveCount(2, { timeout: 150000 })
+      await dialog
+        .getByRole('button', { name: 'Back to issues', exact: true })
+        .dispatchEvent('click')
+      await expect(dialog).toHaveCount(0)
+      for (const id of ['ARC-42', 'ARC-43']) {
+        await expect(
+          frame.getByRole('button', { name: new RegExp(`${id}.*in progress`) })
+        ).toBeVisible()
+        await expect(
+          frame.getByRole('checkbox', { name: `Select ${id}`, exact: true })
+        ).toHaveCount(0)
+      }
+      const columns = await frame
+        .locator('.list button.row')
+        .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().x))
+      expect(new Set(columns).size).toBe(1)
+      await captureIssuePanel(page, cdp, 'issues-batch-working')
+    } finally {
+      await cdp.detach()
+    }
+    const prompts = await readFile(received, 'utf8')
+    for (const title of titles) {
+      expect(prompts).toContain(title)
+    }
+    const worktrees = await page.evaluate(
+      (id) =>
+        (window.__store!.getState().worktreesByRepo[id] ?? [])
+          .filter((tree) => tree.branch?.includes('arc-42') || tree.branch?.includes('arc-43'))
+          .map((tree) => tree.id),
+      repoId
+    )
+    expect(worktrees).toHaveLength(2)
+    expect(new Set(worktrees).size).toBe(2)
+  })
+
+  test('closing a batch start keeps the list usable while both host calls are unanswered', async ({
+    quirkyPage: page,
+    registerPostElectronShutdownCleanup
+  }) => {
+    test.setTimeout(300000)
+    registerPostElectronShutdownCleanup(() => rm(repo, { recursive: true, force: true }))
+    const { frame, click } = await grantAndOpenImportedIssue(page)
+    await filePandoIssues(page)
+    await click('Back to issues')
+    for (const id of ['ARC-42', 'ARC-43']) {
+      await frame
+        .getByRole('checkbox', { name: `Select ${id}`, exact: true })
+        .dispatchEvent('click')
+    }
+    await click('Start selected…')
+    const dialog = frame.getByRole('dialog', { name: 'Start 2 issues', exact: true })
+    await expect(dialog.getByLabel('Agent', { exact: true })).toHaveValue('opencode', {
+      timeout: 30000
+    })
+    await page.evaluate(() => {
+      let blocked = true
+      const held: MessageEvent[] = []
+      window.addEventListener(
+        'message',
+        (event) => {
+          if (
+            blocked &&
+            event.data?.action === 'commands.invoke' &&
+            event.data.params?.id === 'panel.action' &&
+            event.data.params.args?.name === 'agent.start'
+          ) {
+            event.stopImmediatePropagation()
+            held.push(event)
+            document.documentElement.dataset.heldIssueStarts = String(held.length)
+          }
+        },
+        true
+      )
+      window.addEventListener(
+        'release-issue-starts',
+        () => {
+          blocked = false
+          for (const event of held) {
+            window.dispatchEvent(
+              new MessageEvent('message', {
+                data: event.data,
+                origin: event.origin,
+                source: event.source
+              })
+            )
+          }
+        },
+        { once: true }
+      )
+    })
+    await dialog.getByRole('button', { name: 'Start', exact: true }).dispatchEvent('click')
+    await expect(page.locator('html')).toHaveAttribute('data-held-issue-starts', '2')
+    const oldRows = await frame.locator('.list').elementHandle()
+    await dialog.getByRole('button', { name: 'Close', exact: true }).dispatchEvent('click')
+    await expect(dialog).toHaveCount(0)
+    await expect(frame.locator('main')).not.toHaveAttribute('aria-busy', 'true')
+    await expect(frame.locator('#view')).not.toHaveAttribute('inert', '')
+    await expect.poll(() => oldRows?.evaluate((node) => node.isConnected)).toBe(false)
+    await click('Board')
+    await expect(frame.getByRole('button', { name: 'Board', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    await page.evaluate(() => window.dispatchEvent(new Event('release-issue-starts')))
+    await click('List')
+    for (const id of ['ARC-42', 'ARC-43']) {
+      await expect(
+        frame.getByRole('button', { name: new RegExp(`${id}.*in progress`) })
+      ).toBeVisible({ timeout: 150000 })
+    }
+  })
 
   test('grants a project in Settings, imports the old tracker and starts an agent on an old issue', async ({
     quirkyPage: page,

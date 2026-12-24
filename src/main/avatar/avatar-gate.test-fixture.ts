@@ -10,6 +10,7 @@ import { AvatarQuestionAnswerer } from './avatar-question-answer'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError, type AvatarRpcPort } from './avatar-rpc-port'
 import { AvatarSettlement } from './avatar-settle'
 import { createAvatarStores, type AvatarStores } from './avatar-stores'
+import type { AvatarGateHoldIds } from './avatar-gate-hold-ids'
 
 export const SESSION_ID = 'avatar-session'
 export const REMOTE_HOST = 'runtime:env-remote'
@@ -78,6 +79,9 @@ function defaultHandlers(): Map<string, Handler> {
       }
     })
     on('settings.get', () => ({ settings: {} }))
+    on('settings.getAgentLaunch', () => ({
+      settings: { agentCmdOverrides: {}, agentDefaultArgs: {} }
+    }))
     on('terminal.send', () => ({ send: { accepted: true } }))
     on('git.status', () => ({ upstreamStatus: { hasUpstream: true, ahead: 0 } }))
     on('worktree.ps', () => ({ worktrees: [] }))
@@ -100,6 +104,8 @@ export type FakeRpc = AvatarRpcPort & {
 
 const READ_METHODS = new Set([
   'repo.list',
+  'files.read',
+  'folderWorkspace.list',
   'project.list',
   'worktree.list',
   'worktree.show',
@@ -118,6 +124,7 @@ const READ_METHODS = new Set([
   'hostedReview.show',
   'status.get',
   'settings.get',
+  'settings.getAgentLaunch',
   'agentSession.currentRequests',
   'agentSession.history',
   'avatarAgent.presence'
@@ -152,6 +159,8 @@ export type GateHarness = {
     holds: AvatarFloorHoldInput[]
     /** Runs while a hold waits, so a test can change the world before it is answered. */
     whileHeld?: () => void
+    /** The ask id each hold's card is registered under. */
+    askId?: string
   }
   releases: { itemIds: string[]; outcome: string }[]
   destructive: Set<string>
@@ -209,6 +218,9 @@ export function createGateHarness(
     bots?: GateBotPort
     /** Also delivers each chat send, so a test can run the host's real chat send path. */
     sendChat?: AvatarAgentPort['sendChat']
+    hostIds?: () => string[]
+    /** Remembers the ask ids of this gate's own cards, as the avatar's gate does in the app. */
+    ownHolds?: AvatarGateHoldIds
   } = {}
 ): GateHarness {
   const stores = createAvatarStores(new AvatarDatabase(':memory:'))
@@ -255,12 +267,18 @@ export function createGateHarness(
     inHost: settlement,
     holdForYou: async (input) => {
       floor.holds.push(input)
+      const askId = floor.askId ?? `ask_fixture_${floor.holds.length}`
+      input.onRegistered?.(askId)
       floor.whileHeld?.()
+      if (floor.outcome === 'approved') {
+        input.onApproved?.(askId)
+      }
       return floor.outcome
     },
     isDestructive: isDestructive ?? ((method) => destructive.has(method)),
-    hostIds: () => [AVATAR_LOCAL_HOST_ID],
-    ...(bots === undefined ? {} : { bots })
+    hostIds: options.hostIds ?? (() => [AVATAR_LOCAL_HOST_ID]),
+    ...(bots === undefined ? {} : { bots }),
+    ...(options.ownHolds === undefined ? {} : { ownHolds: options.ownHolds })
   })
   return { gate, stores, rpc, session, floor, releases, destructive, agent }
 }

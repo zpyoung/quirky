@@ -176,7 +176,8 @@ For a full read or a change, call `plugins.listActions` on that host and use the
 generation, version, name and input schema with `plugins.runAction`. Issues shares
 `list`, `show`, `create`, `update` and `comment`. Review the action in Avatar. Edits require the
 current `ifRevision` from `issueSummary`. A possible duplicate returns references
-for inspection. The action cannot skip duplicate checks, change the target project,
+for inspection; after checking them, Avatar can file anyway with `notDuplicate`, which
+relates the new issue to every match. Bots cannot. The action cannot change the target project,
 claim work or approve a start. Discover actions again after reload.
 
 ## Bot access to Issues
@@ -236,9 +237,10 @@ and saves the intent before calling `work.create@1` or `runs.start@1`. The provi
 deduplicate by caller, project and operation ID and return a durable receipt with
 `status: "committed"`, the operation ID and an opaque reference, or a final refusal.
 For `runs.start` and `workflows.launch`, the tracker declares `requests.dependencies@1`
-for the Pipeline provider to acquire a Workstream scope, report the launch and
-release it on completion or rollback. These calls require `scope.acquire@1`,
-`scope.report@1` and `scope.release@1` in the same project.
+for the Pipeline provider to acquire a Workstream scope, start an agent on the
+first stage, report the launch and release it on completion or rollback. These calls
+require `scope.acquire@1`, `scope.get@1`, `scope.startWorker@1`, `scope.report@1` and
+`scope.release@1` in the same project.
 The provider owns the scope lease. Listing definitions requires neither operation.
 
 Pipelines v1 returns a `pipeline-run` reference with a run ID and optional scope ID.

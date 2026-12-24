@@ -2,6 +2,7 @@
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -11,8 +12,14 @@ import type {
   NeedsYouHostState
 } from '@/store/slices/needs-you/needs-you-host-state'
 import type * as clientModule from './needs-you-client'
+import type * as statusFeedModule from '@/runtime/structured-agent-session-status-feed'
+import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session-wire'
 import { INBOX_ITEM_KIND_VALUES, type InboxItem } from '../../../../shared/avatar/avatar-types'
+import type { Tab } from '../../../../shared/tab-types'
 import { needsYouOriginPath } from './needs-you-presentation'
+import { CLAUDE_BASH_ROUND24_SCREENS } from '../../../../shared/__fixtures__/claude-bash-round24-screens'
+import { CLAUDE_BASH_ROUND29_SCREENS } from '../../../../shared/__fixtures__/claude-bash-round29-screens'
 import {
   needsYouItemView,
   worktreeKeysWaiting,
@@ -23,7 +30,9 @@ const mocks = vi.hoisted(() => ({
   answer: vi.fn(),
   cancel: vi.fn(),
   clear: vi.fn(),
-  recent: vi.fn()
+  recent: vi.fn(),
+  localStatus: new Map<string, AgentSessionStatusSummary>(),
+  remoteStatus: new Map<string, AgentSessionStatusSummary>()
 }))
 
 vi.mock('./needs-you-client', async (importOriginal) => ({
@@ -33,12 +42,21 @@ vi.mock('./needs-you-client', async (importOriginal) => ({
   clearNeedsYouUpdates: mocks.clear,
   readNeedsYouRecent: mocks.recent
 }))
+vi.mock('@/runtime/structured-agent-session-status-feed', async (importOriginal) => ({
+  ...(await importOriginal<typeof statusFeedModule>()),
+  getStructuredAgentSessionStatusFeed: (target: RuntimeClientTarget) => ({
+    activate: () => () => {},
+    subscribe: () => () => {},
+    getSnapshot: () => (target.kind === 'local' ? mocks.localStatus : mocks.remoteStatus)
+  })
+}))
 vi.mock('./needs-you-navigation', () => ({ goToNeedsYouSource: vi.fn(() => true) }))
 vi.mock('@/fork-hosted-review-sitter/fix-checks-agent-launch', () => ({
   startFixChecksAgent: vi.fn()
 }))
 
 import NeedsYouPanel from './NeedsYouPanel'
+import { goToNeedsYouSource } from './needs-you-navigation'
 import { NeedsYouAlreadyResolvedError } from './needs-you-client'
 
 const NOW = Date.UTC(2026, 11, 7, 12, 0, 0)
@@ -193,7 +211,7 @@ function renderPanel(): void {
 
 function rowTitles(): string[] {
   return [...document.querySelectorAll('[data-needs-you-row]')].map(
-    (row) => row.querySelector('button[aria-expanded]')?.textContent ?? ''
+    (row) => row.querySelector('button[aria-expanded]:not([aria-haspopup])')?.textContent ?? ''
   )
 }
 
@@ -204,6 +222,9 @@ beforeEach(() => {
   mocks.clear.mockReset()
   mocks.recent.mockReset()
   mocks.recent.mockResolvedValue([])
+  vi.mocked(goToNeedsYouSource).mockClear()
+  mocks.localStatus.clear()
+  mocks.remoteStatus.clear()
 })
 
 afterEach(() => {
@@ -213,6 +234,73 @@ afterEach(() => {
 })
 
 describe('NeedsYouPanel', () => {
+  it.each([...CLAUDE_BASH_ROUND24_SCREENS, ...CLAUDE_BASH_ROUND29_SCREENS])(
+    'shows only the permission warning, not chat prose, on collapsed $name',
+    ({ command, warning, clipped }) => {
+      const chat = 'I need to rebuild before the tests.'
+      seed(
+        ledger(LOCAL, [
+          needsYouItemView(
+            inboxItem({
+              ...permission(),
+              source: { kind: 'terminal-approval', id: 'pane-1', worktreeId: 'wt-invoice' },
+              title: `Run ${command.split('\n')[0]}`,
+              command,
+              context: chat,
+              permissionWarning: warning ?? '',
+              commandClipped: clipped,
+              answerOptions: []
+            })
+          )
+        ])
+      )
+      renderPanel()
+      const clippedNote =
+        "Claude's screen can't show the whole command, so answer it in the terminal."
+      const row = document.querySelector('[data-needs-you-row]')
+      expect(row).not.toHaveTextContent(chat)
+      expect(row?.querySelectorAll('p')).toHaveLength((warning ? 1 : 0) + (clipped ? 1 : 0))
+      expect(screen.getByRole('button', { name: /^Go to terminal$/ })).toBeVisible()
+      expect(screen.queryByRole('button', { name: /^Yes$/ })).not.toBeInTheDocument()
+      if (warning) {
+        expect(screen.getByText(warning, { exact: true })).toBeVisible()
+      }
+      if (clipped) {
+        expect(screen.getByText(clippedNote, { exact: true })).toBeVisible()
+        fireEvent.click(screen.getByRole('button', { name: /^Run / }))
+        expect(screen.getByText(clippedNote, { exact: true })).toBeVisible()
+      } else {
+        expect(screen.queryByText(clippedNote)).not.toBeInTheDocument()
+      }
+    }
+  )
+
+  it('shows Claude’s countdown beside Yes and No on a collapsed approval (round 20)', () => {
+    const countdown =
+      '⚠ Claude Code will automatically block this request in 1:32, to avoid holding up an unattended session'
+    seed(
+      ledger(LOCAL, [
+        needsYouItemView(
+          inboxItem({
+            ...permission(),
+            source: { kind: 'terminal-approval', id: 'pane-1', worktreeId: 'wt-invoice' },
+            title: 'Run rm $S/*.png',
+            command: 'rm $S/*.png',
+            context: countdown,
+            permissionWarning: countdown,
+            answerOptions: [
+              { id: 'allow', label: 'Yes' },
+              { id: 'deny', label: 'No' }
+            ]
+          })
+        )
+      ])
+    )
+    renderPanel()
+    expect(screen.getByText(countdown, { exact: true })).toBeVisible()
+    expect(screen.getByRole('button', { name: /^Yes$/ })).toBeVisible()
+  })
+
   it('names the avatar on the cleanup approval that has no workspace (round 22)', () => {
     const title = 'The avatar wants to: Remove these 23 merged worktrees from Quirky and git'
     seed(
@@ -380,6 +468,38 @@ describe('NeedsYouPanel', () => {
     )
   })
 
+  it('replies to a Codex question that ended its turn without opening the terminal (rounds 12 and 14)', async () => {
+    const item = needsYouItemView(
+      inboxItem({
+        id: 'itm_go_ahead',
+        kind: 'permission',
+        source: { kind: 'terminal-reply', id: 'codex-pane', worktreeId: 'wt-rename' },
+        holdKey: 'perm:codex-pane:100',
+        title: '**Do I have your go-ahead to build WRK-23?**',
+        context:
+          '1. Add a Rename action directly in the saved formations list, with Save and Cancel controls.\n2. Update only the name and test that it persists after reload with every other detail unchanged.\n\n**Do I have your go-ahead to build WRK-23?**'
+      })
+    )
+    mocks.answer.mockResolvedValue(undefined)
+    const host = ledger(LOCAL, [item])
+    seed(host)
+    renderPanel()
+    const user = userEvent.setup()
+
+    expect(screen.getByRole('button', { name: /Go to terminal/ })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Reply…' }))
+    await user.type(
+      screen.getByRole('textbox', { name: 'Add a note' }),
+      'Yes, go ahead and build WRK-23.'
+    )
+    await user.click(screen.getByRole('button', { name: 'Send answer' }))
+
+    expect(mocks.answer).toHaveBeenCalledExactlyOnceWith(host, item.id, {
+      text: 'Yes, go ahead and build WRK-23.'
+    })
+    expect(await screen.findByText('Sent “Yes, go ahead and build WRK-23.”.')).toBeInTheDocument()
+  })
+
   it.each([
     { label: 'Yes', id: 'allow' },
     { label: 'No', id: 'deny' }
@@ -478,6 +598,196 @@ describe('NeedsYouPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open Recent' }))
     expect(await screen.findByText('Nothing in the last 7 days')).toBeInTheDocument()
+  })
+
+  it('identifies repeated reports and same-number PRs in Recent without changing their history', async () => {
+    const report = needsYouItemView(
+      inboxItem({
+        id: 'report',
+        kind: 'finished',
+        source: { kind: 'agent-session', id: 'review-session', worktreeId: 'wrk-27-mute-key' },
+        title: 'An agent has a report ready',
+        originalText: 'An agent has a report ready',
+        state: 'resolved',
+        origin: {
+          projectLabel: 'workday-runewright',
+          workspaceLabel: 'wrk-27-mute-key',
+          workspaceKind: 'git',
+          worktreeId: 'wrk-27-mute-key',
+          paneKey: null,
+          workstreamId: null,
+          workstreamLabel: null,
+          loopLabel: null,
+          agentLabel: 'Chat'
+        }
+      })
+    )
+    const reportTab: Tab = {
+      id: 'agent-session:review-session',
+      entityId: 'review-session',
+      worktreeId: 'wrk-27-mute-key',
+      groupId: 'chat-group',
+      executionHostId: BUILD_BOX.hostKey,
+      contentType: 'agent-session',
+      label: 'Chat',
+      customLabel: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: NOW
+    }
+    useAppStore.setState({
+      unifiedTabsByWorktree: {
+        'wrk-27-mute-key': [
+          { ...reportTab, executionHostId: LOCAL.hostKey, customLabel: 'Wrong host' },
+          reportTab,
+          {
+            ...reportTab,
+            id: 'agent-session:cleanup',
+            entityId: 'cleanup',
+            label: 'Claude Chat',
+            customLabel: null
+          }
+        ]
+      }
+    })
+    for (const [sessionId, conversationName] of [
+      ['review-session', 'Check WRK-26 defeat message'],
+      ['cleanup', 'Runewright merged-PR worktree cleanup']
+    ] as const) {
+      mocks.remoteStatus.set(sessionId, {
+        sessionId,
+        workspaceId: 'wrk-27-mute-key',
+        agent: 'claude',
+        status: 'idle',
+        latestPrompt: '',
+        updatedAt: NOW,
+        conversationName
+      })
+    }
+    mocks.localStatus.set('review-session', {
+      ...mocks.remoteStatus.get('review-session')!,
+      conversationName: 'Wrong host'
+    })
+    const secondReport = needsYouItemView(
+      inboxItem({
+        ...report,
+        id: 'cleanup-report',
+        source: { ...report.source, id: 'cleanup' },
+        updatedAt: NOW - 6 * MINUTE
+      })
+    )
+    const ready = needsYouItemView(
+      inboxItem({
+        ...report,
+        id: 'ready',
+        kind: 'pr-ready',
+        source: {
+          kind: 'pull-request',
+          id: '41',
+          repoId: 'runewright',
+          worktreeId: 'wrk-27-mute-key'
+        },
+        title: 'Checks passed on #41',
+        originalText: 'Checks passed on #41: WRK-27 Toggle game sound with M',
+        context:
+          'WRK-27 Toggle game sound with M\nhttps://github.com/zpyoung/workday-runewright/pull/41',
+        resolution: { by: 'source', reason: 'withdrawn', at: NOW - MINUTE }
+      })
+    )
+    const other = needsYouItemView(
+      inboxItem({
+        ...ready,
+        id: 'pando-ready',
+        source: { kind: 'pull-request', id: '41', repoId: 'pando' },
+        origin: {
+          ...report.origin!,
+          projectLabel: 'workday-pando',
+          workspaceLabel: 'chore-notification-badge',
+          workspaceKind: 'folder-workspace'
+        },
+        context: undefined
+      })
+    )
+    const answered = needsYouItemView(
+      inboxItem({
+        ...report,
+        id: 'tower-choice',
+        kind: 'ask',
+        source: { kind: 'ask', id: 'tower-question', worktreeId: 'wrk-27-mute-key' },
+        title:
+          "Which new tower should I build? Today's Spire and Ground seal both live on their own generator and start each wave empty. Each idea here is a new tower body that changes that.",
+        resolution: {
+          by: 'you',
+          surface: 'desktop',
+          reason: 'answered',
+          answerLabel: 'Crucible: fed by kills',
+          at: NOW - 5 * MINUTE
+        }
+      })
+    )
+    mocks.recent.mockResolvedValue([report, ready, other, answered, secondReport])
+    seed(ledger(BUILD_BOX, []))
+    renderPanel()
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Recent' }))
+    expect(await screen.findAllByText('An agent has a report ready')).toHaveLength(2)
+    const rows = screen.getAllByRole('listitem')
+    expect(rows).toHaveLength(5)
+    expect(rows[0]).toHaveTextContent(
+      'build-box · workday-runewright · wrk-27-mute-key · Check WRK-26 defeat message'
+    )
+    expect(rows[0]).toHaveTextContent('Resolved')
+    expect(within(rows[0]).getByText(/build-box · workday-runewright/)).not.toHaveTextContent(
+      'Chat'
+    )
+    expect(rows[1]).toHaveTextContent('WRK-27 Toggle game sound with M')
+    expect(rows[1]).toHaveTextContent('No longer needs attention')
+    expect(rows[1]).not.toHaveTextContent('Merged')
+    expect(rows[2]).toHaveTextContent('workday-pando · chore-notification-badge')
+    expect(rows[3]).toHaveTextContent('Crucible: fed by kills')
+    expect(rows[3]).toHaveTextContent('You · desktop')
+    expect(rows[4]).toHaveTextContent('Runewright merged-PR worktree cleanup')
+    expect(within(rows[4]).getByText(/build-box · workday-runewright/)).not.toHaveTextContent(
+      'Claude Chat'
+    )
+    act(() => useAppStore.setState({ unifiedTabsByWorktree: {} }))
+    expect(rows[0]).toHaveTextContent('Check WRK-26 defeat message')
+    expect(rows[4]).toHaveTextContent('Runewright merged-PR worktree cleanup')
+    expect(screen.queryByText(/Wrong host/)).toBeNull()
+    expect(screen.queryByText('Withdrawn')).toBeNull()
+
+    await userEvent.setup().click(within(rows[1]).getByRole('button'))
+    expect(goToNeedsYouSource).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        host: expect.objectContaining(BUILD_BOX),
+        item: ready
+      })
+    )
+    expect(mocks.clear).not.toHaveBeenCalled()
+    expect(mocks.answer).not.toHaveBeenCalled()
+  })
+
+  it('keeps older history readable and explains when its source cannot be opened', async () => {
+    mocks.recent.mockResolvedValue([
+      needsYouItemView(
+        inboxItem({
+          id: 'gone',
+          kind: 'ci-failing',
+          source: { kind: 'pull-request', id: '26' },
+          title: 'Checks failing on #26',
+          state: 'resolved',
+          resolution: { by: 'source', reason: 'source-gone', at: NOW }
+        })
+      )
+    ])
+    seed(ledger(LOCAL, []))
+    renderPanel()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('tab', { name: 'Recent' }))
+    const open = await screen.findByRole('button', { name: 'Checks failing on #26' })
+    expect(screen.getByText('its source is gone')).toBeInTheDocument()
+    vi.mocked(goToNeedsYouSource).mockReturnValueOnce(false)
+    await user.click(open)
+    expect(screen.getByRole('status')).toHaveTextContent('The source is no longer available here.')
   })
 
   it('hides a host without contact and shows only an older host’s pending asks', () => {
@@ -640,6 +950,55 @@ describe('NeedsYouPanel', () => {
       }
     )
     expect(await screen.findByText('Sent “Keep the existing dependency”.')).toBeInTheDocument()
+  })
+
+  it('says so when Go to workstream cannot open the question it came from', async () => {
+    const question =
+      'What should the week page compare with last week? A) change counts, total and per repo (recommended). B) total and per repo, plus by category. C) one total line per week. (I could not read WRK2-11: the tracker returned scope_denied.'
+    const holdKey = 'plugin-approval:local:quirky.workstreams:project:digest:corr-1'
+    const item = needsYouItemView(
+      inboxItem({
+        id: 'itm_week_page',
+        kind: 'workstream-decision',
+        source: { kind: 'plugin-choice', id: holdKey },
+        holdKey,
+        title: question.slice(0, 200),
+        context: question,
+        originalText: question,
+        answerOptions: [
+          { id: 'a', label: 'A' },
+          { id: 'b', label: 'B' },
+          { id: 'c', label: 'C' }
+        ],
+        origin: {
+          projectLabel: 'workday-digest-service',
+          workspaceLabel: 'Workstreams',
+          workspaceKind: null,
+          worktreeId: null,
+          paneKey: null,
+          workstreamId: null,
+          workstreamLabel: null,
+          loopLabel: null,
+          agentLabel: null
+        },
+        createdAt: NOW - 21 * MINUTE
+      })
+    )
+    seed(ledger(LOCAL, [item]))
+    renderPanel()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: item.title }))
+    vi.mocked(goToNeedsYouSource).mockReturnValueOnce(false)
+    const toastError = vi.spyOn(toast, 'error').mockReturnValue('toast-1')
+
+    await user.click(screen.getByRole('button', { name: /Go to workstream/ }))
+
+    expect(goToNeedsYouSource).toHaveBeenCalledWith(expect.objectContaining({ item }))
+    // a toast, because the row's own error line sits below the answers, off screen for a long question
+    expect(toastError).toHaveBeenCalledExactlyOnceWith(
+      "Couldn't open where this came from in this window."
+    )
+    toastError.mockRestore()
   })
 
   it('opens an irreversible item as a detail that names the action and needs a reason to reject', async () => {

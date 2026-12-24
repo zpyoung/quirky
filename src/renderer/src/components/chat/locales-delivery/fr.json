@@ -2,7 +2,15 @@
   "components": {
     "chat": {
       "turn": {
-        "waitingForAcknowledgement": "En attente de confirmation de ce message par l’agent. Il peut attendre la fin de la commande en cours. Utilisez Arrêter pour l’interrompre."
+        "waitingForAcknowledgement": "En attente de confirmation de ce message par l’agent. Il peut attendre la fin de la commande en cours. Utilisez Arrêter pour l’interrompre.",
+        "avatarReport": "Transmis à l’avatar : {{report}}",
+        "avatarAnswered": "Vous avez répondu : {{answer}}",
+        "avatarActedOnCard": "Vous avez agi sur une carte",
+        "avatarRulesSent": "L’avatar a reçu vos règles actuelles",
+        "avatarHeldCallRan": "Une action que vous avez approuvée sur une carte a été exécutée",
+        "avatarHeldCallUnanswered": "Une carte est restée sans réponse, son action n'a donc pas été exécutée",
+        "avatarHeldCallFailed": "Une action que vous avez approuvée sur une carte a échoué",
+        "avatarHeldCallNotRun": "Une action d'une carte n'a pas été exécutée"
       }
     }
   }

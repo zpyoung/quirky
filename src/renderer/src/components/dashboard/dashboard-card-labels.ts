@@ -21,7 +21,8 @@ type TaskEntry = Pick<AgentStatusEntry, 'prompt' | 'orchestration'>
 
 const COORDINATOR_LABEL = /^(?:please\s+)?carry out this task from my Quirky\b/i
 const AVATAR_LABEL = /^from the user['’ ]s avatar\b/i
-const AVATAR_REQUEST = /\bthe user (?:asked(?: for you(?:, [^:]+)?)?|said(?: of [^:]+)?|says):\s*/i
+const AVATAR_REQUEST =
+  /\bthe user (?:asked(?: for you(?:, [^:]+)?)?|said(?: of [^:]+)?|says|asks):\s*/i
 const AVATAR_MESSAGE = /^from your avatar:\s*/i
 const BRIEF_LABEL = /^read and carry out the brief at(?:\s|$)/i
 const PASTED_CONTENT_OPEN = /^<pasted_content(?: id="[^"<>\r\n]{1,64}")?>\s*/

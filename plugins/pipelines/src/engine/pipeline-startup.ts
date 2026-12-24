@@ -1,7 +1,6 @@
 import type { ScopeLease, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import { sha256Hex } from '../store/pipelines-db'
-import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 
 /** Releases a failed startup lease, refusing to proceed until cleanup is confirmed. */
@@ -24,30 +23,30 @@ export async function releaseFailedPipelineStart(
   }
 }
 
-/** Reads every Git member's starting commit or rolls back the attached lease on failure. */
+/** Says which workspace Quirky refused at startup, worded so the Pipelines form shows it as written. */
+export function refusedStartupReadMessage(label: string): string {
+  return `This workstream has a workspace Quirky wouldn't let Pipelines read for this run: "${label}", so nothing was started. If it is in another project, start one run per project with "Run pipeline…" on a new workspace in each project.`
+}
+
+/** Reads every Git member's starting commit; the caller rolls back the lease on failure. */
 export async function readPipelineStartingCommits(
   deps: {
-    runs: PipelineRunStore
-    scope: WorkstreamsScopePort
     gates: GateExecutionPorts
     checkScopeProject?: (projectKey: string, snapshot: ScopeSnapshot) => Promise<void>
-    nowMs: () => number
   },
   projectKey: string,
   input: {
-    operationId: string
     runId: string
     snapshot: ScopeSnapshot
     lease: ScopeLease
-    ownsLease: boolean
   }
 ): Promise<Record<string, string>> {
   const startingCommitByMember: Record<string, string> = {}
-  try {
-    await deps.checkScopeProject?.(projectKey, input.snapshot)
-    for (const member of input.snapshot.members) {
-      if (member.kind === 'git') {
-        const st = await deps.gates.readWorkspaceState({
+  await deps.checkScopeProject?.(projectKey, input.snapshot)
+  for (const member of input.snapshot.members) {
+    if (member.kind === 'git') {
+      const st = await deps.gates
+        .readWorkspaceState({
           projectKey,
           workspaceId: member.workspaceId,
           hostId: member.hostId,
@@ -62,26 +61,16 @@ export async function readPipelineStartingCommits(
               }
             : {})
         })
-        if (st.state === 'git' && st.headOid) {
-          startingCommitByMember[member.memberKey] = st.headOid
-        }
+        .catch((error: unknown) => {
+          if (error instanceof Error && error.message === 'scope_denied') {
+            throw new Error(refusedStartupReadMessage(member.label))
+          }
+          throw error
+        })
+      if (st.state === 'git' && st.headOid) {
+        startingCommitByMember[member.memberKey] = st.headOid
       }
     }
-  } catch (error) {
-    // one-off startup owns rollback of its pre-acquired scope.
-    if (input.ownsLease) {
-      deps.runs.saveReceipt(
-        projectKey,
-        input.operationId,
-        'engine.apply.rollback',
-        'pending',
-        { scopeId: input.snapshot.scopeId },
-        input.lease,
-        deps.nowMs()
-      )
-      await releaseFailedPipelineStart(deps.scope, projectKey, input.operationId, input.lease)
-    }
-    throw error
   }
   return startingCommitByMember
 }

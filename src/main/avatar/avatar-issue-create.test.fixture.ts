@@ -24,9 +24,12 @@ afterEach(() => {
 export function setupIssueAction(
   hostId = AVATAR_LOCAL_HOST_ID,
   projectKey = PROJECT,
-  text = 'File an issue in billing: Show a recap after each wave'
+  text = 'File an issue in billing: Show a recap after each wave',
+  scopeHostIds?: string[]
 ) {
-  const harness = createGateHarness(userTurn(text))
+  const harness = createGateHarness(userTurn(text), {
+    hostIds: scopeHostIds === undefined ? undefined : () => scopeHostIds
+  })
   cleanups.push(() => harness.stores.database.close())
   const manifest = pluginManifestSchema.parse({
     ...JSON.parse(

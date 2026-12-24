@@ -12,6 +12,7 @@ import {
   userTurn
 } from './avatar-gate.test-fixture'
 import { AVATAR_LOCAL_HOST_ID, AvatarRpcCallError } from './avatar-rpc-port'
+import { TERMINAL_HOST_CAP_HINT } from '../../shared/terminal-spawn-error-copy'
 
 async function gateError(promise: Promise<unknown>): Promise<AvatarGateError> {
   const error = await promise.then(
@@ -360,6 +361,27 @@ describe('AvatarGate checks', () => {
       turnId: 'turn-ci',
       verb: 'hostedReview.checks',
       facts: { label: 'Checks on abcdef1', state: 'green' }
+    })
+  })
+
+  it('keeps the host message when an approved launch is refused at the terminal limit', async () => {
+    const harness = createGateHarness(inboxTurn(['loop:local:loop-billing']))
+    harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'agent.launch', () => {
+      throw new AvatarRpcCallError('runtime_error', TERMINAL_HOST_CAP_HINT)
+    })
+    await expect(
+      harness.gate.invoke(SESSION_ID, {
+        verb: 'agent.launch',
+        args: { worktree: BILLING_WORKTREE, agent: 'codex', prompt: 'review PR #66' }
+      })
+    ).rejects.toBeInstanceOf(AvatarRpcCallError)
+    const failure = harness.stores.log
+      .list()
+      .find((entry) => entry.kind === 'action' && entry.body.failed !== undefined)
+    expect(failure?.body).toMatchObject({
+      verb: 'agent.launch',
+      failed: 'runtime_error',
+      reason: TERMINAL_HOST_CAP_HINT
     })
   })
 

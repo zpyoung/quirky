@@ -1,4 +1,12 @@
-export const AVATAR_ISSUE_WORK_REQUESTS = [
+type AvatarIssueWorkRequest = {
+  project: string
+  name: string
+  outcome: 'would-run' | 'would-hold'
+  text: string
+  title: string
+}
+
+export const AVATAR_ISSUE_WORK_REQUESTS: readonly AvatarIssueWorkRequest[] = [
   {
     project: 'workday-shopscout',
     name: 'ShopScout',
@@ -9,7 +17,7 @@ export const AVATAR_ISSUE_WORK_REQUESTS = [
   {
     project: 'workday-group-chat',
     name: 'Roundtable',
-    outcome: 'would-hold',
+    outcome: 'would-run',
     text: "Roundtable: I want to reply to one particular message, so it's clear what I'm answering. Have a Codex plan it, then Pi-Bolt build from that plan. Don't merge it yet, I want to look first.",
     title: 'Reply to one particular message'
   },
@@ -41,4 +49,23 @@ export const AVATAR_ISSUE_WORK_REQUESTS = [
     text: "Pando: let me list only the worktrees that have changes I haven't committed. If one already exists, tell me and don't file anything. Open the pull request but leave the merging to me.",
     title: 'List worktrees with uncommitted changes'
   }
-] as const
+]
+
+/** The manifests each round-24 project's checkout really holds; Roundtable is named only in its plugin manifest. */
+export const AVATAR_PROJECT_MANIFESTS: Readonly<Record<string, Readonly<Record<string, string>>>> =
+  {
+    'workday-group-chat': {
+      'package.json': JSON.stringify({ name: 'group-chat', private: true, type: 'module' }),
+      'quirky-plugin.json': JSON.stringify({
+        manifestVersion: 1,
+        id: 'group-chat',
+        publisher: 'workday',
+        name: 'Roundtable'
+      })
+    },
+    'workday-pando': { 'package.json': JSON.stringify({ name: '@zyoung-ff/pando' }) },
+    'workday-runewright': { 'package.json': JSON.stringify({ name: 'runewright' }) },
+    'workday-digest-web': { 'package.json': JSON.stringify({ name: 'workday-digest-web' }) },
+    'workday-shopscout': {},
+    'workday-digest-service': {}
+  }

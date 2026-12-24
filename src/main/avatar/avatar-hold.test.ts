@@ -9,6 +9,8 @@ import {
   type InboxItem,
   type InboxItemInput
 } from '../../shared/avatar/avatar-types'
+import { holdKeyOf } from '../../shared/avatar/avatar-hold-keys'
+import { NeedsYouLedger } from '../needs-you/needs-you-ledger'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import type { RpcDispatchStreamingOptions } from '../runtime/rpc/dispatcher-stream-options'
@@ -38,6 +40,8 @@ import { createAvatarStores } from './avatar-stores'
 vi.mock('../runtime/rpc/methods', () => ({ ALL_RPC_METHODS: [] }))
 
 const START = Date.UTC(2026, 11, 4, 12, 0, 0)
+const PANDO_WRK4_20 =
+  '063effe4-25f2-4b0c-b3a5-4eeebccb867a::/Users/zpyoung/.workday-copy/home/quirky/workspaces/workday-pando/wrk4-20-remove-says-space-freed'
 
 function input(overrides: Partial<InboxItemInput> = {}): InboxItemInput {
   return {
@@ -157,6 +161,77 @@ describe('AvatarHold', () => {
       )
       expect(hold.holdsWorktree(worktreeId, true)).toBe(true)
     } finally {
+      hold.dispose()
+      stores.database.close()
+    }
+  })
+
+  it('lets a merged worktree go although its merge notice is still in Needs you', () => {
+    const { hold, stores } = desktopHold()
+    const worktreeId = PANDO_WRK4_20
+    const ledger = new NeedsYouLedger({
+      hold,
+      persistence: createInboxStoreHoldPersistence(stores.inbox),
+      hostId: 'local'
+    })
+    const pullRequest = (kind: 'pr-merged' | 'pr-ready', title: string): InboxItemInput => ({
+      kind,
+      source: { kind: 'pull-request', id: '41', repoId: 'repo-pando', worktreeId },
+      originalText: `${title}: Remove says how much space it freed`,
+      floor: null,
+      blocked: false,
+      informational: true,
+      holdKey: holdKeyOf({
+        kind,
+        repoKey: 'repo-pando',
+        branch: 'wrk4-20-remove-says-space-freed',
+        prNumber: 41
+      }),
+      directNotice: null,
+      title
+    })
+    try {
+      ledger.record(pullRequest('pr-merged', '#41 was merged'))
+      expect(ledger.snapshot().map((item) => item.kind)).toEqual(['pr-merged'])
+      expect(stores.inbox.listByState(['direct']).map((item) => item.kind)).toEqual(['pr-merged'])
+      expect(hold.holdsWorktree(worktreeId)).toBe(true)
+      expect(hold.holdsWorktree(worktreeId, true)).toBe(false)
+
+      ledger.record(pullRequest('pr-ready', 'Checks passed on #41'))
+      expect(hold.holdsWorktree(worktreeId, true)).toBe(true)
+    } finally {
+      ledger.dispose()
+      hold.dispose()
+      stores.database.close()
+    }
+  })
+
+  it('keeps a merged worktree while its merge notice is still on its way to the avatar', () => {
+    const { hold, stores } = desktopHold()
+    const worktreeId = PANDO_WRK4_20
+    const ledger = new NeedsYouLedger({
+      hold,
+      persistence: createInboxStoreHoldPersistence(stores.inbox),
+      hostId: 'local'
+    })
+    try {
+      ledger.record({
+        kind: 'pr-merged',
+        source: { kind: 'pull-request', id: '41', repoId: 'repo-pando', worktreeId },
+        originalText: '#41 was merged: Remove says how much space it freed',
+        floor: null,
+        blocked: false,
+        informational: true,
+        holdKey: 'pr-merged:repo-pando:41',
+        directNotice: null,
+        title: '#41 was merged'
+      })
+      const [direct] = stores.inbox.listByState(['direct'])
+      // a merge notice only reaches 'batched' through the hold's release; saved here to pin that state
+      stores.inbox.save({ ...direct, state: 'batched' })
+      expect(hold.holdsWorktree(worktreeId, true)).toBe(true)
+    } finally {
+      ledger.dispose()
       hold.dispose()
       stores.database.close()
     }

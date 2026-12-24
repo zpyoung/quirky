@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { mkdtemp, mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import type { ReadStream } from 'node:fs'
+import { mkdtemp, mkdir, open, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import type { CreateReadStreamOptions, FileHandle } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Writable } from 'node:stream'
@@ -242,6 +244,43 @@ describe('sftp-upload', () => {
       await expect(uploadFile(sftp, localPath, '/remote/relay.js')).rejects.toThrow(
         'remote write failed'
       )
+    } finally {
+      await rm(localDir, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps the local read error when the local file fails part way', async () => {
+    const localDir = await mkdtemp(join(tmpdir(), 'quirky-sftp-upload-read-failure-'))
+    const localPath = join(localDir, 'relay.js')
+    const readError = Object.assign(new Error('EIO: i/o error, read'), {
+      code: 'EIO',
+      errno: -5,
+      syscall: 'read'
+    })
+    try {
+      await writeFile(localPath, Buffer.alloc(1024 * 1024, 7))
+      const probe = await open(localPath)
+      const fileHandlePrototype: {
+        createReadStream(this: FileHandle, options?: CreateReadStreamOptions): ReadStream
+      } = Object.getPrototypeOf(probe)
+      await probe.close()
+      const realCreateReadStream = fileHandlePrototype.createReadStream
+      // A disk or share that goes away mid-read fails the stream after its first chunk.
+      const createReadStream = vi
+        .spyOn(fileHandlePrototype, 'createReadStream')
+        .mockImplementationOnce(function (this: FileHandle, options) {
+          const stream = realCreateReadStream.call(this, options)
+          stream.once('data', () => stream.destroy(readError))
+          return stream
+        })
+      try {
+        await expect(uploadFile(createSftpMock(), localPath, '/remote/relay.js')).rejects.toThrow(
+          'EIO: i/o error, read'
+        )
+        expect(createReadStream).toHaveBeenCalledTimes(1)
+      } finally {
+        createReadStream.mockRestore()
+      }
     } finally {
       await rm(localDir, { recursive: true, force: true })
     }

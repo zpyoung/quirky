@@ -1,68 +1,15 @@
 import { registerAsk } from './helpers/register-ask'
 import { RuntimeClient } from '../../src/cli/runtime-client'
 import type { RuntimeTerminalListResult } from '../../src/shared/runtime-types'
-import type { Locator, Page } from '@stablyai/playwright-test'
+import type { Page } from '@stablyai/playwright-test'
 import { test, expect } from './helpers/quirky-app'
-import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import {
-  waitForActivePaneHookDescriptor,
-  waitForActivePanePtyId,
-  waitForActiveTerminalManager
-} from './helpers/terminal'
+import { askRow, cancelAsk, openAskCard, openNeedsYou, setupAskPane } from './helpers/ask-card-page'
 
 type RuntimeRpcReply<T> = { ok: true; result: T } | { ok: false; error?: { message?: string } }
-
-async function setupAskPane(page: Page): Promise<{ paneKey: string; worktreeId: string }> {
-  await waitForSessionReady(page)
-  await waitForActiveWorktree(page)
-  await ensureTerminalVisible(page)
-  await waitForActiveTerminalManager(page, 30_000)
-  await waitForActivePanePtyId(page)
-  const pane = await waitForActivePaneHookDescriptor(page)
-  await expect
-    .poll(() =>
-      page.evaluate(async (paneKey) => {
-        const resolved = await window.api.runtime.call({
-          method: 'terminal.resolvePane',
-          params: { paneKey }
-        })
-        return resolved.ok
-      }, pane.paneKey)
-    )
-    .toBe(true)
-  return pane
-}
 
 /** The user's own right-sidebar route, which an ask must never move. */
 async function readSidebarRoute(page: Page): Promise<string> {
   return page.evaluate(() => String(window.__store?.getState().rightSidebarTab))
-}
-
-function askRow(page: Page, question: string): Locator {
-  return page.locator('[data-needs-you-row]').filter({ hasText: question })
-}
-
-async function openNeedsYou(page: Page): Promise<void> {
-  await page
-    .getByRole('button', { name: /needs? you$/ })
-    .and(page.locator('[data-count]'))
-    .click()
-}
-
-/** Expands the ask's row, which is where its full card lives. */
-async function openAskCard(page: Page, question: string): Promise<Locator> {
-  await openNeedsYou(page)
-  await askRow(page, question).getByRole('button', { name: question, exact: true }).click()
-  const field = page.getByRole('textbox', { name: question })
-  await expect(field).toBeVisible({ timeout: 10_000 })
-  return field
-}
-
-async function cancelAsk(page: Page, askId: string): Promise<void> {
-  await page.evaluate(
-    (id) => window.api.runtime.call({ method: 'ask.cancel', params: { askId: id } }),
-    askId
-  )
 }
 
 /** The card the asks slice currently holds for `askId`, as the registry's events shaped it. */

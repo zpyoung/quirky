@@ -122,7 +122,12 @@ function followNavigation() {
     navigation = undefined
     return
   }
-  const { page, projectKey, editor, dialog } = navigation
+  const { page, projectKey, editor, dialog, keepChosen } = navigation
+  // the status bar only brings the tracker back; it never swaps the project the user picked
+  if (keepChosen && state.key) {
+    navigation = undefined
+    return
+  }
   if (dialog) {
     navigation = undefined
     state.quick = dialog
@@ -196,7 +201,15 @@ const listPane = createListPane({
   go,
   render,
   open,
-  message
+  message,
+  context: () => ({
+    owner: session.owner,
+    project: active(),
+    call,
+    perform,
+    render,
+    drafts: state.drafts
+  })
 })
 const workbench = createWorkbench(listPane.node, state)
 const isSplit = (page) => page === 'Issues' || page === 'Detail'
@@ -573,7 +586,7 @@ onPanelSlot(({ slotId, projectKey, groupId }) => {
     projectKey &&
     ['issues.workspace', 'issues.status', 'issues.project'].includes(slotId)
   ) {
-    navigation = { page: 'Issues', projectKey }
+    navigation = { page: 'Issues', projectKey, keepChosen: slotId === 'issues.status' }
   } else {
     return
   }

@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../agent-hooks/server'
+import { restartableHookServers } from '../agent-hooks/hook-server-restart-fixture'
+import { postHook } from '../agent-hooks/hook-status-row-fixture'
 import { QuirkyRuntimeService } from './quirky-runtime'
+import { makePaneKey } from '../../shared/stable-pane-id'
 
 const PANE_KEY = '11111111-1111-4111-8111-111111111111:22222222-2222-4222-8222-222222222222'
 const TOKEN = 'launch-secret'
@@ -280,5 +283,79 @@ describe('orchestration compatibility runtime authority', () => {
     runtime.releaseOrchestrationCompatibilitySshAttachment(host.attachmentId)
 
     expect(runtime.verifyOrchestrationCompatibilityCaller(evidence)).toBeNull()
+  })
+})
+
+describe("a restored terminal and another agent's hook report", () => {
+  const hooks = restartableHookServers('forged-restore-')
+  const FORGED = 'made-up-by-a'
+  // B's pane as the hook relay names it, with its tab id beside it
+  const PANE_B = makePaneKey('tab-b', '22222222-2222-4222-8222-222222222222')
+
+  it("doesn't let a token another agent reported for this pane prove it to ask.register", async () => {
+    // an agent in A shares the hook port and token, so it can post a hook with B's pane key
+    const before = await hooks.start()
+    await postHook(
+      before,
+      { hook_event_name: 'UserPromptSubmit', prompt: 'work', session_id: 'sess-b' },
+      'claude',
+      { paneKey: PANE_B, tabId: 'tab-b', worktreeId: 'project-b', launchToken: TOKEN }
+    )
+    await postHook(
+      before,
+      {
+        hook_event_name: 'Stop',
+        session_id: 'sess-b',
+        last_assistant_message: 'Should I start two agents in project B to finish the migration?'
+      },
+      'claude',
+      { paneKey: PANE_B, tabId: 'tab-b', worktreeId: 'project-b', launchToken: FORGED }
+    )
+    const after = await hooks.restart(before)
+    const runtime = new QuirkyRuntimeService(null, undefined, {
+      attestAgentHookCompatibilityAuthority: (candidate) =>
+        after.attestCompatibilityAuthority(candidate)
+    })
+    const internals = runtime as unknown as TerminalAuthorityResolver
+    internals.getOrchestrationDispatchAuthority = () => ({
+      runtimeId: 'runtime-1',
+      terminalHandle: 'term-1',
+      ptyId: 'pty-1',
+      worktreeId: 'project-b',
+      processIncarnation: 'incarnation-1',
+      paneKey: PANE_B,
+      launchTokenHash: null,
+      hostScope: { kind: 'local', hostId: 'local' }
+    })
+    internals.restoredOrchestrationAuthorityByPtyId.set('pty-1', {
+      ptyId: 'pty-1',
+      worktreeId: 'project-b',
+      terminalHandle: 'term-1',
+      paneKey: PANE_B,
+      processIncarnation: 'incarnation-1',
+      hostScope: { kind: 'local', hostId: 'local' }
+    })
+    const forged = { terminalHandle: 'term-1', paneKey: PANE_B, launchToken: FORGED }
+
+    // the forged report replaced B's commitment, so the hook check alone now vouches for it
+    expect(runtime.verifyOrchestrationCompatibilityCaller(forged)).not.toBeNull()
+    expect(
+      runtime.verifyOrchestrationCompatibilityCaller(forged, { currentRuntimeLaunchOnly: true })
+    ).toBeNull()
+  })
+
+  it('still proves a terminal this runtime launched with its own token', () => {
+    const runtime = createRuntime({ kind: 'local', hostId: 'local' })
+    const evidence = { terminalHandle: 'term-1', paneKey: PANE_KEY, launchToken: TOKEN }
+
+    expect(
+      runtime.verifyOrchestrationCompatibilityCaller(evidence, { currentRuntimeLaunchOnly: true })
+    ).toMatchObject({ paneKey: PANE_KEY, launchTokenHash: TOKEN_HASH })
+    expect(
+      runtime.verifyOrchestrationCompatibilityCaller(
+        { ...evidence, launchToken: 'wrong' },
+        { currentRuntimeLaunchOnly: true }
+      )
+    ).toBeNull()
   })
 })

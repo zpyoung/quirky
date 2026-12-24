@@ -8,7 +8,7 @@ import { buildWorkItemListRequest } from './work-item-list-request'
 import { searchWorkItemPage, usesGraphqlWorkItemSearch } from './work-item-search-page'
 
 const PR_NODE_SELECTION = `__typename ... on PullRequest {
-  number title state url createdAt updatedAt isDraft headRefName baseRefName headRefOid
+  number title state url createdAt updatedAt mergedAt isDraft headRefName baseRefName headRefOid
   headRepositoryOwner { login }
   author { __typename login avatarUrl ... on User { name } }
   labels(first: 100) { nodes { name } pageInfo { hasNextPage } }
@@ -37,6 +37,7 @@ const prNodeSchema = z.object({
   url: z.string(),
   createdAt: z.string().optional(),
   updatedAt: z.string(),
+  mergedAt: z.string().nullish(),
   isDraft: z.boolean(),
   headRefName: z.string(),
   baseRefName: z.string(),

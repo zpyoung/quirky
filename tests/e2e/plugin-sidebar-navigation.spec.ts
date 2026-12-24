@@ -327,10 +327,8 @@ test('opens sidebar resources and reopens a bound folder dashboard without chang
   await expect(page.locator(`${iframe}:visible`)).toHaveCount(0)
 })
 
-test('recovers Issues and workstream navigation from a stale errored list while Roundtable awaits review', async ({
-  quirkyPage: page,
-  electronApp
-}, testInfo) => {
+/** Installs and approves the Issues, Pipelines, Workstreams and Roundtable dev fixtures. */
+async function prepareCatalogPlugins(page: Page, testInfo: TestInfo) {
   const names = ['Issues', 'Pipelines', 'Workstreams', 'Roundtable']
   const fixtures = await Promise.all(
     names.map(async (name) => {
@@ -399,6 +397,14 @@ test('recovers Issues and workstream navigation from a stale errored list while 
     },
     fixtures.map((fixture) => fixture.root)
   )
+  return fixtures
+}
+
+test('recovers Issues and workstream navigation from a stale errored list while Roundtable awaits review', async ({
+  quirkyPage: page,
+  electronApp
+}, testInfo) => {
+  const fixtures = await prepareCatalogPlugins(page, testInfo)
   const issuesButton = page.getByRole('button', { name: 'Issues', exact: true }).last()
   await expect(issuesButton).toBeVisible()
   await page.evaluate(() => window.__store?.getState().openModal('worktree-palette'))
@@ -493,4 +499,62 @@ test('recovers Issues and workstream navigation from a stale errored list while 
       .getByRole('heading', { name: 'Workstreams', exact: true })
   ).toBeVisible()
   await capture(page, testInfo, 'plugin-catalog-recovered-pending-review')
+})
+
+test('sends an open plugin tab that waits for its update review to that review', async ({
+  quirkyPage: page,
+  electronApp
+}, testInfo) => {
+  const fixtures = await prepareCatalogPlugins(page, testInfo)
+  await page.evaluate(() => window.__store?.getState().openModal('worktree-palette'))
+  const palette = page
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('heading', { name: 'Jump to...' }) })
+  await palette.getByRole('combobox').fill('Open Issues')
+  await palette
+    .locator('[data-value="quick-action:plugin-panel:plugin:quirky.issues/home"]')
+    .click()
+  const issuesFrame = page.frameLocator('iframe[title="Issues"]')
+  await expect(issuesFrame.getByRole('heading', { name: 'Issues', exact: true })).toBeVisible()
+  const issues = fixtures.find((fixture) => fixture.manifest.name === 'Issues')
+  if (!issues) {
+    throw new Error('Missing Issues fixture')
+  }
+  await writeFile(
+    join(issues.root, 'quirky-plugin.json'),
+    JSON.stringify(
+      pluginManifestSchema.parse({
+        ...issues.manifest,
+        version: '1.0.1',
+        requires: { ...issues.manifest.requires, pullRequests: 1 },
+        capabilities: [{ kind: 'pullRequests:read' }]
+      })
+    )
+  )
+  const pending = await page.evaluate(async () =>
+    (await window.api.plugins.refresh()).find((entry) => entry.name === 'Issues')
+  )
+  expect(pending).toMatchObject({ status: 'pending', needsReconsent: true })
+  await electronApp.evaluate(({ BrowserWindow }) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send('plugins:changed', { contentPacksChanged: false })
+    }
+  })
+  const tabBody = page.getByText('Issues is waiting for your review', { exact: true }).locator('..')
+  await expect(tabBody).toBeVisible()
+  await expect(
+    tabBody.getByText(
+      'It was updated since you last approved it. Review the update to show this tab.',
+      { exact: true }
+    )
+  ).toBeVisible()
+  await expect(page.getByText('Issues is disabled', { exact: true })).toHaveCount(0)
+  await capture(page, testInfo, 'plugin-tab-waiting-for-review')
+  await tabBody.getByRole('button', { name: 'Review', exact: true }).click()
+  const review = page
+    .getByRole('dialog')
+    .filter({ has: page.getByRole('button', { name: 'Enable plugin', exact: true }) })
+  await expect(review).toBeVisible()
+  await expect(review.getByRole('button', { name: 'Keep Disabled', exact: true })).toBeVisible()
+  await capture(page, testInfo, 'plugin-tab-update-review-dialog')
 })

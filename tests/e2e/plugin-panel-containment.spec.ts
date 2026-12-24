@@ -385,6 +385,14 @@ test('contains hostile panel network and navigation probes', async ({
     expect(server.requests).toEqual([])
     expect(quirkyPage.url()).toBe(appUrl)
 
+    // The sandbox blocks native form submission; the shell must still deliver the plugin's submit.
+    await frame.getByRole('button', { name: 'Send', exact: true }).dispatchEvent('click')
+    await expect(frame.locator('html')).toHaveAttribute(
+      'data-sent-message',
+      'In one sentence, what does this repo do?'
+    )
+    expect(server.requests).toEqual([])
+
     navigationObservation = await readPanelNavigationObserver(electronApp)
     const attemptedProbeNavigations = navigationObservation.willFrameNavigations.filter(({ url }) =>
       url.startsWith(server.origin)

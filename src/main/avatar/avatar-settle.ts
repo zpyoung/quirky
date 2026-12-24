@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AvatarAnswerFields } from '../../shared/avatar/avatar-verb-arg-schemas'
+import { AVATAR_RULE_CONFIRMATION_GUIDANCE } from '../../shared/avatar/avatar-visible-rules'
 import { ruleScopeSchema, avatarTargetSchema } from '../../shared/avatar/avatar-schema'
 import {
   AVATAR_RULE_CONDITION_VALUES,
@@ -257,7 +258,7 @@ export class AvatarSettlement implements AvatarInHostPort {
   private addRule(
     args: z.infer<typeof RuleAddArgs>,
     newestAgentRead: string | undefined
-  ): { rule: AvatarRule } {
+  ): { rule: AvatarRule; confirmation?: string } {
     const limits = args.action === undefined ? '' : ruleLimitSuffix(args.action)
     const rule = this.deps.stores.rules.add(
       {
@@ -274,7 +275,10 @@ export class AvatarSettlement implements AvatarInHostPort {
       target: null,
       body: { verb: 'avatar_rule_add', ruleId: rule.id, state: rule.state }
     })
-    return { rule }
+    return {
+      rule,
+      ...(rule.state === 'proposed' ? { confirmation: AVATAR_RULE_CONFIRMATION_GUIDANCE } : {})
+    }
   }
 
   /** The kinds a proposed judgment rule covers: the ones the avatar names, else the kind of the item it came from. */

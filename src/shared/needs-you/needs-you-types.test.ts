@@ -97,6 +97,13 @@ describe('needsYouItemView', () => {
     expect(needsYouItemView(item({ kind: 'ci-failing' })).counted).toBe(false)
     expect(needsYouItemView(item({ kind: 'loop-cap', createdAt: 5_000 })).waitStartAt).toBe(5_000)
   })
+
+  it('dates an update from when its event happened, never later than it arrived', () => {
+    const update = { kind: 'agent-finished' as const, informational: true, createdAt: 90_000 }
+    expect(needsYouItemView(item({ ...update, occurredAt: 20_000 })).waitStartAt).toBe(20_000)
+    expect(needsYouItemView(item({ ...update, occurredAt: 95_000 })).waitStartAt).toBe(90_000)
+    expect(needsYouItemView(item({ ...update, occurredAt: Number.NaN })).waitStartAt).toBe(90_000)
+  })
 })
 
 describe('countNeedsYou and worktreeKeysWaiting', () => {

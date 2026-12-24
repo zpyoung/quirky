@@ -54,6 +54,7 @@
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-environment'
 import {
   QUIRKY_AGENT_SESSION_ID_ENV,
+  QUIRKY_AGENT_SESSION_PROOF_ENV,
   QUIRKY_AGENT_SESSION_SPAWN_TOKEN_ENV,
   QUIRKY_OUTPUT_ENV
 } from '../../shared/agent-session-caller-env'
@@ -66,6 +67,7 @@ import { withCliRuntimeOnPath } from '../../shared/node-cli-command-resolution'
 import { prependQuirkyCliDirToChildPath } from '../cli/quirky-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../ipc/pty/host-env/spawn-env-keys'
 import { resolveStructuredWorkerIdentityForSession } from './structured-worker-authority'
+import { agentSessionCallerProof } from './agent-session-caller-proof'
 
 /**
  * A pane's identity in the inherited environment would let the agent's own Quirky status hooks
@@ -87,6 +89,7 @@ export function withoutStructuredSessionCaller(
 ): Pick<SealedStructuredSessionChild, 'env' | 'envToDelete'> {
   const keys = [
     QUIRKY_AGENT_SESSION_ID_ENV,
+    QUIRKY_AGENT_SESSION_PROOF_ENV,
     QUIRKY_AGENT_SESSION_SPAWN_TOKEN_ENV,
     'QUIRKY_TERMINAL_HANDLE'
   ]
@@ -122,7 +125,7 @@ export function sealStructuredSessionChild(input: {
   inheritedEnvToDelete: readonly string[]
   cliRuntimeCommand?: string
 }): SealedStructuredSessionChild {
-  const identity = childIdentity(input.sessionId, input.env)
+  const identity = childIdentity(input.sessionId, input.spawnToken, input.env)
   const named = new Set([...Object.keys(identity.commandEnv), QUIRKY_AGENT_SESSION_SPAWN_TOKEN_ENV])
   const env = input.cliRuntimeCommand
     ? withCliRuntimeOnPath(input.cliRuntimeCommand, identity.env)
@@ -136,12 +139,14 @@ export function sealStructuredSessionChild(input: {
 
 function childIdentity(
   sessionId: string,
+  spawnToken: string,
   childEnv: Record<string, string>
 ): { env: Record<string, string>; commandEnv: Record<string, string> } {
   const identity = resolveStructuredWorkerIdentityForSession(sessionId, null)
   const named: Record<string, string> = {
     ...(identity ? { QUIRKY_TERMINAL_HANDLE: identity.handle } : {}),
     [QUIRKY_AGENT_SESSION_ID_ENV]: sessionId,
+    [QUIRKY_AGENT_SESSION_PROOF_ENV]: agentSessionCallerProof(spawnToken, sessionId),
     [QUIRKY_OUTPUT_ENV]: 'json',
     [QUIRKY_STRUCTURED_SESSION_ENV]: '1'
   }

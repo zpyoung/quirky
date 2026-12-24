@@ -76,7 +76,8 @@ export function isDashboardRevealAgentArgs(value: unknown): value is DashboardRe
       (isBoundedString(args.executionHostId, MAX_ID_LENGTH) &&
         normalizeExecutionHostId(args.executionHostId) !== null)) &&
     isBoundedString(args.tabId, MAX_ID_LENGTH) &&
-    (args.leafId === null || isBoundedString(args.leafId, MAX_ID_LENGTH))
+    (args.leafId === null || isBoundedString(args.leafId, MAX_ID_LENGTH)) &&
+    (args.chat === undefined || args.chat === true)
   )
 }
 
@@ -183,7 +184,8 @@ function isDashboardReview(value: unknown): boolean {
     isFiniteNumber(review.number) &&
     review.number > 0 &&
     typeof review.state === 'string' &&
-    DASHBOARD_REVIEW_STATES.has(review.state)
+    DASHBOARD_REVIEW_STATES.has(review.state) &&
+    isOptionalBoundedString(review.url, MAX_ID_LENGTH)
   )
 }
 

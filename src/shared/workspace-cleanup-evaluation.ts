@@ -30,6 +30,7 @@ export type WorkspaceCleanupKeepCause =
   | 'workstream-member'
   | 'avatar-held'
   | 'open-pr'
+  | 'pr-state-unknown'
   | 'terminal-running'
   | 'terminal-unknown'
   | 'unsaved-editor-changes'
@@ -72,6 +73,7 @@ const PROTECTIONS: readonly [WorkspaceCleanupBlocker, WorkspaceCleanupKeepCause]
   ['workstream-member', 'workstream-member'],
   ['avatar-held', 'avatar-held'],
   ['open-pr', 'open-pr'],
+  ['pr-state-unknown', 'pr-state-unknown'],
   ['running-terminal', 'terminal-running'],
   ['terminal-liveness-unknown', 'terminal-unknown'],
   ['dirty-editor-buffer', 'unsaved-editor-changes'],

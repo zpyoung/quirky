@@ -71,7 +71,7 @@ describe('Workstream summary updates', () => {
       correlationId: `summary:${workstream.id}:1`,
       projectKey: input.projectKey,
       informational: true,
-      question: `Workstream update: ${workstream.name}\n\nReported: ${input.stand}\n\nNext: ${input.next}\n\nRisks: ${input.risks}`
+      question: `${workstream.name}\n\nReported: ${input.stand}\n\nNext: ${input.next}\n\nRisks: ${input.risks}`
     })
     expect(db.getWorkstream(input.projectKey, workstream.id)).toEqual(workstream)
 
@@ -209,6 +209,42 @@ describe('Workstream summary updates', () => {
     } finally {
       error.mockRestore()
     }
+  })
+
+  it('names the job first and says when it reported, for a host that can show the time', async () => {
+    const context = {
+      ...inbox(),
+      contracts: { 'ownerApprovals.updates': 1, 'ownerApprovals.occurredAt': 1 }
+    }
+    const yesterday = Date.now() - 20 * 60 * 60 * 1000
+    const { input } = await reportedWork(
+      'folder:digest',
+      'WRK3-3: Copy a week of the digest as Markdown',
+      yesterday
+    )
+    await reportedWork(input.projectKey, 'Notes on changes', yesterday + 60_000)
+
+    await publishWorkstreamUpdates(context, db, input.projectKey)
+    const sent = context.ownerApprovals.submit.mock.calls.map(([request]) => request)
+    expect(sent).toHaveLength(2)
+    expect(sent).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          question: expect.stringMatching(/^WRK3-3: Copy a week of the digest as Markdown\n\n/),
+          occurredAt: yesterday
+        }),
+        expect.objectContaining({
+          question: expect.stringMatching(/^Notes on changes\n\n/),
+          occurredAt: yesterday + 60_000
+        })
+      ])
+    )
+
+    const olderHost = inbox()
+    await reportedWork(input.projectKey, 'Days waiting for me', yesterday)
+    await publishWorkstreamUpdates(olderHost, db, input.projectKey)
+    expect(olderHost.ownerApprovals.submit).toHaveBeenCalledTimes(1)
+    expect(olderHost.ownerApprovals.submit.mock.lastCall?.[0]).not.toHaveProperty('occurredAt')
   })
 
   it('does not turn updates into questions on an older host, and preserves reports for a capable host', async () => {

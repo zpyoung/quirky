@@ -8,7 +8,10 @@ import { readIpcErrorDetail } from '@/lib/ipc-error'
 import { cn } from '@/lib/utils'
 import { PLUGIN_CHOICE_SOURCE_KIND } from '../../../../shared/avatar/avatar-hold-keys'
 import type { InboxItemAnswerOption } from '../../../../shared/avatar/avatar-types'
-import type { NeedsYouItem } from '../../../../shared/needs-you/needs-you-types'
+import {
+  acceptsTerminalReply,
+  type NeedsYouItem
+} from '../../../../shared/needs-you/needs-you-types'
 import { approvalCommandNeedsReview } from '../../../../shared/needs-you/approval-command-review'
 import type { NeedsYouEntry } from '@/store/slices/needs-you/needs-you-view'
 import { NeedsYouAskCard } from './NeedsYouAskCard'
@@ -30,12 +33,13 @@ function acceptsNote(item: NeedsYouItem): boolean {
       return (item.answerOptions?.length ?? 0) === 0
     case 'approval':
       return item.source.kind === PLUGIN_CHOICE_SOURCE_KIND && !item.answerOptions?.length
+    case 'permission':
+      return acceptsTerminalReply(item)
     case 'loop-needs-you':
     case 'loop-paused':
     case 'loop-cap':
     case 'heimdall-approval':
     case 'chat-prompt':
-    case 'permission':
     case 'failed':
     case 'finished':
     case 'agent-finished':
@@ -302,7 +306,16 @@ export function NeedsYouStripControls({
         </SecuritySurface>
       )
     case 'none':
-      return <GoToButton entry={entry} />
+      return acceptsTerminalReply(item) ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button type="button" size="xs" onClick={onExpand}>
+            {translate('components.needsYou.reply', 'Reply…')}
+          </Button>
+          <GoToButton entry={entry} />
+        </div>
+      ) : (
+        <GoToButton entry={entry} />
+      )
   }
 }
 
@@ -565,7 +578,9 @@ export function NeedsYouExpandedControls({
     case 'allow-deny':
       return <AllowOrDeny entry={entry} action={action} onCollapse={onCollapse} />
     case 'none':
-      return (
+      return acceptsTerminalReply(item) ? (
+        <OptionsAndNote entry={entry} action={action} onCollapse={onCollapse} />
+      ) : (
         <div className="flex flex-wrap items-center gap-1.5">
           <Button type="button" size="xs" variant="ghost" onClick={onCollapse}>
             {translate('components.needsYou.collapse', 'Collapse')}

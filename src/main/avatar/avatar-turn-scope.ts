@@ -5,6 +5,7 @@ import {
   type TurnScope
 } from '../../shared/avatar/avatar-types'
 import type { AvatarTurnContext } from './avatar-gate-contract'
+import { readRepoAppNames } from './avatar-repo-app-names'
 import { AVATAR_LOCAL_HOST_ID, type AvatarRpcPort } from './avatar-rpc-port'
 import { resolveAvatarTarget, type ResolvedAvatarTarget } from './avatar-target-resolution'
 
@@ -16,12 +17,16 @@ export type TurnScopeLookups = {
   onTargetLabel?(target: AvatarTarget, label: string): void
   /** Absence of a named destination is authoritative only with complete catalogs. */
   requireCompleteCatalog?: boolean
+  /** A typed turn may name the sibling projects in a catalog-backed family. */
+  allowProjectFamilies?: boolean
 }
 
 const WORKTREE_LIST_LIMIT = 500
 
 const REPO_LIST = z.looseObject({
-  repos: z.array(z.looseObject({ id: z.string(), displayName: z.string() }))
+  repos: z.array(
+    z.looseObject({ id: z.string(), displayName: z.string(), path: z.string().optional() })
+  )
 })
 const PROJECT_LIST = z.looseObject({
   projects: z.array(
@@ -138,7 +143,7 @@ function addWorktree(sets: ScopeSets, worktree: HostCatalog['worktrees'][number]
   }
 }
 
-function normalizedName(text: string): string {
+export function normalizedName(text: string): string {
   return text
     .replace(/[-_/]+/gu, ' ')
     .replace(/\s+/gu, ' ')
@@ -146,20 +151,126 @@ function normalizedName(text: string): string {
     .toLocaleLowerCase()
 }
 
-function mentionsCatalogName(text: string, name: string, names: readonly string[]): boolean {
-  const normalized = normalizedName(name)
-  const words = normalized.split(' ')
-  return words.some((_, index) => {
-    const alias = words.slice(index).join(' ')
-    return (
-      alias.length >= 3 &&
-      names.filter((candidate) => {
-        const other = normalizedName(candidate)
-        return other === alias || other.endsWith(` ${alias}`)
-      }).length === 1 &&
-      mentionsWholeWord(normalizedName(text), alias)
+function namedCatalogNames(
+  text: string,
+  names: readonly string[],
+  allowFamilies = false
+): Set<string> {
+  const catalog = names.map(normalizedName)
+  const normalizedText = normalizedName(text)
+  const selected = new Set<string>()
+  const specificAliases = new Set(catalog)
+  for (const name of catalog) {
+    const words = name.split(' ')
+    for (let index = 0; index < words.length; index += 1) {
+      const alias = words.slice(index).join(' ')
+      if (
+        alias.length >= 3 &&
+        catalog.filter((other) => other === alias || other.endsWith(` ${alias}`)).length === 1
+      ) {
+        specificAliases.add(alias)
+        if (mentionsWholeWord(normalizedText, alias)) {
+          selected.add(name)
+        }
+      }
+    }
+  }
+  if (!allowFamilies) {
+    return selected
+  }
+  // a specific member name must not also select the rest of its family
+  let groupText = normalizedText
+  for (const alias of [...specificAliases].sort((a, b) => b.length - a.length)) {
+    groupText = groupText.replace(
+      new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(alias)}(?![\\p{L}\\p{N}_])`, 'giu'),
+      ' '
     )
-  })
+  }
+  for (const name of catalog) {
+    const words = name.split(' ')
+    for (let end = 1; end < words.length; end += 1) {
+      const prefix = words.slice(0, end).join(' ')
+      const members = catalog.filter((other) => other.startsWith(`${prefix} `))
+      const children = members.map((member) => member.slice(prefix.length + 1).split(' ')[0])
+      if (new Set(members).size < 2 || new Set(children).size !== members.length) {
+        continue
+      }
+      for (let start = 1; start < end; start += 1) {
+        const alias = words.slice(start, end).join(' ')
+        if (
+          alias.length >= 3 &&
+          mentionsWholeWord(groupText, alias) &&
+          catalog.filter((other) => mentionsWholeWord(other, alias)).length === members.length
+        ) {
+          for (const member of members) {
+            selected.add(member)
+          }
+        }
+      }
+    }
+  }
+  return selected
+}
+
+const FOLDER_LIST = z.looseObject({
+  folderWorkspaces: z.array(z.looseObject({ name: z.string() }))
+})
+
+/**
+ * Repos whose own app name the text uses, when no other repo, project or folder workspace on the
+ * host claims it. Nothing when any of those names could not be read.
+ */
+async function reposNamedByAppName(
+  lookups: TurnScopeLookups,
+  hostId: string,
+  catalog: HostCatalog,
+  text: string
+): Promise<string[]> {
+  const [appNames, folders] = await Promise.all([
+    readRepoAppNames(lookups.rpc, hostId, catalog.repos),
+    safeRead(lookups.rpc, hostId, 'folderWorkspace.list', {}, FOLDER_LIST)
+  ])
+  if (appNames === null || folders === null) {
+    return []
+  }
+  const normalizedText = normalizedName(text)
+  const claims = (owner: string, name: string): boolean =>
+    mentionsWholeWord(normalizedName(owner), name)
+  const owners = (name: string): Set<string> => {
+    const claimed = new Set<string>()
+    for (const repo of catalog.repos) {
+      const names = [repo.displayName, ...(appNames.get(repo.id)?.claimed ?? [])]
+      if (names.some((owner) => claims(owner, name))) {
+        claimed.add(`repo:${repo.id}`)
+      }
+    }
+    for (const project of catalog.projects) {
+      if (claims(project.displayName, name)) {
+        const repos = project.sourceRepoIds.length > 0 ? project.sourceRepoIds : [project.id]
+        for (const id of repos) {
+          claimed.add(`repo:${id}`)
+        }
+      }
+    }
+    for (const folder of folders.folderWorkspaces) {
+      if (claims(folder.name, name)) {
+        claimed.add(`folder:${folder.name}`)
+      }
+    }
+    return claimed
+  }
+  return catalog.repos
+    .filter((repo) =>
+      (appNames.get(repo.id)?.naming ?? []).some((appName) => {
+        const name = normalizedName(appName)
+        if (!mentionsWholeWord(normalizedText, name)) {
+          return false
+        }
+        const claimed = owners(name)
+        return claimed.size === 1 && claimed.has(`repo:${repo.id}`)
+      })
+    )
+    .map((repo) => repo.id)
 }
 
 async function addUserTurnHost(
@@ -169,9 +280,17 @@ async function addUserTurnHost(
   sets: ScopeSets
 ): Promise<void> {
   const catalog = await readHostCatalog(lookups, hostId)
-  const repoNames = catalog.repos.map((repo) => repo.displayName)
-  const projectNames = catalog.projects.map((project) => project.displayName)
   const text = ctx.userText ?? ''
+  const repoNames = namedCatalogNames(
+    text,
+    catalog.repos.map((repo) => repo.displayName),
+    lookups.allowProjectFamilies
+  )
+  const projectNames = namedCatalogNames(
+    text,
+    catalog.projects.map((project) => project.displayName),
+    lookups.allowProjectFamilies
+  )
   const screenWorktreeId =
     ctx.screenContext !== null && (ctx.screenContext.hostId ?? AVATAR_LOCAL_HOST_ID) === hostId
       ? ctx.screenContext.worktreeId
@@ -183,15 +302,18 @@ async function addUserTurnHost(
     )
     if (
       mentionsWholeWord(text, repo.displayName) ||
-      mentionsCatalogName(text, repo.displayName, repoNames)
+      repoNames.has(normalizedName(repo.displayName))
     ) {
       sets.repoIds.add(repo.id)
     }
   }
+  for (const repoId of await reposNamedByAppName(lookups, hostId, catalog, text)) {
+    sets.repoIds.add(repoId)
+  }
   for (const project of catalog.projects) {
     if (
       mentionsWholeWord(text, project.displayName) ||
-      mentionsCatalogName(text, project.displayName, projectNames)
+      projectNames.has(normalizedName(project.displayName))
     ) {
       sets.projectIds.add(project.id)
     }

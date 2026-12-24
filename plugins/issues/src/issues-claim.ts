@@ -109,11 +109,43 @@ function clearWayForManualStart(scope: IssueWriteScope, issue: IssueRecord): Dro
     })
   }
   if (held) {
-    throw new IssuesError('conflict', 'Someone else is starting work on this issue', {
+    throw new IssuesError('conflict', heldStartMessage(scope, held.holderRef), {
       reason: 'start_in_progress'
     })
   }
   return dropped
+}
+
+function hasTable(scope: IssueWriteScope, name: string): boolean {
+  return Boolean(
+    scope.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name)
+  )
+}
+
+/** Names the start holding the issue, so one awaiting Check outcome isn't blamed on someone else. */
+function heldStartMessage(scope: IssueWriteScope, reservationId: string): string {
+  const agent = scope.db
+    .prepare("SELECT 1 FROM agent_starts WHERE reservation = ? AND status = 'uncertain'")
+    .get(reservationId)
+  if (agent) {
+    return "The last start of this issue isn't confirmed yet. Press Check outcome in Reviews, or release the issue there if no agent is running."
+  }
+  const intent = hasTable(scope, 'work_intents')
+    ? scope.db
+        .prepare(
+          "SELECT expires_at FROM work_intents WHERE reservation = ? AND status = 'uncertain'"
+        )
+        .get(reservationId)
+    : undefined
+  if (intent) {
+    const minutes = Math.ceil((Number(intent.expires_at) - scope.now) / 60_000)
+    const later =
+      minutes > 0
+        ? ` If it still can't tell, press it again in ${minutes === 1 ? 'a minute' : `${minutes} minutes`}, once the start approval runs out.`
+        : ''
+    return `The last start of this issue isn't confirmed yet. Press Check outcome in Reviews.${later}`
+  }
+  return 'Someone else is starting work on this issue'
 }
 
 /**

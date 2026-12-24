@@ -1,3 +1,4 @@
+import { duplicatePreview } from './duplicate-preview.js'
 import {
   button,
   element,
@@ -30,7 +31,12 @@ export function quickCreate({ selection, projects, drafts, call, close, openIssu
   if (selection.editor && !draft.title && !draft.location) {
     draft.location = [selection.editor.path, selection.editor.line].filter(Boolean).join(':')
   }
-  const warnings = element('div', { class: 'stack matches', 'aria-live': 'polite' })
+  const preview = duplicatePreview({
+    call,
+    candidate: () => ({ projectKey, title: draft.title, location: draft.location }),
+    open: openIssue
+  })
+  const warnings = preview.node
   const status = element('p', { role: 'status' })
   let busy = false
 
@@ -39,6 +45,7 @@ export function quickCreate({ selection, projects, drafts, call, close, openIssu
   }
 
   function clearText() {
+    preview.clear()
     for (const key of ['title', 'description', 'labels', 'location']) {
       delete draft[key]
       editor.querySelector(`[name="${key}"]`).value = ''
@@ -121,6 +128,7 @@ export function quickCreate({ selection, projects, drafts, call, close, openIssu
       maxlength: 300,
       'data-autofocus': true
     }),
+    warnings,
     field('description', t('Description'), draft.description, { lines: 4 }),
     group(
       'fields even',
@@ -136,7 +144,6 @@ export function quickCreate({ selection, projects, drafts, call, close, openIssu
     group(
       'stack quick-footer',
       status,
-      warnings,
       group(
         'actions',
         primary(t('Create')),
@@ -152,7 +159,9 @@ export function quickCreate({ selection, projects, drafts, call, close, openIssu
     const { name, value } = event.target
     if (fields.includes(name)) {
       draft[name] = value
-      warnings.replaceChildren()
+      if (name === 'title' || name === 'location') {
+        preview.refresh()
+      }
       keep()
     }
   })
@@ -161,6 +170,7 @@ export function quickCreate({ selection, projects, drafts, call, close, openIssu
     projectKey = event.target.value
     choose(projectKey)
     keep()
+    preview.refresh()
   })
   editor.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.isComposing) {
@@ -171,5 +181,6 @@ export function quickCreate({ selection, projects, drafts, call, close, openIssu
   if (draft.title || draft.description) {
     keep()
   }
+  preview.refresh()
   return [editor]
 }

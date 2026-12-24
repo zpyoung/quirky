@@ -370,6 +370,32 @@ describe('validateAskSpec — escape-hatch invariants', () => {
   })
 })
 
+describe('validateAskSpec — the pull request a merge question is about', () => {
+  it('keeps the pull request so the host can settle the question once it merges', () => {
+    const result = validateAskSpec({
+      about: { pullRequest: 15, decision: 'merge' },
+      questions: [selectQuestion()]
+    })
+    expect(result.ok && result.spec.about).toEqual({ pullRequest: 15, decision: 'merge' })
+  })
+
+  it('leaves a question that names no pull request exactly as before', () => {
+    const result = validateAskSpec({ questions: [selectQuestion()] })
+    expect(result.ok && Object.keys(result.spec)).toEqual(['questions'])
+  })
+
+  it.each([
+    [{ pullRequest: '15', decision: 'merge' }, 'about.pullRequest'],
+    [{ pullRequest: 0, decision: 'merge' }, 'about.pullRequest'],
+    [{ pullRequest: 15 }, 'about.decision'],
+    ['#15', 'about']
+  ])('rejects %j at %s', (about, path) => {
+    const result = validateAskSpec({ about, questions: [selectQuestion()] })
+    expect(result.ok).toBe(false)
+    expect(!result.ok && result.errors.map((error) => error.path)).toEqual([path])
+  })
+})
+
 describe('AskEnvelope — pending variant', () => {
   it('carries only askId and an instruction, never answers/skipped/summary', () => {
     const pending: AskPendingEnvelope = {

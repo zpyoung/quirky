@@ -146,10 +146,16 @@ export async function invokeSessionMessage(
     }
     assertBotStillAuthorized(svc, frame)
     try {
-      await messenger.send(AVATAR_LOCAL_HOST_ID, target, args.text, {
-        header: botMessageHeader(bots.botName(role.botId)),
-        from: prs.botSource({ ...role, sessionId: frame.sessionId })
-      })
+      await messenger.send(
+        AVATAR_LOCAL_HOST_ID,
+        target,
+        args.text,
+        {
+          header: botMessageHeader(bots.botName(role.botId)),
+          from: prs.botSource({ ...role, sessionId: frame.sessionId })
+        },
+        { assertStillWanted: () => assertBotStillAuthorized(svc, frame) }
+      )
     } catch (error) {
       throw error instanceof AvatarGateError
         ? svc.refuse(frame, error.code, error.message, error.detail)

@@ -10,6 +10,7 @@ import { githubHostExecOptions, type GitHubApiRepository } from '../../github-ap
 import { githubPRStackExecutionScope, type GhExecOptions } from './../github-exec-scope'
 import { resolvePullRequestLookupCandidates } from './../pull-request-lookup-candidates'
 import { detectRepositoryMergeMetadata } from './../detect/repository-merge-metadata'
+import { workItemMergeDependency } from './../detect/hydrate-work-item-merge-metadata'
 import { getCachedGitHubPRStackSummary } from './../lookup/pr-stack-summary-cache'
 import {
   WORK_ITEM_PR_DETAIL_JSON_FIELDS,
@@ -91,16 +92,20 @@ export async function fetchPullRequestReviewFields(
   }
 }
 
+/** Reads one PR; cancellation never starts a fallback request. */
 export async function fetchPullRequestWorkItem(
   repoPath: string,
   ownerRepo: GitHubApiRepository | null,
   number: number,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  signal?: AbortSignal
 ): Promise<MainWorkItem | null> {
+  signal?.throwIfAborted()
   const ghOptions = {
     ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
-    ...githubHostExecOptions(ownerRepo)
+    ...githubHostExecOptions(ownerRepo),
+    ...(signal ? { signal } : {})
   }
   if (ownerRepo) {
     try {
@@ -143,6 +148,7 @@ export async function fetchPullRequestWorkItem(
             : mergeMetadata
         return {
           ...mapped,
+          ...(stack ? {} : workItemMergeDependency(mapped, mergeMetadata)),
           mergeQueueRequired: mergeMetadata.mergeQueueRequired,
           ...(mergeMetadata.autoMergeAllowed !== null
             ? { autoMergeAllowed: mergeMetadata.autoMergeAllowed }
@@ -150,9 +156,11 @@ export async function fetchPullRequestWorkItem(
           ...(mergeMethodSettings ? { mergeMethodSettings } : {})
         }
       } catch {
+        signal?.throwIfAborted()
         return mapped
       }
     } catch {
+      signal?.throwIfAborted()
       const { stdout } = await ghExecFileAsync(
         ['api', `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${number}`],
         ghOptions

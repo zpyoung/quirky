@@ -13,6 +13,7 @@ import {
   decisionOfferInput,
   escalationOfferInput,
   failedTurnOfferInput,
+  finishedTurnOfferInput,
   heimdallApprovalOfferInput,
   heimdallEscalationOfferInput,
   heimdallTerminalOfferInput,
@@ -322,9 +323,9 @@ describe('offer site mapping', () => {
     const approval = heimdallApprovalOfferInput(WATCHER, TEXT, NOTICE)
     expect(approval.directNotice?.request).toMatchObject({ ...NOTICE, ...TEXT })
     const long = 'x'.repeat(AVATAR_ORIGINAL_TEXT_MAX + 10)
-    expect(heimdallEscalationOfferInput(WATCHER, long).originalText).toHaveLength(
-      AVATAR_ORIGINAL_TEXT_MAX
-    )
+    const capped = heimdallEscalationOfferInput(WATCHER, long).originalText
+    expect(capped.length).toBeLessThanOrEqual(AVATAR_ORIGINAL_TEXT_MAX)
+    expect(capped).toMatch(/\n\n… 1\d\d more characters aren't shown here\./)
   })
 
   it('formats every hold key so it parses back', () => {
@@ -340,6 +341,40 @@ describe('offer site mapping', () => {
     for (const key of keys) {
       expect(parseHoldKey(holdKeyOf(key))).toEqual(key)
     }
+  })
+})
+
+describe('a terminal agent report in Updates', () => {
+  const terminal = {
+    terminalHandle: 'term-digest',
+    paneKey: 'tab:11111111-1111-4111-8111-111111111111',
+    workspaceId: 'folder:workday-digest-service',
+    turnId: 'process-one-report-1'
+  }
+
+  // "It doesn't say which agent or which job ... there was no report at all, just Done and Go to source."
+  it('names the agent and the report instead of "An agent has a report ready"', () => {
+    const report =
+      '**Done.** WRK2-13: Pin a change so it stays at the top of the digest is in.\n\n- Service: pins survive a restart\n- Web page: a pin button on each change'
+    const input = finishedTurnOfferInput({
+      ...terminal,
+      agentType: 'claude',
+      lastAssistantMessage: `\n${report}\n`
+    })
+
+    expect(input.title).toBe(
+      'Claude: Done. WRK2-13: Pin a change so it stays at the top of the digest is in.'
+    )
+    expect(input.context).toBe(report)
+    expect(input.originalText).toContain('Terminal term-digest finished a turn.')
+    expect(input.originalText).toContain(report)
+  })
+
+  it('still names the agent when the terminal left no report text', () => {
+    const input = finishedTurnOfferInput({ ...terminal, agentType: 'pi' })
+
+    expect(input.title).toBe('Pi has a report ready')
+    expect(input.context).toBeUndefined()
   })
 })
 

@@ -121,7 +121,12 @@ function NativeSlots({
             plugin.pluginKey,
             result.panelId,
             slot.panel
-              ? { slotId: slot.id, projectKey: approvedKey, groupId: context.groupId }
+              ? {
+                  slotId: slot.id,
+                  projectKey: approvedKey,
+                  groupId: context.groupId,
+                  resourceId: workspace ?? undefined
+                }
               : undefined
           )
           const panel = current?.panels.find((entry) => entry.id === result.panelId)

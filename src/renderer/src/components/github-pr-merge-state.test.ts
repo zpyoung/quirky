@@ -13,6 +13,31 @@ function pr(overrides: Partial<GitHubPRMergeStateInput> = {}): GitHubPRMergeStat
 }
 
 describe('presentGitHubPRMergeState', () => {
+  it('shows Pando #38 waiting for #37 instead of Checks passed', () => {
+    const item = pr({
+      mergeable: undefined,
+      mergeStateStatus: undefined,
+      baseRefName: 'wrk4-19-show-how-much-disk-space',
+      mergeDependency: { number: 37, headRefName: 'wrk4-19-show-how-much-disk-space' }
+    })
+    expect(presentGitHubPRMergeState(item)).toMatchObject({
+      label: 'Waiting for #37',
+      directMergeAvailable: false,
+      autoMergeAction: null
+    })
+    expect(
+      presentGitHubPRMergeState({ ...item, mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN' })
+    ).toMatchObject({ label: 'Waiting for #37', directMergeAvailable: false })
+    expect(presentGitHubPRMergeState({ ...item, baseRefName: 'main' })).toMatchObject({
+      label: 'Checks passed',
+      directMergeAvailable: true
+    })
+    expect(presentGitHubPRMergeState({ ...item, state: 'merged' }).label).toBe('Merged')
+    expect(
+      presentGitHubPRMergeState({ ...item, autoMergeEnabled: true }).autoMergeAction
+    ).toMatchObject({ kind: 'disable' })
+  })
+
   it('blocks direct merge when approval is required or changes are requested', () => {
     expect(presentGitHubPRMergeState(pr({ reviewDecision: 'REVIEW_REQUIRED' }))).toMatchObject({
       label: 'Approval required',

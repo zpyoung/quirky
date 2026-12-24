@@ -11,24 +11,24 @@ export function needsYouTooltip(count: number, erroredCount: number): string {
     return count === 1
       ? translate(
           'auto.components.sidebar.NeedsYouToggleBadge.errored_one',
-          '{{count}} worktree needs you, {{erroredCount}} errored',
+          '{{count}} worktree needs attention, {{erroredCount}} errored',
           { count, erroredCount }
         )
       : translate(
           'auto.components.sidebar.NeedsYouToggleBadge.errored_other',
-          '{{count}} worktrees need you, {{erroredCount}} errored',
+          '{{count}} worktrees need attention, {{erroredCount}} errored',
           { count, erroredCount }
         )
   }
   return count === 1
     ? translate(
         'auto.components.sidebar.NeedsYouToggleBadge.quiet_one',
-        '{{count}} worktree needs you',
+        '{{count}} worktree needs attention',
         { count }
       )
     : translate(
         'auto.components.sidebar.NeedsYouToggleBadge.quiet_other',
-        '{{count}} worktrees need you',
+        '{{count}} worktrees need attention',
         { count }
       )
 }

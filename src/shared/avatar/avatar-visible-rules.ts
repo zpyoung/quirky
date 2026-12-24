@@ -17,6 +17,9 @@ import type {
 
 const RULE_TEXT_MAX = 500
 
+export const AVATAR_RULE_CONFIRMATION_GUIDANCE =
+  'For proposed rules, Quirky on the Mac shows a "Make it a rule" button at the bottom of this chat; on the phone, use "Confirm" in the avatar\'s Rules screen. Point the user to the button on their device; only their own click confirms the rule. Before saying a rule is still proposed, read `avatar.rules`: the user may have confirmed it during your turn.'
+
 /**
  * One rule as the avatar sees it: its own rules and every workstream's standing rules, in one
  * shape. `inForce` is false only for a proposal waiting on your confirmation.
@@ -112,16 +115,21 @@ function section(title: string, lines: string[]): string[] {
   return [title, ...(lines.length > 0 ? lines : ['- none']), '']
 }
 
+const RULES_TITLE = 'Rules:'
+const PROPOSED_RULES_TITLE =
+  'Proposed rules (NOT in force: they guide and authorize nothing until the user confirms them):'
+
 /**
  * The Rules section of a seed or rules update: the rules in force, then any proposals, listed
  * apart and labelled so the avatar never treats one as authority.
  */
 export function avatarRulesSection(rules: readonly AvatarVisibleRule[]): string[] {
   const proposed = rules.filter((rule) => !rule.inForce)
-  const lines = section('Rules:', rules.filter((rule) => rule.inForce).map(ruleLine))
+  const lines = section(RULES_TITLE, rules.filter((rule) => rule.inForce).map(ruleLine))
   if (proposed.length > 0) {
     lines.push(
-      'Proposed rules (NOT in force: they guide and authorize nothing until the user confirms them):',
+      PROPOSED_RULES_TITLE,
+      AVATAR_RULE_CONFIRMATION_GUIDANCE,
       ...proposed.map(ruleLine),
       ''
     )
@@ -129,16 +137,45 @@ export function avatarRulesSection(rules: readonly AvatarVisibleRule[]): string[
   return lines
 }
 
+/** The first line of every rules update, so readers can tell Quirky's note from the user's words. */
+export const AVATAR_RULES_UPDATE_HEADER =
+  'Quirky: your rules changed. This list replaces every rules list you were given before:'
+
 /**
  * Quirky's note that the rules changed since the avatar last saw them. It replaces the earlier
  * list whole, so a removed rule simply disappears.
  */
 export function formatRulesUpdate(rules: readonly AvatarVisibleRule[]): string {
-  return [
-    'Quirky: your rules changed. This list replaces every rules list you were given before:',
-    '',
-    ...avatarRulesSection(rules)
-  ]
-    .join('\n')
-    .trimEnd()
+  return [AVATAR_RULES_UPDATE_HEADER, '', ...avatarRulesSection(rules)].join('\n').trimEnd()
+}
+
+const RULE_LINE = /^- \S+ \[[^\]\n]*\] (".*")$/
+
+function isRuleLine(line: string): boolean {
+  const quoted = RULE_LINE.exec(line)?.[1]
+  if (quoted === undefined) {
+    return false
+  }
+  try {
+    return typeof JSON.parse(quoted) === 'string'
+  } catch {
+    return false
+  }
+}
+
+/** Whether `text` is exactly a rules update as `formatRulesUpdate` writes it, with nothing added. */
+export function isRulesUpdateText(text: string): boolean {
+  const [header, ...lines] = text.split('\n')
+  return (
+    header === AVATAR_RULES_UPDATE_HEADER &&
+    lines.every(
+      (line) =>
+        line === '' ||
+        line === RULES_TITLE ||
+        line === PROPOSED_RULES_TITLE ||
+        line === AVATAR_RULE_CONFIRMATION_GUIDANCE ||
+        line === '- none' ||
+        isRuleLine(line)
+    )
+  )
 }

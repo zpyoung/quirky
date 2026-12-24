@@ -60,9 +60,21 @@ async function rig(
   cleanups.push(async () => {
     await client.shutdown()
     await fake.close()
+    await storeQuiet(store)
     await rm(root, { recursive: true, force: true })
   })
   return { fake, client, store, leases, root }
+}
+
+/** Waits until no store write is queued or in flight, so removing its folder can't race a temp file. */
+async function storeQuiet(store: MercurySessionStore): Promise<void> {
+  let tail: Promise<void>
+  do {
+    tail = store.settled()
+    await tail
+    // a chat's save chain hands its next write to the store only after the previous one lands
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  } while (tail !== store.settled())
 }
 
 async function until(check: () => boolean, what: string, timeoutMs = 5_000): Promise<void> {

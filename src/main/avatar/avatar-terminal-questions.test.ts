@@ -261,10 +261,12 @@ describe('avatar replies to issue-started terminal go-aheads', () => {
       ...h.state.row,
       lastAssistantMessage: 'Should I also delete all saved formations?'
     }
-    h.source.itemFor(PANE)
+    const next = h.source.itemFor(PANE)
+    expect(next).toMatchObject({ context: 'Should I also delete all saved formations?' })
+    expect(next?.id).not.toBe(h.item.id)
     await expect(h.settle()).rejects.toMatchObject({ code: 'avatar_cannot_settle' })
     expect(h.rpc.mutations()).toEqual([])
-    expect(h.stores.inbox.get(h.item.id)).toMatchObject({ state: 'direct', resolution: null })
+    expect(h.stores.inbox.get(h.item.id)?.resolution).not.toBeNull()
   })
 
   it.each([
