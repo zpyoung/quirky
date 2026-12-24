@@ -389,6 +389,17 @@ function unsentStatus(decision) {
   return decision.unsentReason ? `${p.unsent} (${p[decision.unsentReason]})` : p.unsent
 }
 
+/** Who a consultation waits on; null for every other decision. */
+function domainOwnerStatus(decision) {
+  return decision.consultation && decision.state === 'awaiting-liaison'
+    ? t.progress.awaitingDomainOwner.replace('{domain}', decision.consultation.domain)
+    : null
+}
+
+function decisionStatus(decision) {
+  return domainOwnerStatus(decision) ?? unsentStatus(decision) ?? t.progress[decision.state]
+}
+
 /** The reported next step while it is current, otherwise the next step the tasks and decisions show. */
 function nextStep(ws, pending) {
   const p = t.progress
@@ -397,7 +408,7 @@ function nextStep(ws, pending) {
   }
   const decision = pending[0]
   if (decision) {
-    return `${unsentStatus(decision) ?? p[decision.state]}: ${decision.question}`
+    return `${decisionStatus(decision)}: ${decision.question}`
   }
   return (
     ws.todos.find((todo) => todo.state === 'in-progress')?.text ||
@@ -477,7 +488,7 @@ function renderProgress(ws) {
             {},
             pending.map((decision) =>
               el('li', {
-                text: `${unsentStatus(decision) ?? p[decision.state]}: ${decision.question}`
+                text: `${decisionStatus(decision)}: ${decision.question}`
               })
             )
           )
@@ -937,7 +948,9 @@ function renderDecisionsTab() {
     ...(allDecisions.length
       ? allDecisions.map(({ ws, dec }) =>
           el('div', { className: 'ws-row' }, [
-            el('span', { text: `[${unsentStatus(dec) ?? dec.state}] ${ws.name}: ${dec.question}` }),
+            el('span', {
+              text: `[${domainOwnerStatus(dec) ?? unsentStatus(dec) ?? dec.state}] ${ws.name}: ${dec.question}`
+            }),
             dec.state !== 'settled'
               ? el('button', {
                   type: 'button',
