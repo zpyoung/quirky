@@ -338,7 +338,7 @@ describe('confirmed routine action rules', () => {
   })
 
   it('does not reclassify a confirmed agent-start delegation as unrequested inbox work', async () => {
-    const harness = createGateHarness(inboxTurn([]))
+    const harness = createGateHarness(inboxTurn([`worktree:local:${WEB_WORKTREE}`]))
     allow(harness, 'agent.launch')
     await harness.gate.invoke(SESSION_ID, {
       verb: 'agent.read',
@@ -498,6 +498,12 @@ describe('relaying the user’s words', () => {
       const reply = 'Rename from the saved list. Leave the name out of Copy as text.'
       const answer = `${prefix}${reply}`
       const harness = createGateHarness(userTurn(reply))
+      harness.stores.inbox.save(
+        inboxItem({
+          kind: 'heimdall-escalation',
+          holdKey: 'heimdall:w-1:esc-1'
+        })
+      )
       harness.rpc.on(AVATAR_LOCAL_HOST_ID, 'heimdall:detail', () => ({
         watcher: {
           ownerFence: {
@@ -558,7 +564,7 @@ describe('relaying the user’s words', () => {
         args: { target: { kind: 'chat', sessionId: 'chat-1' }, text: 'Continue' }
       })
     ).rejects.toMatchObject({ code: 'avatar_floor_declined' })
-    expect(harness.floor.holds[0]?.reasons).toEqual(['user-talking'])
+    expect(harness.floor.holds[0]?.reasons).toEqual(['user-talking', 'out-of-scope'])
     expect(harness.agent.sent).toEqual([])
   })
 })

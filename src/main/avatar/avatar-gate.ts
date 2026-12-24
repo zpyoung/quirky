@@ -202,6 +202,7 @@ export class AvatarGate implements AvatarGateServices {
     this.targetLabels.clear()
     this.batchCalls.endTurn(turnId)
     this.issueRequests.endTurn(turnId)
+    this.deps.questions.endTurn(turnId)
   }
 
   now(): number {

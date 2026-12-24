@@ -58,6 +58,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "avatar-authority-boundaries",
+      "sourceSha": "dbf36c7bbdf329b668e9745341d83663536b1d9e",
+      "runId": 51506486998,
+      "specs": ["tests/e2e/avatar-rule-authority.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "terminal-permission-needs-you",
       "sourceSha": "ea0814f4b92d1e98c873e4febb701fb70ffb6360",
       "runId": 51456259159,

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { pinOutsiderMerge, pinRequestedMerge } from './avatar-gate-merge'
+import { pinOutsiderMerge, prepareRequestedMerge } from './avatar-gate-merge'
 import { inboxItemTargetKeys } from '../../shared/avatar/avatar-hold-keys'
 import { LIFTABLE } from '../../shared/avatar/avatar-floor-lifting'
 import {
@@ -40,8 +40,8 @@ import {
   type ResolvedAvatarTarget
 } from './avatar-target-resolution'
 import { targetInTurnScope } from './avatar-turn-scope'
-import { requestedMergeForTarget } from './avatar-user-request'
-import { declaredPluginReadCall, pluginReadPlan } from './avatar-plugin-read-action'
+import { wakeCoversTarget } from './avatar-user-request'
+import { planPluginRead } from './avatar-plugin-read-action'
 import { planPluginCreation } from './avatar-plugin-create-action'
 import { readAvatarWorktreeLocalFiles } from './avatar-worktree-local-files'
 import { avatarWorktreeLocalFilesDisplay } from '../../shared/avatar/avatar-worktree-removal'
@@ -278,9 +278,9 @@ export async function planRpcCall(
   if (call.refusal !== null) {
     throw svc.refuse(frame, 'avatar_verb_refused', call.refusal)
   }
-  const read = await declaredPluginReadCall(deps.rpc, frame, call)
+  const read = await planPluginRead(svc, frame, call)
   if (read !== null) {
-    return pluginReadPlan(read, svc.summarize(frame))
+    return read
   }
   if (REMOTE_AGENT_VERBS.has(verb.name) && frame.hostId !== AVATAR_LOCAL_HOST_ID) {
     await requireAgentCapability(deps.rpc, frame.hostId).catch((error: unknown) => {
@@ -310,16 +310,19 @@ export async function planRpcCall(
   const context: AvatarRuleContext =
     frame.bot === undefined ? baseContext : { ...baseContext, botId: frame.bot.botId }
   const verdict = actionRuleVerdict(deps.stores.rules.listActive(), verb.name, context)
-  const requestedMerge =
-    frame.bot === undefined && resolved !== null && verdict.kind === 'merge-not-allowed'
-      ? await requestedMergeForTarget(frame.turn, deps.rpc, resolved)
-      : null
-  if (requestedMerge !== null) {
-    call = (await pinRequestedMerge(svc, frame, call, requestedMerge)).call
-  }
-  const actionRuleId = svc.applyActionRules(frame, context, requestedMerge !== null)
-  const delegated = frame.bot === undefined && actionRuleId !== null
+  const merge = await prepareRequestedMerge(svc, frame, call, resolved, verdict)
+  call = merge.call
+  const actionRuleId = svc.applyActionRules(frame, context, merge.requestedByUser)
+  const wakeCovered = await wakeCoversTarget(frame.turn, deps.rpc, resolved)
+  const delegated =
+    frame.bot === undefined &&
+    actionRuleId !== null &&
+    (frame.turn?.origin === 'user' || (call.method !== 'plugins.runAction' && wakeCovered))
   const scope = await svc.turnScope(frame.turn)
+  const targetInScope =
+    frame.turn?.origin === 'inbox'
+      ? wakeCovered
+      : resolved !== null && scope !== null && targetInTurnScope(scope, resolved)
   const releaseItem =
     frame.bot === undefined ? openItemCheck(svc, frame, call, resolved, scope) : null
   const targetState =
@@ -356,7 +359,7 @@ export async function planRpcCall(
       ? !call.stopsWork &&
         !delegated &&
         creation?.inScope !== true &&
-        (resolved === null || !(scope !== null && targetInTurnScope(scope, resolved)))
+        (call.method === 'plugins.runAction' || !targetInScope)
       : !botMayAct(svc, frame.bot.botId, call, resolved))
   ) {
     reasons.push(svc.agentReadTargets(frame.turn).length > 0 ? 'unsolicited' : 'out-of-scope')

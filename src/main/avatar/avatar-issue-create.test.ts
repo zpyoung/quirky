@@ -555,7 +555,9 @@ describe('filing requested issues through the avatar', () => {
       code: 'avatar_floor_declined'
     })
     expect(saved).toEqual([])
-    harness.session.turn = userTurn('File an issue in Accounting', { turnId: 'named-project' })
+    harness.session.turn = userTurn('File an issue in Accounting: Show a recap after each wave', {
+      turnId: 'named-project'
+    })
     await harness.gate.invoke(SESSION_ID, call)
     expect(saved).toHaveLength(1)
   })

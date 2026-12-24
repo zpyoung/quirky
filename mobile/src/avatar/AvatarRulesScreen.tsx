@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
 import type { ActionRuleSpec, AvatarRule, RuleScope } from '../../../src/shared/avatar/avatar-types'
+import { avatarRuleDelegationLimit } from '../../../src/shared/avatar/avatar-rules'
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
@@ -65,7 +66,8 @@ function actionDetails(rule: AvatarRule): string[] {
   if (rule.kind !== 'action' || action === null) {
     return []
   }
-  const details: string[] = []
+  const limit = avatarRuleDelegationLimit(rule)
+  const details: string[] = limit === null ? [] : [limit]
   if (action.pattern !== undefined) {
     details.push(
       `${action.pattern.kind === 'command' ? 'Command' : 'Tool'}: ${action.pattern.value}`

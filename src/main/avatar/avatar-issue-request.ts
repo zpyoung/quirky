@@ -18,9 +18,9 @@ const STATUS_EDIT = z.strictObject({
   status: z.enum(['done', 'canceled']),
   cancelReason: z.enum(['wont_do', 'duplicate', 'already_fixed', 'cannot_reproduce']).optional()
 })
-const UNSURE = /\b(?:if|unless|once|after|before|when|not|never|don't|do not)\b|\?/iu
+const UNSURE = /\b(?:if|unless|once|after|before|when|as soon as|not|never|don['’]t|do not)\b|\?/iu
 const FILING_CONDITION = /^(?:only\s+)?(?:if|unless|once|before|after|when)\b/iu
-const CLOSE_COMMAND = /^(?:please\s+)?(?:and\s+)?(?:close|complete|finish|cancel|mark)\s/iu
+const CLOSE_COMMAND = /^(?:please\s+)?(?:and\s+)?(?:close|complete|cancel|mark)\s/iu
 const CLOSE_EXCLUSION =
   /\b(?:but|except|keep|leave|instead of|rather than|other than|apart from)\b/iu
 
@@ -66,7 +66,11 @@ export function requestsIssueFiling(
     return false
   }
   const text = frame.turn.userText ?? ''
-  if (/\b(?:do not|don't|never)\s+file\b/iu.test(text)) {
+  if (
+    /\b(?:do not|don['’]t|never|not(?:\s+to)?)\s+(?:file|create)\b|\bno\s+(?:filing|issues)\b/iu.test(
+      text
+    )
+  ) {
     return false
   }
   return text.split(/[.!;\n]+/u).some((sentence) => {
@@ -85,8 +89,49 @@ export function requestsIssueFiling(
   })
 }
 
+/** A project mention needs an unnegated instruction containing the issue's own title. */
+export function requestsScopedIssue(frame: CallFrame, title: unknown): boolean {
+  const text = frame.turn?.userText ?? ''
+  if (
+    frame.bot !== undefined ||
+    frame.turn?.origin !== 'user' ||
+    typeof title !== 'string' ||
+    /\b(?:do not|don['’]t|never|not(?:\s+to)?)\s+(?:file|create)\b|\bno\s+(?:filing|issues)\b/iu.test(
+      text
+    ) ||
+    /\b(?:says?|said|wrote|writes?|suggests?|suggested|reports?|reported)\s*:|^\s*[“”"`>]/imu.test(
+      text
+    )
+  ) {
+    return false
+  }
+  const titleWords = words(title)
+  if (titleWords.length < 3) {
+    return false
+  }
+  const titlePattern = new RegExp(
+    `(?<![\\p{L}\\p{N}])${titleWords.join('[^\\p{L}\\p{N}]+')}(?![\\p{L}\\p{N}])`,
+    'iu'
+  )
+  return text.split(/[.!;\n]+/u).some((clause) => {
+    if (!titlePattern.test(clause.normalize('NFKC'))) {
+      return false
+    }
+    const instruction = clause.normalize('NFKC').replace(titlePattern, 'requested-title').trim()
+    const filing = /^(?:please\s+)?(?:and\s+)?(?:file|create)\b/iu.test(clause.trim())
+    if (filing) {
+      return unconditionalIssueRequest(instruction)
+    }
+    return (
+      /^(?:please\s+)?(?:and\s+)?(?:build|implement|fix|change|add|remove|show|make|update|remember)\b/iu.test(
+        clause.trim()
+      ) && unconditionalIssueRequest(instruction)
+    )
+  })
+}
+
 function unconditionalIssueRequest(text: string): boolean {
-  return !/\b(?:if|unless|once|before|after|when)\b|\b(?:do not|don't|never|not)\s+(?:file|create|build|implement|fix|change|add|remove|show|make|update)\b|\?/iu.test(
+  return !/\b(?:if|unless|once|before|after|when|as soon as)\b|\b(?:do not|don['’]t|never|not(?:\s+to)?)\s+(?:file|create|build|implement|fix|change|add|remove|show|make|update)\b|\bno\s+(?:filing|issues)\b|\?/iu.test(
     text
   )
 }
@@ -154,6 +199,15 @@ function requestedStatus(clause: string, status: z.infer<typeof STATUS_EDIT>): b
   return !UNSURE.test(clause)
 }
 
+function directStatusCommand(clause: string): boolean {
+  const command = clause
+    .split(/\b(?:but|except|keep|leave|instead of|rather than|other than|apart from)\b/iu)[0]
+    .trim()
+  return /^(?:please\s+)?(?:and\s+)?(?:close|complete|cancel|mark)\s+(?:the\s+)?(?:merged\s+)?(?:issues?\s+)?[\p{L}][\p{L}\p{N}]*-\d+(?:\s*(?:,|and)\s*[\p{L}][\p{L}\p{N}]*-\d+)*(?:\s+in\s+[\p{L}\p{N}_.:/-]+)?(?:\s+(?:as\s+)?(?:done|complete|canceled|cancelled))?(?:\s*,?\s+(?:both|they)\s+are\s+merged)?(?:\s+(?:as|because(?:\s+it(?:['’]s|\s+is))?)\s+(?:a\s+)?(?:duplicate|not wanted|no longer wanted|already fixed|already built|cannot reproduce|can['’]t reproduce|won['’]t do|wont_do|already_fixed|cannot_reproduce))?[.!]?$/iu.test(
+    command
+  )
+}
+
 type CreatedIssue = {
   pluginKey: string
   turnId: string
@@ -218,6 +272,10 @@ export class AvatarIssueRequests {
     if (!edit.success) {
       return false
     }
+    const text = frame.turn.userText ?? ''
+    if (/\b(?:says?|said|wrote|writes?|reports?|reported)\s*:|:\s*\n|^\s*[>`]/imu.test(text)) {
+      return false
+    }
     const commands = clauses(frame.turn)
     if (
       projectInScope &&
@@ -228,6 +286,7 @@ export class AvatarIssueRequests {
         }
         return (
           CLOSE_COMMAND.test(clause) &&
+          directStatusCommand(clause) &&
           mentionsWholeWord(clause, edit.data.id) &&
           !CLOSE_EXCLUSION.test(clause.slice(0, idIndex)) &&
           requestedStatus(clause, edit.data)

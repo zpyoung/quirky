@@ -9,6 +9,7 @@ import { buildTurnScope, mentionsWholeWord } from './avatar-turn-scope'
 import {
   issueContentMatch,
   requestsIssueFiling,
+  requestsScopedIssue,
   requestsWorkstreamIssue
 } from './avatar-issue-request'
 
@@ -114,7 +115,7 @@ export async function planPluginCreation(
   if (action.createSummary === undefined && !issueUpdate) {
     return null
   }
-  const identity = await creationProject(svc, frame, params.projectKey)
+  const identity = await avatarPluginProject(svc, frame, params.projectKey)
   const content = issueContentMatch(frame, params.input)
   const dictatedIssue =
     identity !== null &&
@@ -167,7 +168,11 @@ export async function planPluginCreation(
     context: identity?.context ?? { workstreamId: null, repoId: null, projectId: null },
     inScope: issueUpdate
       ? requestedIssueUpdate
-      : (identity?.inScope ?? false) || dictatedIssue || namedWorkstream,
+      : ((identity?.inScope ?? false) &&
+          content === 'exact' &&
+          requestsScopedIssue(frame, params.input.title)) ||
+        dictatedIssue ||
+        namedWorkstream,
     summary: `${summary} in ${identity?.label ?? params.projectKey}${host}`,
     actionDetails: Object.entries(params.input).map(
       ([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`
@@ -328,7 +333,8 @@ async function namesWorkstreamProject(
   return matches.length === 1 && matches[0].projectKey === projectKey
 }
 
-async function creationProject(
+/** Resolves the plugin's project on its owning host; names alone never authorize a write. */
+export async function avatarPluginProject(
   svc: AvatarGateServices,
   frame: CallFrame,
   projectKey: string

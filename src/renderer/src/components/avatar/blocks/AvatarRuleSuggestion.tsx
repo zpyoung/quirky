@@ -7,6 +7,7 @@ import { DecisionActionError } from './AvatarDecisionControls'
 import { AvatarRuleCoveragePicker, narrowedCoverage } from './AvatarRuleCoverage'
 import { AvatarRuleKindTag, AvatarRuleScopeChip } from './AvatarRuleScopeChip'
 import { useAvatarVerb } from './use-avatar-verb'
+import { AvatarRuleFieldList } from './AvatarRuleConfirm'
 
 /**
  * A rule the avatar proposed. Nothing widens until you tap "Make it a rule"; "Not now" only hides
@@ -43,6 +44,7 @@ export function AvatarRuleSuggestion({ rule }: { rule: AvatarRule }): React.JSX.
           onChange={setChosenKinds}
         />
       ) : null}
+      <AvatarRuleFieldList rule={rule} />
       <div className="flex flex-wrap gap-1.5">
         <Button
           type="button"
