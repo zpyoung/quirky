@@ -84,9 +84,10 @@ export async function uploadFileWithWindow(
         options?.signal?.reason instanceof Error
           ? options.signal.reason
           : Object.assign(new Error('Upload aborted'), { name: 'AbortError' })
+      // Why: destroying the stream closes the handle; a later close() resolves before the fd shuts
+      void closeHandle().catch(() => {})
       readStream?.destroy(reason)
       writeStream?.destroy()
-      void closeHandle().catch(() => {})
     }
     options?.signal?.addEventListener('abort', abortTransfer, { once: true })
     if (options?.signal?.aborted) {
@@ -98,6 +99,7 @@ export async function uploadFileWithWindow(
         throw error
       })
       const writeDone = finished(writeStream, { cleanup: true }).catch((error: unknown) => {
+        void closeHandle().catch(() => {})
         readStream?.destroy(error instanceof Error ? error : undefined)
         throw error
       })
@@ -119,8 +121,9 @@ export async function uploadFileWithWindow(
   } finally {
     sessionClosed.release()
     writeStreamErrors?.markTransferSettled()
+    const localClose = closeHandle()
     readStream?.destroy()
     writeStream?.destroy()
-    await closeHandle()
+    await localClose
   }
 }
