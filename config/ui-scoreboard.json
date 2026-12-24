@@ -150,6 +150,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "ask-submit-grey",
+      "sourceSha": "144181107464f431cee7773001ef78b660015540",
+      "runId": 51562525909,
+      "specs": ["tests/e2e/ask-card-submit-gate.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "issues-agent-and-remote",
       "sourceSha": "e5af1eab9a75e280b893ac73e845a25083776c64",
       "runId": 49306262037,
