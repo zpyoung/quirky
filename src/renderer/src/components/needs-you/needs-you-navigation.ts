@@ -16,7 +16,7 @@ import {
   PLUGIN_CONSENT_SOURCE_KIND,
   parseHoldKey
 } from '../../../../shared/avatar/avatar-hold-keys'
-import { usePluginApprovalRequest } from '../settings/plugin-approval-request'
+import { openPluginReview } from '../settings/open-plugin-review'
 import type { NeedsYouEntry } from '@/store/slices/needs-you/needs-you-view'
 import { isRemoteEntry } from './needs-you-presentation'
 
@@ -157,8 +157,7 @@ export function goToNeedsYouSource(entry: NeedsYouEntry): boolean {
     if (!local) {
       return false
     }
-    usePluginApprovalRequest.setState({ consentPluginKey: item.source.id })
-    store.openSettingsTarget({ pane: 'plugins', repoId: null })
+    openPluginReview(item.source.id)
     return true
   }
   switch (item.kind) {

@@ -4,10 +4,9 @@ import { Button } from '@/components/ui/button'
 import { SECURITY_SURFACE_CLASS } from '@/components/ui/security-surface'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
-import { useAppStore } from '@/store'
 import { ensurePluginPanelsLoaded, usePluginPanelsStore } from '@/store/plugin-panels'
 import type { PluginHostListEntry } from '../../../../preload/api-types'
-import { usePluginApprovalRequest } from '../settings/plugin-approval-request'
+import { openPluginReview } from '../settings/open-plugin-review'
 import PluginPanel from '../right-sidebar/PluginPanel'
 
 type PluginMainTabProps = {
@@ -21,14 +20,6 @@ type ServiceStatusPush = { state: PluginHostService['state']; detail?: string }
 
 function pluginKeyFromTabKey(tabKey: string): string {
   return tabKey.slice('plugin:'.length).split('/')[0] ?? tabKey
-}
-
-/** Takes the person to the plugin's permission review on the Plugins page; enabling never skips it. */
-function openPluginReview(pluginKey: string): void {
-  usePluginApprovalRequest.setState({ consentPluginKey: pluginKey })
-  const { openSettingsPage, openSettingsTarget } = useAppStore.getState()
-  openSettingsPage()
-  openSettingsTarget({ pane: 'plugins', repoId: null, sectionId: 'plugins' })
 }
 
 function formatRetryCountdown(remainingMs: number): string {

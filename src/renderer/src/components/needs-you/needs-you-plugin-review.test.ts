@@ -18,12 +18,12 @@ const entry: NeedsYouEntry = {
     hostId: 'local',
     remoteItemId: null,
     kind: 'approval',
-    source: { kind: PLUGIN_CONSENT_SOURCE_KIND, id: 'quirky.workstreams' },
-    originalText: 'Workstreams is paused until you review its update',
+    source: { kind: PLUGIN_CONSENT_SOURCE_KIND, id: 'quirky.issues' },
+    originalText: 'Issues is paused until you review its update',
     floor: 'approval',
     blocked: true,
     informational: false,
-    holdKey: 'plugin-approval:local:quirky.workstreams:host:consent%3Aupdated',
+    holdKey: 'plugin-approval:local:quirky.issues:host:consent%3Aupdated',
     directNotice: null,
     summary: null,
     deadlineAt: 0,
@@ -45,11 +45,13 @@ describe('plugin review from Needs you', () => {
     expect(entry.item.answerShape).toBe('none')
     expect(goToLabelFor(entry.item)).toBe('Review plugin update')
     expect(goToNeedsYouSource(entry)).toBe(true)
+    expect(useAppStore.getState().activeView).toBe('settings')
     expect(useAppStore.getState().settingsNavigationTarget).toEqual({
       pane: 'plugins',
-      repoId: null
+      repoId: null,
+      sectionId: 'plugins'
     })
-    expect(usePluginApprovalRequest.getState().consentPluginKey).toBe('quirky.workstreams')
+    expect(usePluginApprovalRequest.getState().consentPluginKey).toBe('quirky.issues')
   })
 
   it('never opens local plugin consent for a review belonging to another host', () => {
@@ -59,6 +61,7 @@ describe('plugin review from Needs you', () => {
         host: { hostKey: 'runtime:server', environmentId: 'server', label: 'Server' }
       })
     ).toBe(false)
+    expect(useAppStore.getState().activeView).not.toBe('settings')
     expect(usePluginApprovalRequest.getState().consentPluginKey).toBeNull()
   })
 })
