@@ -28,6 +28,46 @@ import {
 
 vi.mock('electron', () => ({}))
 
+async function beginWorkerStart() {
+  const world = await harness()
+  let markStarting!: () => void
+  const starting = new Promise<void>((resolve) => {
+    markStarting = resolve
+  })
+  let finishStart!: () => void
+  const startGate = new Promise<void>((resolve) => {
+    finishStart = resolve
+  })
+  world.orchestration.dispatchWorker = vi.fn(async () => {
+    markStarting()
+    await startGate
+    return { status: 'dispatched' as const, dispatchId: 'dispatch-1' }
+  })
+  world.service.registerKind(
+    watcherKind({
+      decide: () => ({ action: action('revision-1') }),
+      // objective dispatches report any throw from the start as not landed
+      execute: async (_action, context) => {
+        try {
+          await context.dispatchWorker({ spec: 'Finish the objective.' })
+          return { effect: 'landed' as const }
+        } catch (error) {
+          return { effect: 'not-landed' as const, reason: String(error) }
+        }
+      }
+    })
+  )
+  const enrolled = await world.service.enroll(input)
+  if (enrolled.status !== 'enrolled') {
+    throw new Error('Expected enrollment')
+  }
+  const watcherId = enrolled.entry.enrollment.watcherId
+  const row = (await world.service.fleet()).entries[0]!
+  const tick = world.service.reconcileForTesting(watcherId)
+  await starting
+  return { world, watcherId, row, tick, finishStart }
+}
+
 describe('Heimdall kernel terminal and local recovery lifecycle', () => {
   it('rejects kind-invalid enrollment state before persistence', async () => {
     const world = await harness()
@@ -447,6 +487,45 @@ describe('Heimdall kernel terminal and local recovery lifecycle', () => {
     ])
     expect(ledger.entries.filter((entry) => entry.kind === 'turn')).toHaveLength(1)
     expect(resolveOutcome).not.toHaveBeenCalled()
+    await world.service.stopForShutdown()
+  })
+
+  it('keeps tracking a worker whose start finishes while a pause is waiting', async () => {
+    const { world, watcherId, row, tick, finishStart } = await beginWorkerStart()
+    const pause = world.service.command({
+      target: row.target,
+      expectedOwner: row.ownerFence,
+      command: { kind: 'pause' }
+    })
+    await vi.waitFor(async () => {
+      expect(await world.service.debugReport(watcherId)).toMatchObject({
+        runner: { controlPending: 'pause' }
+      })
+    })
+    finishStart()
+    await tick
+    await expect(pause).resolves.toMatchObject({ status: 'applied' })
+    await world.service.reconcileForTesting(watcherId)
+
+    const ledger = world.service.ledger(watcherId)
+    expect(getInFlightAttempts(ledger)).toEqual([
+      expect.objectContaining({ state: 'running', dispatchId: 'dispatch-1' })
+    ])
+    expect(ledger.entries.filter((entry) => entry.kind === 'turn')).toHaveLength(1)
+    expect(world.orchestration.dispatchWorker).toHaveBeenCalledOnce()
+    await world.service.stopForShutdown()
+  })
+
+  it('tracks a worker whose start finishes after a suspend without charging suspended time', async () => {
+    const { world, watcherId, tick, finishStart } = await beginWorkerStart()
+    world.service.suspend()
+    finishStart()
+    await tick
+
+    expect(getInFlightAttempts(world.service.ledger(watcherId))).toEqual([
+      expect.objectContaining({ state: 'running', dispatchId: 'dispatch-1' })
+    ])
+    expect(world.budgetClock.current(watcherId)).toBeNull()
     await world.service.stopForShutdown()
   })
 
