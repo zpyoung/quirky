@@ -43,44 +43,132 @@ export function parseClaudeBashApproval(prompt: string | undefined): string | nu
 export function claudeBashApprovalSelection(
   screen: Pick<RuntimeTerminalRead, 'tail' | 'draft'>,
   command: string
-): { selected: number; deny: number } | null {
+): { selected: number; deny: number; labels: string[] } | null {
   const lines = screen.tail.filter((line) => line.trim() !== '')
   const question = lines.findLastIndex((line) => line.trim() === 'Do you want to proceed?')
   const heading = lines.findLastIndex((line) => line.trim() === 'Bash command')
-  const footer = lines.at(-1)
+  const footer = lines.findLastIndex((line) =>
+    /^\s*(?:tab to amend|ctrl\+x r to report\b)/i.test(line)
+  )
   if (
     screen.draft?.trim() ||
     heading === -1 ||
     question === -1 ||
     heading >= question ||
-    !footer ||
-    !/tab to amend.*esc to cancel/i.test(footer) ||
-    !claudePermissionDialogVisible(lines)
+    footer === -1 ||
+    footer <= question ||
+    !/^(?:tab to amend|ctrl\+x r to report unwanted prompt).*esc to cancel$/i.test(
+      lines.slice(footer).join(' ').replace(/\s+/g, ' ').trim()
+    )
   ) {
     return null
   }
-  // ink reflows commands and adds a gutter independently of terminal soft wraps
-  const body = lines
+  const bodyLines = lines
     .slice(heading + 1, question)
     .join('\n')
-    .replace(/^\s*│ ?/gm, '')
-    .replace(/\s/g, '')
-  const unwrapped = command.replace(/\s/g, '')
-  if (!body.includes(unwrapped)) {
+    .split('\n')
+  const gutter = bodyLines.findIndex((line) => /^\s*│/.test(line))
+  const commandLines: string[] = []
+  if (gutter !== -1) {
+    let index = gutter
+    while (index < bodyLines.length && /^\s*│/.test(bodyLines[index])) {
+      commandLines.push(bodyLines[index].replace(/^\s*│ ?/, ''))
+      index += 1
+    }
+    let warning = false
+    let separated = false
+    let timeoutNotice = false
+    for (const line of bodyLines.slice(index)) {
+      if (/^\s*[╌─-]+\s*$/.test(line)) {
+        separated = true
+        warning = false
+      } else if (
+        separated &&
+        /^\s*│\s*(?:Dangerous rm operation on possibly-empty variable path:|Claude Code\b)/.test(
+          line
+        )
+      ) {
+        warning = true
+      } else if (/^\s*│/.test(line)) {
+        if (!warning) {
+          return null
+        }
+      } else {
+        warning = false
+        if (/^\s*(?:⚠\s*)?Claude Code will automatically block this request\b/.test(line)) {
+          timeoutNotice = true
+        }
+        if (!timeoutNotice && line.trim() !== '') {
+          return null
+        }
+      }
+    }
+  } else {
+    const notice = bodyLines.findIndex((line) =>
+      /^\s*(?:⚠\s*)?Claude Code will automatically block this request\b/.test(line)
+    )
+    const block = bodyLines.slice(0, notice === -1 ? undefined : notice)
+    const indent = /^[ \t]*/.exec(block[0] ?? '')?.[0] ?? ''
+    for (const line of block) {
+      if (!line.startsWith(indent)) {
+        return null
+      }
+      commandLines.push(line.slice(indent.length))
+    }
+  }
+  let remaining = command.trim()
+  for (const chunk of commandLines) {
+    if (chunk.trim() === '') {
+      const blankBreak = /^[ \t]*\n/.exec(remaining)?.[0]
+      if (!blankBreak || !remaining.slice(blankBreak.length).startsWith(`${chunk}\n`)) {
+        return null
+      }
+      remaining = remaining.slice(blankBreak.length + chunk.length)
+      continue
+    }
+    if (!remaining.startsWith(chunk)) {
+      // hard newlines and blank lines disappear at paint boundaries; argument spacing does not
+      const hardBreak = /^[ \t]*\n(?:[ \t]*\n)*/.exec(remaining)?.[0]
+      const separator = hardBreak ?? (remaining.startsWith(` ${chunk}`) ? ' ' : '')
+      if (!separator || !remaining.slice(separator.length).startsWith(chunk)) {
+        return null
+      }
+      remaining = remaining.slice(separator.length)
+    }
+    remaining = remaining.slice(chunk.length)
+  }
+  if (remaining !== '') {
     return null
   }
-  const rows = lines
-    .slice(question + 1, -1)
-    .map((line) => /^\s*(❯|›|>)?\s*(\d+)\.\s+(.+?)\s*$/.exec(line))
-  if (rows.length < 2 || rows.some((row, index) => !row || Number(row[2]) !== index + 1)) {
+  const rows: { label: string; selected: boolean }[] = []
+  for (const line of lines.slice(question + 1, footer)) {
+    const row = /^\s*(❯|›|>)?\s*(\d+)\.\s+(.+?)\s*$/.exec(line)
+    if (row) {
+      if (Number(row[2]) !== rows.length + 1) {
+        return null
+      }
+      rows.push({ label: row[3], selected: Boolean(row[1]) })
+    } else {
+      const previous = rows.at(-1)
+      if (!previous || !previous.label.startsWith('Yes,') || !/^\s+[^\s❯›>\d]/.test(line)) {
+        return null
+      }
+      previous.label += ` ${line.trim()}`
+    }
+  }
+  const selected = rows.flatMap((row, index) => (row.selected ? [index] : []))
+  const deny = rows.findIndex((row) => row.label === 'No')
+  if (
+    rows.length < 2 ||
+    rows.length > 4 ||
+    rows[0]?.label !== 'Yes' ||
+    deny === -1 ||
+    deny !== rows.length - 1 ||
+    selected.length !== 1
+  ) {
     return null
   }
-  const selected = rows.flatMap((row, index) => (row?.[1] ? [index] : []))
-  const deny = rows.findIndex((row) => row?.[3] === 'No')
-  if (rows[0]?.[3] !== 'Yes' || deny === -1 || deny !== rows.length - 1 || selected.length !== 1) {
-    return null
-  }
-  return { selected: selected[0], deny }
+  return { selected: selected[0], deny, labels: rows.map((row) => row.label) }
 }
 
 /** Whether Claude's live screen shows the Yes/No tool-permission dialog, not a plan or question. */

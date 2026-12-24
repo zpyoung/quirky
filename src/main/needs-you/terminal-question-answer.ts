@@ -34,6 +34,30 @@ function refuse(message = 'That question changed. Open its terminal to answer it
 }
 
 type TerminalChoice = CodexAsyncChoice & { provider: 'claude' | 'codex'; stamp: string }
+type ClaudeApprovalSelection = NonNullable<ReturnType<typeof claudeBashApprovalSelection>>
+
+/** Allows only the editable grant row's known display change while keeping every choice fenced. */
+function sameApprovalChoices(
+  previous: ClaudeApprovalSelection,
+  current: ClaudeApprovalSelection | null
+): boolean {
+  if (!current || previous.deny !== current.deny) {
+    return false
+  }
+  return previous.labels.every((label, index) => {
+    const next = current.labels[index]
+    if (label === next) {
+      return true
+    }
+    if (index !== 1 || !next) {
+      return false
+    }
+    const editable = previous.selected === 1 ? label : current.selected === 1 ? next : ''
+    const inactive = previous.selected === 1 ? next : label
+    const grant = /^(Yes, and don[’']t ask again for): (.+)$/.exec(editable)
+    return grant !== null && inactive.startsWith(`${grant[1]} ${grant[2]} commands in /`)
+  })
+}
 
 function choiceOf(row: AgentStatusIpcPayload | undefined): TerminalChoice | null {
   if (!row || row.structuredHost || row.providerSessionOnly || row.restoredUnconfirmed) {
@@ -196,7 +220,7 @@ export async function answerTerminalQuestion(
       refuse()
     }
   }
-  let approvalDeny: number | null = null
+  let approvalSelection: ClaudeApprovalSelection | null = null
   const screen = async () => {
     assertLive()
     const read = await runtime.readTerminal(terminal.handle, { screen: true })
@@ -205,8 +229,8 @@ export async function answerTerminalQuestion(
       refuse('The terminal screen is unavailable. Open its terminal to answer this question.')
     }
     if (
-      approvalDeny !== null &&
-      claudeBashApprovalSelection(read, question.title)?.deny !== approvalDeny
+      approvalSelection !== null &&
+      !sameApprovalChoices(approvalSelection, claudeBashApprovalSelection(read, question.title))
     ) {
       refuse()
     }
@@ -290,19 +314,25 @@ export async function answerTerminalQuestion(
     }
     let target = optionIndex
     if (question.provider === 'claude') {
-      const approvalSelection = claudeBashApprovalSelection(currentScreen, question.title)
+      approvalSelection = claudeBashApprovalSelection(currentScreen, question.title)
       if (!approvalSelection) {
         refuse(
           'The permission dialog changed or its full command is not visible. Open the terminal to answer it.'
         )
       }
-      approvalDeny = approvalSelection.deny
       target = optionIndex === 1 ? approvalSelection.deny : 0
     }
     let selected = await waitForSelection()
     while (selected !== target) {
-      const next = selected + (target > selected ? 1 : -1)
-      await write(target > selected ? '\x1b[B' : '\x1b[A', selected)
+      let up = target < selected
+      let next = selected + (up ? -1 : 1)
+      if (approvalSelection !== null && approvalSelection.deny > 1) {
+        const deny = approvalSelection.deny
+        // wrap between endpoints so a failed answer cannot select a broader permission
+        up = selected === 0 || selected === 1
+        next = up ? (selected === 0 ? deny : 0) : selected === deny ? 0 : deny
+      }
+      await write(up ? '\x1b[A' : '\x1b[B', selected)
       selected = await waitForSelection(next)
     }
     await write('\r', target)
