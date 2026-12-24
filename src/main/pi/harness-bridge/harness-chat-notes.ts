@@ -1,0 +1,129 @@
+// The rows that say what a chat's modules are doing. They are plain status rows, so the built-in
+// view, phones and older clients show them too.
+
+import type { HarnessBridgeRefusal } from '../../../shared/harness-bridge/harness-bridge-frames'
+import { harnessModuleContract } from '../../../shared/harness-bridge/harness-module-contracts'
+import type { AgentJournalItemBody } from '../../../shared/agent-session-journal-types'
+import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { HarnessExtensionPlan, HarnessExtensionProblem } from './harness-extension-plan'
+import { describePiBoltBuild, type HarnessModuleStanding } from './harness-module-standing'
+
+export type HarnessChatNotesDeps = {
+  agentName: string
+  apply: (events: ProviderTimelineEvent[]) => void
+  visitItems: (
+    visit: (itemId: string, sequence: number, body: AgentJournalItemBody) => void
+  ) => void
+}
+
+export class HarnessChatNotes {
+  /** What each row says now, so an unchanged one isn't written again. */
+  private readonly written = new Map<string, string>()
+
+  constructor(private readonly deps: HarnessChatNotesDeps) {
+    deps.visitItems((_itemId, _sequence, body) => {
+      if (body.kind === 'status' && body.presentation?.startsWith('harness-')) {
+        this.written.set(body.presentation, body.text)
+      }
+    })
+  }
+
+  /** How this start's modules stand. Modules that simply work say nothing, unless an earlier row
+   *  says they don't. */
+  modules(plan: HarnessExtensionPlan, problem: string | null): void {
+    const notes = problem
+      ? [problem]
+      : plan.standings.flatMap((standing) => this.standingNote(standing, plan) ?? [])
+    if (notes.length > 0) {
+      this.write('harness-modules', notes.join(' '))
+    } else if (this.written.has('harness-modules')) {
+      this.write('harness-modules', `${this.deps.agentName} modules are running.`)
+    }
+  }
+
+  unconfirmed(module: string, waiting: number): void {
+    const { agentName } = this.deps
+    const name = harnessModuleContract(module)?.name ?? module
+    const updates = waiting === 1 ? '1 update' : `${waiting} updates`
+    this.write(
+      `harness-unconfirmed-${module}`,
+      waiting > 0
+        ? `${name}: ${agentName} hasn’t confirmed ${updates} from Quirky.`
+        : `${name}: ${agentName} confirmed every update from Quirky.`
+    )
+  }
+
+  refused(module: string, code: string): void {
+    const name = harnessModuleContract(module)?.name ?? module
+    this.write(
+      `harness-refused-${module}`,
+      `${name}: ${this.deps.agentName} couldn’t apply an update from Quirky (${code}).`
+    )
+  }
+
+  private standingNote(
+    { name, runs, reason }: HarnessModuleStanding,
+    { build }: HarnessExtensionPlan
+  ): string | null {
+    const where = describePiBoltBuild(build)
+    if (runs === 'tested') {
+      return null
+    }
+    if (runs === 'untested') {
+      return `${name} is on, but Quirky hasn’t tested ${where}.`
+    }
+    switch (reason) {
+      case 'does-not-work':
+        return `${name} is off because it doesn’t work with ${where}.`
+      case 'unknown-module':
+        return `${name} is off because this Quirky doesn’t have it.`
+      case 'not-tested':
+      case undefined:
+        return `${name} is off because Quirky hasn’t tested ${where}.`
+    }
+  }
+
+  private write(topic: string, text: string): void {
+    if (this.written.get(topic) === text) {
+      return
+    }
+    this.written.set(topic, text)
+    this.deps.apply([
+      {
+        type: 'item.update',
+        item: topic,
+        scope: 'conversation',
+        body: { kind: 'status', presentation: topic, text }
+      }
+    ])
+  }
+}
+
+export function extensionProblemNote(
+  problem: HarnessExtensionProblem | HarnessBridgeRefusal | 'no-socket' | 'not-connected',
+  agentName: string,
+  plan: HarnessExtensionPlan
+): string {
+  const off = `${agentName} modules are off`
+  switch (problem) {
+    case 'changed':
+      return `${off} because the extension changed since you allowed it. Review it in Settings, Plugins.`
+    case 'unreadable':
+      return `${off} because the extension you allowed couldn’t be read.`
+    case 'not-loadable':
+      return `${off} because the extension can’t start with ${describePiBoltBuild(plan.build)}.`
+    case 'no-socket':
+      return `${off} because Quirky couldn’t open its connection to the extension.`
+    case 'version-unsupported':
+      return `${off} because the extension and this Quirky don’t share a version. Update the plugin or Quirky.`
+    case 'extension-changed':
+      return `${off} because the extension’s file changed while the chat was open.`
+    case 'session-mismatch':
+      return `${off} because the extension answered for a different chat.`
+    case 'not-connected':
+      return `${off} because the extension isn’t connected.`
+    case 'already-connected':
+    case 'invalid-hello':
+      return `${off} because the extension didn’t connect properly.`
+  }
+}

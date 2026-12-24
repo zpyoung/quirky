@@ -20,6 +20,11 @@ import { withNativeChatVisualsEnv } from '../native-chat/native-chat-visuals-del
 import { quirkySkillDelivery } from '../native-chat/shared-skills/shared-skill-quirky-delivery'
 import type { DeclaredProgramStart } from '../runtime/structured-agent-declared-launch-check'
 import type { StructuredAgentLaunchPartResolver } from '../runtime/structured-agent-launch-composition'
+import {
+  planHarnessExtension,
+  type HarnessExtensionPlan
+} from './harness-bridge/harness-extension-plan'
+import { trialLoadHarnessExtension } from './harness-bridge/harness-extension-trial'
 import { sessionIdFromFileName } from '../ai-vault/session-scanner-accumulator'
 import {
   builtInPiRpcProfile,
@@ -38,6 +43,8 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   replacement?: 'unsaved' | 'restore-failed'
   /** A plugin program's gate, which the spawn of `command` goes through. */
   start?: DeclaredProgramStart
+  /** The agent's extension for this start; absent, none is on. */
+  harness?: HarnessExtensionPlan
 }
 export type PiRpcLaunchPartDeps = {
   resolveCommand?: typeof resolveCliCommand
@@ -46,6 +53,9 @@ export type PiRpcLaunchPartDeps = {
   resolveFullAccess?: () => boolean
   /** A plugin agent's profile; absent, built-in Pi under its Command setting. */
   profile?: PiRpcAgentProfile
+  /** Where this host keeps the extensions it approved; absent, none is loaded. */
+  stateDirectory?: string
+  harnessReports?: Parameters<typeof planHarnessExtension>[0]['reports']
 }
 
 /** What the program prints for its version arguments; null when it did not run cleanly. */
@@ -71,7 +81,7 @@ export async function probePiRpcRelease(
   launch: { command: string; cwd: string; env: Record<string, string> },
   profile: PiRpcAgentProfile,
   deps: Pick<PiRpcLaunchPartDeps, 'probeVersion' | 'readVersionOutput'> = {}
-): Promise<{ supported: boolean; takesSkillFlag: boolean }> {
+): Promise<{ supported: boolean; takesSkillFlag: boolean; output?: string }> {
   const spec = { program: launch.command, cwd: launch.cwd, env: launch.env }
   if (profile.versionArgs) {
     const read = deps.readVersionOutput ?? readPiRpcVersionOutput
@@ -80,7 +90,11 @@ export async function probePiRpcRelease(
     const start = profile.pinStart?.()
     const output = start ? await start(launch.command, run) : await run()
     const supported = output !== null && profile.checkVersion(output).supported
-    return { supported, takesSkillFlag: supported && profile.supportsSkillFlag(output ?? '') }
+    return {
+      supported,
+      takesSkillFlag: supported && profile.supportsSkillFlag(output ?? ''),
+      ...(output === null ? {} : { output })
+    }
   }
   let takesSkillFlag = false
   const supported = await (deps.probeVersion ?? probeAgentCliVersion)(spec, (version) => {
@@ -230,6 +244,23 @@ export function piRpcLaunchPart(
       : []
     const extraArgs = [...profile.extraArgs, ...skillRoots.flatMap((root) => ['--skill', root])]
     const start = profile.pinStart?.()
+    const { stateDirectory } = deps
+    const harness =
+      profile.harnessExtension && stateDirectory && release.output !== undefined
+        ? await planHarnessExtension({
+            source: profile.harnessExtension,
+            versionOutput: release.output,
+            stateDirectory,
+            loads: trialLoadHarnessExtension({
+              command,
+              cwd,
+              env: withoutPiCallerEnv(env),
+              versionOutput: release.output,
+              start
+            }),
+            ...(deps.harnessReports ? { reports: deps.harnessReports } : {})
+          })
+        : null
     return {
       launch: {
         command,
@@ -237,6 +268,7 @@ export function piRpcLaunchPart(
         fullAccess: deps.resolveFullAccess?.() ?? true,
         ...(extraArgs.length ? { extraArgs } : {}),
         ...(start ? { start } : {}),
+        ...(harness ? { harness } : {}),
         previous,
         ...(sessionFile ? { sessionFile } : {}),
         ...(forkFile ? { forkFile } : {}),

@@ -24,6 +24,7 @@ import { withLiveCatalogListing } from '../native-chat/agent-model-catalog/agent
 import type { PiRpcResolvedLaunch } from './rpc-launch-resolution'
 import type { StructuredAgentSessionProviderOpenResult } from '../native-chat/agent-session-wire/structured-agent-session-provider-open-contract'
 import type { AgentSessionProviderHandleLink } from '../../shared/agent-session-provider-handle'
+import type { HarnessSession } from './harness-bridge/harness-session'
 import { PiRpcSessionStartup } from './rpc-session-startup'
 import { builtInPiRpcProfile, type PiRpcAgentProfile } from './rpc-agent-profile'
 import { PiRpcAgentData } from './rpc-agent-data'
@@ -98,7 +99,8 @@ export class PiRpcSession {
     private readonly deps: PiRpcSessionDeps,
     private readonly resolvedLaunch: PiRpcResolvedLaunch,
     /** A new Pi session starts on its config's model; a resumed or forked one keeps its own. */
-    readonly resolvesConfig = false
+    readonly resolvesConfig = false,
+    private readonly harness?: HarnessSession
   ) {
     this.profile = deps.profile ?? builtInPiRpcProfile()
     const name = this.profile.displayName
@@ -178,6 +180,9 @@ export class PiRpcSession {
           this.transcripts.receive(frame)
         } else {
           this.turns.receive(frame)
+          if (frame.type === 'agent_start') {
+            this.harness?.runStarted(this.lane.openTurnId)
+          }
         }
       },
       onClose: (error) => this.fail(error),
@@ -229,6 +234,12 @@ export class PiRpcSession {
       ...(result.reportedOptions.effort ? { effort: result.reportedOptions.effort } : {})
     }
     this.openedLink = result.link ?? null
+    if (result.link) {
+      this.harness?.opened(result.link.handle.nativeId, {
+        apply: (events) => this.lane.apply(events),
+        visitItems: (visit) => this.input.events?.journalItems?.()?.visitItems(visit)
+      })
+    }
     this.optionProof.current = new Map(Object.entries(this.initialOptions))
     void this.startup
       .readAfterOpen(this.generation, result.reportedOptions)
@@ -314,6 +325,7 @@ export class PiRpcSession {
     this.turns.end()
     this.transcripts.close()
     this.subagents.ended(observedAt)
+    this.harness?.close()
     // Owed values land before the seal: a sealed lane ignores them.
     this.data.flush()
     // The lane is sealed once finalized, so the end event travels with the final transfer.
