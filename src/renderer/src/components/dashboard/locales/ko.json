@@ -1,0 +1,8 @@
+{
+  "components": {
+    "agentBoard": {
+      "chatUnavailable": "이 에이전트의 채팅은 여기에서 열 수 없습니다.",
+      "workspaceUnavailable": "이 에이전트의 작업 공간이 사이드바에 없어서 보드에서 열 수 없습니다."
+    }
+  }
+}

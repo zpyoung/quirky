@@ -108,6 +108,7 @@ function sameCard(a: DashboardCard, b: DashboardCard): boolean {
     a.hasReview === b.hasReview &&
     a.review?.number === b.review?.number &&
     a.review?.state === b.review?.state &&
+    a.review?.url === b.review?.url &&
     sameSubagents(a.subagents, b.subagents) &&
     a.startedAt === b.startedAt &&
     a.finishedAt === b.finishedAt &&
@@ -137,7 +138,13 @@ const REVIEW_PRESENTATION = {
   }
 } as const
 
-function ReviewPill({ card }: { card: DashboardCard }): React.JSX.Element | null {
+function ReviewPill({
+  card,
+  onOpenTerminal
+}: {
+  card: DashboardCard
+  onOpenTerminal: (card: DashboardCard) => void
+}): React.JSX.Element | null {
   if (!card.review) {
     return null
   }
@@ -155,7 +162,7 @@ function ReviewPill({ card }: { card: DashboardCard }): React.JSX.Element | null
         return translate('dashboardPopout.card.review.closed', 'Closed review')
     }
   })()
-  return (
+  const pill = (
     <span
       role="img"
       aria-label={`${title} #${card.review.number}`}
@@ -166,6 +173,22 @@ function ReviewPill({ card }: { card: DashboardCard }): React.JSX.Element | null
     >
       <Icon className="size-2.5" aria-hidden />#{card.review.number}
     </span>
+  )
+  const url = card.review.url
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (url) {
+          void window.api.shell.openUrl(url)
+        } else {
+          onOpenTerminal(card)
+        }
+      }}
+      className="shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    >
+      {pill}
+    </button>
   )
 }
 
@@ -323,38 +346,44 @@ export const AgentKanbanCard = memo(
           </>
         ) : null}
 
-        <button
-          type="button"
-          onClick={() => onOpenTerminal(card)}
-          className="flex w-full items-center gap-2 rounded-md text-left text-[11px] text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        >
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-muted-foreground/10 text-muted-foreground transition-colors group-hover:text-foreground"
-                aria-label={card.repoName}
-              >
-                <RepoIconGlyph repoIcon={repoIcon} className="size-3" iconClassName="size-3" />
-              </span>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {card.repoName}
-            </TooltipContent>
-          </Tooltip>
-          <DashboardHostBadge
-            hostKind={card.hostKind}
-            executionHostId={card.executionHostId}
-            hostLabel={card.hostLabel}
-            className="size-[18px] rounded-[5px] bg-muted-foreground/10 transition-colors group-hover:text-foreground"
-          />
-          {worktreeInFooter ? <span className="truncate">{card.worktreeName}</span> : null}
-          <ReviewPill card={card} />
+        <div className="flex w-full items-center gap-2 text-[11px] text-muted-foreground">
+          <button
+            type="button"
+            onClick={() => onOpenTerminal(card)}
+            className="flex min-w-0 items-center gap-2 rounded-md text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-muted-foreground/10 text-muted-foreground transition-colors group-hover:text-foreground"
+                  aria-label={card.repoName}
+                >
+                  <RepoIconGlyph repoIcon={repoIcon} className="size-3" iconClassName="size-3" />
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {card.repoName}
+              </TooltipContent>
+            </Tooltip>
+            <DashboardHostBadge
+              hostKind={card.hostKind}
+              executionHostId={card.executionHostId}
+              hostLabel={card.hostLabel}
+              className="size-[18px] rounded-[5px] bg-muted-foreground/10 transition-colors group-hover:text-foreground"
+            />
+            {worktreeInFooter ? <span className="truncate">{card.worktreeName}</span> : null}
+          </button>
+          <ReviewPill card={card} onOpenTerminal={onOpenTerminal} />
           {displayTimestamp(card) > 0 ? (
-            <span className="ml-auto shrink-0 pl-1 tabular-nums">
+            <button
+              type="button"
+              onClick={() => onOpenTerminal(card)}
+              className="ml-auto shrink-0 rounded-md pl-1 tabular-nums focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
               {formatStartedAgo(displayTimestamp(card), now)}
-            </span>
+            </button>
           ) : null}
-        </button>
+        </div>
       </div>
     )
   },

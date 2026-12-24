@@ -147,6 +147,8 @@ type AgentKanbanBoardProps = {
   /** Header controls rendered before the close button. The in-window host
    *  passes its settings menu; the pop-out renderer has no store to drive it. */
   headerActions?: React.ReactNode
+  /** One-line message about the last card action, shown on the board itself. */
+  notice?: string | null
 }
 
 /** The agent board: status columns fed by a snapshot. Shared by the pop-out
@@ -159,7 +161,8 @@ export function AgentKanbanBoard({
   onRevealAgent = revealAgentViaPopoutRelay,
   onLaunchAgent = launchAgentViaPopoutRelay,
   onClose,
-  headerActions
+  headerActions,
+  notice
 }: AgentKanbanBoardProps): React.JSX.Element {
   const visibleBuckets = useMemo(
     () =>
@@ -246,9 +249,20 @@ export function AgentKanbanBoard({
     (card: DashboardCard) => {
       onAckAgent(card.paneKey, 'explicit')
       clickAcked.current = { paneKey: card.paneKey, stateChangedAt: card.stateChangedAt }
+      if (card.chatProvider || !card.ptyId) {
+        onRevealAgent({
+          repoId: card.repoId,
+          worktreeId: card.worktreeId,
+          executionHostId: card.executionHostId,
+          tabId: card.tabId,
+          leafId: card.leafId,
+          ...(card.chatProvider ? { chat: true as const } : {})
+        })
+        return
+      }
       setOpenedCard(card)
     },
-    [onAckAgent]
+    [onAckAgent, onRevealAgent]
   )
   // Watching the open dialog counts as seeing state changes as they happen —
   // without this, an agent finishing while you watch would re-flag its card.
@@ -312,6 +326,14 @@ export function AgentKanbanBoard({
           onFiltersChange={setFilters}
           searchInputRef={searchInputRef}
         />
+        {notice ? (
+          <p
+            role="alert"
+            className="shrink-0 border-b border-border px-4 py-2 text-[12px] text-destructive"
+          >
+            {notice}
+          </p>
+        ) : null}
         <div className="scrollbar-sleek flex min-h-0 flex-1 overflow-x-auto p-3">
           {/* Auto margins center the capped board and collapse during horizontal overflow. */}
           <div className="mx-auto flex w-full max-w-[1280px] gap-3">

@@ -1,6 +1,9 @@
 import { useEffect } from 'react'
 import { useAppStore, type AppState } from '@/store'
-import { revealDashboardAgent } from './reveal-dashboard-agent'
+import {
+  notifyDashboardAgentWorkspaceUnavailable,
+  revealDashboardAgent
+} from './reveal-dashboard-agent'
 import { runSleepWorktree } from '../sidebar/sleep-worktree-flow'
 import type { RepoIcon } from '../../../../shared/repo-icon'
 import { buildDashboardSnapshot, type DashboardSnapshotState } from './build-dashboard-snapshot'
@@ -133,7 +136,9 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
       return
     }
     return window.api.dashboard.onRevealAgent((args) => {
-      revealDashboardAgent(args)
+      if (!revealDashboardAgent(args)) {
+        notifyDashboardAgentWorkspaceUnavailable()
+      }
     })
   }, [enabled])
 
