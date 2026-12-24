@@ -9,6 +9,7 @@ import type {
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { redactDiagnostic } from '../history/usage-cost-rollup'
+import { sha256Hex } from '../store/pipelines-db'
 import type {
   GateCheckOutcome,
   MemberGateCheckResult,
@@ -25,6 +26,14 @@ export type GateExecutionPorts = {
   runSnapshot(request: ExecutionSnapshotRunRequest): Promise<ExecutionSnapshotRunResult>
   inspectRepository?: (query: RepositoryQuery) => Promise<RepositoryResult>
   nowIso?: () => string
+}
+
+/** Names a member inside a snapshot operation id, which the host caps at a 128-character token. */
+function snapshotOperationMember(memberKey: string): string {
+  // attached members get keys like "attached:0:<repo uuid>::/Users/.../worktree", too long and with slashes.
+  return /^[A-Za-z0-9:._-]{1,32}$/.test(memberKey)
+    ? memberKey
+    : `m${sha256Hex(memberKey).slice(0, 16)}`
 }
 
 export type GateEvaluationSummary = {
@@ -332,7 +341,7 @@ async function evaluateEvidenceGate(
       const baseRef =
         stageState.startingCommitByMember[member.memberKey] ?? stageState.lockedTest!.commitOid
       const baseRun = await ports.runSnapshot({
-        operationId: `${run.runId}_${stage.id}_base_${stageState.attempts + 1}_${member.memberKey}`,
+        operationId: `${run.runId}_${stage.id}_base_${stageState.attempts + 1}_${snapshotOperationMember(member.memberKey)}`,
         projectKey: run.projectKey,
         workspaceId: member.workspaceId,
         hostId: member.hostId,
@@ -383,7 +392,7 @@ async function evaluateEvidenceGate(
 
     // Current snapshot check (with locked-test overlay when fix check runs).
     const currentRun = await ports.runSnapshot({
-      operationId: `${run.runId}_${stage.id}_now_${stageState.attempts + 1}_${member.memberKey}`,
+      operationId: `${run.runId}_${stage.id}_now_${stageState.attempts + 1}_${snapshotOperationMember(member.memberKey)}`,
       projectKey: run.projectKey,
       workspaceId: member.workspaceId,
       hostId: member.hostId,

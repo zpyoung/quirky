@@ -87,7 +87,9 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
       }
       const input = { scopeId: 'ws_1', pipelineId: 'feature', operationId: 'op-read-denied' }
       try {
-        await expect(engine.apply('project:p1', input)).rejects.toThrow('scope_denied')
+        await expect(engine.apply('project:p1', input)).rejects.toThrow(
+          `This workstream has a workspace Quirky wouldn't let Pipelines read for this run: "Repo A", so nothing was started.`
+        )
         expect(runs.getAppliedRun('project:p1', input.operationId)).toBeNull()
         read.mockResolvedValue({
           state: 'git',

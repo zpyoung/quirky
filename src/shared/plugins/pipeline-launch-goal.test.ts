@@ -108,10 +108,11 @@ it('keeps Feature across a project change and sends what I want with the run', a
   )
 })
 
-it('says why a workstream start failed instead of asking for a refresh', async () => {
+it.each([
+  'This workstream has a workspace Pipelines can\'t read: "wrk2-30". It is probably in another project. Start one run per project with "Run pipeline…" on a new workspace in each project.',
+  'This workstream has a workspace Quirky wouldn\'t let Pipelines read for this run: "wrk2-32-copy-a-day-s-summary-as", so nothing was started. If it is in another project, start one run per project with "Run pipeline…" on a new workspace in each project.'
+])('says why a workstream start failed instead of asking for a refresh: %s', async (reason) => {
   const implementation = invoke.getMockImplementation()!
-  const reason =
-    'This workstream has a workspace Pipelines can\'t read: "wrk2-30". It is probably in another project. Start one run per project with "Run pipeline…" on a new workspace in each project.'
   invoke.mockImplementation(async (command, input) => {
     if (input?.action === 'run.apply') {
       throw new Error(reason)

@@ -23,6 +23,11 @@ export async function releaseFailedPipelineStart(
   }
 }
 
+/** Says which workspace Quirky refused at startup, worded so the Pipelines form shows it as written. */
+export function refusedStartupReadMessage(label: string): string {
+  return `This workstream has a workspace Quirky wouldn't let Pipelines read for this run: "${label}", so nothing was started. If it is in another project, start one run per project with "Run pipeline…" on a new workspace in each project.`
+}
+
 /** Reads every Git member's starting commit; the caller rolls back the lease on failure. */
 export async function readPipelineStartingCommits(
   deps: {
@@ -40,21 +45,28 @@ export async function readPipelineStartingCommits(
   await deps.checkScopeProject?.(projectKey, input.snapshot)
   for (const member of input.snapshot.members) {
     if (member.kind === 'git') {
-      const st = await deps.gates.readWorkspaceState({
-        projectKey,
-        workspaceId: member.workspaceId,
-        hostId: member.hostId,
-        ...(deps.gates.supportsScopeReads
-          ? {
-              scope: {
-                runId: input.runId,
-                scopeId: input.snapshot.scopeId,
-                leaseId: input.lease.leaseId,
-                token: input.lease.token
+      const st = await deps.gates
+        .readWorkspaceState({
+          projectKey,
+          workspaceId: member.workspaceId,
+          hostId: member.hostId,
+          ...(deps.gates.supportsScopeReads
+            ? {
+                scope: {
+                  runId: input.runId,
+                  scopeId: input.snapshot.scopeId,
+                  leaseId: input.lease.leaseId,
+                  token: input.lease.token
+                }
               }
-            }
-          : {})
-      })
+            : {})
+        })
+        .catch((error: unknown) => {
+          if (error instanceof Error && error.message === 'scope_denied') {
+            throw new Error(refusedStartupReadMessage(member.label))
+          }
+          throw error
+        })
       if (st.state === 'git' && st.headOid) {
         startingCommitByMember[member.memberKey] = st.headOid
       }
