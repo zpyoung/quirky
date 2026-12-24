@@ -4,6 +4,10 @@ import { translate } from '@/i18n/i18n'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
 import type { InboxItemKind } from '../../../../shared/avatar/avatar-types'
 import { PLUGIN_CONSENT_SOURCE_KIND } from '../../../../shared/avatar/avatar-hold-keys'
+import {
+  NEEDS_YOU_ORIGIN_LABELS,
+  needsYouOriginNames
+} from '../../../../shared/needs-you/needs-you-origin'
 import type {
   NeedsYouAnswerer,
   NeedsYouItem,
@@ -95,15 +99,10 @@ export type NeedsYouOriginPath = {
 /** The row's origin path, `place › agent · project`, with the host named when it isn't this computer. */
 export function needsYouOriginPath(entry: NeedsYouEntry): NeedsYouOriginPath {
   const { item } = entry
-  const origin = item.origin
-  const place =
-    origin?.workstreamLabel ??
-    origin?.loopLabel ??
-    origin?.workspaceLabel ??
-    item.source.workstreamId ??
-    item.source.id
-  const agent = origin?.agentLabel ?? null
-  const project = origin?.projectLabel ?? null
+  const { place, agent, project } = needsYouOriginNames(
+    item,
+    translate(`components.needsYou.origin.${item.kind}`, NEEDS_YOU_ORIGIN_LABELS[item.kind])
+  )
   const host = isRemoteEntry(entry) ? entry.host.label : null
   const full = [host, place, agent, project].filter(Boolean).join(' · ')
   return { icon: originIconFor(item), place, agent, project, host, full }
