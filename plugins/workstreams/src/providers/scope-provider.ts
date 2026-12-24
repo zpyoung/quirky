@@ -337,7 +337,7 @@ export class WorkstreamsScopeProvider {
       projectKey,
       workstreamId: params.scopeId,
       expectedEpoch: params.expectedEpoch,
-      question: `${params.title}\n\n${params.body}`.slice(0, 2000),
+      question: `${check.ws.name}: ${params.title}\n\n${params.body}`.slice(0, 2000),
       options: params.options,
       floor: params.floor === 'required-stage' ? 'irreversible' : null,
       correlationId: params.correlationId,

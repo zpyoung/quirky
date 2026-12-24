@@ -591,4 +591,50 @@ describe('PipelineEngine safety regressions (#1010-#1013) & concurrency', () => 
     expect(runs.getRun('project:p1', run.runId)!.currentStageId).toBe('tech-spec')
     db.close()
   })
+
+  // the owner approved "Discovery: stage-approval / Stage requires explicit owner approval." blind
+  it('files a Discovery approval that says what the stage did and what a yes starts', async () => {
+    const { db, engine, scope } = setupEngine()
+    const filed = vi.spyOn(scope, 'requestDecision')
+    const run = await engine.apply('project:p1', {
+      scopeId: 'ws_1',
+      pipelineId: 'feature',
+      operationId: 'op-card',
+      startStageId: 'discovery'
+    })
+    const adv = await engine.advanceStage('project:p1', {
+      runId: run.runId,
+      stageId: 'discovery',
+      handoffNote: 'The design is written in logic.md'
+    })
+    expect(adv.outcome).toBe('needs-approval')
+    const request = filed.mock.lastCall?.[1]
+    expect(request?.title).toBe('Discovery is waiting for your approval')
+    expect(request?.body).toBe(
+      [
+        'What Discovery was asked to do: Explore requirements and design with the user and write logic.md.',
+        'What it reported: The design is written in logic.md.',
+        'If you approve, Tech spec starts next, then Implement, Simplify, Review and Draft PR.',
+        'Send back keeps it in Discovery.'
+      ].join('\n')
+    )
+    expect(request?.body).not.toContain('Stage requires explicit owner approval')
+    db.close()
+  })
+
+  it('says so on the approval card when the stage left no summary', async () => {
+    const { db, engine, scope } = setupEngine()
+    const filed = vi.spyOn(scope, 'requestDecision')
+    const run = await engine.apply('project:p1', {
+      scopeId: 'ws_1',
+      pipelineId: 'feature',
+      operationId: 'op-card-bare',
+      startStageId: 'discovery'
+    })
+    await engine.advanceStage('project:p1', { runId: run.runId, stageId: 'discovery' })
+    expect(filed.mock.lastCall?.[1].body).toContain(
+      'Its agent left no summary, so open the workstream to see what it did.'
+    )
+    db.close()
+  })
 })

@@ -104,7 +104,11 @@ export const PIPELINE_TOOL_DEFINITIONS = [
       properties: {
         runId: { type: 'string' },
         stageId: { type: 'string' },
-        handoffNote: { type: 'string' }
+        handoffNote: {
+          type: 'string',
+          description:
+            'What this stage produced, in a sentence or two. The owner reads it on the approval card.'
+        }
       }
     }
   },
