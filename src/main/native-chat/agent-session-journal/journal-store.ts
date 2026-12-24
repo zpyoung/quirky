@@ -75,6 +75,7 @@ import type { JournalStopMarks } from './journal-stop-marks'
 import type { JournalContextController } from './journal-context-controller'
 import type { JournalStopAcceptor } from './journal-stop-acceptance'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
+import { linkRewindCheckpointProviderItems } from '../checkpoints/rewind-checkpoint-sqlite'
 import { assertJournalWritable } from './journal-write-guards'
 import {
   confirmJournalRewindUndo,
@@ -449,6 +450,12 @@ export class AgentSessionJournal {
     return {
       write: (db, row) => {
         receipt?.write(db, row)
+        // Until the cut commits, `state` still holds the submissions it drops.
+        linkRewindCheckpointProviderItems(
+          db,
+          this.identity.sessionId,
+          this.state.submissions.values()
+        )
         confirmJournalRewindUndo(db, this.identity.sessionId, operationId, cursor, filesRestored)
       },
       committed: () => receipt?.committed()
