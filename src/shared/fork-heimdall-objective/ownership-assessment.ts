@@ -41,13 +41,13 @@ const FINDING_LEVEL: Record<OwnershipFindingCode, OwnershipFinding['level']> = {
   'owner-unavailable': 'question',
   'ownership-unknown': 'question',
   'declaration-unreadable': 'question',
+  'undeclared-plan': 'question',
   'unplanned-writer': 'question',
   'unreviewed-writer': 'question',
   'unneeded-dependency': 'note',
   'unlisted-paths': 'note',
   unmapped: 'note',
   'undeclared-writer': 'note',
-  'undeclared-plan': 'note',
   sanctioned: 'note',
   'unplanned-paths': 'note',
   'mapping-changed': 'note'
@@ -118,6 +118,10 @@ export function ownershipClaims(args: {
   }
 
   const declarations = args.declaration?.changes ?? []
+  const plannedAnywhere = new Set([
+    ...tasks.flatMap((task) => task.declaredPaths ?? []),
+    ...declarations.flatMap(({ paths }) => paths ?? [])
+  ])
   const declaredPaths = new Map<string, Set<string>>()
   for (const declared of declarations) {
     const task = byKey.get(declared.taskKey)
@@ -132,9 +136,21 @@ export function ownershipClaims(args: {
         ...(isOnlyOne || !declared.paths ? (task.declaredPaths ?? []) : [])
       ])
     ]
-    const paths =
-      named.length === 0 && changedPaths
-        ? changedPaths.filter((path) => objectivePathMatchesTerritory(path, task.territory ?? []))
+    const { territory } = task
+    // A writer built in another file than the plan named is still that writer.
+    const isElsewhere =
+      changed !== null &&
+      declared.role !== 'consumer' &&
+      named.length > 0 &&
+      !named.some((path) => changed.has(path))
+    const paths = isElsewhere
+      ? [...changed].filter(
+          (path) =>
+            !plannedAnywhere.has(path) &&
+            (!territory || objectivePathMatchesTerritory(path, territory))
+        )
+      : named.length === 0 && changedPaths
+        ? changedPaths.filter((path) => objectivePathMatchesTerritory(path, territory ?? []))
         : named
     declaredPaths.set(
       declared.taskKey,
@@ -197,22 +213,11 @@ function independentWriters(
   claims: readonly OwnershipClaim[],
   reaches: (from: string, to: string) => boolean
 ): OwnershipClaim[] {
-  const independent: OwnershipClaim[] = []
-  for (const claim of claims) {
-    const { taskKey } = claim
-    const handsOver = independent.some(
-      (other) =>
-        taskKey !== null &&
-        other.taskKey !== null &&
-        (other.taskKey === taskKey ||
-          reaches(taskKey, other.taskKey) ||
-          reaches(other.taskKey, taskKey))
-    )
-    if (!handsOver) {
-      independent.push(claim)
-    }
-  }
-  return independent
+  const areApart = ({ taskKey: left }: OwnershipClaim, { taskKey: right }: OwnershipClaim) =>
+    left !== right &&
+    (left === null || right === null || !(reaches(left, right) || reaches(right, left)))
+  const independent = claims.filter((claim) => claims.some((other) => areApart(claim, other)))
+  return independent.length > 0 ? independent : claims.slice(0, 1)
 }
 
 function claimScope(

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { lookupOwnership, type OwnershipChange } from '../../packages/plugin-sdk/ownership'
 import { OWNERSHIP_FIXTURE_MAP } from '../../packages/plugin-sdk/ownership-fixtures'
+import { makeAttemptFingerprint } from '../../shared/fork-heimdall/attempt-fingerprint'
 import type { ObjectiveAction } from '../../shared/fork-heimdall-objective/objective-actions'
 import { countOwnershipReview } from '../../shared/fork-heimdall-objective/ownership-decisions'
 import type {
@@ -13,6 +14,8 @@ import type {
 import type { ObjectivePlanTask } from '../../shared/fork-heimdall-objective/plan-schema'
 import type { ObjectiveWorkspaceTarget } from './content-identity'
 import { commitAll } from './objective-git-test-fixtures'
+import { ObjectiveDatabase } from './objective-database'
+import { ObjectiveStore } from './objective-store'
 import { cleanupTemporaryDirectories } from './objective-temp-workspace-test-fixtures'
 import type { OwnershipProvider } from './ownership-lookup'
 import { DEFAULT_OWNERSHIP_MAP_PATH } from './ownership-review-mode'
@@ -53,7 +56,11 @@ const MAP = {
   }))
 }
 
-type Plan = { tasks: ObjectivePlanTask[]; ownership: DeclaredOwnership[] }
+type Plan = {
+  tasks: ObjectivePlanTask[]
+  /** Null for a planner that ignores the request to declare ownership. */
+  ownership: DeclaredOwnership[] | null
+}
 type RunOptions = {
   mode: OwnershipReviewMode | null
   plan: Plan
@@ -62,7 +69,8 @@ type RunOptions = {
   writes?: Record<string, string[]>
   workspace?: 'folder' | 'git'
   provider?: OwnershipProvider
-  hasMap?: boolean
+  /** The map file's content; false for none. */
+  map?: unknown
   tier?: 'express' | 'standard'
 }
 
@@ -120,8 +128,8 @@ async function ownershipHost(options: RunOptions) {
     for (const { authority } of MAP.mechanisms) {
       authority.modules.forEach(({ path }) => write(path, `// ${path}\n`))
     }
-    if (options.hasMap !== false) {
-      write(DEFAULT_OWNERSHIP_MAP_PATH, JSON.stringify(MAP))
+    if (options.map !== false) {
+      write(DEFAULT_OWNERSHIP_MAP_PATH, JSON.stringify(options.map ?? MAP))
     }
     if (target.kind === 'git') {
       await commitAll(root, 'ownership map')
@@ -130,7 +138,7 @@ async function ownershipHost(options: RunOptions) {
   const report = ({ tasks, ownership }: Plan) => ({
     plan: tasks,
     assumptions: [],
-    ...(options.mode === null || options.mode === 'off'
+    ...(options.mode === null || options.mode === 'off' || ownership === null
       ? {}
       : { ownership: { version: 1, changes: ownership } })
   })
@@ -479,7 +487,7 @@ describe('ownership review of a running objective', () => {
     const run = await ownershipHost({
       mode: 'advisory',
       plan: CONSUMER,
-      hasMap: false,
+      map: false,
       provider: async () => {
         throw new Error('stale_generation')
       }
@@ -488,5 +496,131 @@ describe('ownership review of a running objective', () => {
 
     expect(landed(run)).toBe(1)
     expect(codes(run)).toEqual(['owner-unavailable'])
+  })
+
+  it('treats a map the lookup would refuse as no map, without failing the run', async () => {
+    const { mechanisms, ...rest } = MAP
+    const run = await ownershipHost({
+      mode: 'advisory',
+      plan: CONSUMER,
+      map: { ...rest, mechanisms: mechanisms.map(({ aliases: _aliases, ...entry }) => entry) }
+    })
+    await run.run()
+
+    expect(landed(run)).toBe(1)
+    expect(codes(run)).toEqual(['ownership-unknown'])
+  })
+
+  it('asks about a plan that declares nothing at all, once for the same tasks', async () => {
+    const run = await ownershipHost({ mode: 'enforce', plan: { ...CONSUMER, ownership: null } })
+    const approval = await heldApproval(run)
+    expect(approval.summary).toContain('The plan declares no ownership')
+
+    run.approve(approval)
+    await run.run()
+    expect(landed(run)).toBe(1)
+  })
+
+  it('asks the owner about a new draft once, however often the active plan is read with it', async () => {
+    const provider = vi.fn<OwnershipProvider>(async () => null)
+    const run = await ownershipHost({ mode: 'advisory', plan: CONSUMER, provider })
+    while (run.detail().revisions[0]?.status !== 'approved') {
+      await run.tick()
+    }
+    run.host.objectiveStore.ingestPlan({
+      watcherId: run.watcherId,
+      revisionNumber: 2,
+      dispatchId: 'planner-2',
+      report: { plan: NEW_EXPORT.tasks, assumptions: [] },
+      digest: 'draft-2',
+      createdAtMs: 1
+    })
+    provider.mockClear()
+    const { kind, enrollment } = run
+    await kind.read(enrollment(), { fresh: true })
+    await kind.read(enrollment(), { fresh: true })
+
+    expect(provider).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets a repair that no longer fits the plan be rejected instead of waiting for ever', async () => {
+    const run = await ownershipHost({ mode: 'enforce', plan: CONSUMER })
+    while (run.detail().revisions[0]?.status !== 'approved') {
+      await run.tick()
+    }
+    const { objectiveStore } = run.host
+    const patch = objectiveStore.ingestPlanPatch({
+      watcherId: run.watcherId,
+      revisionId: run.detail().revisions[0].id,
+      dispatchId: 'repair-1',
+      repairOrdinal: 1,
+      report: {
+        repair: { upsertTasks: [planTask('retry', { deps: ['gone'] })], dropTaskKeys: [] },
+        assumptions: []
+      },
+      createdAtMs: 1
+    })
+    let waiting = await run.tick()
+    while (waiting.held === undefined) {
+      waiting = await run.tick()
+    }
+    expect(waiting).toMatchObject({ action: { kind: 'apply-plan-patch' } })
+    run.approve(waiting.action)
+    await run.tick()
+
+    expect(objectiveStore.getPlanPatch(patch.id)?.status).toBe('rejected')
+  })
+
+  it('asks again when saving an approval failed, instead of waiting for ever', async () => {
+    const run = await ownershipHost({ mode: 'enforce', plan: TWO_RETRIES })
+    const approval = await heldApproval(run)
+    run.approve(approval)
+    run.entries.push({
+      eventId: 'failed-save',
+      watcherId: run.watcherId,
+      atMs: 1,
+      origin: 'owner',
+      class: 'fact',
+      kind: 'attempt',
+      attemptId: 'failed-save',
+      fingerprint: makeAttemptFingerprint(
+        approval.contentIdentity,
+        approval.kind,
+        approval.evidenceKey
+      ),
+      action: approval,
+      state: 'settled',
+      effect: 'not-landed',
+      reason: 'database is locked'
+    })
+
+    run.approve(await heldApproval(run))
+    await run.run()
+    expect(landed(run)).toBe(1)
+  })
+
+  it('stores a plan and what it declares together or not at all', () => {
+    const database = new ObjectiveDatabase(':memory:')
+    hosts.push(database)
+    const store = new ObjectiveStore(database)
+    database.connection().exec(`CREATE TRIGGER full BEFORE INSERT ON ownership_declaration
+        BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+    const plan = {
+      watcherId: 'watcher-1',
+      revisionNumber: 1,
+      dispatchId: 'planner-1',
+      report: { plan: TWO_RETRIES.tasks },
+      digest: 'plan-1',
+      createdAtMs: 1
+    }
+    const declared = {
+      declaration: { version: 1 as const, changes: TWO_RETRIES.ownership ?? [] },
+      problem: null
+    }
+
+    expect(() => store.ingestPlan(plan, undefined, declared)).toThrow('disk full')
+    database.connection().exec('DROP TRIGGER full')
+    const { revisionId } = store.ingestPlan(plan, undefined, declared)
+    expect(store.ownership.declaration('watcher-1', revisionId)).toEqual(declared)
   })
 })

@@ -59,8 +59,8 @@ export function plannerOwnershipPrompt(
       ...(open.length > 0 ? ['OPEN OWNERSHIP FINDINGS:', ...new Set(open)] : [])
     ]),
     reportContract: [
-      `Also add one top-level key: "ownership":{"version":${OWNERSHIP_DECLARATION_VERSION},"changes":[{"taskKey","behavior","role":"writer"|"consumer"|"new","paths"?,"contracts"?:[{"plugin","operation","version"}],"rationale"?,"needsWriterResult"?},...]}, at most ${OWNERSHIP_DECLARED_CHANGES_MAX} changes.`,
-      'Add an entry for each task that writes shared state, retries or recovers something, calls a contract above, or adds a mechanism others could reuse. Leave out tasks that do none of that.',
+      `Always add one top-level key: "ownership":{"version":${OWNERSHIP_DECLARATION_VERSION},"changes":[{"taskKey","behavior","role":"writer"|"consumer"|"new","paths"?,"contracts"?:[{"plugin","operation","version"}],"rationale"?,"needsWriterResult"?},...]}, at most ${OWNERSHIP_DECLARED_CHANGES_MAX} changes.`,
+      'Add an entry for each task that writes shared state, retries or recovers something, calls a contract above, or adds a mechanism others could reuse. Leave out tasks that do none of that, and give an empty list when no task does.',
       'behavior is an ID or name above when the task touches that implementation. Give each behavior one writer; every other task is its consumer. Use "new" only when nothing above does the job, with a rationale that says why.',
       'paths are the exact files that carry the behavior. Set needsWriterResult and the matching dependency only when a consumer needs what the writer task changes.',
       COMPARE_RULE

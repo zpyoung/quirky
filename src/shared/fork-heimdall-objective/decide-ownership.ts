@@ -2,7 +2,6 @@ import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Snapshot } from '../fork-heimdall/snapshot'
 import { OWNERSHIP_APPROVAL_SUMMARY_MAX } from './approve-ownership-action'
 import {
-  latestObjectiveAttempt,
   objectiveAttemptDisposition,
   objectiveNoAction,
   type ObjectiveAttempt,
@@ -15,8 +14,21 @@ import {
   ownershipTargetForAction,
   unsettledOwnershipFindings
 } from './ownership-decisions'
+import type { OwnershipFinding } from './ownership-review-types'
 
 const WRITERS_SHOWN_MAX = 32
+const SHORTENED = '\n(Shortened. Read the other findings in the trace.)'
+
+function approvalSummary(findings: readonly OwnershipFinding[]): string {
+  const text = findings
+    .map(({ taskKeys, detail }) =>
+      taskKeys.length > 0 ? `${taskKeys.join(', ')}: ${detail}` : detail
+    )
+    .join('\n')
+  return text.length <= OWNERSHIP_APPROVAL_SUMMARY_MAX
+    ? text
+    : `${text.slice(0, OWNERSHIP_APPROVAL_SUMMARY_MAX - SHORTENED.length)}${SHORTENED}`
+}
 
 /** True when an enforced run still has an unanswered finding about what this action would change. */
 export function ownershipHolds(
@@ -53,18 +65,22 @@ export function decideObjectiveOwnership(
   if (!assessment) {
     return objectiveNoAction('ownership', 'ownership-review-pending', target?.id)
   }
-  const evidenceKey = `ownership:${assessment.target.kind}:${assessment.digest}`
-  const prior = latestObjectiveAttempt(
-    attempts,
-    (candidate) => candidate.kind === 'approve-ownership' && candidate.digest === assessment.digest
-  )
-  const disposition = prior ? objectiveAttemptDisposition(prior.attempt, ledger) : null
+  const dispositions = attempts
+    .filter(
+      ({ action: prior }) =>
+        prior.kind === 'approve-ownership' && prior.digest === assessment.digest
+    )
+    .map(({ attempt }) => objectiveAttemptDisposition(attempt, ledger))
+  const disposition = dispositions.at(-1)
   if (disposition === 'in-flight' || disposition === 'indeterminate') {
     return objectiveNoAction('ownership', 'ownership-approval-in-flight', assessment.digest)
   }
   if (disposition === 'landed') {
     return objectiveNoAction('ownership', 'projection-refresh-pending', assessment.digest)
   }
+  // The gate never repeats a failed key, so a save that failed needs a new one.
+  const failed = dispositions.filter((prior) => prior === 'not-landed').length
+  const evidenceKey = `ownership:${assessment.target.kind}:${assessment.digest}${failed > 0 ? `:retry-${failed}` : ''}`
   const open = unsettledOwnershipFindings(assessment, ownership.decisions)
   const named = new Set(open.flatMap(({ mechanism }) => mechanism?.id ?? []))
   return {
@@ -77,12 +93,7 @@ export function decideObjectiveOwnership(
       evidenceKey,
       target: assessment.target,
       digest: assessment.digest,
-      summary: open
-        .map(({ taskKeys, detail }) =>
-          taskKeys.length > 0 ? `${taskKeys.join(', ')}: ${detail}` : detail
-        )
-        .join('\n')
-        .slice(0, OWNERSHIP_APPROVAL_SUMMARY_MAX),
+      summary: approvalSummary(open),
       writers: assessment.mechanisms
         .filter(({ id }) => named.has(id))
         .flatMap(({ writers }) => writers.map(({ path }) => path))

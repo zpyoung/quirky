@@ -7,6 +7,7 @@ import {
   type OwnershipDecision,
   type OwnershipDeclaration
 } from '../../shared/fork-heimdall-objective/ownership-review-types'
+import type Database from '../sqlite/sync-database'
 import type { ObjectiveDatabase } from './objective-database'
 import { runObjectiveMutation } from './objective-database-transaction'
 import { parseJson } from './objective-store-data'
@@ -74,10 +75,23 @@ export class ObjectiveStoreOwnership {
 
   saveDeclaration(watcherId: string, target: PlanTarget, stored: StoredOwnershipDeclaration): void {
     runObjectiveMutation(this.database, (db) =>
-      db
-        .prepare(`INSERT INTO ownership_declaration (target_kind, target_id, watcher_id, payload_json)
-          VALUES (?, ?, ?, ?) ON CONFLICT (target_kind, target_id) DO NOTHING`)
-        .run(target.kind, target.id, watcherId, JSON.stringify(stored))
+      this.recordDeclaration(db, watcherId, target, stored)
+    )
+  }
+
+  /** Joins the caller's transaction, so no plan is ever stored without what it declared. */
+  recordDeclaration(
+    db: Database.Database,
+    watcherId: string,
+    target: PlanTarget,
+    stored: StoredOwnershipDeclaration
+  ): void {
+    db.prepare(`INSERT INTO ownership_declaration (target_kind, target_id, watcher_id, payload_json)
+      VALUES (?, ?, ?, ?) ON CONFLICT (target_kind, target_id) DO NOTHING`).run(
+      target.kind,
+      target.id,
+      watcherId,
+      JSON.stringify(stored)
     )
   }
 

@@ -1,7 +1,11 @@
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import type { CheckInput } from '../../packages/plugin-sdk/check-results'
-import { ownershipEvidencePaths, type OwnershipMap } from '../../packages/plugin-sdk/ownership'
+import {
+  lookupOwnership,
+  ownershipEvidencePaths,
+  type OwnershipMap
+} from '../../packages/plugin-sdk/ownership'
 import { readHardenedReportBytes } from '../fork-heimdall/hardened-report-file-reader'
 import { objectiveGitCommandForTarget, type ObjectiveWorkspaceTarget } from './content-identity'
 import type { ObjectiveStore } from './objective-store'
@@ -62,10 +66,23 @@ function folderReader(target: ObjectiveWorkspaceTarget): ReadBase {
   }
 }
 
-function isOwnershipMap(map: unknown): map is OwnershipMap {
+const NO_FILES: CheckInput = { kind: 'folder-manifest', manifest: sha256('') }
+
+/** The lookup checks the whole map before it answers, even when nothing is asked. */
+function isOwnershipMap(value: unknown): value is OwnershipMap {
   try {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a wrong shape throws here and reads as unusable; the lookup validates the map in full before answering from it.
-    return ownershipEvidencePaths(map as OwnershipMap).every((path) => typeof path === 'string')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a wrong shape throws here or is refused by the lookup; either way it reads as unusable.
+    const map = value as OwnershipMap
+    const { project, member } = map.scope
+    const answer = lookupOwnership(
+      { version: 1, project, member, input: NO_FILES, changes: [] },
+      {
+        map,
+        grant: { id: 'map-check', revision: '1', project, members: [member] },
+        snapshot: { input: NO_FILES, files: {} }
+      }
+    )
+    return answer.status === 'answered'
   } catch {
     return false
   }

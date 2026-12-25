@@ -925,7 +925,7 @@ shared state, retries something or calls a contract, the behavior, whether the t
 | The mapping is stale, the name fits two owners, or no files are named | question  |
 | A new mechanism, with its reason                                      | question  |
 | A consumer needs the writer's result but doesn't depend on it         | question  |
-| The owner or the map can't answer, or the declaration is unreadable   | question  |
+| The owner or the map can't answer; nothing readable is declared       | question  |
 | The diff changes a writer outside every planned path                  | question  |
 | A shared writer changed and only its author, or nobody, reviewed it   | question  |
 | An approved exception, an unmapped behavior, unplanned files          | note      |

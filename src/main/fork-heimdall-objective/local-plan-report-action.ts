@@ -209,16 +209,9 @@ export async function ingestObjectivePlanReport(args: {
       digest: read.reportDigest,
       createdAtMs: evidence.atMs
     },
-    coverage
+    coverage,
+    readOwnershipDeclaration(read.ownershipDeclaration, report.plan)
   )
-  const ownership = readOwnershipDeclaration(read.ownershipDeclaration, report.plan)
-  if (ownership) {
-    args.objectiveStore.ownership.saveDeclaration(
-      watcherId,
-      { kind: 'revision', id: stored.revisionId },
-      ownership
-    )
-  }
   return {
     effect: 'landed',
     result: {
@@ -404,18 +397,8 @@ async function ingestObjectivePlanRepair(args: {
       createdAtMs: args.evidenceAtMs,
       ...(rejection === null ? {} : { rejection })
     },
-    coverage
+    coverage,
+    readOwnershipDeclaration(args.ownershipDeclaration, repairedPlan(currentPlan, report))
   )
-  const ownership = readOwnershipDeclaration(
-    args.ownershipDeclaration,
-    repairedPlan(currentPlan, report)
-  )
-  if (ownership) {
-    args.objectiveStore.ownership.saveDeclaration(
-      watcherId,
-      { kind: 'patch', id: stored.id },
-      ownership
-    )
-  }
   return repairPatchOutcome(args.action, stored)
 }

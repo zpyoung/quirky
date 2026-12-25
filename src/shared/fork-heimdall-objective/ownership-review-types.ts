@@ -7,7 +7,13 @@ export const OWNERSHIP_DECLARATION_VERSION = 1
 export const OWNERSHIP_DECLARED_CHANGES_MAX = 96
 export const OWNERSHIP_FINDING_PATHS_MAX = 1_000
 const OWNERSHIP_DECLARED_PATHS_MAX = 256
-const TextSchema = z.string().trim().min(1).max(2_000)
+const RationaleSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2_000)
+  // The lookup refuses a whole query over one line break.
+  .transform((text) => text.replace(/\p{Cc}+/gu, ' '))
 const IdSchema = z.string().trim().min(1).max(1_024)
 const TokenSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/u)
 const TimestampSchema = z.number().int().nonnegative()
@@ -34,7 +40,7 @@ export const DeclaredOwnershipSchema = z
       )
       .max(64)
       .optional(),
-    rationale: TextSchema.optional(),
+    rationale: RationaleSchema.optional(),
     needsWriterResult: z.boolean().optional()
   })
   .strict()
@@ -158,7 +164,7 @@ export const ObjectiveOwnershipReviewSchema = z
     mode: OwnershipReviewModeSchema,
     problem: z.string().min(1).nullable(),
     targets: z.array(OwnershipAssessmentSchema),
-    /** Every assessment this objective ever had, oldest first, for reporting. */
+    /** The latest assessments of this objective, oldest first, for reporting. */
     history: z.array(OwnershipAssessmentSchema),
     decisions: z.array(OwnershipDecisionSchema)
   })

@@ -230,6 +230,10 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     get objectiveStore() {
       return host.objectiveStore
     },
+    get kind() {
+      return host.kind
+    },
+    enrollment: watcher,
     get contract() {
       return payload
     },

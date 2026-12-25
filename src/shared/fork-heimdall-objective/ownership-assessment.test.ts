@@ -9,10 +9,11 @@ import {
   type OwnershipTask
 } from './ownership-assessment'
 import { unsettledOwnershipFindings } from './ownership-decisions'
-import type {
-  DeclaredOwnership,
-  OwnershipDecision,
-  OwnershipFinding
+import {
+  OwnershipDeclarationSchema,
+  type DeclaredOwnership,
+  type OwnershipDecision,
+  type OwnershipFinding
 } from './ownership-review-types'
 import { OWNERSHIP_REPLAY_CASES } from './ownership-replay-cases'
 
@@ -152,6 +153,21 @@ describe('ownership of a plan and its diff', () => {
     expect(asks(assess(tasks, changes, { unanswered: true }))).toEqual(['duplicate-writer'])
   })
 
+  it.each([
+    ['store', 'left', 'right'],
+    ['left', 'store', 'right']
+  ])('sees two parallel writers whatever order the plan lists them in (%s, %s, %s)', (...order) => {
+    const deps: Record<string, string[]> = { store: [], left: ['store'], right: ['store'] }
+    const receipt = { behavior: 'pipelines.launch-receipt', role: 'writer', paths: [RUN_STORE] }
+    const [finding, ...others] = assess(
+      order.map((taskKey) => ({ taskKey, deps: deps[taskKey], declaredPaths: [RUN_STORE] })),
+      order.map((taskKey) => ({ ...receipt, taskKey, role: 'writer' as const }))
+    )
+
+    expect(finding).toMatchObject({ code: 'duplicate-writer', taskKeys: ['left', 'right'] })
+    expect(others).toEqual([])
+  })
+
   it('wants a dependency only when the consumer needs what the writer changes', () => {
     const tasks: OwnershipTask[] = [
       { taskKey: 'receipt', deps: [], declaredPaths: [RUN_STORE] },
@@ -181,6 +197,28 @@ describe('ownership of a plan and its diff', () => {
     )
 
     expect(asks(findings)).toEqual(['second-writer'])
+  })
+
+  it('looks at the file a second writer was built in, not only the one the plan named', () => {
+    const built = 'plugins/issues/src/workflows/launch-recovery.ts'
+    const task = { ...retryTask, territory: ['plugins/issues/**'] }
+    const findings = assess([task], [retry], { changedPaths: [built, 'docs/notes.md'] })
+
+    expect(findings).toMatchObject([
+      { code: 'second-writer', paths: [built] },
+      { code: 'unplanned-paths', paths: ['docs/notes.md'] }
+    ])
+  })
+
+  it('can look up a new mechanism whose reason has line breaks', () => {
+    const { changes } = OwnershipDeclarationSchema.parse({
+      version: 1,
+      changes: [
+        { ...retry, behavior: 'archive', role: 'new', rationale: 'Nothing does it.\n\nYet.' }
+      ]
+    })
+
+    expect(asks(assess([retryTask], changes))).toEqual(['new-mechanism'])
   })
 })
 

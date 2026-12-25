@@ -87,7 +87,7 @@ function reviewedOnlyByWriters(
 
 /** Reads, looks up and records. It never starts, stops or approves anything. */
 export class ObjectiveOwnershipReviewer {
-  private readonly lookups = new Map<string, CachedLookup>()
+  private readonly lookups = new Map<string, Map<string, CachedLookup>>()
   private readonly diffs = new Map<
     string,
     {
@@ -103,11 +103,7 @@ export class ObjectiveOwnershipReviewer {
 
   forget(watcherId: string): void {
     this.diffs.delete(watcherId)
-    for (const key of [...this.lookups.keys()].filter((entry) =>
-      entry.startsWith(`${watcherId}:`)
-    )) {
-      this.lookups.delete(key)
-    }
+    this.lookups.delete(watcherId)
   }
 
   /** Undefined while off, so the world, the decisions and the prompts are what they always were. */
@@ -138,9 +134,18 @@ export class ObjectiveOwnershipReviewer {
       }
       const history = ownership.history(watcherId)
       const reliedOnProvider = history.some(({ source }) => source === 'provider')
+      const subjects = await this.subjects(scope, base)
+      const known = this.lookups.get(watcherId)
+      const lookups = new Map(
+        subjects.flatMap(({ target: { kind, id } }) => {
+          const cached = known?.get(`${kind}:${id}`)
+          return cached ? [[`${kind}:${id}`, cached]] : []
+        })
+      )
+      this.lookups.set(watcherId, lookups)
       const targets: OwnershipAssessment[] = []
-      for (const subject of await this.subjects(scope, base)) {
-        targets.push(await this.assess(scope, base, subject, reliedOnProvider))
+      for (const subject of subjects) {
+        targets.push(await this.assess(scope, base, subject, reliedOnProvider, lookups))
       }
       return {
         mode,
@@ -190,11 +195,14 @@ export class ObjectiveOwnershipReviewer {
           attestation: 'ownership-review',
           ...patch.report.repair
         })
-      if (applied && applied.ok) {
+      if (applied) {
         subjects.push({
           target: { kind: 'patch', id: patch.id },
-          tasks: applied.plan,
-          declared: ownership.declaration(watcherId, patch.revisionId, patch.id),
+          // One that no longer fits changes nothing: applying it is what rejects it.
+          tasks: applied.ok ? applied.plan : [],
+          declared: applied.ok
+            ? ownership.declaration(watcherId, patch.revisionId, patch.id)
+            : { declaration: { version: 1, changes: [] }, problem: null },
           changedPaths: null,
           extra: []
         })
@@ -228,7 +236,9 @@ export class ObjectiveOwnershipReviewer {
           ownershipBaselineFingerprint(watcherId)
         )
       }
-      this.diffs.set(watcherId, seen)
+      if (seen.result.ok) {
+        this.diffs.set(watcherId, seen)
+      }
     }
     const subject = {
       target: { kind: 'diff', id: contentIdentity },
@@ -285,7 +295,8 @@ export class ObjectiveOwnershipReviewer {
     scope: ReviewScope,
     base: OwnershipBase | null,
     { target, tasks, declared, changedPaths, extra }: Subject,
-    reliedOnProvider: boolean
+    reliedOnProvider: boolean,
+    lookups: Map<string, CachedLookup>
   ): Promise<OwnershipAssessment> {
     const { enrollment } = scope
     const now = this.objectiveStore.ownership.now()
@@ -296,9 +307,9 @@ export class ObjectiveOwnershipReviewer {
       changedPaths
     })
     const changes = claims.map(({ change }) => change)
-    const cacheKey = `${enrollment.watcherId}:${target.kind}`
-    const key = objectiveResultDigest([target.id, changes])
-    const cached = this.lookups.get(cacheKey)
+    const cacheKey = `${target.kind}:${target.id}`
+    const key = objectiveResultDigest(changes)
+    const cached = lookups.get(cacheKey)
     const isCurrent = cached?.key === key && now - cached.atMs < LOOKUP_REUSE_MS
     const lookup = isCurrent
       ? cached.result
@@ -312,12 +323,16 @@ export class ObjectiveOwnershipReviewer {
             reliedOnProvider
           })
     if (!isCurrent) {
-      this.lookups.set(cacheKey, { key, atMs: now, result: lookup })
+      lookups.set(cacheKey, { key, atMs: now, result: lookup })
     }
 
     const isDeclared = claims.some((claim) => claim.declared !== null)
     const paths = changes.flatMap((change) => change.paths)
     const taskKeys = claims.flatMap(({ taskKey }) => taskKey ?? [])
+    const planned = {
+      taskKeys: tasks.map(({ taskKey }) => taskKey),
+      paths: claims.flatMap(({ taskKey, change }) => (taskKey === null ? [] : change.paths))
+    }
     const findings = [
       ...ownershipFindings({ tasks, claims, answer: lookup.answer }),
       ...extra,
@@ -326,11 +341,11 @@ export class ObjectiveOwnershipReviewer {
             ownershipFinding(
               'declaration-unreadable',
               `The plan's ownership entry can't be read: ${declared.problem}`,
-              { rationale: declared.problem }
+              { ...planned, rationale: declared.problem }
             )
           ]
         : declared === null
-          ? [ownershipFinding('undeclared-plan', 'The plan declares no ownership.')]
+          ? [ownershipFinding('undeclared-plan', 'The plan declares no ownership.', planned)]
           : []),
       ...(lookup.providerProblem !== null
         ? [

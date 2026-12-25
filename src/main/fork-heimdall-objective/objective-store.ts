@@ -21,9 +21,13 @@ import type {
 } from '../../shared/fork-heimdall-objective/plan-schema'
 import type { WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import { readObjectiveConflictSchedulingMode } from './conflict-scheduling-mode'
+import type Database from '../sqlite/sync-database'
 import type { ObjectiveDatabase } from './objective-database'
 import { ObjectiveStoreConflictRecords } from './objective-store-conflict-records'
-import { ObjectiveStoreOwnership } from './objective-store-ownership'
+import {
+  ObjectiveStoreOwnership,
+  type StoredOwnershipDeclaration
+} from './objective-store-ownership'
 import type {
   ActivatePlanArgs,
   ActivatePlanResult,
@@ -226,18 +230,29 @@ export class ObjectiveStore {
     return this.database.databasePath()
   }
 
-  ingestPlan(args: IngestPlanArgs, coverage?: IngestedRequirementCoverage): IngestPlanResult {
-    return this.mutations.ingestPlan(
-      args,
-      coverage &&
-        ((db, revisionId) =>
-          this.requirements.recordIngested(db, {
-            watcherId: args.watcherId,
-            target: { kind: 'revision', id: revisionId },
-            coverage,
-            createdAtMs: args.createdAtMs
-          }))
+  ingestPlan(
+    args: IngestPlanArgs,
+    coverage?: IngestedRequirementCoverage,
+    ownership?: StoredOwnershipDeclaration | null
+  ): IngestPlanResult {
+    return this.mutations.ingestPlan(args, (db, id) =>
+      this.recordBesidePlan(db, args, { kind: 'revision', id }, coverage, ownership)
     )
+  }
+
+  private recordBesidePlan(
+    db: Database.Database,
+    { watcherId, createdAtMs }: Pick<IngestPlanArgs, 'watcherId' | 'createdAtMs'>,
+    target: { kind: 'revision' | 'patch'; id: string },
+    coverage: IngestedRequirementCoverage | undefined,
+    ownership: StoredOwnershipDeclaration | null | undefined
+  ): void {
+    if (coverage) {
+      this.requirements.recordIngested(db, { watcherId, target, coverage, createdAtMs })
+    }
+    if (ownership) {
+      this.ownership.recordDeclaration(db, watcherId, target, ownership)
+    }
   }
 
   activatePlan(args: ActivatePlanArgs): ActivatePlanResult {
@@ -277,19 +292,13 @@ export class ObjectiveStore {
 
   ingestPlanPatch(
     args: Omit<IngestPlanPatchArgs, 'requirementMappings'>,
-    coverage?: IngestedRequirementCoverage
+    coverage?: IngestedRequirementCoverage,
+    ownership?: StoredOwnershipDeclaration | null
   ): ObjectivePlanPatchRecord {
     return ingestPlanPatch(
       this.database,
       coverage ? { ...args, requirementMappings: coverage.mappings } : args,
-      coverage &&
-        ((db, patchId) =>
-          this.requirements.recordIngested(db, {
-            watcherId: args.watcherId,
-            target: { kind: 'patch', id: patchId },
-            coverage,
-            createdAtMs: args.createdAtMs
-          }))
+      (db, id) => this.recordBesidePlan(db, args, { kind: 'patch', id }, coverage, ownership)
     )
   }
 
