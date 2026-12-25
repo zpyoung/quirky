@@ -168,7 +168,10 @@ export class CheckPlanObserver {
       }
     })
     this.remember(sessionId, state)
-    this.begin(sessionId, state)
+    // Before the first turn, so nothing the agent does is missed. Just opening an old chat reads nothing.
+    if (!state.turn || state.running) {
+      this.begin(sessionId, state)
+    }
     if (state.row === null && !state.running) {
       return
     }
