@@ -123,6 +123,10 @@ describe('workspace files', () => {
       'API_TOKEN=hunter2',
       'Run `export GITHUB_TOKEN=hunter2` first.',
       '  - DB_PASSWORD: hunter2',
+      'db_password = hunter2',
+      'github-token: "hunter2"',
+      'const accessToken = "hunter2"',
+      'resetToken: string',
       '{"accessToken": "hunter2", "max_tokens": 4096}',
       'Done.'
     ]
@@ -130,6 +134,7 @@ describe('workspace files', () => {
 
     const artifact = await readText('brief.md')
     expect(artifact?.text).not.toContain('hunter2')
+    expect(artifact?.text).toContain('\nresetToken: string\n')
     expect(artifact?.text).toContain('"max_tokens": 4096}\nDone.')
   })
 

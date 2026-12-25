@@ -909,6 +909,496 @@
     "ko": "이 변경 내용은 더 이상 사용할 수 없습니다. Quirky는 제한된 기간 동안만 보관합니다.",
     "zh": "这些更改已不再可用。Quirky 仅在有限时间内保留它们。"
   },
+  "session.checks.statusPassed": {
+    "es": "Superada",
+    "fr": "Réussie",
+    "ja": "合格",
+    "ko": "통과",
+    "zh": "已通过"
+  },
+  "session.checks.statusFailed": {
+    "es": "Fallida",
+    "fr": "Échouée",
+    "ja": "失敗",
+    "ko": "실패",
+    "zh": "失败"
+  },
+  "session.checks.statusPending": {
+    "es": "En curso",
+    "fr": "En cours",
+    "ja": "実行中",
+    "ko": "실행 중",
+    "zh": "运行中"
+  },
+  "session.checks.statusSkipped": {
+    "es": "Omitida",
+    "fr": "Ignorée",
+    "ja": "スキップ",
+    "ko": "건너뜀",
+    "zh": "已跳过"
+  },
+  "session.checks.statusUnavailable": {
+    "es": "No disponible",
+    "fr": "Indisponible",
+    "ja": "利用不可",
+    "ko": "사용할 수 없음",
+    "zh": "不可用"
+  },
+  "session.checks.statusStale": {
+    "es": "Desactualizada",
+    "fr": "Obsolète",
+    "ja": "古い結果",
+    "ko": "오래된 결과",
+    "zh": "已过期"
+  },
+  "session.checks.statusCanceled": {
+    "es": "Cancelada",
+    "fr": "Annulée",
+    "ja": "キャンセル",
+    "ko": "취소됨",
+    "zh": "已取消"
+  },
+  "session.checks.statusUnverified": {
+    "es": "Sin verificar",
+    "fr": "Non vérifiée",
+    "ja": "未確認",
+    "ko": "확인되지 않음",
+    "zh": "未验证"
+  },
+  "session.checks.reasonInputChanged": {
+    "es": "Los archivos cambiaron desde que se ejecutó",
+    "fr": "Des fichiers ont changé depuis son exécution",
+    "ja": "実行後にファイルが変更されました",
+    "ko": "실행 후 파일이 변경되었습니다",
+    "zh": "运行后文件有更改"
+  },
+  "session.checks.reasonMarkedStale": {
+    "es": "Los archivos cambiaron desde que se ejecutó",
+    "fr": "Des fichiers ont changé depuis son exécution",
+    "ja": "実行後にファイルが変更されました",
+    "ko": "실행 후 파일이 변경되었습니다",
+    "zh": "运行后文件有更改"
+  },
+  "session.checks.reasonConfigChanged": {
+    "es": "Las comprobaciones del repositorio cambiaron desde que se ejecutó",
+    "fr": "Les vérifications du dépôt ont changé depuis son exécution",
+    "ja": "実行後にリポジトリのチェックが変更されました",
+    "ko": "실행 후 저장소의 검사가 변경되었습니다",
+    "zh": "运行后仓库的检查有更改"
+  },
+  "session.checks.reasonRequirementChanged": {
+    "es": "El alcance aprobado cambió desde que se ejecutó",
+    "fr": "Le périmètre approuvé a changé depuis son exécution",
+    "ja": "実行後に承認済みの範囲が変更されました",
+    "ko": "실행 후 승인된 범위가 변경되었습니다",
+    "zh": "运行后已批准的范围有更改"
+  },
+  "session.checks.reasonNotRun": {
+    "es": "No se ha ejecutado con estos archivos",
+    "fr": "Pas encore exécutée sur ces fichiers",
+    "ja": "このファイルではまだ実行されていません",
+    "ko": "이 파일로 아직 실행되지 않았습니다",
+    "zh": "尚未对这些文件运行"
+  },
+  "session.checks.reasonRunsInCi": {
+    "es": "Se ejecuta en CI, que aún no ha informado sobre estos archivos",
+    "fr": "S’exécute en CI, qui n’a encore rien signalé pour ces fichiers",
+    "ja": "CI で実行されます。このファイルの結果はまだありません",
+    "ko": "CI에서 실행되며, 이 파일의 결과는 아직 없습니다",
+    "zh": "在 CI 中运行，尚无这些文件的结果"
+  },
+  "session.checks.reasonPartialRun": {
+    "es": "Solo se ejecutó con algunos de los archivos necesarios",
+    "fr": "Exécutée sur une partie seulement des fichiers requis",
+    "ja": "必要なファイルの一部でのみ実行されました",
+    "ko": "필요한 파일 중 일부에서만 실행되었습니다",
+    "zh": "只对部分所需文件运行过"
+  },
+  "session.checks.reasonNoPermittedCheck": {
+    "es": "El repositorio no tiene ninguna comprobación para esto",
+    "fr": "Le dépôt n’a aucune vérification pour cela",
+    "ja": "リポジトリに該当するチェックがありません",
+    "ko": "저장소에 이에 대한 검사가 없습니다",
+    "zh": "仓库没有对应的检查"
+  },
+  "session.checks.reasonNoCheckMapped": {
+    "es": "Ninguna comprobación cubre este comportamiento",
+    "fr": "Aucune vérification ne couvre ce comportement",
+    "ja": "この動作を確認するチェックがありません",
+    "ko": "이 동작을 다루는 검사가 없습니다",
+    "zh": "没有检查覆盖此行为"
+  },
+  "session.checks.reasonMappedCheckMissing": {
+    "es": "Su comprobación no está en esta lista",
+    "fr": "Sa vérification ne figure pas dans cette liste",
+    "ja": "対応するチェックがこの一覧にありません",
+    "ko": "해당 검사가 이 목록에 없습니다",
+    "zh": "其检查不在此列表中"
+  },
+  "session.checks.reasonChangedFilesUnknown": {
+    "es": "Quirky no puede saber qué archivos necesita",
+    "fr": "Quirky ne peut pas déterminer les fichiers requis",
+    "ja": "必要なファイルを Quirky が特定できません",
+    "ko": "필요한 파일을 Quirky가 알 수 없습니다",
+    "zh": "Quirky 无法确定所需文件"
+  },
+  "session.checks.reasonCheckFilesChanged": {
+    "es": "Este chat cambió los archivos que la definen",
+    "fr": "Ce chat a modifié les fichiers qui la définissent",
+    "ja": "このチャットがチェックの定義ファイルを変更しました",
+    "ko": "이 채팅이 검사를 정의하는 파일을 변경했습니다",
+    "zh": "此聊天更改了定义该检查的文件"
+  },
+  "session.checks.reasonPolicyChanged": {
+    "es": "La lista de quirky.yaml cambió en este chat. Sigue vigente la anterior.",
+    "fr": "La liste de quirky.yaml a changé dans ce chat. La précédente s’applique toujours.",
+    "ja": "このチャットで quirky.yaml の一覧が変更されました。以前の一覧が引き続き適用されます。",
+    "ko": "이 채팅에서 quirky.yaml 목록이 변경되었습니다. 이전 목록이 계속 적용됩니다.",
+    "zh": "此聊天更改了 quirky.yaml 中的列表。之前的列表仍然有效。"
+  },
+  "session.checks.reasonPolicyUnreadable": {
+    "es": "Quirky no puede leer toda la lista de quirky.yaml",
+    "fr": "Quirky ne peut pas lire toute la liste de quirky.yaml",
+    "ja": "quirky.yaml の一覧の一部を読み取れません",
+    "ko": "quirky.yaml 목록의 일부를 읽을 수 없습니다",
+    "zh": "Quirky 无法读取 quirky.yaml 中的全部列表"
+  },
+  "session.checks.reasonLockBusy": {
+    "es": "Había otra comprobación en curso, así que esta no empezó",
+    "fr": "Une autre vérification était en cours, celle-ci n’a pas démarré",
+    "ja": "別のチェックが実行中だったため開始されませんでした",
+    "ko": "다른 검사가 실행 중이어서 시작되지 않았습니다",
+    "zh": "另一项检查正在运行，因此未启动"
+  },
+  "session.checks.reasonHostRestarted": {
+    "es": "Quirky se reinició mientras se ejecutaba",
+    "fr": "Quirky a redémarré pendant son exécution",
+    "ja": "実行中に Quirky が再起動しました",
+    "ko": "실행 중에 Quirky가 다시 시작되었습니다",
+    "zh": "运行期间 Quirky 重新启动"
+  },
+  "session.checks.reasonFilesChangedDuringRun": {
+    "es": "Los archivos cambiaron mientras se ejecutaba",
+    "fr": "Des fichiers ont changé pendant son exécution",
+    "ja": "実行中にファイルが変更されました",
+    "ko": "실행 중에 파일이 변경되었습니다",
+    "zh": "运行期间文件有更改"
+  },
+  "session.checks.reasonInputUnconfirmed": {
+    "es": "Terminó antes de que Quirky pudiera leer los archivos",
+    "fr": "Elle s’est terminée avant que Quirky puisse lire les fichiers",
+    "ja": "Quirky が対象ファイルを読み取る前に終了しました",
+    "ko": "Quirky가 대상 파일을 읽기 전에 끝났습니다",
+    "zh": "在 Quirky 读取所用文件之前已结束"
+  },
+  "session.checks.reasonFolderUnknown": {
+    "es": "Quirky no puede saber en qué carpeta se ejecutó",
+    "fr": "Quirky ne peut pas déterminer le dossier d’exécution",
+    "ja": "実行されたフォルダを Quirky が特定できません",
+    "ko": "실행된 폴더를 Quirky가 알 수 없습니다",
+    "zh": "Quirky 无法确定其运行的文件夹"
+  },
+  "session.checks.reasonEndingUnknown": {
+    "es": "Quirky no vio cómo terminó",
+    "fr": "Quirky n’a pas vu comment elle s’est terminée",
+    "ja": "終了結果を Quirky が確認できませんでした",
+    "ko": "어떻게 끝났는지 Quirky가 확인하지 못했습니다",
+    "zh": "Quirky 未看到其结束状态"
+  },
+  "session.checks.reasonBeingCorrected": {
+    "es": "Hay una corrección automática en curso",
+    "fr": "Une correction automatique est en cours",
+    "ja": "自動修正を実行中です",
+    "ko": "자동 수정이 진행 중입니다",
+    "zh": "正在进行自动修正"
+  },
+  "session.checks.reasonNeedsLiveFailure": {
+    "es": "Solo un fallo real podría mostrarlo, así que Quirky no la ejecuta",
+    "fr": "Seule une panne réelle le montrerait, Quirky ne l’exécute donc pas",
+    "ja": "実際の障害でしか確認できないため、Quirky は実行しません",
+    "ko": "실제 장애로만 확인할 수 있어 Quirky가 실행하지 않습니다",
+    "zh": "只有真实故障才能验证，因此 Quirky 不会运行"
+  },
+  "session.checks.reasonSuggestionOutdated": {
+    "es": "Se sugirió para archivos o comprobaciones anteriores",
+    "fr": "Suggérée pour des fichiers ou vérifications antérieurs",
+    "ja": "以前のファイルまたはチェックに対する提案です",
+    "ko": "이전 파일이나 검사에 대한 제안입니다",
+    "zh": "针对较早的文件或检查提出"
+  },
+  "session.checks.reasonCiCheckMissing": {
+    "es": "CI no la ejecutó",
+    "fr": "La CI ne l’a pas exécutée",
+    "ja": "CI で実行されませんでした",
+    "ko": "CI가 실행하지 않았습니다",
+    "zh": "CI 未运行"
+  },
+  "session.checks.reasonSkippedByRepository": {
+    "es": "El repositorio la omite",
+    "fr": "Le dépôt l’exclut",
+    "ja": "リポジトリの設定で除外されています",
+    "ko": "저장소 설정에서 제외되었습니다",
+    "zh": "仓库设置不运行此检查"
+  },
+  "session.checks.reasonFolderTooLarge": {
+    "es": "La carpeta es demasiado grande para compararla",
+    "fr": "Le dossier est trop volumineux pour être comparé",
+    "ja": "フォルダが大きすぎて比較できません",
+    "ko": "폴더가 너무 커서 비교할 수 없습니다",
+    "zh": "文件夹过大，无法比较"
+  },
+  "session.checks.reasonFolderUnreadable": {
+    "es": "Quirky no puede leer los archivos del espacio de trabajo",
+    "fr": "Quirky ne peut pas lire les fichiers de l’espace de travail",
+    "ja": "ワークスペースのファイルを読み取れません",
+    "ko": "작업 공간의 파일을 읽을 수 없습니다",
+    "zh": "Quirky 无法读取工作区文件"
+  },
+  "session.checks.reasonSnapshotFailed": {
+    "es": "Quirky no puede leer los archivos del espacio de trabajo",
+    "fr": "Quirky ne peut pas lire les fichiers de l’espace de travail",
+    "ja": "ワークスペースのファイルを読み取れません",
+    "ko": "작업 공간의 파일을 읽을 수 없습니다",
+    "zh": "Quirky 无法读取工作区文件"
+  },
+  "session.checks.label": {
+    "es": "Comprobaciones",
+    "fr": "Vérifications",
+    "ja": "チェック",
+    "ko": "검사",
+    "zh": "检查"
+  },
+  "session.checks.passedOf": {
+    "es": "{{passed}} de {{total}} superadas",
+    "fr": "{{passed}} sur {{total}} réussies",
+    "ja": "{{total}} 件中 {{passed}} 件合格",
+    "ko": "{{total}}개 중 {{passed}}개 통과",
+    "zh": "已通过 {{passed}} 项，共 {{total}} 项"
+  },
+  "session.checks.none": {
+    "es": "No queda nada por comprobar",
+    "fr": "Plus rien à vérifier",
+    "ja": "確認が必要なものはありません",
+    "ko": "검사할 항목이 없습니다",
+    "zh": "没有需要检查的内容"
+  },
+  "session.checks.superseded": {
+    "es": "Sustituida por un turno posterior",
+    "fr": "Remplacée par un tour ultérieur",
+    "ja": "後のターンの結果に置き換えられました",
+    "ko": "이후 턴으로 대체됨",
+    "zh": "已被后续轮次取代"
+  },
+  "session.checks.openLog": {
+    "es": "Abrir registro",
+    "fr": "Ouvrir le journal",
+    "ja": "ログを開く",
+    "ko": "로그 열기",
+    "zh": "打开日志"
+  },
+  "session.checks.failedBefore": {
+    "es": "Una ejecución anterior falló antes del cambio",
+    "fr": "Une exécution précédente a échoué avant la modification",
+    "ja": "変更前の実行は失敗していました",
+    "ko": "변경 전 실행은 실패했습니다",
+    "zh": "更改前的运行曾失败"
+  },
+  "session.checks.noFailingRun": {
+    "es": "No se vio ninguna ejecución fallida antes del cambio",
+    "fr": "Aucune exécution en échec n’a été vue avant la modification",
+    "ja": "変更前に失敗した実行は確認されていません",
+    "ko": "변경 전에 실패한 실행이 확인되지 않았습니다",
+    "zh": "更改前未见失败的运行"
+  },
+  "session.checks.omitted": {
+    "es": "{{count}} más sin mostrar",
+    "fr": "{{count}} de plus non affichées",
+    "ja": "他 {{count}} 件は非表示",
+    "ko": "{{count}}개 더 표시되지 않음",
+    "zh": "另有 {{count}} 项未显示"
+  },
+  "session.checks.impactUnknown": {
+    "es": "Quirky no puede saber qué cambió este chat, así que muestra todas las comprobaciones.",
+    "fr": "Quirky ne peut pas déterminer ce que ce chat a modifié : toutes les vérifications sont listées.",
+    "ja": "このチャットの変更内容を特定できないため、すべてのチェックを表示しています。",
+    "ko": "이 채팅의 변경 내용을 알 수 없어 모든 검사를 표시합니다.",
+    "zh": "Quirky 无法确定此聊天的更改，因此列出了所有检查。"
+  },
+  "session.checks.noRequirements": {
+    "es": "Sin requisitos aprobados, aquí no puede verse un comportamiento sin comprobación.",
+    "fr": "Sans exigences approuvées, un comportement non vérifié ne peut pas apparaître ici.",
+    "ja": "承認済みの要件がないため、チェックのない動作はここに表示できません。",
+    "ko": "승인된 요구 사항이 없어 검사가 없는 동작은 여기에 표시할 수 없습니다.",
+    "zh": "没有已批准的需求，因此无法在此显示未被检查覆盖的行为。"
+  },
+  "session.checks.lastKnownRequirements": {
+    "es": "Quirky no puede leer los requisitos aprobados. Estos son los últimos que leyó.",
+    "fr": "Quirky ne peut pas lire les exigences approuvées. Voici les dernières lues.",
+    "ja": "承認済みの要件を取得できません。最後に読み取った内容を表示しています。",
+    "ko": "승인된 요구 사항을 읽을 수 없어 마지막으로 읽은 내용을 표시합니다.",
+    "zh": "Quirky 无法读取已批准的需求，此处为上次读取的内容。"
+  },
+  "session.checks.olderHost": {
+    "es": "El Quirky de este host es anterior y no puede comprobar estos cambios.",
+    "fr": "Le Quirky de cet hôte est plus ancien et ne peut pas vérifier ces modifications.",
+    "ja": "このホストの Quirky は古いため、変更を確認できません。",
+    "ko": "이 호스트의 Quirky가 이전 버전이라 변경 사항을 검사할 수 없습니다.",
+    "zh": "此主机的 Quirky 版本较旧，无法检查这些更改。"
+  },
+  "session.checks.correctionPassed": {
+    "es": "Las comprobaciones fallidas se superaron tras una corrección automática.",
+    "fr": "Les vérifications en échec ont réussi après une correction automatique.",
+    "ja": "失敗したチェックは 1 回の自動修正後に合格しました。",
+    "ko": "실패한 검사가 자동 수정 한 번 후 통과했습니다.",
+    "zh": "失败的检查在一次自动修正后已通过。"
+  },
+  "session.checks.correctionFailed": {
+    "es": "Hay comprobaciones que siguen fallando tras una corrección automática, así que Quirky no siguió.",
+    "fr": "Des vérifications échouent encore après une correction automatique, Quirky s’est donc arrêté là.",
+    "ja": "1 回の自動修正後もチェックが失敗しているため、Quirky はそこで停止しました。",
+    "ko": "자동 수정 한 번 후에도 검사가 실패하여 Quirky가 거기서 멈췄습니다.",
+    "zh": "一次自动修正后检查仍然失败，因此 Quirky 就此停止。"
+  },
+  "session.checks.correctionUnconfirmed": {
+    "es": "Se hizo una corrección automática, pero las comprobaciones a las que se dirigía no se han superado con los archivos finales.",
+    "fr": "Une correction automatique a eu lieu, mais les vérifications concernées n’ont pas réussi sur les fichiers finaux.",
+    "ja": "自動修正が 1 回実行されましたが、対象のチェックは最終的なファイルで合格していません。",
+    "ko": "자동 수정이 한 번 실행되었지만 대상 검사가 최종 파일에서 통과하지 않았습니다.",
+    "zh": "已进行一次自动修正，但相关检查尚未在最终文件上通过。"
+  },
+  "session.checks.correctionStopped": {
+    "es": "Detuviste la corrección automática.",
+    "fr": "Vous avez arrêté la correction automatique.",
+    "ja": "自動修正を停止しました。",
+    "ko": "자동 수정을 중지했습니다.",
+    "zh": "你已停止自动修正。"
+  },
+  "session.checks.correctionNotStarted": {
+    "es": "La corrección automática no se hizo, porque antes llegó tu mensaje o tu orden de detener.",
+    "fr": "La correction automatique n’a pas eu lieu, car votre arrêt ou votre message est arrivé avant.",
+    "ja": "停止またはメッセージが先に届いたため、自動修正は実行されませんでした。",
+    "ko": "중지 또는 메시지가 먼저 도착하여 자동 수정이 실행되지 않았습니다.",
+    "zh": "自动修正未运行，因为你的停止操作或消息先到达。"
+  },
+  "session.checks.correctionStoppedForTime": {
+    "es": "Quirky detuvo la corrección automática, porque esta solicitud alcanzó su límite de tiempo.",
+    "fr": "Quirky a arrêté la correction automatique, car cette demande a atteint sa limite de temps.",
+    "ja": "このリクエストが時間制限に達したため、Quirky は自動修正を停止しました。",
+    "ko": "이 요청이 시간 한도에 도달하여 Quirky가 자동 수정을 중지했습니다.",
+    "zh": "Quirky 已停止自动修正，因为此请求已达到时间上限。"
+  },
+  "session.checks.correctionStoppedForCost": {
+    "es": "Quirky detuvo la corrección automática, porque esta solicitud alcanzó su límite de coste.",
+    "fr": "Quirky a arrêté la correction automatique, car cette demande a atteint sa limite de coût.",
+    "ja": "このリクエストが費用上限に達したため、Quirky は自動修正を停止しました。",
+    "ko": "이 요청이 비용 한도에 도달하여 Quirky가 자동 수정을 중지했습니다.",
+    "zh": "Quirky 已停止自动修正，因为此请求已达到费用上限。"
+  },
+  "session.checks.correctionNotContinued": {
+    "es": "La corrección automática no se hizo, porque el agente terminó sin ella.",
+    "fr": "La correction automatique n’a pas eu lieu, car l’agent a terminé sans elle.",
+    "ja": "修正に進まずに実行が終わったため、自動修正は実行されませんでした。",
+    "ko": "수정으로 이어지지 않고 실행이 끝나 자동 수정이 실행되지 않았습니다.",
+    "zh": "自动修正未运行，因为这次运行没有继续就结束了。"
+  },
+  "session.checks.correctionUnknown": {
+    "es": "Quirky no puede saber si se hizo la corrección automática y no la enviará de nuevo.",
+    "fr": "Quirky ne peut pas savoir si la correction automatique a eu lieu et ne la renverra pas.",
+    "ja": "自動修正が実行されたかどうか確認できません。再送信はされません。",
+    "ko": "자동 수정이 실행되었는지 알 수 없으며 다시 보내지 않습니다.",
+    "zh": "Quirky 无法确定自动修正是否已运行，且不会再次发送。"
+  },
+  "session.checks.withheldForMessage": {
+    "es": "Quirky no inició ninguna corrección automática, porque había un mensaje tuyo en espera.",
+    "fr": "Quirky n’a lancé aucune correction automatique, car un de vos messages était en attente.",
+    "ja": "メッセージが待機中だったため、自動修正は開始されませんでした。",
+    "ko": "대기 중인 메시지가 있어 자동 수정을 시작하지 않았습니다.",
+    "zh": "Quirky 未启动自动修正，因为你有一条消息正在等待。"
+  },
+  "session.checks.withheldUnchanged": {
+    "es": "Quirky no inició ninguna corrección automática, porque las mismas comprobaciones ya habían fallado con los mismos archivos.",
+    "fr": "Quirky n’a lancé aucune correction automatique, car les mêmes vérifications avaient déjà échoué sur les mêmes fichiers.",
+    "ja": "同じファイルで同じチェックがすでに失敗していたため、自動修正は開始されませんでした。",
+    "ko": "같은 파일에서 같은 검사가 이미 실패하여 자동 수정을 시작하지 않았습니다.",
+    "zh": "Quirky 未启动自动修正，因为相同的检查已在相同的文件上失败过。"
+  },
+  "session.checks.withheldForTime": {
+    "es": "Quirky no inició ninguna corrección automática, porque esta solicitud alcanzó el límite de tiempo para hacerla.",
+    "fr": "Quirky n’a lancé aucune correction automatique, car cette demande a atteint la limite de temps prévue.",
+    "ja": "このリクエストが自動修正の時間制限に達したため、自動修正は開始されませんでした。",
+    "ko": "이 요청이 자동 수정의 시간 한도에 도달하여 자동 수정을 시작하지 않았습니다.",
+    "zh": "Quirky 未启动自动修正，因为此请求已达到自动修正的时间上限。"
+  },
+  "session.checks.withheldForCost": {
+    "es": "Quirky no inició ninguna corrección automática, porque esta solicitud alcanzó el límite de coste para hacerla.",
+    "fr": "Quirky n’a lancé aucune correction automatique, car cette demande a atteint la limite de coût prévue.",
+    "ja": "このリクエストが自動修正の費用上限に達したため、自動修正は開始されませんでした。",
+    "ko": "이 요청이 자동 수정의 비용 한도에 도달하여 자동 수정을 시작하지 않았습니다.",
+    "zh": "Quirky 未启动自动修正，因为此请求已达到自动修正的费用上限。"
+  },
+  "session.checks.withheld": {
+    "es": "Quirky no inició ninguna corrección automática.",
+    "fr": "Quirky n’a lancé aucune correction automatique.",
+    "ja": "自動修正は開始されませんでした。",
+    "ko": "자동 수정을 시작하지 않았습니다.",
+    "zh": "Quirky 未启动自动修正。"
+  },
+  "session.chat.avatarNote.report": {
+    "es": "Enviado al avatar: {{report}}",
+    "fr": "Transmis à l’avatar : {{report}}",
+    "ja": "アバターに伝えました: {{report}}",
+    "ko": "아바타에게 전달됨: {{report}}",
+    "zh": "已转给头像：{{report}}"
+  },
+  "session.chat.avatarNote.actedOnCard": {
+    "es": "Actuaste sobre una tarjeta",
+    "fr": "Vous avez agi sur une carte",
+    "ja": "カードを操作しました",
+    "ko": "카드에서 작업을 했습니다",
+    "zh": "你处理了一张卡片"
+  },
+  "session.chat.avatarNote.answered": {
+    "es": "Respondiste: {{answer}}",
+    "fr": "Vous avez répondu : {{answer}}",
+    "ja": "あなたの回答: {{answer}}",
+    "ko": "내 답변: {{answer}}",
+    "zh": "你的回答：{{answer}}"
+  },
+  "session.chat.avatarNote.heldCallRan": {
+    "es": "Se ejecutó una acción que aprobaste en una tarjeta",
+    "fr": "Une action que vous avez approuvée sur une carte a été exécutée",
+    "ja": "カードで承認した操作が実行されました",
+    "ko": "카드에서 승인한 작업이 실행되었습니다",
+    "zh": "你在卡片上批准的操作已运行"
+  },
+  "session.chat.avatarNote.heldCallUnanswered": {
+    "es": "Una tarjeta no recibió respuesta, así que su acción no se ejecutó",
+    "fr": "Une carte est restée sans réponse, son action n'a donc pas été exécutée",
+    "ja": "カードに回答がなかったため、その操作は実行されませんでした",
+    "ko": "카드에 답이 없어 작업이 실행되지 않았습니다",
+    "zh": "卡片无人回答，因此其操作未运行"
+  },
+  "session.chat.avatarNote.heldCallFailed": {
+    "es": "Falló una acción que aprobaste en una tarjeta",
+    "fr": "Une action que vous avez approuvée sur une carte a échoué",
+    "ja": "カードで承認した操作が失敗しました",
+    "ko": "카드에서 승인한 작업이 실패했습니다",
+    "zh": "你在卡片上批准的操作失败了"
+  },
+  "session.chat.avatarNote.heldCallNotRun": {
+    "es": "Una acción de una tarjeta no se ejecutó",
+    "fr": "Une action d'une carte n'a pas été exécutée",
+    "ja": "カードの操作は実行されませんでした",
+    "ko": "카드의 작업이 실행되지 않았습니다",
+    "zh": "卡片上的操作未运行"
+  },
+  "session.chat.avatarNote.rulesSent": {
+    "es": "El avatar recibió tus reglas actuales",
+    "fr": "L’avatar a reçu vos règles actuelles",
+    "ja": "アバターに現在のルールを渡しました",
+    "ko": "아바타에게 현재 규칙을 전달했습니다",
+    "zh": "已将你当前的规则发给头像"
+  },
   "session.decision.answered": {
     "es": "Respondida: {{answer}}",
     "fr": "Réponse donnée : {{answer}}",
@@ -1440,61 +1930,5 @@
     "ja": "何も送信されていません。印の付いた回答を確認してください。",
     "ko": "아무것도 전송되지 않았습니다. 표시된 답변을 확인하세요.",
     "zh": "尚未发送任何内容。请检查标出的回答。"
-  },
-  "session.chat.avatarNote.report": {
-    "es": "Enviado al avatar: {{report}}",
-    "fr": "Transmis à l’avatar : {{report}}",
-    "ja": "アバターに伝えました: {{report}}",
-    "ko": "아바타에게 전달됨: {{report}}",
-    "zh": "已转给头像：{{report}}"
-  },
-  "session.chat.avatarNote.actedOnCard": {
-    "es": "Actuaste sobre una tarjeta",
-    "fr": "Vous avez agi sur une carte",
-    "ja": "カードを操作しました",
-    "ko": "카드에서 작업을 했습니다",
-    "zh": "你处理了一张卡片"
-  },
-  "session.chat.avatarNote.answered": {
-    "es": "Respondiste: {{answer}}",
-    "fr": "Vous avez répondu : {{answer}}",
-    "ja": "あなたの回答: {{answer}}",
-    "ko": "내 답변: {{answer}}",
-    "zh": "你的回答：{{answer}}"
-  },
-  "session.chat.avatarNote.heldCallRan": {
-    "es": "Se ejecutó una acción que aprobaste en una tarjeta",
-    "fr": "Une action que vous avez approuvée sur une carte a été exécutée",
-    "ja": "カードで承認した操作が実行されました",
-    "ko": "카드에서 승인한 작업이 실행되었습니다",
-    "zh": "你在卡片上批准的操作已运行"
-  },
-  "session.chat.avatarNote.heldCallUnanswered": {
-    "es": "Una tarjeta no recibió respuesta, así que su acción no se ejecutó",
-    "fr": "Une carte est restée sans réponse, son action n'a donc pas été exécutée",
-    "ja": "カードに回答がなかったため、その操作は実行されませんでした",
-    "ko": "카드에 답이 없어 작업이 실행되지 않았습니다",
-    "zh": "卡片无人回答，因此其操作未运行"
-  },
-  "session.chat.avatarNote.heldCallFailed": {
-    "es": "Falló una acción que aprobaste en una tarjeta",
-    "fr": "Une action que vous avez approuvée sur une carte a échoué",
-    "ja": "カードで承認した操作が失敗しました",
-    "ko": "카드에서 승인한 작업이 실패했습니다",
-    "zh": "你在卡片上批准的操作失败了"
-  },
-  "session.chat.avatarNote.heldCallNotRun": {
-    "es": "Una acción de una tarjeta no se ejecutó",
-    "fr": "Une action d'une carte n'a pas été exécutée",
-    "ja": "カードの操作は実行されませんでした",
-    "ko": "카드의 작업이 실행되지 않았습니다",
-    "zh": "卡片上的操作未运行"
-  },
-  "session.chat.avatarNote.rulesSent": {
-    "es": "El avatar recibió tus reglas actuales",
-    "fr": "L’avatar a reçu vos règles actuelles",
-    "ja": "アバターに現在のルールを渡しました",
-    "ko": "아바타에게 현재 규칙을 전달했습니다",
-    "zh": "已将你当前的规则发给头像"
   }
 }

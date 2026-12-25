@@ -6,7 +6,7 @@ const REMEMBERED_ANSWERS = 256
 type Work = { digest: string; answer: Promise<unknown>; abort: AbortController }
 
 /** Works on each call id once. A repeat of the same call shares its answer; an id used for
- *  something else is refused. A failed call leaves no receipt, so it may be tried again. */
+ *  something else is refused. A call that failed, or whose answer isn't kept, may be tried again. */
 export class HarnessCallReceipts {
   private readonly working = new Map<string, Work>()
   private readonly answered = new Map<string, { digest: string; answer: unknown }>()
@@ -15,7 +15,8 @@ export class HarnessCallReceipts {
     id: string,
     digest: string,
     deadlineMs: number,
-    work: (signal: AbortSignal) => Promise<unknown>
+    work: (signal: AbortSignal) => Promise<unknown>,
+    keepAnswer: boolean
   ): Promise<unknown> {
     const known = this.answered.get(id) ?? this.working.get(id)
     if (known) {
@@ -31,14 +32,18 @@ export class HarnessCallReceipts {
     const answer = this.untilStopped(abort, deadlineMs, work)
     this.working.set(id, { digest, answer, abort })
     try {
-      this.answered.set(id, { digest, answer: await answer })
+      const settled = await answer
+      if (!keepAnswer) {
+        return settled
+      }
+      this.answered.set(id, { digest, answer: settled })
       for (const oldest of this.answered.keys()) {
         if (this.answered.size <= REMEMBERED_ANSWERS) {
           break
         }
         this.answered.delete(oldest)
       }
-      return await answer
+      return settled
     } finally {
       this.working.delete(id)
     }

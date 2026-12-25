@@ -307,6 +307,40 @@ describe('what a loop may restore by itself', () => {
     expect(workspace.read('score.txt')).toBe('90\n')
   })
 
+  it('counts a terminal agent that sends no reports, and restores nothing while it works', async () => {
+    const workspace = createWorkspace('git', { 'score.txt': '100\n' })
+    const h = createCheckpointHarness({
+      workspace,
+      policy: { recovery: 'automatic' },
+      work: [
+        () => workspace.write('score.txt', '70\n'),
+        () => {
+          workspace.write('score.txt', '90\n')
+          h.agents.shown = true
+        },
+        () => {
+          h.agents.shown = false
+        }
+      ]
+    })
+    await h.run()
+    expect(h.row().pauseDetail).toContain('also at work then: a terminal agent')
+    expect(workspace.read('score.txt')).toBe('90\n')
+
+    const { checkpoints } = await h.checkpoints.list('loop-1')
+    const best = checkpoints.find(({ roles }) => roles.includes('best'))!.reference.checkpoint
+    const { token } = await h.checkpoints.preview('loop-1', best)
+    const order = { checkpoint: best, token, paths: ['score.txt'], includeNotOwned: true }
+    h.agents.shown = true
+    expect(await h.checkpoints.apply('loop-1', order)).toMatchObject({
+      state: 'conflict',
+      reason: 'still at work in this workspace: a terminal agent'
+    })
+    h.agents.shown = false
+    expect(await h.checkpoints.apply('loop-1', order)).toMatchObject({ state: 'applied' })
+    expect(workspace.read('score.txt')).toBe('70\n')
+  })
+
   it('does not put back outputs alone when the source beside them has no snapshot', async () => {
     const repository = createWorkspace('git', { 'pkg/score.txt': '100\n', 'pkg/out.txt': 'a\n' })
     const workspace = {

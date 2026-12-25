@@ -301,10 +301,11 @@ constraint. A commit by itself never makes a result the best. The policy is off 
   finished iteration with no other agent, loop or Quirky editor save seen in the workspace. Quirky can't
   tell a save from another editor, or a command in a plain terminal, from the agent's work during an
   iteration. The state before an automatic restore is itself a checkpoint, so such an edit can be brought back.
-  Another agent counts when its workspace is the same folder, or a folder workspace that overlaps it. A file
-  git may have ignored at the checkpoint is never taken for the loop's own, because no tree says whether it
-  was already there. An iteration whose send couldn't be confirmed, or whose live agent a stop
-  couldn't interrupt, never counts as finished.
+  Another agent counts when its workspace is the same folder, or a folder workspace that overlaps it. One that
+  sends no status reports counts only in the same workspace, and only if its terminal shows it at work when an
+  iteration starts or ends. A file git may have ignored at the checkpoint is never taken for the loop's own,
+  because no tree says whether it was already there. An iteration whose send couldn't be confirmed, or whose
+  live agent a stop couldn't interrupt, never counts as finished.
 - **Write order of a restore.** Take the fence → read everything again and compare it with the preview →
   copy each file about to change → save the restore as `applying` → write each file only if it still holds
   what was read → save `applied`, the new epoch and the step together. The index and `HEAD` are never written.
@@ -539,7 +540,7 @@ Two results sit outside the table:
 | Worker, host or reply, after Workstreams files the question and before Pipelines saves the card | The answer moves the run once, with one question, even if the lease has expired by then                                                                                                                                                  |
 | Saved cursor, now ahead of the Workstreams feed                                                 | Workstreams reads the feed again from the start, and replayed answers change nothing                                                                                                                                                     |
 | Scope lease, expired before the answer                                                          | The answer moves the run once. The lease is renewed, so the next agent starts too, unless something else has leased the scope since. If a commit landed since the card, the run asks again instead                                       |
-| Workstreams or Pipelines, removed and restored                                                  | The answer waits on the feed and is applied once                                                                                                                                                                                         |
+| Workstreams or Pipelines, removed and restored                                                  | Once Workstreams has saved the answer, it waits on the feed and is applied once                                                                                                                                                          |
 
 An answer a plugin has not acknowledged has no time limit while the plugin stays approved. It is discarded when you disable or uninstall the plugin or remove the project from it, and when the question's options or floor change. A plugin with 500 waiting can't ask a new question. A plugin without `ownerApprovals.acknowledge@1` confirms an answer by reading past it. **Test**: the recovery test above. After a downgrade the older release ignores the stored answer and asks again. **Read**.
 

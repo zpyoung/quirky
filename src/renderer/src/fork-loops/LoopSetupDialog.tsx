@@ -302,7 +302,11 @@ function LoopSetupForm({
   const agent = draft.agent ?? agents[0]?.id ?? null
   const showCost = agent !== null && COST_REPORTING_AGENTS.includes(agent) && isLocalHost
   const goal = draft.adaptive.enabled
-    ? adaptiveConfigFromDraft(draft.adaptive, { isQueue: draft.preset === 'queue', stored: {} })
+    ? adaptiveConfigFromDraft(
+        // like the cost cap, a reserve in a field that is hidden now doesn't count
+        showCost ? draft.adaptive : { ...draft.adaptive, finalCheckCostUsd: '' },
+        { isQueue: draft.preset === 'queue', stored: {} }
+      )
     : null
   const adaptive = goal && 'adaptive' in goal ? goal.adaptive : null
   const goalErrors = goal && 'errors' in goal ? goal.errors : NO_GOAL_ERRORS

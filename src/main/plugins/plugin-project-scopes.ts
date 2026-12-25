@@ -167,14 +167,8 @@ export function projectOfWorkspace(workspace: string, catalog: ProjectIdentities
     return null
   }
   const tree = trees[0]
-  if (!tree) {
-    return `folder:${id}`
-  }
   // Resolve ambiguity against all projects before filtering by the caller's grants.
-  const owners = catalog.projects.filter(
-    (p) => (!tree.projectId || tree.projectId === p.id) && p.sourceRepoIds.includes(tree.repoId)
-  )
-  return owners.length === 1 ? `project:${owners[0]!.id}` : null
+  return tree ? (worktreeProjectKey(catalog, tree) ?? null) : `folder:${id}`
 }
 
 /** Throws unless the approved catalog says this workspace belongs to this project. */

@@ -4,10 +4,11 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { translate } from '@/i18n/i18n'
 import type { AdaptiveLoopConfig } from '../../../../shared/fork-loops/adaptive-objective'
 import { LOOPS_TRADEOFFS_RUNTIME_CAPABILITY } from '../../../../shared/fork-loops/capability'
-import type {
-  LoopCheckpointList,
-  LoopComparedResult,
-  LoopResultComparison
+import {
+  isContender,
+  type LoopCheckpointList,
+  type LoopComparedResult,
+  type LoopResultComparison
 } from '../../../../shared/fork-loops/loop-checkpoint'
 import type { LoopSnapshot } from '../../../../shared/fork-loops/loop-types'
 import type { LoopHost } from '../loop-host'
@@ -24,12 +25,10 @@ function groupedResults({ results, selection }: LoopResultComparison): {
 } {
   const preferred = selection.kind === 'selected' ? selection.checkpoint : null
   const isPreferred = ({ checkpoint }: LoopComparedResult): boolean => checkpoint === preferred
-  const isOpen = (result: LoopComparedResult): boolean =>
-    result.standing === 'frontier' || (result.standing === 'inconclusive' && result.selectable)
   const others = results.filter((result) => !isPreferred(result))
   return {
-    open: [...results.filter(isPreferred), ...others.filter(isOpen)],
-    excluded: others.filter((result) => !isOpen(result))
+    open: [...results.filter(isPreferred), ...others.filter(isContender)],
+    excluded: others.filter((result) => !isContender(result))
   }
 }
 

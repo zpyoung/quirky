@@ -1,6 +1,6 @@
 import type { LoopBudgetEventView } from '../../shared/fork-loops/loop-budget-report'
 import { formatLoopLimit } from '../../shared/fork-loops/loop-budget-changes'
-import { MICROS_PER_DOLLAR } from '../../shared/fork-loops/loop-budget-terms'
+import { formatMicros } from '../../shared/fork-loops/loop-dollars'
 import { isUnmeasured } from './loop-budget-records'
 import { LOOP_ALLOWANCE_ID } from './loop-budget-state'
 import type { LoopBudgetTransaction } from './loop-budget-store'
@@ -55,10 +55,7 @@ export function acceptUnmeasuredUsage(
   if (!outcome.ok) {
     return outcome.dimension === 'activeMs' ? 'time-required' : 'cost-required'
   }
-  const cost =
-    assumedMicros === null
-      ? 'an unknown cost'
-      : `$${(assumedMicros / MICROS_PER_DOLLAR).toFixed(2)}`
+  const cost = assumedMicros === null ? 'an unknown cost' : formatMicros(assumedMicros)
   const time =
     assumedActiveMs === null ? '' : ` and ${formatLoopLimit('activeMs', assumedActiveMs)}`
   transaction.granted(grant, `accepted unmeasured usage as ${cost}${time}`, by)

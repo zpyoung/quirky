@@ -10,6 +10,7 @@ export function AdaptiveAdvancedFields({
   isFolderWorkspace,
   tradeoffProblem,
   showCost,
+  hasCheckpoints = false,
   ...fields
 }: GoalFieldsProps & {
   hostHasBudget: boolean
@@ -17,6 +18,8 @@ export function AdaptiveAdvancedFields({
   isFolderWorkspace: boolean
   tradeoffProblem: string | null
   showCost: boolean
+  /** The loop already has a policy for restoring files. */
+  hasCheckpoints?: boolean
 }): React.JSX.Element {
   const { draft, errors, update, idPrefix } = fields
   const comparesResults = draft.goal === 'improve' && draft.tradeoffs.length > 0
@@ -145,7 +148,7 @@ export function AdaptiveAdvancedFields({
           'Not available yet. The loop always uses the agent you chose.'
         )}
       />
-      {comparesResults ? null : (
+      {comparesResults || hasCheckpoints ? null : (
         <UnavailableSettingRow
           label={translate('fork.loops.adaptive.advanced.recovery', 'Go back to an earlier result')}
           reason={translate(

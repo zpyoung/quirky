@@ -452,7 +452,8 @@
             "unknown": "不明"
           },
           "noOperations": "まだ何も使われていません。",
-          "omitted": "古い項目 {{count}} 件は表示されていません",
+          "omitted_one": "古い項目 1 件は表示されていません",
+          "omitted_other": "古い項目 {{count}} 件は表示されていません",
           "changes": "上限の変更",
           "refused": "拒否: {{detail}}（{{by}}）",
           "granted": "{{detail}}（{{by}}）",
@@ -626,7 +627,8 @@
           "claimed": "Agent の報告: {{approach}}",
           "advice": "Quirky からの助言です。ループは変更されません。",
           "empty": "記録された試行はまだありません",
-          "omitted": "古い試行 {{count}} 件は表示されていません",
+          "omitted_one": "古い試行 1 件は表示されていません",
+          "omitted_other": "古い試行 {{count}} 件は表示されていません",
           "title": "試行",
           "timeUnknown": "時間未計測",
           "action": {
@@ -757,7 +759,8 @@
           "restores_other": "{{count}} 件のファイルを復元します",
           "removes_one": "1 件のファイルを削除します",
           "removes_other": "{{count}} 件のファイルを削除します",
-          "moreFiles": "ほか {{count}} 件は表示されていません",
+          "moreFiles_one": "ほか 1 件は表示されていません",
+          "moreFiles_other": "ほか {{count}} 件は表示されていません",
           "file": {
             "restore": "復元",
             "remove": "削除",

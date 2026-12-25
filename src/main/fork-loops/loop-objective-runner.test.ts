@@ -4,6 +4,7 @@ import { decideAdaptive } from '../../shared/fork-loops/adaptive-decision'
 import { decisionInputFromBasis } from '../../shared/fork-loops/adaptive-decision-record'
 import type { AdaptiveLoopConfig, LoopObjective } from '../../shared/fork-loops/adaptive-objective'
 import type { CheckOutcome, EvaluatorVerdict, LoopConfig } from '../../shared/fork-loops/loop-types'
+import { createAdaptiveIterationDetails } from './adaptive-iteration-details'
 import {
   closeHarnessDatabases,
   createHarness,
@@ -146,6 +147,16 @@ describe('adaptive loops on the host', () => {
     expect(new Set(claims).size).toBe(2)
     expect(h.store.listObservations('loop-1').map(({ scope }) => scope)).toEqual(claims)
     expect(h.store.listQueue('loop-1').map(({ state }) => state)).toEqual(['done', 'done'])
+    // starting the next item is decided after the same iteration, but isn't about its result
+    const details = createAdaptiveIterationDetails({ store: h.store, judgments: () => new Map() })
+    expect(
+      [...details(h.row())].map(([key, { decision }]) => [key, decision?.explanation.outcome])
+    ).toEqual([
+      ['1.0', 'iterating'],
+      ['2.0', 'item-succeeded'],
+      ['3.0', 'iterating'],
+      ['4.0', 'item-succeeded']
+    ])
   })
 
   it.each([

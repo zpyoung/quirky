@@ -192,7 +192,8 @@ export function createCheckpointHarness(options: {
 }) {
   const { workspace } = options
   const profile = options.profile ?? temporaryDirectory('profile')
-  const agents: { rows: AgentRows } = { rows: [] }
+  /** `shown`: another pane whose agent reports nothing but shows that it is at work. */
+  const agents: { rows: AgentRows; shown: boolean } = { rows: [], shown: false }
   const base = createHarness({
     ...(options.database ? { database: options.database } : {}),
     workspace: workspace.kind,
@@ -256,6 +257,7 @@ export function createCheckpointHarness(options: {
     writers: createLoopWorkspaceWriters({
       store: base.store,
       agentStatus: () => agents.rows,
+      hasWorkingTerminalAgent: async () => agents.shown,
       workspaceRoot: (id) => (id === 'wt-1' ? workspace.root : (options.roots?.[id] ?? null))
     }),
     unsavedText: {

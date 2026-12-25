@@ -1,5 +1,6 @@
 import {
   foldBudget,
+  isCompleteQuality,
   type BudgetAmount,
   type BudgetEvent,
   type BudgetOutcome,
@@ -324,7 +325,6 @@ export class LoopBudgetLedger {
       }
       if (request?.metered && usage && usage.costUsd !== null) {
         const sourceKey = `call:${opId}`
-        const isComplete = usage.quality === 'reported' || usage.quality === 'estimated'
         this.must(transaction.fold({ type: 'bind', opId, sourceKey, baselineMicros: 0 }))
         this.must(
           transaction.fold({
@@ -333,7 +333,7 @@ export class LoopBudgetLedger {
             sourceKey,
             cumulativeMicros: toMicros(usage.costUsd),
             quality: usage.quality,
-            final: isComplete
+            final: isCompleteQuality(usage.quality)
           })
         )
       }

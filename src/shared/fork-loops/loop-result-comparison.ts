@@ -49,7 +49,8 @@ export type ResultRules = {
   since: number
 }
 
-const FLOAT_TOLERANCE = 1e-9
+// the SDK's rounding allowance grows with the values, and must stay smaller than this share of a change
+const SMALLEST_CHANGE_SLACK = 1e-4
 const CANDIDATE_ID = 'checkpoint:'
 // only whether a reading is in the metric's own unit matters, and a unit is free text the SDK refuses
 const RULE_UNIT = 'unit:same'
@@ -102,7 +103,7 @@ export function resultRules(
         unit: RULE_UNIT,
         direction: direction === 'increase' ? 'maximize' : 'minimize',
         // a change of exactly the smallest one counts, as it does for the loop itself
-        tolerance: minimumChange * (1 - FLOAT_TOLERANCE),
+        tolerance: minimumChange * (1 - SMALLEST_CHANGE_SLACK),
         limit: limit ?? null
       })),
       uncertainty: 'supported-only'

@@ -76,6 +76,9 @@ type GroupOutcome = {
 }
 type GroupOutcomes = Map<EvidenceGroup, GroupOutcome>
 
+/** What the current state was read against, and whether it became the preferred version. */
+type ImproveStanding = { reference: ObjectiveReading | null; advanced: boolean }
+
 const FLOAT_TOLERANCE = 1e-9
 
 export function unmetItem(
@@ -308,6 +311,8 @@ function improveOutcomes(
   best: EvidenceGroup | null
   /** What the last state was compared with, when its metric could not tell them apart. */
   rival: EvidenceGroup | null
+  /** The best before the last state, or the baseline while there is none. */
+  reference: EvidenceGroup | null
   worthConfirming: boolean
 } {
   const { metric } = objective
@@ -320,6 +325,7 @@ function improveOutcomes(
   // the metric is always read against `best`, so preferences can't add up to a worse reading
   let preferred: EvidenceGroup | null = null
   let rival: EvidenceGroup | null = null
+  let reference: EvidenceGroup | null = null
   let worthConfirming = true
   for (const group of groups) {
     rival = null
@@ -327,7 +333,7 @@ function improveOutcomes(
     const confirmed = readings.length >= confirm
     const sound = isSound(group, objective, constraints)
     // before any iteration a later reading is a fresher starting point, not a gain
-    const reference = baseline && group.iteration !== null ? (best ?? baseline) : null
+    reference = baseline && group.iteration !== null ? (best ?? baseline) : null
     if (reference === null) {
       if (confirmed) {
         baseline = group
@@ -373,7 +379,7 @@ function improveOutcomes(
       preferred = group
     }
   }
-  return { outcomes, baseline, best, rival, worthConfirming }
+  return { outcomes, baseline, best, rival, reference, worthConfirming }
 }
 
 /** How each measured state compares with the ones before it, by the objective's own rules. */
@@ -398,11 +404,11 @@ export function assessImprove(
   objective: ImproveObjective,
   constraints: readonly HardConstraint[],
   evidence: ScopeEvidence
-): ObjectiveAssessment {
+): ObjectiveAssessment & ImproveStanding {
   const { metric } = objective
   const { current, settled } = evidence
   const confirm = metric.confirmReadings ?? DEFAULT_CONFIRM_READINGS
-  const { outcomes, baseline, best, rival, worthConfirming } = improveOutcomes(
+  const { outcomes, baseline, best, rival, reference, worthConfirming } = improveOutcomes(
     objective,
     constraints,
     evidence.groups
@@ -481,6 +487,8 @@ export function assessImprove(
     unmet,
     baseline: baselineReading,
     current: objectiveReading(current, unit),
-    best: bestReading
+    best: bestReading,
+    reference: objectiveReading(reference, unit),
+    advanced: outcomes.get(current)?.advanced ?? false
   }
 }

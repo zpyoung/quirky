@@ -143,7 +143,7 @@ export const RestoreFileSchema = z
     change: z.enum(['replace', 'create', 'remove']).nullable(),
     /** Who changed the file since the checkpoint; `mixed` is the loop and someone else. */
     owner: z.enum(['loop', 'other', 'mixed', 'unknown']),
-    /** `kept` is someone else's work the restore leaves alone; `blocked` can never be selected. */
+    /** `kept` is someone else's. A `blocked` file, or one without a `change`, can't be selected. */
     state: z.enum(['ready', 'kept', 'needs-consent', 'blocked']),
     reason: z.string().nullable()
   })
@@ -215,6 +215,14 @@ export type LoopComparedResult = {
   uncertainAgainst: number[]
   measures: Record<string, LoopComparedMeasure>
   spendingIsKnown: boolean
+}
+
+/** Whether a result is still in the running, by the rule the SDK picks one with. */
+export function isContender({
+  standing,
+  selectable
+}: Pick<LoopComparedResult, 'standing' | 'selectable'>): boolean {
+  return selectable && (standing === 'frontier' || standing === 'inconclusive')
 }
 
 export type LoopResultComparison = {

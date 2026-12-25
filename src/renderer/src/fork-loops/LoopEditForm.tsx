@@ -551,6 +551,7 @@ export function LoopEditForm({
               isFolderWorkspace={isFolderWorkspace}
               tradeoffProblem={tradeoffProblem && tradeoffSetupProblemText(tradeoffProblem)}
               showCost={showCost}
+              hasCheckpoints={baseline.config.checkpoints !== undefined}
             />
           ) : null}
           {hasGoal(draft, baseline.config) ? (

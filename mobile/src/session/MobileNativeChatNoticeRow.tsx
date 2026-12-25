@@ -11,6 +11,7 @@ import {
 import { isTextBlock, type NativeChatBlock } from '../../../src/shared/native-chat-types'
 import { readChatReviewNotice } from '../../../src/shared/native-chat-review'
 import { MobileNativeChatReviewRow } from './MobileNativeChatReviewRow'
+import { MobileVerificationChecklistCard } from './MobileVerificationChecklistCard'
 import {
   AVATAR_HOST_NOTE_PRESENTATION,
   AVATAR_REFRESHED_LABEL,
@@ -86,6 +87,9 @@ export function MobileNativeChatNoticeRow({
   const review = readChatReviewNotice(notice)
   if (review) {
     return <MobileNativeChatReviewRow notice={review} fontScale={fontScale} />
+  }
+  if (notice.checklist) {
+    return <MobileVerificationChecklistCard checklist={notice.checklist} fontScale={fontScale} />
   }
   if (notice.presentation === AVATAR_REFRESHED_PRESENTATION) {
     return <NoticeDivider label={AVATAR_REFRESHED_LABEL} />

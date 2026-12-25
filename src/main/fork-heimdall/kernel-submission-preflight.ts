@@ -6,10 +6,12 @@ import type { HeimdallKernelHost } from './kernel-host'
 import type { RunnerLedgerStore, WatcherRunner } from './runner-state'
 import {
   findOldestOpenOwnerDeviation,
+  ownerDeviationWakeToken,
   ownerInterventionSubmissionSubject,
   ownerTurnAwaitingSend
 } from './owner/deviation-ledger'
 import { preflightOwnerInterventionSubmission } from './owner/submission-preflight'
+import { ownerSendRecorded } from './owner/owner-send-record'
 import { findOwnerSession } from './owner/owner-session'
 import {
   clearOwnerSubmissionRejection,
@@ -102,7 +104,12 @@ export async function preflightKernelSubmission(
   ) {
     return inactiveOwnerTurn
   }
-  if (ownerTurnAwaitingSend(pending)) {
+  // A brief whose send was cut off may have arrived and is never sent again, so its reply counts.
+  const briefMayHaveArrived = ownerSendRecorded(deps, enrollment.watcherId, {
+    evidenceKind: 'owner-brief-sending',
+    wakeToken: ownerDeviationWakeToken(pending)
+  })
+  if (ownerTurnAwaitingSend(pending) && !briefMayHaveArrived) {
     return inactiveOwnerTurn
   }
   const ownerSession = findOwnerSession(enrollment.watcherId)

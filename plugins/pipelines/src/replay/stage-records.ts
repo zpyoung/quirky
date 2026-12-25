@@ -254,12 +254,12 @@ function portableResult(
     grant: null,
     observed: result.observed ?? { before: notRead, after: notRead }
   })
-  return result.observed
-    ? portable
-    : {
-        ...portable,
-        input: { kind: 'unavailable' as const, reason: 'workspace_not_observed' }
-      }
+  const input =
+    result.checkResult?.input ??
+    (result.observed
+      ? portable.input
+      : { kind: 'unavailable' as const, reason: 'workspace_not_observed' })
+  return { ...portable, input }
 }
 
 function reviewRecords(context: StageContext): WrittenRecord[] {

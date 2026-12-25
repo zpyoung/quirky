@@ -12,10 +12,11 @@ import type { LoopDriverDeps } from './loop-driver-types'
 import { buildRuntimeState, toRecord } from './loop-iteration-evidence'
 import { isUserTyping } from './loop-pane-activity'
 import type { LoopPromptHold } from './loop-prompt-hold'
+import type { LoopStore } from './loop-store'
 
 /** Every ended attempt of the loop, oldest first. */
 export function readHistory(
-  deps: Pick<LoopDriverDeps, 'store'>,
+  deps: { store: Pick<LoopStore, 'listIterations'> },
   loopId: string
 ): IterationRecord[] {
   return deps.store

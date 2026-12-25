@@ -1,11 +1,10 @@
-import type { BudgetQuality } from '@quirky/plugin-sdk/budget-reservations'
+import { isCompleteQuality, type BudgetQuality } from '@quirky/plugin-sdk/budget-reservations'
 import { z } from 'zod'
 import { armResultSchema } from '../evidence/evaluation-verdict'
 import {
   decisionReason,
   epochMsSchema,
   evidenceRefSchema,
-  isCompleteQuality,
   measuredValueSchema,
   sha256Schema,
   tokenSchema,
@@ -52,30 +51,25 @@ export type TrialUsage = {
   elapsedMs: number | null
 }
 
+type TrialLimit = 'time_limit' | 'cost_limit'
+
+/** An amount equal to the time limit breaks it, one equal to the cost limit doesn't. */
+export function brokenTrialLimit(
+  { trialTimeoutMs, limits }: ExperimentPlan,
+  { elapsedMs, costMicros }: Pick<TrialUsage, 'elapsedMs' | 'costMicros'>
+): TrialLimit | null {
+  return elapsedMs !== null && elapsedMs >= trialTimeoutMs
+    ? 'time_limit'
+    : costMicros !== null && costMicros > limits.perTrial.costMicros
+      ? 'cost_limit'
+      : null
+}
+
 /** Whatever the scorer finds in the workspace, a trial that broke a limit didn't complete. */
-export function limitedResult(
-  result: TrialResult,
-  brokenLimit: 'time_limit' | 'cost_limit' | null
-): TrialResult {
+export function limitedResult(result: TrialResult, brokenLimit: TrialLimit | null): TrialResult {
   return brokenLimit !== null && result.status === 'completed'
     ? { ...result, status: 'timeout', failureReason: brokenLimit }
     : result
-}
-
-/** Counts an overrun that nobody saw while the trial ran like one that was stopped. */
-export function resultWithinLimits(
-  { trialTimeoutMs, limits }: ExperimentPlan,
-  result: TrialResult,
-  { elapsedMs, costMicros }: TrialUsage
-): TrialResult {
-  return limitedResult(
-    result,
-    elapsedMs !== null && elapsedMs >= trialTimeoutMs
-      ? 'time_limit'
-      : costMicros !== null && costMicros > limits.perTrial.costMicros
-        ? 'cost_limit'
-        : null
-  )
 }
 
 /** One planned trial as the evaluator sees it. Any reason makes the result unusable. */

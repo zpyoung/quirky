@@ -444,8 +444,8 @@ async function sendOwnerBrief(
   // An unanswered brief is left to the bounded re-wake, which briefs under a new wake token.
   if (recordOwnerSendOnce(deps.ledgerRecord, enrollment.watcherId, send)) {
     await sendOwnerTurn({ session, turnText: promptText })
+    clearOwnerSubmissionRejection(runner, current)
   }
-  clearOwnerSubmissionRejection(runner, current)
   return null
 }
 

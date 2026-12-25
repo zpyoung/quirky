@@ -1213,7 +1213,9 @@ alone, without touching a frozen task.
 
 Approving a plan that names uncovered IDs lets its tasks run with that gap. It does not change the
 approved scope, so landing still holds until a repair or amendment covers them or a scope change is
-approved. A later scope approval sends any remaining gap back to the planner.
+approved. A later scope approval sends any remaining gap back to the planner. An approval
+given before the scope changed does not accept a gap in the new scope: the plan asks again and names
+the current IDs.
 
 **Verifying requirements.** The ordinary integrated review, which already runs after every task is
 applied and the objective gates pass, is also asked about each approved requirement that has no current

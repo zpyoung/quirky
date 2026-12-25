@@ -1,20 +1,24 @@
+import { canonicalJson } from './canonical-json.js'
+
 const POLICIES = ['never', 'after-failure', 'same-operation']
 const TARGET = ['kind', 'operationId', 'hostId', 'workspaceId', 'taskId', 'inputDigest']
 
-function sortedKeys(_key, value) {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+function withoutUndefined(value) {
+  if (Array.isArray(value)) {
+    return value.map(withoutUndefined)
+  }
+  if (typeof value !== 'object' || value === null || value.constructor !== Object) {
     return value
   }
   return Object.fromEntries(
-    Object.keys(value)
-      .sort()
-      .map((key) => [key, value[key]])
+    Object.entries(value).flatMap(([key, entry]) =>
+      entry === undefined ? [] : [[key, withoutUndefined(entry)]]
+    )
   )
 }
 
-/** The same text for the same value whatever its key order, for the owner to hash. */
 export function canonicalEffectInput(value) {
-  return JSON.stringify(value, sortedKeys) ?? 'null'
+  return canonicalJson(withoutUndefined(value))
 }
 
 export function decideEffect({ stored, current, observed }) {

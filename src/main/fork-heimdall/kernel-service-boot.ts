@@ -215,7 +215,7 @@ export function bootHeimdallKernelService(
       return record
     },
     notifyApproval: (enrollment, action, escalationId) =>
-      notifyWatcherApproval(dependencies.store, enrollment, action.kind, escalationId),
+      notifyWatcherApproval(dependencies.store, enrollment, action, escalationId),
     ...(dependencies.now ? { now: dependencies.now } : {}),
     ...(dependencies.createId ? { createId: dependencies.createId } : {}),
     ...(dependencies.setTimer ? { setTimer: dependencies.setTimer } : {}),

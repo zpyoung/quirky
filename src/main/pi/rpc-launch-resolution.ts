@@ -8,6 +8,7 @@ import {
   type AgentSessionProviderHandleLink
 } from '../../shared/agent-session-provider-handle'
 import { requireLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
+import type { AgentSessionWorkspaceKind } from '../../shared/agent-session-record'
 import type { resolveCliCommand } from '../../shared/node-cli-command-resolution'
 import { runProcess } from '@quirky/process-host'
 import type { ProcessSpec } from '@quirky/process-host/process-spec'
@@ -44,7 +45,7 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   /** A plugin program's gate, which the spawn of `command` goes through. */
   start?: DeclaredProgramStart
   /** What this start does with the agent's extension; absent, the agent can have none. */
-  harness?: HarnessExtensionPlan
+  harness?: { plan: HarnessExtensionPlan; workspaceKind: AgentSessionWorkspaceKind }
 }
 export type PiRpcLaunchPartDeps = {
   resolveCommand?: typeof resolveCliCommand
@@ -245,7 +246,7 @@ export function piRpcLaunchPart(
     const extraArgs = [...profile.extraArgs, ...skillRoots.flatMap((root) => ['--skill', root])]
     const start = profile.pinStart?.()
     const { stateDirectory } = deps
-    const harness =
+    const plan =
       profile.harnessExtension && stateDirectory && release.output !== undefined
         ? await planHarnessExtension({
             source: profile.harnessExtension,
@@ -268,7 +269,7 @@ export function piRpcLaunchPart(
         fullAccess: deps.resolveFullAccess?.() ?? true,
         ...(extraArgs.length ? { extraArgs } : {}),
         ...(start ? { start } : {}),
-        ...(harness ? { harness } : {}),
+        ...(plan ? { harness: { plan, workspaceKind: record.location.workspaceKind } } : {}),
         previous,
         ...(sessionFile ? { sessionFile } : {}),
         ...(forkFile ? { forkFile } : {}),

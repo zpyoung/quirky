@@ -3,6 +3,7 @@ import type { RefereeProvider } from '@quirky/plugin-sdk/referee'
 import type { ScopeEvent, ScopeLease, ScopeSnapshot } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { GateExecutionPorts } from '../gates/gate-evaluator'
+import { observeMembers } from '../gates/observed-stage-gate'
 import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
 import type { ReportedFinding } from '../replay/reported-findings'
@@ -15,7 +16,7 @@ import { commitAppliedPipelineRun, type PipelineApplyInput } from './pipeline-ap
 import { releaseFailedPipelineStart } from './pipeline-startup'
 import { observeAnsweredInputs } from './stage-answer-proof'
 import { sendStageFiling } from './stage-decision-filing'
-import { readMembers, retireSeenApprovals } from './stage-proof'
+import { retireSeenApprovals } from './stage-proof'
 import { commitStageVerdicts, type StageVerdictDeps } from './stage-verdicts'
 import { stopPipelineRun } from './pipeline-stop'
 import type { WorkstreamsScopePort } from './scope-port'
@@ -360,7 +361,7 @@ export class PipelineEngine {
     // a failed verdict can reach the round cap, whose card is bound to every workspace.
     const observed =
       input.status === 'fail' && this.stageDef(initial, input.stageId).rounds
-        ? await readMembers(initial, this.deps.gates, fetched.snapshot.members, reads).catch(
+        ? await observeMembers(initial, fetched.snapshot.members, this.deps.gates, reads).catch(
             (error: unknown) => {
               console.error(
                 'Could not read every workspace for the review card',

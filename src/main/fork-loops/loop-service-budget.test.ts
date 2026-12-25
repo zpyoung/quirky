@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
-import type { LoopErrorCode } from '../../shared/fork-loops/loop-types'
+import { adaptiveLoopView } from '../../shared/fork-loops/adaptive-loop-view'
+import type { LoopErrorCode, LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { sessionReaderOf } from './loop-attempt-spending'
 import { createLoopBudgetOperations } from './loop-budget-operations'
 import { adaptiveLoop, scriptTurns, TESTS_PASS } from './loop-budget.test-support'
@@ -388,11 +389,16 @@ describe('accepting unmeasured usage', () => {
     await expect(
       operations.acceptUnmeasured({ ...params, assumedCostUsd: undefined }, DESKTOP)
     ).rejects.toEqual(refusedWith('loop_invalid_transition'))
-    expect(await operations.acceptUnmeasured(params, DESKTOP)).toMatchObject({
+    const nextStep = (loop: LoopSnapshot | null) =>
+      loop && adaptiveLoopView(loop, h.state.clock)?.next.code
+    expect(nextStep(service.get('loop-1'))).toBe('accept-usage')
+    const accepted = await operations.acceptUnmeasured(params, DESKTOP)
+    expect(accepted).toMatchObject({
       state: 'paused',
       config: { caps: { maxCostUsd: 5 } },
       budget: { costMicros: { spent: 400_000, limit: 5_000_000 }, assumedMicros: 400_000 }
     })
+    expect(nextStep(accepted)).toBe('resume')
 
     await service.resume('loop-1', {}, DESKTOP)
     await vi.waitFor(() => {

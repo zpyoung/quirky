@@ -148,7 +148,11 @@ function itemFields(body: AgentJournalItemBody): Omit<ChatViewItem, 'id' | 'at' 
     return { kind: 'request', text: body.question }
   }
   const text = 'text' in body ? textField(body.text) : ''
-  return { kind: body.kind, ...(text ? { text } : {}) }
+  return {
+    kind: body.kind,
+    ...(text ? { text } : {}),
+    ...(body.kind === 'status' && body.checklist ? { checklist: body.checklist } : {})
+  }
 }
 
 function chatViewItem(row: AgentJournalRenderItem, turnId: string | undefined): ChatViewItem {

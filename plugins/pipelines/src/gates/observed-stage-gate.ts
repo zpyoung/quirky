@@ -17,21 +17,23 @@ import { scopeGateExecution } from './scoped-gate-execution'
 type Observed = ReadonlyMap<string, ExecutionSnapshotStateResult>
 
 /** Reads every Git member once; a failed read is an unavailable state, never an error. */
-async function observeMembers(
+export async function observeMembers(
   run: PipelineRunRecord,
   members: readonly ScopeMember[],
-  ports: GateExecutionPorts
+  ports: GateExecutionPorts,
+  known: Observed = new Map()
 ): Promise<Observed> {
   const { readWorkspaceState } = scopeGateExecution(run, ports)
   const states = await Promise.all(
     members.map(async (member): Promise<[string, ExecutionSnapshotStateResult]> => {
       const state =
         member.kind === 'git'
-          ? await readWorkspaceState({
+          ? (known.get(member.memberKey) ??
+            (await readWorkspaceState({
               projectKey: run.projectKey,
               workspaceId: member.workspaceId,
               hostId: member.hostId
-            })
+            })))
           : { state: 'folder' as const, activeSessions: 0 }
       // File names aren't needed to bind a result, so they are not saved with it.
       return [member.memberKey, state.state === 'git' ? { ...state, dirtyPaths: [] } : state]
