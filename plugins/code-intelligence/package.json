@@ -9,6 +9,7 @@
     "build": "quirky plugin pack",
     "dev": "quirky plugin dev",
     "benchmark:index": "node index-benchmark.mjs",
+    "benchmark:explorer": "node explorer-benchmark.mjs",
     "trace:repository": "node repository-trace.mjs",
     "replay:recovery": "node recovery-replay.mjs"
   },
@@ -18,6 +19,7 @@
     "@quirky/plugin-sdk": "file:./sdk",
     "@types/node": "^24.0.0",
     "esbuild": "0.28.2",
+    "happy-dom": "^20.14.5",
     "typescript": "6.0.3",
     "vitest": "5.1.0",
     "zod": "4.6.7"

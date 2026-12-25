@@ -1,0 +1,219 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentJournalTurnChangesItem } from '../../shared/agent-session-journal-v1-items'
+import { PinnedSourceTrees } from '../plugins/pinned-source-trees'
+import { analyzerStandIn } from './analyzer-stand-in.test-fixture'
+import { BehaviorReviews } from './behavior-reviews'
+import { readTurnBehavior, type TurnPluginHost } from './turn-behavior'
+
+const pair = { fromTree: 'a'.repeat(40), toTree: 'b'.repeat(40) }
+const other = { fromTree: 'c'.repeat(40), toTree: 'd'.repeat(40) }
+const reviewed = { commandRan: false, otherWriters: [], reverted: [] }
+const roots: string[] = []
+
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+function changes(over: Partial<AgentJournalTurnChangesItem> = {}): AgentJournalTurnChangesItem {
+  return {
+    kind: 'turn-changes',
+    turnId: 't1',
+    source: 'git-tree',
+    ...pair,
+    files: [{ path: 'src/client.ts', status: 'modified' }],
+    review: reviewed,
+    ...over
+  }
+}
+
+function harness({
+  body = changes(),
+  answers,
+  workspace = 'worktree',
+  folder = '',
+  writtenAt = 40
+}: {
+  body?: AgentJournalTurnChangesItem | null
+  answers?: Parameters<typeof analyzerStandIn>[0]
+  workspace?: 'worktree' | 'folder'
+  folder?: string
+  writtenAt?: number
+} = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'quirky-turn-behavior-'))
+  roots.push(root)
+  mkdirSync(join(root, folder), { recursive: true })
+  const analyzer = analyzerStandIn(answers)
+  const pins = new PinnedSourceTrees()
+  const projectKey = workspace === 'folder' ? 'folder:notes' : 'project:app'
+  const workspaceId = workspace === 'folder' ? 'folder:notes' : 'worktree:tree-1'
+  const state = { body, expired: false, scopes: [projectKey] as string[] | undefined }
+  const plugins: TurnPluginHost = {
+    ...analyzer.port,
+    findValidPlugin: () => (state.scopes ? { projectScopes: state.scopes } : null),
+    options: {
+      projectCatalog: async () => ({
+        projects: [{ id: 'app', displayName: 'App', sourceRepoIds: ['repo'] }],
+        folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }],
+        repos: [{ id: 'repo', projectGroupId: null }],
+        worktrees: [{ id: 'tree-1', repoId: 'repo', projectId: 'app' }],
+        groups: []
+      }),
+      sourceSnapshots: {
+        resolveWorkspace: async () => ({
+          path: root,
+          kind: workspace === 'folder' ? 'folder' : 'git',
+          remote: false
+        }),
+        pinnedTrees: pins
+      }
+    }
+  }
+  const reviews = new BehaviorReviews(() => plugins)
+  const read = (
+    asked: { pair?: typeof pair | null; start?: boolean } = {},
+    reader: Parameters<BehaviorReviews['read']>[1] = { kind: 'desktop', subject: 'desktop' },
+    host: TurnPluginHost | null = plugins
+  ) =>
+    readTurnBehavior(
+      {
+        sessionId: 'chat',
+        changes: async () => state.body,
+        writtenAt: async () => writtenAt,
+        location: () => ({
+          executionHostId: 'local',
+          wslDistro: null,
+          workspaceId: workspace === 'folder' ? 'folder:notes' : 'tree-1',
+          workspaceKind: workspace === 'folder' ? 'folder' : 'git-worktree'
+        }),
+        directory: async () => join(root, folder),
+        expired: async () => state.expired
+      },
+      { turnId: 't1', pair, start: true, ...asked },
+      { plugins: host, reviews, reader }
+    )
+  const settled = (asked?: Parameters<typeof read>[0]) =>
+    vi.waitFor(async () => {
+      const answer = await read(asked)
+      expect(answer.behavior.state).not.toBe('building')
+      return answer
+    })
+  return { analyzer, pins, state, read, settled, projectKey, workspaceId }
+}
+
+it('compares the pair the journal names and says which pair that was', async () => {
+  const { analyzer, pins, settled, projectKey, workspaceId } = harness({ folder: 'web' })
+  await expect(settled()).resolves.toMatchObject({
+    version: 1,
+    turnId: 't1',
+    pair,
+    behavior: { state: 'ready' }
+  })
+  const owner = { projectKey, workspaceId }
+  const [before, after, compared] = analyzer.asked
+  expect(pins.treeFor(String(before?.input.pin), owner)).toBe(pair.fromTree)
+  expect(pins.treeFor(String(after?.input.pin), owner)).toBe(pair.toTree)
+  expect(before?.input.within).toBe('web')
+  expect(compared?.input).not.toHaveProperty('paths')
+})
+
+it('starts nothing for a pair the turn no longer has, and names the one it has', async () => {
+  const { analyzer, state, read } = harness()
+  state.body = changes(other)
+  await expect(read()).resolves.toEqual({
+    version: 1,
+    turnId: 't1',
+    pair: other,
+    behavior: { state: 'idle' }
+  })
+  expect(analyzer.asked).toEqual([])
+})
+
+it('names two writers and a reverted change without saying who wrote what', async () => {
+  const { settled } = harness({
+    body: changes({
+      review: {
+        commandRan: true,
+        otherWriters: [
+          { kind: 'chat', name: 'Fix the login' },
+          { kind: 'terminal-agent', name: 'codex' }
+        ],
+        reverted: ['0123456789abcdef']
+      }
+    })
+  })
+  const { behavior } = await settled()
+  const summary = behavior.state === 'ready' ? behavior.summary : ''
+  expect(summary).toContain('It doesn’t show who made each change.')
+  expect(summary).toContain('A command ran in this turn and may have made some of these changes.')
+  expect(summary).toContain('Also active during the turn: Fix the login, codex.')
+  expect(summary).toContain('Some of these changes were reverted after the turn.')
+})
+
+it.each([
+  ['a reviewed turn whose snapshots aged out', changes(), true],
+  ['a turn marked as expired', changes({ review: { ...reviewed, viewOnly: 'expired' } }), false],
+  ['a snapshot that was never taken', changes({ toTree: undefined }), false],
+  ['a turn without a card', null, false]
+])('has no versions for %s', async (_name, body, expired) => {
+  const { analyzer, state, read } = harness({ body })
+  state.expired = expired
+  await expect(read()).resolves.toMatchObject({
+    behavior: { state: 'unavailable', reason: 'versions-gone' }
+  })
+  expect(analyzer.asked).toEqual([])
+})
+
+it('compares a folder without Git by two captures of the files the turn named', async () => {
+  const capture = (generationId: string, publishedAt: number) => ({
+    generationId,
+    complete: true,
+    publishedAt
+  })
+  const { analyzer, settled } = harness({
+    workspace: 'folder',
+    body: changes({
+      source: 'edit-tools',
+      fromTree: undefined,
+      toTree: undefined,
+      files: [
+        { path: 'app/client.ts', status: 'modified' },
+        { path: '/etc/hosts', status: 'modified' }
+      ],
+      review: { ...reviewed, viewOnly: 'not-git', commandRan: true }
+    }),
+    answers: {
+      saved_indexes: () => ({ baseline: capture('old', 5), current: capture('new', 50) })
+    }
+  })
+  const { pair: named, behavior } = await settled({ pair: null })
+  expect(named).toBeNull()
+  expect(behavior).toMatchObject({
+    state: 'ready',
+    review: { basis: 'folder-captures', partial: true }
+  })
+  expect(behavior.state === 'ready' && behavior.summary).toContain(
+    'Files that only it changed aren’t included.'
+  )
+  expect(analyzer.asked.at(-1)?.input).toMatchObject({ paths: ['app/client.ts'] })
+})
+
+it('tells a paired device the same about a missing plugin and an ungranted project', async () => {
+  const { state, read } = harness()
+  const phone = { kind: 'paired-device' as const, subject: 'phone' }
+  const reason = async (...asked: Parameters<typeof read>) => {
+    const { behavior } = await read(...asked)
+    return behavior.state === 'unavailable' ? behavior.reason : behavior.state
+  }
+  state.scopes = ['project:other']
+  await expect(reason()).resolves.toBe('not-granted')
+  await expect(reason({}, phone)).resolves.toBe('not-enabled')
+  state.scopes = undefined
+  await expect(reason()).resolves.toBe('not-enabled')
+  await expect(reason({}, phone)).resolves.toBe('not-enabled')
+  await expect(reason({}, undefined, null)).resolves.toBe('not-enabled')
+})

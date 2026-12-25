@@ -25,6 +25,17 @@ export function numberedLines(name: string, ...raised: number[]): string {
 
 export const SEEDED_LOCKFILE = "lockfileVersion: '9.0'\nretry@4.1.0\n"
 
+/** The stand-in's `remove the retry limit` takes the line with the `if` out. */
+const RECONNECT = `const MAX_ATTEMPTS = 3
+let attempts = 0
+
+export function reconnect(): void {
+  if (attempts >= MAX_ATTEMPTS) return
+  attempts += 1
+  setTimeout(reconnect, 1000)
+}
+`
+
 const SEEDED_FILES: Record<string, string> = {
   'pnpm-lock.yaml': SEEDED_LOCKFILE,
   'src/retry.ts': numberedLines('retry'),
@@ -36,7 +47,8 @@ const SEEDED_FILES: Record<string, string> = {
   'src/client/pages.ts': numberedLines('pages'),
   'src/legacy.ts': numberedLines('legacy'),
   'src/old-name.ts': numberedLines('old'),
-  'src/notes.ts': numberedLines('note')
+  'src/notes.ts': numberedLines('note'),
+  'src/reconnect.ts': RECONNECT
 }
 
 export type TurnChangesRepo = {

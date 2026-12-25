@@ -1,12 +1,16 @@
 import { definePlugin } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { provideBehavior } from './behavior-provider'
+import { explorerCommands } from './explorer/explorer-commands'
+import { listProjects } from './explorer/explorer-indexes'
+import { openContext } from './explorer/review-context'
 import { provideFailure } from './failure-provider'
 import { provideFlow, purgeUngranted, type OpenIndex } from './flow-provider'
 import { runTool } from './index-tools'
 import { provideMatch } from './match-provider'
 import { provideObservations } from './observation-provider'
 import { openObservations } from './observation/observations'
+import { providePinnedIndex, provideSavedIndexes } from './pinned-index-provider'
 import { approvalOf } from './project-approval'
 import type { IndexContext } from './refresh/index-context'
 import { RefreshSessions } from './refresh/refresh-sessions'
@@ -73,6 +77,20 @@ export default definePlugin({
     )
     registry.command('observation.match', (context, input) =>
       provideMatch(context, input, () => open(context))
+    )
+    registry.command('index.pinned', (context, input) =>
+      providePinnedIndex(context, input, () => open(context))
+    )
+    registry.command('index.saved', (context, input) =>
+      provideSavedIndexes(context, input, () => open(context))
+    )
+    registry.command('slot.open', () => ({ panelId: 'explorer' }))
+    registry.command('explorer.projects', listProjects)
+    for (const [id, run] of Object.entries(explorerCommands)) {
+      registry.command(id, (context, input) => run(context, input, () => open(context)))
+    }
+    registry.command('context.open', (context, input) =>
+      openContext(context, input, () => open(context))
     )
     registry.command('index.sweep', async (context, input) => {
       const { lease } = claimSchema.parse(input)

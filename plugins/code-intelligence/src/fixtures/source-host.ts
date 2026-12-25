@@ -26,6 +26,8 @@ export type SourceHostOptions = {
   base?: Record<string, string>
   /** The commit a Git workspace is at. */
   headCommit?: string
+  /** The files of each tree the host pinned. */
+  pins?: Record<string, Record<string, string>>
   projectKey?: string
   workspaceId?: string
   /** Who answers questions to the owner. Without it, nothing may ask. */
@@ -69,6 +71,9 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     headCommit: options.headCommit ?? 'a'.repeat(40),
     /** Null once the commit can't be reached any more. */
     base: options.base ? new Map(Object.entries(options.base)) : null,
+    pins: new Map(
+      Object.entries(options.pins ?? {}).map(([pin, tree]) => [pin, new Map(Object.entries(tree))])
+    ),
     /** Files the host leaves out of a snapshot. It says how many, and never which. */
     omitted: new Set<string>(),
     granted: true,
@@ -106,13 +111,17 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     async open(request) {
       requireAccess(request.projectKey, request.workspaceId)
       const { tree = 'working' } = request
-      if (workspaceKind === 'folder' && tree !== 'working') {
+      const pinnedFiles = request.pin === undefined ? undefined : state.pins.get(request.pin)
+      if (tree === 'pinned' && !pinnedFiles) {
+        return { status: 'unavailable', reason: 'pin_unavailable' }
+      }
+      if (workspaceKind === 'folder' && tree !== 'working' && tree !== 'pinned') {
         return { status: 'unavailable', reason: 'no_revisions' }
       }
       if (tree === 'base' && options.base && !state.base) {
         return { status: 'unavailable', reason: 'base_unavailable' }
       }
-      const files = (tree === 'base' && state.base) || state.disk
+      const files = pinnedFiles ?? ((tree === 'base' && state.base) || state.disk)
       const overlays = new Map(request.overlays?.map((one) => [one.relativePath, one]))
       const all = chosen(request, files)
       const captured = all.filter((path) => !state.omitted.has(path))
@@ -137,7 +146,7 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
         workspaceId,
         kind: workspaceKind,
         tree,
-        headCommit: workspaceKind === 'git' ? state.headCommit : null,
+        headCommit: workspaceKind === 'git' && !pinnedFiles ? state.headCommit : null,
         baseCommit: request.base ?? null,
         manifestDigest: digest(identity.join('\n'))
       }
@@ -204,7 +213,12 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
       if (text === undefined || digest(text) !== entry.contentDigest) {
         return { status: 'stale' }
       }
-      const bytes = Buffer.from(text)
+      const { startLine, endLine } = 'cursor' in range ? {} : range
+      const lines = text.split('\n').slice((startLine ?? 1) - 1, endLine)
+      if (lines.length === 0) {
+        return { status: 'unavailable', reason: 'range_unavailable' }
+      }
+      const bytes = Buffer.from(startLine === undefined ? text : lines.join('\n'))
       const from = 'cursor' in range ? Number(range.cursor) : 0
       let end = Math.min(bytes.length, from + pageBytes)
       // Never cut a character in half, as the real host promises.

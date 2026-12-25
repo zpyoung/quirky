@@ -26,6 +26,8 @@ export async function loadIndex(scratch) {
   await build({
     stdin: {
       contents: `
+        export { explorerCommands } from './src/explorer/explorer-commands'
+        export { cyclicWorkspace } from './src/fixtures/explorer-workspace'
         export { ownerInbox } from './src/fixtures/owner-inbox'
         export { sourceHost } from './src/fixtures/source-host'
         export { runTool } from './src/index-tools'

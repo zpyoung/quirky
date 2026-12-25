@@ -7,10 +7,12 @@ import {
   reconcileOwnedExecutionSnapshots
 } from './plugin-execution-snapshot-owner'
 import { repositoryInspector } from './plugin-repository-owner'
+import { PinnedSourceTrees } from './pinned-source-trees'
 import { sessionsOwner } from './plugin-sessions-owner'
 import { snapshotWorkspaceResolver } from './plugin-snapshot-workspace'
 import { workspacesOwner } from './plugin-workspaces-owner'
 import { externalFileHandles } from './external-file-handle'
+import { sourceCitationSeals } from './source-citation-seal'
 import { dirname, join } from 'node:path'
 import {
   normalizePluginConsents,
@@ -61,10 +63,14 @@ export function pluginOwnerOptions(
     dispatchProjectAlert: (input) => runtime.dispatchPluginNotification(input),
     inspectRepository: repositoryInspector(store, runtime),
     executionSnapshots: executionSnapshotsOwner(store, runtime, profileDirectory),
-    sourceSnapshots: { resolveWorkspace: snapshotWorkspaceResolver(store, runtime) },
+    sourceSnapshots: {
+      resolveWorkspace: snapshotWorkspaceResolver(store, runtime),
+      pinnedTrees: new PinnedSourceTrees()
+    },
     fileReferences: {
       resolveWorkspace: snapshotWorkspaceResolver(store, runtime),
-      handles: externalFileHandles(join(profileDirectory, 'file-reference-key'))
+      handles: externalFileHandles(join(profileDirectory, 'file-reference-key')),
+      citations: sourceCitationSeals(join(profileDirectory, 'file-reference-key'))
     },
     languageServers: new WorkspaceLanguageServers(),
     workspaces: workspacesOwner(store, runtime, profileDirectory),

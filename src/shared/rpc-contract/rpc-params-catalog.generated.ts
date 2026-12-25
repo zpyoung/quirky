@@ -851,6 +851,10 @@ import {
   QueuedMessageUpdateParams
 } from './structured-agent-session-queued-edit-params'
 import { AgentSessionSwitchHarnessParams } from './structured-agent-session-switch-params'
+import {
+  AgentSessionTurnBehaviorParams,
+  AgentSessionTurnSourceParams
+} from './structured-agent-session-turn-behavior'
 import { AgentSessionTurnRevertParams } from './structured-agent-session-turn-revert-params'
 import {
   TerminalDaemonRestartSeveredParams,
@@ -1068,8 +1072,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeSubagentTranscript': subagentTranscriptParamsSchema,
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
   'agentSession.switchHarness': AgentSessionSwitchHarnessParams,
+  'agentSession.turnBehavior': AgentSessionTurnBehaviorParams,
   'agentSession.turnDiff': AgentSessionTurnDiffParams,
   'agentSession.turnRevert': AgentSessionTurnRevertParams,
+  'agentSession.turnSource': AgentSessionTurnSourceParams,
   'agentSession.undoRewind': UndoRewindParams,
   'agentSession.undoRewindFiles': UndoRewindFilesParams,
   'agentSession.unsubscribe': UnsubscribeParams,

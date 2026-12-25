@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 /** Raise this when stored rows change shape. An index can be rebuilt, so old ones are dropped. */
-export const INDEX_SCHEMA_VERSION = 2
+export const INDEX_SCHEMA_VERSION = 3
 
 /** IDs are never used twice, so a refresh can't publish into rows that replaced the ones it knew. */
 const SCHEMA_SQL = `
@@ -56,6 +56,31 @@ CREATE TABLE link_keys (
   PRIMARY KEY (shard, key)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX link_keys_key ON link_keys(key);
+
+CREATE TABLE contracts (
+  shard INTEGER NOT NULL REFERENCES shards(id) ON DELETE CASCADE,
+  at INTEGER NOT NULL,
+  role TEXT NOT NULL,
+  transport TEXT NOT NULL,
+  name TEXT NOT NULL,
+  literal INTEGER NOT NULL,
+  digest TEXT,
+  provider TEXT,
+  version INTEGER,
+  path TEXT,
+  symbol TEXT,
+  line INTEGER NOT NULL,
+  PRIMARY KEY (shard, at)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX contracts_digest ON contracts(digest, role);
+
+CREATE TABLE review_contexts (
+  id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  body TEXT NOT NULL,
+  used_at INTEGER NOT NULL,
+  PRIMARY KEY (project_key, id)
+) STRICT;
 `
 
 /** One database file. Data of an older version is dropped, and a damaged file starts over empty. */
@@ -71,7 +96,7 @@ const INDEX_FORMAT: DatabaseFormat = {
   file: 'code-intelligence.db',
   version: INDEX_SCHEMA_VERSION,
   schema: SCHEMA_SQL,
-  tables: ['link_keys', 'modules', 'shards', 'partitions']
+  tables: ['review_contexts', 'contracts', 'link_keys', 'modules', 'shards', 'partitions']
 }
 
 export class UnsupportedIndexVersion extends Error {

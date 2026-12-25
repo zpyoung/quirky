@@ -1,3 +1,4 @@
+import type { z } from 'zod'
 import { HOST_REQUEST_CONSUMER } from '../../shared/plugins/plugin-request-manifest'
 import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { requestSchema, responseSchema } from '../../shared/plugins/plugin-workflows'
@@ -12,42 +13,78 @@ export type ProviderReader = {
   subject: string
 }
 
+function permits({ kind, subject }: ProviderReader, pluginKey: string, projectKey: string) {
+  return kind !== 'paired-device' || deviceGrants(subject, pluginKey).includes(projectKey)
+}
+
+type ProviderRoute = Pick<
+  z.infer<typeof requestSchema>,
+  'pluginKey' | 'projectKey' | 'name' | 'version'
+>
+
+function routeTo(
+  { pluginKey, projectKey, name, version }: ProviderRoute,
+  reader: ProviderReader,
+  approved: (key: string) => ValidDiscoveredPlugin | null
+) {
+  // First, so a device without a grant can't learn which plugins this host has.
+  if (!permits(reader, pluginKey, projectKey)) {
+    throw new Error('scope_denied')
+  }
+  const provider = approved(pluginKey)
+  if (!provider) {
+    return { available: false, reason: 'not_enabled' } as const
+  }
+  if (!provider.projectScopes?.includes(projectKey)) {
+    throw new Error('scope_denied')
+  }
+  const { provides = [] } = provider.manifest.contributes
+  const route = provides.find((one) => one.name === name && one.version === version)
+  if (!route) {
+    return { available: false, reason: 'incompatible' } as const
+  }
+  if (!route.consumers.includes(HOST_REQUEST_CONSUMER)) {
+    throw new Error('scope_denied')
+  }
+  return { available: true, provider, route } as const
+}
+
 /**
  * Reads from a provider that lists the host itself among its consumers, for a window, the CLI or a
  * paired device. The host holds no data of its own here, so each read checks every grant again.
  */
-export function createProviderReader(
+export function createProviderReads(
   whenReady: () => Promise<void>,
   approved: (key: string) => ValidDiscoveredPlugin | null,
   ensure: PluginWorkerController['ensure']
 ) {
-  return async (request: unknown, reader: ProviderReader) => {
+  /**
+   * Whether a reader may ask right now, without asking. The host checks this before it hands out an
+   * answer it kept. Another `revision` means that another version of the provider would answer.
+   */
+  const check = async (request: ProviderRoute, reader: ProviderReader) => {
     await whenReady()
-    const { pluginKey, projectKey, name, version, input } = requestSchema.parse(request)
-    const permitted = () =>
-      reader.kind !== 'paired-device' ||
-      deviceGrants(reader.subject, pluginKey).includes(projectKey)
-    // First, so a device without a grant can't learn which plugins this host has.
-    if (!permitted()) {
-      throw new Error('scope_denied')
+    const found = routeTo(request, reader, approved)
+    if (!found.available) {
+      return found
     }
-    const provider = approved(pluginKey)
-    if (!provider) {
-      return { available: false, reason: 'not_enabled' } as const
+    const { generation, contentHash, consentFingerprint, revision } = found.provider
+    return {
+      available: true,
+      revision: JSON.stringify([generation, contentHash, consentFingerprint, revision])
+    } as const
+  }
+  const read = async (request: unknown, reader: ProviderReader) => {
+    await whenReady()
+    const { input, ...asked } = requestSchema.parse(request)
+    const { pluginKey, projectKey } = asked
+    const found = routeTo(asked, reader, approved)
+    if (!found.available) {
+      return found
     }
-    if (!provider.projectScopes?.includes(projectKey)) {
-      throw new Error('scope_denied')
-    }
-    const { provides = [] } = provider.manifest.contributes
-    const route = provides.find((one) => one.name === name && one.version === version)
-    if (!route) {
-      return { available: false, reason: 'incompatible' } as const
-    }
-    if (!route.consumers.includes(HOST_REQUEST_CONSUMER)) {
-      throw new Error('scope_denied')
-    }
-    const check = () => {
-      if (!permitted()) {
+    const { provider, route } = found
+    const recheck = () => {
+      if (!permits(reader, pluginKey, projectKey)) {
         throw new Error('scope_denied')
       }
       if (!isUnchangedPlugin(provider, approved(pluginKey), projectKey)) {
@@ -55,13 +92,14 @@ export function createProviderReader(
       }
     }
     const worker = await ensure(provider)
-    check()
+    recheck()
     const result = await worker.invokeCommand(route.handler, input, {
       kind: reader.kind,
       subject: reader.subject,
       projectKeys: [projectKey]
     })
-    check()
+    recheck()
     return responseSchema.parse({ available: true, result })
   }
+  return { check, read }
 }

@@ -393,10 +393,13 @@ export function MobileNativeChatOverlay({
     },
     [chatComposerText, setChatComposerText]
   )
-  const itemSource = controller.nativeChatItemSource
+  const { nativeChatItemSource: itemSource, nativeChatTurnBehavior: behavior } = controller
   const detailSource = useMemo(
-    () => (itemSource ? { ...itemSource, messageDetail: fullContent.detail } : null),
-    [itemSource, fullContent.detail]
+    () =>
+      itemSource
+        ? { ...itemSource, messageDetail: fullContent.detail, turnBehavior: behavior }
+        : null,
+    [behavior, itemSource, fullContent.detail]
   )
   const consultActions = controller.nativeChatConsult?.actions ?? null
   // held with its chat, so switching chats never shows another chat's debate in the sheet

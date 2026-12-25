@@ -4,8 +4,9 @@ First-party API 2 plugin that indexes the TypeScript and JavaScript of a workspa
 experiment and stays off until the owner approves it and grants a project. It needs no model, graph
 database or language service.
 
-The index runs on the host that owns the files. A paired desktop or phone runs the tools there and
-receives names and positions. It gets source text only when it asks for `quotes`.
+The index runs on the host that owns the files. A paired desktop or phone runs the tools and the
+[System Explorer](#system-explorer) there and receives names and positions. It gets source text only
+when it asks `compare_behavior` for `quotes`. The panel shows source on the owning host only.
 
 ## What it reads
 
@@ -93,6 +94,10 @@ the quota is full, or a later refresh finished first. The last generation then s
 `index_status` calls it `outdated`. Damaged shards are noticed by their digest and rebuilt. Until
 then, the generations that used them are unavailable.
 
+An index of a tree the host pinned (`tree: "pinned"`) is one side of a comparison. A pinned tree never
+changes, so its index is reused as it is until the analyzer changes. A workspace keeps the 8 used last,
+and the explorer's list leaves them out.
+
 ## Where it is stored
 
 `code-intelligence.db` in the plugin's profile directory on the owning host. It holds names, relative
@@ -102,6 +107,9 @@ conditions or test titles: those are digests. A digest of a short, common word c
 string literals it holds are names of contracts, such as `plugins:list`, taken from the calls and
 manifests above. Of a constant with the shape of such a name it holds a digest. A
 string with a space or a URL is never kept.
+
+It also holds up to 500 [contexts](#opening-it-from-a-turn-a-review-or-a-range) with the ID and label that
+the host gave each one.
 
 The host's `records` contract isn't used. It partitions data by the plugin's whole set of granted
 projects and can't delete.
@@ -394,7 +402,7 @@ own. Both use the same rule for identifiers, the same words for gaps and receipt
 Nothing of the answer is kept.
 
 **The index has to be of the build the run recorded.** For a commit, index `head` or `base` at that commit; for a
-manifest, a tree with that digest. An index of a working tree doesn't prove a commit and is refused with
+manifest, a tree with that digest. An index of a working or pinned tree doesn't prove a commit and is refused with
 `build_not_proven`, another build with `build_mismatch` and another workspace with `another_workspace`. `workspace` is
 `current` only when you ask with `requireCurrent` and the tree is still the same. `not_checked` and `base_commit`
 are history.
@@ -450,8 +458,88 @@ There is no panel yet. A client can draw the answer over a flow by the step IDs,
 ### Native clients
 
 The plugin provides `trace_flow@1`, `change_impact@1`, `compare_behavior@1`, `analyze_failure@1`,
-`observation_status@1`, `read_observations@1` and `match_observations@1` to the host itself (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of the tool and gets the same
-answer. See [plugin development](../../docs/readme/plugin-development.md#reads-by-the-app-itself).
+`observation_status@1`, `read_observations@1` and `match_observations@1` to the host itself
+(`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of
+the tool and gets the same answer. See [plugin development](../../docs/readme/plugin-development.md#reads-by-the-app-itself).
+
+Two more operations are only for the host, which uses them to review a turn or another pair of trees:
+
+- `index_pinned_tree@1` takes `{ operationId, workspaceId, pin, within?, cancel? }` and indexes a
+  [tree the host pinned](../../docs/readme/plugin-sdk.md#pinned-trees). Each call does up to 15 seconds
+  of work and answers `building` with its progress, `ready` with a `generationId`, `cancelled` or
+  `unavailable`. Call it again with the same `operationId` to go on, or with `cancel` to stop.
+- `saved_indexes@1` takes `{ workspaceId }` and finds the `baseline` that was made from earlier texts
+  and the `current` index of the saved files, or null for each. It builds neither. For a folder without
+  Git they are the only two sides there can be, and nothing says that they enclose one turn.
+
+## System Explorer
+
+A panel that shows which parts of a system rely on a capability. Open **System Explorer** from the
+menu of a workspace, or **Open System Explorer** from the command palette. On a paired desktop it is
+in the **New tab** menu, and the phone app lists it with the other plugin panels of the host. It never
+builds an index on its own. Use **Build index** the first time and **Update index** after a change. It
+opens on the newest index of the project, but picks a `base` index only when there is no other.
+
+The panel starts with a list of capabilities, grouped by subsystem or by the plugin that declares
+them. Narrow it by name, contract, where it is used from and where it is answered. A question such as
+`What relies on plugins:list?` fills in those fields, so you see how it was understood. A question the
+index can't answer is refused. No model is needed for this.
+
+Open a capability to see what answers it, then **Used by** or **Leads to**, a step at a time, down to
+the cited lines. When several places answer one name, the panel follows none of them until you choose.
+A place that is already on the path is marked and ends it.
+
+| Key                                                      | Action                                 |
+| -------------------------------------------------------- | -------------------------------------- |
+| <kbd>↓</kbd> in the search box                           | Go to the items                        |
+| <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd> | Move between items                     |
+| <kbd>→</kbd> <kbd>←</kbd>                                | Open and close, or go in and out       |
+| <kbd>Enter</kbd>                                         | Open an item, or show the cited source |
+| <kbd>Esc</kbd> or <kbd>Option</kbd>+<kbd>←</kbd>         | Go back to where you were              |
+| Letters                                                  | Go to the next item with that name     |
+
+**List** and **Diagram** are two layouts of the same items. Names, keys and what a screen reader says
+don't change between them, so nothing needs the diagram.
+
+**Open file** and **Open changes** use
+[`fileReferences.source@1`](../../docs/readme/plugin-sdk.md#cited-source-lines). The host seals the
+workspace, version, file, side and lines in a reference, and checks them again each time it is used.
+Changed or deleted source is never shown or opened. A paired device sees the path and the line, and
+opens nothing.
+
+Each click asks for one page, of up to 50 capabilities or about 40 KiB of steps. Closing an item that
+is still loading stops its question on the host. A constant is listed by its place in the code, because
+the index only holds a digest of its text, but a search for that text finds it.
+
+### Opening it from a turn, a review or a range
+
+The plugin provides `open_context@1` to the host itself. It keeps what the panel should start with and
+answers with a `resourceId`:
+
+```json
+{
+  "kind": "review",
+  "subject": "review-7",
+  "label": "Fix the plugin list",
+  "index": { "workspaceId": "worktree:…" },
+  "starts": [{ "path": "src/main/plugins/plugin-list.ts", "symbol": "listPlugins" }]
+}
+```
+
+`kind` is `turn`, `review`, `range` or `owner`. `index` is a workspace view or a `generationId`.
+`starts` holds up to 50 places or contracts, as in `trace_flow`. Without any, `query` can hold the
+fields of the search. Then open the panel with that ID:
+
+```ts
+openPluginPanelFromHost('quirky.code-intelligence', 'explorer', {
+  slotId: 'explorer-workspace',
+  projectKey,
+  resourceId
+})
+```
+
+The panel reads the context by its ID when it opens, comes back or runs a query in it. A context is
+removed with the grant of its project, and the panel then says so and shows every capability.
 
 ## Limits
 
@@ -474,6 +562,7 @@ npm test
 quirky plugin pack --json > release.json
 node --test release.test.mjs
 npm run benchmark:index -- report.json /path/to/quirky
+npm run benchmark:explorer -- explorer.json
 npm run trace:repository -- trace.json /path/to/quirky
 npm run replay:recovery -- replay.json /path/to/quirky /path/to/recorded-spans
 ```
@@ -485,3 +574,6 @@ cached bytes and a refresh that runs out of quota. CI keeps its report as
 answer to a worker launch is lost, and is kept as
 `code-intelligence-trace.json`. The replay matches the spans that the interrupted Loop fixture recorded in the
 same CI run to the commit it ran on, asks again after a restart, and is kept as `code-intelligence-replay.json`.
+The explorer benchmark pages through 3,000 capabilities that call each other in a circle. It records the
+time, bytes and modules read of each page and of a question that is cancelled, and is kept as
+`code-intelligence-explorer.json`.

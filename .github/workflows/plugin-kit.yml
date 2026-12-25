@@ -167,6 +167,7 @@ jobs:
           cd "$dir"
           npm ci --ignore-scripts --no-audit --no-fund
           npm run benchmark:index -- "$RUNNER_TEMP/plugin-kit/code-intelligence-index.json" "$GITHUB_WORKSPACE"
+          npm run benchmark:explorer -- "$RUNNER_TEMP/plugin-kit/code-intelligence-explorer.json"
           npm run trace:repository -- "$RUNNER_TEMP/plugin-kit/code-intelligence-trace.json" "$GITHUB_WORKSPACE"
           npm run replay:recovery -- "$RUNNER_TEMP/plugin-kit/code-intelligence-replay.json" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/plugin-kit/recovery-spans"
       - name: Compare isolated author builds with distribution bytes

@@ -157,7 +157,9 @@ export function createPluginWorkerRuntime(
           fileReferences: {
             pick: method('fileReferences.pick'),
             inspect: method('fileReferences.inspect'),
-            open: method('fileReferences.open')
+            open: method('fileReferences.open'),
+            cite: method('fileReferences.cite'),
+            openCited: method('fileReferences.openCited')
           },
           languageNavigation: {
             open: method('languageNavigation.open'),

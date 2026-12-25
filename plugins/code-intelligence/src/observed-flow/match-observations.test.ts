@@ -4,10 +4,12 @@ import { sha256 } from '../content-digest'
 import { LOOP_START, LOOP_STEPS, LOOP_WORKSPACE } from '../fixtures/interrupted-loop'
 import { matchedWorkspace, orderRows } from '../fixtures/matched-run'
 import { exportOf, recordedBy, recordedSpan, spanId, TRACE_ID } from '../fixtures/recorded-spans'
+import { providePinnedIndex } from '../pinned-index-provider'
 
 const SEND = { 'quirky.step.id': 'loop.send-prompt', 'quirky.operation.id': 'loop-1:1' }
 const endingAt = (milliseconds: number) => ({ endTimeUnixNano: `${milliseconds}000000` })
 const linkTo = (number: number) => ({ links: [{ traceId: TRACE_ID, spanId: spanId(number) }] })
+const readyIndex = z.object({ generationId: z.string() })
 const refusedBuild = z.object({
   generation: z.object({ source: z.object({ manifestDigest: z.string() }) })
 })
@@ -156,8 +158,23 @@ it('knows what was instrumented only when every program of the run said so', asy
   }
 })
 
+/** The index of a tree the host pinned, with the files the run was recorded from. */
+async function pinnedIndex({
+  directory,
+  host,
+  open
+}: Awaited<ReturnType<typeof matchedWorkspace>>): Promise<{ generationId: string }> {
+  const pin = 'd'.repeat(64)
+  host.state.pins.set(pin, new Map(Object.entries(LOOP_WORKSPACE)))
+  const request = { operationId: 'pinned-loop', workspaceId: host.workspaceId, pin }
+  return readyIndex.parse(
+    await providePinnedIndex(host.context(directory, 'desktop'), request, open)
+  )
+}
+
 it('binds a run to the build it recorded and to no other', async () => {
-  const { ask, host, imported, index, recorded, refresh } = await matchedWorkspace()
+  const workspace = await matchedWorkspace()
+  const { ask, host, imported, index, recorded, refresh } = workspace
   const approvalId = await imported(recorded([recordedSpan(1, SEND)]))
   expect(await ask(approvalId)).toMatchObject({ workspace: 'not_checked' })
   expect(await ask(approvalId, { requireCurrent: true })).toMatchObject({ workspace: 'current' })
@@ -170,6 +187,7 @@ it('binds a run to the build it recorded and to no other', async () => {
   }
   // The files are the same, but edits that nobody committed can't be ruled out later.
   await refused({ index: { generationId: await refresh() } }, 'stale', 'build_not_proven')
+  await refused({ index: await pinnedIndex(workspace) }, 'stale', 'build_not_proven')
 
   host.state.headCommit = 'b'.repeat(40)
   await refused({ requireCurrent: true }, 'stale', 'workspace_changed')
@@ -185,9 +203,8 @@ it('binds a run to the build it recorded and to no other', async () => {
 })
 
 it('binds a folder by its manifest', async () => {
-  const { ask, binding, host, imported, recorded, refresh } = await matchedWorkspace({
-    kind: 'folder'
-  })
+  const workspace = await matchedWorkspace({ kind: 'folder' })
+  const { ask, binding, host, imported, recorded, refresh } = workspace
   const spans = [recordedSpan(1, SEND)]
   const wrong = await imported(recorded(spans, { 'quirky.build.digest': 'f'.repeat(64) }))
   const refused = await ask(wrong)
@@ -198,6 +215,12 @@ it('binds a folder by its manifest', async () => {
     binding: { ...binding, build: { kind: 'manifest', digest } }
   })
   expect(await ask(approvalId)).toMatchObject({ coverage: { steps: { observed: 1 } } })
+  // A pinned tree stays as it is, so it never says what the workspace is now.
+  const pinned = { index: await pinnedIndex(workspace), requireCurrent: true }
+  expect(await ask(approvalId, pinned)).toMatchObject({
+    coverage: { steps: { observed: 1 } },
+    workspace: 'not_checked'
+  })
 
   host.state.disk.set('notes.ts', 'export const edited = true\n')
   const index = { generationId: await refresh() }

@@ -1,0 +1,128 @@
+{
+  "components": {
+    "behaviorReview": {
+      "kind": {
+        "retryLimitChanged": "重试上限已更改",
+        "retryConditionChanged": "重试条件已更改",
+        "retryDelayChanged": "重试间隔已更改",
+        "retryAdded": "已添加重试",
+        "retryRemoved": "已移除重试",
+        "catchRemoved": "不再捕获错误",
+        "guardInverted": "条件已反转",
+        "limitChanged": "上限已更改",
+        "guardRemoved": "已移除条件",
+        "guardAdded": "已添加条件",
+        "guardChanged": "条件已更改",
+        "waitChanged": "等待方式已更改",
+        "writeAdded": "已添加写入",
+        "writeRemoved": "已移除写入",
+        "targetChanged": "调用目标已更改",
+        "orderChanged": "顺序已更改",
+        "exitAdded": "已添加提前退出",
+        "exitRemoved": "已移除提前退出",
+        "exitChanged": "结果已更改",
+        "catchAdded": "现在会捕获错误",
+        "callAdded": "已添加调用",
+        "callRemoved": "已移除调用",
+        "functionRemoved": "已移除函数",
+        "functionAdded": "已添加函数",
+        "matchAmbiguous": "函数已拆分或合并",
+        "stepMoved": "步骤已移动",
+        "functionMoved": "函数已移动",
+        "codeChanged": "代码已更改，但分析器无法解释"
+      },
+      "risk": {
+        "sustainedPolling": "只要条件成立，就可能一直重复",
+        "laterFailuresReachCallers": "失败现在可能传递给调用方",
+        "callsCanOverlap": "调用现在可能重叠",
+        "laterStepsCanStartFirst": "后续步骤可能在此步骤结束前开始",
+        "writeNewlyReachable": "现在可能在以前不会写入的地方写入",
+        "callCanBeSkipped": "现在可能会跳过某个调用"
+      },
+      "unknown": {
+        "dynamicCall": "调用目标在运行时才确定",
+        "ambiguousCall": "一个调用可能指向多个位置",
+        "unresolvedCall": "有一个调用无法跟踪",
+        "callbackMayNotRun": "回调可能永远不会运行",
+        "unmodeledCode": "部分代码未经分析",
+        "limitSourceUnproven": "上限的来源不明确",
+        "delaySourceUnproven": "延迟的来源不明确",
+        "matchedBySimilarity": "两个版本因相似而被匹配",
+        "callersNotFound": "未找到任何调用方",
+        "callersNotFollowed": "并未跟踪所有调用方"
+      },
+      "handling": {
+        "awaited": "等待结果",
+        "joined": "与其他调用一起等待",
+        "returned": "返回 Promise",
+        "detached": "不等待结果"
+      },
+      "side": {
+        "limit": "上限 {{value}}",
+        "noLimit": "未找到上限",
+        "delay": "延迟 {{ms}} 毫秒",
+        "delayUpTo": "延迟最多 {{ms}} 毫秒",
+        "delayComputed": "计算得出的延迟",
+        "delayComputedMs": "计算得出的延迟，{{ms}} 毫秒",
+        "runsWhen": "运行条件：{{conditions}}",
+        "always": "每次都运行",
+        "order": "顺序：{{names}}",
+        "absent": "不存在"
+      },
+      "list": {
+        "title": "行为变更",
+        "before": "之前",
+        "after": "之后",
+        "startedBy": "由此触发",
+        "couldFollow": "可能的后果",
+        "unclear": "不明确之处",
+        "tests": "测试",
+        "testsNote": "这些测试会调用此代码。本次审查并未运行它们。",
+        "high": "可能最重要",
+        "place": "{{path}} 中的 {{symbol}}",
+        "showChange": "查看更改",
+        "showNamed": "查看更改：{{change}}，{{place}}",
+        "openTest": "打开测试 {{path}}",
+        "reverted": "此更改之后已被还原",
+        "showAll": "显示全部 {{count}} 项"
+      },
+      "panel": {
+        "countOne": "{{count}} 项行为变更",
+        "countMany": "{{count}} 项行为变更",
+        "none": "未发现行为变更。这并不能证明没有任何变化。",
+        "check": "检查行为",
+        "checkAgain": "再次检查",
+        "comparing": "正在比较行为",
+        "comparingProgress": "正在比较行为，已处理 {{done}}/{{total}} 个文件",
+        "omittedOne": "还有 {{count}} 项变更未列出。",
+        "omittedMany": "还有 {{count}} 项变更未列出。",
+        "notComparedOne": "有 {{count}} 个已更改的文件无法比较。",
+        "notComparedMany": "有 {{count}} 个已更改的文件无法比较。",
+        "partial": "部分代码无法比较。",
+        "within": "由于工作区过大，仅比较了 {{folder}}。",
+        "captures": "这是分别于 {{before}} 和 {{after}} 保存的两份快照，可能包含其他编辑。",
+        "showing": "正在显示 {{path}} 第 {{line}} 行"
+      },
+      "unavailable": {
+        "notGranted": "Code Intelligence 无法读取此项目。请在设置中授予访问权限以查看行为变更。",
+        "analyzerOutdated": "请更新 Code Intelligence 以查看行为变更。",
+        "versionsGone": "没有可比较的快照，因此无法显示行为变更。",
+        "noVersions": "此文件夹没有更改前后的快照，因此无法显示行为变更。",
+        "remote": "无法显示位于其他电脑上的文件的行为变更。",
+        "tooLarge": "此工作区过大，无法比较行为。",
+        "failed": "无法比较行为。"
+      },
+      "source": {
+        "before": "之前的源代码：{{path}}",
+        "after": "之后的源代码：{{path}}",
+        "loading": "正在加载源代码",
+        "gone": "无法显示此源代码。"
+      },
+      "turn": {
+        "attribution": "这是本轮期间的更改，并不表明每项更改由谁做出。",
+        "namedOnly": "仅包含编辑工具指明的文件，并不表明每项更改由谁做出。",
+        "someReverted": "本轮的部分更改已被还原。"
+      }
+    }
+  }
+}

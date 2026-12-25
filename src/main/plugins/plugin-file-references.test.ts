@@ -11,6 +11,7 @@ import {
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { externalFileHandles } from './external-file-handle'
 import type { FileReferencesPort } from './plugin-file-references'
+import { sourceCitationSeals } from './source-citation-seal'
 import { authorizeSource } from './plugin-source-identity'
 import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
 import { PluginWorkflows } from './plugin-workflows'
@@ -135,11 +136,13 @@ async function fileHost() {
     choose: vi.fn<(item: 'file' | 'folder') => Promise<string | null>>(async () => null),
     openFile: vi.fn(async (_workspaceId: string, _path: string, _line?: number) => {}),
     openFolder: vi.fn((_workspaceId: string, _path: string) => {}),
+    openDiff: vi.fn(),
     showExternal: vi.fn((_path: string) => {})
   }
   const port: FileReferencesPort = {
     resolveWorkspace: async (workspaceId) => workspaces.get(workspaceId) ?? null,
     handles: externalFileHandles(at('profile/file-reference-key')),
+    citations: sourceCitationSeals(at('profile/file-reference-key')),
     desktop
   }
   const workflows = new PluginWorkflows(

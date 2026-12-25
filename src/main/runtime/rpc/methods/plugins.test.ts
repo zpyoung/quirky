@@ -43,7 +43,7 @@ it('rejects paired clients on Avatar action routes before starting a plugin', as
 
 it('reads a provider for the client that the transport named, never for the Avatar', async () => {
   const readProvider = vi.fn().mockResolvedValue({ available: false, reason: 'not_enabled' })
-  setPluginServiceForRpc({ readProvider } as unknown as PluginService)
+  setPluginServiceForRpc({ providers: { read: readProvider } } as unknown as PluginService)
   const { params, handler } = method('plugins.readProvider')
   const request = {
     pluginKey: 'lab.index',

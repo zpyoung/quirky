@@ -49,8 +49,8 @@ function buildRefusal(source: SourceIdentity, { workspaceId, build }: RunBinding
   if (build.kind === 'manifest') {
     return source.manifestDigest === build.digest ? null : 'build_mismatch'
   }
-  if (source.tree === 'working') {
-    // Changes that nobody committed belong to no commit.
+  if (source.tree === 'working' || source.tree === 'pinned') {
+    // Changes that nobody committed belong to no commit, and a pinned tree names none.
     return 'build_not_proven'
   }
   const commit = source.tree === 'head' ? source.headCommit : source.baseCommit
@@ -236,7 +236,7 @@ export async function matchObservations(
     workspace:
       generation.source.tree === 'base'
         ? 'base_commit'
-        : input.requireCurrent
+        : input.requireCurrent && generation.source.tree !== 'pinned'
           ? 'current'
           : 'not_checked',
     steps: shown.rows.flatMap((one) => ('step' in one ? [one.step] : [])),

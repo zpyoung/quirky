@@ -1,0 +1,20 @@
+import { listCapabilities } from './capability-list'
+import { openSource, readSource } from './cited-source'
+import { cancelRequest, checkIndex, listIndexes, refreshIndex } from './explorer-indexes'
+import type { ExplorerCommand } from './explorer-scope'
+import { listHandlers, listSteps } from './path-steps'
+import { readContext } from './review-context'
+
+/** What the panel can ask, by the command that the manifest gives it. */
+export const explorerCommands: Record<string, ExplorerCommand> = {
+  'explorer.indexes': listIndexes,
+  'explorer.check': checkIndex,
+  'explorer.refresh': refreshIndex,
+  'explorer.cancel': cancelRequest,
+  'explorer.capabilities': listCapabilities,
+  'explorer.handlers': listHandlers,
+  'explorer.steps': listSteps,
+  'explorer.source': readSource,
+  'explorer.open': openSource,
+  'explorer.context': readContext
+}

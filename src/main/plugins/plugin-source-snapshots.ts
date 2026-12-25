@@ -20,6 +20,7 @@ import {
   type SourceSnapshotReadResult
 } from '../../shared/plugins/source-snapshots'
 import { readContainedSource, sourceDirectoryCheck } from './contained-source-file'
+import type { PinnedSourceTrees } from './pinned-source-trees'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import { ProjectSourceAccess } from './plugin-project-source-access'
@@ -50,6 +51,7 @@ export type ResolvedSnapshotWorkspace = {
 
 export type SourceSnapshotsPort = {
   resolveWorkspace: (workspaceId: string) => Promise<ResolvedSnapshotWorkspace>
+  pinnedTrees?: PinnedSourceTrees
 }
 
 type SourceSnapshotDeps = {
@@ -164,7 +166,10 @@ export class PluginSourceSnapshots {
   ): Promise<SourceSnapshotOpenResult> {
     const { sourceSnapshots: port } = this.deps
     const { operationId, projectKey, workspaceId } = request
-    if (!port) {
+    if (
+      !port ||
+      (request.pin !== undefined && plugin.manifest.requires?.['sourceSnapshots.pinned'] !== 1)
+    ) {
       throw new Error('unsupported_contract')
     }
     await this.access.authorize(plugin, projectKey, workspaceId, check)
@@ -232,7 +237,14 @@ export class PluginSourceSnapshots {
         return { status: 'unavailable', reason: 'peer_unsupported' }
       }
       signal.throwIfAborted()
-      capture = await captureSource(workspace, request, { signal, admit })
+      const pinnedTree =
+        request.pin === undefined
+          ? undefined
+          : (port.pinnedTrees?.treeFor(request.pin, request) ?? null)
+      if (pinnedTree === null) {
+        return { status: 'unavailable', reason: 'pin_unavailable' }
+      }
+      capture = await captureSource(workspace, request, { signal, admit }, pinnedTree)
     } catch (error) {
       admit()
       if (record.abort.signal.aborted) {
