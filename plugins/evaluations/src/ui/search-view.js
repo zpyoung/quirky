@@ -404,8 +404,8 @@ function goalSection({ file, start }, context) {
       [t('experiments.environment'), file.environment],
       [t('experiments.providers'), file.providers],
       [t('experiments.shared'), prose(file.sharedSettings)],
-      [t('experiments.author'), file.author.id],
-      start && [t('searches.startedBy'), `${start.by} · ${values.time(start.at)}`]
+      [t('experiments.author'), values.person(file.author.id)],
+      start && [t('searches.startedBy'), `${values.person(start.by)} · ${values.time(start.at)}`]
     ])
   )
 }
