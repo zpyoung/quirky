@@ -32,7 +32,8 @@
     { "kind": "editorLocation:read" },
     { "kind": "fileReferences:use" },
     { "kind": "captures:review" },
-    { "kind": "requests:send" }
+    { "kind": "requests:send" },
+    { "kind": "requests:verify" }
   ],
   "contributes": {
     "panels": [
@@ -57,7 +58,35 @@
     },
     "requests": [
       { "pluginKey": "quirky.issues", "name": "captures.resolve", "version": 1 },
-      { "pluginKey": "quirky.pipelines", "name": "captures.resolve", "version": 1 }
+      { "pluginKey": "quirky.pipelines", "name": "captures.resolve", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "captures.resolve", "version": 1 },
+      { "pluginKey": "quirky.workstreams", "name": "workstreams.list", "version": 1 }
+    ],
+    "provides": [
+      {
+        "name": "associations.list",
+        "version": 1,
+        "handler": "provide.associations.list",
+        "consumers": ["quirky.workstreams"]
+      },
+      {
+        "name": "associations.candidates",
+        "version": 1,
+        "handler": "provide.associations.candidates",
+        "consumers": ["quirky.workstreams"]
+      },
+      {
+        "name": "associations.link",
+        "version": 1,
+        "handler": "provide.associations.link",
+        "consumers": ["quirky.workstreams"]
+      },
+      {
+        "name": "associations.unlink",
+        "version": 1,
+        "handler": "provide.associations.unlink",
+        "consumers": ["quirky.workstreams"]
+      }
     ],
     "slots": [
       {
@@ -142,7 +171,13 @@
         "id": "memberships.remove",
         "title": "Remove a resource from a collection",
         "internal": true
-      }
+      },
+      { "id": "associations.list", "title": "List linked work", "internal": true },
+      { "id": "associations.targets", "title": "List what can be linked", "internal": true },
+      { "id": "associations.link", "title": "Link a resource to work", "internal": true },
+      { "id": "associations.update", "title": "Edit a link to work", "internal": true },
+      { "id": "associations.unlink", "title": "Remove a link to work", "internal": true },
+      { "id": "associations.open", "title": "Open a linked Workstream", "internal": true }
     ],
     "panelCommands": [
       { "id": "panel.projects", "access": "projects" },
@@ -170,7 +205,13 @@
       { "id": "collections.add", "access": "project" },
       { "id": "memberships.update", "access": "project" },
       { "id": "memberships.move", "access": "project" },
-      { "id": "memberships.remove", "access": "project" }
+      { "id": "memberships.remove", "access": "project" },
+      { "id": "associations.list", "access": "project" },
+      { "id": "associations.targets", "access": "project" },
+      { "id": "associations.link", "access": "project" },
+      { "id": "associations.update", "access": "project" },
+      { "id": "associations.unlink", "access": "project" },
+      { "id": "associations.open", "access": "project" }
     ]
   }
 }

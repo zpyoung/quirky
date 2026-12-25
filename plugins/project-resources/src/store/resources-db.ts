@@ -131,8 +131,78 @@ ALTER TABLE resources ADD COLUMN visibility TEXT NOT NULL DEFAULT 'people';
 UPDATE resources SET version = 4 WHERE version = 3;
 `
 
+/**
+ * What a resource or a collection is linked to. The target belongs to the host or to another
+ * plugin, so only its ID and last known name are kept.
+ */
+const ASSOCIATIONS_V6 = `
+CREATE TABLE associations (
+  host_id TEXT NOT NULL,
+  project_key TEXT NOT NULL,
+  id TEXT NOT NULL,
+  version INTEGER NOT NULL,
+  resource_id TEXT,
+  collection_id TEXT,
+  target_host_id TEXT NOT NULL,
+  target_namespace TEXT NOT NULL,
+  target_kind TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  target_name TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  note TEXT,
+  revision INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (host_id, project_key, id),
+  CHECK ((resource_id IS NULL) <> (collection_id IS NULL)),
+  UNIQUE (host_id, project_key, resource_id, target_kind, target_id, target_host_id,
+    target_namespace),
+  UNIQUE (host_id, project_key, collection_id, target_kind, target_id, target_host_id,
+    target_namespace),
+  FOREIGN KEY (host_id, project_key, resource_id)
+    REFERENCES resources(host_id, project_key, id) ON DELETE CASCADE,
+  FOREIGN KEY (host_id, project_key, collection_id)
+    REFERENCES collections(host_id, project_key, id) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX associations_of_target
+  ON associations(host_id, project_key, target_kind, target_id, created_at, id);
+
+CREATE VIEW resource_associations AS
+  SELECT host_id, project_key, resource_id, id, NULL AS membership_id, target_host_id, target_kind,
+    target_id, target_name, purpose, note, created_at
+  FROM associations WHERE resource_id IS NOT NULL
+  UNION ALL
+  SELECT m.host_id, m.project_key, m.resource_id, a.id, m.id, a.target_host_id, a.target_kind,
+    a.target_id, a.target_name, a.purpose, a.note, a.created_at
+  FROM associations a JOIN memberships m ON m.host_id = a.host_id
+    AND m.project_key = a.project_key AND m.collection_id = a.collection_id;
+
+CREATE TRIGGER association_added AFTER INSERT ON associations BEGIN
+  DELETE FROM search_index
+  WHERE host_id = NEW.host_id AND project_key = NEW.project_key AND (
+    resource_id = NEW.resource_id OR resource_id IN (
+      SELECT resource_id FROM memberships WHERE host_id = NEW.host_id
+        AND project_key = NEW.project_key AND collection_id = NEW.collection_id));
+END;
+CREATE TRIGGER association_text_changed
+AFTER UPDATE OF target_name, purpose, note ON associations BEGIN
+  DELETE FROM search_index
+  WHERE host_id = NEW.host_id AND project_key = NEW.project_key AND (
+    resource_id = NEW.resource_id OR resource_id IN (
+      SELECT resource_id FROM memberships WHERE host_id = NEW.host_id
+        AND project_key = NEW.project_key AND collection_id = NEW.collection_id));
+END;
+CREATE TRIGGER association_removed AFTER DELETE ON associations BEGIN
+  DELETE FROM search_index
+  WHERE host_id = OLD.host_id AND project_key = OLD.project_key AND (
+    resource_id = OLD.resource_id OR resource_id IN (
+      SELECT resource_id FROM memberships WHERE host_id = OLD.host_id
+        AND project_key = OLD.project_key AND collection_id = OLD.collection_id));
+END;
+`
+
 /** Step `n` upgrades version `n`. A released step never changes, because it has already run. */
-const UPGRADES = [SCHEMA_V1, COLLECTIONS_V2, FILES_V3, SEARCH_V4, CAPTURES_V5]
+const UPGRADES = [SCHEMA_V1, COLLECTIONS_V2, FILES_V3, SEARCH_V4, CAPTURES_V5, ASSOCIATIONS_V6]
 
 export type StoreScope = { db: DatabaseSync; projectKey: string; now: () => number }
 

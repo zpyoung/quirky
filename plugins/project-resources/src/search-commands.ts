@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { describeScopes } from './approved-projects'
-import type { Placement } from './collection'
 import { ReferenceRefusal } from './reference-refusal'
 import { readRoute, routeTo } from './resource-route'
 import { scopeOptions } from './scope-options'
@@ -15,7 +14,14 @@ import {
   type Stores
 } from './scoped-command'
 import { excerptAround, fold, wordsOf } from './search-text'
-import type { Association, IndexedResource, IndexedText, SearchField } from './store/search-index'
+import type { ResourceUse } from './store/resource-uses'
+import type {
+  IndexedResource,
+  IndexedText,
+  SearchField,
+  SearchIndex,
+  SearchPlace
+} from './store/search-index'
 
 const MAX_RESULTS = 50
 const MAX_MATCHES = 3
@@ -69,10 +75,10 @@ function readCursor(cursor: string, digest: string): Ranked {
   throw new ReferenceRefusal('invalid_cursor')
 }
 
-/** Text from another collection is no reason to find something in this one. */
-function textsWithin(resource: IndexedResource, membershipId: string | null): IndexedText[] {
-  return membershipId
-    ? resource.texts.filter((text) => [null, membershipId].includes(text.membershipId))
+/** Text from another collection or link is no reason to find something in this place. */
+function textsWithin(resource: IndexedResource, useIds: string[] | null): IndexedText[] {
+  return useIds
+    ? resource.texts.filter(({ useId }) => useId === null || useIds.includes(useId))
     : resource.texts
 }
 
@@ -93,13 +99,15 @@ function rankOf(texts: IndexedText[], words: string[], query: string): number | 
   return place === -1 ? null : place + 2
 }
 
-const backlink = ({ membershipId, collectionId, collectionName }: Placement) => ({
-  route: routeTo(membershipId),
-  kind: 'collection',
-  id: collectionId,
-  name: collectionName,
+const backlink = ({ kind, id, placeId, name, membershipId, associationId }: ResourceUse) => ({
+  route: routeTo(membershipId ?? id),
+  kind,
+  /** A worktree is named by its path, so its link stands in for it. */
+  id: kind === 'worktree' ? id : placeId,
+  name,
   /** Someone put it there. An agent's use that was only observed is never `curated`. */
-  basis: 'curated'
+  basis: 'curated',
+  ...(associationId ? { associationId } : {})
 })
 
 type Found = { projectKey: string; resourceId: string; membershipId: string | null }
@@ -110,10 +118,12 @@ function describe(
   why: { texts: IndexedText[]; words: string[] } | null
 ) {
   const { source, user } = stores.resources.require(resourceId)
-  const uses = stores.memberships.uses(resourceId, { limit: SHOWN_USES })
+  const uses = stores.uses.list(resourceId, { limit: SHOWN_USES })
   const membership = membershipId ? stores.memberships.require(membershipId) : null
   const nameOfUse = (used: string) =>
-    stores.collections.require(stores.memberships.require(used).collectionId).name
+    used.startsWith('lnk_')
+      ? stores.associations.require(used).target.name
+      : stores.collections.require(stores.memberships.require(used).collectionId).name
   const reasons = new Map<IndexedText, string>()
   for (const word of why?.words ?? []) {
     const text = why?.texts
@@ -136,33 +146,40 @@ function describe(
     },
     /** The collection it opens in, or null for the project's whole list. */
     collectionId: membership?.collectionId ?? null,
-    matches: [...reasons]
-      .slice(0, MAX_MATCHES)
-      .map(([{ field, text, membershipId: used }, word]) => ({
-        field,
-        excerpt: excerptAround(text, word),
-        use: used && nameOfUse(used)
-      })),
+    matches: [...reasons].slice(0, MAX_MATCHES).map(([{ field, text, useId }, word]) => ({
+      field,
+      excerpt: excerptAround(text, word),
+      use: useId && nameOfUse(useId)
+    })),
     uses: uses.items.map(backlink),
     useCount: uses.total
   }
 }
 
-/** Where each found resource is in the searched collection, which is in one project only. */
-function membersOf(
+type Place = { membershipId: string | null; useIds: string[] | null }
+const ANYWHERE: Place = { membershipId: null, useIds: null }
+
+/** Which of its uses each found resource was looked for in. */
+function placesOf(
   found: IndexedResource[],
-  association: Association | undefined,
+  place: SearchPlace | undefined,
+  index: SearchIndex,
   storesOf: (projectKey: string) => Stores
-): Map<string, string> {
+): Map<string, Place> {
   const [first] = found
-  if (!first || association?.kind !== 'collection') {
+  if (!first || !place || place.kind === 'workspace') {
     return new Map()
+  }
+  if (place.kind !== 'collection') {
+    return new Map(
+      [...index.linksTo(place)].map(([id, useIds]) => [id, { membershipId: null, useIds }])
+    )
   }
   const ids = found.map((resource) => resource.id)
   return new Map(
     storesOf(first.projectKey)
-      .memberships.among(association.id, ids)
-      .map((membership) => [membership.resourceId, membership.id])
+      .memberships.among(place.id, ids)
+      .map(({ resourceId, id }) => [resourceId, { membershipId: id, useIds: [id] }])
   )
 }
 
@@ -189,12 +206,12 @@ export const searchCommands: Readonly<Record<string, Command>> = {
       }
       const query = fold(input.query)
       const found = index.having(words, input.association ?? null)
-      const members = membersOf(found, input.association, storesOf)
+      const places = placesOf(found, input.association, index, storesOf)
       const ranked = found
-        .flatMap((resource): (Ranked & { membershipId: string | null })[] => {
-          const membershipId = members.get(resource.id) ?? null
-          const rank = rankOf(textsWithin(resource, membershipId), words, query)
-          return rank === null ? [] : [{ rank, resource, membershipId }]
+        .flatMap((resource): (Ranked & Place)[] => {
+          const place = places.get(resource.id) ?? ANYWHERE
+          const rank = rankOf(textsWithin(resource, place.useIds), words, query)
+          return rank === null ? [] : [{ rank, resource, ...place }]
         })
         .toSorted(compare)
       const digest = createHash('sha256')
@@ -206,11 +223,11 @@ export const searchCommands: Readonly<Record<string, Command>> = {
       const shown = rest.slice(0, input.limit)
       const last = rest.length > input.limit ? shown.at(-1) : undefined
       return {
-        items: shown.map(({ resource, membershipId }) =>
+        items: shown.map(({ resource, membershipId, useIds }) =>
           describe(
             { projectKey: resource.projectKey, resourceId: resource.id, membershipId },
             placeOf(resource.projectKey),
-            { texts: textsWithin(resource, membershipId), words }
+            { texts: textsWithin(resource, useIds), words }
           )
         ),
         total: ranked.length,
@@ -223,9 +240,9 @@ export const searchCommands: Readonly<Record<string, Command>> = {
     }
   ),
   /** Every use of one resource that the caller can see, in an order that edits don't change. */
-  'resources.backlinks': readCommand(backlinksInput, ({ resources, memberships, input }) => {
+  'resources.backlinks': readCommand(backlinksInput, ({ resources, uses, input }) => {
     resources.require(input.id)
-    const { items, total, nextCursor } = memberships.uses(input.id, input)
+    const { items, total, nextCursor } = uses.list(input.id, input)
     return { items: items.map(backlink), total, nextCursor }
   })
 }

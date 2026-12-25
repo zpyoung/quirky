@@ -3,11 +3,12 @@ import { z } from 'zod'
 import { OWNING_HOST, type ResourceEntry } from '../resource-entry'
 import type { SavedRoute } from '../resource-route'
 import { fold } from '../search-text'
+import { AssociationStore } from './association-store'
 import { MembershipStore } from './membership-store'
 import { CollectionStore } from './collection-store'
 import { ResourceStore } from './resource-store'
 
-/** What a match was found in. `use` is text that belongs to one collection. */
+/** What a match was found in. `use` is text that belongs to one collection or link. */
 export const searchFieldSchema = z.enum(['name', 'address', 'text', 'note', 'use'])
 export type SearchField = z.infer<typeof searchFieldSchema>
 
@@ -23,7 +24,7 @@ const rowSchema = z.object({
 export type IndexedText = {
   field: SearchField
   /** The use it belongs to, or null when every use shows it. */
-  membershipId: string | null
+  useId: string | null
   text: string
   folded: string
 }
@@ -33,13 +34,23 @@ export type IndexedResource = {
   createdAt: number
   texts: IndexedText[]
 }
-/** Limits a search to one place. Consumers add kinds, and a kind with no records matches nothing. */
-export type Association = { kind: string; id: string }
+/**
+ * Limits a search to one place: a collection, a workspace that holds the files, or something that
+ * resources are linked to. A kind with no records matches nothing.
+ */
+export type SearchPlace = { kind: string; id: string }
+
+const SAVED_IN: Record<SavedRoute['of'], string> = {
+  resource: 'resources',
+  membership: 'memberships',
+  association: 'associations'
+}
 
 /** A worktree key and a handle stay out, because paired devices must not learn either. */
 function textsOf(
   { source, user, guidance, excerpt }: ResourceEntry,
   memberships: MembershipStore,
+  associations: AssociationStore,
   id: string
 ): z.infer<typeof fieldsSchema> {
   const texts: [SearchField, string | null, string | null | undefined][] = [
@@ -60,9 +71,16 @@ function textsOf(
           membershipId,
           text
         ])
+      ),
+    ...associations
+      .textsOf(id)
+      .flatMap((link) =>
+        [link.targetName, link.purpose, link.note].map(
+          (text): [SearchField, string, string | null] => ['use', link.id, text]
+        )
       )
   ]
-  return texts.flatMap(([field, membershipId, text]) => (text ? [[field, membershipId, text]] : []))
+  return texts.flatMap(([field, useId, text]) => (text ? [[field, useId, text]] : []))
 }
 
 /** Every statement is limited to the projects it is given, before anything is matched or counted. */
@@ -101,7 +119,8 @@ export class SearchIndex {
     for (const { project_key: projectKey, id } of this.missing(-1)) {
       const scope = { db: this.db, projectKey, now: Date.now }
       const memberships = new MembershipStore(scope, new CollectionStore(scope))
-      const texts = textsOf(new ResourceStore(scope).require(id), memberships, id)
+      const associations = new AssociationStore(scope)
+      const texts = textsOf(new ResourceStore(scope).require(id), memberships, associations, id)
       insert.run(
         OWNING_HOST,
         projectKey,
@@ -113,7 +132,7 @@ export class SearchIndex {
   }
 
   /** The resources that have every word somewhere, in no particular order. */
-  having(words: string[], association: Association | null): IndexedResource[] {
+  having(words: string[], place: SearchPlace | null): IndexedResource[] {
     return this.db
       .prepare(
         `SELECT i.project_key, i.resource_id, i.fields_json, i.folded, r.created_at
@@ -127,15 +146,19 @@ export class SearchIndex {
                WHERE m.host_id = i.host_id AND m.project_key = i.project_key
                  AND m.resource_id = i.resource_id AND m.collection_id = ?)
              WHEN 'workspace' THEN json_extract(r.source_json, '$.workspaceKey') = ?
-             ELSE 0 END`
+             ELSE EXISTS (SELECT 1 FROM resource_associations a
+               WHERE a.host_id = i.host_id AND a.project_key = i.project_key
+                 AND a.resource_id = i.resource_id AND a.target_kind = ? AND a.target_id = ?) END`
       )
       .all(
         OWNING_HOST,
         this.projects,
         JSON.stringify(words),
-        association?.kind ?? '',
-        association?.id ?? '',
-        association?.id ?? ''
+        place?.kind ?? '',
+        place?.id ?? '',
+        place?.id ?? '',
+        place?.kind ?? '',
+        place?.id ?? ''
       )
       .map((row) => {
         const value = rowSchema.parse(row)
@@ -146,14 +169,30 @@ export class SearchIndex {
           createdAt: value.created_at,
           texts: fieldsSchema
             .parse(JSON.parse(value.fields_json))
-            .map(([field, membershipId, text], index) => ({
+            .map(([field, useId, text], index) => ({
               field,
-              membershipId,
+              useId,
               text,
               folded: folded[index] ?? ''
             }))
         }
       })
+  }
+
+  /** The links to one place, for each resource that has some there. */
+  linksTo({ kind, id }: SearchPlace): Map<string, string[]> {
+    const links = new Map<string, string[]>()
+    for (const row of this.db
+      .prepare(
+        `SELECT resource_id, id FROM resource_associations
+         WHERE host_id = ? AND project_key IN (SELECT value FROM json_each(?))
+           AND target_kind = ? AND target_id = ?`
+      )
+      .all(OWNING_HOST, this.projects, kind, id)) {
+      const link = z.object({ resource_id: z.string(), id: z.string() }).parse(row)
+      links.set(link.resource_id, [...(links.get(link.resource_id) ?? []), link.id])
+    }
+    return links
   }
 
   /** Null when nothing is there, and also when it is in a project that was not given. */
@@ -162,13 +201,12 @@ export class SearchIndex {
     resourceId: string
     membershipId: string | null
   } | null {
+    const column = of === 'resource' ? 'id' : 'resource_id'
     const row = this.db
       .prepare(
-        of === 'membership'
-          ? `SELECT project_key, resource_id FROM memberships
-             WHERE host_id = ? AND project_key IN (SELECT value FROM json_each(?)) AND id = ?`
-          : `SELECT project_key, id AS resource_id FROM resources
-             WHERE host_id = ? AND project_key IN (SELECT value FROM json_each(?)) AND id = ?`
+        `SELECT project_key, ${column} AS resource_id FROM ${SAVED_IN[of]}
+         WHERE host_id = ? AND project_key IN (SELECT value FROM json_each(?)) AND id = ?
+           AND ${column} IS NOT NULL`
       )
       .get(OWNING_HOST, this.projects, id)
     if (!row) {

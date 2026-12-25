@@ -73,7 +73,11 @@ export const resourceTargetSchema = z
   .refine(linesNeedFile)
 export type ResourceTarget = z.infer<typeof resourceTargetSchema>
 
-function belongsToScope(catalog: ProjectCatalog, projectKey: string, workspaceKey: string) {
+export function belongsToScope(
+  catalog: ProjectCatalog,
+  projectKey: string,
+  workspaceKey: string
+): boolean {
   if (projectKey.startsWith('folder:')) {
     return workspaceKey === projectKey
   }

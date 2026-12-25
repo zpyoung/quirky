@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { associationCommands } from './association-commands'
 import { captureCommands } from './capture-commands'
 import { collectionCommands } from './collection-commands'
 import { fileCommands } from './file-commands'
@@ -62,7 +63,9 @@ const shareInput = z.strictObject({ ...change, visibility: visibilitySchema })
 const unlinkInput = z.strictObject({
   ...change,
   /** The memberships the user was shown. Any other one stops the removal. */
-  confirmedMemberships: z.array(id).max(100).optional()
+  confirmedMemberships: z.array(id).max(100).optional(),
+  /** The links the user was shown, in the same way. */
+  confirmedAssociations: z.array(id).max(100).optional()
 })
 
 const describeEntry = ({ resources }: Stores, { subjectId }: { subjectId: string }) => ({
@@ -70,20 +73,26 @@ const describeEntry = ({ resources }: Stores, { subjectId }: { subjectId: string
 })
 
 export const resourceCommands: Readonly<Record<string, Command>> = {
+  ...associationCommands,
   ...captureCommands,
   ...collectionCommands,
   ...fileCommands,
   ...searchCommands,
-  'resources.list': readCommand(listInput, ({ resources, memberships, input, caller }) => {
-    const { items, nextCursor } = input.only
-      ? { items: [resources.require(input.only)], nextCursor: null }
-      : resources.list(input)
-    return {
-      items: items.map((entry) => visibleTo(caller, entry)),
-      placements: memberships.placements(items.map((entry) => entry.id)),
-      nextCursor
+  'resources.list': readCommand(
+    listInput,
+    ({ resources, memberships, associations, input, caller }) => {
+      const { items, nextCursor } = input.only
+        ? { items: [resources.require(input.only)], nextCursor: null }
+        : resources.list(input)
+      const ids = items.map((entry) => entry.id)
+      return {
+        items: items.map((entry) => visibleTo(caller, entry)),
+        placements: memberships.placements(ids),
+        associations: associations.placesOf(ids),
+        nextCursor
+      }
     }
-  }),
+  ),
   'resources.save': preparedWriteCommand(
     'save',
     saveInput,
@@ -179,12 +188,19 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
   'resources.unlink': writeCommand(
     'unlink',
     unlinkInput,
-    ({ resources, collections, memberships, input }) => {
+    ({ resources, collections, memberships, associations, input }) => {
       resources.requireRevision(input.id, input.expectedRevision)
       const placements = memberships.placements([input.id])
-      const confirmed = new Set(input.confirmedMemberships)
-      if (placements.some(({ membershipId }) => !confirmed.has(membershipId))) {
-        throw new PlacementsChanged(placements)
+      const links = associations.placesOf([input.id])
+      const confirmed = new Set([
+        ...(input.confirmedMemberships ?? []),
+        ...(input.confirmedAssociations ?? [])
+      ])
+      if (
+        placements.some(({ membershipId }) => !confirmed.has(membershipId)) ||
+        links.some((link) => !confirmed.has(link.id))
+      ) {
+        throw new PlacementsChanged(placements, links)
       }
       resources.remove(input.id)
       placements.forEach(({ collectionId }) => collections.touch(collectionId))
