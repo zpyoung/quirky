@@ -23,7 +23,6 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     'runs.snapshot@2',
     'runs.evidence@2',
     'artifacts.get@2',
-    'definitions.list@1',
     'definitions.get@1',
     'lookup@1'
   ])

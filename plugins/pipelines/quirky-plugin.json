@@ -196,13 +196,7 @@
         "name": "definitions.list",
         "version": 1,
         "handler": "provide.definitions.list",
-        "consumers": [
-          "quirky.issues",
-          "quirky.workstreams",
-          "lab.run-history",
-          "quirky.avatar",
-          "quirky.evaluations"
-        ]
+        "consumers": ["quirky.issues", "quirky.workstreams", "lab.run-history", "quirky.avatar"]
       },
       {
         "name": "definitions.get",

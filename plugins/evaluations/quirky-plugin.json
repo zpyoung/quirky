@@ -345,11 +345,6 @@
       },
       {
         "pluginKey": "quirky.pipelines",
-        "name": "definitions.list",
-        "version": 1
-      },
-      {
-        "pluginKey": "quirky.pipelines",
         "name": "definitions.get",
         "version": 1
       },

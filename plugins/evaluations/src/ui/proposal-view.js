@@ -77,6 +77,7 @@ function dismissal(data, { t, act, sayWhy }) {
     act({ action: 'dismiss', shownDigest: data.digest, reason })
   }
   return [
+    UNSTARTED.includes(data.status) ? muted(t('improvements.whyShared')) : null,
     el('div', { class: 'fields wide' }, row),
     el(
       'div',
@@ -270,6 +271,16 @@ function workLine({ kind, status, reference, refusal }, { t, reasonText, openWor
   ]
 }
 
+/** Nothing counts as spent until the work ends, so a sum before that isn't the whole cost. */
+function spentText(context, { chargedMicros, heldMicros }) {
+  const { t } = context
+  const known = moneyText(context, chargedMicros)
+  if (heldMicros === 0) {
+    return known
+  }
+  return chargedMicros === 0 ? t('unavailable') : t('atLeast', { count: known })
+}
+
 function workSection(data, context) {
   const { t } = context
   const { spend, work } = data
@@ -280,7 +291,7 @@ function workSection(data, context) {
         { 'aria-label': t('improvements.work') },
         el('h2', {}, t('improvements.work')),
         facts([
-          [t('improvements.spent'), moneyText(context, spend.chargedMicros)],
+          [t('improvements.spent'), spentText(context, spend)],
           [t('improvements.held'), moneyText(context, spend.heldMicros)]
         ]),
         spend.hasUnknownCost ? el('p', {}, t('improvements.unknownCost')) : null,

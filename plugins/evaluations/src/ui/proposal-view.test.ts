@@ -186,6 +186,29 @@ it('says why a draft is out of date', async () => {
   }
 })
 
+it('never shows a cost that isn’t known yet as zero, or a part of it as the whole', async () => {
+  const spentWith = async (spend: Partial<Page['spend']>) => {
+    page.spend = { ...page.spend, chargedMicros: 0, heldMicros: 0, ...spend }
+    await show()
+    return document.querySelector('[aria-label="Work"]')?.textContent
+  }
+  expect(await spentWith({ chargedMicros: 0 })).toContain('Spent$0.00')
+  expect(await spentWith({ heldMicros: 7_000_000 })).toContain('SpentUnavailable')
+  expect(
+    await spentWith({ chargedMicros: 1_400_000, heldMicros: 7_000_000, hasUnknownCost: true })
+  ).toContain('SpentAt least $1.40')
+})
+
+it('says that agents can read why a draft is dismissed, until it was started', async () => {
+  page.status = 'draft'
+  await show()
+  expect(text()).toContain('Agents that draft can read this reason.')
+  page.status = 'searching'
+  await show()
+  expect(buttons('Dismiss')).toHaveLength(1)
+  expect(text()).not.toContain('Agents that draft can read this reason.')
+})
+
 it('names the kind of task and its risk, and shows a result without a way to put it in use', async () => {
   page.verdicts = [{ outcome: 'eligible', reasons: [{ code: 'evidence_recorded', subject: null }] }]
   await show()

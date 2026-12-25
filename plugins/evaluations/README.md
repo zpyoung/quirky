@@ -659,8 +659,9 @@ one, and **patterns in real runs stay "Observed, not confirmed"**. A pattern is 
 - **Draft a change** works for confirmed patterns. You name the environment, the model and version, and
   what it may cost. Quirky writes the rest, so you can approve it: whoever drafts can't approve.
 - Agents have three tools: `evaluations_findings`, `evaluations_feedback` and `evaluations_draft`. None
-  of them submits, approves, starts or dismisses a change, and none tells what a person decided.
-  Only an agent that Quirky started and can identify may draft.
+  of them submits, approves, starts or dismisses a change. They tell whether a change is open, closed or
+  started, and why it was dismissed if that was before the start. After it, they tell nothing more: not
+  that a comparison ran, nor how it ended. Only an agent that Quirky started and can identify may draft.
 - You approve an amount, and only at the desktop app. If the draft changed since you read it, the
   approval is refused. **Prepare** and **Start** are refused once the pipeline has changed.
 - A draft says only what a search may change. An exact change is refused, because Quirky can't check it.
@@ -677,10 +678,11 @@ From a draft to a result:
    attempts were made outside Quirky, and nothing was tested on holdout cases. It changes no pipeline.
 
 What people enter as the cost of each attempt, or of a folder closed without a result, counts toward the
-approved amount. If one cost is unknown, or a folder was still open when the work ended, the whole limit of that search or comparison
-counts as spent. When the search ends without a shortlist, you can only dismiss the change, and
-dismissing a change also ends its search. A change that hasn't started goes out of date when the
-pipeline or the development cases change, or after its last day. Then draft it again.
+approved amount once that search or comparison ends. Until then its whole limit is held. If one cost is
+unknown, or a folder was still open when the work ended, the whole limit counts as spent. When the search
+ends without a shortlist, you can only dismiss the change, and dismissing a change also ends its search.
+A change that hasn't started goes out of date when the pipeline or the development cases change, or after
+its last day. Then draft it again.
 
 A paired phone or another computer sees only how many there are.
 
@@ -717,7 +719,8 @@ open it and changes nothing in it. To go back, copy the folder before you update
 Version 1.4.0 adds no tables. It asks for approval again, because it brings tools for agents and wants to
 know which agent calls them. Pipelines must be a version that lets `quirky.evaluations` read
 `definitions.get`. Version 1.3.0 opens the same database, but doesn't show searches, proposed changes or
-what folders closed without a result cost.
+what folders closed without a result cost. It can't close the folders of a search either, and runs no
+hidden tests while one is open. Before you go back, take their results or close them.
 
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which never calls it.
 
