@@ -26,7 +26,8 @@ function fixture(launch: HeadlessAutomationDispatchLaunch) {
     },
     runPrecheck: vi.fn(async () => null),
     markDispatchResult: vi.fn(async () => dispatched),
-    watchRun: vi.fn()
+    watchRun: vi.fn(),
+    isActive: () => true
   }
 }
 
@@ -96,7 +97,7 @@ describe('headless automation observation during persistence', () => {
     const context = fixture(terminal)
     context.dispatcher.mockRejectedValueOnce(new Error('shell unavailable'))
     await runHeadlessAutomationDispatch(context)
-    expect(context.runs.updateRun).toHaveBeenCalledExactlyOnceWith({
+    expect(context.markDispatchResult).toHaveBeenCalledExactlyOnceWith({
       runId: context.run.id,
       status: 'dispatch_failed',
       workspaceId: context.automation.workspaceId,

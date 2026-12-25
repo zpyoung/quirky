@@ -357,3 +357,86 @@ describe('what a loop may restore by itself', () => {
     expect(await ownerNow()).toEqual(['unknown'])
   })
 })
+
+describe('an evaluator beside named outputs that git ignores', () => {
+  const adaptive = {
+    version: 1 as const,
+    evidenceScope: 'loop' as const,
+    objective: {
+      kind: 'complete' as const,
+      signals: [
+        {
+          id: 'valid',
+          required: true,
+          runWhen: 'every-iteration' as const,
+          probe: { kind: 'command' as const, command: 'valid', timeoutSeconds: 60 }
+        },
+        {
+          id: 'docs',
+          required: true,
+          runWhen: 'every-iteration' as const,
+          probe: { kind: 'evaluator' as const, condition: 'the docs are written' }
+        }
+      ]
+    }
+  }
+
+  function documented(options: Partial<Parameters<typeof createCheckpointHarness>[0]>) {
+    const workspace = createWorkspace('git', { 'valid.txt': 'no\n', '.gitignore': 'docs.txt\n' })
+    workspace.write('docs.txt', 'empty\n')
+    const h = createCheckpointHarness({
+      workspace,
+      adaptive,
+      work: [
+        () => workspace.write('docs.txt', 'written\n'),
+        () => workspace.write('docs.txt', 'broken\n'),
+        () => undefined
+      ],
+      ...options,
+      policy: { outputs: ['docs.txt'], ...options.policy }
+    })
+    h.tools.evaluate.mockImplementation(async () =>
+      workspace.read('docs.txt') === 'broken\n' || h.prompts.length === 2
+        ? { verdict: 'not-met' as const, reason: 'the last turn broke the docs' }
+        : { verdict: 'met' as const, reason: 'ok' }
+    )
+    return { ...h, workspace }
+  }
+
+  it('does not hold the last turn against the output that was restored after it', async () => {
+    const h = documented({ policy: { recovery: 'automatic' } })
+    await h.run()
+    expect(h.workspace.read('docs.txt')).toBe('written\n')
+    expect(h.prompts).toHaveLength(3)
+    expect(h.tools.evaluate).toHaveBeenCalledTimes(3)
+    const { checkpoints } = await h.checkpoints.list('loop-1')
+    expect(checkpoints.filter(({ withdrawnReason }) => withdrawnReason !== null)).toEqual([])
+  })
+
+  it('does not take resuming after a restore for a review of the last turn', async () => {
+    const h = documented({
+      work: [
+        () => h.workspace.write('docs.txt', 'written\n'),
+        () => {
+          h.workspace.write('docs.txt', 'broken\n')
+          h.workspace.write('locked.txt', 'touched\n')
+        }
+      ],
+      config: { protectedPaths: ['locked.txt'], caps: { maxIterations: 2 } }
+    })
+    await h.run()
+    expect(h.row().pauseReason).toBe('protected-path')
+    const evaluated = h.tools.evaluate.mock.calls.length
+    const best = (await h.checkpoints.list('loop-1')).checkpoints.find(({ roles }) =>
+      roles.includes('best')
+    )
+    const checkpoint = best?.reference.checkpoint ?? 0
+    const { token } = await h.checkpoints.preview('loop-1', checkpoint)
+    expect(
+      await h.checkpoints.apply('loop-1', { checkpoint, token, paths: ['docs.txt'] })
+    ).toMatchObject({ state: 'applied' })
+    await h.run()
+    expect(h.row().pauseReason).toBe('cap-iterations')
+    expect(h.tools.evaluate).toHaveBeenCalledTimes(evaluated)
+  })
+})

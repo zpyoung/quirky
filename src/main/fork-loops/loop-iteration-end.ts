@@ -1,4 +1,5 @@
 import { isQueueItemScoped } from '../../shared/fork-loops/adaptive-evidence-groups'
+import { unfinishedTaskMarker } from '../../shared/fork-loops/loop-decision-rules'
 import type {
   IterationEndReason,
   IterationEvidence,
@@ -21,8 +22,9 @@ import type { LoopObjectiveRunner } from './loop-objective-runner'
 import type { LoopStore } from './loop-store'
 
 /**
- * Saves how an attempt ended and, when its turn settled, that its queue item is done. Synchronous,
- * so a quit cannot leave one recorded without the other.
+ * Saves how an attempt ended and, when its turn settled, whether its queue item is done or still
+ * to do because the agent was blocked or asked something. Synchronous, so a quit cannot leave one
+ * recorded without the other.
  */
 export function recordIterationEnd(args: {
   store: LoopStore
@@ -48,7 +50,12 @@ export function recordIterationEnd(args: {
   })
   // an item whose evidence is its own stays in flight until that evidence passes
   if (item && settlement.kind === 'settled' && !isQueueItemScoped(args.config)) {
-    store.setQueueItemState(ctx.loop.id, item.id, 'done')
+    // pending, not in-flight, so the paused user can still reword or remove it
+    store.setQueueItemState(
+      ctx.loop.id,
+      item.id,
+      unfinishedTaskMarker(evidence) ? 'pending' : 'done'
+    )
   }
   return { evidence, endReason }
 }

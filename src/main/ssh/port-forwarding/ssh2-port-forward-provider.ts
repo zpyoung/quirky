@@ -21,7 +21,8 @@ export class Ssh2PortForwardProvider implements SshPortForwardProvider {
     const activeSockets = new Set<Socket>()
     let closed = false
 
-    const server = createServer({ noDelay: true }, (socket) => {
+    // Half-open keeps a response flowing after a client shuts down its request side.
+    const server = createServer({ noDelay: true, allowHalfOpen: true }, (socket) => {
       activeSockets.add(socket)
       socket.on('close', () => activeSockets.delete(socket))
       socket.on('error', () => socket.destroy())
@@ -44,7 +45,8 @@ export class Ssh2PortForwardProvider implements SshPortForwardProvider {
               return
             }
             socket.pipe(channel).pipe(socket)
-            channel.on('close', () => socket.destroy())
+            // Flushes the reply, then closes even if the client still holds its side open.
+            channel.on('close', () => socket.destroySoon())
             channel.on('error', () => socket.destroy())
             socket.on('close', () => channel.close())
           }

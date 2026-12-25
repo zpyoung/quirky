@@ -370,6 +370,17 @@ describe('rich markdown round trip', () => {
     )
   })
 
+  it.each([
+    '[w](a%20b.md)',
+    '[w](./notes(1).md)',
+    '[w](https://example.com/a(b)?q=1&r=%2F#part)',
+    '[w](Screenshot\u202fPM.png)',
+    '[w](guide.md "say \\"hi\\"")',
+    String.raw`[w](guide.md "C:\notes")`
+  ])('preserves the valid link %s', (markdown) => {
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
   it('preserves an image that sits mid-sentence inside a paragraph', () => {
     expect(roundTripMarkdown('Install the ![icon](icon.png) extension\n')).toBe(
       'Install the ![icon](icon.png) extension'

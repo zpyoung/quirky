@@ -254,6 +254,15 @@ export class LoopCheckpointRecorder {
         }
   }
 
+  restoredAfter(iteration: LoopAttempt | null): boolean {
+    return this.deps.checkpoints.store
+      .listRestores(this.loopId)
+      .some(
+        ({ state, iteration: last }) =>
+          state === 'applied' && last?.n === iteration?.n && last?.attempt === iteration?.attempt
+      )
+  }
+
   /** Tells a worker its files moved under it; its own notes and memory may say otherwise. */
   workerNote(iteration: LoopAttempt | null): string[] {
     const last = this.deps.checkpoints.store.listRestores(this.loopId).at(-1)
