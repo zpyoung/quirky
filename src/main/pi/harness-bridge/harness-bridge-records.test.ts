@@ -61,6 +61,16 @@ it('keeps only the newest events of a kind when asked to, for one chat at a time
   expect(records.eventPayloads('chat-2', 'run-summary', 'run-finished')).toHaveLength(1)
 })
 
+it('keeps what a host module remembers after a restart, as it was first written', () => {
+  const before = openRecords()
+  before.remember('chat-1', 'present', 'asked', 'view-1', { title: 'Plan' })
+  before.remember('chat-1', 'present', 'asked', 'view-1', { title: 'Another plan' })
+  before.remember('chat-2', 'present', 'asked', 'view-2', { title: 'Theirs' })
+  closeTestJournalHostDatabase(stateDirectory)
+
+  expect(openRecords().eventPayloads('chat-1', 'present', 'asked')).toEqual([{ title: 'Plan' }])
+})
+
 it('keeps chats apart, and forgets only the one that was purged', () => {
   const records = openRecords()
   for (const chat of ['chat-1', 'chat-2']) {

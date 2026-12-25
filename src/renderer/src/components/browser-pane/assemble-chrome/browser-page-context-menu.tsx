@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type KeyboardEvent, type MutableRefObject } from 'react'
 import { windowDipToCssPx } from '@/lib/ui-zoom'
 import { openUrlInTabBesideBrowserPage } from '@/lib/browser-page-tab-opening'
+import { captureWorkspaceId, offerCapture, useCaptureReviewers } from '@/lib/plugin-capture-offer'
 import { openPageInSystemBrowser } from '../describe-page/open-page-in-system-browser'
 import type { BrowserPageContextMenuState } from '../describe-page/browser-page-types'
 import { BrowserPageContextMenuSurface } from './browser-page-context-menu-surface'
@@ -56,6 +57,7 @@ function handleExtensionMenuKeyDown(event: KeyboardEvent<HTMLDivElement>, back?:
 
 export function BrowserPageContextMenu({
   browserPageId,
+  pageTitle,
   worktreeId,
   canGoBack,
   canGoForward,
@@ -63,6 +65,7 @@ export function BrowserPageContextMenu({
   onReload
 }: {
   browserPageId: string
+  pageTitle: string
   worktreeId: string
   canGoBack: boolean
   canGoForward: boolean
@@ -70,6 +73,7 @@ export function BrowserPageContextMenu({
   onReload: () => void
 }): React.JSX.Element | null {
   const [contextMenu, setContextMenu] = useState<OpenPageMenu | null>(null)
+  const reviewers = useCaptureReviewers()
 
   useEffect(() => {
     return window.api.browser.onContextMenuRequested((event) => {
@@ -171,7 +175,17 @@ export function BrowserPageContextMenu({
           void window.api.browser.openDevTools({ browserPageId, inspectAt: contextMenu.pagePoint }),
         goBack: () => webviewRef.current?.goBack(),
         goForward: () => webviewRef.current?.goForward(),
-        reload: onReload
+        reload: onReload,
+        captures: reviewers.map((reviewer) => ({
+          label: reviewer.title,
+          run: (url, text) =>
+            offerCapture(reviewer, {
+              title: pageTitle,
+              workspaceId: captureWorkspaceId(worktreeId),
+              source: { kind: 'page', url },
+              ...(text ? { text } : {})
+            })
+        }))
       }}
     />
   )

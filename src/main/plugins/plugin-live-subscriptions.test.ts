@@ -13,6 +13,7 @@ import {
   type LiveResourceHost,
   type LiveResourceReader
 } from './live-resource-host.test-fixture'
+import { pairedManifest } from './paired-resource-link.test-fixture'
 import { LIVE_SUBSCRIPTION_LEASE_MS } from './plugin-live-resource-leases'
 import { LIVE_RESOURCE_READ_TTL_MS } from './plugin-live-resources'
 import { LIVE_SUBSCRIPTION_LIMITS, PluginLiveSubscriptions } from './plugin-live-subscriptions'
@@ -229,6 +230,11 @@ describe('sharing', () => {
 
   it('keeps callers and projects apart, and hides which subscriptions exist', async () => {
     const phone = { ...OWNER, kind: 'paired-device' as const, subject: 'phone' }
+    const input = { projectKey: PROJECT, resource: BUILD }
+    const keptHere = { status: 'unavailable', reason: 'unsupported_version' }
+    expect(await board.call('liveResources.open', input, phone)).toEqual(keptHere)
+    expect(await board.call('liveResources.subscribe', input, phone)).toEqual(keptHere)
+    provider = host.install(pairedManifest())
     const desktop = await follow(board)
     const device = await follow(board, { caller: phone })
     const folder = await follow(board, { projectKey: FOLDER })
@@ -236,6 +242,8 @@ describe('sharing', () => {
     for (const reader of [desktop, device, folder]) {
       expect(await reader.next()).toBe('snapshot')
     }
+    expect(desktop.build()).toHaveProperty('cost')
+    expect(device.build()).not.toHaveProperty('cost')
     await commit(PASSED, FOLDER)
     expect(await desktop.next()).toBe('waiting')
     expect(await folder.next()).toBe('change')
@@ -249,6 +257,30 @@ describe('sharing', () => {
     expect(await steal('release', PROJECT, phone)).toBeNull()
     await commit(PASSED)
     expect(await desktop.next()).toBe('change')
+  })
+
+  it('withholds paths and secrets from a paired device, whichever way its plugin reads', async () => {
+    const phone = { ...OWNER, kind: 'paired-device' as const, subject: 'phone' }
+    provider = host.install(pairedManifest())
+    host.source.set(BUILD.key, {
+      title: 'See /Users/ada/run.log password=hunter22',
+      status: 'failed'
+    })
+    const read = async (caller: typeof OWNER) => {
+      const followed = await follow(board, { caller })
+      expect(await followed.next()).toBe('snapshot')
+      const input = { projectKey: PROJECT, resource: BUILD }
+      return [followed.frames, await board.call('liveResources.open', input, caller)].map((told) =>
+        JSON.stringify(told)
+      )
+    }
+    for (const told of await read(phone)) {
+      expect(told).toContain('failed')
+      expect(told).not.toMatch(/ada|hunter22/)
+    }
+    for (const told of await read(OWNER)) {
+      expect(told).toContain('/Users/ada/run.log password=hunter22')
+    }
   })
 
   it('refuses one subscription too many until another is released', async () => {

@@ -57,3 +57,49 @@ export function passedNames(
     return target.to === 'symbol' || target.to === 'import' ? [target] : []
   })
 }
+
+/** What runs when the promise a call is chained to is rejected, or null when the call handles none. */
+export function rejectionHandler(callee: t.Node, given: readonly t.Node[]): t.Node | null {
+  const node = withoutAssertions(callee)
+  const member =
+    node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression'
+      ? keyName(node.property, node.computed)
+      : null
+  const handler = member === 'catch' ? given[0] : member === 'then' ? given[1] : undefined
+  const none =
+    !handler ||
+    handler.type === 'NullLiteral' ||
+    (handler.type === 'Identifier' && handler.name === 'undefined')
+  return none ? null : withoutAssertions(handler)
+}
+
+const REPEAT_KEY =
+  /^(?:client)?(?:idempotency|operation|request|submission|dedupe)_?(?:key|id|token)$/i
+
+/** The name of an argument, or of a member of one, by which the target can tell a repeated request. */
+export function repeatKey(given: readonly t.Node[]): string | undefined {
+  return (
+    given
+      .flatMap((argument) => {
+        const node = withoutAssertions(argument)
+        if (node.type === 'ObjectExpression') {
+          return node.properties.flatMap((property) =>
+            property.type === 'ObjectProperty'
+              ? [keyName(property.key, property.computed), ...nameOf(property.value)]
+              : []
+          )
+        }
+        return nameOf(node)
+      })
+      .find((name) => name !== null && REPEAT_KEY.test(name)) ?? undefined
+  )
+}
+
+function nameOf(expression: t.Node): (string | null)[] {
+  const node = withoutAssertions(expression)
+  return node.type === 'Identifier'
+    ? [node.name]
+    : node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression'
+      ? [keyName(node.property, node.computed)]
+      : []
+}

@@ -101,6 +101,11 @@ const refusal = (run: Promise<unknown>): Promise<unknown> =>
     (error: unknown) => (error instanceof TraceObservationError ? error.refusal : error)
   )
 
+async function firstTypes(): Promise<string[]> {
+  const page = await service.readAsPerson(ALPHA, 'pi', { limit: 2 })
+  return page.status === 'page' ? page.events.map(({ type }) => type) : []
+}
+
 const databaseBytes = (): string =>
   readdirSync(directory())
     .map((file) => readFileSync(join(directory(), file), 'latin1'))
@@ -179,7 +184,8 @@ describe('what is kept', () => {
       call: path,
       span: result,
       coverage: { status: 'partial', missing: [exception] },
-      actor: { kind: 'agent', id: secret }
+      actor: { kind: 'agent', id: secret },
+      source: { id: secret, epoch: path, sequence: 1 }
     })
     const malformed = await service.ingest(session(), sent.collection, [
       { ...toolEvent('call-2', { project: 'p', host: 'h', session: 's' }, now), note: secret },
@@ -255,6 +261,35 @@ describe('what is kept', () => {
     expect(await service.ingest(session(), first.collection, first.batch)).toEqual([
       { status: 'rejected', reason: 'erased' }
     ])
+  })
+
+  it('keeps an attempt’s launch past the byte limit, but not past the age limit', async () => {
+    await enable({ limits: { maxAgeDays: 1, maxBytes: TRACE_LIMITS.maxBytes.minimum } })
+    const { collection, scope } = await service.openCollection(session(), TRAJECTORY_CAPABILITIES)
+    const launch = TRAJECTORY_SCENARIOS.flatMap(({ deliveries }) => deliveries).find(
+      (event) => event.type === 'launch'
+    )!
+    const call = toolEvent('first-call', scope, now)
+    const observedAt = new Date(now).toISOString()
+    await service.ingest(session(), collection, [
+      { ...launch, observedAt, scope: call.scope },
+      call
+    ])
+    const [held] = await firstTypes()
+    expect(held).toBe('launch')
+
+    for (let batch = 0; batch < 8; batch += 1) {
+      now += 1
+      await send(Array.from({ length: 256 }, (_, index) => `call-${batch}-${index}`))
+    }
+    const [scoped] = (await service.status()).scopes
+    expect(scoped!.stored!.bytes).toBeLessThanOrEqual(TRACE_LIMITS.maxBytes.minimum)
+    expect(scoped!.lost!.removed).toBeGreaterThan(256)
+    expect(await firstTypes()).toEqual(['launch', 'tool'])
+
+    now += DAY_MS
+    await send(['last-call'])
+    expect(await firstTypes()).toEqual(['tool', 'tool'])
   })
 })
 
@@ -349,6 +384,46 @@ describe('stop and erase', () => {
       { status: 'rejected', reason: 'time_unproven' },
       { status: 'accepted', reason: null }
     ])
+  })
+
+  it('serves other chats while a long history is erased, and refuses its events meanwhile', async () => {
+    await enable()
+    await enable({ project: BETA })
+    const names = Array.from({ length: 1000 }, (_, index) => `call-${index}`)
+    for (let from = 0; from < names.length; from += 250) {
+      await send(names.slice(from, from + 250))
+    }
+    now += 1000
+
+    const erasing = service.erase(ALPHA, 'pi')
+    // The erase has noted its time by now, so only the event's own tombstone can refuse it.
+    await service.status()
+    now += 1000
+    expect((await send(['beta-1'], session(BETA_WORKSPACE))).receipts).toMatchObject([
+      { status: 'accepted' }
+    ])
+    expect((await send([names.at(-1)!])).receipts).toMatchObject([{ reason: 'erased' }])
+    expect((await service.status(ALPHA)).scopes).toMatchObject([
+      { stored: { events: 0 }, deletions: [{ status: 'pending' }] }
+    ])
+    expect((await erasing).deletions).toMatchObject([{ status: 'complete' }])
+  })
+
+  it('finishes an erase that a quit cut short', async () => {
+    await enable()
+    await send(Array.from({ length: 200 }, (_, index) => `first-${index}`))
+    await send(Array.from({ length: 200 }, (_, index) => `later-${index}`))
+    const page = await service.readAsPerson(ALPHA, 'pi', { limit: 1 })
+    const [kept] = page.status === 'page' ? page.events : []
+    const erasing = refusal(service.erase(ALPHA, 'pi'))
+    await service.status()
+    expect((await service.status()).scopes[0]!.deletions).toMatchObject([{ status: 'pending' }])
+    service.stop()
+    expect(await erasing).toBe('storage_unavailable')
+    await startService()
+
+    expect((await service.status()).scopes[0]!.deletions).toMatchObject([{ status: 'complete' }])
+    expect(databaseBytes()).not.toContain(kept!.id)
   })
 
   it('keeps an erase pending while event storage is offline, and finishes it after a restart', async () => {

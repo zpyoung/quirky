@@ -133,6 +133,14 @@ export function post(
       state.decisions = items
       return { count: items.length }
     }
+    // Quirky answers this itself. It gets here only on a version that can't.
+    case 'code-path': {
+      return {
+        status: 'unavailable',
+        reason: 'host_unsupported',
+        text: 'This version of Quirky cannot read code paths. Read the source instead.'
+      }
+    }
     case 'reply': {
       const reply = z
         .strictObject({

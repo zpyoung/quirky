@@ -66,3 +66,75 @@ it('approves the same Workstreams start again after a lost reply, without planni
   expect(started.size).toBe(1)
   expect(render).toHaveBeenCalledWith('Detail', 'WRK-1')
 })
+
+it.each([
+  { workstreams: null, pipelines: null, offers: ['Workstream', 'Pipeline'], says: [] },
+  {
+    workstreams: null,
+    pipelines: 'incompatible',
+    offers: [],
+    says: ['Pipelines unavailable. Update Pipelines to start with the full issue instructions.']
+  },
+  {
+    workstreams: 'not_enabled',
+    pipelines: null,
+    offers: [],
+    says: ['Workstreams unavailable. Enable the provider on this host.']
+  },
+  {
+    workstreams: 'not_enabled',
+    pipelines: 'workstreams_required',
+    offers: [],
+    says: [
+      'Workstreams unavailable. Enable the provider on this host.',
+      'Pipelines unavailable. Enable Workstreams on this host.'
+    ]
+  }
+])(
+  'offers what the host reports: Workstreams $workstreams, Pipelines $pipelines',
+  async ({ workstreams, pipelines, offers, says }) => {
+    const view = providerStart(
+      {
+        call: async (name: string) =>
+          name === 'start.options'
+            ? { workstreams, pipelines }
+            : { items: [], cursor: null, blocked: [] },
+        perform: vi.fn(),
+        message: vi.fn(),
+        project: { name: 'Notes', workspaces: ['folder:/notes'] }
+      },
+      { uid: 'uid-1', revision: 1 }
+    )
+    await view.load()
+    const text = view.node.textContent ?? ''
+
+    expect(
+      [...view.node.querySelectorAll('select[name="provider"] option')].map(
+        (option) => option.textContent
+      )
+    ).toEqual(offers)
+    expect([...view.node.querySelectorAll('p')].map((node) => node.textContent)).toEqual(
+      expect.arrayContaining(says)
+    )
+    expect(text.includes('Review start')).toBe(!workstreams || !pipelines)
+  }
+)
+
+it('can review the listed pipeline at once when Workstreams is not offered', async () => {
+  const pipeline = { id: 'fix', title: 'Fix', revision: 1, digest: 'a'.repeat(64) }
+  const view = providerStart(
+    {
+      call: async (name: string) =>
+        name === 'start.options'
+          ? { workstreams: 'not_enabled', pipelines: null }
+          : { items: [pipeline], cursor: null, blocked: [] },
+      perform: vi.fn(),
+      message: vi.fn(),
+      project: { name: 'Notes', workspaces: ['folder:/notes'] }
+    },
+    { uid: 'uid-1', revision: 1 }
+  )
+  await view.load()
+
+  await vi.waitFor(() => expect(view.node.querySelector('button.primary')?.disabled).toBe(false))
+})

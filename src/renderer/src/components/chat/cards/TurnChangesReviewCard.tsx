@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useId, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
@@ -12,12 +12,21 @@ import { useChatTurnEnv } from '../turn/chat-turn-env'
 import { viewOnlyWords } from '../turn-changes-tab/turn-changes-wording'
 import { Delta } from './Card'
 import { fileCountLabel } from './turn-changes-card-labels'
-import { rememberTurnPatch, useRevertedTurnFiles } from './turn-changes-reverted'
+import { rememberTurnPatch, useReadTurnHunks, useRevertedTurnFiles } from './turn-changes-reverted'
+import { arePassagesReverted, type CitedPassages } from './cited-patch-lines'
+import { TurnBehaviorReview } from './TurnBehaviorReview'
 import { TurnChangesCommentBar } from './TurnChangesCommentBar'
 import { TurnChangesFileRow } from './TurnChangesFileRow'
-import { turnCommentKey } from './turn-comment-store'
+import { readTurnDrafts, turnCommentKey } from './turn-comment-store'
 
 const FILES_BEFORE_SHOW_ALL = 4
+
+function isBeyondFirstFiles(
+  files: RenderItemOf<'turn-changes'>['body']['files'],
+  path: string
+): boolean {
+  return files.findIndex((file) => file.path === path) >= FILES_BEFORE_SHOW_ALL
+}
 
 function changedCountLabel(count: number): string {
   return count === 1
@@ -83,11 +92,15 @@ export function TurnChangesReviewCard({
   item: RenderItemOf<'turn-changes'>
   review: TurnChangesReview
 }): React.JSX.Element | null {
-  const { sessionId, hostServesV1ChatMethods } = useChatTurnEnv()
+  const { sessionId, target, hostServesV1ChatMethods, newestChangesTurnId, markdown } =
+    useChatTurnEnv()
   const { turnId, source, files } = item.body
   const commentKey = turnCommentKey(sessionId, turnId)
-  const [open, setOpen] = useState(false)
-  const [showAll, setShowAll] = useState(false)
+  const [open, setOpen] = useState(() => readTurnDrafts(commentKey).length > 0)
+  const [showAll, setShowAll] = useState(() =>
+    readTurnDrafts(commentKey).some(({ path }) => isBeyondFirstFiles(files, path))
+  )
+  const [cited, setCited] = useState<CitedPassages | null>(null)
   const listId = useId()
   const revertedFiles = useRevertedTurnFiles({
     turnKey: commentKey,
@@ -100,6 +113,20 @@ export function TurnChangesReviewCard({
     (path: string, patch: string, truncated: boolean) =>
       rememberTurnPatch(commentKey, path, patch, truncated),
     [commentKey]
+  )
+  const hunks = useReadTurnHunks(commentKey)
+  const revertedIds = useMemo(() => new Set(review.reverted), [review.reverted])
+  const expandable =
+    review.viewOnly !== 'expired' && source === 'git-tree' && hostServesV1ChatMethods
+  const showInDiff = useCallback(
+    (next: CitedPassages) => {
+      setOpen(true)
+      if (isBeyondFirstFiles(files, next.path)) {
+        setShowAll(true)
+      }
+      setCited(next)
+    },
+    [files]
   )
   const unlisted = review.viewOnly === 'not-git' && review.commandRan
   const expired = review.viewOnly === 'expired'
@@ -117,9 +144,10 @@ export function TurnChangesReviewCard({
           key={file.path}
           file={file}
           turnId={turnId}
-          expandable={!expired && source === 'git-tree' && hostServesV1ChatMethods}
+          expandable={expandable}
           commentKey={commentKey}
           reverted={revertedFiles.has(file.path)}
+          cited={cited?.path === file.path ? cited : null}
           onPatchRead={onPatchRead}
         />
       ))}
@@ -175,6 +203,24 @@ export function TurnChangesReviewCard({
           </Button>
         </div>
       )}
+      <TurnBehaviorReview
+        target={target}
+        sessionId={sessionId}
+        body={item.body}
+        review={review}
+        automatic={newestChangesTurnId === turnId}
+        canShowDiffs={expandable}
+        onShowInDiff={showInDiff}
+        onOpenFile={markdown.assets?.openFile}
+        isReverted={(passages) =>
+          arePassagesReverted(passages, {
+            isFileReverted: (path) => revertedFiles.has(path),
+            hunksOf: (path) => hunks?.get(path),
+            reverted: revertedIds
+          })
+        }
+        className="border-t border-border px-3 py-1.5"
+      />
       {files.length > 0 && revertedFiles.size === files.length && (
         <Note>
           {translate('components.chat.cards.allChangesReverted', 'All changes were reverted.')}

@@ -33,6 +33,7 @@ function openChat() {
     views: null,
     toolStarted: async () => {},
     reported: () => [],
+    remember: () => {},
     command: () => {},
     note: (text) => notes.push(text)
   }

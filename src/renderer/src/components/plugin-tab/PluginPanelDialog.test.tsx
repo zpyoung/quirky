@@ -4,6 +4,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PluginHostListEntry } from '../../../../preload/api-types'
+import { PANEL_PUSH_TYPE } from '../../../../shared/plugins/plugin-panel-bridge'
 
 const { createUnifiedTab, capturePanelView } = vi.hoisted(() => ({
   createUnifiedTab: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock('../right-sidebar/plugin-panel-watchdog', () => ({
 }))
 
 import { openPluginPanelCommand } from '@/lib/ensure-plugin-tab'
+import { captureReviewers, offerCapture, panelCaptures } from '@/lib/plugin-capture-offer'
 import { usePluginPanelDialogStore } from '@/store/plugin-panel-dialog'
 import { usePluginPanelsStore } from '@/store/plugin-panels'
 import PluginPanelDialog from './PluginPanelDialog'
@@ -51,6 +53,16 @@ const plugin = {
     }
   ]
 } as unknown as PluginHostListEntry
+
+const reviewingPlugin: PluginHostListEntry = {
+  ...plugin,
+  captureReview: {
+    panel: 'main',
+    title: 'Keep in Hub',
+    translations: { fr: 'Garder dans Hub' },
+    recordsFrom: ['lab.tracker']
+  }
+}
 
 let container: HTMLDivElement
 let root: Root
@@ -101,6 +113,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount())
   container.remove()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -138,6 +151,71 @@ describe('plugin panel dialog', () => {
     document.removeEventListener('load', watch, true)
 
     expect(posted).toContainEqual({ type: 'quirky.view.restore', version: 1, value: 'half typed' })
+  })
+
+  it('reviews one pick at a time and forgets it when its dialog closes', async () => {
+    const offerPick = vi.fn().mockResolvedValue({ captureId: 'pick-1' })
+    const discardCapture = vi.fn().mockResolvedValue(undefined)
+    Object.assign(window.api.plugins, { offerCapture: offerPick, discardCapture })
+    const [reviewer] = captureReviewers([reviewingPlugin], 'fr-CA')
+    if (!reviewer) {
+      throw new Error('no reviewer')
+    }
+    const pushed: unknown[] = []
+    const watch = (event: Event): void => {
+      if (event.target instanceof HTMLIFrameElement && event.target.contentWindow) {
+        vi.spyOn(event.target.contentWindow, 'postMessage').mockImplementation((message) => {
+          pushed.push(message)
+        })
+      }
+    }
+    document.addEventListener('load', watch, true)
+    const pick = { title: 'Limits', source: { kind: 'page', url: 'https://example.com/' } } as const
+    await act(async () => offerCapture(reviewer, pick))
+    await settle()
+    document.removeEventListener('load', watch, true)
+
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Garder dans Hub')
+    expect(pushed).toContainEqual({
+      type: PANEL_PUSH_TYPE,
+      pushes: [{ kind: 'capture-review', captureId: 'pick-1' }]
+    })
+    await act(async () => offerCapture(reviewer, { ...pick, title: 'Another' }))
+    expect(offerPick).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { type: 'quirky-panel-close' },
+          source: document.querySelector('iframe')?.contentWindow ?? null
+        })
+      )
+    })
+    await settle()
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(discardCapture.mock.calls).toEqual([['pick-1']])
+    expect(usePluginPanelDialogStore.getState().drafts.size).toBe(0)
+  })
+
+  it('lets another panel offer a record only from a click, and only where its plugin is reviewed', async () => {
+    const offerPanelCapture = vi.fn().mockResolvedValue({ captureId: 'pick-2' })
+    Object.assign(window.api.plugins, { offerPanelCapture })
+    usePluginPanelsStore.getState().setPlugins([reviewingPlugin])
+    const activation = { isActive: false }
+    vi.stubGlobal('navigator', { ...navigator, userActivation: activation })
+    const record = { type: 'issue', id: 'QRK-1' }
+
+    expect(panelCaptures('lab.other', 'token').destination()).toBeNull()
+    const captures = panelCaptures('lab.tracker', 'token')
+    expect(captures.destination()).toEqual({ title: 'Keep in Hub' })
+    await expect(captures.offer({ record })).rejects.toThrow('scope_denied')
+    expect(offerPanelCapture).not.toHaveBeenCalled()
+
+    activation.isActive = true
+    await act(async () => captures.offer({ record }))
+    expect(offerPanelCapture.mock.calls).toEqual([
+      [{ pluginKey: 'acme.hub', sessionToken: 'token', offer: { record } }]
+    ])
   })
 
   it('closes when the plugin is disabled and drops its draft', async () => {

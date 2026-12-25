@@ -81,6 +81,20 @@ export function ensurePluginTab(
   return tabId
 }
 
+/** The `tabId` of a panel that fills the window instead of a workspace tab. */
+export const pluginPageTabId = (tabKey: string): string => `page:${tabKey}`
+
+/** Shows a main panel in the open workspace, or as a page of its own while none is open. */
+export function showMainPluginPanel(tabKey: `plugin:${string}`): string {
+  const { activeWorktreeId, setActiveView } = useAppStore.getState()
+  if (activeWorktreeId) {
+    setActiveView('terminal')
+    return ensurePluginTab(activeWorktreeId, tabKey)
+  }
+  useAppStore.setState({ activeView: 'plugin-page', activePluginPage: tabKey })
+  return pluginPageTabId(tabKey)
+}
+
 /** The plugin's main panel, by id or its first, with the run to navigate; null while it can't open. */
 function openableMainPanel(pluginKey: string, panelId?: string) {
   const plugin = usePluginPanelsStore.getState().plugins.find((p) => p.pluginKey === pluginKey)
@@ -98,15 +112,16 @@ function openableMainPanel(pluginKey: string, panelId?: string) {
   return { plugin, panel, generation: plugin.generation }
 }
 
-/** Opens a plugin's main panel in the active workspace, on `target` if given. False when it can't. */
+/**
+ * Opens a plugin's main panel, in the active workspace if there is one, on `target` if given. False
+ * when it can't.
+ */
 export function openPluginMainPanel(pluginKey: string, target?: PanelSlotTarget): boolean {
   const openable = openableMainPanel(pluginKey)
-  const store = useAppStore.getState()
-  if (!openable || !store.activeWorktreeId) {
+  if (!openable) {
     return false
   }
-  const tabId = ensurePluginTab(store.activeWorktreeId, openable.panel.tabKey)
-  store.setActiveView('terminal')
+  const tabId = showMainPluginPanel(openable.panel.tabKey)
   if (target) {
     navigatePluginPanel({ tabId, generation: openable.generation }, target)
   }
@@ -164,6 +179,7 @@ export function openPluginPanelCommand(
   if (!worktreeId) {
     return
   }
+  useAppStore.getState().setActiveView('terminal')
   const tabId = ensurePluginTab(worktreeId, panel.tabKey)
   navigatePluginPanel(
     { tabId, generation },
@@ -206,13 +222,10 @@ export function openPluginPanelFromHost(
     ) {
       throw new Error('Plugin panel target unavailable')
     }
-    if (!store.activeWorktreeId) {
-      throw new Error('Workspace required')
-    }
     if (store.activeView === 'settings') {
       store.closeSettingsPage()
     }
-    const tabId = ensurePluginTab(store.activeWorktreeId, panel.tabKey)
+    const tabId = showMainPluginPanel(panel.tabKey)
     navigatePluginPanel({ tabId, generation: plugin.generation }, target)
     return
   }
@@ -221,6 +234,7 @@ export function openPluginPanelFromHost(
     return
   }
   if (panel.location === 'main') {
+    // A worker can ask for this at any time, so it never leaves the page the user is on.
     if (store.activeWorktreeId) {
       ensurePluginTab(store.activeWorktreeId, panel.tabKey)
     }

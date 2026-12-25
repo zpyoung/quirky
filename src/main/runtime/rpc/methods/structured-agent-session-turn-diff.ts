@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/rpc-contract/structured-agent-session-params'
 import { gitExecFileAsync } from '../../../git/runner'
 import { turnChangesIdentity } from '../../../native-chat/agent-session-timeline/turn-changes-item'
+import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 import { readTurnFilePatch } from '../../../native-chat/turn-review/revert/turn-file-patch'
 import { resolveAgentSessionLaunchDirectory } from '../../agent-session-launch-directory'
 import { isRecord } from '../../../../shared/agent-status-child-work-value-guards'
@@ -28,6 +29,27 @@ export type TurnDiffSource = {
   directory: () => Promise<string | null>
   /** Whether a reviewed turn's snapshots aged out, when git may still hold their objects. */
   expired?: (turnId: string) => Promise<boolean>
+}
+
+/** What a session's host knows about its turns' changes, for every method that reads them. */
+export function turnDiffSource(
+  host: StructuredAgentSessionHost,
+  sessionId: string
+): Required<TurnDiffSource> {
+  return {
+    itemBody: (itemId) => host.readItemBody(sessionId, itemId),
+    expired: async (turnId) => {
+      const trees = await host.turnReview.readRetainedTurnTrees(sessionId, turnId)
+      return !trees.ok && trees.reason === 'expired'
+    },
+    directory: async () => {
+      const { store, resolveWorkspacePath } = host.deps
+      const record = store.getRecord(sessionId)
+      return record && resolveWorkspacePath
+        ? resolveAgentSessionLaunchDirectory({ store, resolveWorkspacePath }, record)
+        : null
+    }
+  }
 }
 
 async function treesAreHeld(directory: string, trees: readonly string[]): Promise<boolean> {
@@ -96,24 +118,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_DIFF_METHODS = [
     params: AgentSessionTurnDiffParams,
     handler: async (params, ctx): Promise<AgentSessionTurnDiffResult> => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
-      return readTurnDiff(
-        {
-          itemBody: (itemId) => host.readItemBody(params.sessionId, itemId),
-          expired: async (turnId) => {
-            const trees = await host.turnReview.readRetainedTurnTrees(params.sessionId, turnId)
-            return !trees.ok && trees.reason === 'expired'
-          },
-          directory: async () => {
-            const { store, resolveWorkspacePath } = host.deps
-            const record = store.getRecord(params.sessionId)
-            return record && resolveWorkspacePath
-              ? resolveAgentSessionLaunchDirectory({ store, resolveWorkspacePath }, record)
-              : null
-          }
-        },
-        params.turnId,
-        params.path
-      )
+      return readTurnDiff(turnDiffSource(host, params.sessionId), params.turnId, params.path)
     }
   })
 ]

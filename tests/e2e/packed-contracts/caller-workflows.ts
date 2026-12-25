@@ -3,13 +3,17 @@ import {
   GIT_PROJECT,
   type PluginRecoveryHost
 } from '../recovery/plugin-recovery-host'
+import { reviewed } from '../recovery/issue-pipeline-route'
 import {
   approveIssueWork,
   createPipeline,
+  LOCAL_FOLDER,
+  LOCAL_WORKTREE,
   offerIssueWork,
   orchestratorSaved,
   readIssueRun,
-  runIssuesJob
+  runIssuesJob,
+  type WorkTarget
 } from '../recovery/plugin-work-routes'
 
 /** One path a person takes through the packed plugins, from the command they use to the last route. */
@@ -44,6 +48,23 @@ async function startFromIssues(
   return (await readIssueRun(host, projectKey)).step
 }
 
+/** Approves what the picker showed, then checks the outcome as its owner would. */
+async function startReviewed(host: PluginRecoveryHost, target: WorkTarget): Promise<string> {
+  const { approve } = await reviewed(host, target)
+  const lost = host.boundaries.arm('quirky.issues requests.send runs.start answered', 'reply')
+  await approve()
+  await lost
+  return (await approve()).status
+}
+
+const REVIEWED_START = [
+  'quirky.issues -> quirky.pipelines definitions.list@1',
+  'quirky.issues -> quirky.pipelines runs.preflight@1',
+  'quirky.pipelines -> quirky.workstreams scope.acquire@1',
+  'quirky.pipelines -> quirky.workstreams scope.startWorker@1',
+  'quirky.issues -> quirky.pipelines operations.get@2'
+]
+
 const ISSUES_TO_PIPELINES = [
   'quirky.issues -> quirky.pipelines workflows.catalog@1',
   'quirky.issues -> quirky.pipelines workflows.find@1',
@@ -53,7 +74,7 @@ const ISSUES_TO_PIPELINES = [
   'quirky.issues -> quirky.pipelines workflows.status@1'
 ]
 
-/** Add a path here to prove it. FAB-172's reviewed issue workflow is still missing. */
+/** Add a path here to prove it. */
 export const CALLER_WORKFLOWS: readonly CallerWorkflow[] = [
   {
     name: 'an approved issue starts a Pipelines run in a folder',
@@ -86,5 +107,19 @@ export const CALLER_WORKFLOWS: readonly CallerWorkflow[] = [
       'quirky.issues -> quirky.workstreams workflows.launch@1'
     ],
     ends: { step: 'active', runsCreated: 0, sessionsStarted: 1 }
+  },
+  {
+    name: 'a reviewed issue whose start reply is lost finds its run in a folder',
+    projectKey: FOLDER_PROJECT,
+    run: (host) => startReviewed(host, LOCAL_FOLDER),
+    routes: REVIEWED_START,
+    ends: { step: 'applied', runsCreated: 1, sessionsStarted: 1 }
+  },
+  {
+    name: 'a reviewed issue whose start reply is lost finds its run in a worktree',
+    projectKey: GIT_PROJECT,
+    run: (host) => startReviewed(host, LOCAL_WORKTREE),
+    routes: REVIEWED_START,
+    ends: { step: 'applied', runsCreated: 1, sessionsStarted: 1 }
   }
 ]

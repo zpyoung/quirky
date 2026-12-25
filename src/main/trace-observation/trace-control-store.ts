@@ -341,6 +341,11 @@ export class TraceControlStore {
     })
   }
 
+  /** Names this Observe to a store that others share, and says nothing else about it. */
+  observer(): string {
+    return createHmac('sha256', this.tombstoneKey).update('observer').digest('hex').slice(0, 32)
+  }
+
   /** Names one event across collections. Kept on this host only, never in an event or export. */
   tombstoneTag(project: string, eventId: string): Buffer {
     return createHmac('sha256', this.tombstoneKey)

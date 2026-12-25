@@ -144,7 +144,48 @@ export const VIEW_PRODUCER_EXAMPLES = {
   }
 } satisfies Record<string, ViewProducerExample>
 
-export type ViewProducerExampleName = keyof typeof VIEW_PRODUCER_EXAMPLES
+/**
+ * A read-only view that the owner may keep for a project. A plugin's agent tool takes it, and
+ * `quirky view open` does not. Its description is the fallback for an app without saved views.
+ */
+export const VIEW_DEFINITION_EXAMPLE = {
+  summary: 'A read-only view of live resources, for the owner to review and keep.',
+  text: 'I propose a view of how far run run_7f3a is and what it cost. It waits for your review, and nothing is saved until you save it.',
+  definition: {
+    version: 1,
+    title: 'Run progress',
+    description: 'Shows how many stages of one pipeline run are done, and what it cost so far.',
+    sources: [
+      { id: 'run', provider: 'quirky.pipelines', type: 'run-delivery', key: 'run_7f3a', schema: 1 }
+    ],
+    blocks: [
+      {
+        template: 'progress',
+        label: 'Stages done',
+        done: { source: 'run', record: 'summary', field: 'progress.done' },
+        total: { source: 'run', record: 'summary', field: 'progress.total' }
+      },
+      {
+        template: 'metric',
+        label: 'Cost so far',
+        value: {
+          source: 'run',
+          record: 'summary',
+          field: 'cost.micros',
+          format: 'money',
+          currency: 'cost.currency'
+        }
+      }
+    ]
+  }
+}
+
+export const DEFINITION_EXAMPLE_NAME = 'definition'
+
+export const VIEW_GUIDE_EXAMPLE_NAMES = [
+  ...Object.keys(VIEW_PRODUCER_EXAMPLES),
+  DEFINITION_EXAMPLE_NAME
+]
 
 /** Revises the `choice` example while it is still unanswered. */
 export const CHOICE_REVISION: ViewPatch = {
@@ -157,6 +198,15 @@ export const CHOICE_REVISION: ViewPatch = {
   ]
 }
 
-export function isViewProducerExampleName(name: string): name is ViewProducerExampleName {
+function isViewProducerExampleName(name: string): name is keyof typeof VIEW_PRODUCER_EXAMPLES {
   return Object.hasOwn(VIEW_PRODUCER_EXAMPLES, name)
+}
+
+/** What `quirky view guide --example` prints, or undefined for a name it does not know. */
+export function viewGuideExample(name: string): object | undefined {
+  return name === DEFINITION_EXAMPLE_NAME
+    ? VIEW_DEFINITION_EXAMPLE.definition
+    : isViewProducerExampleName(name)
+      ? VIEW_PRODUCER_EXAMPLES[name].spec
+      : undefined
 }

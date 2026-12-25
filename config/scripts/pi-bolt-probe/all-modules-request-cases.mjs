@@ -16,6 +16,7 @@ import {
   write
 } from './all-modules-cases.mjs'
 import { currentRow } from './check-plan-cases.mjs'
+import { kept, standing } from './edit-versions-cases.mjs'
 import { benchmark, delegated, PROGRESS } from './evidence-card-cases.mjs'
 import { eventually } from './harness-bridge-host.mjs'
 import { views } from './present-report-checks.mjs'
@@ -83,6 +84,7 @@ export const allModulesRequestCases = [
         await does(chat, ...steps)
         await correctionEnds(chat, 'passed')
         assert.equal(correctionsIn(chat).length, 1)
+        assert.deepEqual(standing(await kept(chat)), { 'src/retry.js': 'proven' })
         const answers = resultsIn(chat.requests().at(-1)).filter((text) => DEFINED.test(text))
         assert.equal(answers.length, 2, 'the code tool answered before and during the correction')
         await cardSays(chat, BENCHMARK, '120 ms', 'passed for the files at')
@@ -142,7 +144,7 @@ export const allModulesRequestCases = [
       'taking back “allow untested” stops every module in a running chat until it is given again',
     reportedVersion: '1.99.0',
     chat: { files: FILES, reply: playsSteps(() => []) },
-    async run(chat) {
+    async run(chat, { host }) {
       const lines = async () =>
         (
           await Promise.all(
@@ -151,9 +153,12 @@ export const allModulesRequestCases = [
             )
           )
         ).flat()
+      let notes = 0
       const modulesAre = async (standings, shown) => {
-        await chat.send('Hello')
+        await does(chat, [call('write', { path: 'notes.txt', content: `${++notes} noted\n` })])
         assert.deepEqual(lastTools(chat), PI_TOOLS.toSorted())
+        const isOn = standings[ALL_MODULES.indexOf('edit-versions')] === 'on'
+        assert.deepEqual(standing(await kept(chat)), isOn ? { 'notes.txt': 'proven' } : {})
         await eventually(`only ${shown.join(' and ')} in the strip`, async () => {
           return (await lines()).join() === shown.join()
         })
@@ -167,10 +172,14 @@ export const allModulesRequestCases = [
       }
       const runs = async () => (await chat.agentData('status:quirky:run-summary')).head
       // The others depend on what a tested build does, so nobody can allow them here.
-      const allowed = ALL_MODULES.map((id) =>
-        ['run-summary', 'check-plan', 'trajectory'].includes(id) ? 'on' : 'off'
+      const allowed = host.HARNESS_MODULE_CONTRACTS.map(({ access }) =>
+        access === 'read' ? 'on' : 'off'
       )
-      const shown = ['run-summary', 'trajectory']
+      assert.deepEqual(
+        host.HARNESS_MODULE_CONTRACTS.map(({ id }) => id),
+        ALL_MODULES
+      )
+      const shown = ['run-summary', 'check-plan', 'trajectory']
       await allow(chat, ALL_MODULES)
       await chat.start()
       await modulesAre(allowed, shown)

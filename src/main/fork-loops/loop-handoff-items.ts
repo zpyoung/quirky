@@ -194,3 +194,8 @@ export function loopInstructionItems(
 export function steeringItems(notes: readonly SteerNote[]): HandoffItem[] {
   return notes.map((note) => textItem(`steer-${note.id}`, 'steering', 'User note', note.body))
 }
+
+/** `flowQueries` promises these citations in each prompt, so no policy leaves them out. */
+export function codePathItems(codePaths: string | undefined): HandoffItem[] {
+  return codePaths ? [textItem('code-paths', 'instruction', 'Code evidence', codePaths)] : []
+}

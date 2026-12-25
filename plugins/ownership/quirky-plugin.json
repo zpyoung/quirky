@@ -110,7 +110,8 @@
       { "pluginKey": "quirky.workstreams", "name": "scope.consultations", "version": 2 },
       { "pluginKey": "quirky.workstreams", "name": "scope.answerConsultation", "version": 2 },
       { "pluginKey": "quirky.workstreams", "name": "scope.escalateConsultation", "version": 2 },
-      { "pluginKey": "quirky.workstreams", "name": "scope.withdrawConsultation", "version": 2 }
+      { "pluginKey": "quirky.workstreams", "name": "scope.withdrawConsultation", "version": 2 },
+      { "pluginKey": "quirky.code-intelligence", "name": "affected_consumers", "version": 1 }
     ]
   }
 }

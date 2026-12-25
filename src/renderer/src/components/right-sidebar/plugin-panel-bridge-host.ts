@@ -1,4 +1,7 @@
-import { PANEL_CLOSE_TYPE } from '../../../../shared/plugins/plugin-panel-session-wire'
+import {
+  PANEL_CLOSE_TYPE,
+  panelRequestEnvelope
+} from '../../../../shared/plugins/plugin-panel-session-wire'
 import {
   PANEL_ACTION_RESULT_TYPE,
   PANEL_CONTROL_MESSAGE_MAX_BYTES,
@@ -42,6 +45,13 @@ export type PanelActionCall = {
   params?: unknown
 }
 
+export type PanelCaptures = {
+  /** Where records go, or null when nothing can review them now. */
+  destination: () => { title: string } | null
+  /** Rejects unless the user has just acted. */
+  offer: (offer: unknown) => Promise<void>
+}
+
 export type PanelBridgeHostOptions = {
   sessionToken: string
   /** The mounted panel iframe's contentWindow, or null when unmounted. */
@@ -52,6 +62,8 @@ export type PanelBridgeHostOptions = {
   onPong?: (pingId: number) => void
   /** Set only by a surface the panel is allowed to dismiss, such as its own dialog. */
   onClose?: () => void
+  /** Set only where this window can review one of the panel's own records. */
+  captures?: PanelCaptures
   /** Host-lane budget. Injectable for tests; defaults to the shared per-plugin budget. */
   budget?: PanelMessageBudget
   /** Own-plugin-lane budget: larger and faster, for calls into the plugin's own commands and services. */
@@ -288,6 +300,28 @@ export function createPanelBridgeMessageHandler(
     const linkHref = readPanelOpenLinkHref(event.data)
     if (linkHref !== null) {
       openLink(options.sessionToken, linkHref).catch(() => {})
+      return
+    }
+    const { captures } = options
+    if (captures && (rawAction === 'captures.available' || rawAction === 'captures.offer')) {
+      const request = panelRequestEnvelope.safeParse(event.data)
+      if (request.success) {
+        const { requestId, action, params } = request.data
+        Promise.resolve(
+          action === 'captures.offer' ? captures.offer(params) : captures.destination()
+        ).then(
+          (value) =>
+            respond({ type: PANEL_ACTION_RESULT_TYPE, requestId, ok: true, value: value ?? null }),
+          () =>
+            respond({
+              type: PANEL_ACTION_RESULT_TYPE,
+              requestId,
+              ok: false,
+              errorCode: 'action_failed',
+              error: 'capture_refused'
+            })
+        )
+      }
       return
     }
     if (!looksLikePanelActionRequest(event.data)) {

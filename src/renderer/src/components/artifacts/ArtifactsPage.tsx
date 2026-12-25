@@ -16,6 +16,7 @@ import { pruneSelection } from '@/lib/list-multi-selection'
 import type { LocalArtifact } from '../../../../shared/local-artifacts'
 import { ArtifactListFilterMenu } from './ArtifactListFilterMenu'
 import { ArtifactListTable } from './ArtifactListTable'
+import { ArtifactCaptureButtons } from './ArtifactCaptureButtons'
 import { ArtifactTrashDialog } from './ArtifactTrashDialog'
 import {
   ArtifactTrashAnnouncement,
@@ -152,6 +153,10 @@ export default function ArtifactsPage(): React.JSX.Element {
   }
   const { selectedIds, anchorId } = selection
   const selectionCount = selectedIds.size
+  const onlySelected =
+    selectionCount === 1
+      ? matches.find((artifact) => selectedIds.has(artifactSelectionKey(artifact)))
+      : undefined
   const selectionLabel = translate('auto.components.artifacts.selected', '{{count}} selected', {
     count: selectionCount
   })
@@ -307,6 +312,7 @@ export default function ArtifactsPage(): React.JSX.Element {
               )}
               {deleteLabel}
             </Button>
+            {onlySelected ? <ArtifactCaptureButtons artifact={onlySelected} /> : null}
             <Button type="button" variant="ghost" size="xs" onClick={clearSelection}>
               {translate('auto.components.artifacts.clearSelection', 'Clear')}
             </Button>

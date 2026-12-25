@@ -1,3 +1,4 @@
+import type { Page } from '@stablyai/playwright-test'
 import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -8,13 +9,8 @@ import type { ProjectGroup } from '../../src/shared/project-group-types'
 
 test.use({ seedTestRepo: false })
 
-test('Source Control discovers two repositories and opens their graph in the folder workspace', async ({
-  quirkyPage,
-  registerPostElectronShutdownCleanup
-}) => {
-  const folderPath = await realpath(await mkdtemp(path.join(os.tmpdir(), 'quirky-folder-scm-')))
-  registerPostElectronShutdownCleanup(() => rm(folderPath, { recursive: true, force: true }))
-  await waitForSessionReady(quirkyPage)
+/** Makes a folder workspace of `folderPath` and shows its Source Control. */
+async function openFolderSourceControl(quirkyPage: Page, folderPath: string) {
   await quirkyPage.evaluate(async (folderPath) => {
     const store = window.__store
     if (!store) {
@@ -50,7 +46,17 @@ test('Source Control discovers two repositories and opens their graph in the fol
     .click()
   await quirkyPage.getByRole('menuitemcheckbox', { name: 'Source Control', exact: true }).click()
   await quirkyPage.locator('[data-rail-tool="folder-source-control"]').click()
-  const panel = quirkyPage.getByRole('region', { name: 'Folder Source Control' })
+  return quirkyPage.getByRole('region', { name: 'Folder Source Control' })
+}
+
+test('Source Control discovers two repositories and opens their graph in the folder workspace', async ({
+  quirkyPage,
+  registerPostElectronShutdownCleanup
+}) => {
+  const folderPath = await realpath(await mkdtemp(path.join(os.tmpdir(), 'quirky-folder-scm-')))
+  registerPostElectronShutdownCleanup(() => rm(folderPath, { recursive: true, force: true }))
+  await waitForSessionReady(quirkyPage)
+  const panel = await openFolderSourceControl(quirkyPage, folderPath)
   await expect(panel.getByText('No Git repositories or attached worktrees.')).toBeVisible()
   for (const name of ['alpha', 'beta']) {
     const cwd = path.join(folderPath, name)
@@ -104,4 +110,42 @@ test('Source Control discovers two repositories and opens their graph in the fol
     path.join(folderPath, 'alpha', 'tracked.txt')
   )
   await expect(quirkyPage.getByText(/Folder author alpha,/)).toBeVisible()
+})
+
+test('Source Control lists the review notes of a folder workspace, opens their file and removes them', async ({
+  quirkyPage,
+  registerPostElectronShutdownCleanup
+}, testInfo) => {
+  const folderPath = await realpath(await mkdtemp(path.join(os.tmpdir(), 'quirky-folder-notes-')))
+  registerPostElectronShutdownCleanup(() => rm(folderPath, { recursive: true, force: true }))
+  await writeFile(path.join(folderPath, 'launch.ts'), 'export {}\nexport const launch = 1\n')
+  await waitForSessionReady(quirkyPage)
+  const panel = await openFolderSourceControl(quirkyPage, folderPath)
+  await expect(panel.getByText('No Git repositories or attached worktrees.')).toBeVisible()
+  await expect(panel.getByRole('button', { name: /^Notes/ })).toHaveCount(0)
+
+  await quirkyPage.evaluate(async () => {
+    const state = window.__store?.getState()
+    if (!state?.activeWorktreeId) {
+      throw new Error('Folder workspace is not active')
+    }
+    await state.addDiffComment({
+      worktreeId: state.activeWorktreeId,
+      filePath: 'launch.ts',
+      lineNumber: 2,
+      body: 'Assert one launch.',
+      side: 'modified'
+    })
+  })
+  await panel.getByRole('button', { name: /^Notes/ }).click()
+  const note = panel.getByRole('button', { name: 'Open note on Line 2' })
+  await expect(note).toContainText('Assert one launch.')
+  const screenshot = testInfo.outputPath('appearance-screenshots', 'folder-review-notes.png')
+  await mkdir(path.dirname(screenshot), { recursive: true })
+  await quirkyPage.screenshot({ path: screenshot })
+  await note.click()
+  await expect(quirkyPage.locator('.monaco-editor').first()).toContainText('launch')
+
+  await panel.getByRole('button', { name: 'Delete note on line 2' }).click()
+  await expect(panel.getByRole('button', { name: /^Notes/ })).toHaveCount(0)
 })

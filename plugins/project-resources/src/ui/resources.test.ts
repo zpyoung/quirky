@@ -10,6 +10,7 @@ type Entry = {
   user: { label: string | null }
   guidance: { description: string; assumption: null; sourceRevision: null; editedAt: number } | null
   pinnedAt: number | null
+  binding: { revision: number; sourceRevision: string | null; boundAt: number }
 }
 type Member = {
   id: string
@@ -45,13 +46,24 @@ const host = vi.hoisted(() => {
   return {
     slot: (_target: { slotId: string; projectKey: string }) => {},
     view,
+    hide: () => {},
+    reveal: () => {},
     invoke: vi.fn<(command: string, input: Request) => Promise<unknown>>()
   }
 })
 vi.mock('@quirky/plugin-sdk/panel', async (importOriginal) => ({
   ...(await importOriginal<object>()),
+  closePanel: () => {},
   invoke: host.invoke,
+  onCaptureReview: () => {},
   onPanelCommand: () => {},
+  onPanelResync: () => {},
+  onPanelHidden: (handler: () => void) => {
+    host.hide = handler
+  },
+  onPanelShown: (handler: () => void) => {
+    host.reveal = handler
+  },
   onPanelSlot: (handler: Slot) => {
     host.slot = handler
   },
@@ -66,7 +78,8 @@ const entry = (id: string, name: string, revision = 1): Entry => ({
   source: { kind: 'link', name: `example.com/${id}`, url: `https://example.com/${id}` },
   user: { label: name },
   guidance: null,
-  pinnedAt: null
+  pinnedAt: null,
+  binding: { revision: 1, sourceRevision: null, boundAt: 1 }
 })
 const member = (resourceId: string, purpose: string, revision = 1): Member => ({
   id: `in-${resourceId}`,
@@ -88,7 +101,7 @@ const projects = [
 ]
 const page = (items: Entry[], placements: Placement[] = []) => ({
   ok: true,
-  value: { items, placements, nextCursor: null }
+  value: { items, placements, associations: [], inherited: [], health: [], nextCursor: null }
 })
 const collection = (revision: number, size: number) => ({
   id: 'costs',
@@ -102,6 +115,9 @@ const collectionPage = (revision: number, rows: [Entry, Member][]) => ({
     collection: collection(revision, rows.length),
     items: rows.map(([item, membership]) => ({ entry: item, membership })),
     placements: [],
+    associations: [],
+    inherited: [],
+    health: [],
     nextCursor: null
   }
 })
@@ -146,7 +162,10 @@ async function openPanel() {
 }
 
 async function openCollection() {
-  answers['collections.list'] = () => ({ ok: true, value: { items: [collection(4, 3)] } })
+  answers['collections.list'] = () => ({
+    ok: true,
+    value: { items: [collection(4, 3)], workstreams: [], attention: 0 }
+  })
   answers['collections.read'] ??= () =>
     collectionPage(4, [
       [entry('a', 'Guide'), member('a', 'Why costs rose')],
@@ -168,7 +187,7 @@ beforeEach(() => {
   canEdit = true
   answers = {
     'resources.list': () => page([entry('a', 'Guide')]),
-    'collections.list': () => ({ ok: true, value: { items: [] } })
+    'collections.list': () => ({ ok: true, value: { items: [], workstreams: [], attention: 0 } })
   }
   host.invoke
     .mockReset()
@@ -265,7 +284,8 @@ it('names every collection a removal affects, including one added meanwhile', as
         ok: false,
         code: 'placements_changed',
         message: '',
-        placements: [placement('a', 'Costs'), placement('a', 'Onboarding')]
+        placements: [placement('a', 'Costs'), placement('a', 'Onboarding')],
+        associations: []
       }
     }
     answers['resources.list'] = () => page([])
@@ -321,7 +341,7 @@ it('offers a paired reader only copying and tells apart projects with one name',
   expect(find<HTMLElement>('#new-collection').hidden).toBe(true)
   expect(
     [...document.querySelectorAll('#resources button')].map(({ textContent }) => textContent)
-  ).toEqual(['Copy link', 'Copy Quirky link'])
+  ).toEqual(['Copy link', 'Copy Quirky link', 'Linked work'])
   expect([...find<HTMLSelectElement>('#scope').options].map(({ text }) => text)).toEqual([
     'App · project',
     'App · folder'
@@ -548,4 +568,40 @@ it('shows and copies markup as plain text', async () => {
   find<HTMLButtonElement>('#resources [data-control="copy"]').click()
   expect(copied).toEqual([`copy: ${markup}`])
   expect(document.querySelector('.copy-source')).toBeNull()
+})
+
+it('drops what a paired device was reading when it looks away, and reads again when it is back', async () => {
+  canEdit = false
+  await openPanel()
+  let reply = (_page: object) => {}
+  answers['resources.list'] = () => new Promise((resolve) => (reply = resolve))
+  const before = reply
+  press('Refresh')
+  await vi.waitFor(() => expect(reply).not.toBe(before))
+
+  host.hide()
+  reply(page([entry('b', 'Removed since')]))
+  await settled()
+  expect(rows()).toEqual(['Guide'])
+
+  answers['resources.list'] = () => page([entry('c', 'Plan')])
+  host.reveal()
+  await vi.waitFor(() => expect(rows()).toEqual(['Plan']))
+})
+
+it('tells only a paired device where to edit and open what it can just read', async () => {
+  const live = { ...entry('b', 'Nightly'), source: { kind: 'live', name: 'bld_7f3a' } }
+  answers['resources.list'] = () => page([entry('a', 'Guide'), live])
+  const handoffs = () =>
+    [...document.querySelectorAll('#resources li')].map((row) =>
+      row.textContent?.includes('Open this in Quirky on the computer that has it.')
+    )
+  await openPanel()
+  expect(find<HTMLElement>('#desktop-only').hidden).toBe(true)
+  expect(handoffs()).toEqual([false, false])
+
+  canEdit = false
+  await openPanel()
+  expect(find<HTMLElement>('#desktop-only').hidden).toBe(false)
+  expect(handoffs()).toEqual([false, true])
 })

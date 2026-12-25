@@ -22,6 +22,7 @@ import type {
 } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
+import { stageBriefSchema } from './stage-brief-limit'
 import { fileStageDecision } from './stage-decision-filing'
 import {
   createStageHandoff,
@@ -185,7 +186,10 @@ export async function prepareStageLaunch(
   }
 
   // checked before it is saved, so a request the boundary would reject is never held as unanswered.
-  const parsed = scopeStartWorkerParams.omit({ leaseId: true, token: true }).safeParse({
+  const sendable = scopeStartWorkerParams
+    .omit({ leaseId: true, token: true })
+    .extend({ prompt: stageBriefSchema })
+  const parsed = sendable.safeParse({
     operationId: input.operationId,
     scopeId: run.scopeId,
     expectedEpoch: run.scopeEpoch,

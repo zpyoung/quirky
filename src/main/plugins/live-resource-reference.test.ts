@@ -24,15 +24,19 @@ const manifestSchema = z.looseObject({
   contributes: z.looseObject({})
 })
 
-/** The shipped manifest plus the declaration each consumer needs before it can read a build. */
+/** The shipped manifest, but declaring that it reads builds. */
 function readingBuilds(path: string) {
   const file = new URL(`../../../${path}/quirky-plugin.json`, import.meta.url)
   const text = readFileSync(file, 'utf8').replace('__FIRST_V2_HOST__', '2.0.0')
   const manifest = manifestSchema.parse(JSON.parse(text))
+  const reading = 'liveResources:read'
   return {
     ...manifest,
     requires: { ...manifest.requires, liveResources: 1 },
-    capabilities: [...manifest.capabilities, { kind: 'liveResources:read' }],
+    capabilities: [
+      ...manifest.capabilities.filter(({ kind }) => kind !== reading),
+      { kind: reading }
+    ],
     contributes: {
       ...manifest.contributes,
       liveResourceReads: [{ pluginKey: BUILD.provider, type: BUILD.type, schemas: [1, 2] }]
@@ -70,8 +74,8 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-const notAFile = async () => {
-  throw new Error('unexpected file reference')
+const notNeeded = async () => {
+  throw new Error('a live address needs no other host call')
 }
 const run = (command: string, input: object) =>
   resourceCommands[command](
@@ -89,7 +93,18 @@ const run = (command: string, input: object) =>
         })
       },
       profile: { directory: async () => ({ path: directory, generation: 'one' }) },
-      fileReferences: { pick: notAFile, inspect: notAFile, open: notAFile }
+      fileReferences: {
+        pick: notNeeded,
+        inspect: notNeeded,
+        open: notNeeded,
+        cite: notNeeded,
+        openCited: notNeeded
+      },
+      captures: { read: notNeeded, confirm: notNeeded, open: notNeeded },
+      requests: { verify: notNeeded, send: notNeeded },
+      liveResources: { open: notNeeded, subscribe: notNeeded, next: notNeeded, release: notNeeded },
+      projectActivity: { sessions: notNeeded, decisions: notNeeded, open: notNeeded },
+      resourceViews: { open: notNeeded }
     },
     { projectKey: PROJECT, ...input },
     () => {}

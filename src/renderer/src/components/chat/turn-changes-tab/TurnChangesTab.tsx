@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
@@ -12,10 +12,14 @@ import {
   type TurnRevertTarget
 } from '../../../../../shared/turn-changes-review'
 import '../chat-view.css'
+import { arePassagesReverted, type CitedPassages } from '../cards/cited-patch-lines'
+import { TurnBehaviorReview } from '../cards/TurnBehaviorReview'
+import { useChatMarkdownWiring } from '../turn/use-chat-markdown-wiring'
 import type { TurnChangesTabSource } from './open-turn-changes-tab'
 import { TurnChangesFileSection } from './TurnChangesFileSection'
 import { TurnChangesResult } from './TurnChangesResult'
 import {
+  isWholeFileReverted,
   revertedProgress,
   selectAllState,
   selectionTargets,
@@ -53,18 +57,22 @@ function Message({ children }: { children: React.ReactNode }): React.JSX.Element
   return <div className="flex items-center gap-2 text-sm text-muted-foreground">{children}</div>
 }
 
+function useChatTabId(worktreeId: string, sessionId: string): string | undefined {
+  return useAppStore(
+    (state) =>
+      state.unifiedTabsByWorktree[worktreeId]?.find(
+        (tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId
+      )?.id
+  )
+}
+
 function BackToChat({
   worktreeId,
   source
 }: Pick<TurnChangesTabProps, 'worktreeId' | 'source'>): React.JSX.Element | null {
   const { sessionId, target } = source
-  const chatOpen = useAppStore(
-    (state) =>
-      state.unifiedTabsByWorktree[worktreeId]?.some(
-        (tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId
-      ) === true
-  )
-  if (!chatOpen) {
+  const chatTabId = useChatTabId(worktreeId, sessionId)
+  if (chatTabId === undefined) {
     return null
   }
   return (
@@ -94,6 +102,8 @@ export function TurnChangesTab({
     source.target,
     AGENT_SESSION_TURN_REVERT_RUNTIME_CAPABILITY
   )
+  const [cited, setCited] = useState<CitedPassages | null>(null)
+  const { assets } = useChatMarkdownWiring(useChatTabId(worktreeId, source.sessionId))
   const body = item.status === 'ready' ? item.body : null
   const files = body?.files ?? NO_FILES
   const review = body ? readTurnChangesReview(body.review) : undefined
@@ -167,6 +177,7 @@ export function TurnChangesTab({
       view={view}
       reverted={reverted}
       canRevert={canRevert}
+      cited={cited?.path === file.path ? cited : null}
       onRevert={revert}
     />
   )
@@ -298,6 +309,32 @@ export function TurnChangesTab({
         )}
         {!gone && !allReverted && (
           <>
+            {body && (
+              <TurnBehaviorReview
+                target={source.target}
+                sessionId={source.sessionId}
+                body={body}
+                review={review}
+                automatic
+                canShowDiffs
+                onShowInDiff={setCited}
+                onOpenFile={assets?.openFile}
+                isReverted={(passages) =>
+                  arePassagesReverted(passages, {
+                    isFileReverted: (path) =>
+                      files.some(
+                        (file) => file.path === path && isWholeFileReverted(file, reverted)
+                      ),
+                    hunksOf: (path) => {
+                      const patch = view.patches.get(path)
+                      return patch?.state === 'ready' ? patch.hunks : undefined
+                    },
+                    reverted
+                  })
+                }
+                className={`${card} px-3 py-2`}
+              />
+            )}
             {changed.length > 0 && (
               <div className={`${card} divide-y divide-border`}>{changed.map(section)}</div>
             )}

@@ -7,7 +7,7 @@ import type { PairedDevice } from '../../../plugins/paired-live-resource-streams
 import type { PluginService } from '../../../plugins/plugin-service'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 
-function pairedDevice({ caller, pairedAccess }: RpcContext): PairedDevice {
+export function pairedDevice({ caller, pairedAccess }: RpcContext): PairedDevice {
   if (caller?.kind !== 'paired-device' || !pairedAccess) {
     throw new Error('scope_denied')
   }
