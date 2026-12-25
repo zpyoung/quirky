@@ -1,11 +1,10 @@
-import type { BudgetQuality } from '@quirky/plugin-sdk/budget-reservations'
+import { isCompleteQuality, type BudgetQuality } from '@quirky/plugin-sdk/budget-reservations'
 import { z } from 'zod'
 import { armResultSchema } from '../evidence/evaluation-verdict'
 import {
   decisionReason,
   epochMsSchema,
   evidenceRefSchema,
-  isCompleteQuality,
   measuredValueSchema,
   sha256Schema,
   tokenSchema,

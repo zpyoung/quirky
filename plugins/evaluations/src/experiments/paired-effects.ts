@@ -1,12 +1,7 @@
-import type { BudgetQuality } from '@quirky/plugin-sdk/budget-reservations'
+import { isCompleteQuality, type BudgetQuality } from '@quirky/plugin-sdk/budget-reservations'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import { toMeasuredEffect, type MeasuredEffect } from '../evidence/evaluation-verdict'
-import {
-  decisionReason,
-  isCompleteQuality,
-  type DecisionReason,
-  type Measurement
-} from '../evidence/evidence-records'
+import { decisionReason, type DecisionReason, type Measurement } from '../evidence/evidence-records'
 import type { MeanInterval, ValueBounds } from '../evidence/mean-interval'
 import {
   averageRange,

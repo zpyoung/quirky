@@ -1621,6 +1621,7 @@ repeated `dispatch` answers `not-reserved`, so nothing is sent twice.
 
 `summarizeBudget(state, allowanceId)` returns what was spent, held and left. The state carries
 `version: 1`; any other version is refused as `unsupported-version` and has no summary.
+`isCompleteQuality(quality)` says whether a cost is all of it: `reported` and `estimated` are.
 `@quirky/plugin-sdk/budget-reservations-fixtures` exports `BUDGET_FIXTURES`, data-only event
 sequences with their expected outcomes. Run them in each owner, through its own storage. An
 adaptive loop stores its budget in a ledger on the host and enforces it before each attempt
