@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { changedContracts, type ModuleOutline } from './changed-contracts'
+import { changedContracts, dropsModule, type ModuleOutline } from './changed-contracts'
 
 const PATH = 'src/store.ts'
 type Declared = ModuleOutline['symbols'][number]
@@ -167,4 +167,10 @@ it('says nothing of a type whose signature is the same, since only its layout ch
     exports: [own('Store')]
   })
   expect(changes(type('with a comment'), 'export interface Store {}', type('without'))).toEqual([])
+})
+
+it('sees that a file gets a name from another module, and minds no new import', () => {
+  const file = "import { trim } from './text'\nexport * from './disk'\n"
+  expect(dropsModule(file, `import './setup'\n${file}`)).toBe(false)
+  expect(dropsModule(file, file.replace('disk', 'cloud'))).toBe(true)
 })

@@ -20,7 +20,7 @@ import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan
 import { readContainedSource, sourceDirectoryCheck } from '../../plugins/contained-source-file'
 import type { HarnessChat } from './chat-capabilities'
 import { pathInWorkspace, type AgentEdits, type ChatLanguageTools } from './chat-language-tools'
-import { changedContracts, containerOf, NO_OUTLINE } from './changed-contracts'
+import { changedContracts, containerOf, dropsModule, NO_OUTLINE } from './changed-contracts'
 import {
   breaksUsers,
   collectImpact,
@@ -307,7 +307,8 @@ export class ChatChangeImpact {
           `who uses ${inferring.join(', ')} of ${path}, if its type is inferred from what changed there`
         )
       }
-      if (changes.length === 0 && text !== before.content) {
+      const isUnsaid = changes.length === 0 && text !== before.content
+      if (isUnsaid || (text !== null && dropsModule(before.content, text))) {
         gaps.push(`edits in ${path} that change no declaration, such as an import or a comment`)
       }
     }

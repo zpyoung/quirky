@@ -36,6 +36,15 @@ function passedOn({ exports }: ModuleOutline, path: string): string[] {
 
 type Names = ReadonlySet<string>
 
+const SPECIFIER = /\b(?:from|import|require)\s*\(?\s*['"]([^'"\n]+)['"]/g
+const specifiers = (text: string) => [...text.matchAll(SPECIFIER)].map(([, from]) => from)
+
+/** Whether a file stopped importing or passing on from some module, which shows in no declaration. */
+export function dropsModule(before: string, after: string): boolean {
+  const still = new Set(specifiers(after))
+  return specifiers(before).some((from) => !still.has(from))
+}
+
 /** Without functions written inside another, whose own change already says it. */
 const declared = ({ symbols }: ModuleOutline) => symbols.filter(({ name }) => !name.includes('>'))
 
