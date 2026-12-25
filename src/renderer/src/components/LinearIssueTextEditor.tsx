@@ -110,18 +110,17 @@ export function LinearIssueTextEditor({
           field === 'title'
             ? ({ title: issue.title } as const)
             : ({ description: issue.description ?? '' } as const)
-        const stillEditingIssue = mountedRef.current && lastIssueIdRef.current === issue.id
-        if (stillEditingIssue) {
+        if (mountedRef.current && lastIssueIdRef.current === issue.id) {
+          // Why: restoring only the source leaves the typed text as an unsaved edit that the next blur can retry.
+          setDraftState((current) => ({
+            ...current,
+            ...(field === 'title'
+              ? { sourceTitle: issue.title }
+              : { sourceDescription: issue.description ?? '' })
+          }))
           onIssueChange(revert)
         }
         patchLinearIssue(issue.id, revert)
-        if (stillEditingIssue) {
-          if (field === 'title') {
-            updateTitleDraft(issue.title)
-          } else {
-            updateDescriptionDraft(issue.description ?? '')
-          }
-        }
         toast.error(
           error instanceof Error
             ? error.message
@@ -148,7 +147,6 @@ export function LinearIssueTextEditor({
       patchLinearIssue,
       providerSettings,
       titleDraft,
-      updateDescriptionDraft,
       updateTitleDraft
     ]
   )
