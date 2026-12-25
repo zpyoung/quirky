@@ -69,6 +69,16 @@ it('files one question for a retried call and lets only its domain answer', asyn
   expect(
     await decisions.settleDecision({ ...settle, actor: 'liaison', role: 'liaison' })
   ).toMatchObject({ ok: false, code: 'owner_required' })
+  expect(
+    await decisions.passToOwner({
+      operationId: 'pass-1',
+      projectKey: PROJECT,
+      workstreamId: scopeId,
+      decisionId,
+      role: 'liaison'
+    })
+  ).toMatchObject({ ok: false, code: 'owner_required' })
+  expect(stateOf(decisionId)).toMatchObject({ state: 'awaiting-domain-owner' })
   const answer = { decisionId, optionId: 'approve', text: null }
   expect(
     await provider.answer(PROJECT, OWNERSHIP, {

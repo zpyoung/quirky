@@ -20,8 +20,10 @@ const PLUGIN_SOURCE = path.join(process.cwd(), 'plugins', 'pi-bolt')
 const NOT_PLUGIN_CONTENT = new Set(['node_modules', 'sdk', '.quirky'])
 
 const launchSchema = z.object({ args: z.array(z.string()) })
+const appVersionSchema = z.object({ version: z.string() })
 const promptSchema = z.object({ message: z.string() })
 const manifestSchema = z.looseObject({
+  engines: z.object({ quirky: z.string() }),
   requires: z.record(z.string(), z.number()),
   capabilities: z.array(z.looseObject({ kind: z.string() })),
   contributes: z.looseObject({
@@ -83,6 +85,11 @@ export function createPiBoltStandIn({ version = '1.5.0', chatView = false } = {}
   cpSync(PLUGIN_SOURCE, pluginDir, {
     recursive: true,
     filter: (source) => !NOT_PLUGIN_CONTENT.has(path.basename(source))
+  })
+  // Linked as it is, so it needs the version that packing would fill in.
+  const app = appVersionSchema.parse(JSON.parse(readFileSync('package.json', 'utf8')))
+  editManifest(pluginDir, (manifest) => {
+    manifest.engines.quirky = `>=${app.version}`
   })
   if (!chatView) {
     editManifest(pluginDir, (manifest) => {

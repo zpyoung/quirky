@@ -1,8 +1,9 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openExternalWorld } from './external-world.mjs'
-import { ignoreWorkerExit, startWorker } from './worker-process.mjs'
+import { openExternalWorld } from '../../../plugins/pi-durable/worker/external-world.mjs'
+import { saveStop } from '../../../plugins/pi-durable/worker/saved-stop.mjs'
+import { ignoreWorkerExit, readReceipts, startWorker } from './worker-process.mjs'
 
 const isParked = (task) => task.state === 'sleeping' || task.state === 'waiting'
 const isIdle = (state) => !state.wake.active && state.wake.at === undefined
@@ -38,18 +39,22 @@ export async function openRecoveryHost(options) {
     const startedAt = performance.now()
     worker = spawnWorker(extra)
     const answer = await worker.started()
-    starts.push({ answer: answer.event, ms: performance.now() - startedAt })
-    if (answer.event === 'failed') {
+    starts.push({ answer: answer.type, ms: performance.now() - startedAt })
+    if (answer.type === 'failed') {
       throw new Error(`The worker failed to start: ${answer.error.message}`)
     }
-    return answer.event
+    if (answer.appliedStop && stop?.id === answer.appliedStop) {
+      stop.acknowledgedAt ??= Date.now()
+    }
+    return answer.type
   }
 
   const handOver = async (entry) => {
     try {
       const { result, error } = await worker.request('submit', entry)
-      entry.delivery = result ? 'accepted' : error.conflict ? 'refused' : 'unknown'
-      entry.refusal = error?.name ?? null
+      const refused = result?.outcome === 'conflict'
+      entry.delivery = refused ? 'refused' : result ? 'accepted' : 'unknown'
+      entry.refusal = refused ? 'conflict' : (error?.name ?? null)
     } catch {
       entry.delivery = 'unknown'
     }
@@ -96,17 +101,15 @@ export async function openRecoveryHost(options) {
       await host.reopen()
       await host.finished()
     },
+    /** What a host reads while no worker runs, before it decides about sends in doubt. */
+    readReceipts: () => readReceipts(directory),
     /** Forgets the owner and lets `next` answer for the session from here on. */
     follow(next) {
       worker = next
     },
     async reopen(extra) {
+      // The worker applies a saved Stop before it says it is ready.
       const answer = await start(extra)
-      if (stop && !stop.acknowledgedAt && options.guarded) {
-        // A saved Stop goes first: resuming would run the work it was meant to end.
-        await worker.request('stop')
-        stop.acknowledgedAt = Date.now()
-      }
       await worker.request('resume')
       for (const entry of sends) {
         if (SETTLED.has(entry.delivery)) {
@@ -131,11 +134,15 @@ export async function openRecoveryHost(options) {
       await reopened
     },
     async stop() {
-      stop = { at: Date.now(), pid: worker.pid, earlierSends: new Set(sends) }
+      const id = `stop-${Date.now()}`
+      stop = { id, at: Date.now(), pid: worker.pid, earlierSends: new Set(sends) }
+      if (options.guarded) {
+        saveStop(directory, id)
+      }
       try {
         // Behind the sends it follows, or it could be saved before the message it is meant to end.
         await Promise.all(transmitting)
-        await worker.request('stop')
+        await worker.request('stop', { stopId: id })
         stop.acknowledgedAt = Date.now()
       } catch {
         // The worker died first, so nobody knows whether the stop was saved.
@@ -152,6 +159,15 @@ export async function openRecoveryHost(options) {
       } catch {
         // The worker died first; the question comes back when it reopens.
       }
+    },
+    /** A person looked and says what became of every edit nobody could prove. */
+    async settleEdits(wasApplied) {
+      const { result: state } = await worker.request('state')
+      const waiting = state.unproven.filter(({ outcome }) => outcome === 'unknown')
+      for (const { taskId } of waiting) {
+        await worker.request('settle-edit', { taskId, wasApplied })
+      }
+      return waiting.length
     },
     deliverCi: async (status) => (await worker.request('deliverCi', { status })).result,
     reaches: (check, what) => worker.until(check, what),
@@ -257,6 +273,7 @@ function countUnreportedUnknowns(edits, state, { guarded, receiptLookup }) {
   )
   const reported = new Set([
     ...state.unproven.map((edit) => edit.taskId),
+    ...state.settledByPerson.map((edit) => edit.taskId),
     // The library's own word for it. With the guards, every uncertain edit has to be listed.
     ...state.toolResults
       .filter((result) => !guarded && result.codes.includes('interrupted'))
@@ -297,6 +314,9 @@ function observe({ world, sends }, state) {
       final: final?.reason ? `${final.status}: ${final.reason}` : final?.status
     })),
     unproven: state.unproven.map(({ operation, outcome }) => ({ operation, outcome })),
+    ...(state.settledByPerson.length > 0
+      ? { settled: state.settledByPerson.map(({ operation, outcome }) => ({ operation, outcome })) }
+      : {}),
     toolResults: state.toolResults.map(({ tool, isError, codes }) =>
       isError ? `${tool}: ${codes.join(', ')}` : `${tool}: ok`
     ),

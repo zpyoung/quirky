@@ -123,6 +123,8 @@ export type StageOutputSnapshot = {
   at: string
 }
 
+export type DeclaredTest = { memberKey: string; command: string; testFilePath: string }
+
 export type LockedTest = {
   memberKey: string
   hostId: string
@@ -157,6 +159,10 @@ export type StageDecisionRecord = {
   optionId: string | null
   degradedReasons?: string[]
   settledAt?: string
+  /** What was written with the answer; absent when nothing was, and on older records. */
+  reply?: string
+  /** How many sessions the stage had when this was answered; absent on older records. */
+  sessionsWhenSettled?: number
 }
 
 /** A decision request saved before it is sent, until its card is recorded or refused. */
@@ -197,7 +203,7 @@ export type StageRunState = {
   gateResults: MemberGateCheckResult[]
   /** Per-member commands chosen for the latest check; absent when the gate names its own. */
   testCommands?: Record<string, MemberTestCommand>
-  declaredTest: { memberKey: string; command: string; testFilePath: string } | null
+  declaredTest: DeclaredTest | null
   lockedTest: LockedTest | null
   reproTestModifiedByFix: boolean
   outputs: Record<string, string>

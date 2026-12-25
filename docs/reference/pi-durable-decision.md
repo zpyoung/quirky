@@ -7,6 +7,11 @@ alone. Continue only with a narrow structured-session adapter and the five host 
 library's storage and recovery held up. What failed is what it leaves to its host, and what Quirky's ACP
 path can't carry.
 
+**What was built.** The [Pi Durable plugin](../../plugins/pi-durable/README.md) follows this decision: a separate,
+opt-in agent on its own `pi-durable` driver, with all five guards in the worker it ships. Its model is still a
+stand-in. [The integration choice](../readme/plugin-sdk.md#the-pi-durable-driver) is in the SDK reference. The
+kill-and-reopen suite below now runs against that shipped worker.
+
 Every claim carries one of these labels:
 
 - **Observed**: the [prototype](../../config/scripts/pi-durable-prototype) ran it. Results from the last
@@ -44,15 +49,15 @@ Three problems need no crash at all. **Observed**:
   only fails at its next write.
 - **Stop during an edit** reports `aborted`, even when the edit already happened.
 
-| Violations              | Library alone, 30 runs | With guards, 66 runs | Same random kills, no guards, 24 runs |
+| Violations              | Library alone, 30 runs | With guards, 68 runs | Same random kills, no guards, 24 runs |
 | ----------------------- | ---------------------- | -------------------- | ------------------------------------- |
 | Silent input loss       | 1                      | 0                    | 0                                     |
-| Duplicate edits         | 3                      | 0                    | 11                                    |
-| Unauthorized edits      | 2                      | 0                    | 8                                     |
+| Duplicate edits         | 3                      | 0                    | 7                                     |
+| Unauthorized edits      | 2                      | 0                    | 9                                     |
 | Simultaneous writers    | 2                      | 0                    | 0                                     |
 | Uncertain, not reported | 1                      | 0                    | 2                                     |
 
-The guarded runs include 24 rounds killed one to four times at arbitrary moments. In this run, 9 of the 47
+The guarded runs include 24 rounds killed one to four times at arbitrary moments. In this run, 4 of the 47
 kills hit a worker that was still reopening after an earlier one. In 8 rounds a person also pressed Stop at an
 arbitrary moment. The last column repeats those rounds without the guards, to show that they can catch a
 fault. Its counts change from run to run. The Electron run gave the same first two columns.
@@ -74,7 +79,7 @@ confirming the Stop. One that the stopped worker had already begun is not counte
 2. **An input digest**, saved in the same commit as the message. The same id with other text is refused.
 3. **An edit intent**, saved before the effect and closed after it. An open intent with no receipt is `unknown`.
 4. **A gate** that refuses every edit while one is `unknown`. A receipt lookup lifts it by proving that the
-   edit happened or didn't.
+   edit happened or didn't. Without a receipt, a person says which it was.
 5. **A saved Stop**, applied after opening and before resuming. It also withdraws any earlier message that turns
    out never to have arrived.
 
@@ -119,7 +124,8 @@ without its clarity.
 
 The narrow adapter here covers only the verbs in the table. It is not the whole
 [`StructuredAgentSessionAdapter`](../../src/main/native-chat/agent-session-wire/structured-agent-session-adapter.ts)
-contract: options, rewind, compaction, relay, attachments and usage are missing.
+contract: options, rewind, compaction, relay, attachments and usage are missing. The one the app ships is in
+[src/main/pi-durable](../../src/main/pi-durable/durable-session-adapter.ts).
 
 ## Measurements
 
@@ -128,14 +134,16 @@ brackets. **Observed**:
 
 | Measured                           | Samples | Node         | Electron     |
 | ---------------------------------- | ------- | ------------ | ------------ |
-| The runtime alone                  | 20      | 27 ms (31)   | 64 ms (70)   |
-| Cold start from installed packages | 20      | 131 ms (160) | 180 ms (207) |
-| Cold start from one bundled file   | 20      | 83 ms (95)   | 103 ms (130) |
-| Reopen and resume one parked turn  | 20      | 138 ms (151) | 164 ms (184) |
-| Reopen and resume after 200 turns  | 20      | 134 ms (148) | 166 ms (181) |
-| CPU to start and resume            | 5       | 159 ms (175) | 218 ms (230) |
-| CPU while parked, per second       | 5       | 2.3 ms (6.4) | 0.2 ms (0.2) |
-| Memory while parked                | 5       | 66 MB (67)   | 124 MB (125) |
+| The runtime alone                  | 20      | 27 ms (30)   | 67 ms (73)   |
+| Cold start from installed packages | 20      | 129 ms (141) | 184 ms (202) |
+| Cold start from one bundled file   | 20      | 74 ms (82)   | 110 ms (126) |
+| Reopen and resume one parked turn  | 20      | 71 ms (80)   | 106 ms (112) |
+| Reopen and resume after 200 turns  | 20      | 222 ms (250) | 273 ms (328) |
+| CPU to start and resume            | 5       | 76 ms (89)   | 116 ms (122) |
+| CPU while parked, per second       | 5       | 0.2 ms (0.2) | 0.2 ms (0.8) |
+| Memory while parked                | 5       | 50 MB (50)   | 110 MB (110) |
+
+The two reopening rows and the parked ones run the shipped bundle.
 
 Model requests for one message, counted by the stand-in. **Observed**, and checked on every run:
 
@@ -151,8 +159,7 @@ A real provider would bill the repeated request. The library's default wait befo
 ## Packaging constraints
 
 - **Size.** 92 packages, 13,868 files and 105 MB installed. As one file, the worker is 0.4 MB, or 3.1 MB with
-  every provider client. Ship a bundle. The worker started from its bundle; the provider bundle was only
-  built, never run. **Observed**
+  every provider client. The plugin ships the first. The provider bundle was only built, never run. **Observed**
 - **Install scripts.** Only `protobufjs` has one. Everything here works with scripts disabled. **Observed**
 - **Runtime.** Needs Node 22.19 or later and the built-in `node:sqlite`, which Node 22 calls experimental. It is
   ESM only. No native module to compile or sign. It runs headless.
@@ -168,27 +175,30 @@ A real provider would bill the repeated request. The library's default wait befo
   its exact id.
 - While one owner holds the lock, an id that isn't in the database was not delivered.
 - Parked work uses almost no CPU and resumes in well under a second. It is not free: each parked session holds a
-  worker of about 66 MB on Node, or 124 MB on Electron. Stopping the worker while it is parked would avoid that, but
+  worker of about 50 MB on Node, or 110 MB on Electron. Stopping the worker while it is parked would avoid that, but
   something else then has to start it when the result arrives.
 - Unsafe tools are never rerun by the library itself.
-- Pi-Bolt is untouched. The prototype shares no code, state or fixture with it.
+- Pi-Bolt is untouched. The worker shares no code, state or fixture with it.
 
-What must be true first:
+What had to be true first, and where it stands:
 
-1. **The workflow passes on macOS**, on Node and on Electron. Nothing here proves it: the local runs were on Linux.
-2. **A new driver exists beside `pi-rpc` and `acp`** in
-   [plugin-agent-manifest.ts](../../src/shared/plugins/plugin-agent-manifest.ts), negotiated by capability. An
-   older host has to refuse it with a reason, not fall back to ACP.
-3. **All five guards ship in the worker**, with this suite running against the shipped worker, not the prototype.
-4. **Every tool that can change something records an intent.** The prototype guards one tool. A shell command
-   needs it too, and has no receipt to look up, so it stays `unknown` until a person decides.
-5. **A person can settle an `unknown`.** The prototype can only prove one from a receipt. Without that action, an
-   unproven edit blocks every later edit.
-6. **The host holds sends and Stops until the worker confirms them**, as the prototype's supervisor does. Quirky's
-   journal already does this for sends.
-7. **Each execution host keeps the database beside its session**, on a local disk, for SSH and plain folder
-   workspaces too. Quirky's journal stays what desktop, mobile and paired clients read. This is a design
-   requirement. None of it was tested.
+1. **The workflow passes on macOS**, on Node and on Electron. Still open here: the local runs were on Linux, and only
+   the workflow can show it.
+2. **A new driver beside `pi-rpc` and `acp`**, negotiated by capability. Done: `pi-durable` needs the
+   `agentHarness.durable` contract. The 2026.1224.0 release's own manifest code refused the plugin and named the
+   driver, and refused the contract too when the driver was changed to `acp`. **Observed**, and checked again in the
+   [plugin workflow](../../.github/workflows/plugin-kit.yml).
+3. **All five guards ship in the worker**, with this suite running against it. Done. The prototype's worker is gone.
+   Only the library-alone column still uses a test-only worker, which turns the guards off.
+4. **Every tool that can change something records an intent.** Done for the one edit tool there is. A shell command
+   has no receipt to look up, so it would stay `unknown` until a person decides.
+5. **A person can settle an `unknown`.** Done. The chat shows an unproven edit as a card with both answers, and
+   a message nobody confirmed can be settled the way every other agent's can.
+6. **The host holds sends and Stops until the worker confirms them.** Done, through Quirky's journal for sends and a
+   saved Stop beside the database.
+7. **Each execution host keeps the database beside its session.** Done: one folder for each saved session, in the
+   host's own state folder and never in the workspace. Tests cover a plain folder, a git worktree and a paired
+   client. A real SSH host was not used.
 
 Stop instead if the guards can't be kept outside the library's internals, or if an upgrade changes a recorded
 library result in a way the guards don't cover.
@@ -209,11 +219,12 @@ library result in a way the guards don't cover.
 ## Running it
 
 ```sh
-cd config/scripts/pi-durable-prototype
-npm ci --ignore-scripts
-node run-recovery-cases.mjs --out /tmp/pi-durable/recovery.json
-node measure-runtime.mjs --out /tmp/pi-durable/measurements.json
+npm ci --ignore-scripts --prefix plugins/pi-durable
+node config/scripts/pi-durable-prototype/run-recovery-cases.mjs --out /tmp/pi-durable/recovery.json
+node config/scripts/pi-durable-prototype/measure-runtime.mjs --out /tmp/pi-durable/measurements.json
 ```
+
+`node plugins/pi-durable/build-worker.mjs --check` proves that the shipped file is what its sources build.
 
 The ACP comparison runs from the repository root, after the app's packages are installed:
 

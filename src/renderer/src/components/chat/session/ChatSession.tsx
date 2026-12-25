@@ -162,7 +162,12 @@ export function ChatSession(props: ChatSessionProps): React.JSX.Element {
   })
 
   const pendingCommand = useWorkflowPending([tabId, sessionId])
-  const workflow = useWorkflow({ target, sessionId, fence: controller.fence, journalItems })
+  const workflow = useWorkflow({
+    target,
+    sessionId,
+    fence: controller.fence,
+    latestWorkflow: controller.latestWorkflow
+  })
   const workflowState = workflow.state
   const workflowAwaitsIdea = Boolean(pendingCommand && !workflowState)
   const continuation =
