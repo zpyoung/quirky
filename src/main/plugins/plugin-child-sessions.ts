@@ -53,14 +53,19 @@ export function childSessions(
     }
   }
 
-  const observeTerminal = async (session: StartedSession, read = listings()): Promise<Observed> => {
+  const observeTerminal = async (
+    session: StartedSession,
+    workspaceId: string,
+    read = listings()
+  ): Promise<Observed> => {
     const match = launchedTerminal(host, session, await read.terminals())
     if (
       match
         ? match.exitCause || match.verdict === 'exited'
         : evidence.terminalExited(session.handle)
     ) {
-      return EXITED
+      // Opening its pane resumes a sleeping agent, so it may still write to its workspace.
+      return session.paneKey && host.isAsleep(workspaceId, session.paneKey) ? UNVERIFIABLE : EXITED
     }
     if (!match || match.verdict === 'unverifiable') {
       return UNVERIFIABLE
@@ -99,18 +104,13 @@ export function childSessions(
         const observed = await (
           session.surface === 'chat'
             ? observeChat(session.sessionId, read)
-            : observeTerminal(session, read)
+            : observeTerminal(session, launch.workspaceId, read)
         ).catch(() => UNVERIFIABLE)
         seen.push({
           status: 'launched',
           sessionId: session.sessionId,
           workspaceId: launch.workspaceId,
-          // Opening its pane resumes a sleeping agent, so it may still write to its workspace.
-          ...(observed.state === 'exited' &&
-          session.paneKey &&
-          host.isAsleep(launch.workspaceId, session.paneKey)
-            ? UNVERIFIABLE
-            : observed)
+          ...observed
         })
       }
       return seen
@@ -137,7 +137,7 @@ export function childSessions(
           return true
         }
       }
-      return (await observeTerminal(session)).state === 'exited'
+      return (await observeTerminal(session, launch.workspaceId)).state === 'exited'
     }
   }
 }

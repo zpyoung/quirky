@@ -103,6 +103,7 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
   readonly stopped: string[] = []
   readonly refusesToStop = new Set<string>()
   readonly unprovenExits = new Set<string>()
+  readonly exitedTerminals = new Set<string>()
   losesReply = false
   asleep = false
   private readonly ledger = new Map<string, string>()
@@ -113,6 +114,9 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
     }
     if (method === 'terminal.agentStatus') {
       return { ok: true, result: { agentStatus: { isRunningAgent: true, status: 'working' } } }
+    }
+    if (method === 'terminal.close') {
+      return this.closePane(String(Object(params).terminal))
     }
     if (method !== 'agent.launchReplay') {
       return { ok: false, code: 'unexpected', message: method }
@@ -163,6 +167,17 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
       }
     }
   }
+  /** The process of a sleeping agent is gone already, so closing its pane kills nothing. */
+  private closePane(handle: string): Awaited<ReturnType<PluginSessionRuntime['call']>> {
+    if (this.refusesToStop.has(handle)) {
+      return { ok: false, code: 'terminal_tab_pinned', message: 'Its tab is pinned.' }
+    }
+    const ptyKilled = !this.asleep
+    this.terminals.delete(handle)
+    this.exitedTerminals.add(handle)
+    this.asleep = false
+    return { ok: true, result: { close: { ptyKilled } } }
+  }
   chats = async () => [...this.chatsById.values()]
   unservedReason = async () => null
   paneHandle = () => null
@@ -187,7 +202,7 @@ class Agents implements PluginSessionRuntime, PluginSessionEvidence {
   chatExited = (sessionId: string) =>
     !this.chat(sessionId).open && !this.unprovenExits.has(sessionId)
   chatDelegated = (sessionId: string) => this.chat(sessionId).delegated
-  terminalExited = () => false
+  terminalExited = (handle: string) => this.exitedTerminals.has(handle)
   terminalDelegated = () => []
 }
 
@@ -497,20 +512,29 @@ describe('sessions.children@1', () => {
     expect((await run.read()).completion).toMatchObject({ status: 'complete', result: 'failed' })
   })
 
-  it('keeps the workspace of an agent that sleeps until it is woken or stopped', async () => {
+  it('keeps the workspace of an agent that sleeps until a cancel has closed its pane', async () => {
     const run = startHost()()
     await run.record(open)
     await run.start('writer', { writes: true }, { interactive: true })
-    const terminal = agents.terminals.get('agent-1')
-    agents.terminals.set('agent-1', { ...terminal, exitCause: { kind: 'unknown' } })
+    const slept = { ...agents.terminals.get('agent-1'), exitCause: { kind: 'unknown' } }
+    agents.terminals.set('agent-1', slept)
     agents.asleep = true
+    const heldWorkspaces = [{ workspaceId: `worktree:${WORKTREE}`, childId: 'writer' }]
     expect(await run.read()).toMatchObject({
       completion: { blockers: [blocker('writer', 'unverifiable')] },
-      heldWorkspaces: [{ workspaceId: `worktree:${WORKTREE}`, childId: 'writer' }]
+      heldWorkspaces
     })
 
-    const { children } = await run.record(cancel)
-    expect(children).toMatchObject({
+    const stillPending = { pendingStops: [blocker('writer', 'not-stopped')], heldWorkspaces }
+    agents.refusesToStop.add('agent-1')
+    expect((await run.record(cancel)).children).toMatchObject(stillPending)
+    agents.terminals.delete('agent-1')
+    agents.exitedTerminals.add('agent-1')
+    expect((await run.record(cancel)).children).toMatchObject(stillPending)
+
+    agents.terminals.set('agent-1', slept)
+    agents.refusesToStop.clear()
+    expect((await run.record(cancel)).children).toMatchObject({
       completion: { status: 'complete', result: 'cancelled' },
       heldWorkspaces: []
     })

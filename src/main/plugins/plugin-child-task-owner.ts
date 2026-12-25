@@ -53,7 +53,7 @@ export type ChildSessionsPort = {
     projectKey: string,
     operationIds: string[]
   ): Promise<ChildSessionEvidence[]>
-  /** True only when the session is proven to have stopped. */
+  /** True only when the session is proven to have stopped, which an agent asleep in its pane hasn't. */
   stop(pluginKey: string, projectKey: string, operationId: string): Promise<boolean>
 }
 

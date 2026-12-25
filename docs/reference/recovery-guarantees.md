@@ -121,7 +121,8 @@ A plugin that requires `sessions.children@1` saves its run's children in
 - **A cancel is saved before anything is stopped.** After an exit the plugin has to send it again. Usage is
   charged once whatever is repeated. **Fixture**: the same file.
 - **A child the host can't see keeps its run open and its workspace held.** That covers a chat without a status,
-  an unreachable host and a terminal that is no longer listed. **Test**:
+  an unreachable host and a terminal that is no longer listed. It also covers an agent that sleeps in its
+  terminal: a cancel stops it only if it can close that pane, because opening the pane resumes it. **Test**:
   [plugin-child-tasks.test.ts](../../src/main/plugins/plugin-child-tasks.test.ts).
 - **A lost lease doesn't free a workspace.** Another lease on it is refused until the writer is proven to have
   stopped, and the lost lease admits no new child. **Test**: the same file.
@@ -489,7 +490,8 @@ one-off runs only.
   read it as ended ([check](../../plugins/workstreams/src/providers/scope-worker-endings.ts)). The first reading and
   the event are saved, so a restart in between neither loses the proof nor reports the session twice. Pipelines then
   starts one replacement, or asks the owner once `limits.relaunches` is used up. Workers it asked to stop, released
-  leases and closed scopes are never reported, and a stage without a handoff ignores the event. An end that comes before its
+  leases and closed scopes are never reported. Nor is an agent that sleeps in its terminal, because opening the
+  terminal resumes it. A stage without a handoff ignores the event. An end that comes before its
   start is confirmed is kept with the start and applied to the session. **Fixture**:
   [lost-worker.unit.test.ts](../../tests/e2e/recovery/lost-worker.unit.test.ts).
 - **Stop during a start.** The run is read again after the handoff is prepared, and a stopped run starts nothing.
