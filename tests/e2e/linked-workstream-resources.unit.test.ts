@@ -190,8 +190,8 @@ async function setup() {
   const operationId = () => `operation-${(operations += 1)}`
   const resources = (command: string, input: object, projectKey = SERVICE) =>
     running[RESOURCES](command, context(RESOURCES, owner), { projectKey, ...input })
-  const panel = (action: string, payload: object, projectKey = SERVICE) =>
-    running[WORKSTREAMS]('panel.action', context(WORKSTREAMS, owner), {
+  const panel = (action: string, payload: object, projectKey = SERVICE, caller = owner) =>
+    running[WORKSTREAMS]('panel.action', context(WORKSTREAMS, caller), {
       projectKey,
       action,
       payload
@@ -397,6 +397,10 @@ it('shows only what each project was granted, and finds links again after a relo
     canLink: false
   })
   await expect(host.section(theirs.id, WEB, phone)).rejects.toThrow('scope_denied')
+  const change = { workstreamId: mine.id, id: before.value.items[0]!.id, expectedRevision: 1 }
+  await expect(
+    host.panel('resource.unlink', { ...change, operationId: host.operationId() }, SERVICE, phone)
+  ).rejects.toThrow('scope_denied')
 
   host.connection.lost = true
   expect(await host.section(mine.id)).toEqual({ ok: false, code: 'unreachable' })
