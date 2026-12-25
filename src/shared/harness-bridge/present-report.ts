@@ -2,6 +2,10 @@
 // section becomes a view node that draws inert text: none can carry markup, a link, a field or an
 // action.
 
+import type { Nodes } from 'mdast'
+import remarkGfm from 'remark-gfm'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
 import { z } from 'zod'
 import { NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER } from '../native-chat-visual-directive'
 import { isPlainObject, utf8Length } from '../view-spec/view-spec-check-state'
@@ -147,25 +151,48 @@ const TEMPLATES = { 'report.v1': reportV1 } as const satisfies Record<
   (report: ReportEnvelope) => SectionNode | { spec: ViewSpec }
 >
 
-// The chat draws the summary as an ordinary reply, which would turn each of these into more than text.
-const SUMMARY_RULES: readonly { found: (text: string) => boolean; message: string }[] = [
-  {
-    found: (text) => /<\/?[a-z][\w-]*(?:\s[^<>]*)?\/?>/i.test(text),
-    message: 'must not contain HTML'
-  },
-  {
-    found: (text) => /[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\]\s*[([]|^\s*\[[^\]]+\]:/im.test(text),
-    message: 'must not contain links or images'
-  },
-  {
-    found: (text) => /```|~~~|^\s*\|.*\|/m.test(text),
-    message: 'must be plain sentences; put tables and code in sections'
-  },
-  {
-    found: (text) => text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER),
-    message: 'must not contain a visual directive'
+const summaryMarkdown = unified().use(remarkParse).use(remarkGfm)
+
+const NO_LINKS = 'must not contain links or images'
+const NOT_IN_SUMMARY: Partial<Record<Nodes['type'], string>> = {
+  html: 'must not contain HTML; put code in backticks',
+  link: NO_LINKS,
+  linkReference: NO_LINKS,
+  image: NO_LINKS,
+  imageReference: NO_LINKS,
+  definition: NO_LINKS,
+  footnoteReference: NO_LINKS,
+  footnoteDefinition: NO_LINKS,
+  table: 'must be plain sentences; put tables in sections',
+  code: 'must be plain sentences; put code in sections'
+}
+
+/** `Map<string>` is prose about code, though Markdown reads its end as a tag. */
+function isTypeArgument(value: string, before: string): boolean {
+  return /\w$/.test(before) && /^<(?!(?:br|hr|wbr|img|script|style)>)[a-z]\w*>$/i.test(value)
+}
+
+/** The chat draws the summary as an ordinary reply; this is what would be more than text there. */
+function summaryProblems(summary: string): string[] {
+  const problems = new Set<string>()
+  const check = (node: Nodes): void => {
+    const refusal = NOT_IN_SUMMARY[node.type]
+    const before = summary.slice(0, node.position?.start.offset)
+    if (refusal && !(node.type === 'html' && isTypeArgument(node.value, before))) {
+      problems.add(refusal)
+    } else if (node.type === 'text' && /[a-z][a-z0-9+.-]*:\/\/|\bwww\./i.test(node.value)) {
+      problems.add(NO_LINKS)
+    }
+    if ('children' in node) {
+      node.children.forEach(check)
+    }
   }
-]
+  check(summaryMarkdown.parse(summary))
+  if (summary.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
+    problems.add('must not contain a visual directive')
+  }
+  return [...problems]
+}
 
 function fieldPath(path: readonly PropertyKey[]): string {
   const joined = path
@@ -201,10 +228,7 @@ export function adaptReport(raw: unknown): AdaptedReport {
     )
   }
   const { template, summary } = envelope.data
-  const problems = SUMMARY_RULES.filter(({ found }) => found(summary)).map(({ message }) => ({
-    path: 'summary',
-    message
-  }))
+  const problems = summaryProblems(summary).map((message) => ({ path: 'summary', message }))
   const drawn = TEMPLATES[template](envelope.data)
   if (problems.length > 0 || !('spec' in drawn)) {
     return refused([...problems, ...('errors' in drawn ? drawn.errors : [])])

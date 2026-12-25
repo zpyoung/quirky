@@ -125,15 +125,30 @@ describe('a report an agent wrote', () => {
     ['a link', 'See https://example.com for more.'],
     ['a Markdown link', 'See [the page](notes.md).'],
     ['a table', 'Sizes:\n| a | b |\n| - | - |'],
-    ['a code block', 'Run:\n```sh\nrm -rf .\n```']
+    ['a code block', 'Run:\n```sh\nrm -rf .\n```'],
+    ['HTML whose attribute holds a bracket', 'Done. <img alt="<" src=x onerror=alert(1)>'],
+    ['HTML that never closes', 'Done.\n\n<div \nfoo'],
+    ['a comment', 'Done. <!-- hidden -->'],
+    ['a line break tag', 'One<br>two'],
+    ['a tag right after a word', 'Look<script>alert(1)</script>'],
+    ['an address in brackets', 'Ask <mailto:a@b.com>.'],
+    ['another scheme', 'Open vscode://file/x now.'],
+    ['a link target in a quote', '> [x]: //e.com'],
+    ['a link target in a list', '- [x]: /evil'],
+    ['an image', 'See ![it][x].\n\n[x]: a.png'],
+    ['a table without outer pipes', 'a | b\n--- | ---\n1 | 2'],
+    ['an indented code block', 'Run:\n\n    rm -rf .']
   ])('refuses a summary with %s', (_case, summary) => {
     expect(errorPaths(report({ summary }))).toEqual(['summary'])
   })
 
-  it('accepts a summary that only looks like markup', () => {
-    expect(
-      errorPaths(report({ summary: 'Builds are < 5 s and > 90% of tests [12] pass.' }))
-    ).toEqual([])
+  it.each([
+    'Builds are < 5 s and > 90% of tests [12] pass.',
+    'Use Map<string> here, not Promise<Map<string, number>>.',
+    'It reads array[0] (see the notes).',
+    'It upgrades zod@4.1.0 and `<br>` now breaks a **line** at `https://localhost`.'
+  ])('accepts a summary that only looks like markup: %s', (summary) => {
+    expect(errorPaths(report({ summary }))).toEqual([])
   })
 
   it('refuses a report over the size limit, and keeps what it says about bad ones short', () => {
