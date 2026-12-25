@@ -277,7 +277,7 @@ export class WorkstreamCoordination {
   }): Promise<
     { ok: true; workstream: WorkstreamRecord } | { ok: false; code: string; reason: string }
   > {
-    return setWorkstreamLiaison(this.db, this.ports.sessions, this.nowMs, input)
+    return setWorkstreamLiaison(this.db, this.ports, this.nowMs, input)
   }
 
   /** Restarts a crashed orchestrator up to MAX_ORCHESTRATOR_RESTARTS; bounds restart loops explicitly. */

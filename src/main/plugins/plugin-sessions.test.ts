@@ -611,4 +611,28 @@ describe('plugin sessions', () => {
       })
     ).rejects.toThrow('terminal_liveness_unavailable')
   })
+
+  it('cannot list sessions from a stale process listing while a folder launch is unconfirmed', async () => {
+    const directory = profile()
+    const workspaceId = `${PLUGIN_KEY}:folder:home`
+    mkdirSync(join(directory, 'plugin-workspaces', PLUGIN_KEY, 'home'), { recursive: true })
+    const { host, call } = fakeHost()
+    call.mockImplementation(async (method, params) => {
+      if (method === 'agent.launchReplay') {
+        return { ok: false, code: 'agent_session_operation_unknown', message: 'Not confirmed.' }
+      }
+      return z.object({ requireFreshPtyLiveness: z.boolean().optional() }).parse(params)
+        .requireFreshPtyLiveness
+        ? { ok: false, code: 'runtime_error', message: 'terminal_liveness_unavailable' }
+        : { ok: true, result: { terminals: [] } }
+    })
+    const owner = sessionsOwner(store, runtime, directory, host)
+    const list = () => dispatch(plugin(), owner, 'sessions.list', { projectKey: 'project:a' })
+    await expect(list()).resolves.toMatchObject({ sessions: [] })
+
+    await expect(
+      dispatch(plugin(), owner, 'sessions.launch', { ...launch, workspaceId })
+    ).rejects.toThrow('Launch outcome unknown')
+    await expect(list()).rejects.toThrow('terminal_liveness_unavailable')
+  })
 })

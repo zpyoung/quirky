@@ -443,7 +443,8 @@ restarted, reopened or closed and reopened.
 
 An approval of yours that Pipelines refused, because a commit landed first, is replaced by a question only you
 can answer. One given from a paired desktop is replaced by an ordinary question, so that desktop can answer it,
-and a liaison that is on is asked first.
+and a liaison that is on is asked first, unless the commit also changed the proof of a required stage; that
+question is still only yours to answer.
 
 A consultation is different: it waits for its domain owner, and only the plugin that asked passes it to you,
 so nothing passes it on while that plugin is disabled. Reopening a closed workstream, or restarting one after
