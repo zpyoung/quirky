@@ -44,6 +44,7 @@ import {
 } from './bot-delivery-charge'
 import { runBotToolFree } from './bot-tool-free-run'
 import { newBotChatSeed } from './bot-chat-seed'
+import { holdForLostTurn } from './bot-lost-turn-hold'
 import { linkItemChat, prepareTriggerChat, triggerChat } from './bot-chat-routing'
 import { botSessionRole } from './bot-session-role'
 import { BotDeliveryDrain, type BotDeliveryBudget } from './bot-delivery-drain'
@@ -369,6 +370,11 @@ export class BotChats {
       return dropped('item-capped')
     }
     const charge = (): void => this.chargeWake(bot.id, rewake ? (item?.id ?? null) : null)
+    const defer = () => this.deferTrigger(trigger)
+    const held = await holdForLostTurn(this.deps, existing, attempt, defer)
+    if (held !== null) {
+      return held
+    }
     existing &&= await prepareTriggerChat(this.deps, existing, channel, this.now())
     if (fence?.isCurrent() === false) {
       return dropped('review-fence')
@@ -405,12 +411,15 @@ export class BotChats {
           charge
         }
       }
-      if (existing.channel !== undefined) {
-        existing = this.store.retireSession(existing)
-      } else {
-        this.warn('a bot chat refused a turn; starting a new chat instead', { chatId: existing.id })
-        existing = null
+      // the owner may have died while this went out
+      const heldNow = await holdForLostTurn(this.deps, existing, attempt, defer)
+      if (heldNow !== null) {
+        return heldNow
       }
+      if (existing.channel === undefined) {
+        this.warn('a bot chat refused a turn; starting a new chat instead', { chatId: existing.id })
+      }
+      existing = existing.channel === undefined ? null : this.store.retireSession(existing)
     }
     const started = await this.startChat(bot, trigger, existing, fence, attempt)
     if (started === null) {

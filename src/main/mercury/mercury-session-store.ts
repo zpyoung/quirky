@@ -142,16 +142,19 @@ export class MercurySessionStore {
     return Object.entries((await this.load()).sessions)
   }
 
-  /** The chat's record, created with a fresh create request id the first time it is asked for. */
+  /** The chat's record, created with a fresh create request id the first time it is asked for. A
+   *  full store makes room with its oldest settled record that `release` agrees to give up. */
   async ensureSession(
     chatKey: string,
-    create: { title: string; cwd: string | null }
+    create: { title: string; cwd: string | null },
+    release: (chatKey: string) => boolean
   ): Promise<MercuryStoredSession> {
     return this.mutate((state) => {
       const existing = state.sessions[chatKey]
       if (existing) {
         return existing
       }
+      dropReleasedSessions(state.sessions, release)
       if (Object.keys(state.sessions).length >= MAX_SESSIONS) {
         throw new Error('This Mercury profile already has as many sessions as Quirky tracks.')
       }
@@ -232,13 +235,13 @@ export class MercurySessionStore {
 export async function countUnsettledAdmissions(root: string): Promise<number> {
   const sessions = await new MercurySessionStore(root).sessions()
   return sessions.reduce(
-    (total, [, session]) =>
-      total +
-      session.admissions.filter(
-        (admission) => admission.state !== 'terminal' && !outlivedItsOwner(admission)
-      ).length,
+    (total, [, session]) => total + session.admissions.filter(isUnsettled).length,
     0
   )
+}
+
+function isUnsettled(admission: MercuryStoredAdmission): boolean {
+  return admission.state !== 'terminal' && !outlivedItsOwner(admission)
 }
 
 /** A send that was never answered, whose owner is gone and left its successor nothing to resolve. */
@@ -246,6 +249,26 @@ function outlivedItsOwner(admission: MercuryStoredAdmission): boolean {
   return (
     admission.unconfirmed && admission.admissionId === null && admission.authorityEpoch !== null
   )
+}
+
+/** Whether a record still holds an admission that may run or be resolved, or an open prompt. */
+export function hasUnsettledWork(session: MercuryStoredSession): boolean {
+  return session.prompts.length > 0 || session.admissions.some(isUnsettled)
+}
+
+/** Frees a slot in a full store, oldest record first; never one with unsettled work. */
+function dropReleasedSessions(
+  sessions: StoreFile['sessions'],
+  release: (chatKey: string) => boolean
+): void {
+  for (const [chatKey, session] of Object.entries(sessions)) {
+    if (Object.keys(sessions).length < MAX_SESSIONS) {
+      return
+    }
+    if (!hasUnsettledWork(session) && release(chatKey)) {
+      delete sessions[chatKey]
+    }
+  }
 }
 
 export function trimAdmissions(session: MercuryStoredSession): void {
