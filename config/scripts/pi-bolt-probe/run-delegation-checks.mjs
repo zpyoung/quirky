@@ -14,6 +14,7 @@ import {
   leaveWorkRunning,
   workIsSettledOnce
 } from './delegation-cases.mjs'
+import { delegationLimitCases } from './delegation-limit-cases.mjs'
 import { lifecycleCases } from './delegation-lifecycle-cases.mjs'
 import { buildExtension, loadHost, openHost, shippedExtension } from './harness-bridge-host.mjs'
 
@@ -94,7 +95,11 @@ async function withHost(command, run) {
 export function runDelegationChecks(command, only, print = console.log) {
   return withHost(command, async (openChat, host) => {
     const cases = [
-      ...[...delegationCases, ...lifecycleCases(host.LIFECYCLE_STORIES)].map((one) => ({
+      ...[
+        ...delegationCases,
+        ...delegationLimitCases,
+        ...lifecycleCases(host.LIFECYCLE_STORIES)
+      ].map((one) => ({
         title: one.title,
         async run() {
           const chat = await openChat({

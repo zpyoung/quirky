@@ -22,7 +22,7 @@ export const DELEGATION_FILES = {
   'src/b.txt': 'other\n',
   'secret.txt': 'outside-the-grant\n'
 }
-const STALLS = { text: 'Still at it', stalls: true }
+export const STALLS = { text: 'Still at it', stalls: true }
 
 export const task = (kind, title, steps, more = {}) => ({
   kind,
@@ -38,12 +38,12 @@ const edits = (line, answer) => [
 ]
 
 export const leadRequests = (chat) => chat.requests().filter((body) => !isTask(body))
-const taskRequests = (chat) => chat.requests().filter(isTask)
+export const taskRequests = (chat) => chat.requests().filter(isTask)
 /** What the lead's last `delegate` call gave it. */
 export const handed = (chat) => toolResults(leadRequests(chat).at(-1)).at(-1)
-const states = (chat) => chat.ledger().map(({ state }) => state)
-const read = (chat, file) => readFileSync(path.join(chat.project, file), 'utf8')
-const status = (chat) =>
+export const states = (chat) => chat.ledger().map(({ state }) => state)
+export const read = (chat, file) => readFileSync(path.join(chat.project, file), 'utf8')
+export const status = (chat) =>
   execFileSync('git', ['status', '--porcelain'], { cwd: chat.project, encoding: 'utf8' })
 
 export const pendingQuestion = (chat) =>
@@ -53,7 +53,7 @@ export const pendingQuestion = (chat) =>
     )
   )
 
-async function runningCard(chat, title) {
+export async function runningCard(chat, title) {
   return eventually(`${title} to work`, async () => {
     const card = (await chat.cards()).find(({ peer }) => peer.name.endsWith(title))
     const asked = taskRequests(chat).some((body) => saidTo(body).join().includes(`“${title}”`))
@@ -62,7 +62,7 @@ async function runningCard(chat, title) {
 }
 
 /** No program of a specialist is left, and every delegation says what became of it. */
-async function nothingRuns(chat, pids) {
+export async function nothingRuns(chat, pids) {
   assert.ok(pids.length > 0)
   await eventually('the programs to end', () => !pids.some(isAlive))
   assert.deepEqual(chat.taskPids(), [])
@@ -286,32 +286,8 @@ export const delegationCases = [
     }
   },
   {
-    title: 'a specialist past its budget is stopped, and its cost shows',
-    options: { model: { cost: { input: 1000, output: 0, cacheRead: 0, cacheWrite: 0 } } },
-    async run(chat) {
-      await chat.start()
-      const costly = {
-        ...uses('read', { path: 'src/a.txt' }),
-        usage: { input_tokens: 3_000, output_tokens: 1 }
-      }
-      await chat.post(
-        plan(
-          delegates([task('investigate', 'Costly', [costly, STALLS], { budgetUsd: 2 })]),
-          says('Done.')
-        )
-      )
-      await chat.settled(1)
-      const [card] = await chat.cards()
-      assert.match(card.failure.detail, /budget of \$2/)
-      assert.ok(card.usage.costUsd >= 3, JSON.stringify(card.usage))
-      assert.match(handed(chat), /budget of \$2[^]*\$3\.0/)
-      const { budget } = chat.ledger()[0].tree
-      assert.match(JSON.stringify(budget), /3000000|300\d{4}/)
-    }
-  },
-  {
     title: 'work that can’t start leaves one agent that goes on and names the missing review',
-    options: { repository: false },
+    options: { repository: false, budget: 1 },
     async run(chat) {
       await chat.start()
       const review = (title, more) => task('review', title, [says('Verdict: accept')], more)
@@ -320,17 +296,20 @@ export const delegationCases = [
           delegates([task('edit', 'No copy', [says('Never.')])]),
           delegates([review('Unknown model', { model: 'standin/no-such-model' })]),
           delegates([review('Of nothing', { reviews: 'edit-nothing' })]),
+          delegates([review('The first that runs')]),
           says('Done alone.')
         )
       )
       await chat.settled(1)
-      const [noCopy, unknownModel, ofNothing] = toolResults(leadRequests(chat).at(-1))
+      const [noCopy, unknownModel, ofNothing, ran] = toolResults(leadRequests(chat).at(-1))
       assert.match(noCopy, /not the top folder of a Git checkout/)
       assert.match(unknownModel, /Review: Unknown model is missing/)
       assert.match(ofNothing, /no edit task edit-nothing belongs to this chat/)
       for (const told of [noCopy, unknownModel, ofNothing]) {
         assert.match(told, /Carry on by yourself[^]*tell the person which one is missing/)
       }
+      // one consult per message is all there is, so what never reached a model used none
+      assert.match(ran, /1 of 1 tasks answered/)
       chat.sessions.consultLifecycle = null
       await chat.post(plan(delegates([review('No host')]), says('Done alone.')))
       await chat.settled(2)

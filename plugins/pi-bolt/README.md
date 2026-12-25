@@ -255,19 +255,19 @@ Each specialist is a new session of the same Pi-Bolt, with a card in the chat on
 card shows its state, model and cost, opens what it did, and stops it. Quirky holds it to its task, whatever
 its model does:
 
-- It gets the files and tools the agent named, and never a tool the agent doesn't have at that moment. There is no
-  shell, no way to delegate further, and no extension, skill or MCP server.
+- It gets the files and tools the agent named, and never a tool the agent doesn't have at that moment. A link never
+  leads it out of the workspace or its copy. There is no shell, no way to delegate further, and no extension, skill or MCP server.
 - It stops at its deadline (10 minutes unless the agent names another, at most 15) and at its budget (1 dollar, at most 5).
-  Quirky reads the cost after each reply, so one reply can go over. A model without a price stops only at the deadline.
-- Each task counts as a consult. When one of your messages leads to more than **Settings → Peers → Consults per message**
-  allows, the chat asks you first.
+  The reply that goes over the budget is the last one it pays for. A model without a price stops only at the deadline.
+- Each task counts as a consult, also when it stops at its budget or fails later on. When one of your messages leads to
+  more than **Settings → Peers → Consults per message** allows, the chat asks you first.
 - A review never runs in a session that wrote what it reviews. If it used the same model, the answer says so.
 - Before the answers, the agent reads which reviews contradict each other, which patches don't fit together, and which
   no longer fit the workspace.
 - When a review is missing, the agent is told to go on alone and to name it to you. That also holds when delegation
   can't work here.
 
-If you stop the agent, what it waits for stops too. Results of background tasks come with your next message. If
+If you stop the agent, what it waits for stops too, and closing the chat stops all of its specialists. Results of background tasks come with your next message. If
 Quirky quits, it ends the programs that are left when it starts again and tells the agent once what is
 missing; edits that weren't finished are lost.
 
