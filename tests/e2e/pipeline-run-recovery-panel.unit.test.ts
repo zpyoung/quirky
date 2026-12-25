@@ -17,6 +17,7 @@ const invoke = vi.fn()
 let recovery: RecoveryState | undefined
 let stopBlock: string | null = null
 let runStatus = 'running'
+let launchState: string | null = null
 let readFailure: string | null = null
 let actionResult: () => unknown = () => null
 
@@ -39,6 +40,7 @@ beforeEach(() => {
   recovery = undefined
   stopBlock = null
   runStatus = 'running'
+  launchState = null
   readFailure = null
   actionResult = () => null
   invoke.mockReset().mockImplementation(async (command, input) => {
@@ -59,7 +61,13 @@ beforeEach(() => {
     const stage = { stageId: 'build', name: 'Build', status: 'running', attempts: 0, checks: [] }
     return input.view === 'run-recovery'
       ? { recovery }
-      : { run, stages: [stage], recovery, stopBlock }
+      : {
+          run,
+          stages: [stage],
+          recovery,
+          stopBlock,
+          launch: launchState && { state: launchState }
+        }
   })
 })
 afterEach(() => {
@@ -124,6 +132,16 @@ it('names the pending receipt, checks it once, and drops a control that recovery
   ])
   expect(find('Check again')).toBeUndefined()
   expect(document.activeElement?.textContent).toBe(text)
+})
+
+it.each([
+  ['leaves a pending launch to the item that explains it', [lostLaunch], false],
+  ['still says a launch is pending when no item does', [], true]
+] as const)('%s', async (_name, items, isSaid) => {
+  launchState = 'pending'
+  recovery = state([...items])
+  await openRun()
+  expect(shown()?.includes('Waiting for the agent to be confirmed.')).toBe(isSaid)
 })
 
 it('marks what it last read as out of date while the host is away, and offers nothing', async () => {

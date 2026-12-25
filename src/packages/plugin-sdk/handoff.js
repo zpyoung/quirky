@@ -1,4 +1,5 @@
 import { asSavedData, frozenInputLabel } from './frozen-input.js'
+import { blockingLimit, isAllowance } from './handoff-allowance.js'
 import { DIGEST, TOKEN, hasExactKeys, isName, matches } from './wire-values.js'
 
 export { asSavedData, frozenInputFound, frozenInputLabel } from './frozen-input.js'
@@ -52,7 +53,6 @@ const ITEM_KEYS = [
   'grant',
   'held'
 ]
-const LIMITS = ['attempts', 'activeMs', 'costUsd']
 
 function paused(reason, subject = null) {
   return { status: 'paused', reason, subject }
@@ -138,6 +138,24 @@ export function boundHandoffSummary(text) {
     : `${mark}${trimmed.slice(mark.length - HANDOFF_SUMMARY_LIMIT)}`
 }
 
+/** An item whose text the host holds itself. `digest` is that text's SHA-256. */
+export function handoffTextItem({ id, kind, label, text, digest, ...rest }) {
+  const { required = false, appliesTo = null, verifiedBy = null } = rest
+  return {
+    id,
+    kind,
+    label,
+    audience: 'worker',
+    required,
+    digest,
+    appliesTo,
+    verifiedBy,
+    source: null,
+    grant: 'not-needed',
+    held: { digest, text, reference: null, problem: null }
+  }
+}
+
 /** Turns a frozen input and what its provider answered just now into an item. No answer is no grant. */
 export function handoffResourceItem(id, ref, found) {
   return {
@@ -218,19 +236,6 @@ function isEffect(effect) {
   )
 }
 
-function isAllowance(allowance) {
-  return (
-    hasExactKeys(allowance, LIMITS) &&
-    LIMITS.every(
-      (name) =>
-        hasExactKeys(allowance[name], ['limit', 'spent']) &&
-        Object.values(allowance[name]).every((value) =>
-          nullable(value, (number) => Number.isFinite(number) && number >= 0)
-        )
-    )
-  )
-}
-
 function isRequest(request) {
   return (
     hasExactKeys(request, REQUEST_KEYS) &&
@@ -304,16 +309,6 @@ function itemProblem(item, input) {
   return item.appliesTo !== null && item.appliesTo !== input ? 'input_changed' : null
 }
 
-function spentLimit(allowance) {
-  for (const name of LIMITS) {
-    const { limit, spent } = allowance[name]
-    if (limit !== null && (spent === null || spent >= limit)) {
-      return paused(spent === null ? 'allowance_unknown' : 'allowance_spent', name)
-    }
-  }
-  return null
-}
-
 /**
  * Pins one replacement: what it may read, what it must not repeat and what it has left. A paused
  * answer means nothing may be started, and `subject` names the item or limit behind it.
@@ -336,9 +331,9 @@ export function createHandoff(request) {
   if (!items.some((item) => item.kind === 'goal' && item.held.text?.trim())) {
     return paused('goal_missing')
   }
-  const spent = spentLimit(request.allowance)
-  if (spent) {
-    return spent
+  const blocked = blockingLimit(request.allowance)
+  if (blocked) {
+    return paused(blocked.reason, blocked.name)
   }
   const passed = []
   const withheld = []

@@ -1,7 +1,12 @@
 import type { CaseBehavior, ExpectedChange } from '../dataset/evaluation-case'
 import { boundedDeltaInterval, type MeanInterval } from '../evidence/mean-interval'
-import { exactRange, subtractRanges, UNKNOWN_RANGE, type UnitRange } from '../evidence/unit-range'
-import { familyUnits } from '../experiments/paired-effects'
+import {
+  exactRange,
+  familyUnits,
+  subtractRanges,
+  UNKNOWN_RANGE,
+  type UnitRange
+} from '../evidence/unit-range'
 import { estimateShare, type ShareEstimate } from '../verification/share-interval'
 import {
   judgePromotion,

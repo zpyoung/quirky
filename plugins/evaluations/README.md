@@ -119,10 +119,10 @@ GitHub or GitLab, corrective work, linked regressions, reverts Quirky hasn't see
 other trackers, deployment and production health, human minutes, and referee, reset or verification
 charges made outside a run. The panel lists these too. Evaluations never calls `gh` or a tracker.
 
-A merge counts from when Quirky first saw it, because the event has no time. The later checks run in
-the plugin's job. Each is saved before it asks, so one that a restart cut short is made again, and one
-that was due while Quirky was closed is made at the next start. After 6 attempts without an answer it
-is marked as given up.
+A merge counts from when Quirky first saw it, because the event has no time. GitLab merge requests
+have no such event, so only the later checks read them. Those checks run in the plugin's job. Each is
+saved before it asks, so one that a restart cut short is made again, and one that was due while Quirky
+was closed is made at the next start. After 6 attempts without an answer it is marked as given up.
 
 ### Linking work to issues
 
@@ -719,6 +719,10 @@ case checks wait **in every project**, since an agent there could read them. The
 `plugin-data/quirky.evaluations/`, on the computer that runs the project. Deleting that also deletes
 them.
 
+Close a project's folders before you revoke its access. The panel can't reach them afterwards, and they
+still hold up the tests of every other project. To free those, approve the project again and close them,
+or delete the folders themselves from `attempts/` there.
+
 A finished attempt without a cost, time, environment or model isn't compared, and neither is one without a
 new session. Unknown never becomes zero or a pass. Tests that couldn't run aren't failures of
 a candidate either. An attempt over the plan's time or cost limit is.
@@ -937,7 +941,28 @@ criteria and diff, as Pipelines redacted them. Nothing expires on its own, and r
 Pipelines deletes them.
 
 The key for private cases belongs to the installed plugin. If you install Evaluations from another
-source or lose the system's key store, private cases can't be read again. Keep their files.
+source, choose **Delete plugin data** in Settings or lose the system's key store, private cases can't
+be read. Keep their files. If you changed the source, going back to the earlier one reads them again.
+
+Once the key store answers that it has no key, **Datasets** says so and offers **Delete unreadable
+cases…** in the desktop app on the host. It can't be undone. One key seals the private cases of every
+project, so it deletes in all of them:
+
+- private case revisions, with their checks, history and exposures,
+- freezes that held one,
+- experiments that used one, with their results,
+- experiments, searches, improvements and trade-offs that were added or changed while any project had
+  one, with their recorded attempts and open folders, including work in a folder that wasn't taken,
+- proposals that wait for a search or an experiment deleted this way,
+- all analyses of a project where one of them can't be read, because looking for patterns makes new ones,
+- unfinished experiments of a project whose sealed withdrawals can't be read, because one may be about
+  them, and
+- comparisons that used one or were added while any project had one, with their reviews, decisions and
+  recordings.
+
+Public cases, run history and delivery outcomes stay. The next private case makes a new key. While the
+key store can't be read, such as when it is locked, nothing is offered or deleted. If it never opens
+again, **Delete plugin data** removes the key first.
 
 - **Pause observation** stops all requests for a project and keeps its data.
 - **Stop following outcomes** stops collecting them and keeps what is there.

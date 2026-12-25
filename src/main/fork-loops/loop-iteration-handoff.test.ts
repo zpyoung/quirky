@@ -103,6 +103,27 @@ describe('what a replacement worker is given', () => {
     }
   )
 
+  it('leaves credentials in the notes file out of the prompt it sends and stores', async () => {
+    const harness = createHandoffHarness({ policy: 'handoff' }, { checks: [FAIL, FAIL] })
+    const providerKey = `glpat-${'a1'.repeat(10)}`
+    harness.steps.push(({ sentAt }) => {
+      harness.logFiles.set(
+        NOTES_PATH,
+        `The lexer is fine.\nRun with DEPLOY_TOKEN=hunter22\nor log in with ${providerKey}`
+      )
+      return { kind: 'settled', settledAt: sentAt }
+    })
+
+    await harness.run()
+
+    const stored = harness.store.listIterations('loop-1').map(({ promptSent }) => promptSent)
+    for (const prompt of [harness.prompts[1]?.prompt, stored[1]]) {
+      expect(prompt).toContain('The lexer is fine.')
+      expect(prompt).not.toContain('hunter22')
+      expect(prompt).not.toContain(providerKey)
+    }
+  })
+
   it('keeps one session while it can, and says so when it is lost', async () => {
     const harness = createHandoffHarness(
       { policy: 'continue' },

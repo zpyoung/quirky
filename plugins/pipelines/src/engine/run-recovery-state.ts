@@ -24,6 +24,7 @@ import type { PipelineRunRecord, StageRunState } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import { isStageAgentUnproven, isStageCheckRunning } from './stage-advance'
 import {
+  lastRefusedLaunch,
   mayHaveUnheardAgent,
   STAGE_LAUNCH,
   startHoldingNextAgent,
@@ -348,19 +349,15 @@ function launchItem({ runs, run, stage, state, sources }: CurrentStage): Recover
       evidence: [{ kind: 'launch-receipt', id: operationId, state: 'available' }]
     })
   }
-  const last = runs.findStageEffect(
-    run.projectKey,
-    STAGE_LAUNCH,
-    { runId: run.runId, stageId: stage.id },
-    ['failed', 'succeeded']
-  )
-  const refused = last?.status === 'failed' ? last : null
+  const refused = lastRefusedLaunch(runs, run, stage.id)
   return item(run, caller, {
     ...facts,
     cause: refused ? 'launch_refused' : 'launch_pending',
     basis: ['launch', refused?.operationId ?? null, refused?.updatedAt ?? null],
     since: refused ? new Date(refused.createdAt).toISOString() : run.updatedAt,
     nextWake: tick,
+    // starting the next agent ends the earlier one, which may be the one calling this tool.
+    blocked: { ...facts.blocked, ...(caller === 'tool' ? { reconcile: 'in-progress' } : {}) },
     evidence: [
       ...(refused
         ? [{ kind: 'launch-receipt', id: refused.operationId, state: 'available' as const }]

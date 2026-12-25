@@ -275,9 +275,17 @@ it('goes from a plan file to a verdict with its reasons, and never shows what a 
   expect(region('Trade-offs')).toContain('Development cases can’t choose a candidate.')
   expect(region('Conditions')).toContain('Must always holdCheck “replacement-untouched” passes')
   expect(text()).toContain('A candidate chosen from them can’t go into live use.')
+  await click('Withdraw…')
+  await until(() => expect(document.querySelector('textarea')).not.toBeNull())
+  fill(document.body, 'withdrawal', 'It leaks tokens.')
+  await click('Withdraw results')
+  await until(() => expect(region('Trade-offs')).toContain('Someone withdrew this candidate.'))
   await click('All trade-offs')
   await click('Back to experiments')
-  await until(() => expect(text()).toContain('Shorter prompt'))
+  await click('Shorter prompt')
+  await until(() =>
+    expect(region('Short prompt')).toContain('Withdrawn: Someone withdrew this candidate.')
+  )
 
   evaluations.dispose?.()
   vi.resetModules()

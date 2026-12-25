@@ -111,7 +111,7 @@ export class IndexedCode {
       nodes: nodes.filter(
         (one) =>
           pathName(one) !== pathName(node) &&
-          isMoreThanChance(localName(one) === localName(node), parts)
+          isMoreThanChance(localName(nameOf(one)) === localName(nameOf(node)), parts)
       ),
       limited
     }
@@ -192,7 +192,7 @@ export class IndexedCode {
     // Equal code somewhere else is the same function only when it left the place it had.
     return (
       stored.code === now.code &&
-      lastName(stored.symbol) === lastName(now.symbol) &&
+      localName(stored.symbol) === localName(now.symbol) &&
       !this.isStillAt(stored.path, stored.symbol, stored.code)
     )
   }
@@ -226,10 +226,6 @@ export class IndexedCode {
         )
       : this.has(path)
   }
-}
-
-export function lastName(symbol: string): string | undefined {
-  return unnumbered(symbol).split(/[>.]/).at(-1)
 }
 
 export function rangeOf({ module, symbol }: FlowNode): SourceRange {

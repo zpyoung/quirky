@@ -21,6 +21,7 @@ import { FamilyPartitions, partitionSchema } from './family-partitions'
 import { releaseBlockers } from './release-claim'
 import { readBaseTree, snapshotBases, withStoredBase } from './repository-bases'
 import { curateRunOutput, listRunOutputs } from './run-curation'
+import { deleteUnreadableCases } from './unreadable-case-deletion'
 
 const CASE_PAGE = 30
 const OUTPUT_LIMIT = 50
@@ -99,7 +100,8 @@ const actInput = z.discriminatedUnion('action', [
     projectKey,
     action: z.literal('freeze'),
     partitions: z.record(z.string().max(64), partitionSchema)
-  })
+  }),
+  z.strictObject({ projectKey, action: z.literal('delete-unreadable') })
 ])
 
 export type DatasetContext = Pick<
@@ -153,7 +155,7 @@ export async function openDatasets(
 ) {
   const vault = await (createKey
     ? EvaluatorVault.create(context.secrets, holdsSealedCases(db))
-    : EvaluatorVault.open(context.secrets))
+    : EvaluatorVault.open(context.secrets, holdsSealedCases(db)))
   const bases = snapshotBases(context, project)
   const cases = new CaseStore(db, vault, project)
   const partitions = new FamilyPartitions(cases, vault)
@@ -178,7 +180,7 @@ export async function answer<T extends object>(
       return { problem: error.reason, detail: error.detail?.slice(0, DETAIL_SHOWN) ?? null }
     }
     if (error instanceof VaultUnavailable) {
-      return { problem: 'vault_unavailable', detail: null }
+      return { problem: error.reason, detail: null }
     }
     if (error instanceof ProviderUnavailable) {
       return { problem: `provider.${error.problem}`, detail: null }
@@ -209,7 +211,7 @@ function summarize({ facts, ...item }: StoredCase) {
   }
 }
 
-function readList({ cases, partitions, experiments }: Datasets, offset: number) {
+function readList({ cases, partitions, experiments, vault }: Datasets, offset: number) {
   const all = cases.list()
   const freezes = partitions.list()
   const [latest] = freezes
@@ -223,6 +225,8 @@ function readList({ cases, partitions, experiments }: Datasets, offset: number) 
   const familyOf = new Map(all.map(({ caseKey: key, facts }) => [key, facts.family]))
   const placed = new Map(latest?.members.map((member) => [member.caseKey, member.partition]))
   return {
+    /** Also when nothing in this project is sealed: no private case can be added to it. */
+    keyIsLost: vault.keyIsLost,
     counts: cases.statusCounts(),
     total: all.length,
     offset,
@@ -454,6 +458,17 @@ export async function changeDatasets(
         }
         case 'freeze':
           return { number: partitions.freeze(input.partitions, by).number }
+        case 'delete-unreadable': {
+          // Asked again with nothing to wait for in between, because the key may be back.
+          const lostVault = await EvaluatorVault.open(context.secrets, holdsSealedCases(db))
+          if (!lostVault.keyIsLost) {
+            throw new DatasetProblem('key_not_lost')
+          }
+          for (const id of deleteUnreadableCases(db, lostVault)) {
+            await workspaces.close(id)
+          }
+          return { ok: true }
+        }
       }
     })
   )

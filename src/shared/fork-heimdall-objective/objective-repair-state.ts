@@ -95,6 +95,7 @@ function latestAppliedPatchOrdinal(world: ObjectiveWorld, revisionId: string): n
 /** The highest refused or unreadable repair asked for before the owner last changed the plan, or 0. */
 function ordinalRefusedBeforeOwnerAmendment(
   world: ObjectiveWorld,
+  ledger: WatcherLedger,
   attempts: readonly ObjectiveAttempt[],
   revisionId: string
 ): number {
@@ -106,7 +107,7 @@ function ordinalRefusedBeforeOwnerAmendment(
       ({ action, attempt }) =>
         action.kind === 'amend-plan' &&
         action.patch.digest === digest &&
-        attempt.effect !== 'not-landed'
+        objectiveAttemptDisposition(attempt, ledger) !== 'not-landed'
     )
     if (amendedAt === -1 || touchedTaskKeys.length === 0) {
       continue
@@ -116,7 +117,7 @@ function ordinalRefusedBeforeOwnerAmendment(
         action.kind === 'dispatch-planner' &&
         action.repairRevisionId === revisionId &&
         action.repairOrdinal !== undefined &&
-        repairWasRefused(world, attempts, attempt.dispatchId)
+        repairWasRefused(world, ledger, attempts, attempt.dispatchId)
       ) {
         highest = Math.max(highest, action.repairOrdinal)
       }
@@ -128,6 +129,7 @@ function ordinalRefusedBeforeOwnerAmendment(
 /** A report nobody could read leaves no patch, only an ingestion that did not land. */
 function repairWasRefused(
   world: ObjectiveWorld,
+  ledger: WatcherLedger,
   attempts: readonly ObjectiveAttempt[],
   dispatchId: string | undefined
 ): boolean {
@@ -140,7 +142,7 @@ function repairWasRefused(
         ({ action, attempt }) =>
           action.kind === 'ingest-plan' &&
           action.dispatchId === dispatchId &&
-          attempt.effect === 'not-landed'
+          objectiveAttemptDisposition(attempt, ledger) === 'not-landed'
       )
 }
 
@@ -159,12 +161,13 @@ export type ObjectiveRepairEpisodeAttempts = {
  */
 export function objectiveRepairEpisodeAttempts(
   world: ObjectiveWorld,
+  ledger: WatcherLedger,
   attempts: readonly ObjectiveAttempt[],
   revisionId: string
 ): ObjectiveRepairEpisodeAttempts {
   const sinceOrdinal = Math.max(
     latestAppliedPatchOrdinal(world, revisionId),
-    ordinalRefusedBeforeOwnerAmendment(world, attempts, revisionId)
+    ordinalRefusedBeforeOwnerAmendment(world, ledger, attempts, revisionId)
   )
   const latestAttempt = latestObjectiveAttempt(
     attempts,
@@ -198,7 +201,7 @@ export function objectiveRepairEpisodeOpen(
   attempts: readonly ObjectiveAttempt[],
   revisionId: string
 ): boolean {
-  const { latestAttempt } = objectiveRepairEpisodeAttempts(world, attempts, revisionId)
+  const { latestAttempt } = objectiveRepairEpisodeAttempts(world, ledger, attempts, revisionId)
   if (!latestAttempt || latestAttempt.action.kind !== 'dispatch-planner') {
     return false
   }

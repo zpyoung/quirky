@@ -3,7 +3,7 @@ import type {
   BrowserTabCreateRequest,
   BrowserTabFound
 } from '../../../../shared/browser-tab-create-request'
-import { browserLinkUrlIdentity } from '@/lib/browser-link-destination'
+import { browserLinkUrlIdentity, browserPageRuntimeId } from '@/lib/browser-link-destination'
 import { runtimeEnvironmentIdWithLegacyFallbackUnlessTwin } from '@/lib/worktree-runtime-owner'
 import type { AppState } from '@/store/types'
 
@@ -23,18 +23,12 @@ export function findRequestedBrowserPage(
     const here = requested.worktreeId === worktreeId && shows(requested)
     return { found: here ? 'reused' : 'elsewhere', browserPageId: requested.id }
   }
+  const worktreeRuntimeId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId)
+  // Another runtime's page can use other logins, so its address says nothing about what it shows.
+  const isRenderedHere = (candidate: BrowserPage): boolean =>
+    !browserPageRuntimeId(state, candidate, worktreeRuntimeId)
   const page = (state.browserTabsByWorktree[worktreeId] ?? [])
     .flatMap((tab) => state.browserPagesByWorkspace[tab.id] ?? [])
-    .find((candidate) => shows(candidate) && isRenderedHere(state, worktreeId, candidate))
+    .find((candidate) => shows(candidate) && isRenderedHere(candidate))
   return page ? { found: 'reused', browserPageId: page.id } : { found: 'none' }
-}
-
-/** Another runtime's page can use other logins, so its address says nothing about what it shows. */
-function isRenderedHere(state: AppState, worktreeId: string, page: BrowserPage): boolean {
-  const runtimeId =
-    state.remoteBrowserPageHandlesByPageId[page.id]?.environmentId ??
-    (page.browserRuntimeEnvironmentId === undefined
-      ? runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, worktreeId)
-      : page.browserRuntimeEnvironmentId)
-  return !runtimeId
 }

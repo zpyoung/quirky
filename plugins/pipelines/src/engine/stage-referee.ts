@@ -3,6 +3,7 @@ import {
   consultReferee,
   decideReferee,
   REFEREE_DEFAULT_POLICY,
+  refereeHandoffChoice,
   settleRefereeOutcome,
   type RefereeAction,
   type RefereeHold,
@@ -10,7 +11,7 @@ import {
   type RefereeRecord
 } from '@quirky/plugin-sdk/referee'
 import type { PipelineStage } from '../domain/pipeline-schema'
-import { stageHandoff, type StageSide } from '../domain/stage-sides'
+import { authorSide, stageHandoff, type StageSide } from '../domain/stage-sides'
 import type { PipelineRunRecord, StageRunState } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import { stageAttemptCap } from './stage-attempt-cap'
@@ -21,8 +22,8 @@ const RECORDS_KEPT = 64
 
 /** What this stage can really do. The rest is reported as unsupported, never approximated. */
 function supportedActions(run: PipelineRunRecord, stage: PipelineStage): RefereeAction[] {
-  const author = stage.rounds?.mode === 'check-then-fix' ? 'fix' : 'work'
-  const resets = run.oneOff !== null && stageHandoff(stage, author)?.policy === 'adaptive'
+  const resets =
+    run.oneOff !== null && stageHandoff(stage, authorSide(stage))?.policy === 'adaptive'
   return ['continue', 'escalate', ...(resets ? (['reset'] as const) : [])]
 }
 
@@ -121,8 +122,7 @@ export function stageRefereeAdvice({
 }): HandoffChoice | null {
   const latest = state.referee?.at(-1)
   if (
-    !latest?.effective ||
-    !latest.recommendation ||
+    !latest ||
     !stage.referee ||
     side === 'check' ||
     latest.basis.attempt !== String(state.attempts) ||
@@ -130,12 +130,7 @@ export function stageRefereeAdvice({
   ) {
     return null
   }
-  const { reason } = latest.recommendation
-  const { action } = latest.effective
-  if (action === 'reset') {
-    return { policy: 'evidence-only', reason }
-  }
-  return action === 'continue' ? { policy: 'continue', reason } : null
+  return refereeHandoffChoice(latest)
 }
 
 /** Card text for a stage the referee says needs its owner. */

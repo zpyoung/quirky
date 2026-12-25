@@ -196,6 +196,29 @@ export function datasetsResults(data, context) {
   ]
 }
 
+/** What a person can do once nothing can open the private cases any more. */
+export function lostKeySection({ t, isConfirming, ask, remove }) {
+  return el(
+    'section',
+    { 'aria-label': t('lostKey') },
+    el('h2', {}, t('lostKey')),
+    el('p', {}, t('lostKeyNote')),
+    el('p', {}, t('lostKeySource')),
+    el('p', { class: 'muted' }, t('lostKeyDeletes')),
+    el(
+      'div',
+      { class: 'actions' },
+      isConfirming
+        ? [
+            el('span', {}, t('deleteUnreadableQuestion')),
+            button('confirm', t('deleteUnreadableConfirm'), remove, 'destructive'),
+            button('cancel', t('cancel'), () => ask(false))
+          ]
+        : button('delete-unreadable', t('deleteUnreadable'), () => ask(true), 'destructive')
+    )
+  )
+}
+
 /** What someone who may not see the answers gets, such as a paired phone. */
 export function datasetCounts({ counts }, { t }) {
   return [

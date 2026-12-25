@@ -3,12 +3,14 @@ import { openDatasets, type WithProjectDb } from '../dataset/dataset-commands'
 import { decisionReason } from '../evidence/evidence-records'
 import { frontierRulesFrom, publishSettled } from '../search/frontier-publishing'
 import type { BackgroundStep } from '../section-commands'
+import { ATTEMPT_FOLDER } from './attempt-folder-record'
 import {
   attemptHostFolders,
   attemptPlan,
   closeFolder,
   forgetOpeningFolders,
   openFolders,
+  removeHalfMade,
   removeUnfinished
 } from './attempt-folders'
 import {
@@ -75,6 +77,10 @@ async function pass(
   const { datasets, records, projectKey } = store
   await datasets.workspaces.closeEndedAttempts()
   await removeUnfinished(store, experimentId)
+  // A crash could leave it half made, and only an experiment that is still open gets another pass.
+  if (openFolders(store, experimentId).some(({ phase }) => phase === 'opening')) {
+    return
+  }
   const approved = attemptPlan(store, experimentId)
   if (!approved) {
     return
@@ -98,7 +104,7 @@ async function pass(
   )
   if (ledger.phase === 'running') {
     const folders = openFolders(store, experimentId)
-    const isAtWork = folders.some(({ path, phase }) => path !== null || phase === 'opening')
+    const isAtWork = folders.some(({ path }) => path !== null)
     if (isAtWork || (missing.length > 0 && !value.scoresWhatIsThere)) {
       return
     }
@@ -225,8 +231,19 @@ export function stepOver(
   }
 }
 
+/** Also those of an ended owner, because nobody sees them and one holds back every hidden test. */
+const removeHalfMadeFolders = stepOver(
+  ATTEMPT_FOLDER,
+  (openStore, _projectKey, workspaceId) => openStore((store) => removeHalfMade(store, workspaceId)),
+  'a folder'
+)
+const advanceExperiments = stepOver(RECORDED_EXPERIMENT, advanceRecorded, 'an experiment')
+
 export const experimentSteps: BackgroundStep = {
-  run: stepOver(RECORDED_EXPERIMENT, advanceRecorded, 'an experiment'),
+  async run(...input) {
+    await removeHalfMadeFolders(...input)
+    await advanceExperiments(...input)
+  },
   reset() {
     advancing.clear()
     forgetTestPasses()

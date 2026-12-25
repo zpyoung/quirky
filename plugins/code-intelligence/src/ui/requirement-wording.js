@@ -1,3 +1,4 @@
+import { worktreeName } from './index-choice.js'
 import { proofWord } from './proof-wording.js'
 
 /** What `confirmed` means here is where the code is, and never that it works. */
@@ -137,10 +138,6 @@ const MAX_NAME = 80
 
 const isDigest = (scenarioId) => scenarioId.startsWith('scenario:')
 const shortId = (id) => (id.length > 12 ? id.slice(0, 8) : id)
-const folderOf = (workspaceId) =>
-  workspaceId.startsWith('folder:')
-    ? null
-    : workspaceId.slice(workspaceId.lastIndexOf('/') + 1).replace(/^worktree:/, '')
 
 /** One that wasn't in the pages of the list is only known by its ID. */
 export function objectiveText({ objectiveId, workspaceId, status, revision, ended }, t) {
@@ -149,7 +146,7 @@ export function objectiveText({ objectiveId, workspaceId, status, revision, ende
   }
   return [
     shortId(objectiveId),
-    workspaceId === null ? t('Workspace not available') : folderOf(workspaceId),
+    workspaceId === null ? t('Workspace not available') : worktreeName(workspaceId),
     status === 'approved' ? t('Approved, revision {revision}', { revision }) : t(APPROVALS[status]),
     ended ? t('Ended') : null
   ]

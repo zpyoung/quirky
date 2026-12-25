@@ -94,6 +94,19 @@ describe('pipeline handoffs', () => {
     }
   )
 
+  it('leaves credentials an agent wrote in its note out of the next prompt', async () => {
+    const f = new OneOffPipelineRun()
+    await f.start({ handoff: { policy: 'handoff' }, gate: { ...shellGate, attempts: 5 } })
+    f.output = 'one failure'
+    const token = `glpat-${'a1'.repeat(10)}`
+    await f.handOver(0, `The lexer is fine. I logged in with ${token}`)
+    await f.tick()
+
+    expect(f.starts).toHaveLength(2)
+    expect(f.starts[1]?.prompt).toContain('The lexer is fine.')
+    expect(f.starts[1]?.prompt).not.toContain(token)
+  })
+
   it('waits for the owner after a failed check when the stage has no handoff', async () => {
     const f = new OneOffPipelineRun()
     await f.start({ continueSession: true })

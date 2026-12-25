@@ -17,6 +17,12 @@ const isCompared = ({ view }) => view.tree === 'base' || view.tree === 'pinned'
 /** A version to compare with comes after every index of what a workspace holds. */
 const comparedLast = ([, a], [, b]) => Number(isCompared(a)) - Number(isCompared(b))
 
+/** A worktree is known by its folder. A folder workspace has only the name of its project. */
+export const worktreeName = (workspaceId) =>
+  workspaceId.startsWith('folder:')
+    ? null
+    : workspaceId.slice(workspaceId.lastIndexOf('/') + 1).replace(/^worktree:/, '')
+
 /** Which version of which workspace is explored. It builds an index only when the user asks. */
 export function createIndexChoice({ select, button, freshness }, { t, ask, say, opened }) {
   let views = new Map()
@@ -30,9 +36,7 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
   let turns = 0
 
   function nameOf({ workspaceId, tree, baseCommit, within }) {
-    const place = workspaceId.startsWith('folder:')
-      ? project
-      : workspaceId.slice(workspaceId.lastIndexOf('/') + 1).replace(/^worktree:/, '')
+    const place = worktreeName(workspaceId) ?? project
     const version = {
       working: t('Working files'),
       head: t('Last commit'),

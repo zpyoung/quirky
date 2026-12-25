@@ -47,12 +47,14 @@ export async function attachPluginLogs(page: Page, pluginKey: string) {
 }
 
 export async function openEvaluations(page: Page, electronApp: ElectronApplication) {
-  await electronApp.evaluate(({ BrowserWindow }, pluginKey) => {
-    BrowserWindow.getAllWindows()[0]?.webContents.send('plugins:openPanel', {
-      pluginKey,
-      panelId: 'overview'
-    })
-  }, EVALUATIONS)
+  const open = () =>
+    electronApp.evaluate(({ BrowserWindow }, pluginKey) => {
+      BrowserWindow.getAllWindows()[0]?.webContents.send('plugins:openPanel', {
+        pluginKey,
+        panelId: 'overview'
+      })
+    }, EVALUATIONS)
+  await open()
   const frame = page.frameLocator('iframe[title="Evaluations"]')
   // Pressed before its Overview is drawn, a section would be left again.
   const isReady = () =>
@@ -82,6 +84,7 @@ export async function openEvaluations(page: Page, electronApp: ElectronApplicati
   }
 
   return {
+    open,
     frame,
     isReady,
     capture,

@@ -1,6 +1,6 @@
 import { button } from './datasets-view.js'
 import { el, facts } from './element.js'
-import { confirmed, heading, muted, prose } from './experiment-view.js'
+import { confirmed, heading, muted, prose, withdrawnText } from './experiment-view.js'
 import { changeName, field, list, patternName } from './findings-view.js'
 import { riskName, taskName } from './frontier-view.js'
 
@@ -139,14 +139,17 @@ function comparisonStep({ comparison }, context) {
   if (preview === null) {
     return null
   }
-  const { digest, names, cases, families, attempts, limitMicros, reasons } = preview
+  const { digest, names, withdrawals, cases, families, attempts, limitMicros, reasons } = preview
+  const named = names.map((name, index) =>
+    withdrawals[index] ? `${name} (${withdrawnText(context, withdrawals[index])})` : name
+  )
   const text = t('improvements.compare')
   return el(
     'section',
     { 'aria-label': text },
     el('h2', {}, text),
     facts([
-      [t('searches.shortlist'), names.join(', ')],
+      [t('searches.shortlist'), named.join(', ')],
       [t('cases'), String(cases)],
       [t('experiments.families'), String(families)],
       [t('experiments.attempts'), String(attempts)],
@@ -246,15 +249,17 @@ function canApprove({ status, change, comparison, ...data }) {
         Boolean(comparison.preview?.reasons.some(({ code }) => ABOUT_MONEY.includes(code)))
 }
 
-function verdictSection({ verdicts }, { t, reasonText }) {
+function verdictSection({ verdicts }, context) {
+  const { t, reasonText } = context
   return verdicts.length === 0
     ? null
     : el(
         'section',
         { 'aria-label': t('results') },
         el('h2', {}, t('results')),
-        verdicts.map(({ outcome, reasons }) => [
+        verdicts.map(({ outcome, withdrawal, reasons }) => [
           el('p', {}, t(`improvements.outcome.${outcome}`)),
+          withdrawal ? el('p', {}, withdrawnText(context, withdrawal)) : null,
           list(reasons.map(reasonText))
         ])
       )

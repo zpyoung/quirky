@@ -10,7 +10,10 @@ import {
   agentJournalItemKey,
   agentJournalSubmissionKey
 } from '../../../../shared/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody
+} from '../../../../shared/agent-session-journal-types'
 import { agentSessionFailureFact } from '../../../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session-failure-words'
 import { agentJournalTurnBody } from '../../../../shared/agent-session-turn-record'
@@ -155,6 +158,49 @@ describe('agentSession.turnRevert', () => {
     expect(subject.collect).toHaveBeenCalledWith({ workspaceId: 'workspace-1', paths: ['a.ts'] })
     expect(subject.release).toHaveBeenCalledTimes(1)
     expect(subject.dispatch).not.toHaveBeenCalled()
+  })
+
+  it('takes a check that ran on the reverted change as out of date', async () => {
+    const subject = await chat()
+    const { journal, fence } = subject
+    const append = (id: string, body: AgentJournalItemBody, turnItemId?: string) =>
+      journal.appendItem({ provider: 'quirky', clientMessageId: id }, body, {
+        fence: fence(),
+        turnScope: turnItemId ? { kind: 'turn', turnItemId } : AGENT_JOURNAL_THREAD_SCOPE
+      })
+    const unit = () =>
+      journal
+        .snapshot()
+        .items.flatMap(({ body }) => (body.kind === 'status' ? [body.checklist] : []))
+        .findLast((list) => list && !list.superseded)
+        ?.items.find(({ id }) => id === 'check:unit')?.status
+    await subject.write(
+      'quirky.yaml',
+      "checks:\n  - id: unit\n    title: Unit tests\n    kind: tests\n    paths: ['*.ts']\n    run: pnpm unit\n"
+    )
+    const turnItemId = agentJournalItemKey({ provider: 'quirky', clientMessageId: 'run' })
+    const turn = (state: 'running' | 'completed') =>
+      append(
+        'run',
+        agentJournalTurnBody({
+          turnId: 'run',
+          state,
+          userItemId: 'user',
+          startedAt: 1,
+          ...(state === 'running' ? {} : { completedAt: 2, outcome: 'success' as const })
+        })
+      )
+    const check = { kind: 'tool-call', name: 'bash', input: { command: 'pnpm unit' } } as const
+    await turn('running')
+    await append('check', { ...check, state: 'running' }, turnItemId)
+    await subject.host.checkPlan.refresh(HOST_TEST_SESSION)
+    await append('check', { ...check, state: 'completed' }, turnItemId)
+    await turn('completed')
+    await vi.waitFor(() => expect(unit()).toBe('passed'), { timeout: 10_000 })
+
+    await subject.call(subject.request([await subject.hunks('a.ts')]))
+
+    await vi.waitFor(() => expect(unit()).toBe('stale'), { timeout: 5000 })
   })
 
   it('keeps what the card already recorded', async () => {
