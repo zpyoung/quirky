@@ -13,16 +13,16 @@ import {
 } from './MobileNativeChatView.harness.test-fixture'
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
 
-const COMMAND = '/brainstorm plan from this document'
+const COMMAND = '/check-in plan from this document'
 const ROUTE: WorkflowRoute = {
-  pluginKey: 'quirky.brainstorm',
+  pluginKey: 'lab.check-in',
   generation: 'generation-1',
   revision: 'revision-1',
   workflow: {
-    id: 'brainstorm',
-    slashCommand: 'brainstorm',
-    title: 'Brainstorm',
-    handler: 'brainstorm',
+    id: 'check-in',
+    slashCommand: 'check-in',
+    title: 'Check-in',
+    handler: 'check-in',
     schemaVersion: 1,
     surfaces: ['composer', 'transcript'],
     tools: [{ id: 'show', description: 'Show a step', input: 'json' }]
@@ -119,7 +119,7 @@ describe('MobileNativeChatView: starting a workflow with a file attached', () =>
   })
 
   it('starts from the file alone when nothing follows the command', async () => {
-    const chat = await startWithFile('/brainstorm ', '@/store/1/spec.pdf')
+    const chat = await startWithFile('/check-in ', '@/store/1/spec.pdf')
 
     expect(await chat.reply(rpcOk({}))).toBe(true)
 

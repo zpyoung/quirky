@@ -20,15 +20,15 @@ import {
   update
 } from './MobileNativeChatView.harness.test-fixture'
 
-const BRAINSTORM: WorkflowRoute = {
-  pluginKey: 'quirky.brainstorm',
+const CHECK_IN: WorkflowRoute = {
+  pluginKey: 'lab.check-in',
   generation: 'generation-1',
   revision: 'revision-1',
   workflow: {
-    id: 'brainstorm',
-    slashCommand: 'brainstorm',
-    title: 'Brainstorm',
-    handler: 'brainstorm',
+    id: 'check-in',
+    slashCommand: 'check-in',
+    title: 'Check-in',
+    handler: 'check-in',
     schemaVersion: 1,
     surfaces: ['composer', 'transcript'],
     tools: [{ id: 'show', description: 'Show a step', input: 'json' }]
@@ -135,7 +135,7 @@ describe('MobileNativeChatView: send and read failure banners', () => {
       }
       switch (method) {
         case 'plugins.workflowCatalog':
-          return rpcOk([BRAINSTORM])
+          return rpcOk([CHECK_IN])
         case 'agentSession.history':
           return rpcOk({ ok: true, page: { fence: 1 } })
         case 'agentSession.workflow.act':
@@ -159,7 +159,7 @@ describe('MobileNativeChatView: send and read failure banners', () => {
     const start = async (): Promise<boolean> => {
       let accepted!: boolean
       await act(async () => {
-        accepted = await composer().props.onSend('/brainstorm Redesign the export page')
+        accepted = await composer().props.onSend('/check-in Redesign the export page')
       })
       await update({ ...props, sendErrorMessage })
       return accepted

@@ -300,14 +300,14 @@ describe('ChatSession', () => {
       paused: false,
       draft: {},
       route: {
-        pluginKey: 'quirky.brainstorm',
+        pluginKey: 'lab.check-in',
         generation: '1',
         revision: '1',
         workflow: {
-          id: 'brainstorm',
-          slashCommand: 'brainstorm',
-          title: 'Brainstorm',
-          handler: 'brainstorm',
+          id: 'check-in',
+          slashCommand: 'check-in',
+          title: 'Check-in',
+          handler: 'check-in',
           schemaVersion: 1,
           surfaces: ['composer', 'transcript'],
           tools: [{ id: 'ask', description: 'Ask', input: 'json' }]
@@ -315,7 +315,7 @@ describe('ChatSession', () => {
       },
       view: {
         version: 1,
-        title: 'Brainstorm',
+        title: 'Check-in',
         stepId: `step-${revision}`,
         blocks: [{ id: 'ask', title: question }]
       }
@@ -329,8 +329,8 @@ describe('ChatSession', () => {
           version: 1,
           sessionId: 'session',
           provider: 'codex',
-          pluginKey: 'quirky.brainstorm',
-          workflowId: 'brainstorm',
+          pluginKey: 'lab.check-in',
+          workflowId: 'check-in',
           instanceId,
           revision,
           payload: {}

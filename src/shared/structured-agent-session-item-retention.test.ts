@@ -326,8 +326,8 @@ describe('structured agent session item retention', () => {
         version: 1,
         sessionId: 'session-a',
         provider: 'codex',
-        pluginKey: 'quirky.brainstorm',
-        workflowId: 'brainstorm',
+        pluginKey: 'lab.check-in',
+        workflowId: 'check-in',
         instanceId: `instance-${sequence}`,
         revision,
         payload: {}

@@ -37,8 +37,8 @@ const startRow = (revision: number): AgentJournalRenderItem => ({
     version: 1,
     sessionId: SESSION_ID,
     provider: 'codex',
-    pluginKey: 'quirky.brainstorm',
-    workflowId: 'brainstorm',
+    pluginKey: 'lab.check-in',
+    workflowId: 'check-in',
     instanceId,
     revision,
     payload: {}
@@ -79,14 +79,14 @@ it('reads and follows a workflow that started before the loaded rows', async () 
 
 it('hands a failed start to the composer, not to the card of an earlier workflow', async () => {
   const route: WorkflowRoute = {
-    pluginKey: 'quirky.brainstorm',
+    pluginKey: 'lab.check-in',
     generation: 'generation-1',
     revision: 'revision-1',
     workflow: {
-      id: 'brainstorm',
-      slashCommand: 'brainstorm',
-      title: 'Brainstorm',
-      handler: 'brainstorm',
+      id: 'check-in',
+      slashCommand: 'check-in',
+      title: 'Check-in',
+      handler: 'check-in',
       schemaVersion: 1,
       surfaces: ['composer', 'transcript'],
       tools: [{ id: 'show', description: 'Show a step', input: 'json' }]

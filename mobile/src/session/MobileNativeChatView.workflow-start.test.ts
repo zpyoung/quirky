@@ -8,16 +8,16 @@ import { composer, installChatViewHooks, render } from './MobileNativeChatView.h
 import { resetMobileNativeChatDraftStoreForTests } from './mobile-native-chat-draft-store'
 import { mountDrafts } from './mobile-native-chat-drafts.test-fixture'
 
-const COMMAND = '/brainstorm Redesign the export page'
+const COMMAND = '/check-in Redesign the export page'
 const ROUTE: WorkflowRoute = {
-  pluginKey: 'quirky.brainstorm',
+  pluginKey: 'lab.check-in',
   generation: 'generation-1',
   revision: 'revision-1',
   workflow: {
-    id: 'brainstorm',
-    slashCommand: 'brainstorm',
-    title: 'Brainstorm',
-    handler: 'brainstorm',
+    id: 'check-in',
+    slashCommand: 'check-in',
+    title: 'Check-in',
+    handler: 'check-in',
     schemaVersion: 1,
     surfaces: ['composer', 'transcript'],
     tools: [{ id: 'show', description: 'Show a step', input: 'json' }]
