@@ -119,6 +119,20 @@ describe('Pi turn settlement races', () => {
       expect(errors[0]?.text).toContain('`/login`')
     }
   })
+  it('tells of a stop before Pi answers it, and only about the turn it stopped', async () => {
+    const h = await setup()
+    await h.start()
+    const { stopSignal } = h.turns
+    expect(stopSignal.aborted).toBe(false)
+    h.turns.stop()
+    expect(stopSignal.aborted).toBe(true)
+    h.turns.receive({ type: 'agent_settled' })
+    await h.flush()
+    expect((await h.rig.turns())[0]?.state).toBe('interrupted')
+    await h.turns.submit('send-2', 200, { type: 'prompt', message: 'go on' })
+    h.turns.receive({ type: 'agent_start' })
+    expect(h.turns.stopSignal.aborted).toBe(false)
+  })
   it('chooses steering after asynchronous dispatch admission finishes', async () => {
     const h = await setup()
     await h.turns.submit('first', 1, { type: 'prompt', message: 'first' })

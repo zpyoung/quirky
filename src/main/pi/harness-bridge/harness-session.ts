@@ -6,7 +6,19 @@ import type {
   HarnessBridgeRefusal,
   HarnessBridgeScope
 } from '../../../shared/harness-bridge/harness-bridge-frames'
+import type { ChatContextStanding } from '../../../shared/chat-context/chat-context'
+import type { ChatContext } from '../../native-chat/chat-context/chat-context'
+import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulator'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
+import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-report-views'
+import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
+import { traceCollectionGate } from '../../trajectory-capture/trace-collection-gate'
+import { TraceRecorder } from '../../trajectory-capture/trace-recorder'
+import {
+  ChatCapabilities,
+  type HarnessCapabilitySources,
+  type HarnessChat
+} from './chat-capabilities'
 import { HarnessBridge } from './harness-bridge'
 import type { HarnessBridgeRecords } from './harness-bridge-records'
 import { listenForHarnessExtension, type HarnessBridgeSocket } from './harness-bridge-socket'
@@ -16,13 +28,29 @@ import {
   type HarnessChatNotesDeps
 } from './harness-chat-notes'
 import type { HarnessExtensionPlan } from './harness-extension-plan'
-import { HOST_HARNESS_MODULES } from './host-modules'
+import { describePiBoltBuild } from './harness-module-standing'
+import type { RunBoundary } from './host-module'
+import { hostHarnessModules } from './host-modules'
+import {
+  journaledToolCalls,
+  journaledTurns,
+  piTraceOrigin,
+  type PiSessionLineage
+} from './trajectory-module'
+
+const PRODUCER = 'pi-bolt'
 
 type HarnessSessionInput = {
   plan: HarnessExtensionPlan
   scope: HarnessBridgeScope
   agentName: string
+  lineage: PiSessionLineage
   records: HarnessBridgeRecords
+  chatContext: ChatContext
+  checks: () => ChatCheckPlan | null
+  workspaceKind: HarnessChat['workspaceKind']
+  capabilities: HarnessCapabilitySources
+  views: () => SessionReportViews | null
   logger: StructuredAgentSessionLogger
 }
 
@@ -36,11 +64,13 @@ export class HarnessSession {
   /** Notes made before the chat could take rows. */
   private readonly owed: ((notes: HarnessChatNotes) => void)[] = []
   private problem: string | null
+  private readBoundary: (() => Promise<RunBoundary>) | null = null
 
   private constructor(
     private readonly input: HarnessSessionInput,
     private readonly bridge: HarnessBridge,
     private readonly socket: HarnessBridgeSocket | null,
+    private readonly trace: TraceRecorder,
     private readonly log: Log
   ) {
     const { plan, agentName } = input
@@ -62,11 +92,37 @@ export class HarnessSession {
         log(`Harness module ${id} is off: ${reason}${detail ? ` (${detail})` : ''}`)
       }
     }
+    const trace = new TraceRecorder({
+      scope: {
+        host: scope.host,
+        workspace: scope.workspace,
+        session: scope.session,
+        agent: PRODUCER
+      },
+      generation: scope.generation,
+      producer: PRODUCER,
+      producerVersion: plan.build?.version ?? null,
+      gate: traceCollectionGate,
+      log
+    })
     const bridge: HarnessBridge = new HarnessBridge({
       scope,
       enabled: plan.enabled,
-      modules: HOST_HARNESS_MODULES,
+      modules: hostHarnessModules(trace, input.chatContext, input.records, plan.qualifies),
       records: input.records,
+      checks: input.checks,
+      runBoundary: async () => {
+        if (!session.readBoundary) {
+          throw new Error('The chat has no open Pi session')
+        }
+        return session.readBoundary()
+      },
+      capabilities: new ChatCapabilities(
+        { ...scope, workspaceKind: input.workspaceKind },
+        input.capabilities,
+        log
+      ),
+      views: input.views,
       verifyExtension: () => plan.holdsCode(),
       onConnected: (reason) => {
         if (reason === 'reload') {
@@ -78,6 +134,7 @@ export class HarnessSession {
       onAbsent: () => session.stopped('not-connected'),
       onUnconfirmed: (module, waiting) =>
         session.note((notes) => notes.unconfirmed(module, waiting)),
+      onNote: (module, text) => session.note((notes) => notes.said(module, text)),
       onCommandRefused: (module, code) => session.note((notes) => notes.refused(module, code)),
       log
     })
@@ -89,7 +146,7 @@ export class HarnessSession {
         log('The harness bridge could not listen', error)
       }
     }
-    const session: HarnessSession = new HarnessSession(input, bridge, socket, log)
+    const session: HarnessSession = new HarnessSession(input, bridge, socket, trace, log)
     return session
   }
 
@@ -112,14 +169,25 @@ export class HarnessSession {
   }
 
   /** Pi named its session and the chat takes rows. */
-  opened(sessionFile: string, deps: Omit<HarnessChatNotesDeps, 'agentName'>): void {
+  opened(
+    sessionFile: string,
+    deps: Omit<HarnessChatNotesDeps, 'agentName'>,
+    readBoundary: () => Promise<RunBoundary>
+  ): void {
     this.safely(() => {
+      this.readBoundary = readBoundary
       const notes = new HarnessChatNotes({ agentName: this.input.agentName, ...deps })
       this.notes = notes
       this.noteModules()
       for (const owed of this.owed.splice(0)) {
         owed(notes)
       }
+      this.trace.opened({
+        attempt: sessionIdFromFileName(sessionFile),
+        origin: piTraceOrigin(this.input.lineage),
+        toolCalls: () => journaledToolCalls(deps.visitItems),
+        turns: () => journaledTurns(deps.visitItems)
+      })
       if (this.loaded) {
         this.bridge.sessionOpened(sessionFile)
       } else {
@@ -128,8 +196,27 @@ export class HarnessSession {
     })
   }
 
+  /** Whether a module can act in this process now, and why not. */
+  standing(module: string): ChatContextStanding {
+    const { plan } = this.input
+    if (!plan.turnedOn().has(module)) {
+      return { state: 'off', reason: 'turned-off' }
+    }
+    const standing = plan.standings().find(({ id }) => id === module)
+    if (standing?.reason === 'not-tested' || standing?.reason === 'does-not-work') {
+      return { state: 'off', reason: standing.reason, build: describePiBoltBuild(plan.build) }
+    }
+    return standing && standing.runs !== 'off' && this.loaded && this.problem === null
+      ? { state: 'on' }
+      : { state: 'off', reason: 'not-running' }
+  }
+
   runStarted(turnId: string | null): void {
     this.bridge.runStarted(turnId)
+  }
+
+  toolStarted(toolCallId: string): void {
+    this.bridge.toolStarted(toolCallId)
   }
 
   /** Call it while the chat still takes rows, so what stayed unconfirmed is written down. */
@@ -137,6 +224,11 @@ export class HarnessSession {
     this.stopFollowing()
     this.safely(() => this.bridge.close())
     void this.socket?.close()
+  }
+
+  /** Call it once the chat stored how the process left every turn and call. */
+  chatEnded(): void {
+    this.trace.close().catch((error: unknown) => this.log('Quirky could not end a trace', error))
   }
 
   private approvalChanged(): void {

@@ -1,0 +1,29 @@
+{
+  "piBoltVersion": "1.6.0",
+  "platform": "linux-x64",
+  "unknown": [
+    "child ended.child: child_session_not_reported",
+    "child started.child: child_session_not_reported",
+    "compaction.tokensAfter: not_reported",
+    "compaction.tokensBefore: not_reported",
+    "compaction: session_entry",
+    "edit.addedLines: not_reported",
+    "edit.change: new_or_modified",
+    "edit.removedLines: not_reported",
+    "launch.model: reported_per_request",
+    "launch.origin.at: not_reported",
+    "launch.scope.branch: not_reported",
+    "tool ended.durationMs: never_ran",
+    "tool ended.name: tool_not_registered",
+    "tool started.name: tool_not_registered",
+    "tool started.retryOf: repeat_not_proven",
+    "usage.charge: not_reported",
+    "usage.cost: not_reported",
+    "usage.model: not_reported",
+    "usage.tokens.cacheRead: not_reported",
+    "usage.tokens.cacheWrite: not_reported",
+    "usage.tokens.input: not_reported",
+    "usage.tokens.output: not_reported",
+    "usage.tokens.reasoning: not_reported"
+  ]
+}

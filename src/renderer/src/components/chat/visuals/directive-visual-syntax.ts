@@ -2,7 +2,7 @@
 // other block (so code fences, indented code, quotes and lists keep their meaning), and the line
 // itself is judged by the one shared grammar.
 
-import type { Paragraph, Root, RootContent } from 'mdast'
+import type { Node, Paragraph, Root, RootContent } from 'mdast'
 import type { Extension as FromMarkdownExtension } from 'mdast-util-from-markdown'
 import type {
   Code,
@@ -34,7 +34,7 @@ export const DIRECTIVE_VISUAL_PLACEHOLDER_PROPERTIES = [
   TITLE_PROPERTY
 ] as const
 
-export type NativeChatVisualNode = {
+export type NativeChatVisualNode = Pick<Node, 'position'> & {
   type: 'nativeChatVisual'
   file: string
   title: string | null

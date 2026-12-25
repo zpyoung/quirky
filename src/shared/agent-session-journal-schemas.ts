@@ -30,6 +30,7 @@ import { AgentSessionContextUsageSchema } from './agent-session-context-usage-sc
 import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-thread-goal-schema'
 import { AgentSessionFailureFactSchema } from './agent-session-failure-fact-schema'
 import { readAgentSessionCompactionTokens } from './agent-session-compaction'
+import { VerificationChecklistField } from './verification-checklist'
 import { V1_CHAT_ITEM_ARMS } from './agent-session-journal-v1-items'
 import { workflowItem } from './plugins/workflow-journal'
 import { CONSULT_ITEM_ARMS } from './consult/consult-journal-items'
@@ -100,6 +101,7 @@ const Block = openDiscriminatedUnion(
       text: z.string(),
       presentation: z.string().optional(),
       compaction: CompactionTokens,
+      checklist: VerificationChecklistField,
       tone: z.string().optional(),
       providerFrame: ProviderFrame.optional()
     }),
@@ -292,6 +294,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     text: z.string(),
     presentation: z.string().optional(),
     compaction: CompactionTokens,
+    checklist: VerificationChecklistField,
     contextClear: z
       .object({
         operationId: z.string().min(1).max(512),
