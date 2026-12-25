@@ -8,6 +8,7 @@ import {
   unlabelledObjective
 } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import type { AdaptiveIterationDetail } from '../../../../shared/fork-loops/adaptive-iteration-detail'
+import { CRITIC_SIGNAL_ID } from '../../../../shared/fork-loops/loop-critic-hold'
 import { IterationEvidenceSection } from './IterationEvidenceSection'
 
 function parts(detail: AdaptiveIterationDetail, goalRevision = 1): Record<string, string> {
@@ -71,6 +72,22 @@ describe('IterationEvidenceSection', () => {
       'What Quirky did': 'Started another iteration',
       Why: '0 of 2 required signals pass; missing pnpm test parser: failed (exit 1)'
     })
+  })
+
+  it("tells the critic's review apart from a check of an earlier goal", () => {
+    const review = {
+      seq: 1,
+      at: 1,
+      signalId: CRITIC_SIGNAL_ID,
+      objectiveRevision: 1,
+      reliability: 'judged' as const,
+      value: { kind: 'pass' as const }
+    }
+    expect(
+      parts({ observations: [review], decision: { at: 2, explanation: makeExplanation() } })[
+        'What was measured'
+      ]
+    ).toBe("The critic's review: Pass")
   })
 
   it.each([

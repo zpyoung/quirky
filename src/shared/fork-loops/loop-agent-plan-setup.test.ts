@@ -4,7 +4,7 @@ import {
   improveObjective,
   maintainObjective
 } from './adaptive-loop.test-fixture'
-import type { LoopObjective } from './adaptive-objective'
+import type { AcceptanceSignal, HardConstraint, LoopObjective } from './adaptive-objective'
 import { LoopAgentPlanSchema } from './loop-agent-plan'
 import {
   agentPlanSetupProblem,
@@ -15,17 +15,29 @@ import {
 const CODEX = { id: 'codex', agent: 'codex' }
 const TEXT = { id: 'brief', kind: 'text', path: 'brief.md' }
 const DIFF = { id: 'diff', kind: 'diff' }
+const REPORT = { id: 'tests', kind: 'test-report' }
+const EVALUATOR: AcceptanceSignal = {
+  id: 'condition-1',
+  required: true,
+  runWhen: 'every-iteration',
+  probe: { kind: 'evaluator', condition: 'No test was skipped' }
+}
+const LINT: HardConstraint = {
+  id: 'lint',
+  probe: { kind: 'command', command: 'pnpm lint', timeoutSeconds: 60 }
+}
 const CRITIC = { agent: 'claude', model: 'opus', artifacts: [DIFF], maxRounds: 3 }
 const FOLDER = { workspaceKind: 'folder' } as const
 
 type Change = {
   plan?: Record<string, unknown>
   objective?: LoopObjective | null
+  constraints?: HardConstraint[]
   config?: Partial<AgentPlanSetup['config']>
   setup?: Partial<Omit<AgentPlanSetup, 'config'>>
 }
 
-function problem({ plan, objective = completeObjective, config, setup }: Change) {
+function problem({ plan, objective = completeObjective, constraints, config, setup }: Change) {
   return agentPlanSetupProblem({
     workspaceKind: 'git',
     callsAreMetered: true,
@@ -39,7 +51,9 @@ function problem({ plan, objective = completeObjective, config, setup }: Change)
         maxChanges: 4,
         ...plan
       }),
-      ...(objective ? { adaptive: { version: 1, evidenceScope: 'loop', objective } } : {}),
+      ...(objective
+        ? { adaptive: { version: 1, evidenceScope: 'loop', objective, constraints } }
+        : {}),
       ...config
     }
   })
@@ -94,6 +108,29 @@ describe('agentPlanSetupProblem', () => {
       { plan: critic({ artifacts: [{ id: 'shot', kind: 'screenshot', path: 'a.png' }] }) },
       'critic-screenshot'
     ],
+    [
+      'a test report of a goal without a check',
+      { plan: critic({ artifacts: [REPORT] }), objective: improveObjective },
+      'critic-no-checks'
+    ],
+    [
+      'a test report of a goal that only a model judges',
+      {
+        plan: critic({ artifacts: [REPORT] }),
+        objective: { kind: 'complete', signals: [EVALUATOR] }
+      },
+      'critic-no-checks'
+    ],
+    [
+      'a test report of a check among the constraints',
+      {
+        plan: critic({ artifacts: [REPORT] }),
+        objective: improveObjective,
+        constraints: [LINT]
+      },
+      null
+    ],
+    ['a test report of a goal with a check', { plan: critic({ artifacts: [REPORT] }) }, null],
     [
       'protected paths nothing checks',
       {

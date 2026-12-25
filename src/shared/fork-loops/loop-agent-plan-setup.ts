@@ -21,6 +21,8 @@ const PROBLEM_TEXT = {
   'critic-screenshot': "A critic can't read screenshots. Choose text, the test report or the diff",
   'critic-protected-paths':
     "Quirky can't check protected paths in a folder workspace, so a critic can't run with them",
+  'critic-no-checks':
+    'The critic is asked to read a test report, but no command checks this loop. Add a check or choose something else to read',
   'critic-unmetered': "This host can't count the critic's own cost against the loop's cost cap"
 } as const
 
@@ -59,6 +61,13 @@ function criticProblem(
   const unreadable = judgedArtifactsProblem({ artifacts, workspaceKind, protectedPaths })
   if (unreadable) {
     return { code: CRITIC_ARTIFACT_PROBLEM[unreadable] }
+  }
+  const signals = objective.kind === 'complete' ? objective.signals : []
+  const hasChecks = [...signals, ...(config.adaptive?.constraints ?? [])].some(
+    ({ probe }) => probe.kind === 'command' || probe.kind === 'metric'
+  )
+  if (!hasChecks && artifacts.some(({ kind }) => kind === 'test-report')) {
+    return { code: 'critic-no-checks' }
   }
   return caps.maxCostUsd !== undefined && !callsAreMetered ? { code: 'critic-unmetered' } : null
 }
