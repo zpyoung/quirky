@@ -3,9 +3,12 @@ import { list, member, text } from './pi-event-values'
 const WORDS = 96
 const FILES = 48
 const SYMBOLS = 96
+/** Of one message or one edit. The rest of a longer one adds little to what it is about. */
+const SCANNED = 200_000
 const WRITES_A_FILE = new Set(['edit', 'write'])
-/** Names a reader would search for: mixed case, joined words, or something that is called. */
-const NAMES = /[A-Za-z_$][\w$]*(?=\s*\()|[A-Za-z_$]*(?:[a-z\d][A-Z]|[A-Za-z\d]_[A-Za-z\d])[\w$]*/g
+// Each letter is read once: the chat's agent waits for this, and what it wrote can be one long run.
+const NAMES = /([A-Za-z_$][\w$]*)(\s*\()?/g
+const JOINED = /[a-z\d][A-Z]|[A-Za-z\d]_[A-Za-z\d]/
 const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'function', 'await'])
 
 /** The last `limit` of what was added, each once. */
@@ -22,10 +25,17 @@ function add(kept: Set<string>, added: Iterable<string>, limit: number): void {
   }
 }
 
-function wordsOf(prompt: string): string[] {
+/** Names a reader would search for: mixed case, joined words, or something that is called. */
+function namesIn(said: string, longest: number): string[] {
+  return [...said.matchAll(NAMES)].flatMap(([, name = '', called]) =>
+    name.length <= longest && (called || JOINED.test(name)) ? [name] : []
+  )
+}
+
+function wordsOf(message: string): string[] {
+  const prompt = message.slice(0, SCANNED)
   const words = (prompt.match(/[\p{L}\p{N}]{2,64}/gu) ?? []).map((word) => word.toLowerCase())
-  const names = prompt.match(NAMES)?.filter((name) => name.length <= 64) ?? []
-  return [...new Set([...names, ...words])].slice(0, WORDS)
+  return [...new Set([...namesIn(prompt, 64), ...words])].slice(0, WORDS)
 }
 
 /** The text an `edit` or `write` call puts in, or takes out. */
@@ -54,10 +64,10 @@ export class WorkFocus {
       return false
     }
     add(this.files, [path], FILES)
-    const names = changedText(args).match(NAMES) ?? []
+    const names = namesIn(changedText(args).slice(0, SCANNED), 128)
     add(
       this.symbols,
-      names.filter((name) => name.length > 2 && name.length <= 128 && !KEYWORDS.has(name)),
+      names.filter((name) => name.length > 2 && !KEYWORDS.has(name)),
       SYMBOLS
     )
     return true
