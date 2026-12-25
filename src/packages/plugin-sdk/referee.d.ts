@@ -1,4 +1,4 @@
-import type { HandoffAllowance } from './handoff.js'
+import type { HandoffAllowance, HandoffChoice } from './handoff.js'
 
 export declare const REFEREE_VERSION: 1
 export declare const REFEREE_POLICY_REVISION: 1
@@ -173,3 +173,6 @@ export declare function settleRefereeOutcome(
 export declare function refereeInterventions(
   records: readonly RefereeRecord[]
 ): ProgressInput['interventions']
+export declare function refereeHandoffChoice(
+  record: Pick<RefereeRecord, 'recommendation' | 'effective'>
+): HandoffChoice | null

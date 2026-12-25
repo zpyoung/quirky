@@ -497,3 +497,15 @@ export function refereeInterventions(records) {
     )
     .slice(-REFEREE_ATTEMPT_LIMIT)
 }
+
+/** The session an adaptive handoff gives the next attempt, or null when no advice may decide it. */
+export function refereeHandoffChoice({ recommendation, effective }) {
+  if (!recommendation || !effective) {
+    return null
+  }
+  const { reason } = recommendation
+  if (effective.action === 'reset') {
+    return { policy: 'evidence-only', reason }
+  }
+  return effective.action === 'continue' ? { policy: 'continue', reason } : null
+}
