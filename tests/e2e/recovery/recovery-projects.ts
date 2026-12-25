@@ -8,6 +8,16 @@ import type {
 export const FOLDER_PROJECT = 'folder:notes'
 export const GIT_PROJECT = 'project:service'
 export const GIT_WORKTREE = 'service-repo::/work/service'
+export const PAIRED_DEVICE = 'paired-client'
+
+/** What the paired device may use, as the app reads it from its environment. */
+export const PAIRED_DEVICE_SCOPES = JSON.stringify({
+  [PAIRED_DEVICE]: {
+    'quirky.pipelines': [GIT_PROJECT],
+    'quirky.project-resources': [GIT_PROJECT],
+    'quirky.workstreams': [GIT_PROJECT]
+  }
+})
 
 /** The folder and the Git project that every recovery host serves. */
 export const recoveryCatalog: ProjectIdentities = {

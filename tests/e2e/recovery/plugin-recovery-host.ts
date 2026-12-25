@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { afterAll, afterEach, vi } from 'vitest'
 import { z } from 'zod'
 import { setup as setUpIssues } from '../../../plugins/issues/src/import/setup.mjs'
@@ -37,7 +37,6 @@ import { NEEDS_YOU_METHODS } from '../../../src/main/runtime/rpc/methods/needs-y
 import { DESKTOP_RPC_CALLER } from '../../../src/main/runtime/rpc/rpc-caller-identity'
 import { holdKeyOf } from '../../../src/shared/avatar/avatar-hold-keys'
 import type { PluginCaller } from '../../../src/shared/plugins/plugin-host-protocol'
-import { pluginManifestSchema } from '../../../src/shared/plugins/plugin-manifest'
 import { CountedAgentRuntime } from './counted-agent-runtime'
 import { EXITED, ExitBoundaries } from './exit-boundaries'
 import { RecoveryLoops } from './recovery-loops'
@@ -45,9 +44,12 @@ import {
   FOLDER_PROJECT,
   GIT_PROJECT,
   GIT_WORKTREE,
+  PAIRED_DEVICE,
+  PAIRED_DEVICE_SCOPES,
   recoveryCatalog,
   RecoveryProjectGrants
 } from './recovery-projects'
+import { readManifests, type RecoveryManifests } from './recovery-plugin-manifests'
 import {
   PLUGINS,
   removeWorkerBundles,
@@ -56,16 +58,10 @@ import {
 } from './recovery-worker-bundles'
 import { recoveryWorkspaceFiles } from './recovery-workspace-files'
 
-export const PAIRED_DEVICE = 'paired-client'
-export { FOLDER_PROJECT, GIT_PROJECT, GIT_WORKTREE }
+export { FOLDER_PROJECT, GIT_PROJECT, GIT_WORKTREE, PAIRED_DEVICE }
 
 const START_TIME = Date.parse('2026-12-01T10:00:00Z')
 const DESKTOP: PluginCaller = { kind: 'desktop', subject: 'owner' }
-
-async function readManifest(name: PluginName) {
-  const text = await readFile(resolve(`plugins/${name}/quirky-plugin.json`), 'utf8')
-  return pluginManifestSchema.parse(JSON.parse(text.replace('__FIRST_V2_HOST__', '2.0.0')))
-}
 
 type Processes = {
   workflows: PluginWorkflows
@@ -108,7 +104,7 @@ export class PluginRecoveryHost {
   private constructor(
     readonly name: string,
     readonly profile: string,
-    private readonly manifests: Map<string, ReturnType<typeof pluginManifestSchema.parse>>
+    private readonly manifests: RecoveryManifests
   ) {
     this.agents = new CountedAgentRuntime(name, this.boundaries)
     this.loops = new RecoveryLoops(profile, this.boundaries)
@@ -117,23 +113,10 @@ export class PluginRecoveryHost {
   static async open(name = 'host'): Promise<PluginRecoveryHost> {
     // The scheduler's own timer stays still, so a test decides when each job runs.
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: START_TIME })
-    vi.stubEnv(
-      'QUIRKY_PLUGIN_DEVICE_SCOPES',
-      JSON.stringify({
-        [PAIRED_DEVICE]: {
-          'quirky.pipelines': [GIT_PROJECT],
-          'quirky.project-resources': [GIT_PROJECT],
-          'quirky.workstreams': [GIT_PROJECT]
-        }
-      })
-    )
+    vi.stubEnv('QUIRKY_PLUGIN_DEVICE_SCOPES', PAIRED_DEVICE_SCOPES)
     const bundled = await workerBundles()
     const profile = await mkdtemp(join(tmpdir(), 'quirky-recovery-'))
-    const manifests = new Map(
-      await Promise.all(
-        PLUGINS.map(async (id) => [`quirky.${id}`, await readManifest(id)] as const)
-      )
-    )
+    const manifests = await readManifests()
     await cp(bundled, join(profile, 'plugins'), { recursive: true })
     await mkdir(join(profile, 'folders', 'notes'), { recursive: true })
     await mkdir(join(profile, 'worktrees', 'service'), { recursive: true })
