@@ -114,6 +114,8 @@ it('opens a page in the background, and answers the same page when asked again',
     URL_A,
     expect.objectContaining({ browserPageId: 'mine', activate: false })
   )
+  // Mounting the saved terminals would start their shells.
+  expect(mocks.acquireLease).toHaveBeenCalledExactlyOnceWith(WT, 'mine', [])
   // Without a wait between them, as two requests that arrive together.
   expect(ask({ browserPageId: 'mine' })).toEqual({ ...opened, found: 'reused' })
   expect(ask({ browserPageId: 'other-operation' })).toEqual({ ...opened, found: 'reused' })
@@ -174,4 +176,5 @@ it('still opens a second tab for a request that asks for one', () => {
     browserPageId: 'minted-page'
   })
   expect(tabs.state.createBrowserTab).toHaveBeenCalledOnce()
+  expect(mocks.acquireLease).toHaveBeenCalledExactlyOnceWith(WT, 'minted-page', undefined)
 })

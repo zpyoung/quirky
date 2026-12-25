@@ -133,7 +133,12 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
         // Why: registerGuest fires with the page ID, not the workspace ID; return it so waitForTabRegistration can correlate.
         const pages = useAppStore.getState().browserPagesByWorkspace[workspace.id] ?? []
         const browserPageId = pages[0]?.id ?? workspace.id
-        acquireBrowserAutomationBootstrapLease(worktreeId, browserPageId)
+        // Why no terminals: whoever asks for a reused page may only open the page, not start a shell.
+        acquireBrowserAutomationBootstrapLease(
+          worktreeId,
+          browserPageId,
+          data.reuse ? [] : undefined
+        )
         window.api.ui.replyTabCreate({
           requestId: data.requestId,
           browserPageId,
