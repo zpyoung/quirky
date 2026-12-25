@@ -37,29 +37,38 @@ function proven(path: string, before: string | null, after: string): FileEdits {
 const reviewOf = (saved: FileEdits[]) =>
   createReviewWithUndo({ ofTurn: () => saved }, () => ({ warn: () => undefined }))
 
+/** A repository whose first commit holds these files. */
+async function repository(files: Record<string, string>) {
+  const folder = await mkdtemp(join(tmpdir(), 'quirky-undo-card-'))
+  temps.push(folder)
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: folder })
+  const write = async (written: Record<string, string>) => {
+    for (const [name, text] of Object.entries(written)) {
+      await writeFile(join(folder, name), text)
+    }
+  }
+  const snapshot = async () => {
+    const taken = await snapshotWorkspaceTree(folder)
+    if (!('tree' in taken)) {
+      throw new Error('snapshot failed')
+    }
+    return taken.tree
+  }
+  git('init', '--quiet')
+  git('config', 'user.name', 'Quirky Test')
+  git('config', 'user.email', 'quirky@example.test')
+  await write(files)
+  git('add', '-A')
+  git('commit', '--quiet', '-m', 'base')
+  return { folder, write, snapshot }
+}
+
 describe('what a card says about Pi’s edits', () => {
   it('marks a proven file the turn’s own trees show someone else changed too', async () => {
-    const folder = await mkdtemp(join(tmpdir(), 'quirky-undo-card-'))
-    temps.push(folder)
-    const git = (...args: string[]) => execFileSync('git', args, { cwd: folder })
-    git('init', '--quiet')
-    git('config', 'user.name', 'Quirky Test')
-    git('config', 'user.email', 'quirky@example.test')
-    const write = async (files: Record<string, string>) => {
-      for (const [name, text] of Object.entries(files)) {
-        await writeFile(join(folder, name), text)
-      }
-    }
-    const snapshot = async () => {
-      const taken = await snapshotWorkspaceTree(folder)
-      if (!('tree' in taken)) {
-        throw new Error('snapshot failed')
-      }
-      return taken.tree
-    }
-    await write({ 'only.txt': 'one\n', 'both.txt': 'one\n' })
-    git('add', '-A')
-    git('commit', '--quiet', '-m', 'base')
+    const { folder, write, snapshot } = await repository({
+      'only.txt': 'one\n',
+      'both.txt': 'one\n'
+    })
     const fromTree = await snapshot()
     await write({ 'only.txt': 'two\n', 'both.txt': 'two\nand more\n', 'made.txt': 'new\n' })
     const toTree = await snapshot()
@@ -82,6 +91,33 @@ describe('what a card says about Pi’s edits', () => {
       { path: 'both.txt', state: 'proven', alsoChanged: true },
       { path: 'made.txt', state: 'proven' }
     ])
+  })
+
+  it('names a file git ignores, but none that ended as it was', async () => {
+    const { folder, write, snapshot } = await repository({
+      '.gitignore': '*.log\n',
+      'restored.txt': 'one\n'
+    })
+    const fromTree = await snapshot()
+    await write({ 'kept.log': 'by Pi\n' })
+    const toTree = await snapshot()
+    expect(toTree).toBe(fromTree)
+
+    const review = await reviewOf([
+      proven('kept.log', null, 'by Pi\n'),
+      proven('removed.log', null, 'by Pi\n'),
+      proven('removed.txt', null, 'by Pi\n'),
+      proven('restored.txt', 'one\n', 'two\n')
+    ])(REVIEW, {
+      sessionId: 'chat',
+      turnId: 'turn',
+      folder,
+      trees: { fromTree, toTree },
+      files: [],
+      edited: []
+    })
+
+    expect(review.undo?.files).toEqual([{ path: 'kept.log', state: 'proven' }])
   })
 
   it('gives a reason for every file Pi’s tools named that isn’t proven', async () => {
