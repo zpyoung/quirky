@@ -107,6 +107,17 @@
   overflow-wrap: anywhere;
 }
 
+.run-wait {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.run-wait-id {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
 .run-session {
   display: flex;
   flex-wrap: wrap;

@@ -501,6 +501,60 @@ describe('NeedsYouScreen', () => {
     expect(texts()).toContain('Answered on your desktop: Wait for migration')
   })
 
+  it('says an answer is waiting for its plugin until the host reports the pickup', async () => {
+    const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
+    const approval = inboxItem('itm_dec', 'workstream-decision', 'Deploy now or wait?', {
+      context: 'The migration has not run yet.',
+      origin: {
+        projectLabel: null,
+        workspaceLabel: 'Workstreams',
+        workspaceKind: null,
+        worktreeId: null,
+        paneKey: null,
+        workstreamId: null,
+        workstreamLabel: null,
+        loopLabel: null,
+        agentLabel: null
+      },
+      answerOptions: [{ id: 'now', label: 'Deploy now' }]
+    })
+    const answered: InboxItem = {
+      ...approval,
+      state: 'resolved',
+      resolution: { by: 'you', surface: 'phone', answerLabel: 'Deploy now', at: NOW }
+    }
+    const waiting = 'Waiting for Workstreams to pick it up.'
+    const note = `Sent “Deploy now”. ${waiting}`
+    mocks.answer.mockResolvedValue({
+      kind: 'done',
+      item: { ...needsYouItemView(answered), answerDelivery: 'pending' }
+    })
+    render()
+    await settle()
+    publish(buildBox, [approval])
+    expect(texts()).toContain('The migration has not run yet.')
+
+    await press('Deploy now')
+    expect(texts()).toContain(note)
+
+    buildBox.emit({
+      type: 'item',
+      item: { ...answered, answerDelivery: 'pending' },
+      cursor: 'run:2'
+    })
+    // an ended row may have been answered elsewhere, so it claims no send of its own
+    expect(texts()).toEqual(expect.arrayContaining(['Answered on a phone: Deploy now', waiting]))
+    expect(texts()).not.toContain(note)
+
+    buildBox.emit({
+      type: 'item',
+      item: { ...answered, answerDelivery: 'acknowledged' },
+      cursor: 'run:3'
+    })
+    expect(texts()).toContain('Answered on a phone: Deploy now')
+    expect(texts()).not.toContain(waiting)
+  })
+
   it('puts an irreversible item behind its detail view, and rejects only with a reason (SC-6)', async () => {
     const buildBox = fakeHost('host-a', { capabilities: ['needs-you.v1'] })
     const floor = inboxItem(

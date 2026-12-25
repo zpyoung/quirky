@@ -274,10 +274,16 @@ export class OneOffCoordinator {
         'The goal and stage instructions are too long for one agent brief. Shorten the goal and start again.'
       )
     }
-    this.deps.runs.beginEffect(projectKey, input.operationId, START_INTENT, {
-      v: 1,
-      ...startDigests(input)
-    })
+    // `oneoff.start` alone holds how the start ended.
+    this.deps.runs.saveReceipt(
+      projectKey,
+      input.operationId,
+      START_INTENT,
+      'saved',
+      { v: 1, ...startDigests(input) },
+      null,
+      this.nowMs()
+    )
     const acquired = await this.deps.scope.acquire(projectKey, {
       mode: 'restricted-one-off',
       operationId: `acq_oo_${sha256Hex(input.operationId).slice(0, 20)}`,
@@ -356,21 +362,11 @@ export class OneOffCoordinator {
     )
   }
 
-  private settleIntent(
-    projectKey: string,
-    operationId: string,
-    status: 'succeeded' | 'failed',
-    result: unknown
-  ): void {
-    this.deps.runs.settleEffect(projectKey, { operationId, kind: START_INTENT, status, result })
-  }
-
   private recordStarted(
     projectKey: string,
     operationId: string,
     run: PipelineRunRecord
   ): { status: 'started'; run: PipelineRunRecord } {
-    this.settleIntent(projectKey, operationId, 'succeeded', { runId: run.runId })
     this.deps.runs.saveReceipt(
       projectKey,
       operationId,
@@ -394,7 +390,6 @@ export class OneOffCoordinator {
     reason: string
   ): { status: 'refused'; code: string; reason: string } {
     const result = { status: 'refused' as const, code, reason }
-    this.settleIntent(projectKey, operationId, 'failed', { code, reason })
     this.deps.runs.saveReceipt(
       projectKey,
       operationId,
