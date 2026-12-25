@@ -2,6 +2,7 @@
 // socket. The plugin SDK holds the other end (`harness-bridge.js`).
 
 import { z } from 'zod'
+import type { HarnessModuleSettings } from './card-mode'
 
 /** Newest last. A side that shares none of these is refused, and its chat goes on without modules. */
 export const HARNESS_BRIDGE_VERSIONS = [1] as const
@@ -71,7 +72,9 @@ export const harnessHelloSchema = z.object({
   modules: z.array(name).max(64),
   sessionFile: z.string().min(1).max(4096),
   /** Pi's own reason for the load: `startup`, `reload` and so on. */
-  reason: z.string().max(64)
+  reason: z.string().max(64),
+  /** It follows the settings below. Without them, a module set to do nothing is left out instead. */
+  settings: z.boolean().optional()
 })
 export type HarnessHello = z.infer<typeof harnessHelloSchema>
 
@@ -101,11 +104,17 @@ export type HarnessHostFrame =
       version: number
       scope: HarnessBridgeScope
       modules: string[]
+      settings?: HarnessModuleSettings
       limits: typeof HARNESS_BRIDGE_LIMITS
     }
   | { type: 'refused'; reason: HarnessBridgeRefusal; versions: readonly number[] }
-  /** The modules that are on, sent whenever the person changes them. */
-  | { type: 'modules'; scope: HarnessBridgeScope; modules: string[] }
+  /** The modules that are on and how they are set, sent whenever either changes. */
+  | {
+      type: 'modules'
+      scope: HarnessBridgeScope
+      modules: string[]
+      settings?: HarnessModuleSettings
+    }
   | ({ type: 'reply'; ok: true; result: unknown } & Scoped)
   | ({ type: 'reply'; ok: false; error: FrameError } & Scoped)
   | ({ type: 'ack' } & Scoped)

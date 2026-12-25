@@ -10,6 +10,7 @@ import {
 } from '../../../shared/harness-bridge/present-report'
 import type { RecordedChecks } from '../../../shared/harness-bridge/report-templates/recorded-checks'
 import { withTimeout } from '../../../shared/promise-timeout-fallback'
+import type { EarlierReport } from '../../native-chat/evidence-cards/evidence-cards'
 import type { ChatReports } from '../../native-chat/agent-session-wire/structured-agent-session-view-publishing'
 import { CHECKS_LIMIT_MS } from '../../native-chat/evidence-cards/evidence-cards'
 import { reportAsWritten, reportViewId } from '../../native-chat/evidence-cards/report-view-id'
@@ -59,19 +60,75 @@ function remembered(call: HostModuleCall, proposal: Proposal): boolean {
   return proposals(call).some(({ viewId }) => viewId === proposal.viewId)
 }
 
+type Drawable = Extract<ReturnType<typeof adaptReport>, { ok: true }>
+
+/** Shows a card as the person wants them now: none, any that was asked for, or one for a request. */
 async function publish(params: PublishCall, call: HostModuleCall): Promise<Published> {
+  const { views } = call
+  if (views && call.cards === 'text') {
+    // A call whose answer got lost before the person switched still has its card.
+    const { receipt: shown, asks } = await receipt(params, call)
+    return shown
+      ? { status: 'shown', receipt: shown, ...(asks ? { asks } : {}) }
+      : { status: 'unavailable' }
+  }
   const adapted = adaptReport(params.report)
   if (!adapted.ok) {
     return { status: 'refused', errors: adapted.errors }
   }
-  if (!call.views) {
+  if (!views) {
     return { status: 'unavailable' }
   }
-  const viewId = callViewId(call.scope.session, params)
   await call.toolStarted(params.callId)
-  const card = isKeptCurrent(adapted.template)
-    ? await call.views.cards.show(params, call.signal)
-    : null
+  return call.cards === 'automatic'
+    ? views.cards.beside(params, (earlier) => showOnce(params, adapted, call, views, earlier))
+    : show(params, adapted, call, views)
+}
+
+/** Shows the request's first report. A later one of the same title takes its place, and no other
+ *  is shown: a chat that shows cards by itself must not fill up with them. */
+async function showOnce(
+  params: PublishCall,
+  adapted: Drawable,
+  call: HostModuleCall,
+  views: ChatReports,
+  earlier: readonly EarlierReport[]
+): Promise<Published> {
+  const newest = earlier.at(-1)
+  const ownView = callViewId(call.scope.session, params)
+  if (!newest || earlier.some(({ viewId, isOwnCard }) => isOwnCard || viewId === ownView)) {
+    return show(params, adapted, call, views)
+  }
+  const recorded = adapted.asksForChecks ? await recordedChecks(call) : null
+  const drawn = adaptReport(params.report, recorded)
+  if (!drawn.ok) {
+    return { status: 'refused', errors: drawn.errors }
+  }
+  const { spec, summary, template, decision } = drawn
+  const sameTitle = earlier.findLast(({ title }) => title === spec.title)
+  if (sameTitle && !sameTitle.isKeptCurrent && !isKeptCurrent(template)) {
+    const { viewId, version: expectedVersion } = sameTitle
+    call.signal.throwIfAborted()
+    const revised = await views.revise({ viewId, spec, summary, expectedVersion })
+    if (revised.ok) {
+      return {
+        status: 'shown',
+        receipt: receiptFor(call, viewId, revised.version, template),
+        ...(decision ? { decision } : {})
+      }
+    }
+  }
+  return { status: 'unavailable', already: (sameTitle ?? newest).title }
+}
+
+async function show(
+  params: PublishCall,
+  adapted: Drawable,
+  call: HostModuleCall,
+  views: ChatReports
+): Promise<Published> {
+  const viewId = callViewId(call.scope.session, params)
+  const card = isKeptCurrent(adapted.template) ? await views.cards.show(params, call.signal) : null
   if (card) {
     return card.ok
       ? {
@@ -81,7 +138,7 @@ async function publish(params: PublishCall, call: HostModuleCall): Promise<Publi
       : { status: 'unavailable' }
   }
   // Read after the call's row, so a check that ran just before it is already recorded.
-  const wantsAnswer = params.ask === true && adapted.decision !== null && call.views.takesAnswers()
+  const wantsAnswer = params.ask === true && adapted.decision !== null && views.takesAnswers()
   const [recorded, files] = await Promise.all([
     adapted.asksForChecks ? recordedChecks(call) : null,
     wantsAnswer ? workspaceFiles(call) : null
@@ -105,10 +162,10 @@ async function publish(params: PublishCall, call: HostModuleCall): Promise<Publi
     return { status: 'refused', errors: drawn.errors }
   }
   const { spec, summary, template, decision } = drawn
-  const opened = await call.views.open({ viewId, spec, summary, signal: call.signal })
+  const opened = await views.open({ viewId, spec, summary, signal: call.signal })
   call.signal.throwIfAborted()
   // Read from the chat: a call that is asked again may find its question open or answered.
-  const asks = opened.ok && (await call.views.asks(viewId))
+  const asks = opened.ok && (await views.asks(viewId))
   return opened.ok
     ? {
         status: 'shown',

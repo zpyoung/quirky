@@ -198,7 +198,7 @@ function refuseCard(journal: VisualJournal, viewId: string): void {
     throw new AgentSessionViewError(
       'session-refused',
       `Quirky fills in view ${viewId} from its own records. Nothing was changed.`,
-      { nextSteps: ['Use the present tool again to bring the card up to date.'] }
+      { nextSteps: ['Tell the user anything else in ordinary text.'] }
     )
   }
 }

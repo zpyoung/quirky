@@ -620,12 +620,14 @@ Quirky doesn't have stays off there. A Quirky without this field refuses the man
 from **Modules inside &lt;agent&gt;** in Settings → Plugins, or on a host with no window:
 
 ```sh
-quirky plugin approve <plugin key> --extension <agent id> --module <id> [--module <id>] [--allow-untested]
+quirky plugin approve <plugin key> --extension <agent id> --module <id> [--module <id>] [--allow-untested] [--cards <mode>]
+quirky plugin approve <plugin key> --extension <agent id> --cards text|on-request|automatic
 quirky plugin approve <plugin key> --extension <agent id> --off
 ```
 
 Approving the agent or the chat view turns nothing on, and turning modules on or off doesn't ask
-about those again. Quirky asks again when the file or its list of modules changes.
+about those again. Quirky asks again when the file or its list of modules changes. `--cards` alone
+keeps the modules as they are and only sets [when reports are shown](#reports-from-a-tool).
 
 #### What runs
 
@@ -680,14 +682,14 @@ const runSummary = defineHarnessModule({
 export default harnessExtension([runSummary])
 ```
 
-| Call         | Delivery                                                                                                                                                                                                                                 |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                                                                                                   |
-| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                                                                                                |
-| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip.                                                                           |
-| `hook`       | An answer to a Pi hook that waits for one, such as `context` or `tool_call`. Pi goes on without it if the module is off or fails. Only a module that can make changes uses it.                                                           |
-| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                                                                                                    |
-| `offerTool`  | A tool for the model, there from the next run while its module is on. A tool that already has the name keeps it, and `onNameTaken` runs instead. `isUseful` leaves it out of a run, and `isOptional` lets `tool-selection` hold it back. |
+| Call         | Delivery                                                                                                                                                                                                                                                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                                                                                                                                                                                                            |
+| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                                                                                                                                                                                                         |
+| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip.                                                                                                                                                                                    |
+| `hook`       | An answer to a Pi hook that waits for one, such as `context` or `tool_call`. Pi goes on without it if the module is off or fails. Only a module that can make changes uses it.                                                                                                                                                                    |
+| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                                                                                                                                                                                                             |
+| `offerTool`  | A tool for the model, there from the next run while its module is on. A tool that already has the name keeps it, and `onNameTaken` runs instead. `isUseful` leaves it out of a run, and `isOptional` lets `tool-selection` hold it back. `description` and `isOptional` may be functions, asked again whenever Quirky says how the module is set. |
 
 `request` is answered afresh each time, so never treat an answer as a permission. `tools` is Pi's own
 way to register tools and commands and to choose which ones are on. It keeps working while the
@@ -705,7 +707,9 @@ Otherwise it only asks what became of it.
 
 `bridge.on` also passes Pi's read-only session tree and abort signal. `keep` holds one object across a
 reload of the extension, `runs()` is the number of the current agent run, and `toolNames()` lists the
-tools Pi has registered. `offeredTools()` lists the ones from the `offerTool` of each module that is on, and `optionalTools()` those of them that a task may do without.
+tools Pi has registered. `offeredTools()` lists the ones from the `offerTool` of each module that is on, and `optionalTools()` those of them that a task may do without. `settings()` says how the person set the module, and is
+undefined until Quirky has said so. Put rules that depend on it in a tool's `description`: Pi-Bolt before 1.7 leaves
+`promptGuidelines` out of the run that a tool is added in.
 
 `pinned-context` is the module that adds text to requests. Quirky keeps the pins, picks what fits and hands
 over one block of text for each request; the module adds it through `context` and reports what it
@@ -815,6 +819,15 @@ shows the summary and says to open the view on desktop, unless the report asks f
 it shows as a card. A report can't hold HTML, links, task boxes, fields, buttons of its own or
 anything that runs, and nothing is written to the workspace.
 
+- **When.** The person chooses `cards`: `text`, `on-request` (the default) or `automatic`. Quirky keeps it
+  with the extension's approval and sends it as `settings` when the extension connects and whenever it
+  changes. An extension that doesn't say `settings: true` in its `hello`, as those from before
+  the choice, has the whole module turned off by `text`, so answers to its open cards then lose
+  Quirky's record. An older Quirky says nothing, which means `on-request`, and drops the choice if it
+  writes the approval again.
+- **One for a request.** In `automatic`, `publish` shows the first report of a request. A later one with
+  the same title replaces it, unless the first asks something or either is kept current. Any other
+  gets `unavailable` with `already`, the title of the report that is there. `quirky view` isn't counted.
 - **Asked twice, shown once.** The view's id comes from the chat, the tool call and the report, in
   the model's own form or as Pi changed it to fit the tool's schema. A report that is kept current is
   named after the request instead of the call. A `publish` that got no answer
@@ -860,7 +873,7 @@ anything that runs, and nothing is written to the workspace.
   once in ordinary text. This is so in an older Quirky, in a chat that doesn't take answers from
   cards, and for more rows than one form can hold.
 - **Where it can't be shown**, the tool tells the model to answer in text: the module is off, the
-  chat's host is older or doesn't answer, or another tool is already named `present`. Pi-Bolt's own
+  person wants text only, the chat's host is older or doesn't answer, or another tool is already named `present`. Pi-Bolt's own
   view shows the name clash in its status strip.
 
 ### Chat views

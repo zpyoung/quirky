@@ -8,7 +8,10 @@ import { pluginApprovalErrorMessage } from './plugin-approval-presentation'
 import { isSamePluginApproval } from './plugin-approval-state'
 import { usePluginStopChatsConfirm } from './plugin-stop-chats-confirm'
 
-export type PluginApprovalChoice = Pick<PluginApprovalDecision, 'modules' | 'allowUntested'>
+export type PluginApprovalChoice = Pick<
+  PluginApprovalDecision,
+  'modules' | 'allowUntested' | 'cards'
+>
 
 export type PluginApprovalDialogProps = {
   row: PluginApprovalRow

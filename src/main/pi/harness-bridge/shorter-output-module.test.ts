@@ -32,6 +32,7 @@ function openChat() {
     capabilities: null,
     signal: new AbortController().signal,
     views: null,
+    cards: 'on-request',
     toolStarted: async () => {},
     reported: () => [],
     remember: () => {},

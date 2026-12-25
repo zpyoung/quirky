@@ -114,6 +114,8 @@ export class HarnessSession {
     const bridge: HarnessBridge = new HarnessBridge({
       scope,
       enabled: plan.enabled,
+      // Without a host to show it, a card would only cost the chat a failed call.
+      settings: () => ({ present: { cards: input.views() ? plan.cards() : 'text' } }),
       modules: hostHarnessModules(
         trace,
         input.chatContext,

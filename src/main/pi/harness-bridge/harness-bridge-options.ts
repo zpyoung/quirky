@@ -1,3 +1,4 @@
+import type { HarnessModuleSettings } from '../../../shared/harness-bridge/card-mode'
 import type {
   HarnessBridgeRefusal,
   HarnessBridgeScope
@@ -14,6 +15,8 @@ export type HarnessBridgeOptions = {
   scope: HarnessBridgeScope
   /** The modules that may act now; read for every message, so one turned off stops at once. */
   enabled: () => ReadonlySet<string>
+  /** How they are set now, read as often. */
+  settings?: () => HarnessModuleSettings
   modules: readonly HostHarnessModule[]
   records: HarnessBridgeRecords
   checks?: () => ChatCheckPlan | null

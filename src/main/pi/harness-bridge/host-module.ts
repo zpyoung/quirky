@@ -2,6 +2,7 @@
 // only ever sees values its contract allows.
 
 import type { z } from 'zod'
+import type { CardMode } from '../../../shared/harness-bridge/card-mode'
 import type {
   HarnessBridgeErrorCode,
   HarnessBridgeScope
@@ -52,6 +53,8 @@ export type HostModuleCall = {
   capabilities: ChatCapabilities | null
   /** Null where the chat has no host that can show one. */
   views: ChatReports | null
+  /** When the agent may show a card, as the person has it now. */
+  cards: CardMode
   /** Settles once the chat has the row of this tool call, or after a moment without it. */
   toolStarted(toolCallId: string): Promise<void>
   /** The payloads this module reported under `name`, oldest first. */

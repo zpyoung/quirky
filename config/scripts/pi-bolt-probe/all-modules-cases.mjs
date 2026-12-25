@@ -266,9 +266,8 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   await sends([...PI_TOOLS, 'present', RECALL, ...LANGUAGE_TOOLS, KNOWLEDGE], 1)
   await chooses(
     'explore',
-    /Tools for: explore\. Held back: bash, edit, write, quirky_diagnostics\./
+    /Tools for: explore\. Held back: bash, edit, write, quirky_diagnostics, present\./
   )
-  await chooses('pin present', /present is one of Quirky’s own tools/)
   await chooses(`pin ${RECALL}`, /quirky_recall_output is one of Quirky’s own tools/)
   await chooses(`pin ${KNOWLEDGE}`, /project_knowledge is one of Quirky’s own tools/)
   const presenting = call('present', REPORT)
@@ -281,7 +280,7 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   })
   assert.deepEqual(await reports(), ['Retries'])
   await keeps('start', 'one')
-  const own = [...NARROWED, 'present', RECALL, ...NAVIGATION, KNOWLEDGE]
+  const own = [...NARROWED, RECALL, ...NAVIGATION, KNOWLEDGE]
   await sends(own, 1)
   await does([call(FINDER, { query: 'edit a file' })])
   await sends([...own, 'edit'], 1)
@@ -334,6 +333,21 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   const { 'shorter-output': shorterOutput } = await strip()
   assert.match(shorterOutput, /^Shorter output is off: the provider refused/)
 
+  // Every other module goes on when the person changes when reports are shown.
+  const showReports = (cards) =>
+    chat.decide('extension', { modules: ALL_MODULES, allowUntested: true, cards })
+  const searches = call(FINDER, { query: 'show a report as a card' })
+  await showReports('automatic')
+  await sends([...own, 'edit', 'present'], 1)
+  await showReports('text')
+  await does([searches])
+  assert.doesNotMatch(resultsIn(last()).at(-1), /present/)
+  assert.doesNotMatch(JSON.stringify([last().system, last().tools]), /\bpresent\b/)
+  await sends([...own, 'edit'], 1)
+  await showReports('on-request')
+  await does([searches])
+  await sends([...own, 'edit', 'present'], 1)
+
   const shown = await reports()
   await chat.stop()
   await chat.start()
@@ -350,8 +364,7 @@ async function everyModuleWorks(chat, refuseOnce, options) {
     const has = (id) => id !== off
     await sends(
       [
-        ...(has('tool-selection') ? NARROWED : PI_TOOLS),
-        ...(has('present') ? ['present'] : []),
+        ...(has('tool-selection') ? NARROWED : [...PI_TOOLS, 'present']),
         ...(has('shorter-output') ? [RECALL] : []),
         ...(has('language-tools') ? (has('tool-selection') ? NAVIGATION : LANGUAGE_TOOLS) : []),
         ...(has('project-knowledge') ? [KNOWLEDGE] : [])
@@ -530,7 +543,8 @@ export const allModulesTraceCases = [
       )
       const reported = asked('plan').flatMap(({ tools }) => tools.map(({ name }) => name))
       assert.ok(reported.includes('bash') && !reported.includes(RECALL))
-      assert.ok(!reported.includes('present'))
+      // A task can do without it while reports are only shown on request.
+      assert.ok(reported.includes('present'))
     }
   }
 ]

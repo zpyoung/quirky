@@ -57,6 +57,26 @@ const approved: PluginApprovalRow = {
   }
 }
 
+const withReports = (on: boolean): PluginApprovalRow => ({
+  ...approved,
+  extension: {
+    modules: [{ id: 'present', name: 'Reports', access: 'write', on }],
+    allowUntested: false,
+    testedVersions: ['1.7.2'],
+    cards: 'on-request'
+  }
+})
+
+function cardMode(label: string): HTMLElement {
+  const found = Array.from(document.body.querySelectorAll<HTMLElement>('[role="radio"]')).find(
+    (entry) => entry.textContent === label
+  )
+  if (!found) {
+    throw new Error(`Missing choice ${label}`)
+  }
+  return found
+}
+
 describe('PluginExtensionApprovalDialog', () => {
   it('starts with everything off and allows only what was picked', async () => {
     await renderDialog()
@@ -107,6 +127,22 @@ describe('PluginExtensionApprovalDialog', () => {
       reviewedFingerprint: 'sha256-extension-1',
       decision: 'decline'
     })
+  })
+
+  it('lets a person choose when reports are shown, beside the module that shows them', async () => {
+    await renderDialog(withReports(true))
+    expect(cardMode('When you ask').getAttribute('aria-checked')).toBe('true')
+    expect(findButton('Close').disabled).toBe(false)
+    await clickElement(cardMode('Automatic'))
+    expect(document.body.textContent).toContain('one at most for each message')
+    await clickElement(findButton('Save'))
+    expect(decideApproval).toHaveBeenLastCalledWith(
+      expect.objectContaining({ decision: 'approve', modules: ['present'], cards: 'automatic' })
+    )
+    unmountRendered()
+
+    await renderDialog(withReports(false))
+    expect(document.body.querySelector('[role="radio"]')).toBeNull()
   })
 
   it('cannot allow a file it could not read', async () => {

@@ -200,8 +200,9 @@ export const PRESENT_CONTRACT = {
           status: z.literal('refused'),
           errors: z.array(z.object({ path: z.string(), message: z.string() }))
         }),
-        /** This chat can't show views; nothing was written. */
-        z.object({ status: z.literal('unavailable') })
+        /** Nothing was written: the chat can't show views, the person wants text, or, with
+         *  `already`, the request has the card of that title and gets no second one. */
+        z.object({ status: z.literal('unavailable'), already: z.string().optional() })
       ])
     },
     /** What became of an earlier `publish`, answered after every write that was ahead of it. */

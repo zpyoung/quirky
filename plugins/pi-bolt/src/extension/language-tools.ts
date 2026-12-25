@@ -26,8 +26,9 @@ const FILES_CHECKED = 8
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/i
 
 const DIAGNOSTICS = 'quirky_diagnostics'
-const NAVIGATION: readonly (Pick<HarnessTool, 'name' | 'label' | 'description'> & {
+const NAVIGATION: readonly (Pick<HarnessTool, 'name' | 'label'> & {
   kind: Kind
+  description: string
 })[] = [
   {
     kind: 'symbol',

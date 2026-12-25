@@ -81,9 +81,15 @@ const OPTIONAL_TOOLS = [
     words:
       'trace flow call follow path handler channel message event ipc rpc request route process ' +
       'architecture'
+  },
+  {
+    // Not in automatic mode, where the extension always lists it.
+    name: 'present',
+    does: 'shows a short report or a list to choose from as a card in the chat',
+    words: 'report card table chart metric comparison compare option choose pick present progress'
   }
 ] as const satisfies readonly {
-  name: (typeof LANGUAGE_TOOL_NAMES | typeof CHANGE_IMPACT_TOOL_NAMES)[number]
+  name: (typeof LANGUAGE_TOOL_NAMES | typeof CHANGE_IMPACT_TOOL_NAMES)[number] | 'present'
   does: string
   words: string
 }[]

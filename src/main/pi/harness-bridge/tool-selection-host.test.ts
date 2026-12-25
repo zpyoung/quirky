@@ -44,6 +44,17 @@ it('keeps what a change affects for every task, and the tracing of calls for all
   expect(hold('verify')).toEqual(['quirky_trace_flow'])
 })
 
+it('holds back the report tool by task only where the extension calls it optional', () => {
+  const hold = (optional: string[], pins: string[] = []) =>
+    toolsToHoldBack(
+      { task: 'explore', pins },
+      tools(['read', 'grep', ...optional], 'extension'),
+      'folder'
+    )
+  expect(hold(['present'])).toEqual(['present'])
+  expect(hold(['present'], ['present'])).toEqual([])
+})
+
 it('keeps the shell where it is the only way to search', () => {
   const active = tools(['read', 'bash', 'edit', 'write'])
   expect(toolsToHoldBack({ task: 'explore', pins: [] }, active, 'folder')).toEqual([
@@ -87,6 +98,7 @@ function ask(name: 'plan' | 'find', params: unknown, list: HarnessCapabilitySour
     command: () => {},
     note: () => {},
     views: null,
+    cards: 'on-request',
     toolStarted: async () => {}
   })
 }

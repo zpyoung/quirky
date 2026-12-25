@@ -13,10 +13,12 @@ import {
   closeSettings,
   expectReply,
   linkPlugin,
+  modulesRow,
   openNewChat,
   openPluginSettings,
   packPlugin,
   readChatTab,
+  reviewModules,
   send,
   startQuirky,
   turnModuleOn,
@@ -37,6 +39,21 @@ async function expectOneReport(chat: Locator): Promise<void> {
   await expect(report.getByRole('cell', { name: 'date-fns-tz' })).toBeVisible()
   await expect(report).not.toContainText(SUMMARY)
   await expect(chat.getByText(SUMMARY, { exact: true })).toHaveCount(1)
+}
+
+/** Chooses when the agent may show a report, and keeps a picture of the choice. */
+async function setReports(page: Page, mode: string, captured: () => Promise<void>): Promise<void> {
+  await openPluginSettings(page)
+  const dialog = await reviewModules(page)
+  const modes = dialog.getByRole('radiogroup', { name: 'When to show reports' })
+  await expect(modes.getByRole('radio', { name: 'When you ask' })).toBeChecked()
+  await modes.getByRole('radio', { name: mode }).click()
+  await modes.scrollIntoViewIfNeeded()
+  await captured()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(modulesRow(page)).toContainText('Allowed')
+  await closeSettings(page)
 }
 
 /** What a person can read of each coding report without opening or choosing anything. */
@@ -119,6 +136,11 @@ test('a report shows once in the built-in view and in Pi-Bolt’s own', async ({
     await expectOneReport(chat)
     await chat.getByText(SUMMARY, { exact: true }).scrollIntoViewIfNeeded()
     await capture(page, testInfo, 'report-built-in-view')
+
+    await setReports(page, 'Text only', () => capture(page, testInfo, 'report-setting'))
+    await expectOneReport(chat)
+    await send(page, chat, 'hello there')
+    await expectReply(chat, 'Stand-in reply to: hello there')
 
     const { worktreeId } = quirky
     page = await quirky.restart()
