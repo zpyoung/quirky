@@ -41,7 +41,9 @@
             "tool-selection",
             "present",
             "language-tools",
-            "edit-versions"
+            "edit-versions",
+            "change-impact",
+            "project-knowledge"
           ]
         }
       }

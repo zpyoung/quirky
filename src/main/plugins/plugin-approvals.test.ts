@@ -63,6 +63,7 @@ type Parts = {
   view?: boolean
   worker?: boolean
   extension?: string
+  modules?: string[]
 }
 
 async function plugin(
@@ -73,7 +74,8 @@ async function plugin(
     versionArgs,
     view = false,
     worker = false,
-    extension
+    extension,
+    modules = ['run-summary', 'later-module']
   }: Parts = {}
 ): Promise<ValidDiscoveredPlugin> {
   const manifest = pluginManifestSchema.parse({
@@ -97,9 +99,7 @@ async function plugin(
           command,
           args,
           version: { args: versionArgs, label: 'Pi-Bolt', supported: '>=1.5.0' },
-          ...(extension === undefined
-            ? {}
-            : { extension: { entry: 'extension.mjs', modules: ['run-summary', 'later-module'] } })
+          ...(extension === undefined ? {} : { extension: { entry: 'extension.mjs', modules } })
         }
       ],
       ...(view
@@ -161,7 +161,7 @@ function harness(initial: ValidDiscoveredPlugin) {
   const decide = async (
     kind: PluginApprovalRow['subject']['kind'] = 'agent',
     decision: PluginApprovalDecision['decision'] = 'approve',
-    choice: Pick<PluginApprovalDecision, 'modules' | 'allowUntested'> = {}
+    choice: Pick<PluginApprovalDecision, 'modules' | 'allowUntested' | 'cards'> = {}
   ) => {
     const reviewed = await row(kind)
     return approvals.decide({
@@ -742,6 +742,38 @@ describe('an agent’s extension', () => {
 
     await h.decide('extension', 'approve', { modules: ['run-summary'] })
     expect(extensionOf(h)).not.toHaveProperty('changed')
+  })
+
+  it('shows reports on request until a person chooses otherwise, and keeps that choice', async () => {
+    await install('1.5.0')
+    const modules = ['present']
+    const h = harness(await plugin(join(dir, 'v1'), { extension: 'one', modules }))
+    const cards = async () => (await h.row('extension')).extension?.cards
+    await h.decide()
+    expect(await cards()).toBe('on-request')
+    await h.decide('extension', 'approve', { modules, cards: 'automatic' })
+    expect(extensionOf(h)).toMatchObject({ modules, cards: 'automatic' })
+
+    // A client from before the choice sends none.
+    await h.decide('extension', 'approve', { modules, allowUntested: true })
+    expect(extensionOf(h)).toMatchObject({ allowUntested: true, cards: 'automatic' })
+    await h.decide('extension', 'decline')
+    expect(await cards()).toBe('automatic')
+    h.replace(await plugin(join(dir, 'v2'), { extension: 'two', modules }))
+    await h.decide('extension', 'approve', { modules, cards: 'text' })
+    expect(extensionOf(h)).toMatchObject({ cards: 'text' })
+  })
+
+  it('takes no choice about reports for what shows none', async () => {
+    await install('1.5.0')
+    const h = harness(await plugin(join(dir, 'v1'), { extension: 'one' }))
+    expect((await h.row('extension')).extension).not.toHaveProperty('cards')
+    for (const kind of ['extension', 'agent'] as const) {
+      await expect(h.decide(kind, 'approve', { cards: 'automatic' })).rejects.toThrow(
+        'plugin_approval_unavailable'
+      )
+    }
+    expect(h.stored()).toEqual({})
   })
 
   it('cannot be read from outside the plugin', async () => {

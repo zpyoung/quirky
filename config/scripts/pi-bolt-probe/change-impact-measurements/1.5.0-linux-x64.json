@@ -1,0 +1,83 @@
+{
+  "piBoltVersion": "1.5.0",
+  "piVersion": "1.10.0",
+  "platform": "linux-x64",
+  "model": "stand-in",
+  "charactersPerToken": 4,
+  "notMeasured": [
+    "whether a real model decides as well from the answer as from the source",
+    "a search by name, which takes less than reading everything and misses what no name says",
+    "tokens as a provider counts them"
+  ],
+  "replays": [
+    {
+      "replay": "a new parameter in an interface that three surfaces share",
+      "source": {
+        "files": 9,
+        "bytes": 1050
+      },
+      "scan": {
+        "requests": 2,
+        "toolDefinitionBytes": 4654,
+        "answerBytes": 1066,
+        "estimatedAnswerTokens": 267,
+        "lastRequestBytes": 11179,
+        "finished": true
+      },
+      "impact": {
+        "requests": 2,
+        "toolDefinitionBytes": 7401,
+        "answerBytes": 1188,
+        "estimatedAnswerTokens": 297,
+        "lastRequestBytes": 12984,
+        "finished": true
+      }
+    },
+    {
+      "replay": "a call that ends two steps away behind a channel",
+      "source": {
+        "files": 3,
+        "bytes": 437
+      },
+      "scan": {
+        "requests": 2,
+        "toolDefinitionBytes": 4654,
+        "answerBytes": 437,
+        "estimatedAnswerTokens": 110,
+        "lastRequestBytes": 8968,
+        "finished": true
+      },
+      "impact": {
+        "requests": 2,
+        "toolDefinitionBytes": 7401,
+        "answerBytes": 593,
+        "estimatedAnswerTokens": 149,
+        "lastRequestBytes": 12030,
+        "finished": true
+      }
+    },
+    {
+      "replay": "a new parameter in a function of the Code Intelligence plugin’s own indexing and flow source",
+      "source": {
+        "files": 74,
+        "bytes": 434273
+      },
+      "scan": {
+        "requests": 2,
+        "toolDefinitionBytes": 4654,
+        "answerBytes": 434287,
+        "estimatedAnswerTokens": 108568,
+        "lastRequestBytes": 469760,
+        "finished": true
+      },
+      "impact": {
+        "requests": 2,
+        "toolDefinitionBytes": 7401,
+        "answerBytes": 1535,
+        "estimatedAnswerTokens": 382,
+        "lastRequestBytes": 13392,
+        "finished": true
+      }
+    }
+  ]
+}

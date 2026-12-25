@@ -182,7 +182,7 @@ export function checkResult(check: Requests['check']['result']): HarnessToolResu
   const { files, unchecked } = check
   if (files.length === 0) {
     return result(
-      'You haven’t edited a TypeScript or JavaScript file in this chat. Name the files to check in paths.',
+      'No TypeScript or JavaScript file here still has an edit you made in this chat. Name the files to check in paths.',
       check
     )
   }
