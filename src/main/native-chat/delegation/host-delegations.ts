@@ -99,6 +99,8 @@ export class HostDelegations {
   /** Those whose results the lead does not have yet. */
   private readonly delegations = new Map<string, Delegation>()
   private readonly starting = new Map<string, Promise<void>>()
+  /** Aborted when a chat is closed or rewound: what its agent asked for before that never starts. */
+  private readonly asking = new Map<string, AbortController>()
 
   constructor(private readonly ports: DelegationHostPorts) {
     this.ledger = new DelegationLedger(ports.journalDatabase, () => ports.engine.ports.now())
@@ -112,10 +114,12 @@ export class HostDelegations {
       ? null
       : {
           // one at a time, so two calls stay under the limit together
-          start: (request, signal) =>
-            runKeyedSerializedOperation(this.starting, sessionId, () =>
-              this.start(sessionId, request, signal)
-            ),
+          start: (request, signal) => {
+            const asked = AbortSignal.any([signal, this.askedNow(sessionId)])
+            return runKeyedSerializedOperation(this.starting, sessionId, () =>
+              this.start(sessionId, request, asked)
+            )
+          },
           results: (request, signal) => this.results(sessionId, request, signal),
           // behind a start on its way, which it may be about
           stop: (target) =>
@@ -129,6 +133,19 @@ export class HostDelegations {
             }
           }
         }
+  }
+
+  private askedNow(leadSessionId: string): AbortSignal {
+    const asking = this.asking.get(leadSessionId) ?? new AbortController()
+    this.asking.set(leadSessionId, asking)
+    return asking.signal
+  }
+
+  /** Runs `end` once no start is on its way, so that it finds everything there is to stop. */
+  private afterStarts<T>(leadSessionId: string, end: () => Promise<T>): Promise<T> {
+    this.asking.get(leadSessionId)?.abort()
+    this.asking.delete(leadSessionId)
+    return runKeyedSerializedOperation(this.starting, leadSessionId, end)
   }
 
   private ofLead(leadSessionId: string): Delegation[] {
@@ -200,6 +217,9 @@ export class HostDelegations {
       start: () => (start ??= workspaceTree(workspace))
     }
     const turnScope = await engine.writer.leadTurnScope(leadSessionId)
+    if (signal.aborted) {
+      return refused('This call or its chat was closed before anything started.')
+    }
     try {
       this.ledger.open(
         root,
@@ -237,7 +257,7 @@ export class HostDelegations {
       consult,
       settled: false,
       startedBy: request.background ? null : request.callId,
-      waiter: request.background || signal.aborted ? null : request.callId,
+      waiter: request.background ? null : request.callId,
       handed: false
     }
     this.delegations.set(root.id, delegation)
@@ -413,7 +433,9 @@ export class HostDelegations {
       ...lifecycle,
       delegationOf: (sessionId) => this.of(sessionId),
       beforeRewind: async (leadSessionId, cutItemId) => {
-        const { afterRewind } = await lifecycle.beforeRewind(leadSessionId, cutItemId)
+        const { afterRewind } = await this.afterStarts(leadSessionId, () =>
+          lifecycle.beforeRewind(leadSessionId, cutItemId)
+        )
         return {
           afterRewind: async () => {
             await afterRewind()
@@ -421,10 +443,13 @@ export class HostDelegations {
           }
         }
       },
-      leadClosed: async (leadSessionId) => {
-        await lifecycle.leadClosed(leadSessionId)
-        this.abandon(leadSessionId)
-      }
+      leadClosed: (leadSessionId, ended) =>
+        this.afterStarts(leadSessionId, async () => {
+          await lifecycle.leadClosed(leadSessionId)
+          this.abandon(leadSessionId)
+          // its program may still ask, and a later start must see that it is gone
+          await ended
+        })
     }
   }
 

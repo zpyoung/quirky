@@ -43,7 +43,8 @@ import {
   forkedConsultItems,
   withoutPeerRows,
   withoutPeerStatus,
-  type ChatTabCloseHost
+  type ChatTabCloseHost,
+  type ConsultSessionLifecycle
 } from './consult-session-lifecycle-hooks'
 
 let rig: ConsultRig
@@ -343,7 +344,7 @@ describe('fork', () => {
 describe('peer tab close', () => {
   function closingHost(peerOf?: AgentSessionPeerOf) {
     const closed: string[] = []
-    const leadClosed = vi.fn(async () => undefined)
+    const leadClosed = vi.fn<ConsultSessionLifecycle['leadClosed']>(async () => undefined)
     const host: ChatTabCloseHost = {
       deps: {
         store: { getRecord: () => (peerOf ? { peerOf } : {}) },
@@ -377,10 +378,30 @@ describe('peer tab close', () => {
     await endClosedChatTabSession(retiring.host, 'peer-1', 'evict', retiring.close)
 
     expect(lead.closed).toEqual([LEAD])
-    expect(lead.leadClosed).toHaveBeenCalledWith(LEAD)
+    expect(lead.leadClosed).toHaveBeenCalledWith(LEAD, expect.any(Promise))
     expect(retired.closed).toEqual(['peer-1'])
     expect(retired.leadClosed).not.toHaveBeenCalled()
     expect(retiring.closed).toEqual(['peer-1'])
+  })
+
+  it("tells a closed lead's consults when its session is gone, even if closing it failed", async () => {
+    const { host, leadClosed } = closingHost()
+    const events: string[] = []
+    leadClosed.mockImplementation(async (_sessionId, ended) => {
+      events.push('closing')
+      await ended
+      events.push('told')
+    })
+
+    const closing = endClosedChatTabSession(host, LEAD, 'user-close', async () => {
+      await flush()
+      events.push('gone')
+      throw new Error('could not close')
+    })
+    await expect(closing).rejects.toThrow('could not close')
+    await flush()
+
+    expect(events).toEqual(['closing', 'gone', 'told'])
   })
 
   it('keeps the session of a closed peer tab, so the next consult reuses it (SC-17)', async () => {
