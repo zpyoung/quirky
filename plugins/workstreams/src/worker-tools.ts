@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { attachMemberArgs, createWorkstreamArgs, setTrackerArgs } from './workstream-tool-inputs'
+import { applyAcceptedOwnerAnswers } from './domain/workstream-approval-sync'
 import type { WorkstreamClose } from './domain/workstream-close'
 import type { WorkstreamCoordination } from './domain/workstream-coordination'
 import { noteUndelivered } from './domain/workstream-decision-dispatch'
@@ -419,6 +420,7 @@ export async function dispatchWorkstreamTool(
           precedentId: z.string().nullable().optional()
         })
         .parse(args)
+      await applyAcceptedOwnerAnswers(context, services.db, req.projectKey)
       return toolOutcome(
         await services.decisions.settleDecision({
           projectKey: req.projectKey,

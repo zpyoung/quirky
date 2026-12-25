@@ -1,10 +1,12 @@
 import type { Context } from '@quirky/plugin-sdk'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 import { parseDecisionCorrelationId } from './workstream-decision-dispatch'
-import type { WorkstreamDecisions } from './workstream-decisions'
+import { WorkstreamDecisions } from './workstream-decisions'
+import { withinSyncDeadline } from './workstream-sync-deadline'
 
 const PAGE_SIZE = 50
 const MAX_PAGES_PER_TICK = 2
+const SETTLE_SYNC_MS = 5_000
 
 type Resolution = Awaited<ReturnType<Context['ownerApprovals']['changes']>>['items'][number]
 
@@ -64,6 +66,8 @@ export async function applyOwnerResolutions(input: {
   projectKey: string
   cursor: string | undefined
   shouldStop: () => boolean
+  /** Defaults to the tick's share of one run. */
+  maxPages?: number
 }): Promise<{ cursor: string | null; settled: number; remaining: boolean }> {
   const { db, decisions, ownerApprovals, acknowledge, projectKey, shouldStop } = input
   let cursor = input.cursor
@@ -84,7 +88,7 @@ export async function applyOwnerResolutions(input: {
       return false
     }
   }
-  for (let pages = 0; pages < MAX_PAGES_PER_TICK; pages += 1) {
+  for (let pages = 0; pages < (input.maxPages ?? MAX_PAGES_PER_TICK); pages += 1) {
     const requested = cursor
     const page = await ownerApprovals
       .changes({
@@ -130,4 +134,44 @@ export async function applyOwnerResolutions(input: {
     }
   }
   return stopped(true)
+}
+
+/**
+ * Run before settling here, so an answer the host already accepted wins. Best effort: one accepted
+ * after this read can still lose, and a host that can't be read in time doesn't block the answer.
+ * Saves only; the caller's settle or the job delivers, so a stuck delivery can't hold this up.
+ */
+export async function applyAcceptedOwnerAnswers(
+  context: Context,
+  db: WorkstreamsDb,
+  projectKey: string
+): Promise<void> {
+  const { ownerApprovals } = context
+  if (!ownerApprovals) {
+    return
+  }
+  const deadline = Date.now() + SETTLE_SYNC_MS
+  await applyOwnerResolutions({
+    db,
+    decisions: new WorkstreamDecisions(db, {}),
+    ownerApprovals: {
+      changes: (input) => withinSyncDeadline(deadline, () => ownerApprovals.changes(input))
+    },
+    ...(context.contracts?.['ownerApprovals.acknowledge'] === 1
+      ? {
+          acknowledge: (input) =>
+            withinSyncDeadline(deadline, async () => {
+              if (!ownerApprovals.acknowledge) {
+                throw new Error('owner_approvals_unavailable')
+              }
+              return ownerApprovals.acknowledge(input)
+            })
+        }
+      : {}),
+    projectKey,
+    cursor: undefined,
+    // the answer may sit behind hundreds of kept withdrawn and expired entries
+    maxPages: Number.POSITIVE_INFINITY,
+    shouldStop: () => Date.now() >= deadline
+  })
 }

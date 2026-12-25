@@ -185,6 +185,12 @@
         "consumers": ["quirky.pipelines", "lab.scope-consumer"]
       },
       {
+        "name": "scope.decisionStatus",
+        "version": 1,
+        "handler": "provide.scope.decisionStatus",
+        "consumers": ["quirky.pipelines"]
+      },
+      {
         "name": "scope.consult",
         "version": 2,
         "handler": "provide.scope.consult",

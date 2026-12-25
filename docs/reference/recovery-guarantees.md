@@ -131,7 +131,7 @@ whose agent isn't confirmed yet. **Read**
 | Stable key          | The operation id. A stage worker launches as `scope-worker:<operation>` and an orchestrator as `<operation>:orchestrator`                                                                                                                                                                                                                                                                                                                                                         |
 | Write order         | For a stage worker: receipt lookup → lease → request noted → earlier stage agent ended → worker limit → launch → session and receipt saved together ([worker start](../../plugins/workstreams/src/providers/scope-worker-start.ts)). For a stopped one-off: agents stopped → host lease, claim and scope released ([release](../../plugins/workstreams/src/providers/scope-lease-ops.ts)). For a new Workstream: the row and receipt commit first, then the orchestrator launches |
 | Lease or generation | 60-minute [scope lease](../../plugins/workstreams/src/providers/scope-lease-ops.ts), and the host's execution lease, which is only in memory. A one-off's lease is renewed when it is next used, unless a newer lease replaced it or it was released                                                                                                                                                                                                                              |
-| Recovery entry      | `job.tick`, which delivers settled answers again under a stable delivery id, asks open questions again after a restart, acknowledges each owner answer it has saved and [retries saved agent stops](../../plugins/workstreams/src/providers/scope-worker-stop.ts)                                                                                                                                                                                                                 |
+| Recovery entry      | `job.tick`, which delivers settled answers again under a stable delivery id, moves a question its liaison can no longer answer in time to you, asks open questions again after a restart, acknowledges each owner answer it has saved and [retries saved agent stops](../../plugins/workstreams/src/providers/scope-worker-stop.ts)                                                                                                                                               |
 | Observations        | The host's session records and the approval broker's events. An accepted owner answer stays on the host's Needs you item until it is acknowledged                                                                                                                                                                                                                                                                                                                                 |
 | Terminal states     | Closed. A decision ends as `settled`                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
@@ -211,6 +211,10 @@ a crashed iteration is retried once. So is a send that provably wrote nothing, u
 back: then the loop asks for you and waits. Any other failed send pauses the
 loop as `unverifiable`, and resuming sends the prompt again. **Test**: "after %s, %s leaves the outcome unknown" in
 [loop-agent-session.test.ts](../../src/main/fork-loops/loop-agent-session.test.ts).
+
+A loop allowed to resume at a usage-limit reset waits without creating a Needs you item and starts its next
+iteration once, a minute after the reset. A pause, a stop or a time cap during the wait holds. **Test**:
+[loop-limit-wait.test.ts](../../src/main/fork-loops/loop-limit-wait.test.ts).
 
 #### Loop checkpoints
 
@@ -345,8 +349,40 @@ Two results sit outside the table:
 | Saved cursor, now ahead of the Workstreams feed                                                 | Workstreams reads the feed again from the start, and replayed answers change nothing                                                                                                                                                     |
 | Scope lease, expired before the answer                                                          | The answer moves the run once. No agent starts for the next stage. If a commit landed since the card, the run asks again instead, unless something else has leased the scope since                                                       |
 | Workstreams or Pipelines, removed and restored                                                  | The answer waits on the feed and is applied once                                                                                                                                                                                         |
+| Host, with more than 50 other answers queued ahead, before Workstreams reads this one           | It is applied once. Each `job.tick` reads up to 100, so a long queue takes more than one                                                                                                                                                 |
 
 An answer a plugin has not acknowledged has no time limit while the plugin stays approved. It is discarded when you disable or uninstall the plugin or remove the project from it, and when the question's options or floor change. A plugin with 500 waiting can't ask a new question. A plugin without `ownerApprovals.acknowledge@1` confirms an answer by reading past it. **Test**: the recovery test above. After a downgrade the older release ignores the stored answer and asks again. **Read**.
+
+#### One answer across clients
+
+The desktop and a paired phone answer the same Needs you item. The first answer accepted wins, and the other
+client is refused and told which one that was. An answer given in the Workstreams panel or through
+`workstreams_decision_settle` first applies what the host has already accepted, so it gets `already_settled`
+instead of overruling it. **Fixture**:
+[shared-wait-route.unit.test.ts](../../tests/e2e/recovery/shared-wait-route.unit.test.ts).
+
+That read is best effort. If the host can't be read within 5 seconds, the panel's answer settles the question,
+and an answer the host accepts between the read and the save can still lose. In both cases Needs you still
+shows its own answer. **Fixture** for the unreadable host, **Read** for the rest.
+
+An accepted answer is `pending` on its item until Workstreams acknowledges it, which is at most about a
+minute while the plugin runs and its queue is short. Desktop and phone say it is waiting to be picked up, and
+the host tells connected clients when that changes. A client that only read past an answer leaves it
+`unconfirmed`, which is not shown as a problem. No item, alert or client frame carries the answer's text.
+
+#### Who answers a question next
+
+A question goes to you at once when the liaison is off, has no session or has no standing rule to cite, and
+always for irreversible and scope-change questions. Otherwise the liaison has 10 minutes; the next
+`job.tick` after that moves the question to Needs you, once. Nothing answers it for you, and an advisory
+question can still be settled by an agent citing a standing rule. The same holds in a stopped workstream and
+after a closed one is reopened. **Fixture**:
+[shared-wait-route.unit.test.ts](../../tests/e2e/recovery/shared-wait-route.unit.test.ts).
+
+A Pipeline run shows who answers its stage's question next, by when, and the decision ID, as of when the run
+was loaded. After you answer in Needs you, it says the question was sent there until Workstreams reads the
+answer, which can take about a minute. It is read-only: if Workstreams is older, not approved or slow, the line is left out and the run
+loads and moves as before. **Fixture**: the same file.
 
 ### A Pipeline gate check or decision request
 
@@ -482,6 +518,10 @@ Observed by a fixture or test and left as they are:
   [one-off-stop.unit.test.ts](../../tests/e2e/recovery/one-off-stop.unit.test.ts).
 - **A Workstream whose host exits during startup** reads as active, with no session and no reason, until its owner
   restarts it. That restart can start a second session, as described above.
+- **A panel answer can still overrule one accepted elsewhere**, in the two cases under
+  [One answer across clients](#one-answer-across-clients).
+- **An answer accepted just before its plugin is disabled or uninstalled is discarded**, and its item still
+  reads as answered. **Read**.
 - **A saved Issues workflow can't start a Workstream.** It sends `worktreeName` and `branchName`, which the
   [work-start contract](../../plugins/workstreams/src/contracts/work-start-v1.ts) rejects. The Start work picker
   uses another request and isn't affected.

@@ -28,7 +28,7 @@ export function appendSettledEvent(
       settledBy:
         role === 'liaison'
           ? 'liaison'
-          : actor === 'phone' || actor === 'paired-device'
+          : ['phone', 'paired-device', 'paired-desktop'].includes(actor)
             ? 'paired-device'
             : 'owner',
       actor

@@ -176,6 +176,16 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       return
     }
     const wsId = created.workstream.id
+    // without a liaison session and a standing rule, nobody but the owner could answer
+    const seated = db.getWorkstream('project:p1', wsId)!
+    seated.liaisonSessionId = 'liaison-session'
+    db.updateWorkstreamCas(seated, seated.revision)
+    const rule = decisions.addRule({
+      projectKey: 'project:p1',
+      workstreamId: wsId,
+      text: 'Prefer vitest for unit suites.',
+      actor: 'owner'
+    })
 
     // Irreversible floor routes straight to owner even when liaison is enabled
     const irr = await decisions.requestDecision({
@@ -239,12 +249,6 @@ describe('Workstreams fault injection: idempotency, races, stale answers, crashe
       requestedBy: 'orchestrator'
     })
     expect(routine.ok && routine.decision.state).toBe('awaiting-liaison')
-    const rule = decisions.addRule({
-      projectKey: 'project:p1',
-      workstreamId: wsId,
-      text: 'Prefer vitest for unit suites.',
-      actor: 'owner'
-    })
     if (routine.ok && rule.ok) {
       expect(
         await decisions.settleDecision({
@@ -811,7 +815,14 @@ describe('Workstreams owner question recovery', () => {
     const f = await approvalFixture()
     const ws = f.db.getWorkstream(projectKey, f.workstreamId)!
     ws.liaisonEnabled = true
+    ws.liaisonSessionId = 'liaison-session'
     f.db.updateWorkstreamCas(ws, ws.revision)
+    new WorkstreamDecisions(f.db, {}).addRule({
+      projectKey,
+      workstreamId: ws.id,
+      text: 'Prefer the smaller change.',
+      actor: 'owner'
+    })
     const decision = await filed(f)
     const pass = () =>
       f.worker().passToOwner({

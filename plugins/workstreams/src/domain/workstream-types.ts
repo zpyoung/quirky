@@ -83,6 +83,7 @@ export type UnsentReason = 'refused' | 'no_inbox' | 'unreachable'
 
 export const LIAISON_ROUTING_POLICY = {
   batchWindowMs: 180_000,
+  ownerFallbackMs: 600_000,
   requireOwnerForFloors: ['scope-change', 'irreversible'] as readonly DecisionFloor[],
   fallbackToOwnerNotice: 'Liaison unavailable; routed directly to owner.'
 }

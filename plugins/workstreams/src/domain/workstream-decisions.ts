@@ -12,6 +12,7 @@ import {
   trackFirstAsk,
   type AskOwnerOutcome
 } from './workstream-decision-dispatch'
+import { liaisonAnswersBy } from './workstream-liaison-fallback'
 import { appendSettledEvent } from './workstream-decision-event'
 import { discardRequest, returnToLiaison } from './workstream-decision-refusal'
 import { withdrawLeaseDecisions } from './workstream-decision-withdrawal'
@@ -111,11 +112,10 @@ export class WorkstreamDecisions {
       )
       return this.requestDecision(input)
     }
+    const now = this.nowMs()
     const mustAskOwner = input.consultation
       ? input.consultation.answerBy === 'owner'
-      : !ws.liaisonEnabled ||
-        (floor !== null && LIAISON_ROUTING_POLICY.requireOwnerForFloors.includes(floor))
-    const now = this.nowMs()
+      : liaisonAnswersBy(ws, { floor, requestedAt: now }) === null
     const decisionId = `dec_${randomUUID().replace(/-/g, '').slice(0, 10)}`
     const decision: WorkstreamDecision = {
       id: decisionId,

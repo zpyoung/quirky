@@ -9,7 +9,14 @@ import { acceptsTerminalReply } from '../../../src/shared/needs-you/needs-you-ty
 import { triggerError, triggerSelection } from '../platform/haptics'
 import { NeedsYouAnswerControls } from './NeedsYouAnswerControls'
 import { NeedsYouButton } from './NeedsYouButton'
-import { itemTitle, originParts, resolutionSummary, waitLabel } from './needs-you-item-text'
+import {
+  deliveryNote,
+  itemTitle,
+  originParts,
+  pickupNote,
+  resolutionSummary,
+  waitLabel
+} from './needs-you-item-text'
 import type { NeedsYouActionOutcome, NeedsYouAnswer } from './needs-you-operations'
 import { needsYouSourceTarget, type NeedsYouSourceTarget } from './needs-you-source-target'
 import { needsYouStyles as styles } from './needs-you-styles'
@@ -56,7 +63,7 @@ export function describeOutcome(outcome: NeedsYouActionOutcome): {
 } {
   switch (outcome.kind) {
     case 'done':
-      return { tone: 'message', text: 'Sent.' }
+      return { tone: 'message', text: deliveryNote(outcome.item) ?? 'Sent.' }
     case 'already-resolved':
       return { tone: 'message', text: resolutionSummary(outcome.item?.resolution) }
     case 'on-source':
@@ -127,6 +134,7 @@ export function NeedsYouRow({
 
   const onLayout = (event: LayoutChangeEvent): void => onLayoutY(event.nativeEvent.layout.y)
   const origin = originParts(item)
+  const pickup = pickupNote(item)
 
   return (
     <View
@@ -156,6 +164,7 @@ export function NeedsYouRow({
           </Text>
         ) : null}
         {(item.kind === 'chat-prompt' ||
+          item.kind === 'workstream-decision' ||
           consentReview ||
           acceptsTerminalReply(item) ||
           (item.kind === 'ci-failing' && item.blocked)) &&
@@ -171,7 +180,10 @@ export function NeedsYouRow({
           </Text>
         ) : null}
         {row.ended ? (
-          <Text style={styles.message}>{resolutionSummary(item.resolution)}</Text>
+          <>
+            <Text style={styles.message}>{resolutionSummary(item.resolution)}</Text>
+            {pickup !== null ? <Text style={styles.message}>{pickup}</Text> : null}
+          </>
         ) : (
           <>
             {held ? <Text style={styles.heldTag}>Avatar is on it</Text> : null}
