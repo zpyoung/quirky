@@ -121,6 +121,7 @@ export function RuntimePluginMainTab({
     }
     let cancelled = false
     let generation = 0
+    let wasReady = false
     let unsubscribe: (() => void) | undefined
     const unavailable = () => {
       if (!cancelled) {
@@ -187,9 +188,11 @@ export function RuntimePluginMainTab({
                 connection.push(frame.data.push)
               }
             } else {
-              if (frame.data.type === 'changed') {
+              // The host drops a panel's session with its connection, so a reconnect needs a new one.
+              if (frame.data.type === 'changed' || wasReady) {
                 connection.changed()
               }
+              wasReady = true
               void refresh()
             }
           },
