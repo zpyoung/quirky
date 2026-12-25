@@ -51,13 +51,13 @@ stages:
 
 A stage with rounds can set it for each side (`rounds.check.handoff`, `rounds.fix.handoff` or `rounds.agent.handoff`). The policy, but not the resources, can also be chosen in the visual editor.
 
-| Policy          | A new session gets                                                                                                 |
-| --------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `continue`      | Nothing new: the agent that is running is kept. If it is lost, the start is a `handoff`                            |
-| `handoff`       | Verified failures, the stage's check, its `inputs`, the approved resources, and short notes marked as not verified |
-| `evidence-only` | Verified failures and the stage's check. Of the resources, only required ones                                      |
-| `clean`         | The stage's `inputs` and the approved resources, but no failures                                                   |
-| `adaptive`      | One of these, by how the last attempt went: kept while commits change, less context when it stops helping          |
+| Policy          | A new session gets                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `continue`      | Nothing new: the agent that is running is kept. If it is lost, or the owner answers with a note, the start is a `handoff` |
+| `handoff`       | Verified failures, the stage's check, its `inputs`, the approved resources, and short notes marked as not verified        |
+| `evidence-only` | Verified failures and the stage's check. Of the resources, only required ones                                             |
+| `clean`         | The stage's `inputs` and the approved resources, but no failures                                                          |
+| `adaptive`      | One of these, by how the last attempt went: kept while commits change, less context when it stops helping                 |
 
 - **Always passed on:** the goal, the acceptance criteria, the stage's instructions and the text the owner sent the stage back with. Each owner note reaches a side once.
 - **Never passed on:** transcripts, findings written for evaluators, or what a resource's provider marks as private.

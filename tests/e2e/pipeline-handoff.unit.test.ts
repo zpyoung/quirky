@@ -301,6 +301,56 @@ describe('pipeline handoffs', () => {
     expect((await f.handOver(f.starts.length - 1)).outcome).toBe('passed')
   })
 
+  it('repeats an interrupted start word for word after its agent has begun to work', async () => {
+    const f = new HandoffRun()
+    await f.start({ handoff: { policy: 'evidence-only' }, gate: { ...shellGate, attempts: 5 } })
+    f.output = 'one failure'
+    await f.handOver(0)
+    f.workstreams.faults.failNextStartWorkerWithTimeout = true
+    await f.tick()
+    f.commit += 1
+    f.uncommitted = ['parser.ts']
+    await f.tick()
+    expect(f.starts).toHaveLength(3)
+    expect(f.starts[2]).toEqual(f.starts[1])
+    expect(f.stage.sessions).toHaveLength(2)
+  })
+
+  it('describes the files again when a start was refused', async () => {
+    const f = new HandoffRun()
+    await f.start({ handoff: { policy: 'evidence-only' }, gate: { ...shellGate, attempts: 5 } })
+    f.output = 'one failure'
+    await f.handOver(0)
+    f.workstreams.faults.peerOfflineHostIds = new Set([f.starts[0]?.hostId ?? ''])
+    await f.tick()
+    f.uncommitted = ['parser.ts']
+    await f.tick()
+    expect(f.starts).toHaveLength(3)
+    expect(f.starts[2]?.prompt).toContain('uncommitted changes no check has read')
+  })
+
+  it('gives an answered note to a new agent even when the last one could go on', async () => {
+    const f = new HandoffRun()
+    await f.start({ handoff: { policy: 'continue' } })
+    f.output = 'one failure'
+    await f.handOver(0)
+    await f.answer('keep-trying', 'Try the lexer first')
+    await f.tick()
+    expect(f.starts).toHaveLength(2)
+    expect(f.starts[1]?.prompt).toContain('Try the lexer first')
+  })
+
+  it('does not count a send-back as an agent that was lost', async () => {
+    const f = new HandoffRun()
+    await f.start({ handoff: { policy: 'clean' }, gate: { kind: 'approval' } })
+    await f.handOver(0)
+    f.loseSession()
+    await f.answer('send-back', 'Rename the flag')
+    expect(f.starts).toHaveLength(2)
+    expect(f.stage.sessions.at(-1)?.relaunchOf).toBeNull()
+    expect(f.stage.relaunches).toBe(0)
+  })
+
   it('starts nothing when the run is stopped while the handoff is being prepared', async () => {
     const f = new HandoffRun()
     const [required] = HANDOFF_SCENARIO.resources

@@ -249,8 +249,9 @@ one-off runs only.
 
 - **Write order.** Start and the attempt it belongs to saved on the stage → `scope.startWorker` → session and
   manifest saved with the run ([start](../../plugins/pipelines/src/engine/stage-launch.ts)).
-- **After an exit.** The operation ID depends on the sessions already recorded, so the next tick repeats the same
-  request and Workstreams answers with the same receipt. One session starts.
+- **After an exit.** The operation ID depends on the sessions already recorded, and the instructions are saved
+  with the start until it is answered, so the next tick repeats the same request word for word and Workstreams
+  answers with the same receipt. One session starts.
 - **Late results.** Once the start is saved, a hand-over or review naming an older handoff is refused
   ([check](../../plugins/pipelines/src/engine/stage-handoff-late-results.ts)). An agent that leaves its ID out is
   not recognized as late.

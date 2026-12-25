@@ -90,12 +90,6 @@ export class LoopIterationHandoff {
       return open
     }
     const last = prompted.at(-1)
-    // earlier attempts at this iteration never settled, so what the user told them still applies
-    for (const { n, steerNoteIds } of this.records) {
-      if (n === ctx.n) {
-        deps.handoffs.records.releaseSteerNotes(ctx.loop.id, steerNoteIds)
-      }
-    }
     const { runtime } = deps
     const live = pane !== null && runtime.getPtyLivenessVerdict?.(pane.ptyId)?.status !== 'exited'
     const unused = live && this.isUnused(last)
@@ -123,6 +117,7 @@ export class LoopIterationHandoff {
       }),
       recommendation: deps.handoffs.advice?.(ctx.loop.id) ?? null
     })
+    this.releaseUnsettledNotes()
     ctx.before = ctx.targets ? await deps.tools.snapshotTree(ctx.targets.workspace) : null
     await this.refresh()
     const handoff = this.compose([])
@@ -229,6 +224,18 @@ export class LoopIterationHandoff {
       throw new Error('This handoff was not prepared')
     }
     this.save({ ...this.record, ...patch })
+  }
+
+  /** Earlier attempts at this iteration never settled, so a new session still needs their notes. */
+  private releaseUnsettledNotes(): void {
+    const { ctx, deps, resolution } = this
+    const continues = resolution.status === 'ready' && resolution.effective === 'continue'
+    for (const { n, state, paneKey, steerNoteIds } of this.records) {
+      const hasThem = continues && state === 'sent' && paneKey === ctx.loop.paneKey
+      if (n === ctx.n && !hasThem) {
+        deps.handoffs.records.releaseSteerNotes(ctx.loop.id, steerNoteIds)
+      }
+    }
   }
 
   /** A replaced session that could not be closed may still be working, so nothing starts beside it. */

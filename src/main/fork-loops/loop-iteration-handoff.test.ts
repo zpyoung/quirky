@@ -183,6 +183,21 @@ describe('what a replacement worker is given', () => {
     })
   })
 
+  it('never vouches for a file it can only read as text', async () => {
+    const harness = createHandoffHarness(
+      { policy: 'clean', artifacts: [{ path: 'docs/plan.pdf' }] },
+      { config: { caps: { maxIterations: 1 } } }
+    )
+    harness.logFiles.set('/work/docs/plan.pdf', '%PDF \uFFFD')
+
+    await harness.run()
+
+    expect(manifests(harness)[0]?.audit.withheld).toContainEqual({
+      id: 'artifact-0',
+      reason: 'binary_not_checked'
+    })
+  })
+
   it('pauses with a reason before opening a session when a required resource is withdrawn', async () => {
     const [required] = HANDOFF_SCENARIO.resources
     const harness = createHandoffHarness(
@@ -382,6 +397,31 @@ describe('user notes', () => {
     const received = harness.prompts.map(({ prompt }) => prompt.includes('MARKER-STEERING'))
     expect(received).toEqual([true, false])
     expect(harness.store.takePendingSteerNotes('loop-1', 9)).toEqual([])
+  })
+})
+
+describe('a conversation that goes on after a restart', () => {
+  it('does not get a note a second time', async () => {
+    const options: HarnessOptions = { config: { caps: { maxIterations: 1 } } }
+    const first = createHandoffHarness({ policy: 'continue' }, options)
+    first.store.addSteerNote('loop-1', 'MARKER-STEERING')
+    first.steps.push(() => {
+      void first.driver.shutdown()
+      return { kind: 'aborted' }
+    })
+    await first.run()
+    expect(first.prompts[0]?.prompt).toContain('MARKER-STEERING')
+
+    const second = createHandoffHarness(
+      { policy: 'continue' },
+      { ...options, database: first.database }
+    )
+    second.store.updateLoop('loop-1', { state: 'running', pauseReason: null })
+    await second.run()
+
+    expect(manifests(second).at(-1)?.policy.effective).toBe('continue')
+    expect(second.prompts.map(({ handle }) => handle)).toEqual(['term-0'])
+    expect(second.prompts[0]?.prompt).not.toContain('MARKER-STEERING')
   })
 })
 

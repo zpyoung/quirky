@@ -98,7 +98,12 @@ export function nextStageSession(
   const side = checked ? sideAfter(stage, state, last) : sentBack ? author : last.role
   return {
     side,
-    relaunchOf: lost && side === last.role ? last.sessionId : null,
-    canKeep: !sentBack && last.endedAt === null && (last.role === 'check') === (side === 'check')
+    relaunchOf: lost && !sentBack && side === last.role ? last.sessionId : null,
+    // a running agent is sent nothing more, so an answer needs a new one
+    canKeep:
+      !sentBack &&
+      last.endedAt === null &&
+      (last.role === 'check') === (side === 'check') &&
+      undeliveredSteering(state, last.memberKey, side).length === 0
   }
 }

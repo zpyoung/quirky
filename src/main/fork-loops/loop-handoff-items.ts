@@ -65,7 +65,13 @@ async function artifactItem(
       const entry = await workspace.fs.stat(absolute)
       problem = entry.type !== 'file' ? 'not_a_file' : null
       problem ??= entry.size > ARTIFACT_BYTES_LIMIT ? 'too_large' : null
-      found = problem ? null : sha256Of((await workspace.fs.readFile(absolute)).content)
+      if (problem === null) {
+        const { content, isBinary } = await workspace.fs.readFile(absolute)
+        // hosts read files as text, so the digest of anything else would not describe its bytes
+        const isText = !isBinary && !content.includes('\uFFFD')
+        found = isText ? sha256Of(content) : null
+        problem = isText ? null : 'binary_not_checked'
+      }
     } catch {
       problem = 'missing'
     }

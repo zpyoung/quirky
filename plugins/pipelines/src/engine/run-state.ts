@@ -205,7 +205,13 @@ export type StageRunState = {
   openedAt: string | null
   finishedAt: string | null
   /** The newest start asked for, saved first, so a session it replaces can't report a late result. */
-  startingHandoff?: { id: string; attempt: number; steering: string[] }
+  startingHandoff?: {
+    id: string
+    attempt: number
+    steering: string[]
+    /** What was asked for while the answer is unknown: the host refuses the same start with other text. */
+    unanswered?: { manifest: HandoffManifest; text: string }
+  }
   /** The failed attempt after which the running session was left to go on. */
   keptSession?: { attempts: number; requested: HandoffPolicy; reason: string }
 }

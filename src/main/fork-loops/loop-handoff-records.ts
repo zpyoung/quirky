@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { HandoffManifest } from '../../packages/plugin-sdk/handoff'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import { HandoffManifestSchema } from '../../shared/fork-loops/loop-handoff'
+import type Database from '../sqlite/sync-database'
 import { parseJson, type LoopDatabase } from './loop-database'
 import { writeLoopRecords } from './loop-database-write'
 
@@ -94,4 +95,17 @@ export class LoopHandoffRecords {
       }
     })
   }
+}
+
+/** Drops what ended loops recorded for iterations that are no longer kept. */
+export function pruneHandoffs(db: Database.Database): void {
+  db.exec(
+    `DELETE FROM handoffs
+     WHERE loop_id IN (SELECT id FROM loops WHERE state IN ('completed', 'stopped'))
+       AND NOT EXISTS (
+         SELECT 1 FROM iterations
+         WHERE iterations.loop_id = handoffs.loop_id
+           AND iterations.n = handoffs.n AND iterations.attempt = handoffs.attempt
+       )`
+  )
 }

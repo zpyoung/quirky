@@ -146,6 +146,7 @@ export async function launchStageWorkerForRun(
       attempt: stageState.attempts + 1,
       steering: []
     })
+  const askedBefore = start !== undefined && start === stageState.startingHandoff
   if (start) {
     // Saved before the start: from here on, the session this replaces can't report a result.
     const savedAt = run.revision
@@ -175,6 +176,13 @@ export async function launchStageWorkerForRun(
     interactive: stage.interactive
   })
   if (started.status !== 'started') {
+    // an earlier ask may still have started one, so only a first refusal frees the text
+    if (!askedBefore && stageState.startingHandoff?.unanswered) {
+      const savedAt = run.revision
+      delete stageState.startingHandoff.unanswered
+      run.revision += 1
+      deps.runs.commitRun(run, savedAt)
+    }
     replay.recordRefusedLaunch(run, stage, member, attemptKey, started.code, deps.nowIso())
     throw new Error(`worker_start_refused:${started.code}: ${started.reason}`)
   }
@@ -189,6 +197,7 @@ export async function launchStageWorkerForRun(
     throw new Error('stale_run_revision')
   }
   const freshStage = fresh.stages[stage.id]!
+  delete freshStage.startingHandoff?.unanswered
   freshStage.sessions.push({
     sessionId: started.sessionId,
     role: input.role,
@@ -304,7 +313,10 @@ async function planHandoff(
     )
   }
   const id = startKey(run.runId, input.operationId)
-  const interrupted = state.startingHandoff?.id === id ? state.startingHandoff : null
+  const interrupted =
+    state.startingHandoff?.id === id && state.startingHandoff.unanswered
+      ? state.startingHandoff
+      : null
   // An interrupted start may already have reached the agent, so it can't take in newer answers.
   const steering = undeliveredSteering(state, member.memberKey, input.role).filter(
     ({ decisionId }) => !interrupted || interrupted.steering.includes(decisionId)
@@ -332,11 +344,12 @@ async function planHandoff(
         )
       : file('handoff-paused', handoffPausedBody(stage, config, handoff), [handoff.reason])
   }
+  const { manifest, text } = interrupted?.unanswered ?? handoff
   return {
-    manifest: handoff.manifest,
-    text: handoff.text,
+    manifest,
+    text,
     workspace,
-    resources: handoff.manifest.inputs.flatMap(({ kind, source, digest }): SuppliedResource[] =>
+    resources: manifest.inputs.flatMap(({ kind, source, digest }): SuppliedResource[] =>
       kind === 'resource' && source?.revision
         ? [
             {
@@ -357,7 +370,8 @@ async function planHandoff(
     start: interrupted ?? {
       id,
       attempt: state.attempts + 1,
-      steering: steering.map(({ decisionId }) => decisionId)
+      steering: steering.map(({ decisionId }) => decisionId),
+      unanswered: { manifest, text }
     }
   }
 }

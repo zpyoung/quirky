@@ -11,6 +11,7 @@ import type {
 import type { LoopState, QueueOp } from '../../shared/fork-loops/loop-types'
 import type Database from '../sqlite/sync-database'
 import { encodeCheckpointPauseReason } from './loop-checkpoint-schema'
+import { pruneHandoffs } from './loop-handoff-records'
 import { encodeHandoffPauseReason } from './loop-handoff-schema'
 import {
   boundCheck,
@@ -404,6 +405,7 @@ export class LoopStore {
              )`
         )
         .run(keep)
+      pruneHandoffs(db)
       pruneObservations(db, null)
       return Number(result.changes)
     })
