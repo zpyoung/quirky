@@ -124,6 +124,12 @@ isn't. A version of Quirky that can't read this on the record doesn't start the 
 `sessions.limits@1` starts it as an ordinary chat if a person writes in it.
 **Test**: [plugin-chat-isolation.test.ts](../../src/main/plugins/plugin-chat-isolation.test.ts).
 
+A message that a plugin sends with `sessions.continue@1` gets its ID in `plugin-chat-continues.json` before it is
+sent, and the chat saves it before its agent starts. A repeat after an exit sends it under that ID or finds it
+there, so it is sent once. A lower cost limit is saved on the chat's record only after the agent that ran with the
+old one is proven gone, and before the message is sent.
+**Test**: [plugin-chat-continues.test.ts](../../src/main/plugins/plugin-chat-continues.test.ts).
+
 ### Child work of a plugin run
 
 A plugin that requires `sessions.children@1` saves its run's children in

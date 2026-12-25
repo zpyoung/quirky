@@ -628,6 +628,7 @@ it.each([
       setTitle: vi.fn(),
       startChat: vi.fn(),
       readChat: vi.fn(),
+      continueChat: vi.fn(),
       accessSupport: vi.fn(),
       agents: vi.fn(),
       send: vi.fn()

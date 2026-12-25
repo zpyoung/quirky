@@ -65,6 +65,7 @@ function asSessionMethod(method: string): SessionOperationMethod | null {
     case 'sessions.list':
     case 'sessions.send':
     case 'sessions.startChat':
+    case 'sessions.continueChat':
     case 'sessions.readChat':
     case 'sessions.accessSupport':
       return method
@@ -241,7 +242,7 @@ export function dispatchGenericHostContractMethod(
       deps.leases,
       check,
       deps.authorizeSessionLaunch,
-      (params) => childTasks.launchProblem(params)
+      childTasks
     )
   }
   const leaseMethod = asLeaseMethod(method)

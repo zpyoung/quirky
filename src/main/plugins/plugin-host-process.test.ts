@@ -367,7 +367,7 @@ describe('startPluginWorker', () => {
     expect(executeHostCall).toHaveBeenCalledOnce()
   })
 
-  it.each(['sessions.launch', 'sessions.startChat'])(
+  it.each(['sessions.launch', 'sessions.startChat', 'sessions.continueChat'])(
     'keeps admitted %s authorization while refusing new calls after its invocation returns',
     async (method) => {
       const child = new FakeChild()

@@ -73,7 +73,7 @@ export const sessionReadChatResult = z.discriminatedUnion('found', [
     }),
     /** Null for a chat started without limits. */
     limits: sessionLimitStateSchema.nullable(),
-    /** Something besides the first prompt was sent, so the work isn't that prompt's alone. */
+    /** Something besides the plugin's first prompt and `continueChat` messages was sent. */
     hasOtherMessages: z.boolean()
   })
 ])

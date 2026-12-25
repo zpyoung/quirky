@@ -33,6 +33,28 @@ export type SessionChatsContext = {
       }
     | { status: 'refused'; code: string; reason: string }
   >
+  /**
+   * Sends one more message in a chat that `startChat` started for this plugin, and starts its agent
+   * again in its saved conversation if it ended, or refuses with `conversation_lost`. Not proven yet
+   * with a signed-in agent. Never answers a question. Requires sessions.continue@1.
+   */
+  continueChat(input: {
+    operationId: string
+    projectKey: string
+    sessionId: string
+    prompt: string
+    leaseId?: string
+    /** A lower total for the whole chat, never a higher one. Requires sessions.limits@1. */
+    costMicros?: number
+  }): Promise<
+    | {
+        status: 'continued'
+        sessionId: string
+        /** Set on a repeat when the agent never received the message. */
+        promptDelivered?: false
+      }
+    | { status: 'refused'; code: string; reason: string }
+  >
   /** Reads a chat that `startChat` started for this plugin. */
   readChat(input: { projectKey: string; sessionId: string }): Promise<
     | { found: false }
@@ -65,7 +87,7 @@ export type SessionChatsContext = {
           /** Known spend above the limit; null while the cost is unknown. */
           overrunMicros: number | null
         } | null
-        /** Something besides the first prompt was sent, so the work isn't that prompt's alone. */
+        /** Something besides the first prompt and `continueChat` messages was sent in the chat. */
         hasOtherMessages: boolean
       }
   >

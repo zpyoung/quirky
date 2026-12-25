@@ -43,7 +43,12 @@ export const MODEL = 'claude-opus-4-5'
 export const CLAUDE_SESSION = '5348c19f-6a54-4c2e-9c68-9c2b1a3d4e5f'
 
 export function plugin(
-  contracts: readonly string[] = ['sessions.chats', 'sessions.limits', 'sessions.isolated'],
+  contracts: readonly string[] = [
+    'sessions.chats',
+    'sessions.limits',
+    'sessions.isolated',
+    'sessions.continue'
+  ],
   pluginId = 'evaluations'
 ): ValidDiscoveredPlugin {
   const pluginKey = `lab.${pluginId}`
@@ -84,7 +89,7 @@ export function plugin(
   return authorized
 }
 
-const catalog = async () => ({
+export const catalog = async () => ({
   projects: [{ id: 'a', displayName: 'a', sourceRepoIds: ['repo-a'] }],
   groups: [],
   folders: [],
@@ -100,7 +105,7 @@ const store = {
 } as never
 
 export let rig: RestTestRig
-let owner: ReturnType<typeof sessionsOwner>
+export let owner: ReturnType<typeof sessionsOwner>
 export let detachForRestart: ReturnType<typeof vi.fn<() => Promise<boolean>>>
 
 function hostDeps() {
@@ -132,7 +137,7 @@ function startOwner(): void {
       agent: input.agent,
       accountHome:
         input.agent === 'claude'
-          ? { variable: 'CLAUDE_CONFIG_DIR', path: '/host/.claude' }
+          ? { variable: 'CLAUDE_CONFIG_DIR', path: join(rig.root, 'claude-home') }
           : { variable: 'CODEX_HOME', path: '/host/.codex' },
       options: { ...input.options },
       runtimeKind: 'native'
@@ -204,15 +209,24 @@ export function installPluginChatRig(): void {
   })
 }
 
-export function dispatch(method: SessionOperationMethod, input: object, who = plugin()) {
+type DispatchChecks = Parameters<typeof dispatchScopedSessionOperation>
+
+export function dispatch(
+  method: SessionOperationMethod,
+  input: object,
+  who = plugin(),
+  checks: { leases?: DispatchChecks[5]; check?: () => void; childTasks?: DispatchChecks[8] } = {}
+) {
   return dispatchScopedSessionOperation(
     who,
     method,
     input,
     catalog,
     owner,
-    new PluginExecutionLeaseRegistry(),
-    () => {}
+    checks.leases ?? new PluginExecutionLeaseRegistry(),
+    checks.check ?? (() => {}),
+    undefined,
+    checks.childTasks
   )
 }
 

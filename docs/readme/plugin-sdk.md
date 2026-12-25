@@ -525,8 +525,8 @@ With `sessions.chats@1`:
 - `cost.micros` is what the chat's own turns cost so far, in millionths of a US dollar. Treat
   it as final only when `isComplete` is true. An agent that reports no cost has the quality
   `unavailable`.
-- `hasOtherMessages` is true once anything but the first prompt was sent in the chat, whoever
-  sent it, your own `send` included.
+- `hasOtherMessages` is true once anything but the first prompt and your `continueChat` messages
+  was sent in the chat, whoever sent it, your own `send` included.
 - `permissionMode` is `agent-default` for an agent whose chats offer no modes.
 
 With `sessions.limits@1`, `startChat` also takes `limits: { costMicros?, activeMs? }`:
@@ -582,6 +582,28 @@ chat anything it must not find out.
 `ctx.sessions.accessSupport({ projectKey, agent })` says whether an agent can be isolated here, and
 in `reason` why not or what isn't proven. `filesOutsideWorkspace` is `'not-denied'` until that
 proof exists. `readOnlyTools` is `null`: Quirky can't hold a chat to tools that only read yet.
+
+With `sessions.continue@1`,
+`ctx.sessions.continueChat({ operationId, projectKey, sessionId, prompt, leaseId?, costMicros? })`
+sends one more message in a chat that your plugin started in that project with `startChat`:
+
+- The chat keeps its workspace, agent, model, limits and isolation. If its agent has ended, Quirky
+  starts it again with the saved conversation. If that conversation is gone, or a person cleared
+  the chat or gave it to another agent, the call is refused with `conversation_lost`: it never
+  starts an empty conversation instead. Only Claude's and Codex's saved conversations can be checked, so
+  other agents are only continued while they still run.
+- It is refused with `not_ready` while the agent works or the chat waits for a person. It never
+  answers a question or a permission request.
+- `costMicros` needs `sessions.limits@1`. It is a new, lower total for the whole chat. A higher one
+  is refused with `limit_raised`, and the deadline never moves. To lower it, Quirky first ends an
+  agent that still runs. `limit_reached` and `spend_unknown` say why a limited chat can't go on.
+- The same `operationId` sends one message, also after a restart, and is refused with another
+  message. On a repeat, `promptDelivered: false` means that the agent never received it. Quirky
+  doesn't send it again.
+- A prompt can't start with a slash, because agents read that as a command.
+
+This is tested with a scripted agent only. No test on a Mac where Claude or Codex is signed in has
+shown yet that an agent which was ended and continued still knows the chat's earlier messages.
 
 `workspaces.createWorktree` uses `branch` as the exact branch name, and the same
 `operationId` returns the same worktree.
@@ -1657,6 +1679,8 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
 - `sessions.isolated@1` (`sessions:manage`, needs `sessions.chats@1`): start such a chat without
   the person's own settings and keys. Not proven on a signed-in Mac yet. See
   [Agent sessions](#agent-sessions).
+- `sessions.continue@1` (`sessions:manage`, needs `sessions.chats@1`): send one more message in
+  such a chat, within the limits it has. See [Agent sessions](#agent-sessions).
 - `sessions.children@1` (`sessions:manage`, needs `sessions@1`): save which sessions a run
   is waiting for, stop them in order, and share one budget between them. See
   [Child work](#child-work).

@@ -32,6 +32,7 @@ it('lists what answers and says why the rest does not', async () => {
       setTitle: unused,
       startChat: unused,
       readChat: unused,
+      continueChat: unused,
       accessSupport: unused,
       list: unused,
       send: unused,

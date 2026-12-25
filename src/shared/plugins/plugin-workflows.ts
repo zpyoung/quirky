@@ -70,6 +70,7 @@ import {
 } from './workspace-operations'
 import * as checks from './plugin-check-contract'
 import { sessionAccessSupportParams, sessionAccessSupportResult } from './session-access'
+import { sessionContinueChatParams, sessionContinueChatResult } from './session-continuation'
 import {
   sessionReadChatParams,
   sessionReadChatResult,
@@ -302,6 +303,13 @@ export const workflowMethods = [
     true,
     sessionStartChatParams,
     sessionStartChatResult
+  ),
+  method(
+    'sessions.continueChat',
+    'sessions:manage',
+    true,
+    sessionContinueChatParams,
+    sessionContinueChatResult
   ),
   method(
     'sessions.readChat',

@@ -4,6 +4,7 @@
 import {
   isLimitedAgentSession,
   readAgentSessionLaunchBounds,
+  type AgentSessionLaunchBounds,
   type AgentSessionLimitEnd
 } from '../../../shared/agent-session-launch-bounds'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session-queued-submission'
@@ -45,6 +46,57 @@ export async function recordAgentSessionLimitEnd(
   })
 }
 
+type LimitJournal = Pick<AgentSessionJournal, 'snapshot' | 'submissions'>
+
+/** Why a limited chat can't go on. */
+export type AgentSessionLimitProblem = {
+  code: 'limit_reached' | 'spend_unknown'
+  message: string
+  /** The time ran out before the chat used anything, so no stop has recorded it. */
+  isUnusedAtDeadline?: true
+}
+
+/** What a limited chat may still spend, in USD where its cost is limited, or why it can't go on. */
+export function limitedAgentSessionAllowance(
+  bounds: AgentSessionLaunchBounds,
+  journal: LimitJournal
+): { budgetUsd: number | undefined } | { problem: AgentSessionLimitProblem } {
+  const reached = (message: string) => ({ problem: { code: 'limit_reached' as const, message } })
+  if (bounds.endedBy === 'cost' || bounds.endedBy === 'time') {
+    return reached(`This chat was ended by its ${bounds.endedBy} limit.`)
+  }
+  const spend = agentSessionSpend(journal.snapshot().items)
+  // Wall clock, not the host's clock: a paused clock must not lengthen the time.
+  if (bounds.deadlineAt !== undefined && bounds.deadlineAt <= Date.now()) {
+    const { problem } = reached('The time limit of this chat has passed.')
+    return spend.isKnown || spend.isMissing
+      ? { problem }
+      : { problem: { ...problem, isUnusedAtDeadline: true } }
+  }
+  if (bounds.costMicros === undefined) {
+    return { budgetUsd: undefined }
+  }
+  const isLost = journal
+    .submissions()
+    .some(
+      (submission) =>
+        submission.dispatchState === 'unknown' ||
+        (submission.dispatchState === 'pending' && !isQueuedAgentJournalSubmission(submission))
+    )
+  if (spend.isMissing || isLost) {
+    return {
+      problem: {
+        code: 'spend_unknown',
+        message: 'Quirky does not know what this chat has spent.'
+      }
+    }
+  }
+  const leftMicros = bounds.costMicros - Math.ceil(spend.usd * MICROS_PER_USD)
+  return leftMicros <= 0
+    ? reached('The cost limit of this chat is spent.')
+    : { budgetUsd: leftMicros / MICROS_PER_USD }
+}
+
 /**
  * Every start of an agent passes here, one a person asked for too. A limited chat with nothing
  * left, or whose spend can't be told, starts nothing. Answers what the agent may spend, in USD.
@@ -55,7 +107,7 @@ export async function admitLimitedAgentSessionStart(
     chatLimits?: StructuredAgentSessionLimitEndings
   },
   record: AgentSessionRecord,
-  openJournal: () => Promise<Pick<AgentSessionJournal, 'snapshot' | 'submissions'>>
+  openJournal: () => Promise<LimitJournal>
 ): Promise<number | undefined> {
   const bounds = readAgentSessionLaunchBounds(record)
   if (bounds === null) {
@@ -64,35 +116,12 @@ export async function admitLimitedAgentSessionStart(
   if (bounds === 'unreadable') {
     throw limitReached('This chat has limits this version of Quirky cannot read.')
   }
-  if (bounds.endedBy === 'cost' || bounds.endedBy === 'time') {
-    throw limitReached(`This chat was ended by its ${bounds.endedBy} limit.`)
-  }
-  const journal = await openJournal()
-  const spend = agentSessionSpend(journal.snapshot().items)
-  // Wall clock, not the host's clock: a paused clock must not lengthen the time.
-  if (bounds.deadlineAt !== undefined && bounds.deadlineAt <= Date.now()) {
-    if (!spend.isKnown && !spend.isMissing) {
+  const allowance = limitedAgentSessionAllowance(bounds, await openJournal())
+  if ('problem' in allowance) {
+    if (allowance.problem.isUnusedAtDeadline) {
       await recordAgentSessionLimitEnd(deps.store, record.sessionId, 'time')
     }
-    throw limitReached('The time limit of this chat has passed.')
-  }
-  let budgetUsd: number | undefined
-  if (bounds.costMicros !== undefined) {
-    const isLost = journal
-      .submissions()
-      .some(
-        (submission) =>
-          submission.dispatchState === 'unknown' ||
-          (submission.dispatchState === 'pending' && !isQueuedAgentJournalSubmission(submission))
-      )
-    if (spend.isMissing || isLost) {
-      throw limitReached('Quirky does not know what this chat has spent.')
-    }
-    const leftMicros = bounds.costMicros - Math.ceil(spend.usd * MICROS_PER_USD)
-    if (leftMicros <= 0) {
-      throw limitReached('The cost limit of this chat is spent.')
-    }
-    budgetUsd = leftMicros / MICROS_PER_USD
+    throw limitReached(allowance.problem.message)
   }
   if (bounds.endedBy !== undefined) {
     await deps.store.transitionHandoff(record.sessionId, (latest) => {
@@ -103,7 +132,7 @@ export async function admitLimitedAgentSessionStart(
   if (bounds.deadlineAt !== undefined) {
     deps.chatLimits?.watch(record.sessionId, bounds.deadlineAt)
   }
-  return budgetUsd
+  return allowance.budgetUsd
 }
 
 /** A change that would let a limited chat escape or lose count of its limits; null for any other chat. */

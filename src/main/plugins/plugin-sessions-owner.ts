@@ -31,6 +31,7 @@ import {
   type LaunchRow,
   type StartedSession
 } from './plugin-session-launches'
+import { chatContinuer } from './plugin-chat-continues'
 import { chatSessionLauncher, type SessionLaunchRequest } from './plugin-chat-sessions'
 import { endLeftoverLimitedChats } from './plugin-session-deadlines'
 import { chatAccessSupport } from './plugin-chat-isolation'
@@ -188,6 +189,7 @@ export function sessionsOwner(
   }
 
   const chats = chatSessionLauncher(runtime, host, launches, launchRequest)
+  const continues = chatContinuer(store, runtime, host, launches, profileDirectory)
 
   const rename = async (session: StartedSession, handle: string, title: string) => {
     if (session.surface === 'chat') {
@@ -369,8 +371,12 @@ export function sessionsOwner(
 
     async readChat(pluginKey, params) {
       const row = await findLaunched(pluginKey, params.projectKey, params.sessionId)
-      return row ? readPluginChat(runtime, row) : { found: false }
+      return row
+        ? readPluginChat(runtime, row, await continues.messageIds(params.sessionId))
+        : { found: false }
     },
+
+    continueChat: continues.continueChat,
 
     accessSupport: (agent) => chatAccessSupport(runtime, agent),
 

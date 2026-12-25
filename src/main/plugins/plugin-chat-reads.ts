@@ -19,7 +19,9 @@ const MICROS_PER_USD = 1_000_000
 /** Never answers a question or starts the agent. */
 export async function readPluginChat(
   runtime: QuirkyRuntimeService,
-  launch: LaunchRow
+  launch: LaunchRow,
+  /** The messages the plugin sent with `continueChat`. */
+  continued: readonly string[]
 ): Promise<SessionReadChatResult> {
   const { session } = launch
   if (!session || !isChatLaunch(launch)) {
@@ -34,6 +36,7 @@ export async function readPluginChat(
   if (!store.getRecord(sessionId)) {
     return { found: false }
   }
+  const ownMessages = new Set([chatLaunchMessageId(launch), ...continued])
   // Opening the conversation is what gives the host a status for it after a restart.
   const isWorking = await host.isWorking(sessionId)
   const journal = await host.journalSnapshot(sessionId)
@@ -63,9 +66,7 @@ export async function readPluginChat(
     cost,
     limits: chatLimits(record, cost),
     hasOtherMessages:
-      journal.submissions.some(
-        ({ clientMessageId }) => clientMessageId !== chatLaunchMessageId(launch)
-      ) ||
+      journal.submissions.some(({ clientMessageId }) => !ownMessages.has(clientMessageId)) ||
       clearedInto(record) !== null ||
       Boolean(record.dormantSegments?.length)
   }

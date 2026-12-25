@@ -32,6 +32,12 @@ import {
 } from '../../shared/plugins/session-operations'
 import type { z } from 'zod'
 import {
+  sessionContinueChatParams,
+  sessionContinueChatResult,
+  type SessionContinueChatParams,
+  type SessionContinueChatResult
+} from '../../shared/plugins/session-continuation'
+import {
   sessionReadChatParams,
   sessionReadChatResult,
   sessionStartChatParams,
@@ -47,12 +53,14 @@ import {
   type SessionIsolation
 } from '../../shared/plugins/session-access'
 import type { SessionLimits } from '../../shared/plugins/session-limits'
-import type { ChildSessionsPort } from './plugin-child-task-owner'
+import type { ChildSessionsPort, PluginChildTasks } from './plugin-child-task-owner'
 import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import { approvedCatalog, type ProjectIdentities } from './plugin-project-scopes'
 import { sessionWorkspace, type ProjectWorkspaces } from './plugin-session-workspaces'
+
+export type ContinueRefusal = Extract<SessionContinueChatResult, { status: 'refused' }>
 
 export type SessionsPort = {
   launch(
@@ -91,6 +99,12 @@ export type SessionsPort = {
     params: SessionLaunchParams & { limits?: SessionLimits; isolation?: SessionIsolation },
     custodyProjectKey: string
   ): Promise<SessionStartChatResult>
+  /** Asks `admit` before anything new is sent, never for a message an earlier call sent. */
+  continueChat(
+    pluginKey: string,
+    params: SessionContinueChatParams,
+    admit: (launched: SessionLaunchParams) => Promise<ContinueRefusal | null>
+  ): Promise<SessionContinueChatResult>
   readChat(pluginKey: string, params: SessionReadChatParams): Promise<SessionReadChatResult>
   accessSupport(agent: string): Promise<SessionAccessSupportResult>
   children?: ChildSessionsPort
@@ -105,6 +119,7 @@ export type SessionOperationMethod =
   | 'sessions.list'
   | 'sessions.send'
   | 'sessions.startChat'
+  | 'sessions.continueChat'
   | 'sessions.readChat'
   | 'sessions.accessSupport'
 
@@ -155,10 +170,34 @@ type StartScope = {
   leases: PluginExecutionLeaseRegistry
   check: () => void
   authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch']
-  childLaunchProblem?: (params: SessionLaunchParams) => Promise<string | null>
+  childTasks?: Pick<PluginChildTasks, 'launchProblem' | 'continueProblem'>
 }
 
 type StartRefusal = Extract<SessionLaunchResult, { status: 'refused' }>
+
+/** Checks the grant again; answers the project the workspace belongs to. */
+async function authorizeStart(
+  params: SessionLaunchParams,
+  { plugin, catalog, check, authorizeSessionLaunch }: StartScope
+): Promise<SessionLaunchParams> {
+  check()
+  const ordinary = await projectWorkspaces(plugin, params.projectKey, catalog, check)
+  if (sessionWorkspace(plugin.pluginKey, params.workspaceId, ordinary)) {
+    return params
+  }
+  if (!authorizeSessionLaunch) {
+    throw new Error('scope_denied')
+  }
+  const resolved = await authorizeSessionLaunch(params)
+  const granted = await projectWorkspaces(plugin, resolved.projectKey, catalog, check)
+  if (
+    resolved.workspaceId !== params.workspaceId ||
+    !sessionWorkspace(plugin.pluginKey, resolved.workspaceId, granted)
+  ) {
+    throw new Error('scope_denied')
+  }
+  return resolved
+}
 
 /** Every way a plugin starts an agent: the grant, lease and child checks, before and after. */
 async function startAuthorizedSession<
@@ -169,30 +208,11 @@ async function startAuthorizedSession<
   scope: StartScope,
   start: (resolved: SessionLaunchParams) => Promise<Result>
 ): Promise<Result> {
-  const { plugin, catalog, port, leases, check, authorizeSessionLaunch, childLaunchProblem } = scope
+  const { plugin, port, leases, check, childTasks } = scope
   const refuse = (code: StartRefusal['code'], reason: string) =>
     result.parse({ status: 'refused', code, reason })
-  const authorize = async () => {
-    check()
-    const ordinary = await projectWorkspaces(plugin, params.projectKey, catalog, check)
-    if (sessionWorkspace(plugin.pluginKey, params.workspaceId, ordinary)) {
-      return params
-    }
-    if (!authorizeSessionLaunch) {
-      throw new Error('scope_denied')
-    }
-    const resolved = await authorizeSessionLaunch(params)
-    const granted = await projectWorkspaces(plugin, resolved.projectKey, catalog, check)
-    if (!sessionWorkspace(plugin.pluginKey, resolved.workspaceId, granted)) {
-      throw new Error('scope_denied')
-    }
-    return resolved
-  }
-  const resolved = await authorize()
-  if (resolved.workspaceId !== params.workspaceId) {
-    throw new Error('scope_denied')
-  }
-  const childProblem = await childLaunchProblem?.(params)
+  const resolved = await authorizeStart(params, scope)
+  const childProblem = await childTasks?.launchProblem(params)
   if (childProblem) {
     return refuse('scope_denied', childProblem)
   }
@@ -219,11 +239,11 @@ async function startAuthorizedSession<
   }
   const parsed = result.parse(await start(resolved))
   try {
-    const confirmed = await authorize()
+    const confirmed = await authorizeStart(params, scope)
     if (
       confirmed.projectKey !== resolved.projectKey ||
       confirmed.hostId !== resolved.hostId ||
-      (await childLaunchProblem?.(params))
+      (await childTasks?.launchProblem(params))
     ) {
       throw new Error('scope_denied')
     }
@@ -244,9 +264,67 @@ async function startAuthorizedSession<
   return parsed
 }
 
+/** One more message in a chat, under the grant, lease and child checks its start had. */
+async function continueAuthorizedChat(
+  params: SessionContinueChatParams,
+  scope: StartScope
+): Promise<SessionContinueChatResult> {
+  const { plugin, port, leases, check, childTasks } = scope
+  const { projectKey, sessionId, operationId, leaseId } = params
+  if (!hasSessionGrant(plugin, projectKey)) {
+    throw new Error('scope_denied')
+  }
+  const admission: { launched: SessionLaunchParams | null } = { launched: null }
+  const admit = async (launched: SessionLaunchParams): Promise<ContinueRefusal | null> => {
+    await authorizeStart(launched, scope)
+    const childProblem = await childTasks?.continueProblem(launched)
+    if (childProblem) {
+      return { status: 'refused', code: 'not_ready', reason: childProblem }
+    }
+    if (leaseId) {
+      const lease = leases.authorizeWorkerStart(
+        plugin.pluginKey,
+        plugin.generation ?? '',
+        projectKey,
+        leaseId,
+        launched.workspaceId,
+        leases.isWorkerSession(plugin.pluginKey, leaseId, sessionId)
+      )
+      if (!lease.ok) {
+        return { status: 'refused', code: 'lease_denied', reason: lease.reason }
+      }
+    }
+    admission.launched = launched
+    return null
+  }
+  const result = sessionContinueChatResult.parse(
+    await port.continueChat(plugin.pluginKey, params, admit)
+  )
+  const { launched } = admission
+  // Without an admission an earlier call sent it, and only its answer was asked for.
+  if (result.status === 'refused' || !launched) {
+    check()
+    return result
+  }
+  try {
+    await authorizeStart(launched, scope)
+    if (await childTasks?.continueProblem(launched)) {
+      throw new Error('scope_denied')
+    }
+  } catch (error) {
+    await port.stop(plugin.pluginKey, { projectKey, sessionId, operationId })
+    throw error
+  }
+  if (leaseId) {
+    leases.untrackWorkerSession(sessionId)
+    leases.trackWorkerSession(plugin.pluginKey, leaseId, sessionId)
+  }
+  return result
+}
+
 function requireContract(
   plugin: ValidDiscoveredPlugin,
-  contract: 'sessions.chats' | 'sessions.limits' | 'sessions.isolated'
+  contract: 'sessions.chats' | 'sessions.limits' | 'sessions.isolated' | 'sessions.continue'
 ): void {
   if (plugin.manifest.requires?.[contract] !== 1) {
     throw new Error('unsupported_contract')
@@ -263,7 +341,7 @@ export async function dispatchScopedSessionOperation(
   leases: PluginExecutionLeaseRegistry,
   check: () => void,
   authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch'],
-  childLaunchProblem?: (params: SessionLaunchParams) => Promise<string | null>
+  childTasks?: StartScope['childTasks']
 ): Promise<unknown> {
   if (!port) {
     throw new Error('unsupported_contract')
@@ -275,7 +353,7 @@ export async function dispatchScopedSessionOperation(
     leases,
     check,
     authorizeSessionLaunch,
-    childLaunchProblem
+    childTasks
   }
   switch (method) {
     case 'sessions.launch': {
@@ -303,6 +381,15 @@ export async function dispatchScopedSessionOperation(
           params.projectKey
         )
       )
+    }
+    case 'sessions.continueChat': {
+      requireContract(plugin, 'sessions.chats')
+      requireContract(plugin, 'sessions.continue')
+      const params = sessionContinueChatParams.parse(input)
+      if (params.costMicros !== undefined) {
+        requireContract(plugin, 'sessions.limits')
+      }
+      return continueAuthorizedChat(params, startScope)
     }
     case 'sessions.readChat': {
       requireContract(plugin, 'sessions.chats')

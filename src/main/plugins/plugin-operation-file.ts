@@ -10,6 +10,15 @@ export function operationKey(pluginKey: string, projectKey: string, operationId:
   return JSON.stringify([pluginKey, projectKey, operationId])
 }
 
+export function operationIdOf(key: string): string {
+  const parts: unknown = JSON.parse(key)
+  const operationId: unknown = Array.isArray(parts) ? parts[2] : null
+  if (typeof operationId !== 'string') {
+    throw new Error('Not a plugin operation key.')
+  }
+  return operationId
+}
+
 /**
  * Durable rows keyed by plugin operation, so a retry after a restart finds what the first attempt
  * did. An unreadable file rejects every call: reading it as empty would run operations twice.

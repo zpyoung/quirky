@@ -191,6 +191,7 @@ export function createPluginWorkerRuntime(
             list: method('sessions.list'),
             send: method('sessions.send'),
             startChat: method('sessions.startChat'),
+            continueChat: method('sessions.continueChat'),
             readChat: method('sessions.readChat'),
             accessSupport: method('sessions.accessSupport')
           },
