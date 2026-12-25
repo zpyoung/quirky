@@ -4,7 +4,11 @@
 
 import { randomUUID } from 'node:crypto'
 import { AVATAR_FLOOR_HOLD_TIMEOUT_MS } from '../../shared/avatar/avatar-types'
-import type { AvatarFloorHoldInput, AvatarFloorOutcome } from '../avatar/avatar-floor-hold'
+import type {
+  AvatarFloorAnswer,
+  AvatarFloorHoldInput,
+  AvatarFloorOutcome
+} from '../avatar/avatar-floor-hold'
 import { canonicalMercuryJson, mercuryDigest } from '../mercury/mercury-execution-policy'
 import {
   MercuryToolRefusal,
@@ -30,10 +34,14 @@ export type MercuryProposalHold = (
   signal: AbortSignal
 ) => Promise<AvatarFloorOutcome>
 
+/** The answer a card already has under this request key, even if it was given with no one waiting. */
+export type MercuryStoredAnswer = (requestKey: string) => AvatarFloorAnswer | null
+
 export type MercuryProposalServiceDeps = {
   store: MercuryProposalStore
   operations: readonly MercuryProposalOperation[]
   hold: MercuryProposalHold
+  storedAnswer?: MercuryStoredAnswer
   /** Whether the proposer may still make this change when the answer comes. */
   actorPermitted: (actor: MercuryProposalActor) => boolean
   botName?: (botId: string) => string
@@ -117,14 +125,16 @@ export class MercuryProposalService {
 
   /**
    * One answer to one proposal, bound to its digest. Only the answer that moves it out of pending
-   * acts; any other gets the state it found. Approval applies through the write boundary, which
-   * rechecks the proposer's permission and the base revision.
+   * acts; any other gets the state it found. An approval counts if it was given in time, however
+   * late it is read, and applies through the write boundary, which rechecks the proposer's
+   * permission and the base revision.
    */
   async decide(
     proposalId: string,
     digest: string,
     decision: MercuryDecision,
-    source: string
+    source: string,
+    answeredAt: number = this.now()
   ): Promise<MercuryDecisionResult> {
     const proposal = this.deps.store.get(proposalId)
     if (proposal === null) {
@@ -135,7 +145,7 @@ export class MercuryProposalService {
       return { state: 'changed' }
     }
     const at = this.now()
-    if (decision !== 'approve' || at >= proposal.expiresAt) {
+    if (decision !== 'approve' || answeredAt >= proposal.expiresAt) {
       const to = decision === 'reject' ? 'rejected' : 'expired'
       if (!this.deps.store.transition(proposal.id, digest, 'pending', to, at, { source })) {
         return this.settled(proposal.id, source)
@@ -152,8 +162,9 @@ export class MercuryProposalService {
     return { state: 'decided', status: await this.applyApproved(proposal) }
   }
 
-  /** Re-opens the hold of every pending proposal and expires those past their time. One that was
-   *  being applied when Quirky stopped is failed, so its outcome is checked and retried by hand. */
+  /** Acts on every answer given while no one waited, re-opens the hold of every other pending
+   *  proposal and expires those past their time. One that was being applied when Quirky stopped is
+   *  failed, so its outcome is checked and retried by hand. */
   resume(): void {
     for (const proposal of this.deps.store.withStatus('approving')) {
       const outcome = { reason: 'Quirky stopped while applying this; read the record and retry.' }
@@ -171,12 +182,30 @@ export class MercuryProposalService {
       }
     }
     for (const proposal of this.deps.store.pending()) {
-      if (this.now() >= proposal.expiresAt) {
+      const answer = this.storedAnswer(proposal.id)
+      if (answer !== null) {
+        void this.settleAnswer(proposal, answer).catch((error: unknown) => {
+          console.warn('[mercury-tools] a stored proposal answer failed:', error)
+        })
+      } else if (this.now() >= proposal.expiresAt) {
         void this.decide(proposal.id, proposal.digest, 'expire', 'resume')
       } else {
         this.openHold(proposal)
       }
     }
+  }
+
+  /** The answer the card of a proposal or plan already has, or null while it is open. */
+  storedAnswer(id: string): AvatarFloorAnswer | null {
+    return this.deps.storedAnswer?.(mercuryHoldRequestKey(id)) ?? null
+  }
+
+  private settleAnswer(
+    proposal: MercuryProposalRecord,
+    answer: AvatarFloorAnswer
+  ): Promise<MercuryDecisionResult> {
+    const decision = answerDecision(answer, proposal.expiresAt)
+    return this.decide(proposal.id, proposal.digest, decision, 'hold', answer.at)
   }
 
   /** Stops waiting on holds and leaves their cards open; the proposals stay pending, and the next
@@ -348,7 +377,7 @@ export class MercuryProposalService {
       originalText: null,
       worktreeId: null,
       verified: { display: proposal.display },
-      requestKey: `mercury-${proposal.id}`,
+      requestKey: mercuryHoldRequestKey(proposal.id),
       ...(botId === null ? {} : { botName: this.deps.botName?.(botId) ?? 'A bot' })
     }
     void this.deps
@@ -359,14 +388,10 @@ export class MercuryProposalService {
           return
         }
         this.waits.delete(proposal.id)
-        const decision: MercuryDecision =
-          outcome === 'approved'
-            ? 'approve'
-            : outcome === 'declined' || outcome === 'cancelled'
-              ? 'reject'
-              : 'expire'
-        const expired = this.now() >= proposal.expiresAt
-        await this.decide(proposal.id, proposal.digest, expired ? 'expire' : decision, 'hold')
+        await this.settleAnswer(
+          proposal,
+          this.storedAnswer(proposal.id) ?? { outcome, at: this.now() }
+        )
       })
       .catch((error: unknown) => {
         clearTimeout(timer)
@@ -434,6 +459,19 @@ export class MercuryProposalService {
   now(): number {
     return (this.deps.now ?? Date.now)()
   }
+}
+
+/** Names the one card of a proposal or plan, in every run of Quirky. */
+export function mercuryHoldRequestKey(id: string): string {
+  return `mercury-${id}`
+}
+
+/** What a card's answer decides; one given at or after `expiresAt` came too late to count. */
+export function answerDecision(answer: AvatarFloorAnswer, expiresAt: number): MercuryDecision {
+  if (answer.at >= expiresAt || answer.outcome === 'timed-out') {
+    return 'expire'
+  }
+  return answer.outcome === 'approved' ? 'approve' : 'reject'
 }
 
 const RETRYABLE: readonly MercuryProposalStatus[] = [

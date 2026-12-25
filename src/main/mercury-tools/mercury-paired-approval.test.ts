@@ -7,12 +7,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AVATAR_VERIFIED_HOLD_CAPABILITY } from '../../shared/avatar/avatar-capability'
+import { AVATAR_FLOOR_HOLD_TIMEOUT_MS } from '../../shared/avatar/avatar-types'
 import type { BotDefinition } from '../../shared/bots/bot-types'
-import { holdForYou } from '../avatar/avatar-floor-hold'
+import { holdForYou, storedFloorAnswer } from '../avatar/avatar-floor-hold'
 import {
   bindDurableDispatchOrigins,
   type DurableDispatchOrigins
 } from '../mercury/__fixtures__/durable-dispatch-origins'
+import type { MercuryProfileSlot } from '../mercury/mercury-profile-registry'
+import { mercuryProfileKey } from '../mercury/mercury-profile-store'
 import type * as MercuryProfilesHost from '../mercury/mercury-profiles-host'
 import type { RpcRequest } from '../runtime/rpc/core'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
@@ -31,19 +34,37 @@ import { mercuryBotRevision, mercuryBotUpdate, type MercuryBotPort } from './mer
 import { MercuryProposalService } from './mercury-proposal-service'
 import { MercuryProposalStore } from './mercury-proposal-store'
 import type { MercuryToolCaller } from './mercury-tool-contract'
+import {
+  bindMercuryBotTools,
+  bindMercuryProposalHolds,
+  mercuryProposalServices,
+  mercuryProposalStore,
+  resumeUnsettledMercuryChanges,
+  shutdownMercuryTools
+} from './mercury-tool-host'
 
 // only the ask methods are registered, so the dispatcher's module graph stays small
 vi.mock('../runtime/rpc/methods/index', () => ({ ALL_RPC_METHODS: [] }))
 // owner marks are made only on a host that runs Mercury profiles; these tests are that host
 vi.mock('../mercury/mercury-profiles-host', async (importOriginal) => ({
   ...(await importOriginal<typeof MercuryProfilesHost>()),
-  getMercuryProfiles: () => ({ quirkyProfileId: 'qp' })
+  getMercuryProfiles: () => ({
+    quirkyProfileId: 'qp',
+    service: {
+      engine: () => 'mercury',
+      ref: (slot: MercuryProfileSlot) => ({ ...slot, executionHostId: 'local' })
+    }
+  })
 }))
 
 const AVATAR: MercuryToolCaller = {
   role: 'avatar',
   slot: { quirkyProfileId: 'qp', role: 'avatar' },
-  profileKey: 'avatar-profile',
+  profileKey: mercuryProfileKey({
+    executionHostId: 'local',
+    quirkyProfileId: 'qp',
+    role: 'avatar'
+  }),
   sessionId: 'avatar-chat',
   mercurySessionId: 'owner-session',
   turnId: 'turn-1',
@@ -66,6 +87,8 @@ const PAIRED_DESKTOP: RpcDispatchStreamingOptions = {
 }
 const DESKTOP_UI: RpcDispatchStreamingOptions = { caller: DESKTOP_RPC_CALLER }
 const LOCAL_CLI: RpcDispatchStreamingOptions = {}
+const CHANGE_KINDS = ['proposal', 'plan'] as const
+type ChangeKind = (typeof CHANGE_KINDS)[number]
 const YES = { allow: { value: true, source: 'input' } }
 
 function field(value: unknown, key: string): unknown {
@@ -113,7 +136,9 @@ describe('a Mercury proposal answered from a paired client', () => {
     }
   })
 
-  afterEach(() => {
+  afterEach(async () => {
+    vi.useRealTimers()
+    await shutdownMercuryTools()
     origins.close()
     store.close()
     asks.cleanup()
@@ -130,6 +155,41 @@ describe('a Mercury proposal answered from a paired client', () => {
     })
   }
 
+  /** One run of the desktop: the production tool host, holding on that run's ask registry. */
+  function startRun(host: AskRpcHarness): void {
+    bindMercuryBotTools(
+      { invoke: async () => ({ result: null }) },
+      { ...port, name: () => current.name }
+    )
+    bindMercuryProposalHolds(
+      (input, signal) => holdForYou(host.registry, input, signal),
+      (requestKey) => storedFloorAnswer(host.registry, requestKey)
+    )
+  }
+
+  async function openChange(kind: ChangeKind): Promise<{ id: string; askId: string }> {
+    const services = await mercuryProposalServices(dir)
+    if (services === null) {
+      throw new Error('The tool host is not bound.')
+    }
+    const args = { botId: 'b1', baseRevision: mercuryBotRevision(current), name: 'Renamed' }
+    const id =
+      kind === 'proposal'
+        ? (await services.proposals.propose(AVATAR, 'bot_update', args)).proposalId
+        : (
+            await services.plans.propose(AVATAR, {
+              title: 'Rename the bot',
+              items: [{ key: 'rename', operation: 'bot_update', args }]
+            })
+          ).planId
+    return { id, askId: await heldCard(h, id) }
+  }
+
+  function changeStatus(kind: ChangeKind, id: string): string | undefined {
+    const changes = mercuryProposalStore(dir)
+    return (kind === 'proposal' ? changes.get(id) : changes.plan(id))?.status
+  }
+
   function answer(host: AskRpcHarness, askId: string, transport: RpcDispatchStreamingOptions) {
     const request: RpcRequest = {
       id: 'rpc_1',
@@ -143,13 +203,13 @@ describe('a Mercury proposal answered from a paired client', () => {
     )
   }
 
-  /** The card a proposal's hold opened, once the hold has registered it. */
-  async function heldCard(host: AskRpcHarness, proposalId: string): Promise<string> {
+  /** The card a proposal's or plan's hold opened, once the hold has registered it. */
+  async function heldCard(host: AskRpcHarness, changeId: string): Promise<string> {
     let askId: string | undefined
     await vi.waitFor(() => {
       askId = host.askDb
         .listPending()
-        .find((row) => row.request_id.endsWith(`mercury-${proposalId}`))?.ask_id
+        .find((row) => row.request_id.endsWith(`mercury-${changeId}`))?.ask_id
       expect(askId).toBeDefined()
     })
     return askId ?? ''
@@ -208,30 +268,66 @@ describe('a Mercury proposal answered from a paired client', () => {
     service.close()
   })
 
-  it('keeps the same card open across a restart, so the phone approves it once after reconnecting', async () => {
-    const before = serviceOn(h)
-    const proposal = await propose(before)
-    const askId = await heldCard(h, proposal.proposalId)
-    before.close()
+  it.each(CHANGE_KINDS)(
+    'keeps the card of a %s open across a restart, and applies it once with no chat running',
+    async (kind) => {
+      startRun(h)
+      const { id, askId } = await openChange(kind)
+      await shutdownMercuryTools()
 
-    const restarted = h.simulateRestart()
-    const after = serviceOn(restarted)
-    after.resume()
-    expect(await heldCard(restarted, proposal.proposalId)).toBe(askId)
-    expect(store.get(proposal.proposalId)?.status).toBe('pending')
+      const restarted = h.simulateRestart()
+      startRun(restarted)
+      await resumeUnsettledMercuryChanges(dir)
+      expect(restarted.registry.listOpen().map((ask) => ask.askId)).toEqual([askId])
+      expect(changeStatus(kind, id)).toBe('pending')
 
-    expect(await answer(restarted, askId, PHONE)).toMatchObject({
-      ok: true,
-      result: { committed: true }
-    })
-    await vi.waitFor(() => expect(store.get(proposal.proposalId)?.status).toBe('applied'))
-    expect(await answer(restarted, askId, PHONE)).toMatchObject({
-      ok: true,
-      result: { committed: false }
-    })
-    expect(writes).toEqual(['b1'])
-    after.close()
-  })
+      expect(await answer(restarted, askId, PHONE)).toMatchObject({
+        ok: true,
+        result: { committed: true }
+      })
+      await vi.waitFor(() => expect(changeStatus(kind, id)).toBe('applied'))
+      expect(await answer(restarted, askId, PHONE)).toMatchObject({
+        ok: true,
+        result: { committed: false }
+      })
+      expect(writes).toEqual(['b1'])
+    }
+  )
+
+  it.each(
+    CHANGE_KINDS.flatMap((kind) => [
+      { kind, given: 'in time', answeredAfterMs: 60_000, status: 'applied', written: ['b1'] },
+      {
+        kind,
+        given: 'too late',
+        answeredAfterMs: AVATAR_FLOOR_HOLD_TIMEOUT_MS,
+        status: 'expired',
+        written: []
+      }
+    ])
+  )(
+    'settles a $kind as $status when its Yes was given $given and is only read after it expired',
+    async ({ kind, answeredAfterMs, status, written }) => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      startRun(h)
+      const { id, askId } = await openChange(kind)
+      const proposedAt = Date.now()
+      await shutdownMercuryTools()
+
+      const restarted = h.simulateRestart()
+      startRun(restarted)
+      vi.setSystemTime(proposedAt + answeredAfterMs)
+      expect(await answer(restarted, askId, PHONE)).toMatchObject({
+        ok: true,
+        result: { committed: true }
+      })
+      vi.setSystemTime(proposedAt + 2 * AVATAR_FLOOR_HOLD_TIMEOUT_MS)
+      await mercuryProposalServices(dir)
+
+      await vi.waitFor(() => expect(changeStatus(kind, id)).toBe(status))
+      expect(writes).toEqual(written)
+    }
+  )
 
   it('marks a send yours only from your desktop or your paired phone', () => {
     const request: RpcRequest = { id: 'rpc_2', authToken: 'token', method: 'agentSession.send' }
