@@ -128,10 +128,11 @@ export function continueRefusedRepair(
 /** Keeps the planner's view of why its last repair for these gaps was refused. */
 function repairReason(
   world: ObjectiveWorld,
+  ledger: WatcherLedger,
   attempts: readonly ObjectiveAttempt[],
   revisionId: string
 ): 'replan-after-failure' | 'replan-after-block' {
-  const { sinceOrdinal } = objectiveRepairEpisodeAttempts(world, attempts, revisionId)
+  const { sinceOrdinal } = objectiveRepairEpisodeAttempts(world, ledger, attempts, revisionId)
   const refused = (world.plan.patches ?? []).some(
     (patch) =>
       patch.revisionId === revisionId &&
@@ -167,7 +168,7 @@ export function decideRequirementRepair(
     ledger,
     attempts,
     reports,
-    repairReason(world, attempts, revision.id),
+    repairReason(world, ledger, attempts, revision.id),
     revision.number
   )
   const { action } = planning

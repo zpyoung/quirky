@@ -103,7 +103,7 @@ export function decideRepairPlannerAction(
     throw new Error('decideRepairPlannerAction requires an approved revision')
   }
   const revisionId = revision.id
-  const episode = objectiveRepairEpisodeAttempts(snapshot.world, attempts, revisionId)
+  const episode = objectiveRepairEpisodeAttempts(snapshot.world, ledger, attempts, revisionId)
   const latest = episode.latestAttempt
 
   if (latest?.action.kind === 'dispatch-planner') {
@@ -204,7 +204,7 @@ export function openRepairBeforeQuestion(
   if (!revision || !objectiveRepairEpisodeOpen(world, ledger, attempts, revision.id)) {
     return outcome
   }
-  const { latestAttempt } = objectiveRepairEpisodeAttempts(world, attempts, revision.id)
+  const { latestAttempt } = objectiveRepairEpisodeAttempts(world, ledger, attempts, revision.id)
   // nobody knows whether this planner ever started, so only the owner can move the run on
   return latestAttempt &&
     objectiveAttemptDisposition(latestAttempt.attempt, ledger) === 'indeterminate'

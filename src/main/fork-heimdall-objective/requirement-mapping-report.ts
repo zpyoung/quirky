@@ -97,7 +97,7 @@ export function ingestedRequirementCoverage(args: {
   const round =
     target.kind === 'revision'
       ? objectiveDraftReviewRound(args.world, target)
-      : objectivePatchReviewRound(args.world, objectiveAttempts(args.ledger), target)
+      : objectivePatchReviewRound(args.world, args.ledger, objectiveAttempts(args.ledger), target)
   return {
     mappings: args.declared,
     rejection: {

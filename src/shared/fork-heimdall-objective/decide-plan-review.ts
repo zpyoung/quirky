@@ -99,10 +99,11 @@ export function objectiveDraftReviewRound(
  */
 export function objectivePatchReviewRound(
   world: ObjectiveWorld,
+  ledger: WatcherLedger,
   attempts: readonly ObjectiveAttempt[],
   patch: Pick<ObjectivePlanPatchProjection, 'revisionId' | 'repairOrdinal'>
 ): 1 | 2 {
-  const { sinceOrdinal } = objectiveRepairEpisodeAttempts(world, attempts, patch.revisionId)
+  const { sinceOrdinal } = objectiveRepairEpisodeAttempts(world, ledger, attempts, patch.revisionId)
   const priorRejectedCount = (world.plan.patches ?? []).filter(
     (candidate) =>
       candidate.revisionId === patch.revisionId &&
@@ -254,7 +255,7 @@ export function decideObjectivePlanReviewGate(
   const round =
     target.kind === 'revision'
       ? objectiveDraftReviewRound(world, target.revision)
-      : objectivePatchReviewRound(world, attempts, target.patch)
+      : objectivePatchReviewRound(world, ledger, attempts, target.patch)
   const wireTarget = objectivePlanReviewWireTarget(target)
 
   const review: ObjectivePlanReviewProjection | undefined = (world.plan.planReviews ?? []).find(
@@ -344,6 +345,7 @@ export function decideObjectivePlanReviewGate(
  */
 export function latestObjectivePlanReviewForPlannerDispatch(
   world: ObjectiveWorld,
+  ledger: WatcherLedger,
   attempts: readonly ObjectiveAttempt[],
   action: PlannerDispatchAction
 ): ObjectivePlanReviewProjection | null {
@@ -352,7 +354,12 @@ export function latestObjectivePlanReviewForPlannerDispatch(
   const candidates =
     repairRevisionId !== undefined
       ? (() => {
-          const { sinceOrdinal } = objectiveRepairEpisodeAttempts(world, attempts, repairRevisionId)
+          const { sinceOrdinal } = objectiveRepairEpisodeAttempts(
+            world,
+            ledger,
+            attempts,
+            repairRevisionId
+          )
           const patchIds = new Set(
             (world.plan.patches ?? [])
               .filter(
