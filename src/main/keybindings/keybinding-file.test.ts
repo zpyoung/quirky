@@ -1,4 +1,15 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -242,6 +253,33 @@ describe('keybinding-file', () => {
     expect(snapshot.overrides).toEqual({
       'terminal.search': ['Ctrl+Alt+F']
     })
+  })
+
+  it('updates the target of a symlinked file, keeping the link and file mode', () => {
+    const target = join(dir, 'dotfiles', 'keybindings.json')
+    mkdirSync(join(dir, 'dotfiles'))
+    writeFileSync(target, JSON.stringify({ keybindings: { 'view.tasks': 'Ctrl+Alt+T' } }), 'utf8')
+    chmodSync(target, 0o600)
+    symlinkSync(target, filePath)
+
+    writeKeybindingOverride(filePath, 'linux', 'terminal.search', ['Ctrl+Shift+F'])
+
+    expect(lstatSync(filePath).isSymbolicLink()).toBe(true)
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toMatchObject({
+      keybindings: { 'view.tasks': 'Ctrl+Alt+T' },
+      platforms: { linux: { 'terminal.search': ['Ctrl+Shift+F'] } }
+    })
+    expect(statSync(target).mode & 0o777).toBe(0o600)
+  })
+
+  it('refuses to replace a dangling symlink', () => {
+    symlinkSync(join(dir, 'unmounted', 'keybindings.json'), filePath)
+
+    expect(() =>
+      writeKeybindingOverride(filePath, 'linux', 'terminal.search', ['Ctrl+Shift+F'])
+    ).toThrow(/ENOENT/)
+    expect(lstatSync(filePath).isSymbolicLink()).toBe(true)
+    expect(readdirSync(dir)).toEqual(['keybindings.json'])
   })
 
   it('migrates legacy settings once when no file exists', () => {

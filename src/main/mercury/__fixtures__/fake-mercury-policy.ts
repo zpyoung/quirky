@@ -28,6 +28,7 @@ export function bindFakePolicy(
   }
   const binding = fakeBinding(session, connection, policy)
   session.binding = binding
+  const mcpSession = isJson(params.mcp_session) ? params.mcp_session : null
   return {
     extension: 'execution-policy-v1',
     state: 'active',
@@ -38,10 +39,20 @@ export function bindFakePolicy(
     session: session.id,
     gateway_generation: gateway.authorityEpoch,
     policy_digest: binding.digest,
-    tools: [],
+    // an owner bound to an MCP session offers the tools granted from it
+    tools: mcpSession && Array.isArray(policy.tools) ? policy.tools : [],
     withheld: [],
     missing: [],
-    discovery_errors: []
+    discovery_errors: [],
+    ...(mcpSession
+      ? {
+          mcp_session: {
+            contract: 'mcp-session-binding-v1',
+            version: mcpSession.version,
+            endpoint: mcpSession.endpoint
+          }
+        }
+      : {})
   }
 }
 

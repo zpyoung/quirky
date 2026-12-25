@@ -35,7 +35,7 @@ import {
   transcriptMessagesFromContent
 } from './session-transcript-message-content'
 
-const SESSION_PREVIEW_MESSAGE_LIMIT = 5
+export const SESSION_PREVIEW_MESSAGE_LIMIT = 5
 
 export function createAccumulator(args: {
   agent: AiVaultAgent
@@ -97,8 +97,8 @@ export function cloneSessionAccumulator(accumulator: SessionAccumulator): Sessio
 }
 
 // Resumable fold for parsers whose only parse state is the accumulator itself
-// (cursor, copilot, droid, openclaw/pi, gemini-jsonl). Parsers with extra
-// closure state (claude, codex) build their own ResumableSessionParseState.
+// (cursor, copilot, droid, openclaw/pi). Parsers with extra closure state
+// (claude, codex, gemini-jsonl) build their own ResumableSessionParseState.
 export function accumulatorFoldResumeState(
   accumulator: SessionAccumulator,
   consumeRecordLine: (accumulator: SessionAccumulator, line: string) => void
@@ -253,7 +253,8 @@ export function addPreviewContent(
   role: AiVaultSessionPreviewMessage['role'],
   content: unknown,
   timestamp?: unknown,
-  options?: { seedFirstUserPrompt?: boolean }
+  // publishMessage: false for a turn whose messages were already published.
+  options?: { seedFirstUserPrompt?: boolean; publishMessage?: boolean }
 ): void {
   seedFullFirstUserPrompt(
     accumulator,
@@ -263,7 +264,7 @@ export function addPreviewContent(
   )
   // Published from the content value, not the preview string: a consumer needs
   // the whole turn, including the tool blocks the 220-char preview drops.
-  if (accumulator.messages.active) {
+  if (options?.publishMessage !== false && accumulator.messages.active) {
     for (const message of transcriptMessagesFromContent(role, content, timestampIso(timestamp))) {
       accumulator.messages.push(message)
     }
