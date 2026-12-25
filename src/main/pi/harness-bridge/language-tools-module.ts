@@ -34,9 +34,9 @@ export function languageToolsModule(
       ),
       check: hostRequest(
         requests.check,
-        async ({ paths, missedEdits }, { signal }) =>
-          (await tools?.check(paths, missedEdits, signal)) ?? {
-            files: paths.map((path) => ({ ...MISSING, path })),
+        async (request, { signal }) =>
+          (await tools?.check(request, signal)) ?? {
+            files: request.paths.map((path) => ({ ...MISSING, path })),
             unchecked: 0
           }
       )

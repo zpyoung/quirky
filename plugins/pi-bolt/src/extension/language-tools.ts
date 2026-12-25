@@ -25,6 +25,7 @@ const USEFUL_MS = 2_500
 const DEBOUNCE_MS = 500
 const FILES_CHECKED = 8
 const WRITES_A_FILE = new Set(['edit', 'write'])
+const ONLY_READS = new Set(['read', 'grep', 'find', 'ls'])
 /** Files whose text decides what the compiler says. */
 const COMPILER_INPUT = /\.(?:[cm]?[jt]sx?|json)$/i
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/i
@@ -95,11 +96,12 @@ class LanguageTools {
   private readonly edits = new Map<string, { isScript: boolean }>()
   private pending: ReturnType<typeof setTimeout> | undefined
   private checking: AbortController | null = null
-  /** Outlives a reload, as the originals that Quirky keeps do. */
-  private readonly originals: { missed: boolean }
+  /** Outlives a reload, as the originals that Quirky keeps do. `missed` once a file may have changed
+   *  after the first of them without one of its own. */
+  private readonly originals: { any: boolean; missed: boolean }
 
   constructor(private readonly bridge: Bridge) {
-    this.originals = bridge.keep(() => ({ missed: false }))
+    this.originals = bridge.keep(() => ({ any: false, missed: false }))
   }
 
   start(): void {
@@ -162,9 +164,12 @@ class LanguageTools {
         this.edits.set(toolCallId, { isScript: SCRIPT_FILE.test(path) })
         return this.beforeEdit(fullPath(path, cwd ?? this.workspace))
       }
+      this.noteOtherChange(toolName)
       return undefined
     })
-    bridge.on('tool_execution_end', ({ toolCallId, isError }) => {
+    bridge.on('tool_execution_end', ({ toolCallId, toolName, isError }) => {
+      // Again, for a command that was already running when the first original was kept.
+      this.noteOtherChange(toolName)
       const edit = this.edits.get(toolCallId)
       this.edits.delete(toolCallId)
       if (edit && !isError) {
@@ -198,7 +203,18 @@ class LanguageTools {
     }
   }
 
+  /** A shell command, or a tool nobody here knows, can change any file. */
+  private noteOtherChange(tool: string): void {
+    const isKnown =
+      WRITES_A_FILE.has(tool) ||
+      ONLY_READS.has(tool) ||
+      tool.startsWith('quirky_') ||
+      this.bridge.offeredTools().includes(tool)
+    this.originals.missed ||= this.originals.any && !isKnown
+  }
+
   private async beforeEdit(path: string): Promise<void> {
+    this.originals.any = true
     try {
       await this.bridge.request('before-edit', { path }, { timeoutMs: BEFORE_EDIT_MS })
     } catch {
@@ -226,7 +242,7 @@ class LanguageTools {
       line = newErrorsLine(
         await this.bridge.request(
           'check',
-          { paths: [], missedEdits: this.originals.missed },
+          { paths: [], missedEdits: this.originals.missed, automatic: true },
           { timeoutMs: ANSWER_MS, signal: checking.signal }
         )
       )
@@ -268,7 +284,8 @@ class LanguageTools {
           'check',
           {
             paths: paths.map((path) => fullPath(path, this.workspace)),
-            missedEdits: this.originals.missed
+            missedEdits: this.originals.missed,
+            automatic: false
           },
           { timeoutMs: ANSWER_MS, signal }
         )

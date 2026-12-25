@@ -21,6 +21,7 @@ type NoCodeAnswer = {
     | 'workspace_unavailable'
     | 'outside_workspace'
     | 'file_unavailable'
+    | 'workspace_too_large'
     | 'position_unavailable'
     | 'version_unavailable'
     | 'keeps_changing'
@@ -85,7 +86,13 @@ export type LanguageToolsMessages = {
     }
     /** No paths means the files the agent edited. */
     check: {
-      params: { paths: string[]; missedEdits: boolean }
+      params: {
+        paths: string[]
+        /** Files may have changed without a `before-edit`, as by a shell command. */
+        missedEdits: boolean
+        /** Nobody asked for it, so nothing is checked where that is too much for a server. */
+        automatic: boolean
+      }
       result: {
         files: (
           | (CodeAnswer & {

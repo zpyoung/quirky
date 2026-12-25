@@ -29,6 +29,7 @@ const REFUSED: Record<Refusal, string> = {
   outside_workspace: `That file is outside this chat’s workspace, and code navigation only covers the workspace. ${TEXT_SEARCH}`,
   file_unavailable:
     'There is no such file for code navigation: it doesn’t exist, is generated or ignored, or may hold secrets.',
+  workspace_too_large: `That file is there, but this workspace has more files than Quirky looks through for code navigation. ${TEXT_SEARCH}`,
   position_unavailable:
     'Nothing was found at that place. Read the file again, then give the line and the exact name on it.',
   version_unavailable:
@@ -45,7 +46,7 @@ const MISTAKES: readonly Refusal[] = [
 const PARTIAL: Record<Found['partial'][number], string> = {
   unresolved_imports: 'some imports couldn’t be resolved',
   configuration_errors: 'the project file has errors',
-  outside_configuration: 'the file isn’t part of the project file',
+  outside_configuration: 'the file isn’t part of that project file or one it refers to',
   overlay_omitted: 'some earlier text was left out',
   unreadable_source: 'some files couldn’t be read',
   file_limit: 'the workspace has more files than are read',
@@ -77,7 +78,7 @@ function coverage({
   return [
     configuration
       ? `Only code that ${configuration} covers was looked at.`
-      : 'There is no project file, so only this file and what it imports were looked at.',
+      : 'There is no project file, so all script files were read with default settings.',
     ...(partial.length > 0
       ? [`This is partial: ${partial.map((reason) => PARTIAL[reason]).join('; ')}.`]
       : []),
@@ -141,27 +142,39 @@ const diagnosticLines = (found: readonly Diagnostic[]): string[] =>
       `  ${rangeText(range)} ${severity} TS${code}: ${message.replaceAll('\n', '\n    ')}`
   )
 
+const AS_FAR_AS_KNOWN = ', as far as Quirky can tell'
+
+function olderHeading({
+  compared,
+  partial
+}: Pick<Extract<CheckedFile, { status: 'ok' }>, 'compared' | 'partial'>): string {
+  switch (compared) {
+    case 'fully':
+      return 'Not from your edit or write calls'
+    case 'partly':
+      return `Not from your edit or write calls${AS_FAR_AS_KNOWN}. A shell command or an edit it didn’t see may have caused some`
+    case 'none':
+      return partial.includes('outside_configuration')
+        ? 'Found with settings that may not be meant for this file, so some may not be real'
+        : 'Found, with no earlier text to compare with'
+  }
+}
+
 function fileLines(file: CheckedFile): string[] {
   if (file.status === 'unavailable') {
     return [`${file.path}: not checked. ${REFUSED[file.reason]}`]
   }
   const { introduced, existing, compared } = file
   const isClean = introduced.length + existing.length + file.omitted === 0
-  const older =
-    compared === 'none'
-      ? 'Found, with no earlier text to compare with'
-      : 'There without your edits as well'
   return [
     `${file.path} (version ${versionOf(file.version)}): ${isClean ? 'no problems. ' : ''}${coverage(file)}`,
     ...(introduced.length > 0
       ? [
-          compared === 'partly'
-            ? 'New since your edits, though some may be older because not every original is known:'
-            : 'New since your edits:',
+          `New since your edits${compared === 'partly' ? AS_FAR_AS_KNOWN : ''}:`,
           ...diagnosticLines(introduced)
         ]
       : []),
-    ...(existing.length > 0 ? [`${older}:`, ...diagnosticLines(existing)] : [])
+    ...(existing.length > 0 ? [`${olderHeading(file)}:`, ...diagnosticLines(existing)] : [])
   ]
 }
 

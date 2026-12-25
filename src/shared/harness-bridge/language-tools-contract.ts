@@ -64,6 +64,8 @@ const unavailable = z.object({
     'workspace_unavailable',
     'outside_workspace',
     'file_unavailable',
+    /** The file is past what is looked through in a workspace of this size. */
+    'workspace_too_large',
     'position_unavailable',
     /** The file no longer has the version that was asked about. */
     'version_unavailable',
@@ -135,8 +137,10 @@ export const LANGUAGE_TOOLS_CONTRACT = {
     check: {
       params: z.object({
         paths: z.array(path).max(LANGUAGE_TOOLS_LIMITS.files),
-        /** Some edit may have gone by without a `before-edit`. */
-        missedEdits: z.boolean()
+        /** Something may have changed files without a `before-edit`, such as a shell command. */
+        missedEdits: z.boolean(),
+        /** Nobody asked for it, so nothing is checked where that is too much for a server. */
+        automatic: z.boolean()
       }),
       result: z.object({
         files: z.array(
@@ -146,7 +150,7 @@ export const LANGUAGE_TOOLS_CONTRACT = {
               /** Problems that aren't there with the agent's edits taken back. */
               introduced: z.array(diagnostic),
               existing: z.array(diagnostic),
-              /** `partly`: some of `introduced` may be older. `none`: nothing to compare with. */
+              /** `partly`: some may be in the wrong list. `none`: not compared, all are in `existing`. */
               compared: z.enum(['fully', 'partly', 'none'])
             }),
             unavailable.extend({ path: z.string() })
@@ -164,6 +168,7 @@ export const LANGUAGE_TOOLS_CONTRACT = {
 type Requests = (typeof LANGUAGE_TOOLS_CONTRACT)['requests']
 export type LanguageToolsQuestion = z.infer<Requests['ask']['params']>
 export type LanguageToolsAnswer = z.infer<Requests['ask']['result']>
+export type LanguageToolsCheckRequest = z.infer<Requests['check']['params']>
 export type LanguageToolsCheck = z.infer<Requests['check']['result']>
 export type LanguageToolsFile = LanguageToolsCheck['files'][number]
 export type LanguageToolsDiagnostic = z.infer<typeof diagnostic>

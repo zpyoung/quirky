@@ -10,6 +10,7 @@ import {
   LANGUAGE_TOOLS_LIMITS,
   type LanguageToolsAnswer,
   type LanguageToolsCheck,
+  type LanguageToolsCheckRequest,
   type LanguageToolsDiagnostic,
   type LanguageToolsFile,
   type LanguageToolsQuestion,
@@ -20,7 +21,6 @@ import {
   type LanguageDiagnostic,
   type LanguageOverlay
 } from '../../../shared/plugins/language-navigation'
-import { bounded } from '../../language-navigation/bounded-items'
 import { withoutByteOrderMark } from '../../language-navigation/contained-workspace-files'
 import {
   LanguageLease,
@@ -33,10 +33,11 @@ import {
   type LanguageQuestion,
   type LanguageWorkspace
 } from '../../language-navigation/language-question'
-import { hasScriptFiles } from '../../language-navigation/workspace-language-servers'
+import { readableCode } from '../../language-navigation/workspace-language-servers'
 import { readContainedSource, sourceDirectoryCheck } from '../../plugins/contained-source-file'
 import { exclusionByName } from '../../plugins/source-path-exclusion'
 import { sourceLines, splitByBaseline } from './introduced-diagnostics'
+import { fittedFiles, fittedLocations } from './language-answer-budget'
 
 const ATTEMPTS = 3
 const CONFIGURATIONS_HELD = 3
@@ -131,6 +132,9 @@ export class ChatLanguageTools {
   /** The files the agent edited, by their path in the workspace, latest last. */
   private readonly edited = new Map<string, string>()
   private running = new AbortController()
+  /** Whether the workspace is more than a server can take, going by its size and the last answer.
+   *  Then only the agent asks, and nothing is checked by itself. Null until known. */
+  private isTooMuch: boolean | null = null
 
   constructor(
     private readonly host: LanguageHost,
@@ -151,11 +155,17 @@ export class ChatLanguageTools {
   async useful(signal: AbortSignal): Promise<boolean> {
     const workspace = await this.workspace()
     try {
-      return typeof workspace === 'string' || (await hasScriptFiles(workspace, signal))
+      return typeof workspace === 'string' || (await this.codeIn(workspace, signal)) !== 'none'
     } catch {
       signal.throwIfAborted()
       return true
     }
+  }
+
+  private async codeIn(workspace: LanguageWorkspace, signal: AbortSignal) {
+    const code = await readableCode(workspace, signal)
+    this.isTooMuch ||= code === 'part'
+    return code
   }
 
   async beforeEdit(given: string, signal: AbortSignal): Promise<boolean> {
@@ -194,7 +204,7 @@ export class ChatLanguageTools {
 
   async ask(question: LanguageToolsQuestion, signal: AbortSignal): Promise<LanguageToolsAnswer> {
     const { kind, line, symbol, version } = question
-    return this.onCurrent(question.path, signal, async (held, document, stop) => {
+    const answer = await this.onCurrent(question.path, signal, async (held, document, stop) => {
       if (version && !document.digest.startsWith(version)) {
         return refused('version_unavailable')
       }
@@ -203,34 +213,31 @@ export class ChatLanguageTools {
         return refused('position_unavailable')
       }
       const position = { line, column }
-      const { locations: limit, answerBytes } = LANGUAGE_TOOLS_LIMITS
+      const { locations: limit } = LANGUAGE_TOOLS_LIMITS
       const answer = await this.query(held.now, document, { kind, position, limit }, stop)
       if (answer.status !== 'ok') {
         return answer
       }
-      const locations = bounded(
-        answer.locations.map((found) => {
-          if (found.origin !== 'source') {
-            return found
-          }
-          const { origin, relativePath, contentDigest, range, name, definition } = found
-          return { origin, path: relativePath, version: contentDigest, range, name, definition }
-        }),
-        limit,
-        answerBytes
-      )
-      return {
-        ...this.answered(answer, document, locations.omitted),
+      const locations = answer.locations.map((found) => {
+        if (found.origin !== 'source') {
+          return found
+        }
+        const { origin, relativePath, contentDigest, range, name, definition } = found
+        return { origin, path: relativePath, version: contentDigest, range, name, definition }
+      })
+      return fittedLocations({
+        ...this.answered(answer, document),
         position,
         symbol: answer.symbol ?? null,
-        locations: locations.kept
-      }
+        locations
+      })
     })
+    this.noteStrain(answer)
+    return answer
   }
 
   async check(
-    paths: readonly string[],
-    missedEdits: boolean,
+    { paths, missedEdits, automatic }: LanguageToolsCheckRequest,
     signal: AbortSignal
   ): Promise<LanguageToolsCheck> {
     const edited = [...this.edited]
@@ -238,19 +245,14 @@ export class ChatLanguageTools {
       .map(([, given]) => given)
       .toReversed()
     const wanted = paths.length > 0 ? paths : edited.slice(0, LANGUAGE_TOOLS_LIMITS.files)
+    if (automatic && (await this.isTooMuchToCheck(signal))) {
+      return { files: [], unchecked: edited.length }
+    }
     const budget = AbortSignal.timeout(CHECK_MS)
     const files: LanguageToolsFile[] = []
-    let left: number = LANGUAGE_TOOLS_LIMITS.answerBytes
     for (const given of wanted) {
       try {
-        const file = await this.checkFile(
-          given,
-          missedEdits,
-          left,
-          AbortSignal.any([signal, budget])
-        )
-        left -= Buffer.byteLength(JSON.stringify(file))
-        files.push(file)
+        files.push(await this.checkFile(given, missedEdits, AbortSignal.any([signal, budget])))
       } catch (error) {
         if (signal.aborted || !budget.aborted) {
           throw error
@@ -258,13 +260,36 @@ export class ChatLanguageTools {
         files.push({ ...refused('timed_out'), path: given })
       }
     }
-    return { files, unchecked: paths.length > 0 ? 0 : edited.length - wanted.length }
+    for (const file of files) {
+      this.noteStrain(file)
+    }
+    return {
+      files: fittedFiles(files),
+      unchecked: paths.length > 0 ? 0 : edited.length - wanted.length
+    }
+  }
+
+  private async isTooMuchToCheck(signal: AbortSignal): Promise<boolean> {
+    if (this.isTooMuch === null) {
+      const workspace = await this.workspace()
+      if (typeof workspace !== 'string') {
+        await this.codeIn(workspace, signal)
+      }
+    }
+    return this.isTooMuch === true
+  }
+
+  private noteStrain(answer: LanguageToolsAnswer | LanguageToolsFile): void {
+    if (answer.status === 'ok') {
+      this.isTooMuch = answer.partial.includes('file_limit')
+    } else if (answer.reason === 'server_failed' || answer.reason === 'timed_out') {
+      this.isTooMuch = true
+    }
   }
 
   private async checkFile(
     given: string,
     missedEdits: boolean,
-    left: number,
     signal: AbortSignal
   ): Promise<LanguageToolsFile> {
     const file = await this.onCurrent(given, signal, async (held, document, stop) => {
@@ -281,30 +306,30 @@ export class ChatLanguageTools {
       const old = baseline
         ? { ...document, digest: digestOf(baseline.content), text: baseline.content }
         : document
-      const wasEdited = this.before.size > 0
+      // Outside every project file the settings are guesses, and what they report can't be blamed on
+      // an edit.
+      const isComparable = this.before.size > 0 && !now.partial.includes('outside_configuration')
       const before =
-        wasEdited && now.diagnostics.length > 0
+        isComparable && now.diagnostics.length > 0
           ? await this.query(held.before, old, asked, stop, baseline?.version)
           : { ...now, omitted: 0, partial: [] }
       if (before.status === 'again') {
         return before
       }
-      const isCompared = wasEdited && before.status === 'ok'
+      const isCompared = isComparable && before.status === 'ok'
       const split = isCompared
         ? splitByBaseline({ ...now, text: document.text }, { ...before, text: old.text })
         : { introduced: [], existing: now.diagnostics }
       const isPartly =
         missedEdits ||
         this.isBaselinePartial ||
+        now.partial.includes('file_limit') ||
         (before.status === 'ok' &&
           (before.omitted > 0 || before.partial.includes('overlay_omitted')))
-      const limit = LANGUAGE_NAVIGATION_LIMITS.maxItems
-      const introduced = bounded(split.introduced.map(shown), limit, left)
-      const existing = bounded(split.existing.map(shown), limit, left - introduced.bytes)
       return {
-        ...this.answered(now, document, introduced.omitted + existing.omitted),
-        introduced: introduced.kept,
-        existing: existing.kept,
+        ...this.answered(now, document),
+        introduced: split.introduced.map(shown),
+        existing: split.existing.map(shown),
         compared: isCompared
           ? isPartly
             ? ('partly' as const)
@@ -315,15 +340,11 @@ export class ChatLanguageTools {
     return file.status === 'ok' ? file : { ...file, path: given }
   }
 
-  private answered(answer: Answered, document: Document, cut: number) {
-    return {
-      status: 'ok' as const,
-      path: document.relativePath,
-      version: document.digest,
-      configuration: answer.configuration,
-      omitted: answer.omitted + cut,
-      partial: [...new Set([...answer.partial, ...(cut > 0 ? (['result_limit'] as const) : [])])]
-    }
+  private answered(
+    { configuration, omitted, partial }: Answered,
+    { relativePath: path, digest: version }: Document
+  ) {
+    return { status: 'ok' as const, path, version, configuration, omitted, partial }
   }
 
   /** Works on the file as it is now, again if anything changed meanwhile. */
@@ -372,8 +393,21 @@ export class ChatLanguageTools {
       const configuration = mayUseNearest ? await nearestConfiguration(root, relativePath) : null
       stop.throwIfAborted()
       const result = await work(this.leases(workspace, configuration), document, stop)
-      if (result.status === 'ok' || result.status === 'unavailable') {
+      if (result.status === 'unavailable') {
         return result
+      }
+      if (result.status === 'ok') {
+        // The server vouches for the text only up to when it answered, and a check asks it twice.
+        const after = await readContainedSource(
+          root,
+          relativePath,
+          sourceDirectoryCheck(root),
+          stop
+        )
+        if (after.kind === 'file' && digestOf(after.bytes) === document.digest) {
+          return result
+        }
+        continue
       }
       mayUseNearest = mayUseNearest && result.status !== 'no_configuration'
     }
@@ -401,6 +435,8 @@ export class ChatLanguageTools {
         return { status: 'no_configuration' }
       case 'document_unavailable':
         return refused('file_unavailable')
+      case 'document_beyond_limit':
+        return refused('workspace_too_large')
       case 'unreadable':
         return refused('workspace_unavailable')
       default:

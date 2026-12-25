@@ -68,8 +68,11 @@ function chatIn(workspaceId = FOLDER, root = directory) {
     ask: (path = 'src/app.ts', more: { line?: number; symbol?: string; version?: string } = {}) =>
       tools.ask({ kind: 'definition', path: full(path), line: 2, symbol: 'build', ...more }, never),
     /** What each checked file came to, as lines. */
-    check: async (paths: string[] = [], missedEdits = false) => {
-      const { files, unchecked } = await tools.check(paths.map(full), missedEdits, never)
+    check: async (paths: string[] = [], { missedEdits = false, automatic = false } = {}) => {
+      const { files, unchecked } = await tools.check(
+        { paths: paths.map(full), missedEdits, automatic },
+        never
+      )
       return {
         unchecked,
         files: files.map((file) =>
@@ -133,7 +136,7 @@ it('says when an original is missing instead of vouching for the difference', as
   })
   const fresh = chatIn()
   await fresh.edit('src/app.ts', `${APP}const mine: string = 1\n`)
-  await expect(fresh.check([], true)).resolves.toMatchObject({
+  await expect(fresh.check([], { missedEdits: true })).resolves.toMatchObject({
     files: [{ compared: 'partly', introduced: [3] }]
   })
 })
@@ -160,6 +163,128 @@ it('asks by the project file nearest to the code, and shares the workspace’s o
     configuration: 'packages/web/tsconfig.json'
   })
   expect(language.running).toHaveLength(2)
+})
+
+it('goes by the project that covers a file, and blames no edit for errors where none does', async () => {
+  await write({
+    'tsconfig.json': '{"files":[],"references":[{"path":"./tsconfig.app.json"}]}',
+    'tsconfig.app.json':
+      '{"compilerOptions":{"strict":true,"types":[],"paths":{"@/*":["./src/*"]}},"include":["src"]}',
+    'src/lib.ts': LIB,
+    'src/app.ts': '',
+    'scripts/run.ts': ''
+  })
+  const chat = chatIn()
+  const added = "import { build } from '@/lib'\nbuild()\n"
+  await chat.edit('src/app.ts', added)
+  await chat.edit('scripts/run.ts', added)
+  await expect(chat.check()).resolves.toEqual({
+    unchecked: 0,
+    files: [
+      { path: 'scripts/run.ts', compared: 'none', introduced: [], existing: [1] },
+      { path: 'src/app.ts', compared: 'fully', introduced: [], existing: [] }
+    ]
+  })
+  expect(language.running).toHaveLength(1)
+})
+
+it('checks again when a file was replaced after the server answered about it', async () => {
+  await write(FILES)
+  const chat = chatIn()
+  const text = `${APP}const mine: string = 1\n`
+  await chat.edit('src/app.ts', text)
+  const clean = 'export const size = 1\n'
+  // The first answer is about the text as it is now, the second about the one before the edit.
+  for (const answersFirst of [0, 1]) {
+    await write({ 'src/app.ts': text })
+    const held = language.holdAnswers(answersFirst)
+    const checking = chat.check()
+    await held.reached
+    await write({ 'src/app.ts': clean })
+    held.release()
+    await expect(checking).resolves.toEqual({
+      unchecked: 0,
+      files: [{ path: 'src/app.ts', compared: 'fully', introduced: [], existing: [] }]
+    })
+  }
+})
+
+it('says how much it left out, and keeps new errors of every file before older ones', async () => {
+  await write({
+    ...FILES,
+    'src/uses.ts': `import { build } from './lib'\n${'build()\n'.repeat(150)}`
+  })
+  const chat = chatIn()
+  const used = await chat.tools.ask(
+    { kind: 'references', path: join(directory, 'src/lib.ts'), line: 1, symbol: 'build' },
+    never
+  )
+  // The definition, two in app.ts and 151 in uses.ts.
+  expect(used).toMatchObject({ omitted: 54, partial: ['result_limit'] })
+  expect(used.status === 'ok' && used.locations).toHaveLength(100)
+
+  const errors = (name: string) =>
+    Array.from({ length: 60 }, (_, at) => `export const ${name}${at}: string = 1\n`).join('')
+  const paths = Array.from({ length: 8 }, (_, file) => `src/many-${file}.ts`)
+  await write(Object.fromEntries(paths.map((path) => [path, errors('old')])))
+  for (const path of paths) {
+    await chat.edit(path, `${errors('old')}export const mine: string = 1\n`)
+  }
+  const checked = await chat.tools.check(
+    { paths: paths.map((path) => join(directory, path)), missedEdits: false, automatic: false },
+    never
+  )
+  expect(Buffer.byteLength(JSON.stringify(checked))).toBeLessThanOrEqual(24 * 1024)
+  for (const file of checked.files) {
+    if (file.status !== 'ok') {
+      throw new Error(file.reason)
+    }
+    expect(file.introduced).toHaveLength(1)
+    expect(file.existing.length + file.omitted).toBe(60)
+  }
+  expect(checked.files.at(-1)).toMatchObject({ existing: [], partial: ['result_limit'] })
+})
+
+it('checks nothing by itself in a workspace that is more than a server can take', async () => {
+  await write(FILES)
+  const chat = chatIn()
+  await chat.edit('src/app.ts', `${APP}const mine: string = 1\n`)
+  const nothing = { files: [], unchecked: 1 }
+  await expect(chat.check([], { automatic: true })).resolves.toMatchObject({
+    files: [{ introduced: [3] }]
+  })
+  const held = language.holdAnswers()
+  const failing = chat.check()
+  await held.reached
+  language.running[0]!.crash()
+  held.release()
+  await expect(failing).resolves.toMatchObject({ files: [{ reason: 'server_failed' }] })
+  await expect(chat.check([], { automatic: true })).resolves.toEqual(nothing)
+  // Once the agent's own question worked, so may the next check.
+  await expect(chat.ask()).resolves.toMatchObject({ status: 'ok' })
+  await expect(chat.check([], { automatic: true })).resolves.toMatchObject({
+    files: [{ compared: 'fully' }]
+  })
+  expect(language.running).toHaveLength(2)
+
+  const git = (args: string[], input = '') => {
+    const ran = run('git', args, { cwd: directory })
+    ran.child.stdin?.end(input)
+    return ran
+  }
+  await git(['init'])
+  const { stdout } = await git(['hash-object', '-w', '--stdin'])
+  // Git lists what is in its index, on disk or not.
+  const rows = Array.from({ length: 20_001 }, (_, at) => `100644 ${stdout.trim()}\ta/${at}.ts\n`)
+  await git(['update-index', '--index-info'], rows.join(''))
+  workspaces.set(MAIN, { kind: 'git', path: directory, remote: false })
+  const large = chatIn(MAIN)
+  await large.edit('src/app.ts', `${APP}const mine: string = 2\n`)
+  await expect(large.check([], { automatic: true })).resolves.toEqual(nothing)
+  expect(language.running).toHaveLength(2)
+  await expect(large.check()).resolves.toMatchObject({
+    files: [{ path: 'src/app.ts', compared: 'partly' }]
+  })
 })
 
 it('answers for the text that replaced the one it was asked about', async () => {
