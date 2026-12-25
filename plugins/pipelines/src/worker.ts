@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { pipelineDefinitionSchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
 import { withStageCompletions } from './history/stage-completion'
+import { createRequestScopePort } from './engine/scope-port'
+import { readStageWait } from './engine/stage-wait-status'
 import { declaredTestInput } from './gates/declared-test'
 import { syncProjectUsage } from './history/usage-sync'
 import { DefinitionLibrary, LibraryError } from './library/definition-library'
@@ -171,7 +173,13 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
       await syncProjectUsage(context, history, projectKey)
       const run = runs.getRun(projectKey, input.runId)
       const detail = withStageCompletions(history.getRunDetail(projectKey, input.runId), run)
-      return detail && { ...detail, launch: oneOffLaunchState(runs, run) }
+      return (
+        detail && {
+          ...detail,
+          launch: oneOffLaunchState(runs, run),
+          wait: await readStageWait(createRequestScopePort(context), run)
+        }
+      )
     }
     return { tierOverrides: library.getTierOverrides(projectKey) }
   } finally {
