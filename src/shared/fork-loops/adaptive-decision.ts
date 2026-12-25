@@ -84,7 +84,7 @@ function hasUncheckedAttempt({ loop, history }: DecideNextInput): boolean {
 }
 
 /** Items finished before the queue's evidence was theirs, which nothing has proven. */
-function unitemInScopeCount(input: DecideNextInput, context: AdaptiveDecisionContext): number {
+function unprovenItemCount(input: DecideNextInput, context: AdaptiveDecisionContext): number {
   const proven = new Set(context.observations.map(({ scope }) => scope))
   return (input.queue ?? []).filter((item) => !proven.has(queueClaimKey(item))).length
 }
@@ -231,7 +231,7 @@ export function decideAdaptive(
   const evidence = collectScopeEvidence(context, input.history, scope)
   const assessed = assess(input, adaptive, evidence)
   const emptied = betweenItems && 'exhausted' in resolveNextPrompt(input)
-  const unproven = emptied ? unitemInScopeCount(input, context) : 0
+  const unproven = emptied ? unprovenItemCount(input, context) : 0
   const assessment = ((): ObjectiveAssessment => {
     if (emptied) {
       const detail =
