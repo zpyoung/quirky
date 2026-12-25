@@ -92,7 +92,7 @@ function latestAppliedPatchOrdinal(world: ObjectiveWorld, revisionId: string): n
   return highest
 }
 
-/** The highest refused repair whose planner ran before the owner last changed the plan, or 0. */
+/** The highest refused or unreadable repair asked for before the owner last changed the plan, or 0. */
 function ordinalRefusedBeforeOwnerAmendment(
   world: ObjectiveWorld,
   attempts: readonly ObjectiveAttempt[],
@@ -111,18 +111,37 @@ function ordinalRefusedBeforeOwnerAmendment(
     if (amendedAt === -1 || touchedTaskKeys.length === 0) {
       continue
     }
-    const earlier = new Set(attempts.slice(0, amendedAt).map(({ attempt }) => attempt.dispatchId))
-    for (const patch of world.plan.patches ?? []) {
+    for (const { action, attempt } of attempts.slice(0, amendedAt)) {
       if (
-        patch.revisionId === revisionId &&
-        patch.status === 'rejected' &&
-        earlier.has(patch.createdByDispatchId)
+        action.kind === 'dispatch-planner' &&
+        action.repairRevisionId === revisionId &&
+        action.repairOrdinal !== undefined &&
+        repairWasRefused(world, attempts, attempt.dispatchId)
       ) {
-        highest = Math.max(highest, patch.repairOrdinal)
+        highest = Math.max(highest, action.repairOrdinal)
       }
     }
   }
   return highest
+}
+
+/** A report nobody could read leaves no patch, only an ingestion that did not land. */
+function repairWasRefused(
+  world: ObjectiveWorld,
+  attempts: readonly ObjectiveAttempt[],
+  dispatchId: string | undefined
+): boolean {
+  const patch = (world.plan.patches ?? []).find(
+    ({ createdByDispatchId }) => createdByDispatchId === dispatchId
+  )
+  return patch
+    ? patch.status === 'rejected'
+    : attempts.some(
+        ({ action, attempt }) =>
+          action.kind === 'ingest-plan' &&
+          action.dispatchId === dispatchId &&
+          attempt.effect === 'not-landed'
+      )
 }
 
 export type ObjectiveRepairEpisodeAttempts = {

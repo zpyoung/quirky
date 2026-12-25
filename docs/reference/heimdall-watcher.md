@@ -833,7 +833,11 @@ with one commit at landing.
   reviews are keyed by it; one already used is refused as `digest-in-use`. Replaying the same amendment
   changes nothing. A planner repair that repeats an applied one, or leaves the plan as it is, is
   refused too, and spends the repair budget. An owner amendment that changes the plan answers the
-  repairs refused before it: its tasks run, and the repair budget starts again.
+  repairs refused before it, also those whose report could not be read: its tasks run, and the repair
+  budget starts again. A repair of a task that the owner has amended since it was asked for is refused as
+  `changes-amended-task`, whether it still waits to be applied or was not read yet. Two repairs in a row
+  that applied without starting any work make the next one ask for approval. While a repair that an
+  owner asked for is open, the owner is not asked about the same failure again.
 - **Operator edits.** Uncommitted changes in the enrolled worktree pause the train with the note
   `Merge train paused by operator edits: …`. A parallel run never leaves that tree dirty itself, so
   those changes are always yours. The train resumes once the tree is clean.
@@ -952,7 +956,8 @@ The worker does what it can without the other task, then adds one key to its nor
   after its resume, tasks still run one at a time in their own worktrees. Uncommitted edits in the
   enrolled one would hide a provider's result and block the resume.
 - **Plan changes.** A dropped task or a replaced plan cancels its wait once its worker has stopped. An
-  amended task starts over without the old edits. The old worktree is kept for inspection.
+  amended task starts over without the old edits. The old worktree is kept for inspection. In a shared
+  workspace the edits stay in place, so a task that is dropped and added again still has to report them.
 
 What the run cannot settle opens a `resume-suspended-task` escalation, even with `implement` on. It
 waits for you as a [blocked operation](#blocked-operations-who-can-move-it-forward), so you can answer

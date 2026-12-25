@@ -12,6 +12,7 @@ import {
   scheduleSuspendedTasks
 } from './decide-dependency-waits'
 import { decideObjectiveNodeDispatch } from './decide-node-dispatch'
+import { decidePlannerAction } from './decide-planner'
 import { objectiveRetryExhaustedDeviation } from './deviation-context'
 import {
   latestObjectiveAttempt,
@@ -40,6 +41,7 @@ import {
 } from './node-failure-context'
 import type { ObjectiveAction } from './objective-actions'
 import { retriedNodeDispatch } from './node-dispatch-retry'
+import { objectiveRepairEpisodeOpen } from './objective-repair-state'
 import { objectivePausedDispatchRetry, objectiveRemainingChainLengths } from './parallel-scheduling'
 
 export function decideObjectiveNodes(
@@ -456,6 +458,14 @@ export function decideObjectiveNodes(
   // work are frozen, not waited for (earlier returns above already gave them precedence)
   if (failureOutcomes.length > 0) {
     return failureOutcomes[0]
+  }
+  // an owner can settle the failure a repair was for; its report still has to close the repair
+  if (
+    incomplete.length > 0 &&
+    objectiveRepairEpisodeOpen(snapshot.world, ledger, attempts, revision.id)
+  ) {
+    const { number } = revision
+    return decidePlannerAction(snapshot, ledger, attempts, reports, 'replan-after-failure', number)
   }
   const suspendedOutcome = decideSuspendedTask(failureContext)
   if (suspendedOutcome?.action) {

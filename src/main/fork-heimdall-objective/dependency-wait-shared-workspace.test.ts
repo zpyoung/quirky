@@ -79,6 +79,39 @@ describe.each(['folder', 'git'] as const)('one shared %s workspace', (workspace)
     expect(host.waits()).toEqual([])
   })
 
+  it('still owes the edits of a dropped task when the owner adds it again', async () => {
+    const host = await sharedHost(workspace, ['a', 'b'])
+    await host.finish('a', {
+      files: { 'src/a.txt': 'half of a\n' },
+      dependencyRequest: dependencyRequest('b', ['src/b.txt'])
+    })
+    await host.run()
+    await host.tick({ answer: { kind: 'skip-node', taskKey: 'a', rationale: 'Not needed' } })
+    await host.run()
+    await host.finish('b', { files: { 'src/b.txt': 'b\n' } })
+    await host.tick()
+    const patch = {
+      digest: 'a-again',
+      attestation: 'Needed after all',
+      upsertTasks: [planTask('a')],
+      dropTaskKeys: []
+    }
+    const added = await host.tick({
+      answer: {
+        kind: 'amend-plan',
+        revisionId: host.revisionId,
+        attestation: 'Needed after all',
+        patch
+      }
+    })
+    expect(added.outcome).toMatchObject({ effect: 'landed' })
+    await host.run()
+
+    expect(host.dispatchesOf('a')).toHaveLength(2)
+    expect(await host.finish('a')).toContain('src/a.txt')
+    expect(await host.finish('a', { filesModified: ['src/a.txt', 'src/b.txt'] })).toBeNull()
+  })
+
   it('resumes in place on an applied result once the worker stopped', async () => {
     const host = await sharedHost(workspace, ['b', 'a', 'c'])
     await host.finish('b', { files: { 'src/b.txt': 'b\n' } })
