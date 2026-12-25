@@ -28,6 +28,8 @@
   ],
   "compilerOptions": {
     "composite": true,
+    // Allows the .ts names that example plugins import each other by, which host tests reach.
+    "rewriteRelativeImportExtensions": true,
     "types": ["electron-vite/node"]
   }
 }
