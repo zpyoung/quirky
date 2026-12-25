@@ -6,6 +6,7 @@ import { OWNER_INTERVENTION_CAPABILITY } from '../../shared/fork-heimdall/owner/
 import {
   OBJECTIVE_CAPABILITY_KEYS,
   OBJECTIVE_GATE_DEFAULT_TIMEOUT_SECONDS,
+  OBJECTIVE_RUNTIME_DEPENDENCIES_VERSION,
   ObjectiveGateSchema,
   ObjectiveRequirementsModeSchema
 } from '../../shared/fork-heimdall-objective/contract-types'
@@ -102,6 +103,19 @@ function parseTurns(value: string | undefined): number | null | undefined {
   return turns
 }
 
+function bareSwitch(flags: Map<string, string | boolean>, flag: string): boolean {
+  if (!flags.has(flag)) {
+    return false
+  }
+  if (flags.get(flag) !== true) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--${flag} is a bare switch and takes no value.`
+    )
+  }
+  return true
+}
+
 export function buildHeimdallCreateFlagOverrides(
   flags: Map<string, string | boolean>,
   cwd: string,
@@ -135,14 +149,11 @@ export function buildHeimdallCreateFlagOverrides(
         payload[field] = field === 'maxConcurrency' ? Number(value) : value
       }
     }
-    if (flags.has('no-lanes')) {
-      if (flags.get('no-lanes') !== true) {
-        throw new RuntimeClientError(
-          'invalid_argument',
-          '--no-lanes is a bare switch and takes no value.'
-        )
-      }
+    if (bareSwitch(flags, 'no-lanes')) {
       payload.lanesEnabled = false
+    }
+    if (bareSwitch(flags, 'runtime-dependencies')) {
+      payload.runtimeDependencies = { version: OBJECTIVE_RUNTIME_DEPENDENCIES_VERSION }
     }
     const requirementsMode = valueFlag(flags, 'requirements')
     if (requirementsMode !== undefined) {

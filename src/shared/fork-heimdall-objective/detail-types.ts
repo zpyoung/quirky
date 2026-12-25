@@ -17,6 +17,7 @@ import {
   ObjectiveWorkspaceKindSchema
 } from './contract-types'
 import { ObjectiveConflictSchedulingSchema } from './conflict-scheduling-types'
+import { ObjectiveDependencyWaitSchema } from './dependency-wait-types'
 import { ObjectiveOwnershipReviewSchema } from './ownership-review-types'
 import { ObjectiveParallelProjectionSchema } from './parallel-types'
 import { ObjectivePlanLintSchema } from './plan-lint'
@@ -293,6 +294,8 @@ export const ObjectiveWorldSchema = z
     conflictScheduling: ObjectiveConflictSchedulingSchema.optional(),
     requirements: ObjectiveRequirementStateSchema.optional(),
     ownership: ObjectiveOwnershipReviewSchema.optional(),
+    /** Tasks suspended until another one is applied; absent when there are none. */
+    dependencyWaits: z.array(ObjectiveDependencyWaitSchema).optional(),
     judgment: JudgmentSnapshotSchema.optional()
   })
   .strict()

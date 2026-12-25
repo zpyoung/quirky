@@ -184,6 +184,9 @@ Objective-specific options:
 - `--requirements advisory|enforced` derives requirements from the brief and imported plan. Planning
   waits until the user approves them. `advisory` reports requirements without a task; `enforced` also
   holds the plan and landing. Omit it unless the user wants this.
+- `--runtime-dependencies` lets a worker that needs another task's result save its edits, free its slot
+  and be continued once that result is applied. A `resume-suspended-task` escalation asks the user
+  whether to continue without it. Omit it unless the user wants this.
 
 Defaults match the objective enrollment form: `standard` tier, `files-on-disk` landing bar, maximum
 concurrency 3, lanes enabled, whole-workspace territory (`**`), no preselected role agents or gates,

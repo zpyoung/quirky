@@ -1,20 +1,15 @@
 import { deriveBudgetState } from '../../shared/fork-heimdall/budget'
 import type { GateVerdict } from '../../shared/fork-heimdall/gate'
-import {
-  judgmentHandoffHold,
-  judgmentPreflightHold
-} from '../../shared/fork-heimdall/judgment/objective-judgment-policy'
+import { judgmentPreflightHold } from '../../shared/fork-heimdall/judgment/objective-judgment-policy'
 import { collectObjectiveJudgmentQuestions } from '../../shared/fork-heimdall/judgment/objective-question-collection'
 import { getActingJudgment } from '../../shared/fork-heimdall/judgment/registry'
-import type { HandoffAdapter, WatcherKind } from '../../shared/fork-heimdall/kind-contract'
+import type { WatcherKind } from '../../shared/fork-heimdall/kind-contract'
 import type { WatcherLedger } from '../../shared/fork-heimdall/ledger-types'
 import type { PacingTier } from '../../shared/fork-heimdall/pacing'
 import type { Snapshot } from '../../shared/fork-heimdall/snapshot'
 import type { WatcherEnrollment } from '../../shared/fork-heimdall/watcher-types'
 import type { ObjectiveEnrollmentPayload } from '../../shared/fork-heimdall-objective/contract-types'
 import { ObjectiveEnrollmentRequestSchema } from '../../shared/fork-heimdall-objective/contract-types'
-import { stopRungForBar } from '../../shared/fork-heimdall-objective/landing-ladder'
-import { deriveHandoffInput } from '../../shared/fork-heimdall-objective/objective-handoff-policy'
 import {
   decideObjective,
   type ObjectiveDecisionOutcome
@@ -31,6 +26,7 @@ import {
   ObjectiveWorldSchema,
   type ObjectiveWorld
 } from '../../shared/fork-heimdall-objective/detail-types'
+import { summarizeDependencyWaits } from '../../shared/fork-heimdall-objective/dependency-wait-types'
 import { ownershipHolds } from '../../shared/fork-heimdall-objective/decide-ownership'
 import { summarizeOwnershipReview } from '../../shared/fork-heimdall-objective/ownership-decisions'
 import { paceObjective } from '../../shared/fork-heimdall-objective/pacing'
@@ -42,6 +38,7 @@ import { readObjectiveJudgmentReports } from '../fork-heimdall/judgment/report-p
 import { createObjectiveActionExecutor } from './action-executor'
 import { reconcileAmendedObjectiveDispatches } from './amendment-dispatch-reconciliation'
 import { createObjectiveConcurrencyPolicy } from './objective-concurrency'
+import { settleDependencyWaits } from './dependency-wait-settlement'
 import { objectiveDispatchSessionExited, shouldRetainObjectiveWorker } from './dispatch-session'
 import {
   cleanupAppliedObjectiveDispatches,
@@ -62,7 +59,7 @@ import {
   type ObjectiveSnapshotBinding
 } from './execution-context'
 import { readObjectiveLandingContext } from './landing-snapshot'
-import { HostedReviewLandingPayloadSchema } from './objective-store-data'
+import { objectiveHandoffAdapter } from './objective-handoff-adapter'
 import { ObjectiveOwnershipReviewer } from './ownership-review'
 import { askOwnershipProvider, type OwnershipProvider } from './ownership-lookup'
 import { objectivePhase } from './objective-phase'
@@ -179,46 +176,6 @@ function objectivePreflight(args: {
   return judgmentHold ? { verdict: 'hold', reason: judgmentHold } : { verdict: 'allow' }
 }
 
-function objectiveHandoffAdapter(
-  objectiveStore: ObjectiveStore,
-  latestWorlds: Map<string, ObjectiveWorld>
-): HandoffAdapter<ObjectiveWorld> {
-  return {
-    derive(enrollment, fired, ledger) {
-      const contract = objectiveContractFromEnrollment(enrollment)
-      if (stopRungForBar(contract.landingBar) !== 'hosted-review') {
-        return { kind: 'none', reason: 'bar-below-hosted-review' }
-      }
-      if (!fired.detail) {
-        return { kind: 'none', reason: 'hosted-review-row-missing' }
-      }
-      const landing = HostedReviewLandingPayloadSchema.safeParse(
-        objectiveStore.landingRow(enrollment.watcherId, 'hosted-review', fired.detail)
-      )
-      if (!landing.success) {
-        return { kind: 'none', reason: 'hosted-review-row-missing' }
-      }
-      const judgmentHold = latestWorlds.get(enrollment.watcherId)
-      if (judgmentHold) {
-        const reason = judgmentHandoffHold(judgmentHold)
-        if (reason) {
-          return { kind: 'none', reason }
-        }
-      }
-      return {
-        kind: 'enroll',
-        input: deriveHandoffInput({
-          enrollment,
-          contract,
-          landing: landing.data,
-          budgetState: deriveBudgetState(ledger, enrollment.budget)
-        }),
-        reason: 'bar-reached'
-      }
-    }
-  }
-}
-
 export function createObjectiveKind(args: {
   runtime: QuirkyRuntimeService
   store: Store
@@ -255,8 +212,14 @@ export function createObjectiveKind(args: {
         ledger,
         latestEnrollments.get(attempt.watcherId)
       ),
-    cleanupWorkspaces: (_ledger, context) =>
-      cleanupAppliedObjectiveDispatches({
+    async cleanupWorkspaces(ledger, context) {
+      const settled = await settleDependencyWaits({
+        ...context,
+        runtime: args.runtime,
+        objectiveStore: args.objectiveStore,
+        ledger
+      })
+      const cleaned = await cleanupAppliedObjectiveDispatches({
         runtime: args.runtime,
         objectiveStore: args.objectiveStore,
         watcherId: context.enrollment.watcherId,
@@ -265,7 +228,9 @@ export function createObjectiveKind(args: {
         workerSessionExited: (owner) => objectiveDispatchSessionExited(args.runtime, owner),
         inspectWorkspace: (record) =>
           inspectObjectiveDispatchWorkspace(args.runtime, context.enrollment, record)
-      }),
+      })
+      return settled || cleaned
+    },
     async reconcile(snapshot, ledger, context) {
       await reconcileAmendedObjectiveDispatches({
         ledger,
@@ -358,6 +323,7 @@ export function createObjectiveKind(args: {
         contentIdentity,
         requirements
       })
+      const dependencyWaits = args.objectiveStore.dependencyWaits.project(enrollment.watcherId)
       let world = ObjectiveWorldSchema.parse({
         contract,
         workspaceKind: target.kind,
@@ -369,7 +335,8 @@ export function createObjectiveKind(args: {
         parallel,
         ...(conflictScheduling ? { conflictScheduling } : {}),
         ...(requirements ? { requirements } : {}),
-        ...(ownership ? { ownership } : {})
+        ...(ownership ? { ownership } : {}),
+        ...(dependencyWaits.length > 0 ? { dependencyWaits } : {})
       })
       if (args.judgmentService) {
         const authority = judgmentAuthority(storageAuthority, target)
@@ -428,6 +395,7 @@ export function createObjectiveKind(args: {
         parallelNote: snapshot.world.parallel?.note ?? null,
         ...summarizeConflictScheduling(snapshot.world.conflictScheduling),
         ...summarizeOwnershipReview(snapshot.world.ownership),
+        ...summarizeDependencyWaits(snapshot.world.dependencyWaits),
         branch: snapshot.world.landingContext.branch,
         judgmentStatus: judgment?.status ?? null,
         judgmentAnswerCount: judgmentAnswers.length,

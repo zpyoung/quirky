@@ -44,6 +44,8 @@ export type ObjectiveNoActionReason =
   | 'push-target-unavailable'
   | 'base-branch-unresolvable'
   | 'read-only-worker-in-flight'
+  | 'task-waiting-for-dependency'
+  | 'dependency-decision-in-flight'
 
 export type ObjectiveDecisionOutcome = DecisionOutcome<ObjectiveAction>
 export type ObjectiveAttempt = { attempt: AttemptEntry; action: ObjectiveAction }
@@ -159,7 +161,8 @@ export function objectiveRetryableFailure(
 
 /**
  * Counts only redispatches (retryOf set), not the original dispatch, so the first retry is r0 and
- * this doubles as both the next ordinal and the exhaustion threshold for the same node.
+ * this doubles as both the next ordinal and the exhaustion threshold for the same node. Resuming a
+ * suspended task continues its attempt, so it is not a retry.
  */
 export function objectiveNodeRetryCount(
   attempts: readonly ObjectiveAttempt[],
@@ -172,7 +175,8 @@ export function objectiveNodeRetryCount(
       action.kind === 'dispatch-node' &&
       action.revisionId === revisionId &&
       action.taskKey === taskKey &&
-      action.retryOf !== undefined
+      action.retryOf !== undefined &&
+      action.resumeOf === undefined
     ) {
       count += 1
     }

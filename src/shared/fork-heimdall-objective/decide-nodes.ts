@@ -1,6 +1,11 @@
 import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Snapshot } from '../fork-heimdall/snapshot'
 import { explainHeldTasks, type ObjectiveConflictSchedule } from './conflict-scheduling'
+import {
+  decideSuspendedTask,
+  resumeNeverStarted,
+  scheduleSuspendedTasks
+} from './decide-dependency-waits'
 import { decideObjectiveNodeDispatch } from './decide-node-dispatch'
 import { objectiveRetryExhaustedDeviation } from './deviation-context'
 import {
@@ -359,7 +364,9 @@ export function decideObjectiveNodes(
       }
       continue
     }
-    const retryable = objectiveRetryableFailure(dispatch.attempt, ledger)
+    const retryable =
+      objectiveRetryableFailure(dispatch.attempt, ledger) ??
+      (resumeNeverStarted(dispatch, ledger) ? 'infra' : null)
     if (retryable === null) {
       unavailableTaskKeys.add(node.taskKey)
       failureOutcomes.push(decideObjectiveNodeFailure({ ...failureContext, node, dispatch }))
@@ -394,10 +401,21 @@ export function decideObjectiveNodes(
         revisionId: revision.id,
         taskKey: node.taskKey,
         depsOrchestrationIds: dispatch.action.depsOrchestrationIds,
-        retryOf: dispatch.action.retryOf ?? dispatch.action.evidenceKey
+        retryOf: dispatch.action.retryOf ?? dispatch.action.evidenceKey,
+        ...(dispatch.action.approvedContentIdentity === undefined
+          ? {}
+          : { approvedContentIdentity: dispatch.action.approvedContentIdentity })
       }
     })
   }
+  failureOutcomes.push(
+    ...scheduleSuspendedTasks(failureContext, {
+      unavailableTaskKeys,
+      activeTaskKeys,
+      failedTaskKeys,
+      retryByTaskKey
+    })
+  )
 
   if (conflictRetry) {
     return conflictRetry
@@ -428,6 +446,10 @@ export function decideObjectiveNodes(
   if (failureOutcomes.length > 0) {
     return failureOutcomes[0]
   }
+  const suspendedOutcome = decideSuspendedTask(failureContext)
+  if (suspendedOutcome?.action) {
+    return suspendedOutcome
+  }
   const activeTaskKey =
     incomplete.find((node) => activeTaskKeys.has(node.taskKey) && !failedTaskKeys.has(node.taskKey))
       ?.taskKey ?? null
@@ -436,6 +458,9 @@ export function decideObjectiveNodes(
       objectiveNoAction('implementation', 'node-in-flight', activeTaskKey),
       conflictSchedule
     )
+  }
+  if (suspendedOutcome) {
+    return explainHeldTasks(suspendedOutcome, conflictSchedule)
   }
   if (incomplete.length > 0) {
     const lengths = objectiveRemainingChainLengths(nodes)

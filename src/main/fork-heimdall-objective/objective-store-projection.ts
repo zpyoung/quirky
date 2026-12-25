@@ -90,12 +90,15 @@ export function projectObjective(
     FROM revision_amendment WHERE watcher_id = ? ORDER BY revision_id, ordinal`),
     watcherId
   )
+  // a landed report from one of these does not finish its task: it is applied or resumed later
   const isolatedDispatchIds = new Set(
     allRows<{ dispatch_id: string }>(
       db.prepare(
         `SELECT dispatch_id FROM objective_dispatch
-          WHERE watcher_id = ? AND dispatch_id IS NOT NULL`
+          WHERE watcher_id = ? AND dispatch_id IS NOT NULL
+         UNION SELECT dispatch_id FROM dependency_wait WHERE watcher_id = ?`
       ),
+      watcherId,
       watcherId
     ).map((row) => row.dispatch_id)
   )

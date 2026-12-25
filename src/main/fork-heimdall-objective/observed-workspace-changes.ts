@@ -166,7 +166,7 @@ async function ignoredReportedPaths(
   return new Set(ignored)
 }
 
-async function existingContainedPaths(
+export async function existingContainedPaths(
   target: ObjectiveWorkspaceTarget,
   paths: ReadonlySet<string>
 ): Promise<Set<string>> {

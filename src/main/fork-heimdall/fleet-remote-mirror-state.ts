@@ -5,6 +5,7 @@ import {
   HEIMDALL_ENROLL_OWNER_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_NEW_WORKTREE_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
+  HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY,
   HEIMDALL_REQUIREMENT_VERIFICATION_RUNTIME_CAPABILITY,
   HEIMDALL_OBJECTIVE_ROLE_LAUNCH_RUNTIME_CAPABILITY,
   HEIMDALL_HOSTED_REVIEW_CHECK_SCOPE_RUNTIME_CAPABILITY,
@@ -53,6 +54,7 @@ export class RemoteFleetMirrorState {
   mergeCheckScopeSupport: HeimdallCommandSupport = 'unknown'
   newWorktreeSupport: HeimdallCommandSupport = 'unknown'
   requirementSupport: HeimdallCommandSupport = 'unknown'
+  runtimeDependencySupport: HeimdallCommandSupport = 'unknown'
   requirementVerificationSupport: HeimdallCommandSupport = 'unknown'
   ownerGeneratedAtMs = -1
   entries: WatcherFleetEntry[] = []
@@ -88,6 +90,7 @@ export class RemoteFleetMirrorState {
     this.mergeCheckScopeSupport = 'unknown'
     this.newWorktreeSupport = 'unknown'
     this.requirementSupport = 'unknown'
+    this.runtimeDependencySupport = 'unknown'
     this.requirementVerificationSupport = 'unknown'
     this.ownerGeneratedAtMs = -1
     this.subscriptionUnsupported = false
@@ -128,10 +131,14 @@ export class RemoteFleetMirrorState {
       status,
       HEIMDALL_WATCHER_ANSWER_ESCALATION_RUNTIME_CAPABILITY
     )
-    // no published row depends on these three, so none needs its own change notification
+    // no published row depends on these four, so none needs its own change notification
     this.requirementSupport = statusCapabilitySupport(
       status,
       HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY
+    )
+    this.runtimeDependencySupport = statusCapabilitySupport(
+      status,
+      HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY
     )
     this.requirementVerificationSupport = statusCapabilitySupport(
       status,

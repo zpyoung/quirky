@@ -9,6 +9,7 @@ import {
   ObjectiveActionSchema,
   type ObjectiveAction
 } from '../../shared/fork-heimdall-objective/objective-actions'
+import { acceptsDependencyRequests } from '../../shared/fork-heimdall-objective/dependency-wait-types'
 import type { ObjectiveWorld } from '../../shared/fork-heimdall-objective/detail-types'
 import {
   parseAndValidateImplementerReport,
@@ -29,6 +30,7 @@ import type {
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { requireObjectiveOriginalDispatchFingerprint } from '../../shared/fork-heimdall-objective/decision-context'
 import type { ObjectiveWorkspaceTarget } from './content-identity'
+import { assertDependencyRequest } from './dependency-request-report'
 import { objectiveContractFromEnrollment } from './definition'
 import { findObjectiveDispatchAttempt } from './execution-context'
 import { resolveObjectiveAttemptTarget } from './dispatch-worktree'
@@ -210,7 +212,12 @@ export function createObjectiveSubmissionAdapter(args: {
           attemptFingerprint: origin.attempt.fingerprint,
           mailboxReportPath: reportPath,
           role,
-          ...(action.kind === 'dispatch-node' ? { taskKey: action.taskKey } : {}),
+          ...(action.kind === 'dispatch-node'
+            ? {
+                taskKey: action.taskKey,
+                acceptsDependencyRequest: acceptsDependencyRequests(contract)
+              }
+            : {}),
           ...(action.kind === 'dispatch-planner'
             ? { plannerMode: action.plannerMode ?? 'full' }
             : {}),
@@ -326,6 +333,13 @@ export function createObjectiveSubmissionAdapter(args: {
           let report
           try {
             report = parseAndValidateImplementerReport(read.report, task, contract.writeTerritory)
+            if ('dependencyRequest' in read) {
+              assertDependencyRequest(
+                args.objectiveStore,
+                { watcherId, revisionId: action.revisionId, taskKey: action.taskKey },
+                read.dependencyRequest
+              )
+            }
           } catch (error) {
             return rejected(
               role,

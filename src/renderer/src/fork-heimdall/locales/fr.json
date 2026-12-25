@@ -154,12 +154,15 @@
       "approval": {
         "action": {
           "approveRequirements": "Approuver les exigences",
-          "approveOwnership": "Accepter les constats de responsabilité"
+          "approveOwnership": "Accepter les constats de responsabilité",
+          "resumeSuspendedTask": "Continuer la tâche suspendue"
         },
         "explanation": {
           "approveRequirements": "Définir exactement ces exigences comme périmètre approuvé de cet objectif.",
           "approveOwnership": "Accepter ces constats uniquement pour ces tâches, fichiers et raisons, et laisser l’objectif continuer.",
-          "repairRequirements": "L'exécution n'a pas pu combler ces écarts seule. Approuvez une correction de plus, modifiez les exigences, corrigez vous-même l'espace de travail ou arrêtez l'objectif."
+          "repairRequirements": "L'exécution n'a pas pu combler ces écarts seule. Approuvez une correction de plus, modifiez les exigences, corrigez vous-même l'espace de travail ou arrêtez l'objectif.",
+          "resumeSuspendedTask": "Démarrer un nouvel agent sur les modifications enregistrées, sans le résultat demandé par cette tâche.",
+          "rebaseSuspendedTask": "Déplacer les modifications enregistrées sur la branche actuelle une fois appliqué le résultat demandé par cette tâche."
         },
         "detail": {
           "requirements": "Exigences",
@@ -169,8 +172,20 @@
           "ownershipWriters": "Implémentation existante",
           "unmetRequirements": "Toujours non satisfaites",
           "attemptedCorrections": "Corrections essayées",
-          "repairFindings": "Constat"
+          "repairFindings": "Constat",
+          "suspendedProblem": "Pourquoi attendre ne suffit pas",
+          "suspendedProvider": "Attend la tâche",
+          "suspendedPaths": "Fichiers nécessaires",
+          "suspendedReason": "Raison donnée par l’agent"
         }
+      },
+      "dependencyProblem": {
+        "providerRemoved": "Le plan ne contient plus cette tâche.",
+        "cycle": "Les deux tâches s’attendraient mutuellement.",
+        "requestLimit": "Cette tâche a déjà attendu autant de fois que permis.",
+        "outputMissing": "Cette tâche est terminée, mais elle n’a pas laissé les fichiers nécessaires.",
+        "baseSuperseded": "La branche ne contient plus le commit d’où partaient ces modifications.",
+        "isolationUnavailable": "Cette tâche n’est pas terminée et ne peut pas s’exécuter tant que ces modifications sont dans l’espace de travail partagé."
       }
     }
   }

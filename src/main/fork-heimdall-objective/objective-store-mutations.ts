@@ -490,6 +490,7 @@ export class ObjectiveStoreMutations {
         'requirement_proposal',
         'requirement_revision',
         'conflict_wait',
+        'dependency_wait',
         'objective_parallel_state',
         'objective_dispatch',
         'landing_evidence',

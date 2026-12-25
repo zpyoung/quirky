@@ -11,6 +11,7 @@ import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { runCriterionCheck } from './check-runner'
 import { computeWorkspaceContentIdentity } from './content-identity'
 import { objectiveResultDigest, type ObjectiveSnapshotBinding } from './execution-context'
+import { executeResumeSuspendedTask } from './suspended-task-decision-action'
 import type { ObjectiveStore } from './objective-store'
 import { ingestObjectiveNodeReport } from './local-node-report-action'
 import { ingestObjectivePlanReport } from './local-plan-report-action'
@@ -245,6 +246,9 @@ export async function executeObjectiveLocalAction(args: {
   }
   if (args.action.kind === 'approve-ownership') {
     return executeApproveOwnership({ ...args, action: args.action })
+  }
+  if (args.action.kind === 'resume-suspended-task') {
+    return executeResumeSuspendedTask({ ...args, action: args.action })
   }
   if (args.action.kind === 'activate-plan') {
     await args.context.lease.assertHeld()

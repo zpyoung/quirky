@@ -154,12 +154,15 @@
       "approval": {
         "action": {
           "approveRequirements": "요구 사항 승인",
-          "approveOwnership": "소유권 검토 결과 승인"
+          "approveOwnership": "소유권 검토 결과 승인",
+          "resumeSuspendedTask": "중단된 작업 계속"
         },
         "explanation": {
           "approveRequirements": "이 목표의 승인된 범위를 정확히 이 요구 사항으로 설정합니다.",
           "approveOwnership": "이 작업, 파일, 이유에 한해 검토 결과를 승인하고 목표를 계속 진행합니다.",
-          "repairRequirements": "이 실행만으로는 요구사항의 미비점을 해결하지 못했습니다. 수정을 한 번 더 승인하거나, 요구사항을 변경하거나, 작업 공간을 직접 고치거나, 목표를 중지하세요."
+          "repairRequirements": "이 실행만으로는 요구사항의 미비점을 해결하지 못했습니다. 수정을 한 번 더 승인하거나, 요구사항을 변경하거나, 작업 공간을 직접 고치거나, 목표를 중지하세요.",
+          "resumeSuspendedTask": "이 작업이 요청한 결과 없이 저장된 편집 내용으로 새 작업자를 시작합니다.",
+          "rebaseSuspendedTask": "이 작업이 요청한 결과가 적용되면 저장된 편집 내용을 현재 브랜치로 옮깁니다."
         },
         "detail": {
           "requirements": "요구 사항",
@@ -169,8 +172,20 @@
           "ownershipWriters": "기존 구현",
           "unmetRequirements": "아직 충족되지 않음",
           "attemptedCorrections": "시도한 수정",
-          "repairFindings": "확인된 내용"
+          "repairFindings": "확인된 내용",
+          "suspendedProblem": "기다리기만 할 수 없는 이유",
+          "suspendedProvider": "기다리는 작업",
+          "suspendedPaths": "필요한 파일",
+          "suspendedReason": "작업자가 밝힌 이유"
         }
+      },
+      "dependencyProblem": {
+        "providerRemoved": "계획에 더 이상 해당 작업이 없습니다.",
+        "cycle": "두 작업이 서로를 기다리게 됩니다.",
+        "requestLimit": "이 작업은 허용된 횟수만큼 이미 기다렸습니다.",
+        "outputMissing": "해당 작업은 끝났지만 필요한 파일을 남기지 않았습니다.",
+        "baseSuperseded": "이 편집이 시작된 커밋이 더 이상 브랜치에 없습니다.",
+        "isolationUnavailable": "해당 작업이 끝나지 않았으며, 이 편집이 공유 작업 공간에 있는 동안에는 실행할 수 없습니다."
       }
     }
   }

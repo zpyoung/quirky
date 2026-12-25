@@ -895,6 +895,73 @@ Enforcing pays when independent work can fill the slot. When it cannot, or when 
 wrong, the run gets slower, by up to the writer's remaining time. Run `shadow` on real objectives and
 compare the predicted paths with the changed ones before enforcing.
 
+#### Runtime dependencies
+
+Off by default. A worker can find out only after it starts that its task needs another task's result.
+With `quirky heimdall create objective --runtime-dependencies`, or
+`kindPayload.runtimeDependencies: { "version": 1 }`, it can save its work, free its slot and be
+continued once that result is applied. It is fixed at enrollment, and the app has no control for it.
+
+The worker does what it can without the other task, then adds one key to its normal report:
+
+```json
+{
+  "dependencyRequest": {
+    "version": 1,
+    "provider": "report-parser",
+    "requires": { "paths": ["src/report-parser.ts"], "contract": "exports parseReport" },
+    "reason": "The page needs the parsed rows.",
+    "checkpoint": "The empty page is done. Next: render the rows."
+  }
+}
+```
+
+- **Accepting.** The host ties the request to the dispatch that sent it. It refuses an unknown
+  provider, a request that would close a cycle and a fourth request from one task while the worker can
+  still choose another way. Cycles are followed through the plan's dependencies and the other open
+  waits together. The check runs again in the transaction that stops the dispatch and stores the wait
+  (`objective-store-dependency-waits.ts`), so of two requests that would block each other the first one
+  waits and the second becomes a decision.
+- **Suspending.** The edits become one commit in the task's own worktree. They are not on the enrolled
+  branch, and nothing else may use that worktree. The slot is freed only once the worker is released or
+  its session is gone.
+- **Waking.** Each tick reads every open wait again from the plan and the branch, before it decides
+  (`dependency-wait-settlement.ts`). There is no second scheduler, timer or agent. A provider that was
+  applied before the request was stored counts the same. Its report must name each required file and the
+  file must exist; `contract` is passed on but not checked.
+- **Resuming.** One conditional update uses up the wake, so a restart, a second host or a repeated event
+  cannot start a second worker. It needs the lease, an approved plan, an unchanged task and the applied
+  provider. The new worker keeps the approval, retry count, turns and time of the task. It starts on the
+  current branch with the saved edits on top and gets a short handoff. If three resumes fail to start,
+  `retry-node` uses the same wake. Edits that no longer apply go through `resolving-conflict`.
+- **Failed provider.** It follows its own retries and failure decision; the waiting task keeps waiting.
+- **Shared workspace.** A folder, or a run at cap 1, has nowhere to set edits aside. They stay in place
+  and no other task starts. If the provider is done the task goes on; otherwise it needs a decision.
+- **Plan changes.** A dropped task or a replaced plan cancels its wait once its worker has stopped. An
+  amended task starts over without the old edits. The old worktree is kept for inspection.
+
+What the run cannot settle opens a `resume-suspended-task` escalation, even with `implement` on. It
+waits for you as a [blocked operation](#blocked-operations-who-can-move-it-forward), so you can answer
+it from the app, the CLI or the phone.
+
+| Problem                   | Meaning                                                      | Approving it                                |
+| ------------------------- | ------------------------------------------------------------ | ------------------------------------------- |
+| `provider-removed`        | the plan no longer has the provider                          | continues without the result                |
+| `dependency-cycle`        | both tasks would wait for each other                         | continues without the result                |
+| `request-limit`           | the task has used its three requests                         | continues without the result                |
+| `provider-output-missing` | the provider is applied but did not leave the required files | continues without the result                |
+| `isolation-unavailable`   | the provider cannot run next to edits in a shared workspace  | continues without the result                |
+| `base-superseded`         | the branch no longer contains the commit the edits began at  | moves the edits, still waits for the result |
+
+An approval covers one problem of one wait. A different problem asks again. The trace's **Saw** lists
+the open waits under `dependencyWaits`.
+
+These waits are separate from [conflict-aware dispatch](#conflict-aware-dispatch), which orders tasks
+that have not started. They follow the rules of the plugin job store's
+[durable waits](../readme/plugin-sdk.md#durable-waits-and-signals) (register before the check, keep an early result, claim once)
+but live in the objective database: that store wakes one plugin job by a key its sender knows, and here
+the provider does not know who waits, and the cycle check, the stop and the wait must commit together.
+
 #### Ownership review
 
 Off by default. A plan can say which existing implementation each task writes, uses or adds to, and
@@ -1182,7 +1249,7 @@ Every tick the objective decides at most one action (`objective-actions.ts`):
 | Capability  | Actions                                                                                         |
 | ----------- | ----------------------------------------------------------------------------------------------- |
 | `plan`      | `approve-requirements`, `approve-ownership`, `dispatch-planner`, `ingest-plan`, `activate-plan` |
-| `implement` | `dispatch-node`, `ingest-report`                                                                |
+| `implement` | `dispatch-node`, `ingest-report`, `resume-suspended-task`                                       |
 | `check`     | `run-check`                                                                                     |
 | `review`    | `dispatch-reviewer`, `dispatch-integrator`, `ingest-verdict`                                    |
 | `land`      | `record-landing`, `commit-local-branch`, `push-ref`, `open-hosted-review`                       |
@@ -1190,10 +1257,12 @@ Every tick the objective decides at most one action (`objective-actions.ts`):
 Some ticks deliberately take no action even though checks or gates are due. These surface in the
 decision trace as a named no-action reason, not an error:
 
-| Reason                       | Meaning                                                                                                                               |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `read-only-worker-in-flight` | a plan-review, reviewer, or integrator dispatch is running or its outcome is still unknown; new checks and gates wait for it to land  |
-| `check-evidence-stale`       | a check or gate's evidence no longer matches the workspace content it ran against; it is re-issued at the current content, not failed |
+| Reason                          | Meaning                                                                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `read-only-worker-in-flight`    | a plan-review, reviewer, or integrator dispatch is running or its outcome is still unknown; new checks and gates wait for it to land  |
+| `task-waiting-for-dependency`   | every remaining task waits for a suspended task's provider, or for its worker to stop                                                 |
+| `dependency-decision-in-flight` | an approved decision about a suspended task is being stored                                                                           |
+| `check-evidence-stale`          | a check or gate's evidence no longer matches the workspace content it ran against; it is re-issued at the current content, not failed |
 
 `check-evidence-stale` retries are capped: a criterion that keeps drifting out from under its own
 check is re-issued up to 3 times before it falls through to the ordinary not-landed path (deviation
@@ -1405,7 +1474,7 @@ quirky heimdall show <watcherId> [--json]
 quirky heimdall objective <watcherId> [--json]
 quirky heimdall requirements <watcherId> [--revision <n>] [--source <sourceId>] [--evidence <evidenceId>] [--json]
 quirky heimdall propose-requirements <watcherId> --file <path> [--json]
-quirky heimdall create objective --objective <text> [--worktree <selector>] [--hours <n|none>] [--turns <n|none>] [--requirements <advisory|enforced>] [--spec <json|@file>] [--json]
+quirky heimdall create objective --objective <text> [--worktree <selector>] [--hours <n|none>] [--turns <n|none>] [--requirements <advisory|enforced>] [--runtime-dependencies] [--spec <json|@file>] [--json]
 quirky heimdall create hosted-review [--worktree <selector>] [--hours <n|none>] [--turns <n|none>] [--spec <json|@file>] [--json]
 quirky heimdall pause|resume|disarm|rm <watcherId> [--json]
 quirky heimdall approve <watcherId> <escalationId> [--json]
@@ -1532,6 +1601,9 @@ Caveats worth knowing before you rely on paired reads:
 - Requirement tracking negotiates `heimdall.objective-requirements.v1`. An older host answers
   `unsupported` and is never sent an enrollment that opts in. A client that did not negotiate it gets
   payloads and details without the requirement fields; the owning host still enforces them.
+- Runtime dependencies negotiate `heimdall.objective-runtime-dependencies.v1`. A host without it is
+  never sent an enrollment that opts in, and a client that did not negotiate it gets payloads without
+  the field. A worker that never sends a request behaves as before.
 - Requirement verdicts negotiate `heimdall.requirement-verification.v1`. A host without it is asked only
   for the approved scope, and its verification reads as not available.
 - Remote reads time out at 15s. A command sent as the connection drops is reported
@@ -1548,7 +1620,7 @@ Caveats worth knowing before you rely on paired reads:
 | Conflict-aware dispatch mode (optional)                                       | `<profile>/fork-heimdall-objective/conflict-scheduling.json`                                                                                                     |
 | Workspace lease holder                                                        | Git: `<absolute-git-dir>/quirky-heimdall/lease/epoch-<n>/holder.json`; folder: `<workspace>/.quirky/heimdall/lease/epoch-<n>/holder.json`, on the execution host |
 
-The objective database is schema v9. Each version only adds tables to the one before:
+The objective database is schema v10. Each version only adds tables to the one before:
 
 - v5: `plan_patch` (repair patches), `plan_review` (plan-review verdicts) and `gate_attempt` (objective
   gate results).
@@ -1560,6 +1632,7 @@ The objective database is schema v9. Each version only adds tables to the one be
 - v9: `requirement_verification_run`, `requirement_verdict`, `requirement_verification_state` (what a
   reviewer was asked, what it answered, and the last comparison) and `requirement_repair` (corrections
   claimed and applied for a gap).
+- v10: `dependency_wait` (tasks suspended for another task's result, and the one wake each may have).
 
 An older build opens a newer file read-only; there,
 conflict-aware dispatch still orders nodes but records no waits, and requirement tracking reports
@@ -1651,7 +1724,9 @@ From the Phase 4 verification record (`tech-phase-4.md:41-52,1466-1483`):
 - **The remote sandbox suite never ran** in this worktree — no Docker host configured (`test-gap-124`).
 - **Little UI end-to-end coverage.** Only requirement approval
   (`tests/e2e/objective-requirements-approval.spec.ts`), the second-miss decision
-  (`tests/e2e/objective-requirement-repair-decision.spec.ts`, from a synthetic action) and a
+  (`tests/e2e/objective-requirement-repair-decision.spec.ts`, from a synthetic action), the
+  suspended-task decision (`tests/e2e/objective-suspended-task-decision.spec.ts`, from a stored wait)
+  and a
   cross-version wire unit test.
 - **Shutdown is bounded, not transactional across arbitrary async effects.** It joins the quit
   barrier and drains for up to 1.5 seconds, but an operation still outstanding at the deadline may

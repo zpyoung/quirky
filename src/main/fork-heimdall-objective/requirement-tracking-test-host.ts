@@ -207,6 +207,11 @@ export async function createRequirementTrackingHost(options: RequirementTracking
     outcome?: { effect: string; reason?: string }
   }> {
     const ledger = { watcherId: WATCHER_ID, entries: [...entries] }
+    await host.kind.concurrency?.cleanupWorkspaces?.(ledger, {
+      enrollment: watcher(),
+      lease: TEST_LEASE,
+      workerReleaseConfirmed: () => true
+    })
     const snapshot = await host.kind.read(watcher(), { fresh: true })
     const decision = answer
       ? { action: objectiveActionForIntervention(answer, requireLiveSnapshot(snapshot), ledger) }

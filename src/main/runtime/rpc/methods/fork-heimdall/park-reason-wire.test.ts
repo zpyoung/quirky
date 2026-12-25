@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
+  HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY,
   HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY,
   HEIMDALL_WATCHER_PARK_REASON_V2_RUNTIME_CAPABILITY
 } from '../../../../../shared/fork-heimdall/capability'
@@ -229,7 +230,7 @@ describe('projectHeimdallDetailParkReasonForClient', () => {
   })
 })
 
-describe('requirement tracking on the wire', () => {
+describe('objective opt-ins on the wire', () => {
   const plain = fleetEntry(null)
   const tracked: WatcherDetail['watcher'] = {
     ...plain,
@@ -237,13 +238,17 @@ describe('requirement tracking on the wire', () => {
       ...plain.entry,
       enrollment: {
         ...plain.entry.enrollment,
-        kindPayload: { objectiveText: 'Ship it', requirements: { version: 1, mode: 'enforced' } }
+        kindPayload: {
+          objectiveText: 'Ship it',
+          requirements: { version: 1, mode: 'enforced' },
+          runtimeDependencies: { version: 1 }
+        }
       }
     }
   }
   const legacyPayload = { objectiveText: 'Ship it' }
 
-  it('hides the opt-in from strict older readers on every read path', () => {
+  it('hides every opt-in from strict older readers on every read path', () => {
     expect(
       projectWatcherListEntryForClient(tracked.entry, LEGACY_CONTEXT).enrollment.kindPayload
     ).toEqual(legacyPayload)
@@ -261,13 +266,21 @@ describe('requirement tracking on the wire', () => {
     ).toEqual(legacyPayload)
   })
 
-  it('keeps it for a reader that negotiated requirements', () => {
+  it('keeps exactly the opt-ins a reader negotiated', () => {
+    const read = (...clientCapabilities: string[]) =>
+      projectWatcherListEntryForClient(tracked.entry, { clientKind: 'runtime', clientCapabilities })
     expect(
-      projectWatcherListEntryForClient(tracked.entry, {
-        clientKind: 'runtime',
-        clientCapabilities: [HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY]
-      })
+      read(
+        HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY,
+        HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY
+      )
     ).toBe(tracked.entry)
+    expect(read(HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY).enrollment.kindPayload).toEqual(
+      { ...legacyPayload, requirements: { version: 1, mode: 'enforced' } }
+    )
+    expect(
+      read(HEIMDALL_OBJECTIVE_RUNTIME_DEPENDENCIES_RUNTIME_CAPABILITY).enrollment.kindPayload
+    ).toEqual({ ...legacyPayload, runtimeDependencies: { version: 1 } })
   })
 })
 
@@ -325,6 +338,27 @@ describe('projectObjectiveDetailParallelForClient', () => {
     gates: [{ name: 'lint', command: 'pnpm lint', timeoutSeconds: 600 }],
     asOfMs: 1
   }
+
+  it('hides only the opt-ins of the contract that a reader did not negotiate', () => {
+    const optedIn: ObjectiveDetail = {
+      ...source,
+      contract: {
+        ...source.contract,
+        requirements: { version: 1, mode: 'enforced' },
+        runtimeDependencies: { version: 1 }
+      }
+    }
+    const read = (...clientCapabilities: string[]) =>
+      projectObjectiveDetailForClient(optedIn, {
+        clientKind: 'runtime',
+        clientCapabilities: [HEIMDALL_PARALLEL_EXECUTION_RUNTIME_CAPABILITY, ...clientCapabilities]
+      }).contract
+    expect(read()).toEqual(source.contract)
+    expect(read(HEIMDALL_OBJECTIVE_REQUIREMENTS_RUNTIME_CAPABILITY)).toEqual({
+      ...source.contract,
+      requirements: { version: 1, mode: 'enforced' }
+    })
+  })
 
   it('strips every parallel-only field for legacy readers', () => {
     const projected = projectObjectiveDetailParallelForClient(source, LEGACY_CONTEXT)

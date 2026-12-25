@@ -66,6 +66,9 @@ function localActionOutcome(
         ? 'landed'
         : 'not-landed'
     case 'ingest-report': {
+      if (objectiveStore.dependencyWaits.forDispatch(watcherId, action.dispatchId)) {
+        return 'landed'
+      }
       const node = objectiveStore.nodeForDispatch(watcherId, action.dispatchId)
       if (node?.revisionId === action.revisionId && node.taskKey === action.taskKey) {
         return 'landed'
@@ -153,6 +156,16 @@ function localActionOutcome(
         : 'not-landed'
     case 'approve-ownership':
       return objectiveStore.ownership.hasDecision(watcherId, action.digest)
+        ? 'landed'
+        : 'not-landed'
+    case 'resume-suspended-task':
+      return objectiveStore.dependencyWaits
+        .open(watcherId)
+        .some(
+          (wait) =>
+            wait.operationId === action.operationId &&
+            wait.acceptedProblems.includes(action.problem)
+        )
         ? 'landed'
         : 'not-landed'
     case 'apply-plan-patch': {
