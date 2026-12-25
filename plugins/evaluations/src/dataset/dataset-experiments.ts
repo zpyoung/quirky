@@ -204,15 +204,6 @@ export class DatasetExperiments {
     )
   }
 
-  /** How many lines each path has in the code a participant was given, or null without the file. */
-  async givenLines(experimentId: string, taskId: string, workspaceId: string, paths: string[]) {
-    return this.workspaces.givenLines(
-      workspaceId,
-      this.body(this.task(experimentId, taskId)).participant,
-      paths
-    )
-  }
-
   /** For evaluators only: what a task is about. `body` is null once its case is erased. */
   evaluatorTasks(experimentId: string) {
     return this.taskRows(experimentId).map((task) => {
@@ -544,6 +535,7 @@ export class DatasetExperiments {
                  WHERE review.project_key = used.project_key
                    AND review.experiment_id = used.experiment_id
                    AND review.state IN ('completed', 'incomplete')
+                   AND review.ran = 1
                )`
         )
         .all(projectKey)

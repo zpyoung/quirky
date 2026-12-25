@@ -15,6 +15,8 @@ type Input = {
   agent: AgentType
   target: RuntimeClientTarget
   ownerWorktreeId: string | null
+  /** Its host refuses a copy in a terminal, where the agent would have every tool. */
+  isReadOnlyChat: boolean
   /** Starts a launch that never published again; present only while that launch is failed. */
   retryLaunch: (() => void) | undefined
 }
@@ -25,9 +27,9 @@ type Input = {
  * Terminal Agent".
  */
 export function useChatSessionErrorActions(input: Input): ChatErrorActions {
-  const { tabId, sessionId, agent, target, ownerWorktreeId, retryLaunch } = input
+  const { tabId, sessionId, agent, target, ownerWorktreeId, isReadOnlyChat, retryLaunch } = input
   const forkAgent = AI_VAULT_AGENTS.find((candidate) => candidate === agent)
-  const canFork = forkAgent !== undefined && agentForksConversations(agent)
+  const canFork = !isReadOnlyChat && forkAgent !== undefined && agentForksConversations(agent)
   return useMemo<ChatErrorActions>(() => {
     const actions: ChatErrorActions = {}
     if (retryLaunch) {

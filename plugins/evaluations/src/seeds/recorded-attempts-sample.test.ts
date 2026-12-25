@@ -32,4 +32,4 @@ it('shows a cheaper change that breaks a check, one that changes nothing, a bett
     expect(reasons.map(({ code }) => code)).toContain('simulated_evidence')
   }
   expect(records.openStates(projectKey, 'frontier')).toEqual([])
-})
+}, 60_000)

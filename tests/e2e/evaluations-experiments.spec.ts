@@ -3,7 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator } from '@stablyai/playwright-test'
 import { STALE_COMPLETION } from '../../plugins/evaluations/src/seeds/stale-completion'
-import { EVALUATIONS, openEvaluationsPanel, stateAttempt } from './helpers/evaluations-panel'
+import {
+  EVALUATIONS,
+  freezeBuiltInFamily,
+  openEvaluationsPanel,
+  stateAttempt
+} from './helpers/evaluations-panel'
 import { expect, test } from './helpers/quirky-app'
 
 const FAMILY = 'issue-1012-stale-completion'
@@ -83,24 +88,7 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
   try {
     await press('Datasets')
     await press('Add the built-in cases')
-    const cases = region('Cases').locator('tbody tr')
-    await expect(cases).toHaveCount(6)
-    for (const label of ['Faulty', 'Clean control']) {
-      await cases
-        .filter({ hasText: FAMILY })
-        .filter({ hasText: label })
-        .getByRole('button')
-        .dispatchEvent('click')
-      await frame.getByLabel('What did you check, or why?').fill('Read the whole case.')
-      await press('Run checks')
-      await expect(frame.locator('#status-line')).toHaveText('Done.', { timeout: 60000 })
-      await press('Admit')
-      await expect(region('History')).toContainText('Admitted')
-      await press('Back to datasets')
-    }
-    await frame.getByLabel(FAMILY).selectOption('development')
-    await press('Freeze partitions')
-    await expect(region('Partitions')).toContainText('Freeze 1')
+    await freezeBuiltInFamily(panel, FAMILY)
 
     await press('Experiments')
     await expect(frame.getByText('No experiments yet.')).toBeVisible()

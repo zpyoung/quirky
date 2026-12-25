@@ -1,7 +1,6 @@
-import { execFileSync, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { cpus, loadavg, release, tmpdir } from 'node:os'
+import { loadavg, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { parseArgs } from 'node:util'
@@ -11,24 +10,13 @@ import { renderTrialReport } from './trial-report.mjs'
 import { createTrialCorpus, digestOf, TRIAL_SCOPES } from './trial-corpus.mjs'
 import { candidateOf, decideTrial, trialFailures } from './trial-decision.mjs'
 import { batchesOf, referenceFor } from './trial-expectations.mjs'
-import { acceptsConnections, runTrialProcess } from './trial-process.mjs'
+import { describeEnvironment, REPOSITORY } from './trial-environment.mjs'
+import { armsInRound } from './trial-schedule.mjs'
+import { createWorkerRuns } from './trial-worker-runs.mjs'
 
-const here = import.meta.dirname
-const repository = resolve(here, '../../..')
-const rulesFile = join(here, 'decision-rules.json')
+const rulesFile = join(import.meta.dirname, 'decision-rules.json')
 const rules = JSON.parse(readFileSync(rulesFile, 'utf8'))
-const worker = join(here, 'trial-worker.mjs')
-// A balanced Latin square for four arms.
-const ORDERS = [
-  [0, 1, 3, 2],
-  [1, 2, 0, 3],
-  [2, 3, 1, 0],
-  [3, 0, 2, 1]
-]
 const KILL_AFTER_BATCHES = 20
-
-const git = (...args) =>
-  execFileSync('git', ['-C', repository, ...args], { encoding: 'utf8' }).trim()
 
 /** Product files that could start a trace. An empty list means that there is nothing to disable. */
 function productTraceImporters() {
@@ -36,7 +24,7 @@ function productTraceImporters() {
     'git',
     [
       '-C',
-      repository,
+      REPOSITORY,
       'grep',
       '--untracked',
       '-lE',
@@ -115,43 +103,11 @@ async function runTrial({ root, candidatesFolder }) {
     })
   )
 
-  let processes = 0
-  let ports = 0
-  let leftovers = 0
-  async function runWorker(mode, candidate, { folder, keep = false, onOutput, ...input } = {}) {
-    processes += 1
-    const home = folder ?? mkdtempSync(join(root, `${mode}-`))
-    const inputFile = join(root, `input-${processes}.json`)
-    const resultFile = join(root, `result-${processes}.json`)
-    writeFileSync(
-      inputFile,
-      JSON.stringify({
-        ...input,
-        candidate,
-        candidatesFolder,
-        folder: home,
-        resultFile,
-        limits: rules.limits
-      })
-    )
-    const { leftProcesses, ...outcome } = await runTrialProcess({
-      script: worker,
-      args: [mode, inputFile],
-      home,
-      limits: rules.limits,
-      onOutput
-    })
-    const result = existsSync(resultFile) ? JSON.parse(readFileSync(resultFile, 'utf8')) : {}
-    const { ports: opened = [], ...measured } = result
-    ports += opened.length
-    const stillOpen = (await Promise.all(opened.map(acceptsConnections))).filter(Boolean).length
-    if (!keep) {
-      rmSync(home, { recursive: true, force: true })
-    }
-    const leftover = leftProcesses > 0 || stillOpen > 0 || (!keep && existsSync(home))
-    leftovers += leftover ? 1 : 0
-    return { ...measured, ...outcome, leftover }
-  }
+  const { runWorker, totals } = createWorkerRuns({
+    root,
+    candidatesFolder,
+    limits: rules.limits
+  })
 
   async function checkAcknowledged(candidate) {
     let acknowledgedBatches = 0
@@ -217,7 +173,7 @@ async function runTrial({ root, candidatesFolder }) {
   const measurable = arms.filter((arm) => conformance[candidateOf(arm)].gates)
   const trials = []
   for (let round = 0; round < rounds; round += 1) {
-    for (const arm of ORDERS[round % ORDERS.length].map((index) => arms[index])) {
+    for (const arm of armsInRound(arms, round)) {
       if (measurable.includes(arm)) {
         const [loadBefore] = loadavg()
         const trial = await runWorker('measure', candidateOf(arm), {
@@ -234,16 +190,7 @@ async function runTrial({ root, candidatesFolder }) {
   const inputs = { rules, conformance, trials, corpusBytes }
   return {
     version: 1,
-    environment: {
-      commit: git('rev-parse', 'HEAD'),
-      uncommittedTrialFiles: git('status', '--porcelain', '--', here) !== '',
-      rulesSha256: createHash('sha256').update(readFileSync(rulesFile)).digest('hex'),
-      node: process.version,
-      processor: cpus()[0].model,
-      processors: cpus().length,
-      kernel: release(),
-      runner: process.env.GITHUB_ACTIONS === 'true' ? 'github-actions' : 'local'
-    },
+    environment: describeEnvironment(rulesFile),
     product: { started: false, traceImporters: productTraceImporters() },
     corpus: {
       sha256: digestOf(corpus.deliveries),
@@ -255,7 +202,7 @@ async function runTrial({ root, candidatesFolder }) {
     },
     conformance,
     trials,
-    teardown: { processes, ports, leftovers },
+    teardown: totals,
     decision: decideTrial(inputs),
     withoutErasedTextGate: summarizeDecision(decideTrial({ ...inputs, ignoredGate: 'erasedText' }))
   }

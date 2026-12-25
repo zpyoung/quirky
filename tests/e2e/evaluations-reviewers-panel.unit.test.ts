@@ -1,16 +1,19 @@
 // @vitest-environment happy-dom
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Context } from '@quirky/plugin-sdk'
-import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import evaluations from '../../plugins/evaluations/src/worker'
-import { PLUGIN_V2_CONTRACTS } from '../../src/shared/plugins/plugin-manifest-fields'
+import {
+  freezeStaleCompletions,
+  hostContracts,
+  PROJECT,
+  startEvaluations
+} from './helpers/evaluations-worker'
+import { ASYNC_REVIEWER, FAULTY_CHANGE, livePlan, STALE_FINDING } from './helpers/live-comparison'
+import { answered, reviewerChatHost } from './helpers/reviewer-chat-host'
 
-const PROJECT = 'project:shop'
-const FAMILY = 'issue-1012-stale-completion'
 const cleanups: (() => void)[] = []
 const host = vi.hoisted(() => ({
   invoke: async (_command: string, _input: unknown): Promise<unknown> => null,
@@ -33,44 +36,13 @@ afterEach(() => {
   }
 })
 
-const { contributes } = z
-  .object({
-    contributes: z.object({
-      commands: z.array(z.object({ id: z.string() })),
-      events: z.array(z.object({ on: z.literal('pullRequest.observed') }))
-    })
-  })
-  .parse(JSON.parse(readFileSync('plugins/evaluations/quirky-plugin.json', 'utf8')))
-
-/** The real worker with the contracts this host really offers, and no way to start an agent. */
-async function start(kind: string, profile: string) {
-  const invoke = await preparePlugin(
-    evaluations,
-    contributes.commands.map(({ id }) => id),
-    contributes.events.map(({ on }) => on)
-  )
-  const context =
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: comparisons and an empty run history need only these host capabilities.
-    {
-      invocation: { kind, subject: 'owner', projectKeys: [PROJECT] },
-      contracts: Object.fromEntries(PLUGIN_V2_CONTRACTS),
-      profile: { directory: async () => ({ path: profile, generation: 'current' }) },
-      projects: {
-        catalog: async () => ({
-          approved: [PROJECT],
-          projects: [{ id: 'shop', displayName: 'Shop' }],
-          folders: []
-        })
-      },
-      requests: { send: async () => ({ available: false, reason: 'not_enabled' }) },
-      secrets: {
-        get: async () => ({ value: await host.key() }),
-        set: async () => {
-          throw new Error('No secret store')
-        }
-      }
-    } as unknown as Context
-  host.invoke = (command, input) => invoke(command, context, input)
+/** The real worker. Unless a test says otherwise, its host can't hold a reviewer to a plan. */
+async function start(
+  kind: string,
+  profile: string,
+  changes: Partial<Parameters<typeof startEvaluations>[0]> = {}
+) {
+  host.invoke = await startEvaluations({ kind, profile, key: () => host.key(), ...changes })
 }
 
 async function openReviewers() {
@@ -81,10 +53,13 @@ async function openReviewers() {
 }
 
 const text = () => document.body.textContent ?? ''
-const region = (name: string) =>
-  document.querySelector(`[aria-label="${name}"]`)?.textContent ?? `No ${name} in: ${text()}`
-const act = (input: Record<string, unknown>) =>
-  host.invoke('datasets.act', { projectKey: PROJECT, ...input })
+function region(name: string): string {
+  const found = document.querySelector(`[aria-label="${name}"]`)
+  if (!found) {
+    throw new Error(`No ${name} in: ${text().slice(0, 2000)}`)
+  }
+  return found.textContent ?? ''
+}
 
 async function click(name: string) {
   const target = await vi.waitFor(() => {
@@ -99,23 +74,6 @@ async function click(name: string) {
   target.click()
 }
 
-/** The built-in pair of cases about late results, ready for a search. */
-async function freezeStaleCompletions() {
-  await act({ action: 'add-seeds' })
-  const { cases } = z
-    .object({
-      cases: z.array(z.object({ caseKey: z.string(), revision: z.number(), family: z.string() }))
-    })
-    .parse(await host.invoke('datasets.read', { projectKey: PROJECT, view: 'list' }))
-  for (const { caseKey, revision, family } of cases) {
-    if (family === FAMILY) {
-      await act({ action: 'verify', caseKey, revision })
-      await act({ action: 'admitted', caseKey, revision, note: 'Read the whole case.' })
-    }
-  }
-  await act({ action: 'freeze', partitions: { [FAMILY]: 'development' } })
-}
-
 function folder() {
   const profile = mkdtempSync(join(tmpdir(), 'evaluations-reviewers-'))
   cleanups.push(() => rmSync(profile, { recursive: true, force: true }))
@@ -125,7 +83,7 @@ function folder() {
 it('runs the sample once it is approved, and settles it after a decision that hides the reviewer', async () => {
   const profile = folder()
   await start('desktop', profile)
-  await freezeStaleCompletions()
+  await freezeStaleCompletions(host.invoke)
   await openReviewers()
   await click('Add the sample comparison')
   await vi.waitFor(() => expect(text()).toContain('Approving starts 8 reviews'))
@@ -173,7 +131,7 @@ it('runs the sample once it is approved, and settles it after a decision that hi
 
 it('starts no review while a stop waits, so nothing outlives the comparison', async () => {
   await start('desktop', folder())
-  await freezeStaleCompletions()
+  await freezeStaleCompletions(host.invoke)
   const ask = (command: string, input: Record<string, unknown>) =>
     host.invoke(command, { projectKey: PROJECT, ...input })
   const { reviewId } = z
@@ -238,7 +196,7 @@ async function addComparison(plan: unknown) {
 
 it('shows what a third reviewer added on matched inputs, and calls so few cases inconclusive', async () => {
   await start('desktop', folder())
-  await freezeStaleCompletions()
+  await freezeStaleCompletions(host.invoke)
   await openReviewers()
   await addComparison(await threeReviewers())
   await vi.waitFor(() => expect(text()).toContain('Approving starts 12 reviews'))
@@ -277,24 +235,124 @@ it('shows what a third reviewer added on matched inputs, and calls so few cases 
 })
 
 it('refuses to start agents, and says which settings this version of Quirky can’t hold', async () => {
-  await start('desktop', folder())
-  const { sampleComparison } = await import('../../plugins/evaluations/src/seeds/sample-comparison')
-  const plan = {
-    ...sampleComparison,
-    arms: sampleComparison.arms.map((arm) => ({
-      ...arm,
-      agent: 'claude',
-      model: 'a-model',
-      effort: 'high'
-    })),
-    budget: { ...sampleComparison.budget, maxSpend: { currency: 'USD', micros: '5000000' } },
-    runner: { kind: 'sessions' }
-  }
+  const chatHost = reviewerChatHost(folder(), () => ({ found: false }))
+  await start('desktop', folder(), { chatHost })
   await openReviewers()
-  await addComparison(plan)
+  await addComparison(livePlan())
   await vi.waitFor(() => expect(text()).toContain('No reviewer was started'))
   expect(region('Progress')).toContain('The tools a reviewer may use can’t be limited.')
   expect(region('Progress')).toContain('writing to your repositories or delivery systems')
   expect(region('Progress')).toContain('What a review costs can’t be measured or capped.')
   expect(text()).not.toContain('Approve and start')
+  expect(chatHost.chats).toEqual([])
+})
+
+it('compares two real reviewers from adding the plan to scored results', async () => {
+  const profile = folder()
+  const chatHost = reviewerChatHost(profile, (chat) => {
+    const isAsync = chat.request.prompt.includes(ASYNC_REVIEWER)
+    const isFaulty = chat.change.includes(FAULTY_CHANGE)
+    const report = JSON.stringify({
+      version: 1,
+      findings: isAsync && isFaulty ? [STALE_FINDING] : []
+    })
+    return answered(chat, isAsync ? `\`\`\`json\n${report}\n\`\`\`` : report)
+  })
+  const contracts = hostContracts({ readOnlyChats: true })
+  await start('desktop', profile, { contracts, chatHost })
+  await freezeStaleCompletions(host.invoke)
+  await openReviewers()
+  await addComparison(livePlan())
+  await vi.waitFor(() => expect(text()).toContain('Approving starts 4 reviews'))
+  expect(region('Progress')).toContain('one reply can go over the limit')
+  expect(region('Progress')).toContain('Files outside their folder aren’t blocked')
+  expect(chatHost.chats).toEqual([])
+  await click('Approve and start')
+
+  await vi.waitFor(() => expect(text()).toContain('Reviews ended: 4/4'), { timeout: 20_000 })
+  expect(region('All cases')).toContain('Known defects found0/1 (0%)1/1 (100%)')
+  expect(region('All cases')).toContain('Completed reviews2/22/2')
+  expect(region('All cases')).toContain('Cost$0.50 (Estimated)$0.50 (Estimated)')
+
+  const { chats } = chatHost
+  expect(chats).toHaveLength(4)
+  expect(new Set(chats.map(({ directory }) => directory)).size).toBe(4)
+  for (const { directory, files, stops, request } of chats) {
+    expect(files).toEqual(['change.diff', 'repository'])
+    expect(existsSync(directory)).toBe(false)
+    expect(stops).toBe(1)
+    expect(request).toMatchObject({ agent: 'claude', model: 'a-model', effort: 'high' })
+    expect(request.limits).toEqual({ costMicros: 1_000_000, activeMs: 600_000 })
+    expect(JSON.stringify(request)).not.toMatch(
+      /issue-1012|clean-control|stage-id-is-not-identity|replacement-untouched|Async-state/
+    )
+  }
+  const shared = chats.map(({ request }) =>
+    request.prompt.slice(request.prompt.indexOf('# The change'))
+  )
+  expect(new Set(shared).size).toBe(1)
+  const changes = chats.map(({ change }) => change)
+  expect(changes.toSorted()).toEqual([...new Set(changes)].flatMap((c) => [c, c]).toSorted())
+  expect(new Set(changes).size).toBe(2)
+  expect(new Set(chats.map(({ request }) => request.title)).size).toBe(1)
+})
+
+it('says that a cost per defect is an estimate, and how many times are unknown', async () => {
+  const profile = folder()
+  const chatHost = reviewerChatHost(profile, (chat) => {
+    const isCatch =
+      chat.request.prompt.includes(ASYNC_REVIEWER) && chat.change.includes(FAULTY_CHANGE)
+    const whole = answered(
+      chat,
+      JSON.stringify({ version: 1, findings: isCatch ? [STALE_FINDING] : [] })
+    )
+    return { ...whole, reply: { ...whole.reply, finishedAt: null } }
+  })
+  await start('desktop', profile, {
+    contracts: hostContracts({ readOnlyChats: true }),
+    chatHost
+  })
+  await freezeStaleCompletions(host.invoke)
+  await openReviewers()
+  const { arms } = livePlan()
+  const [first, added] = arms
+  await addComparison(
+    livePlan({ arms: [first, { ...first, id: 'again', prompt: 'Look again.' }, added] })
+  )
+  await vi.waitFor(() => expect(text()).toContain('Approving starts 6 reviews'))
+  await click('Approve and start')
+  await vi.waitFor(() => expect(text()).toContain('Reviews ended: 6/6'), { timeout: 20_000 })
+  expect(region('Results')).toContain('Reviews without a known time: 6.')
+  expect(region('2 or 3 reviewers')).toContain('Extra review timeUnknown')
+  expect(region('2 or 3 reviewers')).toContain(
+    'Extra cost$0.50 (Estimated)Extra cost per extra defect$0.50 (Estimated)'
+  )
+  expect(region('2 or 3 reviewers')).toContain('Extra cost per round$0.25 (Estimated)')
+})
+
+it('says that a stopped comparison waits for its last reviewer', async () => {
+  const profile = folder()
+  const chatHost = reviewerChatHost(profile, (chat) => ({
+    ...answered(chat, ''),
+    state: 'working',
+    reply: null
+  }))
+  chatHost.stop = () => {
+    throw new Error('The chat could not be stopped.')
+  }
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  cleanups.push(() => vi.restoreAllMocks())
+  await start('desktop', profile, {
+    contracts: hostContracts({ readOnlyChats: true }),
+    chatHost
+  })
+  await freezeStaleCompletions(host.invoke)
+  await openReviewers()
+  await addComparison(livePlan())
+  await vi.waitFor(() => expect(text()).toContain('Approving starts 4 reviews'))
+  await click('Approve and start')
+  await vi.waitFor(() => expect(chatHost.chats).toHaveLength(1))
+  await click('Stop reviews')
+  await vi.waitFor(() => expect(region('Progress')).toContain('No more reviews start.'))
+  expect(text()).not.toContain('Stop reviews')
 })

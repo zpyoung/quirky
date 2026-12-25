@@ -32,7 +32,10 @@ everyone for approval, and this one is for people who maintain pipelines. Leave 
 [`config/plugin-projects.json`](../../config/plugin-projects.json).
 
 1. Install the release folder, or link this folder with `quirky plugin link` while developing.
-2. In Settings → Plugins, approve Evaluations and choose its projects or folders.
+2. In Settings → Plugins, approve Evaluations and choose its projects or folders. Version 1.7.0 also
+   asks to manage agent sessions and workspaces. It uses that only for
+   [real reviewers](#real-reviewers) that you approve. Until you approve the new version, observation
+   and outcomes are paused too.
 3. Allow Pipelines to use the same projects. It needs a version that lists `quirky.evaluations` as a
    consumer of `runs.list`, `runs.get` and `runs.changes`. An older one still runs pipelines, and
    Evaluations says that access is missing. Making cases from runs also needs `runs.snapshot`,
@@ -315,16 +318,19 @@ Code enforces this, not convention:
 - **Workspace.** A participant gets a new Git repository in a temporary folder, with one commit for
   the base and one for the change. It has no remotes, shared objects or other history. The base of a
   real repository is copied as files, so upstream history and the path of the checkout stay behind.
-  Links that lead out of it are refused.
+  Links that lead out of it are refused. For a [real reviewer](#real-reviewers) the folder is in the
+  Quirky profile instead, where agents can start.
 - **Disk.** Hidden tests are written out only while they run. That is refused while any participant
-  workspace is open, and no participant workspace opens while they are there. Whoever runs a
+  workspace is open, unless its reviewer's time is long up, and no participant workspace opens while they are there. Whoever runs a
   participant must stop its agent before closing or submitting its workspace, and must save the
-  workspace's ID before opening it. After a crash, Evaluations deletes every workspace that no
-  review can still be using. It keeps the folder of an open attempt, because it may hold work.
+  workspace's ID before opening it. After a crash, Evaluations deletes every workspace but those
+  of running reviews, whose reply may be waiting, and of open attempts, which may hold work. A real
+  reviewer also gets the change as a file beside its repository.
 - **Database.** For a private case, the work, answers, title, family, label, checks, notes and
   results are encrypted. Its random ID, status, partition, content digest and whether its checks
   passed are not. The key is in the system's secret store through the `secrets` contract. Without a secret store, as on many headless
-  hosts, private cases are refused. They are never stored in the clear.
+  hosts, private cases are refused. The database never holds them in the clear, but the chats of
+  [real reviewers](#real-reviewers) do hold what they were told and read.
 - **Submissions.** A new repository reads the changed files, so nothing in the participant's own Git
   data runs.
 - **Results.** `DatasetExperiments.searchFeedback` is the only result a search can read. It answers
@@ -407,8 +413,10 @@ that file. It was never edited by hand, and the expected changes were written be
 - **Withdraw** erases the whole case.
 
 Both also erase what [reviewer comparisons](#comparing-reviewers) reported and decided about the case.
-Text that someone copied from it into a reviewer's prompt or skills stays. Trade-offs that use the
-case are made again without its results, and the folders of open attempts at it are deleted.
+Text that someone copied from it into a reviewer's prompt or skills stays. So do the chats of
+[real reviewers](#real-reviewers), which hold the requirements, code and replies: delete those yourself.
+Trade-offs that use the case are made again without its results, and the folders of open attempts at it
+are deleted.
 
 Both overwrite the text in the database, keep digests, provenance and history, and can't be undone.
 Experiments that used the case are marked as impossible to repeat. **Delete stored runs** doesn't
@@ -432,7 +440,8 @@ finds. It never changes a pipeline or which reviewer one uses.
    `qualification` the holdout, with the rules in [Partitions](#partitions).
 3. **Wait.** Cases and reviewers run in random order, one review at a time, each in a new workspace.
    Both reviewers take a case before the next one starts. A crash never starts a review twice, and a
-   recorded one that it interrupted is replayed.
+   recorded one that it interrupted is replayed. **Stop reviews** starts nothing more, and the
+   comparison ends once the last reviewer has stopped or can no longer be at work.
 4. **Decide about findings** that no rule could place. The page doesn't say who reported them, and
    the results hide counts that would until all are decided. A decision is final.
 
@@ -440,36 +449,68 @@ finds. It never changes a pipeline or which reviewer one uses.
 
 Its own prompt and skills, the requirements, the environment notes, and a disposable repository with
 the code before and after the change. It gets no title, label, defect, hidden test, reference
-solution, author transcript, other review or later commit. It answers with a `review.json`: for each
+solution, author transcript, other review or later commit. It answers with a report as JSON: for each
 finding a place, severity, expected and observed behaviour, and a reproduction or a place that shows
 it. Every review of a case must read the same commit, or it doesn't run.
+
+A real reviewer can't run Git, so the change is also in `change.diff` beside the repository. That file
+and everything in its brief except its own prompt, skills and
+[behaviour records](#with-and-without-behaviour-records) must be the same for every reviewer of a case,
+or the review doesn't run. `change.diff` shows every text file and only names the binary ones. The whole
+final reply must be the report, bare or in one `json` code block.
 
 ### Budget
 
 `maxReviews` must cover every review, so that no reviewer misses cases. `minutesPerReview` ends a
-review that takes longer. `maxSpend` stops the comparison before a review could pass it, with an equal
-share for each review, and also when a review doesn't report its cost.
+review that takes longer. `maxSpend` is split into an equal share for each review. The comparison stops
+when what is left doesn't cover another share, and also when the cost of a review stays unknown.
 
-### Starting agents is refused today
+For real reviewers the time limit is enforced and the cost is only measured. A chat stops after the reply
+it is writing, so one reply can go over its share and even over `maxSpend`. A review that Quirky ends in
+the middle of a reply often has no complete cost, and then the comparison stops.
 
-A plan with `"runner": { "kind": "sessions" }` describes a new agent session for each review. Quirky
-refuses it when you add it and lists why. The published plugin contracts (`sessions@1`,
-`workspaces@1`, `agentUsage@1`) pass on a model and an effort, but they can't:
+### Real reviewers
 
-- limit the tools a reviewer may use,
-- keep it from writing to the source checkout or to delivery systems such as GitHub,
-- leave out the user's own agent instructions, skills and plugins, or
-- measure or cap what a session in a plugin's own folder costs.
+A plan with `"runner": { "kind": "sessions" }` starts a new read-only Claude chat for each review, one at a
+time. It uses your Claude account, and it sends the requirements and code of each case to Anthropic. Such a
+plan needs:
 
-Such reviewers wouldn't be matched or contained, and a prompt that asks nicely isn't a limit.
-`ENFORCED` in [`src/reviews/session-reviewer.ts`](src/reviews/session-reviewer.ts) lists what each
-contract version enforces. When a host contract closes these gaps, add its version there and request
-`sessions` and its capability in the manifest. The plugin doesn't ask for that right before it can
-use it.
+- `"agent": "claude"` and `"tools": ["Read", "Grep", "Glob"]` for every reviewer, exactly like this,
+- the full name of a Claude model whose price Quirky knows, because a review on any other name is
+  incomplete, and
+- `maxSpend` in `USD`, at most 1,000 dollars for each of `maxReviews`.
 
-A `recorded` plan works now. It replays reports you already have, matched to a case by the digest of
-what the participant gets. It starts no agent, costs nothing and always gives the same result, so CI
-uses it.
+Quirky must offer the contracts `sessions.chats@1`, `sessions.readOnly@1` and `sessions.limits@1`.
+Without them the plan is refused when you add it, with a list of what can't be held to it, and everything
+else works. After an update of Quirky, add the plan again. Before a plan is added or approved, Quirky is
+also asked whether Claude would really get only these tools and none of your own settings.
+
+What this holds a reviewer to, and what it doesn't:
+
+- It reads none of your settings, instructions, skills or plugins, and it can't run or write anything. So it
+  can't run checks either.
+- **Files outside its folder are not blocked.** It is told to stay there, but it could read the database of
+  Evaluations close by, another checkout with the fix, saved chats of earlier reviews, or anything else you
+  can read. The database holds the answers to public cases as plain text and those to private ones encrypted.
+  Results on cases whose source is on the same computer are weaker evidence.
+- It can tell that this is an evaluation. Its folder is
+  `plugin-workspaces/quirky.evaluations/workspace-<id>` in the Quirky profile.
+- The effort is asked for. Nothing reports which effort was used.
+- Anyone can open the chats and see which reviewer wrote what. Decide about findings without looking, and
+  don't write in the chats: a review that someone else wrote in doesn't count.
+
+Keep Quirky open while reviews run. If it closes, the running one is incomplete and the comparison goes on
+or stops as described under [Budget](#budget). When Quirky can't tell whether a chat started, Evaluations
+asks again with the same operation ID and never records the review as not run. After a stop it doesn't ask
+again, because that could start a chat. The folder, and with it every hidden test, waits until a chat that
+did start must have ended: at most twice the time limit and 5 minutes, and then 2 minutes from the first
+look, because a chat stands still while the Mac sleeps. The same goes for a Quirky that no longer answers. Each call to it is given up after 10 seconds and made again.
+
+### Recorded reviewers
+
+A `recorded` plan replays reports you already have, matched to a case by the digest of what the
+participant gets. It works on every version of Quirky, starts no agent, costs nothing and always gives
+the same result, so CI uses it.
 
 ### Scoring
 
@@ -484,7 +525,13 @@ uses it.
 - A finding matches a known defect when it points near it **and** shares enough telling words with
   it. The right line for another reason isn't a catch, so a person decides.
 - The same objection counts once in a review. Repeats are listed.
-- A timeout, a missing or unreadable report and a lost workspace are **incomplete**, never a pass.
+- A timeout, a missing or unreadable report and a lost workspace are **incomplete**, never a pass. For real
+  reviewers, so are a reply that failed, was cut off or is too long, another tool, another model, a message from
+  someone else, a stop at the cost limit, a question instead of a report, and a chat that is gone or whose
+  state is unknown.
+- A cost that Claude only estimated is shown as estimated. One that isn't complete is unknown, never zero.
+- A review whose duration nobody knows counts only if Quirky kept its time limit. Totals of time leave it
+  out, and the page and `developmentScore` say how many there are.
 - `eligible` names the issue families a specialist is meant for. Both reviewers are also scored on
   only those, and the comparison shows what the second one adds: new defects, false alarms, time and
   cost, with the same objection counted once.
@@ -505,9 +552,9 @@ offline evaluation and never part of a delivery cost.
 
 `developmentScore` in [`src/reviews/development-score.ts`](src/reviews/development-score.ts) is the
 only thing a search over reviewers should read. It answers for one candidate on development cases,
-with totals and digests. It holds no case, task, finding or answer, refuses validation and holdout
-comparisons, and has no totals until every finding is settled. Changing a holdout case can't change
-it.
+with totals, digests and the number of reviews whose time is unknown. It holds no case, task, finding or
+answer, refuses validation and holdout comparisons, and has no totals until every finding is settled.
+Changing a holdout case can't change it.
 
 ### Sample comparison: exploratory only
 
@@ -544,7 +591,7 @@ the 3 of 4 rounds that both completed, for 10m 50s and $1.19.
 A comparison can ask whether a reviewer finds more when it also gets records of what the change does
 to behaviour. The **behaviour-review sample** does so for the
 [behaviour-review cases](#behaviour-review-cases) in the development partition. It is scripted, so it
-measures nothing about real reviewers. The
+measures nothing about [real reviewers](#real-reviewers), but a plan can start those instead. The
 [initial report](#behaviour-records-initial-report) shows its result.
 
 - Both reviewers get the same change and the same prompt. Only the second one also gets the records.
@@ -658,12 +705,12 @@ The outcome is **not judged**, because the reports are scripted and the cases ar
 
 #### Measured outside Quirky: a first comparison with real reviewers
 
-> **Not a result of this plugin.** Quirky can't start matched reviewers yet, so separate agents were
-> given the same briefs without it, on 25 December 2026. Eight easy cases with one review each can't show whether
+> **Not a result of this plugin.** Evaluations couldn't start matched reviewers then, so separate agents
+> were given the briefs of version 1.6.0 without it, on 25 December 2026. Eight easy cases with one review each can't show whether
 > behaviour records help.
 
 Sixteen agents of one model, with the same settings and prompt, wrote one review each. Every case was
-reviewed once with the plain change and once with the records added. The briefs are the ones this plugin makes. Each agent had
+reviewed once with the plain change and once with the records added. The briefs are the ones that version 1.6.0 made, which asked for the report in a file. Each agent had
 its own copy of the code under a random name, and its transcript shows that it opened nothing else. The
 measures were written down before the first review. Two judges who weren't told which reviews had
 records decided every finding and claim against the hidden answers.
@@ -723,15 +770,15 @@ In each cell, the plain change comes first and the one with records second:
 - Cases built from a patch or a repository can't be used. Their files must be in the case.
 - One person decides about each claim. The page doesn't say who made it, but its words may give away
   that the reviewer had read a record.
-- Quirky can't start matched reviewers until the host has
-  [contracts for tools, writes, personal settings and cost](#starting-agents-is-refused-today).
+- No comparison with [real reviewers](#real-reviewers) that Evaluations started has been measured yet.
 - The holdout tests one final candidate, and this comparison needs two reviewers. So it ends at
   validation, and can't confirm anything on the holdout.
 
 ### On other devices
 
 A paired phone or another computer sees only how many comparisons are in each state, as with
-datasets. Folder workspaces and remote hosts work when the cases carry their own files.
+datasets. Folder workspaces and remote hosts work when the cases carry their own files. Real reviewers
+run only on the computer that runs the project, never in a workspace on another host.
 
 ## Testing a change
 
@@ -970,7 +1017,11 @@ A paired phone or another computer sees only how many there are.
 
 ## Stored data
 
-Everything is in `plugin-data/quirky.evaluations/evaluations.db` in the Quirky profile: run
+The chats of [real reviewers](#real-reviewers) are saved with your other chats and aren't encrypted by
+Evaluations. They hold the requirements of their case, the code that was read and the findings, also for
+private cases. A review that runs also has a folder with the code until it ends.
+
+Everything else is in `plugin-data/quirky.evaluations/evaluations.db` in the Quirky profile: run
 summaries, stage details (including redacted check diagnostics), event IDs and positions, and the
 [datasets](#datasets) and [comparisons](#comparing-reviewers) you add. It keeps the totals and
 settings of each loop, the issue linked to it and who linked it. With delivery outcomes on, it also
@@ -1012,7 +1063,8 @@ again, **Delete plugin data** removes the key first.
   experiments and proposed changes stay, with the IDs and results of the runs that a proposed change
   cites. Do this before you revoke a project's access, because the panel can't reach its data
   afterwards.
-- To remove everything, uninstall the plugin, then delete `plugin-data/quirky.evaluations/`.
+- To remove everything, stop any comparison, delete the chats named "Reviewer comparison", uninstall the
+  plugin, then delete `plugin-data/quirky.evaluations/`.
 
 Plans, results and requests of experiments are encrypted once any private case is stored, with the
 key described under [datasets](#datasets). Their kinds, IDs, digests, status and times are not.
@@ -1030,6 +1082,10 @@ Version 1.5.0 adds no tables. It asks for approval again, because it wants to re
 Quirky that shares their history. Version 1.4.0 opens the same database, but doesn't show loops, and
 **Delete stored runs** leaves them there. Before you go back, delete them with this version.
 
+Version 1.7.0 adds no tables. It asks for approval again, to manage agent sessions and workspaces. Once a
+[real reviewer](#real-reviewers) has run, an older version opens the same database but can't open
+**Reviewers** in that project at all. To go back, copy the folder before you update.
+
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines or loops, which never call it.
 What a loop did meanwhile is read once Evaluations is back.
 
@@ -1041,7 +1097,8 @@ What a loop did meanwhile is read once Evaluations is back.
 - `src/reviews/` compares reviewers. Scoring (`review-scoring.ts`, `finding-groups.ts`) is pure and
   apart from storage (`review-store.ts`) and from running reviews (`review-runs.ts`). Stable IDs name
   each finding, and each review keeps the digest of what it read and the digest of its reviewer's
-  settings.
+  settings. `session-reviewer.ts` starts real reviewers and `chat-review.ts` reads their chats.
+  `review-outcome.ts` decides what a stopped review comes to.
 - `src/pipeline-run-client.ts` is the only module that knows the Pipelines contract. It asks for
   version 2 of `runs.list` and `runs.get` and falls back to version 1.
 - `src/outcomes/issue-outcomes.ts` works out outcomes and `outcome-report.ts` the figures. Both are

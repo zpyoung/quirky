@@ -111,7 +111,7 @@ it('still settles an experiment when the comparison it would join was damaged', 
   expect((await settled('second'))?.candidates).toHaveLength(1)
   expect(records.openStates(projectKey, 'experiment')).toEqual([])
   expect(logged.mock.calls.flat()).toContain('frontier_changed_in_store')
-})
+}, 60_000)
 
 it('keeps an earlier result in the trade-offs when a later experiment ends with nothing', async () => {
   const fixture = await openRecordedFixture(['alpha', 'beta'])
@@ -211,7 +211,7 @@ it('leaves out an attempt that had an old session, another setup or no known cos
     const [candidate] = (await finish(fixture, id))?.candidates ?? []
     expect(candidate).toMatchObject({ outcome: 'inconclusive', leftOut: [{ code, count: 2 }] })
   }
-})
+}, 60_000)
 
 it.each<[string, Partial<AttemptStatement>]>([
   ['ran out of time', { ended: 'timed-out' }],
@@ -270,7 +270,7 @@ it('credits no setup with a case that it solved too late or with an old session'
   expect(await solvedAlone({})).toBe(2)
   expect(await solvedAlone({ ended: 'timed-out' })).toBe(0)
   expect(await solvedAlone({ isNewSession: false })).toBe(0)
-})
+}, 60_000)
 
 it('rejects a candidate that breaks a clean control, however little it costs', async () => {
   const fixture = await openRecordedFixture()

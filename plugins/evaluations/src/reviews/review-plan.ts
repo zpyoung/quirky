@@ -11,9 +11,12 @@ const identifier = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/)
 const label = z.string().trim().min(1).max(200)
 const micros = z.string().regex(/^\d{1,18}$/)
 
+const charge = z.strictObject({ currency: z.string().regex(/^[A-Z]{3}$/), micros })
 /** Null stands for a charge nobody reported. It is never zero. */
-export const spendSchema = z
-  .strictObject({ currency: z.string().regex(/^[A-Z]{3}$/), micros })
+export const spendSchema = charge.nullable()
+/** What one review cost. `quality` is there only when that is an estimate. */
+export const reviewSpendSchema = charge
+  .extend({ quality: z.literal('estimated').optional() })
   .nullable()
 const tokenCount = z.number().int().nonnegative()
 /** Null when nobody reported them. They are never estimated. */
@@ -132,7 +135,7 @@ export type ReviewPlan = z.infer<typeof planSchema>
 export type ReviewerArm = ReviewPlan['arms'][number]
 export type ReviewRubric = ReviewPlan['rubric']
 export type Recording = z.infer<typeof recordingSchema>
-export type Spend = z.infer<typeof spendSchema>
+export type Spend = z.infer<typeof reviewSpendSchema>
 export type Tokens = z.infer<typeof tokensSchema>
 
 export function changedSettings(baseline: ReviewerArm, arm: ReviewerArm): ArmSetting[] {
@@ -235,7 +238,7 @@ export function budgetReached(
     : null
 }
 
-/** Every review may use an equal share, so the last one can't pass the total. */
+/** An equal share for each review. An agent can go over it with the reply it is writing. */
 export function reviewSpendLimit(total: string, maxReviews: number): bigint {
   return BigInt(total) / BigInt(maxReviews)
 }
