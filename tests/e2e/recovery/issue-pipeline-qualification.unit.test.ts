@@ -358,7 +358,8 @@ it('starts the next stage’s one agent for an answer given after the lease expi
   const target = LOCAL_WORKTREE
   const host = await openHost()
   await createTwoStagePipeline(host, target, 'approval')
-  const { approve } = await reviewStart(host, target, await fileIssue(host, target))
+  const filed = await fileIssue(host, target)
+  const { approve } = await reviewStart(host, target, filed)
   await approve()
   await handOver(host, target)
   host.advance(3 * 60 * 60_000)
@@ -366,6 +367,7 @@ it('starts the next stage’s one agent for an answer given after the lease expi
 
   expect(sessionsByStage(host, target)).toEqual([1, 1])
   expect(host.agents.sessions.size).toBe(2)
+  await publishRow(host, target, 'answered after the lease expired', filed.id)
 })
 
 it('starts nothing after the run’s Workstream is closed', async () => {
@@ -373,7 +375,8 @@ it('starts nothing after the run’s Workstream is closed', async () => {
   const { projectKey } = target
   const host = await openHost()
   await createTwoStagePipeline(host, target, 'approval')
-  const { approve } = await reviewStart(host, target, await fileIssue(host, target))
+  const filed = await fileIssue(host, target)
+  const { approve } = await reviewStart(host, target, filed)
   await approve()
   await handOver(host, target)
   const card = newestCard(host, projectKey)
@@ -399,6 +402,7 @@ it('starts nothing after the run’s Workstream is closed', async () => {
 
   expect(host.agents.sessions.size).toBe(1)
   expect(countQualification(host, projectKey)).toMatchObject({ stagesPassed: 0 })
+  await publishRow(host, target, 'Workstream closed, then answered', filed.id)
 })
 
 // A stop with no late evidence is covered by one-off-stop.unit.test.ts.
@@ -483,7 +487,8 @@ it('holds delivery after the commit moves, and does not revive the old approval 
       attempts: 3
     }
   })
-  const { approve } = await reviewStart(host, target, await fileIssue(host, target))
+  const filed = await fileIssue(host, target)
+  const { approve } = await reviewStart(host, target, filed)
   await approve()
   await handOver(host, target)
   const commitA = host.headOid
@@ -509,6 +514,7 @@ it('holds delivery after the commit moves, and does not revive the old approval 
   expect(onlyRun(host, projectKey)).toMatchObject({ status: 'completed' })
   expect(checks()).toBe(3)
   expect(countQualification(host, projectKey)).toMatchObject({ deliveriesClaimed: 0 })
+  await publishRow(host, target, 'commit moved, then moved back', filed.id)
 })
 
 it.each(BOTH)('runs one agent for each stage of a two-stage pipeline: $name', async (target) => {
