@@ -170,6 +170,18 @@ describe('createWorkspaceFromComposerSource', () => {
     expect(params[1]).toMatchObject({ baseBranch: 'develop', linkedPR: 4 })
   })
 
+  it.each<[string, Selection, string]>([
+    ['PR', github('pr', 4), 'worktree.resolvePrBase'],
+    ['MR', github('pr', 4, { provider: 'gitlab', type: 'mr' }), 'worktree.resolveMrBase']
+  ])(
+    'stops a linked %s create when its base cannot be resolved',
+    async (_name, selection, method) => {
+      const client = rpcTestClient([rpcOk({ error: 'Head branch not found.' }), created()])
+      await expect(create(selection, { client })).rejects.toThrow('Head branch not found.')
+      expect(client.sendRequest.mock.calls.map(([sent]) => sent)).toEqual([method])
+    }
+  )
+
   it('reuses an existing branch with a single attempt (no suffix retry)', async () => {
     const selection: Selection = {
       kind: 'branch',
