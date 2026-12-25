@@ -138,8 +138,8 @@ call, so a tool found earlier stops working when you take the grant back. A pinn
 when you grant it again. If a plugin doesn't answer, the chat keeps the tools it had from it.
 
 **This isn't a permission.** A tool that is held back still runs if the model calls it by name.
-Tools you or another extension turned on are never held back, nor is `present`, and none is
-replaced: if a name is already taken, the chat says so.
+Tools you or another extension turned on are never held back, nor are `present` and
+`quirky_recall_output`, and none is replaced: if a name is already taken, the chat says so.
 
 Pick a task before you start, not in the middle. Measured on the requests themselves, with a local
 stand-in for the model, exploring, verifying and reviewing sent about 28% fewer bytes and editing
