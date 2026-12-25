@@ -1,4 +1,5 @@
 import { dispatchScopedAgentUsage, type AgentUsagePort } from './plugin-agent-usage'
+import { CheckWaitReconciler, type CheckRunsPort } from './plugin-check-reconciler'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import {
@@ -56,6 +57,7 @@ export class PluginWorkflows {
   private readonly leases: PluginExecutionLeaseRegistry
   private readonly approvals: PluginOwnerApprovalBroker
   private readonly workstreamReads: PluginWorkstreamReads
+  private readonly checks: CheckWaitReconciler
   constructor(
     private readonly directory: string,
     private ports: WorkflowPorts | undefined,
@@ -70,10 +72,16 @@ export class PluginWorkflows {
     private readonly botItems?: PluginServiceOptions['botItems'],
     executionSnapshots?: ExecutionSnapshotsPort,
     private readonly agentUsage?: AgentUsagePort,
-    private readonly genericHostPorts?: GenericHostPorts
+    private readonly genericHostPorts?: GenericHostPorts,
+    checkRuns?: CheckRunsPort
   ) {
     this.reviews = new ScopedPullRequests(subscribe, catalog, approved, ensure)
     this.db = new PluginWorkflowClient(directory)
+    this.checks = new CheckWaitReconciler(
+      (identity, method, input) => this.db.call(identity, method, input),
+      checkRuns,
+      catalog
+    )
     this.leases = genericHostPorts?.executionLeases ?? new PluginExecutionLeaseRegistry()
     this.approvals = genericHostPorts?.ownerApprovals ?? new PluginOwnerApprovalBroker()
     this.workstreamReads = new PluginWorkstreamReads(this.leases, {
@@ -195,6 +203,13 @@ export class PluginWorkflows {
     return current
   }
   private tick() {
+    void this.checks
+      .pass(
+        [...this.active.values()].filter(
+          (a) => a.plugin.manifest.requires?.checks === 1 && this.approved(a.plugin)
+        )
+      )
+      .catch(() => {})
     for (const active of this.active.values()) {
       if (active.running || !this.approved(active.plugin)) {
         continue
@@ -299,6 +314,8 @@ export class PluginWorkflows {
             throw new Error('unsupported_contract')
           }
           return this.botItems(active.plugin, method, input, this.catalog, call, check)
+        case 'checks.wait':
+          return this.checks.wait(active, input, check)
         case 'projectAlerts.send':
           return sendProjectAlert(active.plugin, input, call, check, this.dispatchProjectAlert)
         case 'executionSnapshots.readState':

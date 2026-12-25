@@ -40,6 +40,35 @@ async function readHeadWorkflowRuns(
   return (data.workflow_runs ?? []).filter((run) => typeof run.id === 'number')
 }
 
+export type ActionsRunJob = RestCheckRun & {
+  run_attempt?: number
+  head_sha?: string
+  steps?: unknown[]
+}
+
+/** One page of the latest jobs in a workflow run. */
+export async function readActionsRunJobs(
+  ownerRepo: GitHubApiRepository,
+  runId: number | string | undefined,
+  ghOptions: GhExecOptions,
+  cacheArgs: string[],
+  page = 1
+): Promise<{ jobs: ActionsRunJob[]; total: number }> {
+  const { stdout } = await ghExecFileAsync(
+    [
+      'api',
+      ...cacheArgs,
+      `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${runId}/jobs?filter=latest&per_page=100${page > 1 ? `&page=${page}` : ''}`
+    ],
+    ghOptions
+  )
+  noteRepositoryRateLimitSpend(ownerRepo, 'core', 1)
+  // SAFETY: GitHub's documented jobs response; callers that decide on a row parse it first.
+  const data = JSON.parse(stdout) as { jobs?: ActionsRunJob[]; total_count?: number }
+  const jobs = data.jobs ?? []
+  return { jobs, total: data.total_count ?? jobs.length }
+}
+
 /** The head commit's Actions jobs as check runs; a job's id is its check run's id. */
 async function readActionsJobsAsCheckRuns(
   ownerRepo: GitHubApiRepository,
@@ -50,17 +79,8 @@ async function readActionsJobsAsCheckRuns(
   const runs = await readHeadWorkflowRuns(ownerRepo, encodedHeadSha, ghOptions, cacheArgs)
   const checkRuns: RestCheckRun[] = []
   for (const run of runs) {
-    const { stdout } = await ghExecFileAsync(
-      [
-        'api',
-        ...cacheArgs,
-        `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`
-      ],
-      ghOptions
-    )
-    noteRepositoryRateLimitSpend(ownerRepo, 'core', 1)
-    const data = JSON.parse(stdout) as { jobs?: RestCheckRun[] }
-    for (const job of data.jobs ?? []) {
+    const { jobs } = await readActionsRunJobs(ownerRepo, run.id, ghOptions, cacheArgs)
+    for (const job of jobs) {
       checkRuns.push({ ...job, details_url: job.html_url })
     }
   }

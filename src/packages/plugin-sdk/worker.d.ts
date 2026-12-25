@@ -1,4 +1,5 @@
 import type { ChatHandler } from './chat.js'
+import type { CheckExpectation, CheckResult } from './check-results.js'
 import type {
   ExecutionLeasesContext,
   OwnerApprovalsContext,
@@ -35,6 +36,20 @@ export type JobWake =
   | { kind: 'timeout'; key: JobOccurrenceKey; deadline: number }
 /** What a job's command receives. */
 export type JobClaim = { job: Job; lease: Lease; wake?: JobWake }
+/** The payload of a `checks.result` wake. Assess `result` against `expected` with check-results. */
+export type CheckWakePayload = {
+  task: CheckTask
+  run: {
+    provider: 'github-actions' | 'gitlab-ci'
+    repository: string
+    id: string
+    attempt: number
+  }
+  expected: CheckExpectation
+  result: CheckResult
+}
+/** A later generation takes the task over and cancels what earlier ones were waiting for. */
+export type CheckTask = { id: string; generation: number }
 export type Stored = {
   collection: string
   id: string
@@ -290,6 +305,37 @@ export type Context = {
         expiresAt?: number
       }
     ): Promise<{ state: 'stored' | 'woken' | 'closed' }>
+  }
+  /** Needs checks@1. */
+  checks: {
+    /** Parks the job until a CI check that already exists finishes. Starts nothing. */
+    wait(input: {
+      lease: Lease
+      checkpoint: unknown
+      wait: JobOccurrenceKey
+      task: CheckTask
+      workspaceId: string
+      check: string
+      revision: string
+      runId?: string
+      budget: { expiresAt: number; reads: number }
+    }): Promise<
+      | { state: 'waiting' | 'woken'; job: Job; expected: CheckExpectation }
+      | { state: 'unsupported'; reason: string }
+    >
+    control(input: {
+      projectKey: string
+      task: CheckTask
+      state: 'active' | 'paused' | 'over_budget' | 'stopped'
+    }): Promise<{ state: 'active' | 'paused' | 'over_budget' | 'stopped'; cancelled: number }>
+    status(input: JobOccurrenceKey): Promise<{
+      state: 'following' | 'evidence' | 'delivered' | 'closed'
+      reason: string | null
+      task: CheckTask
+      readsLeft: number
+      expected: CheckExpectation
+      result: CheckResult | null
+    } | null>
   }
   agents: {
     completed(input?: Query & { projectKey?: string }): Promise<Page<Completion>>

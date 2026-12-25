@@ -105,6 +105,31 @@ export function approvedCatalog(
   }
 }
 
+/** The workspace's place in a project the plugin was granted, or null when it is not in it. */
+export function projectWorkspace(
+  approved: PluginProjectCatalog,
+  projectKey: string,
+  workspaceId: string
+): { kind: 'folder' } | { kind: 'worktree'; repoId: string } | null {
+  if (workspaceId.startsWith('folder:')) {
+    const folderId = workspaceId.slice('folder:'.length)
+    return projectKey === workspaceId && approved.folders.some((f) => f.id === folderId)
+      ? { kind: 'folder' }
+      : null
+  }
+  if (!workspaceId.startsWith('worktree:')) {
+    return null
+  }
+  const worktreeId = workspaceId.slice('worktree:'.length)
+  const owner = approved.projects.find((p) => `project:${p.id}` === projectKey)
+  const tree = approved.worktrees.find((w) => w.id === worktreeId)
+  return owner &&
+    tree &&
+    (tree.projectId ? tree.projectId === owner.id : owner.sourceRepoIds.includes(tree.repoId))
+    ? { kind: 'worktree', repoId: tree.repoId }
+    : null
+}
+
 export function profileDataDirectory(profileDirectory: string, pluginKey: string): string {
   if (!isQualifiedPluginKey(pluginKey)) {
     throw new Error('scope_denied')

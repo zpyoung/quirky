@@ -22,7 +22,7 @@ export const documentSchema = z
     'payload_too_large'
   )
 
-const occurrenceKey = z.strictObject({
+export const occurrenceKey = z.strictObject({
   projectKey: projectScope,
   operationId: workflowKey,
   occurrence: workflowKey,

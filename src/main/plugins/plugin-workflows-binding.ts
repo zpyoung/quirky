@@ -49,6 +49,7 @@ export function bindWorkflows(
       executionLeases: options.executionLeases,
       ownerApprovals: options.ownerApprovals,
       ownerApprovalsPort: options.ownerApprovalsPort
-    }
+    },
+    options.checkRuns
   )
 }

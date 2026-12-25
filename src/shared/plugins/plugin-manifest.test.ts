@@ -285,6 +285,26 @@ it('admits jobs.waits only beside jobs and a project grant', () => {
   expect(waits({ jobs: 1, 'jobs.waits': 1 })).toMatchObject({ ok: false })
 })
 
+it('admits checks only beside durable waits and read access to pull requests', () => {
+  const requires = { 'jobs.waits': 1, jobs: 1, projects: 1, pullRequests: 1, invocation: 1 }
+  const checks = (kinds: string[], contracts: Record<string, number> = requires) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        main: 'worker.mjs',
+        requires: { ...contracts, checks: 1 },
+        capabilities: kinds.map((kind) => ({ kind }))
+      })
+    )
+
+  const read = ['jobs:own', 'projects:read', 'pullRequests:read']
+  expect(checks(read)).toMatchObject({ ok: true })
+  expect(checks(['jobs:own', 'projects:read'])).toMatchObject({ ok: false })
+  expect(checks(read, { jobs: 1, projects: 1, pullRequests: 1, invocation: 1 })).toMatchObject({
+    ok: false
+  })
+})
+
 it('keeps a chat view built for another kit major readable, and no other contract', () => {
   const view = (requires: Record<string, unknown>) =>
     parsePluginManifest(
