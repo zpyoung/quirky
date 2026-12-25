@@ -164,6 +164,10 @@ export function createPluginWorkerRuntime(
             list: method('sessions.list'),
             send: method('sessions.send')
           },
+          sessionChildren: {
+            record: method('sessions.recordChild'),
+            read: method('sessions.readChildren')
+          },
           executionLeases: {
             acquire: method('executionLeases.acquire'),
             update: method('executionLeases.update'),

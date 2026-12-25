@@ -306,7 +306,12 @@ export class PluginWorkflows {
             leases: this.leases,
             approvals: this.approvals,
             ownerApprovalsPort: ports?.ownerApprovalsPort,
-            authorizeSessionLaunch: scope?.authorizeSessionLaunch
+            authorizeSessionLaunch: scope?.authorizeSessionLaunch,
+            hasChildWork: () =>
+              [...this.active.values()].some(
+                (each) => each.plugin.manifest.requires?.['sessions.children'] === 1
+              ),
+            callStore: call
           },
           check
         )

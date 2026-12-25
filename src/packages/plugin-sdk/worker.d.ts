@@ -3,6 +3,7 @@ import type { CheckExpectation, CheckResult } from './check-results.js'
 import type {
   ExecutionLeasesContext,
   OwnerApprovalsContext,
+  SessionChildrenContext,
   SessionsContext,
   WorkspacesContext
 } from './host-contracts.js'
@@ -233,6 +234,7 @@ export type AgentUsageSample = {
 export type Context = {
   workspaces: WorkspacesContext
   sessions: SessionsContext
+  sessionChildren: SessionChildrenContext
   executionLeases: ExecutionLeasesContext
   ownerApprovals: OwnerApprovalsContext
   botItems: {

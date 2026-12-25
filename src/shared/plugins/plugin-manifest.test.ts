@@ -321,6 +321,24 @@ it('admits checks only beside durable waits and read access to pull requests', (
   })
 })
 
+it('admits sessions.children only beside sessions', () => {
+  const children = (requires: Record<string, unknown>) =>
+    parsePluginManifest(
+      manifest({
+        pluginApi: 2,
+        main: 'worker.mjs',
+        requires: { invocation: 1, projects: 1, 'sessions.children': 1, ...requires },
+        capabilities: [
+          { kind: 'projects:read' },
+          ...(requires.sessions ? [{ kind: 'sessions:manage' }] : [])
+        ]
+      })
+    )
+
+  expect(children({ sessions: 1 })).toMatchObject({ ok: true })
+  expect(children({})).toMatchObject({ ok: false })
+})
+
 it('keeps a chat view built for another kit major readable, and no other contract', () => {
   const view = (requires: Record<string, unknown>) =>
     parsePluginManifest(

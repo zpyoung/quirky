@@ -95,6 +95,24 @@ to the queue, and a person can resend an unknown message after a hold
 
 **Test**: [agent-launch-replay.test.ts](../../src/main/runtime/rpc/methods/agent-launch-replay.test.ts).
 
+### Child work of a plugin run
+
+A plugin that requires `sessions.children@1` saves its run's children in
+[plugin-child-task-store.ts](../../src/main/plugins/plugin-child-task-store.ts), beside its jobs.
+
+- **An exit during a child's launch leaves one session and one reservation.** The attempt is saved before the
+  launch and carries the launch's operation ID, so the host finds the session again after a lost answer.
+  **Fixture**: [child-task-exits.unit.test.ts](../../tests/e2e/recovery/child-task-exits.unit.test.ts).
+- **A cancel is saved before anything is stopped.** After an exit the plugin has to send it again. Usage is
+  charged once whatever is repeated. **Fixture**: the same file.
+- **A child the host can't see keeps its run open and its workspace held.** That covers a chat without a status,
+  an unreachable host and a terminal that is no longer listed. **Test**:
+  [plugin-child-tasks.test.ts](../../src/main/plugins/plugin-child-tasks.test.ts).
+- **A lost lease doesn't free a workspace.** Another lease on it is refused until the writer is proven to have
+  stopped, and the lost lease admits no new child. **Test**: the same file.
+- **What is learned about a child can arrive in any order and more than once.** **Test**:
+  [child-task-contract.test.ts](../../src/shared/child-task-contract.test.ts).
+
 ### Issues
 
 |                     |                                                                                                                                                   |
@@ -421,7 +439,7 @@ by distinct id. `readAnswerCursor` returns how far Pipelines has read.
   provider or agent process starts.
 - **Remote owner.** A second host profile called as a paired device. The network between two hosts isn't
   simulated.
-- **Plugin jobs.** The scheduler and store are real. The path to the store's thread is redirected so it can
+- **Plugin jobs and child work.** The scheduler, session owner and store are real. The path to the store's thread is redirected so it can
   run from source.
 - **An older host.** The store test writes with a copy of the previous release's tables and insert. No older
   build runs.
@@ -461,6 +479,11 @@ Observed by a fixture or test and left as they are:
 - **A grant change does not move a parked job.** Its signals are kept, but the plugin has to register the wait
   again from a job in the new scope. **Test**:
   [plugin-job-waits.test.ts](../../src/main/plugins/plugin-job-waits.test.ts).
+- **A child that nobody can prove stopped holds its workspace until its plugin's data is deleted.** An example is
+  a terminal that was closed before the app restarted, or a chat whose agent couldn't be proven to have
+  stopped. No surface lets an owner confirm it. **Read**.
+- **A child's workspace is only held while a plugin with `sessions.children@1` is on.** With every such plugin
+  off, leases work as they did before. **Read**.
 - **A grant change forgets job effect receipts.** They belong to one set of project grants, so under a
   changed set the same operation ID runs again, even if the earlier effect is unresolved, and the launch limit
   starts over. **Read**.
