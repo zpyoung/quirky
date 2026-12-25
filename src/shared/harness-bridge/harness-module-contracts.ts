@@ -8,9 +8,11 @@ import { checkEvidenceSchema, verificationChecklistSchema } from '../verificatio
 import type { PI_BOLT_HARNESS_MODULES } from '../pi-bolt-harness-compatibility'
 import { REPORT_TEMPLATE_IDS } from './present-report'
 import type { DecisionDescriptor } from './report-templates/coding-template'
+import { CHANGE_IMPACT_CONTRACT } from './change-impact-contract'
 import { EDIT_VERSIONS_CONTRACT } from './edit-versions-contract'
 import { LANGUAGE_TOOLS_CONTRACT } from './language-tools-contract'
 import { SHORTER_OUTPUT_CONTRACT } from './shorter-output-contract'
+import { PROJECT_KNOWLEDGE_CONTRACT } from './project-knowledge-contract'
 import { TOOL_SELECTION_CONTRACT } from './tool-selection-contract'
 import { TRAJECTORY_CONTRACT } from './trajectory-module-contract'
 
@@ -198,8 +200,9 @@ export const PRESENT_CONTRACT = {
           status: z.literal('refused'),
           errors: z.array(z.object({ path: z.string(), message: z.string() }))
         }),
-        /** This chat can't show views; nothing was written. */
-        z.object({ status: z.literal('unavailable') })
+        /** Nothing was written: the chat can't show views, the person wants text, or, with
+         *  `already`, the request has the card of that title and gets no second one. */
+        z.object({ status: z.literal('unavailable'), already: z.string().optional() })
       ])
     },
     /** What became of an earlier `publish`, answered after every write that was ahead of it. */
@@ -221,17 +224,21 @@ export const PRESENT_CONTRACT = {
   commands: {}
 } as const satisfies HarnessModuleContract
 
+export { PROJECT_KNOWLEDGE_CONTRACT }
+
 export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
   RUN_SUMMARY_CONTRACT,
   CHECK_PLAN_CONTRACT,
   CHECK_CORRECTION_CONTRACT,
-  TRAJECTORY_CONTRACT,
   SHORTER_OUTPUT_CONTRACT,
   PINNED_CONTEXT_CONTRACT,
+  TRAJECTORY_CONTRACT,
   TOOL_SELECTION_CONTRACT,
   PRESENT_CONTRACT,
   LANGUAGE_TOOLS_CONTRACT,
-  EDIT_VERSIONS_CONTRACT
+  EDIT_VERSIONS_CONTRACT,
+  CHANGE_IMPACT_CONTRACT,
+  PROJECT_KNOWLEDGE_CONTRACT
 ]
 
 export function harnessModuleContract(id: string): HarnessModuleContract | undefined {

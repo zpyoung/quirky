@@ -2,6 +2,7 @@ import { dispatchScopedAgentUsage, type AgentUsagePort } from './plugin-agent-us
 import { unqueuedActivationJobs } from './plugin-activation-jobs'
 import { usesChildTasks } from './plugin-child-task-owner'
 import { CheckWaitReconciler, type CheckRunsPort } from './plugin-check-reconciler'
+import { pageAfter } from './plugin-cursor-page'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import {
@@ -11,6 +12,7 @@ import {
   type GenericHostPorts,
   type WorkspaceSourceOwners
 } from './plugin-host-contract-dispatch'
+import { dispatchScopedLoopHistory } from './plugin-loop-history'
 import { PluginOwnerApprovalBroker } from './plugin-owner-approvals'
 import { isLiveResourceMethod, PluginLiveResourceHost } from './plugin-live-resource-host'
 import { runJobEffect } from './plugin-job-effects'
@@ -27,6 +29,7 @@ import {
   withdrawalsOf,
   type ProjectIdentities
 } from './plugin-project-scopes'
+import { ProjectSourceAccess } from './plugin-project-source-access'
 import type { PluginServiceOptions } from './plugin-service-options'
 import type { PluginWorkerController } from './plugin-worker-controller'
 import { z } from 'zod'
@@ -115,7 +118,6 @@ export class PluginWorkflows {
     if (this.active.has(plugin.pluginKey)) {
       throw new Error('busy')
     }
-    await this.liveResources.views.forget(plugin.pluginKey)
     if (plugin.projectId) {
       const identity = workflowIdentity(plugin, plugin.projectId, 'purge')
       try {
@@ -346,6 +348,12 @@ export class PluginWorkflows {
         case 'agentUsage.changes':
         case 'agentUsage.session':
           return dispatchScopedAgentUsage(active.plugin, method, input, this.agentUsage, check)
+        case 'loopHistory.list':
+        case 'loopHistory.read': {
+          const { loopHistory, projectGrants } = this.genericHostPorts ?? {}
+          const access = new ProjectSourceAccess('loopHistory', this.catalog, projectGrants)
+          return dispatchScopedLoopHistory(active.plugin, method, input, loopHistory, access, check)
+        }
         case 'repositoryReviews.inspect':
           return inspectScopedRepository(
             active.plugin,
@@ -409,16 +417,8 @@ export class PluginWorkflows {
         }
         case 'agents.completed': {
           const list = this.ports?.completed(project) ?? []
-          const offset =
-            args.cursor === undefined ? 0 : list.findIndex((e) => e.cursor === args.cursor) + 1
-          if (args.cursor !== undefined && !offset) {
-            throw new Error('cursor_expired')
-          }
-          const items = list.slice(offset, offset + z.number().parse(args.limit))
-          return {
-            items,
-            cursor: offset + items.length < list.length ? items.at(-1)?.cursor : null
-          }
+          const query = { cursor: args.cursor, limit: z.number().parse(args.limit) }
+          return pageAfter(list, query, ({ cursor }) => cursor)
         }
         case 'agents.inspect':
         case 'agents.message':

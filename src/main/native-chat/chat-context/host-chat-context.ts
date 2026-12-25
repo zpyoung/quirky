@@ -6,7 +6,8 @@ import type {
 import { PINNED_CONTEXT_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
 import type { HarnessBridgeRecords } from '../../pi/harness-bridge/harness-bridge-records'
 import type { StructuredAgentSessionHostDeps } from '../agent-session-wire/structured-agent-session-host-types'
-import { ChatContext } from './chat-context'
+import { ChatContext, lastReport, roomOf } from './chat-context'
+import type { KnowledgeCandidate } from './effective-context'
 import type { ChatContextScopeKeys } from './chat-context-records'
 
 /** `person` is false for a call an agent or a script made: it never hears of what only people may
@@ -14,12 +15,19 @@ import type { ChatContextScopeKeys } from './chat-context-records'
 type ChatContextReader = { person: boolean }
 
 type HostChatContext = {
-  read(sessionId: string, reader: ChatContextReader): ChatContextInspection
+  read(sessionId: string, reader: ChatContextReader): Promise<ChatContextInspection>
   change(
     sessionId: string,
     change: ChatContextChange,
     reader: ChatContextReader
-  ): ChatContextChangeResult
+  ): Promise<ChatContextChangeResult>
+  /** What the person pinned or set as the goal, in their words. */
+  instructions(sessionId: string): string[]
+  /** The candidates the next request has room for, beside everything that is pinned. */
+  knowledgeSent(
+    sessionId: string,
+    candidates: readonly KnowledgeCandidate[]
+  ): readonly KnowledgeCandidate[]
   /** Gives a fork what its chat holds; call it before the fork can run. */
   carry(from: string, to: string): void
   forget(sessionId: string): void
@@ -29,7 +37,8 @@ type HostChatContext = {
 /** What `agentSession.context` and `agentSession.contextChange` call. */
 export function createHostChatContext(
   deps: () => StructuredAgentSessionHostDeps,
-  records: HarnessBridgeRecords
+  records: HarnessBridgeRecords,
+  knowledge: (sessionId: string) => Promise<KnowledgeCandidate[]> = async () => []
 ): HostChatContext {
   let context: ChatContext | undefined
   const chatContext = () =>
@@ -41,13 +50,16 @@ export function createHostChatContext(
     }
     return { session, workspace: record.location.workspaceId }
   }
-  const read: HostChatContext['read'] = (session, { person }) => {
+  const reportsOf = (session: string): unknown[] =>
+    records.eventPayloads(session, PINNED_CONTEXT_CONTRACT.id, 'request-sent')
+  const read: HostChatContext['read'] = async (session, { person }) => {
     const { store, adapter } = deps()
     const inspection = chatContext().inspect(keysOf(session), {
       standing: adapter.contextStanding?.(session, store.getRecord(session)?.provider) ?? {
         state: 'unsupported'
       },
-      reports: records.eventPayloads(session, PINNED_CONTEXT_CONTRACT.id, 'request-sent')
+      reports: reportsOf(session),
+      knowledge: await knowledge(session)
     })
     return person
       ? inspection
@@ -58,10 +70,14 @@ export function createHostChatContext(
   }
   return {
     read,
-    change(session, change, reader) {
+    async change(session, change, reader) {
       const reason = chatContext().change(keysOf(session), change, { suggest: !reader.person })
-      return reason ? { ok: false, reason } : { ok: true, context: read(session, reader) }
+      return reason ? { ok: false, reason } : { ok: true, context: await read(session, reader) }
     },
+    instructions: (session) => chatContext().instructions(keysOf(session)),
+    knowledgeSent: (session, candidates) =>
+      chatContext().effective(keysOf(session), roomOf(lastReport(reportsOf(session))), candidates)
+        .knowledge,
     carry: (from, to) => chatContext().carry(from, to),
     forget: (session) => chatContext().forget(session),
     forgetWorkspace: (workspace) => chatContext().forgetWorkspace(workspace)

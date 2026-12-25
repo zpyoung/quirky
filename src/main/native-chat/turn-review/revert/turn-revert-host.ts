@@ -34,6 +34,7 @@ export type HostTurnRevertDeps = {
   turnReview: Pick<TurnReviewRecorder, 'readRetainedTurnTrees'>
   restoreFence: () => StructuredAgentSessionRewindCheckpoints['runWithWorkspaceRestoreFence']
   notes: FileChangeNotes
+  checkPlan: { refresh(sessionId: string): Promise<unknown> }
 }
 
 // enough for any retry still in flight; an older one is told its result is no longer known
@@ -125,7 +126,17 @@ async function revert(
       new Set(review.reverted)
     )
     await recordOnCard(ctx, itemId, request.turnId, result)
-    await noteForAgent(host, ctx, request.operationId, result)
+    const changed = result.ok ? result.written : result.differs
+    if (changed.length > 0) {
+      await noteForAgent(host, ctx, request.operationId, result.ok, changed)
+      void host.checkPlan.refresh(sessionId).catch((error: unknown) => {
+        deps.logger.warn('checking the plan after a revert failed', {
+          scope: 'turn-revert',
+          sessionId,
+          error
+        })
+      })
+    }
     return result.ok ? { ok: true, files: result.files } : result
   })
 }
@@ -170,12 +181,9 @@ async function noteForAgent(
   host: HostTurnRevertDeps,
   ctx: AgentSessionTurnContext,
   operationId: string,
-  result: TurnRevertFilesResult
+  reverted: boolean,
+  names: string[]
 ): Promise<void> {
-  const names = result.ok ? result.written : result.differs
-  if (names.length === 0) {
-    return
-  }
   const warn = (message: string) => (error: unknown) =>
     ctx.logger.warn(message, { scope: 'turn-revert', sessionId: ctx.sessionId, error })
   try {
@@ -189,7 +197,7 @@ async function noteForAgent(
       { provider: 'quirky', clientMessageId: `file-change-note:${operationId}` },
       {
         kind: 'status',
-        text: fileChangeStatusText(result.ok ? 'reverted' : 'left-by-failed-revert', names)
+        text: fileChangeStatusText(reverted ? 'reverted' : 'left-by-failed-revert', names)
       },
       { fence: ctx.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )

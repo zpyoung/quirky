@@ -5,7 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { revealTerminalPane } from '@/lib/reveal-terminal-pane'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/resolve-owner'
 import { useAppStore } from '@/store'
-import { useWorktreeMap } from '@/store/selectors'
+import { useKnownWorktreeById } from '@/store/selectors'
 import { parsePaneKey } from '../../../shared/stable-pane-id'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host'
 import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
@@ -38,17 +38,16 @@ function revealLoopTab(loop: LoopSnapshot, environmentId: string | null): boolea
 
 function LoopListItem({
   row: { loop, outOfDate },
-  worktreeName,
   opening,
   revealFailed,
   onOpen
 }: {
   row: LoopRow
-  worktreeName: string | null
   opening: boolean
   revealFailed: boolean
   onOpen: () => void
 }): React.JSX.Element {
+  const worktreeName = useKnownWorktreeById(loop.worktreeId)?.displayName
   const now = useGoalClock(loop.objective?.decision?.explanation.nextObservationAt)
   const { label } = loopPill(loop, now)
   const ended = loop.state === 'completed' || loop.state === 'stopped'
@@ -100,7 +99,6 @@ function LoopListItem({
 
 export default function LoopsPanel({ visible }: { visible: boolean }) {
   const loopsById = useAppStore((state) => state.loopsById)
-  const worktreeById = useWorktreeMap()
   const worktreeId = useAppStore((state) => state.activeWorktreeId)
   const openLoopSetup = useAppStore((state) => state.openLoopSetup)
   const activeEnvironment = useAppStore((state) => {
@@ -196,7 +194,6 @@ export default function LoopsPanel({ visible }: { visible: boolean }) {
                 <LoopListItem
                   key={key}
                   row={row}
-                  worktreeName={worktreeById.get(row.loop.worktreeId)?.displayName ?? null}
                   opening={opening !== null}
                   revealFailed={revealError === key}
                   onOpen={() => void open(row, key)}

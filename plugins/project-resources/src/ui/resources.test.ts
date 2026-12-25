@@ -557,7 +557,7 @@ it('shows and copies markup as plain text', async () => {
     '<img src=x onerror="alert(1)"><script>alert(2)</script>\n[go](javascript:alert(3))'
   const copied: string[] = []
   document.execCommand = (command) => {
-    copied.push(`${command}: ${find<HTMLTextAreaElement>('.copy-source').value}`)
+    copied.push(`${command}: ${find<HTMLTextAreaElement>('body > textarea').value}`)
     return true
   }
   answers['resources.list'] = () =>
@@ -576,7 +576,7 @@ it('shows and copies markup as plain text', async () => {
   expect(find('.note').textContent).toContain(markup)
   find<HTMLButtonElement>('#resources [data-control="copy"]').click()
   expect(copied).toEqual([`copy: ${markup}`])
-  expect(document.querySelector('.copy-source')).toBeNull()
+  expect(document.querySelector('body > textarea')).toBeNull()
 })
 
 it('drops what a paired device was reading when it looks away, and reads again when it is back', async () => {

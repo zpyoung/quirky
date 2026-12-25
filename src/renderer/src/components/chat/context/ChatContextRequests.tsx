@@ -1,19 +1,10 @@
-import type { ReactNode } from 'react'
 import { translate } from '@/i18n/i18n'
 import type {
   ChatContextBudget,
   ChatContextInspection
 } from '../../../../../shared/chat-context/chat-context'
+import { ChatContextRow } from './ChatContextRow'
 import { partWords, sendsPins, tokenWords } from './chat-context-words'
-
-function Row({ label, children }: { label: string; children: ReactNode }): React.JSX.Element {
-  return (
-    <div className="flex justify-between gap-3">
-      <dt>{label}</dt>
-      <dd className="shrink-0 text-right tabular-nums">{children}</dd>
-    </div>
-  )
-}
 
 function overflowWords({
   overflow,
@@ -58,7 +49,7 @@ export function ChatContextRequests({
           {translate('components.chat.context.nextRequest', 'Next request (planned)')}
         </h3>
         <dl className="space-y-1 text-muted-foreground">
-          <Row label={translate('components.chat.context.pinnedText', 'Pinned text')}>
+          <ChatContextRow label={translate('components.chat.context.pinnedText', 'Pinned text')}>
             {sending
               ? translate(
                   'components.chat.context.pinnedOfLimit',
@@ -69,17 +60,19 @@ export function ChatContextRequests({
                   }
                 )
               : translate('components.chat.context.nothingSent', 'Nothing is sent')}
-          </Row>
+          </ChatContextRow>
           {budget.implementationTokens !== null && budget.verificationTokens !== null ? (
             <>
-              <Row label={translate('components.chat.context.forWork', 'Kept free for the work')}>
+              <ChatContextRow
+                label={translate('components.chat.context.forWork', 'Kept free for the work')}
+              >
                 {tokenWords(budget.implementationTokens)}
-              </Row>
-              <Row
+              </ChatContextRow>
+              <ChatContextRow
                 label={translate('components.chat.context.forChecks', 'Kept free for checking it')}
               >
                 {tokenWords(budget.verificationTokens)}
-              </Row>
+              </ChatContextRow>
             </>
           ) : null}
         </dl>
@@ -103,15 +96,17 @@ export function ChatContextRequests({
         {lastRequest ? (
           <>
             <dl className="space-y-1 text-muted-foreground">
-              <Row label={translate('components.chat.context.pinnedText', 'Pinned text')}>
+              <ChatContextRow
+                label={translate('components.chat.context.pinnedText', 'Pinned text')}
+              >
                 {tokenWords(lastRequest.parts.pinned)}
-              </Row>
-              <Row
+              </ChatContextRow>
+              <ChatContextRow
                 label={translate('components.chat.context.partSystem', 'Instructions to the agent')}
               >
                 {partWords(lastRequest.parts.system)}
-              </Row>
-              <Row
+              </ChatContextRow>
+              <ChatContextRow
                 label={
                   lastRequest.tools === null
                     ? translate('components.chat.context.partToolsNone', 'Tools')
@@ -121,10 +116,12 @@ export function ChatContextRequests({
                 }
               >
                 {partWords(lastRequest.parts.tools)}
-              </Row>
-              <Row label={translate('components.chat.context.partConversation', 'Conversation')}>
+              </ChatContextRow>
+              <ChatContextRow
+                label={translate('components.chat.context.partConversation', 'Conversation')}
+              >
                 {partWords(lastRequest.parts.conversation)}
-              </Row>
+              </ChatContextRow>
             </dl>
             {lastRequest.stale ? (
               <p role="status" className="text-status-warning-foreground">

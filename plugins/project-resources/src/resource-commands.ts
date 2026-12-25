@@ -4,6 +4,7 @@ import { captureCommands } from './capture-commands'
 import { collectionCommands } from './collection-commands'
 import { fileCommands } from './file-commands'
 import { inspectTarget } from './file-reference-state'
+import { frozenInputCommands } from './frozen-input-commands'
 import { healthCommands } from './health-commands'
 import { homeCommands } from './home-commands'
 import { liveCommands } from './live-commands'
@@ -79,6 +80,7 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
   ...captureCommands,
   ...collectionCommands,
   ...fileCommands,
+  ...frozenInputCommands,
   ...healthCommands,
   ...homeCommands,
   ...liveCommands,

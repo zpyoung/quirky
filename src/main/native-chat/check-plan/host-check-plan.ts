@@ -21,10 +21,15 @@ import {
 } from './check-plan-service'
 import { readWorkspaceCheckInput } from './workspace-check-input'
 import { digestOf } from './check-policy'
+import { lastCheckEnd, type LastCheckEnd } from './check-verdicts'
 import { readProviderChecks } from './ci-check-evidence'
+import { CompletionClaims } from './completion-claims'
+import { checksCovering } from './policy-in-force'
 
 // Within the time a module gives its request.
 const TURN_END_LIMIT_MS = 5_000
+
+type CoveringCheck = { id: string; title: string; how: 'run' | 'ci' | 'skip' | 'none' }
 
 /** What an agent's module may do with its chat's plan: read it, and propose test files. */
 export type ChatCheckPlan = {
@@ -35,6 +40,13 @@ export type ChatCheckPlan = {
   evidence(checkId: string): Promise<CheckEvidence | null>
   /** Names the exact files of the chat's workspace now; null when they can't be read. */
   files(): Promise<string | null>
+  /** The listed checks whose paths cover any of these files, given in full, and where each may run.
+   *  None was run for it. */
+  covering(paths: readonly string[]): Promise<CoveringCheck[]>
+  /** How the check ended on the files as last read, which an Undo can take back to older ones, or
+   *  else its last end on any files; null when it never ended. While it is being corrected, a pass
+   *  doesn't count yet. */
+  lastEnd(checkId: string): LastCheckEnd | null
   /** Asks for the permitted check that covers each file. It never says one ran. */
   linkTests(source: string, paths: readonly string[]): Promise<void>
   /** Whether one correction may start now. An answer that allows it has already used it up. */
@@ -60,14 +72,17 @@ function linkedTest(source: string, path: string): unknown {
 function chatCheckPlan(
   {
     service,
+    records,
     directory,
     logger,
     observer,
-    corrections
-  }: Pick<CheckPlanServiceDeps, 'directory' | 'logger'> & {
+    corrections,
+    claims
+  }: Pick<CheckPlanServiceDeps, 'directory' | 'logger' | 'records'> & {
     service: CheckPlanService
     observer: CheckPlanObserver
     corrections: CheckCorrections
+    claims: CompletionClaims
   },
   sessionId: string
 ): ChatCheckPlan {
@@ -75,7 +90,7 @@ function chatCheckPlan(
     checklist: async () => {
       await observer.turnEnded(sessionId, TURN_END_LIMIT_MS)
       const judged = await service.judge(sessionId)
-      return judged && corrections.withOutcome(sessionId, judged.checklist)
+      return judged && claims.read(sessionId, corrections.withOutcome(sessionId, judged.checklist))
     },
     current: async () => {
       const judged = await service.judge(sessionId)
@@ -87,11 +102,30 @@ function chatCheckPlan(
       const read = root === null ? null : await readWorkspaceCheckInput(root)
       return read && read.input.kind !== 'unavailable' ? digestOf(read.input) : null
     },
+    covering: async (paths) => {
+      const root = await directory(sessionId)
+      const started = records.plan(sessionId)?.baseline.policyText ?? null
+      const checks = root === null ? [] : await checksCovering(root, started, paths)
+      return checks.map(({ id, title, run, ci, skip }) => ({
+        id,
+        title,
+        how: run ? 'run' : ci ? 'ci' : skip ? 'skip' : 'none'
+      }))
+    },
     decideCorrection: (run) => corrections.decide(sessionId, run),
     settleCorrection: (operationId, state) => {
       if (corrections.settle(sessionId, operationId, state)) {
         observer.recheck(sessionId)
       }
+    },
+    lastEnd: (checkId) => {
+      const isCorrected = corrections.underWay(sessionId)?.checks.includes(checkId)
+      return lastCheckEnd(
+        checkId,
+        service.lastInput(sessionId),
+        records.results(sessionId),
+        !isCorrected
+      )
     },
     linkTests: async (source, paths) => {
       try {
@@ -117,7 +151,7 @@ function chatCheckPlan(
 
 type HostDeps = Pick<
   StructuredAgentSessionHostDeps,
-  'store' | 'resolveWorkspacePath' | 'journalDatabase' | 'logger'
+  'store' | 'resolveWorkspacePath' | 'journalDatabase' | 'logger' | 'chatTurnTrace'
 >
 
 export function createHostCheckPlan(deps: () => HostDeps) {
@@ -148,9 +182,23 @@ export function createHostCheckPlan(deps: () => HostDeps) {
     directory,
     journal: (sessionId) => observer.journal(sessionId)
   })
+  const claims: CompletionClaims = new CompletionClaims({
+    records,
+    journal: (sessionId) => observer.journal(sessionId),
+    trace: async (sessionId, turn) =>
+      (await deps().chatTurnTrace?.(sessionId, turn)) ?? { state: 'off', evidence: [] },
+    recheck: (sessionId) => observer.recheck(sessionId)
+  })
   const observer = new CheckPlanObserver({
     service,
-    withOutcome: (sessionId, checklist) => corrections.withOutcome(sessionId, checklist),
+    withOutcome: (sessionId, checklist, moment) =>
+      claims.follow(
+        sessionId,
+        checklist,
+        corrections.withOutcome(sessionId, checklist, moment.turnItemId),
+        moment
+      ),
+    replaced: (sessionId, checklist) => claims.replaced(sessionId, checklist),
     fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
     canWrite: () => !deps().store.readOnly,
     get logger() {
@@ -163,11 +211,14 @@ export function createHostCheckPlan(deps: () => HostDeps) {
         observer.observe(sessionId, journal)
       }
     },
-    forget: (sessionId: string) => records.forget(sessionId),
+    forget: (sessionId: string) => service.forget(sessionId),
     /** Settles once the checklist row in the chat says what holds now. */
     refresh: (sessionId: string) => observer.refreshed(sessionId),
     correctionIds: (sessionId: string) => records.correctionIds(sessionId),
     of: (sessionId: string): ChatCheckPlan =>
-      chatCheckPlan({ service, directory, logger: deps().logger, observer, corrections }, sessionId)
+      chatCheckPlan(
+        { service, records, directory, logger: deps().logger, observer, corrections, claims },
+        sessionId
+      )
   }
 }

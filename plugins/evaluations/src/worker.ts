@@ -28,7 +28,14 @@ import {
   readReviews,
   resetReviews
 } from './reviews/review-commands'
+import { readDriftCounts } from './drift/drift-counts-client'
 import { createPipelineRunClient } from './pipeline-run-client'
+import {
+  BACKGROUND_STEPS,
+  deleteMadeFromRuns,
+  runBackgroundSteps,
+  SECTION_COMMANDS
+} from './section-commands'
 import { EvaluationsDb } from './store/evaluations-db'
 import { RunObservations, stageMayBeTruncated } from './store/run-observations'
 import { syncRunHistory, type SyncOutcome } from './sync/run-history-sync'
@@ -61,6 +68,7 @@ const actionInput = z.strictObject({
   projectKey: z.string().min(1),
   action: z.enum(['pause', 'resume', 'delete'])
 })
+const driftInput = z.strictObject({ projectKey: z.string().min(1) })
 const jobInput = z.object({ lease: z.object({ jobId: z.string(), token: z.string() }) })
 
 let disposed = false
@@ -211,6 +219,15 @@ function readPanel(context: Context, rawInput: unknown) {
   })
 }
 
+async function readDrift(context: Context, rawInput: unknown) {
+  const { projectKey } = driftInput.parse(rawInput)
+  await checkScope(context, projectKey)
+  const counts = await readDriftCounts(context.requests, projectKey)
+  // Counting takes a while, and the project can be taken away meanwhile.
+  await checkScope(context, projectKey)
+  return { counts }
+}
+
 async function followApprovedProjects(context: Context, deadline: number): Promise<void> {
   const projects = await approvedProjects(context)
   await withDb(context, async (db) => {
@@ -239,6 +256,17 @@ async function followApprovedProjects(context: Context, deadline: number): Promi
   })
 }
 
+/** Saved before the work, so a crash can't end the schedule. */
+async function queueNextTick(context: Context, rawInput: unknown): Promise<void> {
+  const { lease } = jobInput.parse(rawInput)
+  await context.jobs.checkpoint({
+    lease,
+    checkpoint: {},
+    status: 'queued',
+    dueAt: Date.now() + JOB_INTERVAL_MS
+  })
+}
+
 /** Check output, member keys and workspace IDs can name a path on the host. */
 function forCaller(read: (context: Context, input: unknown) => Promise<unknown>) {
   return async (context: Context, input: unknown) => {
@@ -252,6 +280,7 @@ export default definePlugin({
     disposed = false
     resetDatasets()
     resetReviews()
+    BACKGROUND_STEPS.forEach((step) => step.reset())
     registry.command('open', () => ({ panelId: 'overview' }))
     registry.command('panel.projects', listProjects)
     registry.command('panel.read', forCaller(readPanel))
@@ -269,9 +298,12 @@ export default definePlugin({
       if (context.invocation?.kind !== 'desktop') {
         throw new Error('scope_denied')
       }
-      return withProject(context, projectKey, (observations) => {
+      return withProject(context, projectKey, (observations, db) => {
         if (action === 'delete') {
-          observations.deleteProject(projectKey)
+          db.transaction(() => {
+            observations.deleteProject(projectKey)
+            deleteMadeFromRuns(db, projectKey)
+          })
         } else {
           observations.setObserving(projectKey, action === 'resume')
         }
@@ -302,19 +334,14 @@ export default definePlugin({
     registry.command('outcomes.act', (context, input) =>
       changeOutcomes(context, input, projectDb(context))
     )
+    registry.command('drift.read', forCaller(readDrift))
     registry.on('pullRequest.observed', (context, event) =>
       savePullRequest(context, event, (work) => withDb(context, work))
     )
     registry.command('job.tick', async (context, rawInput) => {
-      const { lease } = jobInput.parse(rawInput)
       // Reviews may take longer when the panel started the pass, and the host stops a command at 30 s.
       const reviewDeadline = Date.now() + REVIEW_BUDGET_MS
-      await context.jobs.checkpoint({
-        lease,
-        checkpoint: {},
-        status: 'queued',
-        dueAt: Date.now() + JOB_INTERVAL_MS
-      })
+      await queueNextTick(context, rawInput)
       await continueReviews(
         context,
         await approvedProjects(context),
@@ -327,6 +354,27 @@ export default definePlugin({
       await followApprovedProjects(context, Math.min(Date.now(), reviewDeadline) + JOB_BUDGET_MS)
       return { ok: true }
     })
+    for (const [id, command] of SECTION_COMMANDS) {
+      registry.command(
+        id,
+        forCaller((context, input) => command(context, input, projectDb(context)))
+      )
+    }
+    if (BACKGROUND_STEPS.length > 0) {
+      // A job of its own, so a long experiment can't hold up `job.tick`.
+      registry.command('work.tick', async (context, rawInput) => {
+        const deadline = Date.now() + JOB_BUDGET_MS
+        await queueNextTick(context, rawInput)
+        const projects = await approvedProjects(context)
+        await runBackgroundSteps(
+          BACKGROUND_STEPS,
+          (step, share) => step.run(context, projects, projectDb(context), share),
+          deadline,
+          checkFence
+        )
+        return { ok: true }
+      })
+    }
   },
   dispose() {
     disposed = true

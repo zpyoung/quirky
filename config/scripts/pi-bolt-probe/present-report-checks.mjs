@@ -113,7 +113,7 @@ const AS_A_RUN_STARTS = usersOwnPresent(`let added = false
     added = true
   })`)
 
-const offered = (body) => body.tools.some(({ name }) => name === 'present')
+export const offered = (body) => body.tools.some(({ name }) => name === 'present')
 export const texts = (rows, role) =>
   rows.flatMap(({ body }) =>
     body.kind === 'message' && body.role === role
@@ -434,16 +434,15 @@ export const presentReportCases = [
     }
   },
   {
-    title: 'a host that can’t show views gets the answer as text',
+    title: 'a host that can’t show views never offers the tool',
     showsViews: false,
-    reply: presenting({ show: [['call-1', REPORT]] }),
+    reply: presenting({}),
     async run(chat) {
       await chat.decide('extension', ON)
       await chat.start()
-      await answers(chat, 'show')
-      const { text, isError } = told(chat, 'call-1')
-      assert.match(text, /can’t show reports.*ordinary text/)
-      assert.ok(!isError)
+      await answers(chat)
+      await answers(chat)
+      assert.ok(chat.requests().length > 0 && !chat.requests().some(offered))
       await leftNothing(chat)
     }
   }

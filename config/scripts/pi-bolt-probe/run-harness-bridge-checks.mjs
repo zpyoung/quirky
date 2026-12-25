@@ -14,9 +14,11 @@ import {
   packPiBolt,
   releasedExtension
 } from './harness-bridge-host.mjs'
+import { cardModeCases } from './card-mode-cases.mjs'
 import { checkCorrectionCases } from './check-correction-cases.mjs'
 import { checkPlanCases } from './check-plan-cases.mjs'
 import { decisionCases } from './decision-cases.mjs'
+import { turnUndoCases } from './turn-undo-cases.mjs'
 import { editVersionsCases, untestedEditVersionsCase } from './edit-versions-cases.mjs'
 import { readExpectedResults } from './expected-results.mjs'
 import { evidenceCardCases } from './evidence-card-cases.mjs'
@@ -24,6 +26,8 @@ import { languageToolsCases, untestedLanguageToolsCase } from './language-tools-
 import { pinnedContextCases } from './pinned-context-checks.mjs'
 import { codingReportCases } from './coding-report-checks.mjs'
 import { presentReportCases } from './present-report-checks.mjs'
+import { projectKnowledgeCases } from './project-knowledge-cases.mjs'
+import { projectKnowledgeRequestCases } from './project-knowledge-request-cases.mjs'
 import { readVersions } from './probe-run.mjs'
 
 // Allowed throughout, so modules that only read also run on a build with no committed report.
@@ -430,6 +434,9 @@ const cases = [
   untestedEditVersionsCase(UNTESTED_VERSION),
   // The module only reads, so these also run where nobody has recorded results yet, as on a new platform.
   ...editVersionsCases,
+  ...turnUndoCases,
+  ...projectKnowledgeCases({ untestedVersion: UNTESTED_VERSION }),
+  ...projectKnowledgeRequestCases,
   ...allModulesCases,
   ...allModulesRequestCases
 ]
@@ -491,6 +498,7 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
             ...presentReportCases,
             ...codingReportCases,
             ...decisionCases,
+            ...cardModeCases,
             ...evidenceCardCases,
             ...checkCorrectionCases,
             ...languageToolsCases
@@ -501,8 +509,8 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
         continue
       }
       const extension = other ? await other() : shipped
-      const open = (more) =>
-        openHost(host, {
+      const open = (more, on = host) =>
+        openHost(on, {
           command,
           extension,
           reply,
@@ -513,8 +521,8 @@ async function runHarnessBridgeChecks(command, releasedSource, only, print = con
         })
       const chat = await open()
       const others = []
-      const openAnother = async (more) => {
-        const another = await open(more)
+      const openAnother = async (more, on) => {
+        const another = await open(more, on)
         others.push(another)
         return another
       }

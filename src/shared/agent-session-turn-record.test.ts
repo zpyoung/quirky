@@ -59,6 +59,7 @@ describe('agentJournalTurnBody', () => {
       requestedAt: 900,
       completedAt: 8_200,
       durationMs: 7_172,
+      model: 'claude-sonnet-5-6',
       contextUsage: { window: { tokens: 100, capturedAt: 8_200 } },
       providerTurnId: 'provider-t1',
       startedBy: 'agent',

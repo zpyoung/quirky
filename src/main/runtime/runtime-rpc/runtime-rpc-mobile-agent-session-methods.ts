@@ -26,6 +26,9 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.commands',
   'agentSession.readSkillFile',
   'agentSession.history',
+  // What the chat's project has learned, and a person's say in it.
+  'agentSession.knowledge',
+  'agentSession.knowledgeChange',
   'agentSession.fork',
   'agentSession.currentRequests',
   'agentSession.subscribe',
@@ -40,6 +43,9 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.readVisual',
   // One item whole, for "Show full output" and "Show full message".
   'agentSession.item',
+  // Take back Pi's own edits in one turn: what that would do, and doing it.
+  'agentSession.turnUndoPreview',
+  'agentSession.turnUndo',
   // What a turn's changes do to the code's behavior, as text. It names only files the turn shows.
   'agentSession.turnBehavior',
   // A file the phone attaches to a chat, stored on this host; the agent sees only the host path.

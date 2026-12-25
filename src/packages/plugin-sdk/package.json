@@ -21,6 +21,7 @@
       "quirky-source": "./harness-bridge.js",
       "default": "./harness-bridge.js"
     },
+    "./agent-usage": "./agent-usage.js",
     "./attempt-history": "./attempt-history.js",
     "./attempt-history-fixtures": "./attempt-history-fixtures.js",
     "./budget-reservations": "./budget-reservations.js",
@@ -30,6 +31,7 @@
     "./check-results-fixtures": "./check-results-fixtures.js",
     "./child-tasks": "./child-tasks.js",
     "./child-tasks-fixtures": "./child-tasks-fixtures.js",
+    "./copy-text": "./copy-text.js",
     "./effect-receipts": "./effect-receipts.js",
     "./effect-receipts-fixtures": "./effect-receipts-fixtures.js",
     "./handoff": "./handoff.js",

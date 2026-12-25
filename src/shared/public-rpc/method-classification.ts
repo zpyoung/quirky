@@ -33,6 +33,7 @@ function destructive(category: DestructiveSpec['category']): MethodClass {
 const DESKTOP_VIEW_SYNC = 'desktop and mobile view synchronization'
 const CHAT_STREAM = 'desktop and mobile chat view subscription'
 const TRACE_PRODUCER = 'trajectory events from a session’s own processes'
+const KNOWLEDGE_REVIEW = 'a person’s review of what a project has learned'
 const UI_PREFERENCE_SYNC = 'renderer UI preference sync'
 
 /** Exact names win over namespace defaults. Public specs are never listed here. */
@@ -59,6 +60,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
 
   'agentSession.rewind': destructive('chat-discard-rewind'),
   'agentSession.turnRevert': destructive('file-overwrite-delete'),
+  'agentSession.turnUndo': destructive('file-overwrite-delete'),
   'agentSession.respondToApproval': destructive('permission-answers'),
   'agentSession.respondToQuestion': destructive('permission-answers'),
   // An answer the agent acts on, a confirmed decision change, and (as a hand-off answer) the end
@@ -66,6 +68,8 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'agentSession.view.reply': destructive('permission-answers'),
   'agentSession.workflow.act': destructive('permission-answers'),
   'agentSession.workflow.exit': destructive('permission-answers'),
+  'agentSession.knowledge': internal(KNOWLEDGE_REVIEW),
+  'agentSession.knowledgeChange': internal(KNOWLEDGE_REVIEW),
   'agentSession.subscribe': internal(CHAT_STREAM),
   'agentSession.subscribeAvailability': internal(CHAT_STREAM),
   'agentSession.subscribeStatus': internal(CHAT_STREAM),

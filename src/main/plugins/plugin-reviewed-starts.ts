@@ -11,12 +11,8 @@ import {
 } from '../../shared/plugins/session-operations'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
-import {
-  hasSessionGrant,
-  projectWorkspaces,
-  type PluginOperation,
-  type SessionsPort
-} from './plugin-sessions'
+import { hasSessionGrant, projectWorkspaces } from './plugin-session-project-scope'
+import type { PluginOperation, SessionsPort } from './plugin-sessions'
 import { sessionWorkspace } from './plugin-session-workspaces'
 
 /** The provider route that must answer again just before a drafted loop starts. */

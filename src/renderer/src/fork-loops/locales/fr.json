@@ -263,6 +263,33 @@
         "files": "Fichiers à signaler aux nouvelles sessions",
         "filesHint": "Un chemin de l’espace de travail par ligne.",
         "errorFiles": "Saisissez au plus 20 chemins situés dans l’espace de travail.",
+        "copies": {
+          "label": "Copies exactes à donner à chaque nouvelle session",
+          "loading": "Recherche de copies exactes…",
+          "none": "Aucune copie exacte pour l’instant. Enregistrez-en une depuis Ressources du projet.",
+          "off": "Activez Ressources du projet pour choisir des copies exactes.",
+          "tooOld": "Mettez à jour Ressources du projet pour choisir des copies exactes.",
+          "notAllowed": "Choisissez ce projet pour Ressources du projet dans les Paramètres afin de choisir des copies exactes.",
+          "failed": "Impossible de lire les copies exactes.",
+          "retry": "Réessayer",
+          "otherComputer": "Choisissez les copies exactes dans Quirky, sur l’ordinateur qui contient ce projet.",
+          "tooMany": "Choisissez au plus 20 copies exactes.",
+          "required": "Obligatoire",
+          "unavailable": "Indisponible",
+          "numbered": "Copie exacte {{number}}",
+          "total": "{{characters}} caractères",
+          "copied": "Copié : {{time}}",
+          "line": "Ligne {{line}}",
+          "lines": "Lignes {{start}}–{{end}}",
+          "snippet": "Extrait de texte",
+          "chat": "Partie d’une discussion",
+          "artifact": "Artefact",
+          "record": "Enregistrement",
+          "workspaceGone": "un espace de travail qui n’existe plus",
+          "files": "Fichiers dans {{place}}",
+          "filesChanged": "Fichiers de travail dans {{place}}, différents du dernier commit",
+          "filesCommitted": "Fichiers de travail dans {{place}}, identiques au dernier commit"
+        },
         "unsupportedHost": "Cet hôte est trop ancien pour choisir ce dont les nouvelles itérations héritent. Mettez Quirky à jour sur cet hôte ou suivez le réglage de session.",
         "inherited": "Hérité",
         "appliedInstead": "{{applied}} (réglage : {{requested}})",
@@ -270,6 +297,16 @@
         "gap": {
           "workspaceShared": "La nouvelle session a travaillé dans le même dossier et pouvait donc voir les fichiers qui s’y trouvaient.",
           "memoryNotVerified": "Quirky n’a pas pu vérifier ce dont l’agent se souvient des sessions précédentes."
+        },
+        "leftOut": {
+          "grantWithdrawn": "La copie exacte {{number}} a été écartée, car elle n’était plus autorisée.",
+          "grantUnknown": "La copie exacte {{number}} a été écartée, car Quirky n’a pas pu confirmer qu’elle était autorisée.",
+          "expired": "La copie exacte {{number}} a été écartée, car elle avait expiré.",
+          "deleted": "La copie exacte {{number}} a été écartée, car elle avait été supprimée.",
+          "contentChanged": "La copie exacte {{number}} a été écartée, car elle ne correspondait pas à ce qui avait été approuvé.",
+          "contentUnavailable": "La copie exacte {{number}} a été écartée, car elle n’était pas disponible.",
+          "policy": "La copie exacte {{number}} a été écartée, car cette règle ne transmet que les copies obligatoires.",
+          "other": "La copie exacte {{number}} a été écartée ({{reason}})."
         }
       },
       "referee": {

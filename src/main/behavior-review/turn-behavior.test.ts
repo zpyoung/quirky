@@ -161,6 +161,14 @@ it('starts nothing for a pair the turn no longer has, and names the one it has',
   expect(analyzer.asked).toEqual([])
 })
 
+it('says that changes were reverted when only Undo took one back', async () => {
+  const undo = { files: [{ path: 'a.ts', state: 'undone' as const }] }
+  const { settled } = harness({ body: changes({ review: { ...reviewed, undo } }) })
+  await expect(settled()).resolves.toMatchObject({
+    behavior: { summary: expect.stringContaining('Some of these changes were reverted') }
+  })
+})
+
 it('names two writers and a reverted change without saying who wrote what', async () => {
   const { settled } = harness({
     body: changes({
@@ -180,6 +188,19 @@ it('names two writers and a reverted change without saying who wrote what', asyn
   expect(summary).toContain('A command ran in this turn and may have made some of these changes.')
   expect(summary).toContain('Also active during the turn: Fix the login, codex.')
   expect(summary).toContain('Some of these changes were reverted after the turn.')
+})
+
+it('puts the requirements after everything it says about the turn', async () => {
+  const { settled } = harness({
+    answers: { find_verification_gaps: () => ({ status: 'refused', reason: 'objective_needed' }) }
+  })
+  const { behavior } = await settled()
+  expect(behavior).toMatchObject({ requirements: { state: 'objective_needed' } })
+  const lines = behavior.state === 'ready' ? behavior.summary.split('\n') : []
+  expect(lines.at(-1)).toBe(
+    'This workspace has several objectives. Open System Explorer to choose one.'
+  )
+  expect(lines.at(-2)).toContain('It doesn’t show who made each change.')
 })
 
 it.each([

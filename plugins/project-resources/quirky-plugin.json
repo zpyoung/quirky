@@ -33,7 +33,8 @@
     "sessions.reviewedStart": 1,
     "sidebar": 1,
     "panels.menus": 1,
-    "workspaceTabs": 1
+    "workspaceTabs": 1,
+    "sourceSnapshots": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
@@ -45,6 +46,7 @@
     { "kind": "captures:review" },
     { "kind": "requests:send" },
     { "kind": "requests:verify" },
+    { "kind": "sourceSnapshots:read" },
     { "kind": "liveResources:read" },
     { "kind": "projectActivity:read" },
     { "kind": "sessions:manage" },
@@ -77,6 +79,7 @@
     "requests": [
       { "pluginKey": "lab.run-history", "name": "captures.resolve", "version": 1 },
       { "pluginKey": "quirky.issues", "name": "captures.resolve", "version": 1 },
+      { "pluginKey": "quirky.issues", "name": "captures.export", "version": 1 },
       { "pluginKey": "quirky.pipelines", "name": "captures.resolve", "version": 1 },
       { "pluginKey": "quirky.pipelines", "name": "runs.recent", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "captures.resolve", "version": 1 },
@@ -132,6 +135,18 @@
         "version": 1,
         "handler": "provide.loops.verifyDraft",
         "consumers": ["quirky.host"]
+      },
+      {
+        "name": "inputs.open",
+        "version": 1,
+        "handler": "provide.inputs.open",
+        "consumers": ["quirky.host", "quirky.pipelines"]
+      },
+      {
+        "name": "inputs.list",
+        "version": 1,
+        "handler": "provide.inputs.list",
+        "consumers": ["quirky.host", "quirky.pipelines"]
       }
     ],
     "slots": [
@@ -294,7 +309,11 @@
         "title": "Start a blank terminal of a preset",
         "internal": true
       },
-      { "id": "presets.run", "title": "Read what a preset opened", "internal": true }
+      { "id": "presets.run", "title": "Read what a preset opened", "internal": true },
+      { "id": "inputs.freeze", "title": "Save an exact copy of a resource", "internal": true },
+      { "id": "inputs.list", "title": "List exact copies", "internal": true },
+      { "id": "inputs.read", "title": "Read an exact copy", "internal": true },
+      { "id": "inputs.delete", "title": "Delete an exact copy", "internal": true }
     ],
     "panelCommands": [
       { "id": "panel.projects", "access": "projects" },
@@ -356,7 +375,11 @@
       { "id": "presets.open", "access": "project" },
       { "id": "presets.resume", "access": "project" },
       { "id": "presets.startTerminal", "access": "project" },
-      { "id": "presets.run", "access": "project" }
+      { "id": "presets.run", "access": "project" },
+      { "id": "inputs.freeze", "access": "project" },
+      { "id": "inputs.list", "access": "project" },
+      { "id": "inputs.read", "access": "project" },
+      { "id": "inputs.delete", "access": "project" }
     ]
   }
 }

@@ -14,6 +14,7 @@ import { PinnedSourceTrees } from './pinned-source-trees'
 import { loopStartsOwner } from './plugin-loop-starts-owner'
 import { sessionsOwner } from './plugin-sessions-owner'
 import { approvedRequirementsOwner } from './plugin-approved-requirements-owner'
+import { resolveObjectiveWorkspaceTarget } from '../fork-heimdall-objective/workspace-target'
 import { reviewNotesOwner } from './plugin-review-notes-owner'
 import { snapshotWorkspaceResolver } from './plugin-snapshot-workspace'
 import { workspacesOwner } from './plugin-workspaces-owner'
@@ -28,7 +29,7 @@ import {
 } from '../../shared/plugins/plugin-consent-state'
 import type { Store } from '../persistence'
 import { observedChatCollection } from '../trace-observation/observed-chat-collection'
-import { getTraceObservation } from '../trace-observation/trace-observation-startup'
+import { getTraceObservation } from '../trace-observation/runtime-trace-observation'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/structured-session-lineage'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { requireHeimdallKernel } from '../runtime/rpc/methods/fork-heimdall/kernel-binding'
@@ -107,7 +108,8 @@ export function pluginOwnerOptions(
     }),
     approvedRequirements: approvedRequirementsOwner({
       watchers: () => requireHeimdallKernel(runtime).list(),
-      requirements: () => requireHeimdallObjectiveStore(runtime).requirements
+      objectiveStore: () => requireHeimdallObjectiveStore(runtime),
+      resolveTarget: (enrollment) => resolveObjectiveWorkspaceTarget(runtime, enrollment)
     }),
     workspaceTabs: workspaceTabsOwner(runtime, snapshotWorkspaceResolver(store, runtime)),
     workspaces: workspacesOwner(store, runtime, profileDirectory),

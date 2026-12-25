@@ -18,7 +18,8 @@ const NOT_REPORTED = { unknown: 'not_reported' } as const
 
 const isEditTool = (name: string): name is EditTool => Object.hasOwn(DONE, name)
 
-function filePrint(
+/** The file a path names, or unknown for one that Pi reads in a way of its own. */
+export function filePrint(
   key: string,
   given: string | undefined,
   folder: string | undefined
@@ -36,17 +37,20 @@ function patchLines(patch: string): { added: number; removed: number } {
   return { added: starting('+'), removed: starting('-') }
 }
 
+type RegisteredTool = { name: string; sourceInfo: { source: string } }
+
+/** Whether a tool is Pi's own, and not another extension's of the same name. */
+export const isBuiltIn = (toolName: string, tools: readonly RegisteredTool[]): boolean =>
+  tools.some(({ name, sourceInfo }) => name === toolName && sourceInfo.source === 'builtin')
+
 /** Null for a call of any other tool, a user's own `edit` or `write` included. */
 export function piFileEdit(
   key: string,
   { toolName, result }: { toolName: string; result?: unknown },
   folder: string | undefined,
-  tools: readonly { name: string; sourceInfo: { source: string } }[]
+  tools: readonly RegisteredTool[]
 ): Edit | null {
-  const shipped = tools.some(
-    ({ name, sourceInfo }) => name === toolName && sourceInfo.source === 'builtin'
-  )
-  if (!isEditTool(toolName) || !shipped) {
+  if (!isEditTool(toolName) || !isBuiltIn(toolName, tools)) {
     return null
   }
   const said = text(member(list(member(result, 'content'))[0], 'text')) ?? ''

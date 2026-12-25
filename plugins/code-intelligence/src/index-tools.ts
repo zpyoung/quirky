@@ -16,7 +16,7 @@ import {
 } from './mapping-tools'
 import { answerMatch } from './match-provider'
 import { answerFlow, purgeUngranted, type OpenIndex } from './flow-provider'
-import { flowInput } from './flow/flow-contract'
+import { flowInput, impactInput } from './flow/flow-contract'
 import {
   answerObservations,
   isObservationTool,
@@ -49,7 +49,8 @@ language service, project script or plugin from the workspace runs.
 4. To follow a capability, call trace_flow with a start: a path and symbol, or a transport and name,
    such as {"transport": "electron-ipc", "name": "plugins:list"}. A plugin request also needs its
    provider and version. Before you change a function or a contract, call change_impact with the same
-   kind of start. Page with cursor. Repeat the rest of the input unchanged.
+   kind of start. Set relatedTests to also get tests of files that only import it. Page with cursor.
+   Repeat the rest of the input unchanged.
 5. To see what an edit changes, index both sources and call compare_behavior with before and after.
    In Git, index the baseline with tree "base" and a commit. A folder has no commits, so index the
    earlier texts of its files as overlays, or another folder. Keep the generationId of each.
@@ -100,7 +101,9 @@ expectation is a hypothesis read from the source. Nobody approved it, so ask bef
 requirement. coverage keeps a path that no test leads to ("uncovered") apart from one whose tests have
 old evidence ("stale"), and a related test doesn't prove that the failure is covered. Pass results that
 an engine recorded to have them compared with the index. Fail the step with a stub in a test, never in
-a live workspace. The same check keeps its ID, so don't suggest it twice.
+a live workspace. The same check keeps its ID, so don't suggest it twice. To see what the owner approved
+for that code, pass the path and range of its citations to trace_requirements. A scenario on a confirmed
+link doesn't ask for the check, so keep calling the expectations guesses.
 
 Read coverage before you draw a conclusion from something that is missing. A generation with
 complete set to false left something out, and the counts say why. A target of "ambiguous" lists
@@ -131,7 +134,7 @@ const inputs = {
       .optional()
   }),
   trace_flow: flowInput,
-  change_impact: flowInput,
+  change_impact: impactInput,
   compare_behavior: behaviorInput,
   analyze_failure: failureInput,
   suggest_checks: checkInput,
@@ -265,7 +268,7 @@ export async function runTool(
   const caller = context.invocation
   if (
     !caller ||
-    !['desktop', 'local-cli', 'paired-device'].includes(caller.kind) ||
+    !['desktop', 'local-cli', 'paired-device', 'avatar'].includes(caller.kind) ||
     caller.projectKeys.length !== 1 ||
     caller.projectKeys[0] !== params.projectKey
   ) {
@@ -295,6 +298,8 @@ export async function runTool(
         toolInfo('list_scenarios'),
         toolInfo('trace_requirements'),
         toolInfo('propose_mapping'),
+        toolInfo('find_verification_gaps'),
+        toolInfo('find_behavior_drift'),
         toolInfo('cited_summary')
       ]
     }

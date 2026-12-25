@@ -205,6 +205,12 @@ test('packed setup and worker run independently across invocations and reloads',
   assert.equal(lookup.value.uid, filed.value.issue.uid)
   const captured = await send('capture', { type: 'issue', id: 'QRK-1' })
   assert.deepEqual([captured.state, captured.title], ['found', 'QRK-1 · Close the stale tab'])
+  const written = await send('record', { type: 'issue', id: 'QRK-1' })
+  assert.deepEqual(
+    [written.state, written.title, written.revision],
+    ['found', captured.title, captured.revision]
+  )
+  assert.match(written.text, /^Title: Close the stale tab\nStatus: \w+\n\nDescription:\n/)
   const search = await send('search', { text: 'query', limit: 1 })
   assert.equal(search.value.items[0].uid, result.value.issue.uid)
   const first = await send('changes', { limit: 1 })

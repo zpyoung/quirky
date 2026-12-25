@@ -162,10 +162,14 @@ export function datasetsResults(data, context) {
       el(
         'div',
         { class: 'actions' },
-        button('add-seeds', t('addSeeds'), () => act({ action: 'add-seeds' })),
+        button('add-seeds', t('addSeeds'), () => act({ action: 'add-seeds', set: 'pipeline' })),
+        button('add-behavior-seeds', t('behavior.addSeeds'), () =>
+          act({ action: 'add-seeds', set: 'behavior' })
+        ),
         fileButton('import', t('importCase'), (file) => importCase(file))
       ),
       el('p', { class: 'muted' }, t('seedsNote')),
+      el('p', { class: 'muted' }, t('behavior.seedsNote')),
       total === 0
         ? el('p', { class: 'muted' }, t('noCases'))
         : [
@@ -190,6 +194,29 @@ export function datasetsResults(data, context) {
     freezeSection(data, context),
     releaseSection(data, context)
   ]
+}
+
+/** What a person can do once nothing can open the private cases any more. */
+export function lostKeySection({ t, isConfirming, ask, remove }) {
+  return el(
+    'section',
+    { 'aria-label': t('lostKey') },
+    el('h2', {}, t('lostKey')),
+    el('p', {}, t('lostKeyNote')),
+    el('p', {}, t('lostKeySource')),
+    el('p', { class: 'muted' }, t('lostKeyDeletes')),
+    el(
+      'div',
+      { class: 'actions' },
+      isConfirming
+        ? [
+            el('span', {}, t('deleteUnreadableQuestion')),
+            button('confirm', t('deleteUnreadableConfirm'), remove, 'destructive'),
+            button('cancel', t('cancel'), () => ask(false))
+          ]
+        : button('delete-unreadable', t('deleteUnreadable'), () => ask(true), 'destructive')
+    )
+  )
 }
 
 /** What someone who may not see the answers gets, such as a paired phone. */

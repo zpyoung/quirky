@@ -1,3 +1,4 @@
+import { dependentTests } from './dependent-tests'
 import { DownstreamEdges } from './downstream-edges'
 import { FlowBudget } from './flow-budget'
 import type { FlowInput, FlowResult, FlowStep } from './flow-contract'
@@ -102,7 +103,7 @@ function surfacesOf(steps: readonly FlowStep[]): FlowResult['surfaces'] {
 /** The whole answer for one index. Who reads more of the same index passes its modules and budget. */
 export async function walkFlow(
   operation: FlowOperation,
-  { start, depth, nodes }: Pick<FlowInput, 'start' | 'depth' | 'nodes'>,
+  { start, depth, nodes, relatedTests }: Omit<FlowInput, 'index' | 'requireCurrent' | 'cursor'>,
   record: PinnedIndex['record'],
   modules: IndexedModules,
   budget: FlowBudget
@@ -159,6 +160,8 @@ export async function walkFlow(
       }
     )
   }
+  const tests =
+    !traces && relatedTests ? await dependentTests(walk.steps, { modules, upstream, budget }) : null
   if (!record.coverage.complete) {
     budget.limits.add('index_coverage')
   }
@@ -185,6 +188,7 @@ export async function walkFlow(
     },
     evidence: evidenceOf(steps),
     surfaces: surfaces.slice(0, MAX_SURFACES),
+    ...(tests ? { relatedTests: tests } : {}),
     ownership: 'unavailable'
   }
 }

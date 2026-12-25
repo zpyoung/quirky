@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
-import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, vi } from 'vitest'
@@ -39,7 +38,8 @@ import {
   installWorkers,
   type PLUGINS,
   removeWorkerBundles,
-  type PackedRelease
+  type PackedRelease,
+  setWorkerClock
 } from './plugin-worker-bundles'
 import { RecoveryLoops } from './recovery-loops'
 import { RecoveryNeedsYou } from './recovery-needs-you'
@@ -100,6 +100,8 @@ export class PluginRecoveryHost {
   /** Every alert sent towards a paired phone, across restarts. */
   readonly alerts: unknown[] = []
   private readonly grants: RecoveryProjectGrants
+  /** The projects and checkouts this host serves; a test may add or remove a checkout. */
+  readonly catalog = structuredClone(recoveryCatalog)
   /** The commit the Git workspace is at; a test moves it. */
   headOid = 'a'.repeat(40)
   /** Answers a host call in place of the real host, keyed `<plugin key> <method or request>`. */
@@ -144,7 +146,7 @@ export class PluginRecoveryHost {
 
   private writeClock(): void {
     for (const { id } of this.manifests.values()) {
-      writeFileSync(join(this.profile, 'plugins', id, 'clock'), String(Date.now()))
+      setWorkerClock(join(this.profile, 'plugins', id), Date.now())
     }
   }
 
@@ -164,9 +166,8 @@ export class PluginRecoveryHost {
         return plugin?.projectScopes?.length ? [[key, plugin]] : []
       })
     )
-    const folders = [
-      { id: 'notes', name: 'Notes', folderPath: join(this.profile, 'folders', 'notes') }
-    ]
+    const folderPath = join(this.profile, 'folders', 'notes')
+    const folders = [{ id: 'notes', name: 'Notes', folderPath }]
     // SAFETY: the two owners below read only these members of the store.
     const store = {
       getSettings: () => this.grants.settings,
@@ -185,7 +186,7 @@ export class PluginRecoveryHost {
     )
     const enabled = (key: string) => this.live?.plugins.get(key) ?? null
     const fileReferences = recoveryWorkspaceFiles(this.profile)
-    const options = { projectCatalog: async () => recoveryCatalog }
+    const options = { projectCatalog: async () => this.catalog }
     const loopStarts = this.loops.restart(() => ({
       findValidPlugin: enabled,
       providers: createProviderReads({ whenReady: async () => {}, options }, enabled, (plugin) =>
@@ -199,7 +200,7 @@ export class PluginRecoveryHost {
       async () => null,
       (plugin) => enabled(plugin.pluginKey)?.generation === plugin.generation,
       async () => {},
-      async () => recoveryCatalog,
+      async () => this.catalog,
       (plugin) => this.ensure(plugin),
       undefined,
       undefined,
@@ -228,6 +229,7 @@ export class PluginRecoveryHost {
         loopStarts,
         projectWithdrawals: () => this.grants.settings.pluginProjectWithdrawals,
         fileReferences,
+        sourceSnapshots: fileReferences,
         workspaceTabs: this.tabs.restart(fileReferences),
         executionLeases: new PluginExecutionLeaseRegistry(),
         ownerApprovals: approvals,

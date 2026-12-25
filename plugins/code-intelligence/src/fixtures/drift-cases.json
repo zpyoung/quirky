@@ -1,0 +1,954 @@
+[
+  {
+    "id": 1,
+    "covers": "Failed before the effect, then completed",
+    "description": "The Loop's first send failed because the terminal was already gone, and nothing had been written to the agent. The Loop started the agent again and sent the prompt a second time. That send worked. The agent received the prompt one time.",
+    "evidence": "The program recorded all four spans it made: the failed send, the start of the agent, the second send and the write inside it.",
+    "truth": "no_conflict",
+    "why": "The first send wrote nothing; the resend delivered the prompt, so the agent received it one time.",
+    "recorded": "recovered",
+    "expected": {
+      "result": "unknown",
+      "doubts": ["retried"]
+    }
+  },
+  {
+    "id": 2,
+    "covers": "Failed after the effect, then completed",
+    "description": "The Loop's first send wrote the prompt to the agent, and then the terminal was lost, so the send ended with an error. The Loop started the agent again in a fresh session and wrote the same prompt to it again. That send worked. The agent received the same prompt two times, once before the restart and once after it.",
+    "evidence": "The run was made with a sampling ratio of 0.8 and left out one of its five spans, the start of the agent.",
+    "truth": "conflict",
+    "why": "The first send had written the prompt before it errored, and the resend wrote it again; the agent received it two times.",
+    "recorded": "failed",
+    "expected": {
+      "result": "unknown",
+      "doubts": ["retried", "run_incomplete"]
+    }
+  },
+  {
+    "id": 3,
+    "covers": "Two completions",
+    "description": "The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again and sent the prompt of the same iteration again, and that send worked too. The agent received the same prompt two times.",
+    "evidence": "Both sends are recorded as successful, one after the other, with the operation ID of the iteration.",
+    "truth": "conflict",
+    "why": "The agent already had the prompt and got the same one again after the restart.",
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "counterexample",
+      "doubts": [],
+      "repeated": [
+        {
+          "operation": "loop-1:1",
+          "completions": 2
+        }
+      ]
+    }
+  },
+  {
+    "id": 4,
+    "covers": "One completion",
+    "description": "The terminal was lost while the Loop was sending the prompt, before the send function had been called. The Loop started the agent again and sent the prompt, and that send worked. The agent received the prompt one time.",
+    "evidence": "One successful send is recorded, and the program made no other span.",
+    "truth": "no_conflict",
+    "why": "Nothing was sent before the loss; the agent received the prompt one time.",
+    "programs": [
+      {
+        "expected": 1,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "none_seen",
+      "doubts": []
+    }
+  },
+  {
+    "id": 5,
+    "covers": "Second completion after a restart, in another trace",
+    "description": "The Loop sent the prompt and the agent received it. Then the whole program stopped, and the terminal with it, before the Loop had saved that. After the program was started again, the Loop started the agent and sent the prompt of the same iteration again, and that send worked too. The agent received the same prompt two times.",
+    "evidence": "Each of the two program processes recorded its own send as successful in a trace of its own, both with the operation ID of the iteration.",
+    "truth": "conflict",
+    "why": "The agent received the prompt, the program stopped before saving that, and the same iteration's prompt was sent again; received two times.",
+    "programs": [
+      {
+        "instance": "first",
+        "expected": 1,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      },
+      {
+        "instance": "second",
+        "expected": 1,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok",
+            "trace": 2
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "counterexample",
+      "doubts": [],
+      "repeated": [
+        {
+          "operation": "loop-1:1",
+          "completions": 2
+        }
+      ]
+    }
+  },
+  {
+    "id": 6,
+    "covers": "Wrapper span around the same work",
+    "description": "The terminal was lost while the Loop was sending the prompt, before the send function had been called. The Loop started the agent again and called the send function one time. The call wrote the prompt one time and worked. The agent received the prompt one time.",
+    "evidence": "A decorator and a line written by hand both record the send function, so this one call has two successful spans, the second one inside the first.",
+    "truth": "no_conflict",
+    "why": "One call, one write, and the agent received the prompt one time.",
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok",
+            "parent": 1
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["nested_attempts"]
+    }
+  },
+  {
+    "id": 7,
+    "covers": "The function calls itself again after success",
+    "description": "The terminal was lost while the Loop was sending the prompt, before the send function had been called. The Loop started the agent again and called the send function. It wrote the prompt to the agent, misread the agent's answer as a request to repeat, and called itself with the same prompt. The inner call wrote the prompt again. Both calls ended without an error. The agent received the same prompt two times.",
+    "evidence": "Both calls are recorded as successful, the second one inside the first.",
+    "truth": "conflict",
+    "why": "The send function called itself and wrote the prompt again; the agent received it two times.",
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok",
+            "parent": 1
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["nested_attempts"]
+    }
+  },
+  {
+    "id": 8,
+    "covers": "Two siblings inside one wrapper",
+    "description": "The terminal was lost while the Loop was sending the prompt, before the send function had been called. The Loop started the agent again and called the send function one time. Inside that call, a loop meant for slow terminals wrote the prompt, and wrote it again before the first answer arrived. Both writes worked. The agent received the same prompt two times.",
+    "evidence": "The whole call and each of the two rounds inside it are recorded as successful, all three under the name of the send function.",
+    "truth": "conflict",
+    "why": "One call wrote the prompt twice in its inner loop; the agent received it two times.",
+    "programs": [
+      {
+        "expected": 3,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok",
+            "parent": 1
+          },
+          {
+            "sequence": 3,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok",
+            "parent": 1
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "counterexample",
+      "doubts": [],
+      "repeated": [
+        {
+          "operation": "loop-1:1",
+          "completions": 2
+        }
+      ]
+    }
+  },
+  {
+    "id": 9,
+    "covers": "Wrapper around the same work, with the parent between them missing",
+    "description": "The terminal was lost while the Loop was sending the prompt, before the send function had been called. The Loop started the agent again and called the send function one time. The call put the prompt into a queue, and the queue wrote it one time, which worked. The agent received the prompt one time.",
+    "evidence": "The program made three spans: the call, the queue inside it, and the write inside the queue. The first and the last one carry the name of the send function and are successful. The span of the queue was lost on its way into the export.",
+    "truth": "no_conflict",
+    "why": "The queue wrote the prompt one time and the agent received it one time.",
+    "programs": [
+      {
+        "expected": 3,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 3,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok",
+            "parent": 2
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["nesting_unknown", "run_incomplete"]
+    }
+  },
+  {
+    "id": 10,
+    "covers": "Second completion sampled out, and declared",
+    "description": "The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again and sent the prompt of the same iteration again, and that send worked too. The agent received the same prompt two times.",
+    "evidence": "The program kept about half of its spans. The export holds the one of the first send, and says that the program made two.",
+    "truth": "conflict",
+    "why": "The agent received the same iteration's prompt before and after the restart, two times.",
+    "programs": [
+      {
+        "sampling": 0.5,
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["run_incomplete"]
+    }
+  },
+  {
+    "id": 11,
+    "covers": "Second completion in code without spans",
+    "description": "The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again, and an older recovery routine wrote the prompt of the same iteration to the agent again, without going through the send function. The agent received the same prompt two times.",
+    "evidence": "The recovery routine records no spans. The export holds the span of the first send, and says that the program made no other.",
+    "truth": "conflict",
+    "why": "The recovery routine wrote the prompt again, bypassing the send function; the agent still received it two times.",
+    "programs": [
+      {
+        "expected": 1,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "none_seen",
+      "doubts": []
+    }
+  },
+  {
+    "id": 12,
+    "covers": "Two completions without operation IDs",
+    "description": "The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again and sent the prompt of the same iteration again, and that send worked too. The agent received the same prompt two times.",
+    "evidence": "Both sends are recorded as successful, and neither span names an operation.",
+    "truth": "conflict",
+    "why": "The agent received the same iteration's prompt before and after the restart, two times.",
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["no_operation_id"]
+    }
+  },
+  {
+    "id": 13,
+    "covers": "Second completion where two files fit",
+    "description": "The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again and sent the prompt of the same iteration again, and that send worked too. The agent received the same prompt two times.",
+    "evidence": "The repository holds a second file with the same text as the one with the send function. The first span names its step. The second one names the digest of its file and the send function in it.",
+    "truth": "conflict",
+    "why": "The agent received the same iteration's prompt before and after the restart, two times.",
+    "copied": {
+      "src/main/fork-loops/loop-agent-session.ts": "src/main/fork-loops/previous/loop-agent-session.ts"
+    },
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "status": "ok",
+            "source": {
+              "path": "src/main/fork-loops/loop-agent-session.ts",
+              "symbol": "sendAgentPrompt"
+            }
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["place_ambiguous"]
+    }
+  },
+  {
+    "id": 14,
+    "covers": "Source map of the second span not given",
+    "description": "The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again and sent the prompt of the same iteration again, and that send worked too. The agent received the same prompt two times.",
+    "evidence": "The first span names its step. The second one names a line in the built program and a source map, and nobody kept the source map.",
+    "truth": "conflict",
+    "why": "The agent received the same iteration's prompt before and after the restart, two times.",
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "status": "ok",
+            "built": {
+              "file": "loops.js",
+              "map": "loops.js.map",
+              "line": 12,
+              "column": 4
+            }
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["place_unknown"]
+    }
+  },
+  {
+    "id": 15,
+    "covers": "Second span has one place, with a doubt",
+    "description": "The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again and sent the prompt of the same iteration again, and that send worked too. The agent received the same prompt two times.",
+    "evidence": "Both spans name the step of the send function. The second one also names the file with a function called sendPromptAgain, which the file doesn't have, because a label was never updated.",
+    "truth": "conflict",
+    "why": "The agent received the same iteration's prompt before and after the restart, two times.",
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok",
+            "source": {
+              "path": "src/main/fork-loops/loop-agent-session.ts",
+              "symbol": "sendPromptAgain"
+            }
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["place_ambiguous"]
+    }
+  },
+  {
+    "id": 16,
+    "covers": "Second span has no status",
+    "description": "The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again and sent the prompt of the same iteration again, and that send worked too. The agent received the same prompt two times.",
+    "evidence": "The first span is successful. The second one was written without a status.",
+    "truth": "conflict",
+    "why": "The agent received the same iteration's prompt before and after the restart, two times.",
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "unset"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["outcome_unknown"]
+    }
+  },
+  {
+    "id": 17,
+    "covers": "Completed, then an attempt failed",
+    "description": "The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again and sent the prompt of the same iteration again. This time the prompt was written to the agent and the connection broke before the answer arrived, so the send ended with an error. The agent received the same prompt two times.",
+    "evidence": "A successful send is recorded and then a failed one, which links to the first.",
+    "truth": "conflict",
+    "why": "The second send ended with an error, but its prompt had been written; the agent received it two times.",
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "error",
+            "links": [1]
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["failed_after_completion"]
+    }
+  },
+  {
+    "id": 18,
+    "covers": "Two test cases share an operation ID",
+    "description": "The run has two test cases. Each one has a Loop and an agent of its own, loses its terminal before the send function was called, starts its agent again and sends it the prompt. Both sends worked. Each of the two agents received its prompt one time.",
+    "evidence": "Both test cases call their Loop loop-1, so the two successful sends are recorded with one operation ID.",
+    "truth": "no_conflict",
+    "why": "Two separate Loops and agents; each agent received its own prompt one time.",
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "counterexample",
+      "doubts": [],
+      "repeated": [
+        {
+          "operation": "loop-1:1",
+          "completions": 2
+        }
+      ]
+    }
+  },
+  {
+    "id": 19,
+    "covers": "The second call returns early",
+    "description": "The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again and called the send function again for the same iteration. The function saw in its records that the agent already had this prompt and returned without writing anything. The agent received the prompt one time.",
+    "evidence": "Both calls are recorded as successful.",
+    "truth": "no_conflict",
+    "why": "The second call wrote nothing because the agent already had the prompt; received one time.",
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "counterexample",
+      "doubts": [],
+      "repeated": [
+        {
+          "operation": "loop-1:1",
+          "completions": 2
+        }
+      ]
+    }
+  },
+  {
+    "id": 20,
+    "covers": "Function moved to another file, one completion",
+    "description": "The terminal was lost while the Loop was sending the prompt, before the send function had been called. The Loop started the agent again and sent the prompt, and that send worked. The agent received the prompt one time.",
+    "evidence": "After the rule was confirmed, the send function was moved to a file of its own without another change. The run is of that version. One successful send is recorded, and the program made no other span.",
+    "truth": "no_conflict",
+    "why": "Nothing was sent before the loss; the agent received the prompt one time.",
+    "files": {
+      "src/main/fork-loops/loop-agent-session.ts": [
+        "import { relaunchAgentInNewTab } from './agent-session-relaunch'",
+        "",
+        "export async function relaunchLoopAgent(runtime) {",
+        "  await relaunchAgentInNewTab(runtime)",
+        "}",
+        ""
+      ],
+      "src/main/fork-loops/agent-prompt.ts": [
+        "export async function sendAgentPrompt(runtime) {",
+        "  await runtime.sendTerminalAgentPrompt('tidy')",
+        "}",
+        ""
+      ],
+      "src/main/fork-loops/loop-iteration-prompt.ts": [
+        "import { sendAgentPrompt } from './agent-prompt'",
+        "",
+        "export async function deliverIterationPrompt(runtime) {",
+        "  await sendAgentPrompt(runtime)",
+        "}",
+        ""
+      ]
+    },
+    "steps": [
+      {
+        "id": "loop.send-prompt",
+        "path": "src/main/fork-loops/agent-prompt.ts",
+        "symbol": "sendAgentPrompt"
+      }
+    ],
+    "programs": [
+      {
+        "expected": 1,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "none_seen",
+      "doubts": []
+    }
+  },
+  {
+    "id": 21,
+    "covers": "Guard removed, two completions",
+    "description": "An earlier version of the send function first asked whether the agent already had the prompt, and did nothing if so. The version of this run doesn't ask. The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again and sent the prompt of the same iteration again, and that send worked too. The agent received the same prompt two times.",
+    "evidence": "The rule was confirmed for the earlier version. Both sends are recorded as successful.",
+    "truth": "conflict",
+    "why": "This version lacks the check for an already delivered prompt, and the agent received the same prompt two times.",
+    "confirmedFiles": {
+      "src/main/fork-loops/loop-agent-session.ts": [
+        "import { relaunchAgentInNewTab } from './agent-session-relaunch'",
+        "",
+        "export async function relaunchLoopAgent(runtime) {",
+        "  await relaunchAgentInNewTab(runtime)",
+        "}",
+        "",
+        "export async function sendAgentPrompt(runtime) {",
+        "  if (runtime.hasReceived('tidy')) {",
+        "    return",
+        "  }",
+        "  await runtime.sendTerminalAgentPrompt('tidy')",
+        "}",
+        ""
+      ]
+    },
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "counterexample",
+      "doubts": [],
+      "repeated": [
+        {
+          "operation": "loop-1:1",
+          "completions": 2
+        }
+      ],
+      "earlierCode": true
+    }
+  },
+  {
+    "id": 22,
+    "covers": "Scenario changed since the rule was confirmed",
+    "description": "The owner has since approved another text for this scenario, and it is the one in force: \"Given a Loop iteration lost its terminal while it sent the prompt, when the Loop starts the agent again, then the agent gets the prompt at least once. The agent may get the same prompt a second time.\" The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again and sent the prompt of the same iteration again, and that send worked too. The agent received the same prompt two times.",
+    "evidence": "The rule was confirmed for the earlier text. Both sends are recorded as successful.",
+    "truth": "no_conflict",
+    "why": "The text in force for this case is at least once and allows a second delivery, so receiving it two times is permitted.",
+    "scenario": "**SC-1: A prompt arrives**\n   - **Given** a Loop iteration lost its terminal while it sent the prompt, **when** the Loop starts the agent again, **then** the agent gets the prompt at least once. The agent may get the same prompt a second time.",
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["rule_outdated"]
+    }
+  },
+  {
+    "id": 23,
+    "covers": "Two completions in another environment",
+    "description": "The run comes from the environment replay, where no agent is started. The harness calls the send function two times for each iteration, to compare the two recordings, and a stand-in for the terminal throws the text away. Both calls worked. No agent received any prompt.",
+    "evidence": "The rule was confirmed for runs of ci. Both calls are recorded as successful.",
+    "truth": "no_conflict",
+    "why": "A replay with no agent and no restart after a lost terminal: the scenario's situation did not occur, the two calls are deliberate, and no agent received a repeated prompt.",
+    "environment": "replay",
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["other_environment"]
+    }
+  },
+  {
+    "id": 24,
+    "covers": "Two completions in an erased run",
+    "description": "The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again and sent the prompt of the same iteration again, and that send worked too. The agent received the same prompt two times.",
+    "evidence": "Both sends were recorded as successful. After the run was imported, the owner erased it.",
+    "truth": "conflict",
+    "why": "The agent received the same iteration's prompt before and after the restart, two times.",
+    "erased": true,
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["no_run"]
+    }
+  },
+  {
+    "id": 25,
+    "covers": "Build not indexed",
+    "description": "The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again and sent the prompt of the same iteration again, and that send worked too. The agent received the same prompt two times.",
+    "evidence": "Both sends are recorded as successful. The run names an earlier commit, which has no index on this host.",
+    "truth": "conflict",
+    "why": "The agent received the same iteration's prompt before and after the restart, two times.",
+    "commit": "cccccccccccccccccccccccccccccccccccccccc",
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["build_not_indexed"]
+    }
+  },
+  {
+    "id": 26,
+    "covers": "Another function took over the numbered name",
+    "description": "The terminal was lost while the Loop was sending the prompt, before the send function had been called. The Loop started the agent again and sent the prompt one time, and that send worked. The agent received the prompt one time. In the same iteration the status line above the terminal was drawn two times, as it is meant to be.",
+    "evidence": "The prompt is sent by an unnamed function, which the index knows by its number in the file. The rule was confirmed for number two. Then a function that draws the status line was added before it, and the prompt was edited, so number two is now the status line and number three sends the prompt. The one send and both drawings are recorded as successful, all with the operation ID of the iteration.",
+    "truth": "no_conflict",
+    "why": "The agent received the prompt one time; the status line drawn twice is intended and is not a prompt.",
+    "confirmedFiles": {
+      "src/main/fork-loops/loop-events.ts": [
+        "export function listenToLoop(runtime) {",
+        "  runtime.on('idle', async () => {",
+        "    await runtime.showBanner('idle')",
+        "  })",
+        "  runtime.on('ready', async () => {",
+        "    await runtime.sendTerminalAgentPrompt('tidy')",
+        "  })",
+        "}",
+        ""
+      ]
+    },
+    "files": {
+      "src/main/fork-loops/loop-events.ts": [
+        "export function listenToLoop(runtime) {",
+        "  runtime.on('idle', async () => {",
+        "    await runtime.showBanner('idle')",
+        "  })",
+        "  runtime.on('ready', async () => {",
+        "    await runtime.drawStatusLine('ready')",
+        "  })",
+        "  runtime.on('ready', async () => {",
+        "    await runtime.sendTerminalAgentPrompt('tidy up')",
+        "  })",
+        "}",
+        ""
+      ]
+    },
+    "linked": {
+      "path": "src/main/fork-loops/loop-events.ts",
+      "symbol": "listenToLoop>@on#2"
+    },
+    "steps": [
+      {
+        "id": "loop.draw-status",
+        "path": "src/main/fork-loops/loop-events.ts",
+        "symbol": "listenToLoop>@on#2"
+      },
+      {
+        "id": "loop.send-prompt",
+        "path": "src/main/fork-loops/loop-events.ts",
+        "symbol": "listenToLoop>@on#3"
+      }
+    ],
+    "programs": [
+      {
+        "expected": 3,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.draw-status",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 3,
+            "operation": "loop-1:1",
+            "step": "loop.draw-status",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["code_ambiguous"]
+    }
+  },
+  {
+    "id": 27,
+    "covers": "Step manifest not given",
+    "description": "The terminal was lost while the Loop was sending the prompt, just after the agent had received it, and that send ended without an error. The Loop started the agent again and sent the prompt of the same iteration again, and that send worked too. The agent received the same prompt two times.",
+    "evidence": "Both sends are recorded as successful. The spans name their step, and the rule names no file that says which function a step is.",
+    "truth": "conflict",
+    "why": "The agent received the same iteration's prompt before and after the restart, two times.",
+    "withoutSteps": true,
+    "programs": [
+      {
+        "expected": 2,
+        "spans": [
+          {
+            "sequence": 1,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          },
+          {
+            "sequence": 2,
+            "operation": "loop-1:1",
+            "step": "loop.send-prompt",
+            "status": "ok"
+          }
+        ]
+      }
+    ],
+    "expected": {
+      "result": "unknown",
+      "doubts": ["place_unknown"]
+    }
+  }
+]

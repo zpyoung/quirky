@@ -26,6 +26,8 @@ import {
   type TurnObserverWorkspace
 } from './structured-agent-session-turn-observer'
 import { TurnReviewRecorder } from '../turn-review/snapshots/turn-review-recorder'
+import type { FileEdits } from '../../pi/harness-bridge/edit-versions'
+import { createReviewWithUndo } from '../turn-review/undo/turn-undo-card'
 import { TurnTreeRetention } from '../turn-review/snapshots/turn-tree-retention'
 import { TURN_WRITER_SAMPLE_MS } from '../turn-review/snapshots/turn-writer-watch'
 
@@ -223,6 +225,10 @@ describe('turn observer', () => {
     for (const name of [
       'quirky_references',
       'quirky_diagnostics',
+      'quirky_change_impact',
+      'quirky_trace_flow',
+      'project_knowledge',
+      'quirky_recall_output',
       'quirky_find_tools',
       'quirky__issues__list',
       'present'
@@ -589,6 +595,7 @@ describe('turn observer for a chat whose turns can be reviewed', () => {
     snapshot?: typeof snapshotWorkspaceTree
     listActiveWriters?: () => Promise<TurnChangesWriter[]>
     editorSavesDuring?: (workspaceId: string, from: number, to: number) => string[]
+    saved?: FileEdits[]
   }
 
   function rig(workspace: TurnObserverWorkspace, options: RigOptions = {}) {
@@ -617,7 +624,8 @@ describe('turn observer for a chat whose turns can be reviewed', () => {
       workspace: async () => workspace,
       fence: () => 1,
       logger,
-      review
+      review,
+      withUndo: createReviewWithUndo({ ofTurn: () => options.saved ?? [] }, () => logger)
     })
     const journal = new FakeJournal()
     journal.put('submission', { kind: 'status', text: 'hello', tone: 'muted' }, { kind: 'thread' })
@@ -893,6 +901,41 @@ describe('turn observer for a chat whose turns can be reviewed', () => {
       undefined,
       undefined
     ])
+  })
+
+  it.each([
+    ['nothing else', []],
+    ['what only a command changed', ['app.ts']]
+  ])('lists Pi’s edits of a file git ignores beside %s', async (_beside, changed) => {
+    const dir = repo()
+    writeFileSync(join(dir, '.gitignore'), 'out.txt\n')
+    const made = { before: null, after: Buffer.from('by Pi\n') }
+    const chat = rig(
+      { directory: dir, kind: 'git-worktree' },
+      {
+        saved: [
+          {
+            path: 'out.txt',
+            workspace: { id: 'workspace-1', root: '1:2' },
+            state: 'proven',
+            othersBetween: false,
+            edits: [{ callId: 'call', tool: 'write', ...made }]
+          }
+        ]
+      }
+    )
+    await chat.send('send-1')
+    await chat.open('t1', 'send-1')
+    writeFileSync(join(dir, 'out.txt'), 'by Pi\n')
+    for (const path of changed) {
+      writeFileSync(join(dir, path), 'two\n')
+      chat.bash('t1')
+    }
+    await chat.end('t1', { sendId: 'send-1' })
+
+    expect(filesOf(chat.card('t1'))).toEqual(changed.length > 0 ? changed : ['out.txt'])
+    expect(reviewOf(chat.card('t1'))?.undo?.files).toEqual([{ path: 'out.txt', state: 'proven' }])
+    expect(reviewOf(chat.card('t1'))?.unlisted).toBe(changed.length > 0 ? undefined : true)
   })
 
   it('never reverts to the tree taken as the turn opened, even if the send found no git', async () => {

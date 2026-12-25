@@ -82,6 +82,7 @@ async function start(beforeSpawn: () => void = () => {}) {
       records: new HarnessBridgeRecords(database),
       chatContext: new ChatContext(database),
       checkPlan: () => null,
+      projectKnowledge: () => null,
       capabilities: { plugins: null },
       reportViews: () => null
     },
@@ -109,7 +110,8 @@ async function start(beforeSpawn: () => void = () => {}) {
 /** Connects the way the approved extension does and waits for the host's welcome. */
 async function extensionOf(
   { launch }: Awaited<ReturnType<typeof start>>,
-  modules = ['run-summary']
+  modules = ['run-summary'],
+  more: Record<string, unknown> = {}
 ) {
   const socket = connect(launch?.env?.[HARNESS_BRIDGE_SOCKET_ENV] ?? '')
   sockets.push(socket)
@@ -129,10 +131,11 @@ async function extensionOf(
     versions: [1],
     modules,
     sessionFile: file,
-    reason: 'startup'
+    reason: 'startup',
+    ...more
   })
-  const { scope } = await next('welcome')
-  return { next, send, scope }
+  const { scope, settings } = await next('welcome')
+  return { next, send, scope, settings }
 }
 
 it('adds the approved copy after the agent’s own arguments, and scopes the bridge to the chat', async () => {
@@ -224,6 +227,12 @@ it('stops an untested module in a running chat once untested versions are not al
   await expect(next('modules')).resolves.toMatchObject({ modules: ['run-summary'] })
 })
 
+it('has the agent answer in text where the chat shows no reports, however it was set', async () => {
+  approved = approved && { ...approved, cards: 'automatic' }
+  const { settings } = await extensionOf(await start(), ['run-summary'], { settings: true })
+  expect(settings).toEqual({ present: { cards: 'text' } })
+})
+
 it('writes down an update that was never confirmed when Pi exits', async () => {
   const chat = await start()
   const { next, send, scope } = await extensionOf(chat)
@@ -255,6 +264,7 @@ async function openedAfter(earlier: string) {
     agentName: 'Pi',
     lineage: { previous: null },
     checks: () => null,
+    knowledge: () => null,
     workspaceKind: 'folder',
     folder: stateDirectory,
     views: () => null,
@@ -297,13 +307,15 @@ it('takes back what an earlier process said once every module is off', async () 
       'run-summary',
       'check-plan',
       'check-correction',
-      'trajectory',
       'shorter-output',
       'pinned-context',
+      'trajectory',
       'tool-selection',
       'present',
       'language-tools',
-      'edit-versions'
+      'edit-versions',
+      'change-impact',
+      'project-knowledge'
     ]
   })
   session.close()

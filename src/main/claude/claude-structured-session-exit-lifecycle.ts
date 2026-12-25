@@ -1,5 +1,9 @@
 import { agentSessionFailureFact, providerDiagnosticOf } from '../../shared/agent-session-failure'
-import { providerExitObserved } from '../native-chat/agent-session-wire/structured-agent-session-failure-text'
+import { AgentSessionAcquisitionRefusal } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import {
+  providerExitObserved,
+  providerStartupFailureFact
+} from '../native-chat/agent-session-wire/structured-agent-session-failure-text'
 import { settledClaudeTurnEndLeaf } from './claude-structured-resume-point'
 import { claudeHeldSends } from './claude-command-lifecycle'
 import {
@@ -93,7 +97,9 @@ export function settleClaudeUnexpectedExit(
       // blames the provider; an Quirky fault that closed it is Quirky's.
       failure: providerExitObserved(exit.error)
         ? agentSessionFailureFact('providerExited', { detail: providerDiagnosticOf(exit.error) })
-        : agentSessionFailureFact('hostFault'),
+        : exit.error instanceof AgentSessionAcquisitionRefusal
+          ? providerStartupFailureFact(exit.error)
+          : agentSessionFailureFact('hostFault'),
       cause: 'unexpected-exit',
       fence: exit.session.fence,
       acquisitionGeneration: exit.session.acquisitionGeneration,

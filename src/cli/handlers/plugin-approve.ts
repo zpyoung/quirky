@@ -9,6 +9,7 @@ import type {
   PluginApprovalRow,
   PluginApprovalSubject
 } from '../../shared/plugins/plugin-approval'
+import { cardModeSchema, CARD_MODES, type CardMode } from '../../shared/harness-bridge/card-mode'
 import type { CommandHandler, HandlerContext } from '../dispatch'
 import { getRepeatedStringFlag, getRequiredStringFlag } from '../flags'
 import { RuntimeClientError } from '../runtime/types'
@@ -64,8 +65,14 @@ function describeAgent(row: PluginApprovalRow): string {
     .join('\n')
 }
 
+const CARDS_SHOWN: Record<CardMode, string> = {
+  text: 'never shown, answers stay text',
+  'on-request': 'shown when you ask for one',
+  automatic: 'also shown by the agent itself, one at most for each message'
+}
+
 function describeExtension({ extension, subject, ...row }: PluginApprovalRow): string {
-  const { modules = [], testedVersions = [], allowUntested } = extension ?? {}
+  const { modules = [], testedVersions = [], allowUntested, cards } = extension ?? {}
   return [
     `\nPi extension of "${visible(row.title)}" (${subject.id}), ${visible(row.pluginName)} ${visible(row.pluginVersion)}`,
     '  Access:  Runs inside the agent: it can read, change and run anything you can',
@@ -75,6 +82,7 @@ function describeExtension({ extension, subject, ...row }: PluginApprovalRow): s
         `    ${visible(id)}  ${visible(name)}, ${access === 'read' ? 'only reads' : 'can make changes'}, ${on ? 'on' : 'off'}`
     ),
     `  Tested on this computer: ${testedVersions.length > 0 ? `Pi-Bolt ${testedVersions.map(visible).join(', ')}` : 'no version of Pi-Bolt'}`,
+    ...(cards ? [`  Reports: ${CARDS_SHOWN[cards]} (--cards ${cards})`] : []),
     ...(allowUntested ? ['  Modules that only read may run on versions Quirky hasn’t tested.'] : [])
   ].join('\n')
 }
@@ -185,22 +193,71 @@ function selectRows(ctx: HandlerContext, rows: PluginApprovalRow[]): PluginAppro
     : rows
 }
 
-type ModuleChoice = { modules: string[]; allowUntested: boolean; off: boolean }
+type ModuleChoice = {
+  modules: string[]
+  allowUntested: boolean
+  off: boolean
+  cards: CardMode | undefined
+}
+
+function readCardMode(ctx: HandlerContext): CardMode | undefined {
+  if (!ctx.flags.has('cards')) {
+    return undefined
+  }
+  const asked = cardModeSchema.safeParse(ctx.flags.get('cards'))
+  if (!asked.success) {
+    throw new RuntimeClientError('invalid_argument', `Pass --cards ${CARD_MODES.join(', ')}.`)
+  }
+  return asked.data
+}
 
 function readModuleChoice(ctx: HandlerContext): ModuleChoice | null {
   const modules = getRepeatedStringFlag(ctx.flags, 'module')
   const allowUntested = ctx.flags.has('allow-untested')
   const off = ctx.flags.has('off')
-  if (!off && modules.length === 0 && !allowUntested) {
+  const cards = readCardMode(ctx)
+  if (!off && modules.length === 0 && !allowUntested && !cards) {
     return null
   }
-  if (!ctx.flags.has('extension') || off === modules.length > 0 || (off && allowUntested)) {
+  const onlyCards = cards !== undefined && modules.length === 0 && !allowUntested && !off
+  if (
+    !ctx.flags.has('extension') ||
+    (!onlyCards && off === modules.length > 0) ||
+    (off && (allowUntested || cards))
+  ) {
     throw new RuntimeClientError(
       'invalid_argument',
       'With --extension <agent id>, pass --module <id> for each module to turn on, or --off for none.'
     )
   }
-  return { modules, allowUntested, off }
+  return { modules, allowUntested, off, cards }
+}
+
+/** Keeps the modules as they are. It gives the extension nothing new, so nothing is asked. */
+async function setCards(
+  ctx: HandlerContext,
+  { pluginKey, subject, state, extension }: PluginApprovalRow,
+  reviewedFingerprint: string,
+  cards: CardMode
+): Promise<void> {
+  const modules = extension?.modules.filter(({ on }) => on).map(({ id }) => id) ?? []
+  if (state !== 'approved' || modules.length === 0) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'No module is on. Pass --module <id> for each module to turn on beside --cards.'
+    )
+  }
+  const outcome = await decide(ctx, {
+    pluginKey,
+    subject,
+    reviewedFingerprint,
+    decision: 'approve',
+    modules,
+    allowUntested: extension?.allowUntested ?? false,
+    cards
+  })
+  const done = `Reports are ${CARDS_SHOWN[cards]}. Open chats follow at once.`
+  console.log(outcome.kind === 'decided' ? done : OPENED_IN_APP)
 }
 
 /** Modules are named by the person each time; nothing here turns one on by itself. */
@@ -222,7 +279,18 @@ async function reviewExtension(
     )
     return
   }
-  const { modules, allowUntested, off } = choice
+  const { modules, off, cards } = choice
+  if (cards && !extension?.cards) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'This extension shows no reports, or this host is too old to be told when.'
+    )
+  }
+  if (cards && modules.length === 0) {
+    await setCards(ctx, row, fingerprint, cards)
+    return
+  }
+  const { allowUntested } = choice
   const unknown = modules.filter((id) => !extension?.modules.some((module) => module.id === id))
   if (unknown.length > 0) {
     throw new RuntimeClientError('not_found', `No such module: ${unknown.map(visible).join(', ')}.`)
@@ -236,7 +304,9 @@ async function reviewExtension(
     pluginKey,
     subject,
     reviewedFingerprint: fingerprint,
-    ...(off ? { decision: 'decline' } : { decision: 'approve', modules, allowUntested })
+    ...(off
+      ? { decision: 'decline' }
+      : { decision: 'approve', modules, allowUntested, ...(cards ? { cards } : {}) })
   })
   const done = off
     ? 'Modules are off. Chats go on without them.'

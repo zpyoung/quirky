@@ -1,5 +1,7 @@
 import {
   createHandoff,
+  frozenInputNumber,
+  frozenInputProblem,
   resolveHandoffPolicy,
   type HandoffEffect,
   type HandoffItem,
@@ -14,7 +16,6 @@ import {
 import type { ProgressVerdict } from '../../shared/fork-loops/adaptive-observation'
 import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import { loopHandoffRule } from '../../shared/fork-loops/loop-handoff-rule'
-import { knownProgress } from '../../shared/fork-loops/loop-known-progress'
 import { errorMessage, resolvePane } from './loop-agent-session'
 import { loopAllowance } from './loop-allowance'
 import { sha256Of } from './loop-artifact-store'
@@ -89,7 +90,7 @@ export class LoopIterationHandoff {
     private readonly config: LoopHandoffConfig,
     private readonly item: QueueItem | null,
     private readonly session: LoopSessionUse,
-    private readonly objective: Pick<LoopObjectiveRunner, 'objectiveStatus'>
+    private readonly objective: Pick<LoopObjectiveRunner, 'objectiveStatus' | 'lastProgress'>
   ) {
     this.records = deps.handoffs.records.list(ctx.loop.id)
     this.earlier = deps.store.listIterations(ctx.loop.id).filter((row) => !isSameAttempt(row, ctx))
@@ -250,18 +251,8 @@ export class LoopIterationHandoff {
   }
 
   private progressAfter(last: StoredIteration): ProgressVerdict | null {
-    const { loop } = this.ctx
-    const { adaptive } = loop.config
-    if (adaptive === undefined) {
-      return null
-    }
-    const compared = this.deps.checkpoints?.checkpoints.comparedProgress(loop)
-    if (compared) {
-      return compared.after(last)
-    }
-    const { progress = null, unmet = [] } =
-      this.deps.store.listDecisions(loop.id, 1).at(-1)?.explanation ?? {}
-    return progress && knownProgress(adaptive.objective.kind, progress, unmet)
+    const compared = this.deps.checkpoints?.checkpoints.comparedProgress(this.ctx.loop)
+    return compared ? compared.after(last) : this.objective.lastProgress()
   }
 
   /** Earlier attempts at this iteration never settled, so a new session still needs their notes. */
@@ -453,8 +444,13 @@ export class LoopIterationHandoff {
     if (reason === 'allowance_unknown') {
       return heldBy(`the loop has a limit on ${subject}, and what it spent so far is unknown`)
     }
-    const label = this.items.find(({ id }) => id === subject)?.label ?? subject
-    return heldBy(`${reason.replaceAll('_', ' ')}${label ? ` (${label})` : ''}`)
+    const place = frozenInputNumber(subject)
+    const copy = place === null ? null : `exact copy ${place}`
+    const label = copy ?? this.items.find(({ id }) => id === subject)?.label ?? subject
+    return heldBy(
+      (copy && frozenInputProblem(reason, copy)) ??
+        `${reason.replaceAll('_', ' ')}${label ? ` (${label})` : ''}`
+    )
   }
 }
 

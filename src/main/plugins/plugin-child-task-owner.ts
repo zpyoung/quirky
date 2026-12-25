@@ -30,7 +30,7 @@ import {
 } from './plugin-execution-leases'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import { rawWorkspaceId, sessionWorkspace } from './plugin-session-workspaces'
-import { hasSessionGrant, projectWorkspaces } from './plugin-sessions'
+import { hasSessionGrant, projectWorkspaces } from './plugin-session-project-scope'
 
 export type ChildSessionEvidence =
   /** No launch was ever saved for this operation. */
@@ -250,8 +250,11 @@ export class PluginChildTasks {
     sessions: ChildSessionsPort
   ): Promise<Extract<SessionChildOutcome, { ok: false }> | null> {
     if (event.type === 'attach') {
-      const isNew = !attempts.some(({ opId }) => opId === event.opId)
-      return isNew ? this.leaseProblem(projectKey, event.child) : null
+      if (attempts.some(({ opId }) => opId === event.opId)) {
+        return null
+      }
+      const { child } = event
+      return this.leaseProblem(projectKey, child) ?? this.unleasedWriterProblem(projectKey, child)
     }
     if (event.type !== 'dispatch' && event.type !== 'end') {
       return null
@@ -276,6 +279,20 @@ export class PluginChildTasks {
       ok: false,
       reason: event.proof === 'not-sent' ? 'already-dispatched' : 'proof-denied'
     }
+  }
+
+  /** A writer outside the lease on its workspace would block that lease's next renewal. */
+  private async unleasedWriterProblem(
+    projectKey: string,
+    { leaseId, workspaceId, writes }: Extract<SessionChildEvent, { type: 'attach' }>['child']
+  ): Promise<Extract<SessionChildOutcome, { ok: false }> | null> {
+    if (leaseId !== null || workspaceId === null || !writes) {
+      return null
+    }
+    const workspace = await this.workspaceKey(projectKey, workspaceId)
+    return this.ports.leases.holdsWorkspace(workspace)
+      ? { ok: false, reason: 'workspace-busy' }
+      : null
   }
 
   private leaseProblem(
@@ -338,15 +355,34 @@ export class PluginChildTasks {
     }
   }
 
+  private async attemptOf({
+    projectKey,
+    operationId
+  }: Pick<SessionLaunchParams, 'projectKey' | 'operationId'>) {
+    return attemptRow
+      .nullable()
+      .parse(await this.ports.call('children.attempt', { projectKey, operationId }))
+  }
+
+  /** Why the chat of this launch takes no more work: its workspace may be another writer's now. */
+  async continueProblem(
+    launch: Pick<SessionLaunchParams, 'projectKey' | 'operationId'>
+  ): Promise<string | null> {
+    if (!usesChildTasks(this.plugin)) {
+      return null
+    }
+    const attempt = await this.attemptOf(launch)
+    return attempt && (attempt.proof !== null || attempt.cancelRequested)
+      ? 'This child attempt has ended.'
+      : null
+  }
+
   /** Why this launch may not start, for a plugin that keeps children. */
   async launchProblem(params: SessionLaunchParams): Promise<string | null> {
     if (!usesChildTasks(this.plugin)) {
       return null
     }
-    const { projectKey, operationId } = params
-    const attempt = attemptRow
-      .nullable()
-      .parse(await this.ports.call('children.attempt', { projectKey, operationId }))
+    const attempt = await this.attemptOf(params)
     if (!attempt || (attempt.sessionId !== null && !attempt.cancelRequested)) {
       return null
     }

@@ -192,6 +192,11 @@ describe('admitted plugin host calls', () => {
                 stop,
                 inspect: vi.fn(),
                 setTitle: vi.fn(),
+                startChat: vi.fn(),
+                readChat: vi.fn(),
+                readReply: vi.fn(),
+                continueChat: vi.fn(),
+                accessSupport: vi.fn(),
                 agents: vi.fn(),
                 list: vi.fn(),
                 send: vi.fn()
@@ -246,6 +251,11 @@ describe('admitted plugin host calls', () => {
           stop: vi.fn(),
           inspect: vi.fn(),
           setTitle: vi.fn(),
+          startChat: vi.fn(),
+          readChat: vi.fn(),
+          readReply: vi.fn(),
+          continueChat: vi.fn(),
+          accessSupport: vi.fn(),
           agents: vi.fn(),
           list: vi.fn(),
           send: vi.fn()
@@ -481,6 +491,7 @@ describe('admitted plugin host calls', () => {
     ['plugin', 'reviewNotes.status'],
     ['paired-device', 'approvedRequirements.read'],
     ['plugin', 'approvedRequirements.list'],
+    ['paired-device', 'approvedRequirements.verdicts'],
     ['paired-device', 'workspaceTabs.find']
   ] as const)('lets a %s caller use %s only while its command runs', async (kind, method) => {
     const child = new FakeChild()

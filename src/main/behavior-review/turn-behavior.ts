@@ -6,12 +6,17 @@ import type {
   BehaviorReviewState,
   BehaviorReviewUnavailable
 } from '../../shared/behavior-review/behavior-review'
+import { withRequirementText } from '../../shared/behavior-review/requirement-text'
 import { sameTurnTrees, turnTreesOf } from '../../shared/behavior-review/turn-behavior-answer'
 import type {
   AgentSessionTurnBehaviorResult,
   TurnTrees
 } from '../../shared/rpc-contract/structured-agent-session-turn-behavior'
-import { readTurnChangesReview, type TurnChangesReview } from '../../shared/turn-changes-review'
+import {
+  hasRevertedChanges,
+  readTurnChangesReview,
+  type TurnChangesReview
+} from '../../shared/turn-changes-review'
 import type { PinnedSourceTree } from '../plugins/pinned-source-trees'
 import type { ProviderReader } from '../plugins/plugin-provider-read'
 import { nestedRepository } from '../plugins/source-workspace-listing'
@@ -53,7 +58,7 @@ function turnNotes(review: TurnChangesReview | undefined, hasTrees: boolean): st
     ...(review?.viewOnly === 'snapshot-late' || review?.viewOnly === 'agent-started'
       ? ['The first snapshot was taken after the turn began, so earlier changes may be missing.']
       : []),
-    ...(review && review.reverted.length > 0
+    ...(review && hasRevertedChanges(review)
       ? ['Some of these changes were reverted after the turn.']
       : [])
   ]
@@ -177,5 +182,6 @@ export async function readTurnBehavior(
     start: start && sameTurnTrees(pair, shown),
     retry
   })
-  return answer(withTurnNotes(state, turnNotes(review, pair !== null)))
+  // Last, so that a client can take exactly these lines off again.
+  return answer(withRequirementText(withTurnNotes(state, turnNotes(review, pair !== null))))
 }

@@ -115,7 +115,9 @@ export const visibilitySchema = z.enum(['people', 'agents'])
 export const provenanceSchema = z.strictObject({
   savedFrom: z.literal('desktop'),
   /** The surface it was picked on. Absent when the user typed or chose it here. */
-  capturedFrom: z.enum(['page', 'chat', 'terminal', 'artifact', 'record']).optional()
+  capturedFrom: z.enum(['page', 'chat', 'terminal', 'artifact', 'record']).optional(),
+  /** Whether only the start of what was picked was kept. Absent without text, or when unknown. */
+  excerptShortened: z.boolean().optional()
 })
 export type Provenance = z.infer<typeof provenanceSchema>
 

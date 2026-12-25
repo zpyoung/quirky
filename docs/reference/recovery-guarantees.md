@@ -29,12 +29,12 @@ records it before the effect and refuses to repeat an effect whose answer it doe
 
 ## Four things that recover separately
 
-| What               | What recovers it                                                                                                                                                                                                                                                                                                                                       | What it doesn't restore                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Conversation       | The provider's own resume, and Quirky's journal of the chat                                                                                                                                                                                                                                                                                            | A tool that was running, or files                                                |
-| Paused workflow    | The run, Workstream, job, Bot delivery or Loop row in its owner's database                                                                                                                                                                                                                                                                             | The agent session, unless the row recorded it                                    |
-| Tool invocation    | Nothing. A tool in flight is closed as `interrupted` or `unverifiable` and never run again ([stale-state settlement](../../src/main/native-chat/agent-session-wire/structured-agent-session-stale-state-settlement.ts)). **Read**                                                                                                                      | Any partial effect it had                                                        |
-| Workspace contents | A Git [checkpoint](../../src/main/native-chat/checkpoints/git-checkpoint-env.ts) or [turn tree](../../src/main/native-chat/turn-review/snapshots/turn-tree-refs.ts), only when a person rewinds. A Loop [checkpoint](../../src/main/fork-loops/loop-checkpoints.ts), when a person applies it or the loop's policy allows automatic recovery. **Test** | Anything in a plain folder in a Loop, except outputs its checkpoint policy names |
+| What               | What recovers it                                                                                                                                                                                                                                                                                                                                                                                                                              | What it doesn't restore                                                          |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Conversation       | The provider's own resume, and Quirky's journal of the chat                                                                                                                                                                                                                                                                                                                                                                                   | A tool that was running, or files                                                |
+| Paused workflow    | The run, Workstream, job, Bot delivery or Loop row in its owner's database                                                                                                                                                                                                                                                                                                                                                                    | The agent session, unless the row recorded it                                    |
+| Tool invocation    | Nothing. A tool in flight is closed as `interrupted` or `unverifiable` and never run again ([stale-state settlement](../../src/main/native-chat/agent-session-wire/structured-agent-session-stale-state-settlement.ts)). **Read**                                                                                                                                                                                                             | Any partial effect it had                                                        |
+| Workspace contents | A Git [checkpoint](../../src/main/native-chat/checkpoints/git-checkpoint-env.ts) or [turn tree](../../src/main/native-chat/turn-review/snapshots/turn-tree-refs.ts), only when a person rewinds. The saved versions of Pi's own edits, when a person [undoes them](#undoing-pis-edits). A Loop [checkpoint](../../src/main/fork-loops/loop-checkpoints.ts), when a person applies it or the loop's policy allows automatic recovery. **Test** | Anything in a plain folder in a Loop, except outputs its checkpoint policy names |
 
 Resuming one of these says nothing about the others. A resumed conversation can describe an edit that
 is no longer on disk.
@@ -65,6 +65,33 @@ provider gets the text once, the chat keeps it as `unknown`, and replaying the s
 Two paths can send the same text under a new id. A queued card that is later proven undelivered goes back
 to the queue, and a person can resend an unknown message after a hold
 ([send attempt](../../src/renderer/src/components/native-chat/structured-agent-session-send-attempt.ts)). **Read**
+
+#### Undoing Pi's edits
+
+An undo in a Pi-Bolt chat takes back only the edits whose saved versions prove what Pi wrote. The host that
+owns the files previews and applies it, and a client sends back only the id of the preview it was shown.
+
+- **Write order.** Take the [workspace restore fence](../../src/main/native-chat/checkpoints/workspace-restore-fence.ts)
+  that rewind and Loops use → read the files, unsaved text and versions again and compare them with the preview →
+  save the undo as `applying` with a copy of each file about to change → write each file only if it still
+  holds what was read → save `undone` and the note to the agent together → tell the chat.
+- **When it stops.** Anything that changed since the preview means no file is written. A file whose later edits
+  overlap Pi's, or one Pi created that has changed, is left alone and named before the person confirms. A write
+  that fails puts every file back, except those edited meanwhile, which are listed in `differs`. The open
+  windows hold their saves for ten seconds, so an undo that isn't ready to write within eight of them writes
+  nothing and says that it took too long.
+- **Asked twice.** A second press, a resend after a lost answer and a repeat after a restart all get the first
+  answer. Without a stored answer, the preview is gone too, so nothing is written.
+- **After an exit.** An undo still `applying` is put back when the host starts, or when its folder can be reached
+  again. The chat says so once it opens. The copies stay readable until the chat's newer undos need the
+  room or the chat is deleted.
+- **Afterwards.** The chat's checks are looked at again, so a pass on the undone edit goes stale, and the agent
+  hears of the undo with the next message. Nothing is sent by itself, and the conversation stays where it was.
+
+**Test**: [turn-undos.test.ts](../../src/main/native-chat/turn-review/undo/turn-undos.test.ts) and
+[structured-agent-session-turn-undo.test.ts](../../src/main/runtime/rpc/methods/structured-agent-session-turn-undo.test.ts).
+The [undo cases](../../config/scripts/pi-bolt-probe/turn-undo-cases.mjs) of the Pi-Bolt compatibility workflow run it
+on edits of the real programs, and kill it between any two writes.
 
 ### Pi Durable chats
 
@@ -124,6 +151,42 @@ kills one between a journal row and the replay position.
 
 **Test**: [agent-launch-replay.test.ts](../../src/main/runtime/rpc/methods/agent-launch-replay.test.ts).
 
+A chat that a plugin starts with `sessions.chats@1` doesn't use the launch ledger. The session row is written
+first, and the chat's ID and its first message's ID come from it. The chat and that message are saved in one
+transaction, so a repeat after an exit finds the whole chat or starts it. An exit before the prompt was handed
+over leaves it as a card in the chat, and the repeat answers `promptDelivered: false`. The row stays when the
+chat is stopped, also because the plugin lost access, so a later repeat still finds the first chat. The agent's
+reply and how its turn ended are read from the chat's journal, so they survive a stop and an exit.
+**Test**: [plugin-chat-sessions.test.ts](../../src/main/plugins/plugin-chat-sessions.test.ts).
+
+A chat started with `sessions.limits@1` keeps its limits, its deadline and why it ended on its record. The
+reason is saved before the first stop, so an exit in between can't start the agent again. The stop is tried
+again after 1, 5 and 15 seconds and then every minute, until the process is proven gone. Such a chat never runs
+in the background service and is stopped on quit. After a crash the next start of Quirky stops an agent that was
+left behind. Nothing starts when an earlier turn's cost is unknown. An older version of Quirky ignores the
+limits: if a person writes in the chat there, its agent runs without them.
+**Test**: [plugin-chat-limits.test.ts](../../src/main/plugins/plugin-chat-limits.test.ts).
+
+A chat started with `sessions.isolated@1` says so on its record from the first write, so no restart runs its
+agent with the person's own settings. Each start checks again that this is possible and starts nothing if it
+isn't. A version of Quirky that can't read this on the record doesn't start the chat; one from before
+`sessions.limits@1` starts it as an ordinary chat if a person writes in it.
+**Test**: [plugin-chat-isolation.test.ts](../../src/main/plugins/plugin-chat-isolation.test.ts).
+
+A chat started with `sessions.readOnly@1` says that on its record too, from the first write, and each start
+gives its agent only the tools that read. A version of Quirky that knows `sessions.isolated@1` or
+`sessions.limits@1` but not this doesn't start the chat. An older one starts it as an ordinary chat in "Ask"
+if a person writes in it. If the agent came with other tools, that is saved before its process is let go, so
+nothing starts it again, also after a restart.
+**Test**: [plugin-chat-read-only.test.ts](../../src/main/plugins/plugin-chat-read-only.test.ts).
+
+A message that a plugin sends with `sessions.continue@1` gets its ID in `plugin-chat-continues.json` before it is
+sent, and the chat saves it before its agent starts. A repeat after an exit sends it under that ID or finds it
+there, so it is sent once. A lower cost limit is saved on the chat's record only after the agent that ran with the
+old one is proven gone, and before the message is sent. The limit asked for at the start stays beside it, so a
+repeat of the start is still known.
+**Test**: [plugin-chat-continues.test.ts](../../src/main/plugins/plugin-chat-continues.test.ts).
+
 `sessions.receipt` reads what became of a launch without repeating it. An agent the host stopped
 because its plugin lost access stays on record in `plugin-session-stops.json`
 ([receipts](../../src/main/plugins/plugin-session-receipt.ts)). **Test**: "remembers a stopped agent
@@ -178,7 +241,7 @@ isn't confirmed yet. **Read**
 | Write order         | One-off receipt lookup → validation → start intent → Workstreams scope → run applied ([coordinator](../../plugins/pipelines/src/one-off/one-off-coordinator.ts)). For a stage agent: launch intent → Workstreams → session and intent settled together ([stage launch](../../plugins/pipelines/src/engine/stage-launch.ts)). For an answer: run saved → scope report and release if it finished → cursor saved. For a decision: request saved on the run → Workstreams → card saved on the run |
 | Lease or generation | Run revision, and the Workstreams scope lease                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Recovery entry      | `job.tick` in the [worker](../../plugins/pipelines/src/worker.ts). It starts the agent a running one-off still lacks, under the same launch id, sends any running run's saved decision request again, retries the release of any ended run Workstreams hasn't confirmed, and reads new answers                                                                                                                                                                                                 |
-| Observations        | [Scope events](../../plugins/pipelines/src/worker-scope-events.ts) from Workstreams, read from a saved cursor. Nothing looks up a launch whose answer was lost except by sending the saved request again                                                                                                                                                                                                                                                                                       |
+| Observations        | [Scope events](../../plugins/pipelines/src/worker-scope-events.ts) from Workstreams, read from a saved cursor. Nothing looks up a launch whose answer was lost except by sending the saved request again, and one with [exact copies](../../plugins/pipelines/README.md#what-a-new-session-inherits) only while Project Resources still allows them                                                                                                                                            |
 | Terminal states     | Completed, stopped                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 ### Workstreams
@@ -467,6 +530,13 @@ someone sets it, and with it off nothing here applies.
   sent to the new one until the old one is gone.
 - **When it pauses.** A withdrawn or changed checkpoint, a missing or changed required input, or a limit whose
   spend is unknown pauses the loop with the reason. The queue item stays taken for the next attempt.
+- **Exact copies.** The approved text is read from Project Resources again before every session and every prompt,
+  and only the copy named by its ID, revision and digest is passed on. Changing or removing the source doesn't
+  matter. Once a required copy is deleted, expired or withdrawn, no new session gets the task; what an earlier one
+  was given stays on record. A required copy that Project Resources can't confirm within 5 seconds pauses the
+  loop too.
+  **Fixture**, for loops and pipelines:
+  [frozen-input-handoff.unit.test.ts](../../tests/e2e/recovery/frozen-input-handoff.unit.test.ts).
 - **What carries over.** Iterations, active time, cost, approvals and the agent's launch options stay on the loop
   row; no handoff resets them.
 - **With a budget.** The attempt's budget is reserved before the handoff is prepared, and all sessions spend one
@@ -502,7 +572,9 @@ one-off runs only.
   refused, and the intent stays unknown, which is what happened. **Fixture**:
   [handoff-launch-exits.unit.test.ts](../../tests/e2e/recovery/handoff-launch-exits.unit.test.ts).
 - **Saved text.** The intent is kept apart from the run, so no tool answers with its text. The text is deleted once
-  the start is answered, was asked for that last time, or the run ends.
+  the start is answered, was asked for that last time, or the run ends. One whose exact copy was refused is deleted
+  when the owner's card is saved on the run, so a lost card or reply neither keeps the text nor asks twice.
+  **Test**: [pipeline-exact-copies.unit.test.ts](../../tests/e2e/pipeline-exact-copies.unit.test.ts).
 - **Late results.** Once the start is saved, a hand-over or review naming an older handoff is refused
   ([check](../../plugins/pipelines/src/engine/stage-handoff-late-results.ts)). An agent that leaves its ID out is
   not recognized as late.
@@ -545,7 +617,8 @@ off. It is off unless someone sets it. With `advise`, nothing here changes what 
   worse only when nothing about it is uncertain. A trade, an overlap or a missing reading is unknown, which is
   neither a gain nor a stall. Repeated readings of one result are one attempt, and advice waits until they are in.
 - **Unread constraints.** While a constraint can't be read, no result is better or worse. A repeated failure of
-  another check still counts as a stall. A Complete goal is judged on its required signals and its constraints.
+  another check still counts as a stall. A Complete goal is judged on its required signals and its constraints,
+  and a better number that breaks a constraint is no gain. The adaptive handoff reads an attempt the same way.
 - **Going back.** Only through the checkpoint restore and its fence, to the best verified checkpoint, and only in a
   loop whose policy may restore by itself. Never over a result a person chose, or to one that only traded one
   number for another.
@@ -605,11 +678,11 @@ browser and a phone. `runs_get` returns the same state as `recovery`
 ([contract](../../src/packages/plugin-sdk/recovery-state.d.ts)). It names the item, its receipt or decision,
 when Quirky looks again, and what can be done:
 
-| Action                                    | What it does                                                                                                                                     | Desktop | Paired device | Command line    |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------------- | --------------- |
-| Check again (`runs_recover`, `reconcile`) | Repeats the same saved operation, or reads its answer. It never starts a second operation                                                        | Yes     | Yes           | Yes             |
-| Run the check again                       | Repeats a stage check that the host cut off, or one a person repeated that did not pass. Offered only when no unconfirmed agent could be at work | Yes     | Yes           | No              |
-| Stop pipeline                             | Ends the run and releases its workspace                                                                                                          | Yes     | No            | Use `runs_stop` |
+| Action                                    | What it does                                                                                                                                                                           | Desktop | Paired device | Command line    |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------- | --------------- |
+| Check again (`runs_recover`, `reconcile`) | Repeats the same saved operation, or reads its answer. It never starts a second operation. Only a person can start the next stage's agent with it, since that ends the agent before it | Yes     | Yes           | Yes             |
+| Run the check again                       | Repeats a stage check that the host cut off, or one a person repeated that did not pass. Offered only when no unconfirmed agent could be at work                                       | Yes     | Yes           | No              |
+| Stop pipeline                             | Ends the run and releases its workspace                                                                                                                                                | Yes     | No            | Use `runs_stop` |
 
 - **An action only works on what its reader saw.** It carries the item's version. If recovery or another device
   got there first, nothing happens and the reader gets the current state. **Fixture**:
@@ -626,7 +699,8 @@ when Quirky looks again, and what can be done:
   repeat that was cut off, and only the owner's answer allows one more. **Test**:
   [pipeline-recheck-recovery.unit.test.ts](../../tests/e2e/pipeline-recheck-recovery.unit.test.ts).
 - **A start nobody heard of stays in sight.** A stage held by an earlier stage's start says so, and checking again
-  repeats that same start first. A stopped run keeps saying that its agent may be open. **Test**:
+  repeats that same start first. While Project Resources doesn't confirm its exact copies, the run names that instead,
+  and the owner is asked after five tries. A stopped run keeps saying that its agent may be open. **Test**:
   [pipeline-run-recovery-state.unit.test.ts](../../tests/e2e/pipeline-run-recovery-state.unit.test.ts).
 - **Two devices acting at once act once.** The others are told it is in progress or has changed. **Fixture**: the
   same file.

@@ -43,32 +43,37 @@ part of the Quirky app**. Until you allow it, Pi-Bolt chats use Quirky's built-i
 The plugin also brings an extension that Quirky can load into Pi-Bolt. Its modules are all off
 until you turn them on, and the agent works the same without them:
 
-| Module             | What it does                                                                                                                                                                                 | Access        |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `run-summary`      | Counts each run's tool calls and shows the chat's totals.                                                                                                                                    | Reads         |
-| `check-plan`       | Shows how many checks are open, and names the test files a run wrote so Quirky can plan a check for them.                                                                                    | Reads         |
-| `check-correction` | [Sends the agent back once](#correct-a-failed-check) when a check it ran failed.                                                                                                             | Makes changes |
-| `trajectory`       | Observes tool calls, model requests and children for an activity trace. Until you turn on [Observe](../../docs/reference/trace-observation.md) for the project, it only asks whether it may. | Reads         |
-| `shorter-output`   | [Sends long build logs and outdated file reads shorter](#shorter-output).                                                                                                                    | Makes changes |
-| `pinned-context`   | Adds what you pin to each request, and checks what was sent.                                                                                                                                 | Makes changes |
-| `tool-selection`   | [Shows the model only the tools a task needs](#choose-tools-for-a-task).                                                                                                                     | Makes changes |
-| `present`          | Gives the agent a `present` tool that shows a short report with tables and numbers, or a decision, review, plan, benchmark or live progress card, and can ask you to choose from its items.  | Makes changes |
-| `language-tools`   | Gives the agent [definitions, uses, types and new compiler errors](#ask-about-code) in TypeScript and JavaScript.                                                                            | Makes changes |
-| `edit-versions`    | [Saves what a file held](#versions-of-edited-files) before and after each edit by the agent.                                                                                                 | Reads         |
+| Module              | What it does                                                                                                                                                                                                                                                                       | Access        |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `run-summary`       | Counts each run's tool calls and shows the chat's totals.                                                                                                                                                                                                                          | Reads         |
+| `check-plan`        | Shows how many checks are open, and names the test files a run wrote so Quirky can plan a check for them.                                                                                                                                                                          | Reads         |
+| `check-correction`  | [Sends the agent back once](#correct-a-failed-check) when a check it ran failed.                                                                                                                                                                                                   | Makes changes |
+| `trajectory`        | Observes tool calls, model requests and children for an activity trace and [what they cost](../../docs/reference/trace-observation.md#cost-and-prompt-reuse). Until you turn on [Observe](../../docs/reference/trace-observation.md) for the project, it only asks whether it may. | Reads         |
+| `shorter-output`    | [Sends long build logs and outdated file reads shorter](#shorter-output).                                                                                                                                                                                                          | Makes changes |
+| `pinned-context`    | Adds what you pin to each request, and checks what was sent.                                                                                                                                                                                                                       | Makes changes |
+| `tool-selection`    | [Shows the model only the tools a task needs](#choose-tools-for-a-task).                                                                                                                                                                                                           | Makes changes |
+| `present`           | Gives the agent a `present` tool that shows a short report with tables and numbers, or a decision, review, plan, benchmark or live progress card, and can ask you to choose from its items.                                                                                        | Makes changes |
+| `language-tools`    | Gives the agent [definitions, uses, types and new compiler errors](#ask-about-code) in TypeScript and JavaScript.                                                                                                                                                                  | Makes changes |
+| `edit-versions`     | [Saves what a file held](#versions-of-edited-files) before and after each edit by the agent.                                                                                                                                                                                       | Reads         |
+| `change-impact`     | Lets the agent find [the code, tests and checks that depend on a change](#see-what-a-change-affects). Needs the Code Intelligence plugin.                                                                                                                                          | Makes changes |
+| `project-knowledge` | [Remembers what chats on a project established](#project-knowledge) and sends the few approved entries that fit the work.                                                                                                                                                          | Makes changes |
 
 The checklist itself is a row Quirky writes in every chat whose repository lists
 [checks](../../docs/site/content/docs/model/quirky-yaml.mdx#checks), so it stays when `check-plan` is
 off or the chat uses another agent.
 
-`present` changes no files, but it adds a tool to what the model is sent. If another of your extensions has a tool named `present` when the
+`present` changes no files, but it adds a tool to what the model is sent. You choose
+[when it shows a report](#when-to-show-reports). If another of your extensions has a tool named `present` when the
 agent starts on a message, that one stays and this one isn't added. Pi doesn't tell Quirky about a
 tool that is added later: it stays hidden until you turn `present` off and the chat starts again.
+`project-knowledge` adds a tool named `project_knowledge` under the same rules.
 
 Choose **Review** on **Modules inside Pi-Bolt** in Settings → Plugins. On a server with no window,
 run this there:
 
 ```sh
 quirky plugin approve quirky.pi-bolt --extension pi-bolt --module run-summary
+quirky plugin approve quirky.pi-bolt --extension pi-bolt --cards text
 quirky plugin approve quirky.pi-bolt --extension pi-bolt --off
 ```
 
@@ -77,6 +82,34 @@ other version it stays off and the chat says so. **Allow untested versions** (`-
 lets modules that only read run there anyway, and the chat keeps saying that the version is
 untested. Quirky has tested Linux on x64 so far, not macOS, so the modules that make changes don't
 run on a Mac yet: a module that changes something never runs on an untested version, whatever you allow.
+
+### When to show reports
+
+**When to show reports** stands under **Reports** in the same dialog, and is `--cards` on a server:
+
+| Choice                          | What the agent does                                                                        |
+| ------------------------------- | ------------------------------------------------------------------------------------------ |
+| **Text only** (`text`)          | Never gets the `present` tool, so every answer is text.                                    |
+| **When you ask** (`on-request`) | Is told to show a report only when you ask for one. This is what you get until you choose. |
+| **Automatic** (`automatic`)     | May also show one by itself, at most one for each message you send.                        |
+
+Open chats follow a change from the agent's next run on, and you can change it back the same way.
+Reports that are already in a chat stay, and you can still answer one that asks.
+
+Quirky itself makes sure of these:
+
+- In text only there is no tool to call. The same goes for a chat that can't show reports.
+- In automatic, a second report with the same title replaces the first, and any other is refused with
+  a note to answer in text. A report that asks you something is never replaced.
+- A report always comes with its summary as ordinary text, and never answers a permission prompt or
+  holds one back.
+
+The rest is guidance that a model can get wrong: waiting to be asked, keeping short answers, single
+errors and status replies in text, and staying in text when you ask for prose or say that cards are
+hard for you to use. Text only is the choice that doesn't depend on it.
+
+Automatic stays a choice because nothing shows yet that it helps.
+[The comparison](../../docs/reference/cards-and-prose.md) says what was measured and what wasn't.
 
 ### Pinned context
 
@@ -118,7 +151,11 @@ passed only if the failed checks pass on the final files and no other check fail
 ### Versions of edited files
 
 With `edit-versions` on, Quirky saves what a file held before and after each call of the agent's `edit` and
-`write` tools. It is what undoing only the agent's own edits will use; nothing uses it yet.
+`write` tools. The card under a turn then lists those files under "Edited by Pi", with Undo on the desktop
+and on the phone. Undo takes back only these edits. Later changes on other lines stay, and a file changed again on
+the same or neighboring lines is left alone. Without the module, or once the versions are gone, the card says why
+Undo isn't available. While Pi works, Undo is off until it finishes. The chat stays as it is, and the agent hears
+of an undo with your next message.
 
 - Quirky reads the files itself, on the computer that runs the chat, with or without Git. It keeps the versions
   only when the call accounts for the whole change. If you or a program saved the file in the same moment,
@@ -169,6 +206,100 @@ every module that does, this one runs only on tested versions:
   another language, for a server that stopped, and for a workspace on another computer.
 - The tools are there from the next message on once the workspace has such a file.
 
+### See what a change affects
+
+With `change-impact` on, the agent gets two more tools for TypeScript and JavaScript. The
+[Code Intelligence plugin](../code-intelligence/README.md) answers them, so it has to be on, at least
+version 1.1.0 and granted to the chat's project or folder. The plugin owns the index; Pi-Bolt keeps none.
+
+| Tool                   | What it answers                                                                  |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| `quirky_change_impact` | What depends on the agent's edits, or on a function, type or message             |
+| `quirky_trace_flow`    | Which code handles a function's calls and messages, across processes and plugins |
+
+- For its own edits the agent gets the names whose signature changed apart from those where only the code
+  inside did, the code that uses them by surface (such as desktop, mobile and runtime), new compiler errors in
+  up to eight of those files, likely tests, the [checks](../../docs/site/content/docs/model/quirky-yaml.mdx#checks) that cover
+  them and the rules of `config/ownership-map.json` if the project has one.
+- A class counts as changed when other code has to follow, such as for a new abstract member. A change in a
+  type is followed through every type of the same file made of it. A comment or another layout changes nothing.
+- **These are suggestions.** Nothing in an answer was run, passed or approved.
+- Each step names the line that says so. One that the code doesn't settle is marked as inferred, with the reason and
+  the other targets it could have. The language server says what it finds for up to three such calls.
+- An answer lists what it doesn't cover, such as calls that are only known when the code runs, or users of a
+  function whose type the compiler infers from changed code. A long one goes on
+  with a cursor, and a step can be opened on its own. If the source, the index or the grant changes, both end.
+- The first question indexes the workspace, which takes minutes in one with many thousand files. If the plugin
+  has no room for all of it or reading it takes too long, the folder around the edits or the path is indexed
+  instead, and the answer says so.
+- The same answer isn't sent twice in a row: the agent is told that nothing changed. After a compaction that took the
+  answer away it is sent in full again.
+- Without the plugin or its grant the agent doesn't have these tools, and Pi-Bolt's strip says why. A grant given or taken
+  back counts for the tools after the agent's next answer, and for each question at once: it then says what is
+  missing and lists the direct uses the language server knows.
+- With [`tool-selection`](#choose-tools-for-a-task) on, the plugin's own tools of the same name aren't added a second time.
+
+### Project knowledge
+
+With `project-knowledge` and `pinned-context` on, the agent can propose what later chats on the same
+project should know: a decision, something that must always hold, a known failure, guidance, a
+pattern or a preference. Each entry names the files and code it is about, where it came from, how
+sure it is and when to stop trusting it.
+
+- **A proposal is sent to no chat** until you approve it, or until a check from `quirky.yaml` that the
+  agent named fails before the chat's change and passes after it. That shows the change worked, not that
+  the agent worded the entry well, and Quirky says so next to it. An answer from `language-tools` or
+  `change-impact` never counts as that check. A check never replaces an entry you approved.
+  Preferences, decisions, guidance and entries taken from a linked source always need you. The check counts
+  only once the agent changed one of the entry's `paths` with `edit` or `write`: Quirky can't tell which
+  files a `bash` command changed.
+- **Each request gets a few entries**, at most 8 and about 1,200 tokens, after your pins and only in
+  the room they leave. Quirky picks them by the words of your last message and the goal, and by the
+  files and names the chat changed. A message you send while the agent works counts from the next request.
+- **An entry that was sent stays** while it may be sent, until one that fits the work better needs its
+  place. Entries are always sent in the same order. The block stands at the start of the chat, so each
+  time it changes, the provider reads the messages after it again.
+- **An entry is held back, not rewritten,** where a name it is about is gone, a file it watches changed,
+  its check fails, its source changed or was withdrawn, or it goes against your pins or an
+  `AGENTS.md` or `CLAUDE.md`. For the last one, the agent has to quote the instruction and Quirky looks for the
+  quote. Files are read in the chat's own folder, so a branch holds nothing back elsewhere. **Still
+  true** counts for that folder only; every other worktree keeps judging by its own files.
+- **An undo counts too.** If it brings back files the entry's check failed on, the entry is held back until
+  the files match a pass again.
+- **A pass during a [correction](#correct-a-failed-check) doesn't count yet.** Until the agent's turn ends,
+  it puts no proposal in use and brings no entry back.
+- **Quirky watches single files that are there.** It refuses a proposal that asks it to watch a folder or a
+  pattern such as `src/**`.
+- **Context** on the desktop, and **Project knowledge** below the messages on a phone, show every entry
+  with its source, its history and why it is or isn't sent. Approve, correct, reject or delete it
+  there. You can add your own on the desktop. If an entry changed since you opened the list, your choice
+  isn't applied and you see it as it is now. With the module off, a phone shows this only while entries are left.
+- **An entry that would replace another shows its words first.** If you reject or delete the
+  new one, the old one comes back.
+- **Deleting removes the words** from the entry and its history on the computer that runs the chat. Messages in
+  chats stay as they are, and removing a bookmark an entry was taken from deletes nothing here.
+  Removing a folder workspace, or a project without a Git remote, deletes its entries. A project with a
+  remote has them again once you add it back, and removing a worktree keeps its project's.
+
+Measured on the requests themselves, with a local stand-in for the model, twelve entries, and a file read
+after each message:
+
+| Replay, without and with the module       | All requests           | Bytes a cache can't reuse | Chat read again |
+| ----------------------------------------- | ---------------------- | ------------------------- | --------------- |
+| Nine messages about one thing             | 390 KB → 459 KB (+18%) | 35 KB → 39 KB (+11%)      | 0 → 0 times     |
+| Nine messages that go round three things  | 390 KB → 464 KB (+19%) | 35 KB → 50 KB (+45%)      | 0 → 2 times     |
+| Twelve messages, each about something new | 632 KB → 742 KB (+17%) | 44 KB → 270 KB (+513%)    | 0 → 11 times    |
+
+A chat that turns to something new with every message is the expensive one: each new entry makes the
+provider read the chat again. The table is for Pi-Bolt 1.7.2. On 1.5.0 and 1.6.0 each of these chats is read
+once more, because the system prompt names a module's tool only from the second request on. Whether a real
+model works better with the entries isn't measured. The numbers are in
+[`project-knowledge-measurements`](../../config/scripts/pi-bolt-probe/project-knowledge-measurements).
+
+Entries stay on the computer that runs the chats, in that project or folder. No other project sees
+them, and an agent can't read or change them through `quirky rpc`. Text that looks like a password,
+a key or an agent's private reasoning is refused.
+
 ### Choose tools for a task
 
 With `tool-selection` on, type one of these in a Pi-Bolt chat. The answer shows in the status strip of
@@ -184,7 +315,9 @@ Pi-Bolt's chat view; Quirky's built-in view and the phone don't show it:
 | `/quirky-tools pin <tool>` | Keeps that tool in every task; `unpin` undoes it                            |
 | `/quirky-tools`            | Changes nothing and says what is held back, added and pinned                |
 
-The code tools are those of [`language-tools`](#ask-about-code), when that module is on.
+The code tools are those of [`language-tools`](#ask-about-code), when that module is on. The two of
+[`change-impact`](#see-what-a-change-affects) stay in every task but `verify`, which keeps only `quirky_change_impact`.
+`present` is held back by every task but `all`, unless reports are automatic.
 
 The model also gets `quirky_find_tools`. It brings back a tool that is held back, and it adds reads
 that plugins declare and that you granted to the chat's own project or folder. When its words match
@@ -196,7 +329,7 @@ call, so a tool found earlier stops working when you take the grant back. A pinn
 when you grant it again. If a plugin doesn't answer, the chat keeps the tools it had from it.
 
 **This isn't a permission.** A tool that is held back still runs if the model calls it by name.
-Tools you or another extension turned on are never held back, nor are `present` and
+Tools you or another extension turned on are never held back, nor are `project_knowledge` and
 `quirky_recall_output`, and none is replaced: if a name is already taken, the chat says so.
 
 Pick a task before you start, not in the middle. Measured on the requests themselves, with a local
@@ -220,8 +353,8 @@ changes; Pi's saved chat keeps every output whole.
 | A file read again without a change                           | A note that it is the same as before                                                                  |
 | An earlier read of a file that was read again after a change | A note with the revision of the earlier text. The newer text stays whole.                             |
 
-Nothing else is shortened: not your messages, your pins, a failed read, or a command that shows
-content, such as `cat`, `grep` or `git diff`. That includes `head` or `tail` of a file beside a build,
+Nothing else is shortened: not your messages, your pins, project knowledge, a failed read, or a command
+that shows content, such as `cat`, `grep` or `git diff`. That includes `head` or `tail` of a file beside a build,
 and a build tool asked to print its settings or a list. A command Quirky doesn't know counts as content.
 
 A shell can hide that a build failed, as in `npm run build | tail`, `npm test || true` or

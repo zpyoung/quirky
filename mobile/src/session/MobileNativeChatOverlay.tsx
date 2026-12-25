@@ -26,6 +26,7 @@ import { useMobileNativeChatComposerTray } from './use-mobile-native-chat-compos
 import { useMobileNativeChatVisualRenderer } from './MobileNativeChatVisual'
 import { MobileNativeChatVisualContext } from './mobile-native-chat-visual-context'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
+import { MobileNativeChatProjectKnowledge } from './MobileNativeChatProjectKnowledge'
 import { MobileNativeChatUndoRewind } from './MobileNativeChatUndoRewind'
 import { MobileNativeChatSkillFileSheet } from './MobileNativeChatSkillFileSheet'
 import {
@@ -55,6 +56,7 @@ import { parseChatForkCommand } from '../../../src/shared/agent-session-fork-com
 import { MobileChatForkActions } from './MobileChatForkActions'
 import type { MobileChatFork } from './use-mobile-chat-fork'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
+import { mobilePluginAgentDriver } from './mobile-host-agent-directory'
 import { MobileNativeChatContextTools } from './MobileNativeChatContextTools'
 import type { ClipboardReader } from '../platform/clipboard'
 
@@ -147,6 +149,10 @@ export function MobileNativeChatOverlay({
   const routeHostId = useContext(MobileHostIdContext)
   const hostId = controller.nativeChatHostId ?? routeHostId
   const agentHostId = useMobileAgentHostId(hostId)
+  const costSource =
+    mobilePluginAgentDriver(agent, agentHostId) === 'pi-rpc'
+      ? controller.nativeChatVisualSource
+      : null
   const agentName =
     useMobilePluginAgentName(agent, agentHostId) ?? tuiAgentDisplayName(agent) ?? agent
   const fullContent = useMobileNativeChatMessageDetail(
@@ -256,6 +262,7 @@ export function MobileNativeChatOverlay({
   }
   const snapshotLabelStyle = controller.nativeChatSavedAt == null ? undefined : snapshotStyles.label
   const undoSource = controller.nativeChatRewindUndoSource
+  const knowledgeSource = transcriptHidden ? undefined : controller.nativeChatKnowledgeSource
   const interruptedContinue = controller.nativeChatInterruptedContinue
   const turnItems = controller.nativeChatTurnJournal?.items
   const canQuote =
@@ -277,6 +284,7 @@ export function MobileNativeChatOverlay({
       controller.nativeChatSavedAt != null ||
       interruptedContinue ||
       turnItems ||
+      knowledgeSource ||
       undoSource
         ? {
             ...composerTray,
@@ -298,6 +306,7 @@ export function MobileNativeChatOverlay({
                     items={turnItems}
                     messages={session.messages}
                     onOpenFile={onOpenFile}
+                    costSource={costSource}
                     {...(canQuote
                       ? {
                           onQuote: (text: string) => {
@@ -330,6 +339,13 @@ export function MobileNativeChatOverlay({
                 {controller.nativeChatOutbox ? (
                   <MobileChatOutbox outbox={controller.nativeChatOutbox} />
                 ) : null}
+                {knowledgeSource ? (
+                  <MobileNativeChatProjectKnowledge
+                    key={`knowledge:${knowledgeSource.sessionId}`}
+                    source={knowledgeSource}
+                    busy={controller.nativeChatAgentWorking}
+                  />
+                ) : null}
                 {undoSource ? (
                   <MobileNativeChatUndoRewind
                     key={`${undoSource.sessionId}:${undoSource.epoch}`}
@@ -347,6 +363,7 @@ export function MobileNativeChatOverlay({
       canQuote,
       composerAccessory,
       composerTray,
+      controller.nativeChatAgentWorking,
       controller.nativeChatConsult?.peerSession,
       controller.nativeChatOutbox?.idle,
       controller.nativeChatOffline,
@@ -357,6 +374,7 @@ export function MobileNativeChatOverlay({
       hasForkActions,
       inputLockReason,
       interruptedContinue,
+      knowledgeSource,
       snapshotLabelStyle,
       onOpenFile,
       sendSurfaceId,

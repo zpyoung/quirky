@@ -4,22 +4,26 @@
  * packed; the program that loads it is a stand-in.
  */
 
-import type { Locator, Page } from '@stablyai/playwright-test'
+import type { Locator, Page, TestInfo } from '@stablyai/playwright-test'
 import { answerRows } from './helpers/decision-card-chat'
 import {
   allowAgent,
   allowView,
   capture,
+  captureThemes,
   closeSettings,
   composerStop,
   expectReply,
   linkPlugin,
+  modulesRow,
   openNewChat,
   openPluginSettings,
   packPlugin,
   readChatTab,
+  reviewModules,
   send,
   startQuirky,
+  turnModuleOn,
   visibleChat,
   type Quirky
 } from './helpers/plugin-agent-chat-steps'
@@ -39,14 +43,25 @@ async function expectOneReport(chat: Locator): Promise<void> {
   await expect(chat.getByText(SUMMARY, { exact: true })).toHaveCount(1)
 }
 
-async function turnReportsOn(page: Page): Promise<void> {
-  const row = page.locator('[data-approval="extension:pi-bolt"]')
-  await row.getByRole('button', { name: 'Review Modules inside Pi-Bolt' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Turn on modules inside Pi-Bolt?' })
-  await dialog.getByRole('checkbox', { name: /^Reports/ }).click()
-  await dialog.getByRole('button', { name: 'Allow modules' }).click()
+/** Goes through the choices of when the agent may show a report, with a picture of each, and saves
+ *  the last. */
+async function chooseTextOnly(page: Page, testInfo: TestInfo): Promise<void> {
+  await openPluginSettings(page)
+  const dialog = await reviewModules(page)
+  const modes = dialog.getByRole('radiogroup', { name: 'When to show reports' })
+  await expect(modes.getByRole('radio', { name: 'When you ask' })).toBeChecked()
+  for (const [mode, name] of [
+    ['Automatic', 'report-setting-automatic'],
+    ['When you ask', 'report-setting-on-request'],
+    ['Text only', 'report-setting']
+  ] as const) {
+    await modes.getByRole('radio', { name: mode }).click()
+    await captureThemes(page, testInfo, name, modes)
+  }
+  await dialog.getByRole('button', { name: 'Save' }).click()
   await expect(dialog).toBeHidden()
-  await expect(row).toContainText('Allowed')
+  await expect(modulesRow(page)).toContainText('Allowed')
+  await closeSettings(page)
 }
 
 /** What a person can read of each coding report without opening or choosing anything. */
@@ -120,7 +135,7 @@ test('a report shows once in the built-in view and in Pi-Bolt’s own', async ({
     let { page } = quirky
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
-    await turnReportsOn(page)
+    await turnModuleOn(page, /^Reports/)
     await closeSettings(page)
 
     let chat = await openNewChat(page)
@@ -129,6 +144,11 @@ test('a report shows once in the built-in view and in Pi-Bolt’s own', async ({
     await expectOneReport(chat)
     await chat.getByText(SUMMARY, { exact: true }).scrollIntoViewIfNeeded()
     await capture(page, testInfo, 'report-built-in-view')
+
+    await chooseTextOnly(page, testInfo)
+    await expectOneReport(chat)
+    await send(page, chat, 'hello there')
+    await expectReply(chat, 'Stand-in reply to: hello there')
 
     const { worktreeId } = quirky
     page = await quirky.restart()
@@ -163,7 +183,7 @@ test('coding reports read whole at any width and leave review notes alone', asyn
     const { page, worktreeId } = quirky
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
-    await turnReportsOn(page)
+    await turnModuleOn(page, /^Reports/)
     await closeSettings(page)
     const notes = () =>
       page.evaluate((id) => window.__store?.getState().getDiffComments(id), worktreeId)
@@ -212,7 +232,7 @@ test('a progress card changes in place and ends with its request', async ({}, te
     let { page } = quirky
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
-    await turnReportsOn(page)
+    await turnModuleOn(page, /^Reports/)
     await closeSettings(page)
 
     let chat = await openNewChat(page)
@@ -331,7 +351,7 @@ test('a choice from a coding report is one follow-up, in the built-in view and i
     const { page } = quirky
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
-    await turnReportsOn(page)
+    await turnModuleOn(page, /^Reports/)
     await closeSettings(page)
     const chooseFromEach = async (view: string) => {
       const chat = await openNewChat(page)

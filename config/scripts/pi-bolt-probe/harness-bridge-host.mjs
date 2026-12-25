@@ -47,18 +47,35 @@ export { fingerprintPluginConsent } from './src/shared/plugins/plugin-consent-fi
 export { pluginManifestSchema } from './src/shared/plugins/plugin-manifest'
 export { pluginAgentId } from './src/shared/plugins/plugin-agent-id'
 export { createHostChatContext } from './src/main/native-chat/chat-context/host-chat-context'
+export { createHostProjectKnowledge } from './src/main/native-chat/project-knowledge/host-project-knowledge'
+export { knowledgeChangeSchema } from './src/shared/project-knowledge/project-knowledge'
+export { workspaceKnowledgeProject } from './src/main/runtime/workspaces/workspace-knowledge-project'
 export { HarnessBridgeRecords } from './src/main/pi/harness-bridge/harness-bridge-records'
 export { replayableEdits } from './src/main/pi/harness-bridge/edit-replay'
+export { createHostTurnUndo } from './src/main/native-chat/turn-review/undo/turn-undo-host'
+export { TurnUndoRecords } from './src/main/native-chat/turn-review/undo/turn-undo-records'
+export { TurnUndos } from './src/main/native-chat/turn-review/undo/turn-undos'
+export { FileChangeNotes } from './src/main/native-chat/turn-review/revert/file-change-notes'
+export { createHostTurnReview } from './src/main/native-chat/turn-review/snapshots/host-turn-review'
+export { createHostTurnObserver } from './src/main/native-chat/agent-session-wire/host-turn-observer'
+export { createStructuredAgentSessionRewindCheckpoints } from './src/main/native-chat/checkpoints/rewind-checkpoint-host'
+export { workspaceRestoreFence } from './src/main/native-chat/checkpoints/workspace-restore-fence'
+export { readTurnChangesReview } from './src/shared/turn-changes-review'
 export { packPlugin } from './src/cli/plugin-build'
 export { discoverPlugins } from './src/main/plugins/plugin-discovery'
 export { HARNESS_MODULE_CONTRACTS } from './src/shared/harness-bridge/harness-module-contracts'
 export { invokePluginCommand } from './src/main/plugins/plugin-command-invocation'
 export { pluginHarnessCapabilities, pluginHarnessSources } from './src/main/plugins/plugin-harness-capabilities'
+export { PluginService } from './src/main/plugins/plugin-service'
+export { installPluginFromLocalPath } from './src/main/plugins/plugin-install'
 export { forkLanguageServer, languageServerInstalled } from './src/main/language-navigation/language-server-fork'
 export { WorkspaceLanguageServers } from './src/main/language-navigation/workspace-language-servers'
 export { PluginLanguageNavigation } from './src/main/plugins/plugin-language-navigation'
+export { chatTurnTraces } from './src/main/trace-observation/chat-turn-trace'
+export { chatReviewLink, chatReviewNoticeBody } from './src/shared/native-chat-review'
 export { observedChatCollection } from './src/main/trace-observation/observed-chat-collection'
 export { TraceObservationService } from './src/main/trace-observation/trace-observation-service'
+export { traceCostReport } from './src/main/trace-observation/trace-cost-report'
 export { trajectdbTraceExport } from './src/main/trajectory-store/trajectdb-trace-export'
 export { createTrajectoryStoreOwner } from './src/main/trajectory-store/trajectory-store-owner'
 export { apiKeyFile, ensureApiKey } from './src/main/trajectory-store/trajectory-store-settings'
@@ -66,6 +83,7 @@ export { createHostViews } from './src/main/native-chat/agent-session-wire/struc
 export { projectChatTurns } from './src/renderer/src/components/chat/chat-turns'
 export { projectStructuredItemsToNativeChat } from './src/shared/structured-agent-session-projection'
 export { structuredAgentSessionCommandTurn } from './src/shared/structured-agent-session-command-turn-identity'
+export { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from './src/shared/agent-session-restart-continuation'
 export { agentJournalSubmissionKey } from './src/shared/agent-session-journal-item-key'
 export { AgentSessionRecoveryCapsule } from './src/main/runtime/agent-session-recovery-capsule'
 export { StructuredAgentRegistry } from './src/main/native-chat/agent-session-wire/structured-agent-registry'
@@ -175,8 +193,8 @@ export async function buildExtension(source) {
   return outputFiles[0].text
 }
 
-export async function eventually(what, read) {
-  const until = Date.now() + WAIT_LIMIT_MS
+export async function eventually(what, read, limitMs = WAIT_LIMIT_MS) {
+  const until = Date.now() + limitMs
   let value = await read()
   while (!value) {
     if (Date.now() > until) {
@@ -266,8 +284,12 @@ export async function branchBack(chat, reply = 0) {
  * `api` is the format of the model requests; in any but the default the model can only refuse them.
  * `anyFormat` lets a chat that starts in the default format go on in another with `speak`.
  * `model` adds to what Pi knows of the stand-in.
- * `contextResources` stands in for Project Resources: it answers a chat's resource entries.
+ * `contextResources` stands in for Project Resources: it answers a chat's resource entries, and
+ * `knowledgeSources` what became of the ones the project's knowledge was taken from.
+ * `signIn` is the agent folder of a signed-in Pi-Bolt, with the arguments that pick its model. The
+ * chat then talks to that provider, and nothing here writes to the folder.
  * `openWith` opens the chat instead, over the same program, plugin, store and records.
+ * `chatTurnTrace` is what the host's Observe says of a turn.
  */
 export async function openHost(
   host,
@@ -288,10 +310,13 @@ export async function openHost(
     repository,
     keepRecentTokens,
     contextResources,
+    chatTurnTrace,
+    knowledgeSources,
     api = 'anthropic-messages',
     anyFormat = api !== 'anthropic-messages',
     contextWindow = 200_000,
     model: modelTraits,
+    signIn,
     openWith
   }
 ) {
@@ -301,7 +326,8 @@ export async function openHost(
     return path.join(root, name)
   }
   const rootDir = folder('plugin/extension') && path.join(root, 'plugin')
-  const [agentDir, bin] = ['agent', 'bin'].map(folder)
+  const [ownAgentDir, bin] = ['agent', 'bin'].map(folder)
+  const agentDir = signIn?.folder ?? ownAgentDir
   const project = worktree ? addWorktree(root) : folder('project')
   const ownExtensions = folder('agent/extensions')
   const launchLog = path.join(root, 'launches')
@@ -333,6 +359,9 @@ export async function openHost(
             `[ "$1" = --version ] && { '${command}' --version | sed 's/Pi-Bolt [^,]*/Pi-Bolt ${reportedVersion}/'; exit; }`
           ]
         : []),
+      ...(signIn
+        ? [`[ "$1" = --version ] || set -- "$@" ${signIn.args.map((arg) => `'${arg}'`).join(' ')}`]
+        : []),
       `exec '${command}' "$@"`
     ].join('\n')
   )
@@ -349,10 +378,10 @@ export async function openHost(
     defaultModel: STANDIN_MODEL_ID,
     ...(keepRecentTokens ? { compaction: { keepRecentTokens } } : {})
   }
-  writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify(settings))
+  writeFileSync(path.join(ownAgentDir, 'settings.json'), JSON.stringify(settings))
   const speak = (format) =>
     writeFileSync(
-      path.join(agentDir, 'models.json'),
+      path.join(ownAgentDir, 'models.json'),
       JSON.stringify({
         providers: {
           standin: {
@@ -367,7 +396,7 @@ export async function openHost(
   speak(api)
   const ownFiles = () => ({
     extensions: readTree(ownExtensions),
-    settings: readFileSync(path.join(agentDir, 'settings.json'), 'utf8')
+    settings: readFileSync(path.join(ownAgentDir, 'settings.json'), 'utf8')
   })
   const before = ownFiles()
   const projectBefore = JSON.stringify(readTree(project))
@@ -446,7 +475,21 @@ export async function openHost(
       BEGIN INSERT INTO proof_commands VALUES (NEW.params); END;`)
   const chats = []
   let workspace = project
-  const resolveWorkspacePath = async () => workspace
+  /** Chats of the same host that work somewhere else, by workspace. */
+  const elsewhere = new Map()
+  let workspaceHeld = Promise.resolve()
+  const resolveWorkspacePath = async (id) => {
+    await workspaceHeld
+    return elsewhere.get(id) ?? workspace
+  }
+  const catalog = {
+    getProjects: () => [{ id: 'project-1', displayName: 'Importer', sourceRepoIds: ['repo-1'] }],
+    getFolderWorkspaces: () => [
+      { id: 'folder-1', name: 'Importer folder' },
+      { id: 'folder-2', name: 'Something else' }
+    ],
+    getWorktreeMeta: () => undefined
+  }
   let checks
   let views
   const startObservers = () => {
@@ -454,7 +497,8 @@ export async function openHost(
       store,
       journalDatabase,
       resolveWorkspacePath,
-      logger
+      logger,
+      chatTurnTrace
     }))
     const chatOf = (id) => chats.find(({ sessionId }) => sessionId === id)
     const adapter = { showsReports: (id) => chatOf(id).adapter.showsReports(id) }
@@ -466,14 +510,14 @@ export async function openHost(
   }
   startObservers()
 
-  const openChat = async (sessionId) => {
+  const openChat = async (sessionId, workspaceId = WORKSPACE_IDS[workspaceKind]) => {
     await store.reserveOwner({
       sessionId,
       location: {
         executionHostId: 'local',
         wslDistro: null,
-        workspaceId: WORKSPACE_IDS[workspaceKind],
-        workspaceKind
+        workspaceId,
+        workspaceKind: workspaceId.startsWith('folder:') ? 'folder' : 'git-worktree'
       },
       provider: agent,
       accountHome: { variable: 'PI_CODING_AGENT_DIR', path: agentDir },
@@ -514,12 +558,16 @@ export async function openHost(
       followUps: host.createStructuredAgentSessionDispatchFollowUps({ host: () => null, logger }),
       host: () => ({
         checkPlan: checks,
+        projectKnowledge,
         views: { reports: () => (showsViews ? views.reports(sessionId) : null) },
         publishChildWorkEvidence: () => {}
       })
     }
     // As the real host does: told of every commit, whether or not a module is on.
+    const moreObservers = []
+    let readyToSend = async () => {}
     const observe = () => {
+      moreObservers.forEach((tell) => tell())
       checks.observe(sessionId, rig.journal)
       views.observe(sessionId, rig.journal)
     }
@@ -527,10 +575,25 @@ export async function openHost(
     chats.push({ sessionId, journal: rig.journal, adapter, observe })
     rig.journal.observeCommits(observe)
     observe()
-    const chatContext = host.createHostChatContext(
-      () => ({ store, adapter, journalDatabase, contextResources }),
-      harnessRecords
+    const hostDeps = () => ({
+      store,
+      adapter,
+      journalDatabase,
+      logger,
+      contextResources,
+      knowledgeSources,
+      resolveWorkspacePath,
+      resolveWorkspaceProject: (id) => host.workspaceKnowledgeProject(catalog, id)
+    })
+    const chatContext = host.createHostChatContext(hostDeps, harnessRecords, (id) =>
+      projectKnowledge.next(id)
     )
+    const projectKnowledge = host.createHostProjectKnowledge(hostDeps, {
+      reports: harnessRecords,
+      checks: (id) => checks.of(id),
+      instructions: chatContext.instructions,
+      sent: chatContext.knowledgeSent
+    })
     let messages = 0
 
     const statusRows = async () =>
@@ -556,10 +619,31 @@ export async function openHost(
       /** What a restarted Quirky does: it knows only what the last one stored. */
       restartChecks: startObservers,
       extensionFile,
+      /** Keeps this Quirky from reaching the workspace until the answer is called, as a slow disk
+       *  would. The program isn't held. */
+      holdWorkspace() {
+        const { promise, resolve } = Promise.withResolvers()
+        workspaceHeld = promise
+        return resolve
+      },
       /** The format of the model requests from the next start on. */
       speak,
       /** The chat's records on this host. */
       database: journalDatabase.db,
+      /** What the chat's own host is made of, to put one more part of it on. */
+      parts: {
+        store,
+        journal: rig.journal,
+        adapter,
+        journalDatabase,
+        resolveWorkspacePath,
+        logger,
+        /** The checks as of the last restart. */
+        checkPlan: () => checks
+      },
+      onCommit: (tell) => moreObservers.push(tell),
+      /** What a send waits for, as the host waits for its snapshot. */
+      beforeSend: (wait) => (readyToSend = wait),
       decide,
       statusRows,
       agentData,
@@ -575,7 +659,7 @@ export async function openHost(
         const acquired = await adapter.acquire({
           identity: {
             sessionId,
-            workspaceId: WORKSPACE_IDS[workspaceKind],
+            workspaceId,
             hostId: 'local',
             agent,
             providerHandle: null
@@ -606,10 +690,12 @@ export async function openHost(
       /** Sends one message and waits for the turn it opens to succeed, or for `until`. */
       async send(text, until, id) {
         messages += 1
+        const clientMessageId = id ?? `message-${messages}`
         const already = (await endedTurns()).length
+        await readyToSend(clientMessageId)
         await adapter.dispatch({
           sessionId,
-          clientMessageId: id ?? `message-${messages}`,
+          clientMessageId,
           fence: 1,
           body: { role: 'user', blocks: [{ type: 'text', text }] }
         })
@@ -624,6 +710,22 @@ export async function openHost(
       /** The person's inspector, or what an agent's own call gets. */
       inspect: (reader = { person: true }) => chatContext.read(sessionId, reader),
       change: (change, reader = { person: true }) => chatContext.change(sessionId, change, reader),
+      /** What the chat's project has learned, as its people read and change it. */
+      knowledge: (entryId) => projectKnowledge.read(sessionId, entryId),
+      changeKnowledge: (change) =>
+        projectKnowledge.change(sessionId, host.knowledgeChangeSchema.parse(change)),
+      /** Another chat on this host, in another workspace of it. */
+      async openIn(id, workspaceId, directory) {
+        elsewhere.set(workspaceId, directory)
+        return openChat(id, workspaceId)
+      },
+      /** Every byte the host stores for its chats. */
+      storedBytes: () =>
+        Buffer.concat(
+          readdirSync(stateDirectory, { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile())
+            .map((entry) => readFileSync(path.join(entry.parentPath, entry.name)))
+        ),
       /** Another chat on this host that starts with this one's pinned context, as a fork does. */
       async fork(id) {
         chatContext.carry(sessionId, id)

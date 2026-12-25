@@ -117,6 +117,17 @@ describe('what a start loads', () => {
   })
 })
 
+it('reads when to show reports live, and on request where nobody chose', async () => {
+  const planned = await plan()
+  expect(planned.cards()).toBe('on-request')
+  change({ cards: 'automatic' })
+  expect(planned.cards()).toBe('automatic')
+  change({ cards: 'text' })
+  expect(planned.cards()).toBe('text')
+  approved = null
+  expect(planned.cards()).toBe('on-request')
+})
+
 describe('between the plan and the start', () => {
   it.each([
     ['the approval is withdrawn', () => (approved = null)],

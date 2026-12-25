@@ -290,6 +290,22 @@ export const STRUCTURED_CALLS: {
       value: { ok: true, files: [{ path: 'src/a.ts', state: 'reverted' }] }
     }
   },
+  {
+    method: 'agentSession.turnUndoPreview',
+    hostMethod: 'previewTurnUndo',
+    result: { ok: true, previewId: 'preview-1', files: [], otherWriters: [] }
+  },
+  {
+    method: 'agentSession.turnUndo',
+    hostMethod: 'undoTurn',
+    result: {
+      ok: true,
+      replayed: false,
+      fence: 1,
+      cursor: { epoch: 'epoch-a', sequence: 2 },
+      value: { ok: true, files: [{ path: 'src/a.ts', state: 'undone' }] }
+    }
+  },
   { method: 'agentSession.view.open', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.update', hostMethod: null, refusal: IN_CHAT_ONLY },
   { method: 'agentSession.view.patch', hostMethod: null, refusal: IN_CHAT_ONLY },
@@ -352,6 +368,8 @@ export const STRUCTURED_CALLS: {
     hostMethod: 'changeContext',
     result: { ok: false, reason: 'changed' }
   },
+  { method: 'agentSession.knowledge', hostMethod: null, refusal: CONSULT_OWNER_ONLY },
+  { method: 'agentSession.knowledgeChange', hostMethod: null, refusal: CONSULT_OWNER_ONLY },
   {
     method: 'agentSession.turnDiff',
     hostMethod: 'readItemBody',

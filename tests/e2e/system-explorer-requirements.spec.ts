@@ -3,17 +3,24 @@
  * agent and a person link them to. The desktop part needs only a keyboard, and a phone does the same.
  */
 
-import { readFile } from 'node:fs/promises'
 import type { FrameLocator, Page } from '@stablyai/playwright-test'
-import { z } from 'zod'
 import {
   NOTES_FILE,
   UNDO_FILE,
   UNDO_WORKSPACE
 } from '../../plugins/code-intelligence/src/fixtures/undo-turn-workspace'
 import type {} from '../../src/preload/api-types'
+import { approveUndoTurn, scenariosForAgent } from './helpers/approved-scenarios'
 import { BEHAVIOR_ANALYZER, turnOnAnalyzer } from './helpers/behavior-analyzer'
 import { gitIn, openRepo } from './helpers/branch-review'
+import {
+  buttonOf,
+  NEXT_LOOK,
+  read,
+  requirements,
+  rowOf,
+  showOnly
+} from './helpers/explorer-requirements'
 import { setDeviceProjects } from './helpers/paired-device-grants'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
 import { pluginToolCaller } from './helpers/plugin-tool-call'
@@ -22,9 +29,11 @@ import { createRestartSession } from './helpers/quirky-restart'
 import {
   build,
   capture,
+  chosenWorkspace,
   expectKeyboardOn,
   expectNoSidewaysScroll,
   explorerFrame,
+  failureView,
   goTo,
   item,
   key,
@@ -39,84 +48,6 @@ import {
 } from './helpers/system-explorer-panel'
 import { createTurnChangesRepo } from './helpers/turn-changes-repo'
 import { worktreeRow } from './worktree-row-locators'
-
-const SPEC = 'plugins/code-intelligence/src/fixtures/undo-turn/scenarios.md'
-/** The panel looks again every 15 seconds, or once a minute in a hidden window. */
-const NEXT_LOOK = { timeout: 90_000 }
-
-const traced = z.object({
-  approvalRevision: z.number(),
-  generation: z.object({ id: z.string() }),
-  obligations: z.array(z.object({ requirementId: z.string(), scenarioId: z.string().nullable() }))
-})
-
-const requirements = (frame: FrameLocator) =>
-  frame.getByRole('region', { name: 'Requirements', exact: true })
-const rowOf = (frame: FrameLocator, scenario: string) =>
-  requirements(frame).locator('.row').filter({ hasText: scenario })
-const showOnly = (frame: FrameLocator, filter: 'attention' | 'all' | 'step') =>
-  requirements(frame).locator('.filter').selectOption(filter)
-const buttonOf = (frame: FrameLocator, name: string | RegExp) =>
-  requirements(frame).getByRole('button', { name, exact: true })
-const read = (frame: FrameLocator) =>
-  expect(requirements(frame)).not.toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
-
-/** Has Heimdall ask for the scenarios of Undo Turn, and approves them as their owner. */
-async function approveScenarios(page: Page, worktreeId: string): Promise<string> {
-  const objectiveId = await page.evaluate(
-    async ({ worktreeId, existingPlan }) => {
-      const store = window.__store!
-      const worktree = Object.values(store.getState().worktreesByRepo)
-        .flat()
-        .find((entry) => entry.id === worktreeId)
-      if (!worktree) {
-        throw new Error('Expected the attached worktree')
-      }
-      const { entry } = await window.api.heimdall.enroll({
-        kind: 'objective',
-        repoId: worktree.repoId,
-        worktreeId,
-        capabilities: {
-          plan: 'gated',
-          implement: 'gated',
-          review: 'gated',
-          check: 'gated',
-          land: 'gated'
-        },
-        budget: { wallClockActiveMs: 3_600_000, turns: 4 },
-        kindPayload: {
-          objectiveText: 'Let me undo what an agent changed in one turn.',
-          existingPlan,
-          tier: 'standard',
-          landingBar: 'files-on-disk',
-          maxConcurrency: 1,
-          workspaceKind: 'git',
-          writeTerritory: ['**'],
-          roleAgents: {},
-          sitterOverrides: {},
-          requirements: { version: 1, mode: 'enforced' }
-        }
-      })
-      const { watcherId } = entry.enrollment
-      store.getState().openHeimdallPage()
-      store
-        .getState()
-        .selectHeimdallWatcher({ watcherId, connectionId: null, pairingRevision: null })
-      return watcherId
-    },
-    { worktreeId, existingPlan: await readFile(SPEC, 'utf8') }
-  )
-  await page
-    .getByRole('region', { name: 'Open escalations' })
-    .getByRole('button', { name: 'Approve: Approve requirements' })
-    .click({ timeout: 30_000 })
-  await expect(page.getByRole('region', { name: 'Requirements', exact: true })).toContainText(
-    'Approved revision 1',
-    { timeout: 30_000 }
-  )
-  await page.evaluate(() => window.__store!.getState().closeHeimdallPage())
-  return objectiveId
-}
 
 /** Chooses between two places, follows the one that was chosen, and comes back. */
 async function chooseWithKeyboard(page: Page, frame: FrameLocator) {
@@ -141,7 +72,7 @@ async function chooseWithKeyboard(page: Page, frame: FrameLocator) {
   await expectKeyboardOn(requirements(frame).getByRole('heading', { level: 2 }))
 
   await showOnly(frame, 'all')
-  await expect(row).toContainText('Linked · Links: 1')
+  await expect(row).toContainText('Linked · Not verified · Links: 1')
   await row.press('Enter')
   await buttonOf(frame, 'Show path: restoreDraft (src/main/tasks/task-drafts.ts)').press('Enter')
   await expect(names(frame)).toHaveText(['restoreDraft', 'Used by', 'Leads to'])
@@ -173,9 +104,42 @@ async function linkSelectedStep(page: Page, frame: FrameLocator) {
   const confirm = buttonOf(frame, /^Confirm: /)
   await expectKeyboardOn(confirm)
   await confirm.press('Enter')
-  await expect(rowOf(frame, 'SC-6')).toContainText('Linked · Links: 1', { timeout: 30_000 })
+  await expect(rowOf(frame, 'SC-6')).toContainText('Linked · Not verified · Links: 1', {
+    timeout: 30_000
+  })
   await expectKeyboardOn(rowOf(frame, 'SC-6'))
   await capture(page, frame, 'system-explorer-requirements')
+}
+
+const approvedFor = (frame: FrameLocator, scenario: string) =>
+  failureView(frame).getByRole('button', { name: new RegExp(`^Show requirement: ${scenario} `) })
+
+/** Asks what happens when the linked step fails, and goes from a check to its scenario and back. */
+async function followCheckToScenario(page: Page, frame: FrameLocator) {
+  await frame.locator('#fault').selectOption('rejection')
+  await frame.getByRole('button', { name: 'Show what happens', exact: true }).press('Enter')
+  const scenario = approvedFor(frame, 'SC-6').first()
+  await expect(scenario).toBeVisible({ timeout: 30_000 })
+  await expect(failureView(frame)).toContainText('Approved for this code')
+  await expect(failureView(frame)).toContainText('Nobody approved them')
+  // An agent suggested this one for the same function, and nobody confirmed it.
+  await expect(approvedFor(frame, 'SC-3')).toHaveCount(0)
+  await scenario.scrollIntoViewIfNeeded()
+  await capture(page, frame, 'system-explorer-check-scenario')
+
+  const row = rowOf(frame, 'SC-6')
+  await scenario.press('Enter')
+  await read(frame)
+  await expectKeyboardOn(row)
+  await expect(row).toHaveAttribute('aria-expanded', 'true')
+  await row.press('Escape')
+  await expect(row).toHaveAttribute('aria-expanded', 'false')
+  await row.press('Escape')
+  await expect(requirements(frame)).toBeHidden()
+  await expectKeyboardOn(scenario)
+  await scenario.press('Enter')
+  await read(frame)
+  await expectKeyboardOn(row)
 }
 
 async function decideOnPhone(
@@ -192,7 +156,7 @@ async function decideOnPhone(
       await settled(frame)
       await press(frame, 'Requirements')
       const row = rowOf(frame, 'SC-3')
-      await expect(row).toContainText('Suggested · Links: 1', { timeout: 30_000 })
+      await expect(row).toContainText('Suggested · Not verified · Links: 1', { timeout: 30_000 })
       await row.dispatchEvent('click')
       await expect(requirements(frame)).toContainText('Suggested by an agent')
       await expectNoSidewaysScroll(frame)
@@ -202,11 +166,30 @@ async function decideOnPhone(
       await buttonOf(frame, `Confirm: undoFile (${UNDO_FILE})`).dispatchEvent('click')
       await expect(frame.locator('#feedback')).toHaveText('Link confirmed.', { timeout: 30_000 })
       await showOnly(frame, 'all')
-      await expect(row).toContainText('Linked · Links: 1')
+      await expect(row).toContainText('Linked · Not verified · Links: 1')
       await row.dispatchEvent('click')
       await expect(requirements(frame)).toContainText(
         'Confirmed in System Explorer on a paired device'
       )
+
+      await question(frame).fill('undo:file')
+      await press(frame, 'Search')
+      await expect(frame.locator('#resolved')).toContainText('undo:file')
+      await settled(frame)
+      for (const name of ['undo:file', 'Leads to', 'undoFile']) {
+        await item(frame, name).dispatchEvent('click')
+        await settled(frame)
+      }
+      await press(frame, 'Show what happens')
+      const scenario = approvedFor(frame, 'SC-3').first()
+      await expect(scenario).toBeVisible({ timeout: 30_000 })
+      await expectNoSidewaysScroll(frame)
+      await scenario.scrollIntoViewIfNeeded()
+      await capture(page, frame, 'system-explorer-check-scenario-phone')
+      await scenario.dispatchEvent('click')
+      await read(frame)
+      await expectKeyboardOn(row)
+      await expect(row).toHaveAttribute('aria-expanded', 'true')
 
       await setDeviceProjects(host, BEHAVIOR_ANALYZER, [])
       await expect(requirements(frame)).toBeHidden(NEXT_LOOK)
@@ -251,30 +234,10 @@ test('a person links approved scenarios to code with a keyboard and on a phone, 
     await expectKeyboardOn(toggle)
 
     const project = await frame.locator('#scope').inputValue()
-    const [workspaceId] = z
-      .tuple([z.string()])
-      .rest(z.unknown())
-      .parse(JSON.parse(await frame.locator('#index').inputValue()))
-    const objectiveId = await approveScenarios(page, worktreeId)
+    const workspaceId = await chosenWorkspace(frame)
+    const { watcherId } = await approveUndoTurn(page, worktreeId)
     const callTool = pluginToolCaller(session.userDataDir, BEHAVIOR_ANALYZER, project)
-    const { approvalRevision, generation, obligations } = traced.parse(
-      await callTool('trace_requirements', { workspaceId, of: { objectiveId } })
-    )
-    const suggest = async (scenarioId: string, path: string, symbol: string) => {
-      const requirementId = obligations.find((one) => one.scenarioId === scenarioId)?.requirementId
-      const answer = await callTool('propose_mapping', {
-        workspaceId,
-        generationId: generation.id,
-        objectiveId,
-        requirementId,
-        scenarioId,
-        approvalRevision,
-        targets: [{ kind: 'range', path, symbol }],
-        rationale: 'It brings the earlier contents back.',
-        confidence: 'medium'
-      })
-      expect(answer).toMatchObject({ status: 'ok', created: true })
-    }
+    const { suggest } = await scenariosForAgent(callTool, workspaceId, watcherId)
     await suggest('SC-2', NOTES_FILE, 'restoreDraft')
     await suggest('SC-3', UNDO_FILE, 'undoFile')
 
@@ -285,10 +248,11 @@ test('a person links approved scenarios to code with a keyboard and on a phone, 
     await expect(rowOf(frame, 'SC-13')).toContainText('Not linked', { timeout: 30_000 })
     await chooseWithKeyboard(page, frame)
     await linkSelectedStep(page, frame)
+    await followCheckToScenario(page, frame)
 
     const host = { app, env: { ...process.env }, userDataDir: session.userDataDir }
     await decideOnPhone(host, page, project)
-    await expect(rowOf(frame, 'SC-3')).toContainText('Linked · Links: 1', NEXT_LOOK)
+    await expect(rowOf(frame, 'SC-3')).toContainText('Linked · Not verified · Links: 1', NEXT_LOOK)
 
     // The words are the same, and the code that carries them out is not.
     repo.write(UNDO_FILE, repo.read(UNDO_FILE).replace("return 'undone'", "return 'done'"))
@@ -296,7 +260,7 @@ test('a person links approved scenarios to code with a keyboard and on a phone, 
     await expect(rowOf(frame, 'SC-3')).toContainText('Out of date · The code changed', {
       timeout: 120_000
     })
-    await expect(rowOf(frame, 'SC-2')).toContainText('Linked · Links: 1')
+    await expect(rowOf(frame, 'SC-2')).toContainText('Linked · Not verified · Links: 1')
     await rowOf(frame, 'SC-3').scrollIntoViewIfNeeded()
     await capture(page, frame, 'system-explorer-requirements-stale')
   } finally {

@@ -13,6 +13,7 @@ module must be on, and Observe must be on for the project. Either one alone coll
 quirky observe enable --project my-app            # one project and agent (pi-bolt unless --agent)
 quirky observe status                             # grants, events, losses, exports, deletions
 quirky observe history --project my-app           # the stored events
+quirky observe cost --project my-app              # tokens, prices, lost cache reads, repeated reads
 quirky observe stop --project my-app              # ends collection, keeps history
 quirky observe erase --project my-app --yes       # deletes history, collection stays as it was
 ```
@@ -22,7 +23,8 @@ files, and the CLI reaches the same methods there (`traceObservation.*`, capabil
 `trace-observation.v1`). Folder workspaces use `--project folder:<id>`. A project that is only on an
 SSH host is refused, because its sessions can't prove who they are to this host.
 
-There is no switch in the desktop settings and none on phones, and phones can't call these methods.
+There is no switch in the desktop settings and none on phones. A phone can call only
+`traceObservation.cost`, for one chat. The host refuses it a whole project (`chat_only`).
 
 A chat that is already open is collected from its next message on, or from that message's second model
 request. `stop` ends collection at once: the host refuses whatever is still on its way.
@@ -51,6 +53,12 @@ export or a log. Event types, phases, outcomes, counts and times stay. So do nam
 equal inputs match inside it and nowhere else. The key is deleted when the collection closes, which
 happens when you stop, erase or change the scope.
 
+A model request can also say what stood in it, and a file read what it gave: fingerprints and sizes of
+the tools, instructions, pins, compaction summary and conversation, in the order a provider reads them.
+They have no text. The chat makes them with its own collection's key and the host keys them again, so
+they can't be compared between projects or collections. They are in a table of their own, are deleted
+with their event, and aren't exported. `traceObservation.read` returns them as `contexts`, by event ID.
+
 An unlisted reason is kept as `other_<fingerprint>`, and a count too large to be real as unknown
 (`redacted`). Raise `TRACE_POLICY_VERSION` for a policy change that needs new consent. Older grants
 are then off and show as `needs-consent`.
@@ -67,6 +75,121 @@ are then off and show as `needs-consent`.
 
 A chat never waits for any of this. When it produces events faster than Observe takes them, the extension
 drops some, and they show as `never arrived`.
+
+## Cost and prompt reuse
+
+`quirky observe cost` and `traceObservation.cost` calculate a report from the stored events each time.
+They write nothing, call no provider and don't need TrajectDB. **Cost and prompt reuse** in a Pi-Bolt
+chat's **Context** sheet shows it for that chat and its children, and so does the context drawer on a
+phone. A host with an older Quirky has no answer, and each of them says so. `--json` has the requests
+and turns too, the newest 100 of each. The sums cover all of them.
+
+### What is counted
+
+Each model request counts once, under its model, its turn, and the chat or child that made it. Only the
+last revision of a streamed usage counts. A retry is another request. A replayed answer isn't billed,
+so it isn't counted.
+
+A request that is still running, or whose process was killed, has only a running total. Its tokens
+count as the least it used, each sum names it among the requests that didn't report everything, and it
+has no price. No loss is measured on it or from it.
+
+A parent can say what a child spent in all. That adds only what the child's own requests lack:
+
+- With none of them in the history, the total counts as one request (`child-total`).
+- With some, what the total has beyond them counts as one more (`child-rest`). A charge beyond their
+  charges pays for all of the child, so their estimates give way to it (`priced_with_child`).
+- When the total says no more than they do, it is left out (`childTotalsLeftOut`).
+
+A total is read as including the children below that child, so nothing counts twice. If there is neither
+a total nor a request, the report says that the child is missing.
+
+A number that nobody reported is unknown, never 0. Each sum says how many requests didn't report all of
+it. The share read from the cache comes only from finished requests that reported both numbers. It is
+unknown when their input is 0 (`no_input`), or when no input was reported along with its cache reads
+(`usage_not_reported`).
+
+| Price            | Where it comes from                                                                       |
+| ---------------- | ----------------------------------------------------------------------------------------- |
+| Provider charge  | What the event reports as charged                                                         |
+| Estimate         | `quirky-claude-list` or `quirky-openai-list`, the tables behind Quirky's usage statistics |
+| Agent's estimate | What the agent calculated, under its name and version, when no table has the model        |
+| None             | The request and its known tokens stay listed as unpriced                                  |
+
+The version of a table is a hash of its prices, so it changes with any of them. A table applies only to
+the provider whose list it is. An event doesn't say how long a cache write was to last, so a write gets
+the five-minute price. Charges, estimates, tables and currencies are never added together.
+
+### Lost cache reads
+
+A provider can read back what the request before read from and wrote to its cache. When it reads less,
+the difference is a loss, and that is measured. The explanation is the first of these that changed
+since that request, in the order a provider reads a prompt:
+
+1. The model
+2. The tools, or only their order
+3. The instructions, or only a date or time in them
+4. The pinned context, with the project knowledge sent after it
+5. The compaction summary
+6. Earlier messages
+
+**A change that coincides with a loss isn't proof of its cause.** When nothing recorded had changed, the
+explanation is unknown. The provider may have dropped the cache, for example because it was too old.
+It is also unknown when the chat's Pi-Bolt plugin or host didn't record the prompt, and after a restart
+if only the conversation could have changed. An extension that Pi loads after Quirky's can change a
+request once it was recorded.
+
+The report has no cost for a single Pi-Bolt module. The definitions of its tools, for example the change
+impact tools, count under the tools. Their answers count under the conversation.
+
+`sameStartTokens` in the JSON estimates from the text how much of the start stayed the same, at 4
+characters a token. Without a measured cache it compares with the request just before. It says what could have been reused, not what was.
+
+### Avoidable tokens
+
+Rule 1 looks at each successful call of Pi's own `read` that names the same file and lines as an earlier
+one in the same conversation and branch. It takes the newest of the earlier ones and puts the later read
+in the first group that fits:
+
+| Group             | When                                                                    |
+| ----------------- | ----------------------------------------------------------------------- |
+| `revised`         | The content had changed                                                 |
+| `afterCompaction` | A compaction had come between them                                      |
+| `afterEviction`   | The earlier output had been shortened or left out                       |
+| `leftOut`         | The later output was itself shortened or left out before it was sent    |
+| `avoidable`       | None of these, so the model got the same text while it still had a copy |
+
+The estimate is the size of the later output at 4 characters a token, once for each read. It doesn't
+count again in the requests after it, and an output read back with the recall tool is in a group of its
+own (`recalled`). It says how much was sent twice, not what it cost: most of it can be read from the
+cache at a lower price, and the model may have needed another look. Raise `AVOIDABLE_TOKEN_RULE` when
+the same events would give another number.
+
+### Limits
+
+- Pi makes two requests for a compaction that cuts a turn in half, and reports them as one.
+- Events past the age or size limit are gone, and the report says how many.
+- A turn that was under way when collection began, or began again after an erase, is only there from
+  that point on. The report counts such turns (`turnsPartlyCollected`). One that ended before the chat
+  learned that it is collected again is missing whole, and nothing counts it.
+- TrajectDB's `ANALYZE CACHE` isn't used. Run it yourself only on synthetic spans or on spans you allowed
+  Observe to export. It can't see the fingerprints.
+
+Run the checks with a real Pi-Bolt and a stand-in model, against ledgers written by hand:
+
+```sh
+node config/scripts/pi-bolt-probe/run-trace-cost-checks.mjs <pi-bolt program>
+```
+
+## Beside a chat's checks
+
+When an agent finishes a request, the host looks up that turn in the chat's own collection and puts
+its event IDs beside the checklist (`chat-turn-trace.ts`): the turn's end and its failed calls. That
+is an observation. It never passes a check and never clears a warning. With Observe off, the card
+says that only the chat's own record is known. It calls the record of a turn incomplete when
+collection began during that turn, when a limit removed events since the turn began, or when the
+turn's end hasn't arrived. An erase leaves the IDs in rows already written to
+the chat, where they no longer lead to anything.
 
 ## Export to TrajectDB
 

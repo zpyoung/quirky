@@ -3,6 +3,7 @@ import { currentRow, FILES } from './check-plan-cases.mjs'
 import { kept, standing, versionsOf } from './edit-versions-cases.mjs'
 import { BRANCHES_BACK, branchBack, buildExtension, eventually } from './harness-bridge-host.mjs'
 import { LANGUAGE_TOOLS } from './language-tools-cases.mjs'
+import { received } from './pinned-context-checks.mjs'
 import { views } from './present-report-checks.mjs'
 import { withLanguageServers } from './shared-language-servers.mjs'
 import { blocks, call } from './told-tool-calls.mjs'
@@ -12,22 +13,32 @@ export const ALL_MODULES = [
   'run-summary',
   'check-plan',
   'check-correction',
-  'trajectory',
   'shorter-output',
   'pinned-context',
+  'trajectory',
   'tool-selection',
   'present',
   'language-tools',
-  'edit-versions'
+  'edit-versions',
+  'change-impact',
+  'project-knowledge'
 ]
 export const RECALL = 'quirky_recall_output'
 export const FINDER = 'quirky_find_tools'
+export const KNOWLEDGE = 'project_knowledge'
 export const PI_TOOLS = ['read', 'bash', 'edit', 'write', 'grep', 'find']
 const NARROWED = ['read', 'grep', 'find', FINDER]
 /** What is left of the language tools for exploring. */
 const NAVIGATION = LANGUAGE_TOOLS.filter((name) => name !== 'quirky_diagnostics')
 const CORRECTION = 'Quirky read the checks this change needs'
-const PIN = 'pin: with others'
+const PIN = 'pin: retryImport works with others'
+/** Reads like the log below, so anything that shortened knowledge as it does a log would show. */
+const APPROVED = [
+  'retryImport prints this log when it loops:',
+  ...Array.from({ length: 24 }, (_, at) => `module ${at + 1} of 600 ran in ${at} ms`),
+  'Command exited with code 1'
+].join('\n')
+const VERIFIED = 'retryImport has to write fixed, or the importer loops.'
 const REPORT = {
   title: 'Retries',
   summary: 'Retries now stop.',
@@ -74,6 +85,8 @@ export const resultsIn = (body) =>
   blocks(body).flatMap(({ type, content }) =>
     type === 'tool_result' ? [Array.isArray(content) ? content[0].text : content] : []
   )
+export const proposing = (more) =>
+  call(KNOWLEDGE, { action: 'propose', confidence: 'high', ...more })
 const isShortened = (text) => text.startsWith('[Shortened: ')
 const holds = ({ content }, type) =>
   typeof content === 'string' ? type === 'text' : content.some((block) => block.type === type)
@@ -111,8 +124,13 @@ const repair = (body) => {
 const LINES = {
   'check-plan': 'Checks: ',
   trajectory: 'Activity trace: Quirky isn’t collecting',
-  'tool-selection': 'Tools for: explore'
+  'tool-selection': 'Tools for: explore',
+  // This host has no plugin that could answer, so its tools are never there.
+  'change-impact': 'Change impact is off: it needs the Code Intelligence plugin',
+  'project-knowledge': 'Knowledge: 1 waiting for your review'
 }
+const linesOf = (modules) =>
+  Object.fromEntries(Object.entries(LINES).filter(([id]) => modules.includes(id)))
 
 /** Plays along, but refuses the next shorter request with a correction once `once` is called. */
 function refusesCorrection() {
@@ -191,12 +209,23 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   }
   const last = () => chat.requests().at(-1)
   const pinsIn = (body) => JSON.stringify(body).split(PIN).length - 1
-  const sends = async (tools, pins) => {
+  /** The project's entries a request holds, each whole and once, in the one text with the pins. */
+  const knownIn = (body) => {
+    const text = received(body) ?? ''
+    const known = [APPROVED, VERIFIED].filter((entry) => text.includes(entry))
+    assert.equal(text.split('<quirky-entry id="kn_').length - 1, known.length)
+    return known
+  }
+  let learned = [APPROVED]
+  const sends = async (tools, pins, known = learned) => {
     await says('Is the chat still working?')
     assert.equal(await chat.reply(), 'answered: Is the chat still working?')
     assert.deepEqual(toolsIn(last()), tools.toSorted())
     assert.equal(pinsIn(last()), pins)
+    assert.deepEqual(knownIn(last()), known)
   }
+  const entries = async () =>
+    Object.fromEntries((await chat.knowledge()).entries.map((entry) => [entry.text, entry]))
   const chooses = (args, answer) =>
     chat.send(`/quirky-tools ${args}`, async () =>
       answer.test((await chat.agentData('notice:latest'))?.head ?? '')
@@ -221,31 +250,45 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   await turnOn(ALL_MODULES)
   await chat.start()
   const pin = { kind: 'pin', id: 'pin-1', text: PIN, scope: 'chat' }
-  const pinned = chat.change({ ...pin, section: 'working', required: false })
+  const pinned = await chat.change({ ...pin, section: 'working', required: false })
   assert.equal(pinned.ok, true)
-  await sends([...PI_TOOLS, 'present', RECALL, ...LANGUAGE_TOOLS], 1)
+  const added = await chat.changeKnowledge({
+    kind: 'add',
+    id: 'kn_from-a-person',
+    entry: {
+      kind: 'failure-mode',
+      text: APPROVED,
+      confidence: 'high',
+      scope: { paths: [], symbols: ['retryImport'] }
+    }
+  })
+  assert.equal(added.ok, true)
+  await sends([...PI_TOOLS, 'present', RECALL, ...LANGUAGE_TOOLS, KNOWLEDGE], 1)
   await chooses(
     'explore',
-    /Tools for: explore\. Held back: bash, edit, write, quirky_diagnostics\./
+    /Tools for: explore\. Held back: bash, edit, write, quirky_diagnostics, present\./
   )
-  await chooses('pin present', /present is one of Quirky’s own tools/)
   await chooses(`pin ${RECALL}`, /quirky_recall_output is one of Quirky’s own tools/)
+  await chooses(`pin ${KNOWLEDGE}`, /project_knowledge is one of Quirky’s own tools/)
   const presenting = call('present', REPORT)
-  await does([write('one'), presenting])
+  const waiting = 'Prefer short retries.'
+  await does([write('one'), presenting, proposing({ kind: 'preference', text: waiting })])
   await stripShows('a line for each module that has one', {
     ...LINES,
     'check-plan': 'Checks: 0 of 2 passed',
-    'run-summary': '2 runs · 3 tool calls'
+    'run-summary': '2 runs · 4 tool calls'
   })
   assert.deepEqual(await reports(), ['Retries'])
   await keeps('start', 'one')
-  const own = [...NARROWED, 'present', RECALL, ...NAVIGATION]
+  const own = [...NARROWED, RECALL, ...NAVIGATION, KNOWLEDGE]
   await sends(own, 1)
   await does([call(FINDER, { query: 'edit a file' })])
   await sends([...own, 'edit'], 1)
 
   // The log goes out shorter, but the correction quotes what the check itself printed.
-  const broken = JSON.stringify([[write('broken')], [CHECK]])
+  const lesson = { kind: 'failure-mode', text: VERIFIED, paths: ['src/**'] }
+  const proposal = proposing({ ...lesson, check_id: 'retry-tests' })
+  const broken = JSON.stringify([[write('broken')], [CHECK], [proposal]])
   await says(broken)
   assert.equal((await correction()).outcome, 'passed')
   await keeps('one', 'broken', 'fixed')
@@ -256,13 +299,19 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   assert.ok(saidIn(asked).at(-1).includes(LEFT_OUT.replaceAll('\n', '\n  > ')))
   assert.ok(saidIn(asked).includes(broken), 'the user’s words are whole')
   assert.equal(pinsIn(asked), 1)
+  assert.deepEqual(knownIn(asked), learned)
   assert.deepEqual(toolsIn(asked), [...own, 'edit'].toSorted())
   const recalled = resultsIn(last()).findLast((text) => text.startsWith('Lines 306-'))
   assert.ok(recalled.includes(LEFT_OUT))
   const during = await checkIn('During the correction')
   assert.match(during, /being corrected, so it has no final result yet; the agent says it passed/)
   assert.ok(!during.includes('"state":"ok"'))
+  await eventually('the check to show the lesson', async () => {
+    return (await entries())[VERIFIED].basis === 'verified'
+  })
+  learned = [APPROVED, VERIFIED]
   await does([reviewing('After the correction')])
+  assert.deepEqual(knownIn(last()), learned)
   assert.match(await checkIn('After the correction'), /passed for the files at/)
 
   // Refused once, the correction goes out again with everything whole, and counts as one.
@@ -276,8 +325,28 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   assert.deepEqual(saidIn(repeated), saidIn(refused))
   assert.deepEqual(toolsIn(repeated), toolsIn(refused))
   assert.equal(pinsIn(repeated), 1)
+  // Its check fails here, and a pass during the correction doesn't bring the lesson back yet.
+  for (const body of [refused, repeated, last()]) {
+    assert.equal(received(body), received(refused))
+    assert.deepEqual(knownIn(body), [APPROVED])
+  }
   const { 'shorter-output': shorterOutput } = await strip()
   assert.match(shorterOutput, /^Shorter output is off: the provider refused/)
+
+  // Every other module goes on when the person changes when reports are shown.
+  const showReports = (cards) =>
+    chat.decide('extension', { modules: ALL_MODULES, allowUntested: true, cards })
+  const searches = call(FINDER, { query: 'show a report as a card' })
+  await showReports('automatic')
+  await sends([...own, 'edit', 'present'], 1)
+  await showReports('text')
+  await does([searches])
+  assert.doesNotMatch(resultsIn(last()).at(-1), /present/)
+  assert.doesNotMatch(JSON.stringify([last().system, last().tools]), /\bpresent\b/)
+  await sends([...own, 'edit'], 1)
+  await showReports('on-request')
+  await does([searches])
+  await sends([...own, 'edit', 'present'], 1)
 
   const shown = await reports()
   await chat.stop()
@@ -295,25 +364,26 @@ async function everyModuleWorks(chat, refuseOnce, options) {
     const has = (id) => id !== off
     await sends(
       [
-        ...(has('tool-selection') ? NARROWED : PI_TOOLS),
-        ...(has('present') ? ['present'] : []),
+        ...(has('tool-selection') ? NARROWED : [...PI_TOOLS, 'present']),
         ...(has('shorter-output') ? [RECALL] : []),
-        ...(has('language-tools') ? (has('tool-selection') ? NAVIGATION : LANGUAGE_TOOLS) : [])
+        ...(has('language-tools') ? (has('tool-selection') ? NAVIGATION : LANGUAGE_TOOLS) : []),
+        ...(has('project-knowledge') ? [KNOWLEDGE] : [])
       ],
-      has('pinned-context') ? 1 : 0
+      has('pinned-context') ? 1 : 0,
+      has('pinned-context') && has('project-knowledge') ? learned : []
     )
     assert.equal(holdsShortened(last()), has('shorter-output'))
     await stripShows(`every module but ${off}`, {
-      ...Object.fromEntries(Object.entries(LINES).filter(([id]) => has(id))),
+      ...linesOf(on),
       ...(has('run-summary') ? summary() : {})
     })
     if (off === 'check-correction') {
       await does([write('broken once more')], [CHECK])
       assert.equal((await currentRow(chat)).checklist.correction, undefined)
-      await edit('fixed')
+      await does([write('fixed')], [CHECK])
     }
     if (off === 'edit-versions') {
-      await edit('fixed without a version')
+      await edit('fixedWithoutVersion')
       assert.deepEqual(await kept(chat), {})
     }
     await turnOn(ALL_MODULES)
@@ -323,19 +393,22 @@ async function everyModuleWorks(chat, refuseOnce, options) {
   await turnOn(['run-summary', 'pinned-context', 'present'])
   await edit('two')
   await stripShows('only the modules that are on', summary())
-  await sends([...PI_TOOLS, 'present'], 1)
+  await sends([...PI_TOOLS, 'present'], 1, [])
 
-  await turnOn(['check-plan', 'trajectory', 'tool-selection'])
+  await turnOn(['check-plan', 'trajectory', 'tool-selection', 'change-impact'])
   await edit('three')
-  await stripShows('the modules that came back', LINES)
-  await sends(NARROWED, 0)
+  await stripShows('the modules that came back', linesOf(on))
+  await sends(NARROWED, 0, [])
 
   await chat.decide('extension', {}, 'decline')
   await edit('four')
   await stripShows('nothing', {})
-  await sends(PI_TOOLS, 0)
+  await sends(PI_TOOLS, 0, [])
   await branchBack(chat)
-  await sends(PI_TOOLS, 0)
+  await sends(PI_TOOLS, 0, [])
+  const known = await entries()
+  assert.deepEqual(Object.keys(known).toSorted(), [waiting, ...learned].toSorted())
+  assert.equal(known[waiting].status, 'provisional')
   if (options) {
     const sentAgain = new Set(chat.readAgentFile('sent-again').trim().split(' '))
     assert.deepEqual([...sentAgain].toSorted(), ALL_MODULES.toSorted())
@@ -470,7 +543,8 @@ export const allModulesTraceCases = [
       )
       const reported = asked('plan').flatMap(({ tools }) => tools.map(({ name }) => name))
       assert.ok(reported.includes('bash') && !reported.includes(RECALL))
-      assert.ok(!reported.includes('present'))
+      // A task can do without it while reports are only shown on request.
+      assert.ok(reported.includes('present'))
     }
   }
 ]

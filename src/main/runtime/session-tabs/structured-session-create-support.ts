@@ -126,7 +126,8 @@ export abstract class QuirkyRuntimeWithGetStructuredAgentSessionCreateSupport ex
         ? captureStructuredAgentCliSource(() => this.getAgentProviderSessionRows())
         : undefined)
     const hostLaunchDirectory = isFloatingWorkspaceSelector(input.worktree)
-      ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
+      ? (input.hostLaunchDirectory ??
+        (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path)
       : undefined
     const resolveAccountHome = this.structuredAgentAccountHomeResolver(
       input.agent,

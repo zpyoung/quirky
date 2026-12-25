@@ -12,6 +12,67 @@ releases that build followed.
 This file follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). It is maintained by the
 `release` skill — see `.claude/skills/release/SKILL.md`.
 
+## [2026.1225.0] - 2026-12-25
+
+Issues and Pipelines have updates that need your approval, and they stay paused until you give it.
+Open Settings, then Plugins, to review them.
+
+### Added
+
+- **Loops can work toward a goal that Quirky checks itself.** The goal can be a test that must pass, a number to improve or keep healthy, or a written rubric. Quirky measures after every iteration, holds the loop to an allowance, and says why it goes on or stops. When several numbers pull against each other you pick the result to keep, and it can ask before putting files back.
+- **You can control a loop on a paired host** from the same side panel as a local one. If contact drops, the panel shows how old its view is and disables every button.
+- **Start a Pipeline straight from an issue.** You read exactly what the agent will be told, approve it, and one agent starts.
+- **Pipelines and Loops recover and explain themselves better.** After a repair a pipeline can run an earlier check again, a waiting run says why and what you can safely do, and work can be handed to a fresh session with a written summary.
+- **Project Resources is a new bundled plugin.** It keeps links, files, snippets and saved outputs with a project after its workspaces are gone, gives each project a home page, starts work from the resources you pick, and reopens saved workspace presets without duplicates.
+- **Code Intelligence is a new experimental bundled plugin** for TypeScript and JavaScript. System Explorer follows declarations, calls and effects and links approved scenarios to code and tests, and diffs and pull requests list changes in behavior.
+- **Answer an agent's decision cards** with buttons and fields on desktop, phone and a paired browser. In Pi-Bolt you can choose from a report's options and send exactly that.
+- **Heimdall objectives track every requirement you approved.** They can review who owns an area before work starts, verify each requirement, repair only what failed, and pause a task until another one delivers.
+- **Start several issues at once.** While you type a new issue you see the ones that already match, and a finished one shows what its pull request did.
+- **Reply to a terminal agent's question from Needs you.**
+- **Tags and saved views reach further.** Tag a workspace while creating it, tag projects and groups, show saved views as sidebar sections, edit tags and save views on the phone, and read views from the CLI.
+- **New optional plugins, not bundled with the app.** Evaluations compares setups and AI reviewers on your own cases and shows the trade-offs. Ownership records who owns an area of code. Pi-Bolt gains modules that check its work, send the model less, look up code and answer with short reports, all off until you turn them on. Pi Durable is an experimental agent whose work survives a crash.
+- **Plugins can do more.** They can wait for GitHub or GitLab checks, track child agents and their budgets, and, with your approval, share live data and add to Pi-Bolt.
+
+### Changed
+
+- **The avatar asks and waits less.** After you approve a card, your confirmed rules also cover the next step in that project, and merges still ask. It passes an answer you typed to the one agent waiting for it, treats a shared or app name as naming the project, and carries on after 15 seconds while a card waits. A merge now wakes it when you have a confirmed rule.
+- **Quirky puts its own hooks back in Claude's settings file** when another app's installer removed them, and dismisses Codex's "Update available" screen when it starts Codex with a task.
+- **Pipeline approvals and checks count only for the code they were given on.** Each Pipeline or Workstream question shows who answers next, only the reviewer can approve a one-off stage, and each stage has one agent.
+- **Loops no longer restore files by themselves** after an agent turn that wasn't seen to stop, and skip the extra iteration when the goal is met and the last prompt was never sent.
+- **Tasks won't merge a pull request whose parent is still open.**
+- **Commits and pushes on remote hosts get up to 10 minutes,** and one with no answer is reported as unconfirmed, not failed.
+- **A Codex message sent in another mode waits for its own turn** instead of joining the running one and losing your choice.
+- **Workspace board cards name the job** and open the agent's chat and linked review. The sidebar's attention view is now called Attention, and Quirky warns you before it runs out of terminals.
+
+### Security
+
+- **"Allow for this session" now lasts only for the session.** The choice could become permanent for the project.
+- **A paired device can no longer start a loop with Full access,** and a permission you withdraw from a plugin stops counting at once.
+- **Dropped files keep their permissions,** including on a paired server. Private files could become readable by other accounts.
+
+### Fixed
+
+- **"Discard all" no longer deletes worktrees or repositories nested in your project,** including unsaved work inside them.
+- **Rewinding a chat leaves ignored files such as `.env` alone,** Undo restores what a rewind replaced, and a rewind that couldn't be undone is refused.
+- **An unplugged drive no longer costs you workspaces.** Their names, notes, tabs and Git registration are kept.
+- **The editor and notebooks lose less work.** Fixes cover quitting, reloading, closing during a save, large pastes and split notebooks. Files that aren't UTF-8 are no longer silently rewritten, and the phone won't save over them.
+- **Editing Markdown keeps what you didn't touch,** including tables, code fences, links to files with spaces, nested lists, front matter and Linear or GitHub descriptions.
+- **Typed comments, pull request details and review notes survive** refreshes, tab switches and failed saves, and comments are no longer posted twice.
+- **Quirky no longer replaces or erases your settings.** Symlinked shortcut and agent settings files stay linked, unreadable MCP entries and saved keys are kept, and importing from Orca leaves your own interface choices.
+- **Stuck chats free themselves** after a terminal daemon restart, a reboot, a very large Pi reply, many restarts or a stopped Mercury profile. Questions and approvals are no longer lost while Quirky reconnects.
+- **Switching agents in a chat keeps the history,** including forks, queued messages, reply quotes and answers from `@@` peers.
+- **Chat shows what happened.** Replies no longer appear twice, a refused or failed edit no longer reads as Edited, and multi-file Codex changes are listed.
+- **Approval cards mean what they say.** Stop closes them, dead ones are cleared after a restart, and a Yes is applied once.
+- **Terminals keep their output and history.** Panes no longer freeze when the daemon is replaced, scrollback and remote output come through whole, and each worktree's shell history is loaded again.
+- **Loops wait for you** instead of closing an agent that asked a question or ticking off unfinished items, and save work that used `git rm` or `git mv`.
+- **Workstreams and Pipelines follow through.** Stopping a run stops its agent, long runs keep their access, the Bug fix pipeline can run its test, and liaison questions reach someone.
+- **Heimdall gets unstuck** after simultaneous worker failures, pauses, repeated questions and conflicts, without starting duplicate workers.
+- **Bots hear every answer,** review every new push, and close handed-off work you cancel.
+- **Work on other hosts is more reliable.** Worker replies and stops reach them, SSH port forwards deliver responses, a changing file no longer downloads half old and half new, and removing a cloud VM project destroys the VM.
+- **GitHub, GitLab and automations behave.** Edits use the project's chosen account, PR Sitter merges on GitLab Free and Premium, failed actions and launches are reported, and schedules run in their saved time zone.
+- **The phone keeps up.** Reopened chats accept text, old chats resume with their settings, and a pull request workspace that can't get its branch stops with a reason.
+- **Smaller fixes** to session search and titles, Avatar sign-in and model lists, MCP sign-in renewal, agent browser tabs, quick commands, tab pinning and failed worktree creation.
+
 ## [2026.1224.0] - 2026-12-24
 
 Issues, Workstreams and Pipelines have updates that need your approval, and they stay paused until

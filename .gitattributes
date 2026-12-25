@@ -101,5 +101,7 @@
 /resources/skills/*.json linguist-generated=true text eol=lf
 # The shipped worker is checked byte-for-byte against a fresh build of its sources.
 /plugins/pi-durable/bin/* linguist-generated=true text eol=lf
+# One line for each case, written by plugins/code-intelligence/case-behavior.mjs.
+/plugins/evaluations/src/seeds/behavior-records.json linguist-generated=true text eol=lf
 # Vitest writes snapshots with LF, so checkout bytes must match on every host.
 **/__snapshots__/*.snap text eol=lf

@@ -13,6 +13,7 @@ import {
   type ExecutionLeaseMethod,
   type PluginExecutionLeaseRegistry
 } from './plugin-execution-leases'
+import type { LoopHistoryPort } from './plugin-loop-history'
 import {
   dispatchScopedOwnerApproval,
   type OwnerApprovalMethod,
@@ -95,6 +96,11 @@ function asSessionMethod(method: string): SessionOperationMethod | null {
     case 'sessions.agents':
     case 'sessions.list':
     case 'sessions.send':
+    case 'sessions.startChat':
+    case 'sessions.continueChat':
+    case 'sessions.readChat':
+    case 'sessions.readReply':
+    case 'sessions.accessSupport':
       return method
     default:
       return null
@@ -216,6 +222,7 @@ function asApprovedRequirementsMethod(method: string): ApprovedRequirementsMetho
   switch (method) {
     case 'approvedRequirements.list':
     case 'approvedRequirements.read':
+    case 'approvedRequirements.verdicts':
       return method
     default:
       return null
@@ -240,6 +247,7 @@ export type GenericHostPorts = {
   executionLeases?: PluginExecutionLeaseRegistry
   ownerApprovals?: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
+  loopHistory?: LoopHistoryPort
   sourceSnapshots?: SourceSnapshotsPort
   fileReferences?: FileReferencesPort
   languageServers?: LanguageServersPort
@@ -378,7 +386,7 @@ export function dispatchGenericHostContractMethod(
       check,
       deps.authorizeSessionLaunch,
       deps.projectGrants,
-      (params) => childTasks.launchProblem(params)
+      childTasks
     )
   }
   const startMethod = asReviewedStartMethod(method)

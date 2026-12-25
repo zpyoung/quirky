@@ -1,8 +1,10 @@
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
+import { newestUncheckedChanges } from '../../../../../shared/completion-claim-display'
 import { translate } from '@/i18n/i18n'
 import type { ChatTurn } from '../chat-turns'
 import { Turn } from './Turn'
 import type { ChatTurnRows } from './chat-turn-rows'
+import { UncheckedChangesContext } from './unchecked-changes-context'
 
 /**
  * The turns of a chat, oldest first. It holds which settled turns the reader has opened, so a
@@ -28,24 +30,37 @@ export const ChatTurnList = memo(function ChatTurnList({
       return next
     })
   }, [])
+  const unchecked = useMemo(
+    () =>
+      newestUncheckedChanges(
+        turns.flatMap(({ blocks }) =>
+          blocks.flatMap((block) =>
+            block.type === 'changes' || block.type === 'status' ? [block.item] : []
+          )
+        )
+      )?.itemId ?? null,
+    [turns]
+  )
   return (
-    <div
-      className="flex flex-col gap-4"
-      role="log"
-      aria-label={translate('components.chat.turn.chatLog', 'Chat')}
-    >
-      {turns.map((turn, index) => (
-        <Turn
-          key={turn.key}
-          turn={turn}
-          index={index}
-          isLatest={index === turns.length - 1}
-          isWorking={isWorking}
-          expanded={openedTurns.has(turn.key)}
-          onToggle={toggleTurn}
-          rows={rows}
-        />
-      ))}
-    </div>
+    <UncheckedChangesContext.Provider value={unchecked}>
+      <div
+        className="flex flex-col gap-4"
+        role="log"
+        aria-label={translate('components.chat.turn.chatLog', 'Chat')}
+      >
+        {turns.map((turn, index) => (
+          <Turn
+            key={turn.key}
+            turn={turn}
+            index={index}
+            isLatest={index === turns.length - 1}
+            isWorking={isWorking}
+            expanded={openedTurns.has(turn.key)}
+            onToggle={toggleTurn}
+            rows={rows}
+          />
+        ))}
+      </div>
+    </UncheckedChangesContext.Provider>
   )
 })

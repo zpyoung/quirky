@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { EvaluationsDb } from '../store/evaluations-db'
-import { EvaluationRecords, type NewSend, type StateKey } from './evaluation-records'
-import { RECORDS_SCHEMA } from './records-schema'
+import type { EvaluationRecords, NewSend, StateKey } from './evaluation-records'
+import { readableRecords } from './readable-records.fixture'
 
 const PROJECT = 'repo:one'
 const OTHER = 'repo:two'
@@ -26,23 +26,9 @@ const trialSend = (key = experiment(), operationId = 'evaluations:trial-1:a1'): 
   dueAt: 61
 })
 
-function fillProject(projectKey: string) {
-  const key = experiment(projectKey)
-  records.putDocument(projectKey, 'plan', DIGEST, { id: projectKey }, 1)
-  records.openState(key, { documentDigest: DIGEST, state: { trials: 1 }, at: 1 })
-  records.addSend(trialSend(key))
-}
-
-const contents = (projectKey: string) => ({
-  document: records.document(projectKey, 'plan', DIGEST),
-  state: records.state(experiment(projectKey)),
-  sends: records.sends(experiment(projectKey))
-})
-
 beforeEach(() => {
   db = new EvaluationsDb(null)
-  db.db.exec(RECORDS_SCHEMA)
-  records = new EvaluationRecords(db)
+  records = readableRecords(db)
 })
 afterEach(() => db.close())
 
@@ -111,6 +97,23 @@ describe('states', () => {
     records.saveState(closed, 1, { state: {}, isOpen: false, at: 2 })
     expect(records.openStates(PROJECT, 'experiment')).toEqual([open])
   })
+
+  it('lists closed states newest first, and removes one only when nothing it sent is open', () => {
+    const [first, second] = [experiment(), experiment(PROJECT, 'exp-2')]
+    for (const [index, key] of [first, second].entries()) {
+      records.openState(key, { documentDigest: null, state: {}, at: 1 })
+      records.saveState(key, 1, { state: {}, isOpen: false, at: 2 + index })
+    }
+    expect(records.closedStates(PROJECT, 'experiment')).toEqual([second, first])
+
+    const send = trialSend(first)
+    records.addSend(send)
+    expect(() => records.transaction(() => records.removeState(first))).toThrow('work_outstanding')
+    records.moveSend(PROJECT, send.operationId, 'unknown', { status: 'closed' })
+    records.transaction(() => records.removeState(first))
+    expect(records.closedStates(PROJECT, 'experiment')).toEqual([second])
+    expect(records.sends(first)).toEqual([])
+  })
 })
 
 describe('sends', () => {
@@ -172,32 +175,4 @@ it('rolls back the document, state and send together when a step throws', () => 
   expect(records.document(PROJECT, 'verdict', DIGEST)).toBeNull()
   expect(records.state(key)).toMatchObject({ revision: 1, isOpen: true, state: { spent: 0 } })
   expect(records.sends(key)).toEqual([])
-})
-
-describe('deleting a project', () => {
-  const remove = (isForced: boolean) =>
-    records.transaction(() => records.deleteProject(PROJECT, isForced))
-
-  it('refuses until every send is closed, and leaves other projects alone', () => {
-    fillProject(PROJECT)
-    fillProject(OTHER)
-    const [mine, theirs] = [contents(PROJECT), contents(OTHER)]
-    const { operationId } = trialSend()
-
-    expect(() => remove(false)).toThrow('work_outstanding')
-    records.moveSend(PROJECT, operationId, 'unknown', { status: 'stopping', reference: 'run-1' })
-    expect(() => remove(false)).toThrow('work_outstanding')
-    expect(contents(PROJECT)).toMatchObject({ document: mine.document, state: mine.state })
-
-    records.moveSend(PROJECT, operationId, 'stopping', { status: 'closed' })
-    remove(false)
-    expect(contents(PROJECT)).toEqual({ document: null, state: null, sends: [] })
-    expect(contents(OTHER)).toEqual(theirs)
-  })
-
-  it('deletes unfinished work when a person forces it', () => {
-    fillProject(PROJECT)
-    remove(true)
-    expect(contents(PROJECT)).toEqual({ document: null, state: null, sends: [] })
-  })
 })

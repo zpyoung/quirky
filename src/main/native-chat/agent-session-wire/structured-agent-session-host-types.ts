@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionLimitEndings } from './structured-agent-session-limits'
 import type { StructuredAgentSessionStatusObserverOptions } from './structured-agent-session-status-observation'
 import type { SubmissionRejectionFact } from '../../../shared/agent-session-failure'
 import type { AgentSessionOwnerProbe } from '../../../shared/agent-session-lease-adjudication'
@@ -10,7 +11,12 @@ import type {
   AgentSessionWireRefusal
 } from '../../../shared/agent-session-wire'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session-record-store'
+import type { ReadChatTurnTrace } from '../../trace-observation/chat-turn-trace'
 import type { ChatContextResources } from '../chat-context/chat-context'
+import type {
+  KnowledgeSources,
+  WorkspaceProject
+} from '../project-knowledge/host-project-knowledge'
 import type { AgentSessionRecoveryCapsule } from '../../runtime/agent-session-recovery-capsule'
 import type { AgentSessionSpawnTokenScan } from '../../runtime/agent-session-spawn-token-process-scan'
 import type { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
@@ -149,8 +155,18 @@ export type StructuredAgentSessionHostDeps = {
   journalDatabase: JournalHostDatabase
   /** What Project Resources adds to a chat's context; absent, nothing. */
   contextResources?: ChatContextResources
+  /** What Observe holds of a chat's turn; absent, nothing is collected. */
+  chatTurnTrace?: ReadChatTurnTrace
+  /** Which project's knowledge a workspace shares; absent, its chats have none. */
+  resolveWorkspaceProject?: (
+    workspaceId: string
+  ) => WorkspaceProject | null | Promise<WorkspaceProject | null>
+  /** What the owner of a linked resource says about it now; absent, each stays as it was. */
+  knowledgeSources?: KnowledgeSources
   queuedHarnessSwitch?: HarnessSwitchPorts
   chatAccounts?: StructuredChatAccountSelection
+  /** Ends chats started with a time or cost limit; absent, only their next start is refused. */
+  chatLimits?: StructuredAgentSessionLimitEndings
   claimKeyId: string
   probeOwner?: (record: AgentSessionRecord) => Promise<AgentSessionOwnerProbe>
   probeOwners?: (

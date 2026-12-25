@@ -10,7 +10,7 @@ import {
 } from '../overview/run-overview'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { readVerification, verificationViews } from '../verification/verification-reads'
-import type { IssueOutcome } from './issue-outcomes'
+import { issueOutcomes, type IssueOutcome } from './issue-outcomes'
 import { revisionOf } from './outcome-report'
 import { reportFor } from './stored-outcome-report'
 
@@ -130,14 +130,28 @@ function readReport(
 }
 
 function readIssue(db: EvaluationsDb, project: string, issueKey: string, canManage: boolean) {
-  const { ledger, observations, rules, built } = reportFor(
-    db,
-    project,
-    { from: null, to: null },
-    Date.now()
-  )
+  const now = Date.now()
+  const {
+    ledger,
+    observations,
+    records: stored,
+    loopsByIssue,
+    rules,
+    built
+  } = reportFor(db, project, { from: null, to: null }, now)
   const known = ledger.issues().find((item) => item.key === issueKey)
-  const issue = built?.issues.find((item) => item.key === issueKey)
+  const isWanted = ({ key }: IssueOutcome) => key === issueKey
+  // Without a run it isn't in the report, but a person still records here what became of a loop.
+  const issue =
+    built &&
+    (built.issues.find(isWanted) ??
+      issueOutcomes(
+        stored,
+        built.attribution,
+        rules[0].rule,
+        now,
+        new Map([[issueKey, loopsByIssue.get(issueKey) ?? 0]])
+      ).find(isWanted))
   if (!known || !issue) {
     return { canManage, issue: null }
   }

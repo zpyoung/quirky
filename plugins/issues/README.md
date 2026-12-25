@@ -227,6 +227,12 @@ its revision changes with its name or filter. A superseded decision also names t
 it, as `supersededBy: {id, title}`. **Save to Project Resources** in an issue, a decision
 or the saved views offers that record.
 
+`captures.export` takes the same input for an `issue` or a `decision`, and answers with its whole text for an
+exact copy: `{state: "found", title, revision, text}`, `{state: "missing"}` or `{state: "too_large"}`, when
+the text doesn't fit in one answer of 64 KB. The text holds the title, status and description of an issue, or
+the title, status, context, decision and consequences of a decision, each under a fixed heading. It names no
+people, times or activity.
+
 Mutations wait for owner review for ten minutes. Review the original operation in
 `approval.list`, then supply its project and digest to `approval.decide`. The approval
 and the mutation commit together. Resubmit a changed payload under a new operation ID.
@@ -260,6 +266,8 @@ for the Pipeline provider to acquire a Workstream scope, start an agent on the
 first stage, report the launch and release it on completion or rollback. These calls
 require `scope.acquire@1`, `scope.get@1`, `scope.startWorker@1`, `scope.report@1` and
 `scope.release@1` in the same project. `runs.start@2` also declares `scope.requestDecision@1`.
+All of them declare `inputs.open@1` of Project Resources, which that first stage asks for when it names
+[exact copies](../project-resources/README.md#exact-copies). Without it, a required copy asks the owner instead.
 The provider owns the scope lease. Listing definitions requires neither operation.
 
 Pipelines v1 returns a `pipeline-run` reference with a run ID and optional scope ID.

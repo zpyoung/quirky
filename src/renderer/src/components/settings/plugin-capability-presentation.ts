@@ -120,10 +120,15 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.chatViewAppCode',
         'Add a chat view that runs as Quirky app code with full access, once you allow it'
       )
+    case 'loopHistory:read':
+      return translate(
+        'auto.components.settings.PluginConsentDialog.capability.loopHistoryRead',
+        'Read what loops did, how they ended, which agent and model they used and what they cost in approved projects, including loops that ran earlier'
+      )
     case 'approvedRequirements:read':
       return translate(
         'auto.components.settings.PluginConsentDialog.capability.approvedRequirementsRead',
-        'Read the requirements you approved for objectives in approved projects. They can contain the whole brief or plan you gave. It never sees a proposal you haven’t approved, and can’t change or approve anything'
+        'Read the requirements you approved for objectives in approved projects. They can contain the whole brief or plan you gave. It also sees what independent reviews said about them, but not their evidence. It never sees a proposal you haven’t approved, and can’t change or approve anything'
       )
     case 'workspaceTabs:open':
       return translate(

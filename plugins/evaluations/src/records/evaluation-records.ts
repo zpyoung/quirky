@@ -53,57 +53,44 @@ export type SendChange = {
   failures?: number
 }
 
-const parsedJson = z.string().transform((text): unknown => JSON.parse(text))
-const documentRow = z.object({ document_json: parsedJson })
+/** `place` names one column of one row, so sealed text can't be moved to another. */
+export type RecordSeal = {
+  seal(text: string, place: string): string
+  unseal(stored: string, place: string): string
+}
+
+const documentRow = z.object({ document_json: z.string() })
 const stateKeyRow = z.object({ state_id: z.string() })
+const stateRow = z.object({
+  document_digest: z.string().nullable(),
+  revision: z.number(),
+  is_open: z.number(),
+  state_json: z.string(),
+  created_at: z.number(),
+  updated_at: z.number()
+})
+const sendRow = z.object({
+  project_key: z.string(),
+  operation_id: z.string(),
+  kind: z.string(),
+  state_kind: z.string(),
+  state_id: z.string(),
+  subject_id: z.string(),
+  status: sendStatusSchema,
+  request_json: z.string(),
+  reference: z.string().nullable(),
+  reply_json: z.string().nullable(),
+  created_at: z.number(),
+  due_at: z.number(),
+  failures: z.number()
+})
 
-const stateRow = z
-  .object({
-    document_digest: z.string().nullable(),
-    revision: z.number(),
-    is_open: z.number(),
-    state_json: parsedJson,
-    created_at: z.number(),
-    updated_at: z.number()
-  })
-  .transform((row): StoredState => ({
-    documentDigest: row.document_digest,
-    revision: row.revision,
-    isOpen: row.is_open === 1,
-    state: row.state_json,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at
-  }))
-
-const sendRow = z
-  .object({
-    project_key: z.string(),
-    operation_id: z.string(),
-    kind: z.string(),
-    state_kind: z.string(),
-    state_id: z.string(),
-    subject_id: z.string(),
-    status: sendStatusSchema,
-    request_json: parsedJson,
-    reference: z.string().nullable(),
-    reply_json: parsedJson.nullable(),
-    created_at: z.number(),
-    due_at: z.number(),
-    failures: z.number()
-  })
-  .transform((row): Send => ({
-    key: { projectKey: row.project_key, kind: row.state_kind, stateId: row.state_id },
-    operationId: row.operation_id,
-    kind: row.kind,
-    subjectId: row.subject_id,
-    status: row.status,
-    request: row.request_json,
-    reference: row.reference,
-    reply: row.reply_json,
-    createdAt: row.created_at,
-    dueAt: row.due_at,
-    failures: row.failures
-  }))
+const documentPlace = (projectKey: string, kind: string, digest: string): string =>
+  `records/evaluation_documents/${projectKey}/${kind}/${digest}`
+const statePlace = ({ projectKey, kind, stateId }: StateKey): string =>
+  `records/evaluation_states/${projectKey}/${kind}/${stateId}`
+const sendPlace = (projectKey: string, operationId: string, part: 'request' | 'reply'): string =>
+  `records/evaluation_sends/${projectKey}/${operationId}/${part}`
 
 /** Accepts what `canonicalJson` accepts, whose sorted text took a third of each large save. */
 function isExactJson(value: unknown): boolean {
@@ -130,10 +117,21 @@ function exactJson(value: unknown): string {
 
 /** Write inside `transaction`: it also checks that this worker is still the current one. */
 export class EvaluationRecords {
-  constructor(private readonly store: Pick<EvaluationsDb, 'db' | 'transaction'>) {}
+  constructor(
+    private readonly store: Pick<EvaluationsDb, 'db' | 'transaction'>,
+    private readonly seal: RecordSeal
+  ) {}
 
   transaction<T>(work: () => T): T {
     return this.store.transaction(work)
+  }
+
+  private sealed(value: unknown, place: string): string {
+    return this.seal.seal(exactJson(value), place)
+  }
+
+  private opened(stored: string, place: string): unknown {
+    return JSON.parse(this.seal.unseal(stored, place))
   }
 
   /** An equal repeat is fine. Other content under the same digest throws `document_conflict`. */
@@ -149,7 +147,13 @@ export class EvaluationRecords {
         `INSERT INTO evaluation_documents(project_key, kind, digest, document_json, created_at)
          VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`
       )
-      .run(projectKey, kind, digest, exactJson(document), at)
+      .run(
+        projectKey,
+        kind,
+        digest,
+        this.sealed(document, documentPlace(projectKey, kind, digest)),
+        at
+      )
     if (
       changes === 0 &&
       canonicalJson(this.document(projectKey, kind, digest)) !== canonicalJson(document)
@@ -166,7 +170,9 @@ export class EvaluationRecords {
          WHERE project_key = ? AND kind = ? AND digest = ?`
       )
       .get(projectKey, kind, digest)
-    return row === undefined ? null : documentRow.parse(row).document_json
+    return row === undefined
+      ? null
+      : this.opened(documentRow.parse(row).document_json, documentPlace(projectKey, kind, digest))
   }
 
   /** False when it exists already; the stored state is then left as it is. */
@@ -186,7 +192,7 @@ export class EvaluationRecords {
         key.kind,
         key.stateId,
         input.documentDigest,
-        exactJson(input.state),
+        this.sealed(input.state, statePlace(key)),
         input.at,
         input.at
       )
@@ -200,7 +206,18 @@ export class EvaluationRecords {
          FROM evaluation_states WHERE project_key = ? AND kind = ? AND state_id = ?`
       )
       .get(key.projectKey, key.kind, key.stateId)
-    return row === undefined ? null : stateRow.parse(row)
+    if (row === undefined) {
+      return null
+    }
+    const stored = stateRow.parse(row)
+    return {
+      documentDigest: stored.document_digest,
+      revision: stored.revision,
+      isOpen: stored.is_open === 1,
+      state: this.opened(stored.state_json, statePlace(key)),
+      createdAt: stored.created_at,
+      updatedAt: stored.updated_at
+    }
   }
 
   /** Adds one to the revision. Throws `state_changed` when `expectedRevision` isn't the stored one. */
@@ -216,7 +233,7 @@ export class EvaluationRecords {
          WHERE project_key = ? AND kind = ? AND state_id = ? AND revision = ?`
       )
       .run(
-        exactJson(next.state),
+        this.sealed(next.state, statePlace(key)),
         next.isOpen ? 1 : 0,
         next.at,
         key.projectKey,
@@ -229,14 +246,38 @@ export class EvaluationRecords {
     }
   }
 
+  /** The one that has waited longest comes first. */
   openStates(projectKey: string, kind: string): StateKey[] {
+    return this.statesOf(projectKey, kind, true)
+  }
+
+  /** Newest first. */
+  closedStates(projectKey: string, kind: string): StateKey[] {
+    return this.statesOf(projectKey, kind, false).toReversed()
+  }
+
+  private statesOf(projectKey: string, kind: string, isOpen: boolean): StateKey[] {
     return this.store.db
       .prepare(
         `SELECT state_id FROM evaluation_states
-         WHERE project_key = ? AND kind = ? AND is_open = 1 ORDER BY updated_at, state_id`
+         WHERE project_key = ? AND kind = ? AND is_open = ? ORDER BY updated_at, state_id`
       )
-      .all(projectKey, kind)
+      .all(projectKey, kind, isOpen ? 1 : 0)
       .map((row) => ({ projectKey, kind, stateId: stateKeyRow.parse(row).state_id }))
+  }
+
+  /** Call inside a transaction. Throws `work_outstanding` while one of its sends isn't closed. */
+  removeState(key: StateKey): void {
+    if (this.sends(key).some(({ status }) => status !== 'closed')) {
+      throw new Error('work_outstanding')
+    }
+    const { projectKey, kind, stateId } = key
+    for (const statement of [
+      'DELETE FROM evaluation_sends WHERE project_key = ? AND state_kind = ? AND state_id = ?',
+      'DELETE FROM evaluation_states WHERE project_key = ? AND kind = ? AND state_id = ?'
+    ]) {
+      this.store.db.prepare(statement).run(projectKey, kind, stateId)
+    }
   }
 
   /** Commit it before sending. Throws on a repeated operation ID. */
@@ -255,7 +296,7 @@ export class EvaluationRecords {
         send.key.kind,
         send.key.stateId,
         send.subjectId,
-        exactJson(send.request),
+        this.sealed(send.request, sendPlace(send.key.projectKey, send.operationId, 'request')),
         send.at,
         send.dueAt
       )
@@ -269,7 +310,25 @@ export class EvaluationRecords {
          WHERE project_key = ? AND state_kind = ? AND state_id = ? ORDER BY rowid`
       )
       .all(key.projectKey, key.kind, key.stateId)
-      .map((row) => sendRow.parse(row))
+      .map((row) => this.send(sendRow.parse(row)))
+  }
+
+  private send(row: z.infer<typeof sendRow>): Send {
+    const { project_key: projectKey, operation_id: operationId, reply_json: reply } = row
+    return {
+      key: { projectKey, kind: row.state_kind, stateId: row.state_id },
+      operationId,
+      kind: row.kind,
+      subjectId: row.subject_id,
+      status: row.status,
+      request: this.opened(row.request_json, sendPlace(projectKey, operationId, 'request')),
+      reference: row.reference,
+      reply:
+        reply === null ? null : this.opened(reply, sendPlace(projectKey, operationId, 'reply')),
+      createdAt: row.created_at,
+      dueAt: row.due_at,
+      failures: row.failures
+    }
   }
 
   /** False when the row is no longer in `from`, so somebody else handled the answer. */
@@ -284,7 +343,9 @@ export class EvaluationRecords {
       .run(
         next.status,
         next.reference ?? null,
-        next.reply === undefined ? null : exactJson(next.reply),
+        next.reply === undefined
+          ? null
+          : this.sealed(next.reply, sendPlace(projectKey, operationId, 'reply')),
         next.dueAt ?? null,
         next.failures ?? null,
         projectKey,
@@ -292,23 +353,5 @@ export class EvaluationRecords {
         from
       )
     return changes === 1
-  }
-
-  /**
-   * Call inside a transaction. Throws `work_outstanding` while a send isn't closed.
-   * Only a person who has seen what may still be running can force it.
-   */
-  deleteProject(projectKey: string, isForced: boolean): void {
-    const outstanding = this.store.db
-      .prepare(
-        "SELECT 1 FROM evaluation_sends WHERE project_key = ? AND status <> 'closed' LIMIT 1"
-      )
-      .get(projectKey)
-    if (outstanding !== undefined && !isForced) {
-      throw new Error('work_outstanding')
-    }
-    for (const table of ['evaluation_documents', 'evaluation_states', 'evaluation_sends']) {
-      this.store.db.prepare(`DELETE FROM ${table} WHERE project_key = ?`).run(projectKey)
-    }
   }
 }

@@ -90,7 +90,10 @@ it('answers the same for an objective that is unknown and one that is not grante
 it('takes a decision only from a panel that the host vouches for', async () => {
   const { index, propose, changedLink, host, directory, panel, trace } = setup()
   await index()
-  const { mappingId, revision, linkId } = changedLink(await propose(UNDO_LINES, ONE_FILE))
+  const expects = { rule: 'once', environments: ['ci'], steps: 'traces/steps.json' }
+  const { mappingId, revision, linkId } = changedLink(
+    await propose(UNDO_LINES, { ...ONE_FILE, expects })
+  )
   const generationId = await index()
   const confirm = { change: { action: 'confirm', mappingId, revision, generationId } }
   const base = panel().context()
@@ -100,10 +103,18 @@ it('takes a decision only from a panel that the host vouches for', async () => {
       'scope_denied'
     )
   }
-  expect(await trace({ linkId })).toMatchObject({ versions: [{ status: 'proposed', revision: 1 }] })
+  expect(await trace({ linkId })).toMatchObject({
+    versions: [{ status: 'proposed', revision: 1, expects }]
+  })
 
   expect(await panel('paired-device').ask('explorer.mapping', confirm)).toMatchObject({
-    link: { status: 'confirmed', proposer: 'agent', decidedOn: 'paired-device', revision: 2 }
+    link: {
+      status: 'confirmed',
+      proposer: 'agent',
+      decidedOn: 'paired-device',
+      revision: 2,
+      expects
+    }
   })
   // Somebody else decided since this window read the link.
   expect(await panel().ask('explorer.mapping', confirm)).toMatchObject({
@@ -114,7 +125,7 @@ it('takes a decision only from a panel that the host vouches for', async () => {
 
 it('keeps a rejected link closed to agents and open to a person', async () => {
   const workspace = setup()
-  const { index, link, propose, proposal, reject, panel, changedLink, linksOf, standing } =
+  const { index, link, propose, proposal, reject, panel, changedLink, linksOf, standing, stepTo } =
     workspace
   await index()
   await reject(changedLink(await propose(UNDO_LINES, ONE_FILE)), 'It only covers one file.')
@@ -123,6 +134,8 @@ it('keeps a rejected link closed to agents and open to a person', async () => {
     { status: 'rejected', rejectionReason: 'It only covers one file.' }
   ])
   expect(await propose(UNDO_LINES, ONE_FILE)).toMatchObject({ reason: 'rejected_before' })
+  const start = await stepTo(UNDO_FILE, UNDO_FILE.symbol)
+  expect(await propose(start, ONE_FILE)).toMatchObject({ reason: 'rejected_before' })
   const { linkId: replaces } = await link({ kind: 'missing' }, ONE_FILE)
   expect(await propose(UNDO_LINES, { ...ONE_FILE, replaces })).toMatchObject({
     reason: 'rejected_before'

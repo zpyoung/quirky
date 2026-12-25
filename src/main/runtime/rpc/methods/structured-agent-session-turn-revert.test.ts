@@ -12,49 +12,30 @@ import {
 } from '../../../../shared/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalMessageItem
+  type AgentJournalItemBody
 } from '../../../../shared/agent-session-journal-types'
 import { agentSessionFailureFact } from '../../../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session-failure-words'
-import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session-mutation-envelope'
-import { codexProviderHandle } from '../../../../shared/agent-session-provider-handle-encoding'
 import { agentJournalTurnBody } from '../../../../shared/agent-session-turn-record'
 import type { TurnChangesReview, UnsavedTextGateway } from '../../../../shared/turn-changes-review'
 import { parseUnifiedPatchHunks } from '../../../../shared/unified-patch-hunks'
 import { listTreeChanges, snapshotWorkspaceTree } from '../../../git/turn-tree-snapshot'
-import {
-  closeTestJournalHostDatabases,
-  openTestJournalHostDatabase
-} from '../../../native-chat/agent-session-journal/journal-host-database-test-support'
+import { closeTestJournalHostDatabases } from '../../../native-chat/agent-session-journal/journal-host-database-test-support'
 import {
   gitTreeTurnChanges,
   turnChangesIdentity
 } from '../../../native-chat/agent-session-timeline/turn-changes-item'
-import type {
-  AgentSessionDispatchOutcome,
-  StructuredAgentSessionAdapter
-} from '../../../native-chat/agent-session-wire/structured-agent-session-adapter'
-import { claudeAndCodexAgents } from '../../../native-chat/agent-session-wire/structured-agent-session-adapter-router-test-support'
-import { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
+import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-host'
 import {
   HOST_TEST_NOW,
   HOST_TEST_SESSION,
-  HOST_TEST_THREAD,
-  hostTestAttachParams,
-  hostTestMessage,
-  hostTestOperationId
+  HOST_TEST_THREAD
 } from '../../../native-chat/agent-session-wire/structured-agent-session-host-test-data'
-import { startsWhenPublished } from '../../../native-chat/agent-session-wire/structured-agent-session-instant-start.test-support'
-import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/structured-agent-session-logger'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
-import { FileChangeNotes } from '../../../native-chat/turn-review/revert/file-change-notes'
-import { openTestAgentSessionRecordStore } from '../../agent-session-record-store-test-harness'
-import type { QuirkyRuntimeService } from '../../quirky-runtime'
-import { RpcDispatcher } from '../dispatcher'
 import { readTurnDiff } from './structured-agent-session-turn-diff'
 import { STRUCTURED_AGENT_SESSION_TURN_REVERT_METHODS } from './structured-agent-session-turn-revert'
+import { openTurnFilesChat } from './turn-files-chat.test-support'
 
-const caller = { callerKey: 'desktop' }
 const temps: string[] = []
 let host: StructuredAgentSessionHost | null = null
 
@@ -107,70 +88,20 @@ async function chat(
   await write('b.ts', 'two\n')
   const toTree = await snapshot()
 
-  const state = await folder('quirky-turn-revert-state-')
-  const store = await openTestAgentSessionRecordStore(state)
-  const database = openTestJournalHostDatabase(state)
-  const dispatch = vi.fn<StructuredAgentSessionAdapter['dispatch']>(
-    async (): Promise<AgentSessionDispatchOutcome> => ({
-      state: 'accepted',
-      providerIdentity: {
-        provider: 'codex',
-        threadId: HOST_TEST_THREAD,
-        turnId: `turn-${dispatch.mock.calls.length}`,
-        ordinal: 0
-      }
-    })
-  )
-  const adapter = startsWhenPublished(
-    {
-      supportsCreate: () => true,
-      supportsLocation: () => true,
-      acquire: async (input) => ({
-        process: {
-          hostId: 'local',
-          pid: 4100,
-          processStartTimeMs: HOST_TEST_NOW,
-          spawnToken: input.spawnToken
-        },
-        acquisitionGeneration: `generation-${input.fence}`,
-        link: {
-          linkId: `link-${input.fence}`,
-          mintedAtFence: input.fence,
-          observedAt: HOST_TEST_NOW,
-          origin: 'created' as const,
-          handle: codexProviderHandle(HOST_TEST_THREAD)
-        }
-      }),
-      dispatch,
-      cancelTurn: async () => ({ cancelled: false }),
-      answerPrompt: async () => {},
-      setOption: async () => {},
-      releaseAcquisition: async () => true,
-      closeSession: async () => true
-    },
-    () => host
-  )
   const release = vi.fn(async () => undefined)
   const collect = vi.fn<Collect>(async () => {
     await options.duringCollect?.()
     return { texts: [], silentPaths: [], combinedDiffPaths: [], release }
   })
-  host = new StructuredAgentSessionHost({
-    agents: claudeAndCodexAgents(adapter),
-    adapter,
-    logger: createStructuredAgentSessionLogger(),
-    store,
-    journalDatabase: database,
-    claimKeyId: 'key',
-    now: () => HOST_TEST_NOW,
-    resolveWorkspacePath: async () => repo,
-    probeOwner: async () => ({ outcome: 'exit-observed' }),
-    ...(options.gateway === false ? {} : { unsavedText: { collect } })
+  const opened = await openTurnFilesChat({
+    folder: repo,
+    state: await folder('quirky-turn-revert-state-'),
+    ...(options.gateway === false ? {} : { unsavedText: { collect } }),
+    methods: STRUCTURED_AGENT_SESSION_TURN_REVERT_METHODS
   })
+  host = opened.host
   setStructuredAgentSessionHost(host)
-  expect(await host.attach(caller, hostTestAttachParams(null))).toMatchObject({ ok: true })
-  const journal = await host.conversationJournal(HOST_TEST_SESSION)
-  const fence = () => store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
+  const { journal, fence } = opened
 
   const files = await listTreeChanges(repo, fromTree, toTree)
   const review = 'review' in options ? options.review : REVIEW
@@ -197,95 +128,11 @@ async function chat(
     return { kind: 'hunks' as const, path, hunkIds }
   }
 
-  const dispatcher = new RpcDispatcher({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with the host installed, dispatch reads only the runtime id.
-    runtime: { getRuntimeId: () => 'runtime' } as unknown as QuirkyRuntimeService,
-    methods: STRUCTURED_AGENT_SESSION_TURN_REVERT_METHODS
-  })
-  /** One request as a client builds it; sending it again is a retry. */
-  const request = (targets: unknown[], turnId = 't1') => ({
-    envelope: {
-      sessionId: HOST_TEST_SESSION,
-      clientOperationId: hostTestOperationId(),
-      expectedRuntimeFence: fence(),
-      payloadFingerprint: computeAgentSessionPayloadFingerprint({
-        method: 'agentSession.turnRevert',
-        sessionId: HOST_TEST_SESSION,
-        fields: { turnId, targets }
-      })
-    },
-    turnId,
-    targets
-  })
-  const call = async (params: unknown) => {
-    const response = await dispatcher.dispatch({
-      id: 'request',
-      authToken: 'token',
-      method: 'agentSession.turnRevert',
-      params
-    })
-    if (!response.ok) {
-      throw new Error(response.error.message)
-    }
-    return response.result
-  }
+  const request = (targets: unknown[], turnId = 't1') =>
+    opened.mutation('agentSession.turnRevert', { turnId, targets })
+  const call = (params: unknown) => opened.call('agentSession.turnRevert', params)
 
-  /** Sends a message and returns the words the adapter was handed. */
-  const send = async (text: string): Promise<string> => {
-    const sends = dispatch.mock.calls.length
-    const body = hostTestMessage(text)
-    await host!.send(caller, {
-      envelope: {
-        sessionId: HOST_TEST_SESSION,
-        clientOperationId: hostTestOperationId(),
-        expectedRuntimeFence: fence(),
-        payloadFingerprint: computeAgentSessionPayloadFingerprint({
-          method: 'agentSession.send',
-          sessionId: HOST_TEST_SESSION,
-          fields: { body }
-        })
-      },
-      body
-    })
-    await vi.waitFor(() => expect(dispatch.mock.calls.length).toBe(sends + 1), { timeout: 10_000 })
-    const sent = dispatch.mock.calls[sends]![0]
-    await vi.waitFor(() =>
-      expect(journal.submission(sent.clientMessageId)?.dispatchState).not.toBe('pending')
-    )
-    return sent.body.blocks
-      .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-      .join('\n')
-  }
-
-  const owedNote = () =>
-    new FileChangeNotes(() => database).attach(HOST_TEST_SESSION, {
-      kind: 'message',
-      role: 'user',
-      blocks: []
-    } satisfies AgentJournalMessageItem)
-
-  const statusRows = () =>
-    journal
-      .snapshot()
-      .items.flatMap((item) => (item.body.kind === 'status' ? [item.body.text] : []))
-
-  return {
-    repo,
-    read,
-    write,
-    journal,
-    fence,
-    card,
-    hunks,
-    request,
-    call,
-    send,
-    dispatch,
-    collect,
-    release,
-    owedNote,
-    statusRows
-  }
+  return { ...opened, read, write, card, hunks, request, call, collect, release }
 }
 
 describe('agentSession.turnRevert', () => {
@@ -311,6 +158,49 @@ describe('agentSession.turnRevert', () => {
     expect(subject.collect).toHaveBeenCalledWith({ workspaceId: 'workspace-1', paths: ['a.ts'] })
     expect(subject.release).toHaveBeenCalledTimes(1)
     expect(subject.dispatch).not.toHaveBeenCalled()
+  })
+
+  it('takes a check that ran on the reverted change as out of date', async () => {
+    const subject = await chat()
+    const { journal, fence } = subject
+    const append = (id: string, body: AgentJournalItemBody, turnItemId?: string) =>
+      journal.appendItem({ provider: 'quirky', clientMessageId: id }, body, {
+        fence: fence(),
+        turnScope: turnItemId ? { kind: 'turn', turnItemId } : AGENT_JOURNAL_THREAD_SCOPE
+      })
+    const unit = () =>
+      journal
+        .snapshot()
+        .items.flatMap(({ body }) => (body.kind === 'status' ? [body.checklist] : []))
+        .findLast((list) => list && !list.superseded)
+        ?.items.find(({ id }) => id === 'check:unit')?.status
+    await subject.write(
+      'quirky.yaml',
+      "checks:\n  - id: unit\n    title: Unit tests\n    kind: tests\n    paths: ['*.ts']\n    run: pnpm unit\n"
+    )
+    const turnItemId = agentJournalItemKey({ provider: 'quirky', clientMessageId: 'run' })
+    const turn = (state: 'running' | 'completed') =>
+      append(
+        'run',
+        agentJournalTurnBody({
+          turnId: 'run',
+          state,
+          userItemId: 'user',
+          startedAt: 1,
+          ...(state === 'running' ? {} : { completedAt: 2, outcome: 'success' as const })
+        })
+      )
+    const check = { kind: 'tool-call', name: 'bash', input: { command: 'pnpm unit' } } as const
+    await turn('running')
+    await append('check', { ...check, state: 'running' }, turnItemId)
+    await subject.host.checkPlan.refresh(HOST_TEST_SESSION)
+    await append('check', { ...check, state: 'completed' }, turnItemId)
+    await turn('completed')
+    await vi.waitFor(() => expect(unit()).toBe('passed'), { timeout: 10_000 })
+
+    await subject.call(subject.request([await subject.hunks('a.ts')]))
+
+    await vi.waitFor(() => expect(unit()).toBe('stale'), { timeout: 5000 })
   })
 
   it('keeps what the card already recorded', async () => {

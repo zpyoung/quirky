@@ -27,6 +27,7 @@ import {
   executionLeaseUpdateParams,
   executionLeaseUpdateResult
 } from './execution-leases'
+import * as loopHistory from './loop-history'
 import {
   ownerApprovalChangesParams,
   ownerApprovalEitherChangesResult,
@@ -60,6 +61,7 @@ import {
   sessionStopResult
 } from './session-operations'
 import * as checks from './plugin-check-contract'
+import { sessionChatMethods } from './session-chat-methods'
 import { sessionChildMethods } from './session-children'
 import { repositoryQuery, repositoryResult } from './repository-reviews'
 import { projectCatalog, projectScope } from './project-catalog'
@@ -214,6 +216,8 @@ export const workflowMethods = [
     agentUsageSessionParams,
     agentUsageSessionResult
   ),
+  method('loopHistory.list', 'loopHistory:read', false, loopHistory.listQuery, loopHistory.page),
+  method('loopHistory.read', 'loopHistory:read', false, loopHistory.readQuery, loopHistory.record),
   ...workspaceMethods,
   method('sessions.launch', 'sessions:manage', true, sessionLaunchParams, sessionLaunchResult),
   method('sessions.stop', 'sessions:manage', true, sessionStopParams, sessionStopResult),
@@ -228,6 +232,7 @@ export const workflowMethods = [
   method('sessions.agents', 'sessions:manage', false, sessionAgentsParams, sessionAgentsResult),
   method('sessions.list', 'sessions:manage', false, sessionListParams, sessionListResult),
   method('sessions.send', 'sessions:manage', true, sessionSendParams, sessionSendResult),
+  ...sessionChatMethods,
   method('sessions.receipt', 'sessions:manage', false, sessionReceiptParams, sessionReceiptResult),
   method(
     'sessions.draftLoop',

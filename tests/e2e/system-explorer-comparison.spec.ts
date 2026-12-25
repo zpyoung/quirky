@@ -6,23 +6,19 @@
 import type { FrameLocator, Page } from '@stablyai/playwright-test'
 import type {} from '../../src/preload/api-types'
 import { PLUGIN_CATALOG_V2_CAPABILITY } from '../../src/shared/host-runtime-capabilities'
-import {
-  GIT_REVIEW_BEHAVIOR_METHOD,
-  GitReviewBehaviorResultSchema
-} from '../../src/shared/rpc-contract/review-behavior-params'
 import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../../mobile/src/transport/mobile-runtime-client-capabilities'
 import { BEHAVIOR_ANALYZER, turnOnAnalyzer } from './helpers/behavior-analyzer'
 import {
+  askAboutBranch,
   behaviorList,
   behaviorToggle,
-  COMPARED,
   createReviewRepo,
   diffLine,
-  gitIn,
   LIMIT_LINE,
   openBranchDiff,
   openRepo,
   RETRY_FILE,
+  showInExplorer,
   SHOW_RETRY
 } from './helpers/branch-review'
 import { setDeviceProjects } from './helpers/paired-device-grants'
@@ -36,7 +32,6 @@ import { createRestartSession } from './helpers/quirky-restart'
 import {
   capture,
   expectNoSidewaysScroll,
-  explorerFrame,
   goTo,
   item,
   itemsOf,
@@ -49,7 +44,6 @@ import {
   settled,
   showTab
 } from './helpers/system-explorer-panel'
-import type { TurnChangesRepo } from './helpers/turn-changes-repo'
 import { worktreeRow, worktreeRowSurface } from './worktree-row-locators'
 
 const CHANGE = 'Retry limit changed'
@@ -63,10 +57,7 @@ const TAKEN_AWAY = { timeout: 90_000 }
 /** Opens the list beside the diff and goes on from there to the explorer. */
 async function openFromReview(page: Page): Promise<FrameLocator> {
   await behaviorToggle(page).click()
-  const open = behaviorList(page).getByRole('button', { name: 'Show in System Explorer' })
-  await expect(open).toBeVisible(COMPARED)
-  await open.click()
-  return explorerFrame(page)
+  return showInExplorer(page)
 }
 
 /** Opens every item from the first one down with the keyboard, and says what they all say. */
@@ -107,16 +98,6 @@ async function writeDraft(page: Page) {
 }
 
 const draftOf = (page: Page) => page.locator('.quirky-diff-comment-draft-card textarea')
-
-const reviewed = (repo: TurnChangesRepo, workspaceId: string) => ({
-  member: { workspaceId },
-  provider: 'git',
-  comparison: {
-    mode: 'merge-base',
-    base: gitIn(repo, 'rev-parse', 'main'),
-    head: gitIn(repo, 'rev-parse', 'feature')
-  }
-})
 
 test('one comparison reads the same from a review, a paired browser and a phone, while each may read it', async () => {
   test.setTimeout(600_000)
@@ -161,10 +142,7 @@ test('one comparison reads the same from a review, a paired browser and a phone,
       MOBILE_RUNTIME_CLIENT_CAPABILITIES.filter((one) => one !== PLUGIN_CATALOG_V2_CAPABILITY)
     )
     try {
-      const versions = reviewed(repo, worktreeId)
-      const ask = async ({ request }: typeof phone) =>
-        GitReviewBehaviorResultSchema.parse(await request(GIT_REVIEW_BEHAVIOR_METHOD, versions))
-          .behavior
+      const ask = ({ request }: typeof phone) => askAboutBranch(request, repo, worktreeId)
       const refused = { state: 'unavailable', reason: 'not-enabled' }
       expect(await ask(phone)).toEqual(refused)
 

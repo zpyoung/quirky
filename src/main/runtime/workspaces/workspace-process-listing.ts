@@ -80,8 +80,10 @@ import {
 } from '../runtime-visible-catalog'
 import { isWorkspaceNotificationMuted } from '../workspace-notification-mute'
 import { editorWorkspaceRootIn } from '../../native-chat/turn-review/unsaved-text/editor-workspace-root'
+import { getTraceObservation } from '../../trace-observation/runtime-trace-observation'
 import { createUnsavedTextGateway } from '../../native-chat/turn-review/unsaved-text/unsaved-text-gateway'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
+import { workspaceKnowledgeProject } from './workspace-knowledge-project'
 import {
   chatWorkerDispatches,
   chatWorkerTurnStopReporter
@@ -388,6 +390,8 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
    */
   async ensureStructuredAgentSessionHost(): Promise<void> {
     const logger = createStructuredAgentSessionLogger()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this layer only runs as part of QuirkyRuntimeService, and windows and Observe are keyed by that object.
+    const runtime = this as unknown as QuirkyRuntimeService
     const nameChat = createStructuredChatNamingHandler(
       structuredChatNamingDeps(
         () => this.requireStore(),
@@ -415,10 +419,12 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       // in a plain folder lands in the folder rather than failing to resolve.
       resolveWorkspacePath: async (workspaceId) =>
         (await this.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path,
+      resolveWorkspaceProject: (workspaceId) =>
+        workspaceKnowledgeProject(this.requireStore(), workspaceId),
       hasWorkingTerminalAgent: (workspaceId) => this.hasWorkingTerminalAgent(workspaceId),
+      traceObservation: () => getTraceObservation(runtime),
       unsavedText: createUnsavedTextGateway({
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this layer only runs as part of QuirkyRuntimeService, and windows are keyed by that object.
-        runtime: this as unknown as QuirkyRuntimeService,
+        runtime,
         workspaceRoot: (workspaceId) => this.editorWorkspaceRoot(workspaceId)
       }),
       resolveWorkspacePortBlock: (workspaceId) =>

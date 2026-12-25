@@ -27,10 +27,11 @@ afterEach(closeOneOffPipelineRuns)
 
 async function recoveryOf(
   f: OneOffPipelineRun,
-  clock = new BackgroundTickClock(0)
+  clock = new BackgroundTickClock(0),
+  caller: 'desktop' | 'tool' = 'desktop'
 ): Promise<RecoveryState> {
   return describeRunRecovery(f.runs, f.run, {
-    caller: 'desktop',
+    caller,
     wait: await readStageWaitStatus(f.scope, f.run),
     clock,
     nowMs: f.nowMs
@@ -340,6 +341,42 @@ it('counts nothing when one answer is read twice at the same moment', async () =
 
   expect(f.run.stages.plan?.status).toBe('passed')
   expect((await recoveryOf(f)).counters.duplicateSignals).toEqual({ state: 'counted', value: 0 })
+})
+
+it('drops an old refusal in the launch and the recovery alike once a later agent started', async () => {
+  const f = new OneOffPipelineRun()
+  await f.start(
+    {
+      gate: { kind: 'reviewer' },
+      rounds: { mode: 'check-then-fix', max: 3, check: { prompt: 'Review it.' }, fix: {} }
+    },
+    undefined,
+    [{ id: 'plan', name: 'Plan', prompt: 'Plan it.', gate: approval }]
+  )
+  await f.engine.advanceStage(projectKey, { runId: f.runId, stageId: 'plan' })
+  const { startWorker } = f.scope
+  f.scope.startWorker = async (_project, { operationId }) => ({
+    status: 'refused',
+    operationId,
+    code: 'peer_unreachable',
+    reason: 'The reviewer was refused.'
+  })
+  await f.answer('approve')
+  expect(oneOffLaunchState(f.runs, f.run)?.state).toBe('refused')
+  expect((await recoveryOf(f)).items[0]?.cause).toBe('launch_refused')
+
+  f.scope.startWorker = startWorker
+  await f.reject(null, 'Not good enough.')
+  await f.tick()
+  await f.engine.advanceStage(projectKey, { runId: f.runId, stageId: 'build' })
+  const due = await recoveryOf(f)
+  expect(due.items[0]?.cause).toBe('launch_pending')
+  expect(available(due)).toContain('reconcile')
+  // starting the next agent would end the one that calls the tool.
+  expect((await recoveryOf(f, undefined, 'tool')).items[0]?.actions).toContainEqual(
+    expect.objectContaining({ action: 'reconcile', available: false, reason: 'in-progress' })
+  )
+  expect(oneOffLaunchState(f.runs, f.run)?.state).toBe('pending')
 })
 
 it('never carries what a prompt, a note, a refusal or a question says, or the lease', async () => {

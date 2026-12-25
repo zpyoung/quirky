@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { describeScopes, type ResourceContext } from './approved-projects'
+import { INVESTIGATOR } from './investigation-agent'
 import { lookForAgent, requireLinked } from './preset-agent-start'
 import { ReferenceRefusal } from './reference-refusal'
 import { OWNING_HOST } from './resource-entry'
@@ -8,7 +9,6 @@ import { id, projectKey, steppedCommand, type Call, type InStore } from './scope
 import {
   agentsIn,
   healthOfEach,
-  INVESTIGATOR,
   lookAt,
   placesToStart,
   refusalFor,

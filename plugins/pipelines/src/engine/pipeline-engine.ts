@@ -265,8 +265,8 @@ export class PipelineEngine {
   async confirmReportedStart(projectKey: string, runId: string, stageId: string): Promise<void> {
     const run = this.deps.runs.getRun(projectKey, runId)
     if (run?.status === 'running' && run.currentStageId === stageId) {
-      const { runs, scope } = this.deps
-      const deps = { runs, scope, nowIso: () => this.nowIso() }
+      const { runs, scope, handoffs = {} } = this.deps
+      const deps = { runs, scope, handoffs, nowIso: () => this.nowIso() }
       await confirmReportedStart(deps, run, this.stageDef(run, stageId))
     }
   }

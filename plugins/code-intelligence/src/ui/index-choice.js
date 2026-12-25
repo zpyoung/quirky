@@ -17,6 +17,12 @@ const isCompared = ({ view }) => view.tree === 'base' || view.tree === 'pinned'
 /** A version to compare with comes after every index of what a workspace holds. */
 const comparedLast = ([, a], [, b]) => Number(isCompared(a)) - Number(isCompared(b))
 
+/** A worktree is known by its folder. A folder workspace has only the name of its project. */
+export const worktreeName = (workspaceId) =>
+  workspaceId.startsWith('folder:')
+    ? null
+    : workspaceId.slice(workspaceId.lastIndexOf('/') + 1).replace(/^worktree:/, '')
+
 /** Which version of which workspace is explored. It builds an index only when the user asks. */
 export function createIndexChoice({ select, button, freshness }, { t, ask, say, opened }) {
   let views = new Map()
@@ -30,9 +36,7 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
   let turns = 0
 
   function nameOf({ workspaceId, tree, baseCommit, within }) {
-    const place = workspaceId.startsWith('folder:')
-      ? project
-      : workspaceId.slice(workspaceId.lastIndexOf('/') + 1).replace(/^worktree:/, '')
+    const place = worktreeName(workspaceId) ?? project
     const version = {
       working: t('Working files'),
       head: t('Last commit'),
@@ -210,18 +214,21 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
       opened()
       return true
     },
-    /** Says when the workspace changed after it was read. The index still shows what it was. */
+    /**
+     * Says when the workspace changed after it was read. The index still shows what it was. True only
+     * when the working files are the ones that were read.
+     */
     async check() {
       const turn = turns
       const shown = current
       const { index } = views.get(shown)
       // A pinned version never changes, so there is nothing to compare it with.
       if (index.tree === 'pinned') {
-        return
+        return false
       }
       const answer = await ask('explorer.check', { generationId: index.generationId })
       if (turn !== turns || shown !== current) {
-        return
+        return false
       }
       sayFresh(
         answer?.status === 'outdated'
@@ -230,6 +237,7 @@ export function createIndexChoice({ select, button, freshness }, { t, ask, say, 
             ? ''
             : t("Couldn't compare this index with the workspace.")
       )
+      return answer?.status === 'current' && index.tree === 'working'
     }
   }
 }

@@ -1,44 +1,16 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { buildExtension, eventually, WORKSPACE_IDS } from './harness-bridge-host.mjs'
-import { blocks, call } from './told-tool-calls.mjs'
+import { call, does, edit, playsSteps, shell, swap, write } from './told-tool-calls.mjs'
 
 const ON = { modules: ['edit-versions'], allowUntested: true }
-const NOTHING_UNSAVED = { texts: [], silentPaths: [], combinedDiffPaths: [] }
 /** Stands for what a file holds, which only the chat's own tool rows may show. */
 const CANARY = 'contents-canary-7431'
 const LINES = 'one\ntwo\nthree\nfour\nfive\n'
 
-const edit = (file, oldText, newText) => call('edit', { path: file, edits: [{ oldText, newText }] })
-const write = (file, content) => call('write', { path: file, content })
-const shell = (command) => call('bash', { command })
-/** `sed -i` takes other arguments on a Mac. */
-const swap = (from, to, ...files) => shell(`perl -pi -e s/${from}/${to}/ ${files.join(' ')}`)
-
-/** Plays the steps a message spells out, each one or more calls in one answer. `between` runs in
- *  this process before a step, as a person at an editor would. */
-function playsSteps(between = {}) {
-  return ({ body }) => {
-    const all = blocks(body)
-    const at = all.findLastIndex(({ type, text }) => type === 'text' && text.startsWith('steps:'))
-    if (at === -1 || all.slice(at + 1).some(({ type, text }) => type === 'text' && text !== 'ok')) {
-      return { text: 'done' }
-    }
-    const steps = JSON.parse(all[at].text.slice('steps:'.length))
-    let answered = all.slice(at).filter(({ type }) => type === 'tool_result').length
-    let step = 0
-    while (step < steps.length && answered >= steps[step].length) {
-      answered -= steps[step].length
-      step += 1
-    }
-    between[step]?.()
-    return step < steps.length ? { toolCalls: steps[step] } : { text: 'done' }
-  }
-}
-const does = (chat, ...steps) =>
-  chat.send(`steps:${JSON.stringify(steps.map((step) => [step].flat()))}`)
 const file = (chat, name) => path.join(chat.project, name)
 const put = (chat, name, contents) => writeFileSync(file(chat, name), contents)
 const holds = (chat, name) => readFileSync(file(chat, name), 'utf8')
@@ -348,6 +320,7 @@ export default (pi) => {
         [
           '-e',
           `const fs = require('node:fs')
+           process.on('SIGTERM', () => process.exit())
            let saves = 0
            const save = () => {
              const now = fs.readFileSync(process.argv[1], 'utf8')
@@ -359,13 +332,16 @@ export default (pi) => {
         ],
         { stdio: 'ignore' }
       )
+      const stopped = once(editor, 'exit')
       try {
         await does(
           chat,
           ...Array.from({ length: 40 }, (_, at) => edit('a.txt', `line ${at};`, `pi ${at};`))
         )
       } finally {
-        editor.kill('SIGKILL')
+        // Between two saves: killed inside one, it leaves the file empty.
+        editor.kill('SIGTERM')
+        await stopped
       }
       const { turnId } = (await chat.turns()).at(-1)
       await kept(chat)
@@ -501,13 +477,7 @@ export default (pi) => {
       const { because, ...uncertain } = await ask('b.txt')
       assert.deepEqual(uncertain, { state: 'prevented', reason: 'uncertain-writer' })
       assert.equal(because, 'unexplained')
-      const newer = [{ clientId: 'window-1', path: 'a.txt', text: 'typed, not saved' }]
       const refusal = async (more) => (await ask('a.txt', more)).reason
-      assert.equal(await refusal({ unsaved: { ...NOTHING_UNSAVED, texts: newer } }), 'unsaved-text')
-      assert.equal(
-        await refusal({ unsaved: { ...NOTHING_UNSAVED, silentPaths: ['a.txt'] } }),
-        'unsaved-text'
-      )
       const folder = path.join(chat.project, '..', 'another')
       mkdirSync(folder)
       writeFileSync(path.join(folder, 'a.txt'), holds(chat, 'a.txt'))
@@ -648,7 +618,6 @@ const replayOf = (host, chat, turnId, name, more = {}) =>
       turnId,
       path: name,
       workspace: { id: WORKSPACE_IDS.folder, folder: chat.project },
-      unsaved: NOTHING_UNSAVED,
       ...more
     },
     new AbortController().signal

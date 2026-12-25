@@ -4,10 +4,12 @@ import {
   CHECK_PLAN_CONTRACT,
   RUN_SUMMARY_CONTRACT
 } from '../../../shared/harness-bridge/harness-module-contracts'
-import type { LanguageHost } from '../../language-navigation/language-lease'
 import type { ChatContext } from '../../native-chat/chat-context/chat-context'
 import type { TraceRecorder } from '../../trajectory-capture/trace-recorder'
-import type { HarnessChat } from './chat-capabilities'
+import { worktreeWorkspaceKey } from '../../../shared/workspace-scope'
+import { changeImpactModule } from './change-impact-module'
+import type { HarnessCapabilitySources, HarnessChat } from './chat-capabilities'
+import { ChatLanguageTools } from './chat-language-tools'
 import { editVersionsModule } from './edit-versions-module'
 import { EditedFileReads } from './edited-file-read'
 import {
@@ -23,6 +25,7 @@ import { present } from './present-module'
 import type { HarnessBridgeRecords } from './harness-bridge-records'
 import type { HarnessExtensionPlan } from './harness-extension-plan'
 import { shorterOutputModule } from './shorter-output-module'
+import { projectKnowledge } from './project-knowledge-module'
 import { toolSelection } from './tool-selection-host'
 import { trajectoryModule } from './trajectory-module'
 
@@ -89,25 +92,31 @@ const checkCorrection = defineHostModule(correction, {
 })
 
 /** Every module of one chat, in the order of `HARNESS_MODULE_CONTRACTS`. */
-export const hostHarnessModules = (
+export function hostHarnessModules(
   trace: TraceRecorder,
   chatContext: ChatContext,
   records: HarnessBridgeRecords,
   qualifies: HarnessExtensionPlan['qualifies'],
-  languages: LanguageHost | null,
-  chat: Pick<HarnessChat, 'workspace' | 'workspaceKind' | 'session'> & { folder: string }
-): readonly HostHarnessModule[] => {
+  { languages, impact }: Pick<HarnessCapabilitySources, 'languages' | 'impact'>,
+  chat: HarnessChat & { folder: string }
+): readonly HostHarnessModule[] {
+  const { workspace, workspaceKind } = chat
+  const workspaceId = workspaceKind === 'folder' ? workspace : worktreeWorkspaceKey(workspace)
   const reads = new EditedFileReads()
+  // Shared, so what a file held before an edit is kept once, whichever module saw the edit.
+  const tools = languages ? new ChatLanguageTools(languages, workspaceId, reads) : null
   return [
     runSummary,
     checkPlan,
     checkCorrection,
-    trajectoryModule(trace),
     shorterOutputModule(records.keptOutputs, qualifies),
     pinnedContextModule(chatContext),
+    trajectoryModule(trace),
     toolSelection,
     present,
-    languageToolsModule(languages, chat, reads),
-    editVersionsModule(records.editVersions, chat, reads)
+    languageToolsModule(tools),
+    editVersionsModule(records.editVersions, chat, reads),
+    changeImpactModule(impact ?? null, chat, workspaceId, tools),
+    projectKnowledge
   ]
 }

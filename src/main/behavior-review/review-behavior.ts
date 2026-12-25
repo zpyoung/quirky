@@ -2,6 +2,7 @@ import type {
   BehaviorReviewState,
   BehaviorReviewUnavailable
 } from '../../shared/behavior-review/behavior-review'
+import { withRequirementText } from '../../shared/behavior-review/requirement-text'
 import type { SourceExcerpt } from '../../shared/behavior-review/source-excerpt'
 import type {
   GitReviewBehaviorParams,
@@ -94,17 +95,20 @@ export async function readReviewBehavior(
     .moved(path, comparison, refs, trees, host.signal)
     // Not being able to tell is no reason to vouch for the versions.
     .catch(() => true)
-  const request = pinnedTreesRequest(
-    { projectKey, workspaceId, folder: null },
-    { fromTree: base.tree, toTree: head.tree },
-    paths,
-    pins
-  )
+  const request = {
+    ...pinnedTreesRequest(
+      { projectKey, workspaceId, folder: null },
+      { fromTree: base.tree, toTree: head.tree },
+      paths,
+      pins
+    ),
+    anyWorkspace: 'repoId' in versions.member
+  }
   return {
     version: 1,
     pinned: { provider: versions.provider, repoId, workspaceId, mode: comparison.mode, base, head },
     moved,
-    behavior: await host.reviews.read(request, host.reader, { start, retry })
+    behavior: withRequirementText(await host.reviews.read(request, host.reader, { start, retry }))
   }
 }
 

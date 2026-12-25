@@ -23,6 +23,7 @@ const MAPPING: NewMapping = {
   proposer: 'agent',
   confidence: 'high',
   rationale: 'It writes the earlier contents back.',
+  expects: null,
   kind: 'missing',
   alternatives: [{ is: 'nowhere' }]
 }
@@ -78,13 +79,47 @@ it('brings an older file to the next version with every decision, or changes not
     ...MAPPING_MIGRATIONS,
     'CREATE TABLE notes (text TEXT) STRICT; ALTER TABLE mappings ADD COLUMN note TEXT;'
   ])
-  expect(next.db.prepare('PRAGMA user_version').get()).toEqual({ user_version: 2 })
+  expect(next.db.prepare('PRAGMA user_version').get()).toEqual({
+    user_version: MAPPING_MIGRATIONS.length + 1
+  })
   expect(next.store.get(MAPPING.projectKey, MAPPING.id)).toMatchObject({
     decision: 'confirmed',
     decidedOn: 'desktop',
     revision: 2
   })
   expect(next.store.events(MAPPING.id).map(({ kind }) => kind)).toEqual(['proposed', 'confirmed'])
+})
+
+it('keeps the decisions of a file from before there were rules, which can hold one now', () => {
+  const { directory, file } = folder()
+  const beforeRules = MAPPING_MIGRATIONS.slice(0, 1)
+  const { db: old } = opened(directory, beforeRules)
+  old.exec(`
+    INSERT INTO mappings VALUES ('mapping-1', 'link-1', 'project:p1', 'watcher-1', 'R3', 'SC-2', 1,
+      'requirement', 'obligation', 'source', 'generation', 'worktree:w1', 1,
+      '{"kind":"missing","alternatives":[{"is":"nowhere"}]}', 0, NULL, 'confirmed', 2, 'agent',
+      'desktop', 'high', 'It writes the earlier contents back.', 100, 200);
+    INSERT INTO events VALUES ('mapping-1', 100, 'proposed', 'agent', NULL),
+      ('mapping-1', 200, 'confirmed', 'desktop', NULL);
+  `)
+  old.close()
+
+  const { db, store } = opened(directory)
+  expect(store.get(MAPPING.projectKey, MAPPING.id)).toMatchObject({
+    ...MAPPING,
+    decision: 'confirmed',
+    revision: 2,
+    decidedAt: 200
+  })
+  expect(store.events(MAPPING.id).map(({ kind }) => kind)).toEqual(['proposed', 'confirmed'])
+  const expects = { rule: 'once' as const, environments: ['ci'], steps: 'traces/steps.json' }
+  store.propose({ ...MAPPING, id: 'mapping-2', expects }, [])
+  expect(store.get(MAPPING.projectKey, 'mapping-2')?.expects).toEqual(expects)
+  db.close()
+
+  const bytes = readFileSync(file)
+  expect(openMappingDb(directory, beforeRules)).toBeNull()
+  expect(readFileSync(file).equals(bytes)).toBe(true)
 })
 
 it('writes a decision and its event together, for the version that was read', () => {

@@ -161,6 +161,12 @@ export class WorkstreamsDb {
       extraDocText !== undefined
         ? [existing?.doc_text ?? '', extraDocText].filter(Boolean).join('\n')
         : (existing?.doc_text ?? '')
+    // A note about a linked resource keeps the revision, so this save may not have read it yet.
+    const read = new Set(ws.activity.map((item) => item.id))
+    const noted = this.getWorkstream(ws.projectKey, ws.id)?.activity.filter(
+      (item) => !read.has(item.id)
+    )
+    const saved = noted?.length ? { ...ws, activity: [...ws.activity, ...noted] } : ws
     const res = this.db
       .prepare(
         `UPDATE workstreams
@@ -173,8 +179,8 @@ export class WorkstreamsDb {
         ws.revision,
         ws.membershipRevision,
         nextDocText,
-        this.buildSearchText(ws, nextDocText),
-        JSON.stringify(ws),
+        this.buildSearchText(saved, nextDocText),
+        JSON.stringify(saved),
         ws.updatedAt,
         ws.id,
         ws.projectKey,

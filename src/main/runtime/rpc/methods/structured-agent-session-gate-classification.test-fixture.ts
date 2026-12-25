@@ -241,10 +241,20 @@ export const WORK_METHODS = [
       targets: [{ kind: 'delete-created', path: 'src/a.ts' }]
     }
   },
+  { method: 'agentSession.turnUndoPreview', params: { sessionId: SESSION, turnId: 'turn-1' } },
+  {
+    method: 'agentSession.turnUndo',
+    params: { envelope: envelope(), turnId: 'turn-1', previewId: 'preview-1' }
+  },
   { method: 'agentSession.context', params: { sessionId: SESSION } },
   {
     method: 'agentSession.contextChange',
     params: { sessionId: SESSION, change: { kind: 'unpin', id: 'pin-1', revision: '1' } }
+  },
+  { method: 'agentSession.knowledge', params: { sessionId: SESSION } },
+  {
+    method: 'agentSession.knowledgeChange',
+    params: { sessionId: SESSION, change: { kind: 'delete', id: 'kn_entry-01' } }
   },
   { method: 'agentSession.view.get', params: { sessionId: SESSION, viewId: 'view-1' } },
   { method: 'agentSession.subscribe', params: { sessionId: SESSION } },

@@ -40,18 +40,26 @@ const flowStart = z.union([
     .refine(({ transport, provider }) => provider !== undefined || !transport.startsWith('plugin-'))
 ])
 
+/** As far and as many steps as one question can ask for. */
+export const WHOLE_FLOW = { depth: 12, nodes: 400 } as const
+
 export const flowInput = z.strictObject({
   index: z.union([z.strictObject({ generationId: digestSchema }), savedView]),
   start: flowStart,
   /** Answer only when the index still describes the workspace. This reads the workspace. */
   requireCurrent: z.boolean().default(false),
-  depth: z.int().min(1).max(12).default(6),
+  depth: z.int().min(1).max(WHOLE_FLOW.depth).default(6),
   /** Steps in the whole answer. Each leads to one place in the code. */
-  nodes: z.int().min(1).max(400).default(150),
+  nodes: z.int().min(1).max(WHOLE_FLOW.nodes).default(150),
   cursor: z
     .string()
     .regex(/^[a-f0-9]{32}\.[a-f0-9]{32}$/)
     .optional()
+})
+
+export const impactInput = flowInput.extend({
+  /** Adds `relatedTests` to the answer. Without it the answer is the one from before 1.1.0. */
+  relatedTests: z.literal(true).optional()
 })
 
 export const flowSite = z.strictObject({
@@ -164,11 +172,27 @@ export const flowResult = z.strictObject({
     callers: z.enum(['production', 'unproven', 'tests_only', 'none'])
   }),
   surfaces: z.array(z.strictObject({ surface: z.string(), production: count, tests: count })),
+  /** Tests of files that only import what was asked about. The steps name every other test. */
+  relatedTests: z
+    .strictObject({
+      items: z.array(
+        z.strictObject({
+          from: flowSite,
+          /** The dependent file it tests. */
+          uses: z.string(),
+          status: z.literal('candidate'),
+          reason: z.literal('tests_dependent_file'),
+          citations: z.array(citation)
+        })
+      ),
+      omitted: count
+    })
+    .optional(),
   /** No service records who owns code yet, so no step has an owner ID. */
   ownership: z.literal('unavailable')
 })
 
-export type FlowInput = z.output<typeof flowInput>
+export type FlowInput = z.output<typeof impactInput>
 export type FlowStart = FlowInput['start']
 export type FlowStep = z.infer<typeof flowStep>
 export type FlowResult = z.infer<typeof flowResult>

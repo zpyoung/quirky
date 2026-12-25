@@ -273,6 +273,8 @@ export const EXECUTION_HOST_METHODS = [
   'terminal.unsubscribe',
   'terminal.updateViewport',
   'terminal.wait',
+  // Reads one chat's cost from events that its host already keeps.
+  'traceObservation.cost',
   'worktree.activate',
   'worktree.create',
   'worktree.firstWorkBranchName',

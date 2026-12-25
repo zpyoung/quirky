@@ -69,6 +69,7 @@ export type StructuredAgentSessionOptionState = {
   defaultsUnsent?: true
   /** The permission mode the host or launch last stated; null shows no picker. */
   permissionMode: string | null
+  isReadOnly?: true
   interactionMode?: AgentSessionInteractionMode
   offersInteractionMode?: boolean
   interactionModeHost?: boolean
@@ -196,6 +197,7 @@ export function applyStructuredAgentSessionOptions(
     defaultsUnsent: current.defaulted !== undefined && !launch.newLaunch ? true : undefined,
     verifiedModelIds: result.listedModelIds?.length ? result.listedModelIds : undefined,
     permissionMode: result.current.permissionMode ?? null,
+    isReadOnly: result.isReadOnly,
     interactionMode: current.interactionMode,
     offersInteractionMode: result.offersInteractionMode
   }

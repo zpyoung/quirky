@@ -1,3 +1,4 @@
+import { renameSync, writeFileSync } from 'node:fs'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -21,6 +22,13 @@ globalThis.Date = class extends Date {
   constructor(...args) { super(...(args.length ? args : [__now()])) }
   static now() { return __now() }
 }`
+
+/** Replaces the file in one step: a worker reads it at any moment, and an emptied one reads as 1970. */
+export function setWorkerClock(worker: string, now: number): void {
+  const clock = join(worker, 'clock')
+  writeFileSync(`${clock}.next`, String(now))
+  renameSync(`${clock}.next`, clock)
+}
 
 const PACKED_WORKER = `export default (await import('./release/worker.mjs')).default`
 
@@ -59,29 +67,6 @@ function sourceWorkers(): Promise<string> {
           format: 'esm',
           target: 'es2022',
           banner: { js: CLOCK_BANNER },
-          alias: {
-            '@quirky/plugin-sdk/live-resources': resolve(
-              'src/packages/plugin-sdk/live-resources.js'
-            ),
-            '@quirky/plugin-sdk/resource-follower': resolve(
-              'src/packages/plugin-sdk/resource-follower.js'
-            ),
-            '@quirky/plugin-sdk/budget-reservations': resolve(
-              'src/packages/plugin-sdk/budget-reservations.js'
-            ),
-            '@quirky/plugin-sdk/check-results': resolve('src/packages/plugin-sdk/check-results.js'),
-            '@quirky/plugin-sdk/paired-text': resolve('src/packages/plugin-sdk/paired-text.js'),
-            '@quirky/plugin-sdk/trajectory': resolve('src/packages/plugin-sdk/trajectory.js'),
-            '@quirky/plugin-sdk/effect-receipts': resolve(
-              'src/packages/plugin-sdk/effect-receipts.js'
-            ),
-            '@quirky/plugin-sdk/handoff': resolve('src/packages/plugin-sdk/handoff.js'),
-            '@quirky/plugin-sdk/recovery-state': resolve(
-              'src/packages/plugin-sdk/recovery-state.js'
-            ),
-            '@quirky/plugin-sdk/referee': resolve('src/packages/plugin-sdk/referee.js'),
-            '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js')
-          },
           logLevel: 'silent'
         })
       )

@@ -207,6 +207,22 @@ it('stops calling a run verified once that is no longer known', async () => {
   expect(part('runs').textContent).not.toContain('Verified:')
 })
 
+it('stops calling a run verified even if the timer for it fires a moment early', async () => {
+  const end = Date.now() + 500
+  owners = { runs: () => section([verifiedRun(end)]) }
+  await openHome()
+  await vi.waitFor(() => expect(find('[data-verification="verified"]')).not.toBeNull())
+  const clock = vi
+    .spyOn(Date, 'now')
+    .mockReturnValueOnce(end - 1)
+    .mockReturnValue(end)
+  try {
+    await vi.waitFor(() => expect(find('[data-verification="past"]')).not.toBeNull(), 3_000)
+  } finally {
+    clock.mockRestore()
+  }
+})
+
 it('tells an empty owner from one that is off or only partly known', async () => {
   owners = {
     workstreams: () => section([], { state: 'unavailable' }),

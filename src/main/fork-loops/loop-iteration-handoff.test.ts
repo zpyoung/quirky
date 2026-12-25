@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HANDOFF_SCENARIO } from '../../packages/plugin-sdk/handoff-fixtures'
-import type { HandoffManifest } from '../../packages/plugin-sdk/handoff'
+import { asSavedData, type HandoffManifest } from '../../packages/plugin-sdk/handoff'
 import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import { sha256Of } from './loop-artifact-store'
@@ -92,15 +92,37 @@ describe('what a replacement worker is given', () => {
         parentAttempt: '1.0',
         allowance: { attempts: { limit: 2, spent: 1 } }
       })
-      const withheld = Object.fromEntries(
-        manifest?.audit.withheld.map(({ id, reason }) => [id, reason]) ?? []
-      )
-      expect([withheld['resource-1'], withheld['resource-2']]).toEqual(
-        HANDOFF_SCENARIO.withheldResources
-      )
+      expect(
+        manifest?.audit.withheld
+          .filter(({ id }) => id.startsWith('resource-'))
+          .map(({ reason }) => reason)
+      ).toEqual(HANDOFF_SCENARIO.withheldResources)
+      expect(harness.prompts[1]?.prompt).toContain(asSavedData(HANDOFF_SCENARIO.copiedClaims))
+      expect(harness.prompts[1]?.prompt).not.toContain(HANDOFF_SCENARIO.copiedClaims)
       expect(JSON.stringify(manifest)).not.toContain('MARKER')
     }
   )
+
+  it('leaves credentials in the notes file out of the prompt it sends and stores', async () => {
+    const harness = createHandoffHarness({ policy: 'handoff' }, { checks: [FAIL, FAIL] })
+    const providerKey = `glpat-${'a1'.repeat(10)}`
+    harness.steps.push(({ sentAt }) => {
+      harness.logFiles.set(
+        NOTES_PATH,
+        `The lexer is fine.\nRun with DEPLOY_TOKEN=hunter22\nor log in with ${providerKey}`
+      )
+      return { kind: 'settled', settledAt: sentAt }
+    })
+
+    await harness.run()
+
+    const stored = harness.store.listIterations('loop-1').map(({ promptSent }) => promptSent)
+    for (const prompt of [harness.prompts[1]?.prompt, stored[1]]) {
+      expect(prompt).toContain('The lexer is fine.')
+      expect(prompt).not.toContain('hunter22')
+      expect(prompt).not.toContain(providerKey)
+    }
+  })
 
   it('keeps one session while it can, and says so when it is lost', async () => {
     const harness = createHandoffHarness(
@@ -218,7 +240,9 @@ describe('what a replacement worker is given', () => {
     expect(harness.state.launches).toBe(0)
     expect(harness.prompts).toHaveLength(1)
     expect(harness.row()).toMatchObject({ state: 'paused', pauseReason: 'handoff' })
-    expect(harness.row().pauseDetail).toContain('schema')
+    expect(harness.row().pauseDetail).toContain(
+      "Quirky couldn't confirm that exact copy 1 is allowed"
+    )
   })
 })
 

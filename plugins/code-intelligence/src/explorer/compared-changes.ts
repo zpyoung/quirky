@@ -12,6 +12,7 @@ import { conditionCode, operandCode } from '../behavior/condition-code'
 import { answerBehavior } from '../behavior-provider'
 import { digestSchema } from '../content-digest'
 import { THIS_HOST } from '../refresh/index-request'
+import { isOfWholeFunction, placesOfChange } from '../verification/changed-links'
 import { explorerCommand, projectKey, unavailable } from './explorer-scope'
 import { storedContext } from './review-context'
 
@@ -61,12 +62,16 @@ function sideOf(side: ObservedSide | null, generationId: string) {
 function changeOf(change: BehaviorChange, { before, after }: Generations) {
   const { id, kind, materiality, capability, outcomes, inferred, unknowns, tests } = change
   const { path, symbol } = capability
+  const [, ...others] = placesOfChange(change)
   return {
     id,
     kind,
     materiality,
     path,
     symbol,
+    /** The other places it can stand for, as `trace_requirements` takes them. */
+    was: others.map((one) => ({ path: one.path, ...(one.symbol ? { symbol: one.symbol } : {}) })),
+    whole: isOfWholeFunction(change),
     /** Where to go on in the later version. Null when that one no longer has this code. */
     start: change.after && symbol !== null ? { path, symbol } : null,
     before: sideOf(change.before, before),

@@ -385,13 +385,13 @@ it('admits checks only beside durable waits and read access to pull requests', (
   })
 })
 
-it('admits sessions.children only beside sessions', () => {
-  const children = (requires: Record<string, unknown>) =>
+it.each(['sessions.children', 'sessions.chats'])('admits %s only beside sessions', (contract) => {
+  const manifestWith = (requires: Record<string, unknown>) =>
     parsePluginManifest(
       manifest({
         pluginApi: 2,
         main: 'worker.mjs',
-        requires: { invocation: 1, projects: 1, 'sessions.children': 1, ...requires },
+        requires: { invocation: 1, projects: 1, [contract]: 1, ...requires },
         capabilities: [
           { kind: 'projects:read' },
           ...(requires.sessions ? [{ kind: 'sessions:manage' }] : [])
@@ -399,9 +399,27 @@ it('admits sessions.children only beside sessions', () => {
       })
     )
 
-  expect(children({ sessions: 1 })).toMatchObject({ ok: true })
-  expect(children({})).toMatchObject({ ok: false })
+  expect(manifestWith({ sessions: 1 })).toMatchObject({ ok: true })
+  expect(manifestWith({})).toMatchObject({ ok: false })
 })
+
+it.each(['sessions.limits', 'sessions.isolated', 'sessions.readOnly', 'sessions.continue'])(
+  'admits %s only beside sessions.chats',
+  (contract) => {
+    const manifestWith = (requires: Record<string, unknown>) =>
+      parsePluginManifest(
+        manifest({
+          pluginApi: 2,
+          main: 'worker.mjs',
+          requires: { invocation: 1, projects: 1, sessions: 1, [contract]: 1, ...requires },
+          capabilities: [{ kind: 'projects:read' }, { kind: 'sessions:manage' }]
+        })
+      )
+
+    expect(manifestWith({ 'sessions.chats': 1 })).toMatchObject({ ok: true })
+    expect(manifestWith({})).toMatchObject({ ok: false })
+  }
+)
 
 it('admits workspaces.discard only beside workspaces', () => {
   const discard = (requires: Record<string, unknown>, capabilities: unknown[]) =>
@@ -538,6 +556,29 @@ describe.each([
       expect(
         parsePluginManifest({ ...definition, contributes: { ...contributes, ...override } })
       ).toMatchObject({ ok: false })
+    }
+  })
+})
+
+describe('loopHistory@1', () => {
+  const requires = { commands: 1, invocation: 1, projects: 1, loopHistory: 1 }
+  const capabilities = [{ kind: 'projects:read' }, { kind: 'loopHistory:read' }]
+  const definition = manifest({
+    pluginApi: 2,
+    main: 'worker.mjs',
+    requires,
+    capabilities,
+    contributes: { commands: [{ id: 'audit', title: 'Audit', internal: true }] }
+  })
+
+  it('needs both the contract and the permission a person agrees to', () => {
+    expect(parsePluginManifest(definition)).toMatchObject({ ok: true })
+    const { loopHistory: _contract, ...withoutContract } = requires
+    for (const overrides of [
+      { requires: withoutContract },
+      { capabilities: capabilities.slice(0, 1) }
+    ]) {
+      expect(parsePluginManifest({ ...definition, ...overrides })).toMatchObject({ ok: false })
     }
   })
 })

@@ -5,6 +5,7 @@ import {
   ProviderUnavailable,
   RunDetailUnavailable
 } from '../pipeline-run-client'
+import { BEHAVIOR_CASES } from '../seeds/behavior-cases'
 import { SEED_CASES } from '../seeds/seed-cases'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { caseDocuments } from './case-documents'
@@ -12,7 +13,7 @@ import { areNearDuplicates, caseFingerprint } from './case-similarity'
 import { CaseStore, DatasetProblem, holdsSealedCases, type StoredCase } from './case-store'
 import { CaseUploads } from './case-uploads'
 import { verifyCase } from './case-verification'
-import { DatasetExperiments } from './dataset-experiments'
+import { DatasetExperiments, forgetRunningTests } from './dataset-experiments'
 import { evaluationAnswersSchema, evaluationCaseSchema } from './evaluation-case'
 import { EvaluationWorkspaces, type HostFolders } from './evaluation-workspaces'
 import { EvaluatorVault, VaultUnavailable } from './evaluator-vault'
@@ -20,6 +21,7 @@ import { FamilyPartitions, partitionSchema } from './family-partitions'
 import { releaseBlockers } from './release-claim'
 import { readBaseTree, snapshotBases, withStoredBase } from './repository-bases'
 import { curateRunOutput, listRunOutputs } from './run-curation'
+import { deleteUnreadableCases } from './unreadable-case-deletion'
 
 const CASE_PAGE = 30
 const OUTPUT_LIMIT = 50
@@ -37,6 +39,8 @@ const revision = z.number().int().positive()
 const uploadId = z.string().min(1).max(64)
 const runId = z.string().min(1).max(128)
 const note = z.string().trim().min(1).max(2000)
+
+const BUILT_IN = { pipeline: SEED_CASES, behavior: BEHAVIOR_CASES }
 
 const readInput = z.discriminatedUnion('view', [
   z.strictObject({
@@ -62,7 +66,12 @@ const uploadInput = z.strictObject({
   text: z.string().min(1).max(TEXT_PART)
 })
 const actInput = z.discriminatedUnion('action', [
-  z.strictObject({ projectKey, action: z.literal('add-seeds') }),
+  z.strictObject({
+    projectKey,
+    action: z.literal('add-seeds'),
+    /** An older panel names none and means the first. */
+    set: z.enum(['pipeline', 'behavior']).optional()
+  }),
   z.strictObject({
     projectKey,
     action: z.literal('import'),
@@ -91,7 +100,8 @@ const actInput = z.discriminatedUnion('action', [
     projectKey,
     action: z.literal('freeze'),
     partitions: z.record(z.string().max(64), partitionSchema)
-  })
+  }),
+  z.strictObject({ projectKey, action: z.literal('delete-unreadable') })
 ])
 
 export type DatasetContext = Pick<
@@ -118,6 +128,7 @@ let checkedForLeftovers = false
 
 export function resetDatasets(): void {
   uploads.clear()
+  forgetRunningTests()
   checkedForLeftovers = false
 }
 
@@ -144,7 +155,7 @@ export async function openDatasets(
 ) {
   const vault = await (createKey
     ? EvaluatorVault.create(context.secrets, holdsSealedCases(db))
-    : EvaluatorVault.open(context.secrets))
+    : EvaluatorVault.open(context.secrets, holdsSealedCases(db)))
   const bases = snapshotBases(context, project)
   const cases = new CaseStore(db, vault, project)
   const partitions = new FamilyPartitions(cases, vault)
@@ -169,7 +180,7 @@ export async function answer<T extends object>(
       return { problem: error.reason, detail: error.detail?.slice(0, DETAIL_SHOWN) ?? null }
     }
     if (error instanceof VaultUnavailable) {
-      return { problem: 'vault_unavailable', detail: null }
+      return { problem: error.reason, detail: null }
     }
     if (error instanceof ProviderUnavailable) {
       return { problem: `provider.${error.problem}`, detail: null }
@@ -200,7 +211,7 @@ function summarize({ facts, ...item }: StoredCase) {
   }
 }
 
-function readList({ cases, partitions, experiments }: Datasets, offset: number) {
+function readList({ cases, partitions, experiments, vault }: Datasets, offset: number) {
   const all = cases.list()
   const freezes = partitions.list()
   const [latest] = freezes
@@ -214,6 +225,8 @@ function readList({ cases, partitions, experiments }: Datasets, offset: number) 
   const familyOf = new Map(all.map(({ caseKey: key, facts }) => [key, facts.family]))
   const placed = new Map(latest?.members.map((member) => [member.caseKey, member.partition]))
   return {
+    /** Also when nothing in this project is sealed: no private case can be added to it. */
+    keyIsLost: vault.keyIsLost,
     counts: cases.statusCounts(),
     total: all.length,
     offset,
@@ -340,7 +353,11 @@ export function uploadCasePart(
 function noteCopiedSeed(cases: CaseStore, key: string): void {
   const { body, exposures } = cases.get(key)
   const print = body && caseFingerprint(body)
-  const seed = print && SEED_CASES.find((item) => areNearDuplicates(caseFingerprint(item), print))
+  const seed =
+    print &&
+    Object.values(BUILT_IN)
+      .flat()
+      .find((item) => areNearDuplicates(caseFingerprint(item), print))
   if (seed?.facts.answersPublishedAt && exposures.length === 0) {
     cases.expose(key, 'published', seed.facts.answersPublishedAt)
   }
@@ -394,10 +411,12 @@ export async function changeDatasets(
   return withProjectDb(project, (db) =>
     answer(async () => {
       const createKey = input.action === 'import' || input.action === 'curate'
-      const { cases, partitions } = await openDatasets(context, db, project, { createKey })
+      const { cases, partitions, workspaces } = await openDatasets(context, db, project, {
+        createKey
+      })
       switch (input.action) {
         case 'add-seeds': {
-          const added = SEED_CASES.map((seed) => cases.add(seed, { by }))
+          const added = BUILT_IN[input.set ?? 'pipeline'].map((seed) => cases.add(seed, { by }))
           return { added: added.filter((item) => item.added).length }
         }
         case 'import': {
@@ -427,14 +446,29 @@ export async function changeDatasets(
           return { ok: true }
         case 'withdraw':
           cases.withdraw(input.caseKey, by, input.note)
+          await workspaces.closeEndedAttempts()
           return { ok: true }
         case 'expose':
           cases.reportExposure(input.caseKey, by, input.note)
           return { ok: true }
-        case 'redact':
-          return { revision: cases.redact(input.caseKey, input.texts, by, input.note) }
+        case 'redact': {
+          const revision = cases.redact(input.caseKey, input.texts, by, input.note)
+          await workspaces.closeEndedAttempts()
+          return { revision }
+        }
         case 'freeze':
           return { number: partitions.freeze(input.partitions, by).number }
+        case 'delete-unreadable': {
+          // Asked again with nothing to wait for in between, because the key may be back.
+          const lostVault = await EvaluatorVault.open(context.secrets, holdsSealedCases(db))
+          if (!lostVault.keyIsLost) {
+            throw new DatasetProblem('key_not_lost')
+          }
+          for (const id of deleteUnreadableCases(db, lostVault)) {
+            await workspaces.close(id)
+          }
+          return { ok: true }
+        }
       }
     })
   )

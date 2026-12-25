@@ -53,6 +53,16 @@ describe('normalizePluginApprovals', () => {
     expect(normalizePluginApprovals(stored)).toEqual(stored)
   })
 
+  it('keeps an extension on, with the default for when it shows reports, over a choice it can’t read', () => {
+    const extension = { ...approved, modules: ['present'], allowUntested: false }
+    const read = (cards: string) =>
+      normalizePluginApprovals({ 'lab.kept': { 'extension:a': { ...extension, cards } } })
+    expect(read('automatic')).toEqual({
+      'lab.kept': { 'extension:a': { ...extension, cards: 'automatic' } }
+    })
+    expect(read('from-a-newer-quirky')).toEqual({ 'lab.kept': { 'extension:a': extension } })
+  })
+
   it.for([
     ...notRecords,
     { 'lab.kept': null },

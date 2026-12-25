@@ -1,4 +1,5 @@
 import type { PullRequestObservation } from '@quirky/plugin-sdk'
+import { StoredLoops } from '../loops/loop-store'
 import { DAY_MS } from '../overview/run-overview'
 import { reconcileOutcomes, type CheckpointSources } from '../outcomes/outcome-checkpoints'
 import { OutcomeCollector } from '../outcomes/outcome-collection'
@@ -211,8 +212,8 @@ export class DeliveryOutcomeFixture {
     )
   }
 
-  /** What a person records about an issue now. */
-  say(issue: string, fact: string, value = 'found'): string {
+  /** What a person records about an issue now, also of something that happened before. */
+  say(issue: string, fact: string, value = 'found', occurredAt = this.clock): string {
     const id = observationId(issue, fact, value, this.clock)
     this.ledger.write(() =>
       this.ledger.observe({
@@ -224,7 +225,7 @@ export class DeliveryOutcomeFixture {
         evidence: null,
         by: 'owner',
         note: 'Read the issue.',
-        occurredAt: this.clock,
+        occurredAt,
         recordedAt: this.clock
       })
     )
@@ -251,7 +252,8 @@ export class DeliveryOutcomeFixture {
       this.observations.runs(this.project),
       current.rule,
       { from: null, to: null, ...cohort },
-      this.clock
+      this.clock,
+      new StoredLoops(this.db, this.project).loopsByIssue()
     )
   }
 

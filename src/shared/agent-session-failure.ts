@@ -50,6 +50,12 @@ export const AGENT_SESSION_FAILURE_KINDS = [
   'claudeAccountSetupFailed',
   'agentCommandNotRunnable',
   'runtimeNotInstalled',
+  /** A chat started with a time or cost limit that has nothing left, or whose spend is unknown. */
+  'chatLimitReached',
+  /** A chat that runs without the person's own settings, where Quirky can't start it that way. */
+  'isolationUnavailable',
+  /** The agent of a read-only chat came with tools beyond the ones that read. */
+  'extraToolsOffered',
   'providerExited',
   'restartFailed',
   'providerRejected',

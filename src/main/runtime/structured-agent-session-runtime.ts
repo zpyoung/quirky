@@ -22,6 +22,8 @@ import {
   type InstalledRuntime
 } from './structured-agent-session-runtime-teardown'
 import type { ChatContextResources } from '../native-chat/chat-context/chat-context'
+import { chatTurnTraces } from '../trace-observation/chat-turn-trace'
+import type { TraceObservationService } from '../trace-observation/trace-observation-service'
 import { AgentSessionRecoveryCapsule } from './agent-session-recovery-capsule'
 import type { StructuredAgentCommandSettings } from '../native-chat/structured-agent-command-resolution'
 import {
@@ -30,7 +32,11 @@ import {
 } from '../native-chat/agent-session-wire/structured-agent-session-host'
 import { StructuredAgentSessionAdapterRouter } from '../native-chat/agent-session-wire/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../native-chat/agent-session-wire/structured-agent-registry'
-import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
+import {
+  getStructuredAgentSessionHost,
+  setStructuredAgentSessionHost
+} from '../native-chat/agent-session-wire/structured-agent-session-registry'
+import { createLimitedChatEndings } from './limited-chat-ending'
 import {
   installAgentSessionAttachments,
   stopAgentSessionAttachments
@@ -96,6 +102,10 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   hasWorkingTerminalAgent?: (workspaceId: string) => Promise<boolean>
   /** See `StructuredAgentSessionHostDeps`. */
   contextResources?: ChatContextResources
+  /** This host's Observe, once it started. Absent, chats read as not observed. */
+  traceObservation?: () => TraceObservationService | undefined
+  resolveWorkspaceProject?: StructuredAgentSessionHostDeps['resolveWorkspaceProject']
+  knowledgeSources?: StructuredAgentSessionHostDeps['knowledgeSources']
   /** Unsaved text and editor saves in open windows; see `StructuredAgentSessionHostDeps`. */
   unsavedText?: HostUnsavedTextGateway
   /** The workspace's reserved port block; see `StructuredAgentLaunchSources`. */
@@ -416,11 +426,24 @@ async function installOnJournal(
     recoveryCapsule: new AgentSessionRecoveryCapsule(deps.stateDirectory),
     journalDatabase,
     ...(deps.contextResources ? { contextResources: deps.contextResources } : {}),
+    ...(deps.traceObservation
+      ? {
+          chatTurnTrace: chatTurnTraces({
+            service: deps.traceObservation,
+            record: (sessionId) => store.getRecord(sessionId) ?? null
+          })
+        }
+      : {}),
+    ...(deps.resolveWorkspaceProject
+      ? { resolveWorkspaceProject: deps.resolveWorkspaceProject }
+      : {}),
+    ...(deps.knowledgeSources ? { knowledgeSources: deps.knowledgeSources } : {}),
     claimKeyId: deps.claimKeyId,
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
     ...(deps.chatAccounts ? { chatAccounts: deps.chatAccounts } : {}),
+    chatLimits: createLimitedChatEndings(getStructuredAgentSessionHost),
     ...(deps.resolveAgentAccountHome
       ? {
           queuedHarnessSwitch: {

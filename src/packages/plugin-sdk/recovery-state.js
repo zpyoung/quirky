@@ -16,6 +16,8 @@ const CAUSE_TEXT = {
   launch_refused: "This stage's agent did not start. Quirky asks again.",
   launch_unreadable:
     "Quirky can't read what it asked for when it started this stage's agent. One may be at work.",
+  launch_copies_unconfirmed:
+    "Quirky never heard whether an agent started, and can't ask again until Project Resources confirms that the exact copies it would get are still allowed. One may be at work. Check that Project Resources is on for this project.",
   start_not_confirmed:
     "Quirky could not confirm that this stage's agent started. Answer in Needs You.",
   question_sending: "Quirky has no confirmation that this stage's question reached its workstream.",
@@ -45,6 +47,8 @@ const CAUSE_TEXT = {
     "A person ran this stage's check again, and an earlier stage's check doesn't hold for this work. The stage's agent has not been told.",
   earlier_launch_unconfirmed:
     "Quirky never heard whether an earlier stage's agent started, and asks again before it starts this stage's agent. One may be at work.",
+  earlier_start_not_confirmed:
+    "Quirky could not confirm that an earlier stage's agent started. One may be at work. Answer in Needs You.",
   workspace_release_pending: 'This run ended, but its workspace is still held.',
   child_not_started: 'A required child task has not started.',
   child_running: 'A required child task is still running.',

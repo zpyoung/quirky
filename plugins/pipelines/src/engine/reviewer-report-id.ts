@@ -13,6 +13,15 @@ import type { PipelineRunStore } from './run-store'
  */
 export const HIDDEN_REPORT_ID = '[handoffId shown only to this session]'
 
+/** Takes whole lines of a saved copy first, because an agent must get those as they were approved. */
+const COPIED_LINE_OR_PLACE = /^\| .*$|\[handoffId shown only to this session\]/gm
+
+/** Puts an ID in every place kept for it, and never in the text of an exact copy. */
+export const withReportId = (prompt: string, reportId: string): string =>
+  prompt.replace(COPIED_LINE_OR_PLACE, (found) => (found === HIDDEN_REPORT_ID ? reportId : found))
+
+export const hasReportIdPlace = (prompt: string): boolean => withReportId(prompt, '') !== prompt
+
 // No word boundaries: in JSON, an ID on a new line follows the "n" of its escape.
 const REPORT_ID = /rvr_[0-9a-f]{32}/g
 
@@ -49,7 +58,7 @@ export function sentReportId(
   { operationId, role, prompt }: Pick<ScopeStartWorkerRequest, 'operationId' | 'role' | 'prompt'>,
   nowIso: string
 ): string | null {
-  if (role !== 'check' || !prompt.includes(HIDDEN_REPORT_ID)) {
+  if (role !== 'check' || !hasReportIdPlace(prompt)) {
     return null
   }
   const kind = 'reviewer.report-id'

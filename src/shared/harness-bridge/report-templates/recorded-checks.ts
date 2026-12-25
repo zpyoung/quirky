@@ -33,9 +33,13 @@ const STATES: Partial<Record<VerificationStatus, CheckRow['state']>> = {
   pending: 'pending'
 }
 
+/** The checklist item an agent means by `id`: the item's own ID, or a check's ID in quirky.yaml, which
+ *  holds no colon. */
+export const recordedItemId = (id: string): string => (id.includes(':') ? id : `check:${id}`)
+
 function recordedItem(id: string, recorded: RecordedChecks): VerificationItem | undefined {
   return recorded && recorded !== 'unreadable'
-    ? recorded.items.find((item) => item.id === id || item.id === `check:${id}`)
+    ? recorded.items.find((item) => item.id === recordedItemId(id))
     : undefined
 }
 

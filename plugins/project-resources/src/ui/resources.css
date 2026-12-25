@@ -150,6 +150,23 @@ h1 {
   padding: 0;
   list-style: none;
 }
+.linked dl {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0.5rem 0 0;
+  font-size: 0.75rem;
+}
+.linked dt {
+  color: var(--muted-foreground);
+}
+.linked dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.linked .snippet:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
 .quirky-panel .field select {
   width: 100%;
   font-size: 0.875rem;
@@ -263,10 +280,6 @@ h1 {
 }
 .drop-after {
   box-shadow: inset 0 -2px var(--ring);
-}
-.copy-source {
-  position: fixed;
-  opacity: 0;
 }
 main.reviewing > :not(#review),
 main.at-home > :not(header, #feedback, #home, #start, #review),
@@ -545,6 +558,7 @@ main.starting #feedback:not(:empty) {
   }
 }
 #more,
-#more-results {
+#more-results,
+#copies {
   margin-top: 0.75rem;
 }

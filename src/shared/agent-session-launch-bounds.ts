@@ -1,0 +1,49 @@
+import { z } from 'zod'
+import type { AgentSessionRecord } from './agent-session-record'
+
+const launchBounds = z
+  .strictObject({
+    v: z.literal(1),
+    costMicros: z.number().int().positive().optional(),
+    /** The limit the chat was started with, once a lower one took its place. */
+    askedCostMicros: z.number().int().positive().optional(),
+    activeMs: z.number().int().positive().optional(),
+    /** Set before the first process starts, so time counts from the request. */
+    deadlineAt: z.number().int().positive().optional(),
+    endedBy: z.enum(['cost', 'time', 'app-closed']).optional(),
+    /** Runs without the person's own settings and keys, at every start. */
+    isIsolated: z.literal(true).optional(),
+    /** Gets only tools that read, for its own folder, at every start. Never without `isIsolated`. */
+    access: z.literal('read-only').optional(),
+    /** Its agent came with other tools than `access` allows, so it never starts again. */
+    toolsProblem: z.string().min(1).max(1000).optional()
+  })
+  .refine(({ access, isIsolated }) => access === undefined || isIsolated === true)
+
+/** The limits a chat was started with, kept on its record for as long as the chat exists. */
+export type AgentSessionLaunchBounds = z.infer<typeof launchBounds>
+export type AgentSessionLimitEnd = NonNullable<AgentSessionLaunchBounds['endedBy']>
+
+/** `unreadable` for a value this build doesn't know, such as a newer one's: that chat must not start. */
+export function readAgentSessionLaunchBounds(
+  record: Pick<AgentSessionRecord, 'launchBounds'>
+): AgentSessionLaunchBounds | null | 'unreadable' {
+  if (record.launchBounds === undefined) {
+    return null
+  }
+  return launchBounds.safeParse(record.launchBounds).data ?? 'unreadable'
+}
+
+export function isIsolatedAgentSession(record: Pick<AgentSessionRecord, 'launchBounds'>): boolean {
+  const bounds = readAgentSessionLaunchBounds(record)
+  return bounds !== null && bounds !== 'unreadable' && bounds.isIsolated === true
+}
+
+export function isReadOnlyChat(record: Pick<AgentSessionRecord, 'launchBounds'>): boolean {
+  const bounds = readAgentSessionLaunchBounds(record)
+  return bounds !== null && bounds !== 'unreadable' && bounds.access === 'read-only'
+}
+
+export function isLimitedAgentSession(record: Pick<AgentSessionRecord, 'launchBounds'>): boolean {
+  return readAgentSessionLaunchBounds(record) !== null
+}

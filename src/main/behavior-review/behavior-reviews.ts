@@ -9,9 +9,12 @@ import {
   type AskAnalyzer,
   compareBehavior,
   ComparisonUnavailable,
+  saysWhy,
   type BehaviorComparison
 } from './behavior-comparison'
 import { explorerPlaceOf } from './explorer-context'
+import type { ObservedRuns } from './observed-runs'
+import { RequirementGaps } from './requirement-gaps'
 
 export const BEHAVIOR_ANALYZER = SYSTEM_EXPLORER.pluginKey
 const ANALYZER_VERSION = 1
@@ -29,6 +32,8 @@ export type ReviewRequest = {
   key: string
   projectKey: string
   comparison: BehaviorComparison
+  /** The reader named a repository, so what is approved in the compared workspace isn't about it. */
+  anyWorkspace?: boolean
 }
 
 type Job = {
@@ -40,10 +45,8 @@ type Job = {
   askedAt: number
   settledAt: number | null
   state: Extract<BehaviorReviewState, { state: 'building' | 'ready' | 'unavailable' }>
-}
-
-function saysWhy(error: unknown, ...reasons: string[]): boolean {
-  return error instanceof Error && reasons.includes(error.message)
+  /** What the owner approved, beside a comparison that is ready. */
+  gaps: RequirementGaps | null
 }
 
 /**
@@ -65,6 +68,11 @@ export class BehaviorReviews {
     reader: ProviderReader,
     { start, retry = false }: { start: boolean; retry?: boolean }
   ): Promise<BehaviorReviewState> {
+    // First, since the grant can end while the analyzer looks for the runs.
+    const ask = this.askAs(request, reader)
+    const runs = request.anyWorkspace
+      ? null
+      : await this.jobs.get(request.key)?.gaps?.readableRuns(ask)
     const allowed = await this.admitted(request, reader)
     const known = this.jobs.get(request.key)
     if (!allowed.available) {
@@ -83,7 +91,8 @@ export class BehaviorReviews {
       job.askedAt = this.now()
       this.jobs.delete(request.key)
       this.jobs.set(request.key, job)
-      return job.state
+      // Nothing may wait between the check of the grant and this answer.
+      return request.anyWorkspace ? job.state : this.answerOf(job, ask, runs ?? null)
     }
     if (!start) {
       return { state: 'idle' }
@@ -95,12 +104,25 @@ export class BehaviorReviews {
       abort: new AbortController(),
       askedAt: this.now(),
       settledAt: null,
-      state: { state: 'building', phase: 'before', done: 0, total: 0 }
+      state: { state: 'building', phase: 'before', done: 0, total: 0 },
+      gaps: null
     }
     this.jobs.set(request.key, started)
     this.forgetOldest()
     this.runNext()
     return started.state
+  }
+
+  private answerOf(
+    { state, gaps }: Job,
+    ask: AskAnalyzer,
+    runs: ObservedRuns | null
+  ): BehaviorReviewState {
+    if (state.state !== 'ready' || !gaps) {
+      return state
+    }
+    const requirements = gaps.latest(ask, runs)
+    return requirements ? { ...state, requirements } : state
   }
 
   /** Why this reader learns nothing about a project, or null when they may. */
@@ -211,7 +233,7 @@ export class BehaviorReviews {
     watch.unref()
     try {
       const { comparison, projectKey } = job.request
-      const ask: AskAnalyzer = (name, input) => this.ask(job, name, input)
+      const ask = this.askAs(job.request, job.reader)
       const state = await compareBehavior(
         comparison,
         ask,
@@ -224,6 +246,11 @@ export class BehaviorReviews {
         const explorer = await explorerPlaceOf(projectKey, comparison, state.review, ask)
         job.abort.signal.throwIfAborted()
         job.state = explorer ? { ...state, explorer } : state
+        job.gaps = new RequirementGaps(comparison, state.review, this.now)
+        if (!job.request.anyWorkspace) {
+          // Whoever is waiting for the comparison asks again soon, and often finds the results there.
+          job.gaps.refresh(ask)
+        }
       } else if (state.state !== 'idle') {
         job.state = state
       }
@@ -243,20 +270,18 @@ export class BehaviorReviews {
     }
   }
 
-  private async ask(
-    { request: { projectKey }, reader }: Job,
-    name: string,
-    input: unknown
-  ): Promise<unknown> {
-    const answer = await this.analyzer()?.providers.read(
-      { pluginKey: BEHAVIOR_ANALYZER, projectKey, name, version: ANALYZER_VERSION, input },
-      reader
-    )
-    if (!answer?.available) {
-      throw new ComparisonUnavailable(
-        answer?.reason === 'incompatible' ? 'analyzer-outdated' : 'not-enabled'
+  private askAs({ projectKey }: ReviewRequest, reader: ProviderReader): AskAnalyzer {
+    return async (name, input) => {
+      const answer = await this.analyzer()?.providers.read(
+        { pluginKey: BEHAVIOR_ANALYZER, projectKey, name, version: ANALYZER_VERSION, input },
+        reader
       )
+      if (!answer?.available) {
+        throw new ComparisonUnavailable(
+          answer?.reason === 'incompatible' ? 'analyzer-outdated' : 'not-enabled'
+        )
+      }
+      return answer.result
     }
-    return answer.result
   }
 }

@@ -20,7 +20,11 @@ import type { AgentJournalTurnChangesItem } from '../../../../../shared/agent-se
 import type { BehaviorPassage } from '../../../../../shared/behavior-review/behavior-review'
 import { turnTreesOf } from '../../../../../shared/behavior-review/turn-behavior-answer'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import type { TurnChangesReview } from '../../../../../shared/turn-changes-review'
+import {
+  hasRevertedChanges,
+  listsTurnFiles,
+  type TurnChangesReview
+} from '../../../../../shared/turn-changes-review'
 import type { CitedPassages } from './cited-patch-lines'
 
 type OpenFile = (path: string, line?: number) => void
@@ -39,7 +43,7 @@ function notesFor(
           'components.behaviorReview.turn.namedOnly',
           'Only files that edit tools named are included. This doesn’t show who made each change.'
         ),
-    ...(review && review.reverted.length > 0
+    ...(review && hasRevertedChanges(review)
       ? [
           translate(
             'components.behaviorReview.turn.someReverted',
@@ -89,7 +93,7 @@ export function TurnBehaviorReview({
     () => ({ target, sessionId, turnId, pair }),
     [pair, sessionId, target, turnId]
   )
-  const asks = supported && files.length > 0 && review?.viewOnly !== 'expired'
+  const asks = supported && listsTurnFiles({ files, review }) && review?.viewOnly !== 'expired'
   const { state, check } = useBehaviorReview({
     key: asks
       ? JSON.stringify([

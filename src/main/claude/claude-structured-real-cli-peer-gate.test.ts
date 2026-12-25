@@ -13,8 +13,8 @@ import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import type { AgentSessionPeerOf } from '../../shared/consult/consult-peer-record'
 import {
   CONSULT_PEER_QUESTION_REPLY,
-  installConsultPeerSource
-} from '../native-chat/consult-peer-session-gate'
+  installReadOnlySessionSource
+} from '../native-chat/read-only-session-gate'
 import { agentSessionRecordFixture } from '../native-chat/agent-session-record-test-fixture'
 import { createClaudeStructuredLaunchResolver } from '../runtime/structured-agent-launch-composition.test-support'
 import { journal } from './claude-context-usage-test-support'
@@ -202,7 +202,9 @@ describe.skipIf(!realClaudeAvailable)(suiteTitle, () => {
       const ofType = (type: string) => frames().filter((frame) => field(frame, 'type') === type)
       const before = await workspaceDigest(cwd)
       const transcriptPath = join(tmpdir(), `quirky-real-peer-gate-${Date.now()}.json`)
-      installConsultPeerSource((sessionId) => (sessionId === SESSION_ID ? PEER_OF : undefined))
+      installReadOnlySessionSource((sessionId) =>
+        sessionId === SESSION_ID ? { peerOf: PEER_OF } : undefined
+      )
 
       try {
         await adapter.acquire({
@@ -298,7 +300,7 @@ describe.skipIf(!realClaudeAvailable)(suiteTitle, () => {
         expect(text(field(result, 'result'))).toContain(nonce)
         await rm(transcriptPath, { force: true })
       } finally {
-        installConsultPeerSource(null)
+        installReadOnlySessionSource(null)
         await adapter.closeAll()
         await rm(cwd, { recursive: true, force: true })
       }

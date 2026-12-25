@@ -1,10 +1,7 @@
-import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { isAgentLaunchResult } from '../../shared/agent-launch-intent'
 import { AgentSendResultSchema } from '../../shared/agent-send-wait-contract'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import { isTuiAgentEnabled, pickTuiAgent } from '../../shared/tui-agent-selection'
@@ -26,36 +23,33 @@ import {
 } from './plugin-session-inventory'
 import { PluginSessionReceipts } from './plugin-session-receipt'
 import {
+  digest,
+  isChatLaunch,
+  isLaunchedChatLive,
   launchRow,
+  mintLaunchId,
+  type FoundLaunch,
   type LaunchRow,
   type SessionAddress,
   type StartedSession
 } from './plugin-session-launches'
+import { chatContinuer } from './plugin-chat-continues'
+import { chatSessionLauncher } from './plugin-chat-sessions'
+import { endLeftoverLimitedChats } from './plugin-session-deadlines'
+import { chatAccessSupport } from './plugin-chat-isolation'
+import { readPluginChat, readPluginChatReply } from './plugin-chat-reads'
 import { installPluginSessionCloseGuard } from './plugin-session-close-guard'
 import { pluginSessionRuntime, type PluginSessionRuntime } from './plugin-session-runtime'
 import { stopTerminal } from './plugin-session-terminal-stop'
-import { agentStarts, reviewedPermissionOption, startsAsReviewed } from './plugin-session-starts'
-import {
-  pluginFolderPath,
-  sessionWorkspace,
-  type ProjectWorkspaces
-} from './plugin-session-workspaces'
+import { agentStarts } from './plugin-session-starts'
+import { refused, sessionLaunchRequests } from './plugin-session-launch-request'
+import type { ProjectWorkspaces } from './plugin-session-workspaces'
 import type { SessionsPort } from './plugin-sessions'
 import { childSessions } from './plugin-child-sessions'
 import { pluginSessionEvidence, type PluginSessionEvidence } from './plugin-session-evidence'
 
 const LAUNCH_GRACE_MS = 60_000
 const OUTCOME_UNKNOWN = /agent_session_operation_(unknown|conflict|expired)/
-
-type Refusal = Extract<SessionLaunchResult, { status: 'refused' }>
-
-function refused(code: Refusal['code'], reason: string): Refusal {
-  return { status: 'refused', code, reason: reason.slice(0, 1000) }
-}
-
-function digest(value: string): string {
-  return createHash('sha256').update(value).digest('hex')
-}
 
 /** A stable request id in the UUID shape `agent.send` requires. */
 function sendRequestId(key: string): string {
@@ -87,7 +81,8 @@ export function sessionsOwner(
   host: PluginSessionRuntime = pluginSessionRuntime(runtime),
   evidence: PluginSessionEvidence = pluginSessionEvidence(runtime)
 ): SessionsPort & Required<Pick<SessionsPort, 'children'>> {
-  const launches = operationFile(join(profileDirectory, 'plugin-sessions.json'), launchRow)
+  const launchFile = join(profileDirectory, 'plugin-sessions.json')
+  const launches = operationFile(launchFile, launchRow)
   const sends = operationFile(
     join(profileDirectory, 'plugin-session-sends.json'),
     z.enum(['pending', 'sent'])
@@ -98,6 +93,11 @@ export function sessionsOwner(
     (await launches.entries()).map(([, row]) => row)
   )
 
+  // Its own read of the file, so `launches` still reads it on first use.
+  void endLeftoverLimitedChats(runtime, async () =>
+    (await operationFile(launchFile, launchRow).entries()).map(([, row]) => row)
+  )
+
   const launchedBy = async (pluginKey: string, projectKey: string) =>
     (await launches.entries())
       .map(([, row]) => row)
@@ -106,68 +106,13 @@ export function sessionsOwner(
   const findLaunched = async (pluginKey: string, projectKey: string, sessionId: string) =>
     receipts.find(await launchedBy(pluginKey, projectKey), sessionId)
 
-  /** The `agent.launch` request for these params, or why it cannot be made. */
-  const launchRequest = (pluginKey: string, params: SessionLaunchParams) => {
-    if (params.continueSessionId) {
-      return refused(
-        'launch_failed',
-        'Continuing an earlier session is not supported; launch without continueSessionId.'
-      )
-    }
-    if (params.hostId?.startsWith('runtime:')) {
-      return refused('peer_offline', 'Agents cannot be started on a paired host from here.')
-    }
-    if (!isTuiAgent(params.agent)) {
-      return refused('agent_unavailable', `Unknown agent: ${params.agent}`)
-    }
-    // The dispatcher already checked the grant; this only tells the id's kind apart.
-    const id = params.workspaceId.replace(/^(worktree|folder):/, '')
-    const isFolder = store.getFolderWorkspaces().some((folder) => folder.id === id)
-    const workspace = sessionWorkspace(pluginKey, params.workspaceId, {
-      worktreeIds: isFolder ? [] : [id],
-      folderIds: isFolder ? [id] : []
-    })
-    if (!workspace) {
-      return refused('workspace_not_found', 'Workspace not found.')
-    }
-    const prompt = [params.systemPrompt, params.prompt].filter(Boolean).join('\n\n')
-    const sessionOptions = {
-      ...(params.model ? { model: params.model } : {}),
-      ...(params.effort ? { effort: params.effort } : {}),
-      ...(params.reviewed ? reviewedPermissionOption(params.agent, params.reviewed) : {})
-    }
-    const surface = params.reviewed?.surface ?? (params.interactive ? 'terminal' : undefined)
-    let cwd: string | undefined
-    let selector: string
-    if (workspace.kind === 'plugin-folder') {
-      cwd = pluginFolderPath(profileDirectory, pluginKey, workspace.name)
-      if (!existsSync(cwd)) {
-        return refused('workspace_not_found', 'Plugin folder not found.')
-      }
-      // Why floating: a plugin folder is no registered workspace, only a directory to start in.
-      selector = `id:${FLOATING_TERMINAL_WORKTREE_ID}`
-    } else {
-      selector = workspace.kind === 'folder' ? `id:folder:${workspace.id}` : `id:${workspace.id}`
-    }
-    return {
-      status: 'ready' as const,
-      workspaceKey:
-        workspace.kind === 'plugin-folder'
-          ? null
-          : workspace.kind === 'folder'
-            ? `folder:${workspace.id}`
-            : workspace.id,
-      wire: {
-        agent: params.agent,
-        target: { kind: 'existing' as const, worktree: selector },
-        presentation: 'background' as const,
-        ...(prompt ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
-        ...(Object.keys(sessionOptions).length > 0 ? { sessionOptions } : {}),
-        ...(surface ? { surface } : {}),
-        ...(cwd ? { cwd } : {})
-      }
-    }
+  const launchRequest = sessionLaunchRequests(store, host, profileDirectory)
+  const recordLaunch = async (key: string, row: LaunchRow) => {
+    await receipts.clearStop(key)
+    await launches.set(key, row)
   }
+  const chats = chatSessionLauncher(runtime, host, launches, launchRequest, recordLaunch)
+  const continues = chatContinuer(store, runtime, host, launches, profileDirectory)
 
   const rename = async (session: SessionAddress, handle: string, title: string) => {
     if (session.surface === 'chat') {
@@ -186,11 +131,18 @@ export function sessionsOwner(
     params: SessionLaunchParams,
     custodyProjectKey: string
   ): Promise<SessionLaunchResult> => {
+    await chats.settled(key)
     const recorded = await launches.get(key)
+    if (recorded && isChatLaunch(recorded)) {
+      return refused(
+        'launch_failed',
+        'This operation already started a session with different settings.'
+      )
+    }
     if (recorded?.session) {
       return startedResult(recorded, recorded.session)
     }
-    const request = launchRequest(pluginKey, params)
+    const request = await launchRequest(pluginKey, params, !recorded)
     if (request.status === 'refused') {
       if (recorded) {
         // An earlier attempt may have started it, so this cannot claim nothing did.
@@ -198,34 +150,16 @@ export function sessionsOwner(
       }
       return request
     }
-    if (!recorded && isTuiAgent(params.agent)) {
-      const settings = store.getSettings()
-      if (!isTuiAgentEnabled(params.agent, settings.disabledTuiAgents)) {
-        return refused('agent_unavailable', `${params.agent} is turned off in Settings.`)
-      }
-      if (params.reviewed && !startsAsReviewed(params.agent, params.reviewed, settings)) {
-        return refused(
-          'agent_unavailable',
-          'The permissions this agent starts with changed after they were reviewed.'
-        )
-      }
-    }
-    const unserved =
-      !recorded && request.workspaceKey ? await host.unservedReason(request.workspaceKey) : null
-    if (unserved) {
-      return refused('peer_offline', unserved)
-    }
     const row: LaunchRow = recorded ?? {
       pluginKey,
       // the requesting workstream retains custody; workspace grants are checked against its actual project.
       projectKey: custodyProjectKey,
       workspaceId: params.workspaceId,
       hostId: params.hostId ?? 'local',
-      launchId: `${Date.now()}-${digest(key).slice(0, 32)}`
+      launchId: mintLaunchId(key)
     }
     if (!recorded) {
-      await receipts.clearStop(key)
-      await launches.set(key, row)
+      await recordLaunch(key, row)
     }
     const response = await host.call('agent.launchReplay', {
       ...request.wire,
@@ -248,8 +182,10 @@ export function sessionsOwner(
     if (outcome.kind === 'terminal') {
       // The agent already runs, so a failed listing only costs the stabler id.
       const terminals = await readTerminals(host).catch(() => [])
-      sessionId =
+      sessionId = await receipts.terminalSessionId(
+        row.launchId,
         terminals.find((t) => t.handle === outcome.handle)?.quirkySessionId ?? outcome.handle
+      )
     }
     const session: StartedSession = {
       sessionId,
@@ -275,9 +211,10 @@ export function sessionsOwner(
   }
 
   const inspectLaunched = async (
-    session: SessionAddress,
-    workspaceId: string
+    row: FoundLaunch,
+    session: SessionAddress
   ): Promise<Pick<SessionInspectResult, 'state' | 'waitingReason' | 'asleep'>> => {
+    const { workspaceId } = row
     const of = (state: SessionInspectResult['state'], waitingReason: string | null = null) => ({
       state,
       waitingReason
@@ -293,7 +230,7 @@ export function sessionsOwner(
     }
     if (session.surface === 'chat') {
       const chat = (await host.chats()).find((c) => c.sessionId === session.sessionId)
-      if (!chat?.open) {
+      if (!chat || !isLaunchedChatLive(row, chat)) {
         return of('ended')
       }
       return of(chat.state, chat.state === 'waiting' ? 'Waiting for an answer.' : null)
@@ -326,14 +263,24 @@ export function sessionsOwner(
   }
 
   const open = async (pluginKey: string, projectKey: string, scope: ProjectWorkspaces) =>
-    openSessions(host, store, scope, await launchedBy(pluginKey, projectKey), profileDirectory)
+    openSessions(
+      host,
+      store,
+      scope,
+      await receipts.found(await launchedBy(pluginKey, projectKey)),
+      profileDirectory
+    )
 
   return {
     receipts,
-    children: childSessions(host, evidence, async (key) => ({
-      starting: launching.has(key),
-      launch: await launches.get(key)
-    })),
+    children: childSessions(host, evidence, async (key) => {
+      const isStarting = () => launching.has(key) || chats.isStarting(key)
+      // Asked twice, because a start that begins or settles during the lookup is not a lost one.
+      const wasStarting = isStarting()
+      const row = await launches.get(key)
+      const [launch] = row ? await receipts.found([row]) : []
+      return { starting: wasStarting || isStarting(), launch }
+    }),
 
     async recordedLaunch(pluginKey, params, custodyProjectKey) {
       const row = await launches.get(operationKey(pluginKey, custodyProjectKey, params.operationId))
@@ -366,6 +313,30 @@ export function sessionsOwner(
       return promise
     },
 
+    async startChat(pluginKey, params, custodyProjectKey) {
+      const key = operationKey(pluginKey, custodyProjectKey, params.operationId)
+      await launching.get(key)?.catch(() => {})
+      return chats.start({ key, pluginKey, params, custodyProjectKey })
+    },
+
+    async readChat(pluginKey, params) {
+      const chat = await continues.find(pluginKey, params)
+      return chat
+        ? readPluginChat(runtime, chat.row, await continues.messages(chat))
+        : { found: false }
+    },
+
+    async readReply(pluginKey, params) {
+      const chat = await continues.find(pluginKey, params)
+      return chat
+        ? readPluginChatReply(runtime, chat.row, await continues.messages(chat))
+        : { found: false }
+    },
+
+    continueChat: continues.continueChat,
+
+    accessSupport: (agent) => chatAccessSupport(runtime, agent),
+
     async stop(pluginKey, params) {
       const found = await findLaunched(pluginKey, params.projectKey, params.sessionId)
       if (!found) {
@@ -373,10 +344,12 @@ export function sessionsOwner(
       }
       const { row, session } = found
       if (session.surface === 'chat') {
-        // a hidden tab is no proof: a close hides it before the process has exited.
-        if ((await host.chats()).some((c) => c.sessionId === session.sessionId)) {
-          await host.stopChat(session.sessionId)
-        }
+        await continues.betweenMessages(session.sessionId, async () => {
+          // a hidden tab is no proof: a close hides it before the process has exited.
+          if ((await host.chats()).some((c) => c.sessionId === session.sessionId)) {
+            await host.stopChat(session.sessionId)
+          }
+        })
         return { status: 'stopped' }
       }
       await stopTerminal(host, session, row.workspaceId)
@@ -397,7 +370,7 @@ export function sessionsOwner(
       const { row, session } = found
       return {
         found: true,
-        ...(await inspectLaunched(session, row.workspaceId)),
+        ...(await inspectLaunched(row, session)),
         workspaceId: row.workspaceId,
         hostId: row.hostId
       }

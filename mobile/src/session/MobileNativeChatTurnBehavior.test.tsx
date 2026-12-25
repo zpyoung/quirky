@@ -47,6 +47,7 @@ async function draw(
           turnId,
           files: [{ path: 'src/client.ts', status: 'modified' }],
           review: { commandRan: false, otherWriters: [], reverted: [] },
+          endedAt: 1,
           ...pair
         },
         disclosureKey: turnId,
@@ -76,6 +77,31 @@ it('compares only when asked, then tells it in the words of the host', async () 
     ['agentSession.turnBehavior', expect.objectContaining({ pair, start: true })]
   ])
   expect(phone.words()).toEqual(['1 behavioral change', READY.summary])
+})
+
+it('ends with the requirements, until the host can’t be reached to check them again', async () => {
+  vi.useFakeTimers()
+  try {
+    const text = 'Other requirements: 0 not met or partly met, 2 not verified.'
+    let online = true
+    const phone = await draw(() => {
+      if (!online) {
+        throw new Error('disconnected')
+      }
+      const requirements = { state: 'objective_needed', text }
+      return { behavior: { ...READY, summary: `${READY.summary}\n${text}`, requirements } }
+    })
+    await phone.press()
+    expect(phone.words()).toEqual(['1 behavioral change', `${READY.summary}\n${text}`])
+
+    online = false
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000)
+    })
+    expect(phone.words()).toEqual(['1 behavioral change', READY.summary])
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('has the host try again after a failure', async () => {

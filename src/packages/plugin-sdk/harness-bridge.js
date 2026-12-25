@@ -75,9 +75,20 @@ const waitUntil = (until, work) =>
     new Promise((resolve) => setTimeout(resolve, Math.max(0, until - Date.now())).unref?.())
   ])
 
+/** The first entry the model still gets as it was, after the last compaction. */
+function contextStart(entries) {
+  const compacted = entries.findLastIndex(({ type }) => type === 'compaction')
+  const kept = entries.findIndex(({ id }) => id && id === entries[compacted]?.firstKeptEntryId)
+  return kept === -1 ? compacted : kept
+}
+
 /** The calls of `toolName` in earlier messages of this conversation, and what each one kept. */
 function earlierCalls(context, toolName, toolCallId) {
-  const messages = context.sessionManager.getBranch().flatMap((entry) => entry.message ?? [])
+  const entries = context.sessionManager.getBranch()
+  const messages = entries.flatMap(({ message }) => message ?? [])
+  const inContext = new Set(
+    entries.slice(Math.max(0, contextStart(entries))).flatMap(({ message }) => message ?? [])
+  )
   const results = new Map(
     messages.flatMap((message) =>
       message.role === 'toolResult' ? [[message.toolCallId, message.details]] : []
@@ -85,14 +96,25 @@ function earlierCalls(context, toolName, toolCallId) {
   )
   return messages
     .filter(({ role, content }) => role === 'assistant' && Array.isArray(content))
-    .map(({ content }) => content.filter(({ type }) => type === 'toolCall'))
-    .filter((calls) => !calls.some(({ id }) => id === toolCallId))
-    .flat()
-    .filter(({ name }) => name === toolName)
-    .map((call) => ({ toolCallId: call.id, params: call.arguments, details: results.get(call.id) }))
+    .map((message) => ({
+      calls: message.content.filter(({ type }) => type === 'toolCall'),
+      isInContext: inContext.has(message)
+    }))
+    .filter(({ calls }) => !calls.some(({ id }) => id === toolCallId))
+    .flatMap(({ calls, isInContext }) =>
+      calls
+        .filter(({ name }) => name === toolName)
+        .map(({ id, arguments: params }) => ({
+          toolCallId: id,
+          params,
+          details: results.get(id),
+          isInContext
+        }))
+    )
 }
 
 const isWanted = ({ isUseful }) => isUseful?.() !== false
+const valueOf = (value) => (typeof value === 'function' ? value() : value)
 
 class HostLink {
   constructor(modules, pi) {
@@ -106,6 +128,8 @@ class HostLink {
     this.working = new Map()
     // Undecided until Quirky answers; what happens meanwhile is kept, not lost.
     this.on = null
+    /** How Quirky says each module is set; an older one says nothing. */
+    this.settings = {}
     this.attempts = 0
     this.stopped = false
     this.ready = new Promise((resolve) => (this.setReady = resolve))
@@ -116,7 +140,8 @@ class HostLink {
   }
 
   /** `fresh` modules hear that they are connected even if they were on before. */
-  switchModules(modules, fresh) {
+  switchModules(modules, fresh, settings = {}) {
+    this.settings = settings
     const before = this.on
     this.on = new Set(modules)
     const told = []
@@ -146,7 +171,17 @@ class HostLink {
       offer.inPi = isOn ? inPi : undefined
       return
     }
-    if (isOn === (inPi === 'active') || (!inPi && !runStarts)) {
+    const description = isOn ? valueOf(tool.description) : offer.description
+    const isReworded = inPi !== undefined && description !== offer.description
+    if ((!inPi && !runStarts) || (isOn === (inPi === 'active') && !isReworded)) {
+      return
+    }
+    offer.description = description
+    if (isReworded) {
+      // Pi reads a description only as the tool is added.
+      this.pi.registerTool(this.piTool(tool))
+    }
+    if (inPi && isOn === (inPi === 'active')) {
       return
     }
     if (inPi) {
@@ -166,11 +201,14 @@ class HostLink {
     onNameTaken: _taken,
     isUseful: _useful,
     isOptional: _optional,
+    covers: _covers,
+    description,
     execute,
     ...definition
   }) {
     return {
       ...definition,
+      description: valueOf(description),
       // Two at once could each ask about the other.
       executionMode: 'sequential',
       execute: async (toolCallId, params, signal, _onUpdate, context) => {
@@ -233,7 +271,8 @@ class HostLink {
         versions: VERSIONS,
         modules: [...this.commands.keys()],
         sessionFile: context.sessionManager.getSessionFile() ?? 'none',
-        reason
+        reason,
+        settings: true
       })
     )
     socket.on('data', (chunk) => {
@@ -296,7 +335,7 @@ class HostLink {
           this.state.reports.delete(id)
         }
       }
-      this.switchModules(frame.modules, true)
+      this.switchModules(frame.modules, true, frame.settings)
       return
     }
     if (!this.scope || JSON.stringify(frame.scope) !== JSON.stringify(this.scope)) {
@@ -314,7 +353,7 @@ class HostLink {
     } else if (frame.type === 'nack') {
       this.reportRefused(frame)
     } else if (frame.type === 'modules') {
-      this.switchModules(frame.modules, false)
+      this.switchModules(frame.modules, false, frame.settings)
     } else if (frame.type === 'command') {
       void this.run(frame)
     } else if (frame.type === 'ask' && !this.working.has(frame.id)) {
@@ -530,6 +569,7 @@ export function harnessExtension(modules) {
                 return undefined
               }),
             runs: () => state.runs,
+            settings: () => link.settings[id],
             toolNames: () => pi.getAllTools().map((tool) => tool.name),
             hook: (name, handler) =>
               pi.on(name, async (event, context) => {
@@ -558,7 +598,10 @@ export function harnessExtension(modules) {
             },
             offerTool: (tool) => link.tools.push({ id, tool }),
             offeredTools: () => link.offeredTools(),
-            optionalTools: () => link.offeredTools(({ isOptional }) => isOptional === true),
+            optionalTools: () =>
+              link.offeredTools(({ isOptional }) => valueOf(isOptional) === true),
+            coveringTool: (name) =>
+              link.offeredTools(({ covers }) => covers?.includes(name) === true)[0] ?? null,
             showStatus: (text) => {
               // An answer that arrives after the module was turned off must not bring its line back.
               if (text === null || link.isOn(id)) {

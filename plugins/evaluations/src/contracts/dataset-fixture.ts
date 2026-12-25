@@ -13,30 +13,31 @@ const noRepositories: RepositoryBases = {
   }
 }
 
-/** The dataset modules over a database in memory and a secret store that works. */
-export async function openDatasetFixture() {
-  const secrets = new Map<string, string>()
-  const vault = await EvaluatorVault.create(
-    {
-      get: async (key) => ({ value: secrets.get(key) ?? null }),
-      set: async (key, value) => {
-        secrets.set(key, value)
-        return { ok: true }
-      },
-      delete: async (key) => {
-        secrets.delete(key)
-        return { ok: true }
-      }
+/** The dataset modules over a database in memory, unless told otherwise, and a secret store that works. */
+export async function openDatasetFixture(
+  db = new EvaluationsDb(null),
+  projectKey = 'project:shop'
+) {
+  const stored = new Map<string, string>()
+  const secrets: Parameters<typeof EvaluatorVault.create>[0] = {
+    get: async (key) => ({ value: stored.get(key) ?? null }),
+    set: async (key, value) => {
+      stored.set(key, value)
+      return { ok: true }
     },
-    false
-  )
-  const db = new EvaluationsDb(null)
-  const cases = new CaseStore(db, vault, 'project:shop')
+    delete: async (key) => {
+      stored.delete(key)
+      return { ok: true }
+    }
+  }
+  const vault = await EvaluatorVault.create(secrets, false)
+  const cases = new CaseStore(db, vault, projectKey)
   const partitions = new FamilyPartitions(cases, vault)
-  const workspaces = new EvaluationWorkspaces(db, 'project:shop', noRepositories)
+  const workspaces = new EvaluationWorkspaces(db, projectKey, noRepositories)
   const experiments = new DatasetExperiments(cases, partitions, vault, workspaces, noRepositories)
   return {
     db,
+    secrets,
     vault,
     cases,
     partitions,

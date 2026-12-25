@@ -61,11 +61,21 @@ export type IssueOutcome = {
   problems: ProblemFact[]
   /** A problem after the window. It doesn't change the outcome for this window. */
   laterProblem: boolean
+  /** The first problem in the window. */
+  problemAt: number | null
+  firstDeliveredAt: number | null
+  /** Runs whose reviews say something about the first delivery. */
+  firstDeliveryRunIds: readonly string[]
+  /** The last delivery that counts. */
   deliveredAt: number | null
+  /** When it was abandoned or its last pull request was closed. Null for a delivered issue. */
+  givenUpAt: number | null
   windowEndsAt: number | null
   followedUpAt: number | null
   /** Runs that count, oldest first. */
   runs: ObservedRun[]
+  /** Loops that a person linked to it. Whatever came of it may be their work. */
+  loops: number
   /** Work after the window. It is shown, but it isn't part of what this delivery cost. */
   laterRuns: number
   laterCharges: Charge[]
@@ -296,7 +306,9 @@ export function issueOutcomes(
   records: OutcomeRecords,
   { runsOfIssue, issuesOfPullRequest, pullRequestsOfRun }: Attribution,
   rule: OutcomeRule,
-  now: number
+  now: number,
+  /** Linked loops by issue. An issue in here has an outcome even without a run. */
+  loopsByIssue: ReadonlyMap<string, number> = new Map()
 ): IssueOutcome[] {
   const facts = factsBySubject(records.observations)
   const knownPullRequests = new Map(records.pullRequests.map((pr) => [pr.key, pr]))
@@ -307,9 +319,10 @@ export function issueOutcomes(
         (a.startedMs ?? Infinity) - (b.startedMs ?? Infinity) || a.runId.localeCompare(b.runId)
     )
     const live = all.filter(isLive)
-    if (live.length === 0) {
+    if (live.length === 0 && !loopsByIssue.has(issue.key)) {
       return []
     }
+    const loops = loopsByIssue.get(issue.key) ?? 0
     const own = facts.get(`issue\0${issue.key}`) ?? []
     const pullRequests = [...issuesOfPullRequest]
       .filter(([, issues]) => issues.has(issue.key))
@@ -341,9 +354,10 @@ export function issueOutcomes(
         .map((item) => ({ fact: item.fact, at: item.occurredAt })),
       ...reopenedAt(own).map((at) => ({ fact: 'reopened', at }))
     ].filter(({ at }) => firstAt !== null && at >= firstAt)
-    const problems = troubles.flatMap(({ fact, at }) =>
-      isProblem(fact) && inWindow(at) ? [fact] : []
+    const found = troubles.flatMap(({ fact, at }) =>
+      isProblem(fact) && inWindow(at) ? [{ fact, at }] : []
     )
+    const problems = found.map(({ fact }) => fact)
 
     const runs = live.filter((run) => inWindow(run.startedMs))
     const saidChecks = own.findLast(({ fact }) => fact === 'checks')?.value
@@ -355,12 +369,15 @@ export function issueOutcomes(
       : checkResults.length > 0 && checkResults.every((result) => result === 'success')
         ? 'passed'
         : 'unknown'
-    const mergedKeys = pullRequests.flatMap(({ key, mergedAt }) => (mergedAt === null ? [] : [key]))
-    const deliverer = runs.findLastIndex(({ runId }) =>
-      mergedKeys.some((key) => pullRequestsOfRun.get(runId)?.has(key))
-    )
     // A review of an earlier attempt says nothing about the one that was delivered.
-    const review = reviewVerdict(runs.slice(Math.max(0, deliverer)), facts, own)
+    const reviewedFor = (merged: readonly PullRequestOutcome[]) => {
+      const deliverer = runs.findLastIndex(({ runId }) =>
+        merged.some(({ key }) => pullRequestsOfRun.get(runId)?.has(key))
+      )
+      return runs.slice(Math.max(0, deliverer))
+    }
+    const mergedPullRequests = pullRequests.filter(({ mergedAt }) => mergedAt !== null)
+    const review = reviewVerdict(reviewedFor(mergedPullRequests), facts, own)
     const followedUpAt =
       windowEndsAt === null
         ? null
@@ -396,13 +413,26 @@ export function issueOutcomes(
         kind: charge.kind,
         cost: chargeCost(charge)
       }))
-    const liveCharges = [
+    const loopCharges = Array.from({ length: loops }, (_, index) => ({
+      id: `loop:${issue.key}:${index}`,
+      at: null,
+      kind: 'loop',
+      cost: { currency: null, micros: null, quality: 'unavailable' as const }
+    }))
+    const liveCharges: Charge[] = [
       ...live.flatMap(runCharge),
+      ...loopCharges,
       ...extra.filter((charge) => isLiveCharge(charge.kind))
     ]
     const experimentRuns = all.filter((run) => !isLive(run))
     const minutes = own.filter(({ fact }) => fact === 'human-minutes')
     const abandonedAt = own.findLast(({ fact }) => fact === 'abandoned')?.occurredAt ?? null
+    const closedAt = pullRequests.flatMap(
+      ({ key }) =>
+        (facts.get(`pull-request\0${key}`) ?? []).findLast(
+          ({ fact, value }) => fact === 'state' && value === 'closed'
+        )?.occurredAt ?? []
+    )
     return [
       {
         key: issue.key,
@@ -425,10 +455,18 @@ export function issueOutcomes(
         review,
         problems: [...new Set(problems)],
         laterProblem: troubles.some(({ fact, at }) => isProblem(fact) && !inWindow(at)),
+        problemAt: earliest(found.map(({ at }) => at)),
+        firstDeliveredAt: firstAt,
+        firstDeliveryRunIds: reviewedFor(
+          mergedPullRequests.filter(({ mergedAt }) => mergedAt === firstAt)
+        ).map(({ runId }) => runId),
         deliveredAt,
+        givenUpAt:
+          firstAt !== null ? null : (abandonedAt ?? closedAt.toSorted((a, b) => b - a)[0] ?? null),
         windowEndsAt,
         followedUpAt,
         runs,
+        loops,
         laterRuns: live.length - runs.length,
         laterCharges: liveCharges.filter(({ at }) => !inWindow(at)),
         experimentRuns,
