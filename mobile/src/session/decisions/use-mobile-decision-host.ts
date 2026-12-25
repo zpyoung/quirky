@@ -13,7 +13,8 @@ const NO_CARDS: readonly AgentSessionQueuedMessage[] = []
 export function useMobileDecisionHost(
   chat: MobileStructuredAgentSessionArgs,
   state: Pick<StructuredAgentSessionState, 'fence' | 'submissions'>,
-  queuedMessages: readonly AgentSessionQueuedMessage[] | null | undefined
+  queuedMessages: readonly AgentSessionQueuedMessage[] | null | undefined,
+  isWorking: boolean
 ): MobileDecisionHost | null {
   const { client, sessionId, hostSupport, sourceIdentity: hostKey = '' } = chat
   const { fence, submissions } = state
@@ -48,8 +49,9 @@ export function useMobileDecisionHost(
               answer,
               delivery: (messageId) => viewReplyDelivery(messageId, { submissions, cards })
             },
-            turnUndo
+            turnUndo,
+            isWorking
           },
-    [answer, cards, hostKey, sessionId, submissions, support, turnUndo]
+    [answer, cards, hostKey, isWorking, sessionId, submissions, support, turnUndo]
   )
 }

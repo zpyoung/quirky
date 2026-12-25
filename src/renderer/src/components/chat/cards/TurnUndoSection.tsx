@@ -1,9 +1,10 @@
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import type { TurnUndoRow } from '../../../../../shared/turn-undo-card'
+import { useChatTurnEnv } from '../turn/chat-turn-env'
 import { TurnChangesCardNote } from './TurnChangesCardNote'
 import { TurnChangesFileRow } from './TurnChangesFileRow'
-import { undoneWords, undoReasonWords, undoWords } from './turn-undo-wording'
+import { undoneWords, undoReasonWords, undoStopWords, undoWords } from './turn-undo-wording'
 import type { TurnUndoControls } from './use-turn-undo'
 
 /** Asks what undoing would do; for one file when it has a path, else for all of the turn. */
@@ -16,6 +17,7 @@ export function TurnUndoButton({
   path?: string
   label?: string
 }): React.JSX.Element {
+  const { isWorking = false } = useChatTurnEnv()
   const isChecking = flow.step.at === 'checking'
   return (
     <Button
@@ -23,7 +25,7 @@ export function TurnUndoButton({
       variant={path === undefined ? 'outline' : 'ghost'}
       size="xs"
       className="shrink-0"
-      disabled={isChecking}
+      disabled={isChecking || isWorking}
       aria-busy={isChecking}
       {...(path === undefined
         ? {}
@@ -99,10 +101,23 @@ export function TurnUndoSection({
   )
 }
 
-/** How much of Pi's part of the turn is undone; nothing until some of it is. */
-export function TurnUndoNote({ rows }: { rows: readonly TurnUndoRow[] }): React.JSX.Element | null {
+/** How much of Pi's part of the turn is undone, and what the rest of it waits for. */
+export function TurnUndoNote({
+  rows,
+  isOpen
+}: {
+  rows: readonly TurnUndoRow[]
+  /** Some of it can still be undone. */
+  isOpen: boolean
+}): React.JSX.Element {
+  const { isWorking = false } = useChatTurnEnv()
   const undone = rows.filter(({ state }) => state === 'undone').length
-  return undone === 0 ? null : (
-    <TurnChangesCardNote>{undoneWords(undone, rows.length)}</TurnChangesCardNote>
+  return (
+    <>
+      {undone > 0 && <TurnChangesCardNote>{undoneWords(undone, rows.length)}</TurnChangesCardNote>}
+      {isOpen && isWorking && (
+        <TurnChangesCardNote>{undoStopWords({ ok: false, reason: 'busy' })}</TurnChangesCardNote>
+      )}
+    </>
   )
 }

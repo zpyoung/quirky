@@ -238,7 +238,7 @@ export function TurnChangesReviewCard({
           </Button>
         </div>
       )}
-      {sections && <TurnUndoNote rows={sections.pi} />}
+      {sections && <TurnUndoNote rows={sections.pi} isOpen={sections.isOpen} />}
       {undo && !sections && (
         <TurnChangesCardNote>
           {translate(

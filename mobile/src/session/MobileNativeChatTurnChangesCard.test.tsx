@@ -46,7 +46,8 @@ function draw(
   files: TurnChangesFile[],
   review: Partial<TurnChangesReview> = {},
   gates: HostStatusGates | null = null,
-  turnUndo: TurnUndoCaller | null = null
+  turnUndo: TurnUndoCaller | null = null,
+  isWorking = false
 ) {
   const item: AgentJournalRenderItem = {
     itemId: 'changes-1',
@@ -68,7 +69,7 @@ function draw(
       { value: gates },
       createElement(
         MobileDecisionHostContext.Provider,
-        { value: { ...decisionHost().connected, turnUndo } },
+        { value: { ...decisionHost().connected, turnUndo, isWorking } },
         createElement(MobileNativeChatMessage, {
           message,
           turnChanges: selectMobileTurnChanges([item]).get(message.id)
@@ -288,6 +289,14 @@ describe('undoing Pi’s edits from the phone', () => {
     const undo = hostNodes(renderer.root, 'Pressable').find((node) => textIn(node).includes('Undo'))
     expect(undo?.props.disabled).toBe(true)
     expect(words(renderer)).toContain('Your Mac is offline. Undo is available when it reconnects.')
+  })
+
+  it('can’t be pressed while Pi works, and says so', () => {
+    const { caller } = undoingHost({ ok: true, files: [] })
+    const renderer = draw(FILES, review, UNDO_GATES, caller, true)
+    const undo = hostNodes(renderer.root, 'Pressable').find((node) => textIn(node).includes('Undo'))
+    expect(undo?.props.disabled).toBe(true)
+    expect(words(renderer)).toContain('Pi is still working. Undo is available when it finishes.')
   })
 
   it('shows what an undo did and offers nothing more once all of it is undone', () => {

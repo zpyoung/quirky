@@ -13,7 +13,11 @@ import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useMobileNativeChatDisclosure } from './mobile-native-chat-disclosure-store'
 import { scaledType } from './mobile-native-chat-message-styles'
 import type { MobileTurnChanges } from './mobile-native-chat-turn-changes'
-import { mobileUndoneWords, mobileUndoReason } from './turn-undo/mobile-turn-undo-wording'
+import {
+  mobileUndoBusyWords,
+  mobileUndoneWords,
+  mobileUndoReason
+} from './turn-undo/mobile-turn-undo-wording'
 import { MobileTurnUndoConfirm } from './turn-undo/MobileTurnUndoConfirm'
 import { useMobileTurnUndo, type MobileTurnUndo } from './turn-undo/use-mobile-turn-undo'
 
@@ -98,7 +102,7 @@ function EditedByPi({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const isBusy = undo.step.at === 'checking' || undo.step.at === 'undoing'
-  const isDisabled = isBusy || !undo.isOnline
+  const isDisabled = isBusy || !undo.isOnline || undo.isWorking
   const undone = rows.filter(({ state }) => state === 'undone').length
   const note = [styles.note, scaledType(typography.metaSize, fontScale)]
   return (
@@ -152,6 +156,9 @@ function EditedByPi({
             'Your Mac is offline. Undo is available when it reconnects.'
           )}
         </Text>
+      ) : null}
+      {isOpen && undo.isOnline && undo.isWorking ? (
+        <Text style={note}>{mobileUndoBusyWords(t)}</Text>
       ) : null}
       <MobileTurnUndoConfirm undo={undo} />
     </>

@@ -46,18 +46,21 @@ const env: ChatTurnEnv = {
   onSendComments: undefined,
   hostServesV1ChatMethods: true
 }
+const workingEnv: ChatTurnEnv = { ...env, isWorking: true }
 
 function show({
   paths,
   undo,
   review = {},
   isOlderHost = false,
+  isWorking = false,
   answers = []
 }: {
   paths: string[]
   undo: TurnUndoCardFile[]
   review?: Partial<TurnChangesReview>
   isOlderHost?: boolean
+  isWorking?: boolean
   /** What the host says to each undo and preview, in order. */
   answers?: unknown[]
 }): void {
@@ -89,7 +92,7 @@ function show({
     }
   }
   render(
-    <ChatTurnEnvContext.Provider value={env}>
+    <ChatTurnEnvContext.Provider value={isWorking ? workingEnv : env}>
       <ChangesCard item={item} />
     </ChatTurnEnvContext.Provider>
   )
@@ -226,6 +229,25 @@ describe('a turn’s card where Pi’s edits can be undone', () => {
     expect(screen.getByText(/^Not undone\. The same or neighboring lines/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Undo in src/a.ts' })).toBeNull()
     expect(button('Undo in src/b.ts')).toBeInTheDocument()
+  })
+
+  it('waits for a running turn, and says so only where something can still be undone', async () => {
+    const waiting = 'Pi is still working. Undo is available when it finishes.'
+    const paths = ['src/a.ts', 'src/b.ts', 'src/c.ts']
+    show({ paths, undo: paths.map(proven), isWorking: true })
+
+    expect(await screen.findByRole('button', { name: 'Undo all' })).toBeDisabled()
+    expect(button('Undo in src/a.ts')).toBeDisabled()
+    expect(screen.getByText(waiting)).toBeInTheDocument()
+
+    cleanup()
+    show({
+      paths: ['src/a.ts'],
+      undo: [{ path: 'src/a.ts', state: 'undone' }],
+      isWorking: true
+    })
+    expect(await screen.findByText("Pi's edits to 1 file are undone.")).toBeInTheDocument()
+    expect(screen.queryByText(waiting)).toBeNull()
   })
 
   it('says why no file of the turn can be undone', async () => {

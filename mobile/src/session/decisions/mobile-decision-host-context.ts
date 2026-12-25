@@ -10,6 +10,8 @@ export type MobileDecisionHost = {
   surface: ViewReplySurface
   /** Null while the phone can't reach the chat's computer. */
   turnUndo: TurnUndoCaller | null
+  /** The chat's agent is running, and may still change files. */
+  isWorking: boolean
 }
 
 /** Null where nothing can answer, which leaves every decision to be read. */

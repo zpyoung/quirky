@@ -7,11 +7,14 @@ export type MobileTurnUndo = Pick<TurnUndoFlow, 'start' | 'confirm' | 'again' | 
   step: TurnUndoStep
   /** False while the phone can't reach the computer that holds the files. */
   isOnline: boolean
+  /** The chat's agent is running, and the computer undoes nothing until it stops. */
+  isWorking: boolean
 }
 
 /** One turn's undo. It outlives a reconnect, so a press whose answer was lost can be asked about. */
 export function useMobileTurnUndo(turnId: string): MobileTurnUndo {
-  const caller = useContext(MobileDecisionHostContext)?.turnUndo ?? null
+  const host = useContext(MobileDecisionHostContext)
+  const caller = host?.turnUndo ?? null
   const latest = useRef<TurnUndoCaller | null>(caller)
   useLayoutEffect(() => {
     latest.current = caller
@@ -19,5 +22,13 @@ export function useMobileTurnUndo(turnId: string): MobileTurnUndo {
   const flow = useMemo(() => new TurnUndoFlow(turnId, () => latest.current), [turnId])
   const step = useSyncExternalStore(flow.subscribe, flow.getStep)
   const { start, confirm, again, close } = flow
-  return { step, isOnline: caller !== null, start, confirm, again, close }
+  return {
+    step,
+    isOnline: caller !== null,
+    isWorking: host?.isWorking ?? false,
+    start,
+    confirm,
+    again,
+    close
+  }
 }
