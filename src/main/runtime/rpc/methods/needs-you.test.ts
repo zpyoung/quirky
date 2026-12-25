@@ -707,12 +707,34 @@ describe('needsYou.* methods', () => {
     expect(won).toMatchObject({ ok: true, result: { item: { answerDelivery: 'pending' } } })
     expect(lost).toMatchObject({
       ok: false,
-      error: { data: { reason: 'item_already_resolved' } }
+      error: {
+        data: {
+          reason: 'item_already_resolved',
+          item: { resolution: { surface: first }, answerDelivery: 'pending' }
+        }
+      }
     })
     expect(ledger.pendingOwnerAnswers()).toMatchObject([
       { ownerAnswer: { optionId: option[first], actor: first } }
     ])
     expect(resolutions()).toMatchObject([{ optionId: option[first] }])
+  })
+
+  it('never puts a typed plugin answer on the item the loser, the stream or Recent get', async () => {
+    const { call, itemId, resolutions, ledger } = await pluginApproval({ options: [] })
+    const heard: unknown[] = []
+    ledger.onChange((item) => heard.push(item))
+    const reply = { itemId, text: 'The vault code is 4471.' }
+
+    const won = await call('needsYou.answer', { ...reply, surface: 'phone' }, PAIRED_PHONE)
+    const lost = await call('needsYou.answer', { ...reply, surface: 'desktop' }, DESKTOP_UI)
+    const recent = await call('needsYou.recent', {}, DESKTOP_UI)
+
+    expect(lost).toMatchObject({ ok: false, error: { data: { item: { id: itemId } } } })
+    expect(recent).toMatchObject({ ok: true, result: { items: [{ id: itemId }] } })
+    expect(heard).not.toEqual([])
+    expect(JSON.stringify([won, lost, recent, heard])).not.toContain('4471')
+    expect(resolutions()).toMatchObject([{ text: reply.text }])
   })
 
   it('keeps a free-text answer across a restart and refuses a late phone', async () => {
@@ -870,6 +892,27 @@ describe('needsYou.* methods', () => {
     expect(run).not.toHaveBeenCalled()
     expect(ledger.get(itemId)?.state).toBe('direct')
     expect(resolutions()).toEqual([])
+  })
+
+  it('sends the item as it ended when the plugin withdrew it before the card closed', async () => {
+    const { call, itemId, broker } = await pluginApproval()
+    await broker.withdraw('lab.probe', { projectKey: 'project:p1', correlationId: 'corr-1' })
+
+    const late = await call(
+      'needsYou.answer',
+      { itemId, optionId: 'approve', surface: 'desktop' },
+      DESKTOP_UI
+    )
+
+    expect(late).toMatchObject({
+      ok: false,
+      error: {
+        data: {
+          reason: 'item_already_resolved',
+          item: { id: itemId, state: 'resolved', resolution: { by: 'source' } }
+        }
+      }
+    })
   })
 
   it('keeps the item open when the plugin has not resubmitted since the host started', async () => {

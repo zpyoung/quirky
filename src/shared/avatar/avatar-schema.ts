@@ -265,7 +265,8 @@ const inboxItemInputShape = {
 export const inboxItemInputSchema: z.ZodType<InboxItemInput, unknown> =
   z.looseObject(inboxItemInputShape)
 
-export const inboxItemSchema: z.ZodType<InboxItem, unknown> = z.looseObject({
+/** Spread this to add fields; intersecting `inboxItemSchema` throws on any value it degrades. */
+export const inboxItemShape = {
   ...inboxItemInputShape,
   id: z.string(),
   hostId: z.string(),
@@ -278,7 +279,9 @@ export const inboxItemSchema: z.ZodType<InboxItem, unknown> = z.looseObject({
   createdAt: z.number(),
   updatedAt: z.number(),
   resolution: needsYouResolutionSchema.nullish()
-})
+}
+
+export const inboxItemSchema: z.ZodType<InboxItem, unknown> = z.looseObject(inboxItemShape)
 
 export const avatarLogEntrySchema: z.ZodType<AvatarLogEntry, unknown> = z.looseObject({
   seq: z.number().int(),

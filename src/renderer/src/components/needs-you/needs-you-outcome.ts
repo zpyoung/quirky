@@ -62,6 +62,19 @@ export function lateAnswerMessage(winner: NeedsYouItem | null): string {
   }
 }
 
+/** A plugin takes its answer on its own schedule, so an accepted one may still be waiting for it. */
+function sentMessage(item: NeedsYouItem, answer: string): string {
+  const plugin = item.origin?.workspaceLabel
+  return item.answerDelivery === 'pending' && plugin
+    ? translate(
+        'components.needsYou.sentAwaitingPickup',
+        'Sent “{{answer}}”. Waiting for {{plugin}} to pick it up.',
+        // the label Recent and the phone quote, not this button's past tense
+        { answer: item.resolution?.answerLabel ?? answer, plugin }
+      )
+    : translate('components.needsYou.sent', 'Sent “{{answer}}”.', { answer })
+}
+
 export type AnswerAction = {
   pending: boolean
   /** Why the last send failed; the item stays so you can try again. */
@@ -85,14 +98,7 @@ export function useNeedsYouAnswer(
       setPending(true)
       setError(null)
       answerNeedsYouItem(host, item.id, answer)
-        .then(() =>
-          onOutcome({
-            kind: 'sent',
-            message: translate('components.needsYou.sent', 'Sent “{{answer}}”.', {
-              answer: sentLabel
-            })
-          })
-        )
+        .then((answered) => onOutcome({ kind: 'sent', message: sentMessage(answered, sentLabel) }))
         .catch((caught: unknown) => {
           if (caught instanceof NeedsYouAlreadyResolvedError) {
             onOutcome({ kind: 'late', message: lateAnswerMessage(caught.item) })

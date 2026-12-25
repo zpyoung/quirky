@@ -288,6 +288,17 @@ export class NeedsYouLedger {
       this.deps.persistence.changeOwnerAnswers(ids, (current) =>
         scrubbedOwnerAnswer(current, state, at)
       )
+      for (const id of ids) {
+        // the answer is already settled; a throw would tell the broker the write failed
+        try {
+          this.publish(id)
+        } catch (error) {
+          this.warn('a settled answer could not be published', {
+            itemId: id,
+            error: String(error)
+          })
+        }
+      }
     }
   }
 
