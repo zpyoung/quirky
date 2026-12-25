@@ -210,8 +210,9 @@ export class PairedLiveResourceStreams {
     }
   }
 
+  /** For when the host quits, which a device takes like a lost connection: it keeps its view. */
   close(): void {
-    this.streams.forEach((stream) => this.finish(stream, 'released'))
+    this.streams.forEach((stream) => this.finish(stream))
   }
 
   /** A device's own disconnected streams make way first. They only save it a snapshot. */

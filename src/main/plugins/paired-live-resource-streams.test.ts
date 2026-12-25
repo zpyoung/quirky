@@ -350,6 +350,16 @@ describe('rights', () => {
     expect(view.last()).toMatchObject({ status: 'live' })
   })
 
+  it('leaves the last view on the device while the host restarts', async () => {
+    const view = followPaired(phone)
+    await settle()
+    phone.isDown = true
+    host.workflows.close()
+    await settle(RECONNECT_MS)
+    expect(view.last()).toMatchObject({ status: 'connecting' })
+    expect(view.build()).toEqual({ title: 'Nightly', status: 'running' })
+  })
+
   it('closes an open stream when the reader loses the project', async () => {
     const view = followPaired(phone)
     await settle()
