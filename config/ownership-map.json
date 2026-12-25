@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 2,
-  "sourceRevision": "e177eaca4a19a439705275b3f929d29243f55fc4",
+  "revision": 3,
+  "sourceRevision": "7e3c3f6cbcaf36385b0a035d03ce92e443aeefc9",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -68,12 +68,12 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "c127f0f185f1e186c9385cd12e71d8881abb1f0b1550d82db5e32ec31c98ccc7"
+            "digest": "60daba13e116072359f078eb9458389d6ce0025d99d0ebaa34869b8f84fb38ca"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
             "declares": ["startOutcome", "provide.operations.get"],
-            "digest": "e205fdfd9032e7d5e0896702cfda82515454845b68e06a4e5a7c6159e7289ab7"
+            "digest": "fde7aaf1b01530841ab69f3e52432fbae473313125516fc1ed5d04fb86caed6c"
           },
           {
             "path": "plugins/pipelines/src/contracts/pipelines-exports-v1.ts",
@@ -132,7 +132,7 @@
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
             "declares": ["scopeAcquireResult", "scopeReleaseResult"],
-            "digest": "d89d06f28b14e0e102178395ead8d863607050c61a9e07d718302bf1b864a4ed"
+            "digest": "3a2c718264a5efd03ee090a2df52b6d053d040f6dab8fa163d469df001f15813"
           },
           {
             "path": "src/main/plugins/plugin-execution-leases.ts",
@@ -163,6 +163,7 @@
           "domain": "workstreams",
           "paths": [
             "plugins/workstreams/src/providers/scope-provider.ts",
+            "plugins/workstreams/src/providers/scope-lease-renewal.ts",
             "plugins/workstreams/src/domain/workstream-close.ts",
             "plugins/workstreams/src/domain/workstream-completion.ts"
           ]
@@ -210,7 +211,7 @@
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",
             "declares": ["scope.decision.settled"],
-            "digest": "d89d06f28b14e0e102178395ead8d863607050c61a9e07d718302bf1b864a4ed"
+            "digest": "3a2c718264a5efd03ee090a2df52b6d053d040f6dab8fa163d469df001f15813"
           }
         ],
         "provider": {
@@ -268,7 +269,7 @@
           {
             "path": "plugins/pipelines/src/engine/stage-advance.ts",
             "declares": ["advanceCurrentStage"],
-            "digest": "daae391c774ff07953a4cd4d61da2745edfa209fbd82550ad7da6262cf0b8263"
+            "digest": "011a57f51a23b67fc46240c854d21a3b8f509900e4fddcc756ca8c2804ecd592"
           },
           {
             "path": "plugins/pipelines/src/engine/stage-transitions.ts",
@@ -277,7 +278,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "3b5d3c53d158b084742aa8528dd6aad64ad92a2c98f7e8728756e5dd2108d418"
+            "digest": "32b02324d32ca9c9ad9ff10464861f6051bffe5e6c20be29cb35214b4b78c6f8"
           }
         ],
         "provider": {
