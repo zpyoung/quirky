@@ -7,23 +7,37 @@ export type PiToolEnding = {
   errorClass?: TrajectoryToolErrorClass
 }
 
-// Pi reports a failed call as text only, so its fixed phrases are read here and go no further.
-const FAILURES: [RegExp, TrajectoryToolErrorClass][] = [
-  [/^Validation failed for tool /, 'invalid_input'],
-  [/\bCommand timed out after \d+ seconds?\b/, 'timeout'],
-  [/\bCommand exited with code \d+\b/, 'nonzero_exit'],
-  [/\b(?:ENOENT|ENOTDIR)\b/, 'not_found'],
-  [/\b(?:EACCES|EPERM)\b/, 'permission_denied']
+// Pi reports a failed call as text only, so its fixed phrases are read here and go no further. A
+// command's own output may hold the same words, so only the place Pi writes them in counts.
+const NEVER_VALID = [
+  /^(?:Validation failed|Invalid arguments) for tool "/,
+  /^Tool call "[^"]*" was not executed: /
+]
+const LAST_LINE: [RegExp, TrajectoryToolErrorClass][] = [
+  [/^Command exited with code -?\d+$/, 'nonzero_exit'],
+  [/^Command timed out after [\d.]+ seconds?(?:\. The shell exited with code .*)?$/, 'timeout'],
+  [/\bError code: (?:ENOENT|ENOTDIR)\.$/, 'not_found'],
+  [/\bError code: (?:EACCES|EPERM)\.$/, 'permission_denied']
+]
+const FIRST_WORD: [RegExp, TrajectoryToolErrorClass][] = [
+  [/^(?:ENOENT|ENOTDIR): /, 'not_found'],
+  [/^(?:EACCES|EPERM): /, 'permission_denied']
 ]
 const PHRASE_CHARACTERS = 2048
 
-/** Pi puts its phrase at the start, or after a command's output. */
-function reportedText(result: unknown): string {
+function failureOf(result: unknown, ran: boolean): TrajectoryToolErrorClass {
   const blocks = list(member(result, 'content')).flatMap(
     (block) => text(member(block, 'text')) ?? []
   )
-  const [first = '', last = ''] = [blocks[0], blocks.at(-1)]
-  return `${first.slice(0, PHRASE_CHARACTERS)}\n${last.slice(-PHRASE_CHARACTERS)}`
+  const start = (blocks[0] ?? '').slice(0, PHRASE_CHARACTERS)
+  if (!ran) {
+    return NEVER_VALID.some((phrase) => phrase.test(start)) ? 'invalid_input' : 'blocked'
+  }
+  const last = (blocks.at(-1) ?? '').slice(-PHRASE_CHARACTERS).split('\n').at(-1) ?? ''
+  const found =
+    LAST_LINE.find(([phrase]) => phrase.test(last)) ??
+    FIRST_WORD.find(([phrase]) => phrase.test(start))
+  return found?.[1] ?? 'other'
 }
 
 export function piToolEnding(
@@ -39,12 +53,7 @@ export function piToolEnding(
   if (!registered) {
     return { outcome: 'failure', errorClass: 'unknown_tool' }
   }
-  const said = reportedText(event.result)
-  const known = FAILURES.find(([phrase]) => phrase.test(said))?.[1]
-  if (known === 'timeout') {
-    return { outcome: 'timeout', errorClass: 'timeout' }
-  }
   // Pi times every call it runs. One it never ran, and didn't refuse itself, was blocked.
-  const blocked = known !== 'invalid_input' && event.durationMs === undefined
-  return { outcome: 'failure', errorClass: blocked ? 'blocked' : (known ?? 'other') }
+  const errorClass = failureOf(event.result, event.durationMs !== undefined)
+  return { outcome: errorClass === 'timeout' ? 'timeout' : 'failure', errorClass }
 }
