@@ -437,6 +437,30 @@ describe('pipeline handoffs', () => {
     }
   )
 
+  it.each(['open', 'ended'] as const)(
+    'reviews again when the owner allows another round after a reviewer that is %s took its rejection back',
+    async (session) => {
+      const f = new OneOffPipelineRun()
+      await f.start({
+        handoff: { policy: 'continue' },
+        gate: { kind: 'reviewer' },
+        rounds: { mode: 'check-then-fix', max: 1, check: { prompt: 'Review it.' }, fix: {} }
+      })
+      await f.review(0, 'fail')
+      await f.review(0, 'pass')
+      expect((await f.handOver(0)).outcome).toBe('needs-approval')
+      if (session === 'ended') {
+        f.loseSession()
+      }
+      await f.answer('more-rounds')
+      await f.tick()
+      expect(f.starts.map(({ role }) => role)).toEqual(['check', 'check'])
+      expect(f.stage.relaunches).toBe(0)
+      await f.review(1, 'pass')
+      expect((await f.handOver(1)).outcome).toBe('passed')
+    }
+  )
+
   it('ignores a reviewer that reports after its fixer started, when only the fixer has a handoff', async () => {
     const f = new OneOffPipelineRun()
     await f.start({
