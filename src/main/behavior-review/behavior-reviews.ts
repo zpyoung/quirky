@@ -32,6 +32,8 @@ export type ReviewRequest = {
   key: string
   projectKey: string
   comparison: BehaviorComparison
+  /** The reader named a repository, so what is approved in the compared workspace isn't about it. */
+  anyWorkspace?: boolean
 }
 
 type Job = {
@@ -68,7 +70,9 @@ export class BehaviorReviews {
   ): Promise<BehaviorReviewState> {
     // First, since the grant can end while the analyzer looks for the runs.
     const ask = this.askAs(request, reader)
-    const runs = await this.jobs.get(request.key)?.gaps?.readableRuns(ask)
+    const runs = request.anyWorkspace
+      ? null
+      : await this.jobs.get(request.key)?.gaps?.readableRuns(ask)
     const allowed = await this.admitted(request, reader)
     const known = this.jobs.get(request.key)
     if (!allowed.available) {
@@ -88,7 +92,7 @@ export class BehaviorReviews {
       this.jobs.delete(request.key)
       this.jobs.set(request.key, job)
       // Nothing may wait between the check of the grant and this answer.
-      return this.answerOf(job, ask, runs ?? null)
+      return request.anyWorkspace ? job.state : this.answerOf(job, ask, runs ?? null)
     }
     if (!start) {
       return { state: 'idle' }
@@ -243,8 +247,10 @@ export class BehaviorReviews {
         job.abort.signal.throwIfAborted()
         job.state = explorer ? { ...state, explorer } : state
         job.gaps = new RequirementGaps(comparison, state.review, this.now)
-        // Whoever is waiting for the comparison asks again soon, and often finds the results there.
-        job.gaps.refresh(ask)
+        if (!job.request.anyWorkspace) {
+          // Whoever is waiting for the comparison asks again soon, and often finds the results there.
+          job.gaps.refresh(ask)
+        }
       } else if (state.state !== 'idle') {
         job.state = state
       }

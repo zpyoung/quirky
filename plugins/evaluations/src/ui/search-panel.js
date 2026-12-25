@@ -1,5 +1,5 @@
+import { copyText } from '@quirky/plugin-sdk/copy-text'
 import { attemptFolderWork } from './attempt-folder-work.js'
-import { copyText } from './copy-text.js'
 import { button } from './datasets-view.js'
 import { el } from './element.js'
 import { panelRequests } from './panel-requests.js'

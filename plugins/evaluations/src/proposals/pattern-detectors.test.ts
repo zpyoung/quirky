@@ -27,11 +27,13 @@ const review = (at: number, changes: Partial<PatternTask['looks'][number]> = {})
 
 /** The signals of one pattern, one for each attempt. */
 function find(pattern: string, changes: Partial<PatternTask>) {
+  const attempts = changes.attempts ?? [attempt('first')]
   const signals = detectPatterns({
-    attempts: [attempt('first')],
+    attempts,
     looks: [],
     reviewedAt: [],
     deliveredAt: null,
+    deliveryRunIds: new Set(attempts.map(({ runId }) => runId)),
     isSettled: true,
     ...changes
   })

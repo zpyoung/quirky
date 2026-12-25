@@ -161,6 +161,14 @@ it('starts nothing for a pair the turn no longer has, and names the one it has',
   expect(analyzer.asked).toEqual([])
 })
 
+it('says that changes were reverted when only Undo took one back', async () => {
+  const undo = { files: [{ path: 'a.ts', state: 'undone' as const }] }
+  const { settled } = harness({ body: changes({ review: { ...reviewed, undo } }) })
+  await expect(settled()).resolves.toMatchObject({
+    behavior: { summary: expect.stringContaining('Some of these changes were reverted') }
+  })
+})
+
 it('names two writers and a reverted change without saying who wrote what', async () => {
   const { settled } = harness({
     body: changes({

@@ -1,10 +1,10 @@
+import { frozenInputProblem } from '../../packages/plugin-sdk/handoff'
 import { COMPARISON_METRIC_LIMIT } from '../../packages/plugin-sdk/objective-comparison'
 import type { SetupRunPolicy } from '../quirky-yaml-hook-types'
 import { TUI_AGENT_DISPLAY_NAMES } from '../tui-agent-display-names'
 import { raceMetrics } from './adaptive-objective'
 import type { LoopBudgetRefusal } from './loop-budget-allocation'
 import type { LoopExternalEffect } from './loop-checkpoint'
-import { copyProblem } from './loop-copy-problem'
 import { hasRubric } from './loop-config-capabilities'
 import { RACE_NEEDS_ADAPTIVE } from './loop-race-config'
 import type { LoopConfig, LoopState } from './loop-types'
@@ -217,8 +217,10 @@ export function raceStartRefusal(facts: RaceStartFacts): RaceRefusal | null {
 
 const copyText =
   (code: CopyRefusalCode) =>
-  (number: string): string =>
-    `Every worker needs the same inputs, but ${copyProblem(COPY_REFUSALS[code], `exact copy ${number}`)}.`
+  (number: string): string => {
+    const copy = `exact copy ${number}`
+    return `Every worker needs the same inputs, but ${frozenInputProblem(COPY_REFUSALS[code], copy) ?? `${copy} can't be used`}.`
+  }
 
 const REFUSAL_TEXT: Record<RaceRefusalCode, string | ((detail: string) => string)> = {
   'not-set-up': 'Set up competing approaches for this loop first.',

@@ -337,7 +337,7 @@ async function planHandoff(
   const [kind, body, reasons]: [StageDecisionKind, string, string[]] =
     handoff.reason === 'allowance_spent'
       ? ['attempts-exhausted', `Stage failed verification after ${state.attempts} attempt(s).`, []]
-      : ['handoff-paused', handoffPausedBody(stage, config, handoff), [handoff.reason]]
+      : ['handoff-paused', handoffPausedBody(stage, handoff), [handoff.reason]]
   return fileLaunchDecision(deps, run, stage, kind, body, reasons)
 }
 

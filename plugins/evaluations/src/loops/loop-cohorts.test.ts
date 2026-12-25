@@ -65,6 +65,15 @@ it('calls nothing better while the unknown outcomes could undo it', () => {
   expect(only([...many(40, 'fresh'), ...sameDark]).state).toBe('no-clear-difference')
 })
 
+it('names no policy on a difference that the plugin’s other comparisons would call unclear', () => {
+  const same = (confirmed: number) => [
+    ...many(confirmed, 'same', {}, continues),
+    ...many(20 - confirmed, 'broken', { outcome: FAILED }, continues)
+  ]
+  expect(only([...many(20, 'fresh'), ...same(13)]).state).toBe('no-clear-difference')
+  expect(only([...many(20, 'fresh'), ...same(5)]).state).toBe('ahead')
+})
+
 it('counts loops without a class of work against the policy they used', () => {
   const failed = many(20, 'same', { outcome: FAILED }, continues)
   const unlinked = many(10, 'dark', { outcome: UNKNOWN, taskClass: null, risk: null })

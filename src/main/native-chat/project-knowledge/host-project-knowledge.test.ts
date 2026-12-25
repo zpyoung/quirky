@@ -1,5 +1,8 @@
+import { realpathSync, symlinkSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { KnowledgeRefusal } from '../../../shared/project-knowledge/project-knowledge'
+import { hasPersistedStructuredAgentSessionStore } from '../agent-session-journal/journal-host-database'
 import {
   CHAT,
   openCheckPlanChat,
@@ -132,6 +135,34 @@ describe('learning', () => {
     failedAt = Date.now() + 60_000
     await expect(chat.selected()).resolves.toEqual([])
     expect((await chat.entry(lesson)).holds).toEqual([{ reason: 'check-failing', checkId: 'unit' }])
+  })
+
+  it('counts an edit however the agent named the file, and none outside the workspace', async () => {
+    const plan = await openFixedRegression()
+    const host = openKnowledgeHost()
+    const linked = join(host.stateDirectory, 'linked')
+    symlinkSync(plan.directory, linked)
+    const chat = host.chat(CHAT, { id: 'repo-1::/first', directory: linked })
+    host.checks.set(CHAT, checkedBy(plan))
+    const real = join(realpathSync(plan.directory), 'src/retry.ts')
+    const shownBy = async (file: string) => {
+      const id = kept(await chat.propose({ ...LESSON, text: `Seen as ${file}.`, checkId: 'unit' }))
+      chat.worksOn({ files: [file] })
+      await chat.review()
+      return chat.entry(id)
+    }
+    for (const file of [
+      'file://elsewhere/src/retry.ts',
+      join(host.stateDirectory, 'src/retry.ts')
+    ]) {
+      expect((await shownBy(file)).status, file).toBe('provisional')
+    }
+    for (const file of ['@src/retry.ts', real, `file://${real}`, join(linked, 'src/retry.ts')]) {
+      await expect(shownBy(file), file).resolves.toMatchObject({
+        basis: 'verified',
+        conditions: [{ kind: 'symbol-gone', path: 'src/retry.ts', symbol: 'retryImport' }]
+      })
+    }
   })
 
   it('is not shown by a pass whose fix was undone, only by the pass of a new fix', async () => {
@@ -655,6 +686,29 @@ describe('a person’s say', () => {
     await chat.change(add)
     expect((await chat.read(id)).entries.map((each) => each.id)).not.toContain(id)
     expect((await chat.read(id)).history).toEqual({ id, events: [] })
+  })
+
+  it('drops what a removed project knew from every file of the store, and nothing of another', async () => {
+    const { host, chat, id } = await openLearned()
+    const [one, two] = [host.folder('one'), host.folder('two')]
+    const [gone, kept] = [host.chat('chat-2', one), host.chat('chat-3', two)]
+    await gone.change({ kind: 'add', id: 'kn_in-folder-1', entry: words('canary-gone.') })
+    await kept.change({ kind: 'add', id: 'kn_in-folder-2', entry: words('canary-kept.') })
+    host.forgetProject(one.id)
+    expect(host.storedBytes().includes('canary-gone')).toBe(false)
+    expect(host.storedBytes().includes(one.id)).toBe(false)
+    expect((await kept.read()).entries).toHaveLength(1)
+    await expect(chat.entry(id)).resolves.toMatchObject({ status: 'active' })
+  })
+
+  it('keeps the chat host needed while a folder’s entry is left, even with every chat gone', async () => {
+    const host = openKnowledgeHost()
+    const folder = host.folder('one')
+    const chat = host.chat('chat-1', folder)
+    await chat.change({ kind: 'add', id: 'kn_in-folder-1', entry: words('Keep it short.') })
+    expect(hasPersistedStructuredAgentSessionStore(host.stateDirectory)).toBe(true)
+    host.forgetProject(folder.id)
+    expect(hasPersistedStructuredAgentSessionStore(host.stateDirectory)).toBe(false)
   })
 
   it('tells every chat of the project, and no other, how many proposals still wait', async () => {

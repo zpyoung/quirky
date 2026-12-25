@@ -1,4 +1,4 @@
-import { copyText } from './copy-text.js'
+import { copyText } from '@quirky/plugin-sdk/copy-text'
 import { createObservedRequirements } from './observed-requirements.js'
 import {
   clockText,

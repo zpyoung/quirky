@@ -1,5 +1,7 @@
 import {
   createHandoff,
+  frozenInputNumber,
+  frozenInputProblem,
   resolveHandoffPolicy,
   type HandoffEffect,
   type HandoffItem,
@@ -11,8 +13,7 @@ import {
   staleReferenceReason,
   type LoopAttempt
 } from '../../shared/fork-loops/loop-checkpoint'
-import { copyProblem } from '../../shared/fork-loops/loop-copy-problem'
-import { exactCopyNumber, type LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
+import type { LoopHandoffConfig } from '../../shared/fork-loops/loop-handoff'
 import { loopHandoffRule } from '../../shared/fork-loops/loop-handoff-rule'
 import { errorMessage, resolvePane } from './loop-agent-session'
 import { isSessionNewSince, workingLoop } from './loop-agent-sessions'
@@ -444,12 +445,13 @@ export class LoopIterationHandoff {
     if (reason === 'allowance_unknown') {
       return heldBy(`the loop has a limit on ${subject}, and what it spent so far is unknown`)
     }
-    const copy = exactCopyNumber(subject)
-    if (copy !== null) {
-      return heldBy(copyProblem(reason, `exact copy ${copy}`))
-    }
-    const label = this.items.find(({ id }) => id === subject)?.label ?? subject
-    return heldBy(`${reason.replaceAll('_', ' ')}${label ? ` (${label})` : ''}`)
+    const place = frozenInputNumber(subject)
+    const copy = place === null ? null : `exact copy ${place}`
+    const label = copy ?? this.items.find(({ id }) => id === subject)?.label ?? subject
+    return heldBy(
+      (copy && frozenInputProblem(reason, copy)) ??
+        `${reason.replaceAll('_', ' ')}${label ? ` (${label})` : ''}`
+    )
   }
 }
 

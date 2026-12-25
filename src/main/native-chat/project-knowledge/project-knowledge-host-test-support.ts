@@ -245,6 +245,7 @@ export function openKnowledgeHost(stateDirectory = temp()) {
       git(directory, 'worktree', 'add', '--quiet', '-b', branch, other)
       return { id: `repo-1::/${branch}`, directory: other }
     },
+    forgetProject: (key: string): void => running.knowledge.forgetProject(key),
     /** What a restarted host knows: only what the last one stored. */
     restart: (): void => {
       closeTestJournalHostDatabase(stateDirectory)
