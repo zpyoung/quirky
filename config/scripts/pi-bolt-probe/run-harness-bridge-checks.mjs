@@ -12,19 +12,31 @@ import {
   packPiBolt
 } from './harness-bridge-host.mjs'
 import { checkPlanCases, FILES } from './check-plan-cases.mjs'
+import { readExpectedResults } from './expected-results.mjs'
 import { pinnedContextCases } from './pinned-context-checks.mjs'
+import { presentReportCases } from './present-report-checks.mjs'
+import { readVersions } from './probe-run.mjs'
 
 // Allowed throughout, so modules that only read also run on a build with no committed report.
 const ON = { modules: ['run-summary'], allowUntested: true }
-const ALL_MODULES = ['run-summary', 'check-plan', 'trajectory', 'pinned-context']
+const ALL_MODULES = [
+  'run-summary',
+  'check-plan',
+  'trajectory',
+  'pinned-context',
+  'tool-selection',
+  'present'
+]
 const SUMMARY = 'status:quirky:run-summary'
 const UNTESTED_VERSION = '1.99.0'
 
-function toolCallIn(text) {
-  return text.startsWith('{') ? JSON.parse(text) : { name: 'bash', input: { command: 'true' } }
+function toolCallsIn(text) {
+  return /^[{[]/.test(text)
+    ? [JSON.parse(text)].flat()
+    : [{ name: 'bash', input: { command: 'true' } }]
 }
 
-/** The tool call a message spells out as JSON, or a bare one, then an answer that repeats it. */
+/** The tool calls a message spells out as JSON, or a bare one, then an answer that repeats it. */
 function reply({ body }) {
   const said = body.messages.flatMap(({ role, content }) =>
     role === 'user'
@@ -35,7 +47,7 @@ function reply({ body }) {
   )
   return said.at(-1).type === 'tool_result'
     ? { text: `answered: ${said.findLast(({ type }) => type === 'text').text}` }
-    : { toolCalls: [toolCallIn(said.at(-1).text)] }
+    : { toolCalls: toolCallsIn(said.at(-1).text) }
 }
 
 const SPEAKS_ANOTHER_VERSION = `
@@ -91,6 +103,23 @@ export default (pi) => {
     }
   } })
 }
+`
+/** What a lost answer leads to: the same message at once, and again after Quirky answered it. */
+const SENDS_AGAIN = `
+import { appendFileSync } from 'node:fs'
+import { Socket } from 'node:net'
+import extension from './pi-bolt'
+const { write } = Socket.prototype
+Socket.prototype.write = function (chunk, ...rest) {
+  const [, module] = /^{"type":"(?:request|event)".*?"module":"([^"]+)"/.exec(String(chunk)) ?? []
+  if (module) {
+    write.call(this, chunk)
+    setTimeout(() => this.writable && write.call(this, chunk), 200)
+    appendFileSync(process.env.PI_CODING_AGENT_DIR + '/sent-again', module + ' ')
+  }
+  return write.call(this, chunk, ...rest)
+}
+export default extension
 `
 const STAYS_SILENT_ON_REQUEST = `
 import { existsSync } from 'node:fs'
@@ -153,6 +182,107 @@ async function stillAnswers(chat) {
   await chat.send(question)
   assert.equal(await chat.reply(), `answered: ${question}`)
 }
+
+const FINDER = 'quirky_find_tools'
+const PI_TOOLS = ['read', 'bash', 'edit', 'write', 'grep', 'find']
+const TOGETHER_REPORT = {
+  title: 'Retries',
+  summary: 'Retries now stop.',
+  sections: [{ status: [{ label: 'Retry', state: 'ok' }] }]
+}
+
+const everyModuleTogether = (title, options) => ({
+  ...options,
+  title,
+  chat: { files: FILES },
+  async run(chat) {
+    const strip = async () =>
+      Object.fromEntries(
+        await Promise.all(
+          ALL_MODULES.map(async (id) => [id, (await chat.agentData(`status:quirky:${id}`))?.head])
+        )
+      )
+    const stripShows = (what, expected) =>
+      eventually(`the strip to show ${what}`, async () => {
+        const lines = await strip()
+        return ALL_MODULES.every((id) =>
+          expected[id] ? lines[id]?.startsWith(expected[id]) : lines[id] === undefined
+        )
+      })
+    const editing = (content) => ({
+      name: 'write',
+      input: { path: 'src/retry.js', content: `${content}\n` }
+    })
+    const edit = (content) => chat.send(JSON.stringify(editing(content)))
+    const pinsSent = () =>
+      JSON.stringify(chat.requests().at(-1)).split('pin: with others').length - 1
+    const sends = async (tools, pins) => {
+      await stillAnswers(chat)
+      const sent = chat
+        .requests()
+        .at(-1)
+        .tools.map(({ name }) => name)
+      assert.deepEqual(sent.toSorted(), tools.toSorted())
+      assert.equal(pinsSent(), pins)
+    }
+    const chooses = (args, answer) =>
+      chat.send(`/quirky-tools ${args}`, async () =>
+        answer.test((await chat.agentData('notice:latest'))?.head ?? '')
+      )
+    const reports = async () =>
+      (await chat.rows()).flatMap(({ body }) => (body.kind === 'visual' ? [body.title] : []))
+    const lines = {
+      'check-plan': 'Checks: 0 of 2 passed',
+      trajectory: 'Activity trace: Quirky isn’t collecting',
+      'tool-selection': 'Tools for: explore'
+    }
+    const narrowed = ['read', 'grep', 'find', FINDER]
+
+    await chat.decide('extension', { modules: ALL_MODULES, allowUntested: true })
+    await chat.start()
+    const pin = { kind: 'pin', id: 'pin-1', text: 'pin: with others', scope: 'chat' }
+    const pinned = chat.change({ ...pin, section: 'working', required: false })
+    assert.equal(pinned.ok, true)
+    await sends([...PI_TOOLS, 'present'], 1)
+    await chooses('explore', /Tools for: explore\. Held back: bash, edit, write\./)
+    await chooses('pin present', /present is one of Quirky’s own tools/)
+    const presenting = { name: 'present', input: TOGETHER_REPORT }
+    await chat.send(JSON.stringify([editing('one'), presenting]))
+    await stripShows('a line for each module that has one', {
+      ...lines,
+      'run-summary': '2 runs · 3 tool calls'
+    })
+    assert.deepEqual(await reports(), ['Retries'])
+    await sends([...narrowed, 'present'], 1)
+    await chat.send(JSON.stringify({ name: FINDER, input: { query: 'edit a file' } }))
+    await sends([...narrowed, 'edit', 'present'], 1)
+
+    await chat.stop()
+    await chat.start()
+    await sends([...narrowed, 'present'], 1)
+    await chat.send(JSON.stringify(presenting))
+    assert.deepEqual(await reports(), ['Retries', 'Retries'])
+
+    await chat.decide('extension', { modules: ['run-summary', 'pinned-context', 'present'] })
+    await edit('two')
+    await stripShows('only the modules that are on', { 'run-summary': '8 runs · 9 tool calls' })
+    await sends([...PI_TOOLS, 'present'], 1)
+
+    await chat.decide('extension', { modules: ['check-plan', 'trajectory', 'tool-selection'] })
+    await edit('three')
+    await stripShows('the modules that came back', lines)
+    await sends(narrowed, 0)
+
+    await chat.decide('extension', {}, 'decline')
+    await edit('four')
+    await stripShows('nothing', {})
+    await sends(PI_TOOLS, 0)
+    if (options) {
+      const sentAgain = new Set(chat.readAgentFile('sent-again').trim().split(' '))
+      assert.deepEqual([...sentAgain].toSorted(), ALL_MODULES.toSorted())
+    }
+  }
+})
 
 const cases = [
   ...checkPlanCases,
@@ -413,65 +543,12 @@ const cases = [
     }
   },
   ...pinnedContextCases({ reply, untestedVersion: UNTESTED_VERSION }),
-  {
-    title: 'every module works in one chat, and turning some off leaves the others as they were',
-    chat: { files: FILES },
-    async run(chat) {
-      const strip = async () =>
-        Object.fromEntries(
-          await Promise.all(
-            ALL_MODULES.map(async (id) => [id, (await chat.agentData(`status:quirky:${id}`))?.head])
-          )
-        )
-      const stripShows = (what, expected) =>
-        eventually(`the strip to show ${what}`, async () => {
-          const lines = await strip()
-          return ALL_MODULES.every((id) =>
-            expected[id] ? lines[id]?.startsWith(expected[id]) : lines[id] === undefined
-          )
-        })
-      const edit = (content) =>
-        chat.send(
-          JSON.stringify({
-            name: 'write',
-            input: { path: 'src/retry.js', content: `${content}\n` }
-          })
-        )
-      const pinsSent = () =>
-        JSON.stringify(chat.requests().at(-1)).split('pin: with others').length - 1
-
-      await chat.decide('extension', { modules: ALL_MODULES, allowUntested: true })
-      await chat.start()
-      const pin = { kind: 'pin', id: 'pin-1', text: 'pin: with others', scope: 'chat' }
-      const pinned = chat.change({ ...pin, section: 'working', required: false })
-      assert.equal(pinned.ok, true)
-      await edit('one')
-      await stripShows('a line for each module that has one', {
-        'run-summary': '1 run · 1 tool call',
-        'check-plan': 'Checks: 0 of 2 passed',
-        trajectory: 'Activity trace: Quirky isn’t collecting'
-      })
-      assert.equal(pinsSent(), 1)
-
-      await chat.decide('extension', { modules: ['run-summary', 'pinned-context'] })
-      await edit('two')
-      await stripShows('only the modules that are on', { 'run-summary': '2 runs · 2 tool calls' })
-      assert.equal(pinsSent(), 1)
-
-      await chat.decide('extension', { modules: ['check-plan', 'trajectory'] })
-      await edit('three')
-      await stripShows('the modules that came back', {
-        'check-plan': 'Checks: 0 of 2 passed',
-        trajectory: 'Activity trace: Quirky isn’t collecting'
-      })
-      assert.equal(pinsSent(), 0)
-
-      await chat.decide('extension', {}, 'decline')
-      await edit('four')
-      await stripShows('nothing', {})
-      assert.equal(pinsSent(), 0)
-    }
-  }
+  everyModuleTogether(
+    'every module works in one chat, and turning some off leaves the others as they were'
+  ),
+  everyModuleTogether('no module does a thing twice when each message arrives again', {
+    extension: () => buildExtension(SENDS_AGAIN)
+  })
 ]
 
 /** The released Quirky can't read this plugin's manifest, so its engine check has to come first. */
@@ -511,25 +588,37 @@ async function runHarnessBridgeChecks(command, releasedSource, print = console.l
       print(`✗ ${outdated}\n    ${error.message}`)
     }
     const shipped = await buildExtension()
-    for (const {
-      title,
-      run,
-      reportedVersion,
-      extension: other,
-      releasedPlugin,
-      chat: own
-    } of cases) {
+    const versions = await readVersions(command)
+    const tested =
+      versions !== null &&
+      readExpectedResults(path.join(import.meta.dirname, 'results'), versions).recorded !== null
+    if (!tested) {
+      print('– No report cases: Quirky has no results for this build, so it keeps `present` off')
+    }
+    for (const { title, run, extension: other, releasedPlugin, chat: own, ...options } of [
+      ...cases,
+      ...(tested ? presentReportCases : [])
+    ]) {
       const extension = other ? await other() : shipped
-      const chat = await openHost(host, {
-        command,
-        extension,
-        reply,
-        reportedVersion,
-        ...own,
-        ...(releasedPlugin ? { released: released.piBoltManifest } : {})
-      })
+      const open = (more) =>
+        openHost(host, {
+          command,
+          extension,
+          reply,
+          ...options,
+          ...own,
+          ...more,
+          ...(releasedPlugin ? { released: released.piBoltManifest } : {})
+        })
+      const chat = await open()
+      const others = []
+      const openAnother = async (more) => {
+        const another = await open(more)
+        others.push(another)
+        return another
+      }
       try {
-        await run(chat, { extension, released })
+        await run(chat, { extension, released, host, openAnother })
         print(`✓ ${title}`)
       } catch (error) {
         failures += 1
@@ -537,7 +626,9 @@ async function runHarnessBridgeChecks(command, releasedSource, print = console.l
           `✗ ${title}\n    ${error.message}\n    ${[...chat.log, ...(await chat.statusRows())].join('\n    ')}`
         )
       } finally {
-        await chat.close()
+        for (const each of [...others, chat]) {
+          await each.close()
+        }
       }
     }
   } finally {

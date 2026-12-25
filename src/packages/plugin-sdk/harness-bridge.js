@@ -74,8 +74,27 @@ const waitUntil = (until, work) =>
     new Promise((resolve) => setTimeout(resolve, Math.max(0, until - Date.now())).unref?.())
   ])
 
+/** The calls of `toolName` in earlier messages of this conversation, and what each one kept. */
+function earlierCalls(context, toolName, toolCallId) {
+  const messages = context.sessionManager.getBranch().flatMap((entry) => entry.message ?? [])
+  const results = new Map(
+    messages.flatMap((message) =>
+      message.role === 'toolResult' ? [[message.toolCallId, message.details]] : []
+    )
+  )
+  return messages
+    .filter(({ role, content }) => role === 'assistant' && Array.isArray(content))
+    .map(({ content }) => content.filter(({ type }) => type === 'toolCall'))
+    .filter((calls) => !calls.some(({ id }) => id === toolCallId))
+    .flat()
+    .filter(({ name }) => name === toolName)
+    .map((call) => ({ toolCallId: call.id, params: call.arguments, details: results.get(call.id) }))
+}
+
 class HostLink {
-  constructor(modules) {
+  constructor(modules, pi) {
+    this.pi = pi
+    this.tools = []
     this.state = processState()
     this.commands = new Map(modules.map(({ id }) => [id, new Map()]))
     this.connected = new Map(modules.map(({ id }) => [id, []]))
@@ -111,6 +130,74 @@ class HostLink {
       }
     }
     void Promise.all(told).then(this.setReady)
+    this.tools.forEach((offer) => quietly(() => this.syncTool(offer)))
+  }
+
+  /** Gives Pi a tool while its module is on. It is first added as a run starts, when the other
+   *  extensions have added theirs: Pi keeps the tool of the extension it loaded first, which is this
+   *  one, and never says that another had the name. */
+  syncTool(offer, runStarts = false) {
+    const { id, tool, inPi } = offer
+    const isOn = this.on?.has(id) ?? false
+    if (inPi === 'name-taken') {
+      offer.inPi = isOn ? inPi : undefined
+      return
+    }
+    if (isOn === (inPi === 'active') || (!inPi && !runStarts)) {
+      return
+    }
+    if (inPi) {
+      const active = this.pi.getActiveTools().filter((name) => name !== tool.name)
+      offer.inPi = inPi === 'active' ? 'withdrawn' : 'active'
+      this.pi.setActiveTools(offer.inPi === 'active' ? [...active, tool.name] : active)
+    } else if (this.pi.getAllTools().some(({ name }) => name === tool.name)) {
+      offer.inPi = 'name-taken'
+      tool.onNameTaken()
+    } else {
+      offer.inPi = 'active'
+      this.pi.registerTool(this.piTool(tool))
+    }
+  }
+
+  piTool({ onNameTaken: _onNameTaken, execute, ...definition }) {
+    return {
+      ...definition,
+      // Two at once could each ask about the other.
+      executionMode: 'sequential',
+      execute: async (toolCallId, params, signal, _onUpdate, context) => {
+        const { text, details, isError } = await execute(params, {
+          toolCallId,
+          signal,
+          earlierCalls: () => earlierCalls(context, definition.name, toolCallId)
+        })
+        return { content: [{ type: 'text', text }], details, isError }
+      }
+    }
+  }
+
+  /** Another branch of the chat brings back the tools that were on there, even of a module that is off. */
+  branchChanged() {
+    for (const offer of this.tools) {
+      if (offer.inPi === 'active' || offer.inPi === 'withdrawn') {
+        const isActive = this.pi.getActiveTools().includes(offer.tool.name)
+        offer.inPi = isActive ? 'active' : 'withdrawn'
+        this.syncTool(offer)
+      }
+    }
+    for (const [id, listeners] of this.turnedOff) {
+      if (!this.isOn(id)) {
+        listeners.forEach(quietly)
+      }
+    }
+  }
+
+  offeredTools() {
+    const inPi = this.pi.getAllTools().map(({ name }) => name)
+    return this.tools
+      .filter((offer) =>
+        offer.inPi ? offer.inPi !== 'name-taken' : !inPi.includes(offer.tool.name)
+      )
+      .map(({ tool }) => tool.name)
   }
 
   setStatus(key, text) {
@@ -396,7 +483,7 @@ export function harnessExtension(modules) {
       if (!state.socketPath) {
         return
       }
-      const link = new HostLink(modules)
+      const link = new HostLink(modules, pi)
       pi.on('session_start', (event, context) => {
         quietly(() => link.open(context, String(event.reason ?? 'startup')))
       })
@@ -410,7 +497,9 @@ export function harnessExtension(modules) {
           waited = true
           await waitUntil(messageWaitEnd, link.ready)
         }
+        link.tools.forEach((offer) => quietly(() => link.syncTool(offer, true)))
       })
+      pi.on('session_tree', () => quietly(() => link.branchChanged()))
       pi.on('session_shutdown', () => link.shutdown())
       // Counted before any module hears of the run, and never reset, as Quirky counts them too.
       pi.on('agent_start', () => {
@@ -454,6 +543,8 @@ export function harnessExtension(modules) {
               }
               return state.kept.get(id)
             },
+            offerTool: (tool) => link.tools.push({ id, tool }),
+            offeredTools: () => link.offeredTools(),
             showStatus: (text) => {
               // An answer that arrives after the module was turned off must not bring its line back.
               if (text === null || link.isOn(id)) {

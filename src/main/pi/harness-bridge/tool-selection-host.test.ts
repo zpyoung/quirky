@@ -64,7 +64,9 @@ function ask(name: 'plan' | 'find', params: unknown, list: HarnessCapabilitySour
     capabilities: new ChatCapabilities({ ...chat, workspaceKind: 'folder' }, { plugins }, () => {}),
     reported: () => [],
     command: () => {},
-    note: () => {}
+    note: () => {},
+    views: null,
+    toolStarted: async () => {}
   })
 }
 const find = (query: string) =>

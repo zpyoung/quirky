@@ -49,6 +49,10 @@ Socket.prototype.write = function (chunk, ...rest) {
   if (/^{"type":"(hello|request|event)"/.test(String(chunk))) {
     bridge = this
     appendFileSync(file('frames'), chunk)
+    if (existsSync(file('send-again'))) {
+      write.call(this, chunk)
+      setTimeout(() => this.writable && write.call(this, chunk), 100)
+    }
   }
   return write.call(this, chunk, ...rest)
 }

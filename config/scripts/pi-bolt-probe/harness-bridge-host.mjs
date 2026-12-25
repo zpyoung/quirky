@@ -53,6 +53,9 @@ export { discoverPlugins } from './src/main/plugins/plugin-discovery'
 export { HARNESS_MODULE_CONTRACTS } from './src/shared/harness-bridge/harness-module-contracts'
 export { invokePluginCommand } from './src/main/plugins/plugin-command-invocation'
 export { pluginHarnessCapabilities } from './src/main/plugins/plugin-harness-capabilities'
+export { StructuredAgentSessionVisuals } from './src/main/native-chat/agent-session-wire/structured-agent-session-visuals'
+export { projectChatTurns } from './src/renderer/src/components/chat/chat-turns'
+export { projectStructuredItemsToNativeChat } from './src/shared/structured-agent-session-projection'
 `
 
 // What an older Quirky does with a plugin folder, and how its clients read a chat.
@@ -173,6 +176,20 @@ export function commitAll(folder, init) {
   }
 }
 
+/** A git worktree with one commit, beside the repository it belongs to. */
+function addWorktree(root) {
+  const repository = path.join(root, 'repository')
+  const worktree = path.join(root, 'project')
+  mkdirSync(repository)
+  writeFileSync(path.join(repository, 'README.md'), 'a repository\n')
+  commitAll(repository, 'init')
+  execFileSync('git', ['worktree', 'add', '--quiet', worktree], {
+    cwd: repository,
+    stdio: 'ignore'
+  })
+  return worktree
+}
+
 /** The user's own extension: it must keep working, and it gives a case two commands to use. */
 const USER_EXTENSION = `
 export default (pi) => {
@@ -181,6 +198,22 @@ export default (pi) => {
   pi.registerCommand('new-session', { description: '', handler: async (_args, ctx) => { await ctx.newSession() } })
 }
 `
+
+/** One more extension of the user's, whose command goes back to the first answer of the chat. */
+export const BRANCHES_BACK = `
+export default (pi) => {
+  pi.registerCommand('branch-back', { description: '', handler: async (_args, ctx) => {
+    const replies = ctx.sessionManager.getEntries().filter(({ message }) => message?.role === 'assistant')
+    await ctx.navigateTree(replies[0].id)
+    ctx.ui.setStatus('branched', 'back at ' + Date.now())
+  } })
+}
+`
+export async function branchBack(chat) {
+  const returned = async () => (await chat.agentData('status:branched'))?.head
+  const before = await returned()
+  await chat.send('/branch-back', async () => (await returned()) !== before)
+}
 
 /**
  * One chat of the Pi-Bolt plugin on a host of its own: real approvals, launch, session and
@@ -191,6 +224,8 @@ export default (pi) => {
  * `released` is the manifest of an older Pi-Bolt plugin to use instead of this one.
  * `userExtension` is the code of the user's own extension, and `ownExtension` one more of theirs.
  * `capabilities` is what the host lets the chat read, and `workspaceKind` is `folder` unless given.
+ * `worktree` runs the chat in a real git worktree. Without `showsViews` it has no host that can show
+ * a view.
  * `keepRecentTokens` is how much of the conversation a compaction leaves alone.
  * `api` is the format of the model requests; in any but the default the model can only refuse them.
  * `model` adds to what Pi knows of the stand-in.
@@ -207,7 +242,10 @@ export async function openHost(
     userExtension = USER_EXTENSION,
     ownExtension,
     capabilities = { plugins: null },
-    workspaceKind = 'folder',
+    worktree = false,
+    workspaceKind = worktree ? 'git-worktree' : 'folder',
+    showsViews = true,
+    sessionId: firstChat = FIRST_CHAT,
     files = {},
     repository,
     keepRecentTokens,
@@ -223,7 +261,8 @@ export async function openHost(
     return path.join(root, name)
   }
   const rootDir = folder('plugin/extension') && path.join(root, 'plugin')
-  const [agentDir, project, bin] = ['agent', 'project', 'bin'].map(folder)
+  const [agentDir, bin] = ['agent', 'bin'].map(folder)
+  const project = worktree ? addWorktree(root) : folder('project')
   const ownExtensions = folder('agent/extensions')
   const launchLog = path.join(root, 'launches')
   const program = path.join(bin, HARNESS_ID)
@@ -287,6 +326,7 @@ export async function openHost(
     settings: readFileSync(path.join(agentDir, 'settings.json'), 'utf8')
   })
   const before = ownFiles()
+  const projectBefore = JSON.stringify(readTree(project))
 
   const shipped =
     structuredClone(released) ??
@@ -361,6 +401,7 @@ export async function openHost(
     CREATE TABLE proof_commands (params TEXT NOT NULL);
     CREATE TRIGGER proof_command AFTER INSERT ON journal_harness_commands
       BEGIN INSERT INTO proof_commands VALUES (NEW.params); END;`)
+  const visuals = new host.StructuredAgentSessionVisuals({ fence: () => 1 })
   const harnessRecords = new host.HarnessBridgeRecords(() => journalDatabase)
   const chats = []
   let workspace = project
@@ -401,6 +442,8 @@ export async function openHost(
       now: 1_800_000_000_000
     })
     let chain = []
+    const rig = await host.openProviderTimelineRig({ agent, sessionId })
+    const views = visuals.reportViews(sessionId, async () => rig.journal)
     const context = {
       deps: {
         ...(contextResources ? { contextResources } : {}),
@@ -422,9 +465,12 @@ export async function openHost(
       }),
       deliverLifecycle: () => {},
       followUps: host.createStructuredAgentSessionDispatchFollowUps({ host: () => null, logger }),
-      host: () => ({ checkPlan: checks, publishChildWorkEvidence: () => {} })
+      host: () => ({
+        checkPlan: checks,
+        reportViews: () => (showsViews ? views : null),
+        publishChildWorkEvidence: () => {}
+      })
     }
-    const rig = await host.openProviderTimelineRig({ agent, sessionId })
     // As the real host does: told of every commit, whether or not a module is on.
     const observeChecks = () => checks.observe(sessionId, rig.journal)
     rig.journal.observeCommits(observeChecks)
@@ -451,6 +497,9 @@ export async function openHost(
 
     return {
       log,
+      sessionId,
+      views,
+      projectUnchanged: () => JSON.stringify(readTree(project)) === projectBefore,
       /** Quirky's own reading of the chat's checks, which needs no module. */
       checks: () => checks.of(sessionId),
       /** What a restarted Quirky does: it knows only what the last one stored. */
@@ -595,5 +644,5 @@ export async function openHost(
       }
     }
   }
-  return openChat(FIRST_CHAT)
+  return openChat(firstChat)
 }

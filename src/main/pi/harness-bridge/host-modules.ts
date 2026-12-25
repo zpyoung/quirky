@@ -13,6 +13,7 @@ import {
   type HostModuleCall
 } from './host-module'
 import { pinnedContextModule } from './pinned-context-module'
+import { present } from './present-module'
 import { toolSelection } from './tool-selection-host'
 import { trajectoryModule } from './trajectory-module'
 
@@ -66,5 +67,6 @@ export const hostHarnessModules = (
   checkPlan,
   trajectoryModule(trace),
   pinnedContextModule(chatContext),
-  toolSelection
+  toolSelection,
+  present
 ]

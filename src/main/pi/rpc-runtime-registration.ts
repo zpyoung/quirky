@@ -38,7 +38,8 @@ function createPiRpcAdapter(
       records: new HarnessBridgeRecords(() => context.journalDatabase),
       chatContext: new ChatContext(() => context.journalDatabase, deps.contextResources),
       checkPlan: (sessionId) => context.host()?.checkPlan.of(sessionId) ?? null,
-      capabilities
+      capabilities,
+      reportViews: (sessionId) => context.host()?.reportViews(sessionId) ?? null
     },
     ...(profile ? { profile } : {}),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),

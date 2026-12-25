@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { FOLDER_GRANT, grantIssuesPlugin, PROJECT_GRANT } from './granted-plugin.mjs'
-import { buildExtension, eventually, loadHost, openHost } from './harness-bridge-host.mjs'
+import {
+  branchBack,
+  BRANCHES_BACK,
+  buildExtension,
+  eventually,
+  loadHost,
+  openHost
+} from './harness-bridge-host.mjs'
 
 const ON = { modules: ['tool-selection'], allowUntested: true }
 const STATUS = 'status:quirky:tool-selection'
@@ -85,15 +92,6 @@ export default (pi) => {
 const CODE_MODE = `
 export default (pi) => {
   pi.on('session_start', () => pi.setActiveTools([...new Set([...pi.getActiveTools(), 'codemode'])]))
-}
-`
-const BRANCHES_BACK = `
-export default (pi) => {
-  pi.registerCommand('branch-back', { description: '', handler: async (_args, ctx) => {
-    const replies = ctx.sessionManager.getEntries().filter(({ message }) => message?.role === 'assistant')
-    await ctx.navigateTree(replies[0].id)
-    ctx.ui.setStatus('branched', 'back')
-  } })
 }
 `
 /** The program \`codemode\` runs, which calls a tool from inside another tool's call. */
@@ -437,15 +435,31 @@ const cases = [
       await openChat(chat)
       await choose(chat, 'explore', /^Tools for: explore\./)
       await ask(chat, find('show issue'))
-      await chat.send(
-        '/branch-back',
-        async () => (await chat.agentData('status:branched'))?.head === 'back'
-      )
+      await branchBack(chat)
       await say(chat)
       const request = chat.requests().at(-1)
       assert.ok(!JSON.stringify(request.messages).includes(FINDER))
       assert.deepEqual(toolNames(request).slice(0, 4), ['read', 'grep', 'find', FINDER])
       assert.ok(toolNames(request).includes(SHOW))
+    }
+  },
+  {
+    title: 'going back to where the selection was on leaves it off once it was turned off',
+    ownExtension: BRANCHES_BACK,
+    async run(chat) {
+      await openChat(chat)
+      await connected(chat)
+      await choose(chat, `pin ${SHOW}`, /Pinned: quirky__issues__show/)
+      await say(chat)
+      assert.deepEqual(toolNames(chat.requests().at(-1)), [...PI_TOOLS, FINDER, SHOW])
+      await chat.decide('extension', {}, 'decline')
+      await eventually('the original tools', async () => {
+        await say(chat)
+        return !toolNames(chat.requests().at(-1)).includes(FINDER)
+      })
+      await branchBack(chat)
+      await say(chat)
+      assert.deepEqual(toolNames(chat.requests().at(-1)), PI_TOOLS)
     }
   },
   {

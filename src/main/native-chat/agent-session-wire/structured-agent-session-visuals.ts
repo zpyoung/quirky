@@ -26,6 +26,7 @@ import type { ViewSpec } from '../../../shared/view-spec/view-spec-types'
 import { journalPayload } from '../agent-session-journal/journal-payload-bounds'
 import type { JournalItemAppendOptions } from '../agent-session-journal/journal-store-contracts'
 import type { JournalResolvedItem } from '../agent-session-journal/journal-item-appender'
+import type { JournalStep } from '../agent-session-journal/journal-step-writer'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
 
@@ -45,6 +46,11 @@ export type VisualJournal = {
   ): Promise<unknown>
 }
 
+/** What a report's writer needs besides: several writes as one turn in the queue. */
+type VisualReportJournal = Pick<VisualJournal, 'itemBody' | 'runningTurn'> & {
+  appendSteps(steps: readonly JournalStep[]): Promise<unknown>
+}
+
 export type VisualRefusal =
   | { ok: false; reason: 'invalid-spec'; errors: string[] }
   | { ok: false; reason: 'not-found' | 'closed' | 'unwritable' }
@@ -57,6 +63,20 @@ export type VisualReadResult =
   | VisualRefusal
 
 export type VisualOpenInput = { spec: unknown; title?: string; placement?: 'inline' | 'pane' }
+type VisualReportInput = {
+  /** Chosen by the caller, so asking again names the same view. */
+  viewId: string
+  spec: ViewSpec
+  /** Written as an ordinary reply right above the view. */
+  summary: string
+  /** Nothing is written once this is aborted, unless the write had already begun. */
+  signal: AbortSignal
+}
+export type SessionReportViews = {
+  open(input: VisualReportInput): Promise<VisualOpenResult>
+  /** The view's revision, or null when the chat has no such view. */
+  version(viewId: string): Promise<number | null>
+}
 export type VisualUpdateInput = { viewId: string; spec: unknown }
 export type VisualPatchInput = { viewId: string; patch: unknown }
 export type VisualViewInput = { viewId: string }
@@ -71,6 +91,10 @@ export type StructuredAgentSessionVisualsDeps = {
 
 export function visualIdentity(viewId: string): AgentJournalItemIdentity {
   return { provider: 'quirky', clientMessageId: `visual:${viewId}` }
+}
+
+function summaryIdentity(viewId: string): AgentJournalItemIdentity {
+  return { provider: 'quirky', clientMessageId: `visual-summary:${viewId}` }
 }
 
 type VisualBody = AgentJournalVisualItem
@@ -103,6 +127,60 @@ export class StructuredAgentSessionVisuals {
       turnScope: runningTurnScope(journal)
     })
     return { ok: true, viewId, version: 1 }
+  }
+
+  /** The reports of one chat, whose journal is opened for each call. */
+  reportViews(sessionId: string, journal: () => Promise<VisualReportJournal>): SessionReportViews {
+    return {
+      open: async (input) => this.openReport(sessionId, await journal(), input),
+      version: async (viewId) => {
+        const settled = await journal()
+        // A write that is already in the queue decides the answer.
+        await settled.appendSteps([])
+        return versionOf(settled, viewId)
+      }
+    }
+  }
+
+  /** Opens a view and its summary once per `viewId`; a view that is already there is left alone. */
+  private async openReport(
+    sessionId: string,
+    journal: VisualReportJournal,
+    { viewId, spec, summary, signal }: VisualReportInput
+  ): Promise<VisualOpenResult> {
+    if (!this.canWrite()) {
+      return { ok: false, reason: 'unwritable' }
+    }
+    const options = { fence: this.deps.fence(sessionId), turnScope: runningTurnScope(journal) }
+    let needed = false
+    await journal.appendSteps([
+      {
+        kind: 'item',
+        options,
+        resolve: () => {
+          needed = !signal.aborted && versionOf(journal, viewId) === null
+          const written = journal.itemBody(agentJournalItemKey(summaryIdentity(viewId))) !== null
+          const blocks = [{ type: 'text' as const, text: summary }]
+          return needed && !written
+            ? {
+                identity: summaryIdentity(viewId),
+                body: { kind: 'message', role: 'assistant', blocks }
+              }
+            : null
+        }
+      },
+      {
+        kind: 'item',
+        options,
+        resolve: () => {
+          const { title } = spec
+          const body = visualBody({ viewId, version: 1, placement: 'inline', spec, title })
+          return needed ? { identity: visualIdentity(viewId), body } : null
+        }
+      }
+    ])
+    const version = versionOf(journal, viewId)
+    return version === null ? { ok: false, reason: 'not-found' } : { ok: true, viewId, version }
   }
 
   async update(
@@ -266,6 +344,11 @@ function isVisual(body: AgentJournalItemBody | null): body is VisualBody {
   return body?.kind === 'visual'
 }
 
+function versionOf(journal: Pick<VisualJournal, 'itemBody'>, viewId: string): number | null {
+  const body = journal.itemBody(agentJournalItemKey(visualIdentity(viewId)))
+  return isVisual(body) ? body.version : null
+}
+
 function visualBody(input: {
   viewId: string
   version: number
@@ -292,7 +375,7 @@ function readSpec(body: VisualBody): ViewSpec {
 }
 
 /** A visual opened mid-turn belongs to that turn, so its chip sits beside the turn's work. */
-function runningTurnScope(journal: VisualJournal): AgentJournalTurnScope {
+function runningTurnScope(journal: Pick<VisualJournal, 'runningTurn'>): AgentJournalTurnScope {
   const running = journal.runningTurn()
   return running ? { kind: 'turn', turnItemId: running.item.itemId } : AGENT_JOURNAL_THREAD_SCOPE
 }

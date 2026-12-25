@@ -22,6 +22,7 @@ export const PI_BOLT_CHECK_IDS = [
   'tool-selection',
   'parallel-edits',
   'blocked-calls',
+  'extension-tool',
   'one-continuation',
   'cancellation',
   'settled-order',
@@ -71,6 +72,12 @@ export const PI_BOLT_HARNESS_MODULES = [
     requires: ['managed-extension'],
     hooks: ['tool_call'],
     checks: ['block-edit', 'blocked-calls', 'broken-extension']
+  },
+  {
+    id: 'extension-tools',
+    requires: ['managed-extension'],
+    hooks: [],
+    checks: ['extension-tool']
   },
   {
     id: 'output-trimming',

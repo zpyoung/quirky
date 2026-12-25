@@ -50,10 +50,15 @@ until you turn them on, and the agent works the same without them:
 | `trajectory`     | Observes tool calls, model requests and children for an activity trace. Quirky [collects none yet](../../docs/readme/plugin-sdk.md#capture-from-pi-bolt), so for now it only asks whether it may. | Reads         |
 | `pinned-context` | Adds what you pin to each request, and checks what was sent.                                                                                                                                      | Makes changes |
 | `tool-selection` | [Shows the model only the tools a task needs](#choose-tools-for-a-task).                                                                                                                          | Makes changes |
+| `present`        | Gives the agent a `present` tool that shows a short report with tables and numbers.                                                                                                               | Makes changes |
 
 The checklist itself is a row Quirky writes in every chat whose repository lists
 [checks](../../docs/site/content/docs/model/quirky-yaml.mdx#checks), so it stays when `check-plan` is
 off or the chat uses another agent.
+
+`present` changes no files, but it adds a tool to what the model is sent. If another of your extensions has a tool named `present` when the
+agent starts on a message, that one stays and this one isn't added. Pi doesn't tell Quirky about a
+tool that is added later: it stays hidden until you turn `present` off and the chat starts again.
 
 Choose **Review** on **Modules inside Pi-Bolt** in Settings → Plugins. On a server with no window,
 run this there:
@@ -112,8 +117,8 @@ call, so a tool found earlier stops working when you take the grant back. A pinn
 when you grant it again. If a plugin doesn't answer, the chat keeps the tools it had from it.
 
 **This isn't a permission.** A tool that is held back still runs if the model calls it by name.
-Tools you or another extension turned on are never held back, and none is replaced: if a name is
-already taken, the chat says so.
+Tools you or another extension turned on are never held back, nor is `present`, and none is
+replaced: if a name is already taken, the chat says so.
 
 Pick a task before you start, not in the middle. Measured on the requests themselves, with a local
 stand-in for the model, exploring, verifying and reviewing sent about 28% fewer bytes and editing

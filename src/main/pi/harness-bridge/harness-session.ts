@@ -10,6 +10,7 @@ import type { ChatContextStanding } from '../../../shared/chat-context/chat-cont
 import type { ChatContext } from '../../native-chat/chat-context/chat-context'
 import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulator'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
+import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-visuals'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import { traceCollectionGate } from '../../trajectory-capture/trace-collection-gate'
 import { TraceRecorder } from '../../trajectory-capture/trace-recorder'
@@ -43,6 +44,7 @@ type HarnessSessionInput = {
   checks: () => ChatCheckPlan | null
   workspaceKind: HarnessChat['workspaceKind']
   capabilities: HarnessCapabilitySources
+  views: () => SessionReportViews | null
   logger: StructuredAgentSessionLogger
 }
 
@@ -107,6 +109,7 @@ export class HarnessSession {
         input.capabilities,
         log
       ),
+      views: input.views,
       verifyExtension: () => plan.holdsCode(),
       onConnected: (reason) => {
         if (reason === 'reload') {
@@ -191,6 +194,10 @@ export class HarnessSession {
 
   runStarted(turnId: string | null): void {
     this.bridge.runStarted(turnId)
+  }
+
+  toolStarted(toolCallId: string): void {
+    this.bridge.toolStarted(toolCallId)
   }
 
   /** Call it while the chat still takes rows, so what stayed unconfirmed is written down. */

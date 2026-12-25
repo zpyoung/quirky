@@ -82,7 +82,8 @@ async function start(beforeSpawn: () => void = () => {}) {
       records: new HarnessBridgeRecords(database),
       chatContext: new ChatContext(database),
       checkPlan: () => null,
-      capabilities: { plugins: null }
+      capabilities: { plugins: null },
+      reportViews: () => null
     },
     resolveLaunch: async () => ({
       command: '/host/bin/pi',
@@ -242,6 +243,7 @@ async function openedAfter(earlier: string) {
     lineage: { previous: null },
     checks: () => null,
     workspaceKind: 'folder',
+    views: () => null,
     capabilities: { plugins: null },
     records: new HarnessBridgeRecords(() => openTestJournalHostDatabase(stateDirectory)),
     chatContext: new ChatContext(() => openTestJournalHostDatabase(stateDirectory)),
@@ -270,7 +272,14 @@ it('takes back what an earlier process said once every module is off', async () 
   open()
   expect(chat).toEqual({
     latest: 'Pi modules are off.',
-    cleared: ['run-summary', 'check-plan', 'trajectory', 'pinned-context', 'tool-selection']
+    cleared: [
+      'run-summary',
+      'check-plan',
+      'trajectory',
+      'pinned-context',
+      'tool-selection',
+      'present'
+    ]
   })
   session.close()
 })

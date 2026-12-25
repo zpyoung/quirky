@@ -12494,6 +12494,7 @@
           "viewWhere": "Dónde se muestra",
           "waiting": "Pendiente",
           "viewKitNeeded": "Esta vista necesita chat-view@{{value0}}. Este Quirky tiene chat-view@{{value1}}. {{value2}} usará la vista integrada hasta que actualices Quirky.",
+          "modulePresent": "Permite que el agente muestre en el chat un informe breve con tablas y cifras.",
           "moduleRunSummary": "Cuenta las llamadas a herramientas de cada ejecución y muestra los totales del chat.",
           "modulePinnedContext": "Añade lo que fijas a cada solicitud y comprueba lo que se envió.",
           "moduleToolSelection": "Muestra al modelo solo las herramientas para la tarea que elijas con /quirky-tools. El modelo puede encontrar las demás y leer lo que tus plugins ofrecen para el proyecto del chat.",

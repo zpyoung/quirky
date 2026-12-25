@@ -517,6 +517,7 @@ export default harnessExtension([runSummary])
 | `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip.  |
 | `hook`       | An answer to a Pi hook that waits for one, such as `context`. Pi goes on without it if the module is off or fails. Only a module that can make changes uses it. |
 | `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                           |
+| `offerTool`  | A tool for the model, there from the next run while its module is on. A tool that already has the name keeps it, and `onNameTaken` runs instead.                |
 
 `request` is answered afresh each time, so never treat an answer as a permission. `tools` is Pi's own
 way to register tools and commands and to choose which ones are on. It keeps working while the
@@ -525,14 +526,18 @@ outlasts the extension; to hide a tool only while the module runs, return it fro
 `prepareLoadout`. Pi waits up to three seconds for a promise that `on` or `onConnected` returns,
 and holds a message no longer than that for all modules together.
 
+Quirky adds an offered tool as a run starts, so a tool other extensions add before that keeps its
+name. Pi runs the tool of the extension it loaded first, which is Quirky's, and reports no clash. A
+tool added under the same name later stays hidden until Pi starts without Quirky's.
+
 After a reconnect, Quirky sends an unanswered command again if its contract says `repeat: 'safe'`.
 Otherwise it only asks what became of it.
 
 `bridge.on` also passes Pi's read-only session tree and abort signal. `keep` holds one object across a
 reload of the extension, `runs()` is the number of the current agent run, and `toolNames()` lists the
-tools Pi has registered.
+tools Pi has registered. `offeredTools()` lists the ones from every module's `offerTool`.
 
-`pinned-context` is the module that changes requests. Quirky keeps the pins, picks what fits and hands
+`pinned-context` is the module that adds text to requests. Quirky keeps the pins, picks what fits and hands
 over one block of text for each request; the module adds it through `context` and reports what it
 finds in `before_provider_request`: entry ids, counts, a SHA-256 of the block and estimated sizes, never
 the request itself. `src/shared/chat-context/chat-context.ts` holds its types. A host can give it
@@ -551,6 +556,24 @@ change counts from the next one. A tool that isn't a declared read is named but 
 To add a module, write its contract, its handlers in
 `src/main/pi/harness-bridge/host-modules.ts`, its message types in the SDK's `harness-bridge.d.ts`,
 and its code in the plugin's `src/extension/`.
+
+#### Reports from a tool
+
+The `present` module lets the model show one short report in its own chat. Its tool asks Quirky to
+`publish` a title, a plain summary and typed sections: `metrics`, `table`, `comparison`, `code`,
+`status` or `files`. Quirky checks every field, writes the summary as an ordinary reply and draws
+the sections with the same nodes as `quirky view`, in the built-in view, plugin views
+and on phones. A report can't hold HTML, links, fields, buttons or anything that runs, and nothing
+is written to the workspace.
+
+- **Asked twice, shown once.** The view's id comes from the chat, the tool call and the report, in
+  the model's own form or as Pi changed it to fit the tool's schema. A `publish` that got no answer
+  can be sent again, and `receipt` says whether it arrived.
+- **A receipt** names the chat, the view, its revision and its template. It holds in that chat only.
+- **Templates** such as `report.v1` keep their meaning. A new look gets a new id.
+- **Where it can't be shown**, the tool tells the model to answer in text: the module is off, the
+  chat's host is older or doesn't answer, or another tool is already named `present`. Pi-Bolt's own
+  view shows the name clash in its status strip.
 
 ### Chat views
 

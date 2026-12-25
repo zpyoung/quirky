@@ -15,12 +15,14 @@ import {
   type HarnessHostFrame,
   type HarnessReply
 } from '../../../shared/harness-bridge/harness-bridge-frames'
+import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-visuals'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import { JsonlRpcPeer, type JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import type { ChatCapabilities } from './chat-capabilities'
 import type { HarnessBridgeRecords, HarnessCommandRecord } from './harness-bridge-records'
 import { HarnessCallReceipts } from './harness-call-receipts'
 import { HarnessRunTurns } from './harness-run-turns'
+import { HarnessToolStarts } from './harness-tool-starts'
 import { HarnessBridgeError, type HostHarnessModule, type HostModuleCall } from './host-module'
 
 const HELLO_TIMEOUT_MS = 10_000
@@ -36,6 +38,8 @@ export type HarnessBridgeOptions = {
   records: HarnessBridgeRecords
   checks?: () => ChatCheckPlan | null
   capabilities?: ChatCapabilities
+  /** Read for every call: the host can come later than its first chat. */
+  views?: () => SessionReportViews | null
   /** Whether the file Pi just loaded, or loaded again, still holds the approved code. */
   verifyExtension: () => boolean
   /** `reason` is Pi's own: `startup`, `reload` and so on. */
@@ -77,6 +81,7 @@ export class HarnessBridge {
   private absence: ReturnType<typeof setTimeout> | undefined
   private refused = false
   private readonly turns = new HarnessRunTurns()
+  private readonly tools = new HarnessToolStarts()
   private readonly receipts = new HarnessCallReceipts()
   /** Commands sent on this connection and still within their deadline. */
   private readonly awaiting = new Map<string, ReturnType<typeof setTimeout>>()
@@ -111,6 +116,11 @@ export class HarnessBridge {
   /** Pi began an agent run, which the host records under `turnId`. */
   runStarted(turnId: string | null): void {
     this.turns.started(turnId)
+  }
+
+  /** Pi reported a tool call, whose row is on its way to the chat. */
+  toolStarted(toolCallId: string): void {
+    this.tools.start(toolCallId)
   }
 
   readonly accept = (socket: Socket): void => {
@@ -409,7 +419,7 @@ export class HarnessBridge {
     run: number | null,
     signal: AbortSignal
   ): HostModuleCall {
-    const { records, scope, capabilities } = this.options
+    const { records, scope, capabilities, views } = this.options
     return {
       turnId,
       scope,
@@ -417,6 +427,8 @@ export class HarnessBridge {
       turnOf: (known) => this.turns.rememberedTurnOf(known, signal),
       checks: this.options.checks?.() ?? null,
       capabilities: capabilities ?? null,
+      views: views?.() ?? null,
+      toolStarted: (toolCallId) => this.tools.whenStarted(toolCallId),
       reported: (name, schema) =>
         records.eventPayloads(scope.session, contract.id, name).map((value) => schema.parse(value)),
       command: (name, command, params) =>

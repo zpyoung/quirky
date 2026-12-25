@@ -12,6 +12,7 @@ import type {
   HarnessModuleContract,
   HarnessRequestContract
 } from '../../../shared/harness-bridge/harness-module-contracts'
+import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-visuals'
 import type { ChatCapabilities } from './chat-capabilities'
 
 /** An answer the extension gets instead of a result. */
@@ -37,6 +38,10 @@ export type HostModuleCall = {
   checks: ChatCheckPlan | null
   /** What the chat's own workspace is granted, asked again each time; null where nothing can be. */
   capabilities: ChatCapabilities | null
+  /** Null where the chat has no host that can show one. */
+  views: SessionReportViews | null
+  /** Settles once the chat has the row of this tool call, or after a moment without it. */
+  toolStarted(toolCallId: string): Promise<void>
   /** The payloads this module reported under `name`, oldest first. */
   reported<T>(name: string, schema: z.ZodType<T>): T[]
   /** Stores a command, then sends it. An answer that never comes stays visible in the chat. */

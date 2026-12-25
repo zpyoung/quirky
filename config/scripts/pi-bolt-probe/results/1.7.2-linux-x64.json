@@ -3,7 +3,7 @@
   "piBoltVersion": "1.7.2",
   "piVersion": "1.11.0",
   "platform": "linux-x64",
-  "extensionBuild": "sha256:ed0dd8a85f001f031f0f63f0fceca2f667d139ab84dcff041f7995ecabd5e030",
+  "extensionBuild": "sha256:e44618ce9f175de4922233d975111afebdb7ce360024fb7f63a4f4d5f62c0059",
   "checks": [
     {
       "id": "versions",
@@ -110,6 +110,12 @@
       "status": "works"
     },
     {
+      "id": "extension-tool",
+      "title": "Tool added by an extension",
+      "model": "stand-in",
+      "status": "works"
+    },
+    {
       "id": "one-continuation",
       "title": "One continuation before settling",
       "model": "stand-in",
@@ -191,6 +197,10 @@
     },
     {
       "id": "tool-guard",
+      "available": true
+    },
+    {
+      "id": "extension-tools",
       "available": true
     },
     {

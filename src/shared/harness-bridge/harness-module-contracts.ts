@@ -6,12 +6,13 @@ import { z } from 'zod'
 import { contextRequestReportSchema } from '../chat-context/chat-context'
 import { checkEvidenceSchema, verificationChecklistSchema } from '../verification-checklist'
 import type { PI_BOLT_HARNESS_MODULES } from '../pi-bolt-harness-compatibility'
+import { REPORT_TEMPLATE_IDS } from './present-report'
 import { TOOL_SELECTION_CONTRACT } from './tool-selection-contract'
 import { TRAJECTORY_CONTRACT } from './trajectory-module-contract'
 
 type ProbedModuleId = (typeof PI_BOLT_HARNESS_MODULES)[number]['id']
 
-/** A question the extension asks the host. It never changes anything, so it may be asked again. */
+/** What the extension asks of the host. Asking the same again never does a thing twice. */
 export type HarnessRequestContract<P = unknown, R = unknown> = {
   params: z.ZodType<P>
   result: z.ZodType<R>
@@ -101,12 +102,52 @@ export const PINNED_CONTEXT_CONTRACT = {
   commands: {}
 } as const satisfies HarnessModuleContract
 
+/** Proof that a report is in this chat: one view of one session, at one revision. */
+const viewReceipt = z.object({
+  v: z.literal(1),
+  session: z.string(),
+  viewId: z.string(),
+  version: z.number().int().positive(),
+  template: z.enum(REPORT_TEMPLATE_IDS)
+})
+
+/** The same call and report always name the same view, however often they are sent. */
+const presentCall = z.object({ callId: z.string().min(1).max(1024), report: z.unknown() })
+
+export const PRESENT_CONTRACT = {
+  id: 'present',
+  name: 'Reports',
+  // It gives the model a tool, which changes what every request of the chat sends.
+  access: 'write',
+  // The tool is added in `before_agent_start`.
+  needs: ['extension-tools', 'turn-context'],
+  requests: {
+    publish: {
+      params: presentCall,
+      result: z.discriminatedUnion('status', [
+        z.object({ status: z.literal('shown'), receipt: viewReceipt }),
+        z.object({
+          status: z.literal('refused'),
+          errors: z.array(z.object({ path: z.string(), message: z.string() }))
+        }),
+        /** This chat can't show views; nothing was written. */
+        z.object({ status: z.literal('unavailable') })
+      ])
+    },
+    /** What became of an earlier `publish`, answered after every write that was ahead of it. */
+    receipt: { params: presentCall, result: z.object({ receipt: viewReceipt.nullable() }) }
+  },
+  events: {},
+  commands: {}
+} as const satisfies HarnessModuleContract
+
 export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
   RUN_SUMMARY_CONTRACT,
   CHECK_PLAN_CONTRACT,
   TRAJECTORY_CONTRACT,
   PINNED_CONTEXT_CONTRACT,
-  TOOL_SELECTION_CONTRACT
+  TOOL_SELECTION_CONTRACT,
+  PRESENT_CONTRACT
 ]
 
 export function harnessModuleContract(id: string): HarnessModuleContract | undefined {

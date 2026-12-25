@@ -67,8 +67,13 @@ export type PiBoltStandIn = {
 
 const quote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`
 
-/** `chatView` keeps the plugin's view declared; it then draws nothing until the copy is packed. */
-export function createPiBoltStandIn({ version = '1.5.0', chatView = false } = {}): PiBoltStandIn {
+/** `chatView` keeps the plugin's view declared; it then draws nothing until the copy is packed.
+ *  `platform` is what the program says it was built for. */
+export function createPiBoltStandIn({
+  version = '1.5.0',
+  platform = 'darwin-arm64',
+  chatView = false
+} = {}): PiBoltStandIn {
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'quirky-e2e-pi-bolt-')))
   const binDir = path.join(root, 'bin')
   const agentDir = path.join(root, 'pi-agent')
@@ -103,7 +108,7 @@ export function createPiBoltStandIn({ version = '1.5.0', chatView = false } = {}
   // Absolute node and script paths, so the wrapper needs nothing from PATH to run.
   writeFileSync(
     command,
-    `#!/bin/sh\nPI_BOLT_STAND_IN_VERSION=${quote(version)} exec ${quote(process.execPath)} ${quote(STUB_SCRIPT)} "$@"\n`
+    `#!/bin/sh\nPI_BOLT_STAND_IN_VERSION=${quote(version)} PI_BOLT_STAND_IN_PLATFORM=${quote(platform)} exec ${quote(process.execPath)} ${quote(STUB_SCRIPT)} "$@"\n`
   )
   chmodSync(command, 0o755)
 

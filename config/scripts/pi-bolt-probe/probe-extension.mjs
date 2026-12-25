@@ -1,6 +1,7 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { registerClaudeHooks } from './claude-hooks.mjs'
+import { registerExtensionToolCommand } from './extension-tool-check.mjs'
 import { registerLifecycleHooks } from './lifecycle-hooks.mjs'
 import { registerLocalHooks } from './local-hooks.mjs'
 import { registerToolSelection } from './tool-selection-hooks.mjs'
@@ -47,4 +48,5 @@ export default function probeExtension(realPi) {
   registerLocalHooks(pi, probe)
   registerClaudeHooks(pi, probe)
   registerToolSelection(pi, probe)
+  registerExtensionToolCommand(pi, probe)
 }

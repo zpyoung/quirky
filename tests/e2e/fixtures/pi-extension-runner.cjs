@@ -1,0 +1,51 @@
+'use strict'
+
+// Runs a real Pi extension inside the Pi-Bolt stand-in: the hooks, tools and statuses Quirky's own
+// extension uses, and nothing more of Pi.
+
+const { pathToFileURL } = require('node:url')
+
+/** The extension in `file`, or one that does nothing when there is none. */
+async function runPiExtension(file, { sessionFile, messages, setStatus }) {
+  const listeners = new Map()
+  const tools = new Map()
+  let active = new Set()
+  const context = {
+    sessionManager: {
+      getSessionFile: () => sessionFile,
+      getBranch: () => messages().map((message) => ({ type: 'message', message }))
+    },
+    ui: { setStatus }
+  }
+  const pi = {
+    on: (name, listener) => listeners.set(name, [...(listeners.get(name) ?? []), listener]),
+    registerCommand: () => {},
+    registerTool(tool) {
+      tools.set(tool.name, tool)
+      active.add(tool.name)
+    },
+    getAllTools: () => [...tools.values()].map(({ name }) => ({ name })),
+    getActiveTools: () => [...active],
+    setActiveTools: (names) => {
+      active = new Set(names)
+    }
+  }
+  const emit = async (name, event = {}) => {
+    for (const listener of listeners.get(name) ?? []) {
+      await listener(event, context)
+    }
+  }
+  if (file) {
+    const { default: extension } = await import(pathToFileURL(file).href)
+    await extension(pi)
+    await emit('session_start', { reason: 'startup' })
+  }
+  return {
+    emit,
+    has: (name) => active.has(name),
+    call: (name, toolCallId, args) =>
+      tools.get(name).execute(toolCallId, args, undefined, undefined, context)
+  }
+}
+
+module.exports = { runPiExtension }

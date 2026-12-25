@@ -45,6 +45,11 @@ function modulePurpose(id: string): string | null {
         'auto.components.settings.PluginApproval.moduleToolSelection',
         'Shows the model only the tools for the task you pick with /quirky-tools. The model can find the rest, and can read what your plugins offer for the chat’s project.'
       )
+    case 'present':
+      return translate(
+        'auto.components.settings.PluginApproval.modulePresent',
+        'Lets the agent show a short report with tables and numbers in the chat.'
+      )
     default:
       return null
   }

@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { doesNotWork, works } from './check-outcomes.mjs'
+import { extensionToolCheck } from './extension-tool-check.mjs'
 import { localChatChecks, withFailingHooks } from './local-chat-checks.mjs'
 import { localCompactionChecks } from './local-compaction-checks.mjs'
 import { localEditChecks } from './local-edit-checks.mjs'
@@ -90,6 +91,7 @@ export const localChecks = [
   ...localHistoryChecks,
   ...localToolCallChecks,
   ...localToolSelectionChecks,
+  extensionToolCheck,
   ...localTurnChecks,
   ...localCompactionChecks
 ].map((check) =>

@@ -183,6 +183,9 @@ class Selection {
   }
 
   private async pin(choice: ToolChoice, name: string): Promise<string | null> {
+    if (this.bridge.offeredTools().includes(name)) {
+      return `${name} is one of Quirky’s own tools, so tool selection never holds it back.`
+    }
     if (this.isForeign(name) && !this.isPiTool(name)) {
       return `${name} belongs to another extension, so tool selection never holds it back.`
     }
@@ -237,7 +240,7 @@ class Selection {
   }
 
   private activeTools(): { name: string; owner: 'pi' | 'extension' }[] {
-    const own = [FINDER, ...this.own.keys()]
+    const own = [FINDER, ...this.own.keys(), ...this.bridge.offeredTools()]
     return this.bridge.tools
       .getActiveTools()
       .filter((name) => !own.includes(name))

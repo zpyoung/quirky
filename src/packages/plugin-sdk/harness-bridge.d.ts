@@ -68,6 +68,16 @@ export type OfferedCapability = {
   inputSchema: Record<string, unknown>
 }
 
+/** Proof that a report is in the chat of `session`: one view, at revision `version`. */
+export type ViewReceipt = {
+  v: 1
+  session: string
+  viewId: string
+  version: number
+  template: 'report.v1'
+}
+type PresentCall = { callId: string; report: unknown }
+
 /** The modules Quirky knows and what each one may say. A new module gets an entry here. */
 export type HarnessModuleMessages = {
   'run-summary': {
@@ -153,6 +163,20 @@ export type HarnessModuleMessages = {
       }
     }
     events: { chosen: ToolChoice }
+    commands: Record<never, never>
+  }
+  present: {
+    requests: {
+      publish: {
+        params: PresentCall
+        result:
+          | { status: 'shown'; receipt: ViewReceipt }
+          | { status: 'refused'; errors: { path: string; message: string }[] }
+          | { status: 'unavailable' }
+      }
+      receipt: { params: PresentCall; result: { receipt: ViewReceipt | null } }
+    }
+    events: Record<never, never>
     commands: Record<never, never>
   }
 }
@@ -253,6 +277,36 @@ export type PiTools = {
   setActiveTools(names: string[]): void
 }
 
+/** A tool the model may call while its module is on. */
+export type HarnessTool = {
+  name: string
+  label: string
+  description: string
+  /** One line for the list of tools in the system prompt. */
+  promptSnippet?: string
+  /** Rules for the system prompt; each has to name the tool. */
+  promptGuidelines?: string[]
+  /** JSON Schema. Pi checks a call against it first. */
+  parameters: object
+  /** Runs before that check; what it throws is the answer the model gets. */
+  prepareArguments?(raw: unknown): unknown
+  /** Another tool had this name when a run started and keeps it, so this one was not added. */
+  onNameTaken(): void
+  execute(params: unknown, call: HarnessToolCall): Promise<HarnessToolResult>
+}
+
+export type HarnessToolCall = {
+  /** The same for as long as this call lasts, whatever happens to the connection. */
+  toolCallId: string
+  /** Aborted when the person stops the run. */
+  signal: AbortSignal | undefined
+  /** This tool's calls in earlier messages, oldest first. One that never ended has no `details`. */
+  earlierCalls(): { toolCallId: string; params: unknown; details: unknown }[]
+}
+
+/** `details` is kept in Pi's session; the model sees only `text`. */
+export type HarnessToolResult = { text: string; details: unknown; isError?: boolean }
+
 /** `code` is what Quirky answered, such as `module-off`, `expired` or `disconnected`. */
 export declare class HarnessBridgeError extends Error {
   constructor(code: string, message?: string)
@@ -287,7 +341,8 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
    *  all modules together, hooks included. */
   onConnected(listener: () => void | Promise<void>): void
   /** Runs when the module is turned off: drop what you hold, since you won't hear Pi until it is on
-   *  again. Its status line is already cleared. */
+   *  again. Its status line is already cleared. It runs again if Pi goes to another branch meanwhile,
+   *  since that brings back the tools that were on there. */
   onTurnedOff(listener: () => void): void
   /** Does what Quirky asks. A command that arrives twice is done once and answered twice. */
   onCommand<Name extends keyof HarnessModuleMessages[Id]['commands']>(
@@ -314,6 +369,12 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
   ): void
   /** The module's one object that outlives a reload of the extension, made on first use. */
   keep<State>(create: () => State): State
+  /** Gives the model a tool from the next run on, and takes it away while the module is off. Call it
+   *  from `start`. A tool another extension adds later under the same name stays hidden until Pi
+   *  starts without this one: Pi doesn't say that it was added. */
+  offerTool(tool: HarnessTool): void
+  /** The names of every module's `offerTool`, except one that another extension already had. */
+  offeredTools(): string[]
   /** A line in the chat's status strip; null clears it. Showing one sends Quirky no message, and
    *  does nothing while the module is off. */
   showStatus(text: string | null): void

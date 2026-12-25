@@ -294,6 +294,33 @@ const cases = [
     }
   },
   {
+    title: 'records nothing twice when each message arrives again',
+    replies: [
+      { toolCalls: [bash('true'), bash('exit 3')] },
+      { text: MARKER },
+      { toolCalls: [bash('true')] },
+      { text: MARKER }
+    ],
+    async run(chat) {
+      await chat.start()
+      chat.signal('send-again')
+      await chat.send('one')
+      await chat.send('two')
+      await chat.settled(2)
+      await eventually('a batch to arrive again', () =>
+        chat.receipts.some(({ status }) => status === 'duplicate')
+      )
+      assert.deepEqual(endings(await chat.graph(), 'tool').toSorted(), [
+        'failure',
+        'success',
+        'success'
+      ])
+      const { missing, dropped } = await chat.memory.coverage()
+      assert.deepEqual({ missing, dropped }, { missing: [], dropped: 0 })
+      assert.equal(await chat.agentData(TRACE_STATUS), undefined, 'nothing lost, so nothing said')
+    }
+  },
+  {
     timed: true,
     title: 'goes on at full speed past a stuck consumer, and counts what it had to drop',
     replies: [
