@@ -1,7 +1,13 @@
 import { canonicalJson } from '@quirky/plugin-sdk/canonical-json'
-import { decisionReason, type DecisionReason } from '../evidence/evidence-records'
+import {
+  configurationDigest,
+  decisionReason,
+  type DecisionReason
+} from '../evidence/evidence-records'
 import {
   approvalsFor,
+  exposedRuns,
+  exposureReasons,
   isInFlight,
   refused,
   stop,
@@ -10,107 +16,148 @@ import {
   type Move
 } from './deployment-move'
 import { stateEvidence, type DeploymentState } from './deployment-state'
-import { outcomeProblems } from './live-outcome'
+import { isReviewed, outcomeProblems, type LiveOutcome } from './live-outcome'
 import { assessPromotion, type PromotionAssessment } from './promotion-criteria'
-import { assignRun, reassignToPrior, type Assignment } from './run-assignment'
+import { drawProblem } from './run-assignment'
 import { promoteCommand } from './selection-command'
 import { evidenceStopReasons, stopReasons } from './stop-conditions'
 
-function reassign(state: DeploymentState, stored: Assignment, at: number): Move {
-  const assignment = reassignToPrior(state.deployment, stored, at)
-  return {
-    change: {
-      assignments: state.assignments.map((entry) => (entry === stored ? assignment : entry)),
-      exposedRunIds: state.exposedRunIds.filter((runId) => runId !== stored.runId)
-    },
-    reasons: assignment.reasons,
-    assignment
+/**
+ * Taken in every phase after the start was sent: a run drawn before the restore landed used the
+ * candidate too. A draw that breaks the approved terms is recorded as it happened and ends the trial.
+ */
+export function recordAssignment(state: DeploymentState, event: EventOf<'assigned'>): Move {
+  const { deployment, phase, selection, trialStartedAt, stoppedAt } = state
+  const { assignment, at } = event
+  const { runId, deploymentId } = assignment
+  if (phase === 'draft' || phase === 'shadow' || phase === 'cancelled') {
+    return wrongPhase(phase)
   }
-}
-
-export function assign(state: DeploymentState, event: EventOf<'assign'>): Move {
-  const { deployment, phase, assignments, trialStartedAt } = state
-  const { run, selection, at, otherTrials } = event
-  const stored = assignments.find(({ runId }) => runId === run.runId)
-  if (stored && stored.taskId !== run.taskId) {
-    return refused(decisionReason('run_conflict', run.runId))
+  if (deploymentId !== deployment.id) {
+    return refused(decisionReason('assignment_other_deployment', deploymentId))
   }
+  const stored = state.assignments.find((entry) => entry.runId === runId)
   if (stored) {
-    // an outcome proves a launch, whatever the owner says
-    const isLaunched =
-      run.isStarted || state.outcomes.some(({ outcome }) => outcome.runId === run.runId)
-    return stored.arm === 'candidate' && state.stoppedAt !== null && !isLaunched
-      ? reassign(state, stored, at)
-      : { unchanged: stored.reasons, isReplay: true, assignment: stored }
+    return canonicalJson(stored) === canonicalJson(assignment)
+      ? { unchanged: stored.reasons, isReplay: true }
+      : refused(decisionReason('run_conflict', runId))
   }
-  if (phase !== 'limited' || trialStartedAt === null) {
-    return refused(decisionReason('assignments_stopped', phase))
-  }
-  const causes = currentStopReasons(state, event)
-  if (causes.length > 0) {
-    return stop(state, selection, at, causes)
-  }
-  const ofTask = (entries: readonly Assignment[]): Assignment[] =>
-    entries.filter(({ taskId }) => taskId === run.taskId)
-  const { assignment } = assignRun({
+  const problem = drawProblem(
     deployment,
     trialStartedAt,
-    selection,
-    run,
-    existing: null,
-    earlierForTask: ofTask(assignments),
-    otherTrials: otherTrials && ofTask(otherTrials),
-    candidateRuns: assignments.filter(({ arm }) => arm === 'candidate').length,
-    now: at
-  })
-  return {
-    change: { selection, assignments: [...assignments, assignment] },
-    reasons: assignment.reasons,
-    assignment
+    assignment,
+    state.assignments,
+    countReviewed(state)
+  )
+  const change = {
+    assignments: [...state.assignments, assignment],
+    exposedRunIds:
+      stoppedAt !== null && assignment.arm === 'candidate'
+        ? [...state.exposedRunIds, runId]
+        : state.exposedRunIds
   }
+  if (problem && selection && stoppedAt === null) {
+    const move = stop({ ...state, ...change }, selection, at, [problem])
+    return 'change' in move ? { ...move, change: { ...change, ...move.change } } : move
+  }
+  return { change, reasons: problem ? [problem] : assignment.reasons }
 }
 
-export function recordOutcome(state: DeploymentState, { outcome, at }: EventOf<'outcome'>): Move {
-  const { deployment, assignments, selection, phase } = state
-  const assignment = assignments.find(({ runId }) => runId === outcome.runId)
-  if (!assignment || assignment.arm === 'excluded') {
-    return refused(decisionReason(assignment ? 'run_excluded' : 'run_not_assigned', outcome.runId))
-  }
-  const recorded = state.outcomes.find((entry) => entry.outcome.outcomeId === outcome.outcomeId)
-  if (recorded && canonicalJson(recorded.outcome) === canonicalJson(outcome)) {
-    const reasons = [decisionReason('outcome_recorded', outcome.runId, [outcome.outcomeId])]
-    return { unchanged: reasons, isReplay: true }
-  }
-  const problems = outcomeProblems({
-    outcome,
-    assignedAt: assignment.assignedAt,
-    metricIds: deployment.metrics.map(({ id }) => id),
-    constraintIds: [...deployment.constraints, ...deployment.rollbackTriggers],
-    recorded: state.outcomes,
-    now: at
+/** Candidate runs with at least one outcome that shows how their mandatory checks went. */
+export function countReviewed({
+  deployment,
+  assignments,
+  outcomes
+}: Pick<DeploymentState, 'deployment' | 'assignments' | 'outcomes'>): number {
+  const assignedAt = new Map(
+    assignments.flatMap((entry) =>
+      entry.arm === 'candidate' ? [[entry.runId, entry.assignedAt]] : []
+    )
+  )
+  const reviewed = outcomes.flatMap(({ outcome }) => {
+    const at = assignedAt.get(outcome.runId)
+    return at !== undefined && isReviewed(outcome, at, deployment.constraints)
+      ? [outcome.runId]
+      : []
   })
+  return new Set(reviewed).size
+}
+
+/** What a report adds, and why some of it can't be recorded. A repeat is in neither. */
+export function sortReport(
+  { deployment, assignments, outcomes }: DeploymentState,
+  report: readonly LiveOutcome[],
+  now: number
+): { fresh: LiveOutcome[]; problems: DecisionReason[] } {
+  const assignmentOf = new Map(assignments.map((entry) => [entry.runId, entry]))
+  const known = new Map(outcomes.map(({ outcome }) => [outcome.outcomeId, outcome]))
+  const recorded = Map.groupBy(outcomes, ({ outcome }) => outcome.runId)
+  const metricIds = deployment.metrics.map(({ id }) => id)
+  const constraintIds = [...deployment.constraints, ...deployment.rollbackTriggers]
+  const fresh: LiveOutcome[] = []
+  const problems: DecisionReason[] = []
+  for (const outcome of report) {
+    const { runId, outcomeId } = outcome
+    const assignment = assignmentOf.get(runId)
+    const earlier = known.get(outcomeId)
+    if (!assignment || assignment.arm === 'excluded') {
+      problems.push(decisionReason(assignment ? 'run_excluded' : 'run_not_assigned', runId))
+    } else if (earlier) {
+      if (canonicalJson(earlier) !== canonicalJson(outcome)) {
+        problems.push(decisionReason('outcome_conflict', outcomeId, [outcomeId]))
+      }
+    } else {
+      const ofRun = recorded.get(runId) ?? []
+      const { assignedAt } = assignment
+      const own = outcomeProblems({
+        outcome,
+        assignedAt,
+        metricIds,
+        constraintIds,
+        recorded: ofRun,
+        now
+      })
+      problems.push(...own)
+      if (own.length === 0) {
+        fresh.push(outcome)
+        known.set(outcomeId, outcome)
+        recorded.set(runId, [...ofRun, { outcome, recordedAt: now, isLate: false }])
+      }
+    }
+  }
+  return { fresh, problems }
+}
+
+/** All or none. However many there are, the evidence is weighed once. */
+export function recordOutcomes(state: DeploymentState, event: EventOf<'outcomes'>): Move {
+  const { deployment, selection, phase, stoppedAt } = state
+  const { at } = event
+  const { fresh, problems } = sortReport(state, event.outcomes, at)
   if (problems.length > 0) {
     return refused(...problems)
   }
+  const code = stoppedAt === null ? 'outcome_recorded' : 'late_outcome'
+  const reasons = event.outcomes.map(({ runId, outcomeId }) =>
+    decisionReason(code, runId, [outcomeId])
+  )
+  if (fresh.length === 0) {
+    return { unchanged: reasons, isReplay: true }
+  }
   const outcomes = [
     ...state.outcomes,
-    { outcome, recordedAt: at, isLate: state.stoppedAt !== null }
+    ...fresh.map((outcome) => ({ outcome, recordedAt: at, isLate: stoppedAt !== null }))
   ]
   const causes = evidenceStopReasons(deployment, phase, stateEvidence({ ...state, outcomes }, at))
   if (causes.length > 0 && selection) {
     const move = stop(state, selection, at, causes)
     return 'change' in move ? { ...move, change: { ...move.change, outcomes } } : move
   }
-  const code = state.stoppedAt === null ? 'outcome_recorded' : 'late_outcome'
-  return {
-    change: { outcomes },
-    reasons: [decisionReason(code, outcome.runId, [outcome.outcomeId])]
-  }
+  return { change: { outcomes }, reasons }
 }
 
 function currentStopReasons(
   state: DeploymentState,
-  { selection, usage, providers, at }: EventOf<'assign' | 'check' | 'promote'>
+  { selection, usage, providers, at }: EventOf<'check' | 'promote'>
 ): DecisionReason[] {
   const { deployment, phase, approvals, evaluators, evidenceAt } = state
   return stopReasons({
@@ -148,7 +195,7 @@ export function promotionStatus(
 export function check(state: DeploymentState, event: EventOf<'check'>): Move {
   const { phase } = state
   const { selection, at } = event
-  if (!['shadow', 'limited', 'promoting', 'promoted'].includes(phase)) {
+  if (!['shadow', 'starting-limited', 'limited', 'promoting', 'promoted'].includes(phase)) {
     return wrongPhase(phase)
   }
   const causes = currentStopReasons(state, event)
@@ -204,11 +251,33 @@ export function promote(state: DeploymentState, event: EventOf<'promote'>): Move
   }
 }
 
+/** The edit stays, so nothing is sent. The candidate is no longer in service here. */
+export function edited(state: DeploymentState, { selection, at }: EventOf<'edited'>): Move {
+  if (state.phase !== 'promoted') {
+    return wrongPhase(state.phase)
+  }
+  const reasons = [
+    decisionReason('selection_edited_elsewhere', configurationDigest(selection.active)),
+    ...exposureReasons(state)
+  ]
+  return {
+    change: {
+      phase: 'rolled-back',
+      selection,
+      command: null,
+      stoppedAt: at,
+      exposedRunIds: exposedRuns(state),
+      reasons
+    },
+    reasons
+  }
+}
+
 export function endByActor(
   state: DeploymentState,
   event: EventOf<'rollback' | 'disable' | 'cancel'>
 ): Move {
-  const { phase } = state
+  const { phase, selection } = state
   const { type, actor, at } = event
   const causes = [
     decisionReason(
@@ -223,7 +292,7 @@ export function endByActor(
   }
   const canRestore =
     phase === 'limited' || isInFlight(state) || (phase === 'promoted' && type === 'rollback')
-  return type === 'cancel' || !canRestore
+  return type === 'cancel' || !canRestore || selection === null
     ? wrongPhase(phase)
-    : stop(state, event.selection, at, causes)
+    : stop(state, selection, at, causes)
 }

@@ -6,11 +6,11 @@ import {
   type DecisionReason
 } from '../evidence/evidence-records'
 import {
+  mayHaveRun,
   parentDigestOf,
   SOURCE_LIMIT,
   type Proposal,
   type ProposalSource,
-  type ProposalStatus,
   type ProposedChange
 } from './proposal-record'
 
@@ -71,21 +71,23 @@ function withMissing<T>(kept: readonly T[], added: readonly T[], keyOf: (entry: 
   return [...kept, ...added.filter((entry) => !known.has(keyOf(entry)))]
 }
 
-const SETTLED: readonly ProposalStatus[] = ['evaluated', 'offered']
+/** On the parent of its first trial. A retry has an identity of its own. */
+const isSameTrial = (
+  { trialIdentity: trial, earlierTrials: [first] }: Proposal,
+  incoming: Proposal
+): boolean => (first?.trialIdentity ?? trial) === incoming.trialIdentity
 
-/** An open match wins over a dismissed one, and a tried match only counts on the same parent. */
+/** An open match wins over a dismissed one. A tried one counts on its own parent, whatever came of it. */
 function findMatch(existing: readonly Proposal[], incoming: Proposal): Proposal | undefined {
-  const matches = existing.filter(
-    ({ identity, status }) => identity === incoming.identity && status !== 'stale'
+  const matches = existing.filter(({ identity }) => identity === incoming.identity)
+  const open = matches.filter(
+    (entry) => !mayHaveRun(entry) && !['dismissed', 'stale'].includes(entry.status)
   )
-  const open = matches.filter(({ status }) => status !== 'dismissed' && !SETTLED.includes(status))
-  const isSameTrial = ({ trialIdentity: trial, earlierTrials: [first] }: Proposal): boolean =>
-    (first?.trialIdentity ?? trial) === incoming.trialIdentity
   return (
-    open.find(isSameTrial) ??
+    matches.find((entry) => mayHaveRun(entry) && isSameTrial(entry, incoming)) ??
+    open.find((entry) => isSameTrial(entry, incoming)) ??
     open[0] ??
-    matches.find(({ status }) => status === 'dismissed') ??
-    matches.find(isSameTrial)
+    matches.find(({ status }) => status === 'dismissed')
   )
 }
 
@@ -99,6 +101,15 @@ export function mergeProposal(existing: readonly Proposal[], incoming: Proposal)
       return { kind: 'id-conflict', proposal: namesake, reasons: [reason] }
     }
     return { kind: 'new', proposal: incoming, reasons: [] }
+  }
+  const alreadyProposed: ProposalMerge = {
+    kind: 'unchanged',
+    proposal: match,
+    reasons: [decisionReason('already_proposed', match.id)]
+  }
+  // one answer for all of these, because the proposer could tell a sealed result from two
+  if (mayHaveRun(match) && isSameTrial(match, incoming)) {
+    return alreadyProposed
   }
   if (match.status === 'dismissed') {
     const reason = decisionReason(
@@ -120,11 +131,7 @@ export function mergeProposal(existing: readonly Proposal[], incoming: Proposal)
   const sources = withMissing(match.sources, arriving, ({ sourceId }) => sourceId)
   const added = sources.slice(match.sources.length)
   if (added.length === 0) {
-    return {
-      kind: 'unchanged',
-      proposal: match,
-      reasons: [decisionReason('already_proposed', match.id)]
-    }
+    return alreadyProposed
   }
   if (sources.length > SOURCE_LIMIT) {
     return {

@@ -4,14 +4,14 @@ import {
   type BudgetState
 } from '@quirky/plugin-sdk/budget-reservations'
 import { expect, it } from 'vitest'
-import { deploymentUsage, openDeploymentBudget, usageProblems } from './deployment-budget'
-import { COHORT, deployment, sha, START } from './deployment-fixtures'
 import {
-  admitShadowReview,
-  outstandingShadowReviews,
-  summarizeShadow,
-  type ShadowReview
-} from './shadow-review'
+  deploymentUsage,
+  NO_TRIAL_SPEND,
+  openDeploymentBudget,
+  usageProblems
+} from './deployment-budget'
+import { COHORT, deployment, sha, START } from './deployment-fixtures'
+import { admitShadowReview, summarizeShadow, type ShadowReview } from './shadow-review'
 
 const input = (character: string) => ({
   inputDigest: sha(character),
@@ -27,7 +27,7 @@ const admit = (
     deployment,
     phase: 'shadow',
     review: input(character),
-    usageProblems: usageProblems(deployment, deploymentUsage(budget, deployment)),
+    problems: usageProblems(deployment, deploymentUsage(budget, deployment, NO_TRIAL_SPEND), false),
     budget,
     bound: {
       bound: { costMicros: 600_000, activeMs: null },
@@ -53,13 +53,12 @@ const admitted = () => {
 }
 
 it('holds money for one review per input and stops at the shared cap', () => {
-  const { budget, operationId } = admitted()
+  const { budget } = admitted()
   expect(skipCodes(admit(budget, 'a'))).toEqual(['already_admitted'])
   expect(admit(budget, 'b')).toMatchObject({
     kind: 'skipped',
     reasons: [{ code: 'budget_refused', subject: 'limit-reached' }]
   })
-  expect(outstandingShadowReviews(budget, deployment)).toEqual([{ operationId, state: 'reserved' }])
 })
 
 it('admits nothing after a cancellation, outside the cohort or without a snapshot', () => {
@@ -85,6 +84,13 @@ it('keeps the money of a review whose cost is unknown, and refuses one without a
   expect(summarizeShadow({ deployment, reviews: [], budget: finished })).toMatchObject({
     incrementalCostMicros: null,
     reasons: [{ code: 'shadow_cost_unknown' }]
+  })
+  const guessed = {
+    bound: { costMicros: 1, activeMs: null },
+    boundKind: { costMicros: 'estimate', activeMs: 'none' }
+  } as const
+  expect(admit(openDeploymentBudget(deployment), 'a', { bound: guessed })).toMatchObject({
+    reasons: [{ code: 'budget_refused', subject: 'unbounded' }]
   })
   const unbounded = {
     bound: { costMicros: null, activeMs: null },

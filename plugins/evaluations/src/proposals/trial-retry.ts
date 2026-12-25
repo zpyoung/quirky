@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import { decisionReason, sha256Schema, type DecisionReason } from '../evidence/evidence-records'
-import type { SpendUsage } from './authorized-spend'
 import type { Proposal } from './proposal-record'
 
 /** A frozen experiment plan and how many independent issue families it plans. */
@@ -22,23 +21,8 @@ export function isRetry({ earlierTrials }: Pick<Proposal, 'earlierTrials'>): boo
   return earlierTrials.length > 0
 }
 
-/** What the proposal's spend limit leaves after its earlier trials. */
-export function spendableMicros({ spendLimitMicros, earlierTrials }: Proposal): number {
-  return earlierTrials.reduce((left, { chargedMicros }) => left - chargedMicros, spendLimitMicros)
-}
-
-/** Usage nobody measured is charged at everything that was authorized. */
-function chargedMicros(usage: SpendUsage | null, authorizedMicros: number): number {
-  return !usage ||
-    usage.limitMicros === null ||
-    usage.remainingMicros === null ||
-    usage.remainingIsUpperBound
-    ? authorizedMicros
-    : Math.max(0, usage.limitMicros - usage.remainingMicros)
-}
-
 /** Only an undecided result permits another trial, or one could repeat a lost trial until it wins. */
-function undecidedCandidates(
+export function undecidedCandidates(
   { links }: Proposal,
   planDigest: string
 ): { candidates: string[]; problem: string | null } {
@@ -61,10 +45,11 @@ function undecidedCandidates(
 /** Replaces the active plan. Its results move out of `links`, where offers and judgements look. */
 export function planRetry(
   proposal: Proposal,
-  input: { trial: PlannedTrial; plan: PlannedTrial; usage: SpendUsage | null }
+  input: { trial: PlannedTrial; plan: PlannedTrial; limitMicros: number; spentMicros: number }
 ): { reasons: DecisionReason[]; changes?: RetryChanges } {
   const { trialIdentity, authorization, links, earlierTrials } = proposal
-  const { trial, plan, usage } = input
+  const { trial, plan, limitMicros, spentMicros } = input
+  const left = proposal.spendLimitMicros - spentMicros
   const active = links.planDigests.at(-1)
   if (!trialIdentity || !authorization || !links.operationId || active === undefined) {
     return { reasons: [decisionReason('nothing_to_repeat')] }
@@ -75,7 +60,9 @@ export function planRetry(
     [trial.planDigest !== active, 'plan_mismatch', trial.planDigest],
     [problem !== null, problem ?? '', null],
     [used.includes(plan.planDigest), 'plan_repeated', plan.planDigest],
-    [plan.units <= trial.units, 'plan_not_larger', `${plan.units}/${trial.units}`]
+    [plan.units <= trial.units, 'plan_not_larger', `${plan.units}/${trial.units}`],
+    // its plan is fixed, so no authorization could ever cover it
+    [limitMicros > left, 'plan_above_spend_limit', `${limitMicros}/${left}`]
   ]
   return {
     reasons: checks.flatMap(([isProblem, code, subject]) =>
@@ -98,7 +85,10 @@ export function planRetry(
           operationId: links.operationId,
           planDigest: active,
           units: trial.units,
-          chargedMicros: chargedMicros(usage, authorization.budgetMicros),
+          chargedMicros: earlierTrials.reduce(
+            (rest, entry) => rest - entry.chargedMicros,
+            spentMicros
+          ),
           verdicts: links.verdicts.filter(({ planDigest }) => planDigest === active)
         }
       ]

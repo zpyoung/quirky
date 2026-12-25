@@ -212,6 +212,38 @@ const identitiesOf = ({ observationId, runId, attempt }: RunObservation): string
   canonicalJson(['attempt', runId, attempt])
 ]
 
+/**
+ * Only what can change the findings of a window: every attempt of a task seen in it, and any record
+ * that contradicts one. Later runs then make no new analysis of a window that has closed.
+ */
+export function windowSnapshot(
+  snapshot: AnalysisSnapshot,
+  { from, to }: ObservationWindow
+): AnalysisSnapshot {
+  const { observations } = snapshot
+  const tasks = new Set(
+    observations.filter(({ startedAt }) => startedAt >= from && startedAt < to).map(taskKeyOf)
+  )
+  const identities = new Set(
+    observations.filter((entry) => tasks.has(taskKeyOf(entry))).flatMap(identitiesOf)
+  )
+  return {
+    ...snapshot,
+    observations: observations.filter((entry) =>
+      identitiesOf(entry).some((identity) => identities.has(identity))
+    )
+  }
+}
+
+/** A sealed run is never stored, so no reader of an analysis can meet one. */
+export function withoutSealedRuns(snapshot: AnalysisSnapshot): AnalysisSnapshot {
+  const { observations } = snapshot
+  return {
+    ...snapshot,
+    observations: observations.filter(({ evidence }) => isVisibleToProposers(evidence))
+  }
+}
+
 const attemptKeyOf = (observation: RunObservation): string =>
   canonicalJson([taskKeyOf(observation), observation.attempt])
 

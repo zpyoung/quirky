@@ -19,7 +19,7 @@ import type { Assignment } from './run-assignment'
 
 const count = z.number().int().nonnegative()
 
-const routeSchema = z
+export const routeSchema = z
   .strictObject({
     version: z.literal(1),
     configuration: configurationRefSchema,
@@ -125,13 +125,15 @@ export function reopenApprovedRoute(stored: unknown, state: DeploymentState): Ro
   return parseRoute(state, stored)
 }
 
-export type RouteEnvironment = {
+export const routeEnvironmentSchema = z.strictObject({
   /** Null when provider state couldn't be read. */
-  availableProviders: readonly string[] | null
+  availableProviders: z.array(tokenSchema).nullable(),
   /** Checks the project always requires. */
-  projectChecks: readonly string[]
-  now: number
-}
+  projectChecks: z.array(tokenSchema),
+  now: epochMsSchema
+})
+
+export type RouteEnvironment = z.infer<typeof routeEnvironmentSchema>
 
 /** Applies to any configuration, including the user's own choice. */
 export function safetyProblems(

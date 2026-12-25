@@ -59,6 +59,23 @@ it('refuses changed, missing and extra protected inputs', () => {
   ])
 })
 
+it('names no protected input that the stored state could not hold', () => {
+  const named = (names: string[], value: string) => ({
+    protectedInputs: { ...PROTECTED, ...Object.fromEntries(names.map((name) => [name, value])) }
+  })
+  const content = artifact('check locks')
+  expect(reasons(content, named(['x'.repeat(1025)], digest('3')))).toEqual([
+    ['invalid', 'draft_malformed', null]
+  ])
+  expect(reasons(content, named(['permissions'], 'not a digest'))).toEqual([
+    ['invalid', 'draft_malformed', null]
+  ])
+  const many = Array.from({ length: 1001 }, (_, index) => `input-${index}`)
+  expect(reasons(content, named(many, digest('3')))).toEqual([
+    ['invalid', 'draft_change_too_large', null]
+  ])
+})
+
 it('checks against the frozen baseline, whatever an earlier attempt already changed', () => {
   const step = artifact('check locks', { scoring: 'worker-says-so' })
   const next = artifact('check locks again', { scoring: 'worker-says-so' })

@@ -15,6 +15,7 @@ import {
   finishOperation,
   operationState,
   releaseUnsent,
+  reserveDraft,
   scoreOperation,
   scoreOperationId,
   type BudgetStep,
@@ -39,18 +40,22 @@ import {
   type SearchState
 } from './search-state'
 
+export type DeliveredDraft = {
+  draft: JsonValue
+  artifact: JsonValue
+  /** Digests measured where the draft was made, never the worker's own claim. */
+  protectedInputs: Readonly<Record<string, string>>
+}
+
 export type AttemptEvent =
   /** Send the draft to `worker` only when the answer is `ok`. */
   | { type: 'dispatch-draft'; attemptId: string; worker: Actor; scratchId: string; now: number }
-  | {
+  | (DeliveredDraft & {
       type: 'record-draft'
       attemptId: string
-      draft: JsonValue
-      artifact: JsonValue
-      protectedInputs: Readonly<Record<string, string>>
       usage: OperationUsage
       now: number
-    }
+    })
   | { type: 'reserve-score'; attemptId: string; now: number }
   | { type: 'dispatch-score'; attemptId: string; now: number }
   | {
@@ -63,7 +68,13 @@ export type AttemptEvent =
   | {
       type: 'end-attempt'
       attemptId: string
-      ending: 'failed' | 'cancelled' | 'not-sent'
+      /**
+       * `unavailable` says that the request wasn't taken, and nothing about the attempt. After
+       * `no-score` the same draft may be checked again.
+       */
+      ending: 'failed' | 'cancelled' | 'not-sent' | 'unavailable' | 'no-score'
+      /** Only when `ending` doesn't say it all. */
+      reason?: DecisionReason
       usage: OperationUsage
       now: number
     }
@@ -76,7 +87,7 @@ type Handler<Type extends AttemptEvent['type']> = (
   event: Extract<AttemptEvent, { type: Type }>
 ) => SearchFold
 
-/** Ends an attempt that reached a worker. Only such an attempt counts towards `no_progress`. */
+/** Ends an attempt that reached a worker, and counts it towards `no_progress`. */
 export function discardAttempt(
   state: SearchState,
   attempt: SearchAttempt,
@@ -92,6 +103,16 @@ export function discardAttempt(
     }),
     attemptsSinceProgress: state.attemptsSinceProgress + 1
   }
+}
+
+/** Nobody judged the draft, so it says nothing about progress. */
+function discardUnscored(
+  state: SearchState,
+  attempt: SearchAttempt,
+  reasons: DecisionReason[]
+): SearchState {
+  const { attemptsSinceProgress } = state
+  return { ...discardAttempt(state, attempt, reasons), attemptsSinceProgress }
 }
 
 const leaseEnd = (inputs: SearchInputs, state: SearchState, now: number): number =>
@@ -134,12 +155,17 @@ const dispatchDraft: Handler<'dispatch-draft'> = (inputs, state, attempt, event)
     : refuseBudget(state, sent.refusal)
 }
 
+/** Null when it can't be read, and so can't be stored either. */
+export function draftDigestOf(delivered: DeliveredDraft): string | null {
+  const { draft, artifact, protectedInputs } = delivered
+  const parts = [draft, artifact, protectedInputs]
+  return parts.every(isReadableJson) ? canonicalDigest('search-draft', parts) : null
+}
+
 const recordDraft: Handler<'record-draft'> = (inputs, state, attempt, event) => {
   const { draft, artifact, protectedInputs, usage } = event
-  const isReadable = [draft, artifact, protectedInputs].every(isReadableJson)
-  const draftDigest = isReadable
-    ? canonicalDigest('search-draft', [draft, artifact, protectedInputs])
-    : canonicalDigest('unreadable-draft', attempt.attemptId)
+  const readableDigest = draftDigestOf(event)
+  const draftDigest = readableDigest ?? canonicalDigest('unreadable-draft', attempt.attemptId)
   if (attempt.draftDigest !== null) {
     return attempt.draftDigest === draftDigest
       ? replay(state)
@@ -159,7 +185,7 @@ const recordDraft: Handler<'record-draft'> = (inputs, state, attempt, event) => 
     const reasons = [decisionReason('result_after_stop', attempt.attemptId)]
     return accept(discardAttempt(paid, delivered, reasons), reasons)
   }
-  if (!isReadable) {
+  if (readableDigest === null) {
     const reasons = [decisionReason('draft_unreadable', attempt.attemptId)]
     return accept(discardAttempt(paid, delivered, reasons), reasons)
   }
@@ -299,14 +325,47 @@ const recordScore: Handler<'record-score'> = (inputs, state, attempt, event) => 
   return accept(rerank(inputs, withAttempt(paid, { ...finished, state: 'scored' })))
 }
 
+const UNSPENT: OperationUsage = {
+  costMicros: 0,
+  quality: 'reported',
+  activeMs: 0,
+  isFinal: true
+}
+
+function releaseRefused(state: SearchState, opId: string): BudgetStep {
+  // the budget releases nothing after a lease, but it can settle at zero
+  return operationState(state.budget, opId) === 'uncertain'
+    ? finishOperation(state.budget, opId, UNSPENT)
+    : applyBudget(state.budget, [{ type: 'release', opId, proof: 'not-sent' }])
+}
+
 function endOperation(state: SearchState, opId: string, usage: OperationUsage): BudgetStep {
   return operationState(state.budget, opId) === 'reserved'
     ? applyBudget(state.budget, [{ type: 'release', opId }])
     : finishOperation(state.budget, opId, usage)
 }
 
-const endAttempt: Handler<'end-attempt'> = (_inputs, state, attempt, { ending, usage }) => {
-  const isRepeatedRelease = attempt.state === 'drafted' && ending === 'not-sent'
+/** The same attempt goes back in line under another try, because a try can be refused only once. */
+function requeueDraft(state: SearchState, attempt: SearchAttempt, now: number): SearchState | null {
+  const again: SearchAttempt = {
+    ...attempt,
+    state: 'reserved',
+    draftTry: attempt.draftTry + 1,
+    worker: null,
+    scratchId: null,
+    leaseExpiresAt: null
+  }
+  const reserved = reserveDraft(state.budget, state.policy, again, state.searchId, now)
+  return reserved.ok ? { ...withAttempt(state, again), budget: reserved.budget } : null
+}
+
+const endAttempt: Handler<'end-attempt'> = (_inputs, state, attempt, event) => {
+  const { ending, usage, now } = event
+  const isUnsent = ending === 'not-sent' || ending === 'unavailable'
+  const canCheckAgain = isUnsent || ending === 'no-score'
+  const isRepeatedRelease =
+    (attempt.state === 'drafted' && canCheckAgain) ||
+    (attempt.state === 'reserved' && ending === 'unavailable')
   if (attempt.state === 'discarded' || attempt.state === 'cancelled' || isRepeatedRelease) {
     return replay(state)
   }
@@ -315,25 +374,23 @@ const endAttempt: Handler<'end-attempt'> = (_inputs, state, attempt, { ending, u
   }
   const isCheck = attempt.candidate !== null
   const reasons = [
-    decisionReason(
-      isCheck ? 'draft_not_scored' : `draft_${ending.replace('-', '_')}`,
-      attempt.attemptId
-    )
+    event.reason ??
+      decisionReason(
+        isCheck ? 'draft_not_scored' : `draft_${ending.replace('-', '_')}`,
+        attempt.attemptId
+      )
   ]
   if (attempt.state === 'drafted') {
-    return accept(discardAttempt(state, attempt, reasons), reasons)
+    return accept(discardUnscored(state, attempt, reasons), reasons)
   }
   const opId = isCheck ? scoreOperationId(attempt) : draftOperationId(attempt)
-  const ended =
-    ending === 'not-sent'
-      ? applyBudget(state.budget, [{ type: 'release', opId, proof: 'not-sent' }])
-      : endOperation(state, opId, usage)
+  const ended = isUnsent ? releaseRefused(state, opId) : endOperation(state, opId, usage)
   if (!ended.ok) {
     return refuseBudget(state, ended.refusal)
   }
   const paid = { ...state, budget: releaseUnsent(ended.budget, attempt.attemptId) }
-  const wasSent = attempt.state !== 'reserved' && ending !== 'not-sent'
-  if (isCheck && ending === 'not-sent') {
+  const wasSent = attempt.state !== 'reserved' && !isUnsent
+  if (isCheck && canCheckAgain && (state.phase === 'searching' || state.phase === 'stopping')) {
     return accept(
       withAttempt(paid, {
         ...attempt,
@@ -344,8 +401,18 @@ const endAttempt: Handler<'end-attempt'> = (_inputs, state, attempt, { ending, u
       reasons
     )
   }
+  const requeued =
+    ending === 'unavailable' && attempt.state === 'drafting' && state.phase === 'searching'
+      ? requeueDraft(paid, attempt, now)
+      : null
+  if (requeued) {
+    return accept(requeued, reasons)
+  }
+  if (isCheck) {
+    return accept(discardUnscored(paid, attempt, reasons), reasons)
+  }
   return accept(
-    isCheck || wasSent
+    wasSent
       ? discardAttempt(paid, attempt, reasons)
       : withAttempt(paid, { ...attempt, state: 'cancelled', leaseExpiresAt: null, reasons }),
     reasons

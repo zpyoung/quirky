@@ -1,8 +1,13 @@
 import { decisionReason, type Actor, type DecisionReason } from '../evidence/evidence-records'
-import { grantProblems, parentProblems, type Approval } from './approval-checks'
+import { grantProblems, parentProblems, type Approval, type ApprovalPhase } from './approval-checks'
 import { liveEffects, mandatoryProblems, type CohortEvidence } from './cohort-evidence'
 import { usageProblems, type DeploymentUsage } from './deployment-budget'
-import type { Deployment, DeploymentPhase, SelectionState } from './deployment-record'
+import {
+  latestStart,
+  type Deployment,
+  type DeploymentPhase,
+  type SelectionState
+} from './deployment-record'
 
 /** What the outcomes alone can stop. Missing and drifted outcomes only matter during the trial. */
 export function evidenceStopReasons(
@@ -41,16 +46,23 @@ export function evidenceStopReasons(
 /** What the owner's own state can stop, before or between outcomes. */
 function ownerStopReasons(input: {
   deployment: Deployment
+  phase: DeploymentPhase
   usage: DeploymentUsage | null
   selection: SelectionState
-  now: number
 }): DecisionReason[] {
-  const { deployment, usage, selection, now } = input
+  const { deployment, phase, usage, selection } = input
   return [
-    ...usageProblems(deployment, usage),
-    ...parentProblems(deployment, selection),
-    ...(now >= deployment.exposure.endsAt ? [decisionReason('exposure_ended')] : [])
+    ...usageProblems(deployment, usage, phase === 'limited'),
+    ...parentProblems(deployment, selection)
   ]
+}
+
+/** The approvals that a phase rests on. Once promoted, a candidate is an ordinary pipeline. */
+const APPROVED_AS: Partial<Record<DeploymentPhase, ApprovalPhase>> = {
+  shadow: 'shadow',
+  'starting-limited': 'limited',
+  limited: 'limited',
+  promoting: 'promotion'
 }
 
 /** A baseline failure is counted in the evidence but never blamed on the candidate. */
@@ -67,7 +79,8 @@ export function stopReasons(input: {
   selection: SelectionState
   now: number
 }): DecisionReason[] {
-  const { deployment, phase, evidence, evidenceAt, providers } = input
+  const { deployment, phase, evidence, evidenceAt, providers, now } = input
+  const approvedAs = APPROVED_AS[phase]
   return [
     ...evidenceStopReasons(deployment, phase, evidence),
     // also after a promotion, because its evidence came from the other provider state
@@ -75,8 +88,13 @@ export function stopReasons(input: {
       ? [decisionReason('provider_drift', providers)]
       : []),
     ...(phase === 'shadow' || phase === 'limited' ? ownerStopReasons(input) : []),
+    ...(approvedAs && now >= deployment.exposure.endsAt
+      ? [decisionReason('exposure_ended')]
+      : phase === 'starting-limited' && now >= latestStart(deployment)
+        ? [decisionReason('exposure_too_short')]
+        : []),
     // an expired approval ends the trial for both arms, because closing only one would bias the other
-    ...(phase === 'limited' ? grantProblems({ ...input, phase, notBefore: evidenceAt }) : []),
+    ...(approvedAs ? grantProblems({ ...input, phase: approvedAs, notBefore: evidenceAt }) : []),
     ...(phase === 'limited' && input.selection.trialDeploymentId !== deployment.id
       ? [decisionReason('trial_replaced', input.selection.trialDeploymentId)]
       : [])

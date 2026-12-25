@@ -13,10 +13,11 @@ import {
   type ConfigurationRef,
   type DecisionReason
 } from '../evidence/evidence-records'
-import type { Deployment, DeploymentPhase, SelectionState } from './deployment-record'
+import { trialLimitProblem, type TrialSpend } from './deployment-budget'
+import type { SelectionState, TrialTerms } from './deployment-record'
 
 /** Only what is known before dispatch. */
-export const assignableRunSchema = z.strictObject({
+const assignableRunSchema = z.strictObject({
   runId: tokenSchema,
   /** The issue or piece of work. Its retries stay in one arm. */
   taskId: tokenSchema,
@@ -46,15 +47,17 @@ export type Assignment = z.infer<typeof assignmentSchema>
 
 const PERMILLE = 1000
 
-function bucket({ id, salt }: Deployment, taskId: string): number {
-  return (
-    Number.parseInt(canonicalDigest('trial-assignment', [id, salt, taskId]).slice(0, 12), 16) %
-    PERMILLE
-  )
+function drawArm(
+  { id, salt, exposure }: TrialTerms,
+  taskId: string
+): { arm: 'candidate' | 'baseline'; drawn: number } {
+  const digest = canonicalDigest('trial-assignment', [id, salt, taskId])
+  const drawn = Number.parseInt(digest.slice(0, 12), 16) % PERMILLE
+  return { arm: drawn < exposure.permille ? 'candidate' : 'baseline', drawn }
 }
 
 type AssignmentInput = {
-  deployment: Deployment
+  deployment: TrialTerms
   trialStartedAt: number
   selection: SelectionState
   run: AssignableRun
@@ -65,6 +68,10 @@ type AssignmentInput = {
   otherTrials: readonly Assignment[] | null
   /** Every candidate assignment so far, finished or not. */
   candidateRuns: number
+  /** How many of those Evaluations has reviewed, as it last said. */
+  reviewedRuns: number
+  /** Of both arms. Null is unknown. */
+  spend: TrialSpend | null
   now: number
 }
 
@@ -124,21 +131,25 @@ function place(input: AssignmentInput): Placement {
   if (input.candidateRuns >= exposure.maximumRuns) {
     return exclude(prior, 'exposure_cap_reached')
   }
-  const drawn = bucket(deployment, run.taskId)
-  return drawn < exposure.permille
-    ? {
-        arm: 'candidate',
-        configuration: candidate.configuration,
-        reason: decisionReason('randomized', String(drawn))
-      }
-    : {
-        arm: 'baseline',
-        configuration: prior,
-        reason: decisionReason('randomized', String(drawn))
-      }
+  if (input.candidateRuns - input.reviewedRuns >= exposure.maximumUnreviewed) {
+    return exclude(prior, 'review_outstanding')
+  }
+  const limitProblem = trialLimitProblem(deployment.limits, input.spend)
+  if (limitProblem) {
+    return exclude(prior, limitProblem.code, limitProblem.subject)
+  }
+  const { arm, drawn } = drawArm(deployment, run.taskId)
+  return {
+    arm,
+    configuration: arm === 'candidate' ? candidate.configuration : prior,
+    reason: decisionReason('randomized', String(drawn))
+  }
 }
 
-/** A stored assignment always wins, so a restart or a changed trial never moves a run. */
+/**
+ * The execution owner draws with this, in the transaction that stores the run, so runs start while
+ * Evaluations is off. A stored assignment always wins: nothing later moves a run.
+ */
 export function assignRun(input: AssignmentInput): { assignment: Assignment; isNew: boolean } {
   const { deployment, run, existing, now } = input
   if (existing) {
@@ -159,44 +170,38 @@ export function assignRun(input: AssignmentInput): { assignment: Assignment; isN
   }
 }
 
-/** For a run that never launched. It leaves both arms, because the draw put it in the candidate's. */
-export function reassignToPrior(
-  { prior }: Deployment,
-  { configuration, ...stored }: Assignment,
-  now: number
-): Assignment {
-  const before = configuration && configurationDigest(configuration)
-  return {
-    ...stored,
-    arm: 'excluded',
-    configuration: prior,
-    assignedAt: now,
-    reasons: [decisionReason('reassigned_after_stop', before)]
-  }
-}
-
-/**
- * Asked right before launch, with the assignment and the phase of its deployment as read back from
- * the store in the step that records the launch. A null phase is unreadable. After
- * `deployment_not_live` in a stopped trial, the owner sends the run through `assign` again.
- */
-export function dispatchProblem(
-  launch: Pick<AssignableRun, 'runId' | 'isStarted'> & { configuration: ConfigurationRef },
-  stored: Assignment | null,
-  phase: DeploymentPhase | null
+/** Why a draw the owner reports isn't what was approved. Retries keep the arm of their task. */
+export function drawProblem(
+  terms: TrialTerms,
+  trialStartedAt: number | null,
+  assignment: Assignment,
+  earlier: readonly Assignment[],
+  /** At least as many as the owner knew of. */
+  reviewedRuns: number
 ): DecisionReason | null {
-  if (stored === null) {
-    return decisionReason('assignment_not_persisted', launch.runId)
+  const { arm, taskId, runId, configuration, assignedAt } = assignment
+  if (arm === 'excluded') {
+    return null
   }
-  if (stored.runId !== launch.runId) {
-    return decisionReason('assignment_other_run', stored.runId)
-  }
-  const digest = configurationDigest(launch.configuration)
-  if (stored.configuration !== null && configurationDigest(stored.configuration) !== digest) {
-    return decisionReason('configuration_not_assigned', digest)
-  }
-  const isLive = phase === 'limited' || phase === 'promoted'
-  return stored.arm === 'candidate' && !launch.isStarted && !isLive
-    ? decisionReason('deployment_not_live', phase)
-    : null
+  const { prior, candidate, exposure, observationWindowMs } = terms
+  const pinned = earlier.find((entry) => entry.taskId === taskId)
+  const expected = arm === 'candidate' ? candidate.configuration : prior
+  const isOutside =
+    assignedAt >= exposure.endsAt ||
+    (trialStartedAt !== null &&
+      (assignedAt < trialStartedAt || assignedAt >= trialStartedAt + observationWindowMs))
+  const candidateRuns = earlier.filter((entry) => entry.arm === 'candidate').length
+  const checks: [boolean, string][] = [
+    [
+      configuration === null ||
+        configurationDigest(configuration) !== configurationDigest(expected),
+      'configuration_not_approved'
+    ],
+    [arm !== (pinned?.arm ?? drawArm(terms, taskId).arm), 'arm_not_as_drawn'],
+    [!pinned && isOutside, 'assigned_outside_window'],
+    [!pinned && candidateRuns >= exposure.maximumRuns, 'exposure_cap_exceeded'],
+    [!pinned && candidateRuns - reviewedRuns >= exposure.maximumUnreviewed, 'review_not_awaited']
+  ]
+  const code = checks.find(([isProblem]) => isProblem)?.[1]
+  return code === undefined ? null : decisionReason(code, runId)
 }

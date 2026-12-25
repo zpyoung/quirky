@@ -31,12 +31,8 @@ import {
   recordUsage,
   releaseUnsent,
   reserveDraft,
-  finishOperation,
   scoreOperationId,
-  supportOperation,
-  supportOperationId,
-  type OperationUsage,
-  type SupportKind
+  type OperationUsage
 } from './search-budget'
 import {
   accept,
@@ -64,30 +60,16 @@ import {
 export type SearchEvent =
   | AttemptEvent
   | { type: 'plan-attempt'; attempt: PlannedAttempt; now: number }
-  | { type: 'reserve-support'; attemptId: string; callId: string; kind: SupportKind; now: number }
-  /** Make the call only when the answer is `ok`. */
-  | { type: 'dispatch-support'; attemptId: string; callId: string; now: number }
-  /** Null usage when the call was never made. */
-  | {
-      type: 'end-support'
-      attemptId: string
-      callId: string
-      usage: OperationUsage | null
-      now: number
-    }
   | { type: 'record-usage'; operationId: string; usage: OperationUsage; now: number }
   /** Stops the search if one of its rules says so. */
   | { type: 'check-stop'; now: number }
   | { type: 'cancel'; now: number }
-  /** The owner restarted: nothing it had sent is known to be running or finished. */
-  | { type: 'recover'; now: number }
   | { type: 'freeze'; shortlistId: string; now: number }
 
 /** What goes into the stored state, which could not be loaded again with anything else. */
 const storedFieldsSchema = z.looseObject({
   now: epochMsSchema,
   attemptId: tokenSchema.optional(),
-  callId: tokenSchema.optional(),
   scratchId: tokenSchema.optional(),
   shortlistId: tokenSchema.optional(),
   worker: actorSchema.optional()
@@ -233,75 +215,13 @@ const planAttempt: Handler<'plan-attempt'> = ({ objective }, state, { attempt, n
     : refuseBudget(state, reserved.refusal)
 }
 
-const reserveSupport: Handler<'reserve-support'> = (_inputs, state, event) => {
-  const { attemptId, callId, kind, now } = event
-  const { support } = state.policy
-  const attempt = findAttempt(state, attemptId)
-  if (!support) {
-    return refuse(state, 'support_not_allowed', kind)
-  }
-  if (state.phase !== 'searching' || attempt?.state !== 'drafting') {
-    return refuse(state, 'support_not_expected', attemptId)
-  }
-  const opId = supportOperationId(attemptId, callId)
-  const calls = Object.values(state.budget.operations).filter(
-    ({ state: status, request }) =>
-      status !== 'released' && request.opId !== opId && request.opId.includes(':support:')
-  )
-  const isRunning = ({ state: status }: { state: string }): boolean =>
-    status === 'reserved' || status === 'dispatched'
-  if (calls.filter(isRunning).length >= support.concurrency) {
-    return refuseBudget(state, 'concurrency-limit')
-  }
-  if (
-    calls.filter(({ request }) => request.allowanceId === attemptId).length >=
-    support.callsPerAttempt
-  ) {
-    return refuse(state, 'support_calls_used', attemptId)
-  }
-  const known = operationState(state.budget, opId)
-  if (known === 'released') {
-    return refuse(state, 'support_call_released', callId)
-  }
-  const reserved = applyBudget(state.budget, [
-    {
-      type: 'reserve',
-      operation: supportOperation(state.policy, support.bound, { attemptId, callId, kind }),
-      now
-    }
-  ])
-  return !reserved.ok
-    ? refuseBudget(state, reserved.refusal)
-    : known
-      ? replay(state)
-      : accept({ ...state, budget: reserved.budget })
-}
-
-const dispatchSupport: Handler<'dispatch-support'> = (_inputs, state, event) => {
-  if (state.phase !== 'searching' || findAttempt(state, event.attemptId)?.state !== 'drafting') {
-    return refuse(state, 'support_not_expected', event.attemptId)
-  }
-  const sent = applyBudget(state.budget, [
-    {
-      type: 'dispatch',
-      opId: supportOperationId(event.attemptId, event.callId),
-      now: event.now
-    }
-  ])
-  return sent.ok ? accept({ ...state, budget: sent.budget }) : refuseBudget(state, sent.refusal)
-}
-
-const endSupport: Handler<'end-support'> = (_inputs, state, { attemptId, callId, usage }) => {
-  const opId = supportOperationId(attemptId, callId)
-  const ended = usage
-    ? finishOperation(state.budget, opId, usage)
-    : applyBudget(state.budget, [{ type: 'release', opId, proof: 'not-sent' }])
-  return ended.ok ? accept({ ...state, budget: ended.budget }) : refuseBudget(state, ended.refusal)
-}
-
 const noteUsage: Handler<'record-usage'> = (_inputs, state, { operationId, usage }) => {
   const noted = recordUsage(state.budget, operationId, usage)
-  return noted.ok ? accept({ ...state, budget: noted.budget }) : refuseBudget(state, noted.refusal)
+  return !noted.ok
+    ? refuseBudget(state, noted.refusal)
+    : noted.budget === state.budget
+      ? replay(state)
+      : accept({ ...state, budget: noted.budget })
 }
 
 function beginStop(state: SearchState, stopReason: DecisionReason): SearchState {
@@ -357,39 +277,6 @@ const cancelSearch: Handler<'cancel'> = (_inputs, state) => {
     : refuse(state, 'search_ended', state.phase)
 }
 
-const recover: Handler<'recover'> = (_inputs, state, { now }) => {
-  const recovered = applyBudget(state.budget, [{ type: 'recover' }])
-  if (!recovered.ok) {
-    return refuseBudget(state, recovered.refusal)
-  }
-  let next: SearchState = { ...state, budget: recovered.budget }
-  const reasons: DecisionReason[] = []
-  for (const attempt of attemptsInOrder(state)) {
-    if (attempt.state === 'reserved' && state.phase === 'searching') {
-      const again = { ...attempt, draftTry: attempt.draftTry + 1 }
-      const reserved = reserveDraft(next.budget, state.policy, again, state.searchId, now)
-      const reason = reserved.ok ? null : decisionReason('budget_refused', reserved.refusal)
-      reasons.push(...(reason ? [reason] : []))
-      next = reserved.ok
-        ? { ...withAttempt(next, again), budget: reserved.budget }
-        : withAttempt(next, { ...again, state: 'cancelled', reasons: reason ? [reason] : [] })
-    } else if (attempt.state === 'drafting' || attempt.state === 'scoring') {
-      const wasUnsent =
-        attempt.state === 'scoring' &&
-        operationState(next.budget, scoreOperationId(attempt)) === 'released'
-      const reason = decisionReason('restarted_while_running', attempt.attemptId)
-      reasons.push(...(wasUnsent ? [] : [reason]))
-      next = withAttempt(
-        next,
-        wasUnsent
-          ? { ...attempt, state: 'drafted', scoreTry: attempt.scoreTry + 1 }
-          : { ...attempt, state: 'uncertain', leaseExpiresAt: null, reasons: [reason] }
-      )
-    }
-  }
-  return accept(next, reasons)
-}
-
 const freeze: Handler<'freeze'> = ({ objective }, state, { shortlistId, now }) => {
   if (state.phase === 'empty' || state.shortlist?.id === shortlistId) {
     return replay(state)
@@ -411,20 +298,12 @@ function applyEvent(inputs: SearchInputs, state: SearchState, event: SearchEvent
   switch (event.type) {
     case 'plan-attempt':
       return planAttempt(inputs, state, event)
-    case 'reserve-support':
-      return reserveSupport(inputs, state, event)
-    case 'dispatch-support':
-      return dispatchSupport(inputs, state, event)
-    case 'end-support':
-      return endSupport(inputs, state, event)
     case 'record-usage':
       return noteUsage(inputs, state, event)
     case 'check-stop':
       return checkStop(inputs, state, event)
     case 'cancel':
       return cancelSearch(inputs, state, event)
-    case 'recover':
-      return recover(inputs, state, event)
     case 'freeze':
       return freeze(inputs, state, event)
     default:

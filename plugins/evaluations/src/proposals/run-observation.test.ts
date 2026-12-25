@@ -3,6 +3,7 @@ import { AS_OF, observation, repeated, snapshotOf, WINDOW } from './proposal-fix
 import {
   snapshotDigest,
   usableObservations,
+  windowSnapshot,
   type AnalysisSnapshot,
   type RunObservation
 } from './run-observation'
@@ -63,4 +64,21 @@ it('changes the digest when a run that was still open settles', () => {
   const digestAt = (asOf: number): string => snapshotDigest(snapshotOf([late], { asOf }))
   expect(digestAt(AS_OF)).not.toBe(digestAt(AS_OF + 1))
   expect(digestAt(AS_OF)).not.toBe(snapshotDigest(snapshotOf([])))
+})
+
+it('narrows a snapshot to its window without changing what counts there', () => {
+  const again = observation('again', { taskId: 'task-one', attempt: 2, startedAt: 6_000 })
+  // it claims the ID of a run in the window, so neither can be trusted
+  const impostor = observation('three', { taskId: 'task-other', startedAt: 7_000 })
+  const runs = [observation('one'), again, observation('two'), observation('three'), impostor]
+  const narrowed = windowSnapshot(
+    snapshotOf([...runs, observation('later', { startedAt: 8_000 })]),
+    WINDOW
+  )
+  expect(narrowed.observations).toEqual(runs)
+  expect(usableIds(narrowed).sort()).toEqual([
+    'observation-again',
+    'observation-one',
+    'observation-two'
+  ])
 })

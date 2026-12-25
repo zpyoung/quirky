@@ -29,7 +29,7 @@ const NEW_PARENT = digest('6')
 const usage = { limitMicros: 800, remainingMicros: 800, remainingIsUpperBound: false }
 
 const submit = { type: 'submit', searchAvailable: true } as const
-const authorize = { type: 'authorize', budgetMicros: 800 } as const
+const authorize = { type: 'authorize', budgetMicros: 800, spentMicros: 0 } as const
 const queue = {
   type: 'queue',
   operationId: 'operation-1',
@@ -46,6 +46,7 @@ const launch = {
 } as const
 /** What a new experiment needs besides its plan. */
 const affordable = { currentParent: PARENT_DIGEST, usage } as const
+const repeatable = { currentParent: PARENT_DIGEST, limitMicros: 800, spentMicros: 0 } as const
 const judged = (changes: Partial<EvaluationVerdict> = {}, recallLow?: number) => ({
   type: 'verdict' as const,
   verdict: verdict(PLAN, changes, recallLow)
@@ -250,8 +251,9 @@ describe('trying again after an inconclusive trial', () => {
     type: 'retry',
     trial: { planDigest: PLAN, units: 30 },
     plan: { planDigest: LARGER_PLAN, units: 90 },
+    limitMicros: 800,
     currentParent: PARENT_DIGEST,
-    usage: { ...usage, remainingMicros: 600 }
+    spentMicros: 200
   } as const
   const requeue = { ...queue, operationId: 'operation-2', planDigest: LARGER_PLAN }
 
@@ -309,12 +311,10 @@ describe('trying again after an inconclusive trial', () => {
 
   it('needs new money within what the spend limit still leaves', () => {
     const again = apply(undecided, retry)
-    expect(refused(again, { ...authorize, budgetMicros: 801 })).toEqual([
+    expect(refused(again, { ...authorize, budgetMicros: 801, spentMicros: 200 })).toEqual([
       'budget_above_spend_limit'
     ])
-    const unmeasured = apply(undecided, { ...retry, usage: null })
-    expect(unmeasured.earlierTrials[0]?.chargedMicros).toBe(800)
-    expect(refused(unmeasured, authorize)).toEqual(['budget_above_spend_limit'])
+    expect(refused(undecided, { ...retry, limitMicros: 801 })).toEqual(['plan_above_spend_limit'])
   })
 
   it('runs the plan and the operation it announced', () => {
@@ -442,7 +442,7 @@ describe('searches', () => {
       type: 'retry',
       trial: { planDigest: PLAN, units: 30 },
       plan: { planDigest: digest('8'), units: 90 },
-      ...affordable
+      ...repeatable
     } as const
     expect(refused(half, retry)).toEqual(['verdict_outstanding'])
     const undecided = apply(
@@ -483,7 +483,7 @@ describe('searches', () => {
     const plan = { planDigest: digest('8'), units: 90 }
     const evaluated = apply(
       undecided,
-      { type: 'retry', trial: { planDigest: HOLDOUT_PLAN, units: 30 }, plan, ...affordable },
+      { type: 'retry', trial: { planDigest: HOLDOUT_PLAN, units: 30 }, plan, ...repeatable },
       authorize,
       { ...queue, operationId: 'operation-2', planDigest: plan.planDigest },
       launch,

@@ -72,6 +72,21 @@ export function supportsPass({ evidence }: LiveOutcome, assignedAt: number): boo
   return evidence.some((entry) => isIndependent(entry, assignedAt) && entry.quality !== 'partial')
 }
 
+/** Independent evidence says how each check went. The follow-up may still be open. */
+export function isReviewed(
+  outcome: LiveOutcome,
+  assignedAt: number,
+  constraintIds: readonly string[]
+): boolean {
+  return constraintIds.every((id) => {
+    const status = outcome.constraints.find((entry) => entry.id === id)?.status
+    return (
+      (status === 'failed' && confirmsFailure(outcome, assignedAt)) ||
+      (status === 'passed' && supportsPass(outcome, assignedAt))
+    )
+  })
+}
+
 /** Why an outcome can't be recorded for a run assigned at `assignedAt`. */
 export function outcomeProblems(input: {
   outcome: LiveOutcome

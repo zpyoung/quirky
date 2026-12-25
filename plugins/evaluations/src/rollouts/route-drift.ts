@@ -159,17 +159,26 @@ export function assessRouteDrift(input: {
 
 /** The first suspension stays, so a later one can't move the time fresh evidence must beat. */
 export function suspendRoute(route: ApprovedRoute, drift: RouteDrift, at: number): ApprovedRoute {
-  const cause = drift.providers.find(({ status }) => status === 'suspend')
+  const causes = drift.providers.filter(({ status }) => status === 'suspend')
+  const [cause] = causes
   return !cause || route.status !== 'approved'
     ? route
     : {
         ...route,
         status: 'suspended',
-        suspension: { at, provider: cause.provider, reasons: cause.reasons }
+        suspension: {
+          at,
+          provider: cause.provider,
+          reasons: causes.flatMap(({ reasons }) => reasons)
+        }
       }
 }
 
-/** Needs an experiment that started after the suspension. A withdrawn route never comes back. */
+/**
+ * Needs an experiment that started after the suspension. A withdrawn route never comes back, and
+ * neither does one whose provider changed: that ends its deployment, and a new one needs its own
+ * evidence and approvals.
+ */
 export function reinstateRoute(
   route: ApprovedRoute,
   verdict: EvaluationVerdict,
@@ -178,6 +187,12 @@ export function reinstateRoute(
   const { suspension } = route
   if (route.status !== 'suspended' || suspension === null) {
     return { ok: false, reasons: [decisionReason('route_not_suspended', route.status)] }
+  }
+  if (suspension.reasons.some(({ code }) => code === 'provider_drift')) {
+    return {
+      ok: false,
+      reasons: [decisionReason('new_deployment_needed', suspension.provider)]
+    }
   }
   const isRepeated =
     route.verdict !== null &&

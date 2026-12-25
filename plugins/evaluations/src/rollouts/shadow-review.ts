@@ -11,14 +11,13 @@ import {
   cohortKey,
   decisionReason,
   epochMsSchema,
-  isSameActor,
   sha256Schema,
   taskCohortSchema,
   tokenSchema,
   type DecisionReason
 } from '../evidence/evidence-records'
 import { shadowAllowanceId } from './deployment-budget'
-import type { Deployment, DeploymentPhase } from './deployment-record'
+import { isAuthor, type Deployment, type DeploymentPhase } from './deployment-record'
 
 export const shadowInputSchema = z.strictObject({
   inputDigest: sha256Schema,
@@ -27,7 +26,7 @@ export const shadowInputSchema = z.strictObject({
   cohort: taskCohortSchema
 })
 
-const reviewSideSchema = z.discriminatedUnion('status', [
+export const reviewSideSchema = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('complete'),
     verdict: z.enum(['pass', 'block']),
@@ -56,6 +55,7 @@ export const shadowReviewSchema = z.strictObject({
     .nullable()
 })
 
+export type ReviewSide = z.infer<typeof reviewSideSchema>
 export type ShadowInput = z.infer<typeof shadowInputSchema>
 export type ShadowReview = z.infer<typeof shadowReviewSchema>
 
@@ -68,7 +68,8 @@ export function admitShadowReview(input: {
   deployment: Deployment
   phase: DeploymentPhase
   review: ShadowInput
-  usageProblems: readonly DecisionReason[]
+  /** What else rules it out, such as spent money or an approval that has run out. */
+  problems: readonly DecisionReason[]
   budget: BudgetState
   bound: Pick<BudgetOperation, 'bound' | 'boundKind'>
   now: number
@@ -86,7 +87,7 @@ export function admitShadowReview(input: {
       : [decisionReason(key === null ? 'cohort_unknown' : 'cohort_mismatch', key)]),
     ...(review.snapshotDigest === null ? [decisionReason('snapshot_missing')] : []),
     ...(input.bound.bound.costMicros === null ? [decisionReason('cost_unbounded')] : []),
-    ...input.usageProblems,
+    ...input.problems,
     ...(Object.hasOwn(budget.operations, operationId)
       ? [decisionReason('already_admitted', operationId)]
       : [])
@@ -119,22 +120,9 @@ export function admitShadowReview(input: {
       }
 }
 
-/** What to release or stop once the shadow phase is over. */
-export function outstandingShadowReviews(
-  budget: BudgetState,
-  deployment: Deployment
-): { operationId: string; state: 'reserved' | 'dispatched' | 'uncertain' }[] {
-  return Object.entries(budget.operations).flatMap(([operationId, { request, state }]) =>
-    request.allowanceId === shadowAllowanceId(deployment) &&
-    (state === 'reserved' || state === 'dispatched' || state === 'uncertain')
-      ? [{ operationId, state }]
-      : []
-  )
-}
-
 type Agreement = 'agree' | 'candidate-only-blocks' | 'live-only-blocks' | 'incomplete'
 
-function agreementOf(review: ShadowReview): Agreement {
+export function agreementOf(review: ShadowReview): Agreement {
   const { live, candidate, inputDigest, isIsolated } = review
   if (
     !isIsolated ||
@@ -196,7 +184,7 @@ export function summarizeShadow(input: {
     const isUsable =
       adjudication !== null &&
       adjudication.evidenceIds.length > 0 &&
-      !deployment.authors.some((author) => isSameActor(author, adjudication.actor))
+      !isAuthor(deployment, adjudication.actor)
     return [
       {
         reviewId,

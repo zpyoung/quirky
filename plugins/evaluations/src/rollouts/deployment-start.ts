@@ -10,24 +10,17 @@ import {
   type EventOf,
   type Move
 } from './deployment-move'
-import { deploymentDigest, trialDuration } from './deployment-record'
+import { deploymentDigest, latestStart } from './deployment-record'
 import type { DeploymentState } from './deployment-state'
 import { qualificationProblems } from './qualification'
 import { planRestore, startTrialCommand } from './selection-command'
 
 export function recordApproval(state: DeploymentState, approval: Approval, at: number): Move {
   const { phase, selection } = state
-  if (!['draft', 'shadow', 'starting-limited', 'limited', 'promoting'].includes(phase)) {
-    return wrongPhase(phase)
-  }
-  if (approval.subjectDigest !== deploymentDigest(state.deployment)) {
-    return refused(decisionReason('approval_other_subject', approval.actor.id, [approval.id]))
-  }
   const known = state.approvals.find(({ id }) => id === approval.id)
   if (known && canonicalJson(known) !== canonicalJson(approval)) {
     return refused(decisionReason('approval_conflict', approval.actor.id, [approval.id]))
   }
-  const approvals = [...state.approvals, approval]
   const reasons = [
     decisionReason(
       approval.decision === 'rejected' ? 'approval_rejected' : 'approval_recorded',
@@ -38,8 +31,18 @@ export function recordApproval(state: DeploymentState, approval: Approval, at: n
   if (known) {
     return { unchanged: reasons, isReplay: true }
   }
-  if (approval.decision === 'approved' || phase === 'draft' || phase === 'shadow' || !selection) {
+  if (!['draft', 'shadow', 'starting-limited', 'limited', 'promoting'].includes(phase)) {
+    return wrongPhase(phase)
+  }
+  if (approval.subjectDigest !== deploymentDigest(state.deployment)) {
+    return refused(decisionReason('approval_other_subject', approval.actor.id, [approval.id]))
+  }
+  const approvals = [...state.approvals, approval]
+  if (approval.decision === 'approved' || phase === 'draft' || !selection) {
     return { change: { approvals }, reasons }
+  }
+  if (phase === 'shadow') {
+    return { change: { approvals, phase: 'cancelled', reasons }, reasons }
   }
   const move = stop(state, selection, at, reasons)
   return 'change' in move ? { ...move, change: { ...move.change, approvals } } : move
@@ -77,9 +80,7 @@ export function startLimited(state: DeploymentState, event: EventOf<'start-limit
       : []),
     ...approvals.problems,
     ...qualificationProblems({ ...evidence, deployment, now: at }),
-    ...(at + trialDuration(deployment) >= deployment.exposure.endsAt
-      ? [decisionReason('exposure_too_short')]
-      : [])
+    ...(at >= latestStart(deployment) ? [decisionReason('exposure_too_short')] : [])
   ]
   if (problems.length > 0) {
     return refused(...problems)
@@ -111,7 +112,7 @@ export function applied(state: DeploymentState, event: EventOf<'applied'>): Move
   const landed = { selection: isKnownNewer ? known : event.selection, command: null }
   const reasons = [decisionReason('command_applied', event.commandId)]
   return phase === 'starting-limited'
-    ? { change: { ...landed, phase: 'limited', trialStartedAt: event.at }, reasons }
+    ? { change: { ...landed, phase: 'limited', trialStartedAt: event.appliedAt }, reasons }
     : {
         change: { ...landed, phase: phase === 'promoting' ? 'promoted' : 'rolled-back' },
         reasons
@@ -139,11 +140,20 @@ export function conflicted(state: DeploymentState, event: EventOf<'conflict'>): 
   // before a promotion was sent, an active candidate is someone else's choice
   const isOurs =
     selection.trialDeploymentId === deployment.id ||
-    (phase === 'promoting' && planRestore(deployment, selection, false).command !== null)
+    (phase === 'promoting' && planRestore(state, selection, false).command !== null)
   return isOurs
     ? restore(state, selection, at, causes, false)
     : {
         change: { phase: 'stopped', selection, command: null, stoppedAt: at, reasons: causes },
         reasons: causes
       }
+}
+
+/** A start or promotion ends here. A restore is never given up, so it stays to be asked again. */
+export function refusedByOwner(state: DeploymentState, event: EventOf<'refused'>): Move {
+  return state.command?.commandId !== event.commandId
+    ? refused(decisionReason('command_not_pending', event.commandId))
+    : state.phase === 'rolling-back'
+      ? refused(decisionReason('restore_refused', event.commandId), event.reason)
+      : stop(state, event.selection, event.at, [event.reason])
 }

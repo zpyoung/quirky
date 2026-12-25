@@ -20,7 +20,13 @@ export type OperationUsage = {
   isFinal: boolean
 }
 
-export type SupportKind = 'hint' | 'referee' | 'retry'
+/** For work whose cost nobody told us, or that never ran. */
+export const NO_USAGE: OperationUsage = {
+  costMicros: null,
+  quality: 'unavailable',
+  activeMs: null,
+  isFinal: false
+}
 
 export type BudgetStep = { ok: true; budget: BudgetState } | { ok: false; refusal: string }
 
@@ -53,7 +59,7 @@ export function openSearchBudget(
           costMicros,
           activeMs,
           iterations: attempts,
-          concurrency: policy.workers + (policy.support?.concurrency ?? 0)
+          concurrency: policy.workers
         },
         strict: [...policy.hardLimits],
         finalReserve: scoringReserve(policy),
@@ -68,9 +74,6 @@ export const draftOperationId = ({ attemptId, draftTry }: SearchAttempt): string
 
 export const scoreOperationId = ({ attemptId, scoreTry }: SearchAttempt): string =>
   `${attemptId}:score:${scoreTry}`
-
-export const supportOperationId = (attemptId: string, callId: string): string =>
-  `${attemptId}:support:${callId}`
 
 function buildOperation(
   policy: SearchPolicy,
@@ -113,21 +116,6 @@ export function scoreOperation(policy: SearchPolicy, attempt: SearchAttempt): Bu
     kind: 'evaluator',
     pool: 'final',
     round: draftOperationId(attempt),
-    uses: {}
-  })
-}
-
-export function supportOperation(
-  policy: SearchPolicy,
-  bound: { costMicros: number; activeMs: number },
-  call: { attemptId: string; callId: string; kind: SupportKind }
-): BudgetOperation {
-  return buildOperation(policy, bound, {
-    opId: supportOperationId(call.attemptId, call.callId),
-    allowanceId: call.attemptId,
-    kind: call.kind === 'hint' ? 'tool' : call.kind,
-    pool: 'work',
-    round: null,
     uses: {}
   })
 }
@@ -197,6 +185,22 @@ export function recordUsage(budget: BudgetState, opId: string, usage: OperationU
   return read.ok && (state === 'uncertain' || state === 'settled')
     ? finishOperation(read.budget, opId, usage)
     : read
+}
+
+/** As if nothing more is charged for these, to see whether it helps to wait for their cost. */
+export function assumeNoMoreCost(budget: BudgetState, opIds: readonly string[]): BudgetState {
+  let current = budget
+  for (const opId of opIds) {
+    const costMicros = current.operations[opId].readings[opId]?.costMicros ?? 0
+    const ended = finishOperation(current, opId, {
+      costMicros,
+      quality: 'reported',
+      activeMs: 0,
+      isFinal: true
+    })
+    current = ended.ok ? ended.budget : current
+  }
+  return current
 }
 
 export function operationState(budget: BudgetState, opId: string) {

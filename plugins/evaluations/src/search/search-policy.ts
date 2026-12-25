@@ -7,7 +7,10 @@ import { searchTarget } from './development-score'
 const positive = z.number().int().positive()
 const amountNames = ['costMicros', 'activeMs'] as const
 
-export const operationBoundSchema = z.strictObject({ costMicros: positive, activeMs: positive })
+const operationBoundSchema = z.strictObject({ costMicros: positive, activeMs: positive })
+export const requestLimitsSchema = operationBoundSchema.extend({
+  costMicros: z.number().int().nonnegative()
+})
 
 /** One worker unless someone recorded which bottleneck more of them should remove. */
 export const searchPolicySchema = z.strictObject({
@@ -26,20 +29,11 @@ export const searchPolicySchema = z.strictObject({
   leaseMs: positive,
   draftBound: operationBoundSchema,
   /** A cost of 0 means the check itself costs no money. */
-  scoreBound: operationBoundSchema.extend({ costMicros: z.number().int().nonnegative() }),
+  scoreBound: requestLimitsSchema,
   /** `enforced` only when the runner really stops work at its bound. */
   bounds: z.enum(['enforced', 'estimate']),
   /** Caps that nothing may go past. They need enforced bounds. */
-  hardLimits: z.array(z.enum(amountNames)).max(2),
-  /** Hints, referees and paid retries. Null permits none. */
-  support: z
-    .strictObject({
-      concurrency: positive.max(16),
-      callsPerAttempt: positive.max(100),
-      bound: operationBoundSchema
-    })
-    .nullable()
-    .default(null)
+  hardLimits: z.array(z.enum(amountNames)).max(2)
 })
 
 export type SearchPolicy = z.infer<typeof searchPolicySchema>

@@ -6,6 +6,7 @@ import {
   COHORT,
   digest,
   draft,
+  EVALUATOR,
   groupsOf,
   harmfulRuns,
   objectiveDraft,
@@ -22,7 +23,7 @@ import { findConfounders } from './confounders'
 import { assessPatternSupport } from './pattern-support'
 import { mergeProposal, proposalIdentity, trialIdentity } from './proposal-dedupe'
 import { foldProposal } from './proposal-lifecycle'
-import { SOURCE_LIMIT, type DraftInput } from './proposal-record'
+import { SOURCE_LIMIT, type DraftInput, type Proposal } from './proposal-record'
 
 const TRACER = { kind: 'agent' as const, id: 'trace-analyst' }
 const reworded = (changes: Partial<DraftInput> = {}) =>
@@ -70,6 +71,22 @@ const dismiss = (proposal: ReturnType<typeof proposalFrom>) =>
     at: 20_000,
     reason: 'We are replacing this stage.'
   }).proposal
+
+const launched = (proposal: Proposal, status: Proposal['status']): Proposal => ({
+  ...proposal,
+  status,
+  history: [
+    {
+      eventId: 'launch-1',
+      eventDigest: digest('1'),
+      type: 'launch',
+      actor: OWNER,
+      at: 20_000,
+      from: 'queued',
+      to: 'testing'
+    }
+  ]
+})
 
 it('joins one improvement found in failed runs and in traces', () => {
   const first = proposalFrom()
@@ -119,12 +136,29 @@ it('remembers why an improvement was dismissed, on any parent', () => {
   }
 })
 
-it('starts over when the parent of the earlier proposal is gone or its trial is done', () => {
+it('starts over on a new parent once an earlier proposal is gone or launched, whatever came of it', () => {
   const stale = { ...proposalFrom(), status: 'stale' as const }
-  const evaluated = { ...proposalFrom(), status: 'evaluated' as const }
   const newer = onNewerParent()
-  expect(mergeProposal([stale, evaluated], newer).kind).toBe('new')
-  expect(mergeProposal([evaluated], proposalFrom({ draft: reworded() })).kind).toBe('unchanged')
+  for (const status of ['testing', 'evaluated', 'offered', 'stale'] as const) {
+    const tried = launched(proposalFrom(), status)
+    expect(mergeProposal([stale, tried], newer).kind).toBe('new')
+    expect(mergeProposal([tried], proposalFrom({ draft: reworded() })).kind).toBe('unchanged')
+  }
+})
+
+it('keeps a dismissal on a new parent after a launch, and can be merged again after a refusal', () => {
+  const tried = launched(proposalFrom(), 'testing')
+  expect(mergeProposal([dismiss(tried)], onNewerParent()).kind).toBe('dismissed-earlier')
+  const refused = foldProposal(tried, {
+    type: 'not-started',
+    eventId: 'refused-1',
+    actor: EVALUATOR,
+    at: 20_000,
+    planDigest: null
+  }).proposal
+  expect(refused.status).toBe('authorized')
+  const traced = proposalFrom({ draft: reworded(), proposer: TRACER, support: traceSupport() })
+  expect(mergeProposal([refused], traced).kind).toBe('merged')
 })
 
 it('keeps different improvements separate', () => {
@@ -193,7 +227,7 @@ it('never reuses the ID of another proposal', () => {
 })
 
 it('adds evidence to the proposal on the same parent first', () => {
-  const older = { ...proposalFrom(), status: 'testing' as const }
+  const older = launched(proposalFrom(), 'testing')
   const newer = { ...onNewerParent(), id: 'proposal-3' }
   expect(mergeProposal([older, newer], onNewerParent()).proposal.id).toBe('proposal-3')
 })

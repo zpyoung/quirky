@@ -131,6 +131,14 @@ describe('reinstating', () => {
     expect(reinstate(fresh, null)).toEqual(['provider_drift'])
   })
 
+  it('leaves a changed provider to a new deployment, also behind another cause', () => {
+    const changed = runs('provider-b', 1, { providers: sha('9') })
+    for (const recent of [changed, [...runs('provider-a', 40, bad), ...changed]]) {
+      const drifted = suspendRoute(route, assess(recent), START)
+      expect(reinstate(fresh, PROVIDERS, drifted)).toEqual(['new_deployment_needed'])
+    }
+  })
+
   it('does not approve the route again to get around the fresh evidence', () => {
     const { providers, mandatoryChecks } = route
     const terms = { providers, mandatoryChecks, expiresAt: START * 3 }

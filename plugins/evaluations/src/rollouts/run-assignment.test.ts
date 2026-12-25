@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { NO_TRIAL_SPEND } from './deployment-budget'
 import {
   CANDIDATE,
   configuration,
@@ -11,8 +12,7 @@ import {
   START,
   WINDOW
 } from './deployment-fixtures'
-import type { DeploymentPhase } from './deployment-record'
-import { assignRun, dispatchProblem, type Assignment } from './run-assignment'
+import { assignRun, type Assignment } from './run-assignment'
 
 type Input = Parameters<typeof assignRun>[0]
 const input = (change: Partial<Input> = {}): Input => ({
@@ -24,6 +24,8 @@ const input = (change: Partial<Input> = {}): Input => ({
   earlierForTask: [],
   otherTrials: [],
   candidateRuns: 0,
+  reviewedRuns: 0,
+  spend: NO_TRIAL_SPEND,
   now: START,
   ...change
 })
@@ -89,7 +91,7 @@ it('keeps a retry in the arm of its task while other records can not be read', (
 })
 
 it('closes both arms at the cap, so the baseline stays randomized', () => {
-  const arms = tasks.map((entry) => assign({ run: entry, candidateRuns: 100 }))
+  const arms = tasks.map((entry) => assign({ run: entry, candidateRuns: 100, reviewedRuns: 100 }))
   expect(new Set(arms.map(({ arm }) => arm))).toEqual(new Set(['excluded']))
   expect(arms[0]?.reasons[0]?.code).toBe('exposure_cap_reached')
 })
@@ -106,7 +108,8 @@ it('leaves out every run that could contaminate a cohort, with the reason', () =
     [{ run: run('t', { providers: sha('9') }) }, 'provider_drift', PRIOR],
     [{ run: run('t', { providers: null }) }, 'provider_unknown', PRIOR],
     [{ otherTrials: [elsewhere] }, 'task_in_other_trial', PRIOR],
-    [{ otherTrials: null }, 'earlier_assignments_unknown', PRIOR]
+    [{ otherTrials: null }, 'earlier_assignments_unknown', PRIOR],
+    [{ spend: null }, 'usage_unknown', PRIOR]
   ]
   for (const [change, code, pinned] of cases) {
     expect(assign(change)).toMatchObject({
@@ -114,39 +117,5 @@ it('leaves out every run that could contaminate a cohort, with the reason', () =
       configuration: pinned,
       reasons: [{ code }]
     })
-  }
-})
-
-it('refuses to launch without the stored assignment, or with another configuration', () => {
-  const task = taskIn('candidate')
-  const stored = assign({ run: task })
-  const problem = (ref: typeof PRIOR, from: Assignment | null) =>
-    dispatchProblem({ runId: task.runId, configuration: ref, isStarted: false }, from, 'limited')
-      ?.code ?? null
-  expect(problem(CANDIDATE, stored)).toBeNull()
-  expect(problem(CANDIDATE, null)).toBe('assignment_not_persisted')
-  expect(problem(PRIOR, stored)).toBe('configuration_not_assigned')
-  expect(problem(CANDIDATE, { ...stored, runId: 'other' })).toBe('assignment_other_run')
-})
-
-it('launches the candidate only while its deployment is live, and never moves a launched run', () => {
-  const problem = (
-    arm: 'candidate' | 'baseline',
-    phase: DeploymentPhase | null,
-    isStarted: boolean
-  ) => {
-    const { runId } = taskIn(arm)
-    const stored = assign({ run: taskIn(arm) })
-    const configuration = stored.configuration ?? PRIOR
-    return dispatchProblem({ runId, configuration, isStarted }, stored, phase)
-  }
-  expect(problem('candidate', 'promoted', false)).toBeNull()
-  for (const phase of ['rolling-back', 'rolled-back', 'stopped', 'promoting', null] as const) {
-    expect(problem('candidate', phase, false)).toMatchObject({
-      code: 'deployment_not_live',
-      subject: phase
-    })
-    expect(problem('candidate', phase, true)).toBeNull()
-    expect(problem('baseline', phase, false)).toBeNull()
   }
 })

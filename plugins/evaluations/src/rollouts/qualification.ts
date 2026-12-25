@@ -12,7 +12,6 @@ import {
   configurationDigest,
   decisionReason,
   epochMsSchema,
-  isSameActor,
   sha256Schema,
   tokenSchema,
   toSdkMetric,
@@ -24,7 +23,7 @@ import {
   shortlistFreezeSchema,
   type ShortlistFreeze
 } from '../evidence/search-objective'
-import type { Deployment } from './deployment-record'
+import { isAuthor, type Deployment } from './deployment-record'
 
 /** Kept per dataset revision. A rejected result is a use too. */
 export const holdoutUseSchema = z.strictObject({
@@ -183,11 +182,7 @@ export function qualificationProblems({
     'dataset_withdrawn',
     basis.dataset?.id
   )
-  report(
-    deployment.authors.some((author) => isSameActor(author, evaluator)),
-    'evaluator_is_author',
-    evaluator.id
-  )
+  report(isAuthor(deployment, evaluator), 'evaluator_is_author', evaluator.id)
   problems.push(...checkMeasurements(deployment, verdict, report))
   // a searched candidate can't skip the holdout by calling itself direct
   const isSearched =

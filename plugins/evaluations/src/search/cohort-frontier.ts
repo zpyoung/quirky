@@ -8,12 +8,13 @@ import {
   type ObjectiveComparison,
   type SelectionPolicy
 } from '@quirky/plugin-sdk/objective-comparison'
-import { canonicalDigest } from '../evidence/canonical-digest'
 import { decisionReason, toSdkMetric, type DecisionReason } from '../evidence/evidence-records'
 import { withUnknownSpread } from './development-score'
 import {
   basisOf,
   frontierDigest,
+  frontierEntryDigest,
+  frontierRulesDigest,
   frontierEntrySchema,
   frontierRulesSchema,
   type FrontierEntry,
@@ -41,8 +42,34 @@ const CATEGORIES = ['quality', 'cost', 'latency', 'effort'] as const
 
 const MEASURED = new Set<string>(['frontier', 'dominated', 'infeasible'])
 
-const byNewest = (left: FrontierEntry, right: FrontierEntry): number =>
-  right.decidedAt - left.decidedAt || (left.evidenceId < right.evidenceId ? -1 : 1)
+/** Each result once, the newest first. A report withdrawn in one entry is withdrawn in all. */
+function settledEntries(entries: readonly FrontierEntry[]): FrontierEntry[] {
+  const reportOf = ({ evidenceId, evidenceDigest }: FrontierEntry): string =>
+    `${evidenceId} ${evidenceDigest}`
+  const withdrawn = new Map<string, string>()
+  for (const entry of entries) {
+    const report = reportOf(entry)
+    if (entry.withdrawn !== null && !withdrawn.has(report)) {
+      withdrawn.set(report, entry.withdrawn)
+    }
+  }
+  const results = new Map<string, FrontierEntry>()
+  for (const entry of entries) {
+    const reason = withdrawn.get(reportOf(entry)) ?? null
+    const settled = reason === entry.withdrawn ? entry : { ...entry, withdrawn: reason }
+    const digest = frontierEntryDigest(settled)
+    if (!results.has(digest)) {
+      results.set(digest, settled)
+    }
+  }
+  return [...results]
+    .sort(
+      ([leftDigest, left], [rightDigest, right]) =>
+        right.decidedAt - left.decidedAt ||
+        ([left.evidenceId, leftDigest].join() < [right.evidenceId, rightDigest].join() ? -1 : 1)
+    )
+    .map(([, entry]) => entry)
+}
 
 function comparisonOf(rules: FrontierRules): ObjectiveComparison | null {
   const basis: Record<string, string> = {}
@@ -63,16 +90,33 @@ function comparisonOf(rules: FrontierRules): ObjectiveComparison | null {
   }
 }
 
-function withdrawalOf(entry: FrontierEntry, events: readonly FrontierEvent[]): string | null {
-  const event = events.find(
-    ({ kind, subject }) =>
-      subject ===
-      (kind === 'provider-drift'
-        ? entry.basis.providers
-        : kind === 'dataset-withdrawn'
-          ? entry.basis.dataset?.digest
-          : entry.result.configurationDigest)
+function isWithdrawnBy(entry: FrontierEntry, { kind, subject }: FrontierEvent): boolean {
+  return (
+    subject ===
+    (kind === 'provider-drift'
+      ? entry.basis.providers
+      : kind === 'dataset-withdrawn'
+        ? entry.basis.dataset?.digest
+        : entry.result.configurationDigest)
   )
+}
+
+/** The events already recorded, and those of the project that touch one of these results. */
+function eventsFor(
+  entries: readonly FrontierEntry[],
+  recorded: readonly FrontierEvent[],
+  events: readonly FrontierEvent[]
+): FrontierEvent[] {
+  const added = events.filter(
+    (event) =>
+      !recorded.some(({ kind, subject }) => kind === event.kind && subject === event.subject) &&
+      entries.some((entry) => isWithdrawnBy(entry, event))
+  )
+  return [...recorded, ...added]
+}
+
+function withdrawalOf(entry: FrontierEntry, events: readonly FrontierEvent[]): string | null {
+  const event = events.find((candidate) => isWithdrawnBy(entry, candidate))
   return entry.withdrawn ?? event?.kind.replace('-', '_') ?? null
 }
 
@@ -148,7 +192,7 @@ function toContender(
   const isUnsettledBaseline = ({ outcome, result }: FrontierEntry): number =>
     Number(result.configurationDigest === baselineDigest && outcome === 'inconclusive')
   const [entry, ...older] = [...(comparable.length > 0 ? comparable : results)].sort(
-    (left, right) => isUnsettledBaseline(left) - isUnsettledBaseline(right) || byNewest(left, right)
+    (left, right) => isUnsettledBaseline(left) - isUnsettledBaseline(right)
   )
   const failures = [entry, ...older]
     .filter((result) => result === entry || withdrawalOf(result, events) === null)
@@ -281,7 +325,7 @@ function assemble(
   return {
     version: 1,
     ...source,
-    rulesDigest: canonicalDigest('frontier-rules', rules),
+    rulesDigest: frontierRulesDigest(rules),
     rows: rows.some(({ isBaseline }) => isBaseline)
       ? rows
       : [unmeasuredBaseline(baselineDigest), ...rows],
@@ -307,6 +351,8 @@ export function buildCohortFrontier(input: {
   rules: unknown
   entries: readonly unknown[]
   baselineDigest: string
+  /** Every withdrawal that the project knows of. */
+  events: readonly FrontierEvent[]
   builtAt: number
 }): { ok: true; frontier: FrontierRecord } | { ok: false; reasons: DecisionReason[] } {
   const rules = frontierRulesSchema.safeParse(input.rules)
@@ -329,17 +375,40 @@ export function buildCohortFrontier(input: {
       ]
     }
   }
+  const settled = settledEntries(entries.data)
   return {
     ok: true,
     frontier: assemble({
       rules: rules.data,
       baselineDigest: input.baselineDigest,
-      entries: [...entries.data].sort(byNewest),
-      events: [],
+      entries: settled,
+      events: eventsFor(settled, [], input.events),
       previousDigest: null,
       builtAt: input.builtAt
     })
   }
+}
+
+/** A new record with more results. What was withdrawn before stays withdrawn. */
+export function extendFrontier(
+  record: FrontierRecord,
+  entries: readonly FrontierEntry[],
+  events: readonly FrontierEvent[],
+  builtAt: number
+): FrontierRecord {
+  const settled = settledEntries([...record.entries, ...entries])
+  const isKnown =
+    settled.length === record.entries.length &&
+    settled.every((entry, index) => entry === record.entries[index])
+  return isKnown
+    ? record
+    : assemble({
+        ...record,
+        entries: settled,
+        events: eventsFor(settled, record.events, events),
+        previousDigest: frontierDigest(record),
+        builtAt
+      })
 }
 
 /** A new record that refers to the old one. An event that touches no result changes nothing. */

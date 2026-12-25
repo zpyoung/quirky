@@ -1,18 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Actor } from '../evidence/evidence-records'
-import { approvalProblems, assessExposure, type Approval } from './approval-checks'
-import {
-  approve,
-  CANDIDATE,
-  COHORT,
-  deployment,
-  GRACE,
-  PRIOR,
-  PROVIDERS,
-  selection,
-  sha,
-  START
-} from './deployment-fixtures'
+import { approvalProblems, type Approval } from './approval-checks'
+import { approve, deployment, PRIOR, selection, sha, START } from './deployment-fixtures'
 import type { Deployment, SelectionState } from './deployment-record'
 
 const evaluator: Actor = { kind: 'plugin', id: 'evaluator' }
@@ -92,83 +81,5 @@ describe('approvals', () => {
         deployment: wider
       })
     ).toEqual(['capability_added'])
-  })
-})
-
-describe('live exposure gate', () => {
-  const live: Parameters<typeof assessExposure>[0] = {
-    killSwitch: false,
-    projectOptedOut: false,
-    deployment,
-    phase: 'limited',
-    approvals: [review, owner],
-    evaluators: [evaluator],
-    evidenceAt: START - GRACE,
-    promotedAt: null,
-    selection: { ...selection, trialDeploymentId: deployment.id },
-    providers: PROVIDERS,
-    cohort: COHORT,
-    now: START
-  }
-  const reasons = (change: Partial<typeof live>) => {
-    const decision = assessExposure({ ...live, ...change })
-    return decision.allowed ? 'allowed' : decision.reasons.map(({ code }) => code)
-  }
-  const unreachable = {
-    deployment: null,
-    approvals: null,
-    evaluators: null,
-    evidenceAt: null,
-    selection: null
-  }
-
-  it('allows only the approved, selected candidate in its own cohort', () => {
-    expect(reasons({})).toBe('allowed')
-    expect(reasons({ cohort: { ...COHORT, risk: 'low' } })).toEqual(['cohort_mismatch'])
-    expect(reasons({ cohort: null })).toEqual(['cohort_unknown'])
-    expect(reasons({ selection })).toEqual(['candidate_not_selected'])
-    expect(reasons({ approvals: [review] })).toEqual(['owner_approval_missing'])
-    expect(reasons({ now: owner.expiresAt })).toContain('approval_expired')
-    expect(reasons({ evidenceAt: START })).toContain('approval_before_evidence')
-    expect(reasons({ providers: sha('9') })).toEqual(['provider_drift'])
-    expect(reasons({ providers: null })).toEqual(['provider_unknown'])
-  })
-
-  it('judges a promotion by the approvals that were valid when it was recorded', () => {
-    const grants = [approve('promotion', 'review'), approve('promotion', 'owner')]
-    const promotion = {
-      phase: 'promoted' as const,
-      approvals: grants,
-      selection: { ...selection, active: CANDIDATE },
-      promotedAt: START,
-      now: owner.expiresAt
-    }
-    const renewed = grants.map((entry) => ({ ...entry, grantedAt: START + 1 }))
-    expect(reasons(promotion)).toBe('allowed')
-    expect(reasons({ ...promotion, promotedAt: owner.expiresAt })).toContain('approval_expired')
-    expect(reasons({ ...promotion, approvals: renewed })).toContain('approval_from_future')
-    expect(reasons({ ...promotion, approvals: [review, owner] })).toContain(
-      'owner_approval_missing'
-    )
-    expect(reasons({ ...promotion, promotedAt: null })).toEqual(['record_unreadable'])
-    expect(reasons({ ...promotion, providers: sha('9') })).toEqual(['provider_drift'])
-    expect(reasons({ ...promotion, killSwitch: true })).toEqual(['kill_switch'])
-    expect(reasons({ ...promotion, selection })).toEqual(['candidate_not_selected'])
-  })
-
-  it('switches off at once while nothing else can be read', () => {
-    expect(reasons({ ...unreachable, killSwitch: true })).toEqual(['kill_switch'])
-    expect(reasons({ killSwitch: null })).toEqual(['kill_switch_unknown'])
-    expect(reasons({ projectOptedOut: true })).toEqual(['project_opted_out'])
-    expect(reasons({ projectOptedOut: null })).toEqual(['project_opt_out_unknown'])
-  })
-
-  it('falls back to observing in shadow, after a rollback and with unreadable records', () => {
-    expect(assessExposure({ ...live, ...unreachable })).toMatchObject({
-      allowed: false,
-      fallback: 'observe'
-    })
-    expect(reasons({ phase: 'shadow' })).toEqual(['deployment_not_live'])
-    expect(reasons({ phase: 'rolling-back' })).toEqual(['deployment_not_live'])
   })
 })

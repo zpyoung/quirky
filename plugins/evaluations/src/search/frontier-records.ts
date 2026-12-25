@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { comparisonBasisKey, type CandidateRow } from '@quirky/plugin-sdk/objective-comparison'
+import { comparisonBasisKey } from '@quirky/plugin-sdk/objective-comparison'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import {
   armResultSchema,
@@ -8,14 +8,14 @@ import {
 } from '../evidence/evaluation-verdict'
 import {
   comparisonBasis,
+  decisionReasonSchema,
   epochMsSchema,
   evidenceBasisSchema,
   metricDefinitionSchema,
   sha256Schema,
+  taskCohortSchema,
   tokenSchema,
-  type DecisionReason,
-  type EvidenceBasis,
-  type TaskCohort
+  type EvidenceBasis
 } from '../evidence/evidence-records'
 
 const natureSchema = z.enum(['measured', 'simulated'])
@@ -59,47 +59,76 @@ export type FrontierRules = z.infer<typeof frontierRulesSchema>
 export type FrontierEntry = z.infer<typeof frontierEntrySchema>
 export type FrontierEvent = z.infer<typeof frontierEventSchema>
 
-export type FrontierRow = Pick<
-  CandidateRow,
-  'standing' | 'selectable' | 'dominatedBy' | 'tiedWith' | 'uncertainAgainst'
-> & {
-  configurationDigest: string
-  parentDigest: string | null
-  isBaseline: boolean
-  reasons: DecisionReason[]
+const frontierRowSchema = z.strictObject({
+  configurationDigest: sha256Schema,
+  parentDigest: sha256Schema.nullable(),
+  isBaseline: z.boolean(),
+  standing: z.enum([
+    'frontier',
+    'dominated',
+    'infeasible',
+    'inconclusive',
+    'not-comparable',
+    'withdrawn',
+    'unreadable'
+  ]),
+  selectable: z.boolean(),
+  reasons: z.array(decisionReasonSchema),
+  dominatedBy: z.array(z.strictObject({ id: sha256Schema, better: z.array(tokenSchema) })),
+  tiedWith: z.array(sha256Schema),
+  uncertainAgainst: z.array(sha256Schema),
   /** Null when nobody measured it. Older results of the same configuration are listed too. */
-  evidenceId: string | null
-  evidenceDigest: string | null
-  olderEvidenceIds: string[]
-  decidedAt: number | null
-  measurements: FrontierEntry['result']['measurements']
-}
+  evidenceId: tokenSchema.nullable(),
+  evidenceDigest: sha256Schema.nullable(),
+  olderEvidenceIds: z.array(tokenSchema),
+  decidedAt: epochMsSchema.nullable(),
+  measurements: armResultSchema.shape.measurements
+})
 
-export type FrontierRecord = {
-  version: 1
-  rules: FrontierRules
-  rulesDigest: string
-  baselineDigest: string
+export const frontierRecordSchema = z.strictObject({
+  version: z.literal(1),
+  rules: frontierRulesSchema,
+  rulesDigest: sha256Schema,
+  baselineDigest: sha256Schema,
   /** Everything it was built from, so building it again gives the same rows. */
-  entries: FrontierEntry[]
-  events: FrontierEvent[]
+  entries: z.array(frontierEntrySchema),
+  events: z.array(frontierEventSchema),
   /** The record this one replaces. That one is kept as it was. */
-  previousDigest: string | null
-  builtAt: number
-  rows: FrontierRow[]
-  omittedCandidates: number
-  isPartial: boolean
-  advisories: DecisionReason[]
+  previousDigest: sha256Schema.nullable(),
+  builtAt: epochMsSchema,
+  rows: z.array(frontierRowSchema),
+  omittedCandidates: z.number().int().nonnegative(),
+  isPartial: z.boolean(),
+  advisories: z.array(decisionReasonSchema)
+})
+
+export const intendedCandidateSchema = z.strictObject({
+  version: z.literal(1),
+  frontierDigest: sha256Schema,
+  cohort: taskCohortSchema,
+  configurationDigest: sha256Schema,
+  selection: tokenSchema,
+  evidenceIds: z.array(tokenSchema),
+  frozenAt: epochMsSchema
+})
+
+/** Every result is stored once, however many records it is part of. */
+export const storedFrontierSchema = frontierRecordSchema.extend({ entries: z.array(sha256Schema) })
+
+export type FrontierRow = z.infer<typeof frontierRowSchema>
+export type FrontierRecord = z.infer<typeof frontierRecordSchema>
+export type IntendedCandidate = z.infer<typeof intendedCandidateSchema>
+
+export function frontierRulesDigest(rules: FrontierRules): string {
+  return canonicalDigest('frontier-rules', rules)
 }
 
-export type IntendedCandidate = {
-  version: 1
-  frontierDigest: string
-  cohort: TaskCohort
-  configurationDigest: string
-  selection: string
-  evidenceIds: string[]
-  frozenAt: number
+export function frontierEntryDigest(entry: FrontierEntry): string {
+  return canonicalDigest('frontier-entry', entry)
+}
+
+export function intendedCandidateDigest(intended: IntendedCandidate): string {
+  return canonicalDigest('intended-candidate', intended)
 }
 
 export function frontierDigest(record: FrontierRecord): string {

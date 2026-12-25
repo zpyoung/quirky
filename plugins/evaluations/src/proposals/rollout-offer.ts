@@ -27,9 +27,16 @@ function protectedProblem(id: string, verdict: EvaluationVerdict): DecisionReaso
   return isKept ? null : decisionReason('protected_outcome_not_shown_safe', id, verdict.evidenceIds)
 }
 
+/** An objective states its own minimum, and the larger one counts. */
+export function minimumUnitsOf({ minimumUnits, change }: Proposal): number {
+  return change.kind === 'objective'
+    ? Math.max(minimumUnits, change.objective.minimumUnits)
+    : minimumUnits
+}
+
 /** Holds the result against what the proposal promised. An empty list permits an offer, nothing more. */
 export function offerBlockers(proposal: Proposal, verdict: EvaluationVerdict): DecisionReason[] {
-  const { hypothesis, change, links, minimumUnits, protectedOutcomes } = proposal
+  const { hypothesis, change, links, protectedOutcomes } = proposal
   const { evidenceIds, basis, coverage } = verdict
   const blockers: DecisionReason[] = []
   const block = (isBlocked: boolean, code: string, subject: string | null): void => {
@@ -52,7 +59,7 @@ export function offerBlockers(proposal: Proposal, verdict: EvaluationVerdict): D
     'holdout_used_early',
     basis.partition
   )
-  block(coverage.units < minimumUnits, 'sample_below_minimum', String(coverage.units))
+  block(coverage.units < minimumUnitsOf(proposal), 'sample_below_minimum', String(coverage.units))
   const { metricId, direction, minimumEffect } = hypothesis
   const effect = Object.hasOwn(verdict.effects, metricId) ? verdict.effects[metricId] : undefined
   const improvement = effect ? supportedImprovement(effect, direction) : null
@@ -61,6 +68,12 @@ export function offerBlockers(proposal: Proposal, verdict: EvaluationVerdict): D
     'hypothesis_not_supported',
     metricId
   )
+  for (const id of change.kind === 'objective' ? change.objective.constraints : []) {
+    const isKept = verdict.candidate.constraints.some(
+      (entry) => entry.id === id && entry.status === 'passed'
+    )
+    block(!isKept, 'constraint_not_shown_kept', id)
+  }
   return [...blockers, ...protectedOutcomes.flatMap((id) => protectedProblem(id, verdict) ?? [])]
 }
 

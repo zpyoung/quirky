@@ -57,11 +57,10 @@ it('scores a duplicate only once and keeps what it cost', () => {
   expect(spend(search.state)).toEqual([80 + 40 + 80, 0])
 })
 
-it('neither scores nor charges again after a restart', () => {
+it('neither scores nor charges again when a stored search gets the same result', () => {
   const search = startSearch()
   const attemptId = search.run(artifact('better'), { recall: 0.95, cost: 1100 })
   search.state = searchStateSchema.parse(JSON.parse(JSON.stringify(search.state)))
-  search.send({ type: 'recover', now: 5 })
   const before = search.state
   expect(search.score(attemptId, { recall: 0.95, cost: 1100 })).toEqual([])
   expect(search.state).toBe(before)
@@ -140,10 +139,12 @@ it('counts unknown spend at its bound, and charges a late bill once', () => {
   expect(spend(search.state)).toEqual([110, 0])
 })
 
-it('gives back a reservation that a crash kept from being sent', () => {
+it('puts a draft that nobody took back in line under another try', () => {
   const search = startSearch()
   const [attemptId] = search.plan()
-  search.send({ type: 'recover', now: 2 })
+  search.dispatch(attemptId)
+  const event = { type: 'end-attempt', attemptId, usage: usage(null), now: 2 } as const
+  search.send({ ...event, ending: 'unavailable' })
   expect(search.state.attempts[attemptId]).toMatchObject({ state: 'reserved', draftTry: 1 })
   expect(spend(search.state)).toEqual([null, 100])
   search.dispatch(attemptId)
@@ -151,27 +152,52 @@ it('gives back a reservation that a crash kept from being sent', () => {
   expect(
     search.try({ type: 'dispatch-draft', attemptId, worker, scratchId: 'scratch-2', now: 3 })
   ).toEqual(['refused:draft_already_sent'])
+  search.stop()
+  search.send({ ...event, ending: 'unavailable' })
+  expect(search.state).toMatchObject({ phase: 'stopped', order: [attemptId] })
+  expect(spend(search.state)).toEqual([null, 0])
 })
 
-it('sends an unsent check again after a crash, but never one that may be running', () => {
+it('offers a refused check again under another try', () => {
   const search = startSearch()
   const [attemptId] = search.plan()
   search.dispatch(attemptId)
   search.draft(attemptId, artifact('better'))
-  search.send({ type: 'reserve-score', attemptId, now: 3 })
-  search.send({ type: 'recover', now: 4 })
-  expect(search.state.attempts[attemptId].state).toBe('drafted')
   search.startScoring(attemptId)
-  search.send({ type: 'recover', now: 5 })
-  expect(search.state.attempts[attemptId].state).toBe('uncertain')
-  expect(search.try({ type: 'reserve-score', attemptId, now: 6 })).toEqual([
-    'refused:score_not_expected'
-  ])
+  const refused = {
+    type: 'end-attempt',
+    attemptId,
+    ending: 'not-sent',
+    usage: usage(null),
+    now: 5
+  } as const
+  search.send(refused)
+  expect(spend(search.state)).toEqual([80, 0])
+  search.startScoring(attemptId)
   expect(outstandingWork(search.state)).toEqual([
-    { attemptId, operationId: `${attemptId}:score:1`, action: 'reconcile' }
+    { attemptId, operationId: `${attemptId}:score:1`, action: 'run' }
   ])
   expect(search.score(attemptId, { recall: 0.95, cost: 1100 })).toEqual([])
-  expect(search.state.attempts[attemptId]).toMatchObject({ standing: 'best', isLate: true })
+})
+
+it('gives back the money of an expired request once it turns out to have been refused', () => {
+  const search = startSearch()
+  const [lost] = search.plan()
+  search.dispatch(lost)
+  search.send({ type: 'expire-lease', attemptId: lost, now: 1001 })
+  expect(spend(search.state)).toEqual([null, 100])
+  search.send({
+    type: 'end-attempt',
+    attemptId: lost,
+    ending: 'not-sent',
+    usage: usage(null),
+    now: 1002
+  })
+  expect(spend(search.state)).toEqual([0, 0])
+  expect(search.state).toMatchObject({
+    attempts: { [lost]: { state: 'cancelled' } },
+    attemptsSinceProgress: 0
+  })
 })
 
 it('settles a race between two improvements the same way in either order', () => {
@@ -282,25 +308,6 @@ it('gives every worker its own session and scratch space', () => {
   ])
 })
 
-it('funds hints and referees from the same allowance and only for a running draft', () => {
-  const support = { concurrency: 1, callsPerAttempt: 2, bound: { costMicros: 20, activeMs: 100 } }
-  const search = startSearch(objectiveWith(), { ...POLICY, support })
-  const [attemptId] = search.plan()
-  const call = (callId: string) =>
-    ({ type: 'reserve-support', attemptId, callId, kind: 'referee', now: 1 }) as const
-  expect(search.try(call('one'))).toEqual(['refused:support_not_expected'])
-  search.dispatch(attemptId)
-  search.send(call('one'))
-  expect(search.try(call('two'))).toEqual(['refused:budget_refused:concurrency-limit'])
-  search.send({ type: 'dispatch-support', attemptId, callId: 'one', now: 1 })
-  search.send({ type: 'end-support', attemptId, callId: 'one', usage: usage(null, null), now: 2 })
-  expect(spend(search.state)).toEqual([null, 100 + 20])
-  search.send(call('two'))
-  expect(search.try(call('three'))).toEqual(['refused:budget_refused:concurrency-limit'])
-  search.send({ type: 'end-support', attemptId, callId: 'two', usage: null, now: 2 })
-  expect(spend(search.state)).toEqual([null, 100 + 20])
-})
-
 it('refuses to go on with an objective that changed', () => {
   const search = startSearch()
   const relaxed = { ...search.inputs, objective: objectiveWith({ minimumUnits: 1 }) }
@@ -392,24 +399,6 @@ it('charges a bill for work it thought was never sent, with its time', () => {
   expect(search.try(unknown)).toEqual(['refused:budget_refused:operation-unknown'])
 })
 
-it('starts no support call for a worker whose lease expired', () => {
-  const support = { concurrency: 2, callsPerAttempt: 2, bound: { costMicros: 20, activeMs: 100 } }
-  const search = startSearch(objectiveWith(), { ...POLICY, support })
-  const [attemptId] = search.plan()
-  search.dispatch(attemptId, 1)
-  for (const callId of ['sent', 'unsent']) {
-    search.send({ type: 'reserve-support', attemptId, callId, kind: 'hint', now: 1 })
-  }
-  search.send({ type: 'dispatch-support', attemptId, callId: 'sent', now: 1 })
-  search.send({ type: 'expire-lease', attemptId, now: 1001 })
-  expect(search.try({ type: 'dispatch-support', attemptId, callId: 'unsent', now: 1002 })).toEqual([
-    'refused:support_not_expected'
-  ])
-  expect(spend(search.state)).toEqual([null, 100 + 20])
-  search.stop(1003)
-  expect(search.state.phase).toBe('stopped')
-})
-
 it('never lets an evaluator become a worker, because it has seen the labels', () => {
   const search = startSearch()
   const [attemptId] = search.plan()
@@ -432,6 +421,7 @@ it.each<[string, () => JsonValue, string]>([
     () => JSON.parse('['.repeat(9999) + ']'.repeat(9999)),
     'draft_unreadable'
   ],
+  ['a key that is lost on reading', () => JSON.parse('{"__proto__":{}}'), 'draft_unreadable'],
   ['a huge path', () => ({ ...BASELINE, ['k'.repeat(2000)]: 1 }), 'draft_change_too_large']
 ])('discards a draft with %s, keeps its cost and can still be loaded', (_name, content, code) => {
   const search = startSearch()

@@ -71,10 +71,16 @@ export const deployment: Deployment = {
     { kind: 'agent', id: 'proposer' },
     { kind: 'user', id: 'author' }
   ],
+  createdBy: { kind: 'agent', id: 'proposer' },
   scoring: { id: 'scoring', revision: 1, digest: sha('3') },
   metrics: [QUALITY, COST],
   constraints: ['permissions'],
-  exposure: { permille: 500, maximumRuns: 100, endsAt: START + 40 * DAY },
+  exposure: {
+    permille: 500,
+    maximumRuns: 100,
+    maximumUnreviewed: 100,
+    endsAt: START + 40 * DAY
+  },
   limits: { costMicros: 1_000_000, activeMs: null, concurrency: null },
   salt: 'salt-1',
   minimumUnitsPerArm: 20,
@@ -202,6 +208,7 @@ export const promoted: DeploymentState = {
   evidenceAt: null,
   promotedAt: START,
   selection: null,
+  restoreTo: PRIOR,
   command: null,
   trialStartedAt: START,
   stoppedAt: null,
@@ -221,8 +228,7 @@ export const promoted: DeploymentState = {
       from: 'draft',
       to: 'starting-limited',
       reasons: [],
-      command: null,
-      assignment: null
+      command: null
     }
   ]
 }
@@ -307,7 +313,7 @@ export const outcomeOf = (
   },
   constraints: [{ id: 'permissions', status: 'passed' }],
   providers: PROVIDERS,
-  evidence: [evidence()],
+  evidence: [evidence({ observedAt })],
   observedAt,
   supersedes: null,
   ...change

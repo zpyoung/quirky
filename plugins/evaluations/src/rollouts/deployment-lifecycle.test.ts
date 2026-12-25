@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { configurationDigest, type ConfigurationRef } from '../evidence/evidence-records'
-import { assessExposure, type Approval } from './approval-checks'
+import { configurationDigest } from '../evidence/evidence-records'
+import type { Approval } from './approval-checks'
 import { approveRoute, reopenApprovedRoute } from './approved-route'
+import { NO_TRIAL_SPEND } from './deployment-budget'
 import type { DeploymentEvent } from './deployment-events'
 import { deploymentEventSchema } from './deployment-events'
 import {
@@ -31,7 +32,7 @@ import { deploymentDigest, type Deployment, type SelectionState } from './deploy
 import { openDeployment, type DeploymentState } from './deployment-state'
 import { promotionStatus } from './deployment-trial'
 import type { LiveOutcome } from './live-outcome'
-import { dispatchProblem, type AssignableRun } from './run-assignment'
+import { assignRun, type AssignableRun, type Assignment } from './run-assignment'
 import type { SelectionCommand } from './selection-command'
 
 type Body = DeploymentEvent extends infer Event
@@ -94,7 +95,12 @@ class Trial {
       throw new Error('compare_and_swap_failed')
     }
     this.selection = command.next
-    this.send({ type: 'applied', commandId: command.commandId, selection: this.selection })
+    this.send({
+      type: 'applied',
+      commandId: command.commandId,
+      selection: this.selection,
+      appliedAt: this.at
+    })
   }
 
   start(change: Partial<Approval> = {}) {
@@ -108,14 +114,24 @@ class Trial {
     return this
   }
 
-  assign(taskId: string, change: Partial<AssignableRun> = {}) {
-    const { outcome } = this.send({
-      type: 'assign',
-      ...this.owner,
+  /** The owner draws, and we read it back. */
+  assign(taskId: string, change: Partial<AssignableRun> = {}): Assignment {
+    const { deployment: terms, assignments, trialStartedAt } = this.state
+    const { assignment } = assignRun({
+      deployment: terms,
+      trialStartedAt: trialStartedAt ?? this.at,
+      selection: this.selection,
       run: run(taskId, change),
-      otherTrials: []
+      existing: null,
+      earlierForTask: assignments.filter((entry) => entry.taskId === taskId),
+      otherTrials: [],
+      candidateRuns: assignments.filter(({ arm }) => arm === 'candidate').length,
+      reviewedRuns: 0,
+      spend: NO_TRIAL_SPEND,
+      now: this.at
     })
-    return outcome.ok ? outcome.assignment : null
+    this.send({ type: 'assigned', assignment })
+    return assignment
   }
 
   /** Assigns new tasks until the candidate has `count` runs, and returns those. */
@@ -123,7 +139,7 @@ class Trial {
     const runs: string[] = []
     for (let index = 0; runs.length < count; index += 1) {
       const assignment = this.assign(`task-${index}`)
-      if (assignment?.arm === 'candidate') {
+      if (assignment.arm === 'candidate') {
         runs.push(assignment.runId)
       }
     }
@@ -131,7 +147,7 @@ class Trial {
   }
 
   report(runId: string, change: Partial<LiveOutcome> = {}) {
-    return this.send({ type: 'outcome', outcome: outcomeOf(runId, this.at, change) })
+    return this.send({ type: 'outcomes', outcomes: [outcomeOf(runId, this.at, change)] })
   }
 
   reportAll(change: (arm: string) => Partial<LiveOutcome> = () => ({})) {
@@ -177,7 +193,6 @@ describe('starting', () => {
       command: null
     })
     expect(trial.send({ type: 'check', ...trial.owner }).command).toBeNull()
-    expect(trial.assign('task-1')).toBeNull()
     const spent = { ...usage, costMicros: { spent: 1_000_000, remaining: 0 } }
     expect(trial.send({ type: 'check', ...trial.owner, usage: spent })).toMatchObject({
       state: { phase: 'cancelled', reasons: [{ code: 'budget_exceeded' }] },
@@ -296,8 +311,8 @@ describe('stopping', () => {
     trial.report(first, { status: 'pending' })
     trial.report(second, { status: 'pending' })
     const failed = trial.event({
-      type: 'outcome',
-      outcome: outcomeOf(third, trial.at, failure)
+      type: 'outcomes',
+      outcomes: [outcomeOf(third, trial.at, failure)]
     })
     const step = trial.deliver(failed)
     expect(step.command?.next).toEqual({
@@ -315,72 +330,102 @@ describe('stopping', () => {
       { code: 'delivered_changes_remain' }
     ])
     expect(trial.deliver(failed).command).toEqual(step.command)
-    expect(trial.assign('fourth')).toBeNull()
     trial.apply(step.command)
     expect(trial.state.phase).toBe('rolled-back')
     expect(trial.state.assignments).toEqual(inFlight)
-    expect(trial.assign('task-0', { isStarted: true })).toEqual(inFlight[0])
     expect(trial.deliver(failed).command).toBeNull()
   })
 
-  it('moves a run that never launched to the prior revision, and no other', () => {
+  it('counts a run that was drawn before the restore landed and read back after it', () => {
     const trial = new Trial().start()
-    const [launched = '', reported = '', waiting = ''] = trial.assignCandidates(3)
-    trial.report(reported, { status: 'pending' })
-    trial.apply(trial.send({ type: 'rollback', actor, selection: trial.selection }).command)
-    const again = (runId: string, isStarted: boolean) =>
-      trial.assign(runId.replace('-run', ''), { isStarted })
-    const problem = (runId: string, configuration: ConfigurationRef) => {
-      const stored = trial.state.assignments.find((entry) => entry.runId === runId) ?? null
-      const launch = { runId, configuration, isStarted: false }
-      return dispatchProblem(launch, stored, trial.state.phase)?.code ?? null
-    }
-    expect(problem(waiting, CANDIDATE)).toBe('deployment_not_live')
-    expect(again(launched, true)).toMatchObject({ arm: 'candidate', configuration: CANDIDATE })
-    expect(again(reported, false)).toMatchObject({ arm: 'candidate', configuration: CANDIDATE })
-    const moved = again(waiting, false)
-    expect(moved).toMatchObject({
-      arm: 'excluded',
-      configuration: PRIOR,
-      reasons: [{ code: 'reassigned_after_stop', subject: configurationDigest(CANDIDATE) }]
-    })
-    expect(again(waiting, false)).toEqual(moved)
-    expect(problem(waiting, CANDIDATE)).toBe('configuration_not_assigned')
-    expect(problem(waiting, PRIOR)).toBeNull()
-    const first = trial.state.history.find(({ assignment }) => assignment?.runId === waiting)
-    expect(first && trial.deliver(first.event).outcome).toMatchObject({
-      replayed: true,
-      assignment: moved,
-      reasons: moved?.reasons
-    })
-    expect(trial.state.exposedRunIds).toEqual([launched, reported])
+    const [first = ''] = trial.assignCandidates(1)
+    const { command } = trial.send({ type: 'rollback', actor })
+    const [late = ''] = trial.assignCandidates(2).slice(-1)
+    expect(late).not.toBe(first)
+    trial.apply(command)
+    expect(trial.state).toMatchObject({ phase: 'rolled-back', command: null })
+    expect(trial.state.exposedRunIds).toContain(late)
     const events = trial.state.history.map(({ event }) => event)
     expect(replayDeployment(deployment, events)).toEqual(trial.state)
   })
 
-  it.each(['assign', 'check'] as const)(
-    'ends the trial at the next %s once an approval expired',
-    (type) => {
-      const expiresAt = START + GRACE
-      const trial = new Trial().start({ expiresAt })
-      trial.assignCandidates(2)
-      const running = trial.state.assignments
-      trial.at = expiresAt - 1
-      expect(trial.assign('in-time')).not.toBeNull()
-      const pinned = trial.state.assignments
-      trial.at = expiresAt
-      const step = trial.send(
-        type === 'check'
-          ? { type, ...trial.owner }
-          : { type, ...trial.owner, run: run('too-late'), otherTrials: [] }
-      )
-      expect(step.outcome).toMatchObject({ ok: true, assignment: null })
-      expect(step.command?.next).toMatchObject({ active: PRIOR, trialDeploymentId: null })
-      expect(codesOf(trial.state.reasons)).toContain('approval_expired')
-      expect(trial.state.assignments).toEqual(pinned)
-      expect(trial.assign('task-0', { isStarted: true })).toEqual(running[0])
+  it.each([
+    ['arm_not_as_drawn', { arm: 'baseline', configuration: PRIOR }],
+    ['configuration_not_approved', { configuration: PRIOR }],
+    ['assigned_outside_window', { assignedAt: START + WINDOW }]
+  ] satisfies [string, Partial<Assignment>][])(
+    'records a draw nobody approved and ends the trial: %s',
+    (code, change) => {
+      const source = new Trial().start()
+      const drawn = source.assignCandidates(1)[0]
+      const honest = source.state.assignments.find(({ runId }) => runId === drawn)
+      const trial = new Trial().start()
+      if (!honest) {
+        throw new Error('nothing_drawn')
+      }
+      const step = trial.send({ type: 'assigned', assignment: { ...honest, ...change } })
+      expect(step.command?.next.trialDeploymentId).toBeNull()
+      expect(step.state).toMatchObject({ phase: 'rolling-back', assignments: [{ runId: drawn }] })
+      expect(codesOf(step.state.reasons)).toContain(code)
     }
   )
+
+  it('refuses a second answer for one run and a run of another deployment', () => {
+    const trial = new Trial().start()
+    const assignment = trial.assign('task-1')
+    const refusal = (change: Partial<Assignment>) => {
+      const { outcome } = trial.send({
+        type: 'assigned',
+        assignment: { ...assignment, ...change }
+      })
+      return outcome.ok ? [] : codesOf(outcome.reasons)
+    }
+    expect(refusal({ taskId: 'task-2' })).toEqual(['run_conflict'])
+    expect(refusal({ runId: 'other', deploymentId: 'deployment-2' })).toEqual([
+      'assignment_other_deployment'
+    ])
+    expect(trial.state.phase).toBe('limited')
+  })
+
+  it.each(['starting-limited', 'limited'] as const)(
+    'ends a trial that is %s at the next check once an approval expired',
+    (phase) => {
+      const expiresAt = START + GRACE
+      const trial = new Trial().approve('limited', { expiresAt })
+      const { command } = trial.send({
+        type: 'start-limited',
+        selection,
+        evidence: qualification
+      })
+      if (phase === 'limited') {
+        trial.apply(command)
+      }
+      trial.at = expiresAt - 1
+      expect(trial.send({ type: 'check', ...trial.owner }).state.phase).toBe(phase)
+      trial.at = expiresAt
+      const step = trial.send({ type: 'check', ...trial.owner })
+      expect(step.command?.next).toMatchObject({ active: PRIOR, trialDeploymentId: null })
+      expect(codesOf(trial.state.reasons)).toContain('approval_expired')
+    }
+  )
+
+  it('ends a start that the owner refuses, but never gives up a restore', () => {
+    const trial = new Trial().approve('limited')
+    const start = trial.send({ type: 'start-limited', selection, evidence: qualification })
+    const refuse = (commandId = '') =>
+      trial.send({
+        type: 'refused',
+        commandId,
+        reason: { code: 'approval_used', subject: null, evidenceIds: [] },
+        selection
+      })
+    const { command } = refuse(start.command?.commandId)
+    expect(command?.next).toMatchObject({ active: PRIOR, trialDeploymentId: null })
+    expect(refuse(command?.commandId)).toMatchObject({
+      state: { phase: 'rolling-back', command },
+      outcome: { ok: false, reasons: [{ code: 'restore_refused' }, { code: 'approval_used' }] }
+    })
+  })
 
   it('goes on when the approvals were renewed before they expired', () => {
     const trial = new Trial().start({ expiresAt: START + GRACE })
@@ -388,7 +433,7 @@ describe('stopping', () => {
       trial.send({ type: 'approve', approval: approve('limited', kind, { id: `new-${kind}` }) })
     }
     trial.at = START + GRACE
-    expect(trial.assign('task-1')).not.toBeNull()
+    expect(trial.send({ type: 'check', ...trial.owner }).state.phase).toBe('limited')
   })
 
   it('does not go on under an approval that is older than the evidence', () => {
@@ -427,16 +472,10 @@ describe('stopping', () => {
     ['usage_unknown', { usage: null }],
     ['usage_unknown', { usage: { ...usage, costMicros: { spent: 5, remaining: null } } }],
     ['provider_drift', { providers: sha('9') }]
-  ])('stops before the next assignment: %s', (code, change) => {
+  ])('stops at the next check: %s', (code, change) => {
     const trial = new Trial().start()
-    const step = trial.send({
-      type: 'assign',
-      ...trial.owner,
-      ...change,
-      run: run('task-1'),
-      otherTrials: []
-    })
-    expect(step.outcome).toMatchObject({ ok: true, assignment: null, reasons: [{ code }] })
+    const step = trial.send({ type: 'check', ...trial.owner, ...change })
+    expect(step.outcome).toMatchObject({ ok: true, reasons: [{ code }] })
     expect(step.command?.next.trialDeploymentId).toBeNull()
   })
 
@@ -457,8 +496,7 @@ describe('stopping', () => {
 
   it('keeps an edit that someone else made during the trial', () => {
     const trial = new Trial().start()
-    const { commandId } = trial.send({ type: 'rollback', actor, selection: trial.selection })
-      .command ?? { commandId: '' }
+    const { commandId } = trial.send({ type: 'rollback', actor }).command ?? { commandId: '' }
     const theirs = configuration('e', 'f')
     trial.selection = { ...trial.selection, revision: 20, active: theirs }
     const replanned = trial.send({ type: 'conflict', commandId, selection: trial.selection })
@@ -475,7 +513,7 @@ describe('stopping', () => {
   it('fences a start command that may still land when the trial is disabled', () => {
     const trial = new Trial().approve('limited')
     const start = trial.send({ type: 'start-limited', selection, evidence: qualification })
-    const stop = trial.send({ type: 'disable', actor, selection })
+    const stop = trial.send({ type: 'disable', actor })
     expect(stop.command?.expectedRevision).toBe(start.command?.expectedRevision)
     trial.selection = start.command?.next ?? trial.selection
     const late = trial.send({
@@ -489,7 +527,7 @@ describe('stopping', () => {
   it('keeps the fence when a conflict is reported without any other write', () => {
     const trial = new Trial().approve('limited')
     trial.send({ type: 'start-limited', selection, evidence: qualification })
-    const stop = trial.send({ type: 'disable', actor, selection })
+    const stop = trial.send({ type: 'disable', actor })
     const commandId = stop.command?.commandId ?? ''
     expect(trial.send({ type: 'conflict', commandId, selection })).toMatchObject({
       state: { phase: 'rolling-back' },
@@ -500,7 +538,7 @@ describe('stopping', () => {
   it('counts a quality loss that was only reported after the rollback', () => {
     const trial = new Trial().start()
     trial.assignCandidates(40)
-    trial.apply(trial.send({ type: 'rollback', actor, selection: trial.selection }).command)
+    trial.apply(trial.send({ type: 'rollback', actor }).command)
     trial.at = START + FOLLOW_UP
     for (const { runId, arm } of trial.state.assignments) {
       const value = arm === 'candidate' ? 0 : 1
@@ -513,7 +551,7 @@ describe('stopping', () => {
   it('keeps late outcomes visible and stays rolled back', () => {
     const trial = new Trial().start()
     const [candidate = ''] = trial.assignCandidates(1)
-    trial.apply(trial.send({ type: 'rollback', actor, selection: trial.selection }).command)
+    trial.apply(trial.send({ type: 'rollback', actor }).command)
     trial.at = START + FOLLOW_UP
     const step = trial.report(candidate, { ...failure, status: 'final' })
     expect(step).toMatchObject({
@@ -545,9 +583,9 @@ describe('promoting', () => {
     expect(step.command?.next).toMatchObject({ active: CANDIDATE, trialDeploymentId: null })
     trial.apply(step.command)
     expect(trial.state.phase).toBe('promoted')
-    const disabled = trial.send({ type: 'disable', actor, selection: trial.selection })
+    const disabled = trial.send({ type: 'disable', actor })
     expect(disabled.outcome.ok).toBe(false)
-    trial.apply(trial.send({ type: 'rollback', actor, selection: trial.selection }).command)
+    trial.apply(trial.send({ type: 'rollback', actor }).command)
     expect(trial.state.phase).toBe('rolled-back')
     expect(trial.selection.active).toEqual(PRIOR)
   })
@@ -602,22 +640,12 @@ describe('promoting', () => {
       const trial = new Trial().finish()
       trial.apply(trial.promote().command)
       trial.at = approve('promotion', 'owner').expiresAt
-      const exposure = () =>
-        assessExposure({
-          ...trial.state,
-          killSwitch: false,
-          projectOptedOut: false,
-          providers: trial.owner.providers,
-          cohort: deployment.cohort,
-          now: trial.at
-        })
       trial.send({ type: 'check', ...trial.owner })
       expect(trial.state.phase).toBe('promoted')
-      expect(exposure()).toMatchObject({ allowed: true })
       const candidate = trial.state.assignments.find(({ arm }) => arm === 'candidate')?.runId ?? ''
       const { command } =
         cause === 'rollback'
-          ? trial.send({ type: 'rollback', actor, selection: trial.selection })
+          ? trial.send({ type: 'rollback', actor })
           : trial.report(candidate, {
               ...failure,
               status: 'final',
@@ -625,10 +653,6 @@ describe('promoting', () => {
               supersedes: `${candidate}-outcome`
             })
       expect(command?.next.active).toEqual(PRIOR)
-      expect(exposure()).toMatchObject({
-        allowed: false,
-        reasons: [{ code: 'deployment_not_live', subject: 'rolling-back' }]
-      })
     }
   )
 
@@ -666,7 +690,8 @@ describe('promoting', () => {
     const step = trial.send({
       type: 'applied',
       commandId: command?.commandId ?? '',
-      selection: command?.next ?? selection
+      selection: command?.next ?? selection,
+      appliedAt: trial.at
     })
     expect(step.state).toMatchObject({ phase: 'promoted', selection: edited, command: null })
   })
@@ -706,7 +731,7 @@ describe('promoting', () => {
       ok: false,
       reasons: [{ code: 'route_other_deployment' }]
     })
-    trial.send({ type: 'rollback', actor, selection: trial.selection })
+    trial.send({ type: 'rollback', actor })
     expect(approveRoute(trial.state, terms, null)).toMatchObject(refusal)
     expect(reopenApprovedRoute(stored, trial.state)).toMatchObject(refusal)
   })
@@ -723,6 +748,17 @@ describe('promoting', () => {
     expect(trial.state.phase).toBe('rolled-back')
   })
 
+  it('ends a promotion when someone selects something else, and leaves their choice alone', () => {
+    const trial = new Trial().finish()
+    trial.apply(trial.promote().command)
+    const theirs = { ...trial.selection, revision: 20, active: configuration('e', 'f') }
+    const step = trial.send({ type: 'edited', selection: theirs })
+    expect(step).toMatchObject({
+      command: null,
+      state: { phase: 'rolled-back', reasons: [{ code: 'selection_edited_elsewhere' }, {}] }
+    })
+  })
+
   it('rolls back a promotion when a failure is confirmed later', () => {
     const trial = new Trial().finish()
     trial.apply(trial.promote().command)
@@ -733,7 +769,7 @@ describe('promoting', () => {
       outcomeId: 'correction',
       supersedes: `${candidate}-outcome`
     })
-    const { command } = trial.send({ type: 'outcome', outcome: correction })
+    const { command } = trial.send({ type: 'outcomes', outcomes: [correction] })
     expect(command?.next.active).toEqual(PRIOR)
   })
 })
@@ -742,7 +778,7 @@ describe('records', () => {
   it('rebuilds the same state from the deployment and its history', () => {
     const trial = new Trial().finish()
     trial.apply(trial.promote().command)
-    trial.apply(trial.send({ type: 'rollback', actor, selection: trial.selection }).command)
+    trial.apply(trial.send({ type: 'rollback', actor }).command)
     const events = trial.state.history.map(({ event }) => event)
     expect(replayDeployment(deployment, events)).toEqual(trial.state)
     expect(replayDeployment(deployment, events.slice(1))).toBeNull()
@@ -765,20 +801,18 @@ describe('records', () => {
 
   it('refuses a reused event ID, an old selection and an approval of something else', () => {
     const trial = new Trial().start()
-    const assign = trial.event({
-      type: 'assign',
-      ...trial.owner,
-      run: run('task-1'),
-      otherTrials: []
+    const approval = trial.event({
+      type: 'approve',
+      approval: approve('promotion', 'review', { grantedAt: START })
     })
-    trial.deliver(assign)
+    trial.deliver(approval)
     const refusal = (event: DeploymentEvent) => {
       const before = trial.state
       const { outcome, state } = trial.deliver(event)
       expect(state).toBe(before)
       return outcome.ok ? [] : codesOf(outcome.reasons)
     }
-    expect(refusal({ ...assign, at: assign.at + 1 })).toEqual(['event_conflict'])
+    expect(refusal({ ...approval, at: approval.at + 1 })).toEqual(['event_conflict'])
     expect(refusal(trial.event({ type: 'check', ...trial.owner, selection }))).toEqual([
       'selection_stale'
     ])
@@ -811,6 +845,8 @@ describe('records', () => {
     const anyLoss = { ...QUALITY, tolerance: 1 }
     expect(codes({ metrics: [anyLoss] })).toEqual(['quality_margin_too_wide'])
     expect(codes({ minimumUnitsPerArm: 101 })).toEqual(['exposure_below_minimum_units'])
+    const wide = { ...deployment.exposure, permille: 50 }
+    expect(codes({ exposure: wide })).toEqual(['exposure_too_large'])
     expect(
       codes({
         candidate: { ...deployment.candidate, configuration: PRIOR },

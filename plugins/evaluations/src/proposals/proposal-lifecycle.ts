@@ -19,20 +19,24 @@ import {
 } from '../evidence/search-objective'
 import { spendProblem, spendUsageSchema, type SpendUsage } from './authorized-spend'
 import { isProposer, parentDigestOf, type Proposal, type ProposalStatus } from './proposal-record'
+import { returnToWaiting, unqueued } from './refused-start'
 import { toRecordedVerdict } from './rollout-offer'
-import { isRetry, planRetry, plannedTrialSchema, spendableMicros } from './trial-retry'
+import { isRetry, planRetry, plannedTrialSchema } from './trial-retry'
 
 const envelope = { eventId: tokenSchema, actor: actorSchema, at: epochMsSchema }
 /** What the host sees at that moment. Null means that it couldn't tell. */
 const currentParent = sha256Schema.nullable()
 const usage = spendUsageSchema.nullable()
+/** What all its work used so far. A cost that nobody knows counts at the limit of that work. */
+const spentMicros = z.number().int().nonnegative()
 
 export const proposalEventSchema = z.discriminatedUnion('type', [
   z.strictObject({ ...envelope, type: z.literal('submit'), searchAvailable: z.boolean() }),
   z.strictObject({
     ...envelope,
     type: z.literal('authorize'),
-    budgetMicros: z.number().int().positive()
+    budgetMicros: z.number().int().positive(),
+    spentMicros
   }),
   z.strictObject({
     ...envelope,
@@ -60,6 +64,13 @@ export const proposalEventSchema = z.discriminatedUnion('type', [
     currentParent,
     usage
   }),
+  /** The work was refused for good, so nothing began. Its proposal goes back to where it waited. */
+  z.strictObject({
+    ...envelope,
+    type: z.literal('not-started'),
+    /** The plan that was refused. Null for a search. */
+    planDigest: sha256Schema.nullable()
+  }),
   z.strictObject({ ...envelope, type: z.literal('verdict'), verdict: evaluationVerdictSchema }),
   /** A search winner is checked once more, on the holdout, under its own plan. */
   z.strictObject({
@@ -77,9 +88,10 @@ export const proposalEventSchema = z.discriminatedUnion('type', [
     /** The active plan, as read back from the store. */
     trial: plannedTrialSchema,
     plan: plannedTrialSchema,
+    /** All that the larger plan may spend. */
+    limitMicros: z.number().int().positive(),
     currentParent,
-    /** What the active trial used. */
-    usage
+    spentMicros
   }),
   z.strictObject({
     ...envelope,
@@ -92,7 +104,9 @@ export const proposalEventSchema = z.discriminatedUnion('type', [
     type: z.literal('dismiss'),
     reason: z.string().trim().min(1).max(4096)
   }),
-  z.strictObject({ ...envelope, type: z.literal('parent-changed'), currentParent: sha256Schema })
+  z.strictObject({ ...envelope, type: z.literal('parent-changed'), currentParent: sha256Schema }),
+  /** Its deadline can't move, so the idea has to be free for a new proposal. */
+  z.strictObject({ ...envelope, type: z.literal('search-expired') })
 ])
 
 export type ProposalEvent = z.infer<typeof proposalEventSchema>
@@ -110,21 +124,24 @@ type Transition = {
   >
 }
 
-const UNSTARTED: readonly ProposalStatus[] = ['draft', 'in-review', 'authorized', 'queued']
+export const UNSTARTED: readonly ProposalStatus[] = ['draft', 'in-review', 'authorized', 'queued']
 const RUNNING: readonly ProposalStatus[] = ['searching', 'testing', 'evaluated']
 
 const ALLOWED_FROM: Record<ProposalEvent['type'], readonly ProposalStatus[]> = {
   submit: ['draft'],
-  authorize: ['in-review'],
+  /** Before the start it takes back what was queued. After it, it only adds money. */
+  authorize: ['in-review', 'authorized', 'queued', 'searching', 'evaluated'],
   queue: ['authorized'],
   launch: ['queued'],
   'shortlist-frozen': ['searching'],
+  'not-started': ['searching', 'testing'],
   verdict: ['testing', 'evaluated'],
   confirm: ['evaluated'],
   retry: ['evaluated'],
   offer: ['evaluated'],
   dismiss: [...UNSTARTED, ...RUNNING],
-  'parent-changed': [...UNSTARTED, ...RUNNING]
+  'parent-changed': [...UNSTARTED, ...RUNNING],
+  'search-expired': UNSTARTED
 }
 
 const when = (isProblem: boolean, code: string, subject: string | null = null): DecisionReason[] =>
@@ -137,7 +154,7 @@ const notByUser = ({ actor }: ProposalEvent): DecisionReason[] =>
   when(actor.kind !== 'user', 'user_required', actor.id)
 
 /** A retry judges a shortlist that already exists. */
-const needsSearch = ({ change, links }: Proposal): boolean =>
+export const needsSearch = ({ change, links }: Proposal): boolean =>
   change.kind === 'objective' && links.shortlistDigest === null
 
 function parentProblems(proposal: Proposal, observed: string | null): DecisionReason[] {
@@ -166,15 +183,21 @@ function readinessProblems(
 
 function authorize(proposal: Proposal, event: EventOf<'authorize'>): Transition {
   const { actor, budgetMicros, at } = event
+  const { status, links, spendLimitMicros } = proposal
+  const left = spendLimitMicros - event.spentMicros
+  const isWaiting = UNSTARTED.includes(status)
   return {
-    to: 'authorized',
+    to: isWaiting ? 'authorized' : status,
     reasons: [
       ...when(proposal.trialIdentity === null, 'nothing_to_try'),
       ...notByUser(event),
       ...notByProposer(proposal, event),
-      ...when(budgetMicros > spendableMicros(proposal), 'budget_above_spend_limit')
+      ...when(budgetMicros > left, 'budget_above_spend_limit', String(left))
     ],
-    changes: { authorization: { actor, budgetMicros, at } }
+    changes: {
+      authorization: { actor, budgetMicros, at },
+      links: isWaiting ? unqueued(proposal) : links
+    }
   }
 }
 
@@ -245,7 +268,11 @@ function launch(proposal: Proposal, event: EventOf<'launch'>): Transition {
 
 function shortlistProblems(proposal: Proposal, shortlist: ShortlistFreeze): DecisionReason[] {
   const parent = parentDigestOf(proposal)
+  const { change } = proposal
+  const limit = change.kind === 'objective' ? change.objective.shortlistLimit : 0
+  const { length } = shortlist.candidates
   return [
+    ...when(length > limit, 'shortlist_above_limit', `${length}/${limit}`),
     ...when(shortlist.objectiveDigest !== proposal.links.objectiveDigest, 'objective_mismatch'),
     ...when(canonicalJson(shortlist.cohort) !== canonicalJson(proposal.cohort), 'cohort_mismatch'),
     ...shortlist.candidates.flatMap((candidate) => [
@@ -389,6 +416,8 @@ function transition(proposal: Proposal, event: ProposalEvent): Transition {
       return launch(proposal, event)
     case 'shortlist-frozen':
       return freeze(proposal, event)
+    case 'not-started':
+      return returnToWaiting(proposal, event.planDigest)
     case 'verdict':
       return evaluate(proposal, event)
     case 'confirm':
@@ -411,6 +440,13 @@ function transition(proposal: Proposal, event: ProposalEvent): Transition {
         to: UNSTARTED.includes(status) ? 'stale' : status,
         reasons: when(event.currentParent === parentDigestOf(proposal), 'parent_unchanged')
       }
+    case 'search-expired': {
+      const isExpired =
+        change.kind === 'objective' &&
+        needsSearch(proposal) &&
+        change.objective.limits.deadlineAt <= event.at
+      return { to: 'stale', reasons: when(!isExpired, 'search_not_expired') }
+    }
   }
 }
 

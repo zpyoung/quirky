@@ -9,15 +9,12 @@ import {
   sha256Schema,
   tokenSchema,
   type Actor,
-  type DecisionReason,
-  type TaskCohort
+  type DecisionReason
 } from '../evidence/evidence-records'
 import {
   deploymentDigest,
-  deploymentSchema,
-  selectionStateSchema,
+  isAuthor,
   type Deployment,
-  type DeploymentPhase,
   type SelectionState
 } from './deployment-record'
 
@@ -53,12 +50,10 @@ function approvalProblem(input: ApprovalInput, approval: Approval): string | nul
   if (approval.subjectDigest !== deploymentDigest(deployment)) {
     return 'approval_other_subject'
   }
-  const isOneOf = (actors: readonly Actor[]): boolean =>
-    actors.some((actor) => isSameActor(actor, approval.actor))
-  if (isOneOf(deployment.authors)) {
+  if (isAuthor(deployment, approval.actor)) {
     return 'approver_is_author'
   }
-  if (isOneOf(evaluators)) {
+  if (evaluators.some((evaluator) => isSameActor(evaluator, approval.actor))) {
     return 'approver_is_evaluator'
   }
   if (approval.kind === 'owner' && approval.actor.kind !== 'user') {
@@ -162,107 +157,4 @@ export function approvalProblems(
     ...capabilityProblems(deployment),
     ...grantProblems(input)
   ]
-}
-
-export type ExposureDecision =
-  | { allowed: true; reasons: DecisionReason[] }
-  | { allowed: false; fallback: 'observe'; reasons: DecisionReason[] }
-
-/**
- * Whether an approved candidate may act now. The run's own assignment decides which arm it is in.
- * Records are read as received, so an unreachable store refuses instead of throwing.
- */
-export function assessExposure(input: {
-  /** Kept where it can be read without the store. Null is unreadable, which also refuses. */
-  killSwitch: boolean | null
-  /** Null is unreadable, which also refuses. */
-  projectOptedOut: boolean | null
-  deployment: unknown
-  phase: DeploymentPhase | null
-  approvals: unknown
-  evaluators: unknown
-  /** `evidenceAt` of the deployment's state. */
-  evidenceAt: unknown
-  /** `promotedAt` of the deployment's state. */
-  promotedAt: unknown
-  selection: unknown
-  /** Digest in use now. Null is unknown, which also refuses. */
-  providers: string | null
-  cohort: TaskCohort | null
-  now: number
-}): ExposureDecision {
-  const refuse = (...reasons: DecisionReason[]): ExposureDecision => ({
-    allowed: false,
-    fallback: 'observe',
-    reasons
-  })
-  if (input.killSwitch !== false) {
-    return refuse(decisionReason(input.killSwitch ? 'kill_switch' : 'kill_switch_unknown'))
-  }
-  if (input.projectOptedOut !== false) {
-    return refuse(
-      decisionReason(input.projectOptedOut ? 'project_opted_out' : 'project_opt_out_unknown')
-    )
-  }
-  const deployment = deploymentSchema.safeParse(input.deployment)
-  const approvals = z.array(approvalSchema).safeParse(input.approvals)
-  const evaluators = z.array(actorSchema).min(1).safeParse(input.evaluators)
-  const selection = selectionStateSchema.safeParse(input.selection)
-  const evidenceAt = epochMsSchema.safeParse(input.evidenceAt)
-  const { phase, providers, cohort, now } = input
-  const isPromoted = phase === 'promoted'
-  // a promotion outlasts the approvals it was recorded under; a trial needs them the whole time
-  const approvedAt = epochMsSchema.safeParse(isPromoted ? input.promotedAt : now)
-  if (
-    !deployment.success ||
-    !approvals.success ||
-    !evaluators.success ||
-    !selection.success ||
-    !evidenceAt.success ||
-    !approvedAt.success
-  ) {
-    const records = { deployment, approvals, evaluators, selection, evidenceAt, approvedAt }
-    return refuse(
-      ...Object.entries(records).flatMap(([name, { success }]) =>
-        success ? [] : [decisionReason('record_unreadable', name)]
-      )
-    )
-  }
-  if (phase !== 'limited' && phase !== 'promoted') {
-    return refuse(decisionReason('deployment_not_live', phase))
-  }
-  const record = deployment.data
-  const { active, trialDeploymentId } = selection.data
-  const key = cohort && cohortKey(cohort)
-  const isSelected = isPromoted
-    ? configurationDigest(active) === configurationDigest(record.candidate.configuration) &&
-      selection.data.cohortKey === cohortKey(record.cohort)
-    : trialDeploymentId === record.id
-  const grants: ApprovalInput = {
-    deployment: record,
-    phase: isPromoted ? 'promotion' : 'limited',
-    approvals: approvals.data,
-    evaluators: evaluators.data,
-    notBefore: evidenceAt.data,
-    now: approvedAt.data
-  }
-  const reasons = [
-    ...(isSelected ? [] : [decisionReason('candidate_not_selected', trialDeploymentId)]),
-    ...(isPromoted ? [] : parentProblems(record, selection.data)),
-    ...(key !== null && key === cohortKey(record.cohort)
-      ? []
-      : [decisionReason(key === null ? 'cohort_unknown' : 'cohort_mismatch', key)]),
-    ...(isPromoted || now < record.exposure.endsAt ? [] : [decisionReason('exposure_ended')]),
-    ...(providers === record.stopRules.providers
-      ? []
-      : [decisionReason(providers === null ? 'provider_unknown' : 'provider_drift', providers)]),
-    ...capabilityProblems(record),
-    ...grantProblems(grants)
-  ]
-  return reasons.length > 0
-    ? refuse(...reasons)
-    : {
-        allowed: true,
-        reasons: [decisionReason('approved_for_cohort', record.id, usableApprovalIds(grants))]
-      }
 }

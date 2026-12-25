@@ -315,7 +315,11 @@ export function verdict(
     },
     nature: 'measured',
     outcome: 'eligible',
-    candidate: { configurationDigest: candidate, constraints: [], measurements: {} },
+    candidate: {
+      configurationDigest: candidate,
+      constraints: [{ id: 'permissions', status: 'passed', reason: null }],
+      measurements: {}
+    },
     baseline: { configurationDigest: PARENT_DIGEST, constraints: [], measurements: {} },
     effects: {
       recall: { delta: measured(0.4, recallLow, 0.6), relation: 'better', noWorse: true },

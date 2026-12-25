@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { BUDGET_VERSION, type BudgetState } from '@quirky/plugin-sdk/budget-reservations'
 import { artifactChangeSchema } from '../evidence/artifact-changes'
+import { budgetStateSchema } from '../evidence/budget-state'
 import {
   actorSchema,
   candidateRefSchema,
@@ -51,20 +51,10 @@ export const searchAttemptSchema = plannedAttemptSchema.extend({
   changes: z.array(artifactChangeSchema),
   score: developmentScoreSchema.nullable(),
   standing: z.enum(['best', 'alternative', 'rejected']).nullable(),
-  /** Its result came back after its lease or a restart. */
+  /** Its result came back after its lease. */
   isLate: z.boolean(),
   reasons: z.array(decisionReasonSchema)
 })
-
-function isBudgetState(value: unknown): value is BudgetState {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'version' in value &&
-    value.version === BUDGET_VERSION &&
-    ['allowances', 'operations', 'sources', 'grants'].every((key) => Object.hasOwn(value, key))
-  )
-}
 
 export const searchStateSchema = z.strictObject({
   version: z.literal(1),
@@ -78,7 +68,7 @@ export const searchStateSchema = z.strictObject({
   order: z.array(tokenSchema),
   bestAttemptId: tokenSchema.nullable(),
   attemptsSinceProgress: count,
-  budget: z.custom<BudgetState>(isBudgetState),
+  budget: budgetStateSchema,
   shortlist: shortlistFreezeSchema.nullable(),
   stopReason: decisionReasonSchema.nullable(),
   openedAt: epochMsSchema,

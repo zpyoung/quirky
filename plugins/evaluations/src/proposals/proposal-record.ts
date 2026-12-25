@@ -100,7 +100,7 @@ export const earlierTrialSchema = z.strictObject({
   planDigest: sha256Schema,
   /** Independent issue families it planned. */
   units: wholeAmount,
-  /** What it spent, or all it was allowed to when nobody measured that. */
+  /** What it and any search before it spent. A cost that nobody measured counts at its limit. */
   chargedMicros: count,
   verdicts: z.array(recordedVerdictSchema).min(1)
 })
@@ -198,6 +198,13 @@ export type Proposal = z.infer<typeof proposalSchema>
 
 export function parentDigestOf({ parent }: Pick<Proposal, 'parent'>): string {
   return configurationDigest(parent.configuration)
+}
+
+/** False again once the first launch was refused. A result may exist, so a proposer learns no more. */
+export function mayHaveRun({ history }: Pick<Proposal, 'history'>): boolean {
+  const launched = history.filter(({ type }) => type === 'launch').length
+  const refused = history.filter(({ type, to }) => type === 'not-started' && to === 'authorized')
+  return launched > refused.length
 }
 
 /** Whoever brought a repeat of it proposed it too, and so can't approve or judge it either. */

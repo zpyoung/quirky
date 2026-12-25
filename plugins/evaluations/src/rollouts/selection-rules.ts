@@ -28,13 +28,14 @@ import {
   taskCohortSchema,
   tokenSchema,
   toSdkMetric,
-  type ConfigurationRef,
   type DecisionReason,
   type RevisionRef
 } from '../evidence/evidence-records'
 import {
   availabilityProblems,
   eligibilityProblems,
+  routeEnvironmentSchema,
+  routeSchema,
   safetyProblems,
   type ApprovedRoute,
   type RouteEnvironment,
@@ -117,14 +118,24 @@ export type RoutingTask = z.infer<typeof routingTaskSchema>
 export type RouteDecision = z.infer<typeof routeDecisionSchema>
 type Considered = RouteDecision['considered'][number]
 
-export type SelectorInput = RouteEnvironment & {
+export const selectorEnvironmentSchema = routeEnvironmentSchema.extend({
+  /** The project's approved default. It is never ranked against an approved route. */
+  fallback: routeSchema.nullable(),
+  userChoice: z
+    .strictObject({
+      configuration: configurationRefSchema,
+      providers: z.array(tokenSchema),
+      mandatoryChecks: z.array(tokenSchema)
+    })
+    .nullable()
+})
+
+/** What is known about the project when a task is routed. */
+export type SelectorEnvironment = z.infer<typeof selectorEnvironmentSchema>
+
+export type SelectorInput = SelectorEnvironment & {
   rules: readonly SelectionRule[]
   routes: readonly ApprovedRoute[]
-  /** The project's approved default. It is never ranked against an approved route. */
-  fallback: RouteRecord | null
-  userChoice:
-    | (Pick<ApprovedRoute, 'providers' | 'mandatoryChecks'> & { configuration: ConfigurationRef })
-    | null
   enabled: boolean
   mode: 'recommend' | 'apply'
 }

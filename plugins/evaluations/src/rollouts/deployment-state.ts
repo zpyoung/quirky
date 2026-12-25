@@ -1,68 +1,78 @@
 import { canonicalJson } from '@quirky/plugin-sdk/canonical-json'
+import { z } from 'zod'
 import {
+  actorSchema,
   cohortKey,
   configurationDigest,
+  configurationRefSchema,
   decisionReason,
-  type Actor,
+  decisionReasonSchema,
+  epochMsSchema,
+  tokenSchema,
   type DecisionReason
 } from '../evidence/evidence-records'
-import type { Approval } from './approval-checks'
+import { approvalSchema } from './approval-checks'
 import { cohortEvidence, type CohortEvidence } from './cohort-evidence'
-import type { DeploymentEvent } from './deployment-events'
+import { deploymentEventSchema } from './deployment-events'
 import {
+  deploymentPhaseSchema,
   deploymentProblems,
+  deploymentSchema,
   isSpecificCohort,
+  selectionStateSchema,
   type Deployment,
-  type DeploymentPhase,
-  type SelectionState
+  type DeploymentPhase
 } from './deployment-record'
-import type { RecordedOutcome } from './live-outcome'
-import type { Assignment } from './run-assignment'
+import { recordedOutcomeSchema } from './live-outcome'
+import { assignmentSchema } from './run-assignment'
 import { sampleAdvisories } from './sample-advisories'
-import type { SelectionCommand } from './selection-command'
+import { selectionCommandSchema } from './selection-command'
 import { evidenceStopReasons } from './stop-conditions'
 
-export type HistoryEntry = {
-  event: DeploymentEvent
-  from: DeploymentPhase
-  to: DeploymentPhase
-  reasons: DecisionReason[]
-  command: SelectionCommand | null
-  assignment: Assignment | null
-}
+const historyEntrySchema = z.strictObject({
+  event: deploymentEventSchema,
+  from: deploymentPhaseSchema,
+  to: deploymentPhaseSchema,
+  reasons: z.array(decisionReasonSchema),
+  command: selectionCommandSchema.nullable()
+})
 
 /** Built only from the deployment and its events, so the history can rebuild it. */
-export type DeploymentState = {
-  version: 1
-  deployment: Deployment
-  phase: DeploymentPhase
-  approvals: Approval[]
+export const deploymentStateSchema = z.strictObject({
+  version: z.literal(1),
+  deployment: deploymentSchema,
+  phase: deploymentPhaseSchema,
+  approvals: z.array(approvalSchema),
   /** Whoever qualified the candidate, once a trial was started. */
-  evaluators: Actor[]
+  evaluators: z.array(actorSchema),
   /** When the evidence behind the last start or promotion was complete. Older approvals don't count. */
-  evidenceAt: number | null
+  evidenceAt: epochMsSchema.nullable(),
   /** When the promotion was recorded, and so when its approvals had to be valid. */
-  promotedAt: number | null
+  promotedAt: epochMsSchema.nullable(),
   /** As last reported by the execution owner. */
-  selection: SelectionState | null
-  /** Sent and not answered yet. */
-  command: SelectionCommand | null
-  trialStartedAt: number | null
+  selection: selectionStateSchema.nullable(),
+  /** What a rollback returns to: `prior`, or what came before it once `prior` was taken back too. */
+  restoreTo: configurationRefSchema,
+  /** Stored to be sent, and not answered yet. */
+  command: selectionCommandSchema.nullable(),
+  trialStartedAt: epochMsSchema.nullable(),
   /** When a rollback or conflict ended new assignments. */
-  stoppedAt: number | null
-  assignments: Assignment[]
-  outcomes: RecordedOutcome[]
+  stoppedAt: epochMsSchema.nullable(),
+  assignments: z.array(assignmentSchema),
+  outcomes: z.array(recordedOutcomeSchema),
   /** Runs that used the candidate before a rollback. Their delivered changes remain. */
-  exposedRunIds: string[]
+  exposedRunIds: z.array(tokenSchema),
   /** Why it is in this phase. */
-  reasons: DecisionReason[]
-  history: HistoryEntry[]
-}
+  reasons: z.array(decisionReasonSchema),
+  history: z.array(historyEntrySchema)
+})
+
+export type DeploymentState = z.infer<typeof deploymentStateSchema>
 
 const CLOSED: ReadonlySet<DeploymentPhase> = new Set(['rolled-back', 'stopped', 'cancelled'])
 const HARMFUL = new Set(['critical_regression', 'quality_worse', 'limit_failed'])
 
-function isClosed({ phase }: Pick<DeploymentState, 'phase'>): boolean {
+export function isClosed({ phase }: Pick<DeploymentState, 'phase'>): boolean {
   return CLOSED.has(phase)
 }
 
@@ -72,7 +82,7 @@ export function stateEvidence(state: DeploymentState, now: number): CohortEviden
 }
 
 /** Also counts harm that was only reported after the stop. */
-function hasDoneHarm(state: DeploymentState): boolean {
+export function hasDoneHarm(state: DeploymentState): boolean {
   const evidence = stateEvidence(state, state.stoppedAt ?? 0)
   return [...state.reasons, ...evidenceStopReasons(state.deployment, 'promoted', evidence)].some(
     ({ code }) => HARMFUL.has(code)
@@ -132,6 +142,7 @@ export function openDeployment(
           evidenceAt: null,
           promotedAt: null,
           selection: null,
+          restoreTo: deployment.prior,
           command: null,
           trialStartedAt: null,
           stoppedAt: null,

@@ -1,30 +1,47 @@
-import type { AllowedChange } from '../evidence/artifact-changes'
-import type { EvaluationMetric } from '../evidence/evidence-records'
+import { z } from 'zod'
+import { allowedChangeSchema, artifactPathSchema } from '../evidence/artifact-changes'
+import {
+  epochMsSchema,
+  metricDefinitionSchema,
+  sha256Schema,
+  tokenSchema
+} from '../evidence/evidence-records'
 import type { SearchObjective } from '../evidence/search-objective'
 import { searchTarget } from './development-score'
 import { attemptsInOrder, findAttempt, type SearchState } from './search-state'
 
-type MetricBrief = Pick<EvaluationMetric, 'id' | 'unit' | 'direction' | 'limit'> & {
-  /** The parent's aggregate over the development cases. Null when nobody measured it. */
-  parentValue: number | null
-}
+const { id, unit, direction, limit } = metricDefinitionSchema.shape
 
-export type WorkerBrief = {
-  version: 1
-  attemptId: string
-  seed: string
-  parentDigest: string
-  targetMetricId: string
+/** All that a worker is told. Strict, so nothing else can be added to a stored request. */
+export const workerBriefSchema = z.strictObject({
+  version: z.literal(1),
+  attemptId: tokenSchema,
+  seed: tokenSchema,
+  parentDigest: sha256Schema,
+  targetMetricId: tokenSchema,
   /** Something to reach for. It decides nothing. */
-  stretchTarget: number | null
-  metrics: MetricBrief[]
-  constraints: string[]
-  allowedChanges: AllowedChange[]
-  protectedPaths: string[]
+  stretchTarget: z.number().nullable(),
+  metrics: z.array(
+    z.strictObject({
+      id,
+      unit,
+      direction,
+      limit,
+      /** The parent's aggregate over the development cases. Null when nobody measured it. */
+      parentValue: z.number().nullable()
+    })
+  ),
+  constraints: z.array(tokenSchema),
+  allowedChanges: z.array(allowedChangeSchema),
+  protectedPaths: z.array(artifactPathSchema),
   /** Why this lane's earlier attempts were turned down. */
-  earlierOutcomes: { code: string; subject: string | null }[]
-  deadlineAt: number
-}
+  earlierOutcomes: z.array(
+    z.strictObject({ code: tokenSchema, subject: z.string().max(1024).nullable() })
+  ),
+  deadlineAt: epochMsSchema
+})
+
+export type WorkerBrief = z.infer<typeof workerBriefSchema>
 
 const OUTCOMES = new Set([
   'duplicate_candidate',

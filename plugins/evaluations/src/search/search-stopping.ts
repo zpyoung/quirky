@@ -11,6 +11,17 @@ import {
   type SearchState
 } from './search-state'
 
+/** One draft may break its own check. After two in a row it is the checks that don't work. */
+const UNSCORED_IN_A_ROW = 2
+
+function unscoredInARow(state: SearchState): number {
+  const checked = attemptsInOrder(state).filter(
+    ({ candidate, state: status }) =>
+      candidate !== null && (status === 'scored' || status === 'discarded')
+  )
+  return checked.length - 1 - checked.findLastIndex(({ score }) => score !== null)
+}
+
 function fundingProblem(state: SearchState, now: number): DecisionReason | null {
   const usage = summarizeBudget(state.budget, state.searchId)
   if (!usage) {
@@ -64,6 +75,10 @@ export function searchStopReason(
   const unsent = attemptsInOrder(state).filter((attempt) => attempt.state === 'cancelled').length
   if (unsent > objective.limits.attempts) {
     return decisionReason('attempts_not_sent', String(unsent))
+  }
+  const unscored = unscoredInARow(state)
+  if (unscored >= UNSCORED_IN_A_ROW) {
+    return decisionReason('checks_failed', String(unscored))
   }
   return state.attemptsSinceProgress >= objective.stopAfterAttemptsWithoutProgress
     ? decisionReason('no_progress', String(state.attemptsSinceProgress))
