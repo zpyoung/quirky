@@ -14,7 +14,15 @@ const hasNoInbox = (error: unknown): boolean =>
 
 function workspaceName(workspaceId: string, { folders }: ProjectCatalog): string {
   const folder = folders.find(({ id }) => workspaceId === `folder:${id}`)
-  return folder?.name ?? workspaceId.split('/').at(-1) ?? workspaceId
+  // A worktree ID ends in a path, and only its last part helps the owner recognize it.
+  return (
+    folder?.name ??
+    workspaceId
+      .slice(workspaceId.indexOf(':') + 1)
+      .split('/')
+      .at(-1) ??
+    ''
+  )
 }
 
 function question(binding: RunBinding, keepMs: number, catalog: ProjectCatalog): string {

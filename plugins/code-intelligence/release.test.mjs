@@ -7,6 +7,8 @@ import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
+import { ownerInbox } from './src/fixtures/owner-inbox.ts'
+import { exportOf, RECORDED_RUN, recordedBy, recordedSpan } from './src/fixtures/recorded-spans.ts'
 import { SAMPLE_WORKSPACE } from './src/fixtures/sample-workspace.ts'
 import { sourceHost } from './src/fixtures/source-host.ts'
 
@@ -132,4 +134,55 @@ test('the packed plugin keeps its index across a restart and removes it with the
   const [requeued] = host.state.requeued
   assert.equal(requeued.status, 'queued')
   assert.ok(requeued.dueAt > Date.now())
+})
+
+test('the packed plugin imports an approved run and forgets it with the grant', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'code-intelligence-spans-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const { default: plugin } = await import(pathToFileURL(join(path, manifest.main)).href)
+  t.after(() => plugin.dispose())
+  const owner = ownerInbox()
+  const host = sourceHost({}, { ownerApprovals: owner.ownerApprovals })
+  const { projectKey, workspaceId } = host
+  const invoke = await preparePlugin(plugin, commands)
+  const tool = async (name, input) => {
+    const call = { method: 'call', projectKey, name, input }
+    return (await invoke('index.tools', host.context(directory), call)).value
+  }
+  const sweep = () =>
+    invoke('index.sweep', host.context(directory, 'job'), {
+      job: { jobId: 'sweep', checkpoint: null },
+      lease: { jobId: 'sweep', token: 'lease' }
+    })
+
+  const { approvalId } = await tool('request_observations', {
+    binding: { workspaceId, ...RECORDED_RUN }
+  })
+  const delivery = { approvalId, export: { text: exportOf(recordedBy([recordedSpan(1)])) } }
+  assert.equal((await tool('import_observations', delivery)).reason, 'awaiting_owner')
+  owner.restart()
+  await sweep()
+  owner.answer('approve')
+  assert.equal((await tool('import_observations', delivery)).receipt.accepted, 1)
+  assert.equal((await tool('import_observations', delivery)).receipt.duplicate, 1)
+  const read = await tool('read_observations', { approvalId })
+  assert.equal(read.spans.length, 1)
+  assert.deepEqual(
+    await invoke('observation.read', host.context(directory, 'desktop'), { approvalId }),
+    read
+  )
+  const status = await tool('observation_status', { approvalId })
+  assert.equal(status.approvals[0].summary.held, 1)
+  assert.deepEqual(
+    await invoke('observation.status', host.context(directory, 'desktop'), { approvalId }),
+    status
+  )
+
+  host.state.granted = false
+  await sweep()
+  const db = new DatabaseSync(join(directory, 'code-observations.db'), { readOnly: true })
+  t.after(() => db.close())
+  for (const table of ['approvals', 'imports', 'streams', 'observations', 'refusals']) {
+    assert.equal(db.prepare(`SELECT COUNT(*) AS total FROM ${table}`).get().total, 0)
+  }
 })

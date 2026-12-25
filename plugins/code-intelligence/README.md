@@ -112,21 +112,30 @@ call or the hourly sweep. The same goes for a workspace that moved to another pr
 is damaged when the plugin starts is replaced by an empty one. If the owner withdraws the _last_ project, the host stops the plugin, so the
 file stays until a project is granted again or the plugin's data is deleted.
 
+Spans of test runs are in a file of their own, `code-observations.db`, with their own approval and
+retention. See [recorded spans](#recorded-spans).
+
 ## Tools
 
 The caller needs access to the project. Use `quirky plugin tools quirky.code-intelligence`.
 
-| Tool               | Input                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------ |
-| `refresh_index`    | `operationId`, `workspaceId`, `tree?`, `base?`, `within?`, `overlays?`                     |
-| `index_status`     | the same without `operationId`                                                             |
-| `cancel_refresh`   | `operationId`                                                                              |
-| `list_modules`     | `generationId`, `cursor?`, `limit?`                                                        |
-| `read_module`      | `generationId`, `path`, `section`, `cursor?`                                               |
-| `trace_flow`       | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`                         |
-| `change_impact`    | the same                                                                                   |
-| `compare_behavior` | `before`, `after`, `paths?`, `depth?`, `changes?`, `quotes?`, `requireCurrent?`, `cursor?` |
-| `analyze_failure`  | `index`, `start`, `target`, `fault`, `depth?`, `steps?`, `requireCurrent?`, `cursor?`      |
+| Tool                   | Input                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------ |
+| `refresh_index`        | `operationId`, `workspaceId`, `tree?`, `base?`, `within?`, `overlays?`                     |
+| `index_status`         | the same without `operationId`                                                             |
+| `cancel_refresh`       | `operationId`                                                                              |
+| `list_modules`         | `generationId`, `cursor?`, `limit?`                                                        |
+| `read_module`          | `generationId`, `path`, `section`, `cursor?`                                               |
+| `trace_flow`           | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`                         |
+| `change_impact`        | the same                                                                                   |
+| `compare_behavior`     | `before`, `after`, `paths?`, `depth?`, `changes?`, `quotes?`, `requireCurrent?`, `cursor?` |
+| `analyze_failure`      | `index`, `start`, `target`, `fault`, `depth?`, `steps?`, `requireCurrent?`, `cursor?`      |
+| `request_observations` | `binding`, `keepDays?`                                                                     |
+| `import_observations`  | `approvalId`, `export`                                                                     |
+| `observation_status`   | `approvalId?`                                                                              |
+| `read_observations`    | `approvalId`, `limit?`, `cursor?`                                                          |
+| `stop_observations`    | `approvalId`                                                                               |
+| `erase_observations`   | `approvalId`, or `all`                                                                     |
 
 A refresh works for up to about 15 seconds per call. While it answers `building`, call it again with
 the same input. Later calls and later refreshes reuse finished files.
@@ -293,10 +302,81 @@ function without known callers or a promise kept in a variable. An answer covers
 step fails, 24 frames, 400 steps and 3 levels of calls below a step. It searches up to 600 functions and
 shares the time and size limits above. Equal questions about one index give equal answers and IDs.
 
+### Recorded spans
+
+Everything above is read from source. To compare it with what a program did, import the spans of one
+controlled test run. Nothing is recorded for you: the plugin adds no instrumentation, listens on no
+port and collects nothing by itself. Your test writes a file, and you choose it.
+
+1. `request_observations` names one run in its `binding`: `workspaceId`, `source`, `environment`, `run`,
+   `build` and, for a run of a workstream member, `member`. `build` is `{ "kind": "commit", "digest" }`, or
+   `{ "kind": "manifest", "digest" }` for a folder or a checkout with changes. The host and project are
+   those of the call. Only the owner can approve it, under Needs you.
+2. `import_observations` takes the export as `{ "text" }`, for a CI artifact you downloaded, or as
+   `{ "relativePath", "contentDigest"? }`, for a file of that workspace. A file that Git ignores isn't in a
+   source snapshot, so pass its text. Before the approval, neither is read.
+3. `observation_status` counts what arrived and what is missing, and `read_observations` pages the spans.
+
+The export is OTLP/JSON, `{ "resourceSpans": [...] }`, of at most 1 MiB and 32 levels. Archives,
+protobuf and other encodings are refused, and URLs are never followed. Of a resource only this is read:
+
+| Resource attribute                                                                    | Meaning                                                                   |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `service.name`, `deployment.environment.name`, `quirky.run.id`, `quirky.build.digest` | Must equal the approved `source`, `environment`, `run` and `build.digest` |
+| `quirky.member.key`                                                                   | Must equal `member`, or be absent when there is none                      |
+| `quirky.observation.version`                                                          | `1`                                                                       |
+| `service.instance.id`                                                                 | Optional. Separates programs that each count `quirky.sequence`            |
+| `quirky.sampling.ratio`                                                               | Optional. Above 0, up to 1                                                |
+| `quirky.coverage.expected`                                                            | Optional. Spans this program made before sampling                         |
+
+And of a span: `traceId`, `spanId`, `parentSpanId`, the IDs of `links`, the difference between its start and
+end, `status.code`, whether attributes or links were dropped, and these attributes, all optional:
+
+| Span attribute                          | Meaning                                                                                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `quirky.operation.id`, `quirky.step.id` | An identifier by the rule of [agent trajectories](../../docs/readme/plugin-sdk.md#agent-trajectories): up to 128 characters, no spaces or slashes |
+| `quirky.source.digest`                  | SHA-256 of the source file, as citations give it                                                                                                  |
+| `quirky.source.symbol`                  | A symbol in that file                                                                                                                             |
+| `quirky.sequence`                       | 1, 2, 3 and so on for each program instance, counted before sampling                                                                              |
+
+Everything else, such as span names, messages, events, stack traces and headers, is dropped before anything is
+stored. `omitted` counts the attributes, events and messages among it. An attribute from the tables with a value that doesn't fit rejects its
+span. What the program chose, such as an operation ID, is stored as a digest for this project, so a secret in
+the wrong place isn't kept as text. Whoever can guess a short value can confirm it from its digest.
+
+A receipt has `accepted`, `duplicate`, `skipped` (another version), `rejected`, `conflicts` (the first content
+stays), `dropped` (past a limit), `foreign` (another run or none, of which only this count stays) and
+`omitted`. `partial` means that at least one span wasn't taken. The same export, or the same spans in another
+order, changes no count in the summary.
+
+Gaps stay visible. `missing_parent` and `missing_link` mark a span that points to one that isn't here,
+`missing` lists holes in a sequence, and `{ "unknown": ... }` says why a value is absent. Spans are listed by
+ID, never by time. **A missing span doesn't show that code didn't run.** Spans change no check, no answer of
+the tools above and nothing in the program.
+
+A project has up to 32 approvals and 20,000 spans, and an approval up to 64 exports. One import runs at a time
+in a project; a second gets `busy` and nothing is queued.
+
+- **Stop** ends importing at once, also for an import under way. Spans stay readable until they expire.
+- **Erase** deletes them. Every read is refused from then on, and nothing else holds a copy: no answer is
+  cached. `deletion` is `pending` while another reader keeps the old bytes in the database's log, and the next
+  call or sweep tries again.
+- **Expiry** erases after `keepDays`, 7 unless the owner approved another number up to 30.
+- When a project or workspace is no longer granted, its spans are removed by the next call or sweep, also when
+  this happened while the plugin was off. As with the index, withdrawing the _last_ project stops the plugin,
+  so the file stays until a project is granted again or the plugin's data is deleted.
+
+An approval covers one run once. After it was erased, the owner is asked again. A host without a window or a
+paired phone to ask on answers `owner_unavailable`, so nothing can be imported there. Pi-Bolt, TrajectDB and
+OpenTelemetry collectors aren't needed.
+
+Agent trajectories are something else: they say what an agent did, with an approval and a retention of their
+own. Both use the same rule for identifiers, the same words for gaps and receipts and the basis `imported`.
+
 ### Native clients
 
-The plugin provides `trace_flow@1`, `change_impact@1`, `compare_behavior@1` and `analyze_failure@1` to the
-host itself (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of the tool and gets the same
+The plugin provides `trace_flow@1`, `change_impact@1`, `compare_behavior@1`, `analyze_failure@1`,
+`observation_status@1` and `read_observations@1` to the host itself (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of the tool and gets the same
 answer. See [plugin development](../../docs/readme/plugin-development.md#reads-by-the-app-itself).
 
 ## Limits

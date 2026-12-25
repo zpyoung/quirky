@@ -2,12 +2,12 @@ import { createHash } from 'node:crypto'
 import type {
   Context,
   Invocation,
+  OwnerApprovalsContext,
   SourceIdentity,
   SourceManifestEntry,
   SourceSnapshotOpenRequest,
   SourceSnapshotsContext
 } from '@quirky/plugin-sdk'
-import { ownerInbox } from './owner-inbox'
 
 type HostContext = Pick<
   Context,
@@ -26,6 +26,8 @@ export type SourceHostOptions = {
   base?: Record<string, string>
   projectKey?: string
   workspaceId?: string
+  /** Who answers questions to the owner. Without it, nothing may ask. */
+  ownerApprovals?: OwnerApprovalsContext
   /** Bytes of text in one read, where the real host uses 64 KiB. */
   pageBytes?: number
 }
@@ -56,10 +58,10 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     kind: workspaceKind = 'git',
     projectKey = workspaceKind === 'git' ? 'project:p1' : 'folder:f1',
     workspaceId = workspaceKind === 'git' ? 'worktree:w1' : projectKey,
-    pageBytes = 64 * 1024
+    pageBytes = 64 * 1024,
+    ownerApprovals
   } = options
   const pinned = new Map<string, Pinned>()
-  const owner = ownerInbox()
   const state = {
     disk: new Map(Object.entries(files)),
     /** Null once the commit can't be reached any more. */
@@ -236,7 +238,7 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     return {
       invocation: { kind, subject: 'test', projectKeys: [projectKey] },
       sourceSnapshots,
-      ownerApprovals: owner.ownerApprovals,
+      ownerApprovals: ownerApprovals ?? { submit: unused, withdraw: unused, changes: unused },
       profile: { directory: async () => ({ path: directory, generation: 'test' }) },
       projects: {
         catalog: async () => ({
@@ -274,5 +276,5 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     }
   }
 
-  return { state, owner, sourceSnapshots, context, projectKey, workspaceId }
+  return { state, sourceSnapshots, context, projectKey, workspaceId }
 }

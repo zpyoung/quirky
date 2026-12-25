@@ -192,7 +192,29 @@ it.each([
       start: { path: 'src/main.ts' },
       target: { path: 'src/main.ts', symbol: 'start' }
     }
-  ]
+  ],
+  [
+    'request_observations',
+    {
+      binding: {
+        workspaceId: 'worktree:w1',
+        source: '/usr/local/bin/catalog',
+        environment: 'ci',
+        run: 'ci-1',
+        build: { kind: 'commit', digest: 'a'.repeat(40) }
+      }
+    }
+  ],
+  [
+    'import_observations',
+    { approvalId: 'a'.repeat(32), export: { relativePath: '../traces/run.json' } }
+  ],
+  [
+    'import_observations',
+    { approvalId: 'a'.repeat(32), export: { url: 'https://example.com/run.json' } }
+  ],
+  ['read_observations', { approvalId: 'a'.repeat(32), limit: 201 }],
+  ['erase_observations', {}]
 ])('refuses %s with input %j', async (name, input) => {
   const { host, call } = setup()
   expect(await call(name, input)).toMatchObject({ ok: false, code: 'invalid_argument' })

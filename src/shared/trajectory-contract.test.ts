@@ -3,6 +3,7 @@ import { build } from 'esbuild'
 import { describe, expect, it } from 'vitest'
 import {
   createMemoryTrajectory,
+  isTrajectoryIdentifier,
   negotiateTrajectory,
   projectTrajectory,
   readTrajectoryEvent,
@@ -112,6 +113,21 @@ describe('readTrajectoryEvent', () => {
     expect(
       read.status === 'read' && projectTrajectory([read.event]).attempts[0].gaps
     ).toContainEqual({ reason: 'unsupported_recovery', node: 'launch:launch' })
+  })
+})
+
+describe('isTrajectoryIdentifier', () => {
+  it.each([
+    ['refresh-catalog', true],
+    ['repo:a@1', true],
+    ['x'.repeat(128), true],
+    ['x'.repeat(129), false],
+    ['src/app.ts', false],
+    ['two words', false],
+    ['', false],
+    [7, false]
+  ])('answers for %j', (value, expected) => {
+    expect(isTrajectoryIdentifier(value)).toBe(expected)
   })
 })
 

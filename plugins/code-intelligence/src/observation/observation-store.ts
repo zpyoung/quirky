@@ -272,6 +272,15 @@ export class ObservationStore {
            binding_digest = NULL, workspace_id = NULL, expires_at = ? WHERE id = ?`
       )
       .run(reason, this.now() + TOMBSTONE_MS, id)
+    // Asking and erasing in turn may not grow the list without end.
+    this.db
+      .prepare(
+        `DELETE FROM approvals WHERE id IN (
+           SELECT id FROM approvals WHERE state = 'erased'
+             AND project_key = (SELECT project_key FROM approvals WHERE id = ?)
+           ORDER BY expires_at DESC LIMIT -1 OFFSET ?)`
+      )
+      .run(id, this.limits.projectApprovals)
     this.startScrub()
   }
 
