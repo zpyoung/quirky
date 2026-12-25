@@ -77,6 +77,39 @@ it('drops a message the host queued and drains the next one', async () => {
   hook.unmount()
 })
 
+it('keeps the prefix through a refused replay and Resume until the host queues it', async () => {
+  const replay = vi
+    .fn<OutboxArgs['replay']>()
+    .mockResolvedValueOnce('rejected')
+    .mockResolvedValueOnce('queued')
+  const offline = offlineOutbox(replay)
+  const hook = await mountHookAsync(useMobileChatOutbox, offline)
+  await act(async () => {
+    await hook.current.send(
+      'check the build',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      '<ctx/>'
+    )
+  })
+
+  await hook.rerenderAsync({ ...offline, offline: false, canDrain: true })
+  expect(hook.current.cards.map(({ text, state }) => ({ text, state }))).toEqual([
+    { text: 'check the build', state: 'paused' }
+  ])
+
+  await act(async () => hook.current.resume(hook.current.cards[0]?.id ?? ''))
+  expect(hook.current.cards).toEqual([])
+  expect(replay.mock.calls.map(([entry]) => [entry.prefix, entry.text])).toEqual([
+    ['<ctx/>', 'check the build'],
+    ['<ctx/>', 'check the build']
+  ])
+  hook.unmount()
+})
+
 function useStructuredChatSend(args: {
   offline: boolean
   sendStructured: (text: string) => Promise<MobileNativeChatSendOutcome>
@@ -111,6 +144,7 @@ function useStructuredChatSend(args: {
 
 it.each([
   { name: 'accepted', offline: false, outcome: 'accepted', left: '', sent: 1 },
+  { name: 'queued by the host', offline: false, outcome: 'queued', left: '', sent: 1 },
   { name: 'refused', offline: false, outcome: 'rejected', left: 'check the build', sent: 1 },
   { name: 'queued offline', offline: true, outcome: 'accepted', left: '', sent: 0 }
 ] as const)(
