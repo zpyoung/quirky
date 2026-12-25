@@ -131,9 +131,12 @@ rollback path for each, and stands next to its
 - **Rules.** Budgets and verdicts are in
   [`workload-rules.json`](../../config/scripts/trace-storage-trial/workload-rules.json), committed before
   the first measured run. That run failed on a search that TrajectDB refuses. The rules then declared it
-  and changed no budget. Its results are kept too.
+  and changed no budget. A third run replaced the second, whose memory figure held the trial's own process
+  and whose searches during writes weren't checked. All three are kept.
 - **Failures.** A wrong match, a lost event, something of another project, or an unsupported question
-  that wasn't declared fails the run. Each run also injects all four into SQLite and fails if one passes.
+  that wasn't declared fails the run. This includes searches that run during a write, and the content of
+  every event that is read back. Each run also injects six faults into SQLite, at least one of each class,
+  and fails if one passes.
 - **Cost of Observe.** The same chat runs with tracing off, local-only and exporting.
 
 The adapter now also stores sessions, files and usage, and SQLite got indexes for them. The timings above
@@ -150,8 +153,10 @@ node measure-observe-cost.mjs --pi-bolt <pi-bolt 1.7.2> --candidates /tmp/trace-
 node run-workload-comparison.mjs --observe /tmp/observe-cost.json /tmp/trace-candidates /tmp/workload-report
 ```
 
-`--part tuning --rounds 1` is a dry run on other chats. Use it, not the held-out part, to change a query or
-an index. `--inject wrongMatch` breaks SQLite on purpose and must fail, as must the other three classes.
+`--part tuning --rounds 1` is a dry run on other chats, about 3 minutes. Use it, not the held-out part, to
+change a query or an index. It needs no `--observe` and exits with 0 unless the comparison fails. With
+`--inject wrongMatch` it breaks SQLite on purpose and must exit with 1 and name that failure. The other
+faults are in [`injected-faults.mjs`](../../config/scripts/trace-storage-trial/injected-faults.mjs).
 
 To replace the observed chats, for example with FAB-41's live runs, capture with `--save`, commit the new
 part with its pinned IDs, and set `evidence.liveModelTraces` before measuring.
