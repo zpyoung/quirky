@@ -270,6 +270,41 @@ describe('PR conversation request reuse', () => {
     expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(3)
   })
 
+  it('rejects with the first failure when no comment source can be read', async () => {
+    ghExecFileAsyncMock
+      .mockRejectedValueOnce(new Error('error connecting to api.github.com'))
+      .mockRejectedValue(new Error('REST fallback failed'))
+    await expect(getPRComments('/repo', 7, options)).rejects.toThrow(
+      'error connecting to api.github.com'
+    )
+    expect(ghExecFileAsyncMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps review threads when both conversation sources fail', async () => {
+    ghExecFileAsyncMock
+      .mockResolvedValueOnce(
+        response({
+          reviewThreads: {
+            nodes: [
+              {
+                id: 'PRRT_1',
+                isResolved: false,
+                line: 8,
+                startLine: null,
+                originalLine: 8,
+                originalStartLine: null,
+                comments: { nodes: [{ ...comment, body: 'Inline', path: 'src/app.ts' }] }
+              }
+            ]
+          }
+        })
+      )
+      .mockRejectedValue(new Error('REST fallback failed'))
+    await expect(getPRComments('/repo', 7, options)).resolves.toMatchObject([
+      { id: 10, body: 'Inline', threadId: 'PRRT_1' }
+    ])
+  })
+
   it('does not let a missing reviews connection hide REST review summaries', async () => {
     ghExecFileAsyncMock
       .mockResolvedValueOnce(response({ comments: { nodes: [] }, reviewThreads: { nodes: [] } }))
