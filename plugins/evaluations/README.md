@@ -403,7 +403,7 @@ uses it.
 With three reviewers or more, the results also compare each larger group with the one before it, such
 as two reviewers with three. A round counts only when everyone in the larger group finished it, so both
 see the same inputs. The table shows the defects found, false alarms and cost of each size, and then
-what the added reviewer found alone and what each of those defects cost. **By task and risk** shows the
+what the added reviewer found alone and what each of those defects cost. **By kind of task and risk** shows the
 same for each kind of work, with the added cost and time per round. The result is
 **inconclusive** below the same number of cases that a holdout needs (3 families, 5 faulty cases, 5
 clean controls), while findings are undecided, or when someone didn't finish. Two arms may use the same
@@ -464,7 +464,7 @@ starts no agent here: you make each attempt in a folder that it opens, and it ru
    the plan. A `search` uses development cases and a `shortlist` validation cases. Holdout cases never
    get a folder.
 2. **Approve it.** That freezes the plan and its cases before any result exists. One set of validation
-   cases compares one list of candidates only, and approving a `search` retires validation and holdout
+   cases compares one shortlist only, and approving a `search` retires validation and holdout
    cases that already have results.
 3. **Open folders** for the next attempts, ten at most, in the plan's random order. Each one is a new
    repository with the setup and the task beside it, and nothing about what the case tests. **Copy
@@ -653,15 +653,30 @@ one, and **patterns in real runs stay "Observed, not confirmed"**. A pattern is 
 
 - **Look for patterns** reads what is stored and costs nothing. **Look every week** is off until you
   turn it on, and looks once at each week, over the last 12.
-- **Draft a change** works for confirmed patterns. It writes a fixed draft from Quirky, so you can
-  approve it: whoever drafts can't approve.
+- **Draft a change** works for confirmed patterns. You name the environment, the model and version, and
+  what it may cost. Quirky writes the rest, so you can approve it: whoever drafts can't approve.
 - Agents have three tools: `evaluations_findings`, `evaluations_feedback` and `evaluations_draft`. None
   of them submits, approves, starts, dismisses or offers a change, and none tells what a person decided.
   Only an agent that Quirky started and can identify may draft.
 - You approve an amount, and only at the desktop app. If the draft or the pipeline changed since you
   read it, the approval is refused.
-- **No search and no test of a change can be started from here yet**, so a draft can only be read or
-  dismissed. Exact changes are refused for the same reason.
+- Exact changes are refused for now. A draft says only what a search may change.
+
+From a draft to a result:
+
+1. **Ask for approval** and approve. The page shows on how many development cases each setup is tried,
+   and says why if they can't settle the goal.
+2. **Start** opens a [search](#searches) with the goal, the cases and the limits of the draft. Nothing
+   starts an agent: people add the drafts and make the attempts there, as in any other search.
+3. **Compare the shortlist** appears on the change once its search has a frozen shortlist. It opens one
+   [experiment](#testing-a-change) with those setups on validation cases, and uses up these cases.
+4. The result comes back to the change when the experiment ends. **Offer for use** stays closed: these
+   attempts were made outside Quirky, and the final check on holdout cases can't be started yet.
+
+What people enter as the cost of each attempt counts toward the approved amount. If one cost is
+unknown, the whole limit of that search or comparison counts as spent. A draft ends with the search if there is no shortlist, and goes out of
+date when the pipeline changes before it starts. If the development cases are frozen again before that,
+draft it again.
 
 A paired phone or another computer sees only how many there are.
 
@@ -731,9 +746,11 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
 - `src/proposals/observation-source.ts` turns stored outcomes and checks into observations, and
   `pattern-detectors.ts` holds the patterns. A new one also needs a name in
   `translations-improvements.json` and a template in `change-idea.ts`.
-- `AuthorizedWork` in `proposal-work.ts` carries out what a person authorized. `NO_WORK` refuses all of
-  it. To connect a search, pass another one to `improvementSection` in `src/section-commands.ts`. A
-  request is saved before it is sent, so a lost answer is looked up under the same ID.
+- `src/proposals/proposal-work.ts` carries out what a person authorized. A request is saved before it is
+  sent, so a lost answer is looked up under the same ID and nothing is opened twice.
+- `src/proposals/proposed-search.ts` keeps the search file of a draft, and `shortlist-comparison.ts`
+  turns a frozen shortlist into the plan of one experiment. Both open the same records as the panel's
+  own searches and experiments.
 
 ### Experiments
 

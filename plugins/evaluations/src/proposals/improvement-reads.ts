@@ -1,13 +1,23 @@
+import { answer } from '../dataset/dataset-commands'
+import type { Actor } from '../evidence/evidence-records'
+import type { RecordedStore } from '../experiments/attempt-recording'
 import type { EvaluationRecords } from '../records/evaluation-records'
+import { hasManualSearch } from '../search/manual-search'
+import { previewPlanned } from '../search/search-opening'
+import { describeSearch } from '../search/search-pages'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { OutcomeLedger } from '../outcomes/outcome-ledger'
 import { analysisCatalog } from './analysis-record'
 import { isScheduleOn } from './analysis-schedule'
 import { NOT_LOOKED_FOR } from './pattern-detectors'
 import { listFindings } from './proposal-agent-views'
-import { proposalCatalog, proposalKey } from './proposal-store'
+import { UNSTARTED } from './proposal-lifecycle'
+import type { Proposal } from './proposal-record'
+import { loadProposal, proposalCatalog, proposalKey } from './proposal-store'
 import { listProposals, proposalDetail } from './proposal-views'
+import { proposedSearch } from './proposed-search'
 import { catalogEntries } from './record-catalog'
+import { previewComparison, searchOf } from './shortlist-comparison'
 
 /** A panel message may hold 64 KiB, and one finding can take a few of them. */
 export const FINDINGS_SHOWN = 8
@@ -77,14 +87,34 @@ export const readProposals = (
   }
 }
 
-export function readProposal(
-  records: EvaluationRecords,
-  projectKey: string,
+/** What a person approves the money for. Nothing is shown once the search has started. */
+async function searchPreview(store: RecordedStore, proposal: Proposal, now: number) {
+  const planned = UNSTARTED.includes(proposal.status)
+    ? proposedSearch(store, proposal, 'preview')
+    : null
+  return planned && answer(async () => previewPlanned(store, planned, now))
+}
+
+/** The search as its own page shows it, so that the two never say different things. */
+function searchSummary(store: RecordedStore, searchId: string | null) {
+  if (searchId === null || !hasManualSearch(store, searchId)) {
+    return null
+  }
+  const { state, drafts } = describeSearch(store, searchId)
+  return { searchId, state, drafts }
+}
+
+export async function readProposal(
+  store: RecordedStore,
   proposalId: string,
-  searchAvailable: boolean
+  actor: Actor,
+  now: number
 ) {
-  const detail = proposalDetail(records, proposalKey(projectKey, proposalId))
-  if (detail === null) {
+  const { records, projectKey } = store
+  const key = proposalKey(projectKey, proposalId)
+  const detail = proposalDetail(records, key)
+  const stored = loadProposal(records, key)
+  if (detail === null || stored === null) {
     return null
   }
   const { proposal, revision, digest, spend, work } = detail
@@ -110,7 +140,12 @@ export function readProposal(
         : change.kind === 'product-code'
           ? { kind: change.kind, body: change.issueDraft.body.slice(0, 4000) }
           : { kind: change.kind },
-    searchAvailable: change.kind !== 'objective' || searchAvailable,
+    searchAvailable: proposedSearch(store, stored.proposal, 'preview') !== null,
+    searchPreview: await searchPreview(store, stored.proposal, now),
+    search: searchSummary(store, searchOf(store, key)),
+    comparison: await answer(async () => ({
+      preview: previewComparison(store, key, { actor, now })
+    })),
     spendLimitMicros: proposal.spendLimitMicros,
     negativeCases: proposal.negativeCases,
     rejectionConditions: proposal.rejectionConditions,
@@ -124,8 +159,10 @@ export function readProposal(
       reasons: offerBlockers.map(({ code, subject }) => ({ code, subject }))
     })),
     spend,
-    work: work.map(({ status, result }) => ({
+    work: work.map(({ kind, status, reference, result }) => ({
+      kind,
       status,
+      reference,
       refusal: result?.refusal && { code: result.refusal.code, subject: result.refusal.subject }
     })),
     history: history.slice(-HISTORY_SHOWN).map(({ type, at }) => ({ type, at }))

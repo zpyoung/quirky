@@ -9,7 +9,6 @@ import {
 } from '../../plugins/evaluations/src/proposals/improvement-scene.fixture'
 import { analysisCatalog } from '../../plugins/evaluations/src/proposals/analysis-record'
 import { digest, PARENT_ARTIFACT } from '../../plugins/evaluations/src/proposals/proposal-fixtures'
-import { NO_WORK, type AuthorizedWork } from '../../plugins/evaluations/src/proposals/proposal-work'
 import { catalogEntries } from '../../plugins/evaluations/src/proposals/record-catalog'
 import { proposalKey } from '../../plugins/evaluations/src/proposals/proposal-store'
 import {
@@ -24,6 +23,7 @@ import runTexts from '../../plugins/evaluations/src/ui/translations.json'
 import experimentTexts from '../../plugins/evaluations/src/ui/translations-experiments.json'
 import improvementTexts from '../../plugins/evaluations/src/ui/translations-improvements.json'
 import reasonTexts from '../../plugins/evaluations/src/ui/translations-reasons.json'
+import searchTexts from '../../plugins/evaluations/src/ui/translations-searches.json'
 
 const host = vi.hoisted(() => ({
   observed: (): unknown => null,
@@ -37,7 +37,9 @@ vi.mock('../../plugins/evaluations/src/proposals/observation-source', () => ({
 }))
 
 const texts = new Map<string, string>(
-  [runTexts, experimentTexts, reasonTexts, improvementTexts].flatMap(({ en }) => Object.entries(en))
+  [runTexts, experimentTexts, searchTexts, reasonTexts, improvementTexts].flatMap(({ en }) =>
+    Object.entries(en)
+  )
 )
 const has = (name: string) => texts.has(name)
 const t = (name: string, values: Record<string, unknown> = {}) =>
@@ -47,7 +49,7 @@ const t = (name: string, values: Record<string, unknown> = {}) =>
 const nextWeek = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)
 
 let scene: Improvements
-let work: ScriptedWork & AuthorizedWork
+let work: ScriptedWork
 let said: string
 
 // The database needs Node's own test environment, so the page is made here.
@@ -55,7 +57,7 @@ beforeEach(() => {
   vi.stubGlobal('document', new Window().document)
   said = ''
   host.observed = repeatedFailures
-  work = Object.assign(new ScriptedWork(), { searchAvailable: true })
+  work = new ScriptedWork()
   work.now = Date.now()
 })
 afterEach(() => {
@@ -64,8 +66,8 @@ afterEach(() => {
 })
 
 /** The panel over the section's own commands. The first analysis has found one pattern. */
-async function open(carriedOutBy: AuthorizedWork = work) {
-  scene = await openImprovements(carriedOutBy)
+async function open() {
+  scene = await openImprovements(() => work)
   host.invoke = (command, input) => scene.run(command, input)
   await scene.run('proposals.act', { action: 'analyze', from: 0, to: 5_000 })
   const panel = improvementsPanel({
@@ -82,7 +84,9 @@ async function open(carriedOutBy: AuthorizedWork = work) {
     explain: (error: unknown) => {
       said = String(error)
     },
-    openRun: () => {}
+    openRun: () => {},
+    openSearch: () => {},
+    openExperiment: () => {}
   })
   await panel.show('heading')
 }
@@ -113,7 +117,9 @@ async function draftFromPanel() {
   await click('Draft a change')
   await vi.waitFor(() => expect(document.querySelector('#draft-limit')).not.toBeNull())
   type('draft-environment', 'macOS 26')
+  type('draft-providers', 'Model 5')
   type('draft-limit', '40')
+  type('draft-attempt-limit', '0.05')
   type('draft-until', nextWeek)
   await click('Draft a change')
   await vi.waitFor(() => expect(text()).toContain('Back to Improvements'))
@@ -146,7 +152,7 @@ it('lets a person approve what the panel drafted, and starts nothing before that
   await click('Prepare')
   expect(work.arrived).toEqual([])
   await click('Start')
-  expect(text()).toContain('This starts real agent runs. They can cost up to $40.00.')
+  expect(text()).toContain('No agent starts: people make the attempts.')
   expect(work.arrived).toEqual([])
   buttons('Start')[0]?.click()
   await vi.waitFor(() => expect(text()).toContain('Searching for a better setup'))
@@ -212,17 +218,25 @@ it('keeps what was typed when a draft can’t be saved', async () => {
   await click('Draft a change')
   await vi.waitFor(() => expect(document.querySelector('#draft-limit')).not.toBeNull())
   type('draft-environment', 'macOS 26')
+  type('draft-providers', 'Model 5')
   type('draft-limit', '40')
+  type('draft-attempt-limit', '0.05')
   type('draft-until', nextWeek)
   await click('Draft a change')
   expect(said).toBe('Update Pipelines to draft changes here.')
   expect(document.querySelector<HTMLInputElement>('#draft-environment')?.value).toBe('macOS 26')
 })
 
-it('offers no approval while no search can run, and says so', async () => {
-  await open(NO_WORK)
+it('offers no approval once the cases that the draft is about are replaced, and says so', async () => {
+  await open()
   await draftFromPanel()
-  expect(text()).toContain('Searching for a better setup comes with a later version.')
+  expect(buttons('Ask for approval')).toHaveLength(1)
+  scene.datasets.partitions.freeze({ 'family-0': 'development' }, 'owner')
+  await click('Back to Improvements')
+  await click('The same check fails again')
+  await vi.waitFor(() =>
+    expect(text()).toContain('The cases changed after this was drafted. Draft it again.')
+  )
   expect(buttons('Ask for approval')).toEqual([])
   expect(buttons('Dismiss')).toHaveLength(1)
 })

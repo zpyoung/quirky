@@ -3,15 +3,15 @@ import { deleteAnalyses } from './analysis-deletion'
 import { changeImprovements, readImprovements } from './proposal-panel-commands'
 import { proposalSteps } from './proposal-steps'
 import { runProposalTools } from './proposal-tools'
-import type { AuthorizedWork } from './proposal-work'
+import { authorizedWork } from './proposal-work'
 
-/** `work` carries out what a person authorized, and nothing else here can start anything. */
-export const improvementSection = (work: AuthorizedWork): WorkerSection => ({
+/** `workFor` carries out what a person authorized, and nothing else here can start anything. */
+export const improvementSection = (workFor = authorizedWork): WorkerSection => ({
   commands: {
-    'proposals.read': readImprovements(work),
-    'proposals.act': changeImprovements(work),
+    'proposals.read': readImprovements,
+    'proposals.act': changeImprovements(workFor),
     'proposals.tools': runProposalTools
   },
-  step: proposalSteps(work),
+  step: proposalSteps(workFor),
   deleteMadeFromRuns: deleteAnalyses
 })

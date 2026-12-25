@@ -65,6 +65,9 @@ const manualKey = (
   stateId
 })
 
+export const hasManualSearch = (store: RecordedStore, searchId: string): boolean =>
+  store.records.state(manualKey(store, searchId)) !== null
+
 export function loadManualSearch(store: RecordedStore, searchId: string) {
   const stored = store.records.state(manualKey(store, searchId))
   if (!stored) {

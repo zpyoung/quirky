@@ -104,14 +104,18 @@ let page: Page
 let acts: Record<string, unknown>[]
 let answers: Record<string, unknown>
 let status: string
+let opened: string[]
+let panel: ReturnType<typeof experimentsPanel>
 
 beforeEach(async () => {
   document.body.innerHTML = '<div id="results"></div>'
   acts = []
   answers = {}
   status = ''
+  opened = []
   page = {
     search,
+    proposalId: null,
     file,
     start: null,
     preview: { digest: 'd1', cases: 8, families: 8, attempts: 8, reasons: [] },
@@ -135,7 +139,7 @@ beforeEach(async () => {
       ? { counts: { open: 1, ended: 0 }, folders: 0, searches: [page.search] }
       : (answers[String(input.view)] ?? page)
   }
-  await experimentsPanel({
+  panel = experimentsPanel({
     t,
     has,
     ...decisionReasons({ t, has }),
@@ -146,8 +150,10 @@ beforeEach(async () => {
     draw: (nodes: Node[]) => document.getElementById('results')?.replaceChildren(...nodes),
     explain: (error: unknown) => {
       throw error
-    }
-  }).show()
+    },
+    openChange: (proposalId: string) => opened.push(proposalId)
+  })
+  await panel.show()
 })
 
 const text = () => document.body.textContent ?? ''
@@ -327,6 +333,22 @@ it('freezes the shortlist on the screen, and then offers no way to change it', a
   expect(acts).toMatchObject([{ action: 'freeze-shortlist', shownDigest: 'shown' }])
   expect(buttons('Freeze the shortlist')).toEqual([])
   expect(buttons('Add a draft…')).toEqual([])
+})
+
+it('opens the search of a change from Improvements at once, and leads back to it', async () => {
+  const shortlist = { digest: 'shown', names: ['Only the diff'], frozenAt: 1 }
+  page = pageWith({
+    search: { ...search, state: 'frozen' },
+    proposalId: 'change-1',
+    start,
+    progress: { ...progress, shortlist }
+  })
+  panel.reset({ searchId: 'one' })
+  await panel.show('heading')
+  expect(text()).toContain('compare the shortlist on validation cases')
+  expect(text()).not.toContain('new experiment plan')
+  press('Open the change')
+  expect(opened).toEqual(['change-1'])
 })
 
 it('asks before it stops a search', async () => {

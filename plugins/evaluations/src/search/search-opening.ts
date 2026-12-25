@@ -4,17 +4,21 @@ import {
   configurationDigest,
   decisionReason,
   type Actor,
-  type DecisionReason
+  type DecisionReason,
+  type RevisionRef
 } from '../evidence/evidence-records'
 import type { SearchObjective } from '../evidence/search-objective'
 import type { RecordedStore } from '../experiments/attempt-recording'
 import { evaluatorCases } from '../experiments/experiment-approval'
 import { casesOf, unjudgeable, type RecordedCase } from '../experiments/recorded-plan'
+import { DAY_MS } from '../overview/run-overview'
+import { rolledBack } from '../records/rolled-back'
 import { attemptsFor, checkId, checkWork } from './check-attempts'
 import { developmentScore } from './development-score'
 import { developmentScorer, finishedCheck } from './development-scorer'
 import { importedDrafts } from './imported-drafts'
 import {
+  addManualSearch,
   loadManualSearch,
   refuseSearch,
   saveManualSearch,
@@ -23,12 +27,13 @@ import {
 } from './manual-search'
 import {
   baselineSubject,
-  digestArtifact,
+  digestArtifactOf,
   searchObjective,
   searchPolicy,
   type SearchFile
 } from './search-file'
 import type { SearchPorts } from './search-ports'
+import { searchKey } from './search-run'
 import { createSearch } from './search-runner'
 import { BASELINE_ATTEMPT_ID, type DevelopmentScore } from './search-score'
 
@@ -44,16 +49,39 @@ export type SearchPreview = {
   reasons: DecisionReason[]
 }
 
-export function searchPorts(store: RecordedStore, searchId: string): SearchPorts {
+export function searchPorts(store: RecordedStore, searchId: string, file: SearchFile): SearchPorts {
   return {
     worker: importedDrafts(store, searchId),
     scorer: developmentScorer(store, searchId),
-    digestArtifact
+    digestArtifact: digestArtifactOf(file)
+  }
+}
+
+/** A search before it starts. `toObjective` fixes its goal for the cases that are frozen then. */
+export type PlannedSearch = Pick<ManualSearch, 'operationId' | 'file'> & {
+  toObjective(dataset: RevisionRef): SearchObjective
+}
+
+/** What a person planned without a proposal, as if it started at `at`. */
+function plannedAlone(store: RecordedStore, searchId: string, at: number): PlannedSearch {
+  const { projectKey } = store
+  const { operationId, file } = loadManualSearch(store, searchId).value
+  return {
+    operationId,
+    file,
+    toObjective: (dataset) =>
+      searchObjective(file, {
+        id: searchId,
+        proposalId: searchId,
+        projectKey,
+        dataset,
+        deadlineAt: at + file.limits.days * DAY_MS
+      })
   }
 }
 
 /** Call it in a transaction: it registers the baseline, which can't be taken back on its own. */
-function registerBaseline(store: RecordedStore, searchId: string, file: SearchFile, at: number) {
+function registerBaseline(store: RecordedStore, { file, toObjective }: PlannedSearch) {
   const { partitions, experiments } = store.datasets
   const [freeze] = partitions.list()
   if (!freeze) {
@@ -65,12 +93,7 @@ function registerBaseline(store: RecordedStore, searchId: string, file: SearchFi
   return {
     datasetExperimentId: experimentId,
     cases,
-    objective: searchObjective(file, {
-      searchId,
-      projectKey: store.projectKey,
-      dataset,
-      startedAt: at
-    }),
+    objective: toObjective(dataset),
     digest: canonicalDigest('manual-search', [
       file,
       dataset,
@@ -83,10 +106,11 @@ function registerBaseline(store: RecordedStore, searchId: string, file: SearchFi
 function perfectScore(
   file: SearchFile,
   objective: SearchObjective,
+  searchId: string,
   cases: readonly RecordedCase[],
   at: number
 ): DevelopmentScore {
-  const id = checkId(objective.id, BASELINE_ATTEMPT_ID)
+  const id = checkId(searchId, BASELINE_ATTEMPT_ID)
   const about = new Map(cases.map((item) => [item.taskId, item]))
   return developmentScore(
     file,
@@ -127,6 +151,7 @@ function perfectScore(
 
 const open = (
   store: RecordedStore,
+  searchId: string,
   { operationId, file }: Pick<ManualSearch, 'operationId' | 'file'>,
   objective: SearchObjective,
   attempts: number,
@@ -135,7 +160,7 @@ const open = (
 ) =>
   createSearch(
     store.records,
-    searchPorts(store, objective.id),
+    searchPorts(store, searchId, file),
     {
       projectKey: store.projectKey,
       operationId,
@@ -147,46 +172,49 @@ const open = (
     now
   )
 
-class OnlyLooking extends Error {}
-
 /** Opens the search as if the baseline were perfect, and takes it back. */
-export function previewSearch(store: RecordedStore, searchId: string, now: number): SearchPreview {
-  const { value } = loadManualSearch(store, searchId)
-  const { file } = value
-  let seen: SearchPreview | null = null
-  try {
-    store.records.transaction(() => {
-      const { cases, objective, digest } = registerBaseline(store, searchId, file, now)
-      const attempts = cases.length * file.repetitions
-      const problems = (): DecisionReason[] => {
-        const opened = open(
-          store,
-          value,
-          objective,
-          attempts,
-          perfectScore(file, objective, cases, now),
-          now
-        )
-        return [...unjudgeable(file, cases), ...(opened.ok ? [] : opened.reasons)]
-      }
-      seen = {
-        digest,
-        cases: cases.length,
-        families: new Set(cases.map(({ family }) => family)).size,
-        attempts,
-        reasons: cases.length === 0 ? [decisionReason('no_matching_cases')] : problems()
-      }
-      throw new OnlyLooking()
-    })
-  } catch (error) {
-    if (!(error instanceof OnlyLooking)) {
-      throw error
+export function previewPlanned(
+  store: RecordedStore,
+  planned: PlannedSearch,
+  now: number
+): SearchPreview {
+  const { operationId, file } = planned
+  const { stateId: searchId } = searchKey(store.projectKey, operationId)
+  return rolledBack(store.records, () => {
+    const { cases, objective, digest } = registerBaseline(store, planned)
+    const attempts = cases.length * file.repetitions
+    const problems = (): DecisionReason[] => {
+      const score = perfectScore(file, objective, searchId, cases, now)
+      const opened = open(store, searchId, planned, objective, attempts, score, now)
+      return [...unjudgeable(file, cases), ...(opened.ok ? [] : opened.reasons)]
     }
-  }
-  if (seen === null) {
-    throw new Error('search_not_read')
-  }
-  return seen
+    return {
+      digest,
+      cases: cases.length,
+      families: new Set(cases.map(({ family }) => family)).size,
+      attempts,
+      reasons: cases.length === 0 ? [decisionReason('no_matching_cases')] : problems()
+    }
+  })
+}
+
+export const previewSearch = (store: RecordedStore, searchId: string, now: number): SearchPreview =>
+  previewPlanned(store, plannedAlone(store, searchId, now), now)
+
+/** Call it in a transaction, after a preview without reasons. */
+function saveStart(
+  store: RecordedStore,
+  searchId: string,
+  { objective, datasetExperimentId }: ReturnType<typeof registerBaseline>,
+  { by, at }: { by: Actor; at: number }
+): void {
+  saveManualSearch(store, searchId, (current) => ({
+    ...current,
+    start: { objective, by, at },
+    checks: {
+      [BASELINE_ATTEMPT_ID]: { datasetExperimentId, scoresWhatIsThere: false, at }
+    }
+  }))
 }
 
 /** Fixes the goal and the cases before any result exists. A repeat finds the search started. */
@@ -203,26 +231,28 @@ export function startSearch(
     throw new DatasetProblem('search_refused')
   }
   store.records.transaction(() => {
-    const { value } = loadManualSearch(store, searchId)
-    if (value.start !== null) {
+    if (loadManualSearch(store, searchId).value.start !== null) {
       return
     }
-    const { digest, objective, datasetExperimentId } = registerBaseline(
-      store,
-      searchId,
-      value.file,
-      now
-    )
-    if (digest !== shownDigest) {
+    const registered = registerBaseline(store, plannedAlone(store, searchId, now))
+    if (registered.digest !== shownDigest) {
       throw new DatasetProblem('search_file_changed')
     }
-    saveManualSearch(store, searchId, (current) => ({
-      ...current,
-      start: { objective, by, at: now },
-      checks: {
-        [BASELINE_ATTEMPT_ID]: { datasetExperimentId, scoresWhatIsThere: false, at: now }
-      }
-    }))
+    saveStart(store, searchId, registered, { by, at: now })
+  })
+}
+
+/** Adds a search and starts it at once, for a goal that a person has already approved. */
+export function openPlanned(
+  store: RecordedStore,
+  planned: PlannedSearch,
+  by: Actor,
+  now: number
+): string {
+  return store.records.transaction(() => {
+    const searchId = addManualSearch(store, { ...planned, by })
+    saveStart(store, searchId, registerBaseline(store, planned), { by, at: now })
+    return searchId
   })
 }
 
@@ -235,7 +265,7 @@ export function openWithBaseline(store: RecordedStore, searchId: string, now: nu
   if (!finished || !work) {
     return false
   }
-  const opened = open(store, value, objective, work.attempts.length, finished.score, now)
+  const opened = open(store, searchId, value, objective, work.attempts.length, finished.score, now)
   if (!opened.ok) {
     refuseSearch(store, searchId, opened.reasons)
   }

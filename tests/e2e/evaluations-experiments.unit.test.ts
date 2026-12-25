@@ -177,10 +177,11 @@ function solutions() {
   const versionOf = (label: string) => {
     const found = SEED_CASES.find(({ facts }) => facts.family === FAMILY && facts.label === label)
     const change = found?.participant.change
-    if (change?.kind !== 'files') {
-      throw new Error('Expected a case with files')
+    const file = change?.kind === 'files' ? change.files[0] : null
+    if (!file?.text) {
+      throw new Error('Expected a case with a changed file')
     }
-    return change.files[0]
+    return { path: file.path, text: file.text }
   }
   return { right: versionOf('clean-control'), wrong: versionOf('defect') }
 }
@@ -260,7 +261,7 @@ it('goes from a plan file to a verdict with its reasons, and never shows what a 
   expect(shown).toContain(
     'It broke a condition it must meet. (Check “replacement-untouched” passes)'
   )
-  expect(shown).toContain('Too few independent cases')
+  expect(shown).toContain('Too few independent issues')
   expect(shown).toContain('Hidden tests passed100%')
   expect(region('Results')).toContain('Costs and times are what you entered.')
 

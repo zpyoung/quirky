@@ -230,7 +230,9 @@ export function experimentDraft(
   plan: RecordedPlan,
   projectKey: string,
   dataset: RevisionRef,
-  cases: readonly RecordedCase[]
+  cases: readonly RecordedCase[],
+  /** Of the frozen shortlist that it compares, when a search made one. */
+  shortlistDigest: string | null = null
 ): ExperimentPlan {
   const cohort = { projectKey, taskClass: plan.taskClass, risk: plan.risk }
   const parentDigest = configurationDigest(armConfiguration(plan.baseline))
@@ -266,7 +268,7 @@ export function experimentDraft(
       providers: statedCondition('providers', plan.providers),
       resourceLimits: null
     },
-    shortlistDigest: null,
+    shortlistDigest,
     baseline: arm(plan.baseline),
     candidates: plan.candidates.map(arm),
     cases: cases.map(({ taskId, family, inputDigest, label }) => ({

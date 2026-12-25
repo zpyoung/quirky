@@ -35,8 +35,9 @@ export function endSearch(
     refuseSearch(store, searchId, [decisionReason(reason, searchId)])
     return
   }
+  const { file } = loadManualSearch(store, searchId).value
   const key = searchKeyOf(store.projectKey, searchId)
-  cancelSearch(store.records, searchPorts(store, searchId), key, reason, now)
+  cancelSearch(store.records, searchPorts(store, searchId, file), key, reason, now)
 }
 
 /** False while someone may still work, or the tests outlast this pass. */
@@ -93,7 +94,8 @@ async function pass(
     return
   }
   const key = searchKeyOf(projectKey, searchId)
-  if ((await advanceSearch(records, searchPorts(store, searchId), key, clock)) === 'closed') {
+  const ports = searchPorts(store, searchId, value.file)
+  if ((await advanceSearch(records, ports, key, clock)) === 'closed') {
     records.transaction(() => {
       if (loadManualSearch(store, searchId).isOpen) {
         saveManualSearch(store, searchId, (current) => current, false)

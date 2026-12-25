@@ -24,6 +24,7 @@ import {
 import { proposalKey, relatedProposals } from './proposal-store'
 import type { WorkRequest } from './proposal-work-ports'
 import {
+  costLimitOf,
   planFitProblems,
   plannedUnits,
   storedPlan,
@@ -124,7 +125,7 @@ function limitOfFixedWork(
     return change.objective.limits.costMicros
   }
   const plan = storedPlan(records, projectKey, links.planDigests.at(-1) ?? '')
-  return plan?.plan.limits.experiment.costMicros ?? null
+  return plan && costLimitOf(plan.plan)
 }
 
 /** Why a person can't put this much money on it now. */
@@ -167,7 +168,7 @@ function prepareQueue(context: CommandContext, draft: unknown): Preparation {
     return result
   }
   const { frozen } = result
-  const limitMicros = frozen.plan.limits.experiment.costMicros
+  const limitMicros = costLimitOf(frozen.plan)
   return {
     event: { ...event, planDigest: frozen.digest },
     reasons: [
@@ -225,7 +226,7 @@ function prepareExperiment(
     return result
   }
   const { frozen } = result
-  const limitMicros = frozen.plan.limits.experiment.costMicros
+  const limitMicros = costLimitOf(frozen.plan)
   const usage = usageForWork(authorizedSpend(proposal, sends), limitMicros)
   return {
     event: toEvent(frozen, usage),
@@ -313,7 +314,7 @@ function prepareRetry(context: CommandContext, draft: unknown): Preparation {
       type: 'retry',
       trial: { planDigest: active.digest, units: plannedUnits(active.plan) },
       plan: { planDigest: frozen.digest, units: plannedUnits(frozen.plan) },
-      limitMicros: frozen.plan.limits.experiment.costMicros,
+      limitMicros: costLimitOf(frozen.plan),
       currentParent: facts.currentParent,
       spentMicros: spentMicros(sends)
     },

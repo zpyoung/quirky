@@ -80,7 +80,7 @@ it('shows the count of a reason, and a code that it does not know', () => {
       messages[key].replace(/\{(\w+)\}/g, (_, name: string) => values[name])
   })
   expect(reasonText({ code: 'too_few_units', subject: '28/30' })).toBe(
-    'Too few independent cases: 28/30.'
+    'Too few independent issues: 28/30.'
   )
   expect(reasonText({ code: 'from_a_newer_worker', subject: null })).toBe(
     'Something Quirky doesn’t recognize (from_a_newer_worker)'

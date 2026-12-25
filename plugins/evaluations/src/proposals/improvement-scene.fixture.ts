@@ -5,7 +5,7 @@ import { recordedStore } from '../experiments/attempt-recording'
 import { improvementSection } from './improvement-section'
 import { REPEATED_FAILURE } from './pattern-detectors'
 import { harmfulRuns, PARENT, PARENT_ARTIFACT, snapshotOf } from './proposal-fixtures'
-import { NO_WORK, type AuthorizedWork } from './proposal-work'
+import { authorizedWork } from './proposal-work'
 import type { AnalysisSnapshot } from './run-observation'
 
 type Invocation = NonNullable<Context['invocation']>
@@ -24,18 +24,22 @@ export function repeatedFailures(): AnalysisSnapshot {
   return snapshotOf(
     harmfulRuns().map((run) => ({
       ...run,
-      cohort: { ...run.cohort, projectKey: PROJECT },
+      // The same group as the cases that a search can use.
+      cohort: { projectKey: PROJECT, taskClass: 'review', risk: 'low' },
       signals: run.signals.map((signal) => ({ ...signal, pattern: REPEATED_FAILURE }))
     }))
   )
 }
 
 /** The section's own commands and step over stored data, a scripted Pipelines and scripted work. */
-export async function openImprovements(work: AuthorizedWork = NO_WORK) {
+export async function openImprovements(workFor = authorizedWork) {
   const fixture = await openDatasetFixture()
-  fixture.admit(smallCase('alpha', 'defect'))
-  fixture.admit(smallCase('alpha', 'clean-control'))
-  fixture.partitions.freeze({ alpha: 'development' }, 'owner')
+  // Enough for the search that the panel drafts.
+  const families = Array.from({ length: 24 }, (_, index) => `family-${index}`)
+  families.forEach((family) => fixture.admit(smallCase(family, 'defect')))
+  fixture.admit(smallCase(families[0], 'clean-control'))
+  const partitions = families.map((family) => [family, 'development'] as const)
+  fixture.partitions.freeze(Object.fromEntries(partitions), 'owner')
   const pipelines: { answer: unknown; unavailable: 'incompatible' | null } = {
     answer: { definition: { ...definition, definition: PARENT_ARTIFACT } },
     unavailable: null
@@ -56,7 +60,7 @@ export async function openImprovements(work: AuthorizedWork = NO_WORK) {
     _projectKey: string,
     read: (db: typeof fixture.db) => T | Promise<T>
   ): Promise<T> => read(fixture.db)
-  const { commands = {}, step } = improvementSection(work)
+  const { commands = {}, step } = improvementSection(workFor)
   const run = async (
     command: string,
     input: Record<string, unknown>,

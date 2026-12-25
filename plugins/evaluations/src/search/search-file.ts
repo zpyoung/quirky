@@ -1,3 +1,4 @@
+import { canonicalJson } from '@quirky/plugin-sdk/canonical-json'
 import { z } from 'zod'
 import { caseFactsSchema } from '../dataset/evaluation-case'
 import { allowedChangeSchema, artifactPathSchema } from '../evidence/artifact-changes'
@@ -7,6 +8,7 @@ import {
   configurationDigest,
   decisionReason,
   type CandidateRef,
+  revisionRefSchema,
   type DecisionReason,
   type RevisionRef
 } from '../evidence/evidence-records'
@@ -18,10 +20,10 @@ import {
   planText,
   statedCondition
 } from '../experiments/recorded-plan'
+import { DAY_MS } from '../overview/run-overview'
 import type { DigestArtifact } from './draft-validation'
 import type { SearchPolicy } from './search-policy'
 
-const DAY_MS = 86_400_000
 /** People work for days, and nobody reports how long. The deadline ends the search instead. */
 const LONGEST_WORK_MS = 366 * DAY_MS
 const NO_TIME_LIMIT = 1_000_000_000_000_000
@@ -41,7 +43,12 @@ export const searchFileSchema = z.strictObject({
   taskClass,
   risk,
   /** The setup in use, as the JSON that each draft changes. */
-  baseline: z.strictObject({ name: planText(100), artifact: z.json() }),
+  baseline: z.strictObject({
+    name: planText(100),
+    artifact: z.json(),
+    /** Set when it is a stored pipeline, so that its own results count as the baseline's. */
+    definition: revisionRefSchema.nullable().default(null)
+  }),
   allowedChanges: z.array(allowedChangeSchema).min(1).max(32),
   protectedPaths: z.array(artifactPathSchema).max(64).default([]),
   /** The search may stop once `value` is supported. */
@@ -114,19 +121,28 @@ export const parseDraftFile = (value: unknown): Parsed<DraftFile> =>
   parseFile(draftFileSchema, value, 'draft_file_malformed')
 
 /** As in a recorded experiment, so a candidate of the shortlist can be named there. */
-export const digestArtifact: DigestArtifact = (artifact) => ({
-  definition: canonicalDigest('setup', artifact),
-  contextPolicy: null
-})
+export const digestArtifactOf =
+  ({ baseline }: SearchFile): DigestArtifact =>
+  (artifact) => ({
+    definition:
+      baseline.definition && canonicalJson(artifact) === canonicalJson(baseline.artifact)
+        ? baseline.definition.digest
+        : canonicalDigest('setup', artifact),
+    contextPolicy: null
+  })
 
-const configurationOf = (id: string, artifact: JsonValue): CandidateRef['configuration'] => ({
-  definition: { id, revision: 1, digest: digestArtifact(artifact).definition },
+const baselineConfiguration = (file: SearchFile): CandidateRef['configuration'] => ({
+  definition: file.baseline.definition ?? {
+    id: 'baseline',
+    revision: 1,
+    digest: digestArtifactOf(file)(file.baseline.artifact).definition
+  },
   contextPolicy: null
 })
 
 /** What the dataset calls the baseline. */
-export const baselineSubject = ({ baseline }: SearchFile): string =>
-  configurationDigest(configurationOf('baseline', baseline.artifact))
+export const baselineSubject = (file: SearchFile): string =>
+  configurationDigest(baselineConfiguration(file))
 
 export const draftCandidate = (
   file: SearchFile,
@@ -134,39 +150,61 @@ export const draftCandidate = (
   artifact: JsonValue
 ): CandidateRef => ({
   id: attemptId,
-  configuration: configurationOf(attemptId, artifact),
+  configuration: {
+    definition: {
+      id: attemptId,
+      revision: 1,
+      digest: digestArtifactOf(file)(artifact).definition
+    },
+    contextPolicy: null
+  },
   parentDigest: baselineSubject(file),
   capabilities: []
 })
 
 /** Measured again for every draft, so a changed dataset or rule can't slip in with one. */
 export function protectedInputs(
-  { sharedSettings, constraints }: SearchFile,
+  { sharedSettings, constraints, providers, ...file }: SearchFile,
   dataset: RevisionRef
 ): Record<string, string> {
+  const { repetitions, confidence, limits, trialTimeoutMs, seed } = file
   return {
     dataset: dataset.digest,
     scoring: canonicalDigest('scoring-rules', [HIDDEN_TEST_SCORING.digest, constraints]),
-    'shared-settings': canonicalDigest('shared-settings', sharedSettings)
+    'shared-settings': canonicalDigest('shared-settings', sharedSettings),
+    providers: statedCondition('providers', providers),
+    attempts: canonicalDigest('attempt-terms', [
+      limits.attemptCostMicros,
+      trialTimeoutMs,
+      repetitions,
+      confidence,
+      seed
+    ])
   }
 }
 
 export function searchObjective(
   file: SearchFile,
-  about: { searchId: string; projectKey: string; dataset: RevisionRef; startedAt: number }
+  about: {
+    id: string
+    /** The same as the ID when no proposal asked for it, but a person did. */
+    proposalId: string
+    projectKey: string
+    dataset: RevisionRef
+    deadlineAt: number
+  }
 ): SearchObjective {
-  const { searchId, projectKey, dataset, startedAt } = about
+  const { id, proposalId, projectKey, dataset, deadlineAt } = about
   const { limits, target } = file
   return {
     version: 1,
-    id: searchId,
+    id,
     revision: 1,
-    // No proposal asked for it: a person did.
-    proposalId: searchId,
+    proposalId,
     author: file.author,
     baseline: {
       id: 'baseline',
-      configuration: configurationOf('baseline', file.baseline.artifact),
+      configuration: baselineConfiguration(file),
       parentDigest: baselineSubject(file),
       capabilities: []
     },
@@ -174,12 +212,12 @@ export function searchObjective(
     dataset,
     developmentDigest: dataset.digest,
     scoring: HIDDEN_TEST_SCORING,
-    environment: searchEnvironment(file),
+    environment: statedCondition('environment', file.environment),
     targetMetricId: target.metric,
     targetValue: target.value,
-    metrics: file.metrics.map(({ id, tolerance, limit }) => ({
-      ...MEASURABLE[id],
-      id,
+    metrics: file.metrics.map(({ id: metric, tolerance, limit }) => ({
+      ...MEASURABLE[metric],
+      id: metric,
       tolerance,
       limit
     })),
@@ -192,18 +230,11 @@ export function searchObjective(
       costMicros: limits.costMicros,
       activeMs: NO_TIME_LIMIT,
       attempts: limits.drafts,
-      deadlineAt: startedAt + limits.days * DAY_MS
+      deadlineAt
     },
     stopAfterAttemptsWithoutProgress: file.stopAfterDraftsWithoutProgress,
     shortlistLimit: file.shortlistLimit
   }
-}
-
-function searchEnvironment({ environment, providers }: SearchFile): string {
-  return canonicalDigest('search-environment', [
-    statedCondition('environment', environment),
-    statedCondition('providers', providers)
-  ])
 }
 
 /** `attempts` is how many a check of one draft takes. */

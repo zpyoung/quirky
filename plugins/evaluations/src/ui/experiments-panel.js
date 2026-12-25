@@ -158,9 +158,11 @@ export function experimentsPanel(parts) {
 
   return {
     show,
-    reset(opened) {
-      Object.assign(view, start, opened)
-      Object.values(insides).forEach((inside) => inside.reset())
+    /** @param {{ experimentId?: string, searchId?: string }} [opened] */
+    reset({ searchId, ...opened } = {}) {
+      Object.assign(view, start, opened, searchId ? { inside: 'searches' } : {})
+      insides.tradeoffs.reset()
+      insides.searches.reset(searchId ? { searchId } : {})
       refusal = []
     }
   }

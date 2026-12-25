@@ -15,6 +15,7 @@ import {
 } from '../pipeline-run-client'
 import { readFinding, SNAPSHOT_DOCUMENT, type Finding } from './analysis-record'
 import { PROTECTED_PATHS, toDraft, type ChangeIdea } from './change-idea'
+import { putProposedSearch } from './proposed-search'
 import { draftProposal, type DraftAnswer } from './proposal-drafting'
 import type { Proposal } from './proposal-record'
 import {
@@ -115,23 +116,31 @@ export async function draftFromFinding(
   }
   const [freeze = null] = datasets.partitions.list()
   const { cohort } = finding
-  const draft = toDraft({ ...words, change }, { operationId, proposer, cohort, parent, freeze })
-  if (draft === null) {
+  const drafted = toDraft({ ...words, change }, { operationId, proposer, cohort, parent, freeze })
+  if (drafted === null) {
     throw new DatasetProblem('no_development_cases')
   }
-  return draftProposal(
-    records,
-    projectKey,
-    { operationId, findingId, draft },
-    {
-      proposer,
-      origin: 'run-analysis',
-      parent,
-      candidate: null,
-      evidence: [],
-      protectedPaths: PROTECTED_PATHS,
-      observed,
-      now: Date.now()
+  const { draft, search } = drafted
+  const now = Date.now()
+  return records.transaction(() => {
+    const answer = draftProposal(
+      records,
+      projectKey,
+      { operationId, findingId, draft },
+      {
+        proposer,
+        origin: 'run-analysis',
+        parent,
+        candidate: null,
+        evidence: [],
+        protectedPaths: PROTECTED_PATHS,
+        observed,
+        now
+      }
+    )
+    if (answer.ok && answer.kind === 'new' && search && draft.change.kind === 'objective') {
+      putProposedSearch(store, draft.change.objective, search, now)
     }
-  )
+    return answer
+  })
 }

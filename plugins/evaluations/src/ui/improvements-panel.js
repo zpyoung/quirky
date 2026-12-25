@@ -8,7 +8,7 @@ const WEEK_MS = 604_800_000
 
 /** What keeps coming back in finished work, and the changes a person may try. */
 export function improvementsPanel(parts) {
-  const { t, has, state, say, draw, explain, reasonText } = parts
+  const { t, has, state, say, draw, explain, reasonText, openSearch, openExperiment } = parts
   const start = () => ({
     proposalId: null,
     drafting: null,
@@ -75,14 +75,16 @@ export function improvementsPanel(parts) {
 
   const run = (input, options) => void act(input, options).catch(explain)
 
-  function draft(findingId, { environment, limit, until }) {
+  function draft(findingId, { limit, attemptLimit, ...terms }) {
     const spendLimitMicros = dollars(limit)
-    if (environment === '' || until === '' || spendLimitMicros === null) {
+    const attemptCostMicros = dollars(attemptLimit)
+    const isComplete = Object.values(terms).every((term) => term !== '')
+    if (!isComplete || spendLimitMicros === null || attemptCostMicros === null) {
       say(t('improvements.termsNeeded'), true)
       return
     }
     run(
-      { action: 'draft', findingId, environment, spendLimitMicros, until },
+      { action: 'draft', findingId, ...terms, spendLimitMicros, attemptCostMicros },
       { done: ({ proposalId }) => Object.assign(view, { drafting: null, proposalId }) }
     )
   }
@@ -121,6 +123,7 @@ export function improvementsPanel(parts) {
     proposalPage(data, {
       ...parts,
       back,
+      openWork: (kind, id) => (kind === 'search' ? openSearch(id) : openExperiment(id)),
       act: (input) => run({ ...input, proposalId: data.id, expectedRevision: data.revision }),
       sayAmount: () => say(t('improvements.amountWrong'), true),
       sayWhy: () => say(t('improvements.whyNeeded'), true)

@@ -330,8 +330,8 @@ function draftsSection({ file, progress }, context) {
   )
 }
 
-function shortlistSection({ progress: { shortlist } }, context) {
-  const { t, values, freeze, copyShortlist } = context
+function shortlistSection({ progress: { shortlist }, proposalId }, context) {
+  const { t, values, freeze, copyShortlist, openChange } = context
   const { digest, names, frozenAt } = shortlist
   return el(
     'section',
@@ -353,10 +353,13 @@ function shortlistSection({ progress: { shortlist } }, context) {
         ]
       : [
           el('p', {}, t('searches.frozen', { time: values.time(frozenAt) })),
-          muted(t('searches.nextStep')),
+          muted(t(proposalId ? 'searches.nextStepOfChange' : 'searches.nextStep')),
           el(
             'div',
             { class: 'actions' },
+            proposalId
+              ? button('open-change', t('searches.openChange'), () => openChange(proposalId))
+              : null,
             button('copy-shortlist', t('searches.copyShortlist'), copyShortlist)
           )
         ]

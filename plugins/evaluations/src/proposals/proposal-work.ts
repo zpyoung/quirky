@@ -1,21 +1,119 @@
-import { decisionReason } from '../evidence/evidence-records'
-import type { ProposalWork } from './proposal-work-ports'
+import { DatasetProblem } from '../dataset/case-store'
+import { decisionReason, type DecisionReason } from '../evidence/evidence-records'
+import { sumOrNull } from '../evidence/unit-range'
+import {
+  findRecorded,
+  loadRecording,
+  recordedOrdinals,
+  type RecordedStore
+} from '../experiments/attempt-recording'
+import { EXPERIMENT } from '../experiments/experiment-run'
+import { cancelExperiment } from '../experiments/experiment-runner'
+import type { LaunchReply } from '../experiments/trial-ports'
+import { checkId } from '../search/check-attempts'
+import { hasManualSearch, loadManualSearch } from '../search/manual-search'
+import { openPlanned, previewPlanned } from '../search/search-opening'
+import { searchKey } from '../search/search-run'
+import { endSearch } from '../search/search-steps'
+import { loadProposal, proposalKey } from './proposal-store'
+import type { ProposalWork, WorkProgress, WorkRequest } from './proposal-work-ports'
+import { proposedSearch } from './proposed-search'
+import { storedPlan } from './trial-plan-fit'
 
-/** Carries out what a person authorized. Without a search, no objective can be queued or launched. */
-export type AuthorizedWork = ProposalWork & { readonly searchAvailable: boolean }
+const started = (reference: string): LaunchReply => ({ status: 'started', reference })
+const refused = (reason: DecisionReason): LaunchReply => ({
+  status: 'not-started',
+  reason,
+  isUnavailable: false
+})
+
+/** What people entered for the attempts. Null as soon as one of them has no amount. */
+const spentOn = (store: RecordedStore, ids: readonly string[]): number | null =>
+  sumOrNull(
+    ids.flatMap((id) =>
+      [...recordedOrdinals(store, id)].map(
+        (ordinal) => loadRecording(store, id, ordinal)?.spend?.micros ?? null
+      )
+    )
+  )
+
+function startSearch(store: RecordedStore, request: WorkRequest, now: number): LaunchReply {
+  const { operationId, proposalId, expiresAt } = request
+  const { stateId: searchId } = searchKey(store.projectKey, operationId)
+  if (hasManualSearch(store, searchId)) {
+    return started(searchId)
+  }
+  if (now > expiresAt) {
+    return refused(decisionReason('approval_expired'))
+  }
+  const proposal = loadProposal(store.records, proposalKey(store.projectKey, proposalId))?.proposal
+  const planned = proposal ? proposedSearch(store, proposal, operationId) : null
+  if (!planned || !proposal?.authorization) {
+    return refused(decisionReason('search_unavailable'))
+  }
+  try {
+    const [reason] = previewPlanned(store, planned, now).reasons
+    return reason
+      ? refused(reason)
+      : started(openPlanned(store, planned, proposal.authorization.actor, now))
+  } catch (error) {
+    if (error instanceof DatasetProblem) {
+      return refused(decisionReason('search_unavailable', error.reason))
+    }
+    throw error
+  }
+}
+
+/** The comparison was opened together with its request, so here it can only be looked up. */
+function findComparison(store: RecordedStore, { planDigest }: WorkRequest): LaunchReply {
+  const plan = storedPlan(store.records, store.projectKey, planDigest ?? '')?.plan
+  return plan && findRecorded(store, plan.experimentId)?.value.approval
+    ? started(plan.experimentId)
+    : refused(decisionReason('experiment_unavailable'))
+}
+
+function progressOf(store: RecordedStore, reference: string): WorkProgress {
+  const isSearch = hasManualSearch(store, reference)
+  const found = isSearch ? loadManualSearch(store, reference) : findRecorded(store, reference)
+  if (!found) {
+    return { status: 'unknown' }
+  }
+  if (found.isOpen) {
+    return { status: 'running' }
+  }
+  const ids = isSearch
+    ? Object.keys(loadManualSearch(store, reference).value.checks).map((attemptId) =>
+        checkId(reference, attemptId)
+      )
+    : [reference]
+  return { status: 'ended', chargedMicros: spentOn(store, ids) }
+}
 
 /**
- * Nothing here can run a search or an experiment for a proposal yet, so all of it is refused before
- * it costs anything. The search section replaces this once it can open a search.
+ * Carries out what a person authorized, as a search or an experiment that people feed. It starts no
+ * agent, so nothing is spent before a person makes an attempt.
  */
-export const NO_WORK: AuthorizedWork = {
-  searchAvailable: false,
-  start: async ({ kind }) => ({
-    status: 'not-started',
-    reason: decisionReason(kind === 'search' ? 'search_unavailable' : 'experiment_unavailable'),
-    isUnavailable: false
-  }),
-  find: async () => ({ status: 'missing' }),
-  observe: async () => ({ status: 'unknown' }),
-  stop: async () => {}
-}
+export const authorizedWork = (store: RecordedStore): ProposalWork => ({
+  start: async (request) =>
+    request.kind === 'search'
+      ? startSearch(store, request, Date.now())
+      : findComparison(store, request),
+  find: async (operationId) => {
+    const { stateId: searchId } = searchKey(store.projectKey, operationId)
+    return hasManualSearch(store, searchId) ? started(searchId) : { status: 'missing' }
+  },
+  observe: async (reference) => progressOf(store, reference),
+  stop: async (_operationId, reference) => {
+    const now = Date.now()
+    if (!hasManualSearch(store, reference)) {
+      cancelExperiment(
+        store.records,
+        { projectKey: store.projectKey, kind: EXPERIMENT, stateId: reference },
+        decisionReason('experiment_cancelled', reference),
+        now
+      )
+    } else if (loadManualSearch(store, reference).isOpen) {
+      endSearch(store, reference, 'cancelled', now)
+    }
+  }
+})

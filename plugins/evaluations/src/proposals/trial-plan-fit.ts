@@ -37,6 +37,14 @@ export function plannedUnits({ cases }: ExperimentPlan): number {
   return new Set(cases.map(({ familyId }) => familyId)).size
 }
 
+/** A recorded plan has no limit of its own, because it can't stop anyone who works outside Quirky. */
+export function costLimitOf(plan: ExperimentPlan): number {
+  const { limits, cases, repetitions, candidates, origin } = plan
+  return origin === 'recorded'
+    ? cases.length * repetitions * (1 + candidates.length) * limits.perTrial.costMicros
+    : limits.experiment.costMicros
+}
+
 /** Whoever has seen a result could propose the plan that won, so a plan has to be new to all. */
 export function usedPlanProblems(
   records: EvaluationRecords,
@@ -52,13 +60,16 @@ export function usedPlanProblems(
 
 type Check = [isProblem: boolean, code: string, subject: string | null]
 
-/** The comparison and the holdout check keep the terms that the search was approved with. */
+/**
+ * The comparison and the final check keep the terms that the search was approved with. They run on
+ * other cases, so there the dataset has to differ.
+ */
 function objectiveChecks(objective: SearchObjective, plan: ExperimentPlan): Check[] {
   const { metrics, constraints, targetMetricId } = objective
   const deciding = plan.metrics.filter(({ role }) => role !== 'observed')
   const judged = new Set(deciding.map(({ definition }) => canonicalJson(definition)))
   return [
-    ...(['dataset', 'scoring', 'environment'] as const).map((name): Check => [
+    ...(['scoring', 'environment'] as const).map((name): Check => [
       canonicalJson(plan.basis[name]) !== canonicalJson(objective[name]),
       `${name}_mismatch`,
       null

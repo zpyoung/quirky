@@ -126,7 +126,6 @@ describe('the comparison after a search', () => {
       [{}, 'sample_below_minimum'],
       [{ cases, constraints: ['something-else'] }, 'constraint_not_checked'],
       [{ cases, basis: { ...basis, scoring: other } }, 'scoring_mismatch'],
-      [{ cases, basis: { ...basis, dataset: other } }, 'dataset_mismatch'],
       [{ cases, basis: { ...basis, environment: digest('8') } }, 'environment_mismatch'],
       [{ cases, metrics: easier }, 'metric_mismatch']
     ]

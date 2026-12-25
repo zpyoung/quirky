@@ -18,15 +18,20 @@ const { contributes } = z
   })
   .parse(JSON.parse(readFileSync(resolve(import.meta.dirname, '../../quirky-plugin.json'), 'utf8')))
 
-/** The real worker over a real database, on cases without a repository. It can't start an agent. */
-export async function openRegisteredWorker() {
+type From = Pick<NonNullable<Context['invocation']>, 'kind' | 'source'>
+
+/**
+ * The real worker over a real database, on cases without a repository. It can't start an agent.
+ * `definition` is what Pipelines answers when it is asked for the pipeline in use.
+ */
+export async function openRegisteredWorker({ definition }: { definition?: unknown } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'evaluations-worker-'))
   const secrets = new Map<string, string>()
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() })
-  const contextFor = (kind: 'desktop' | 'paired-device') =>
+  const contextFor = (from: From) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: experiments on cases without a repository need only these host capabilities.
     ({
-      invocation: { kind, subject: 'owner', projectKeys: [PROJECT] },
+      invocation: { ...from, subject: 'owner', projectKeys: [PROJECT] },
       profile: { directory: async () => ({ path: profile, generation: 'current' }) },
       projects: {
         catalog: async () => ({
@@ -37,7 +42,12 @@ export async function openRegisteredWorker() {
         })
       },
       jobs: { checkpoint: async () => ({ ok: true }) },
-      requests: { send: async () => ({ available: false, reason: 'not_enabled' }) },
+      requests: {
+        send: async () =>
+          definition
+            ? { available: true, result: { definition } }
+            : { available: false, reason: 'not_enabled' }
+      },
       secrets: {
         get: async (key: string) => ({ value: secrets.get(key) ?? null }),
         set: async (key: string, value: string) => {
@@ -57,8 +67,12 @@ export async function openRegisteredWorker() {
   const send = (
     command: string,
     input: Record<string, unknown>,
-    from: 'desktop' | 'paired-device' = 'desktop'
-  ) => invoke(command, contextFor(from), { projectKey: PROJECT, ...input })
+    from: From['kind'] | From = 'desktop'
+  ) =>
+    invoke(command, contextFor(typeof from === 'string' ? { kind: from } : from), {
+      projectKey: PROJECT,
+      ...input
+    })
   const upload = async (value: unknown): Promise<string> => {
     const uploadId = `upload-${Math.random()}`
     await send('datasets.upload', { uploadId, index: 0, text: JSON.stringify(value) })
@@ -81,14 +95,17 @@ export async function openRegisteredWorker() {
       vi.setSystemTime(Date.now() + 60_000)
       await send('work.tick', { lease: { jobId: 'evaluations.work', token: 'token' } })
     },
-    /** One faulty case of each family. Returns their keys. */
-    async admit(families: readonly string[]): Promise<string[]> {
+    /** One case of each family. Returns their keys. */
+    async admit(
+      families: readonly string[],
+      label: 'defect' | 'clean-control' = 'defect'
+    ): Promise<string[]> {
       const caseKeys: string[] = []
       for (const family of families) {
         const { caseKey, revision } = z.object({ caseKey: z.string(), revision: z.number() }).parse(
           await send('datasets.act', {
             action: 'import',
-            uploadId: await upload(smallCase(family, 'defect'))
+            uploadId: await upload(smallCase(family, label))
           })
         )
         caseKeys.push(caseKey)

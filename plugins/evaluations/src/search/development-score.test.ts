@@ -8,10 +8,11 @@ import { baselineSubject, searchObjective } from './search-file'
 const DIGEST = 'a'.repeat(64)
 const file = searchFile()
 const objective = searchObjective(file, {
-  searchId: 'search',
+  id: 'search',
+  proposalId: 'search',
   projectKey: 'project:shop',
   dataset: { id: 'development', revision: 1, digest: DIGEST },
-  startedAt: 1
+  deadlineAt: 2
 })
 
 function judged(

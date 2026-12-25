@@ -10,7 +10,7 @@ import { currentParentOf } from './draft-host'
 import { observeProject } from './observation-source'
 import { advanceProposal, noteCurrentParent, refreshEvidence } from './proposal-advance'
 import { loadProposal } from './proposal-store'
-import type { AuthorizedWork } from './proposal-work'
+import type { ProposalWork } from './proposal-work-ports'
 
 /** A changed pipeline or a changed run is no emergency, and both cost a long read. */
 const REVIEW_EVERY_MS = 3_600_000
@@ -51,7 +51,7 @@ async function advanceProject(
   context: Context,
   db: EvaluationsDb,
   { records, projectKey }: RecordedStore,
-  work: AuthorizedWork,
+  work: ProposalWork,
   clock: StepClock
 ): Promise<void> {
   let observed: ReturnType<typeof observeProject> | undefined
@@ -90,7 +90,7 @@ async function advanceProject(
   }
 }
 
-export const proposalSteps = (work: AuthorizedWork): BackgroundStep => ({
+export const proposalSteps = (workFor: (store: RecordedStore) => ProposalWork): BackgroundStep => ({
   async run(context: Context, projects, withProjectDb: WithProjectDb, deadline) {
     for (const projectKey of projects) {
       if (Date.now() >= deadline) {
@@ -100,7 +100,7 @@ export const proposalSteps = (work: AuthorizedWork): BackgroundStep => ({
         withProjectDb(projectKey, async (db) => {
           if (hasOpenWork(db, projectKey)) {
             const store = recordedStore(await openDatasets(context, db, projectKey))
-            await advanceProject(context, db, store, work, { now: Date.now, deadline })
+            await advanceProject(context, db, store, workFor(store), { now: Date.now, deadline })
           }
         })
       )

@@ -23,8 +23,10 @@ import { lookForPatterns } from './pattern-analysis'
 import type { ProposalCommand } from './proposal-command-events'
 import { applyProposalCommand, decideProposal, type CommandAnswer } from './proposal-commands'
 import { loadProposal, proposalKey } from './proposal-store'
-import type { AuthorizedWork } from './proposal-work'
+import type { ProposalWork } from './proposal-work-ports'
 import { sendProposalWork } from './proposal-work-settlement'
+import { proposedSearch } from './proposed-search'
+import { startComparison } from './shortlist-comparison'
 
 /** The host ends a command after 30 seconds. The job goes on with what is left. */
 const ANALYSIS_MS = 15_000
@@ -49,7 +51,8 @@ const onProposal = {
 }
 const commandInput = [
   z.strictObject({ ...onProposal, action: z.enum(['submit', 'queue', 'launch']) }),
-  z.strictObject({ ...onProposal, action: z.literal('offer'), verdictId: tokenSchema })
+  z.strictObject({ ...onProposal, action: z.literal('offer'), verdictId: tokenSchema }),
+  z.strictObject({ ...onProposal, action: z.literal('compare'), shownDigest: sha256Schema })
 ] as const
 const decisionInput = [
   z.strictObject({
@@ -74,7 +77,9 @@ const actInput = z.discriminatedUnion('action', [
     operationId,
     findingId: sha256Schema,
     spendLimitMicros: amount,
+    attemptCostMicros: amount,
     environment: z.string().trim().min(1).max(500),
+    providers: z.string().trim().min(1).max(500),
     until: z.iso.date()
   }),
   ...commandInput,
@@ -139,35 +144,34 @@ async function draft(
     : { kind: drafted.kind, ...refused(drafted.reasons) }
 }
 
-const commandOf = (input: CommandInput): ProposalCommand =>
+const commandOf = (input: Exclude<CommandInput, { action: 'compare' }>): ProposalCommand =>
   input.action === 'offer'
     ? { type: input.action, verdictId: input.verdictId }
     : input.action === 'queue'
       ? { type: input.action, plan: null }
       : { type: input.action }
 
-/** The request for paid work is saved before it goes out, so a crash here sends nothing twice. */
+/** The request for work is saved before it goes out, so a crash here sends nothing twice. */
 async function command(
   context: DatasetContext,
-  { records }: RecordedStore,
-  work: AuthorizedWork,
+  store: RecordedStore,
+  work: ProposalWork,
   input: CommandInput
 ): Promise<CommandAnswer> {
+  const { records } = store
   const actor = ownerActor(context)
   const { projectKey: project, proposalId, action, operationId: id, expectedRevision } = input
   const key = proposalKey(project, proposalId)
-  const stored = loadProposal(records, key)
+  const proposal = loadProposal(records, key)?.proposal
   const currentParent =
-    stored === null || action === 'submit'
-      ? null
-      : await currentParentOf(context, project, stored.proposal)
-  const { searchAvailable } = work
-  const done = applyProposalCommand(
-    records,
-    key,
-    { operationId: id, expectedRevision, command: commandOf(input) },
-    { actor, facts: { currentParent, searchAvailable }, now: Date.now() }
-  )
+    !proposal || action === 'submit' ? null : await currentParentOf(context, project, proposal)
+  const searchAvailable = proposal !== undefined && proposedSearch(store, proposal, id) !== null
+  const request = { operationId: id, expectedRevision }
+  const host = { actor, facts: { currentParent, searchAvailable }, now: Date.now() }
+  const done =
+    input.action === 'compare'
+      ? startComparison(store, key, { ...request, shownDigest: input.shownDigest }, host)
+      : applyProposalCommand(records, key, { ...request, command: commandOf(input) }, host)
   if (done.ok && done.work !== null) {
     await sendProposalWork(records, key, work, done.work, { now: Date.now })
   }
@@ -205,37 +209,40 @@ const openStore = async (
   createKey = false
 ) => recordedStore(await openDatasets(context, db, project, { createKey }))
 
-export const readImprovements =
-  ({ searchAvailable }: AuthorizedWork): SectionCommand =>
-  async (context, rawInput, withProjectDb: WithProjectDb) => {
-    const input = readInput.parse(rawInput)
-    const { projectKey: project } = input
-    return withProjectDb(project, (db) =>
-      answer<object>(async () => {
-        const { records } = await openStore(context, db, project)
-        if (!isEvaluator(context)) {
-          if (input.view !== 'findings') {
-            throw new Error('scope_denied')
-          }
-          return countImprovements(records, project)
+export const readImprovements: SectionCommand = async (
+  context,
+  rawInput,
+  withProjectDb: WithProjectDb
+) => {
+  const input = readInput.parse(rawInput)
+  const { projectKey: project } = input
+  return withProjectDb(project, (db) =>
+    answer<object>(async () => {
+      const store = await openStore(context, db, project)
+      const { records } = store
+      if (!isEvaluator(context)) {
+        if (input.view !== 'findings') {
+          throw new Error('scope_denied')
         }
-        if (input.view === 'findings') {
-          return readFindings(db, records, project, input.cursor)
-        }
-        if (input.view === 'list') {
-          return readProposals(records, project, input.cursor)
-        }
-        const found = readProposal(records, project, input.proposalId, searchAvailable)
-        if (found === null) {
-          throw new DatasetProblem('proposal_unknown')
-        }
-        return found
-      })
-    )
-  }
+        return countImprovements(records, project)
+      }
+      if (input.view === 'findings') {
+        return readFindings(db, records, project, input.cursor)
+      }
+      if (input.view === 'list') {
+        return readProposals(records, project, input.cursor)
+      }
+      const found = await readProposal(store, input.proposalId, ownerActor(context), Date.now())
+      if (found === null) {
+        throw new DatasetProblem('proposal_unknown')
+      }
+      return found
+    })
+  )
+}
 
 export const changeImprovements =
-  (work: AuthorizedWork): SectionCommand =>
+  (workFor: (store: RecordedStore) => ProposalWork): SectionCommand =>
   async (context, rawInput, withProjectDb: WithProjectDb) => {
     const input = actInput.parse(rawInput)
     const by = ownerActor(context)
@@ -257,7 +264,7 @@ export const changeImprovements =
             return decided.ok ? { ok: true, status: decided.status } : refused(decided.reasons)
           }
           default: {
-            const done = await command(context, store, work, input)
+            const done = await command(context, store, workFor(store), input)
             return done.ok ? { ok: true, status: done.status } : refused(done.reasons)
           }
         }

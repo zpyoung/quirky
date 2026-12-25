@@ -8,7 +8,7 @@ import { ScriptedWork } from './scripted-work.fixture'
 
 vi.mock('./observation-source', () => ({ observeProject: () => repeatedFailures() }))
 
-const work = Object.assign(new ScriptedWork(), { searchAvailable: true })
+const work = new ScriptedWork()
 let scene: Awaited<ReturnType<typeof openImprovements>>
 let findingId: string
 
@@ -29,6 +29,8 @@ const idea = (changes: Record<string, unknown> = {}) => ({
     kind: 'objective',
     parts: ['prompt'],
     environment: 'macOS 26',
+    providers: 'Example model 5',
+    attemptCostMicros: 500_000,
     until: new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)
   },
   ...changes
@@ -42,7 +44,7 @@ const detailOf = (proposalId: string) =>
   proposalDetail(scene.records, proposalKey(PROJECT, proposalId))
 
 beforeEach(async () => {
-  scene = await openImprovements(work)
+  scene = await openImprovements(() => work)
   expect(await scene.run('proposals.act', { action: 'analyze', from: 0, to: 5_000 })).toMatchObject(
     { ok: true, progress: 'finished' }
   )

@@ -29,7 +29,7 @@ import {
   removeManualSearch,
   saveManualSearch
 } from './manual-search'
-import { digestArtifact, parseDraftFile, parseSearchFile } from './search-file'
+import { digestArtifactOf, parseDraftFile, parseSearchFile } from './search-file'
 import { startSearch } from './search-opening'
 import {
   briefText,
@@ -222,9 +222,11 @@ export async function changeSearches(
         })
         return goOn(input.searchId)
       case 'freeze-shortlist':
-        await openStore(async ({ records }) => {
+        await openStore(async (store) => {
+          const { file } = loadManualSearch(store, input.searchId).value
           const key = searchKeyOf(project, input.searchId)
-          if (!freezeSearch(records, { digestArtifact }, key, input.shownDigest, Date.now())) {
+          const ports = { digestArtifact: digestArtifactOf(file) }
+          if (!freezeSearch(store.records, ports, key, input.shownDigest, Date.now())) {
             throw new DatasetProblem('shortlist_changed')
           }
         })

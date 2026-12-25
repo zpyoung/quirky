@@ -165,8 +165,11 @@ export async function readSearch(store: RecordedStore, searchId: string, offset:
   const state = searchState(store, searchId)
   const { baseline, allowedChanges, protectedPaths, ...file } = value.file
   const drafting = draftingAttempt(store, searchId)
+  const proposalId = value.start?.objective.proposalId ?? searchId
   return {
     search,
+    /** The proposal under Improvements that started it. Null for a search from a file. */
+    proposalId: proposalId === searchId ? null : proposalId,
     file: {
       ...file,
       baseline: { name: baseline.name },

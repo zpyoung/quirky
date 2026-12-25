@@ -1,17 +1,14 @@
 import { z } from 'zod'
-import { datasetDigest, experimentDataset } from '../dataset/experiment-basis'
+import { caseFactsSchema } from '../dataset/evaluation-case'
+import { experimentDataset } from '../dataset/experiment-basis'
 import type { Freeze } from '../dataset/family-partitions'
 import type { AllowedChange } from '../evidence/artifact-changes'
 import { canonicalDigest, type JsonValue } from '../evidence/canonical-digest'
 import type { Actor, CandidateRef, TaskCohort } from '../evidence/evidence-records'
 import { HIDDEN_TESTS } from '../experiments/hidden-test-scorer'
-import {
-  CLEAN_CONTROLS_PASS,
-  HIDDEN_TEST_SCORING,
-  MEASURABLE,
-  statedCondition
-} from '../experiments/recorded-plan'
+import { CLEAN_CONTROLS_PASS } from '../experiments/recorded-plan'
 import { DAY_MS } from '../overview/run-overview'
+import { searchObjective, type SearchFile } from '../search/search-file'
 import {
   draftInputSchema,
   hypothesisSchema,
@@ -19,8 +16,8 @@ import {
   type DraftInput
 } from './proposal-record'
 
-const HOUR_MS = 3_600_000
 const TARGET = 'hidden-tests-passed'
+const { taskClass: taskClassSchema, risk: riskSchema } = caseFactsSchema.shape
 
 /** What decides whether work is accepted. A proposal may never change it, whatever it asks for. */
 export const PROTECTED_PATHS = [
@@ -64,8 +61,12 @@ const searchIdea = z.strictObject({
     .max(4),
   /** Such as the version of the system and the tools. An experiment has to name the same. */
   environment: z.string().trim().min(1).max(500),
-  attempts: z.number().int().min(1).max(30).default(10),
-  hours: z.number().int().min(1).max(168).default(24),
+  /** Such as the provider, model and version. Every attempt uses the same. */
+  providers: z.string().trim().min(1).max(500),
+  /** One attempt that costs more counts as failed. */
+  attemptCostMicros: z.number().int().positive(),
+  /** Most changes to try. */
+  drafts: z.number().int().min(1).max(30).default(10),
   /** The last day of the search. A date stays the same when the request is repeated. */
   until: z.iso.date()
 })
@@ -101,64 +102,90 @@ export type IdeaContext = {
   freeze: Freeze | null
 }
 
+export type SearchDraft = {
+  file: SearchFile
+  change: Extract<DraftInput['change'], { kind: 'objective' }>
+}
+
 /** Null when no cases are frozen that a search may learn from. */
-function objectiveOf(
-  { spendLimitMicros, minimumUnits, change }: WrittenIdea & { change: SearchIdea },
+function searchFor(
+  idea: WrittenIdea & { change: SearchIdea },
   proposalId: string,
   { proposer, cohort, parent, freeze }: IdeaContext
-): DraftInput['change'] | null {
-  const development = (freeze?.members ?? []).filter(({ partition }) => partition === 'development')
-  if (freeze === null || development.length === 0) {
+): SearchDraft | null {
+  const digests = (freeze?.members ?? []).flatMap(({ partition, digest }) =>
+    partition === 'development' ? [digest] : []
+  )
+  const taskClass = taskClassSchema.safeParse(cohort.taskClass)
+  const risk = riskSchema.safeParse(cohort.risk)
+  if (freeze === null || digests.length === 0 || !taskClass.success || !risk.success) {
     return null
   }
-  const digests = development.map(({ digest }) => digest)
-  return {
-    kind: 'objective',
-    objective: {
-      version: 1,
-      id: `objective_${proposalId}`,
-      revision: 1,
-      proposalId,
-      author: proposer,
-      baseline: parent.current,
-      cohort,
-      dataset: experimentDataset('search', freeze, digests),
-      developmentDigest: datasetDigest('search', digests),
-      scoring: HIDDEN_TEST_SCORING,
-      environment: statedCondition('environment', change.environment),
-      targetMetricId: TARGET,
-      targetValue: null,
-      metrics: [{ ...MEASURABLE[TARGET], id: TARGET, tolerance: 0.05, limit: null }],
-      constraints: [CLEAN_CONTROLS_PASS],
-      minimumUnits,
-      allowedChanges: [...new Set(change.parts)].flatMap((part) => CHANGEABLE[part]),
-      protectedPaths: [...PROTECTED_PATHS],
-      protectedInputs: {
-        setup: canonicalDigest('protected-setup', [parent.current.configuration, PROTECTED_PATHS]),
-        scoring: HIDDEN_TEST_SCORING.digest
-      },
-      limits: {
-        // The comparison and the final check are paid from the other half.
-        costMicros: Math.max(1, Math.floor(spendLimitMicros / 2)),
-        activeMs: change.hours * HOUR_MS,
-        attempts: change.attempts,
-        deadlineAt: Date.parse(change.until) + DAY_MS - 1
-      },
-      stopAfterAttemptsWithoutProgress: 3,
-      shortlistLimit: 3
-    }
+  const { change, title, statement, minimumUnits, spendLimitMicros } = idea
+  const { definition } = parent.current.configuration
+  const pipeline = `${definition.id} ${definition.revision}`.slice(0, 100)
+  const file: SearchFile = {
+    format: 'quirky.search',
+    version: 1,
+    name: title.slice(0, 200),
+    question: statement.slice(0, 2000),
+    author: proposer,
+    taskClass: taskClass.data,
+    risk: risk.data,
+    baseline: { name: pipeline, artifact: z.json().parse(parent.artifact), definition },
+    allowedChanges: [...new Set(change.parts)].flatMap((part) => CHANGEABLE[part]),
+    protectedPaths: [...PROTECTED_PATHS],
+    target: { metric: TARGET, value: null },
+    metrics: [{ id: TARGET, tolerance: 0.05, limit: null }],
+    constraints: [CLEAN_CONTROLS_PASS],
+    repetitions: 1,
+    confidence: 0.95,
+    minimumUnits,
+    limits: {
+      // The comparison and the final check are paid from the other half.
+      costMicros: Math.max(1, Math.floor(spendLimitMicros / 2)),
+      attemptCostMicros: change.attemptCostMicros,
+      drafts: change.drafts,
+      // The day that the person chose ends it, and that is part of the objective.
+      days: 365
+    },
+    trialTimeoutMs: DAY_MS,
+    stopAfterDraftsWithoutProgress: 3,
+    shortlistLimit: 3,
+    sharedSettings: pipeline,
+    environment: change.environment,
+    providers: change.providers,
+    seed: proposalId
   }
+  const objective = searchObjective(file, {
+    id: `objective_${proposalId}`,
+    proposalId,
+    projectKey: cohort.projectKey,
+    dataset: experimentDataset('search', freeze, digests),
+    deadlineAt: Date.parse(change.until) + DAY_MS - 1
+  })
+  return { file, change: { kind: 'objective', objective } }
 }
 
 /** The same request gives the same draft, so a repeat after a lost answer finds the first one. */
-export function toDraft(idea: WrittenIdea, context: IdeaContext): DraftInput | null {
+export function toDraft(
+  idea: WrittenIdea,
+  context: IdeaContext
+): { draft: DraftInput; search: SearchFile | null } | null {
   const { operationId, proposer, cohort, parent } = context
   const { change: wanted, statement, minimumEffect, falsifiers, ...rest } = idea
   const id = `improvement_${canonicalDigest('improvement', [proposer, operationId]).slice(0, 40)}`
-  const change =
-    wanted.kind === 'objective' ? objectiveOf({ ...idea, change: wanted }, id, context) : wanted
-  return (
-    change && {
+  const planned =
+    wanted.kind === 'objective'
+      ? searchFor({ ...idea, change: wanted }, id, context)
+      : { change: wanted, file: null }
+  if (planned === null) {
+    return null
+  }
+  const { change, file: search } = planned
+  return {
+    search,
+    draft: {
       ...rest,
       version: 1,
       id,
@@ -170,7 +197,7 @@ export function toDraft(idea: WrittenIdea, context: IdeaContext): DraftInput | n
       reviewer: HIDDEN_TESTS,
       evidenceIds: []
     }
-  )
+  }
 }
 
 type Template = Pick<ChangeIdea, 'title' | 'statement'> & {
@@ -207,14 +234,15 @@ export const TEMPLATE_AUTHOR: Actor = { kind: 'plugin', id: 'quirky.evaluations.
 /** A first draft from fixed words. The person who asks for it sets only its terms. */
 export function ideaFor(
   patternId: string,
-  terms: Pick<ChangeIdea, 'spendLimitMicros'> & Pick<SearchIdea, 'environment' | 'until'>
+  terms: Pick<ChangeIdea, 'spendLimitMicros'> &
+    Pick<SearchIdea, 'environment' | 'providers' | 'attemptCostMicros' | 'until'>
 ): ChangeIdea | null {
   const template = Object.hasOwn(TEMPLATES, patternId) ? TEMPLATES[patternId] : undefined
   if (!template) {
     return null
   }
   const { parts, ...words } = template
-  const { spendLimitMicros, environment, until } = terms
+  const { spendLimitMicros, environment, providers, attemptCostMicros, until } = terms
   return changeIdeaSchema.parse({
     ...words,
     minimumEffect: 0.1,
@@ -225,6 +253,6 @@ export function ideaFor(
     rollbackTriggers: ['Fewer issues stay solved than before.'],
     minimumUnits: 20,
     spendLimitMicros,
-    change: { kind: 'objective', parts, environment, until }
+    change: { kind: 'objective', parts, environment, providers, attemptCostMicros, until }
   })
 }

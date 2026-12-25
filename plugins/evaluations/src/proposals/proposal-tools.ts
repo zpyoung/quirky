@@ -77,7 +77,7 @@ const TOOLS = [
   ),
   tool(
     'evaluations_draft',
-    'Draft a change for a supported finding. "objective" describes what a search may change. "product-code" is the text of an issue. "direct" is refused for now, because exact changes can’t be checked yet.',
+    'Draft a change for a supported finding. "objective" describes what a search may change, and the environment and model that every attempt uses. "product-code" is the text of an issue. "direct" is refused for now, because exact changes can’t be checked yet.',
     changeIdeaSchema.extend({ operationId: tokenSchema, findingId: sha256Schema }),
     async (scope, { operationId, findingId, ...idea }) => {
       const { context, db, store } = scope

@@ -3,7 +3,6 @@ import type { WithProjectDb } from './dataset/dataset-commands'
 import { changeExperiments, readExperiments } from './experiments/experiment-commands'
 import { experimentSteps } from './experiments/experiment-steps'
 import { improvementSection } from './proposals/improvement-section'
-import { NO_WORK } from './proposals/proposal-work'
 import { changeFrontiers, readFrontiers } from './search/frontier-commands'
 import { changeSearches, readSearches } from './search/search-commands'
 import { searchSteps } from './search/search-steps'
@@ -48,7 +47,7 @@ const WORKER_SECTIONS: readonly WorkerSection[] = [
     step: searchSteps
   },
   { commands: { 'frontiers.read': readFrontiers, 'frontiers.act': changeFrontiers } },
-  improvementSection(NO_WORK)
+  improvementSection()
 ]
 
 export const SECTION_COMMANDS = WORKER_SECTIONS.flatMap(({ commands = {} }) =>

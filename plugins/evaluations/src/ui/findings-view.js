@@ -102,7 +102,9 @@ function draftForm({ id }, { t, draft, stopDrafting }) {
     'div',
     { class: 'fields wide' },
     field('draft-environment', t('improvements.environment')),
+    field('draft-providers', t('experiments.providers')),
     field('draft-limit', t('improvements.spendLimit'), { inputmode: 'decimal' }),
+    field('draft-attempt-limit', t('improvements.attemptLimit'), { inputmode: 'decimal' }),
     field('draft-until', t('improvements.until'), { type: 'date' })
   )
   const read = (name) => root.querySelector(`#draft-${name}`).value.trim()
@@ -113,7 +115,13 @@ function draftForm({ id }, { t, draft, stopDrafting }) {
       'div',
       { class: 'actions' },
       button('draft-save', t('improvements.draft'), () =>
-        draft(id, { environment: read('environment'), limit: read('limit'), until: read('until') })
+        draft(id, {
+          environment: read('environment'),
+          providers: read('providers'),
+          limit: read('limit'),
+          attemptLimit: read('attempt-limit'),
+          until: read('until')
+        })
       ),
       button('draft-cancel', t('cancel'), stopDrafting)
     )

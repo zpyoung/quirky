@@ -26,7 +26,7 @@ const ONLY_FOR_AGENTS = [
   'spend_limit_missing',
   'worker_claim'
 ]
-/** The panel sends no plan yet, so nobody can see why one was refused. */
+/** Quirky writes the only plan that the panel starts, from the search itself, so it always fits. */
 const ABOUT_PLANS = [
   'already_confirmed',
   'constraint_not_checked',
