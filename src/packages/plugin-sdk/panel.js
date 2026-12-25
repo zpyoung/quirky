@@ -1,3 +1,5 @@
+export { panelMessages } from './panel-translations.js'
+
 export function onWorkflowPanel(handler) {
   const stop = window.quirky.on('panel-slot', ({ value }) => {
     if (!value?.token) {

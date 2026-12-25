@@ -1,5 +1,5 @@
 /**
- * The backtick run that opens and closes a fenced code block, on both halves of the round trip.
+ * The backtick or tilde run that opens and closes a fenced code block, on both halves of the round trip.
  *
  * A fence of a fixed three backticks cannot hold code that contains three backticks: the inner run
  * ends the block and the rest of it becomes paragraphs. The width is a property of the content, so
@@ -30,12 +30,12 @@ export function codeFenceFor(code: string, minimumLength = 3): string {
 export function openingFence(
   line: string
 ): { fence: string; indent: number; language: string } | null {
-  const match = line.match(/^( {0,3})(`{3,})([^`]*)$/)
+  const match = line.match(/^( {0,3})(`{3,}(?=[^`]*$)|~{3,})([^\n]*)$/)
   return match ? { fence: match[2]!, indent: match[1]!.length, language: match[3]!.trim() } : null
 }
 
 /** Only a bare run at least as long as the opening one closes the block it opened. */
 export function closesFence(line: string, fence: string): boolean {
-  const match = line.match(/^ {0,3}(`{3,})\s*$/)
-  return match !== null && match[1]!.length >= fence.length
+  const run = line.match(/^ {0,3}(`{3,}|~{3,})\s*$/)?.[1]
+  return run !== undefined && run[0] === fence[0] && run.length >= fence.length
 }

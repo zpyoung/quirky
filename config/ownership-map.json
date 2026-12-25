@@ -129,7 +129,7 @@
           {
             "path": "plugins/workstreams/src/providers/scope-lease-ops.ts",
             "declares": ["acquireScopeLease", "releaseScopeLease"],
-            "digest": "73942dd7dd0d8094138f6ca60341b2655ff88d1fb103890eb6f9e1730efa6a81"
+            "digest": "250c65e6953f0baf8664d4ca45eed4de4289d14253a37a751fe107fd460d1c20"
           },
           {
             "path": "plugins/workstreams/src/contracts/scope-v1.ts",

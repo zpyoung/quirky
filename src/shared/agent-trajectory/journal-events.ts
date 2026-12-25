@@ -8,6 +8,7 @@ import {
   type TrajectoryOutcome,
   type TrajectoryUnknown
 } from '../../packages/plugin-sdk/trajectory'
+import { contextTokensFromUsage } from '../agent-session-context-usage'
 import { parseAgentJournalItemKey } from '../agent-session-journal-item-key'
 import type {
   AgentJournalRenderItem,
@@ -284,7 +285,7 @@ export class JournalEvents {
     if (used?.kind !== 'estimate') {
       return
     }
-    const { inputTokens, cacheCreationInputTokens, cacheReadInputTokens } = used.usage
+    const { cacheCreationInputTokens, cacheReadInputTokens } = used.usage
     const usage = this.placeOf(item, stretch, 'last-response')
     this.add(
       { ...usage, turn: span, parentSpan: span, missing: ['earlier_responses'] },
@@ -295,7 +296,7 @@ export class JournalEvents {
         retryOf: NOT_REPORTED,
         charge: NOT_REPORTED,
         tokens: {
-          input: count(inputTokens + cacheCreationInputTokens + cacheReadInputTokens),
+          input: count(contextTokensFromUsage(used.usage)),
           // Claude repeats one count on every block of a response, so it isn't the final one.
           output: unknown('response_unfinished'),
           cacheRead: cacheCount(cacheReadInputTokens),

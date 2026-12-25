@@ -1,7 +1,10 @@
 import { Loader2 } from 'lucide-react'
 import { useCallback, useMemo, useState, type RefObject } from 'react'
 import { parseMarkdownDocLinkHref } from './markdown-doc-links'
-import { extractFrontMatter, markdownFrontMatterInner } from './markdown-frontmatter'
+import {
+  extractFrontMatter,
+  markdownFrontMatterInner
+} from '../../../../shared/markdown-frontmatter'
 import { RichMarkdownLinkBubble, type LinkBubbleState } from './RichMarkdownLinkBubble'
 import { copyRichMarkdownLink } from './rich-markdown-link-clipboard'
 import {
