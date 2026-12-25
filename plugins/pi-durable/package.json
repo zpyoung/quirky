@@ -1,6 +1,6 @@
 {
   "name": "quirky-pi-durable",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "The worker behind the Pi Durable plugin. Not part of the app or the pnpm workspace.",
   "type": "module",

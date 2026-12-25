@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
 import {
   agentSessionFailureFact,
@@ -10,6 +11,7 @@ import { agentSessionFailureWords } from '../../shared/agent-session-failure-wor
 import {
   AgentSessionAcquisitionExitProvenError,
   AgentSessionAcquisitionExitUnprovenError,
+  AgentSessionAcquisitionRefusal,
   AgentSessionAcquisitionRootExitObservedError,
   AgentSessionPreSpawnError,
   isAgentSessionPreSpawnError,
@@ -32,21 +34,38 @@ import {
   type PiDurableModelChoice,
   type PiDurableSessionDeps
 } from './durable-session'
+import { piDurableOwnerEnvironment, piDurableRefusal } from './durable-session-owner'
 import {
   createPiDurableSessionFolder,
   isPiDurableSessionSaved,
-  piDurableSessionStorage
+  piDurableSessionStorage,
+  type PiDurableSessionStorage
 } from './durable-session-storage'
+import type { PiDurableWakeChat, PiDurableWakeSchedule } from './durable-wake-schedule'
+import { provePiDurableWorkerExited } from './durable-worker-exit'
 import {
   piDurableSavedConversation,
   readPiDurableReceipts,
   type PiDurableResolvedLaunch
 } from './durable-worker-launch'
 
-export type PiDurableSessionAdapterDeps = PiDurableSessionDeps & {
+export type PiDurableSessionAdapterDeps = Omit<
+  PiDurableSessionDeps,
+  'onAtRest' | 'onCannotGoOn'
+> & {
   resolveLaunch: StructuredAgentLaunchResolver<PiDurableResolvedLaunch>
   /** The conversation the chat is on; null until its first worker opens. */
   readConversation: (sessionId: string) => AgentSessionProviderHandleLink | null
+  /** The fence this host last took the chat's lease under. */
+  readFence: (sessionId: string) => number
+  /** Goes on with saved work by itself; absent where nothing should start without a person. */
+  createWakeSchedule?: (running: {
+    isRunning: (sessionId: string) => boolean
+  }) => PiDurableWakeSchedule
+  /** Tells the person why the chat cannot go on: a failed start's own row names no reason. */
+  explain: (sessionId: string, fence: number, why: string) => void
+  /** Whether the chat may go on with nobody there; throws when the spending record can't say. */
+  mayGoOnUnattended: (sessionId: string) => boolean
   /** The queued cards a message was made from; none for one sent directly. */
   queuedCards: (sessionId: string, clientMessageId: string) => Promise<readonly string[]>
   readProcessStartTime?: (pid: number) => Promise<number | null>
@@ -62,8 +81,14 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
   private readonly acquiring = new Set<string>()
   private readonly starts = new ProviderAcquisitionStarts<PiDurableSession['connection']>()
   private readonly retiring = new Set<Promise<void>>()
+  private readonly wakes: PiDurableWakeSchedule | null
 
-  constructor(private readonly deps: PiDurableSessionAdapterDeps) {}
+  constructor(private readonly deps: PiDurableSessionAdapterDeps) {
+    this.wakes =
+      deps.createWakeSchedule?.({
+        isRunning: (id) => this.acquiring.has(id) || this.isWorking(id)
+      }) ?? null
+  }
 
   supportsLocation = supportsSupervisedProviderChildLocation
   supportsCreate: NonNullable<StructuredAgentSessionAdapter['supportsCreate']> = (
@@ -118,6 +143,12 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
   }
 
   dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
+    const dead = this.sessions.get(input.sessionId)
+    if (dead?.input.fence === input.fence && dead.openedLink && dead.connection.closed) {
+      await dead.exitSeen()
+      // Nothing was written, so the message is not in doubt.
+      return this.rejected(agentSessionFailureFact('providerExited'))
+    }
     const session = this.live(input.sessionId, input.fence)
     const { blocks } = input.body
     if (blocks.some(({ type }) => type === 'image-ref')) {
@@ -136,6 +167,7 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
     const queuedCards = await this.deps.queuedCards(input.sessionId, input.clientMessageId)
     input.signal?.throwIfAborted()
     input.onInputPreparation?.()
+    this.noteWakes(input.sessionId, session.launch.storage, (wakes, chat) => wakes.settled(chat))
     return session.submit({
       clientMessageId: input.clientMessageId,
       choice: chosen.choice,
@@ -204,11 +236,20 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
       const saved = piDurableSavedConversation(this.deps.readConversation(identity.sessionId))
       const home = requireLegacyAgentSessionAccountHome(accountHome)
       const storage = piDurableSessionStorage(home.path, identity.sessionId, saved)
+      const { agent } = this.deps.profile
+      const { sessionId } = identity
+      const owner = { agent, sessionId, fence: this.deps.readFence(sessionId) }
       const receipts = isPiDurableSessionSaved(storage)
-        ? await readPiDurableReceipts(this.deps.profile, storage)
-        : []
+        ? await this.afterLastWorker(storage).then(() =>
+            readPiDurableReceipts(
+              this.deps.profile,
+              storage,
+              piDurableOwnerEnvironment(this.deps.host, storage, owner)
+            )
+          )
+        : { receipts: [] }
       return {
-        items: receipts.map(({ requestId, submission }) => ({
+        items: receipts.receipts.map(({ requestId, submission }) => ({
           providerItemId: submission,
           clientMessageId: requestId,
           payloadFingerprint: null
@@ -224,6 +265,16 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
   }
   heldSends(id: string): ReadonlySet<string> | undefined {
     return this.sessions.get(id)?.heldSends
+  }
+  parkedChild(id: string): (() => Promise<void>) | null {
+    const session = this.sessions.get(id)
+    const isParked =
+      this.wakes !== null &&
+      session?.schedule?.state === 'waiting' &&
+      session.heldSends.size === 0 &&
+      !session.connection.closed &&
+      this.isSureToGoOn(id)
+    return session && isParked ? () => session.rest() : null
   }
   holdsLiveProviderProcess(id: string, generation: string): boolean {
     const session = this.sessions.get(id)
@@ -263,6 +314,7 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
     void retirement.finally(() => this.retiring.delete(retirement))
   }
   async closeAll(): Promise<void> {
+    this.wakes?.dispose()
     await Promise.all([...this.sessions.keys()].map((id) => this.closeSession(id)))
   }
   async drainObservedExits(): Promise<void> {
@@ -270,6 +322,20 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
       ({ connection }) => connection.rootVerdict === 'exited'
     )
     await Promise.all([...this.retiring, ...exited.map((session) => session.whenExited())])
+  }
+
+  /** A worker that rests says that it goes on by itself, which nobody can promise unread. */
+  private isSureToGoOn(id: string): boolean {
+    try {
+      return this.deps.mayGoOnUnattended(id)
+    } catch {
+      return false
+    }
+  }
+
+  private isWorking(id: string): boolean {
+    const session = this.sessions.get(id)
+    return session !== undefined && session.connection.rootVerdict !== 'exited'
   }
 
   private async releasePrevious(id: string): Promise<void> {
@@ -284,6 +350,50 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
     }
   }
 
+  /** Until the last worker is seen gone, nothing may read or open what it writes. */
+  private async afterLastWorker(storage: PiDurableSessionStorage): Promise<void> {
+    if (!(await provePiDurableWorkerExited(storage))) {
+      throw piDurableRefusal(
+        `The program that last ran this chat has not ended, so ${this.name} did not start another beside it. Try again in a moment, or restart this computer.`
+      )
+    }
+  }
+
+  /** Where the chat's conversation is saved; null before its first one opened. */
+  private savedStorage({
+    identity: { sessionId }
+  }: StructuredAgentSessionAcquireInput): PiDurableWakeChat['storage'] | null {
+    const saved = piDurableSavedConversation(this.deps.readConversation(sessionId))
+    return saved ? { directory: dirname(saved) } : null
+  }
+
+  private cannotGoOn(
+    { identity: { sessionId }, fence }: StructuredAgentSessionAcquireInput,
+    storage: PiDurableWakeChat['storage'] | null,
+    why: string
+  ): void {
+    this.deps.explain(sessionId, fence, why)
+    if (storage) {
+      this.noteWakes(sessionId, storage, (wakes, chat) => wakes.cannotGoOn(chat))
+    }
+  }
+
+  private noteWakes(
+    sessionId: string,
+    storage: PiDurableWakeChat['storage'],
+    note: (wakes: PiDurableWakeSchedule, chat: PiDurableWakeChat) => Promise<void>
+  ): void {
+    if (this.wakes) {
+      note(this.wakes, { sessionId, storage }).catch((error: unknown) =>
+        this.deps.logger.warn(`${this.name}: Saved work was not noted`, {
+          scope: 'pi-durable-wakes',
+          sessionId,
+          error
+        })
+      )
+    }
+  }
+
   private async spawn(
     input: StructuredAgentSessionAcquireInput,
     attempt: ReturnType<ProviderAcquisitionStarts<PiDurableSession['connection']>['begin']>
@@ -295,14 +405,26 @@ export class PiDurableSessionAdapter implements StructuredAgentRuntimeAdapter {
         attempt.signal
       )
       createPiDurableSessionFolder(launch.storage)
+      await waitForPromiseWithSignal(this.afterLastWorker(launch.storage), attempt.signal)
       return await launch.program.start(launch.program.path, () => {
         attempt.signal.throwIfAborted()
-        const session = new PiDurableSession(input, launch, this.deps)
+        const session = new PiDurableSession(input, launch, {
+          ...this.deps,
+          onAtRest: (one) =>
+            this.noteWakes(identity.sessionId, one.launch.storage, (wakes, chat) =>
+              wakes.settled(chat)
+            ),
+          onCannotGoOn: (one, why) => this.cannotGoOn(input, one.launch.storage, why)
+        })
         this.sessions.set(identity.sessionId, session)
         this.starts.track(attempt, session.connection)
+        void session.whenExited().then(() => this.wakes?.ended(identity.sessionId))
         return session
       })
     } catch (error) {
+      if (error instanceof AgentSessionAcquisitionRefusal) {
+        this.cannotGoOn(input, this.savedStorage(input), error.message)
+      }
       throw isAgentSessionPreSpawnError(error) ? error : new AgentSessionPreSpawnError(error)
     }
   }

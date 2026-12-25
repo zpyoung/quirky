@@ -25,6 +25,9 @@ export type NativeChatVisualsSweepDeps = {
   /** Runs beside the folder sweep with the same held chats, for state of the same lifetime kept
    *  elsewhere; its failure never stops the folder sweep. */
   sweepSharedSkillBundles?: (liveSessionIds: ReadonlySet<string>) => Promise<void>
+  /** The same for the sessions an agent saved, given the way to list the held chats because it has
+   *  to ask after it has read its folders. */
+  sweepSavedSessions?: (listHeldSessionIds: () => readonly string[] | null) => Promise<void>
 }
 
 export type NativeChatVisualsSweepResult = { removed: number; failed: number }
@@ -125,6 +128,13 @@ export function scheduleNativeChatVisualsSweep(deps: NativeChatVisualsSweepDeps)
         scope: 'nativeChatVisuals.sweep',
         error
       })
+    }
+    try {
+      if (!stopped) {
+        await deps.sweepSavedSessions?.(deps.listHeldSessionIds)
+      }
+    } catch (error) {
+      deps.logger.warn('saved session sweep failed', { scope: 'nativeChatVisuals.sweep', error })
     }
     arm(SWEEP_INTERVAL_MS)
   }

@@ -66,6 +66,26 @@ Two paths can send the same text under a new id. A queued card that is later pro
 to the queue, and a person can resend an unknown message after a hold
 ([send attempt](../../src/renderer/src/components/native-chat/structured-agent-session-send-attempt.ts)). **Read**
 
+### Pi Durable chats
+
+A [Pi Durable](pi-durable-decision.md#who-owns-a-session-and-what-wakes-it) chat has a second database, the worker's own.
+Quirky's journal owns what the chat shows. The worker's `session.sqlite` owns the tasks. The message's id is the same
+in both, and the worker repeats everything after the last entry the journal has saved.
+
+|                     |                                                                                                                                                                                                       |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage owner       | The worker's `session.sqlite`, in a folder of the host that runs the chat ([storage](../../src/main/pi-durable/durable-session-storage.ts))                                                           |
+| Stable key          | The Quirky message id with an input digest, mapped to its conversation, submission and task                                                                                                           |
+| Write order         | Schedule raised → message and digest in one transaction → acknowledgement → journal row → replay position                                                                                             |
+| Lease or generation | The chat's fence, an operating-system lock, and a generation that every transaction checks ([owner](../../plugins/pi-durable/worker/session-owner.mjs))                                               |
+| Recovery entry      | [Wake schedule](../../src/main/pi-durable/durable-wake-schedule.ts), at startup, after a worker dies and when a wait is over. Then the same reconciliation as any chat, against the worker's receipts |
+| Observations        | Receipts by message id                                                                                                                                                                                |
+| Terminal states     | As for any chat. An edit nobody can prove waits for a person                                                                                                                                          |
+
+**Fixture**: [run-ownership-cases.mjs](../../config/scripts/pi-durable-prototype/run-ownership-cases.mjs) kills the real host
+and the real worker around the save of a message in each database, a model's answer, an edit, a Stop and a wake. No case
+kills one between a journal row and the replay position.
+
 ### Plugin jobs
 
 |                     |                                                                                                                                                                                                                                                                                         |
@@ -908,7 +928,8 @@ Observed by a fixture or test and left as they are:
 Nobody has shown these either way. Don't build on them.
 
 - Structured chat: whether a queued card that is proven undelivered is delivered once through the whole path.
-- Structured chat: what a real process kill leaves between the dispatch row and the provider write.
+- Structured chat: what a real process kill leaves between the dispatch row and the provider write, for any agent but
+  Pi Durable.
 - Structured chat: what a headless server restart leaves in the middle of a dispatch.
 - Providers: whether Claude, Codex, Pi, OpenCode, Grok or another ACP agent refuses a repeated message id.
 - Providers: whether OpenCode and each ACP agent other than Grok resumes a conversation after a restart.

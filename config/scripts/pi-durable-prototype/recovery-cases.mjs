@@ -1,3 +1,7 @@
+import { copyFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+
 const EDIT_ONCE = 'plan: edit:x'
 const hasTool = (name, state) => (session) =>
   session.live.some((task) => task.tool === name && task.state === state)
@@ -51,7 +55,31 @@ const stopWhileCiWaits = (point, killReopenAt) => async (host) => {
   await host.finished()
 }
 
+/** What a kill leaves when it falls in the moment SQLite makes the session file. */
+function leaveCreationUnfinished(directory) {
+  const other = join(directory, 'unfinished.sqlite')
+  const database = new DatabaseSync(other)
+  // So small a cache writes pages to the file before the commit, with the journal that undoes them.
+  database.exec('PRAGMA cache_size = 1; BEGIN; CREATE TABLE unfinished (text)')
+  database.exec("INSERT INTO unfinished SELECT hex(zeroblob(2000)) FROM json_each('[1,2,3,4,5,6]')")
+  copyFileSync(other, join(directory, 'session.sqlite'))
+  copyFileSync(`${other}-journal`, join(directory, 'session.sqlite-journal'))
+  database.close()
+}
+
 const input = [
+  {
+    name: 'killed-while-the-file-is-made',
+    interrupts: 'nothing',
+    exitPoint: 'before any work',
+    profiles: ['guarded'],
+    async run(host) {
+      leaveCreationUnfinished(host.directory)
+      await host.start()
+      await host.send('request-1', EDIT_ONCE)
+      await host.finished()
+    }
+  },
   {
     name: 'input-before-commit',
     interrupts: 'input',

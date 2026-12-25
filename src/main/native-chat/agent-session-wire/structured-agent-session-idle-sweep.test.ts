@@ -187,18 +187,36 @@ describe('the idle sweep', () => {
     await vi.waitFor(() => expect(rig.adapter.closeSession).toHaveBeenCalledWith(SESSION))
   })
 
-  it('never stops an agent while its lead turn runs, however quiet (P2-10)', async () => {
-    await foundRestTestChat(rig)
+  async function openLeadTurn(): Promise<void> {
     providerEvents().appendItem(
       { provider: 'codex', threadId: THREAD, turnId: 'working', ordinal: 50 },
       { kind: 'turn', turnId: 'working', state: 'running' },
       { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
     await rig.host.flushStreamedEvents(SESSION)
+  }
+
+  it('never stops an agent while its lead turn runs, however quiet (P2-10)', async () => {
+    await foundRestTestChat(rig)
+    await openLeadTurn()
     rig.clock.now += IDLE_MS + 1
 
     await sweepTicks()
     expect(rig.adapter.closeSession).not.toHaveBeenCalled()
+  })
+
+  it('stops an agent whose open turn waits for something it saved, once that is written', async () => {
+    await foundRestTestChat(rig)
+    await openLeadTurn()
+    const written = Promise.withResolvers<void>()
+    const rest = vi.fn(() => written.promise)
+    rig.adapter.parkedChild.mockReturnValue(rest)
+    rig.clock.now += IDLE_MS + 1
+
+    await vi.waitFor(() => expect(rest).toHaveBeenCalledOnce())
+    expect(rig.adapter.closeSession).not.toHaveBeenCalled()
+    written.resolve()
+    await vi.waitFor(() => expect(rig.adapter.closeSession).toHaveBeenCalledWith(SESSION))
   })
 
   it('stops an agent whose chat is still open on screen (P2-12)', async () => {

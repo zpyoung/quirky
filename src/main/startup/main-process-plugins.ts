@@ -13,6 +13,8 @@ import {
   pluginApprovalAttention
 } from '../needs-you/sources/plugin-approval'
 import { installPluginAgentHost } from '../plugins/plugin-agent-host'
+import { openChatsWithSavedWork } from '../pi-durable/durable-saved-work-startup'
+import { getProfileUserDataPath } from '../quirky-profiles/profile-storage-paths'
 import { pluginWorkflowPorts } from '../plugins/plugin-workflow-ports'
 import { app, BrowserWindow, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
@@ -247,6 +249,10 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
   followPluginApprovalOwners(ownerApprovals, state.pluginService)
   followPluginConsentReviews(runtime, state.pluginService)
   installPluginAgentHost(state.pluginService)
+  openChatsWithSavedWork({
+    stateDirectory: getProfileUserDataPath(),
+    openChatHost: () => runtime.prepareStructuredAgentSessionStartupRestoration()
+  })
   // Lazy kernel: initialize() only discovers manifests — no worker forks, no
   // panel reads. Zero plugin code runs before an explicit trigger.
   void state.pluginService
