@@ -7,7 +7,19 @@ on:
       - '.github/workflows/pi-bolt-compatibility.yml'
       - 'config/scripts/pi-bolt-probe/**'
       - 'plugins/pi-bolt/quirky-plugin.json'
+      - 'plugins/pi-bolt/src/extension/**'
+      - 'src/cli/plugin-build.ts'
+      - 'src/main/pi/harness-bridge/**'
+      - 'src/main/pi/rpc-*.ts'
+      - 'src/main/plugins/plugin-agent-registration.ts'
+      - 'src/main/plugins/plugin-approval*.ts'
+      - 'src/main/plugins/plugin-discovery.ts'
+      - 'src/main/runtime/structured-agent-declared-*.ts'
+      - 'src/packages/plugin-sdk/harness-bridge.*'
+      - 'src/shared/harness-bridge/**'
       - 'src/shared/pi-bolt-harness-compatibility.ts'
+      - 'src/shared/plugins/plugin-a*.ts'
+      - 'src/shared/plugins/plugin-manifest*.ts'
   workflow_dispatch:
     inputs:
       platform:
@@ -42,6 +54,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      # v2026.1224.0, the last release that can't read a plugin's extension
+      - uses: actions/checkout@v6
+        with:
+          ref: 0549dbc65b6c15ac433a0091cb3fb2fbb36aac27
+          path: released-quirky
+          sparse-checkout: |
+            src
+            plugins/pi-bolt
+          persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
       - name: Download the pinned release and check its signature and checksum
         run: node config/scripts/pi-bolt-probe/download-pi-bolt-release.mjs "$VERSION" "$PLATFORM" "$RUNNER_TEMP/pi-bolt"
@@ -56,6 +77,12 @@ jobs:
           set -o pipefail
           node config/scripts/pi-bolt-probe/run-hook-isolation.mjs \
             "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" | tee -a "$RUNNER_TEMP/summary.txt"
+      - name: Run the approved extension against the host that owns its chat
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          node config/scripts/pi-bolt-probe/run-harness-bridge-checks.mjs \
+            "$RUNNER_TEMP/pi-bolt/pi-bolt-$PLATFORM/pi" released-quirky | tee -a "$RUNNER_TEMP/summary.txt"
       - name: Show the result of every check
         if: ${{ !cancelled() }}
         run: |

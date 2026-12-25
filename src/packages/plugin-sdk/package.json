@@ -16,6 +16,11 @@
       "quirky-source": "./chat-view.js",
       "default": "./chat-view.js"
     },
+    "./harness-bridge": {
+      "types": "./harness-bridge.d.ts",
+      "quirky-source": "./harness-bridge.js",
+      "default": "./harness-bridge.js"
+    },
     "./attempt-history": "./attempt-history.js",
     "./attempt-history-fixtures": "./attempt-history-fixtures.js",
     "./budget-reservations": "./budget-reservations.js",
@@ -25,6 +30,8 @@
     "./check-results-fixtures": "./check-results-fixtures.js",
     "./effect-receipts": "./effect-receipts.js",
     "./effect-receipts-fixtures": "./effect-receipts-fixtures.js",
+    "./live-resources": "./live-resources.js",
+    "./live-resources-fixtures": "./live-resources-fixtures.js",
     "./objective-comparison": "./objective-comparison.js",
     "./objective-comparison-fixtures": "./objective-comparison-fixtures.js",
     "./ownership": "./ownership.js",

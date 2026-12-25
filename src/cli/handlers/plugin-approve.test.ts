@@ -29,6 +29,24 @@ const view: PluginApprovalRow = {
   view: { linked: false, defaultFor: [] }
 }
 
+const extension: PluginApprovalRow = {
+  pluginKey: 'lab.pibolt',
+  pluginName: 'Pi-Bolt',
+  pluginVersion: '1.0.0',
+  subject: { kind: 'extension', id: 'pi-bolt' },
+  title: 'Pi-Bolt',
+  state: 'pending',
+  fingerprint: 'sha256-extension',
+  extension: {
+    modules: [
+      { id: 'run-summary', name: 'Run summary', access: 'read', on: false },
+      { id: 'edit-guard', name: 'Edit guard', access: 'write', on: false }
+    ],
+    allowUntested: false,
+    testedVersions: ['1.7.2']
+  }
+}
+
 type Host = {
   window?: boolean
   basePending?: boolean
@@ -93,7 +111,7 @@ function fixture({
     if (request.subject.kind === 'view') {
       throw new Error('plugin_approval_unavailable')
     }
-    if (request.reviewedFingerprint !== 'sha256-agent') {
+    if (request.reviewedFingerprint !== `sha256-${request.subject.kind}`) {
       throw new Error('plugin_approval_stale')
     }
     decided.push(params)
@@ -104,12 +122,12 @@ function fixture({
     printed.push(line)
   })
   const ask = vi.fn(async () => answers.shift() ?? '')
-  const run = (flags: [string, string][] = [], json = false) =>
+  const run = (flags: [string, string | boolean][] = [], json = false) =>
     pluginApprove({ interactive: () => interactive, ask })({
       client,
       cwd: '/',
       json,
-      flags: new Map([['key', 'lab.pibolt'], ...flags])
+      flags: new Map<string, string | boolean>([['key', 'lab.pibolt'], ...flags])
     })
   return { run, ask, decided, consented, output: () => printed.join('\n') }
 }
@@ -272,4 +290,82 @@ it('names the command that turns plugins on before anything can be approved', as
   const host = fixture({ ...workerOnly, system: { enabled: false, headless: true } })
   await expect(host.run()).rejects.toThrow('quirky plugin turn-on')
   expect(host.consented).toEqual([])
+})
+
+it('turns no module on when a whole plugin is approved', async () => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const host = fixture({ rows: [agent, extension], answers: ['yes', 'yes'] })
+  await host.run()
+  expect(host.decided).toMatchObject([{ subject: { kind: 'agent' } }])
+  expect(host.output()).toContain('run-summary  Run summary, only reads, off')
+  expect(host.output()).toContain(
+    'quirky plugin approve lab.pibolt --extension pi-bolt --module <id>'
+  )
+})
+
+it('turns on exactly the modules named, after a typed yes', async () => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const flags: [string, string | boolean][] = [
+    ['extension', 'pi-bolt'],
+    ['module', 'run-summary'],
+    ['allow-untested', true]
+  ]
+  const refused = fixture({ rows: [agent, extension], answers: ['y'] })
+  await refused.run(flags)
+  expect(refused.decided).toEqual([])
+
+  const allowed = fixture({ rows: [agent, extension], answers: ['yes'] })
+  await allowed.run(flags)
+  expect(allowed.decided).toEqual([
+    {
+      pluginKey: 'lab.pibolt',
+      subject: { kind: 'extension', id: 'pi-bolt' },
+      reviewedFingerprint: 'sha256-extension',
+      decision: 'approve',
+      modules: ['run-summary'],
+      allowUntested: true
+    }
+  ])
+})
+
+it('turns every module off without a question', async () => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const host = fixture({ rows: [agent, extension] })
+  await host.run([
+    ['extension', 'pi-bolt'],
+    ['off', true]
+  ])
+  expect(host.decided).toMatchObject([{ subject: { kind: 'extension' }, decision: 'decline' }])
+  expect(host.ask).not.toHaveBeenCalled()
+})
+
+it.each<[string, [string, string | boolean][]]>([
+  [
+    'No such module',
+    [
+      ['extension', 'pi-bolt'],
+      ['module', 'other']
+    ]
+  ],
+  ['--module <id>', [['module', 'run-summary']]],
+  [
+    '--module <id>',
+    [
+      ['extension', 'pi-bolt'],
+      ['off', true],
+      ['module', 'run-summary']
+    ]
+  ],
+  [
+    '--module <id>',
+    [
+      ['extension', 'pi-bolt'],
+      ['allow-untested', true]
+    ]
+  ]
+])('refuses with %s and decides nothing', async (message, flags) => {
+  vi.stubEnv('QUIRKY_AGENT_SESSION_ID', '')
+  const host = fixture({ rows: [agent, extension], answers: ['yes'] })
+  await expect(host.run(flags)).rejects.toThrow(message)
+  expect(host.decided).toEqual([])
 })

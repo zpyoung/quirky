@@ -44,6 +44,7 @@ import { NeedsYouEmptyState, isNeedsYouViewEmpty } from './workspace-views/Needs
 import { ALL_WORKSPACE_VIEW_ID } from '../../../../shared/workspace-view/workspace-view-ui'
 import { revertWindowView, switchWorkspaceView } from './workspace-views/workspace-view-actions'
 import { handleWorkspaceViewEscape } from './workspace-views/workspace-view-escape'
+import { useInheritedTagIndex } from './worktree-tags/use-inherited-tag-index'
 import { countFilterLineRows } from './workspace-views/filter-line-counts'
 import { WorktreeBulkBar } from './worktree-list/bulk/WorktreeBulkBar'
 import { buildWorktreeManualOrderCatalog } from './worktree-manual-order-catalog'
@@ -270,11 +271,13 @@ const WorktreeList = React.memo(function WorktreeList({
   })
   const activityHiddenCount =
     (activityHiddenWorktreeCount ?? 0) + visibleScope.activityHiddenFolderCount
+  const workspaceTags = useInheritedTagIndex()
   const filterLineCounts = useMemo(
     () =>
       countFilterLineRows({
         worktrees: allWorktrees,
         folderWorkspaces,
+        workspaceTags,
         visibleCount: visibleWorktrees.length + visibleScope.visibleFolderWorkspacesForRows.length,
         hasFilters,
         tagFilterActive: view.filters.tags.length > 0,
@@ -288,6 +291,7 @@ const WorktreeList = React.memo(function WorktreeList({
       hasFilters,
       showArchivedWorkspaces,
       view.filters.tags.length,
+      workspaceTags,
       visibleScope.visibleFolderWorkspacesForRows.length,
       visibleWorktrees.length
     ]

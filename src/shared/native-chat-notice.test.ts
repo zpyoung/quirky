@@ -28,6 +28,7 @@ describe('nativeChatNoticeLook', () => {
       { presentation: 'compaction-skipped', tone: 'warning' },
       { kind: 'line', tone: 'warning' }
     ],
+    [{ presentation: 'harness-modules' }, { kind: 'line', tone: null }],
     [{ tone: 'error' }, { kind: 'line', tone: 'error' }],
     [{ tone: 'loud' }, { kind: 'line', tone: null }]
   ] as const)('reads %j as %j', (fields, look) => {

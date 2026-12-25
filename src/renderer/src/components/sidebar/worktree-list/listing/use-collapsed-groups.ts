@@ -11,6 +11,7 @@ import type {
   WorktreeGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
 import type { ProjectGroupingModel } from '../../../../../../shared/project-section-grouping'
+import type { WorkspaceTagReader } from '../../../../../../shared/worktree-tags/inherited-tags'
 import { getFolderWorkspaceRevealGroupKeys } from '../navigation/folder-reveal'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspace-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host'
@@ -31,6 +32,7 @@ export function useEffectiveCollapsedGroups(args: {
   worktreeLineageById: Record<string, WorktreeLineage>
   prCache: AppState['prCache'] | null
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
+  workspaceTags?: WorkspaceTagReader
   projectGroups: readonly ProjectGroup[]
   projectGrouping: ProjectGroupingModel
   folderWorkspaces: readonly FolderWorkspace[]
@@ -51,6 +53,7 @@ export function useEffectiveCollapsedGroups(args: {
     worktreeLineageById,
     prCache,
     workspaceStatuses,
+    workspaceTags,
     projectGroups,
     projectGrouping,
     folderWorkspaces,
@@ -68,7 +71,7 @@ export function useEffectiveCollapsedGroups(args: {
         agentSendTargetWorktreeId,
         folderWorkspaces,
         projectGroups,
-        { groupBy, workspaceStatuses, defaultHostId, hostScopedGroups }
+        { groupBy, workspaceStatuses, workspaceTags, defaultHostId, hostScopedGroups }
       )
       if (folderKeys.length === 0) {
         return collapsedGroups
@@ -95,6 +98,7 @@ export function useEffectiveCollapsedGroups(args: {
       pinnedDisplayPolicy,
       prCache,
       workspaceStatuses,
+      workspaceTags,
       projectGroups,
       projectGrouping
     })) {
@@ -116,6 +120,7 @@ export function useEffectiveCollapsedGroups(args: {
     projectGrouping,
     repoMap,
     workspaceStatuses,
+    workspaceTags,
     worktreeLineageById,
     worktreeMap,
     folderWorkspaces,

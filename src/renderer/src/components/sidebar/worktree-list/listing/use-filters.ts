@@ -20,7 +20,8 @@ import {
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import { resolveVisibleWorkspaceHostIds } from '../../../../../../shared/workspace-view/workspace-host-visibility'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { normalizeTagName } from '../../../../../../shared/worktree-tags/worktree-tag-types'
+import { matchesTagFilter } from '../../../../../../shared/workspace-view/workspace-row-filters'
+import { selectInheritedTagIndex } from '../../worktree-tags/inherited-tag-index'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace-scope'
 import {
   getWorktreeExecutionHostId,
@@ -131,11 +132,10 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
   // Turning the exemption off only narrows; "Hide sleeping" above is what reveals.
   alwaysShowDefaultBranchWorkspace: () => {},
   tags: ({ state, worktree }) => {
-    const wanted = new Set(state.workspaceTagFilter)
-    if (worktree.tags?.some((tag) => wanted.has(normalizeTagName(tag)))) {
-      return
+    const rowTags = selectInheritedTagIndex(state).tagsOfWorktree(worktree)
+    if (!matchesTagFilter(rowTags, state.workspaceTagFilter)) {
+      state.setWorkspaceTagFilter([])
     }
-    state.setWorkspaceTagFilter([])
   }
 }
 

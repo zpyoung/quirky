@@ -11,6 +11,7 @@ const UNSCOPED_CONTRACTS = [
   'chat.workflows',
   'panels.shortcuts',
   'agentHarness',
+  'agentHarness.durable',
   'chatView'
 ]
 export function installedNamespace(source: PluginInstallSource) {
@@ -98,6 +99,15 @@ export function authorizeSource(
           : []),
         ...(plugin.manifest.contributes.provides || plugin.manifest.contributes.requests
           ? [plugin.manifest.contributes.provides, plugin.manifest.contributes.requests]
+          : []),
+        ...(plugin.manifest.contributes.liveResources ||
+        plugin.manifest.contributes.liveResourceReads
+          ? [
+              {
+                liveResources: plugin.manifest.contributes.liveResources,
+                liveResourceReads: plugin.manifest.contributes.liveResourceReads
+              }
+            ]
           : []),
         ...(plugin.manifest.contributes.tools ? [plugin.manifest.contributes.tools] : []),
         ...(plugin.manifest.contributes.avatarActions || plugin.manifest.contributes.botActions

@@ -164,7 +164,7 @@ export abstract class QuirkyRuntimeWithCreateManagedRemoteWorktree extends Quirk
     }
   }
 
-  /** A rename or delete rewrote tags on any worktree or folder workspace of this host. */
+  /** A rename or delete rewrote tags on any workspace, project or project group of this host. */
   private refreshAfterTagAssignmentsChanged(): void {
     this.invalidateResolvedWorktreeCache()
     for (const repoId of new Set(this.store?.getRepos().map((repo) => repo.id))) {

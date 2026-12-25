@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { SOURCE_SNAPSHOT_LIMITS } from '../../shared/plugins/source-snapshots'
 
 const NEWLINE = 0x0a
@@ -90,4 +91,20 @@ export function sourceTextRange(
     startLine,
     endLine: Math.max(startLine, newlinesBefore(bytes, end - 1) + 1)
   }
+}
+
+/** Identifies some whole lines by their bytes, or null when the file ends before them. */
+export function sourceLines(
+  bytes: Buffer,
+  range: { start: number; end: number }
+): { start: number; end: number; digest: string } | null {
+  const count = sourceLineCount(bytes)
+  if (range.start > count) {
+    return null
+  }
+  const end = Math.min(range.end, count)
+  const text = bytes.subarray(lineOffset(bytes, range.start), lineOffset(bytes, end + 1))
+  // The last line of a file reads the same with or without a final newline.
+  const whole = text.at(-1) === NEWLINE ? text.subarray(0, -1) : text
+  return { start: range.start, end, digest: createHash('sha256').update(whole).digest('hex') }
 }

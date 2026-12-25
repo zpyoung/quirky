@@ -66,7 +66,7 @@ export type RepoUpdate = Partial<
   hiddenAt?: number | null
   ghAccount?: GhAccountBinding | null
   workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
-}
+} & WorktreeTagMutation
 
 export type ProjectUpdate = ProjectUpdateArgs['updates']
 
@@ -270,7 +270,7 @@ export type RepoSlice = {
   // options.hostId targets a specific host's row + RPC target when the id exists on multiple hosts; else the group's own host owns the call.
   updateProjectGroup: (
     groupId: string,
-    updates: ProjectGroupUpdate,
+    updates: Omit<ProjectGroupUpdate, 'tags'> & WorktreeTagMutation,
     options?: { hostId?: ExecutionHostId }
   ) => Promise<boolean>
   deleteProjectGroup: (groupId: string, options?: DeleteProjectGroupOptions) => Promise<boolean>

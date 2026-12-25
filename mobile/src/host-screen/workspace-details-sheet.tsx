@@ -9,7 +9,8 @@ import {
   GitPullRequestClosed,
   GitPullRequestDraft,
   SquareTerminal,
-  StickyNote
+  StickyNote,
+  Tag
 } from 'lucide-react-native'
 import { colors, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
@@ -23,6 +24,7 @@ import {
   buildWorkspaceDetailLinks,
   buildWorkspaceOrigin,
   workspaceNotes,
+  workspaceTagLines,
   type WorkspaceDetailLink,
   type WorkspaceOrigin
 } from '../worktree/workspace-details-model'
@@ -52,8 +54,8 @@ const CHECK_LABELS: Record<string, string> = {
 
 /**
  * The long-press sheet's top, the phone's take on the desktop sidebar card's hover card: the
- * workspace, its branch and who created it, then its linked reviews and tasks (tap to open) and
- * notes. Everything comes from the row; the group is left out when there is nothing in it.
+ * workspace, its branch and who created it, then its linked reviews and tasks (tap to open),
+ * tags and notes. Everything comes from the row; the group is left out when there is nothing in it.
  */
 export function WorkspaceDetailsSheet(props: { row: Worktree; onOpenLink: (url: string) => void }) {
   useMobileColorScheme()
@@ -65,6 +67,15 @@ export function WorkspaceDetailsSheet(props: { row: Worktree; onOpenLink: (url: 
   const rows: ReactNode[] = buildWorkspaceDetailLinks(row).map((item) => (
     <LinkRow key={item.key} item={item} onOpen={onOpenLink} />
   ))
+  const tags = workspaceTagLines(row)
+  if (tags) {
+    rows.push(
+      <DetailRow key="tags" icon={<Tag size={ICON_SIZE} color={colors.textSecondary} />}>
+        {tags.own ? <Text style={styles.notes}>{tags.own}</Text> : null}
+        {tags.inherited ? <Text style={styles.meta}>{`Inherited: ${tags.inherited}`}</Text> : null}
+      </DetailRow>
+    )
+  }
   if (notes) {
     rows.push(
       <DetailRow key="notes" icon={<StickyNote size={ICON_SIZE} color={colors.textSecondary} />}>

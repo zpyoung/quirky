@@ -31,7 +31,9 @@ async function publishedSources(packageDirectory) {
 const readReviewed = (path) => readFile(path, 'utf8').catch(() => null)
 const report = {}
 for (const [name, { directory, differs }] of Object.entries(reviewed.packages)) {
-  const published = await publishedSources(join(HERE, 'node_modules/@earendil-works', name))
+  const published = await publishedSources(
+    join(HERE, '../../../plugins/pi-durable/node_modules/@earendil-works', name)
+  )
   const different = []
   for (const [path, content] of published) {
     if ((await readReviewed(join(options.checkout, directory, path))) !== content) {

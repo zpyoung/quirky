@@ -591,7 +591,21 @@
     "taskCreate": "创建工作区",
     "taskSearchLoading": "正在搜索任务…",
     "taskSearchFailed": "部分任务源无法搜索",
-    "taskSearchRetry": "重试"
+    "taskSearchRetry": "重试",
+    "pluginSearchLoading": "正在搜索插件…",
+    "pluginSearchFailed": "部分主机无法搜索",
+    "pluginSearchNeedsWorkspace": "请先在 {{value0}} 上打开一个工作区，然后重试。",
+    "pluginSearchUnavailable": "{{value0}} 无法再打开此结果。",
+    "pluginMatch": {
+      "use": "在“{{value0}}”中：{{value1}}",
+      "address": "地址：{{value0}}",
+      "text": "文本：{{value0}}",
+      "note": "备注：{{value0}}"
+    },
+    "pluginUse": {
+      "curated": "在 {{value0}} 中",
+      "observed": "{{value0}} 使用过"
+    }
   },
   "auto": {
     "App": {
@@ -12501,7 +12515,27 @@
           "viewTitle": "允许 {{value0}} 绘制自己的聊天界面吗？",
           "viewWhere": "显示位置",
           "waiting": "等待中",
-          "viewKitNeeded": "此视图需要 chat-view@{{value0}}。当前 Quirky 提供 chat-view@{{value1}}。在您更新 Quirky 之前，{{value2}} 将使用内置视图。"
+          "viewKitNeeded": "此视图需要 chat-view@{{value0}}。当前 Quirky 提供 chat-view@{{value1}}。在您更新 Quirky 之前，{{value2}} 将使用内置视图。",
+          "moduleRunSummary": "统计每次运行的工具调用，并显示聊天的总数。",
+          "moduleReads": "它只会读取。",
+          "moduleWrites": "它可以进行更改，因此绝不会在 Quirky 未测试的版本上运行。",
+          "extensionTested": "Quirky 已在此类电脑上使用 Pi-Bolt {{value0}} 测试过它的模块。在其他版本上，模块保持关闭。",
+          "extensionUntested": "Quirky 尚未在此类电脑上测试过它的模块，因此除非您允许未测试的版本，否则模块保持关闭。",
+          "extensionTitle": "在 {{value0}} 中开启模块吗？",
+          "extensionTurnOff": "全部关闭",
+          "extensionKeepOff": "保持关闭",
+          "extensionSave": "保存",
+          "extensionAllow": "允许模块",
+          "extensionCode": "此插件的代码在 {{value0}} 中运行。",
+          "extensionCodeDetail": "它拥有 Agent 的完全访问权限：可以在这台 Mac 上读取、更改和运行您能操作的任何内容。只有当您信任作者时才允许。",
+          "extensionModules": "模块",
+          "extensionVersions": "已测试的版本",
+          "allowUntested": "允许未测试的版本",
+          "allowUntestedDetail": "仅适用于只读取的模块。聊天使用此类模块时会注明。",
+          "extensionScope": "聊天从下次启动起使用它。您自己的 Pi 安装和扩展不会更改。如果此代码更改，Quirky 会再次询问。",
+          "extensionFilesMissing": "扩展文件缺失或无法读取。在插件修复之前，{{value0}} 将在没有它的情况下运行。",
+          "extensionOff": "关闭",
+          "extensionRow": "{{value0}} 中的模块"
         },
         "PluginStopChatsDialog": {
           "title": "要停止正在运行的聊天吗？",

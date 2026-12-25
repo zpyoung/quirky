@@ -9,6 +9,7 @@ import {
 } from '../runtime/structured-agent-launch-composition'
 import type { PiRpcAgentProfile } from './rpc-agent-profile'
 import { piRpcAgentDefinition, PI_RPC_AGENT } from './rpc-agent-definition'
+import { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
 import { piRpcLaunchPart } from './rpc-launch-resolution'
 import { PiRpcSessionAdapter } from './rpc-session-adapter'
 import { PI_RPC_RUNTIME_METADATA, piRpcRuntimeMetadata } from './rpc-runtime-metadata'
@@ -23,10 +24,14 @@ function createPiRpcAdapter(
     composeStructuredLaunch(
       profile ? piRpcAgentDefinition(profile.agent) : PI_RPC_AGENT,
       structuredAgentLaunchSources(context),
-      piRpcLaunchPart(profile ? { profile } : {})
+      piRpcLaunchPart({
+        ...(profile ? { profile } : {}),
+        stateDirectory: deps.stateDirectory
+      })
     )
   return new PiRpcSessionAdapter({
     resolveLaunch: (profile ? undefined : deps.resolvePiLaunch) ?? compose(),
+    harnessRecords: new HarnessBridgeRecords(() => context.journalDatabase),
     ...(profile ? { profile } : {}),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),

@@ -9,7 +9,8 @@ export function getWorktreeJumpPaletteResultCount(
         controller.projectTargetItems.length +
         controller.middleItems.length +
         controller.openTabItems.length +
-        controller.taskItems.length
+        controller.taskItems.length +
+        controller.pluginSearchItems.length
     : controller.selectableItems.length
 }
 
