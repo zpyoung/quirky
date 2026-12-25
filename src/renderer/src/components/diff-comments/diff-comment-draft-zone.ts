@@ -9,7 +9,7 @@ import {
   type DraftZoneEntry
 } from './diff-comment-view-zone-entry'
 import { DiffCommentDraftSlot, type CarriedDiffCommentDraft } from './diff-comment-draft-slot'
-import { focusDiffCommentDraft } from './diff-comment-draft-focus'
+import { focusNoteCard } from './diff-comment-card-focus'
 import { clampLineTargetToLineCount } from './diff-comment-line-range'
 
 export type DiffCommentDraft = {
@@ -117,6 +117,8 @@ export function useDiffCommentDraftZone({
       }
       const draft = clampLineTargetToLineCount(requested, model.getLineCount())
 
+      const noteCard = { heldBy: draftSlot }
+
       disposeDraftZone()
       editor.changeViewZones((accessor) => {
         const dom = document.createElement('div')
@@ -142,7 +144,7 @@ export function useDiffCommentDraftZone({
               return
             }
             didFocus = true
-            focusDiffCommentDraft(textarea, restored)
+            focusNoteCard(textarea, { restored, card: noteCard })
           }
         }
         const zoneId = accessor.addZone(delegate)
@@ -168,6 +170,7 @@ export function useDiffCommentDraftZone({
           submitLabel: draftSubmitLabel,
           initialBody,
           restored,
+          noteCard,
           onBodyChange: (body) => {
             if (draftZoneRef.current === entry) {
               entry.body = body

@@ -1,4 +1,3 @@
-import { useCallback, useState } from 'react'
 import type { DiffCommentLineTarget } from './diff-comment-line-range'
 
 export type CarriedDiffCommentDraft = { draft: DiffCommentLineTarget; body: string }
@@ -25,21 +24,4 @@ export class DiffCommentDraftSlot {
     }
     this.pending = carried
   }
-}
-
-/** Draft slots for a list whose diff rows remount, held by the list and looked up by row. */
-export function useDiffCommentDraftSlots(): (rowKey: string) => DiffCommentDraftSlot {
-  const [slots] = useState(() => new Map<string, DiffCommentDraftSlot>())
-  return useCallback(
-    (rowKey) => {
-      const existing = slots.get(rowKey)
-      if (existing) {
-        return existing
-      }
-      const created = new DiffCommentDraftSlot()
-      slots.set(rowKey, created)
-      return created
-    },
-    [slots]
-  )
 }

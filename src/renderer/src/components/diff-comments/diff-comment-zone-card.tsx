@@ -6,6 +6,8 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { DiffCommentCard } from './DiffCommentCard'
 import { DiffCommentDraftCard } from './DiffCommentDraftCard'
 import type { DecoratedDiffComment } from './decorated-diff-comment'
+import type { UnsavedNoteCard } from './diff-comment-card-focus'
+import type { DiffCommentOpenEdits } from './diff-comment-open-edits'
 import { NotesSendMenu, type NotesSendMenuScope } from '../editor/NotesSendMenu'
 import { translate } from '@/i18n/i18n'
 
@@ -51,6 +53,7 @@ export type DiffCommentZoneCardContext = {
   activeGroupId: string
   formatCommentPrompt?: (comment: DecoratedDiffComment) => string
   resizeZone: (commentId: string) => void
+  openEdits: DiffCommentOpenEdits
   onDeleteCommentRef: RefObject<(commentId: string) => void>
   onUpdateCommentRef: RefObject<((commentId: string, body: string) => Promise<boolean>) | undefined>
 }
@@ -64,6 +67,7 @@ export function renderDiffCommentZoneCard(
     activeGroupId,
     formatCommentPrompt,
     resizeZone,
+    openEdits,
     onDeleteCommentRef,
     onUpdateCommentRef
   }: DiffCommentZoneCardContext
@@ -90,12 +94,13 @@ export function renderDiffCommentZoneCard(
                 if (!fn) {
                   return false
                 }
-                return fn(comment.id, body)
+                return openEdits.save(comment.id, body, (savedBody) => fn(comment.id, savedBody))
               }
             : undefined
         }
         onContentResize={() => resizeZone(comment.id)}
         observeRenderedSize
+        carriedEdit={{ commentId: comment.id, openEdits }}
         headerActions={
           worktreeId && comment.author === undefined ? (
             <NotesSendMenu
@@ -120,6 +125,7 @@ export type DiffCommentDraftCardContext = {
   submittingLabel?: string
   initialBody?: string
   restored?: boolean
+  noteCard?: UnsavedNoteCard
   onBodyChange?: (body: string) => void
   resizeZone: () => void
   onCancel: () => void
@@ -135,6 +141,7 @@ export function renderDiffCommentDraftCard(
     submittingLabel,
     initialBody,
     restored,
+    noteCard,
     onBodyChange,
     resizeZone,
     onCancel,
@@ -151,6 +158,7 @@ export function renderDiffCommentDraftCard(
         submittingLabel={submittingLabel}
         initialBody={initialBody}
         restored={restored}
+        noteCard={noteCard}
         onBodyChange={onBodyChange}
         onCancel={onCancel}
         onSubmit={onSubmit}

@@ -9,7 +9,7 @@ import {
   hasBoundedCommentBodyText
 } from '@/lib/comment-body-submit-state'
 import { toast } from 'sonner'
-import { focusDiffCommentDraft } from './diff-comment-draft-focus'
+import { focusNoteCard, recordNoteCardFocus, type UnsavedNoteCard } from './diff-comment-card-focus'
 import { installOpenDraftAddReviewNoteGuard } from '../editor/editor-shortcuts'
 
 export type DiffCommentDraftCardProps = {
@@ -21,6 +21,7 @@ export type DiffCommentDraftCardProps = {
   initialBody?: string
   /** Reopened by the app rather than the user, so it must not pull focus from elsewhere. */
   restored?: boolean
+  noteCard?: UnsavedNoteCard
   onBodyChange?: (body: string) => void
   onCancel: () => void
   onSubmit: (body: string) => Promise<boolean>
@@ -45,6 +46,7 @@ export function DiffCommentDraftCard({
   onContentResize,
   initialBody = '',
   restored = false,
+  noteCard,
   onBodyChange
 }: DiffCommentDraftCardProps): React.JSX.Element {
   const [body, setBody] = useState(initialBody)
@@ -81,16 +83,16 @@ export function DiffCommentDraftCard({
     (textarea: HTMLTextAreaElement | null): void => {
       textareaRef.current = textarea
       if (textarea) {
-        focusDiffCommentDraft(textarea, restored)
+        focusNoteCard(textarea, { restored, card: noteCard })
       }
     },
-    [restored]
+    [noteCard, restored]
   )
 
   useEffect(() => {
     const focusTextarea = (): void => {
       if (textareaRef.current) {
-        focusDiffCommentDraft(textareaRef.current, restored)
+        focusNoteCard(textareaRef.current, { restored, card: noteCard })
       }
     }
     focusTextarea()
@@ -99,7 +101,7 @@ export function DiffCommentDraftCard({
     }
     const frame = requestAnimationFrame(focusTextarea)
     return () => cancelAnimationFrame(frame)
-  }, [restored])
+  }, [noteCard, restored])
 
   useLayoutEffect(() => {
     const card = cardRef.current
@@ -237,6 +239,7 @@ export function DiffCommentDraftCard({
           }
           value={body}
           rows={3}
+          onFocus={() => noteCard && recordNoteCardFocus(noteCard)}
           onChange={(e) => {
             setBody(e.target.value)
             onBodyChange?.(e.target.value)
