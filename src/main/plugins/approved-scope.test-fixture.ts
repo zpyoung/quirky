@@ -3,10 +3,9 @@ import { join } from 'node:path'
 import { createRequirementTrackingHost } from '../fork-heimdall-objective/requirement-tracking-test-host'
 import { approvedRequirementsOwner } from './plugin-approved-requirements-owner'
 
-export const UNDO_TURN_FIXTURES = join(
-  process.cwd(),
-  'plugins/code-intelligence/src/fixtures/undo-turn'
-)
+const FIXTURES = join(process.cwd(), 'plugins/code-intelligence/src/fixtures')
+export const UNDO_TURN_FIXTURES = join(FIXTURES, 'undo-turn')
+export const PROMPT_ONCE_FIXTURES = join(FIXTURES, 'prompt-once')
 const PLAN = { kind: 'imported-plan', sourceId: 'existing-plan' } as const
 
 /** Trades two entries of the spec. Their numbers move with them, as they would in an edit. */
@@ -24,16 +23,14 @@ function swapped(spec: string, first: string, second: string): string {
   return spec.replace([...before, ...after].join('\n'), [...after, ...before].join('\n'))
 }
 
-/** Approves the Undo Turn spec in Heimdall, then the same spec reordered, then one reworded. */
-export async function approvedUndoTurn(temporaryDirectories: string[]) {
-  const spec = await readFile(join(UNDO_TURN_FIXTURES, 'scenarios.md'), 'utf8')
+/** An objective in Heimdall whose owner approves whatever scope it asks for next. */
+async function approvingHost(
+  texts: { objectiveText: string; existingPlan?: string },
+  temporaryDirectories: string[]
+) {
   const host = await createRequirementTrackingHost({
     workspace: 'folder',
-    contract: {
-      objectiveText: 'Let me undo what an agent changed in one turn.',
-      existingPlan: spec,
-      requirements: { version: 1, mode: 'advisory' }
-    },
+    contract: { ...texts, requirements: { version: 1, mode: 'advisory' } },
     answer: () => {
       throw new Error('This objective only needs its scope approved')
     },
@@ -47,6 +44,26 @@ export async function approvedUndoTurn(temporaryDirectories: string[]) {
     host.approve(action)
     await host.tick()
   }
+  await approveNext()
+  return { host, approveNext }
+}
+
+/** Approves the one scenario that a rule for recorded runs is confirmed for. */
+export async function approvedPromptOnce(temporaryDirectories: string[]) {
+  const objectiveText = await readFile(join(PROMPT_ONCE_FIXTURES, 'scenarios.md'), 'utf8')
+  return (await approvingHost({ objectiveText }, temporaryDirectories)).host
+}
+
+/** Approves the Undo Turn spec in Heimdall, then the same spec reordered, then one reworded. */
+export async function approvedUndoTurn(temporaryDirectories: string[]) {
+  const spec = await readFile(join(UNDO_TURN_FIXTURES, 'scenarios.md'), 'utf8')
+  const { host, approveNext } = await approvingHost(
+    {
+      objectiveText: 'Let me undo what an agent changed in one turn.',
+      existingPlan: spec
+    },
+    temporaryDirectories
+  )
   const propose = (reason: string, text: string) =>
     host.objectiveStore.requirements.request(host.watcherId, host.contract, {
       kind: 'source',
@@ -56,7 +73,6 @@ export async function approvedUndoTurn(temporaryDirectories: string[]) {
       source: { ...PLAN, revision: null },
       text
     })
-  await approveNext()
   const reordered = swapped(spec, 'SC-2', 'SC-3')
   propose('The order changed', reordered)
   await approveNext()

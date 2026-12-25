@@ -1,0 +1,54 @@
+{
+  "list": {
+    "state": "ok",
+    "objectives": [
+      {
+        "objectiveId": "watcher-1",
+        "workspaceId": "worktree:repo::/src/main",
+        "status": "approved",
+        "revision": 1,
+        "sourceDigest": "b89574d885362937c1a109bedcf3ba81ab40f9880bfea3ad9dbe316d84ffa152",
+        "changePending": false,
+        "sourceChanged": false,
+        "ended": false
+      }
+    ],
+    "cursor": null
+  },
+  "revisions": [
+    {
+      "state": "ok",
+      "objectiveId": "watcher-1",
+      "status": "approved",
+      "revision": 1,
+      "sourceDigest": "b89574d885362937c1a109bedcf3ba81ab40f9880bfea3ad9dbe316d84ffa152",
+      "changePending": false,
+      "sourceChanged": false,
+      "current": true,
+      "requirements": [
+        {
+          "id": "R1",
+          "kind": "deliver",
+          "required": true,
+          "digest": "43dcb1e02a7e4210bcc747cc74e4449d8107eed881e3c1507df29a0b1d2cab6a",
+          "text": "**SC-1: A prompt is sent once**\n   - **Given** a Loop iteration lost its terminal while it sent the prompt, **when** the Loop starts the agent again, **then** the agent gets the prompt exactly once. It doesn't get the same prompt a second time.",
+          "offset": 0,
+          "more": false,
+          "verificationWording": null,
+          "source": {
+            "kind": "brief",
+            "sourceId": "objective-text",
+            "revision": null,
+            "range": {
+              "startLine": 3,
+              "endLine": 4
+            },
+            "digest": "a43b90fde9c3c91e092cffb9badde1b9425595f591ffed0db171665e153e6220",
+            "itemDigest": "f32d23417cc9ec25a6fbecac1f112e598762af3c0a372418621bcbfdd5bba20c"
+          }
+        }
+      ],
+      "cursor": null
+    }
+  ]
+}

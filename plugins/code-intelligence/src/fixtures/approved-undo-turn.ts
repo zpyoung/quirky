@@ -8,22 +8,28 @@ type Answer<Name extends keyof ApprovedRequirementsContext> = Extract<
   { state: 'ok' }
 >
 
+type RecordedScope = 'undo-turn' | 'prompt-once'
+
 /** Written by a host test from a real objective, in the order the owner approved the revisions. */
-const RECORDED: { list: Answer<'list'>; revisions: Answer<'read'>[] } = JSON.parse(
-  readFileSync(join(import.meta.dirname, 'undo-turn', 'approved-scope.json'), 'utf8')
-)
-export const UNDO_OBJECTIVE = RECORDED.list.objectives[0]!.objectiveId
+const recorded = (folder: RecordedScope): { list: Answer<'list'>; revisions: Answer<'read'>[] } =>
+  JSON.parse(readFileSync(join(import.meta.dirname, folder, 'approved-scope.json'), 'utf8'))
+const objectiveOf = ({ list }: ReturnType<typeof recorded>) => list.objectives[0]!.objectiveId
+export const UNDO_OBJECTIVE = objectiveOf(recorded('undo-turn'))
 
 const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
+export const approvedUndoTurn = () => approvedObjective('undo-turn')
+
 /** Stands in for the host's approved requirements of one objective. */
-export function approvedUndoTurn() {
+export function approvedObjective(folder: RecordedScope) {
+  const scope = recorded(folder)
+  const objective = objectiveOf(scope)
   const state = {
     running: true,
     listed: true,
     status: 'approved' as ObjectiveRequirementsStatus['status'],
     revision: 1,
-    revisions: structuredClone(RECORDED.revisions),
+    revisions: scope.revisions,
     /** Runs before each read answers, so that a test can change something halfway. */
     beforeRead: null as (() => void) | null
   }
@@ -49,7 +55,7 @@ export function approvedUndoTurn() {
         ? {
             state: 'ok',
             objectives: state.listed
-              ? [{ objectiveId: UNDO_OBJECTIVE, workspaceId: null, ended: false, ...status() }]
+              ? [{ objectiveId: objective, workspaceId: null, ended: false, ...status() }]
               : [],
             cursor: null
           }
@@ -60,7 +66,7 @@ export function approvedUndoTurn() {
         return { state: 'unavailable' }
       }
       state.beforeRead?.()
-      if (!state.listed || objectiveId !== UNDO_OBJECTIVE) {
+      if (!state.listed || objectiveId !== objective) {
         throw new Error('scope_denied')
       }
       const known = { state: 'ok' as const, objectiveId, cursor: null }
@@ -94,5 +100,5 @@ export function approvedUndoTurn() {
     return revision
   }
 
-  return { state, approvedRequirements, approve }
+  return { objectiveId: objective, state, approvedRequirements, approve }
 }
