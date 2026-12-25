@@ -404,6 +404,8 @@ describe('inputs that cannot be confirmed', () => {
     }
     delete run.stages.fix!.applicability
     f.runs.commitRun(run)
+    expect(f.completion(runId, 'fix')).toEqual({ kind: 'inputs-unknown' })
+    expect(f.completion(runId, 'reproduce')).toEqual({ kind: 'verified' })
     f.moveTo(B)
     await f.review(runId)
 
@@ -413,6 +415,7 @@ describe('inputs that cannot be confirmed', () => {
       applicability: 'unavailable',
       reasons: ['unrecorded_input']
     })
+    expect(f.completion(runId, 'fix')).toEqual({ kind: 'inputs-unknown' })
     f.db.close()
   })
 })

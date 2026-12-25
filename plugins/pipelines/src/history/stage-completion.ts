@@ -1,4 +1,6 @@
+import type { PipelineStage } from '../domain/pipeline-schema'
 import type { PipelineRunRecord, StageRunState } from '../engine/run-state'
+import { bindsMemberContent } from '../gates/accepted-proof'
 
 export type StageCompletion =
   | { kind: 'verified' | 'review-unchecked' | 'approved' | 'liaison-approved' | 'accepted' }
@@ -14,7 +16,7 @@ function lastCheckVerified(state: StageRunState): boolean {
   return outcomes.includes('verified') && outcomes.every((o) => o === 'verified' || o === 'skipped')
 }
 
-function stageCompletion(state: StageRunState): StageCompletion | null {
+function stageCompletion(stage: PipelineStage, state: StageRunState): StageCompletion | null {
   if (state.status === 'skipped') {
     return { kind: 'skipped', reason: state.skipReason }
   }
@@ -40,7 +42,9 @@ function stageCompletion(state: StageRunState): StageCompletion | null {
   if (!lastCheckVerified(state)) {
     return passedBy === 'approved' ? { kind: 'approved' } : null
   }
-  if (proof.some((entry) => entry.applicability !== 'applies')) {
+  // a run saved before proof was recorded has none, and the engine can't confirm it either.
+  const unrecorded = proof.length === 0 && bindsMemberContent(stage)
+  if (unrecorded || proof.some((entry) => entry.applicability !== 'applies')) {
     return { kind: 'inputs-unknown' }
   }
   const unchecked = state.verdicts.some(
@@ -62,9 +66,10 @@ export function withStageCompletions<S extends { stageId: string }, T extends { 
     ...rest,
     stages: stages.map((stage) => {
       const state = run?.stages[stage.stageId]
+      const defined = run?.definition.stages.find(({ id }) => id === stage.stageId)
       return {
         ...stage,
-        completion: state ? stageCompletion(state) : null,
+        completion: state && defined ? stageCompletion(defined, state) : null,
         applicability: state?.applicability ?? null
       }
     })
