@@ -1,14 +1,15 @@
 import { ArrowDown, ArrowUp, CircleHelp, Minus, type LucideIcon } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import type { AdaptiveTrendPoint } from '../../../../shared/fork-loops/adaptive-loop-view'
-import type { LoopObjective } from '../../../../shared/fork-loops/adaptive-objective'
+import type {
+  AdaptiveTrendPoint,
+  AdaptiveTrendVerdict
+} from '../../../../shared/fork-loops/adaptive-loop-view'
 import { SECTION_HEADING } from '../loop-rail-parts'
 import { progressLabel } from './adaptive-status-labels'
-import { trendChanges, type TrendChange } from './adaptive-trend-change'
 
 const SHOWN_POINTS = 8
 
-const GLYPH: Record<TrendChange, LucideIcon> = {
+const GLYPH: Record<AdaptiveTrendVerdict, LucideIcon> = {
   first: Minus,
   progress: ArrowUp,
   'no-material-change': Minus,
@@ -18,8 +19,8 @@ const GLYPH: Record<TrendChange, LucideIcon> = {
   unknown: CircleHelp
 }
 
-function changeLabel(change: TrendChange): string {
-  switch (change) {
+function verdictLabel(verdict: AdaptiveTrendVerdict): string {
+  switch (verdict) {
     case 'first':
       return translate('fork.loops.adaptive.trend.first', 'First reading')
     case 'in-bounds':
@@ -30,33 +31,29 @@ function changeLabel(change: TrendChange): string {
     case 'no-material-change':
     case 'regression':
     case 'unknown':
-      return progressLabel(change)
+      return progressLabel(verdict)
   }
 }
 
 /** The last readings as words beside a glyph, so none of them depends on color. */
 export function AdaptiveTrend({
   points,
-  objective
+  unit
 }: {
   points: readonly AdaptiveTrendPoint[]
-  objective: Exclude<LoopObjective, { kind: 'complete' }>
+  unit: string
 }): React.JSX.Element | null {
   if (points.length === 0) {
     return null
   }
-  const changes = trendChanges(points, objective)
-  const rows = points
-    .map((point, index) => ({ point, change: changes[index] ?? 'unknown' }))
-    .slice(-SHOWN_POINTS)
-    .toReversed()
+  const rows = points.slice(-SHOWN_POINTS).toReversed()
   const title = translate('fork.loops.adaptive.trend.title', 'Readings')
   return (
     <section aria-label={title} className="space-y-1">
       <h3 className={SECTION_HEADING}>{title}</h3>
       <ul className="space-y-0.5">
-        {rows.map(({ point, change }) => {
-          const Glyph = GLYPH[change]
+        {rows.map((point) => {
+          const Glyph = GLYPH[point.verdict]
           return (
             <li
               key={`${point.iteration?.n}:${point.iteration?.attempt}:${point.at}`}
@@ -66,11 +63,11 @@ export function AdaptiveTrend({
                 {point.iteration ? `#${point.iteration.n}` : ''}
               </span>
               <Glyph aria-hidden className="size-3 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate">{changeLabel(change)}</span>
+              <span className="min-w-0 flex-1 truncate">{verdictLabel(point.verdict)}</span>
               <span className="shrink-0 font-mono tabular-nums">
                 {point.value === null
                   ? translate('fork.loops.adaptive.measure.none', 'No reading')
-                  : `${point.value} ${objective.metric.unit}`}
+                  : `${point.value} ${unit}`}
               </span>
             </li>
           )

@@ -78,8 +78,14 @@ beforeEach(() => {
 
 describe('catalog completeness', () => {
   it('is incomplete until every tag-capable host has answered', () => {
-    expect(isTagCatalogComplete({ local: [] }, ['local', 'remote'])).toBe(false)
-    expect(isTagCatalogComplete({ local: [], remote: [] }, ['local', 'remote'])).toBe(true)
+    expect(isTagCatalogComplete({ local: [] }, app)).toBe(false)
+    expect(isTagCatalogComplete({ local: [], remote: [] }, app)).toBe(true)
+  })
+
+  it('is incomplete while a paired host is away, as its tags are not deleted', () => {
+    const away = { ...app, runtimeStatusByEnvironmentId: new Map([['remote', { status: null }]]) }
+    expect(isTagCatalogComplete({ local: [] }, away)).toBe(false)
+    expect(isTagCatalogComplete({ local: [], remote: [] }, away)).toBe(false)
   })
 })
 

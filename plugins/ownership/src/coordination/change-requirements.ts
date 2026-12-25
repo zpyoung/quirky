@@ -40,7 +40,8 @@ export type ChangeRequirements = {
   unconfigured: string[]
 }
 
-const covers = (prefix: string, path: string) =>
+/** Whether a domain root, contract or rule path, a folder ending in `/` or one file, holds a path. */
+export const covers = (prefix: string, path: string) =>
   prefix.endsWith('/') ? path.startsWith(prefix) : path === prefix
 
 export function domainOf(domains: readonly Domain[], path: string): Domain | null {

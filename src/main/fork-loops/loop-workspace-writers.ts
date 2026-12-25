@@ -29,9 +29,11 @@ function mayStillWork({ state, pauseReason, pauseDetail }: StoredLoop): boolean 
 /** Who else has a hand in a loop's workspace. It can only name writers this host can see. */
 export type LoopWorkspaceWriters = {
   /** Anyone but the loop's own agent panes who was at work since `since`. */
-  othersSince(loop: StoredLoop, ownPanes: ReadonlySet<string>, since: number): string[]
-  /** Anyone at work right now, the loop's own agent included. */
+  othersSince(loop: StoredLoop, ownPanes: ReadonlySet<string>, since: number): Promise<string[]>
+  /** Anyone who reports being at work right now, the loop's own agent included. */
   workingNow(loop: StoredLoop): string[]
+  /** `workingNow`, or else a terminal agent that sends no reports but shows it is at work. */
+  workingNowOrShown(loop: StoredLoop): Promise<string[]>
   /** Files under `folder` saved from a Quirky editor since `from`; null when not all are known. */
   editorSavesSince(folder: string, from: number): string[] | null
 }
@@ -39,6 +41,7 @@ export type LoopWorkspaceWriters = {
 export function createLoopWorkspaceWriters(deps: {
   store: Pick<LoopStore, 'listLoops' | 'listIterations'>
   agentStatus: () => readonly AgentStatusRow[]
+  hasWorkingTerminalAgent(workspaceId: string, exceptPanes?: ReadonlySet<string>): Promise<boolean>
   workspaceRoot(workspaceId: string): string | null
 }): LoopWorkspaceWriters {
   const rootOf = (id: string): string | null => {
@@ -80,23 +83,37 @@ export function createLoopWorkspaceWriters(deps: {
         return isRecent || mayStillWork(other)
       })
       .map(({ name }) => `loop ${name}`)
+  const workingNow = (loop: StoredLoop): string[] => [
+    ...agentsIn(loop)
+      .filter((row) => isWorking(row) && !row.restoredUnconfirmed)
+      .map(nameOf),
+    ...(mayStillWork(loop)
+      ? ['the agent of this loop, whose last turn did not end; resume or stop the loop first']
+      : []),
+    ...otherLoops(loop, Number.POSITIVE_INFINITY)
+  ]
+  // hooks can be off, and some agents have none; a chat's rewind asks the terminals too
+  const shownIn = async (loop: StoredLoop, exceptPanes?: ReadonlySet<string>): Promise<string[]> =>
+    (await deps.hasWorkingTerminalAgent(loop.worktreeId, exceptPanes).catch(() => false))
+      ? ['a terminal agent']
+      : []
   return {
-    othersSince: (loop, ownPanes, since) => [
-      ...agentsIn(loop)
-        .filter((row) => !ownPanes.has(row.paneKey))
-        .filter((row) => isWorking(row) || (row.evidenceObservedAt ?? row.receivedAt) >= since)
-        .map(nameOf),
-      ...otherLoops(loop, since)
-    ],
-    workingNow: (loop) => [
-      ...agentsIn(loop)
-        .filter((row) => isWorking(row) && !row.restoredUnconfirmed)
-        .map(nameOf),
-      ...(mayStillWork(loop)
-        ? ['the agent of this loop, whose last turn did not end; resume or stop the loop first']
-        : []),
-      ...otherLoops(loop, Number.POSITIVE_INFINITY)
-    ],
+    othersSince: async (loop, ownPanes, since) => {
+      const others = [
+        ...agentsIn(loop)
+          .filter((row) => !ownPanes.has(row.paneKey))
+          .filter((row) => isWorking(row) || (row.evidenceObservedAt ?? row.receivedAt) >= since)
+          .map(nameOf),
+        ...otherLoops(loop, since)
+      ]
+      return others.length > 0 ? others : shownIn(loop, ownPanes)
+    },
+    workingNow,
+    workingNowOrShown: async (loop) => {
+      const shown = await shownIn(loop)
+      const reported = workingNow(loop)
+      return reported.length > 0 ? reported : shown
+    },
     editorSavesSince: (folder, from) =>
       editorSavesKnownSince(from)
         ? editorSavesUnder(folder, from, Date.now()).map(({ name }) => name)

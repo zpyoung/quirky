@@ -35,8 +35,24 @@ export type LoopUsageLimitDeps = {
   now?(): number
 }
 
-function usageProviderFor(agent: string): LoopUsageProvider | null {
+export function usageProviderFor(agent: string): LoopUsageProvider | null {
   return agent === 'claude' || agent === 'codex' ? agent : null
+}
+
+/** The provider session a pane runs. A turn is tied to it and later charged from it. */
+export function paneSessionId(
+  paneKey: string,
+  worktreeId: string,
+  deps: Pick<LoopUsageDeps, 'getProviderSessionIdentities'>
+): string | null {
+  const identity = deps
+    .getProviderSessionIdentities()
+    .findLast(
+      (entry) =>
+        entry.paneKey === paneKey &&
+        (entry.worktreeId === undefined || entry.worktreeId === worktreeId)
+    )
+  return identity?.sessionId ?? null
 }
 
 /**
@@ -58,22 +74,12 @@ export async function readUsageTotals(
     if (deps.isSshWorktree(worktreeId)) {
       return null
     }
-    const identity = deps
-      .getProviderSessionIdentities()
-      .findLast(
-        (entry) =>
-          entry.paneKey === paneKey &&
-          (entry.worktreeId === undefined || entry.worktreeId === worktreeId)
-      )
-    if (!identity) {
+    const sessionId = paneSessionId(paneKey, worktreeId, deps)
+    if (sessionId === null) {
       return null
     }
-    const totals = await deps.readSessionTotals({
-      provider,
-      sessionId: identity.sessionId,
-      worktreeId
-    })
-    return totals ? { providerSessionId: identity.sessionId, ...totals } : null
+    const totals = await deps.readSessionTotals({ provider, sessionId, worktreeId })
+    return totals ? { providerSessionId: sessionId, ...totals } : null
   } catch {
     return null
   }

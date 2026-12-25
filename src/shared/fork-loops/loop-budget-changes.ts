@@ -1,5 +1,6 @@
 import type { BudgetAmount, BudgetLimits } from '../../packages/plugin-sdk/budget-reservations'
-import { loopBudgetTerms, MICROS_PER_DOLLAR } from './loop-budget-terms'
+import { loopBudgetTerms } from './loop-budget-terms'
+import { formatMicros } from './loop-dollars'
 import type { LoopConfig } from './loop-types'
 
 const MS_PER_MINUTE = 60_000
@@ -57,7 +58,7 @@ const LIMIT_NAMES: Record<keyof BudgetLimits, string> = {
 export function formatLoopLimit(dimension: keyof BudgetLimits, value: number): string {
   switch (dimension) {
     case 'costMicros':
-      return `$${(value / MICROS_PER_DOLLAR).toFixed(2)}`
+      return formatMicros(value)
     case 'activeMs':
       return `${Math.round((value / MS_PER_MINUTE) * 10) / 10} minutes`
     default:

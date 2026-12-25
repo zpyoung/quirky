@@ -77,7 +77,7 @@ function sameIteration(a: LoopObservation['iteration'], b: LoopObservation['iter
  * here, so no rule downstream can reach them.
  */
 export function collectScopeEvidence(
-  context: AdaptiveDecisionContext,
+  context: Omit<AdaptiveDecisionContext, 'reviewedHitsThrough'>,
   history: readonly IterationRecord[],
   scope: string
 ): ScopeEvidence {

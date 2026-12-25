@@ -20,7 +20,8 @@ import {
 } from './trial-budget'
 import type { trialLedgerSchema } from './trial-ledger-schema'
 import {
-  resultWithinLimits,
+  brokenTrialLimit,
+  limitedResult,
   trialResultProblems,
   trialResultSchema,
   type TrialEvidence
@@ -380,7 +381,8 @@ export function trialEvidence(frozen: FrozenPlan, ledger: TrialLedger): TrialEvi
     const { state, attempt, result: recorded, reason } = ledger.trials[trial.operationId]
     const { experimentId } = frozen.plan
     const usage = trialUsage(ledger.budget, experimentId, trial.operationId, attempt)
-    const result = recorded && resultWithinLimits(frozen.plan, recorded, usage)
+    // an overrun that nobody saw while the trial ran counts like one that was stopped
+    const result = recorded && limitedResult(recorded, brokenTrialLimit(frozen.plan, usage))
     const reasons =
       result !== null
         ? trialResultProblems(frozen, trial, result)

@@ -1,6 +1,6 @@
 import {
   chargeOf,
-  isComplete,
+  isCompleteQuality,
   isMeasured,
   lineage,
   summarize,
@@ -18,6 +18,8 @@ import {
 } from './budget-reservations-requests.js'
 
 export const BUDGET_VERSION = 1
+
+export { isCompleteQuality }
 
 const QUALITIES = ['reported', 'estimated', 'partial', 'unavailable']
 
@@ -198,8 +200,11 @@ function applyReading(state, sourceKey, reading) {
     return accept(state, { chargedMicros: 0 })
   }
   const closes =
-    final && isComplete(quality) && previous.based && (named || record.state !== 'dispatched')
-  const repeated = rise === 0 && previous.final && isComplete(previous.quality)
+    final &&
+    isCompleteQuality(quality) &&
+    previous.based &&
+    (named || record.state !== 'dispatched')
+  const repeated = rise === 0 && previous.final && isCompleteQuality(previous.quality)
   const next = {
     ...record,
     readings: {
@@ -325,10 +330,10 @@ function finish(state, { opId, quality, activeMs }) {
       ...reading,
       final:
         reading.final ||
-        (isComplete(quality) &&
+        (isCompleteQuality(quality) &&
           reading.based &&
           reading.costMicros !== null &&
-          isComplete(reading.quality))
+          isCompleteQuality(reading.quality))
     }
   ])
   const ended = {

@@ -1297,6 +1297,21 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "loop-verdict-and-approval-scope",
+      "sourceSha": "5ebad93a27fb331707c6b0472883eab199854056",
+      "runId": 51776532024,
+      "specs": [
+        "tests/e2e/loop-adaptive-rail.spec.ts",
+        "tests/e2e/loop-adaptive-setup.spec.ts",
+        "tests/e2e/loop-owner-decision.spec.ts",
+        "tests/e2e/loop-older-paired-host.spec.ts",
+        "tests/e2e/paired-loop-controls.spec.ts",
+        "tests/e2e/objective-requirements-approval.spec.ts",
+        "tests/e2e/loop-result-comparison.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "adaptive-loops",
       "sourceSha": "ae4c1a4026475798af242018067f02d575b3922f",
       "runId": 51755536791,

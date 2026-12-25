@@ -11,7 +11,7 @@ import { sanitizeCrashReportString } from '../crash-report-redaction'
 import { agentUsageQualitySchema } from '../plugins/agent-usage'
 import { sha256 } from '../sha256'
 import { stripUnsafeDisplayCharacters } from '../skill-display-text'
-import { withoutKnownCredentials } from './loop-credential-redaction'
+import { withoutKnownCredentials, withoutNamedCredentials } from './loop-credential-redaction'
 import type { CheckOutcome } from './loop-types'
 
 const LOOP_ATTEMPT_VERSION = 1
@@ -28,9 +28,6 @@ const CHECK_TAIL_CHARS = 4000
 
 const IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/
 const DIGEST = /^[0-9a-f]{64}$/
-// The crash redactor misses prefixed names such as GITHUB_TOKEN and command flags.
-const SECRET_ASSIGNMENT =
-  /([A-Za-z0-9_-]{0,64}(?:token|secret|passw(?:or)?d|credential|authorization|cookie|api[_-]?key|access[_-]?key)[A-Za-z0-9_-]{0,64}\\?["']?\s*(?:=>|[:=])\s*|--?[A-Za-z0-9-]{0,64}(?:token|secret|password|api-?key)\s+)(?:(?:Bearer|Basic|Token)\s+)?(?:"[^"]*"|'[^']*'|[^\s,;&]+)/gi
 
 const CountSchema = z.number().int().nonnegative()
 const IdentifierSchema = z.string().regex(IDENTIFIER)
@@ -166,7 +163,7 @@ export function redactLoopAttemptText(
   const line = stripUnsafeDisplayCharacters(
     stripAnsiEscapeSequences(value.slice(0, SCANNED_TEXT_CHARS)).replace(/\s+/g, ' ')
   ).trim()
-  const redacted = withoutKnownCredentials(line).replace(SECRET_ASSIGNMENT, '$1[redacted]')
+  const redacted = withoutNamedCredentials(withoutKnownCredentials(line))
   // Shortened last, so a token can't be cut to a length its pattern misses.
   return (
     sanitizeCrashReportString(redacted, Number.POSITIVE_INFINITY)

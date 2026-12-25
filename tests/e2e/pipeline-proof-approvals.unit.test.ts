@@ -664,6 +664,28 @@ describe('what a stage says about its own proof', () => {
     f.db.close()
   })
 
+  it('stops saying it applies when the reviewer rejects the work before the owner approves', async () => {
+    const f = setup()
+    const runId = await f.apply('feature', 'tech-spec')
+    await f.review(runId, 'tech-spec')
+    await f.advance(runId, 'tech-spec')
+    await f.engine.recordReviewerVerdict(project, {
+      runId,
+      stageId: 'tech-spec',
+      bySessionId: 'tool:reviewer',
+      status: 'fail',
+      summary: 'Missed a case.'
+    })
+    await f.answer(runId, 'tech-spec', 'approve')
+
+    expect(f.read(runId).currentStageId).toBe('implement')
+    expect(f.read(runId).stages['tech-spec']!.applicability?.service).toMatchObject({
+      applicability: 'stale',
+      reasons: ['config_changed']
+    })
+    f.db.close()
+  })
+
   it('drops what an earlier check said once a later one cannot verify', async () => {
     const f = setup()
     const runId = await f.apply('feature', 'tech-spec')
