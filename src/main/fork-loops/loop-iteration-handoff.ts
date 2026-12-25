@@ -130,7 +130,8 @@ export class LoopIterationHandoff {
         queueClaim:
           deps.store.listIterations(ctx.loop.id).find((row) => isSameAttempt(row, ctx))
             ?.queueClaim ?? null,
-        progress: last ? this.progressAfter(last) : null
+        progress: last ? this.progressAfter(last) : null,
+        asksBeforeReset: ctx.loop.config.resetApproval === 'ask'
       }),
       recommendation: deps.handoffs.advice?.(ctx.loop.id) ?? null
     })

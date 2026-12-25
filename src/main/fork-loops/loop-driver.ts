@@ -64,9 +64,10 @@ export class LoopDriver {
     private readonly loopId: string,
     private readonly deps: LoopDriverDeps
   ) {
-    this.objective = new LoopObjectiveRunner(loopId, deps, this.now, () =>
-      this.between.haltSignal()
-    )
+    this.objective = new LoopObjectiveRunner(loopId, deps, this.now, {
+      haltSignal: () => this.between.haltSignal(),
+      accrue: () => this.accrue()
+    })
     this.payment = new LoopDriverPayment(
       loopId,
       deps,

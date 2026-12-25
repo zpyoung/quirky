@@ -82,15 +82,21 @@ export class LoopObjectiveRunner {
     private readonly loopId: string,
     private readonly deps: LoopDriverDeps,
     private readonly now: () => number,
-    /** Aborts on every pause and stop. */
-    private readonly haltSignal: () => AbortSignal
+    private readonly driver: {
+      /** Aborts on every pause and stop. */
+      haltSignal(): AbortSignal
+      /** Files the time that passed since the last call. */
+      accrue(): void
+    }
   ) {
     const { checkpoints, referee } = deps
     this.recorder = checkpoints
       ? new LoopCheckpointRecorder(loopId, { ...deps, checkpoints })
       : null
     this.referee = referee
-      ? new LoopRefereeStep(new LoopReferee(loopId, { ...deps, referee }, now))
+      ? new LoopRefereeStep(
+          new LoopReferee(loopId, { ...deps, referee }, now, () => driver.accrue())
+        )
       : null
   }
 
@@ -251,7 +257,7 @@ export class LoopObjectiveRunner {
         action,
         explanation,
         stands,
-        halt: this.haltSignal(),
+        halt: this.driver.haltSignal(),
         gate,
         acts: { onPlan: director !== undefined, onRaces: raceTurns !== undefined },
         instead,

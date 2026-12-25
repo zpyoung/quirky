@@ -229,6 +229,13 @@ describe('startsFreshEachTime', () => {
     }
   })
 
+  it('keeps the session of an adaptive handoff until a person agrees to end it', () => {
+    const handoff = { version: 1, policy: 'adaptive' } as const
+    expect(startsFreshEachTime({ sessionPolicy: 'fresh', handoff, resetApproval: 'ask' })).toBe(
+      false
+    )
+  })
+
   it('goes by the session setting of a loop without a handoff', () => {
     expect(startsFreshEachTime({ sessionPolicy: 'fresh' })).toBe(true)
     expect(startsFreshEachTime({ sessionPolicy: 'continue' })).toBe(false)

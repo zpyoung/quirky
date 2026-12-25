@@ -46,12 +46,17 @@ export type LoopStrategyDecision =
 
 /**
  * Whether an iteration after one without progress gets a new session anyway, so ending one early
- * changes nothing. An adaptive handoff keeps a session only while it is getting somewhere.
+ * changes nothing. An adaptive handoff keeps a session only while it is getting somewhere, unless a
+ * person has to agree first.
  */
 export function startsFreshEachTime({
   handoff,
+  resetApproval,
   sessionPolicy
-}: Pick<LoopConfig, 'handoff' | 'sessionPolicy'>): boolean {
+}: Pick<LoopConfig, 'handoff' | 'resetApproval' | 'sessionPolicy'>): boolean {
+  if (handoff?.policy === 'adaptive') {
+    return resetApproval !== 'ask'
+  }
   return handoff ? handoff.policy !== 'continue' : sessionPolicy === 'fresh'
 }
 

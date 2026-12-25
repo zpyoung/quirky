@@ -11,6 +11,7 @@ import type { ObjectiveExplanation } from '../../shared/fork-loops/adaptive-obse
 import { attemptName, type LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
 import type { DecideNextInput, LoopAction } from '../../shared/fork-loops/loop-decision-rules'
 import { loopRefereePolicy } from '../../shared/fork-loops/loop-referee'
+import { LOOP_NO_PROGRESS_ITERATIONS } from '../../shared/fork-loops/loop-types'
 import { UNMETERED_CALLS } from './loop-call-meter'
 import type { StoredLoop } from './loop-database'
 import type { LoopDriverDeps, LoopRefereeSources } from './loop-driver-types'
@@ -31,6 +32,18 @@ export type RefereeOutcome =
   /** A person has to agree to the fresh start first. */
   | { kind: 'ask'; question: ResetQuestion }
   | { kind: 'backtrack'; checkpoint: number; why: string }
+
+type RefereedArgs = {
+  loop: StoredLoop
+  input: DecideNextInput & Required<Pick<DecideNextInput, 'adaptive'>>
+  action: LoopAction
+  explanation: ObjectiveExplanation
+  /** Whether the decision still stands: a stop, a pause or an edit may land while this asks. */
+  stands(): boolean
+  halt: AbortSignal
+  /** Whether advice to change course can lead to a step that a person allowed. */
+  mayChangeCourse: boolean
+}
 
 /** Any of them only says that a change of course is due; the loop's settings say which. */
 const COURSES = ['pivot', 'rotate', 'explore'] as const satisfies RefereeAction[]
@@ -85,7 +98,8 @@ export class LoopReferee {
   constructor(
     private readonly loopId: string,
     private readonly deps: LoopDriverDeps & { referee: LoopRefereeSources },
-    private readonly now: () => number
+    private readonly now: () => number,
+    private readonly accrue: () => void
   ) {}
 
   /** Call on start and resume: going on is then the user's decision, whatever was advised before. */
@@ -110,20 +124,11 @@ export class LoopReferee {
     const advice = this.deps.referee.records.list(this.loopId, 1).at(-1)
     if (advice && this.deps.agents?.changes(this.loopId).at(-1)?.step === 'reset') {
       this.approved(advice)
+      this.deps.changed(this.loopId)
     }
   }
 
-  async afterDecision(args: {
-    loop: StoredLoop
-    input: DecideNextInput & Required<Pick<DecideNextInput, 'adaptive'>>
-    action: LoopAction
-    explanation: ObjectiveExplanation
-    /** Whether the decision still stands: a stop, a pause or an edit may land while this asks. */
-    stands(): boolean
-    halt: AbortSignal
-    /** Whether advice to change course can lead to a step that a person allowed. */
-    mayChangeCourse: boolean
-  }): Promise<RefereeOutcome> {
+  async afterDecision(args: RefereedArgs): Promise<RefereeOutcome> {
     const { loop, input, action, stands, mayChangeCourse } = args
     const { records, provider } = this.deps.referee
     const config = loop.config.referee
@@ -145,12 +150,15 @@ export class LoopReferee {
       this.deps.ledger?.resetsLeft(loop) !== 0
     ) {
       if (this.resetAnswer(loop) === 'approved') {
-        this.approved(held)
-        this.startsFresh(settled, held.record)
+        this.atomically(() => {
+          this.approved(held)
+          this.startsFresh(settled, held.record)
+        })
+        this.deps.changed(this.loopId)
         return PROCEED
       }
       if (held.record.at > this.startedAt) {
-        return this.askFirst(loop, describeAdvice(held.record))
+        return this.askFirst(args, describeAdvice(held.record))
       }
     }
     const judged = JSON.stringify([
@@ -165,6 +173,10 @@ export class LoopReferee {
     const progress = await loopProgressInput(args, earlier, this.deps)
     if (!progress) {
       return PROCEED
+    }
+    // nothing is paid for a decision that was called off meanwhile
+    if (!stands()) {
+      return { kind: 'overtaken' }
     }
     for (const { seq, record } of earlier.slice(-2)) {
       const next = settleRefereeOutcome(record, progress)
@@ -190,6 +202,7 @@ export class LoopReferee {
       attempt: attemptName(settled),
       meter: this.deps.meterFor?.({ loopId: this.loopId, reason: 'advice' }) ?? UNMETERED_CALLS,
       halt: args.halt,
+      accrue: this.accrue,
       now: this.now
     })
     const overtaken = !stands()
@@ -212,23 +225,26 @@ export class LoopReferee {
       !resetRefused &&
       advised.effective?.action === 'reset' &&
       handoffResets(loop) &&
-      loop.config.resetApproval === 'ask'
+      loop.config.resetApproval === 'ask' &&
+      this.resetAnswer(loop) !== 'approved'
     const record = resetRefused
       ? decide(['hard_cap'])
       : asksFirst
         ? decide(['approval_missing'])
         : advised
-    records.add(this.loopId, settled, record)
-    if (record.effective?.action === 'reset' && handoffResets(loop)) {
-      this.startsFresh(settled, record)
-    }
+    this.atomically(() => {
+      records.add(this.loopId, settled, record)
+      if (record.effective?.action === 'reset' && handoffResets(loop)) {
+        this.startsFresh(settled, record)
+      }
+    })
     this.deps.changed(this.loopId)
     if (resetRefused && action.kind === 'start-iteration') {
       // the rules only ask for help after a reset, which this loop can no longer make
       return { kind: 'escalate', detail: `${describeAdvice(record)}; no fresh starts are left` }
     }
     if (asksFirst && !overtaken && action.kind === 'start-iteration') {
-      return this.askFirst(loop, describeAdvice(record))
+      return this.askFirst(args, describeAdvice(record))
     }
     return overtaken ? { kind: 'overtaken' } : outcomeOf(record, action, handoffResets(loop))
   }
@@ -239,11 +255,34 @@ export class LoopReferee {
       : null
   }
 
-  private askFirst(loop: StoredLoop, why: string): RefereeOutcome {
+  private askFirst({ loop, input, mayChangeCourse }: RefereedArgs, why: string): RefereeOutcome {
     const { standings } = this.deps.agentServices ?? {}
-    return standings && this.resetAnswer(loop) !== 'declined'
-      ? { kind: 'ask', question: standings.askForReset(loop, why) }
-      : { kind: 'escalate', detail: `${why}; a fresh start needs your approval` }
+    if (!standings) {
+      return { kind: 'escalate', detail: `${why}; a fresh start needs your approval` }
+    }
+    if (this.resetAnswer(loop) !== 'declined') {
+      return { kind: 'ask', question: standings.askForReset(loop, why) }
+    }
+    const workedSince = input.history.filter(
+      ({ endReason, endedAt }) => endReason === 'settled' && endedAt > this.startedAt
+    ).length
+    // whoever kept the session gets as many iterations as any other work has to show a gain
+    return !mayChangeCourse && workedSince < LOOP_NO_PROGRESS_ITERATIONS
+      ? PROCEED
+      : {
+          kind: 'escalate',
+          detail: `${why}; you kept this session, and nothing got better since. Change the prompt or the goal, or let the loop start fresh sessions without asking`
+        }
+  }
+
+  /** Advice and what it costs are filed together or not at all. */
+  private atomically(write: () => void): void {
+    const { ledger } = this.deps
+    if (ledger) {
+      ledger.atomically(write)
+    } else {
+      write()
+    }
   }
 
   private approved({ seq, record }: LoopRefereeAdvice): void {
@@ -255,7 +294,6 @@ export class LoopReferee {
         veto: null,
         effective: { action, checkpoint, wake: null }
       })
-      this.deps.changed(this.loopId)
     }
   }
 

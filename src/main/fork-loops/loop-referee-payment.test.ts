@@ -78,6 +78,48 @@ it('charges a provider once, as an estimate that never touches the final check r
   expect(budgetOf(h).costMicros).toMatchObject({ spent: 1_020_000, held: 0 })
 })
 
+it('charges the time a provider takes once, and to no worker', async () => {
+  const h: Harness = advisedLoop(
+    async ({ input }) => {
+      h.state.clock += 30_000
+      return { costUsd: 0.02, recommendation: goOn(input) }
+    },
+    { maxIterations: 3, maxCostUsd: 2 }
+  )
+  scriptTurns(h, [{ costUsd: 0.1 }, { costUsd: 0.1 }, { costUsd: 0.1 }])
+  await h.run()
+
+  const calls = refereeCalls(h)
+  expect(calls.map(({ activeMs }) => activeMs)).toEqual([30_000, 30_000])
+  const workers = h.store.listIterations('loop-1').length * 1000
+  expect(budgetOf(h).activeMs).toMatchObject({ spent: 60_000 + workers, held: 0 })
+})
+
+it.each([
+  ['a pause', (h: Harness) => h.driver.requestPause(), 'paused'],
+  ['a stop', (h: Harness) => h.driver.requestStop('now'), 'stopped']
+])(
+  'starts no call when %s comes while its question is put together',
+  async (_name, halt, state) => {
+    const provider = answering(0.02)
+    const h = advisedLoop(provider, { maxIterations: 3, maxCostUsd: 2 })
+    scriptTurns(h, [{ costUsd: 0.5 }])
+    const recent = h.attempts.recent.bind(h.attempts)
+    vi.spyOn(h.attempts, 'recent').mockImplementation((...args) => {
+      // the end of an attempt reads them too, before anything is decided
+      if (h.store.listIterations('loop-1').at(-1)?.endReason === 'settled') {
+        halt(h)
+      }
+      return recent(...args)
+    })
+    await h.run()
+
+    expect(h.row().state).toBe(state)
+    expect(provider).not.toHaveBeenCalled()
+    expect(refereeCalls(h)).toEqual([])
+  }
+)
+
 it('refuses a call that the budget has nothing left for, and never makes it', async () => {
   const provider = answering(0.02)
   const h = advisedLoop(provider, { maxIterations: 5, maxCostUsd: 2 })
@@ -96,6 +138,7 @@ it('refuses a call that the budget has nothing left for, and never makes it', as
     attempt: '2.1',
     meter: h.deps.meterFor({ loopId: 'loop-1', reason: 'advice' }),
     halt: new AbortController().signal,
+    accrue: () => undefined,
     now: () => h.state.clock
   })
   expect(consultation).toMatchObject({

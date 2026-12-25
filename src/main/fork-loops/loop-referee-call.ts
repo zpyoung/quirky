@@ -34,6 +34,7 @@ export async function consultLoopReferee({
   attempt,
   meter,
   halt,
+  accrue,
   now
 }: {
   input: ProgressInput
@@ -42,6 +43,8 @@ export async function consultLoopReferee({
   meter: LoopCallMeter
   /** Aborts on a pause, a stop and on closing. */
   halt: AbortSignal
+  /** Moves the loop's clock on. The meter charges the call's own time. */
+  accrue(): void
   now(): number
 }): Promise<RefereeConsultation> {
   if (!provider) {
@@ -51,6 +54,7 @@ export async function consultLoopReferee({
   let payment: Promise<unknown> = Promise.resolve()
   const askPaid: RefereeProvider = async (request) => {
     const signal = AbortSignal.any([request.signal, halt])
+    accrue()
     const call = meter.run(
       { kind: 'referee', signalId: attempt, timeoutMs: PROVIDER_BOUNDS.timeMs },
       async (grant) => {
@@ -82,6 +86,7 @@ export async function consultLoopReferee({
   })
   // a call that ran out of time is given up before it is settled, and nothing may start until then
   await payment
+  accrue()
   return refusal === null
     ? consultation
     : { ...consultation, problem: 'allowance_spent', cost: { ...consultation.cost, usd: 0 } }
