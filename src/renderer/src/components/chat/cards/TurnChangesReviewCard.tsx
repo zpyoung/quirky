@@ -115,7 +115,7 @@ export function TurnChangesReviewCard({
   }
   const undo =
     review.undo && !expired && undoCapability === 'supported'
-      ? turnUndoRows(files, review.undo)
+      ? turnUndoRows(files, review.undo, revertedFiles)
       : null
   // With nothing of Pi's to list apart, the card stays one list.
   const sections = undo && undo.pi.length > 0 ? undo : null
@@ -126,6 +126,10 @@ export function TurnChangesReviewCard({
           undo.others.every((other) => other.reason === undefined || other.reason === reason)
         )
       : undefined
+  const allReverted =
+    files.length > 0 &&
+    revertedFiles.size === files.length &&
+    !(sections?.isOpen || sections?.pi.some(({ state }) => state === 'undone'))
   const small = (sections ? sections.pi.length + sections.others.length : files.length) <= 2
   const added = files.reduce((sum, file) => sum + (file.added ?? 0), 0)
   const removed = files.reduce((sum, file) => sum + (file.removed ?? 0), 0)
@@ -248,7 +252,7 @@ export function TurnChangesReviewCard({
           {wholeTurnReason && ` ${undoReasonWords(wholeTurnReason)}`}
         </TurnChangesCardNote>
       )}
-      {files.length > 0 && revertedFiles.size === files.length && !sections && (
+      {allReverted && (
         <TurnChangesCardNote>
           {translate('components.chat.cards.allChangesReverted', 'All changes were reverted.')}
         </TurnChangesCardNote>

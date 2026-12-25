@@ -7,14 +7,18 @@ const REVIEW = { commandRan: false, otherWriters: [], reverted: [] }
 describe('the two lists of a turn’s card', () => {
   it('puts a file both changed in each, and one git ignores in Pi’s', () => {
     const modified = (path: string) => ({ path, status: 'modified' as const })
-    const rows = turnUndoRows(['pi.ts', 'both.ts', 'other.ts', 'unsure.ts'].map(modified), {
-      files: [
-        { path: 'pi.ts', state: 'proven' },
-        { path: 'both.ts', state: 'undone', alsoChanged: true },
-        { path: 'ignored.env', state: 'left-alone', reason: 'overlap' },
-        { path: 'unsure.ts', state: 'unproven', reason: 'other-writer' }
-      ]
-    })
+    const rows = turnUndoRows(
+      ['pi.ts', 'both.ts', 'other.ts', 'unsure.ts'].map(modified),
+      {
+        files: [
+          { path: 'pi.ts', state: 'proven' },
+          { path: 'both.ts', state: 'undone', alsoChanged: true },
+          { path: 'ignored.env', state: 'left-alone', reason: 'overlap' },
+          { path: 'unsure.ts', state: 'unproven', reason: 'other-writer' }
+        ]
+      },
+      new Set()
+    )
 
     expect(rows.pi.map(({ file, isListed, state }) => [file.path, isListed, state])).toEqual([
       ['pi.ts', true, 'proven'],
@@ -29,9 +33,15 @@ describe('the two lists of a turn’s card', () => {
     expect(rows.isOpen).toBe(true)
   })
 
-  it('has nothing left to offer once every file is undone', () => {
-    const undo = { files: [{ path: 'pi.ts', state: 'undone' as const }] }
-    expect(turnUndoRows([], undo).isOpen).toBe(false)
+  it('has nothing left to offer once every file is undone or reverted', () => {
+    const undo = {
+      files: [
+        { path: 'pi.ts', state: 'undone' as const },
+        { path: 'both.ts', state: 'proven' as const }
+      ]
+    }
+    expect(turnUndoRows([], undo, new Set()).isOpen).toBe(true)
+    expect(turnUndoRows([], undo, new Set(['both.ts'])).isOpen).toBe(false)
   })
 })
 

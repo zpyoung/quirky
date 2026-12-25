@@ -197,11 +197,15 @@ describe('ChangesCard beside a host that may not judge checks', () => {
   })
 
   it('says once that changes without any checklist weren’t judged, and never beside one', async () => {
-    const changes = (turnId: string): AgentJournalTurnChangesItem => ({
+    const changes = (
+      turnId: string,
+      more: Partial<AgentJournalTurnChangesItem> = {}
+    ): AgentJournalTurnChangesItem => ({
       kind: 'turn-changes',
       turnId,
       source: 'git-tree',
-      files: [modified('src/retry.ts')]
+      files: [modified('src/retry.ts')],
+      ...more
     })
     const draw = (...rows: AgentJournalRenderItem[]) => {
       fakeHost.start({ capabilities: [AGENT_SESSION_CHECKLIST_CAPABILITY] })
@@ -223,6 +227,21 @@ describe('ChangesCard beside a host that may not judge checks', () => {
     ]
     draw(...rows)
     expect(await screen.findAllByText(/Quirky hasn’t judged these changes/)).toHaveLength(1)
+
+    cleanup()
+    // No check judges a file that git ignores, with or without a list of them.
+    const ignored = {
+      source: 'edit-tools' as const,
+      files: [modified('build/out.txt')],
+      review: { commandRan: false, otherWriters: [], reverted: [], unlisted: true as const }
+    }
+    const unlisted = draw(
+      userRow('u1', 1, 'write the build'),
+      journalRow('changes-1', 2, changes('turn-1', ignored))
+    )
+    await act(async () => {})
+    expect(unlisted).toHaveTextContent('1 file changed')
+    expect(unlisted).not.toHaveTextContent('Quirky hasn’t judged')
 
     cleanup()
     const listed = draw(

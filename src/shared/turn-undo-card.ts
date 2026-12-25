@@ -76,8 +76,13 @@ type TurnUndoRows = {
   isOpen: boolean
 }
 
-/** Splits a card into the two lists a person sees. A file that both changed is in both. */
-export function turnUndoRows(files: readonly TurnChangesFile[], undo: TurnUndoCard): TurnUndoRows {
+/** Splits a card into the two lists a person sees. A file that both changed is in both. `reverted`
+ *  has the paths whose every change was already reverted some other way. */
+export function turnUndoRows(
+  files: readonly TurnChangesFile[],
+  undo: TurnUndoCard,
+  reverted: ReadonlySet<string>
+): TurnUndoRows {
   const listed = new Map(files.map((file) => [file.path, file]))
   const byPath = new Map(undo.files.map((entry) => [entry.path, entry]))
   const fileOf = (path: string): TurnChangesFile => listed.get(path) ?? { path, status: 'modified' }
@@ -97,5 +102,9 @@ export function turnUndoRows(files: readonly TurnChangesFile[], undo: TurnUndoCa
     }
     return [{ file, ...(entry?.reason ? { reason: entry.reason } : {}) }]
   })
-  return { pi, others, isOpen: pi.some(({ state }) => state !== 'undone') }
+  return {
+    pi,
+    others,
+    isOpen: pi.some(({ file, state }) => state !== 'undone' && !reverted.has(file.path))
+  }
 }

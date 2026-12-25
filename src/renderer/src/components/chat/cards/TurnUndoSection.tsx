@@ -24,8 +24,10 @@ export function TurnUndoButton({
       type="button"
       variant={path === undefined ? 'outline' : 'ghost'}
       size="xs"
-      className="shrink-0"
-      disabled={isChecking || isWorking}
+      className="shrink-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+      disabled={isWorking}
+      // Not disabled while checking: that drops the focus the dialog gives back.
+      aria-disabled={isChecking}
       aria-busy={isChecking}
       {...(path === undefined
         ? {}

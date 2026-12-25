@@ -29,6 +29,9 @@ export type TurnChangesReview = {
   otherWriters: TurnChangesWriter[]
   /** Hunk ids and created files already reverted. */
   reverted: string[]
+  /** The turn's own list is empty: only Undo knows these files, as with ones git ignores. No check
+   *  judges them. */
+  unlisted?: true
   /** What Pi's own edit tools changed; absent from an older host, and when they changed nothing. */
   undo?: TurnUndoCard
 }
@@ -44,6 +47,7 @@ export const TurnChangesReviewSchema: z.ZodType<TurnChangesReview> = z.object({
     })
   ),
   reverted: z.array(z.string()),
+  unlisted: z.literal(true).optional().catch(undefined),
   // One this build can't read costs Undo, never the rest of the review.
   undo: TurnUndoCardSchema.optional().catch(undefined)
 })

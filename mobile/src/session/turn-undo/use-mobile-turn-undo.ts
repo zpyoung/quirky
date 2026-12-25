@@ -3,7 +3,10 @@ import type { TurnUndoCaller } from '../../../../src/shared/turn-undo-caller'
 import { TurnUndoFlow, type TurnUndoStep } from '../../../../src/shared/turn-undo-flow'
 import { MobileDecisionHostContext } from '../decisions/mobile-decision-host-context'
 
-export type MobileTurnUndo = Pick<TurnUndoFlow, 'start' | 'confirm' | 'again' | 'close'> & {
+export type MobileTurnUndo = Pick<
+  TurnUndoFlow,
+  'start' | 'confirm' | 'again' | 'close' | 'getStep'
+> & {
   step: TurnUndoStep
   /** False while the phone can't reach the computer that holds the files. */
   isOnline: boolean
@@ -29,6 +32,7 @@ export function useMobileTurnUndo(turnId: string): MobileTurnUndo {
     start,
     confirm,
     again,
-    close
+    close,
+    getStep: flow.getStep
   }
 }
