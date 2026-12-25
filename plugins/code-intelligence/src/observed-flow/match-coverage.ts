@@ -1,6 +1,5 @@
 import type { Known } from '@quirky/plugin-sdk/trajectory'
 import type { FlowStep } from '../flow/flow-contract'
-import type { ReadSpan } from '../observation/observation-contract'
 import type { ObservedRun } from '../observation/observations'
 import type { MatchAnswer, MatchedSpan, ObservedStep } from './match-contract'
 import type { RunEvidenceFiles } from './run-evidence-files'
@@ -13,8 +12,10 @@ type Coverage = MatchAnswer['coverage']
 type Instrumented = { places: ReadonlySet<string>; whole: Known<true> }
 
 /** The functions the programs of a run say they record, and whether that is all of them. */
-function instrumentedPlaces(files: RunEvidenceFiles, spans: readonly ReadSpan[]): Instrumented {
-  const recorded = new Set(spans.map(({ manifest }) => manifest))
+function instrumentedPlaces(
+  files: RunEvidenceFiles,
+  recorded: ObservedRun['manifests']
+): Instrumented {
   const places = new Set<string>()
   for (const steps of files.manifests.values()) {
     for (const one of [...steps.values()].flat()) {
@@ -23,7 +24,8 @@ function instrumentedPlaces(files: RunEvidenceFiles, spans: readonly ReadSpan[])
   }
   const named = [...recorded].flatMap((manifest) => manifest ?? [])
   const whole =
-    named.length === 0
+    // One program without a manifest could record any function.
+    recorded.size === 0 || recorded.has(null)
       ? { unknown: 'no_step_manifest' }
       : named.some((manifest) => !files.manifests.has(manifest))
         ? { unknown: 'step_manifest_not_given' }
@@ -36,7 +38,7 @@ export function observedSteps(
   steps: readonly FlowStep[],
   spans: readonly MatchedSpan[],
   files: RunEvidenceFiles,
-  recorded: readonly ReadSpan[]
+  recorded: ObservedRun['manifests']
 ): { steps: ObservedStep[]; coverage: Coverage['steps'] } {
   const { places, whole } = instrumentedPlaces(files, recorded)
   const byStep = new Map<string, { sure: string[]; unsure: string[] }>()

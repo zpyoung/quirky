@@ -15,6 +15,14 @@ function second() { b() }
 export function idle() {}
 `
 const B = 'export function b() {}\n'
+const START_AND_SILENT = `import { b } from './b'
+
+export function start() {
+  b()
+  silent()
+}
+function silent() { b() }
+`
 const TWIN = 'export function twin() {}\n'
 const FILES = {
   'src/a.ts': A,
@@ -117,6 +125,35 @@ const CASES: { attributes: Record<string, unknown>; parent?: number; match: obje
     match: { status: 'unmatched', reason: 'symbol_not_in_index' }
   }
 ]
+
+it('chooses nothing while another call or another declared place could be the one', async () => {
+  const { imported, match, recorded } = await matchedWorkspace({
+    files: { 'src/a.ts': START_AND_SILENT, 'src/b.ts': B }
+  })
+  const steps = JSON.stringify({
+    version: 1,
+    steps: [
+      { id: 'begin', path: 'src/a.ts', symbol: 'start' },
+      { id: 'begin', path: 'src/moved.ts', symbol: 'start' }
+    ]
+  })
+  const start = place('src/a.ts', 'start')
+  const text = recorded(
+    [
+      recordedSpan(1, at(START_AND_SILENT, symbol('start'))),
+      // `start` calls this one itself and through a function that records nothing.
+      recordedSpan(2, at(B, symbol('b')), { parentSpanId: spanId(1) }),
+      recordedSpan(3, { 'quirky.step.id': 'begin' })
+    ],
+    { 'quirky.steps.digest': sha256(steps) }
+  )
+  const answer = await match(await imported(text), { start, files: [{ text: steps }] })
+  expect(answer.spans.map((span) => span.match)).toMatchObject([
+    { status: 'explicit', place: start },
+    { status: 'ambiguous', reason: 'several_steps', place: place('src/b.ts', 'b') },
+    { status: 'ambiguous', reason: 'several_places', place: null, candidates: [start] }
+  ])
+})
 
 it('keeps what a run states, what was inferred and what stays open apart', async () => {
   const { imported, match, recorded } = await matchedWorkspace({ files: FILES })

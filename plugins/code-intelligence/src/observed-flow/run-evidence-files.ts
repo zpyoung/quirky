@@ -1,19 +1,18 @@
 import { SourceMap } from 'node:module'
 import { z } from 'zod'
 import { sha256 } from '../content-digest'
-import {
-  OBSERVATION_LIMITS,
-  type ReadSpan,
-  type RunFile
-} from '../observation/observation-contract'
+import { OBSERVATION_LIMITS, type RunFile } from '../observation/observation-contract'
 import { identifier, observedName } from '../observation/run-binding'
 import { RunFileUnreadable, runFileText } from '../observation/run-file'
+import type { RunSpans } from '../observation/span-records'
 import type { IndexContext } from '../refresh/index-context'
 import { relativePath } from '../refresh/index-view'
 import { RefreshCancelled, RefreshStopped } from '../refresh/workspace-source'
 import type { MatchAnswer, Place } from './match-contract'
 
 const MAX_SOURCES = 20_000
+
+type RecordedNames = Pick<RunSpans, 'manifests' | 'maps'>
 
 /** What an instrumented program says its step names stand for. */
 const stepManifest = z.strictObject({
@@ -95,17 +94,17 @@ export class RunEvidenceFiles {
   constructor(private readonly projectKey: string) {}
 
   /** A file nobody recorded says nothing about the run, whoever passes it. */
-  add(text: string, spans: readonly ReadSpan[]): void {
+  add(text: string, { manifests, maps }: RecordedNames): void {
     const digest = sha256(text)
     const manifest = observedName(this.projectKey, 'step_manifest', digest)
     const map = observedName(this.projectKey, 'source_map', digest)
-    if (spans.some((span) => span.manifest === manifest)) {
+    if (manifests.has(manifest)) {
       const { data } = stepManifest.safeParse(parsed(text))
       if (data) {
         this.manifests.set(manifest, this.placesByStep(data))
       }
       this.used.push({ use: 'step_manifest', ...(data ? {} : { reason: 'malformed' }) })
-    } else if (spans.some(({ source }) => source?.map === map)) {
+    } else if (maps.has(map)) {
       const { data } = sourceMap.safeParse(parsed(text))
       if (data) {
         this.maps.set(map, new PinnedSourceMap(data))
@@ -135,7 +134,7 @@ export async function readEvidenceFiles(
   projectKey: string,
   workspaceId: string,
   chosen: readonly RunFile[],
-  spans: readonly ReadSpan[]
+  recorded: RecordedNames
 ): Promise<RunEvidenceFiles> {
   const files = new RunEvidenceFiles(projectKey)
   const { exportBytes } = OBSERVATION_LIMITS
@@ -145,7 +144,7 @@ export async function readEvidenceFiles(
       if (Buffer.byteLength(text) > exportBytes) {
         files.used.push({ use: null, reason: 'oversized' })
       } else {
-        files.add(text, spans)
+        files.add(text, recorded)
       }
     } catch (error) {
       const known =

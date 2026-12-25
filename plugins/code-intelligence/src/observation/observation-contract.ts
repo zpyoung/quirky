@@ -97,7 +97,7 @@ export const observedSpan = z.strictObject({
   status: z.enum(['ok', 'error', 'unset']),
   operation: digestSchema.nullable(),
   step: digestSchema.nullable(),
-  /** The step manifest that defines `step`. */
+  /** The step manifest that the program says its step names come from. */
   manifest: digestSchema.nullable(),
   source: z
     .strictObject({

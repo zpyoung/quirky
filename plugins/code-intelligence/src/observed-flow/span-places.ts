@@ -71,7 +71,7 @@ export class PlaceFinder {
     if (!first) {
       return { basis: [], places: [], reason: 'no_source_evidence', stated: false }
     }
-    const stated = found.some(({ basis, places }) => STATED.has(basis) && places.length === 1)
+    const stated = found.some(({ basis, reason }) => STATED.has(basis) && reason === undefined)
     if (!second || first.places.length === 0 || second.places.length === 0) {
       const [used, other] = first.places.length > 0 || !second ? [first, second] : [second, first]
       const { basis, places } = used
@@ -115,7 +115,10 @@ export class PlaceFinder {
     const places = named.filter(
       ({ path, symbol }) => symbol !== null && this.modules.at(path)?.symbol(symbol) != null
     )
-    return this.described(basis, places, 'declared_place_not_in_index')
+    // That the index lacks one of several places doesn't make the other the right one.
+    return named.length > 1 && places.length === 1
+      ? { basis, places, reason: 'several_places' }
+      : this.described(basis, places, 'declared_place_not_in_index')
   }
 
   private recorded({ source }: ReadSpan): Found | null {

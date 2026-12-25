@@ -35,6 +35,7 @@ const streamRow = z.object({
 })
 const holeRow = z.object({ gap_from: z.number(), gap_to: z.number(), total: z.number() })
 const streamIdRow = z.object({ stream: z.string() })
+const nameRow = z.object({ name: z.string().nullable() })
 const importRow = z.object({
   export_digest: z.string(),
   imported_at: z.number(),
@@ -50,6 +51,9 @@ export type RunSpans = {
   unread: number
   /** Program instances that used one sequence number twice, so that their count orders nothing. */
   repeatedStreams: ReadonlySet<string>
+  /** Of the whole run, whatever part of it was asked for. Null stands for a span that names none. */
+  manifests: ReadonlySet<string | null>
+  maps: ReadonlySet<string | null>
 }
 
 /** The spans of each approval. The caller has checked the project and holds the transaction. */
@@ -222,7 +226,22 @@ export class SpanRecords {
       )
       .all(approvalId)
       .map((row) => streamIdRow.parse(row).stream)
-    return { spans, unread: total - spans.length, repeatedStreams: new Set(repeated) }
+    return {
+      spans,
+      unread: total - spans.length,
+      repeatedStreams: new Set(repeated),
+      manifests: this.names(approvalId, '$.manifest'),
+      maps: this.names(approvalId, '$.source.map')
+    }
+  }
+
+  private names(approvalId: string, field: string): Set<string | null> {
+    const rows = this.db
+      .prepare(
+        'SELECT DISTINCT json_extract(body, ?) AS name FROM observations WHERE approval_id = ?'
+      )
+      .all(field, approvalId)
+    return new Set(rows.map((row) => nameRow.parse(row).name))
   }
 
   private reader(approvalId: string): (body: string) => ReadSpan {

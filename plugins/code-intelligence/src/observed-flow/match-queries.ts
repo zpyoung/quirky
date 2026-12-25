@@ -82,7 +82,7 @@ async function matchRun(
   { context, store, budget: options }: MatchSource
 ): Promise<Whole> {
   const { workspaceId } = run.binding
-  const files = await readEvidenceFiles(context, projectKey, workspaceId, input.files, run.spans)
+  const files = await readEvidenceFiles(context, projectKey, workspaceId, input.files, run)
   const budget = new FlowBudget(options)
   const modules = new IndexedModules(store, partition, budget)
   const flow = await walkFlow('trace_flow', input, record, modules, budget)
@@ -113,7 +113,7 @@ async function matchRun(
     }
   })
   const { whole, ...ofSpans } = spanCoverage(run, spans)
-  const observed = observedSteps(flow.steps, spans, files, run.spans)
+  const observed = observedSteps(flow.steps, spans, files, run.manifests)
   const { attempts, failures } = attemptsAndFailures(spans)
   const shown = {
     attempts: fitting(attempts, ATTEMPT_BYTES),
@@ -124,6 +124,12 @@ async function matchRun(
   // The walk copied its limits before the spans were looked up.
   const reached = [...new Set([...limits, ...budget.limits])].sort()
   const exports = run.summary.imports.map(({ exportDigest }) => exportDigest)
+  const complete =
+    whole &&
+    run.unread === 0 &&
+    reached.length === 0 &&
+    typeof observed.coverage.instrumented === 'number' &&
+    spans.every(({ gaps }) => gaps.length === 0)
   const empty =
     flow.steps.length === 0
       ? (flow.reason ?? 'no_steps')
@@ -131,7 +137,7 @@ async function matchRun(
         ? 'no_spans'
         : undefined
   return {
-    status: empty ? 'empty' : whole && run.unread === 0 && reached.length === 0 ? 'ok' : 'partial',
+    status: empty ? 'empty' : complete ? 'ok' : 'partial',
     ...(empty ? { reason: empty } : {}),
     run: {
       approvalId: run.approvalId,

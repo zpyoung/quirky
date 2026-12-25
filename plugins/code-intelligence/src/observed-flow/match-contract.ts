@@ -47,7 +47,7 @@ const matchBasis = z.enum([
   'source_position',
   /** The same, after a source map whose sources are files of the index. */
   'source_map',
-  /** The span started inside another one, whose function calls only one of the candidates. */
+  /** The span started inside another one, whose function leads to it in only one way. */
   'parent_span'
 ])
 export type MatchBasis = z.infer<typeof matchBasis>
@@ -146,7 +146,10 @@ type Refusal = {
 export type MatchResult = Refusal | MatchAnswer
 
 export type MatchAnswer = {
-  /** `partial`: spans, instrumentation or index are known to be incomplete, or may be. */
+  /**
+   * `ok`: every span the programs made is here without a gap, and it is known which functions they
+   * record. That can still leave steps unknown. `partial`: part of that is missing or not known.
+   */
   status: 'ok' | 'partial' | 'empty'
   reason?: string
   matcher: typeof MATCHER

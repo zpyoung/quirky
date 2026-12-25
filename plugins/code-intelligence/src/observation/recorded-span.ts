@@ -178,7 +178,7 @@ export function readSpan(
       status,
       operation: named('operation', operation),
       step: named('step', step),
-      manifest: step === undefined ? null : manifest,
+      manifest,
       source,
       coverage: { status: missing.length > 0 ? 'partial' : 'complete', missing }
     },

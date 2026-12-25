@@ -416,11 +416,13 @@ A source map needs `sourcesContent`, and the text of a source must be that of a 
 | `ambiguous`    | Several places or steps fit, or the evidence contradicts itself. All are listed and none is chosen           |
 | `unmatched`    | `reason` says why. With `outside_flow` the `place` is known, but the flow around this start doesn't reach it |
 
-A span name, a method name alone and a time never match anything.
+A span name, a method name alone and a time never match anything. `parent_span` chooses a
+step only when no other function of the flow in between could have made the call without a span of its own.
 
 - **Steps.** `observed` means that a span ran in the function a step leads to, not that this call started it.
   `unknown` comes with a reason: `no_span` where the manifest names the function, `not_instrumented` where it doesn't,
-  and `instrumentation_unknown` without the manifest. **None of them means that the code didn't run.**
+  and `instrumentation_unknown` while the manifest of any program in the run is missing. **None of them means that
+  the code didn't run.**
 - **Order.** `startedAfter` lists the spans that started earlier, by `sequence` in one program, `parent` or `link`. Two
   spans without a path between them have no known order, and nothing says which one ended first. A number used twice
   (`repeated_sequence`) orders nothing, and parents and links that contradict each other (`conflicting_order`) are left out.
@@ -428,6 +430,8 @@ A span name, a method name alone and a time never match anything.
   `sequence` when one program only counted them, and `unordered` otherwise.
 - **Failures.** `reported_error` is what the program saw. The `effect` is always `uncertain`: after a lost answer the
   work may have been done.
+- **Status.** `ok` means that every span the programs made is here without a gap and that all of them named a step
+  manifest you passed. Steps can still be `unknown`. Anything less is `partial`.
 - **Coverage.** Spans held and `expected`, holes in each program's sequence, sampling, refused spans and steps by status
   stand beside each other. `expected` is unknown unless every program declared it.
 

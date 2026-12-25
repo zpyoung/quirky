@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest'
 import { z } from 'zod'
+import { sha256 } from '../content-digest'
 import { LOOP_START, LOOP_STEPS, LOOP_WORKSPACE } from '../fixtures/interrupted-loop'
 import { matchedWorkspace, orderRows } from '../fixtures/matched-run'
-import { recordedSpan, spanId, TRACE_ID } from '../fixtures/recorded-spans'
+import { exportOf, recordedBy, recordedSpan, spanId, TRACE_ID } from '../fixtures/recorded-spans'
 
 const SEND = { 'quirky.step.id': 'loop.send-prompt', 'quirky.operation.id': 'loop-1:1' }
 const endingAt = (milliseconds: number) => ({ endTimeUnixNano: `${milliseconds}000000` })
@@ -118,6 +119,41 @@ it('calls nothing observed when the program was not instrumented', async () => {
       spans: { held: 1, expected: { unknown: 'not_declared' } }
     }
   })
+})
+
+it('knows what was instrumented only when every program of the run said so', async () => {
+  const { call, imported, match } = await matchedWorkspace()
+  const steps = { 'quirky.steps.digest': sha256(LOOP_STEPS) }
+  const program = (name: string, span: unknown, attributes: Record<string, unknown> = {}) =>
+    recordedBy([span], {
+      'service.instance.id': name,
+      'quirky.coverage.expected': 1,
+      ...attributes
+    })
+  // It records no step, and still says that it could have.
+  const declaring = program('one', recordedSpan(1), steps)
+  const approvalId = await imported(exportOf(declaring))
+  const answer = await match(approvalId)
+  expect(answer).toMatchObject({
+    status: 'ok',
+    files: [{ use: 'step_manifest' }],
+    coverage: { steps: { unknown: 7, instrumented: 2 } }
+  })
+
+  const otherTrace = { traceId: 'c'.repeat(32) }
+  const silent = program('two', recordedSpan(1, {}, otherTrace))
+  await call('import_observations', { approvalId, export: { text: exportOf(silent) } })
+  // Also when only the spans of the program that did say so are asked for.
+  for (const input of [{}, { trace: answer.spans[0]?.trace }]) {
+    const mixed = await match(approvalId, input)
+    expect(mixed).toMatchObject({
+      status: 'partial',
+      coverage: { steps: { instrumented: { unknown: 'no_step_manifest' } } }
+    })
+    expect(mixed.steps.map(({ observation }) => observation.reason)).not.toContain(
+      'not_instrumented'
+    )
+  }
 })
 
 it('binds a run to the build it recorded and to no other', async () => {
