@@ -966,7 +966,8 @@ approval.
 
 `comparisonBasisKey(basis)` groups candidates that may be compared. It is `null` when a basis value is
 unrecorded. `@quirky/plugin-sdk/objective-comparison-fixtures` exports data-only comparison and
-selection cases. Run them in each consumer. No Quirky host or plugin uses this comparison yet.
+selection cases. Run them in each consumer. The Evaluations plugin
+checks its experiment plans and verdicts with this comparison, but nothing in the app starts one yet.
 
 ## Shared budget reservations
 
