@@ -3,7 +3,12 @@ import type { DelegatedWork } from '../../packages/plugin-sdk/child-tasks'
 import type { ChildSessionEvidence, ChildSessionsPort } from './plugin-child-task-owner'
 import { operationKey } from './plugin-operation-file'
 import type { PluginSessionEvidence } from './plugin-session-evidence'
-import { launchedTerminal, readTerminalAgent, readTerminals } from './plugin-session-inventory'
+import {
+  isAsleep,
+  launchedTerminal,
+  readTerminalAgent,
+  readTerminals
+} from './plugin-session-inventory'
 import type { LaunchRow, StartedSession } from './plugin-session-launches'
 import type { PluginSessionRuntime } from './plugin-session-runtime'
 
@@ -65,7 +70,7 @@ export function childSessions(
         : evidence.terminalExited(session.handle)
     ) {
       // Opening its pane resumes a sleeping agent, so it may still write to its workspace.
-      return session.paneKey && host.isAsleep(workspaceId, session.paneKey) ? UNVERIFIABLE : EXITED
+      return isAsleep(host, session, workspaceId) ? UNVERIFIABLE : EXITED
     }
     if (!match || match.verdict === 'unverifiable') {
       return UNVERIFIABLE

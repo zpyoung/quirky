@@ -354,6 +354,33 @@ it.each(['active', 'idle', 'waiting', 'unavailable'] as const)(
   }
 )
 
+it.each(['active', 'stopped'] as const)(
+  'replaces the sleeping coordinator of %s WRK2-9 only once its terminal is closed',
+  async (status) => {
+    const f = await fixture()
+    f.ws.status = status
+    f.db.updateWorkstreamCas(f.ws, f.ws.revision)
+    vi.mocked(f.sessions.inspect).mockResolvedValueOnce({
+      found: true,
+      state: 'ended',
+      workspaceId: f.ws.homeWorkspaceId,
+      hostId: 'local',
+      waitingReason: null,
+      asleep: true
+    })
+    expect(await f.coordination.restartOrchestrator(f.input)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining('close that terminal and restart again')
+    })
+    expect(f.sessions.launch).not.toHaveBeenCalled()
+
+    const { revision } = f.db.getWorkstream(f.ws.projectKey, f.ws.id)!
+    expect(
+      await f.coordination.restartOrchestrator({ ...f.input, expectedRevision: revision })
+    ).toMatchObject({ ok: true, sessionId: 'replacement' })
+  }
+)
+
 it.each([false, true])(
   'restarts reopened WRK2-9 after close, with cleared member worktrees: %s',
   async (cleared) => {

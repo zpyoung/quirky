@@ -618,7 +618,7 @@ A [job waiting for a CI check](../../tests/e2e/recovery/check-wait-exits.unit.te
 evidence was saved, between evidence and wake, and after the wake. Each time the engine applied the result once
 and no agent started. A branch force-pushed while the host was off got no wake. The provider is a fixture. **Fixture**
 
-Two results sit outside the table:
+Three results sit outside the table:
 
 - **Loops.** A send that fails after writing delivers one prompt and pauses the loop. One that fails before writing
   is retried and delivers one. Both also [record spans](../../tests/e2e/recovery/loop-send-spans.unit.test.ts),
@@ -626,6 +626,12 @@ Two results sit outside the table:
   [Code Intelligence plugin](../../plugins/code-intelligence/README.md#observed-paths) matches them to the source.
 - **Restart, pressed by the owner.** If the host exits before a direct Workstream's first session is titled,
   Restart starts a second one. Once it has its title, Restart finds it and refuses.
+- **A coordinator or liaison asleep in its terminal** isn't replaced while opening the terminal would resume
+  it. Restart refuses and names the terminal to open or close, and a liaison whose start is repeated is kept.
+  `sessions.stop` closes the terminal, and fails if it can't find it. **Tests**:
+  [workstream-restart.test.ts](../../plugins/workstreams/src/tests/workstream-restart.test.ts),
+  [plugin-session-inspect.test.ts](../../src/main/plugins/plugin-session-inspect.test.ts). **Fixture**:
+  [liaison-launch.unit.test.ts](../../tests/e2e/recovery/liaison-launch.unit.test.ts).
 
 ### An owner's answer
 

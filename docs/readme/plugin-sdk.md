@@ -535,7 +535,8 @@ call that rejects instead of returning `refused` has an unknown outcome: show it
 and do not retry under a new id.
 
 `ctx.sessions.inspect` adds `asleep: true` to `ended` when the agent's process has stopped but
-opening its terminal resumes it. Starting a new agent then leaves the user with two.
+opening its terminal resumes it. Starting a new agent then leaves the user with two. `stop` closes
+that terminal. It rejects if the host can't find the terminal, and says that the user has to close it.
 
 With `sessions.directory@1`:
 

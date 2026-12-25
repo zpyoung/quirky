@@ -48,6 +48,12 @@ async function startedAgent() {
     writable: true
   }
   const now = { listed: [terminal], fresh: [terminal], isFreshRead: true, isRunning: true }
+  const closeTab = () => {
+    session.tabsByWorktree[WORKTREE] = []
+    session.terminalLayoutsByTabId = {}
+    session.unifiedTabs = { [WORKTREE]: [] }
+    session.tabGroups = { [WORKTREE]: [] }
+  }
   const { host } = fakeSessionHost()
   host.call = async (method, params) => {
     switch (method) {
@@ -64,6 +70,11 @@ async function startedAgent() {
           ok: true,
           result: { agentStatus: { isRunningAgent: now.isRunning, status: 'idle' } }
         }
+      // Closing a sleeping pane ends no process.
+      case 'terminal.close':
+        now.listed = []
+        closeTab()
+        return { ok: true, result: { close: { ptyKilled: false } } }
       default: {
         const isFresh = JSON.stringify(params).includes('requireFreshPtyLiveness')
         return isFresh && !now.isFreshRead
@@ -109,6 +120,7 @@ async function startedAgent() {
   return {
     now,
     inspect: () => dispatch('sessions.inspect', { sessionId: 'term-1' }),
+    stop: () => dispatch('sessions.stop', { operationId: 'stop-1', sessionId: 'term-1' }),
     stopProcess: () => {
       now.listed = []
       now.fresh = []
@@ -129,12 +141,7 @@ async function startedAgent() {
         }
       }
     },
-    closeTab: () => {
-      session.tabsByWorktree[WORKTREE] = []
-      session.terminalLayoutsByTabId = {}
-      session.unifiedTabs = { [WORKTREE]: [] }
-      session.tabGroups = { [WORKTREE]: [] }
-    }
+    closeTab
   }
 }
 
@@ -148,6 +155,24 @@ it('says an agent whose pane resumes it is asleep, and only while nothing runs t
 
   closeTab()
   expect(await inspect()).not.toHaveProperty('asleep')
+})
+
+it('stops a sleeping agent by closing its pane', async () => {
+  const { now, inspect, stop, sleep } = await startedAgent()
+  sleep()
+  now.fresh = []
+  expect(await stop()).toEqual({ status: 'stopped' })
+  expect(await inspect()).not.toHaveProperty('asleep')
+})
+
+it('never calls a sleeping agent stopped while a pane it could not find still resumes it', async () => {
+  const { stop, sleep, stopProcess, closeTab } = await startedAgent()
+  sleep()
+  stopProcess()
+  await expect(stop()).rejects.toThrow('Close that terminal, then try again.')
+
+  closeTab()
+  expect(await stop()).toEqual({ status: 'stopped' })
 })
 
 it('calls an agent ended without a word on sleep once it left its shell', async () => {

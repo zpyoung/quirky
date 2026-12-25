@@ -5,7 +5,6 @@ import { z } from 'zod'
 import { isAgentLaunchResult } from '../../shared/agent-launch-intent'
 import { AgentSendResultSchema } from '../../shared/agent-send-wait-contract'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../shared/constants'
-import { describeUnconfirmedAgentStop } from '../../shared/pty-liveness-verdict'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
 import { isTuiAgent } from '../../shared/tui-agent-config'
 import { isTuiAgentEnabled, pickTuiAgent } from '../../shared/tui-agent-selection'
@@ -18,6 +17,7 @@ import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import { operationFile, operationKey } from './plugin-operation-file'
 import {
+  isAsleep,
   launchedTerminal,
   openSessions,
   readTerminalAgent,
@@ -33,6 +33,7 @@ import {
 } from './plugin-session-launches'
 import { installPluginSessionCloseGuard } from './plugin-session-close-guard'
 import { pluginSessionRuntime, type PluginSessionRuntime } from './plugin-session-runtime'
+import { stopTerminal } from './plugin-session-terminal-stop'
 import { agentStarts, reviewedPermissionOption, startsAsReviewed } from './plugin-session-starts'
 import {
   pluginFolderPath,
@@ -45,14 +46,6 @@ import { pluginSessionEvidence, type PluginSessionEvidence } from './plugin-sess
 
 const LAUNCH_GRACE_MS = 60_000
 const OUTCOME_UNKNOWN = /agent_session_operation_(unknown|conflict|expired)/
-
-const terminalCloseReceipt = z.object({
-  close: z.object({
-    ptyKilled: z.boolean(),
-    ptyStopVerdict: z.enum(['live', 'unverifiable']).optional(),
-    ptyStopReason: z.string().optional()
-  })
-})
 
 type Refusal = Extract<SessionLaunchResult, { status: 'refused' }>
 
@@ -291,9 +284,7 @@ export function sessionsOwner(
     })
     const stopped = () => ({
       ...of('ended'),
-      ...(session.paneKey && host.isAsleep(workspaceId, session.paneKey)
-        ? { asleep: true as const }
-        : {})
+      ...(isAsleep(host, session, workspaceId) ? { asleep: true as const } : {})
     })
     if (session.surface === 'chat') {
       const chat = (await host.chats()).find((c) => c.sessionId === session.sessionId)
@@ -371,10 +362,11 @@ export function sessionsOwner(
     },
 
     async stop(pluginKey, params) {
-      const session = (await findLaunched(pluginKey, params.projectKey, params.sessionId))?.session
-      if (!session) {
+      const found = await findLaunched(pluginKey, params.projectKey, params.sessionId)
+      if (!found) {
         return { status: 'not_found' }
       }
+      const { row, session } = found
       if (session.surface === 'chat') {
         // a hidden tab is no proof: a close hides it before the process has exited.
         if ((await host.chats()).some((c) => c.sessionId === session.sessionId)) {
@@ -382,20 +374,7 @@ export function sessionsOwner(
         }
         return { status: 'stopped' }
       }
-      // absent only counts from a fresh process listing; this throws without one.
-      const running = async () => launchedTerminal(host, session, await readFreshTerminals(host))
-      const match = launchedTerminal(host, session, await readTerminals(host)) ?? (await running())
-      if (match) {
-        const response = await host.call('terminal.close', { terminal: match.handle })
-        if (!response.ok) {
-          throw new Error(response.message)
-        }
-        const close = terminalCloseReceipt.safeParse(response.result).data?.close
-        // a close also answers when the tab is gone but its process could not be ended.
-        if (!close?.ptyKilled && (await running())) {
-          throw new Error(describeUnconfirmedAgentStop(close ?? {}))
-        }
-      }
+      await stopTerminal(host, session, row.workspaceId)
       return { status: 'stopped' }
     },
 

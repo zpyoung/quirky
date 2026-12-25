@@ -118,11 +118,12 @@ export async function repeatLaunch(
   if (launched.status === 'refused') {
     return launched
   }
-  const { state } = await ports.sessions.inspect({
+  const { state, asleep } = await ports.sessions.inspect({
     projectKey: ws.projectKey,
     sessionId: launched.sessionId
   })
-  if (state !== 'ended' && state !== 'missing') {
+  // opening its terminal resumes a sleeping liaison, so it is kept, not replaced.
+  if (asleep || (state !== 'ended' && state !== 'missing')) {
     return launched
   }
   // a listing can miss a running terminal; stopping throws unless it can tell, so nothing starts.

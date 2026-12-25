@@ -100,6 +100,15 @@ export function launchedTerminal(
   )
 }
 
+/** Whether opening its pane resumes the session. Only counts while nothing runs there. */
+export function isAsleep(
+  host: PluginSessionRuntime,
+  { paneKey }: { paneKey: string | null },
+  workspaceId: string
+): boolean {
+  return paneKey !== null && host.isAsleep(workspaceId, paneKey)
+}
+
 function workspaceName(store: Store, workspaceId: string, worktreePath?: string): string {
   const folder = store.getFolderWorkspaces().find((f) => f.id === workspaceId)
   if (folder) {

@@ -43,6 +43,15 @@ A worker that `scope.startWorker` started and that ends without being stopped is
 - **Not noticed:** a chat whose tab is still open, even if its agent crashed or stopped working, because the host reads it as idle. Neither is an agent that sleeps in its terminal, because opening the terminal resumes it, nor a worker on another host or one the host has no launch record of.
 - **Can be wrong:** a terminal whose agent the host doesn't recognize twice in a row counts as ended. A one-off scope closes that terminal before its next worker starts.
 
+### When the coordinator or liaison is asleep
+
+An agent asleep in its terminal resumes when you open that terminal, so Workstreams doesn't start another one beside it.
+
+- **Coordinator:** Restart agent starts nothing in an active workstream and says which terminal to open. To replace the coordinator, close that terminal and restart again. In a stopped workstream, Restart agent closes the terminal itself.
+- **Liaison:** a sleeping one is kept when you turn the liaison on again after a start whose answer was lost. Turning the liaison off closes its terminal.
+- **A terminal the host can't find** isn't treated as closed. Turning the liaison off, closing the workstream or restarting then fails and asks you to close it yourself.
+- **An older host** doesn't say that an agent is asleep, so there it counts as ended.
+
 ## Independent Build & Verification
 
 ```sh
