@@ -22,8 +22,11 @@ export const SOURCE_SNAPSHOT_LIMITS = {
 } as const
 
 // macOS volumes ignore case, so `.GIT/config` names the same file as `.git/config`.
+export const namesRepositoryMetadata = (path: string): boolean =>
+  path.split(/[\\/]/).some((segment) => segment.toLowerCase() === '.git')
+
 export const sourceRelativePath = snapshotRelativePath.refine(
-  (value) => !value.split(/[\\/]/).some((segment) => segment.toLowerCase() === '.git'),
+  (value) => !namesRepositoryMetadata(value),
   'must not name repository metadata'
 )
 const contentDigest = z.string().regex(/^[a-f0-9]{64}$/)

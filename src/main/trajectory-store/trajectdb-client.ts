@@ -3,6 +3,7 @@ import {
   FetchResponseBodyTooLargeError,
   readFetchResponseTextWithinLimit
 } from '../../shared/fetch-response-body'
+import { parseRetryAfterHeaderMs } from '../../shared/retry-after-header'
 import type { TrajectoryStoreReason } from '../../shared/trajectory-store-status'
 
 // Enough for one page of the largest events the contract allows.
@@ -68,13 +69,6 @@ const IngestResult = z
     rejected: partialSuccess?.rejectedSpans ?? 0
   }))
 
-/** Seconds or a date, as HTTP allows. */
-function retryAfterMs(response: Response): number | null {
-  const header = response.headers.get('retry-after')
-  const wait = Number(header) * 1000 || Date.parse(header ?? '') - Date.now()
-  return wait > 0 ? wait : null
-}
-
 function isRefused(error: unknown): boolean {
   const cause = error instanceof Error ? error.cause : null
   return (
@@ -122,7 +116,8 @@ export function createTrajectdbClient(port: number, apiKey: string): TrajectdbCl
       return {
         status: response.status,
         body: await readFetchResponseTextWithinLimit(response, MAX_RESPONSE_BYTES),
-        retryAfterMs: retryAfterMs(response)
+        // Whoever waits decides the longest wait.
+        retryAfterMs: parseRetryAfterHeaderMs(response.headers.get('retry-after'), Infinity)
       }
     } catch (error) {
       signal?.throwIfAborted()

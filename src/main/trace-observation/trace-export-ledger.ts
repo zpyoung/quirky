@@ -1,4 +1,5 @@
 import type { TrajectoryEvent } from '../../packages/plugin-sdk/trajectory'
+import { withReentrantImmediateTransaction } from '../fork-heimdall/transaction-scope'
 import type Database from '../sqlite/sync-database'
 import { heldTraceEvent, integer } from './trace-event-row'
 import type { HeldTraceEvent } from './trace-store-adapter'
@@ -90,16 +91,19 @@ export class TraceExportLedger {
     position: number,
     { delivered = 0, refused = 0, unsent = 0 }: Partial<ExportTally>
   ): void {
-    this.begin(store, collection)
-    this.db
-      .prepare('UPDATE export_position SET position = ? WHERE store = ? AND collection = ?')
-      .run(position, store, collection)
-    this.db
-      .prepare(
-        `UPDATE export_tally SET delivered = delivered + ?, refused = refused + ?, unsent = unsent + ?
-         WHERE store = ? AND collection = ?`
-      )
-      .run(delivered, refused, unsent, store, collection)
+    // A quit in between would move past events that no count then has.
+    withReentrantImmediateTransaction(this.db, () => {
+      this.begin(store, collection)
+      this.db
+        .prepare('UPDATE export_position SET position = ? WHERE store = ? AND collection = ?')
+        .run(position, store, collection)
+      this.db
+        .prepare(
+          `UPDATE export_tally SET delivered = delivered + ?, refused = refused + ?, unsent = unsent + ?
+           WHERE store = ? AND collection = ?`
+        )
+        .run(delivered, refused, unsent, store, collection)
+    })
   }
 
   /** Call while the event is still there. */

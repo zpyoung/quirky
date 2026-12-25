@@ -1544,6 +1544,17 @@
       "runId": 51805684514,
       "specs": ["tests/e2e/project-resources-capture.spec.ts", "tests/e2e/system-explorer.spec.ts"],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "behavior-in-turns-and-reviews",
+      "sourceSha": "21d5fe784363d82be2e8fb4b18f81cfec7a4a48d",
+      "runId": 51808745331,
+      "specs": [
+        "tests/e2e/review-behavior.spec.ts",
+        "tests/e2e/system-explorer-comparison.spec.ts",
+        "tests/e2e/turn-behavior-review.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
