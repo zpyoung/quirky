@@ -109,15 +109,21 @@ export class WatcherRunnerGateLifecycle {
     trace.declined = 'considered' in decision ? decision.considered : []
     if (!decision.action) {
       // recording a deviation reschedules immediately so the owner wakes on its own cadence,
-      // not whatever idle-pacing tier the kind would otherwise pick for plain watching
+      // not whatever idle-pacing tier the kind would otherwise pick for plain watching; the kind
+      // re-derives the same deviation every tick, so a repeat must not
       let deviationRecorded = false
       if ('deviation' in decision && runner.enrollment.owner) {
-        recordDeviation(
+        const existingEventIds = new Set(
+          this.dependencies.ledgerStore
+            .read(runner.enrollment.watcherId)
+            .entries.map((entry) => entry.eventId)
+        )
+        const recorded = recordDeviation(
           { ledgerStore: this.dependencies.ledgerStore, now: this.now, createId: this.createId },
           runner.enrollment.watcherId,
           decision.deviation
         )
-        deviationRecorded = true
+        deviationRecorded = !existingEventIds.has(recorded.eventId)
       }
       this.actions.settleAbsentDispatches(runner, absentDispatches)
       ledger = this.dependencies.ledgerStore.read(runner.enrollment.watcherId)

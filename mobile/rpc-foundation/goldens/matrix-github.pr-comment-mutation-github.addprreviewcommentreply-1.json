@@ -10,43 +10,6 @@
         "ok": false
       }
     },
-    "14120b04af8e": {
-      "name": "github.project.updateIssueCommentBySlug#1",
-      "ordinal": 7,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.project.updateIssueCommentBySlug"
-        },
-        {
-          "name": "params",
-          "value": {
-            "body": "edited",
-            "commentId": 55,
-            "owner": "owner",
-            "repo": "repo"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-4",
-          "ok": true,
-          "result": {
-            "ok": true
-          }
-        }
-      }
-    },
     "142b1e3b6b70": {
       "reply": {
         "error": "outer refused",
@@ -198,6 +161,16 @@
       }
     },
     "44136fa355b3": {},
+    "5505f81f0985": {
+      "name": "github.project.updateIssueCommentBySlug#1",
+      "ordinal": 8,
+      "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"github.project.updateIssueCommentBySlug\",\"params\":{\"owner\":\"owner\",\"repo\":\"repo\",\"commentId\":55,\"body\":\"edited\",\"accountRepo\":{\"repo\":\"id:repo-9\"}}}"
+    },
+    "562e107f63df": {
+      "name": "github.project.deleteIssueCommentBySlug#1",
+      "ordinal": 10,
+      "json": "{\"id\":\"frame-5\",\"deviceToken\":\"recording-device\",\"method\":\"github.project.deleteIssueCommentBySlug\",\"params\":{\"owner\":\"owner\",\"repo\":\"repo\",\"commentId\":55,\"accountRepo\":{\"repo\":\"id:repo-9\"}}}"
+    },
     "58627406aba1": {
       "name": "github.addPRReviewCommentReply#1",
       "ordinal": 2,
@@ -452,6 +425,46 @@
         "ok": false
       }
     },
+    "961e45197d6c": {
+      "name": "github.project.updateIssueCommentBySlug#1",
+      "ordinal": 7,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.project.updateIssueCommentBySlug"
+        },
+        {
+          "name": "params",
+          "value": {
+            "accountRepo": {
+              "repo": "id:repo-9"
+            },
+            "body": "edited",
+            "commentId": 55,
+            "owner": "owner",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-4",
+          "ok": true,
+          "result": {
+            "ok": true
+          }
+        }
+      }
+    },
     "9b11c35201cd": {
       "name": "github.addPRReviewCommentReply#1",
       "ordinal": 1,
@@ -508,42 +521,6 @@
       },
       "root-comment": {
         "ok": true
-      }
-    },
-    "a07493bedc8a": {
-      "name": "github.project.deleteIssueCommentBySlug#1",
-      "ordinal": 9,
-      "args": [
-        {
-          "name": "method",
-          "value": "github.project.deleteIssueCommentBySlug"
-        },
-        {
-          "name": "params",
-          "value": {
-            "commentId": 55,
-            "owner": "owner",
-            "repo": "repo"
-          }
-        },
-        {
-          "name": "options",
-          "value": {
-            "$rpc": "absent"
-          }
-        }
-      ],
-      "settlement": {
-        "status": "fulfilled",
-        "startedAt": 0,
-        "settledAt": 0,
-        "value": {
-          "id": "frame-5",
-          "ok": true,
-          "result": {
-            "ok": true
-          }
-        }
       }
     },
     "a197c20578aa": {
@@ -679,11 +656,6 @@
         }
       }
     },
-    "aaea0ed8039c": {
-      "name": "github.project.updateIssueCommentBySlug#1",
-      "ordinal": 8,
-      "json": "{\"id\":\"frame-4\",\"deviceToken\":\"recording-device\",\"method\":\"github.project.updateIssueCommentBySlug\",\"params\":{\"owner\":\"owner\",\"repo\":\"repo\",\"commentId\":55,\"body\":\"edited\"}}"
-    },
     "ac81845257b6": {
       "reply": {
         "error": "Request failed: github.addPRReviewCommentReply",
@@ -695,11 +667,6 @@
       "root-comment": {
         "ok": true
       }
-    },
-    "b038a4dffade": {
-      "name": "github.project.deleteIssueCommentBySlug#1",
-      "ordinal": 10,
-      "json": "{\"id\":\"frame-5\",\"deviceToken\":\"recording-device\",\"method\":\"github.project.deleteIssueCommentBySlug\",\"params\":{\"owner\":\"owner\",\"repo\":\"repo\",\"commentId\":55}}"
     },
     "b3ae95f45617": {
       "edit-comment": {
@@ -860,6 +827,45 @@
       },
       "root-comment": {
         "ok": true
+      }
+    },
+    "c67facf0843a": {
+      "name": "github.project.deleteIssueCommentBySlug#1",
+      "ordinal": 9,
+      "args": [
+        {
+          "name": "method",
+          "value": "github.project.deleteIssueCommentBySlug"
+        },
+        {
+          "name": "params",
+          "value": {
+            "accountRepo": {
+              "repo": "id:repo-9"
+            },
+            "commentId": 55,
+            "owner": "owner",
+            "repo": "repo"
+          }
+        },
+        {
+          "name": "options",
+          "value": {
+            "$rpc": "absent"
+          }
+        }
+      ],
+      "settlement": {
+        "status": "fulfilled",
+        "startedAt": 0,
+        "settledAt": 0,
+        "value": {
+          "id": "frame-5",
+          "ok": true,
+          "result": {
+            "ok": true
+          }
+        }
       }
     },
     "c6e854dae600": {
@@ -1153,8 +1159,8 @@
       {
         "id": "pr-comment-mutation.normal:edit-comment",
         "observation": {
-          "sender": ["b9fd8579bf37", "a780f3a81230", "a80b00127a67", "14120b04af8e"],
-          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "aaea0ed8039c"],
+          "sender": ["b9fd8579bf37", "a780f3a81230", "a80b00127a67", "961e45197d6c"],
+          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "5505f81f0985"],
           "settlements": {
             "reply": "fbc958e4d46e",
             "root-comment": "fbc958e4d46e",
@@ -1172,15 +1178,15 @@
             "b9fd8579bf37",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "a07493bedc8a"
+            "961e45197d6c",
+            "c67facf0843a"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",
@@ -1235,8 +1241,8 @@
       {
         "id": "pr-comment-mutation.result-absent:edit-comment",
         "observation": {
-          "sender": ["33f30011538d", "a780f3a81230", "a80b00127a67", "14120b04af8e"],
-          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "aaea0ed8039c"],
+          "sender": ["33f30011538d", "a780f3a81230", "a80b00127a67", "961e45197d6c"],
+          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "5505f81f0985"],
           "settlements": {
             "reply": "fbc958e4d46e",
             "root-comment": "fbc958e4d46e",
@@ -1254,15 +1260,15 @@
             "33f30011538d",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "a07493bedc8a"
+            "961e45197d6c",
+            "c67facf0843a"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",
@@ -1317,8 +1323,8 @@
       {
         "id": "pr-comment-mutation.result-null:edit-comment",
         "observation": {
-          "sender": ["b4c5d2d0de37", "a780f3a81230", "a80b00127a67", "14120b04af8e"],
-          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "aaea0ed8039c"],
+          "sender": ["b4c5d2d0de37", "a780f3a81230", "a80b00127a67", "961e45197d6c"],
+          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "5505f81f0985"],
           "settlements": {
             "reply": "fbc958e4d46e",
             "root-comment": "fbc958e4d46e",
@@ -1336,15 +1342,15 @@
             "b4c5d2d0de37",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "a07493bedc8a"
+            "961e45197d6c",
+            "c67facf0843a"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",
@@ -1399,8 +1405,8 @@
       {
         "id": "pr-comment-mutation.inner-ok-missing:edit-comment",
         "observation": {
-          "sender": ["5c0971fa31f0", "a780f3a81230", "a80b00127a67", "14120b04af8e"],
-          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "aaea0ed8039c"],
+          "sender": ["5c0971fa31f0", "a780f3a81230", "a80b00127a67", "961e45197d6c"],
+          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "5505f81f0985"],
           "settlements": {
             "reply": "fbc958e4d46e",
             "root-comment": "fbc958e4d46e",
@@ -1418,15 +1424,15 @@
             "5c0971fa31f0",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "a07493bedc8a"
+            "961e45197d6c",
+            "c67facf0843a"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fbc958e4d46e",
@@ -1481,8 +1487,8 @@
       {
         "id": "pr-comment-mutation.inner-false-string-error:edit-comment",
         "observation": {
-          "sender": ["9b11c35201cd", "a780f3a81230", "a80b00127a67", "14120b04af8e"],
-          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "aaea0ed8039c"],
+          "sender": ["9b11c35201cd", "a780f3a81230", "a80b00127a67", "961e45197d6c"],
+          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "5505f81f0985"],
           "settlements": {
             "reply": "9f00dd54ba64",
             "root-comment": "fbc958e4d46e",
@@ -1500,15 +1506,15 @@
             "9b11c35201cd",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "a07493bedc8a"
+            "961e45197d6c",
+            "c67facf0843a"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "9f00dd54ba64",
@@ -1563,8 +1569,8 @@
       {
         "id": "pr-comment-mutation.inner-false-object-error:edit-comment",
         "observation": {
-          "sender": ["d38f3568f4ce", "a780f3a81230", "a80b00127a67", "14120b04af8e"],
-          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "aaea0ed8039c"],
+          "sender": ["d38f3568f4ce", "a780f3a81230", "a80b00127a67", "961e45197d6c"],
+          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "5505f81f0985"],
           "settlements": {
             "reply": "9f00dd54ba64",
             "root-comment": "fbc958e4d46e",
@@ -1582,15 +1588,15 @@
             "d38f3568f4ce",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "a07493bedc8a"
+            "961e45197d6c",
+            "c67facf0843a"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "9f00dd54ba64",
@@ -1645,8 +1651,8 @@
       {
         "id": "pr-comment-mutation.outer-refused:edit-comment",
         "observation": {
-          "sender": ["7df4f4d9e426", "a780f3a81230", "a80b00127a67", "14120b04af8e"],
-          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "aaea0ed8039c"],
+          "sender": ["7df4f4d9e426", "a780f3a81230", "a80b00127a67", "961e45197d6c"],
+          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "5505f81f0985"],
           "settlements": {
             "reply": "1b2778bf67a2",
             "root-comment": "fbc958e4d46e",
@@ -1664,15 +1670,15 @@
             "7df4f4d9e426",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "a07493bedc8a"
+            "961e45197d6c",
+            "c67facf0843a"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "1b2778bf67a2",
@@ -1727,8 +1733,8 @@
       {
         "id": "pr-comment-mutation.outer-refused-no-message:edit-comment",
         "observation": {
-          "sender": ["6a53e0fd9198", "a780f3a81230", "a80b00127a67", "14120b04af8e"],
-          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "aaea0ed8039c"],
+          "sender": ["6a53e0fd9198", "a780f3a81230", "a80b00127a67", "961e45197d6c"],
+          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "5505f81f0985"],
           "settlements": {
             "reply": "3f582d0e4cd1",
             "root-comment": "fbc958e4d46e",
@@ -1746,15 +1752,15 @@
             "6a53e0fd9198",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "a07493bedc8a"
+            "961e45197d6c",
+            "c67facf0843a"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "3f582d0e4cd1",
@@ -1809,8 +1815,8 @@
       {
         "id": "pr-comment-mutation.method-not-found:edit-comment",
         "observation": {
-          "sender": ["dadf4efe38d2", "a780f3a81230", "a80b00127a67", "14120b04af8e"],
-          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "aaea0ed8039c"],
+          "sender": ["dadf4efe38d2", "a780f3a81230", "a80b00127a67", "961e45197d6c"],
+          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "5505f81f0985"],
           "settlements": {
             "reply": "fa93ca01f266",
             "root-comment": "fbc958e4d46e",
@@ -1828,15 +1834,15 @@
             "dadf4efe38d2",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "a07493bedc8a"
+            "961e45197d6c",
+            "c67facf0843a"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fa93ca01f266",
@@ -1891,8 +1897,8 @@
       {
         "id": "pr-comment-mutation.transport-rejection:edit-comment",
         "observation": {
-          "sender": ["e82dc89fb916", "a780f3a81230", "a80b00127a67", "14120b04af8e"],
-          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "aaea0ed8039c"],
+          "sender": ["e82dc89fb916", "a780f3a81230", "a80b00127a67", "961e45197d6c"],
+          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "5505f81f0985"],
           "settlements": {
             "reply": "a197c20578aa",
             "root-comment": "fbc958e4d46e",
@@ -1910,15 +1916,15 @@
             "e82dc89fb916",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "a07493bedc8a"
+            "961e45197d6c",
+            "c67facf0843a"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "a197c20578aa",
@@ -1973,8 +1979,8 @@
       {
         "id": "pr-comment-mutation.transport-rejection-no-message:edit-comment",
         "observation": {
-          "sender": ["cc4cd9094e87", "a780f3a81230", "a80b00127a67", "14120b04af8e"],
-          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "aaea0ed8039c"],
+          "sender": ["cc4cd9094e87", "a780f3a81230", "a80b00127a67", "961e45197d6c"],
+          "payloads": ["58627406aba1", "a76ab6b460fe", "6053fd8b5f02", "5505f81f0985"],
           "settlements": {
             "reply": "fb4429083480",
             "root-comment": "fbc958e4d46e",
@@ -1992,15 +1998,15 @@
             "cc4cd9094e87",
             "a780f3a81230",
             "a80b00127a67",
-            "14120b04af8e",
-            "a07493bedc8a"
+            "961e45197d6c",
+            "c67facf0843a"
           ],
           "payloads": [
             "58627406aba1",
             "a76ab6b460fe",
             "6053fd8b5f02",
-            "aaea0ed8039c",
-            "b038a4dffade"
+            "5505f81f0985",
+            "562e107f63df"
           ],
           "settlements": {
             "reply": "fb4429083480",

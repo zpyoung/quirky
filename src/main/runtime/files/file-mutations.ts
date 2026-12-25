@@ -99,7 +99,8 @@ export class RuntimeFileMutations {
     append: boolean,
     expectedSshConnectionGeneration?: number,
     expectedSshTargetId?: string,
-    expectedExecutionHostId?: string
+    expectedExecutionHostId?: string,
+    mode?: number
   ): Promise<{ ok: true }> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     assertRuntimeFileMutationExpectation(
@@ -111,7 +112,8 @@ export class RuntimeFileMutations {
     await requireRuntimeFileProvider(target, this.host).writeFileBase64Chunk(
       target.path,
       contentBase64,
-      append
+      append,
+      mode
     )
     return { ok: true }
   }

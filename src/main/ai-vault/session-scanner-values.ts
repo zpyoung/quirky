@@ -57,8 +57,7 @@ export {
   extractMessageText,
   extractPreviewContentText,
   normalizePreviewText,
-  normalizeTitleText,
-  sliceAtCodeUnitLimit
+  normalizeTitleText
 } from './session-scanner-text-normalization'
 export {
   extractFullFirstUserPromptText,
