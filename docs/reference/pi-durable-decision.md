@@ -90,16 +90,16 @@ The guards above protect one worker's session file. The host adds the rest. **Ob
 shipped worker as separate processes, with a stand-in model. It kills either one with SIGKILL at ten points: around
 the save of a message, during a model request, around an edit and its receipt, around a Stop, and around a wake. The [last local run](../../config/scripts/pi-durable-prototype/results/1.11.0/ownership.md) held every check.
 
-| What happens                                           | Result                                                                                                    |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| Either process dies at any of the ten points           | One transcript, one worker, each edit once, and every message accepted or rejected by its own id          |
-| Two hosts open one chat                                | One worker at a time. The first host's late rows are refused, and it doesn't take the chat back by itself |
-| A worker wakes after another replaced it               | Its next commit fails inside its own transaction, also when the lock file is gone                         |
-| The host's lease runs out                              | The running worker is left alone while its host lives, and is taken over once that host is dead           |
-| The host doesn't answer                                | The client gets no answer. Asking again with the same id sends nothing twice                              |
-| A newer schema, a newer or unknown task, an old plugin | Refused with the reason. The session file keeps its digest                                                |
-| No room on the disk                                    | The chat says so and stops. It goes on with the next message once there is room                           |
-| A chat waits and nobody has it open                    | Its worker ends. One worker starts when the wait is over, or finds a signal that came in between          |
+| What happens                                                          | Result                                                                                                    |
+| --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Either process dies at any of the ten points                          | One transcript, one worker, each edit once, and every message accepted or rejected by its own id          |
+| Two hosts open one chat                                               | One worker at a time. The first host's late rows are refused, and it doesn't take the chat back by itself |
+| A worker wakes after another replaced it                              | Its next commit fails inside its own transaction, also when the lock file is gone                         |
+| The host's lease runs out                                             | The running worker is left alone while its host lives, and is taken over once that host is dead           |
+| The host doesn't answer                                               | The client gets no answer. Asking again with the same id sends nothing twice                              |
+| A newer save format or task, another profile's session, an old plugin | Refused with the reason. The session file keeps its digest                                                |
+| No room on the disk                                                   | The chat says so and stops. It goes on with the next message once there is room                           |
+| A chat waits and nobody has it open                                   | Its worker ends. One worker starts when the wait is over, or finds a signal that came in between          |
 
 How it does that:
 
@@ -114,7 +114,8 @@ How it does that:
 5. **Schedule.** The worker saves whether it has work now, later or not at all. It says so before the commit that adds
    work, so a crash can only make it say too much. The host reads that file at startup, four chats at a time.
 
-An upgrade of the library's own schema keeps a copy of the old file beside the new one. No such upgrade has
+A task of an unknown kind and a newer schema of the library itself are refused the same way, but no case tries them. An
+upgrade of that schema keeps a copy of the old file beside the new one. No such upgrade has
 happened yet, so nothing has tested it. Two hosts on one data folder don't happen in the app, which allows one per
 profile. The script starts them that way on purpose.
 
