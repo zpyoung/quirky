@@ -1,4 +1,7 @@
 import { useMemo, useRef } from 'react'
+import { hasRuntimeRpcErrorCode } from '../../../src/shared/runtime-rpc-error-code'
+import { EDITOR_TAB_UNSAVED_DRAFT_ERROR } from '../../../src/shared/session-tab-close'
+import type { RpcFailure } from '../transport/types'
 import { createDurableFieldStore } from '../device-store/durable-field-store'
 import { pendingSelectionTabId, withoutPendingHandle } from './pending-session-selection'
 import { discardClosedChatDraft } from './mobile-native-chat-draft-store'
@@ -60,9 +63,16 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     }
   }
   // A refused or lost close keeps the tab, so say so rather than leave the tap unanswered.
-  function showCloseFailed(code?: string) {
+  function showCloseFailed(error?: RpcFailure['error']) {
+    if (hasRuntimeRpcErrorCode(error, EDITOR_TAB_UNSAVED_DRAFT_ERROR)) {
+      showToast(
+        "Couldn't close the tab. It has unsaved changes on your computer. Save them there first.",
+        2400
+      )
+      return
+    }
     showToast(
-      code === 'runtime_unavailable'
+      error?.code === 'runtime_unavailable'
         ? "Couldn't close the tab. Quirky on your computer is still loading. Try again in a moment."
         : "Couldn't close the tab. Try again.",
       2400
@@ -116,7 +126,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
       const reply = await sessionTerminalClose.request(client, { terminal: target.handle })
       const response = sessionTerminalClose.interpret(reply)
       if (!response.accepted) {
-        showCloseFailed(reply.ok ? undefined : reply.error.code)
+        showCloseFailed(reply.ok ? undefined : reply.error)
       } else {
         unsubscribeTerminal(target.handle)
         terminalRefs.current.delete(target.handle)
@@ -158,7 +168,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
       })
       const response = sessionTabClose.interpret(reply)
       if (!response.accepted) {
-        showCloseFailed(reply.ok ? undefined : reply.error.code)
+        showCloseFailed(reply.ok ? undefined : reply.error)
       } else {
         if (tab.type === 'markdown') {
           setMarkdownDocs((prev) => {

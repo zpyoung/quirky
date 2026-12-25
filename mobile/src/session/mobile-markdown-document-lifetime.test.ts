@@ -28,6 +28,7 @@ function mountDocuments(readReply: () => Promise<RpcResponse>) {
   const setDocs: ReaderScope['setMarkdownDocs'] = (update) => {
     docs = typeof update === 'function' ? update(docs) : update
   }
+  const showToast = vi.fn()
   const closeReply = vi.fn(async (): Promise<RpcResponse> => success(''))
   const client = {
     sendRequest: vi.fn(async (method: string): Promise<RpcResponse> =>
@@ -54,7 +55,7 @@ function mountDocuments(readReply: () => Promise<RpcResponse>) {
       mountFixture<CloseScope>({
         worktreeId: 'folder-workspace',
         client,
-        showToast: () => {},
+        showToast,
         sessionTabsRef: tabs,
         setSessionTabs: () => {},
         setFileDocs: () => {},
@@ -84,6 +85,7 @@ function mountDocuments(readReply: () => Promise<RpcResponse>) {
       return docs
     },
     closeReply,
+    showToast,
     read(id: string) {
       const target = tab(id)
       tabs.current = [target]
@@ -142,6 +144,16 @@ describe('mobile Markdown document lifetime', () => {
     h.closeReply.mockResolvedValue(rpcFail('Refused', 'refused'))
     await h.close('kept')
     expect(h.docs.get('kept')).toBe(doc)
+  })
+
+  it('says why the host kept a tab with unsaved edits', async () => {
+    const h = mountDocuments(async () => success('kept'))
+    h.closeReply.mockResolvedValue(rpcFail('editor_tab_has_unsaved_draft', 'runtime_error'))
+    await h.close('kept')
+    expect(h.showToast).toHaveBeenCalledWith(
+      expect.stringContaining('unsaved changes on your computer'),
+      expect.any(Number)
+    )
   })
 
   it('preserves unsaved phone drafts after close', async () => {
