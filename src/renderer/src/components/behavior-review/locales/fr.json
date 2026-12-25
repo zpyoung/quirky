@@ -108,6 +108,7 @@
         "analyzerOutdated": "Mettez à jour Code Intelligence pour voir les changements de comportement.",
         "versionsGone": "Les changements de comportement ne peuvent pas être affichés, car il n’y a aucun instantané à comparer.",
         "noVersions": "Les changements de comportement ne peuvent pas être affichés, car ce dossier n’a pas été capturé avant et après.",
+        "notPinned": "Les changements de comportement ne peuvent pas être affichés, car ce diff ne compare pas deux commits connus.",
         "notFetched": "Ces commits ne sont pas encore dans ce dépôt. Récupérez-les pour voir les changements de comportement.",
         "noCommonBase": "Impossible d’afficher les changements de comportement, car les deux versions n’ont aucun historique commun.",
         "remote": "Les changements de comportement ne peuvent pas être affichés pour des fichiers situés sur un autre ordinateur.",

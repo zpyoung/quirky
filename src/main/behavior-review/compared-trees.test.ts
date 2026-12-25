@@ -97,10 +97,11 @@ it('never fetches a commit, even where Git would do so by itself', async () => {
   const comparison = { mode: 'merge-base', base, head } as const
   await expect(reader.read(clone, comparison, signal)).resolves.toBe('not-fetched')
   // This one lists what is there, so it can't fetch the commit it looks for.
-  const held = execFileSync('git', ['rev-list', '--all', '--objects', '--missing=allow-any'], {
+  const held = execFileSync('git', ['cat-file', '--batch-all-objects', '--batch-check'], {
     cwd: clone,
     encoding: 'utf8'
   })
+  expect(held).toContain(base)
   expect(held).not.toContain(head)
 
   // Once the reader fetched it, the same question has an answer.
@@ -126,6 +127,7 @@ it('says when a ref stands for other code, and not when only its base went on', 
   await expect(moved(refs)).resolves.toBe(false)
   git('switch', '--quiet', 'topic')
   git('commit', '--quiet', '--amend', '--message=same code')
+  git('tag', 'topic', base)
   await expect(moved(refs)).resolves.toBe(false)
   commit({ 'src/a.ts': 'three' }, '--amend')
   await expect(moved(refs)).resolves.toBe(true)

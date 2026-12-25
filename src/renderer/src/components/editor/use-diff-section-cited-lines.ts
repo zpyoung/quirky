@@ -136,6 +136,10 @@ export function useDiffSectionCitedLines({
         }
       }
       settle()
+      if (first.side === 'before' && !diffEditorIsSideBySide(diffEditor)) {
+        // Monaco draws old lines into an inline diff without a way to mark them.
+        cited.onMissing()
+      }
     }
     frame = requestAnimationFrame(show)
     const updates = diffEditor.onDidUpdateDiff(() => {

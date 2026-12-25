@@ -12,6 +12,6 @@ export function reviewBehaviorAnswer(
   { comparison }: ReviewedVersions,
   { pinned, moved, behavior }: GitReviewBehaviorResult
 ): ReviewBehaviorState | null {
-  const head = comparison.mode === 'snapshots' ? null : comparison.head.toLowerCase()
+  const head = 'head' in comparison ? comparison.head.toLowerCase() : null
   return pinned && pinned.head.commit !== head ? null : { ...behavior, pinned, moved }
 }

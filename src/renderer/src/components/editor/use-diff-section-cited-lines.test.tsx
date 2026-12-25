@@ -152,13 +152,15 @@ it.each(['before', 'after'] as const)(
   }
 )
 
-it('goes to old lines in a diff that is too narrow for two panes', async () => {
-  render(<CitedSection narrow cited={citing('before', 60)} />)
+it('goes to old lines in a diff too narrow for two panes, and says it can’t mark them', async () => {
+  const cited = citing('before', 60)
+  render(<CitedSection narrow cited={cited} />)
 
   await waitFor(() => {
     const top = 130 - viewport.scrollTop + diff.getModifiedEditor().getTopForLineNumber(60)
     expect(Math.abs(top - VIEWPORT_MIDDLE)).toBeLessThanOrEqual(1)
   })
+  expect(cited.onMissing).toHaveBeenCalledTimes(1)
 })
 
 it('leaves the reader where they scrolled when the row comes back on screen', async () => {

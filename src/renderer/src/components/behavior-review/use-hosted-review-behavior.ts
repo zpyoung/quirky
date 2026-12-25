@@ -25,14 +25,17 @@ export function useHostedReviewBehavior({
 }): ReviewBehavior | null {
   const review = useMemo(
     (): ShownReview | null =>
-      target && repoId && isCommit(baseSha) && isCommit(headSha)
+      target && repoId
         ? {
             target,
             subject: JSON.stringify([repoId, provider, number]),
             versions: {
               member: { repoId },
               provider,
-              comparison: { mode: 'merge-base', base: baseSha, head: headSha }
+              comparison:
+                isCommit(baseSha) && isCommit(headSha)
+                  ? { mode: 'merge-base', base: baseSha, head: headSha }
+                  : { mode: 'unpinned' }
             }
           }
         : null,

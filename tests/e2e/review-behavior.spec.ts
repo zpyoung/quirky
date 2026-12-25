@@ -190,8 +190,19 @@ test.describe('behavior of the versions in a review', () => {
         await capture(page, testInfo, 'review-behavior-earlier')
 
         await check.click()
-        await expect(change(list(page)).filter({ hasText: 'Limit 5' })).toBeVisible(COMPARED)
         await expect(earlier).toBeVisible()
+      })
+
+      await test.step('a force push during a comparison keeps its result off the new head', async () => {
+        repo.write(
+          RETRY_FILE,
+          repo.read(RETRY_FILE).replace('MAX_ATTEMPTS = 5', 'MAX_ATTEMPTS = 7')
+        )
+        git(repo, 'commit', '--amend', '-am', 'try longer still')
+        await refreshBranch(page, worktreeId)
+        await expect(list(page)).toContainText('The branch has changed since.')
+        await expect(change(list(page)).filter({ hasText: 'Limit 5' })).toBeVisible(COMPARED)
+        await expect(list(page)).toContainText('The branch has changed since.')
       })
 
       await test.step('without the analyzer the diff is still there to review', async () => {

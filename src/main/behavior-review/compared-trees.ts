@@ -27,6 +27,9 @@ async function versionsOf(
   comparison: ReviewComparison,
   signal: AbortSignal
 ): Promise<Omit<ComparedTrees, 'paths'> | BehaviorReviewUnavailable> {
+  if (comparison.mode === 'unpinned') {
+    return 'not-pinned'
+  }
   if (comparison.mode === 'snapshots') {
     const { before, after } = comparison
     const found = await findGitObjects(cwd, [before, after], signal)
@@ -100,14 +103,24 @@ export class ComparedTreesReader {
     pinned: ComparedTrees,
     signal: AbortSignal
   ): Promise<boolean> {
-    if (!refs || comparison.mode === 'snapshots') {
+    if (!refs || !('head' in comparison)) {
       return false
     }
-    const [base, head] = await findGitObjects(
+    // Branches first, as the branch diff reads them, so a tag of the same name isn't taken for one.
+    const names = [
+      `refs/remotes/${refs.base}`,
+      `refs/heads/${refs.base}`,
+      refs.base,
+      `refs/heads/${refs.head}`,
+      refs.head
+    ]
+    const found = await findGitObjects(
       cwd,
-      [`${refs.base}^{commit}`, `${refs.head}^{commit}`],
+      names.map((name) => `${name}^{commit}`),
       signal
     )
+    const base = found.slice(0, 3).find(Boolean)
+    const head = found.slice(3).find(Boolean)
     if (!base || !head) {
       return true
     }

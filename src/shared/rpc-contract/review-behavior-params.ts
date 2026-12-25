@@ -12,11 +12,11 @@ export const GIT_REVIEW_SOURCE_METHOD = 'git.reviewSource'
 
 const ObjectId = FullGitObjectId.toLowerCase()
 const Id = z.string().min(1).max(4096)
-/** Goes to Git on a line of its own, so it holds no line break or option. */
+/** Goes to Git on a line of its own: no line break, no option, and no search through history. */
 const RefName = z
   .string()
   .max(1024)
-  .regex(/^[^-\s\p{Cc}][^\s\p{Cc}]*$/u, 'Invalid ref name')
+  .regex(/^(?!-|.*(?::|\^\{\/))[^\s\p{Cc}]+$/u, 'Invalid ref name')
 
 const ReviewComparison = z.discriminatedUnion('mode', [
   /** What `head` changed since it left `base`, as every hosted review shows it. */
@@ -24,7 +24,9 @@ const ReviewComparison = z.discriminatedUnion('mode', [
   /** Exactly these two commits. A first commit has no `base`. */
   z.strictObject({ mode: z.literal('direct'), base: ObjectId.nullable(), head: ObjectId }),
   /** Two tree objects that the host captured. */
-  z.strictObject({ mode: z.literal('snapshots'), before: ObjectId, after: ObjectId })
+  z.strictObject({ mode: z.literal('snapshots'), before: ObjectId, after: ObjectId }),
+  /** A diff without two versions, for which the host says what is missing. */
+  z.strictObject({ mode: z.literal('unpinned') })
 ])
 export type ReviewComparison = z.infer<typeof ReviewComparison>
 

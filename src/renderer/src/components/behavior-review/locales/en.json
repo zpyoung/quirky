@@ -108,6 +108,7 @@
         "analyzerOutdated": "Update Code Intelligence to see behavioral changes.",
         "versionsGone": "Behavioral changes can’t be shown because there are no snapshots to compare.",
         "noVersions": "Behavioral changes can’t be shown because this folder wasn’t captured both before and after.",
+        "notPinned": "Behavioral changes can’t be shown because this diff isn’t between two known commits.",
         "notFetched": "These commits aren’t in this repository yet. Fetch them to see behavioral changes.",
         "noCommonBase": "Behavioral changes can’t be shown because the two versions share no history.",
         "remote": "Behavioral changes can’t be shown for files on another computer.",

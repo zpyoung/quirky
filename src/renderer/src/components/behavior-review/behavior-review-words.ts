@@ -199,6 +199,11 @@ export function behaviorUnavailableWords(reason: BehaviorReviewUnavailable): str
         'components.behaviorReview.unavailable.noVersions',
         'Behavioral changes can’t be shown because this folder wasn’t captured both before and after.'
       )
+    case 'not-pinned':
+      return translate(
+        'components.behaviorReview.unavailable.notPinned',
+        'Behavioral changes can’t be shown because this diff isn’t between two known commits.'
+      )
     case 'not-fetched':
       return translate(
         'components.behaviorReview.unavailable.notFetched',

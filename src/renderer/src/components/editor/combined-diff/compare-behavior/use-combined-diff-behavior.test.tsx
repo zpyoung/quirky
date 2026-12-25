@@ -35,6 +35,10 @@ vi.mock('@/runtime/runtime-rpc-client', async (importOriginal) => ({
   ) => {
     asked.push(params)
     const { mode, head } = params.comparison
+    if (mode === 'unpinned') {
+      const behavior = { state: 'unavailable', reason: 'not-pinned' }
+      return { version: 1, pinned: null, moved: false, behavior }
+    }
     const version = { commit: head, tree: head }
     return {
       version: 1,
@@ -108,7 +112,7 @@ function follow(over: Partial<OpenFile>, onNavigate = vi.fn()) {
   )
 }
 
-it('pins the commits of a branch or a commit, and nothing for uncommitted files', async () => {
+it('pins the commits of a branch or a commit, and has the host explain uncommitted files', async () => {
   const branch = follow({
     diffSource: 'combined-branch',
     branchCompare: compare,
@@ -143,9 +147,9 @@ it('pins the commits of a branch or a commit, and nothing for uncommitted files'
   cleanup()
 
   const uncommitted = follow({ diffSource: 'combined-uncommitted' })
-  await act(async () => {})
-  expect(uncommitted.result.current.behavior).toBeNull()
-  expect(asked).toHaveLength(2)
+  await waitFor(() => expect(uncommitted.result.current.behavior).not.toBeNull())
+  expect(asked[2]).toMatchObject({ comparison: { mode: 'unpinned' } })
+  expect(uncommitted.result.current.behavior?.state).toMatchObject({ reason: 'not-pinned' })
 })
 
 it('takes a cited line to the committed section of its file', async () => {

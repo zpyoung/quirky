@@ -194,6 +194,9 @@ it('explains a folder without versions and a workspace on another computer', asy
   const { state, read } = harness()
   const folder = { member: { workspaceId: 'folder:notes' } }
   expect(reasonOf(await read(folder))).toEqual(['no-versions', true])
+  const comparison = { mode: 'unpinned' } as const
+  expect(reasonOf(await read({ ...folder, comparison }))).toEqual(['no-versions', true])
+  expect(reasonOf(await read({ comparison }))).toEqual(['not-pinned', true])
   state.workspaces['worktree:topic'] = { kind: 'git', path: '/remote', remote: true }
   expect(reasonOf(await read())).toEqual(['remote', true])
   expect(reasonOf(await read({ member: REPO }))).toEqual(['remote', true])
@@ -212,13 +215,13 @@ it('reads a cited line from the pinned version, and never a secret', async () =>
   await expect(source({}, null)).resolves.toEqual({ ok: false })
 })
 
-it('takes no option or second line for a ref', () => {
+it('takes no option, second line or search for a ref', () => {
   const versions = {
     member: TOPIC,
     provider: 'git',
     comparison: { mode: 'direct', base: null, head: 'a'.repeat(40) }
   }
-  for (const head of ['--all', 'topic\nmain', '']) {
+  for (const head of ['--all', 'topic\nmain', '', ':/fix', 'HEAD^{/fix}']) {
     const refs = { base: 'origin/main', head }
     expect(GitReviewBehaviorParams.safeParse({ ...versions, refs }).success).toBe(false)
   }

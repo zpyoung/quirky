@@ -108,6 +108,7 @@
         "analyzerOutdated": "请更新 Code Intelligence 以查看行为变更。",
         "versionsGone": "没有可比较的快照，因此无法显示行为变更。",
         "noVersions": "此文件夹没有更改前后的快照，因此无法显示行为变更。",
+        "notPinned": "此差异并非在两个已知提交之间，因此无法显示行为变更。",
         "notFetched": "这些提交尚未在此仓库中。请先获取它们，再查看行为变更。",
         "noCommonBase": "两个版本没有共同历史，因此无法显示行为变更。",
         "remote": "无法显示位于其他电脑上的文件的行为变更。",

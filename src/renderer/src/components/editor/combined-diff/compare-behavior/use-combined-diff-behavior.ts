@@ -21,13 +21,13 @@ import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-
 
 export type CitedSection = { sectionKey: string; passages: CitedPassages }
 
-/** The versions of a combined diff. Uncommitted files have none to go back to. */
+/** What a combined diff compares. Uncommitted files have no versions, which the host then explains. */
 function reviewOf(
   target: RuntimeClientTarget,
   workspaceId: string,
   branch: CombinedDiffEntrySet['branchCompare'],
   commit: CombinedDiffEntrySet['commitCompare']
-): ShownReview | null {
+): ShownReview {
   const place = { member: { workspaceId }, provider: 'git' } as const
   if (branch?.baseOid && branch.headOid) {
     const { baseRef, compareRef, baseOid, headOid } = branch
@@ -49,7 +49,11 @@ function reviewOf(
       }
     }
   }
-  return null
+  return {
+    target,
+    subject: JSON.stringify([workspaceId, 'uncommitted']),
+    versions: { ...place, comparison: { mode: 'unpinned' } }
+  }
 }
 
 /** The behavioral changes of a combined diff, and the lines of it that one of them cites. */
