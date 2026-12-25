@@ -25,7 +25,7 @@ export class CommittedRunStore implements RunReads {
       }
     })
     for (const projectKey of new Set(seedRuns.map((run) => run.projectKey))) {
-      this.#history.ingestUsageSamples(
+      this.#history.usage.save(
         projectKey,
         seedRuns.filter((run) => run.projectKey === projectKey).map((run) => run.sample)
       )
@@ -34,7 +34,7 @@ export class CommittedRunStore implements RunReads {
 
   apply(commit: StageCommit | UsageCommit): number {
     if (commit.kind === 'usage') {
-      this.#history.ingestUsageSamples(commit.projectKey, [commit.sample])
+      this.#history.usage.save(commit.projectKey, [commit.sample])
     } else {
       this.#db.transaction(() => this.#advance(commit))
     }
