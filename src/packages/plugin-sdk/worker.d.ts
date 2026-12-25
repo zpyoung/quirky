@@ -114,6 +114,8 @@ export type ConsultReceipt = { reference: string }
 export type Invocation = {
   /** Only a project panel on the authenticated mobile transport with panels.mobile@1. */
   clientKind?: 'mobile'
+  /** A signed-in person's open panel sent this. Only for a project panel command with panels.session@1. */
+  panel?: true
   /** Only a verified local tool call with toolSource@1 can carry this project-bound identity. */
   source?: ToolSource
   kind: 'desktop' | 'local-cli' | 'paired-device' | 'avatar' | 'bot' | 'plugin' | 'job' | 'consult'

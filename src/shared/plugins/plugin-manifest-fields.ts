@@ -190,6 +190,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['panels.badges', 1],
   ['panels.dock', 1],
   ['panels.dialog', 1],
+  ['panels.session', 1],
   ['invocation', 1],
   ['chat.workflows', 1],
   ['ui.slots', 1],

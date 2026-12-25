@@ -318,6 +318,20 @@ it.each([
   }
 })
 
+it('tells a plugin about panel sessions only where it learns who is calling', () => {
+  const commands = [{ id: 'show', title: 'Show', internal: true }]
+  const withSession = (requires: Record<string, number>) =>
+    manifest({
+      pluginApi: 2,
+      main: 'worker.mjs',
+      requires: { commands: 1, 'panels.session': 1, ...requires },
+      capabilities: [],
+      contributes: { commands }
+    })
+  expect(parsePluginManifest(withSession({ invocation: 1 }))).toMatchObject({ ok: true })
+  expect(parsePluginManifest(withSession({}))).toMatchObject({ ok: false })
+})
+
 it('admits jobs.waits only beside jobs and a project grant', () => {
   const waits = (requires: Record<string, unknown>) =>
     parsePluginManifest(

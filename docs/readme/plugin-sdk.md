@@ -119,6 +119,9 @@ These contracts also have major 1. The
 - `captures` needs `captures:review` and `contributes.captureReview`. See [Captures](#captures).
 - `projectActivity` needs `projects@1`, `invocation@1`, `projectActivity:read` and `projects:read`. See
   [Project activity](#project-activity).
+- `panels.session` adds `panel: true` to `ctx.invocation` when a `project`, `projects` or `search` panel
+  command came through a panel the host opened, on the desktop or a paired device. A command invoked any other
+  way, such as `plugins.invokeCommand`, never has it. It needs `invocation@1`.
 - `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
 - `projects.relatedReads` needs `projects@1`, `invocation@1` and `projects:read`.
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.

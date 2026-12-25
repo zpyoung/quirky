@@ -66,6 +66,9 @@ function assertSearchScope(result: unknown, projectKeys: string[]): void {
   }
 }
 
+/** Only a project panel command that asked for it learns whether a panel session sent it. */
+const withoutPanelStamp = ({ panel: _panel, ...caller }: Caller): Caller => caller
+
 export function scopedPanelCaller(
   plugin: ValidDiscoveredPlugin,
   commandId: string,
@@ -84,12 +87,17 @@ export function scopedPanelCaller(
   if (!permitted.length && access !== 'search') {
     throw new Error('scope_denied')
   }
-  const identity =
+  const { requires } = plugin.manifest
+  const mobile =
     caller.kind === 'paired-device' &&
     caller.clientKind === 'mobile' &&
-    plugin.manifest.requires?.['panels.mobile'] === 1
-      ? caller
-      : { kind: caller.kind, subject: caller.subject }
+    requires?.['panels.mobile'] === 1
+  const identity = {
+    kind: caller.kind,
+    subject: caller.subject,
+    ...(mobile ? { clientKind: 'mobile' as const } : {}),
+    ...(caller.panel && requires?.['panels.session'] === 1 ? { panel: true as const } : {})
+  }
   if (access === 'projects') {
     z.strictObject({}).parse(args)
     return { ...identity, projectKeys: permitted }
@@ -161,11 +169,12 @@ export async function invokePluginCommand(
   pluginKey: string,
   commandId: string,
   args?: unknown,
-  caller?: Caller,
+  requester?: Caller,
   resolver?: ToolSourceResolver,
   checkBot?: () => void,
   chat?: AgentChat
 ) {
+  const caller = requester && withoutPanelStamp(requester)
   if (caller?.kind === 'bot') {
     if (!checkBot) {
       throw new Error('scope_denied')
@@ -177,7 +186,7 @@ export async function invokePluginCommand(
     throw new Error(`plugin ${pluginKey} is not enabled`)
   }
   assertPluginWorkerCommand(plugin, commandId)
-  const panel = scopedPanelCaller(plugin, commandId, args, caller)
+  const panel = scopedPanelCaller(plugin, commandId, args, requester)
   const sidebar =
     panel && plugin.manifest.contributes.slots?.some((slot) => slot.sidebar?.command === commandId)
   const scoped: PluginInvocation | undefined =
@@ -229,7 +238,7 @@ export async function invokePluginCommand(
     ) {
       throw new Error('scope_denied')
     }
-    const live = scopedPanelCaller(current, commandId, args, caller)
+    const live = scopedPanelCaller(current, commandId, args, requester)
     if (
       !live ||
       live.clientKind !== panel.clientKind ||
@@ -274,7 +283,7 @@ export async function invokePluginCommand(
     throw new Error('plugin generation is no longer available')
   }
   if (panel) {
-    const again = scopedPanelCaller(current, commandId, args, caller)
+    const again = scopedPanelCaller(current, commandId, args, requester)
     if (
       !again ||
       panel.projectKeys.some((key) => !again.projectKeys.includes(key)) ||
