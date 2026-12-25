@@ -53,7 +53,7 @@ export { discoverPlugins } from './src/main/plugins/plugin-discovery'
 export { HARNESS_MODULE_CONTRACTS } from './src/shared/harness-bridge/harness-module-contracts'
 export { invokePluginCommand } from './src/main/plugins/plugin-command-invocation'
 export { pluginHarnessCapabilities } from './src/main/plugins/plugin-harness-capabilities'
-export { createReportViews } from './src/main/native-chat/agent-session-wire/structured-agent-session-report-views'
+export { createHostViews } from './src/main/native-chat/agent-session-wire/structured-agent-session-view-publishing'
 export { projectChatTurns } from './src/renderer/src/components/chat/chat-turns'
 export { projectStructuredItemsToNativeChat } from './src/shared/structured-agent-session-projection'
 `
@@ -413,16 +413,19 @@ export async function openHost(
   let workspace = project
   const resolveWorkspacePath = async () => workspace
   let checks
-  const startChecks = () => {
+  let views
+  const startObservers = () => {
     checks = host.createHostCheckPlan(() => ({
       store,
       journalDatabase,
       resolveWorkspacePath,
       logger
     }))
-    chats.forEach(({ observeChecks }) => observeChecks())
+    const conversation = async (id) => chats.find(({ sessionId }) => sessionId === id)
+    views = host.createHostViews(() => ({ deps: { store, logger }, conversation }), checks)
+    chats.forEach(({ observe }) => observe())
   }
-  startChecks()
+  startObservers()
 
   const openChat = async (sessionId) => {
     await store.reserveOwner({
@@ -449,11 +452,6 @@ export async function openHost(
     })
     let chain = []
     const rig = await host.openProviderTimelineRig({ agent, sessionId })
-    const views = host.createReportViews({
-      fence: () => 1,
-      canWrite: () => true,
-      journal: async () => rig.journal
-    })
     const context = {
       deps: {
         ...(contextResources ? { contextResources } : {}),
@@ -477,16 +475,19 @@ export async function openHost(
       followUps: host.createStructuredAgentSessionDispatchFollowUps({ host: () => null, logger }),
       host: () => ({
         checkPlan: checks,
-        views: { reports: () => (showsViews ? views : null) },
+        views: { reports: () => (showsViews ? views.reports(sessionId) : null) },
         publishChildWorkEvidence: () => {}
       })
     }
     // As the real host does: told of every commit, whether or not a module is on.
-    const observeChecks = () => checks.observe(sessionId, rig.journal)
-    rig.journal.observeCommits(observeChecks)
-    observeChecks()
+    const observe = () => {
+      checks.observe(sessionId, rig.journal)
+      views.observe(sessionId, rig.journal)
+    }
     const adapter = roster.find(agent).createAdapter(context)
-    chats.push({ adapter, observeChecks })
+    chats.push({ sessionId, journal: rig.journal, adapter, observe })
+    rig.journal.observeCommits(observe)
+    observe()
     const chatContext = host.createHostChatContext(
       () => ({ store, adapter, journalDatabase, contextResources }),
       harnessRecords
@@ -508,12 +509,12 @@ export async function openHost(
     return {
       log,
       sessionId,
-      views,
+      views: () => views.reports(sessionId),
       projectUnchanged: () => JSON.stringify(readTree(project)) === projectBefore,
       /** Quirky's own reading of the chat's checks, which needs no module. */
       checks: () => checks.of(sessionId),
       /** What a restarted Quirky does: it knows only what the last one stored. */
-      restartChecks: startChecks,
+      restartChecks: startObservers,
       extensionFile,
       /** The format of the model requests from the next start on. */
       speak,
@@ -523,6 +524,12 @@ export async function openHost(
       statusRows,
       agentData,
       rows: () => rig.rows(),
+      /** Writes one row beside what the agent does, as another part of the host would. */
+      append: (name, body) =>
+        rig.journal.appendItem({ provider: 'quirky', clientMessageId: name }, body, {
+          fence: 1,
+          turnScope: { kind: 'thread' }
+        }),
       approvalKinds: async () => (await approvals.rows()).map(({ subject }) => subject.kind),
       async start() {
         const acquired = await adapter.acquire({
