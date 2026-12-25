@@ -11,7 +11,11 @@ import {
 } from '@/components/task-page-github-status-state'
 import { useAppStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
-import { getGitHubRepoRoutingTarget } from '@/lib/github-source-runtime-context'
+import {
+  getGitHubRepoRoutingTarget,
+  getGitHubRuntimeRepoId
+} from '@/lib/github-source-runtime-context'
+import { resolveGitHubItemUrlRepository } from '@/components/github/github-work-item-identity'
 import { parseGitHubIssueOrPRLink } from '@/lib/github-links'
 import {
   getTaskPageGitHubDuplicateCandidates,
@@ -134,8 +138,25 @@ export function GHStatusCell({
           errorToast: translate('auto.components.TaskPage.1c893195ac', 'Failed to update state'),
           mutate: async () => {
             const target = ownerTarget
-            // Why: issue rows can be sourced by owner/repo URL instead of the local
-            // repo context; slug-aware writes preserve close reasons and duplicates.
+            if (repo) {
+              const ownerRepo = resolveGitHubItemUrlRepository(item)
+              return callRuntimeRpc<{ ok?: boolean; error?: string }>(
+                target,
+                'github.updateIssue',
+                {
+                  ...gitHubRepoParams(target, getGitHubRuntimeRepoId(sourceContext, repo.id), {
+                    repoPath: repo.path,
+                    repoId: repo.id,
+                    sourceContext
+                  }),
+                  number: item.number,
+                  updates,
+                  ...(ownerRepo ? { ownerRepo } : {})
+                },
+                { timeoutMs: 30_000 }
+              )
+            }
+            // Why: slug writes use the default gh login, so they serve only rows with no project.
             if (parsedOwnerRepo) {
               return callRuntimeRpc<{ ok?: boolean; error?: { message?: string } | string }>(
                 target,
@@ -150,25 +171,7 @@ export function GHStatusCell({
                 { timeoutMs: 30_000 }
               )
             }
-            if (!repo) {
-              throw new Error('No GitHub repository context available for this issue.')
-            }
-            const runtimeRepoId =
-              sourceContext?.provider === 'github' ? (sourceContext.repoId ?? repo.id) : repo.id
-            return callRuntimeRpc<{ ok?: boolean; error?: string }>(
-              target,
-              'github.updateIssue',
-              {
-                ...gitHubRepoParams(target, runtimeRepoId, {
-                  repoPath: repo.path,
-                  repoId: repo.id,
-                  sourceContext
-                }),
-                number: item.number,
-                updates
-              },
-              { timeoutMs: 30_000 }
-            )
+            throw new Error('No GitHub repository context available for this issue.')
           }
         })
       } finally {

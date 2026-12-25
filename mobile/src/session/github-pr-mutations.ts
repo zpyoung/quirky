@@ -23,6 +23,7 @@ import {
   githubPrRequestParams,
   type GitHubPrRepoSlug
 } from './github-pr-repo-slug'
+import { mobileRepoSelectorFromWorktreeId } from '../source-control/mobile-pr-create'
 import type { RpcOperationSender } from '../transport/rpc-operation-sender'
 
 // The github.* PR mutation surface: merge, auto-merge, open/close, reviewers, check reruns, the
@@ -275,18 +276,20 @@ export function fetchResolveReviewThread(
 }
 
 // Edit a root conversation (issue) comment. The host RPC is slug-addressed
-// (owner/repo/commentId), not worktree-addressed, so the params are passed
-// directly rather than via the PR-scoped builder. Host returns the
-// GitHubProjectMutationResult `{ ok }` envelope the status reader admits.
+// (owner/repo/commentId), so the params are passed directly rather than via the
+// PR-scoped builder; the worktree only names the repo whose GitHub account edits.
+// Host returns the GitHubProjectMutationResult `{ ok }` envelope the status reader admits.
 export function fetchUpdateIssueComment(
   client: RpcOperationSender,
+  worktreeId: string,
   args: { owner: string; repo: string; host?: string; commentId: number; body: string }
 ): Promise<GitHubPrMutationOutcome> {
   return settleGithubPrMutation(githubPrIssueCommentEdit, () =>
     githubPrIssueCommentEdit.request(client, {
       ...githubPrRepoSlugParam(args),
       commentId: args.commentId,
-      body: args.body
+      body: args.body,
+      accountRepo: { repo: mobileRepoSelectorFromWorktreeId(worktreeId) }
     })
   )
 }
@@ -294,12 +297,14 @@ export function fetchUpdateIssueComment(
 // Delete a root conversation (issue) comment. Slug-addressed like the edit wrapper.
 export function fetchDeleteIssueComment(
   client: RpcOperationSender,
+  worktreeId: string,
   args: { owner: string; repo: string; host?: string; commentId: number }
 ): Promise<GitHubPrMutationOutcome> {
   return settleGithubPrMutation(githubPrIssueCommentDelete, () =>
     githubPrIssueCommentDelete.request(client, {
       ...githubPrRepoSlugParam(args),
-      commentId: args.commentId
+      commentId: args.commentId,
+      accountRepo: { repo: mobileRepoSelectorFromWorktreeId(worktreeId) }
     })
   )
 }
