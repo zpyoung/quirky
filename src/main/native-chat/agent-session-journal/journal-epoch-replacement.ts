@@ -43,6 +43,7 @@ import {
 import type { AgentJournalEpochReason, JournalRow } from './journal-row-schema'
 import { assertJournalFence } from './journal-write-guards'
 import type { JournalOperationReceipt } from './journal-row-writer'
+import { withoutOpenDecision } from './journal-replayed-view'
 
 export type JournalReplacementItem = AgentJournalProducerLinkage & {
   identity: AgentJournalItemIdentity
@@ -88,7 +89,7 @@ export function replaceJournalEpoch(input: {
     const row = buildJournalItemRow({
       state,
       identity: item.identity,
-      body: item.body,
+      body: withoutOpenDecision(item.body),
       seq: state.lastSequence + 1,
       fence: input.fence,
       ownerFence: item.ownerFence,

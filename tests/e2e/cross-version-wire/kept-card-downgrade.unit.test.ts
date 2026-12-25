@@ -112,6 +112,7 @@ test('an older build opens a chat with a v4 queue read-only and keeps its cards'
     await holdUnsentSends(reopened, {
       fence: 0,
       hostInstance: 'host-b',
+      agent: undefined,
       hold: { cause: 'hostRestarted' }
     })
     await reopened.markQueueReopen(0)

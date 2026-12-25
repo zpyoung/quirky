@@ -149,6 +149,12 @@ const ADDED_MUTATION_FIELDS: Record<string, Record<string, unknown>> = {
   'agentSession.view.update': { viewId: 'view-1', spec: VIEW_SPEC },
   'agentSession.view.patch': { viewId: 'view-1', patch: { ops: [] } },
   'agentSession.view.close': { viewId: 'view-1' },
+  'agentSession.view.reply': {
+    viewId: 'view-1',
+    expectedVersion: 1,
+    actionId: 'keep',
+    values: {}
+  },
   'agentSession.workflow.act': {
     pluginKey: 'lab.check-in',
     workflowId: 'pulse',

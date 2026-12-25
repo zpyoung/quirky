@@ -1,5 +1,6 @@
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
 import { agentForksThroughChat } from '../../shared/agent-resume-argv'
+import { selectedChatAccountHome } from '../../shared/agent-session-launched-account'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
 import type { AgentSessionJournalIdentity } from '../../shared/agent-session-journal-types'
 import type {
@@ -46,7 +47,7 @@ export async function copyStructuredChatRecordConversation(
     identity: recordJournalIdentity(record),
     providerSessionId,
     targetSessionId,
-    accountHome: record.accountHome
+    accountHome: selectedChatAccountHome(record) ?? record.accountHome
   })
   if (
     !forkedSession.sessionId.trim() ||
@@ -84,7 +85,7 @@ export async function deleteStructuredChatRecordConversationCopy(
     identity: recordJournalIdentity(record),
     targetSessionId,
     copy,
-    accountHome: record.accountHome
+    accountHome: selectedChatAccountHome(record) ?? record.accountHome
   })
 }
 

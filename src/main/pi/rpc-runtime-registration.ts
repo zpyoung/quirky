@@ -40,7 +40,7 @@ function createPiRpcAdapter(
       checkPlan: (sessionId) => context.host()?.checkPlan.of(sessionId) ?? null,
       projectKnowledge: (sessionId) => context.host()?.projectKnowledge.of(sessionId) ?? null,
       capabilities,
-      reportViews: (sessionId) => context.host()?.reportViews(sessionId) ?? null
+      reportViews: (sessionId) => context.host()?.views.reports(sessionId) ?? null
     },
     ...(profile ? { profile } : {}),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),

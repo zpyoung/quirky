@@ -10,6 +10,7 @@ import {
 } from './folder-workspace-lanes'
 import { PR_GROUP_ORDER, getPRLaneKey } from './group-keys'
 import { compareTagBuckets, getTagBuckets, type TagBucket } from './tag-group-keys'
+import { DIRECT_TAGS_ONLY, type WorkspaceTagReader } from '../worktree-tags/inherited-tags'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import { buildProjectSections, type ProjectGroupingIndex } from '../project-section-grouping'
 import { orderProjectSections } from '../project-section-order'
@@ -37,6 +38,8 @@ export function buildOrderedGroups(args: {
   repoOrder: Map<string, number> | undefined
   projectOrderBy: ProjectOrderBy
   folderWorkspaces?: readonly RenderableFolderWorkspace[]
+  /** Absent reads only the tags on each workspace itself. */
+  workspaceTags?: WorkspaceTagReader
 }): OrderedGroupEntry[] {
   const {
     groupBy,
@@ -52,7 +55,8 @@ export function buildOrderedGroups(args: {
     pendingByRepo,
     repoOrder,
     projectOrderBy,
-    folderWorkspaces = []
+    folderWorkspaces = [],
+    workspaceTags = DIRECT_TAGS_ONLY
   } = args
 
   if (groupBy === 'repo') {
@@ -80,7 +84,7 @@ export function buildOrderedGroups(args: {
   }
 
   if (groupBy === 'tag') {
-    return buildTagGroups(naturalWorktrees, folderWorkspaces)
+    return buildTagGroups(naturalWorktrees, folderWorkspaces, workspaceTags)
   }
 
   // Why no lane labels: status and PR headers are named by the section emitter and the client.
@@ -101,7 +105,7 @@ export function buildOrderedGroups(args: {
   // above. Bucketing them here — and creating the lane when no worktree opened
   // one — is what lets a folder workspace be the sole occupant of a lane (#15362).
   for (const pair of folderWorkspaces) {
-    const key = getFolderWorkspaceLaneKey(pair, groupBy, workspaceStatuses)
+    const key = getFolderWorkspaceLaneKey(pair, groupBy, workspaceStatuses, workspaceTags)
     if (!grouped.has(key)) {
       grouped.set(key, {
         label: '',
@@ -155,7 +159,8 @@ export function buildOrderedGroups(args: {
  */
 function buildTagGroups(
   worktrees: readonly Worktree[],
-  folderWorkspaces: readonly RenderableFolderWorkspace[]
+  folderWorkspaces: readonly RenderableFolderWorkspace[],
+  workspaceTags: WorkspaceTagReader
 ): OrderedGroupEntry[] {
   const lanes = new Map<string, { bucket: TagBucket; group: WorktreeGroupEntry }>()
   const laneFor = (bucket: TagBucket): WorktreeGroupEntry => {
@@ -170,14 +175,14 @@ function buildTagGroups(
     return lane.group
   }
   for (const worktree of worktrees) {
-    for (const bucket of getTagBuckets(worktree.tags)) {
+    for (const bucket of getTagBuckets(workspaceTags.tagsOfWorktree(worktree))) {
       const group = laneFor(bucket)
       group.items.push(worktree)
       group.repoIds.add(worktree.repoId)
     }
   }
   for (const pair of folderWorkspaces) {
-    for (const bucket of getTagBuckets(pair.folderWorkspace.tags)) {
+    for (const bucket of getTagBuckets(workspaceTags.tagsOfFolderWorkspace(pair.folderWorkspace))) {
       const group = laneFor(bucket)
       group.folderWorkspaces ??= []
       group.folderWorkspaces.push(pair)

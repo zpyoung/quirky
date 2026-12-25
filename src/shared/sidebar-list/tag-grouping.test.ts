@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Repo } from '../repo-types'
 import type { Worktree } from '../worktree/types'
+import { buildInheritedTagIndex, type WorkspaceTagReader } from '../worktree-tags/inherited-tags'
 import { getGroupKeysForWorktree } from './worktree-group-keys'
 import type { GroupHeaderRow } from './row-types'
 import { planSidebarRows } from './sidebar-row-plan'
@@ -31,10 +32,11 @@ function worktree(id: string, tags?: string[]): Worktree {
 
 const REPO: Repo = { id: 'repo', path: '/repo', displayName: 'repo', badgeColor: '', addedAt: 0 }
 
-function tagRows(worktrees: Worktree[]) {
+function tagRows(worktrees: Worktree[], workspaceTags?: WorkspaceTagReader) {
   const plan = planSidebarRows({
     groupBy: 'tag',
     worktrees,
+    workspaceTags,
     repoMap: new Map([[REPO.id, REPO]]),
     prGroupOf: () => 'in-progress',
     workspaceStatuses: [],
@@ -68,6 +70,15 @@ function sections(rows: ReturnType<typeof tagRows>): { header: GroupHeaderRow; c
 }
 
 describe('Group by tag', () => {
+  it('files a card under its project’s tags as well as its own, and never under Untagged then', () => {
+    const inherited = buildInheritedTagIndex([{ ...REPO, tags: ['service'] }], [])
+    const rows = tagRows([worktree('own', ['urgent']), worktree('plain', [])], inherited)
+    expect(sections(rows).map(({ header, cards }) => [header.label, cards])).toEqual([
+      ['service', ['own', 'plain']],
+      ['urgent', ['own']]
+    ])
+  })
+
   const retry = worktree('retry-queue', ['urgent', 'release-2.4'])
   const csv = worktree('export-csv', ['release-2.4'])
   const docs = worktree('docs-refresh', [])

@@ -1,13 +1,18 @@
 import type { ChatHandler } from './chat.js'
+import type { FileReferencesContext } from './file-references.js'
 import type {
   ExecutionLeasesContext,
+  LanguageNavigationContext,
   OwnerApprovalsContext,
   SessionsContext,
   SourceSnapshotsContext,
   WorkspacesContext
 } from './host-contracts.js'
+import type { LiveResourcesContext } from './live-resources.js'
 export type * from './chat.js'
+export type * from './file-references.js'
 export type * from './host-contracts.js'
+export type * from './live-resources.js'
 export type Lease = { jobId: string; token: string }
 export type Job = {
   jobId: string
@@ -96,6 +101,7 @@ export type RepositoryQuery = {
   | { kind: 'review'; branch: string; headCommit: string | null; known?: ReviewIdentity | null }
   | { kind: 'head'; branch: string }
   | { kind: 'contains'; commit: string; baseRef: string }
+  | { kind: 'default-base' }
 )
 export type RepositoryResult =
   | {
@@ -104,6 +110,7 @@ export type RepositoryResult =
       headSha: string | null
     }
   | { state: 'head'; head: string }
+  | { state: 'base'; baseRef: string }
   | { state: 'missing' | 'none' | 'yes' | 'no' | 'unknown' }
 export type BotItemStatus = {
   itemId: string
@@ -215,6 +222,9 @@ export type Context = {
     run(input: ExecutionSnapshotRunRequest): Promise<ExecutionSnapshotRunResult>
   }
   sourceSnapshots: SourceSnapshotsContext
+  liveResources: LiveResourcesContext
+  fileReferences: FileReferencesContext
+  languageNavigation: LanguageNavigationContext
   agentUsage: {
     changes(input: {
       projectKey: string

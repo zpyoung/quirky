@@ -712,7 +712,21 @@
     "taskCreate": "Créer un espace de travail",
     "taskSearchLoading": "Recherche des tâches…",
     "taskSearchFailed": "Certaines sources de tâches n'ont pas pu être recherchées",
-    "taskSearchRetry": "Réessayer"
+    "taskSearchRetry": "Réessayer",
+    "pluginSearchLoading": "Recherche dans les plugins…",
+    "pluginSearchFailed": "La recherche a échoué sur certains hôtes",
+    "pluginSearchNeedsWorkspace": "Ouvrez d'abord un espace de travail sur {{value0}}, puis réessayez.",
+    "pluginSearchUnavailable": "{{value0}} ne peut plus ouvrir ce résultat.",
+    "pluginMatch": {
+      "use": "Dans « {{value0}} » : {{value1}}",
+      "address": "Adresse : {{value0}}",
+      "text": "Texte : {{value0}}",
+      "note": "Note : {{value0}}"
+    },
+    "pluginUse": {
+      "curated": "Dans {{value0}}",
+      "observed": "Utilisé par {{value0}}"
+    }
   },
   "auto": {
     "App": {

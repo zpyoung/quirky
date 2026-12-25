@@ -3,7 +3,9 @@
 // increases. The host writes them outside any provider event, so they work for every agent.
 //
 // Every revision reads the item at its own place in the journal's write queue, so two concurrent
-// patches of one view apply one after the other instead of both starting from the same version.
+// patches of one view apply one after the other instead of both starting from the same version. A
+// view with an `interaction` also needs the version its producer read, so a delayed revision cannot
+// replace newer choices.
 
 import { randomUUID } from 'node:crypto'
 import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
@@ -15,9 +17,15 @@ import {
   type AgentJournalTurnScope
 } from '../../../shared/agent-session-journal-types'
 import type { AgentJournalVisualItem } from '../../../shared/agent-session-journal-v1-items'
+import { viewInteractionState } from '../../../shared/view-spec/view-interaction-record'
+import type { ViewInteractionState } from '../../../shared/view-spec/view-interaction-types'
+import {
+  checkStoredViewSpec,
+  joinStoredViewSpec,
+  splitViewSpec
+} from '../../../shared/view-spec/stored-view-spec'
 import {
   applyViewPatch,
-  checkViewSpec,
   parseViewPatch,
   validateViewSpec,
   ViewPatchError
@@ -26,7 +34,7 @@ import type { ViewSpec } from '../../../shared/view-spec/view-spec-types'
 import { journalPayload } from '../agent-session-journal/journal-payload-bounds'
 import type { JournalItemAppendOptions } from '../agent-session-journal/journal-store-contracts'
 import type { JournalResolvedItem } from '../agent-session-journal/journal-item-appender'
-import type { JournalStep } from '../agent-session-journal/journal-step-writer'
+import type { JournalOperationReceipt } from '../agent-session-journal/journal-row-writer'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 import { structuredAgentSessionConversationFence } from './structured-agent-session-provider-child'
 
@@ -38,66 +46,67 @@ export type VisualJournal = {
   appendItem(
     identity: AgentJournalItemIdentity,
     body: AgentJournalItemBody,
-    options: JournalItemAppendOptions
+    options: JournalItemAppendOptions,
+    receipt?: JournalOperationReceipt
   ): Promise<unknown>
   appendResolvedItem(
     resolve: () => JournalResolvedItem | null,
-    options: JournalItemAppendOptions
+    options: JournalItemAppendOptions,
+    receipt?: JournalOperationReceipt
   ): Promise<unknown>
 }
 
-/** What a report's writer needs besides: several writes as one turn in the queue. */
-type VisualReportJournal = Pick<VisualJournal, 'itemBody' | 'runningTurn'> & {
-  appendSteps(steps: readonly JournalStep[]): Promise<unknown>
+/** Where a view stands after a write or a refusal. `status` is null when it asks for nothing. */
+export type VisualStanding = {
+  viewId: string
+  version: number
+  closed: boolean
+  status: ViewInteractionState['status'] | null
 }
 
 export type VisualRefusal =
   | { ok: false; reason: 'invalid-spec'; errors: string[] }
-  | { ok: false; reason: 'not-found' | 'closed' | 'unwritable' }
+  | { ok: false; reason: 'not-found' }
+  | {
+      ok: false
+      reason:
+        | 'closed'
+        | 'answered'
+        | 'not-interactive'
+        | 'version-required'
+        | 'stale-version'
+        | 'spec-unavailable'
+      view: VisualStanding
+    }
 
-export type VisualOpenResult = { ok: true; viewId: string; version: number } | VisualRefusal
-export type VisualVersionResult = { ok: true; version: number } | VisualRefusal
-export type VisualCloseResult = { ok: true } | VisualRefusal
-export type VisualReadResult =
-  | { ok: true; spec: unknown; version: number; closed: boolean }
-  | VisualRefusal
+export type VisualWriteResult = { ok: true; view: VisualStanding } | VisualRefusal
+export type VisualReadResult = { ok: true; view: VisualStanding; spec: unknown } | VisualRefusal
 
 export type VisualOpenInput = { spec: unknown; title?: string; placement?: 'inline' | 'pane' }
-type VisualReportInput = {
-  /** Chosen by the caller, so asking again names the same view. */
-  viewId: string
-  spec: ViewSpec
-  /** Written as an ordinary reply right above the view. */
-  summary: string
-  /** Nothing is written once this is aborted, unless the write had already begun. */
-  signal: AbortSignal
+export type VisualViewInput = { viewId: string; expectedVersion?: number }
+export type VisualUpdateInput = VisualViewInput & { spec: unknown }
+export type VisualPatchInput = VisualViewInput & { patch: unknown }
+
+/** The operation a write belongs to. */
+export type VisualWriteOperation = {
+  /** Committed with the row the write appends. */
+  receipt?: JournalOperationReceipt
+  /** Throws when the operation has already run. Called at the write's own place in the queue, so a
+   *  retry racing its first attempt is replayed rather than judged stale against its own result. */
+  assertNew?: () => void
 }
-export type SessionReportViews = {
-  open(input: VisualReportInput): Promise<VisualOpenResult>
-  /** The view's revision, or null when the chat has no such view. */
-  version(viewId: string): Promise<number | null>
-}
-export type VisualUpdateInput = { viewId: string; spec: unknown }
-export type VisualPatchInput = { viewId: string; patch: unknown }
-export type VisualViewInput = { viewId: string }
 
 export type StructuredAgentSessionVisualsDeps = {
   /** The fence a host-written row is stamped with. */
   fence: (sessionId: string) => number
-  /** False when this process may not write the journal. */
-  canWrite?: () => boolean
-  newViewId?: () => string
 }
 
 export function visualIdentity(viewId: string): AgentJournalItemIdentity {
   return { provider: 'quirky', clientMessageId: `visual:${viewId}` }
 }
 
-function summaryIdentity(viewId: string): AgentJournalItemIdentity {
-  return { provider: 'quirky', clientMessageId: `visual-summary:${viewId}` }
-}
-
 type VisualBody = AgentJournalVisualItem
+type VisualRevision = { ok: true; body: VisualBody | null } | VisualRefusal
 
 export class StructuredAgentSessionVisuals {
   constructor(private readonly deps: StructuredAgentSessionVisualsDeps) {}
@@ -105,16 +114,14 @@ export class StructuredAgentSessionVisuals {
   async open(
     sessionId: string,
     journal: VisualJournal,
-    input: VisualOpenInput
-  ): Promise<VisualOpenResult> {
-    const checked = validateViewSpec(input.spec)
+    input: VisualOpenInput,
+    operation: VisualWriteOperation = {}
+  ): Promise<VisualWriteResult> {
+    const checked = checkShownSpec(input.spec, input.title)
     if (!checked.ok) {
-      return { ok: false, reason: 'invalid-spec', errors: checked.errors }
+      return checked
     }
-    if (!this.canWrite()) {
-      return { ok: false, reason: 'unwritable' }
-    }
-    const viewId = this.deps.newViewId?.() ?? randomUUID()
+    const viewId = randomUUID()
     const body = visualBody({
       viewId,
       version: 1,
@@ -122,260 +129,264 @@ export class StructuredAgentSessionVisuals {
       spec: checked.spec,
       ...(input.title ? { title: input.title } : {})
     })
-    await journal.appendItem(visualIdentity(viewId), body, {
-      fence: this.deps.fence(sessionId),
-      turnScope: runningTurnScope(journal)
-    })
-    return { ok: true, viewId, version: 1 }
+    await journal.appendItem(
+      visualIdentity(viewId),
+      body,
+      { fence: this.deps.fence(sessionId), turnScope: runningTurnScope(journal) },
+      operation.receipt
+    )
+    return { ok: true, view: visualStanding(body) }
   }
 
-  /** The reports of one chat, whose journal is opened for each call. */
-  reportViews(sessionId: string, journal: () => Promise<VisualReportJournal>): SessionReportViews {
-    return {
-      open: async (input) => this.openReport(sessionId, await journal(), input),
-      version: async (viewId) => {
-        const settled = await journal()
-        // A write that is already in the queue decides the answer.
-        await settled.appendSteps([])
-        return versionOf(settled, viewId)
-      }
-    }
-  }
-
-  /** Opens a view and its summary once per `viewId`; a view that is already there is left alone. */
-  private async openReport(
-    sessionId: string,
-    journal: VisualReportJournal,
-    { viewId, spec, summary, signal }: VisualReportInput
-  ): Promise<VisualOpenResult> {
-    if (!this.canWrite()) {
-      return { ok: false, reason: 'unwritable' }
-    }
-    const options = { fence: this.deps.fence(sessionId), turnScope: runningTurnScope(journal) }
-    let needed = false
-    await journal.appendSteps([
-      {
-        kind: 'item',
-        options,
-        resolve: () => {
-          needed = !signal.aborted && versionOf(journal, viewId) === null
-          const written = journal.itemBody(agentJournalItemKey(summaryIdentity(viewId))) !== null
-          const blocks = [{ type: 'text' as const, text: summary }]
-          return needed && !written
-            ? {
-                identity: summaryIdentity(viewId),
-                body: { kind: 'message', role: 'assistant', blocks }
-              }
-            : null
-        }
-      },
-      {
-        kind: 'item',
-        options,
-        resolve: () => {
-          const { title } = spec
-          const body = visualBody({ viewId, version: 1, placement: 'inline', spec, title })
-          return needed ? { identity: visualIdentity(viewId), body } : null
-        }
-      }
-    ])
-    const version = versionOf(journal, viewId)
-    return version === null ? { ok: false, reason: 'not-found' } : { ok: true, viewId, version }
-  }
-
-  async update(
+  update(
     sessionId: string,
     journal: VisualJournal,
-    input: VisualUpdateInput
-  ): Promise<VisualVersionResult> {
-    const checked = validateViewSpec(input.spec)
-    if (!checked.ok) {
-      return { ok: false, reason: 'invalid-spec', errors: checked.errors }
-    }
-    return this.revise(sessionId, journal, input.viewId, () => ({
-      ok: true,
-      spec: checked.spec
-    }))
+    input: VisualUpdateInput,
+    operation?: VisualWriteOperation
+  ): Promise<VisualWriteResult> {
+    return this.revise(
+      sessionId,
+      journal,
+      input,
+      (current) => revisionRefusal(current, input) ?? nextRevision(current, input.spec),
+      operation
+    )
   }
 
   async patch(
     sessionId: string,
     journal: VisualJournal,
-    input: VisualPatchInput
-  ): Promise<VisualVersionResult> {
+    input: VisualPatchInput,
+    operation?: VisualWriteOperation
+  ): Promise<VisualWriteResult> {
     const parsed = parseViewPatch(input.patch)
     if (!parsed.ok) {
       return { ok: false, reason: 'invalid-spec', errors: parsed.errors }
     }
-    return this.revise(sessionId, journal, input.viewId, (current) => {
-      let patched: ViewSpec
-      try {
-        patched = applyViewPatch(current, parsed.patch)
-      } catch (error) {
-        if (error instanceof ViewPatchError) {
-          return {
-            ok: false,
-            reason: 'invalid-spec',
-            errors: error.errors.map((each) => `${each.path}: ${each.message}`)
-          }
+    return this.revise(
+      sessionId,
+      journal,
+      input,
+      (current) => {
+        const refused = revisionRefusal(current, input)
+        if (refused) {
+          return refused
         }
-        throw error
-      }
-      const checked = validateViewSpec(patched)
-      return checked.ok
-        ? { ok: true, spec: checked.spec }
-        : { ok: false, reason: 'invalid-spec', errors: checked.errors }
-    })
+        const stored = checkStoredViewSpec(storedContent(current), current.interaction)
+        if (!stored.ok) {
+          return { ok: false, reason: 'spec-unavailable', view: visualStanding(current) }
+        }
+        let patched: ViewSpec
+        try {
+          patched = applyViewPatch(stored.spec, parsed.patch)
+        } catch (error) {
+          if (error instanceof ViewPatchError) {
+            return {
+              ok: false,
+              reason: 'invalid-spec',
+              errors: error.errors.map((each) => `${each.path}: ${each.message}`)
+            }
+          }
+          throw error
+        }
+        return nextRevision(current, patched)
+      },
+      operation
+    )
   }
 
-  /** Closing a closed view succeeds without writing again. */
-  async close(
+  /** Closing a closed view succeeds without writing again, whatever version the caller read. */
+  close(
     sessionId: string,
     journal: VisualJournal,
-    input: VisualViewInput
-  ): Promise<VisualCloseResult> {
-    const itemId = agentJournalItemKey(visualIdentity(input.viewId))
-    if (!isVisual(journal.itemBody(itemId))) {
-      return { ok: false, reason: 'not-found' }
-    }
-    if (!this.canWrite()) {
-      return { ok: false, reason: 'unwritable' }
-    }
-    let outcome: VisualCloseResult = { ok: false, reason: 'not-found' }
-    await journal.appendResolvedItem(
-      () => {
-        const current = journal.itemBody(itemId)
-        if (!isVisual(current)) {
-          outcome = { ok: false, reason: 'not-found' }
-          return null
-        }
-        outcome = { ok: true }
-        if (current.closed === true) {
-          return null
-        }
-        return {
-          identity: visualIdentity(input.viewId),
-          body: { ...current, version: current.version + 1, closed: true }
-        }
-      },
-      this.revisionOptions(sessionId, journal, itemId)
+    input: VisualViewInput,
+    operation?: VisualWriteOperation
+  ): Promise<VisualWriteResult> {
+    return this.revise(
+      sessionId,
+      journal,
+      input,
+      (current) =>
+        current.closed === true
+          ? { ok: true, body: null }
+          : (revisionRefusal(current, input) ?? {
+              ok: true,
+              body: { ...current, version: current.version + 1, closed: true }
+            }),
+      operation
     )
-    return outcome
   }
 
-  read(journal: VisualJournal, input: VisualViewInput): VisualReadResult {
+  read(journal: VisualJournal, input: Pick<VisualViewInput, 'viewId'>): VisualReadResult {
     const current = journal.itemBody(agentJournalItemKey(visualIdentity(input.viewId)))
     if (!isVisual(current)) {
       return { ok: false, reason: 'not-found' }
     }
-    return {
-      ok: true,
-      spec: JSON.parse(current.spec.head),
-      version: current.version,
-      closed: current.closed === true
-    }
+    const view = visualStanding(current)
+    const content = storedContent(current)
+    return content === undefined
+      ? { ok: false, reason: 'spec-unavailable', view }
+      : { ok: true, view, spec: joinStoredViewSpec(content, current.interaction) }
   }
 
+  /** Writes what `next` makes of the view as it stands at this write's place in the queue. */
   private async revise(
     sessionId: string,
     journal: VisualJournal,
-    viewId: string,
-    next: (current: ViewSpec) => { ok: true; spec: ViewSpec } | VisualRefusal
-  ): Promise<VisualVersionResult> {
+    { viewId }: Pick<VisualViewInput, 'viewId'>,
+    next: (current: VisualBody) => VisualRevision,
+    operation: VisualWriteOperation = {}
+  ): Promise<VisualWriteResult> {
     const itemId = agentJournalItemKey(visualIdentity(viewId))
     if (!isVisual(journal.itemBody(itemId))) {
       return { ok: false, reason: 'not-found' }
     }
-    if (!this.canWrite()) {
-      return { ok: false, reason: 'unwritable' }
-    }
-    let outcome: VisualVersionResult = { ok: false, reason: 'not-found' }
+    let outcome: VisualWriteResult = { ok: false, reason: 'not-found' }
     await journal.appendResolvedItem(
       () => {
+        operation.assertNew?.()
         const current = journal.itemBody(itemId)
         if (!isVisual(current)) {
           outcome = { ok: false, reason: 'not-found' }
           return null
         }
-        if (current.closed === true) {
-          outcome = { ok: false, reason: 'closed' }
-          return null
-        }
-        const revised = next(readSpec(current))
-        if (!revised.ok) {
-          outcome = revised
-          return null
-        }
-        const version = current.version + 1
-        outcome = { ok: true, version }
-        return {
-          identity: visualIdentity(viewId),
-          body: visualBody({
-            viewId,
-            version,
-            placement: current.placement,
-            spec: revised.spec,
-            ...(current.title ? { title: current.title } : {})
-          })
-        }
+        const revised = next(current)
+        outcome = revised.ok ? { ok: true, view: visualStanding(revised.body ?? current) } : revised
+        return revised.ok && revised.body
+          ? { identity: visualIdentity(viewId), body: revised.body }
+          : null
       },
-      this.revisionOptions(sessionId, journal, itemId)
+      {
+        fence: this.deps.fence(sessionId),
+        turnScope: journal.item(itemId)?.turnScope ?? AGENT_JOURNAL_THREAD_SCOPE
+      },
+      operation.receipt
     )
     return outcome
   }
-
-  private revisionOptions(
-    sessionId: string,
-    journal: VisualJournal,
-    itemId: string
-  ): JournalItemAppendOptions {
-    return {
-      fence: this.deps.fence(sessionId),
-      turnScope: journal.item(itemId)?.turnScope ?? AGENT_JOURNAL_THREAD_SCOPE
-    }
-  }
-
-  private canWrite(): boolean {
-    return this.deps.canWrite?.() !== false
-  }
 }
 
-function isVisual(body: AgentJournalItemBody | null): body is VisualBody {
+export function isVisual(body: AgentJournalItemBody | null): body is VisualBody {
   return body?.kind === 'visual'
 }
 
-function versionOf(journal: Pick<VisualJournal, 'itemBody'>, viewId: string): number | null {
-  const body = journal.itemBody(agentJournalItemKey(visualIdentity(viewId)))
-  return isVisual(body) ? body.version : null
+export function visualStanding(body: VisualBody): VisualStanding {
+  return {
+    viewId: body.viewId,
+    version: body.version,
+    closed: body.closed === true,
+    status: viewInteractionState(body)?.status ?? null
+  }
 }
 
-function visualBody(input: {
+/** A spec checked under both titles it can be shown with: the credential rules read the title, and
+ *  a caller's `title` replaces the spec's own. */
+function checkShownSpec(
+  raw: unknown,
+  title?: string
+): { ok: true; spec: ViewSpec } | Extract<VisualRefusal, { reason: 'invalid-spec' }> {
+  const checked = validateViewSpec(raw, { interaction: true })
+  if (!checked.ok) {
+    return { ok: false, reason: 'invalid-spec', errors: checked.errors }
+  }
+  if (checked.spec.interaction && title !== undefined) {
+    const titled = validateViewSpec({ ...checked.spec, title }, { interaction: true })
+    if (!titled.ok) {
+      return { ok: false, reason: 'invalid-spec', errors: titled.errors }
+    }
+  }
+  return checked
+}
+
+/** Why `current` takes no revision from this caller, whatever the revision says. */
+function revisionRefusal(
+  current: VisualBody,
+  { expectedVersion }: Pick<VisualViewInput, 'expectedVersion'>
+): VisualRefusal | null {
+  const view = visualStanding(current)
+  if (view.status === 'answered') {
+    return { ok: false, reason: 'answered', view }
+  }
+  if (view.closed) {
+    return { ok: false, reason: 'closed', view }
+  }
+  if (expectedVersion === undefined) {
+    return current.interaction === undefined
+      ? null
+      : { ok: false, reason: 'version-required', view }
+  }
+  return expectedVersion === current.version ? null : { ok: false, reason: 'stale-version', view }
+}
+
+/** `raw` as the next version of `current`. A view keeps the kind it was opened with: a passive one
+ *  never starts asking, and a decision is withdrawn by closing it. */
+function nextRevision(current: VisualBody, raw: unknown): VisualRevision {
+  const checked = checkShownSpec(raw, current.title)
+  if (!checked.ok) {
+    return checked
+  }
+  const view = visualStanding(current)
+  if (current.interaction !== undefined && view.status === null) {
+    // a newer build's interaction may hold an answer that a rewrite here would drop
+    return { ok: false, reason: 'spec-unavailable', view }
+  }
+  if (checked.spec.interaction && view.status === null) {
+    return { ok: false, reason: 'not-interactive', view }
+  }
+  if (!checked.spec.interaction && view.status !== null) {
+    return {
+      ok: false,
+      reason: 'invalid-spec',
+      errors: ['interaction: must stay on an interactive view; close the view to withdraw it']
+    }
+  }
+  return {
+    ok: true,
+    body: visualBody({
+      viewId: current.viewId,
+      version: current.version + 1,
+      placement: current.placement,
+      spec: checked.spec,
+      ...(current.title ? { title: current.title } : {})
+    })
+  }
+}
+
+export function visualBody(input: {
   viewId: string
   version: number
   placement: 'inline' | 'pane'
   spec: ViewSpec
   title?: string
 }): VisualBody {
+  const { content, interaction } = splitViewSpec(input.spec)
   return {
     kind: 'visual',
     viewId: input.viewId,
     version: input.version,
     placement: input.placement,
-    spec: journalPayload(JSON.stringify(input.spec)),
-    ...(input.title ? { title: input.title } : {})
+    spec: journalPayload(JSON.stringify(content)),
+    ...(input.title ? { title: input.title } : {}),
+    ...(interaction ? { interaction } : {})
   }
 }
 
-function readSpec(body: VisualBody): ViewSpec {
-  const checked = checkViewSpec(JSON.parse(body.spec.head))
-  if (!checked.ok) {
-    throw new Error('a stored visual no longer validates as a view spec')
+/** The parsed payload of a stored view, or undefined when it was cut or is not JSON. */
+export function storedContent(body: VisualBody): unknown {
+  if (body.spec.truncated) {
+    return undefined
   }
-  return checked.spec
+  try {
+    return JSON.parse(body.spec.head)
+  } catch {
+    return undefined
+  }
 }
 
 /** A visual opened mid-turn belongs to that turn, so its chip sits beside the turn's work. */
-function runningTurnScope(journal: Pick<VisualJournal, 'runningTurn'>): AgentJournalTurnScope {
+export function runningTurnScope(
+  journal: Pick<VisualJournal, 'runningTurn'>
+): AgentJournalTurnScope {
   const running = journal.runningTurn()
   return running ? { kind: 'turn', turnItemId: running.item.itemId } : AGENT_JOURNAL_THREAD_SCOPE
 }
@@ -385,7 +396,6 @@ export function createHostVisuals(
   deps: () => Pick<StructuredAgentSessionHostDeps, 'store'>
 ): StructuredAgentSessionVisuals {
   return new StructuredAgentSessionVisuals({
-    fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
-    canWrite: () => !deps().store.readOnly
+    fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId)
   })
 }

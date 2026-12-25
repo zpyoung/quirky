@@ -26,6 +26,21 @@ import {
   reasons
 } from './controls.js'
 const comma = (list) => list?.join(', ') ?? ''
+/** Splits on commas, but keeps an existing name that itself holds commas whole. */
+function splitLabels(text, existing) {
+  const names = split(text)
+  const longestFirst = existing
+    .map((name) => ({ name, parts: split(name) }))
+    .filter(({ parts }) => parts.length > 1)
+    .sort((a, b) => b.parts.length - a.parts.length)
+  for (const { name, parts } of longestFirst) {
+    const at = names.findIndex((_, start) => parts.every((part, i) => names[start + i] === part))
+    if (at !== -1) {
+      names.splice(at, parts.length, name)
+    }
+  }
+  return names
+}
 const locationText = (location) =>
   location ? [location.path, location.line].filter(Boolean).join(':') : ''
 export const actor = (who) => who?.tool ?? words(who?.kind ?? 'unknown')
@@ -73,7 +88,7 @@ export function history(ctx, items, undo) {
           item.body && prose(item.body),
           item.to && details(t('Changes'), code({ from: item.from, to: item.to })),
           undo &&
-            ['status', 'edit', 'claim'].includes(item.type) &&
+            item.type === 'status' &&
             button(t('Undo'), () => ctx.save('undo', { activityId: item.id }))
         )
       )
@@ -93,6 +108,7 @@ export async function editIssue(ctx) {
     open: (_, id) => ctx.open(id)
   })
   const warnings = preview.node
+  const labelNames = issue?.labels.map((l) => l.name) ?? []
   const cancel = field('cancelReason', t('Cancellation reason'), issue?.cancelReason ?? '', {
     choices: [['', t('Select reason')], ...reasons]
   })
@@ -105,7 +121,11 @@ export async function editIssue(ctx) {
   })
   function submit(values, confirmed = false) {
     return perform(async () => {
-      const input = { ...values, title: values.title.trim(), labels: split(values.labels) }
+      const input = {
+        ...values,
+        title: values.title.trim(),
+        labels: splitLabels(values.labels, labelNames)
+      }
       if (!input.title) {
         throw new Error(t('Enter an issue title.'))
       }
@@ -119,6 +139,8 @@ export async function editIssue(ctx) {
       }
       if (!issue) {
         delete input.cancelReason
+      } else if (values.labels === shownLabels) {
+        delete input.labels
       }
       const result = issue
         ? await call('update', {
@@ -168,7 +190,7 @@ export async function editIssue(ctx) {
     ),
     group(
       'fields',
-      field('labels', t('Labels'), comma(issue?.labels.map((l) => l.name)), {
+      field('labels', t('Labels'), comma(labelNames), {
         placeholder: t('Separate with commas')
       }),
       field('location', t('Location'), locationText(issue?.location), {
@@ -184,6 +206,7 @@ export async function editIssue(ctx) {
       })
     )
   )
+  const shownLabels = editor.querySelector('[name="labels"]').value
   markDraft(editor, issue?.uid, issue?.revision)
   if (!issue) {
     editor.addEventListener('input', (event) => {

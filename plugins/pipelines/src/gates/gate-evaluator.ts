@@ -19,6 +19,7 @@ import {
   FOLDER_CHECK_UNAVAILABLE,
   makeResult
 } from './gate-member-results'
+import { missingTestSummary, testMembers } from './declared-test'
 import { unresolvedTestCommands } from './member-test-commands'
 import { scopeGateExecution } from './scoped-gate-execution'
 
@@ -119,49 +120,13 @@ async function evaluateEvidenceGate(
   let prUrl: string | null = null
 
   // #1011: Validate declared reproduction test and locked fix test before dispatch.
-  if (gate.check === 'test-fails-now' && !stageState.declaredTest) {
-    return {
-      outcome: 'failed',
-      results: members.map((m) =>
-        makeResult(
-          m,
-          gate.check,
-          null,
-          'failed',
-          'missing_declared_test',
-          'Stage requires a declared reproduction test command and testFilePath before verification.',
-          null,
-          stageState,
-          at
-        )
-      ),
-      degradedReasons: [],
-      reason: 'Missing declared reproduction test.'
-    }
+  const missing = missingTestSummary(gate.check, stageState, members, at)
+  if (missing) {
+    return missing
   }
 
-  if (gate.check === 'fails-at-base-passes-now' && !stageState.lockedTest) {
-    return {
-      outcome: 'failed',
-      results: members.map((m) =>
-        makeResult(
-          m,
-          gate.check,
-          null,
-          'failed',
-          'missing_locked_test',
-          'Stage requires a locked reproduction test from an earlier stage.',
-          null,
-          stageState,
-          at
-        )
-      ),
-      degradedReasons: [],
-      reason: 'Missing locked reproduction test.'
-    }
-  }
-
-  for (const member of members) {
+  const checkedMembers = testMembers(gate.check, stageState, members)
+  for (const member of checkedMembers) {
     if (gate.check === 'draft-pr-open') {
       if (member.kind === 'folder' || !member.repoId || !ports.inspectRepository) {
         degradedReasons.push(`folder-or-unsupported:${member.memberKey}`)
@@ -444,11 +409,7 @@ async function evaluateEvidenceGate(
     }
 
     const output = `${currentRun.stdout}\n${currentRun.stderr}`
-    if (
-      (gate.check === 'tests-pass' || gate.check === 'shell') &&
-      currentRun.exitCode !== 0 &&
-      checkCouldNotRun(currentRun.exitCode, output)
-    ) {
+    if (currentRun.exitCode !== 0 && checkCouldNotRun(currentRun.exitCode, output)) {
       degradedReasons.push(`check_cannot_run:${member.memberKey}`)
       results.push(
         makeResult(
@@ -512,7 +473,11 @@ async function evaluateEvidenceGate(
         : `Verification unavailable (${degradedReasons.join(', ')}); explicit approval required.`
     }
   }
-  if (results.length === members.length && results.every((r) => r.outcome === 'verified')) {
+  if (
+    results.length > 0 &&
+    results.length === checkedMembers.length &&
+    results.every((r) => r.outcome === 'verified')
+  ) {
     return {
       outcome: 'passed',
       results,

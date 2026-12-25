@@ -10,6 +10,13 @@ export type RefusalCode =
   | 'not_found'
   | 'operation_reused'
   | 'already_removed'
+  | 'already_in_collection'
+  | 'name_in_use'
+  | 'limit_reached'
+  | 'lines_changed'
+  | 'lines_too_large'
+  | 'file_unavailable'
+  | 'already_saved'
 
 /** Messages never repeat the refused value, because it can hold a secret. */
 const MESSAGES: Record<RefusalCode, string> = {
@@ -21,9 +28,16 @@ const MESSAGES: Record<RefusalCode, string> = {
   invalid_path: 'Expected a path inside the project or workspace.',
   unknown_workspace: 'This workspace is not part of the project.',
   invalid_cursor: 'The page cursor is not valid. Start from the first page.',
-  not_found: 'This resource is not in the project.',
+  not_found: 'This item is not in the project.',
   operation_reused: 'This operation ID was already used for a different request.',
-  already_removed: 'This resource was saved and then removed.'
+  already_removed: 'This resource was saved and then removed.',
+  already_in_collection: 'This collection already has that resource.',
+  name_in_use: 'Another collection in the project has this name.',
+  limit_reached: 'This would pass the limit for collections or their size.',
+  lines_changed: 'These lines changed after they were chosen.',
+  lines_too_large: 'The file is too large to save some of its lines.',
+  file_unavailable: 'The chosen file or folder is not there now.',
+  already_saved: 'The project already has this resource.'
 }
 
 export class ReferenceRefusal extends Error {

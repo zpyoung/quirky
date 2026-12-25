@@ -10,7 +10,7 @@ import type { ChatContextStanding } from '../../../shared/chat-context/chat-cont
 import type { ChatContext } from '../../native-chat/chat-context/chat-context'
 import { sessionIdFromFileName } from '../../ai-vault/session-scanner-accumulator'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
-import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-visuals'
+import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-report-views'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import type { ChatKnowledge } from '../../native-chat/project-knowledge/host-project-knowledge'
 import { PROJECT_KNOWLEDGE_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'

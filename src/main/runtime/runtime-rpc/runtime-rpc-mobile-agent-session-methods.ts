@@ -49,6 +49,8 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSessionAttachment.uploadCommit',
   'agentSessionAttachment.uploadAbort',
   'agentSessionAttachment.read',
+  // The person's answer to a decision card. Publishing one stays the agent's own.
+  'agentSession.view.reply',
   'agentSession.workflow.act',
   'agentSession.workflow.artifact',
   'agentSession.workflow.exit',

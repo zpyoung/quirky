@@ -118,6 +118,64 @@ it('locates the current Codex rollout in its recorded home and materializes the 
   })
 })
 
+it.each([
+  {
+    thread: 'started after the move, which only the new account holds',
+    createdIn: ['codex-accounts', 'account-a', 'home'],
+    heldBy: ['current']
+  },
+  {
+    thread: 'linked from the system home into the new account',
+    createdIn: ['system'],
+    heldBy: ['old', 'current']
+  },
+  {
+    thread: 'left only in the created-in home after the new account was removed',
+    createdIn: ['system'],
+    heldBy: ['old']
+  }
+])('opens a moved Codex chat from the home that holds it: thread $thread', async (scenario) => {
+  root = await mkdtemp(join(tmpdir(), 'chat-cli-fork-'))
+  vi.stubEnv('QUIRKY_USER_DATA_PATH', root)
+  const oldHome = join(root, ...scenario.createdIn)
+  const currentHome = join(root, 'codex-accounts', 'account-b', 'home')
+  const record = agentSessionRecordFixture()
+  record.provider = 'codex'
+  record.accountHome = { variable: 'CODEX_HOME', path: oldHome }
+  record.launchedAccount = {
+    provider: 'codex',
+    fence: record.lease.runtimeFence,
+    home: { variable: 'CODEX_HOME', path: currentHome }
+  }
+  record.providerHandleChain = [
+    {
+      ...record.providerHandleChain[0]!,
+      handle: { transport: 'codex-app-server', agent: 'codex', nativeId: 'moved-conversation' }
+    }
+  ]
+  const day = join('sessions', '2026', '10', '15')
+  const rollout = join(day, 'rollout-2026-10-15-moved-conversation.jsonl')
+  const holders = scenario.heldBy.map((home) => (home === 'old' ? oldHome : currentHome))
+  for (const home of holders) {
+    await mkdir(join(home, day), { recursive: true })
+    await writeFile(join(home, rollout), '{"saved":true}\n')
+  }
+  install(record)
+  const result = await prepareStructuredChatCliFork(request, (args) =>
+    prepareLegacySharedCodexSessionResume(args, {
+      isHostSystemDefaultRealHomeSelected: () => false,
+      getSelectedHostAccountCodexHomePath: () =>
+        holders.includes(currentHome) ? currentHome : null
+    })
+  )
+  const expectedHome = holders.at(-1)!
+  expect(result.cliForkSource).toMatchObject({
+    sessionId: 'moved-conversation',
+    codexHome: expectedHome,
+    filePath: join(expectedHome, rollout)
+  })
+})
+
 it('copies OpenCode directly from the selected record and preserves its typed account and copy id', async () => {
   root = await mkdtemp(join(tmpdir(), 'chat-cli-fork-'))
   const record = openCodeRecord()

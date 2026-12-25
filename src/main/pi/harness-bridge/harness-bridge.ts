@@ -15,7 +15,7 @@ import {
   type HarnessHostFrame,
   type HarnessReply
 } from '../../../shared/harness-bridge/harness-bridge-frames'
-import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-visuals'
+import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-report-views'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import type { ChatKnowledge } from '../../native-chat/project-knowledge/host-project-knowledge'
 import { JsonlRpcPeer, type JsonlRpcRecord } from '../../jsonl-rpc/peer'

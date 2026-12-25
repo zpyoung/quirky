@@ -12,7 +12,8 @@ import type { LaunchResult, StartWorkLauncher, WorkflowRuntimePorts } from './wo
 import type { WorkflowValidationContext } from './workflow-validation'
 import { pipelineReceipt, pipelineResource, pipelineToken } from '../pipeline-contract'
 import type { StepResource } from './workflow-row-schemas'
-import { workstreamResource } from './workflow-workstreams'
+import { NEW_WORKSTREAM_PIPELINE_REASON } from './pipeline-selection'
+import { workstreamIntent, workstreamPlan, workstreamResource } from './workflow-workstreams'
 import type { WorkflowOrigin, PinnedPlan } from './workflow-run-types'
 import { pinnedDefinition } from './workflow-plan'
 
@@ -57,8 +58,18 @@ function workflowResults(
   const attempt = z.number().int().positive()
   const found = z.discriminatedUnion('state', [
     z.strictObject({ state: z.literal('none') }),
-    z.strictObject({ state: z.literal('incomplete'), resource, attempt }),
-    z.strictObject({ state: z.literal('live'), resource, attempt }),
+    z.strictObject({
+      state: z.literal('incomplete'),
+      resource,
+      attempt,
+      status: status.optional()
+    }),
+    z.strictObject({
+      state: z.literal('live'),
+      resource,
+      attempt,
+      status: status.optional()
+    }),
     z.strictObject({ state: z.literal('ended'), resource, attempt, status }),
     z.strictObject({ state: z.literal('unknown'), reason: z.string() })
   ])
@@ -69,7 +80,7 @@ function workflowResults(
   return { found, launched }
 }
 const fromPipeline = workflowResults(pipelineResource, pipelineToken, z.string().max(512))
-const fromWorkstream = workflowResults(workstreamResource, token, z.string().max(512))
+const fromWorkstream = workflowResults(workstreamResource, token, z.string().max(1000))
 const provider = 'quirky.workstreams'
 const pipelines = 'quirky.pipelines'
 
@@ -138,6 +149,7 @@ export async function workflowProviders(
       origin: { ...origin, stepKey: keyFor(origin.stepKey) },
       operationId: digest(JSON.stringify([projectKey, origin.stepKey, origin.attempt]))
     })
+    const wirePlan = (plan: PinnedPlan) => (isPipeline ? plan : workstreamPlan(plan))
     const wireResource = (resource: StepResource) =>
       (isPipeline ? pipelineResource : workstreamResource).parse(resource)
     const recover = async (origin: WorkflowOrigin, plan: PinnedPlan): Promise<LaunchResult> => {
@@ -172,11 +184,18 @@ export async function workflowProviders(
         if (!lease || issue.projectKey !== projectKey) {
           throw new Error('scope_denied')
         }
+        if (!isPipeline && plan.pipelineId) {
+          return {
+            status: 'refused',
+            code: 'pipeline_unsupported',
+            reason: NEW_WORKSTREAM_PIPELINE_REASON
+          }
+        }
         const reply = launched.parse(
           await send(pluginKey, 'workflows.launch', {
-            plan,
+            plan: wirePlan(plan),
             ...identity(origin),
-            intent,
+            intent: isPipeline ? intent : workstreamIntent(intent),
             brief: issue.title.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, 300),
             tracker: { namespace: 'quirky.issues', ...referenceOf(issue) },
             ...(plan.pipelineId ? { definition: pinnedDefinition(db, plan) } : {})
@@ -200,7 +219,7 @@ export async function workflowProviders(
         return launched.parse(
           await send(pluginKey, 'workflows.resume', {
             resource: wireResource(resource),
-            plan,
+            plan: wirePlan(plan),
             ...identity(origin)
           })
         )

@@ -63,7 +63,7 @@ import {
 import {
   confirmCreatedWorktreeTags,
   createTaggedWorktree,
-  getCreateTagNames,
+  getTagNames,
   requireTagSupport
 } from '../worktree-create-tags'
 
@@ -164,7 +164,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree create': async (context) => {
     const { flags, client, cwd, json, rawArgs } = context
     const referenceInputs = getCreateReferenceInputs(flags)
-    const tags = getCreateTagNames(flags)
+    const tags = getTagNames(flags)
     assertWorktreeParentFlagsCompatible(flags)
     assertWorkspaceTargetFlagsCompatible(flags)
     const branchNameOverride = getPresentStringFlag(flags, 'branch')

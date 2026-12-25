@@ -1,6 +1,5 @@
 import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { REBASE_FROM_BASE_OPERATION_TIMEOUT_MS } from '../../../src/shared/git-rebase-source'
 import { mountHook } from '../test-support/mounted-react'
 import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
 import { directWire, directWireTracker } from '../transport/direct-rpc-wire-test-harness'
@@ -39,12 +38,12 @@ describe('useMobileGitRequests', () => {
     expect(await outcome).toEqual({ success: true })
   })
 
-  it('waits for a rebase that takes the host its whole limit', async () => {
+  it('waits for a rebase that takes the host five minutes', async () => {
     const { hook, replyAfter } = mountSlowHost()
     const outcome = hook.current
       .sendGitRequest('git.rebaseFromBase', { baseRef: 'origin/main' })
       .catch((error: unknown) => error)
-    await replyAfter(REBASE_FROM_BASE_OPERATION_TIMEOUT_MS, 'rebased')
+    await replyAfter(5 * 60_000, 'rebased')
 
     expect(await outcome).toBe('rebased')
   })

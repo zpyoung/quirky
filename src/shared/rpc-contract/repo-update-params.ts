@@ -96,6 +96,8 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
       hiddenAt: z.number().finite().nullable().optional(),
       projectGroupId: OptionalString.nullable().optional(),
       projectGroupOrder: OptionalFiniteNumber,
+      addTags: z.array(z.string()).optional(),
+      removeTags: z.array(z.string()).optional(),
       sourceControlAi: RepoSourceControlAiOverrides,
       workspaceCleanupPolicy: RepoWorkspaceCleanupPolicyParam.optional()
     })

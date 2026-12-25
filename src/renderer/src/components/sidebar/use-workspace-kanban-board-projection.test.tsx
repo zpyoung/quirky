@@ -16,6 +16,7 @@ import { makeRepo, makeWorktree } from '../worktree-jump-palette-test-fixtures'
 import { useWorkspaceKanbanBoardProjection } from './use-workspace-kanban-board-projection'
 import { useWorkspaceKanbanWorktreeActions } from './use-workspace-kanban-worktree-actions'
 import { useWorktreeStatusMutations } from './worktree-list/drag/use-status-mutations'
+import { useSidebarWorktreeFilters } from './worktree-list/listing/use-filters'
 import { useWorktreeContextMenuCommands } from './use-worktree-context-menu-commands'
 import { useVisibleReviewRefreshReporting } from '@/app-shell/use-visible-review-refresh-reporting'
 import { useVisibleHostedReviewRefresh } from '@/app-shell/use-visible-hosted-review-refresh'
@@ -64,6 +65,7 @@ function useBoard() {
     activeWorktreeId: null,
     activeWorkspaceExecutionHostId: null,
     allWorktrees: [workspace],
+    filterState: useSidebarWorktreeFilters().filterState,
     open: true,
     repoMap,
     sortBy: 'smart',
@@ -98,6 +100,7 @@ function useBoardActions() {
     activeWorktreeId: null,
     activeWorkspaceExecutionHostId: null,
     allWorktrees: worktrees,
+    filterState: useSidebarWorktreeFilters().filterState,
     open: true,
     repoMap,
     sortBy: 'smart',
@@ -194,6 +197,7 @@ describe('Workspace board progress projection', () => {
           activeWorktreeId: null,
           activeWorkspaceExecutionHostId: null,
           allWorktrees: worktrees,
+          filterState: useSidebarWorktreeFilters().filterState,
           open,
           repoMap: new Map([
             [repo.id, repo],
@@ -242,6 +246,7 @@ describe('Workspace board progress projection', () => {
           activeWorktreeId: null,
           activeWorkspaceExecutionHostId: null,
           allWorktrees: items,
+          filterState: useSidebarWorktreeFilters().filterState,
           open: true,
           repoMap,
           sortBy: 'smart',
@@ -310,6 +315,7 @@ describe('Workspace board progress projection', () => {
           activeWorktreeId: null,
           activeWorkspaceExecutionHostId: null,
           allWorktrees: worktrees,
+          filterState: useSidebarWorktreeFilters().filterState,
           open: true,
           repoMap,
           sortBy: 'smart',
@@ -610,6 +616,7 @@ describe('Workspace board progress projection', () => {
           activeWorktreeId: null,
           activeWorkspaceExecutionHostId: null,
           allWorktrees: [worktree],
+          filterState: useSidebarWorktreeFilters().filterState,
           open: true,
           repoMap,
           sortBy: 'smart',
@@ -667,6 +674,7 @@ describe('Workspace board progress projection', () => {
           activeWorktreeId: null,
           activeWorkspaceExecutionHostId: null,
           allWorktrees: [local, paired],
+          filterState: useSidebarWorktreeFilters().filterState,
           open: true,
           repoMap: new Map(repos.map((item) => [item.id, item])),
           sortBy: 'smart',
@@ -687,6 +695,7 @@ describe('Workspace board progress projection', () => {
         activeWorktreeId: null,
         activeWorkspaceExecutionHostId: null,
         allWorktrees: [worktree],
+        filterState: useSidebarWorktreeFilters().filterState,
         open: true,
         repoMap,
         sortBy: 'smart',
@@ -742,6 +751,7 @@ describe('Workspace board progress projection', () => {
         activeWorktreeId: null,
         activeWorkspaceExecutionHostId: null,
         allWorktrees: [worktree],
+        filterState: useSidebarWorktreeFilters().filterState,
         open: true,
         repoMap,
         sortBy: 'smart',
@@ -760,6 +770,7 @@ describe('Workspace board progress projection', () => {
         activeWorktreeId: null,
         activeWorkspaceExecutionHostId: null,
         allWorktrees: [workspace],
+        filterState: useSidebarWorktreeFilters().filterState,
         open: true,
         repoMap,
         sortBy: 'smart',

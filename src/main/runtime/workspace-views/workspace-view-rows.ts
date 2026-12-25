@@ -39,6 +39,7 @@ import {
   type WorkspaceRowFactReader
 } from '../../../shared/workspace-view/workspace-row-filters'
 import type { WorkspaceViewSummary } from '../../../shared/workspace-view/workspace-view-listing'
+import { matchingTags } from '../../../shared/worktree-tags/inherited-tags'
 import {
   isAutomationGeneratedWorkspace,
   isCliCreatedWorkspace,
@@ -54,6 +55,8 @@ export type WorkspaceViewRowInputs = {
   prCache: PRCacheView<PRInfo>
   /** This machine's workspaces with an open Needs you item; null when it keeps no such list. */
   waitingWorktreeIds: ReadonlySet<string> | null
+  /** Workspaces on any host with an open ask; this machine keeps the asks of its SSH panes too. */
+  askingWorktreeIds: ReadonlySet<string>
   visitStampsOf: (hostId: ExecutionHostId) => Readonly<Record<string, number>> | undefined
   now: number
 }
@@ -99,7 +102,7 @@ export function selectWorkspaceViewRows(
       needsYouReasons({
         smartTier: waiting === undefined ? worktree.smartTier : undefined,
         hasPermissionRequest: waiting === undefined && psRowOf(worktree)?.status === 'permission',
-        hasPendingAsk: waiting === true,
+        hasPendingAsk: waiting ?? inputs.askingWorktreeIds.has(worktree.id),
         isUnread: worktree.isUnread,
         unreadSource: worktree.unreadSource,
         checksFailing: !effectiveReviewStaleMerged && prDisplay?.status === 'failure',
@@ -142,7 +145,7 @@ export function selectWorkspaceViewRows(
     isDetachedHead: isDetachedHeadWorkspace,
     isMainWorktree: (worktree) => worktree.isMainWorktree,
     isSleeping: (worktree) => psRowOf(worktree)?.hasHostSidebarActivity === false,
-    tags: (worktree) => worktree.tags
+    tags: (worktree) => matchingTags(worktree.tags, worktree.inheritedTags)
   }
   const matching = filterWorkspaceRows(
     inputs.worktrees,

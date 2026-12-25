@@ -1,27 +1,26 @@
-import type { Context } from '@quirky/plugin-sdk'
+import type { Context, ProjectCatalog } from '@quirky/plugin-sdk'
 
 /** The only parts of the host this plugin uses. */
-export type ResourceContext = Pick<Context, 'invocation' | 'profile' | 'projects'>
+export type ResourceContext = Pick<
+  Context,
+  'invocation' | 'profile' | 'projects' | 'fileReferences'
+>
 
-type ApprovedProject = {
+export type ApprovedProject = {
   key: string
   label: string
   group: string | null
   kind: 'project' | 'folder'
 }
 
-export async function listApprovedProjects(
-  context: ResourceContext
-): Promise<{ canEdit: boolean; projects: ApprovedProject[] }> {
-  const caller = context.invocation
-  if (!caller || (caller.kind !== 'desktop' && caller.kind !== 'paired-device')) {
-    throw new Error('scope_denied')
-  }
-  const catalog = await context.projects.catalog()
-  const permitted = new Set(catalog.approved.filter((key) => caller.projectKeys.includes(key)))
+/** Every scope in the catalog that `permitted` names. */
+export function describeScopes(
+  catalog: ProjectCatalog,
+  permitted: ReadonlySet<string>
+): ApprovedProject[] {
   const groups = new Map(catalog.groups.map(({ id, name }) => [id, name]))
   const groupOf = (id: string | null | undefined) => (id ? (groups.get(id) ?? null) : null)
-  const projects: ApprovedProject[] = [
+  return [
     ...catalog.projects.map(({ id, displayName, sourceRepoIds }): ApprovedProject => {
       const repo = catalog.repos.find((entry) => sourceRepoIds.includes(entry.id))
       return {
@@ -36,10 +35,27 @@ export async function listApprovedProjects(
       label: name,
       group: groupOf(projectGroupId),
       kind: 'folder'
+    })),
+    ...catalog.detached.map((key): ApprovedProject => ({
+      key,
+      label: key,
+      group: null,
+      kind: key.startsWith('folder:') ? 'folder' : 'project'
     }))
-  ]
+  ].filter(({ key }) => permitted.has(key))
+}
+
+export async function listApprovedProjects(
+  context: ResourceContext
+): Promise<{ canEdit: boolean; projects: ApprovedProject[] }> {
+  const caller = context.invocation
+  if (!caller || (caller.kind !== 'desktop' && caller.kind !== 'paired-device')) {
+    throw new Error('scope_denied')
+  }
+  const catalog = await context.projects.catalog()
+  const permitted = new Set(catalog.approved.filter((key) => caller.projectKeys.includes(key)))
   return {
     canEdit: caller.kind === 'desktop',
-    projects: projects.filter(({ key }) => permitted.has(key))
+    projects: describeScopes(catalog, permitted)
   }
 }

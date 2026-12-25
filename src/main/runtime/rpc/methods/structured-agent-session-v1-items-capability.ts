@@ -19,6 +19,10 @@ import { AGENT_SESSION_V1_CHAT_ITEMS_CAPABILITY } from '../../../../shared/proto
 import { readStoredViewInteraction } from '../../../../shared/view-spec/view-interaction-record'
 import type { RpcContext } from '../core'
 import {
+  needsViewSummaries,
+  summarizedViewItem
+} from './structured-agent-session-view-controls-capability'
+import {
   projectWorkflowItem,
   projectWorkflowItemEvent,
   projectWorkflowItemHistory
@@ -63,6 +67,18 @@ function needsPlaceholder(ctx: V1ItemReader, { body }: AgentJournalRenderItem): 
 }
 
 function projectItems(
+  ctx: V1ItemReader,
+  items: AgentJournalRenderItem[]
+): AgentJournalRenderItem[] {
+  const readable = placeholdUnreadItems(ctx, items)
+  if (!needsViewSummaries(ctx)) {
+    return readable
+  }
+  const summarized = readable.map(summarizedViewItem)
+  return summarized.some((item, index) => item !== readable[index]) ? summarized : readable
+}
+
+function placeholdUnreadItems(
   ctx: V1ItemReader,
   items: AgentJournalRenderItem[]
 ): AgentJournalRenderItem[] {
@@ -132,7 +148,10 @@ export function projectV1Item(
   item: AgentJournalRenderItem | null
 ): AgentJournalRenderItem | null {
   if (item === null || !needsPlaceholder(ctx, item)) {
-    return projectWorkflowItem(ctx, item)
+    return projectWorkflowItem(
+      ctx,
+      item && needsViewSummaries(ctx) ? summarizedViewItem(item) : item
+    )
   }
   return placeholder(item)
 }

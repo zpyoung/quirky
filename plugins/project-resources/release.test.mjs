@@ -8,10 +8,12 @@ import { preparePlugin } from '@quirky/plugin-sdk/test'
 
 const { path, hash } = JSON.parse(readFileSync('release.json', 'utf8'))
 const manifest = JSON.parse(readFileSync(join(path, 'quirky-plugin.json'), 'utf8'))
-const commands = manifest.contributes.commands.map(({ id }) => id)
+const commands = manifest.contributes.commands
+  .filter(({ openPanel }) => !openPanel)
+  .map(({ id }) => id)
 const scopes = ['project:release-check', 'folder:release-notes']
 
-test('the packed plugin keeps one entry per scope across a restart', async (t) => {
+test('the packed plugin keeps entries and collections per scope across a restart', async (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'project-resources-release-'))
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const { default: plugin } = await import(pathToFileURL(join(path, manifest.main)).href)
@@ -36,7 +38,7 @@ test('the packed plugin keeps one entry per scope across a restart', async (t) =
   const call = (command, projectKey, input = {}) =>
     invoke(command, context(projectKey), {
       projectKey,
-      ...(command === 'resources.list' ? {} : { operationId: `release-${++operation}` }),
+      ...(/\.(list|read)$/.test(command) ? {} : { operationId: `release-${++operation}` }),
       ...input
     })
 
@@ -55,6 +57,25 @@ test('the packed plugin keeps one entry per scope across a restart', async (t) =
     }
   }
 
+  const [{ id: resourceId }] = (await call('resources.list', scopes[0])).value.items
+  const collections = []
+  for (const name of ['Costs', 'Onboarding']) {
+    const { collection } = (await call('collections.create', scopes[0], { name })).value
+    collections.push(collection.id)
+    const added = await call('collections.add', scopes[0], {
+      id: collection.id,
+      expectedRevision: 1,
+      members: [{ resourceId, purpose: `For ${name}` }]
+    })
+    assert.equal(added.ok, true)
+  }
+
+  const search = async (query, projectKey = scopes[0]) =>
+    (await invoke('resources.search', context(projectKey), { query })).value
+  const [saved] = (await search('for costs')).items
+  assert.equal(saved.id, resourceId)
+  const costs = saved.uses.find(({ name }) => name === 'Costs')
+
   const beforeRestart = invoke
   plugin.dispose()
   invoke = await preparePlugin(plugin, commands)
@@ -68,14 +89,71 @@ test('the packed plugin keeps one entry per scope across a restart', async (t) =
     assert.deepEqual(value.items.map(({ source }) => source.kind).sort(), ['link', 'tracker'])
   }
 
-  const [entry] = (await call('resources.list', scopes[0])).value.items
+  for (const [index, name] of ['Costs', 'Onboarding'].entries()) {
+    const { items } = (await call('collections.read', scopes[0], { id: collections[index] })).value
+    assert.deepEqual(
+      items.map(({ membership }) => [membership.resourceId, membership.purpose]),
+      [[resourceId, `For ${name}`]]
+    )
+  }
+
+  const followed = await search(costs.route)
+  assert.deepEqual(
+    followed.items.map(({ id, collectionId }) => [id, collectionId]),
+    [[resourceId, collections[0]]]
+  )
+  const nothing = { items: [], total: 0, nextCursor: null }
+  assert.deepEqual(await search(costs.route, scopes[1]), nothing)
+  const deleted = await call('collections.delete', scopes[0], {
+    id: collections[0],
+    expectedRevision: 2
+  })
+  assert.equal(deleted.ok, true)
+  assert.deepEqual(await search(costs.route), nothing)
+  assert.equal((await search(saved.route)).total, 1)
+
+  const place = (reference) => reference.place
+  const asked = []
+  const withFiles = {
+    ...context(scopes[1]),
+    fileReferences: {
+      inspect: async ({ references }) => {
+        asked.push(...references.map(place))
+        return { results: references.map(() => ({ state: 'available', item: 'folder' })) }
+      },
+      open: async ({ reference }) => {
+        asked.push(place(reference))
+        return { opened: true, result: { state: 'available', item: 'folder' } }
+      }
+    }
+  }
+  const { value: savedFolder } = await invoke('resources.save', withFiles, {
+    projectKey: scopes[1],
+    operationId: 'release-folder',
+    target: { kind: 'project-path', path: 'designs', item: 'folder' }
+  })
+  const folder = { projectKey: scopes[1], id: savedFolder.entry.id }
+  assert.equal((await invoke('resources.open', withFiles, folder)).value.opened, true)
+  assert.deepEqual(asked, Array(2).fill({ kind: 'project', path: 'designs' }))
+  const removed = await call('resources.unlink', scopes[1], {
+    id: savedFolder.entry.id,
+    expectedRevision: 1
+  })
+  assert.equal(removed.ok, true)
+
+  const { items, placements } = (await call('resources.list', scopes[0])).value
+  const [entry] = items
   const change = { id: entry.id, expectedRevision: entry.revision }
   const edited = await call('resources.rename', scopes[0], { ...change, label: 'Reviewed plan' })
   assert.equal(edited.ok, true)
   const stale = await call('resources.rename', scopes[0], { ...change, label: 'Old draft' })
   assert.equal(stale.code, 'revision_conflict')
   assert.deepEqual(stale.current, edited.value.entry)
-  const current = { id: entry.id, expectedRevision: stale.current.revision }
+  const current = {
+    id: entry.id,
+    expectedRevision: stale.current.revision,
+    confirmedMemberships: placements.map(({ membershipId }) => membershipId)
+  }
   assert.equal((await call('resources.unlink', scopes[0], current)).ok, true)
   assert.equal((await call('resources.list', scopes[0])).value.items.length, 1)
   assert.equal((await call('resources.list', scopes[1])).value.items.length, 2)

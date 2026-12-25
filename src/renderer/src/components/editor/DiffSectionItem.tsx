@@ -42,6 +42,7 @@ export function DiffSectionItem({
   addLineCommentLabel,
   addLineCommentPlaceholder,
   inlineComments,
+  unsavedNotes,
   getCommentableLineNumbers,
   setSectionHeights,
   setSections,
@@ -133,12 +134,14 @@ export function DiffSectionItem({
     draftPlaceholder: addLineCommentPlaceholder,
     draftSubmitLabel: addLineCommentLabel,
     canOpenDraft: !isLargeDiffLimited,
+    draftSlot: unsavedNotes?.draftSlot,
     onDeleteComment: (id) => {
       if (worktreeId) {
         void deleteDiffComment(worktreeId, id)
       }
     },
     onUpdateComment: worktreeId ? (id, body) => updateDiffComment(worktreeId, id, body) : undefined,
+    openEdits: unsavedNotes?.openEdits,
     pendingScrollCommentId: pendingScrollForThisSection,
     onPendingScrollConsumed: () => setScrollToDiffCommentId(null)
   })

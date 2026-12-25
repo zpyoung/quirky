@@ -18,19 +18,17 @@ import { createStructuredAgentSessionId } from '../../shared/structured-agent-se
 import { createStructuredAgentSessionOperationId } from '../../shared/structured-agent-session-mutation'
 import { structuredAgentSessionSendBody } from '../../shared/structured-agent-session-send-mutation'
 import {
-  awaitMessageTurnId,
   buildPromptResponse,
-  createSendTurnTracker,
   invalid,
   mutateSession,
   publicCallOptions,
   readCheckpoint,
   readPendingRequests,
-  readRecentTurnIds,
   readStatusSessions,
   type ChatClient,
   type PromptChoice
 } from './chat-mutation-envelope'
+import { awaitMessageTurnId, createSendTurnTracker, readRecentTurnIds } from './chat-send-turn'
 
 const DEFAULT_WAIT_TIMEOUT_MS = 600_000
 const TURN_ID_LOOKUP_BUDGET_MS = 3_000

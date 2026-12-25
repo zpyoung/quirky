@@ -1,15 +1,21 @@
-import { invoke, onPanelShown, onPanelSlot, registerView } from '@quirky/plugin-sdk/panel'
+import {
+  invoke,
+  onPanelShown,
+  onPanelSlot,
+  panelMessages,
+  registerView
+} from '@quirky/plugin-sdk/panel'
 import { el } from './element.js'
-import { panelMessages } from './locales.js'
 import { filterFields, overviewResults } from './overview-view.js'
 import { runResults } from './run-view.js'
 import { runValues } from './run-values.js'
+import catalogs from './translations.json'
 
 const FOLLOW_MS = 30_000
 const CONTINUE_MS = 1000
 const PAGE = 25
 
-const { t, language } = panelMessages(navigator.language)
+const { t, language } = panelMessages(catalogs, document.documentElement.lang || navigator.language)
 const values = runValues({ t, language })
 const main = document.querySelector('main')
 const scope = document.getElementById('project-scope')

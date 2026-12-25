@@ -251,6 +251,7 @@ describe('mobile RPC allowlist', () => {
       'agentSession.switchHarness',
       'agentSession.readVisual',
       'agentSession.item',
+      'agentSession.view.reply',
       'agentSession.workflow.act',
       'agentSession.workflow.artifact',
       'agentSession.workflow.exit',

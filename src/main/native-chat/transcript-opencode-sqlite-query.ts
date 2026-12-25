@@ -10,7 +10,11 @@ import { openCodeTranscriptPageLimit } from '../../shared/opencode-transcript-pa
 import { columnExists, tableExists } from '../opencode-usage/schema-helpers'
 import { asRecord, extractString, parseJsonObject } from '../ai-vault/session-scanner-values'
 import type SyncDatabase from '../sqlite/sync-database'
-import { rowsOf, rowsWithinBudget } from './transcript-opencode-row-budget'
+import {
+  OPENCODE_TRANSCRIPT_PAGE_BUDGET_ERROR,
+  rowsOf,
+  rowsWithinBudget
+} from './transcript-opencode-row-budget'
 import {
   opencodeMessages,
   OPENCODE_TRANSCRIPT_MAX_ROW_BYTES
@@ -183,7 +187,7 @@ export function readOpenCodeTranscriptPage(args: {
       const mapped = mapMessageRows(db, args.sessionId, selected, rawBudget, args.agent)
       pageBytes += Buffer.byteLength(JSON.stringify(mapped))
       if (pageBytes > 16 * 1024 * 1024) {
-        throw new Error('OpenCode transcript page exceeds its byte limit')
+        throw new Error(OPENCODE_TRANSCRIPT_PAGE_BUDGET_ERROR)
       }
       collected.push(...mapped)
       if (!hasMore || collected.length >= limit) {

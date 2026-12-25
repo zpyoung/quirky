@@ -63,6 +63,7 @@ export const METHOD_CLASSIFICATION: Readonly<Record<string, MethodClass>> = {
   'agentSession.respondToQuestion': destructive('permission-answers'),
   // An answer the agent acts on, a confirmed decision change, and (as a hand-off answer) the end
   // of the read-only gate: none can be taken back once the agent has them.
+  'agentSession.view.reply': destructive('permission-answers'),
   'agentSession.workflow.act': destructive('permission-answers'),
   'agentSession.workflow.exit': destructive('permission-answers'),
   'agentSession.knowledge': internal(KNOWLEDGE_REVIEW),

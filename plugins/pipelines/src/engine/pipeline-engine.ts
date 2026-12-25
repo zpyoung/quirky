@@ -7,7 +7,7 @@ import { scopeGateExecution } from '../gates/scoped-gate-execution'
 import type { DefinitionLibrary } from '../library/definition-library'
 import { sha256Hex } from '../store/pipelines-db'
 import type { EnabledAgentDescriptor, SkillAvailabilityLookup } from './cast-resolver'
-import type { PipelineRunRecord, StageSessionRole } from './run-state'
+import type { DeclaredTest, PipelineRunRecord, StageSessionRole } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import { commitAppliedPipelineRun, type PipelineApplyInput } from './pipeline-apply-commit'
 import { releaseFailedPipelineStart } from './pipeline-startup'
@@ -19,6 +19,7 @@ import {
   applySettledDecisionToRun,
   commitGateEvaluation,
   finalizeTerminalRun,
+  lockTest,
   reportRunMilestone
 } from './stage-transitions'
 
@@ -29,6 +30,13 @@ export type PipelineEngineDeps = {
   gates: GateExecutionPorts
   checkScopeProject?: (projectKey: string, snapshot: ScopeSnapshot) => Promise<void>
   nowMs?: () => number
+}
+
+// module-level because each command builds its own engine; a restart that ends a check empties it.
+const runningGateChecks = new Set<string>()
+
+function gateCheckKey(run: PipelineRunRecord): string {
+  return `${run.runId}:${run.revision}`
 }
 
 export class PipelineEngine {
@@ -308,7 +316,7 @@ export class PipelineEngine {
     input: {
       runId: string
       stageId: string
-      declaredTest?: { memberKey: string; command: string; testFilePath: string }
+      declaredTest?: DeclaredTest
       lockedTestContents?: string
       handoffNote?: string
     }
@@ -325,7 +333,7 @@ export class PipelineEngine {
     if (initialStage.decisions.some((decision) => decision.state === 'pending')) {
       return { outcome: 'needs-approval', run: initial }
     }
-    if (initialStage.status === 'checking-gate') {
+    if (initialStage.status === 'checking-gate' && runningGateChecks.has(gateCheckKey(initial))) {
       throw new Error('stage_gate_in_progress')
     }
 
@@ -358,6 +366,18 @@ export class PipelineEngine {
     initial.membershipRevision = fetched.snapshot.membershipRevision
     if (input.declaredTest) {
       initialStage.declaredTest = input.declaredTest
+      if (
+        stage.gate.kind === 'evidence' &&
+        stage.gate.check === 'fails-at-base-passes-now' &&
+        input.lockedTestContents !== undefined
+      ) {
+        initialStage.lockedTest = lockTest(
+          input.declaredTest,
+          input.lockedTestContents,
+          fetched.snapshot.members[0]?.hostId ?? 'local',
+          initialStage.startingCommitByMember
+        )
+      }
     }
     initialStage.handoffNote = input.handoffNote ?? null
     initialStage.status = 'checking-gate'
@@ -375,56 +395,78 @@ export class PipelineEngine {
       round: initialStage.round
     }
 
-    const evaluation = await evaluateStageGate(
-      initial,
-      stage,
-      initialStage,
-      fetched.snapshot.members,
-      this.deps.gates
-    )
+    const checkKey = gateCheckKey(initial)
+    runningGateChecks.add(checkKey)
+    try {
+      const evaluation = await evaluateStageGate(
+        initial,
+        stage,
+        initialStage,
+        fetched.snapshot.members,
+        this.deps.gates
+      )
 
-    // #1012: Validate originating run, revision, epoch, membership, stage, attempt, and round.
-    const latest = this.deps.runs.getRun(projectKey, origin.runId)
-    const latestStage = latest?.stages[origin.stageId]
-    if (
-      !latest ||
-      latest.status !== 'running' ||
-      latest.revision !== origin.runRevision ||
-      latest.scopeEpoch !== origin.scopeEpoch ||
-      latest.membershipRevision !== origin.membershipRevision ||
-      latest.currentStageId !== origin.stageId ||
-      !latestStage ||
-      latestStage.status !== 'checking-gate' ||
-      latestStage.attempts !== origin.attempt ||
-      latestStage.round !== origin.round
-    ) {
-      return { outcome: 'stale-discarded', run: latest }
+      // #1012: Validate originating run, revision, epoch, membership, stage, attempt, and round.
+      const latest = this.deps.runs.getRun(projectKey, origin.runId)
+      const latestStage = latest?.stages[origin.stageId]
+      if (
+        !latest ||
+        latest.status !== 'running' ||
+        latest.revision !== origin.runRevision ||
+        latest.scopeEpoch !== origin.scopeEpoch ||
+        latest.membershipRevision !== origin.membershipRevision ||
+        latest.currentStageId !== origin.stageId ||
+        !latestStage ||
+        latestStage.status !== 'checking-gate' ||
+        latestStage.attempts !== origin.attempt ||
+        latestStage.round !== origin.round
+      ) {
+        return { outcome: 'stale-discarded', run: latest }
+      }
+      const postScope = await this.deps.scope.get(projectKey, latest.scopeId)
+      if (
+        !postScope.found ||
+        !postScope.snapshot.active ||
+        postScope.snapshot.lifecycleEpoch !== origin.scopeEpoch ||
+        postScope.snapshot.membershipRevision !== origin.membershipRevision
+      ) {
+        return { outcome: 'stale-discarded', run: this.reopenStage(initial, stage) }
+      }
+
+      return await commitGateEvaluation({
+        runs: this.deps.runs,
+        scope: this.deps.scope,
+        run: latest,
+        stage,
+        evaluation,
+        expectedRevision: origin.runRevision,
+        defaultHostId: fetched.snapshot.members[0]?.hostId ?? 'local',
+        lockedTestContents: input.lockedTestContents,
+        nowIso: this.nowIso()
+      })
+    } catch (error) {
+      try {
+        this.reopenStage(initial, stage)
+      } catch {
+        // the caller needs the original error; the next advance checks the stage again.
+      }
+      throw error
+    } finally {
+      runningGateChecks.delete(checkKey)
     }
-    const postScope = await this.deps.scope.get(projectKey, latest.scopeId)
-    if (
-      !postScope.found ||
-      !postScope.snapshot.active ||
-      postScope.snapshot.lifecycleEpoch !== origin.scopeEpoch ||
-      postScope.snapshot.membershipRevision !== origin.membershipRevision
-    ) {
-      latestStage.status = 'open'
+  }
+
+  /** Reopens a stage whose check ended without a result, unless the run has moved since it began. */
+  private reopenStage(checked: PipelineRunRecord, stage: PipelineStage): PipelineRunRecord | null {
+    const latest = this.deps.runs.getRun(checked.projectKey, checked.runId)
+    const state = latest?.stages[stage.id]
+    if (latest?.revision === checked.revision && state?.status === 'checking-gate') {
+      state.status = stage.rounds ? 'in-round' : 'open'
       latest.revision += 1
       latest.updatedAt = this.nowIso()
-      this.deps.runs.commitRun(latest, origin.runRevision)
-      return { outcome: 'stale-discarded', run: latest }
+      this.deps.runs.commitRun(latest, checked.revision)
     }
-
-    return commitGateEvaluation({
-      runs: this.deps.runs,
-      scope: this.deps.scope,
-      run: latest,
-      stage,
-      evaluation,
-      expectedRevision: origin.runRevision,
-      defaultHostId: fetched.snapshot.members[0]?.hostId ?? 'local',
-      lockedTestContents: input.lockedTestContents,
-      nowIso: this.nowIso()
-    })
+    return latest
   }
 
   /** Consumes scope lifecycle and decision settlement events idempotently. */

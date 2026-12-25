@@ -3,6 +3,7 @@ import { openEnum } from '../zod-salvage'
 import {
   VIEW_DECISION_MODES,
   VIEW_INTERACTION_VERSION,
+  VIEW_REPLY_DELIVERIES,
   VIEW_REPLY_REFUSAL_REASONS,
   type AcceptedViewReply,
   type StoredViewInteraction,
@@ -12,8 +13,9 @@ import {
 
 /** How an interaction and its reply are read back from the journal and the wire. */
 
-const AcceptedViewReplySchema: z.ZodType<AcceptedViewReply> = z.object({
+export const AcceptedViewReplySchema: z.ZodType<AcceptedViewReply> = z.object({
   viewVersion: z.number().int().positive(),
+  messageId: z.string().min(1),
   actionId: z.string().min(1),
   actionLabel: z.string().min(1),
   fields: z.array(
@@ -58,11 +60,21 @@ export function viewInteractionState(item: {
     : { status: 'available', version: item.version }
 }
 
+const DeliverySchema = openEnum(VIEW_REPLY_DELIVERIES, 'unconfirmed').optional()
+
 export const ViewReplyResultSchema: z.ZodType<ViewReplyResult> = z.discriminatedUnion('ok', [
-  z.object({ ok: z.literal(true), reply: AcceptedViewReplySchema }),
+  z.object({
+    ok: z.literal(true),
+    reply: AcceptedViewReplySchema,
+    delivery: DeliverySchema,
+    replayed: z.boolean()
+  }),
   z.object({
     ok: z.literal(false),
     reason: openEnum(VIEW_REPLY_REFUSAL_REASONS, 'unrecognized'),
-    errors: z.array(z.object({ path: z.string(), message: z.string() })).optional()
+    errors: z.array(z.object({ path: z.string(), message: z.string() })).optional(),
+    reply: AcceptedViewReplySchema.optional(),
+    delivery: DeliverySchema,
+    message: z.string().optional()
   })
 ])

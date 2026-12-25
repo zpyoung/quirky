@@ -159,28 +159,7 @@ export async function performSend(
       })
     }
   } catch (error) {
-    if (error instanceof CommandReceiptExistsError) {
-      throw error
-    }
-    ctx.logger.warn('recording a message failed', {
-      scope: 'send-journal-write',
-      sessionId: ctx.sessionId,
-      error
-    })
-    if (isAgentSessionAttachmentExpiredError(error)) {
-      return agentSessionAttachmentExpiredRefusal()
-    }
-    // Damage SQLite proves is the chat's, and no retry writes past it: say so, as an open does. So
-    // does a chat holding a newer Quirky's rows, which only an update writes past, and a refusal the
-    // journal already classified (a failed transaction that will not roll back).
-    if (
-      isAgentSessionRefusalError(error) ||
-      classifyJournalOpenFailure(error) === 'journalCorrupt' ||
-      isJournalWrittenByNewerQuirky(error)
-    ) {
-      return { ok: false, refusal: journalOpenRefusal(error) }
-    }
-    return invalid('journalWriteFailed', 'The message could not be recorded and was not sent.')
+    return messageWriteRefusal(ctx, error)
   }
   return {
     ok: true,
@@ -189,6 +168,36 @@ export async function performSend(
       submission: { ...requireSubmission(ctx, input.clientMessageId) }
     }
   }
+}
+
+/** Why a message whose write failed was not sent. A receipt the write met is no failure of its own:
+ *  admission answers from it. */
+export function messageWriteRefusal(
+  ctx: Pick<AgentSessionTurnContext, 'logger' | 'sessionId'>,
+  error: unknown
+): { ok: false; refusal: AgentSessionWireRefusal } {
+  if (error instanceof CommandReceiptExistsError) {
+    throw error
+  }
+  ctx.logger.warn('recording a message failed', {
+    scope: 'send-journal-write',
+    sessionId: ctx.sessionId,
+    error
+  })
+  if (isAgentSessionAttachmentExpiredError(error)) {
+    return agentSessionAttachmentExpiredRefusal()
+  }
+  // Damage SQLite proves is the chat's, and no retry writes past it: say so, as an open does. So
+  // does a chat holding a newer Quirky's rows, which only an update writes past, and a refusal the
+  // journal already classified (a failed transaction that will not roll back).
+  if (
+    isAgentSessionRefusalError(error) ||
+    classifyJournalOpenFailure(error) === 'journalCorrupt' ||
+    isJournalWrittenByNewerQuirky(error)
+  ) {
+    return { ok: false, refusal: journalOpenRefusal(error) }
+  }
+  return invalid('journalWriteFailed', 'The message could not be recorded and was not sent.')
 }
 
 function requireSubmission(
