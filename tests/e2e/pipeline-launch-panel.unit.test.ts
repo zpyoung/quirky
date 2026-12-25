@@ -501,7 +501,7 @@ it('shows each project command before the run and saves a command for the projec
   await navigate({
     slotId: 'workspace-run-pipeline',
     projectKey: 'project:shopscout',
-    resourceId: workspaceId
+    workspaceKey: workspaceId
   })
   const section = () => document.querySelector<HTMLElement>('[aria-label="Test commands"]')!
   await vi.waitFor(() => expect(section().textContent).toContain('Implement · web'))
