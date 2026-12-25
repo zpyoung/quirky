@@ -14,6 +14,7 @@ import {
   existingBrowserPaneGroupId,
   splitCallerWorktreeId
 } from './browser-tab-split-placement'
+import { findRequestedBrowserPage } from './browser-request-page-reuse'
 import {
   findBrowserTabWorktreeId,
   isBrowserWorkspaceOwnedByPairedServer,
@@ -82,6 +83,13 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
           })
           return
         }
+        if (data.reuse) {
+          const existing = findRequestedBrowserPage(store, worktreeId, data)
+          if (existing.found !== 'none' || !data.reuse.create) {
+            window.api.ui.replyTabCreate({ requestId: data.requestId, ...existing })
+            return
+          }
+        }
         // Why: CLI-created tabs should land in the active browser tab's group, not the terminal's UI-active group.
         const activeBrowserTabId = store.activeBrowserTabIdByWorktree[worktreeId]
         const activeBrowserUnifiedTab = activeBrowserTabId
@@ -126,7 +134,11 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
         const pages = useAppStore.getState().browserPagesByWorkspace[workspace.id] ?? []
         const browserPageId = pages[0]?.id ?? workspace.id
         acquireBrowserAutomationBootstrapLease(worktreeId, browserPageId)
-        window.api.ui.replyTabCreate({ requestId: data.requestId, browserPageId })
+        window.api.ui.replyTabCreate({
+          requestId: data.requestId,
+          browserPageId,
+          ...(data.reuse ? { found: 'opened' } : {})
+        })
       } catch (err) {
         window.api.ui.replyTabCreate({
           requestId: data.requestId,
