@@ -15,11 +15,10 @@ const LINK_PURPOSE = 'Started from this'
 /** Starts being confirmed right now. Another press of the same button joins the first. */
 export const inFlight = new Set<string>()
 
-/** IDs and digests of starts that were touched while access was off. Approving it again isn't consent. */
+/** Starts that ended while New loop may still show them, so undoing the change can't revive them. */
 const voided = new Set<string>()
-export const voidStart = (idOrDigest: string) => voided.add(idOrDigest)
-export const isVoided = ({ id, digest }: Pick<StartRow, 'id' | 'digest'>) =>
-  voided.has(id) || voided.has(digest)
+export const voidStart = (id: string) => voided.add(id)
+export const isVoided = ({ id }: Pick<StartRow, 'id'>) => voided.has(id)
 
 export const isUnresolved = ({ status }: Pick<StartRow, 'status'>) => UNRESOLVED.includes(status)
 /** The Workstream is there, but nobody has said yet whether its coordinator started. */

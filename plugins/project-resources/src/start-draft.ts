@@ -48,6 +48,8 @@ export const startPayloadSchema = z.strictObject({
   goal: z.string().min(1),
   projectKey: z.string().min(1),
   hostId: z.literal(OWNING_HOST),
+  /** How often the project had been taken back from this plugin. More since then is a new approval. */
+  withdrawals: z.int().nonnegative(),
   workspace: z.strictObject({ id: z.string().min(1), name: z.string().min(1) }).nullable(),
   agent: z.string().min(1).nullable(),
   surface: surfaceSchema.nullable(),

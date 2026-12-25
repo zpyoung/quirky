@@ -273,13 +273,17 @@ describe('what was reviewed', () => {
     expect(sends()).toBe(0)
   })
 
-  it('ends when access was off while someone tried to start it', async () => {
-    const draft = startOf(await plan([await shared()]))
-    host.approved = [TWIN]
-    await expect(confirm(draft)).rejects.toThrow(/^scope_denied$/)
-    host.approved = [APP]
+  it('ends once access was taken back, even when nobody pressed anything meanwhile', async () => {
+    const guide = await shared()
+    const draft = startOf(await plan([guide]))
+    host.withdrawals = { [TWIN]: 1, [APP]: 1 }
     expect(await confirm(draft)).toMatchObject(CHANGED)
     expect(sends()).toBe(0)
+
+    const again = startOf(await plan([guide]))
+    host.withdrawals = { [TWIN]: 2, [APP]: 1 }
+    host.sessions.launch.mockResolvedValue(LAUNCHED)
+    expect(startOf(await confirm(again))).toMatchObject({ state: 'applied' })
   })
 
   it('stays when nobody could tell whether it changed', async () => {
@@ -367,13 +371,13 @@ it('starts nothing on another computer', async () => {
   const workspaceId = 'runtime:server::/work/app'
   expect(await plan([guide], { workspaceId })).toMatchObject({ code: 'unknown_workspace' })
 
-  host.sessions.agents.mockRejectedValueOnce(new Error('On an SSH host.'))
+  host.sessions.agents.mockRejectedValue(new Error('On an SSH host.'))
   expect(await plan([guide])).toMatchObject({ code: 'start_unavailable' })
   host.files.inspect.mockResolvedValue({ results: [{ state: 'unsupported', reason: 'remote' }] })
   expect(await plan([guide])).toMatchObject({ code: 'start_unavailable' })
   expect(await call('starts.options', { projectKey: APP })).toMatchObject({
     value: {
-      targets: { task: 'remote', investigation: 'remote', loop: 'remote', workstream: null },
+      targets: { task: 'remote', investigation: 'remote', loop: 'remote', workstream: 'remote' },
       workspaces: [{ id: WORKTREE, disabled: 'remote' }]
     }
   })
@@ -431,6 +435,7 @@ describe('a loop', () => {
     host.approved = [TWIN]
     await expect(verify(draft)).rejects.toThrow(/^scope_denied$/)
     host.approved = [APP]
+    host.withdrawals = { [APP]: 1 }
     expect(await verify(draft)).toEqual({ ready: false })
 
     const old = startOf(await plan([guide], input))

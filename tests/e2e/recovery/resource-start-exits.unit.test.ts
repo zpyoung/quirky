@@ -463,6 +463,37 @@ it('starts nothing from a resource that was edited after the preview', async () 
   expect(await reviewed.uses()).toEqual([])
 })
 
+it.each(['pressed', 'not pressed'])(
+  'starts nothing once access was taken back and given again, %s meanwhile',
+  async (meanwhile) => {
+    const reviewed = await ReviewedStart.plan(await openHost(), TASK)
+    const { host } = reviewed
+    await host.grant('project-resources', [GIT_PROJECT])
+    if (meanwhile === 'pressed') {
+      await expect(reviewed.press()).rejects.toThrow('scope_denied')
+    }
+    await host.grant('project-resources', [FOLDER_PROJECT, GIT_PROJECT])
+
+    expect(await reviewed.press()).toMatchObject({ ok: false, code: 'start_changed' })
+    expect(await reviewed.confirm()).toMatchObject({ state: 'canceled', canSend: false })
+    expect(reviewed.launches()).toEqual({ asked: 0, started: 0 })
+    expect(await reviewed.uses()).toEqual([])
+    reviewed.record('none', 'none', 'a new approval needs a new preview, nothing starts')
+  }
+)
+
+it('starts no loop once access was taken back and given again while New loop was open', async () => {
+  const reviewed = await ReviewedStart.plan(await openHost(), LOOP)
+  const { host } = reviewed
+  await reviewed.confirm()
+  await host.grant('project-resources', [GIT_PROJECT])
+  await host.grant('project-resources', [FOLDER_PROJECT, GIT_PROJECT])
+
+  await expect(pressStartLoop(reviewed)).rejects.toThrow('Preview it again')
+  expect(reviewed.launches()).toEqual({ asked: 0, started: 0 })
+  expect(await reviewed.uses()).toEqual([])
+})
+
 const CREATE = `${PLUGIN} requests.send work.createFromResources`
 
 it.each(['none', 'worker', 'reply'] as const)(

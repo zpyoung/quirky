@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import type { ResourceContext } from './approved-projects'
 import type { Stores } from './project-stores'
-import { isScopeDenied } from './record-provider'
 import { ReferenceRefusal } from './reference-refusal'
 import {
   id,
@@ -190,29 +189,14 @@ async function cancel(context: ResourceContext, input: One, inStore: InStore<One
   return describeStart({ kind: 'desktop' }, now)
 }
 
-/** Losing access while a start is touched ends its consent, even if access comes back. */
-const endingConsent =
-  (command: Command): Command =>
-  async (context, raw, checkGeneration) => {
-    try {
-      return await command(context, raw, checkGeneration)
-    } catch (error) {
-      const named = z.object({ id }).safeParse(raw)
-      if (named.success && context.invocation?.kind === 'desktop' && isScopeDenied(error)) {
-        voidStart(named.data.id)
-      }
-      throw error
-    }
-  }
-
 export const startCommands: Readonly<Record<string, Command>> = {
   'starts.options': startOptionsCommand,
   'starts.plan': startPlanCommand,
   /** The only one that can cause work outside this plugin. */
-  'starts.confirm': endingConsent(steppedCommand(confirmInput, confirm)),
+  'starts.confirm': steppedCommand(confirmInput, confirm),
   /** Asks what became of it, and never sends anything. */
-  'starts.check': endingConsent(steppedCommand(oneInput, check)),
-  'starts.cancel': endingConsent(steppedCommand(oneInput, cancel)),
+  'starts.check': steppedCommand(oneInput, check),
+  'starts.cancel': steppedCommand(oneInput, cancel),
   'starts.list': readCommand(listInput, ({ starts, input, caller }) => {
     const { items, nextCursor } = starts.list(input)
     return { items: items.map((row) => describeStart(caller, row)), nextCursor }

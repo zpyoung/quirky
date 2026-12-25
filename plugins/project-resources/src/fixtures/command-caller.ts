@@ -61,6 +61,8 @@ export function prepareResourceCommands() {
   const host: {
     directory: string
     approved: string[]
+    /** How often the owner took each project back. */
+    withdrawals: Record<string, number>
     worktrees: ProjectCatalog['worktrees']
     files: {
       pick: Mock<FileReferencesContext['pick']>
@@ -99,6 +101,7 @@ export function prepareResourceCommands() {
   } = {
     directory: '',
     approved: [],
+    withdrawals: {},
     worktrees: [],
     files: { pick: vi.fn(), inspect: vi.fn(), open: vi.fn() },
     captures: { read: vi.fn(), confirm: vi.fn(), open: vi.fn() },
@@ -118,6 +121,7 @@ export function prepareResourceCommands() {
   beforeEach(() => {
     host.directory = mkdtempSync(join(tmpdir(), 'project-resources-'))
     host.approved = [APP, TWIN, NOTES]
+    host.withdrawals = {}
     host.worktrees = [{ id: 'repo-app::/work/app', repoId: 'repo-app', projectId: 'app' }]
     host.files.pick.mockReset().mockResolvedValue({ status: 'cancelled' })
     host.files.inspect.mockReset().mockImplementation(async ({ references }) => ({
@@ -149,7 +153,7 @@ export function prepareResourceCommands() {
   })
 
   function context(invocation: Invocation | undefined = DESKTOP): ResourceContext {
-    const { approved, worktrees, directory } = host
+    const { approved, withdrawals, worktrees, directory } = host
     const catalog: ProjectCatalog = {
       approved,
       projects: [
@@ -165,7 +169,8 @@ export function prepareResourceCommands() {
         approved.includes(NOTES)
       ),
       worktrees,
-      detached: approved.filter((key) => ![APP, TWIN, NOTES].includes(key))
+      detached: approved.filter((key) => ![APP, TWIN, NOTES].includes(key)),
+      withdrawals
     }
     return {
       invocation,

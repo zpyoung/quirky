@@ -1,10 +1,9 @@
 import { z } from 'zod'
 import type { ResourceContext } from './approved-projects'
 import { openedStore, requireApproved, storesOf } from './project-stores'
-import { isScopeDenied } from './record-provider'
 import { isAsReviewed, lookAgain, type ReadStore } from './start-checks'
 import { digestOfOperation } from './start-draft'
-import { isUnresolved, isVoided, voidStart } from './start-progress'
+import { isUnresolved, isVoided } from './start-progress'
 import { inTransaction } from './store/resources-db'
 import { isExpired, reviewedIn, type StartRow } from './store/start-store'
 
@@ -36,22 +35,15 @@ export async function verifyLoopDraft(
     openedStore(context, checkGeneration, requireApproved(projectKey), (db, catalog) =>
       inTransaction(db, () => work({ ...storesOf(db, projectKey), catalog, caller }), 'DEFERRED')
     )
-  try {
-    const row = await read(({ starts }) => starts.byDigest(digest))
-    const payload = canStillStart(row) ? reviewedIn(row, projectKey) : null
-    const look = payload && (await lookAgain(context, payload, read))
-    if (!payload || !look) {
-      return { ready: false }
-    }
-    return {
-      ready: await read(
-        (call) => canStillStart(call.starts.byDigest(digest)) && isAsReviewed(call, payload, look)
-      )
-    }
-  } catch (error) {
-    if (isScopeDenied(error)) {
-      voidStart(digest)
-    }
-    throw error
+  const row = await read(({ starts }) => starts.byDigest(digest))
+  const payload = canStillStart(row) ? reviewedIn(row, projectKey) : null
+  const look = payload && (await lookAgain(context, payload, read))
+  if (!payload || !look) {
+    return { ready: false }
+  }
+  return {
+    ready: await read(
+      (call) => canStillStart(call.starts.byDigest(digest)) && isAsReviewed(call, payload, look)
+    )
   }
 }

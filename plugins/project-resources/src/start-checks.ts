@@ -220,9 +220,15 @@ export async function lookAgain(
   return look
 }
 
+export const withdrawalsOf = ({ withdrawals }: ProjectCatalog, projectKey: string): number =>
+  withdrawals?.[projectKey] ?? 0
+
 /** Compares what is saved now with what was reviewed. */
 export function isAsReviewed(call: Read, payload: StartPayload, look: Look): boolean {
   const { target, projectKey, workspace, resources } = payload
+  if (withdrawalsOf(call.catalog, projectKey) !== payload.withdrawals) {
+    return false
+  }
   if (
     workspace &&
     (look.workspace !== 'current' ||

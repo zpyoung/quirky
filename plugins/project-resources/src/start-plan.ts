@@ -13,6 +13,7 @@ import {
   refusalFor,
   requireReachable,
   startOf,
+  withdrawalsOf,
   workstreamsRefusal
 } from './start-checks'
 import { requireSendable } from './start-dispatch'
@@ -154,6 +155,7 @@ async function plan(context: ResourceContext, input: PlanInput, inStore: InStore
       goal,
       projectKey: input.projectKey,
       hostId: OWNING_HOST,
+      withdrawals: withdrawalsOf(call.catalog, input.projectKey),
       workspace: workspace && { id: workspace.id, name: workspace.name },
       ...start,
       workerLimit: target === 'workstream' ? (input.workerLimit ?? DEFAULT_WORKERS) : null,

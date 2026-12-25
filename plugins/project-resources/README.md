@@ -241,8 +241,9 @@ workspace where the agent would start, because another checkout can have another
 
 Confirming checks everything again: the grant, the workspace, the agent and its permissions, and each
 resource's revision, binding, visibility and health. A difference ends the draft with `start_changed`, so
-changing it back doesn't help. If nobody could tell, it answers `start_unavailable` and the draft stays. A draft
-lasts 10 minutes, or 30 for a loop. The host asks `loops.verifyDraft` version 1 for the same checks right before
+changing it back doesn't help. Taking the project back from this plugin ends every draft in it too, also when
+nobody pressed anything before it was given back. If nobody could tell, it answers `start_unavailable` and the
+draft stays. A draft lasts 10 minutes, or 30 for a loop. The host asks `loops.verifyDraft` version 1 for the same checks right before
 New loop starts its agent.
 
 The operation ID is `start:` and the digest, so every retry names the same request. When an answer is lost,
@@ -270,7 +271,7 @@ once the start is settled. Drafts that ended are deleted after 30 days.
 
 A lost answer to a confirm reads as "Asked to start. Waiting for an answer." While the panel shows a start that
 its owner may still answer about, it calls `starts.check` after 5, 10, 20, 40 and 60 seconds, and then every
-minute up to 10 minutes. An `unknown` start waits for **Check**. When something changed after the preview, the
+minute up to 10 minutes, or until its draft is too old for a loop that waits in New loop. An `unknown` start waits for **Check**. When something changed after the preview, the
 choices stay and the panel asks for a new one.
 
 A paired device has **Started work** instead. It lists the kind, the place, the time and the state of each
