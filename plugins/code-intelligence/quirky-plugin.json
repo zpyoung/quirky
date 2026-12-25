@@ -17,13 +17,20 @@
     "jobs": 1,
     "schedules": 1,
     "sourceSnapshots": 1,
-    "requests": 1
+    "requests": 1,
+    "panels.project": 1,
+    "panels.slots": 1,
+    "ui.slots": 1,
+    "fileReferences": 1,
+    "fileReferences.source": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
     { "kind": "profile:own" },
     { "kind": "jobs:own" },
-    { "kind": "sourceSnapshots:read" }
+    { "kind": "sourceSnapshots:read" },
+    { "kind": "panel:invoke" },
+    { "kind": "fileReferences:use" }
   ],
   "contributes": {
     "tools": "index.tools",
@@ -39,12 +46,70 @@
         "version": 1,
         "handler": "flow.impact",
         "consumers": ["quirky.host"]
+      },
+      {
+        "name": "open_context",
+        "version": 1,
+        "handler": "context.open",
+        "consumers": ["quirky.host"]
+      }
+    ],
+    "panels": [
+      {
+        "id": "explorer",
+        "title": "System Explorer",
+        "location": "main",
+        "entry": "explorer.html"
+      }
+    ],
+    "slots": [
+      {
+        "id": "explorer-workspace",
+        "location": "workspace",
+        "icon": "layers",
+        "when": "workspace",
+        "title": "System Explorer",
+        "translations": {
+          "en": "System Explorer",
+          "es": "Explorador del sistema",
+          "fr": "Explorateur du système",
+          "ja": "システムエクスプローラー",
+          "ko": "시스템 탐색기",
+          "zh": "系统浏览器"
+        },
+        "command": "slot.open",
+        "panel": "explorer"
       }
     ],
     "jobs": [{ "id": "index-sweep", "version": 1, "command": "index.sweep", "onActivation": true }],
     "commands": [
       { "id": "index.tools", "title": "Code Intelligence tools", "internal": true },
-      { "id": "index.sweep", "title": "Remove unused indexes", "internal": true }
+      { "id": "index.sweep", "title": "Remove unused indexes", "internal": true },
+      { "id": "slot.open", "title": "Open System Explorer", "internal": true },
+      { "id": "explorer.projects", "title": "List approved projects", "internal": true },
+      { "id": "explorer.indexes", "title": "List indexes", "internal": true },
+      { "id": "explorer.check", "title": "Check an index", "internal": true },
+      { "id": "explorer.refresh", "title": "Build an index", "internal": true },
+      { "id": "explorer.cancel", "title": "Stop a question or a refresh", "internal": true },
+      { "id": "explorer.capabilities", "title": "List capabilities", "internal": true },
+      { "id": "explorer.handlers", "title": "List what answers a capability", "internal": true },
+      { "id": "explorer.steps", "title": "List the next steps of a path", "internal": true },
+      { "id": "explorer.source", "title": "Read cited source", "internal": true },
+      { "id": "explorer.open", "title": "Open cited source", "internal": true },
+      { "id": "explorer.context", "title": "Read a review context", "internal": true }
+    ],
+    "panelCommands": [
+      { "id": "explorer.projects", "access": "projects" },
+      { "id": "explorer.indexes", "access": "project" },
+      { "id": "explorer.check", "access": "project" },
+      { "id": "explorer.refresh", "access": "project" },
+      { "id": "explorer.cancel", "access": "project" },
+      { "id": "explorer.capabilities", "access": "project" },
+      { "id": "explorer.handlers", "access": "project" },
+      { "id": "explorer.steps", "access": "project" },
+      { "id": "explorer.source", "access": "project" },
+      { "id": "explorer.open", "access": "project" },
+      { "id": "explorer.context", "access": "project" }
     ]
   }
 }

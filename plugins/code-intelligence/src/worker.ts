@@ -1,5 +1,8 @@
 import { definePlugin } from '@quirky/plugin-sdk'
 import { z } from 'zod'
+import { explorerCommands } from './explorer/explorer-commands'
+import { listProjects } from './explorer/explorer-indexes'
+import { openContext } from './explorer/review-context'
 import { provideFlow, type OpenIndex } from './flow-provider'
 import { runTool } from './index-tools'
 import { approvalOf } from './project-approval'
@@ -47,6 +50,14 @@ export default definePlugin({
     )
     registry.command('flow.impact', (context, input) =>
       provideFlow('change_impact', context, input, () => open(context))
+    )
+    registry.command('slot.open', () => ({ panelId: 'explorer' }))
+    registry.command('explorer.projects', listProjects)
+    for (const [id, run] of Object.entries(explorerCommands)) {
+      registry.command(id, (context, input) => run(context, input, () => open(context)))
+    }
+    registry.command('context.open', (context, input) =>
+      openContext(context, input, () => open(context))
     )
     registry.command('index.sweep', async (context, input) => {
       const { lease } = claimSchema.parse(input)

@@ -64,7 +64,7 @@ function lookUp(store: IndexStore, projectKey: string, index: FlowInput['index']
 }
 
 /** The request that would build an index again. Unsaved buffers are gone, so theirs is never current. */
-function requestOf(projectKey: string, { source, within }: GenerationRecord): IndexRequest {
+export function requestOf(projectKey: string, { source, within }: GenerationRecord): IndexRequest {
   const { workspaceId, tree, baseCommit } = source
   return {
     projectKey,

@@ -116,7 +116,14 @@ it('removes everything about a project as soon as its grant is gone', async () =
   await expect(call('list_modules', { generationId })).rejects.toThrow('scope_denied')
   const db = new DatabaseSync(join(directory, 'code-intelligence.db'), { readOnly: true })
   onTestFinished(() => db.close())
-  for (const table of ['partitions', 'shards', 'modules', 'link_keys']) {
+  for (const table of [
+    'partitions',
+    'shards',
+    'modules',
+    'link_keys',
+    'contracts',
+    'review_contexts'
+  ]) {
     expect(db.prepare(`SELECT COUNT(*) AS total FROM ${table}`).get()).toEqual({ total: 0 })
   }
 })
