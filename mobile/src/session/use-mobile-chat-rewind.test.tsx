@@ -70,7 +70,9 @@ describe('edit and resend from phone history', () => {
 
   it('gives the original text back alongside a newer draft if the rewind reply was lost', async () => {
     const view = await mount()
-    await act(async () => editMobileNativeChatDraft('host/worktree/tab', 'Keep this draft'))
+    await act(async () => {
+      editMobileNativeChatDraft('host/worktree/tab', 'Keep this draft')
+    })
     await act(async () => view.current.action?.run('message'))
     expect(view.current.draft).toBe('Keep this draft\n\nOriginal prompt')
     expect(reportError).toHaveBeenCalledWith(expect.stringContaining('could not be confirmed'))
