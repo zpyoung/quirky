@@ -1,10 +1,5 @@
-import type { TuiAgent } from '../../shared/tui-agent'
 import type { LoopEvidenceTools } from './loop-driver-types'
-import type { LoopUsageDeps, LoopUsageProvider } from './loop-usage'
-
-function providerOf(agent: TuiAgent): LoopUsageProvider | null {
-  return agent === 'claude' || agent === 'codex' ? agent : null
-}
+import { paneSessionId, usageProviderFor, type LoopUsageDeps } from './loop-usage'
 
 /**
  * Which provider session a pane runs, and what one session has used in all. Both answer null for
@@ -16,24 +11,15 @@ export function createLoopSessionUsage(
   return {
     readSession: (paneKey, worktreeId, agent) => {
       try {
-        if (!providerOf(agent) || deps.isSshWorktree(worktreeId)) {
-          return null
-        }
-        return (
-          deps
-            .getProviderSessionIdentities()
-            .findLast(
-              (entry) =>
-                entry.paneKey === paneKey &&
-                (entry.worktreeId === undefined || entry.worktreeId === worktreeId)
-            )?.sessionId ?? null
-        )
+        return usageProviderFor(agent) && !deps.isSshWorktree(worktreeId)
+          ? paneSessionId(paneKey, worktreeId, deps)
+          : null
       } catch {
         return null
       }
     },
     readSessionUsage: async (sessionId, worktreeId, agent) => {
-      const provider = providerOf(agent)
+      const provider = usageProviderFor(agent)
       if (!provider || deps.isSshWorktree(worktreeId)) {
         return null
       }
