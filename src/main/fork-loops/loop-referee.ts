@@ -1,6 +1,5 @@
 import type { HandoffChoice } from '../../packages/plugin-sdk/handoff'
 import {
-  consultReferee,
   decideReferee,
   REFEREE_ATTEMPT_LIMIT,
   settleRefereeOutcome,
@@ -12,15 +11,16 @@ import type { ObjectiveExplanation } from '../../shared/fork-loops/adaptive-obse
 import { attemptName } from '../../shared/fork-loops/loop-checkpoint'
 import type { DecideNextInput, LoopAction } from '../../shared/fork-loops/loop-decision-rules'
 import { loopRefereePolicy } from '../../shared/fork-loops/loop-referee'
+import { UNMETERED_CALLS } from './loop-call-meter'
 import type { StoredLoop } from './loop-database'
 import type { LoopDriverDeps, LoopRefereeSources } from './loop-driver-types'
 import { loopProgressInput } from './loop-progress-input'
+import { consultLoopReferee } from './loop-referee-call'
 import type { LoopRefereeAdvice, LoopRefereeRecords } from './loop-referee-records'
 import type { LoopStore } from './loop-store'
 
 /** Every attempt an input can hold, advised about once more after a wait. */
 const ADVICE_CONSIDERED = 2 * REFEREE_ATTEMPT_LIMIT
-const PROVIDER_BOUNDS = { timeMs: 60_000, costUsd: 0.25 }
 
 export type RefereeOutcome =
   | { kind: 'proceed' }
@@ -84,6 +84,7 @@ export class LoopReferee {
     explanation: ObjectiveExplanation
     /** Whether the decision still stands: a stop, a pause or an edit may land while this asks. */
     stands(): boolean
+    halt: AbortSignal
   }): Promise<RefereeOutcome> {
     const { loop, input, action, stands } = args
     const { records, provider } = this.deps.referee
@@ -128,10 +129,12 @@ export class LoopReferee {
     if (!asks || known || loop.iterationsCompleted % (config.every ?? 1) !== 0) {
       return PROCEED
     }
-    const consultation = await consultReferee({
+    const consultation = await consultLoopReferee({
       input: progress,
       provider,
-      bounds: PROVIDER_BOUNDS,
+      attempt: attemptName(settled),
+      meter: this.deps.meterFor?.({ loopId: this.loopId, reason: 'advice' }) ?? UNMETERED_CALLS,
+      halt: args.halt,
       now: this.now
     })
     const overtaken = !stands()

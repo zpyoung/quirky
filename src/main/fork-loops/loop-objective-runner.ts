@@ -82,7 +82,9 @@ export class LoopObjectiveRunner {
   constructor(
     private readonly loopId: string,
     private readonly deps: LoopDriverDeps,
-    private readonly now: () => number
+    private readonly now: () => number,
+    /** Aborts on every pause and stop. */
+    private readonly haltSignal: () => AbortSignal
   ) {
     const { checkpoints, referee } = deps
     this.recorder = checkpoints
@@ -242,7 +244,14 @@ export class LoopObjectiveRunner {
       const advised =
         adviceToStop?.configRevision === loop.revisions.config && action.kind === 'start-iteration'
           ? { kind: 'escalate' as const, detail: adviceToStop.detail }
-          : await referee.afterDecision({ loop, input, action, explanation, stands })
+          : await referee.afterDecision({
+              loop,
+              input,
+              action,
+              explanation,
+              stands,
+              halt: this.haltSignal()
+            })
       if (advised.kind === 'wait') {
         return { kind: 'wait', until: advised.until, reason: 'pacing' }
       }

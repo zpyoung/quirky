@@ -173,7 +173,7 @@ export function planCall(
       : null
   const pool = verified === null ? 'work' : 'final'
   const isMetered = kind !== 'check'
-  const canBoundCost = evaluatorCliForAgent(agent) === 'claude'
+  const canBoundCost = kind === 'referee' || evaluatorCliForAgent(agent) === 'claude'
   const mostMicros = kind === 'reviewer' ? LOOP_CRITIC_MAX_MICROS : LOOP_MODEL_CALL_MAX_MICROS
   const costRoom = roomFor(state, 'costMicros', pool, verified) ?? mostMicros
   const costMicros = isMetered && canBoundCost ? Math.min(mostMicros, Math.max(1, costRoom)) : null
@@ -195,7 +195,8 @@ export function planCall(
     metered: isMetered,
     bound: { costMicros, activeMs },
     boundKind: {
-      costMicros: costMicros === null ? 'none' : 'enforced',
+      // nothing on this host stops a provider of advice at its price
+      costMicros: costMicros === null ? 'none' : kind === 'referee' ? 'estimate' : 'enforced',
       // the runner stops a call at its timeout, not at what the budget has left
       activeMs: activeMs === timeoutMs ? 'enforced' : 'estimate'
     }

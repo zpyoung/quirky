@@ -144,6 +144,14 @@ export class LoopBetweenIterations {
     this.halt.abort()
   }
 
+  /** For work that a pause or a stop calls off. */
+  haltSignal(): AbortSignal {
+    if (this.halt.signal.aborted && !this.host.isHalting()) {
+      this.halt = new AbortController()
+    }
+    return this.halt.signal
+  }
+
   /** Whether the loop's agent is being changed, so nobody may open its tab anew. */
   isChangingAgent(): boolean {
     return this.handover?.isRunning() ?? false
@@ -258,9 +266,7 @@ export class LoopBetweenIterations {
     if (host.disposed()) {
       return { kind: 'closing' }
     }
-    if (this.halt.signal.aborted && !host.isHalting()) {
-      this.halt = new AbortController()
-    }
+    this.haltSignal()
     host.accrue()
     // a person at the old agent is waited for, which costs the loop nothing
     host.payment.waiting(!handover.isOldAgentInUse())
