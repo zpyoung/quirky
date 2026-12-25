@@ -317,6 +317,18 @@ it('tells an edited range and a replaced item from a missing one', async () => {
   })
 })
 
+it('keeps a file that is too large to compare, but not lines of it', async () => {
+  const { library, at } = host
+  await writeTree(at('main'), { 'big.log': 'line\n'.repeat(300_000) })
+  expect(await library.inspect(inCheckout('big.log', { item: 'file' }))).toMatchObject({
+    state: 'available'
+  })
+  expect(await library.open(inCheckout('big.log', { lines: { start: 1, end: 2 } }))).toEqual({
+    opened: false,
+    result: { state: 'unsupported', reason: 'too_large' }
+  })
+})
+
 it('calls an ejected disk offline, not missing', async () => {
   const { library, workspaces } = host
   const path = '/Volumes/quirky-test-disk-that-is-not-there/service'
@@ -396,6 +408,21 @@ it('stops at once when the grant is withdrawn, even while the dialog is open', a
   await expect(library.inspect(inCheckout('src/app.ts'))).rejects.toThrow(/^scope_denied$/)
   await expect(library.open(inCheckout('src/app.ts'))).rejects.toThrow(/^scope_denied$/)
   expect(desktop.openFile).not.toHaveBeenCalled()
+})
+
+it('gives up on a chosen item when a workspace never answers', async () => {
+  const { library, desktop, port, at } = host
+  desktop.choose.mockResolvedValueOnce(at('outside/brief.pdf'))
+  const resolving = Promise.withResolvers<void>()
+  port.resolveWorkspace = () => {
+    resolving.resolve()
+    return new Promise(() => {})
+  }
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const picking = library.pick()
+  await resolving.promise
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(await picking).toEqual({ status: 'unavailable' })
 })
 
 it('answers while a slow dialog is open and hands over the choice when asked again', async () => {

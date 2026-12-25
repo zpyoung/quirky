@@ -33,7 +33,9 @@ import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
 
 /** Leaves room before the command that asked runs out of time. */
 const CHOOSING_MS = 20_000
-const INSPECT_DEADLINE_MS = 15_000
+const PLACE_DEADLINE_MS = 5000
+/** A command can inspect twice within its own time limit. */
+const INSPECT_DEADLINE_MS = 10_000
 
 export type FileReferenceMethod =
   | 'fileReferences.pick'
@@ -201,11 +203,12 @@ export class PluginFileReferences {
     if (answer.path === null) {
       return { status: 'cancelled' }
     }
-    try {
-      return await placeOf(port, project, answer.path)
-    } catch {
-      return { status: 'unavailable' }
-    }
+    const placed = await beforeDeadline(
+      placeOf(port, project, answer.path).catch(() => null),
+      PLACE_DEADLINE_MS
+    )
+    await this.authorize(plugin, projectKey, check)
+    return placed ?? { status: 'unavailable' }
   }
 
   private async open(

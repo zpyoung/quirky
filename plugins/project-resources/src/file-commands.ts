@@ -1,6 +1,6 @@
 import type { FileReference, FileReferenceInspection } from '@quirky/plugin-sdk'
 import { z } from 'zod'
-import { isFile, referenceTo, repairFor } from './file-reference-state'
+import { fileRefusal, isFile, referenceTo, repairFor } from './file-reference-state'
 import { ReferenceRefusal } from './reference-refusal'
 import { normalizeRelativePath } from './relative-path'
 import { fileItemSchema } from './resource-entry'
@@ -80,9 +80,7 @@ export const fileCommands: Readonly<Record<string, Command>> = {
       })
       const result = results[0]
       if (result?.state !== 'available') {
-        throw new ReferenceRefusal(
-          result?.reason === 'lines' ? 'lines_changed' : 'file_unavailable'
-        )
+        throw fileRefusal(result)
       }
       return {
         target: {

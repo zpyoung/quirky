@@ -12,6 +12,8 @@ const MESSAGES = {
   invalid_path: "This path can't be saved.",
   unknown_workspace: 'This checkout is no longer part of the project.',
   lines_changed: 'These lines changed after you chose them. Choose them again.',
+  lines_too_large:
+    'This file is too large to save lines from. To save the whole file, clear the selection and run the command again.',
   file_unavailable: "This file or folder isn't there now. Choose it again.",
   already_saved: 'This project already has that file or folder saved.',
   unsupported_version: 'Update Project Resources to open this data.',

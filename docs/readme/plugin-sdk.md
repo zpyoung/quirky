@@ -750,14 +750,14 @@ A reference is `{ place, item?, lines? }`. The place `{ kind: "project", path }`
 in whichever checkout of the project has it. Lines are `{ start, end, digest? }`. Leave the digest
 out to learn the one they have now, then store it to find out later whether they changed.
 
-| State         | Meaning                                                                                |
-| ------------- | -------------------------------------------------------------------------------------- |
-| `available`   | It is there, and any lines read as they did.                                           |
-| `changed`     | `lines` differ or are gone, something else `replaced` it, or the path leads `outside`. |
-| `missing`     | It isn't there. The reason `workspace` means the checkout itself is gone.              |
-| `ambiguous`   | More than one checkout has it. Pick one of `workspaces` and use its `workspace` place. |
-| `offline`     | Its disk isn't connected, or didn't answer.                                            |
-| `unsupported` | The workspace is on another computer, or nothing here can open it.                     |
+| State         | Meaning                                                                                       |
+| ------------- | --------------------------------------------------------------------------------------------- |
+| `available`   | It is there, and any lines read as they did.                                                  |
+| `changed`     | `lines` differ or are gone, something else `replaced` it, or the path leads `outside`.        |
+| `missing`     | It isn't there. The reason `workspace` means the checkout itself is gone.                     |
+| `ambiguous`   | More than one checkout has it. Pick one of `workspaces` and use its `workspace` place.        |
+| `offline`     | Its disk isn't connected, or didn't answer.                                                   |
+| `unsupported` | It is on another computer, can't be opened here, or is over 1 MiB (`too_large`) with `lines`. |
 
 A handle only works for the plugin and project it was made for, on the host that made it. A folder
 is one reference and grants nothing inside it. `pick` and `open` need the desktop app: a host

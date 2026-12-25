@@ -31,6 +31,19 @@ export function referenceTo(file: FileSource | FileTarget): FileReference | null
     : { place: { kind: 'workspace', workspaceId, path }, ...saved }
 }
 
+export function fileRefusal({
+  reason
+}: Pick<FileReferenceInspection, 'reason'> = {}): ReferenceRefusal {
+  switch (reason) {
+    case 'lines':
+      return new ReferenceRefusal('lines_changed')
+    case 'too_large':
+      return new ReferenceRefusal('lines_too_large')
+    default:
+      return new ReferenceRefusal('file_unavailable')
+  }
+}
+
 /** Answers why something the user chose can't be saved now, or null when it can. */
 export async function refusalToSave(
   { fileReferences }: ResourceContext,
@@ -48,7 +61,7 @@ export async function refusalToSave(
   if (result?.state === 'available' || result?.state === 'ambiguous') {
     return null
   }
-  return new ReferenceRefusal(result?.reason === 'lines' ? 'lines_changed' : 'file_unavailable')
+  return fileRefusal(result)
 }
 
 /**

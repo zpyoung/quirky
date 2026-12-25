@@ -225,7 +225,7 @@ async function takeEditorChoice() {
   }
   if (!choice.editor || choice.key !== state.key) {
     say(
-      'Open a saved file from a project shared with this plugin, then run the command again.',
+      'Open a saved file on this Mac from a project shared with this plugin, then run the command again.',
       true
     )
     return
