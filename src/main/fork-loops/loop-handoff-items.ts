@@ -2,6 +2,7 @@ import { posix } from 'node:path'
 import {
   boundHandoffSummary,
   handoffResourceItem,
+  handoffTextItem,
   type HandoffItem,
   type HandoffResourceFound,
   type HandoffResourceRef
@@ -38,21 +39,7 @@ function textItem(
   text: string,
   evidence: Partial<Pick<HandoffItem, 'appliesTo' | 'verifiedBy'>> = {}
 ): HandoffItem {
-  const digest = sha256Of(text)
-  return {
-    id,
-    kind,
-    label,
-    audience: 'worker',
-    required: false,
-    digest,
-    appliesTo: null,
-    verifiedBy: null,
-    source: null,
-    grant: 'not-needed',
-    held: { digest, text, reference: null, problem: null },
-    ...evidence
-  }
+  return handoffTextItem({ id, kind, label, text, digest: sha256Of(text), ...evidence })
 }
 
 /** Redacted before it is cut, so a token can't lose the part that gives it away. */

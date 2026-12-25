@@ -136,6 +136,24 @@ export function boundHandoffSummary(text) {
     : `${mark}${trimmed.slice(mark.length - HANDOFF_SUMMARY_LIMIT)}`
 }
 
+/** An item whose text the host holds itself. `digest` is that text's SHA-256. */
+export function handoffTextItem({ id, kind, label, text, digest, ...rest }) {
+  const { required = false, appliesTo = null, verifiedBy = null } = rest
+  return {
+    id,
+    kind,
+    label,
+    audience: 'worker',
+    required,
+    digest,
+    appliesTo,
+    verifiedBy,
+    source: null,
+    grant: 'not-needed',
+    held: { digest, text, reference: null, problem: null }
+  }
+}
+
 /** Turns a frozen input and what its provider answered just now into an item. No answer is no grant. */
 export function handoffResourceItem(id, ref, found) {
   return {

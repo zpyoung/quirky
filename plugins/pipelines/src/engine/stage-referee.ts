@@ -3,6 +3,7 @@ import {
   consultReferee,
   decideReferee,
   REFEREE_DEFAULT_POLICY,
+  refereeHandoffChoice,
   settleRefereeOutcome,
   type RefereeAction,
   type RefereeHold,
@@ -121,8 +122,7 @@ export function stageRefereeAdvice({
 }): HandoffChoice | null {
   const latest = state.referee?.at(-1)
   if (
-    !latest?.effective ||
-    !latest.recommendation ||
+    !latest ||
     !stage.referee ||
     side === 'check' ||
     latest.basis.attempt !== String(state.attempts) ||
@@ -130,12 +130,7 @@ export function stageRefereeAdvice({
   ) {
     return null
   }
-  const { reason } = latest.recommendation
-  const { action } = latest.effective
-  if (action === 'reset') {
-    return { policy: 'evidence-only', reason }
-  }
-  return action === 'continue' ? { policy: 'continue', reason } : null
+  return refereeHandoffChoice(latest)
 }
 
 /** Card text for a stage the referee says needs its owner. */

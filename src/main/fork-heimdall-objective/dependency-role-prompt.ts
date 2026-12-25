@@ -13,6 +13,7 @@ import type { ObjectivePlan } from '../../shared/fork-heimdall-objective/plan-sc
 import {
   boundHandoffSummary,
   createHandoff,
+  handoffTextItem,
   resolveHandoffPolicy,
   type HandoffItem
 } from '../../packages/plugin-sdk/handoff'
@@ -25,20 +26,14 @@ import type { ObjectiveRolePromptInput } from './role-prompts'
 type DependencyPrompt = Pick<ObjectiveRolePromptInput, 'dependencyRequests' | 'dependencyHandoff'>
 
 function textItem(id: string, kind: string, label: string, text: string): HandoffItem {
-  const digest = objectiveResultDigest(text)
-  return {
+  return handoffTextItem({
     id,
     kind,
     label,
-    audience: 'worker',
-    required: true,
-    digest,
-    appliesTo: null,
-    verifiedBy: null,
-    source: null,
-    grant: 'not-needed',
-    held: { digest, text, reference: null, problem: null }
-  }
+    text,
+    digest: objectiveResultDigest(text),
+    required: true
+  })
 }
 
 function requestOffer(
