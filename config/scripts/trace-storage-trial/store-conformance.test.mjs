@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeAll, expect, it } from 'vitest'
@@ -29,7 +29,7 @@ async function failedGates(breakEngine = () => ({})) {
     async openEngine(name) {
       mkdirSync(folderOf(name), { recursive: true })
       const engine = await openSqliteEngine({ folder: folderOf(name), engineMemoryMiB: 16 })
-      return { ...engine, ...breakEngine(engine) }
+      return { ...engine, ...breakEngine(engine, folderOf(name)) }
     },
     folderOf,
     deliveries,
@@ -79,4 +79,47 @@ it('rejects a store that hides erased rows but keeps their text', async () => {
     }
   }))
   expect(failed).toEqual(['erasedText'])
+})
+
+const logQueries = (keptAfterErase) => (engine, folder) => {
+  const log = join(folder, 'queries.log')
+  return {
+    query(sql) {
+      appendFileSync(log, `${sql}\n`)
+      return engine.query(sql)
+    },
+    async erase(targets) {
+      await engine.erase(targets)
+      if (!keptAfterErase) {
+        writeFileSync(log, '')
+      }
+    }
+  }
+}
+
+it('rejects a query log that an erase leaves as it is', async () => {
+  expect(await failedGates(logQueries(true))).toEqual(['erasedText'])
+})
+
+it('accepts a query log that every erase empties', async () => {
+  expect(await failedGates(logQueries(false))).toEqual([])
+})
+
+it('rejects a store that keeps answering from memory after an erase', async () => {
+  const failed = await failedGates((engine) => {
+    const answers = new Map()
+    return {
+      async query(sql) {
+        if (!answers.has(sql)) {
+          answers.set(sql, await engine.query(sql))
+        }
+        return answers.get(sql)
+      },
+      async write(rows) {
+        answers.clear()
+        await engine.write(rows)
+      }
+    }
+  })
+  expect(failed).toEqual(['erase'])
 })

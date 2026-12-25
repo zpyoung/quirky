@@ -9,6 +9,7 @@ import { answersFor, batchesOf, readHistory } from './trial-expectations.mjs'
 
 const ERASED_RUN = 'run-3'
 const ERASED_SCOPE = TRIAL_SCOPES[2]
+const ERASED_FOLDER = TRIAL_SCOPES[3]
 const same = (left, right) => canonicalJson(left) === canonicalJson(right)
 const byText = (values) => values.map(canonicalJson).sort()
 const isScope = (scope) => (value) => value.project === scope.project && value.host === scope.host
@@ -126,19 +127,25 @@ async function probeEngineGrants(openEngine, answers) {
   }
 }
 
-function eraseExpectation(answers, missing) {
+function withoutScope({ events, missing }, erased) {
+  return {
+    events: events.map((held, index) => (TRIAL_SCOPES[index] === erased ? [] : held)),
+    missing: missing.filter((hole) => !isScope(erased)(hole))
+  }
+}
+
+/** The answers after erasing a run, then a project, then a folder workspace. */
+function eraseExpectations(answers, missing) {
   const afterRun = answers.map(({ scope, events }) =>
     scope === TRIAL_SCOPES[0] ? events.filter((event) => event.scope.run !== ERASED_RUN) : events
   )
-  const afterScope = afterRun.map((events, index) =>
-    TRIAL_SCOPES[index] === ERASED_SCOPE ? [] : events
-  )
-  const remaining = missing.filter((hole) => !isScope(ERASED_SCOPE)(hole))
-  return {
-    afterRun: answersFor(afterRun, missing),
-    afterScope: answersFor(afterScope, remaining),
-    remaining
-  }
+  const run = { events: afterRun, missing }
+  const project = withoutScope(run, ERASED_SCOPE)
+  const folder = withoutScope(project, ERASED_FOLDER)
+  return [run, project, folder].map((left) => ({
+    answers: answersFor(left.events, left.missing),
+    missing: left.missing
+  }))
 }
 
 /** Every identifier here belongs to the erased data alone. */
@@ -150,7 +157,14 @@ function erasedTexts(answers) {
   return [ERASED_SCOPE.project, ...new Set(operations)]
 }
 
-const problemsOf = ({ history, matches, grants }) => [...history, ...matches, ...grants]
+async function checkErased(store, expected, after) {
+  const { history, matches, grants } = await checkReads(store, expected.answers)
+  const { missing } = await store.coverage()
+  return [
+    ...[...history, ...matches, ...grants].map((problem) => ({ ...problem, after })),
+    ...(same(byText(missing), byText(expected.missing)) ? [] : [{ coverage: 'differs', after }])
+  ]
+}
 
 /**
  * Runs each gate that one candidate can answer alone. `openEngine(name)` opens the store folder of
@@ -187,7 +201,7 @@ export async function checkConformance({ openEngine, folderOf, deliveries, refer
       revised.status === 'revised' &&
       continued.events?.length === 1 &&
       continued.events[0].id === last.id
-    const expected = eraseExpectation(
+    const [withoutRun, withoutProject, withoutFolder] = eraseExpectations(
       answers.map((answer, index) =>
         index === 0
           ? { ...answer, events: [...answer.events.slice(0, -1), ...(continued.events ?? [])] }
@@ -199,15 +213,16 @@ export async function checkConformance({ openEngine, folderOf, deliveries, refer
     const texts = erasedTexts(answers)
     const holding = filesHolding(folderOf('corpus'), texts)
     await store.erase({ ...scope, run: ERASED_RUN })
-    const afterRun = await checkReads(store, expected.afterRun)
+    const afterRun = await checkErased(store, withoutRun, 'erasing a run')
     await store.erase(ERASED_SCOPE)
-    const afterScope = await checkReads(store, expected.afterScope)
-    const { missing } = await store.coverage()
     await store.close()
+    // Before any read, because a read names the erased project again.
     const residue = filesHolding(folderOf('corpus'), texts)
     engine = await openEngine('corpus')
     store = await openStoredTrajectory(engine)
-    const afterReopen = await checkReads(store, expected.afterScope)
+    const afterReopen = await checkErased(store, withoutProject, 'erasing a project and reopening')
+    await store.erase(ERASED_FOLDER)
+    const afterFolder = await checkErased(store, withoutFolder, 'erasing a folder')
 
     gate('receipts', [
       ...(wrongReceipts ? [wrongReceipts] : []),
@@ -234,12 +249,7 @@ export async function checkConformance({ openEngine, folderOf, deliveries, refer
     )
     gate('matches', [...reads.matches, ...reopened.matches])
     gate('grants', [...reads.grants, ...reopened.grants])
-    gate('erase', [
-      ...problemsOf(afterRun).map((problem) => ({ ...problem, after: 'erasing a run' })),
-      ...problemsOf(afterScope).map((problem) => ({ ...problem, after: 'erasing a scope' })),
-      ...problemsOf(afterReopen).map((problem) => ({ ...problem, after: 'reopening' })),
-      ...(same(byText(missing), byText(expected.remaining)) ? [] : [{ coverage: 'differs' }])
-    ])
+    gate('erase', [...afterRun, ...afterReopen, ...afterFolder])
     gate(
       'erasedText',
       residue.map((file) => ({ file }))
