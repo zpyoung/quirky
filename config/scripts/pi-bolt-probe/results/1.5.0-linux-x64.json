@@ -3,7 +3,7 @@
   "piBoltVersion": "1.5.0",
   "piVersion": "1.10.0",
   "platform": "linux-x64",
-  "extensionBuild": "sha256:e44618ce9f175de4922233d975111afebdb7ce360024fb7f63a4f4d5f62c0059",
+  "extensionBuild": "sha256:459527b7f38bdd6b7d2a35466e7d68a973552fcdac875be3e12aabfed6cffe33",
   "checks": [
     {
       "id": "versions",

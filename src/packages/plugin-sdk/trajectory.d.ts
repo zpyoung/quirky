@@ -2,6 +2,7 @@ import type { CheckStatus } from './check-results.js'
 
 export const TRAJECTORY_VERSION: 1
 export const TRAJECTORY_RECOVERY_VERSION: 1
+export const TRAJECTORY_CONTEXT_VERSION: 1
 /** Most events one `accept` call takes, and most events one history page holds. */
 export const TRAJECTORY_BATCH_LIMIT: 256
 /** Most entries in any list an event carries. */
@@ -78,6 +79,45 @@ export type TrajectoryRecovery = {
   replay?: { of: Known<string> }
 }
 
+export type TrajectoryContextPart = 'tools' | 'system' | 'pins' | 'compaction' | 'conversation'
+
+export type TrajectoryContextSegment = {
+  part: TrajectoryContextPart
+  /** Keyed. For `conversation`, of all its messages in order. */
+  fingerprint: string
+  /** Equal when only the order of the tools, or only dates and times in the system text, changed. */
+  loose?: string
+  characters: Known<number>
+}
+
+/** What stood in a model's context, as keyed fingerprints and sizes. Never text. */
+export type TrajectoryContext = {
+  version: 1
+  /** On `usage` only: the request that was sent. */
+  request?: {
+    /** In the order the provider reads them. A part the request didn't have is left out. */
+    segments: TrajectoryContextSegment[]
+    messages: Known<number>
+    /** How much of the conversation is what an earlier request sent. `with` is the fingerprint of
+     *  that request's `conversation`. */
+    shared: Known<{ with: string; messages: Known<number>; characters: Known<number> }>
+    /** Tool outputs that this request was the first to shorten or leave out. */
+    evicted: string[]
+  }
+  /** On an ended `tool` only: file content that the call put into the context. */
+  result?: {
+    /** `recall` brought back an output that had been shortened or left out. */
+    kind: 'read' | 'recall'
+    /** Names this output. `evicted` and a recall of it use the same name. */
+    output: Known<string>
+    /** The file and the lines asked for. */
+    source: Known<string>
+    /** The text that came back. */
+    revision: Known<string>
+    characters: Known<number>
+  }
+}
+
 export type TrajectoryEnvelope = {
   version: 1
   /** Unique within the project and host, and the same on every delivery of one fact. */
@@ -106,6 +146,7 @@ export type TrajectoryEnvelope = {
   snapshot: Known<TrajectoryReference | null>
   coverage: { status: 'complete' | 'partial' | 'unknown'; missing: string[] }
   recovery?: Known<TrajectoryRecovery>
+  context?: Known<TrajectoryContext>
 }
 
 export type TrajectoryOrigin =
@@ -213,6 +254,8 @@ export function readTrajectoryEvent(value: unknown): TrajectoryRead
 export type TrajectoryCapabilities = {
   eventVersions: number[]
   recoveryVersions: number[]
+  /** Absent from an older peer, which rejects an event with a `context`. */
+  contextVersions?: number[]
   /** Event types this side reports or wants. */
   types: string[]
   /** Whether this side offers, or wants, a history reader. */
@@ -223,6 +266,8 @@ export type TrajectoryAgreement = {
   /** Highest shared version, or `null` when nothing can be exchanged. */
   eventVersion: number | null
   recoveryVersion: number | null
+  /** Send `context` only when this is a number. */
+  contextVersion: number | null
   types: string[]
   /** Wanted types the other side never reports: their absence is unknown, not zero. */
   unreported: string[]

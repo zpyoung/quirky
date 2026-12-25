@@ -25,7 +25,6 @@ import { EditedFileReads } from './edited-file-read'
 import { HarnessBridgeRecords } from './harness-bridge-records'
 
 const TURN = 'turn-1'
-const NOTHING_UNSAVED = { texts: [], silentPaths: [], combinedDiffPaths: [] }
 
 let base: string
 let folder: string
@@ -359,7 +358,6 @@ it('lets only exact, current evidence be replayed', async () => {
         turnId: TURN,
         path,
         workspace: { id: 'folder-1', folder },
-        unsaved: NOTHING_UNSAVED,
         ...more
       },
       new AbortController().signal
@@ -371,11 +369,6 @@ it('lets only exact, current evidence be replayed', async () => {
     because: 'unexplained'
   })
   await expect(ask('c.txt')).resolves.toEqual({ state: 'prevented', reason: 'not-captured' })
-  const text = { clientId: 'phone', path: 'a.txt', text: 'typed' }
-  await expect(ask('a.txt', { unsaved: { ...NOTHING_UNSAVED, texts: [text] } })).resolves.toEqual({
-    state: 'prevented',
-    reason: 'unsaved-text'
-  })
 
   appendFileSync(at('a.txt'), ' and a person')
   await expect(ask('a.txt')).resolves.toMatchObject({

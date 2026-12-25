@@ -2354,7 +2354,35 @@ capability. Without it, a missing checklist says nothing about the chat's checks
   is missing when Quirky didn't decide about one, and on an older host.
 - It says nothing about whether to deliver. Whatever owns delivery reads the results and decides.
 
-An extension reads both through the `check-plan` module. `request('checklist', {})` returns the list,
+- `claim` stands beside the items once the agent finished a request's work. It keeps three things
+  apart: `reported` (what the agent said about single checks in a structured report), `observed` and
+  `trace` (test commands that are a run of no listed check, and what Observe recorded), and the
+  items, which alone hold what was verified. Prose is never read as a claim. A check missing from
+  `reported` has no known claim.
+- `claim.warnings` names each item without a current independent pass as `contradicted`, `stale`,
+  `missing`, `pending` or `unsupported`, with the evidence IDs per kind of statement. A zero exit, an
+  unrelated passing command, a trace or the agent's own words never clear one. Only a pass that
+  applies does. The warnings are advice: they start nothing and block nothing. A check that had passed
+  when the claim was made and fails on other files since, such as those an undo brought back, is
+  `stale` and not `contradicted`.
+- `claim.id` and `claim.reported` are the statement, and stay as they were made. `claim.warnings`
+  isn't a record of that moment: until a later turn's list replaces this one, it follows the items,
+  so a late pass removes its warning under the same `id`. A replaced list keeps the warnings it last
+  had. `claim.later` links each change since, such as an edit after a pass, a required rerun or a late
+  CI result, oldest first and at most the newest ten. The `from` of an item's first change is how it
+  stood when the claim was made, unless older changes were left out. When the files are back as the chat
+  found them, after an undo for example, the check leaves the list and its result, a pass or a failure,
+  becomes `stale` here.
+- A turn that adds nothing gets no list of its own, so the list before it stays current and goes on
+  gathering changes. When the next request calls a tool before Quirky has read the files a turn left,
+  the items of that turn are `unavailable` with `files_moved_on`, because nothing can show any more
+  whether its results still held.
+- A build that can't read a claim drops only the claim.
+
+A chat in a folder without `checks:` gets no list and no claim, and so do turns from before the host
+judged checks. The client then only says that the changes weren't judged.
+
+An extension reads the list and its evidence through the `check-plan` module. `request('checklist', {})` returns the list,
 and `request('check-evidence', { checkId })` returns one check's `expected` bindings and recorded
 `results` for `assessCheckResult`. Its `tests-linked` report names test files the agent wrote. That
 can add a check the repository permits, never a command, a status or a permission.
@@ -2828,6 +2856,7 @@ Every event is flat, with a `type` (and a `phase` for `tool`, `child` and `task`
 | `provenance`         | The producer, its version, and whether it `observed`, `imported` or `inferred` the event                                            |
 | `snapshot`           | Reference to the workspace snapshot, or `null` when there is none. It can name a Git snapshot or a folder manifest.                 |
 | `coverage`           | `complete`, `partial` or `unknown`, with reason codes for what is missing                                                           |
+| `context`            | Optional, on `usage` and an ended `tool`. What stood in the request, or what a read gave. See [context](#context).                  |
 | `recovery`           | Optional. Operation identity, task owner, checkpoint, signal, interruption, reconciliation and replay, with a `version` of its own. |
 
 A value nobody reported is `{ unknown: '<reason>' }`. `null` means there is none. Never write zero
@@ -2853,16 +2882,35 @@ unknowns, the coverage shape and the receipt names of this contract, and no data
 
 - `read` has the event. A `recovery` block of a newer version is replaced with
   `{ unknown: 'unsupported_recovery_version' }` and the rest is kept.
+  A `context` block is treated the same, as `unsupported_context_version`.
 - `skipped` is an event of another version. Skip it, count it and go on. `id`, `source`, `scope.project`
   and `scope.host` keep their place in every version, so `position` can still name it.
 - `rejected` is a malformed event.
 
-A new field, type or enum value needs a new event version. Each event carries its own version, so a
+A new field, type or enum value needs a new event version, except in the two optional blocks, which have
+versions of their own. Readers from before `context` refuse an event that has one, so send it only to a
+peer that agrees to a `contextVersion`. Each event carries its own version, so a
 producer can keep sending version 1 for everything version 1 can say.
 
 `negotiateTrajectory(offer, need)` returns the highest shared versions and the event types both sides
 know. `unreported` lists the types you wanted that the other side never sends: their absence is
 unknown. A peer that sends no capabilities agrees to nothing.
+
+### Context
+
+`context` has a `version` and no text. On a `usage` event, `request` says what was sent:
+
+| Field      | Meaning                                                                                                                      |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `segments` | `tools`, `system`, `pins`, `compaction` and `conversation`, each at most once, with a `fingerprint` and its `characters`     |
+| `loose`    | On `tools` and `system`: a fingerprint that stays the same when only the order of the tools, or only a date or time, changed |
+| `messages` | How many messages the conversation has                                                                                       |
+| `shared`   | How many messages and characters from its start are the same as in the request whose conversation is `with`                  |
+| `evicted`  | Outputs that this request is the first to shorten or leave out                                                               |
+
+On an ended `tool` event, `result` says what a `read` or `recall` put into the context: its `output`,
+the `source` (file and lines), the `revision` of the content and its `characters`. `output` is the same
+name that `evicted` uses.
 
 ### Consumers and history
 
@@ -2918,7 +2966,8 @@ owner decides that.
 `@quirky/plugin-sdk/trajectory-fingerprint` makes the project-local fingerprints: `trajectoryFingerprint`
 for an identifier, `trajectoryCallDigest` for a provider's call ID, `trajectoryInputFingerprint` for a
 tool's input, `trajectoryFileFingerprint` for a file and `trajectoryKeyDigest` to say which key was
-used. Each takes the project's secret key and needs Node.
+used. Each takes the project's secret key and needs Node. `textDigest` has no key: put its result
+through `trajectoryFingerprint` before you send it.
 
 `@quirky/plugin-sdk/trajectory-fixtures` exports `TRAJECTORY_SCENARIOS` and `TRAJECTORY_READ_CASES`,
 synthetic data-only cases with their expected receipts, graphs and reads. Run them in each adapter.
@@ -2965,6 +3014,7 @@ new key and starts a trace of its own under it.
 | An edit                      | One for each finished call of Pi's own `edit` or `write`. `write` doesn't say whether the file was new. What commands or other tools change isn't reported. |
 | A repeated call              | `retryOf` names a failed call with the same tool and input in the same turn, if no other call ran beside or after it. Else unknown until one succeeds.      |
 | A resumed or forked chat     | A resume keeps its attempt, which is the Pi session. A fork is a new attempt that names its parent.                                                         |
+| What stood in a request      | The [context](#context) block, on the finished usage only and only if Quirky's host says it can take it. An older host gets the events without it.          |
 | What Pi doesn't report       | An unknown, listed for each tested build in `config/scripts/pi-bolt-probe/trajectory-gaps`                                                                  |
 
 `src/main/trajectory-capture/` knows no agent. An adapter for another one sends it the same facts.

@@ -45,7 +45,7 @@ function mountHost(client: RpcClient, overrides: Partial<MobileStructuredAgentSe
   }
   return mountHook(
     (args: MobileStructuredAgentSessionArgs) =>
-      useMobileDecisionHost(args, { fence: 7, submissions: [] }, null),
+      useMobileDecisionHost(args, { fence: 7, submissions: [] }, null, false),
     chat
   )
 }

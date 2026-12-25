@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { isAbsolute, relative, resolve } from 'node:path'
 import { canonicalEffectInput } from './effect-receipts.js'
 
@@ -9,6 +9,10 @@ export function trajectoryFingerprint(key, kind, value) {
   return createHmac('sha256', key)
     .update(JSON.stringify([kind, value]))
     .digest('hex')
+}
+
+export function textDigest(text) {
+  return createHash('sha256').update(text).digest('hex')
 }
 
 export function trajectoryCallDigest(key, callId) {

@@ -6,11 +6,10 @@ import { mountTree } from '../test-support/mounted-react'
 import { chatMessage, hostNodes, proseMessage } from './mobile-native-chat-message-row.test-fixture'
 
 // iOS rows have no long press at all, so the bubble-to-actions-sheet wiring is pinned as Android.
-vi.mock('react-native', async () =>
-  (await import('../test-support/native-module-stubs')).reactNativeStub({
-    Platform: { OS: 'android' }
-  })
-)
+vi.mock('react-native', async () => {
+  const { platformStub, reactNativeStub } = await import('../test-support/native-module-stubs')
+  return reactNativeStub({ Platform: platformStub('android') })
+})
 vi.mock('../components/MobileMarkdown', () => ({ MobileMarkdown: 'MobileMarkdown' }))
 vi.mock('./MobileNativeChatMessageActionsSheet', () => ({
   MobileNativeChatMessageActionsSheet: 'MessageActionsSheet'

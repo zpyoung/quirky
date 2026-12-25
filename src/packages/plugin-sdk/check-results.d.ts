@@ -119,6 +119,68 @@ export type VerificationChecklist = {
   superseded?: boolean
   /** Set once the chat's turn has ended, when Quirky decided about a correction for its request. */
   correction?: VerificationCorrection
+  /** Set once the agent finished a request's work, when there is something to say about that. */
+  claim?: CompletionClaim
+}
+
+/** The end of an agent's work beside the checks. It's advice: only the items hold verdicts, and only
+ *  a pass that applies to the present inputs clears a warning. */
+export type CompletionClaim = {
+  /** `turn:<digest>` of the turn the agent finished. */
+  id: string
+  /** What it said about single checks in a structured report. A check missing here got no known
+   *  claim, whatever the reply's prose says. */
+  reported: { item: string; said: 'passed' | 'failed' | 'not-run'; evidence: string }[]
+  /** Test commands in this request that are a run of no listed check. They verify nothing. */
+  observed: { evidence: string; outcome: 'succeeded' | 'failed' | 'unknown' }[]
+  /** Observe's record of that turn. It never verifies anything. */
+  trace: CompletionTrace
+  /** What lacks a pass on the present inputs. It follows the items under the same `id` until a later
+   *  list replaces this one, so it isn't what was open when the claim was made. */
+  warnings: CompletionWarning[]
+  /** How its checks changed after the claim, oldest first. The first change of an item says `from`
+   *  what it stood at then. */
+  later: CompletionUpdate[]
+}
+
+export type CompletionTrace = {
+  /** `off`: nothing is collected, so calls missing from the chat can't be known. `incomplete`: some
+   *  of the turn isn't in it, or not yet. `unavailable`: it couldn't be read. */
+  state: 'recorded' | 'incomplete' | 'off' | 'unavailable'
+  /** Event IDs: the turn's end, then its failed calls. */
+  evidence: string[]
+}
+
+export type CompletionWarningKind =
+  /** The check fails on the present inputs, and hadn't passed on others when the claim was made. */
+  | 'contradicted'
+  /** The result it had was for other inputs. */
+  | 'stale'
+  /** Nothing has a result for these inputs. */
+  | 'missing'
+  | 'pending'
+  /** Nothing the repository permits can show it, or what ran can't count. */
+  | 'unsupported'
+
+export type CompletionWarning = {
+  /** The item it is about. */
+  item: string
+  kind: CompletionWarningKind
+  /** Evidence IDs of the agent's own statements, */
+  reported: string[]
+  /** of runs that were seen but give no verdict on the present inputs, */
+  observed: string[]
+  /** and of the run or CI result behind a verdict on them. */
+  verified: string[]
+}
+
+export type CompletionUpdate = {
+  item: string
+  from: VerificationStatus
+  to: VerificationStatus
+  reason: string | null
+  at: number
+  evidence: string[]
 }
 
 /** How the one correction a request may get went. Nothing here says the work is verified. */

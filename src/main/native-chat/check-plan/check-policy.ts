@@ -90,3 +90,14 @@ export function matchesAnyGlob(path: string, globs: readonly string[]): boolean 
     return matcher.test(path)
   })
 }
+
+/** The list the chat started with stays in force, so an agent can't lower its own bar. */
+export function policyInForce(startText: string | null, text: string | null) {
+  const started = startText === null ? null : readCheckPolicy(startText)
+  const current = text === null ? null : readCheckPolicy(text)
+  return {
+    policy: started ?? current,
+    current,
+    changed: started?.digest !== current?.digest
+  }
+}

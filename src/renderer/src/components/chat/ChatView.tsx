@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import type { AgentType } from '../../../../shared/agent-status-types'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import { listsTurnFiles } from '../../../../shared/turn-changes-review'
 import type { useStructuredAgentSession } from '../native-chat/use-structured-agent-session'
 import type { WorkspaceImage } from './panels/view-render/view-runtime'
 import { chatHeaderStatus } from './header/chat-header-status'
@@ -177,7 +178,9 @@ export function ChatView({
   const agentsCards = useAgentsCardsOnScreen(scroller)
 
   const newestChangesTurnId = useMemo(() => {
-    const newest = journalItems.findLast((item) => item.body.kind === 'turn-changes')
+    const newest = journalItems.findLast(
+      ({ body }) => body.kind === 'turn-changes' && listsTurnFiles(body)
+    )
     return newest?.body.kind === 'turn-changes' ? newest.body.turnId : null
   }, [journalItems])
   const env = useChatViewTurnEnv(

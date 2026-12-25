@@ -18,6 +18,7 @@
     "tool started.name: tool_not_registered",
     "tool started.retryOf: repeat_not_proven",
     "usage.charge: not_reported",
+    "usage.context.request.shared: first_request",
     "usage.cost: not_reported",
     "usage.model: not_reported",
     "usage.tokens.cacheRead: not_reported",

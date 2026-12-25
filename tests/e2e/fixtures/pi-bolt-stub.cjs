@@ -12,6 +12,10 @@
 // coding <name>" calls it with that report of the shared coding fixtures. "let me choose from the
 // coding <name>" also asks for the choice, and the message that brings it is answered with what the
 // extension added to the request about it.
+//
+// The extension also hears of each model request and message as Pi's hooks tell it. With
+// PI_BOLT_STAND_IN_LISTED_MODEL the first model has that name at the provider whose list prices
+// Quirky has, and each request writes a prompt cache that the next one never reads.
 
 const fs = require('node:fs')
 const path = require('node:path')
@@ -22,10 +26,15 @@ const CODING_REPORTS = require('../../../src/shared/harness-bridge/report-templa
 
 const VERSION = process.env.PI_BOLT_STAND_IN_VERSION || '1.5.0'
 const PLATFORM = process.env.PI_BOLT_STAND_IN_PLATFORM || 'darwin-arm64'
+const LISTED_MODEL = process.env.PI_BOLT_STAND_IN_LISTED_MODEL
 const MODELS = [
   { id: 'large', name: 'Stub Large', reasoning: true, contextWindow: 200_000, maxTokens: 32_000 },
   { id: 'small', name: 'Stub Small', reasoning: false, contextWindow: 128_000, maxTokens: 16_000 }
 ].map((model) => ({ ...model, provider: 'stub', api: 'openai-completions', input: ['text'] }))
+if (LISTED_MODEL) {
+  Object.assign(MODELS[0], { provider: 'anthropic', id: LISTED_MODEL })
+}
+const CACHE_WRITE = LISTED_MODEL ? 900 : 0
 // Each cap stays under the host deadline for that call, so a forgotten gate answers late, not never.
 const GATE_CAP_MS = { 'stand-in-hold-models': 12_000, 'stand-in-hold-start': 20_000 }
 // Longer than the chat column, and colored as an extension colors it for a terminal.
@@ -222,41 +231,48 @@ function openSession() {
   const resumed = flag('--session')
   const forked = flag('--fork')
   const sourced = resumed && fs.existsSync(resumed) ? resumed : forked
-  const entries = sourced ? readEntries(sourced) : []
-  const id = resumed && entries[0]?.id ? entries[0].id : randomUUID()
+  const stored = sourced ? readEntries(sourced) : []
+  const id = resumed && stored[0]?.id ? stored[0].id : randomUUID()
   const started = new Date().toISOString()
   const folder = `--${process.cwd().replace(/^\//, '').replaceAll('/', '-')}--`
   const file =
     resumed ??
     path.join(agentDir, 'sessions', folder, `${started.replace(/[:.]/g, '-')}_${id}.jsonl`)
-  const messages = entries.filter((entry) => entry.type === 'message').map((entry) => entry.message)
+  const known = stored.filter((entry) => entry.type === 'message')
+  const entries = forked ? [] : known
+  const messages = known.map((entry) => entry.message)
 
   const append = (entry) => fs.appendFileSync(file, `${JSON.stringify(entry)}\n`)
-  const entryFor = (message) => ({
-    type: 'message',
-    id: randomUUID(),
-    parentId: null,
-    timestamp: new Date().toISOString(),
-    message
-  })
+  const add = (message) => {
+    const entry = {
+      type: 'message',
+      id: randomUUID(),
+      parentId: entries.at(-1)?.id ?? null,
+      timestamp: new Date().toISOString(),
+      message
+    }
+    entries.push(entry)
+    append(entry)
+  }
   const create = () => {
     fs.mkdirSync(path.dirname(file), { recursive: true })
     append({ type: 'session', version: 3, id, timestamp: started, cwd: process.cwd() })
   }
   if (forked) {
     create()
-    messages.forEach((message) => append(entryFor(message)))
+    messages.forEach(add)
   }
   return {
     id,
     file,
+    entries,
     messages,
     persist(message) {
       if (!fs.existsSync(file)) {
         create()
       }
       messages.push(message)
-      append(entryFor(message))
+      add(message)
     }
   }
 }
@@ -291,19 +307,37 @@ function serve() {
     })
   const extensionLoaded = runPiExtension(flag('-e'), {
     sessionFile: session.file,
-    messages: () => session.messages,
+    entries: () => session.entries,
     setStatus: status
   })
 
-  const message = (body) => {
-    send({ type: 'message_start', message: body })
-    send({ type: 'message_end', message: body })
+  /** Reports a message to Quirky, and to the extension as Pi's hooks do. */
+  const tell = async (type, body) => {
+    send({ type, message: body })
+    const extension = await extensionLoaded
+    await extension.emit(type, { message: body })
+  }
+  const message = async (body) => {
+    await tell('message_start', body)
+    await tell('message_end', body)
     session.persist(body)
+  }
+  async function askModel() {
+    const extension = await extensionLoaded
+    const messages = await extension.messagesFor(session.messages)
+    const payload = { system: 'You are a stand-in.', messages }
+    await extension.emit('before_provider_request', { payload })
   }
   const userMessage = (text) =>
     message({ role: 'user', content: [{ type: 'text', text }], timestamp: Date.now() })
 
-  const usage = { input: 20, output: 10, cacheRead: 0, cacheWrite: 0, totalTokens: 30 }
+  const usage = {
+    input: 20,
+    output: 10,
+    cacheRead: 0,
+    cacheWrite: CACHE_WRITE,
+    totalTokens: 30 + CACHE_WRITE
+  }
   const assistantShape = (content, stopReason) => ({
     role: 'assistant',
     content,
@@ -316,9 +350,10 @@ function serve() {
   })
 
   /** An assistant message streamed word by word; `end` closes it with what was said. */
-  function openReply(current) {
+  async function openReply(current) {
     let text = ''
-    send({ type: 'message_start', message: assistantShape([], 'pending') })
+    await askModel()
+    await tell('message_start', assistantShape([], 'pending'))
     const delta = (event) =>
       send({
         type: 'message_update',
@@ -331,13 +366,13 @@ function serve() {
         text += words
         delta({ type: 'text_delta', delta: words })
       },
-      end() {
+      async end() {
         delta({ type: 'text_end', content: text })
         const body = {
           ...assistantShape([{ type: 'text', text }], current.aborted ? 'aborted' : 'stop'),
           ...(current.aborted ? { errorMessage: 'Request was aborted' } : {})
         }
-        send({ type: 'message_end', message: body })
+        await tell('message_end', body)
         session.persist(body)
         current.last = body
       }
@@ -345,7 +380,7 @@ function serve() {
   }
 
   async function answer(current, text) {
-    const open = openReply(current)
+    const open = await openReply(current)
     for (const word of text.split(/(?<= )/)) {
       if (current.aborted) {
         break
@@ -353,12 +388,12 @@ function serve() {
       open.say(word)
       await sleep(15)
     }
-    open.end()
+    await open.end()
   }
 
   async function streamUntilStopped(current) {
     status('mcp', LONG_STATUS)
-    let open = openReply(current)
+    let open = await openReply(current)
     open.say('Working on it. ')
     // About two minutes, so a test that never stops it still ends.
     for (let tick = 0; tick < 600 && !current.aborted; tick++) {
@@ -368,17 +403,17 @@ function serve() {
         open.say('still working ')
         continue
       }
-      open.end()
+      await open.end()
       send({ type: 'turn_end', message: current.last, toolResults: [] })
       send({ type: 'turn_start' })
       send({ type: 'queue_update', steering: [], followUp: [] })
-      userMessage(added)
+      await userMessage(added)
       status('todo', '2 of 2 done')
       status('mcp', '')
-      open = openReply(current)
+      open = await openReply(current)
       open.say(`Also noted: ${added}. `)
     }
-    open.end()
+    await open.end()
   }
 
   /** One tool call as Pi reports it: the assistant's request, the execution, then its result. */
@@ -388,9 +423,12 @@ function serve() {
       [{ type: 'toolCall', id: toolCallId, name, arguments: args }],
       'toolUse'
     )
-    message(request)
+    await askModel()
+    await message(request)
     send({ type: 'tool_execution_start', toolCallId, toolName: name, args })
     const extension = await extensionLoaded
+    await extension.emit('tool_execution_start', { toolCallId, toolName: name, args })
+    await extension.emit('tool_call', { toolCallId, toolName: name, input: args })
     let content
     let details = {}
     let isError = false
@@ -407,7 +445,9 @@ function serve() {
       content = [{ type: 'text', text: error.message }]
       isError = true
     }
-    await extension.emit('tool_execution_end', { toolCallId, toolName: name, isError })
+    const ended = { toolCallId, toolName: name, isError }
+    await extension.emit('tool_result', { ...ended, input: args, content, details })
+    await extension.emit('tool_execution_end', ended)
     send({
       type: 'tool_execution_end',
       toolCallId,
@@ -424,7 +464,7 @@ function serve() {
       isError,
       timestamp: Date.now()
     }
-    message(result)
+    await message(result)
     current.last = request
     send({ type: 'turn_end', message: request, toolResults: [result] })
     send({ type: 'turn_start' })
@@ -450,7 +490,8 @@ function serve() {
   }
 
   async function crash(current) {
-    openReply(current).say('Starting. ')
+    const open = await openReply(current)
+    open.say('Starting. ')
     process.stderr.write('stand-in crashed on request\n')
     exitAfterOutput(1)
     await new Promise(() => {})
@@ -465,7 +506,7 @@ function serve() {
   }
 
   async function respondTo(current, text) {
-    userMessage(text)
+    await userMessage(text)
     const chosen = await chosenRows()
     if (chosen.length > 0) {
       await answer(current, `${chosen.map((row) => row.slice(2)).join('. ')}.`)
@@ -512,12 +553,12 @@ function serve() {
     })
 
   async function finishedJob(current) {
-    jobMessage('background job finished')
+    await jobMessage('background job finished')
     await answer(current, 'The background job finished.')
   }
 
   async function finishedEdit(current) {
-    jobMessage('background edit started')
+    await jobMessage('background edit started')
     // Quirky snapshots an agent's own turn as it opens; the edit must not get there first.
     await sleep(2_000)
     await callTool(current, bump('src/notes.ts', 'note', 3))

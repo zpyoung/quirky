@@ -6,7 +6,8 @@ import {
   SheetContent,
   SheetDescription,
   SheetHeader,
-  SheetTitle
+  SheetTitle,
+  SheetTrigger
 } from '@/components/ui/sheet'
 import { translate } from '@/i18n/i18n'
 import { useStructuredAgentSessionLaunchDraft } from '@/lib/structured-agent-session-launch-registry'
@@ -14,6 +15,7 @@ import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structur
 import { useHostStructuredAgent } from '@/runtime/use-host-structured-agent'
 import { AGENT_SESSION_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { ChatContextCost } from './ChatContextCost'
 import { ChatContextEntries } from './ChatContextEntries'
 import { ChatContextGoalForm, ChatContextPinForm } from './ChatContextForms'
 import { ChatContextRequests } from './ChatContextRequests'
@@ -106,16 +108,17 @@ export function ChatContextAction({
   }
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <Button
-        type="button"
-        variant="ghost"
-        size="xs"
-        title={translate('components.chat.context.open', 'Pin context and see what was sent')}
-        onClick={() => setOpen(true)}
-      >
-        <Pin aria-hidden="true" />
-        {translate('components.chat.context.button', 'Context')}
-      </Button>
+      <SheetTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          title={translate('components.chat.context.open', 'Pin context and see what was sent')}
+        >
+          <Pin aria-hidden="true" />
+          {translate('components.chat.context.button', 'Context')}
+        </Button>
+      </SheetTrigger>
       <SheetContent side="right" className="sm:max-w-md">
         <SheetHeader>
           <SheetTitle>{translate('components.chat.context.title', 'Pinned context')}</SheetTitle>
@@ -128,7 +131,10 @@ export function ChatContextAction({
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4 scrollbar-sleek">
           {support === 'supported' ? (
-            <ChatContextInspector {...chat} />
+            <>
+              <ChatContextInspector {...chat} />
+              <ChatContextCost {...chat} />
+            </>
           ) : (
             <p role="status" className="text-xs text-muted-foreground">
               {support === 'unsupported'

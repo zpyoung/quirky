@@ -99,11 +99,12 @@ export const SESSION_ATTRIBUTED_METHODS: ReadonlySet<string> = new Set([
   'plugins.tools'
 ])
 
-/** A session acts here as itself. With no claim, `read` is a person's and the others refuse. */
+/** A session acts here as itself. With no claim, `read` and `cost` are a person's and the others refuse. */
 const TRACE_SESSION_METHODS: ReadonlySet<string> = new Set([
   'traceObservation.open',
   'traceObservation.ingest',
-  'traceObservation.read'
+  'traceObservation.read',
+  'traceObservation.cost'
 ])
 
 // An unverified claim must not fall back to sending as the person or reading their receipt.

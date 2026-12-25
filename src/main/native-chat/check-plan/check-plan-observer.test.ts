@@ -1,179 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { agentJournalItemKey } from '../../../shared/agent-session-journal-item-key'
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalItemBody,
-  type AgentJournalItemIdentity
-} from '../../../shared/agent-session-journal-types'
-import { agentJournalTurnBody } from '../../../shared/agent-session-turn-record'
 import {
   chatReviewLink,
   chatReviewNoticeBody,
   type ChatReviewVerdict
 } from '../../../shared/native-chat-review'
-import { VERIFICATION_CHECKS_PRESENTATION } from '../../../shared/verification-checklist'
 import { claudeBackgroundTaskBody } from '../../claude/claude-background-task-row-journal'
 import {
   finalizeClaudeBackgroundTaskRow,
   newClaudeBackgroundTaskRow
 } from '../../claude/claude-background-task-row-lifecycle'
 import { claudeToolBody } from '../../claude/claude-structured-item-translation'
-import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
-import {
-  closeProviderTimelineRigs,
-  openProviderTimelineRig
-} from '../agent-session-timeline/provider-timeline-assembler-test-support'
-import {
-  CHAT,
-  ciCheck,
-  LOGGER,
-  openCheckPlanChat,
-  removeCheckPlanChats,
-  review
-} from './check-plan-chat-test-support'
-import { CheckCorrections } from './check-corrections'
-import { CheckPlanObserver } from './check-plan-observer'
+import { closeProviderTimelineRigs } from '../agent-session-timeline/provider-timeline-assembler-test-support'
+import { ciCheck, removeCheckPlanChats, review } from './check-plan-chat-test-support'
+import { openObservedChat } from './observed-check-plan-chat-test-support'
 
 afterEach(async () => {
   await closeProviderTimelineRigs()
   removeCheckPlanChats()
 })
-
-type StatusBody = Extract<AgentJournalItemBody, { kind: 'status' }>
-
-const named = (name: string): AgentJournalItemIdentity => ({
-  provider: 'quirky',
-  clientMessageId: name
-})
-
-/** A chat whose journal tells an observer of every commit, as the host does. */
-async function openObservedChat(kind: 'git' | 'folder' = 'folder') {
-  const chat = openCheckPlanChat(kind)
-  const rig = await openProviderTimelineRig()
-  let journal: AgentSessionJournal = rig.journal
-  let observer: CheckPlanObserver
-  let corrections: CheckCorrections
-  let hostGone = false
-  const watch = () => {
-    corrections = new CheckCorrections({
-      records: chat.records,
-      judge: (sessionId) => chat.service.judge(sessionId),
-      directory: async () => chat.directory,
-      journal: () => journal,
-      now: () => 2
-    })
-    observer = new CheckPlanObserver({
-      service: chat.service,
-      withOutcome: (sessionId, checklist) => corrections.withOutcome(sessionId, checklist),
-      fence: () => 1,
-      logger: LOGGER,
-      ciPollMs: 20
-    })
-    const told = journal
-    told.observeCommits(() => {
-      if (!hostGone) {
-        observer.observe(CHAT, told)
-      }
-    })
-    observer.observe(CHAT, told)
-    return observer.idle()
-  }
-  await watch()
-  const append = async (
-    name: string,
-    body: AgentJournalItemBody,
-    turnId?: string,
-    agentId?: string
-  ): Promise<void> => {
-    await journal.appendItem(named(name), body, {
-      fence: 1,
-      turnScope: turnId
-        ? { kind: 'turn', turnItemId: agentJournalItemKey(named(turnId)) }
-        : AGENT_JOURNAL_THREAD_SCOPE,
-      ...(agentId ? { agentId } : {})
-    })
-  }
-  const turn = async (turnId: string, state: 'running' | 'completed' | 'interrupted') => {
-    await append(
-      turnId,
-      agentJournalTurnBody({
-        turnId,
-        state,
-        userItemId: `user:${turnId}`,
-        startedAt: 1,
-        ...(state === 'running' ? {} : { completedAt: 2, outcome: 'success' })
-      })
-    )
-    await observer.idle()
-  }
-  const run = async (
-    name: string,
-    turnId: string,
-    agentId?: string,
-    state: 'completed' | 'failed' = 'completed'
-  ) => {
-    const call = {
-      kind: 'tool-call',
-      name: 'bash',
-      input: { command: 'pnpm unit src/retry.ts' }
-    } as const
-    await append(name, { ...call, state: 'running' }, turnId, agentId)
-    // The checklist waits for the run's starting files to be read.
-    await chat.checklist()
-    await append(name, { ...call, state }, turnId, agentId)
-    await observer.idle()
-  }
-  const rows = (): StatusBody[] =>
-    journal
-      .snapshot()
-      .items.flatMap(({ body }) =>
-        body.kind === 'status' && body.presentation === VERIFICATION_CHECKS_PRESENTATION
-          ? [body]
-          : []
-      )
-  const statusOf = (id: string) =>
-    rows()
-      .findLast(({ checklist }) => !checklist?.superseded)
-      ?.checklist?.items.find((item) => item.id === id)
-  return {
-    chat,
-    append,
-    idle: () => observer.idle(),
-    turnEnded: () => observer.turnEnded(CHAT, 60_000),
-    turn,
-    run,
-    rows,
-    /** The run's one correction, which reached the model. */
-    correct: async (turnId: string) => {
-      const { operationId } = await corrections.decide(CHAT, {
-        source: 'run-end',
-        turnId,
-        calls: [],
-        stop: new AbortController().signal,
-        messageTakenAt: null,
-        messageWaiting: () => false
-      })
-      if (operationId === null || !corrections.settle(CHAT, operationId, 'started')) {
-        throw new Error('no correction started')
-      }
-      observer.recheck(CHAT)
-      await observer.idle()
-      return operationId
-    },
-    unit: () => statusOf('check:unit'),
-    ui: () => statusOf('check:ui'),
-    /** What the journal is told from here on, no host sees. */
-    hostGone: () => {
-      hostGone = true
-    },
-    restart: async () => {
-      hostGone = false
-      journal = await rig.reopenJournal()
-      chat.restart()
-      await watch()
-    }
-  }
-}
 
 it('keeps one current checklist, in the turn that changed what it says', async () => {
   const { chat, turn, run, rows, unit } = await openObservedChat()
