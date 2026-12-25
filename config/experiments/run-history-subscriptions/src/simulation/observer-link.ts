@@ -56,6 +56,20 @@ export class SimulatedLink implements ObserverLink {
     return (await this.transmit(payload)) ? payload : null
   }
 
+  async call(body: string, answer: () => Promise<string>): Promise<string | null> {
+    if (!this.#open) {
+      this.meter.sentAfterClose()
+      return null
+    }
+    this.meter.uploaded(Buffer.byteLength(body))
+    if (!(await this.wait(this.profile.roundTripMs / 2))) {
+      return null
+    }
+    const payload = await answer()
+    // The host finds the connection gone and sends nothing.
+    return this.#open && (await this.transmit(payload)) ? payload : null
+  }
+
   async render(apply: () => number): Promise<boolean> {
     if (!(await this.wait(this.profile.readDelayMs))) {
       return false
@@ -81,7 +95,11 @@ export class SimulatedLink implements ObserverLink {
   work<T>(operation: () => T): T {
     const started = performance.now()
     const result = operation()
-    this.#computeMs += performance.now() - started
+    this.spend(performance.now() - started)
     return result
+  }
+
+  spend(computeMs: number): void {
+    this.#computeMs += computeMs
   }
 }
