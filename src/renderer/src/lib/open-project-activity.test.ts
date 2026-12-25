@@ -64,6 +64,17 @@ it('sends a decision to the surface that asked it, once', () => {
   expect(toast.error).not.toHaveBeenCalled()
 })
 
+it('shows Needs you when nothing but its list can answer the decision', () => {
+  waitingOn('local')
+  vi.mocked(goToNeedsYouSource).mockReturnValueOnce(false)
+  openProjectActivity({ kind: 'decision', itemId: 'ask-1' })
+  expect(useAppStore.getState()).toMatchObject({
+    rightSidebarOpen: true,
+    rightSidebarTab: 'needs-you'
+  })
+  expect(toast.error).not.toHaveBeenCalled()
+})
+
 it('says so when the decision is gone, and never opens the same ID of another host', () => {
   waitingOn('runtime:build-box')
   openProjectActivity({ kind: 'decision', itemId: 'ask-1' })

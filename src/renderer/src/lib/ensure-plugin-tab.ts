@@ -82,8 +82,9 @@ export const pluginPageTabId = (tabKey: string): string => `page:${tabKey}`
 
 /** Shows a main panel in the open workspace, or as a page of its own while none is open. */
 export function showMainPluginPanel(tabKey: `plugin:${string}`): string {
-  const { activeWorktreeId } = useAppStore.getState()
+  const { activeWorktreeId, setActiveView } = useAppStore.getState()
   if (activeWorktreeId) {
+    setActiveView('terminal')
     return ensurePluginTab(activeWorktreeId, tabKey)
   }
   useAppStore.setState({ activeView: 'plugin-page', activePluginPage: tabKey })
@@ -183,7 +184,10 @@ export function openPluginPanelFromHost(
     return
   }
   if (panel.location === 'main') {
-    showMainPluginPanel(panel.tabKey)
+    // A worker can ask for this at any time, so it never leaves the page the user is on.
+    if (store.activeWorktreeId) {
+      ensurePluginTab(store.activeWorktreeId, panel.tabKey)
+    }
     return
   }
   store.setRightSidebarOpen(true)

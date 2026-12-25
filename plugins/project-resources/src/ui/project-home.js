@@ -226,6 +226,7 @@ export function createProjectHome(panel, main, root) {
     queue = []
     asked.clear()
     clearTimeout(expiry)
+    main.removeAttribute('aria-busy')
     Object.assign(home, { isRead: false, pins: [], total: 0, cursor: null, revision: 1 })
   }
 
@@ -292,6 +293,10 @@ export function createProjectHome(panel, main, root) {
   }
 
   async function loadMore() {
+    // A running read answers with the pages that are shown, and this would drop it.
+    if (main.hasAttribute('aria-busy')) {
+      return false
+    }
     const at = ++reads
     const reply = await askHome({ limit: PAGE, cursor: home.cursor })
     if (at !== reads) {
@@ -301,7 +306,7 @@ export function createProjectHome(panel, main, root) {
       return read()
     }
     if (!reply?.ok) {
-      say(reply ? refusalMessage(reply.code) : panel.unreachable, true)
+      lose(reply)
       return false
     }
     const { pins } = reply.value

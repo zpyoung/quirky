@@ -286,6 +286,37 @@ it('loads more pins to move one past the end of what is shown', async () => {
   )
 })
 
+it('never lets loading more pins drop a refresh', async () => {
+  const pins = { items: [pin('Plan')], health: [], total: 2, nextCursor: 'next' }
+  answers['home.read'] = () => page([], { pins })
+  await openHome()
+  await vi.waitFor(() => expect(sent('home.section')).toHaveLength(4))
+  const refreshed = held()
+  answers['home.read'] = () => refreshed.reply
+  press('Refresh')
+  await vi.waitFor(() => expect(sent('home.read')).toHaveLength(2))
+  press('Load more pins (1 of 2 shown)')
+  refreshed.answer(page([], { pins }))
+  await vi.waitFor(() => expect(sent('home.section')).toHaveLength(8))
+  expect(find('main').hasAttribute('aria-busy')).toBe(false)
+  expect(sent('home.read')).toHaveLength(2)
+})
+
+it('keeps an untouched note form open through a refresh, but not once the project is lost', async () => {
+  answers['home.read'] = () => page([pin('Plan')], { note: note('Ship it', 2) })
+  await openHome()
+  press('Edit handoff note')
+  press('Refresh')
+  await vi.waitFor(() => expect(sent('home.read')).toHaveLength(2))
+  await settled()
+  expect(document.activeElement).toBe(find('#handoff [data-control="nextStep"]'))
+
+  answers['home.read'] = () => Promise.reject(new Error('scope_denied'))
+  press('Refresh')
+  await vi.waitFor(() => expect(find('#home').hidden).toBe(true))
+  expect(find('#handoff textarea')).toBeNull()
+})
+
 it('keeps a typed handoff note through a conflict and never moves it to another project', async () => {
   answers['home.note'] = ({ expectedRevision, nextStep }) => {
     if (expectedRevision === 1) {

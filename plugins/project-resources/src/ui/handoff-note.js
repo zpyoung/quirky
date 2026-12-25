@@ -154,6 +154,8 @@ export function createHandoffNote(panel) {
     focus: () => control('save-note')?.focus(),
     /** Shows what the owning host has now, or nothing. An open form keeps its text and focus. */
     show(read) {
+      const isUntouched = open && !holdsDraft()
+      const isSame = note?.revision === read?.revision
       note = read
       const form = note && kept?.key === state.key && state.canEdit ? kept : null
       if (note) {
@@ -162,7 +164,7 @@ export function createHandoffNote(panel) {
       if (form && !open) {
         start(form)
         draw()
-      } else if (!holdsDraft()) {
+      } else if (isUntouched ? !isSame : !holdsDraft()) {
         open = null
         draw()
       }

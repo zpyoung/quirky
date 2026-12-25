@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { goToNeedsYouSource } from '@/components/needs-you/needs-you-navigation'
+import { openNeedsYouTab } from '@/components/needs-you/open-needs-you-tab'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { selectNeedsYouView } from '@/store/slices/needs-you/needs-you-view'
@@ -14,13 +15,20 @@ import { activateAndRevealWorkspace } from './worktree-activation'
 
 const LOCAL_TARGET = { kind: 'local' } as const
 
-/** The Needs you entry is the only thing that knows which surface can answer it. */
+/** Goes where the question was asked, which only its Needs you entry knows. */
 function openDecision(itemId: string): boolean {
   const { waiting, held } = selectNeedsYouView(useAppStore.getState())
   const entry = [...waiting, ...held].find(
     ({ item, host }) => item.id === itemId && host.hostKey === LOCAL_EXECUTION_HOST_ID
   )
-  return entry !== undefined && goToNeedsYouSource(entry)
+  if (!entry) {
+    return false
+  }
+  if (!goToNeedsYouSource(entry)) {
+    // An approval from a plugin such as Pipelines is only answered in the list itself.
+    openNeedsYouTab()
+  }
+  return true
 }
 
 function openSession({

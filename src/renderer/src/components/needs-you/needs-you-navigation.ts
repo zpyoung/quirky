@@ -101,7 +101,6 @@ function openWorkstreams(entry: NeedsYouEntry): boolean {
     .getState()
     .plugins.find((candidate) => candidate.pluginKey === WORKSTREAMS_PLUGIN_KEY)
   const panel = plugin?.panels.find((candidate) => candidate.location === 'main')
-  const store = useAppStore.getState()
   if (
     !plugin?.generation ||
     plugin.needsReconsent ||
@@ -109,9 +108,6 @@ function openWorkstreams(entry: NeedsYouEntry): boolean {
     !panel
   ) {
     return false
-  }
-  if (store.activeWorktreeId) {
-    store.setActiveView('terminal')
   }
   const tabId = showMainPluginPanel(panel.tabKey)
   const key = parseHoldKey(entry.item.holdKey)
