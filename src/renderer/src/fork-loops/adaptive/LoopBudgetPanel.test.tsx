@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   LoopBudgetReport,
@@ -149,6 +149,29 @@ describe('LoopBudgetPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Spending history' }))
     expect(await screen.findByText('Pipeline stage, Claude')).toBeInTheDocument()
     expect(screen.getByText('Not measured')).toBeInTheDocument()
+  })
+
+  it('asks again while a started agent works, because its end may change no cost', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const report = (working: number): LoopBudgetReport => ({
+      version: 1,
+      summary: summary(),
+      operations: [],
+      omittedOperations: 0,
+      events: [],
+      nestedWork: { working, unverified: 0, agents: {} }
+    })
+    readBudget.mockResolvedValueOnce(report(1)).mockResolvedValue(report(0))
+    try {
+      renderPanel(summary())
+      expect(await screen.findByText(/^1 agent this loop started is still/)).toBeInTheDocument()
+      await act(() => vi.advanceTimersByTimeAsync(20_000))
+      expect(screen.queryByText(/is still working/)).toBeNull()
+      await act(() => vi.advanceTimersByTimeAsync(60_000))
+      expect(readBudget).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows the history only once opened, and never prices unmeasured work', async () => {

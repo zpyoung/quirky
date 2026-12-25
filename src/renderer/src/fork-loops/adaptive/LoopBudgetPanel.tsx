@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { translate } from '@/i18n/i18n'
@@ -19,6 +19,8 @@ import { operationCostText } from './loop-money-text'
 import { LoopBudgetScope, nestedAgentText } from './LoopNestedWork'
 import { LoopReadSection } from './LoopReadSection'
 import { useLoopHostRead } from './use-loop-host-read'
+
+const WORKING_POLL_MS = 20_000
 
 type Enforcement = LoopBudgetSummary['enforcement'][number]
 type LoopUnmeasuredOperation = LoopBudgetSummary['unmeasured'][number]
@@ -304,7 +306,9 @@ export function LoopBudgetPanel({
 }): React.JSX.Element {
   const { counts, costMicros, activeMs, externalWaitMs, assumedMicros, resets } = budget
   const title = translate('fork.loops.adaptive.budget.title', 'Allowance')
+  const [round, setRound] = useState(0)
   const version = [
+    round,
     loopId,
     loopState,
     costMicros.spent,
@@ -312,6 +316,15 @@ export function LoopBudgetPanel({
     budget.unmeasured.length
   ].join(':')
   const { status, data } = useLoopHostRead(host, version, (api) => api.budget(loopId))
+  const isWorking = (data?.nestedWork?.working ?? 0) > 0
+  useEffect(() => {
+    if (!isWorking) {
+      return
+    }
+    // an agent can end without changing the cost, which nothing here would show
+    const timer = setInterval(() => setRound((last) => last + 1), WORKING_POLL_MS)
+    return () => clearInterval(timer)
+  }, [isWorking])
   return (
     <section aria-label={title} className="space-y-2">
       <h3 className={SECTION_HEADING}>{title}</h3>
