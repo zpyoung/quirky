@@ -9,6 +9,7 @@ import {
   type PiDurableWakeStarts
 } from './durable-saved-schedule'
 import type { PiDurableSessionStorage } from './durable-session-storage'
+import { isPiDurableSessionElsewhere } from './durable-worker-exit'
 
 /** Chats read, and workers started, at the same time. */
 const BATCH = 4
@@ -136,8 +137,10 @@ export class PiDurableWakeSchedule {
     if (!schedule || schedule.state === 'idle') {
       return null
     }
+    // Read again later: a signal that comes while no worker runs changes only the saved file.
+    const later = Date.now() + LONGEST_TIMER_MS
     if (schedule.state === 'waiting' && schedule.at === undefined) {
-      return null
+      return later
     }
     const starts = await readPiDurableWakeStarts(storage)
     if (starts.count > this.delays.length) {
@@ -146,6 +149,9 @@ export class PiDurableWakeSchedule {
     const at = this.dueAt(sessionId, schedule.at ?? 0, starts)
     if (at > Date.now()) {
       return at
+    }
+    if (await isPiDurableSessionElsewhere(storage)) {
+      return later
     }
     await this.start(chat, starts)
     return this.deps.isRunning(sessionId) ? null : Date.now() + LOOK_AGAIN_MS

@@ -1,6 +1,7 @@
 import { compareSemverVersions } from '../../shared/app-version'
 import { providerDiagnostic, withProviderDiagnostic } from '../../shared/agent-session-failure'
 import { AgentSessionAcquisitionRefusal } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import { thisProcess } from '../runtime/self-named-process'
 import type { PiDurableSessionStorage } from './durable-session-storage'
 import { readPiDurableWorkerProcess } from './durable-worker-exit'
 
@@ -22,7 +23,7 @@ export function piDurableOwnerEnvironment(
 ): Record<string, string> {
   const { agent, sessionId, fence } = owner
   const identity = { host: hostId, profile: profileId, agent, session: sessionId, conversation }
-  return { [OWNER_VARIABLE]: JSON.stringify({ fence, identity }) }
+  return { [OWNER_VARIABLE]: JSON.stringify({ fence, identity, host: thisProcess() }) }
 }
 
 export function piDurableRefusal(message: string): AgentSessionAcquisitionRefusal {

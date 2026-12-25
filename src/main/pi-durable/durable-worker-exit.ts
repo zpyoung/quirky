@@ -7,6 +7,7 @@ import {
 } from '../../shared/agent-session-lease-adjudication'
 import { isDefinitiveAbsence } from '../../shared/definitive-filesystem-absence'
 import { probeAgentSessionProcessIdentity } from '../runtime/agent-session-process-identity-probe'
+import { areSelfNamedProcessesRunning } from '../runtime/self-named-process'
 import type { PiDurableSessionStorage } from './durable-session-storage'
 
 const PROCESS_FILE = 'worker-process.json'
@@ -16,7 +17,9 @@ const PROBES = { SIGTERM: 20, SIGKILL: 20 } as const
 
 const workerProcessSchema = z.object({
   pid: z.number().int().positive(),
-  startedAt: z.number()
+  startedAt: z.number(),
+  /** The host that started it; a worker from outside a host, or from before it did, names none. */
+  host: z.object({ pid: z.number().int().positive(), startedBy: z.number() }).nullish()
 })
 type WorkerProcess = z.infer<typeof workerProcessSchema>
 
@@ -35,6 +38,18 @@ export async function readPiDurableWorkerProcess({
     }
     throw error
   }
+}
+
+/** Whether another host that still runs has this session, so its work is not this one's to start. */
+export async function isPiDurableSessionElsewhere(
+  storage: Pick<PiDurableSessionStorage, 'directory'>
+): Promise<boolean> {
+  const { host } = (await readPiDurableWorkerProcess(storage)) ?? {}
+  if (!host || host.pid === process.pid) {
+    return false
+  }
+  const [isRunning] = await areSelfNamedProcessesRunning([host])
+  return isRunning
 }
 
 const probeWorker = ({ pid, startedAt }: WorkerProcess): Promise<AgentSessionOwnerProbe> =>

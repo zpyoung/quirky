@@ -33,12 +33,13 @@ export function readOwnerClaim(env = process.env) {
   if (text === undefined) {
     return null
   }
-  const { fence, identity } = JSON.parse(text)
+  const { fence, identity, host } = JSON.parse(text)
   if (!Number.isSafeInteger(fence) || fence < 0 || typeof identity !== 'object') {
     throw new SessionRefusedError('The host named this session in a way this worker cannot read')
   }
   return {
     fence,
+    host,
     identity: Object.fromEntries(IDENTITY.map((key) => [key, identity[key] ?? null]))
   }
 }

@@ -65,7 +65,7 @@ export async function openDurableSession(directory, options = {}) {
       isDrill: options.isDrill,
       taskVersion: (kind) => registry.snapshot().task(kind)?.definition.version
     })
-    saveWorkerProcess(directory)
+    saveWorkerProcess(directory, options.claim?.host)
   }
   const database = await openNodeSqliteDatabase(join(directory, 'session.sqlite'))
   const generation = guarded ? await claimSession(database, options.claim ?? null) : null
