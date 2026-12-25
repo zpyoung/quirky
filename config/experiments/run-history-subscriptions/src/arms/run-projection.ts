@@ -85,7 +85,7 @@ export class RunProjection {
     return this.#details.get(runId)?.detail ?? null
   }
 
-  view(selectedRunId: string): RunView {
+  view(selectedRunId: string): Pick<RunView, 'runs'> & { detail: RunDetail | null } {
     return { runs: Object.fromEntries(this.#summaries), detail: this.detail(selectedRunId) }
   }
 }
