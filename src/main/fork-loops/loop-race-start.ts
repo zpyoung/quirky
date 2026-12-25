@@ -7,17 +7,19 @@ import {
 } from '../../shared/fork-loops/loop-race-eligibility'
 import type { LoopRevisions } from '../../shared/fork-loops/loop-owner-decision'
 import { RACE_REASONS } from '../../shared/fork-loops/loop-race-reasons'
+import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../shared/tui-agent-display-names'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { LoopCheckpointStore } from './loop-checkpoint-store'
 import { gitWorkspaceRoot } from './loop-checkpoint-tree'
 import type { LoopCheckpoints } from './loop-checkpoints'
 import { LoopStoreError, type StoredLoop } from './loop-database'
-import type { LoopEvidenceTools, LoopTargets } from './loop-driver-types'
+import type { LoopEvidenceTools, LoopHandoffSources, LoopTargets } from './loop-driver-types'
 import { measurementEnvironment } from './loop-measurement-environment'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
 import { readOutputs } from './loop-output-files'
 import { claimQueueItem } from './loop-queue-claim'
+import { raceInputsOf, raceInputsRefusal } from './loop-race-inputs'
 import { raceScope, type RaceStart, type StoredRace } from './loop-race-records'
 import type { RaceSessions } from './loop-race-sessions'
 import type { LoopRaceStore } from './loop-race-store'
@@ -28,7 +30,7 @@ import { workspaceInput } from './loop-workspace-input'
 /** Filed when branches moved during a race, which is no change the loop is known to have made. */
 export const RACE_BRANCH_EFFECT = 'Branches changed while the race ran: '
 
-export type RaceStartDeps = {
+export type RaceStartDeps = Pick<LoopHandoffSources, 'readResource'> & {
   loops: LoopStore
   store: LoopRaceStore
   ledger: Pick<LoopBudgetLedger, 'raceRefusal'>
@@ -105,6 +107,7 @@ export async function raceRefusalFor(
   const facts = await workspaceFacts(workspace, deps.tools)
   const first = request.compareWith === null ? null : deps.store.get(request.compareWith)
   const firstStart = first?.loopId === loop.id && first.report ? first.start : null
+  const inputs = raceInputsOf(loop.config.handoff)
   return raceStartRefusal({
     config: { ...loop.config, race: config },
     loopState: loop.state,
@@ -120,7 +123,8 @@ export async function raceRefusalFor(
             matchesFirstRace:
               firstStart !== null &&
               firstStart.objective.revision === loop.objective?.revision &&
-              firstStart.environment === measurementEnvironment(check),
+              firstStart.environment === measurementEnvironment(check) &&
+              structuralValuesEqual(firstStart.inputs, inputs),
             hasOtherWaves: first?.config.waves !== config?.waves,
             applies: request.purpose !== 'compare'
           },
@@ -131,6 +135,7 @@ export async function raceRefusalFor(
     effects: deps.checkpointStore
       .listEffects(loop.id)
       .filter(({ description }) => !description.startsWith(RACE_BRANCH_EFFECT)),
+    copy: await raceInputsRefusal(deps, loop, firstStart ?? { inputs, copies: null }),
     unavailableAgents: config ? await unavailableAgents(deps.sessions, loop, config) : [],
     budget: config
       ? (deps.ledger.raceRefusal(loop, { raceId: request.raceId, race: config })?.refusal ?? null)
@@ -154,6 +159,12 @@ export async function freezeRaceStart(
   const { objective } = loop
   const { adaptive, promptSource } = loop.config
   const first = race.compareWith === null ? null : deps.store.get(race.compareWith)
+  const named = first?.start ?? { inputs: raceInputsOf(loop.config.handoff), copies: null }
+  // a request can wait long for the loop's next step
+  const refusal = await raceInputsRefusal(deps, loop, named)
+  if (refusal) {
+    throw new RaceRefusedError(refusal)
+  }
   if (first?.start) {
     return deps.store.move(race, 'calibrating', { start: { ...first.start, setup: null } })
   }
@@ -202,6 +213,8 @@ export async function freezeRaceStart(
       environment: measurementEnvironment(check),
       protectedPaths: loop.config.protectedPaths ?? [],
       prompt: item?.body ?? (promptSource.kind === 'repeat' ? promptSource.body : ''),
+      inputs: named.inputs,
+      copies: null,
       queueItemId: item?.id ?? null,
       setup: null
     }

@@ -2,8 +2,9 @@
 
 First-party API 2 plugin that keeps links, tracker items, text snippets, files and folders with a
 project or folder after its temporary workspaces are gone, and organizes them into ordered collections.
-It stores references and the user's own text only. It never copies or changes the original, a
-workspace's linked items or the `quirky reference` commands.
+It stores references and the user's own text, and an [exact copy](#exact-copies) of an item only when
+the user asks for one. It never changes the original, a workspace's linked items or the
+`quirky reference` commands.
 
 ## Where records live
 
@@ -30,6 +31,7 @@ All steps run in one transaction, so a failed upgrade leaves the older store as 
 | 8       | The order and shelf of pins, and each project's handoff note and layout    |
 | 9       | Work started from resources, and which ones it was started from            |
 | 10      | Workspace presets, what each step holds in a workspace, and their runs     |
+| 11      | Exact copies of resources, and which loops and runs opened them            |
 
 There is no downgrade. A plugin older than the file answers `unsupported_version` and writes nothing,
 so updating the plugin again brings everything back. To go back for good, restore a copy of the profile
@@ -37,8 +39,9 @@ directory from before the upgrade. [`store-v1.sql`](./src/fixtures/store-v1.sql)
 [`store-v2.sql`](./src/fixtures/store-v2.sql), [`store-v3.sql`](./src/fixtures/store-v3.sql),
 [`store-v4.sql`](./src/fixtures/store-v4.sql), [`store-v5.sql`](./src/fixtures/store-v5.sql),
 [`store-v6.sql`](./src/fixtures/store-v6.sql), [`store-v7.sql`](./src/fixtures/store-v7.sql),
-[`store-v8.sql`](./src/fixtures/store-v8.sql) and [`store-v9.sql`](./src/fixtures/store-v9.sql) are the
-older files that the upgrade tests start from.
+[`store-v8.sql`](./src/fixtures/store-v8.sql), [`store-v9.sql`](./src/fixtures/store-v9.sql) and
+[`store-v10.sql`](./src/fixtures/store-v10.sql) are the older files that the upgrade tests
+start from.
 
 ## Entry v5
 
@@ -281,6 +284,72 @@ start, and has no way to start, check or cancel one.
 
 This needs `sessions:manage`, so everyone who had the plugin before is asked to allow it again.
 
+## Exact copies
+
+`inputs.freeze` copies the text of a resource as it is at that moment, for work that must get exactly
+that text. Only a resource that agents can use is copied, and only from the desktop app of the owning host.
+
+| Resource                                        | Text                                                                |
+| ----------------------------------------------- | ------------------------------------------------------------------- |
+| File, lines or folder in a project or workspace | What the host's source snapshot of the working files reads          |
+| Snippet, or a chat or artifact with kept text   | The text that is stored                                             |
+| Issue or decision of `quirky.issues`            | What that plugin's `captures.export` answers                        |
+| Anything else                                   | None. It answers `copy_reference_only`, and no other owner is asked |
+
+A copy holds up to 24,000 characters and 40,000 bytes, counted with the `| ` that marks each line for a
+worker. A larger one is refused and never cut. So is text that holds a known credential format, isn't plain
+text, or changed while it was read. A Git file also records its commit and whether it
+differed from it, or that nobody could tell.
+
+A folder becomes one text with a heading before each file, which gives its path and how many lines follow.
+When files can't be copied, the answer is `partial_source` with `omitted`, the count for each reason. Nothing
+is saved until the user agrees to that number in `accept`. Files that Git ignores don't count. When more than
+one checkout has a project file and `workspaceId` names none, the answer is `choose_checkout` with `checkouts`.
+
+Text picked from a chat, an artifact or a terminal is cut after 2,000 characters when it is saved.
+`provenance.excerptShortened` notes whether that left something out, and `source.keptText` of a copy is then
+`start`. It is `unknown` for text that an earlier release saved. The panel says so for both.
+
+A copy keeps the name its resource had. A snippet without a label is called "Text snippet", because its name is
+its own text, which would outlast the copy and reach paired devices.
+
+Each copy has a `revision` and a `digest` over a random salt and the text, so a digest can't confirm a guess at
+a short text. The same content of the same source is one copy, and copying it again keeps it for longer. Any
+other content is a new copy, and the earlier one stays as it was.
+
+A copy lasts 90 days, and a project holds up to 200. It stays when its resource is removed. It is withdrawn for
+good when the resource is kept to people or the project is taken back from this plugin. After its last day
+nobody gets the text, and the next time the store is opened it is erased. Deleting a copy erases it at once.
+The digests stay in both cases.
+
+Loops and Pipelines name a copy by its ID, revision and digest, and ask for it through two requests. The app
+asks as the owner's desktop, for one project. A plugin needs to be a named consumer that the host confirms.
+Anyone else gets `scope_denied`, and so do agents and paired devices.
+
+| Request         | Input                                                    | Value                                                                                                 |
+| --------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `inputs.open@1` | `id`, `revision`, `digest`, `use: {kind, placeId, name}` | `{status: "ok", revision, digest, salt, label, completeness, text}`, or a `status` that says why not  |
+| `inputs.list@1` | `limit?` up to 25, `cursor?`                             | `{items, total, nextCursor}`: what can be opened now, with an `origin` that names no path, never text |
+
+The other states are `expired`, `deleted`, `withdrawn`, `mismatch` and `missing`. A copy of another project is
+`missing`. The digest is the SHA-256 of the salt, a NUL and the text, so the consumer can check what it got.
+`completeness` is `partial` when files or part of the picked text were left out, `unknown` when nobody noted it,
+and otherwise null. The worker is told. It is also told when the text has CRLF or CR line endings, because a
+terminal can change those while the text is typed in.
+
+`inputs.open` notes the loop or run as one that opened the copy, at most once an hour. That says who asked, not
+that an agent got the text. A copy with less than 60 days left is then kept for 90 more.
+
+A paired device sees the name, dates and state of a copy, and how many loops and runs opened it. It never gets
+the text, a digest, a revision or where the copy came from.
+
+In the panel, a row that can be copied has **Save exact copy**, which shows the saved text at once, and **Exact
+copies**. **All exact copies**, below the resources of a project, also lists those whose resource was removed.
+Each copy says where it came from, how long it is kept, which loops and runs opened it, and what a folder was
+copied without. **Keep to people** asks first when it would end one. A paired device can only read the list.
+
+Copying files needs `sourceSnapshots:read`, so everyone who had the plugin before is asked to allow it again.
+
 ## Workspace presets
 
 A preset is a named, ordered list of saved resources, blank terminals and agents that belong together, such as
@@ -516,6 +585,10 @@ preset is opened, continued and given its terminals by the `runId` of its previe
 | `presets.resume`        | `runId`, `stepId?`, `choice?`                                                      | the run                                                                    |
 | `presets.startTerminal` | `runId`, `stepId`, `reviewed`                                                      | the run                                                                    |
 | `presets.run`           | `runId`                                                                            | the run, with the state of every step                                      |
+| `inputs.freeze`         | `id`, `expectedBindingRevision`, `workspaceId?`, `accept?`                         | `{status, copy}`, `saved` or `exists`                                      |
+| `inputs.list`           | `resourceId?`, `limit?`, `cursor?`                                                 | `{items, total, usable, nextCursor}`, newest first                         |
+| `inputs.read`           | `id`                                                                               | `{id, state, text}`, desktop only                                          |
+| `inputs.delete`         | `id`                                                                               | `{status, copy}`                                                           |
 
 Results are `{ok: true, value}` or `{ok: false, code, message}`. A stale `expectedRevision` returns
 `revision_conflict` with the `current` record and writes nothing. Repeating an `operationId` applies

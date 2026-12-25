@@ -251,6 +251,11 @@ export const WORK_METHODS = [
     method: 'agentSession.contextChange',
     params: { sessionId: SESSION, change: { kind: 'unpin', id: 'pin-1', revision: '1' } }
   },
+  { method: 'agentSession.knowledge', params: { sessionId: SESSION } },
+  {
+    method: 'agentSession.knowledgeChange',
+    params: { sessionId: SESSION, change: { kind: 'delete', id: 'kn_entry-01' } }
+  },
   { method: 'agentSession.view.get', params: { sessionId: SESSION, viewId: 'view-1' } },
   { method: 'agentSession.subscribe', params: { sessionId: SESSION } },
   { method: 'agentSession.hold', params: { sessionId: SESSION, holderId: 'surface-1' } },

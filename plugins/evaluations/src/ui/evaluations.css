@@ -41,7 +41,7 @@ header strong {
   font-weight: 500;
   min-height: 2rem;
 }
-.quirky-panel button:disabled {
+.quirky-panel button:is(:disabled, [aria-disabled='true']) {
   cursor: default;
   opacity: 0.6;
 }
@@ -124,8 +124,33 @@ section:not([hidden]),
   gap: 0.5rem;
   font-size: 0.8125rem;
 }
+fieldset {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+fieldset .choice {
+  align-items: start;
+}
+fieldset .choice input {
+  flex: none;
+  margin: 0.1875rem 0 0;
+}
 td .actions {
   flex-wrap: nowrap;
+}
+.drift-answer {
+  display: grid;
+  gap: 0.5rem;
 }
 section > button {
   justify-self: start;
@@ -205,6 +230,10 @@ th {
   font-weight: 500;
   color: var(--muted-foreground);
 }
+tbody th {
+  font-weight: inherit;
+  color: inherit;
+}
 caption {
   padding-top: 0.5rem;
   font-weight: 500;
@@ -225,4 +254,13 @@ caption {
 .stage {
   padding-top: 0.75rem;
   border-top: 1px solid var(--border);
+}
+@media (max-width: 32rem) {
+  .facts {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  tbody th {
+    min-width: 7rem;
+    white-space: normal;
+  }
 }

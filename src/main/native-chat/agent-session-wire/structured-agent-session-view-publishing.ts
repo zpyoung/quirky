@@ -204,7 +204,7 @@ function refuseCard(journal: VisualJournal, viewId: string): void {
       { nextSteps: [nextStep] }
     )
   if (isCardText(reportSummary(journal, viewId) ?? '')) {
-    throw refused('its own records', 'Use the present tool again to bring the card up to date.')
+    throw refused('its own records', 'Tell the user anything else in ordinary text.')
   }
   const body = journal.itemBody(agentJournalItemKey(visualIdentity(viewId)))
   if (isVisual(body) && body.resourceView) {

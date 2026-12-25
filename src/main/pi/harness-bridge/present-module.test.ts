@@ -12,10 +12,12 @@ const REPORT = {
   sections: [{ metrics: [{ label: 'Total', value: '412' }] }]
 }
 
+const NO_CARDS = { show: async () => null, find: async () => null }
+
 /** One chat whose views are only remembered; the journal behind them has its own tests. */
 function openChat(
   checks: HostModuleCall['checks'] = null,
-  cards: ChatCards = { show: async () => null, find: async () => null, accessChanged: () => {} },
+  cards: Pick<ChatCards, 'show' | 'find'> = NO_CARDS,
   takesAnswers = false
 ) {
   const opened: ViewSpec[] = []
@@ -30,6 +32,7 @@ function openChat(
     turnOf: async () => null,
     checks,
     runBoundary: null,
+    knowledge: null,
     capabilities: null,
     signal: new AbortController().signal,
     views: {
@@ -42,11 +45,16 @@ function openChat(
       version: async (viewId) => versions.get(viewId) ?? null,
       revise: () => Promise.reject(new Error('only a card is revised')),
       summarize: () => Promise.reject(new Error('only a card is revised')),
-      cards,
+      cards: {
+        ...cards,
+        beside: () => Promise.reject(new Error('only automatic reports look at earlier ones')),
+        accessChanged: () => {}
+      },
       takesAnswers: () => takesAnswers,
       asks: async () => opened.at(-1)?.interaction !== undefined,
       answer: async (viewId) => answers.get(viewId) ?? null
     },
+    cards: 'on-request',
     toolStarted: async () => {},
     reported: (name, schema) =>
       stored.filter((each) => each.name === name).map(({ payload }) => schema.parse(payload)),
@@ -129,6 +137,8 @@ const recorded = (current: () => Promise<VerificationChecklist | null>) => ({
   checklist: () => Promise.reject(new Error('waits for the turn to end')),
   evidence: async () => null,
   files: async () => null,
+  covering: async () => [],
+  lastEnd: () => null,
   linkTests: async () => {},
   decideCorrection: () => Promise.reject(new Error('not asked')),
   settleCorrection: () => {}
@@ -177,8 +187,7 @@ it('answers a report that is kept current with its card, and any other with a vi
   const card = { viewId: 'card-1', version: 7 }
   const chat = openChat(null, {
     show: async () => ({ ok: true, ...card }),
-    find: async () => card,
-    accessChanged: () => {}
+    find: async () => card
   })
   const receipt = { ...card, template: 'progress.v1' }
   expect(await chat.publish(PROGRESS)).toMatchObject({ status: 'shown', receipt })
@@ -192,8 +201,7 @@ it('answers a report that is kept current with its card, and any other with a vi
 it('sends the agent to ordinary text when the person closed the card', async () => {
   const chat = openChat(null, {
     show: async () => ({ ok: false }),
-    find: async () => null,
-    accessChanged: () => {}
+    find: async () => null
   })
   expect(await chat.publish(PROGRESS)).toEqual({ status: 'unavailable' })
   expect(chat.summaries).toEqual([])
@@ -205,8 +213,6 @@ it('shows a card once as a plain report where no request can be followed', async
   expect(shown).toMatchObject({ status: 'shown', receipt: { version: 1 } })
   expect(await chat.receipt(PROGRESS)).toEqual({ receipt: Object(shown).receipt })
 })
-
-const NO_CARDS = { show: async () => null, find: async () => null, accessChanged: () => {} }
 
 it('asks beside the report where the chat takes answers, and only what it stored first', async () => {
   const chat = openChat(null, NO_CARDS, true)

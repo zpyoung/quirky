@@ -55,7 +55,7 @@ import {
 } from './loop-host'
 import { runLoopAction } from './loop-host-api'
 import { selectLoopsForWorktree, type LoopSetupPrefill } from './loops-slice'
-import { handoffDraft, handoffFromDraft } from './LoopHandoffFields'
+import { handoffDraft, handoffErrorField, handoffFromDraft } from './LoopHandoffFields'
 import { refereeFromChoice } from './LoopRefereeField'
 import type { FieldError, LoopSetupDraft } from './LoopSetupAdvancedFields'
 import { pairedLoopsStore } from './paired-loops-store'
@@ -206,7 +206,7 @@ function buildLoopCreateInput(
   }
   for (const issue of LoopCreateInputSchema.safeParse(input).error?.issues ?? []) {
     const field = issue.path.includes('handoff')
-      ? 'handoffFiles'
+      ? handoffErrorField(issue.path.slice(issue.path.indexOf('handoff') + 1))
       : FIELD_ERROR_BY_PATH[issue.path.join('.')]
     if (field) {
       errors.add(field)
@@ -462,6 +462,7 @@ function LoopSetupForm({
           defaultAgent={defaultAgent}
           showCost={showCost}
           showCheckpointCommits={!isFolderWorkspace}
+          copiesWorkspace={host?.kind === 'local' ? worktreeId : null}
           goal={draft.adaptive}
           goalErrors={goalErrors}
           support={support}

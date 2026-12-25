@@ -14,7 +14,10 @@ import { decisionOptionsFor, PASSING_OPTIONS } from './skip-evaluator'
 import { stageDecisionTitle } from './stage-approval-text'
 import { withdrawEscalation } from './stage-referee'
 
-type DecisionBinding = Pick<StageDecisionRecord, 'inputs' | 'covers' | 'gone' | 'ownerOnly'>
+export type DecisionBinding = Pick<
+  StageDecisionRecord,
+  'inputs' | 'covers' | 'gone' | 'ownerOnly' | 'startAsked'
+>
 
 /** Passing the stage leaves unproven what an earlier recheck found, so the card names it and is the owner's. */
 function withBrokenProof(
@@ -112,9 +115,18 @@ export async function fileStageDecision(
 }
 
 /** Turns the saved request into the run's pending decision, once Workstreams has its card. */
-export function recordFiledDecision(state: StageRunState, decisionId: string): void {
+export function recordFiledDecision(
+  run: PipelineRunRecord,
+  state: StageRunState,
+  decisionId: string
+): void {
   if (!state.filing) {
     return
+  }
+  const { startAsked } = state.filing.decision
+  const givenUp = startAsked && run.stages[startAsked.stageId]?.givenUpStart
+  if (givenUp && givenUp.launch === startAsked.launch) {
+    givenUp.ownerTold = true
   }
   state.status = 'waiting-on-you'
   state.decisions.push({
@@ -165,7 +177,7 @@ export async function sendStageFiling(
   ) {
     const expected = latest.revision
     if (filed.status === 'filed') {
-      recordFiledDecision(state, filed.decisionId)
+      recordFiledDecision(latest, state, filed.decisionId)
     } else {
       state.status = stage.rounds ? 'in-round' : 'open'
       state.filing = null

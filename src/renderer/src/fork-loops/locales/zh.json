@@ -264,6 +264,33 @@
         "files": "告知新会话的文件",
         "filesHint": "每行一个工作区内的路径。",
         "errorFiles": "请输入最多 20 个工作区内的路径。",
+        "copies": {
+          "label": "提供给每个新会话的精确副本",
+          "loading": "正在查找精确副本…",
+          "none": "还没有精确副本。请从项目资源中保存一份。",
+          "off": "要选择精确副本，请开启项目资源。",
+          "tooOld": "要选择精确副本，请更新项目资源。",
+          "notAllowed": "要选择精确副本，请在设置中为项目资源选择此项目。",
+          "failed": "无法读取精确副本。",
+          "retry": "重试",
+          "otherComputer": "请在拥有此项目的电脑上的 Quirky 中选择精确副本。",
+          "tooMany": "最多选择 20 份精确副本。",
+          "required": "必需",
+          "unavailable": "不可用",
+          "numbered": "精确副本 {{number}}",
+          "total": "{{characters}} 个字符",
+          "copied": "复制于 {{time}}",
+          "line": "第 {{line}} 行",
+          "lines": "第 {{start}}–{{end}} 行",
+          "snippet": "文本片段",
+          "chat": "聊天的一部分",
+          "artifact": "工件",
+          "record": "已保存的记录",
+          "workspaceGone": "已不存在的工作区",
+          "files": "{{place}} 中的文件",
+          "filesChanged": "{{place}} 中的工作文件，与上次提交不同",
+          "filesCommitted": "{{place}} 中的工作文件，与上次提交相同"
+        },
         "unsupportedHost": "此主机版本过旧，无法选择新迭代继承的内容。请更新该主机上的 Quirky，或遵循会话设置。",
         "inherited": "继承内容",
         "appliedInstead": "{{applied}}（设置：{{requested}}）",
@@ -271,6 +298,16 @@
         "gap": {
           "workspaceShared": "新会话在同一文件夹中工作，因此能看到留在那里的文件。",
           "memoryNotVerified": "Quirky 无法确认智能体记得哪些以前会话的内容。"
+        },
+        "leftOut": {
+          "grantWithdrawn": "精确副本 {{number}} 已不再获得允许，因此未提供。",
+          "grantUnknown": "Quirky 无法确认精确副本 {{number}} 是否获得允许，因此未提供。",
+          "expired": "精确副本 {{number}} 已过期，因此未提供。",
+          "deleted": "精确副本 {{number}} 已被删除，因此未提供。",
+          "contentChanged": "精确副本 {{number}} 与批准的内容不一致，因此未提供。",
+          "contentUnavailable": "精确副本 {{number}} 不可用，因此未提供。",
+          "policy": "此策略只传递必需的副本，因此未提供精确副本 {{number}}。",
+          "other": "未提供精确副本 {{number}}（{{reason}}）。"
         }
       },
       "referee": {
@@ -1239,9 +1276,15 @@
             "agentNotEligible": "有智能体无法在此启动。{{reason}}",
             "raceOpen": "此循环的上一场竞赛尚未结束。",
             "staleRevision": "您查看之后循环已更改。请检查后重试。",
-            "notComparable": "自第一场竞赛以来，目标或机器已更改，因此无法比较两者。",
+            "notComparable": "自第一场竞赛以来，目标、机器或循环所用的材料已更改，因此无法比较两者。",
             "comparisonApplies": "重复先前竞赛的竞赛从旧文件开始，因此无法应用其结果。",
             "comparisonWaves": "请选择能平均分配参与者、且第一场竞赛未使用过的批次数。",
+            "copyWithdrawn": "每个参与者都需要相同的材料，但精确副本 {{number}} 已不再获得允许。",
+            "copyUnconfirmed": "每个参与者都需要相同的材料，但 Quirky 无法确认精确副本 {{number}} 是否获得允许。",
+            "copyExpired": "每个参与者都需要相同的材料，但精确副本 {{number}} 已过期。",
+            "copyDeleted": "每个参与者都需要相同的材料，但精确副本 {{number}} 已被删除。",
+            "copyChanged": "每个参与者都需要相同的材料，但精确副本 {{number}} 与批准的内容不一致。",
+            "copyUnavailable": "每个参与者都需要相同的材料，但精确副本 {{number}} 不可用。",
             "startUnmeasurable": "Quirky 无法在新副本中测量目标：{{reason}}"
           },
           "apply": {

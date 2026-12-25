@@ -1,9 +1,24 @@
+import type { CDPSession } from '@stablyai/playwright-test'
+import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile, cp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { buildPlugin, createPlugin } from '../../src/cli/plugin-build'
+import { buildIssuePilot } from './helpers/issue-plugin-build'
+import { withPresetApp } from './helpers/preset-workspaces'
+import {
+  capturePanel,
+  folder,
+  press,
+  project,
+  resources,
+  runFromPalette,
+  withRepository
+} from './helpers/project-resources-profile'
 import { test, expect } from './helpers/quirky-app'
 import { linkPilot, pilotVersion } from './helpers/run-history-pilot'
+import { deleteExactCopy, saveExactCopy } from './helpers/saved-exact-copy'
+import { waitForActiveWorktree } from './helpers/store'
 
 const pluginKey = 'lab.pipeline-launch'
 const projectKey = 'project:shopscout'
@@ -12,6 +27,14 @@ test.use({
     QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({ [pluginKey]: [projectKey, 'project:digest'] })
   }
 })
+
+async function captureWindow(cdp: CDPSession, name: string) {
+  const dir = test.info().outputPath('appearance-screenshots')
+  await mkdir(dir, { recursive: true })
+  await cdp.send('Page.captureScreenshot', { format: 'png' })
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+  await writeFile(join(dir, name), Buffer.from(data, 'base64'))
+}
 
 test('explains workspace launch support and applies Feature to a held workstream', async ({
   quirkyPage: page,
@@ -179,11 +202,7 @@ export default definePlugin({ prepare(registry) {
         )
       })
     })
-    const dir = test.info().outputPath('appearance-screenshots')
-    await mkdir(dir, { recursive: true })
-    await cdp.send('Page.captureScreenshot', { format: 'png' })
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-    await writeFile(join(dir, name), Buffer.from(data, 'base64'))
+    await captureWindow(cdp, name)
   }
   try {
     await capture('shopscout-pipeline-launch.png')
@@ -241,14 +260,140 @@ export default definePlugin({ prepare(registry) {
         (theme) => window.__store?.getState().updateSettingsOrThrow({ theme }),
         theme
       )
-      // A theme change reloads the panel, which closes the opened run.
       await expect(frame.locator('html')).toHaveClass(theme)
-      await frame.getByRole('tab', { name: 'Run History' }).click()
-      await frame.getByRole('button', { name: /Feature · stopped/ }).click()
-      await frame.getByText(/^Checked again for Simplify/).scrollIntoViewIfNeeded()
+      // A theme change reloads the panel, which closes the opened run, and it can do so after a click.
+      const recheck = frame.getByText(/^Checked again for Simplify/)
+      await expect(async () => {
+        await frame.getByRole('tab', { name: 'Run History' }).dispatchEvent('click')
+        await frame
+          .getByRole('button', { name: /Feature · stopped/ })
+          .dispatchEvent('click', undefined, { timeout: 5_000 })
+        await expect(recheck).toBeVisible({ timeout: 2_000 })
+      }).toPass({ timeout: 30_000 })
+      await recheck.scrollIntoViewIfNeeded()
       await capture(`pipeline-history-rechecks-${theme}.png`)
     }
   } finally {
     await cdp.detach()
   }
+})
+
+const pipelines = 'quirky.pipelines'
+const workstreams = 'quirky.workstreams'
+
+test('gives a reviewer an exact copy, and asks its owner once that copy is deleted', async () => {
+  test.setTimeout(300_000)
+  const grants = JSON.stringify({
+    [resources]: [project, folder],
+    [pipelines]: [project],
+    [workstreams]: [project]
+  })
+  await withRepository(async (base, repository) => {
+    const plugins = [
+      { pluginKey: workstreams, root: (await buildIssuePilot(base, 'workstreams')).root },
+      { pluginKey: pipelines, root: (await buildIssuePilot(base, 'pipelines')).root }
+    ]
+    const options = { env: { QUIRKY_PLUGIN_PROJECT_SCOPES: grants }, plugins }
+    await withPresetApp(test.info(), { base, repository }, options, async ({ page }) => {
+      const worktree = await waitForActiveWorktree(page)
+      const run = (commandId: string, args: Record<string, unknown>) =>
+        page.evaluate((call) => window.api.plugins.invokeCommand(call), {
+          pluginKey: pipelines,
+          commandId,
+          args: { projectKey: project, ...args }
+        })
+      const copyId = await saveExactCopy(
+        page,
+        project,
+        'Release rules',
+        'Ship on Tuesday after the review.'
+      )
+      const id = 'release-review'
+      await run('panel.action', {
+        action: 'definition.create',
+        payload: { id, name: 'Release review', starter: 'blank' }
+      })
+      const review = {
+        id: 'review',
+        name: 'Review',
+        gate: { kind: 'reviewer' },
+        rounds: {
+          mode: 'check-then-fix',
+          max: 2,
+          stopOnNoProgress: false,
+          check: { prompt: 'Review it.' },
+          fix: { prompt: 'Fix it.' }
+        }
+      }
+      await run('panel.action', {
+        action: 'definition.saveDefinition',
+        payload: {
+          expectedRevision: 1,
+          definition: { id, name: 'Release review', stages: [review] }
+        }
+      })
+
+      await runFromPalette(page, 'Open Pipelines', `plugin-panel:plugin:${pipelines}/pipelines`)
+      const frame = page.frameLocator('iframe[title="Pipelines"]')
+      await expect(
+        frame.getByRole('button', { name: 'Release review (r2)', exact: true })
+      ).toBeVisible({ timeout: 30_000 })
+      await press(frame, 'Release review (r2)')
+      await frame.getByRole('combobox', { name: /^Review: reviewer/ }).selectOption('clean')
+      await expect(
+        frame.getByRole('button', { name: 'Release review (r3)', exact: true })
+      ).toBeVisible({ timeout: 30_000 })
+      const copies = frame.getByRole('group', {
+        name: 'Review: reviewer: Exact copies to give each new agent session',
+        exact: true
+      })
+      const copy = copies.getByRole('checkbox', { name: 'Release rules', exact: true })
+      await expect(copy).not.toBeChecked({ timeout: 30_000 })
+      await copy.dispatchEvent('click')
+      await expect(copy).toBeChecked()
+      await press(copies, 'Save exact copies')
+      await expect(
+        frame.getByRole('button', { name: 'Release review (r4)', exact: true })
+      ).toBeVisible({ timeout: 30_000 })
+      await expect(copy).toBeChecked()
+      await expect(
+        copies.getByRole('checkbox', { name: 'Required: Release rules', exact: true })
+      ).toBeChecked()
+      await copies.scrollIntoViewIfNeeded()
+      await capturePanel(page, frame, 'pipeline-reviewer-exact-copy')
+
+      await deleteExactCopy(page, project, copyId)
+      // The same operation ID each time, so a slow first answer can't start two runs.
+      const operationId = randomUUID()
+      await expect(async () => {
+        expect(
+          await run('tools.dispatch', {
+            method: 'call',
+            name: 'one_off_start',
+            input: {
+              operationId,
+              workspaceId: `worktree:${worktree}`,
+              pipelineId: id,
+              goal: 'Check the release'
+            }
+          })
+        ).toHaveProperty('value.run.runId')
+      }).toPass({ timeout: 90_000 })
+      await page.locator('[data-rail-tool="needs-you"]').click()
+      const card = page
+        .getByTestId('needs-you-panel')
+        .locator('[data-needs-you-row]')
+        .filter({ hasText: 'Review: handoff-paused' })
+      await expect(card).toHaveCount(1, { timeout: 90_000 })
+      await card.getByRole('button', { name: /Review: handoff-paused$/ }).click()
+      await expect(card).toContainText('No new agent was started on Review.')
+      await expect(card).toContainText('Exact copy 1 was deleted.')
+      const cdp = await page.context().newCDPSession(page)
+      try {
+        await captureWindow(cdp, 'pipeline-exact-copy-pause-card.png')
+      } finally {
+        await cdp.detach()
+      }
+    })
+  })
 })

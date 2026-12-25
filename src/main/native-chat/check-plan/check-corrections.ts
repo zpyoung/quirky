@@ -7,7 +7,12 @@
 import type { VerificationChecklist } from '../../../shared/verification-checklist'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import type { TurnObserverJournal } from '../agent-session-wire/structured-agent-session-turn-observer'
-import type { CheckPlanRecords, CorrectionProgress, StoredCheck } from './check-plan-records'
+import type {
+  CheckPlanRecords,
+  CorrectionProgress,
+  StoredCheck,
+  StoredCorrection
+} from './check-plan-records'
 import { digestOf } from './check-policy'
 import type { JudgedChecks, StandingFailure } from './check-verdicts'
 import { saidBeside } from './checklist-revision'
@@ -262,13 +267,19 @@ export class CheckCorrections {
 
   /** `checklist` for a reader in the middle of a turn, who must not take a correction for done. */
   whileRunning(sessionId: string, checklist: VerificationChecklist): VerificationChecklist {
+    const claim = this.underWay(sessionId)
+    return claim ? duringCorrection(checklist, claim) : checklist
+  }
+
+  /** The correction the agent may still work on; null once its turn has ended. */
+  underWay(sessionId: string): StoredCorrection | null {
     const journal = this.deps.journal(sessionId)
     const request = journal && this.request(sessionId, journal)
     const { last } = this.allowance(sessionId, request)
     return request?.turn.state === 'running' &&
       (last?.state === 'claimed' || last?.state === 'started')
-      ? duringCorrection(checklist, last)
-      : checklist
+      ? last
+      : null
   }
 
   /** What the correction may know beside its failures. It never decides whether one starts. */

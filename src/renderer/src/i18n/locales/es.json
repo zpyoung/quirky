@@ -11477,7 +11477,7 @@
             "agentHarnessRun": "Añadir un agente de chat que ejecuta un programa en este equipo, cuando lo permitas",
             "chatViewAppCode": "Añadir una vista de chat que se ejecuta como código de la app Quirky con acceso total, cuando la permitas",
             "loopHistoryRead": "Leer qué hicieron los bucles, cómo terminaron, qué agente y modelo usaron y cuánto costaron en los proyectos aprobados, incluidos los que se ejecutaron antes",
-            "approvedRequirementsRead": "Leer los requisitos que aprobaste para los objetivos de los proyectos aprobados. Pueden contener todo el resumen o plan que proporcionaste. Nunca ve una propuesta que no hayas aprobado y no puede cambiar ni aprobar nada",
+            "approvedRequirementsRead": "Leer los requisitos que aprobaste para los objetivos de los proyectos aprobados. Pueden contener todo el resumen o plan que proporcionaste. También ve lo que dijeron de ellos las revisiones independientes, pero no sus pruebas. Nunca ve una propuesta que no hayas aprobado y no puede cambiar ni aprobar nada",
             "workspaceTabsOpen": "Buscar y abrir archivos y páginas, e iniciar terminales en blanco, en los espacios de trabajo de los proyectos aprobados cuando lo pidas. No puede cerrar pestañas ni ejecutar comandos"
           },
           "decisionFailed": "No se pudo guardar la decisión sobre los permisos. Inténtalo de nuevo."
@@ -12515,6 +12515,14 @@
           "waiting": "Pendiente",
           "viewKitNeeded": "Esta vista necesita chat-view@{{value0}}. Este Quirky tiene chat-view@{{value1}}. {{value2}} usará la vista integrada hasta que actualices Quirky.",
           "modulePresent": "Permite que el agente muestre en el chat un informe breve con tablas y cifras y te pida elegir entre lo que contiene.",
+          "cardsLabel": "Cuándo mostrar informes",
+          "cardsText": "Solo texto",
+          "cardsTextDetail": "El agente responde con texto. Los informes que ya están en un chat se conservan y puedes seguir respondiéndolos.",
+          "cardsOnRequest": "Cuando lo pidas",
+          "cardsOnRequestDetail": "El agente tiene la instrucción de mostrar un informe solo cuando se lo pidas.",
+          "cardsAutomatic": "Automático",
+          "cardsAutomaticDetail": "El agente también puede mostrar un informe por su cuenta, uno como máximo por cada mensaje que envíes.",
+          "cardsAtOnce": "Los chats abiertos aplican el cambio de inmediato.",
           "moduleLanguageTools": "Permite que el agente consulte tipos, definiciones, usos y errores del compilador en TypeScript y JavaScript, y te muestra los errores nuevos tras sus cambios.",
           "moduleEditVersions": "Guarda lo que contenía un archivo antes y después de cada edición del agente, en el equipo que ejecuta el chat, y avisa cuando no puede. Deshacer lo necesita para quitar solo las ediciones del agente.",
           "moduleShorterOutput": "Envía más cortos los registros de compilación largos y las lecturas de archivos anticuadas. Quirky guarda los originales durante una semana y el modelo puede volver a leerlos.",
@@ -12542,7 +12550,9 @@
           "extensionRow": "Módulos dentro de {{value0}}",
           "moduleCheckPlan": "Muestra qué comprobaciones quedan abiertas y dice a Quirky qué archivos de prueba escribió una ejecución.",
           "moduleCheckCorrection": "Devuelve la tarea al agente una vez cuando falla una comprobación que ejecutó para tu mensaje. Eso consume más de tu presupuesto del modelo.",
-          "moduleTrajectory": "Sigue las llamadas a herramientas, las solicitudes al modelo y los subagentes para un registro de actividad. Quirky solo lo guarda para los proyectos que permitas con quirky observe, y con él calcula cuánto ha costado un chat."
+          "moduleTrajectory": "Sigue las llamadas a herramientas, las solicitudes al modelo y los subagentes para un registro de actividad. Quirky solo lo guarda para los proyectos que permitas con quirky observe, y con él calcula cuánto ha costado un chat.",
+          "moduleChangeImpact": "Permite que el agente encuentre el código, las pruebas y las comprobaciones que dependen de un cambio. Necesita el plugin Code Intelligence en el proyecto del chat.",
+          "moduleProjectKnowledge": "Permite que el agente proponga lo que deben saber los próximos chats y envía con lo que fijas las entradas aprobadas que encajan con el trabajo. Necesita el contexto fijado."
         },
         "PluginStopChatsDialog": {
           "title": "¿Detener los chats en curso?",

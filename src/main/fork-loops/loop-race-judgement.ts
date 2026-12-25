@@ -2,8 +2,9 @@ import type { ComparisonCandidate } from '../../packages/plugin-sdk/objective-co
 import { raceMetrics } from '../../shared/fork-loops/adaptive-objective'
 import { unmetConstraints } from '../../shared/fork-loops/adaptive-assessment'
 import { checkpointMeasures } from '../../shared/fork-loops/loop-checkpoint-measures'
-import type { RaceMeasurement, RaceWorkerState } from '../../shared/fork-loops/loop-race'
-import { RACE_REASONS } from '../../shared/fork-loops/loop-race-reasons'
+import { lacksCopies } from '../../shared/fork-loops/loop-race-eligibility'
+import type { RaceMeasurement, RaceState, RaceWorkerState } from '../../shared/fork-loops/loop-race'
+import { RACE_REASONS, RACE_WORKER_REASONS } from '../../shared/fork-loops/loop-race-reasons'
 import {
   compareRaceModes,
   raceDelta,
@@ -21,6 +22,7 @@ import {
   type ResultRules
 } from '../../shared/fork-loops/loop-result-comparison'
 import type { RaceReport, RaceStart, StoredRace, StoredRaceWorker } from './loop-race-records'
+import type { RacePatch } from './loop-race-store'
 import { contentsKey } from './loop-race-tree'
 
 type Measured = { seq: number; parentSeq: number | null; files: ResultCheckpoint['files'] }
@@ -129,9 +131,14 @@ function resultsOf(
   }
 }
 
+/** Why some worker couldn't have the copies the others had, so no result can be called the best. */
+export function missingCopies(workers: readonly Pick<StoredRaceWorker, 'reason'>[]): string | null {
+  return workers.map(({ reason }) => reason).find(lacksCopies) ?? null
+}
+
 /**
  * Picks at most one result to apply. A result that is worse than the start anywhere, or one of
- * several nothing decides between, is a person's choice.
+ * several nothing decides between, is a person's choice, and so is any of an incomplete race.
  */
 export function judgeRace(
   start: RaceStart,
@@ -161,6 +168,7 @@ export function judgeRace(
     selection.kind === 'selected'
       ? (results.find(({ candidate }) => candidate.id === selection.id) ?? null)
       : null
+  const isIncomplete = missingCopies(workers) !== null
   const isOrdered = rules.order.length > 0
   const kind = ((): RaceReport['kind'] => {
     if (!usable.some(isBetter) || selection.kind === 'none') {
@@ -172,6 +180,9 @@ export function judgeRace(
     if (!picked) {
       return 'kept'
     }
+    if (isIncomplete) {
+      return 'choose'
+    }
     const isClear = isOrdered || (isBetter(picked) && !relationsOf(picked).has('worse'))
     return isClear ? 'selected' : 'choose'
   })()
@@ -182,7 +193,7 @@ export function judgeRace(
   return {
     kind,
     reason: selection.reason,
-    picked: kind === 'kept' ? null : (picked?.seq ?? null),
+    picked: kind === 'kept' || isIncomplete ? null : (picked?.seq ?? null),
     offered: offered.map(({ seq }) => seq),
     standings: Object.fromEntries(
       [{ seq: start.checkpoint, candidate: from }, ...results].flatMap(({ seq, candidate }) => {
@@ -196,7 +207,7 @@ export function judgeRace(
 const COMPARED: ReadonlySet<RaceWorkerState> = new Set(['checked', 'unchanged'])
 
 /** Why no result was taken. A better one that can't be written is not the same as none. */
-export function keptReason(
+function keptReason(
   start: RaceStart,
   measured: RaceMeasurement,
   workers: readonly StoredRaceWorker[]
@@ -210,6 +221,56 @@ export function keptReason(
   return workers.some(({ state }) => state === 'unverified')
     ? RACE_REASONS['some-unchecked']
     : RACE_REASONS['nothing-better']
+}
+
+/** Nothing beat the start yet, and a result that ran out of time still could. */
+export function mayBeCheckedLater(
+  { kind }: Pick<RaceReport, 'kind'>,
+  workers: readonly Pick<StoredRaceWorker, 'state'>[]
+): boolean {
+  return kind === 'kept' && workers.some(({ state }) => state === 'submitted')
+}
+
+/** What a race comes to once it starts and checks nothing more. */
+export function raceEnd(
+  { purpose }: Pick<StoredRace, 'purpose'>,
+  start: RaceStart,
+  startMeasured: RaceMeasurement,
+  workers: readonly StoredRaceWorker[],
+  report: RaceReport
+): { state: RaceState; patch: RacePatch } {
+  const { picked: selected } = report
+  const missing = missingCopies(workers)
+  if (missing !== null && workers.every(({ ran, reason }) => ran === null || lacksCopies(reason))) {
+    return { state: 'failed', patch: { reason: missing, report } }
+  }
+  if (workers.every(({ ran }) => ran === null)) {
+    const isPaused = workers.some(({ reason }) => reason === RACE_WORKER_REASONS['loop-paused'])
+    return {
+      state: isPaused ? 'cancelled' : 'failed',
+      patch: { reason: RACE_REASONS[isPaused ? 'loop-paused' : 'none-started'], report }
+    }
+  }
+  if (mayBeCheckedLater(report, workers)) {
+    return { state: 'interrupted', patch: { reason: RACE_REASONS['out-of-time'] } }
+  }
+  if (purpose === 'compare') {
+    return { state: 'compared', patch: { reason: missing, report, selected } }
+  }
+  switch (report.kind) {
+    case 'kept':
+      return {
+        state: 'kept',
+        patch: { reason: missing ?? keptReason(start, startMeasured, workers), report }
+      }
+    case 'choose':
+      return {
+        state: 'needs-choice',
+        patch: { reason: missing ?? RACE_REASONS['needs-person'], report, selected }
+      }
+    case 'selected':
+      return { state: 'selected', patch: { report, selected } }
+  }
 }
 
 /** What an ended race bought, worked out from what it stored. */
@@ -252,7 +313,7 @@ function matchedRace({ race, workers, spentUsd }: EndedRace): {
     return null
   }
   const { rules, start: from, results } = resultsOf(start, startMeasured, workers, () => 'kept')
-  const best = {
+  const chosen = {
     kept: from,
     choose: null,
     selected: results.find(({ seq }) => seq === report.picked)?.candidate ?? null
@@ -265,7 +326,7 @@ function matchedRace({ race, workers, spentUsd }: EndedRace): {
       environment: start.environment,
       config,
       spentUsd,
-      best
+      best: missingCopies(workers) === null ? chosen : null
     }
   }
 }

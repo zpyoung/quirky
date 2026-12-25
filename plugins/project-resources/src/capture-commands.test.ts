@@ -104,13 +104,14 @@ it('saves each kind of source as a reference, without the text that came with it
 })
 
 it('keeps the text, the reason and the audience when the user chooses them', async () => {
-  picked({}, HANDLE)
+  picked({ excerpt: { text: 'We chose the smaller cache.', shortened: true } }, HANDLE)
   const input = { keepText: true, purpose: 'Explains the cache size', visibility: 'agents' }
   const { entry } = entryOf(await save(input))
   expect(entry).toMatchObject({
     excerpt: 'We chose the smaller cache.',
     visibility: 'agents',
-    guidance: { description: 'Explains the cache size', author: 'desktop' }
+    guidance: { description: 'Explains the cache size', author: 'desktop' },
+    provenance: { capturedFrom: 'chat', excerptShortened: true }
   })
   expect(await call('resources.search', { query: 'smaller cache' })).toMatchObject({
     value: { items: [{ id: entry.id }] }

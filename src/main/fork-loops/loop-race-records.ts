@@ -12,6 +12,7 @@ import {
   type RaceWorkerState
 } from '../../shared/fork-loops/loop-race'
 import { LoopRaceConfigSchema, RaceApproachSchema } from '../../shared/fork-loops/loop-race-config'
+import { LoopHandoffConfigSchema } from '../../shared/fork-loops/loop-handoff'
 import { DiffStatsSchema } from '../../shared/fork-loops/loop-types'
 
 const RACE_SCOPE = 'race:'
@@ -35,6 +36,14 @@ export const RaceContentsSchema = z
   .strict()
 export type RaceContents = z.infer<typeof RaceContentsSchema>
 
+/** The files and exact copies the loop names for its workers: references only, never their content. */
+export const RaceInputsSchema = LoopHandoffConfigSchema.pick({
+  policy: true,
+  artifacts: true,
+  resources: true
+}).required()
+export type RaceInputs = z.infer<typeof RaceInputsSchema>
+
 /** What every worker and every check starts from. Nothing changes it once it is stored. */
 export const RaceStartSchema = z
   .object({
@@ -48,6 +57,9 @@ export const RaceStartSchema = z
     environment: z.string().nullable(),
     protectedPaths: z.array(z.string()),
     prompt: z.string(),
+    inputs: RaceInputsSchema.nullable(),
+    /** The handoff's names of the copies the first worker was given; null until one was. */
+    copies: z.array(z.string()).nullable(),
     queueItemId: z.string().nullable(),
     /** Known once the start was measured in a worktree of its own. */
     setup: RaceSetupOutcomeSchema.nullable()

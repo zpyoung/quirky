@@ -107,6 +107,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   traceObservation?: () => TraceObservationService | undefined
   /** See `StructuredAgentSessionHostDeps`. */
   correctionSpending?: CorrectionSpending
+  resolveWorkspaceProject?: StructuredAgentSessionHostDeps['resolveWorkspaceProject']
+  knowledgeSources?: StructuredAgentSessionHostDeps['knowledgeSources']
   /** Unsaved text and editor saves in open windows; see `StructuredAgentSessionHostDeps`. */
   unsavedText?: HostUnsavedTextGateway
   /** The workspace's reserved port block; see `StructuredAgentLaunchSources`. */
@@ -436,6 +438,10 @@ async function installOnJournal(
           })
         }
       : {}),
+    ...(deps.resolveWorkspaceProject
+      ? { resolveWorkspaceProject: deps.resolveWorkspaceProject }
+      : {}),
+    ...(deps.knowledgeSources ? { knowledgeSources: deps.knowledgeSources } : {}),
     claimKeyId: deps.claimKeyId,
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),

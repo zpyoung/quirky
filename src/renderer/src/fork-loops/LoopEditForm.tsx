@@ -47,10 +47,12 @@ import {
 import { CheckboxField, SelectField, TextField } from './LoopLabeledFields'
 import {
   handoffDraft,
+  handoffErrorField,
   handoffFromDraft,
   pathLines,
   type LoopHandoffDraft
 } from './LoopHandoffFields'
+import { mergeExactCopies } from './loop-exact-copies'
 import { LoopRefereeField, refereeFromChoice } from './LoopRefereeField'
 import { canonicalJson, mergeList, mergeUserChanges } from './user-change-merge'
 import {
@@ -247,7 +249,12 @@ function mergeHandoff(
               pathLines(before.handoffFiles),
               pathLines(current.handoffFiles),
               pathLines(draft.handoffFiles)
-            ).join('\n')
+            ).join('\n'),
+      handoffCopies: mergeExactCopies(
+        before.handoffCopies,
+        draft.handoffCopies,
+        current.handoffCopies
+      )
     },
     live
   )
@@ -330,7 +337,9 @@ function invalidFields(
   }
   for (const issue of LoopEditPatchSchema.safeParse(patch).error?.issues ?? []) {
     const field =
-      issue.path[0] === 'handoff' ? 'handoffFiles' : FIELD_ERROR_BY_PATH[issue.path.join('.')]
+      issue.path[0] === 'handoff'
+        ? handoffErrorField(issue.path.slice(1))
+        : FIELD_ERROR_BY_PATH[issue.path.join('.')]
     if (field) {
       errors.add(field)
     }
@@ -544,6 +553,7 @@ export function LoopEditForm({
             showCost={showCost}
             showCheckpointCommits={!isFolderWorkspace}
             showDoneSignals={!goal.enabled && !unreadableGoal}
+            copiesWorkspace={target?.kind === 'local' ? loop.worktreeId : null}
           />
           {goal.enabled ? (
             <>

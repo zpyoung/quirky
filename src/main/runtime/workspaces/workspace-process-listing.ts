@@ -84,6 +84,7 @@ import { editorWorkspaceRootIn } from '../../native-chat/turn-review/unsaved-tex
 import { getTraceObservation } from '../../trace-observation/runtime-trace-observation'
 import { createUnsavedTextGateway } from '../../native-chat/turn-review/unsaved-text/unsaved-text-gateway'
 import type { QuirkyRuntimeService } from '../quirky-runtime'
+import { workspaceKnowledgeProject } from './workspace-knowledge-project'
 import {
   chatWorkerDispatches,
   chatWorkerTurnStopReporter
@@ -419,6 +420,8 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
       // in a plain folder lands in the folder rather than failing to resolve.
       resolveWorkspacePath: async (workspaceId) =>
         (await this.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path,
+      resolveWorkspaceProject: (workspaceId) =>
+        workspaceKnowledgeProject(this.requireStore(), workspaceId),
       hasWorkingTerminalAgent: (workspaceId) => this.hasWorkingTerminalAgent(workspaceId),
       traceObservation: () => getTraceObservation(runtime),
       correctionSpending: {

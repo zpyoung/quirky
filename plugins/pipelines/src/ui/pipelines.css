@@ -206,6 +206,58 @@
   gap: 8px;
 }
 
+.exact-copies,
+.exact-copies-body,
+.exact-copies-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.exact-copies {
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--border);
+}
+
+.exact-copies-body {
+  align-items: flex-start;
+}
+
+/* Text with a status role is already muted. */
+.exact-copies-body > [role='status'] {
+  opacity: 1;
+}
+
+.exact-copies-body > :empty {
+  display: none;
+}
+
+.exact-copies-list {
+  gap: 12px;
+  align-self: stretch;
+  max-height: 320px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.exact-copies-list li {
+  overflow-wrap: anywhere;
+}
+
+.exact-copies-list li > :not(label) {
+  margin-inline-start: 24px;
+}
+
+.exact-copies-list input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
 .launch-form input[type='number'] {
   width: 96px;
 }

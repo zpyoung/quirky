@@ -1,0 +1,64 @@
+[
+  {
+    "expect": ["Project knowledge · 1 to review", "Project knowledge"],
+    "capture": "project-knowledge-phone-rows"
+  },
+  {
+    "tap": "Project knowledge · 1 to review",
+    "expect": [
+      "Imports stop after three tries.",
+      "Waiting for you · Known failure · Medium confidence · Revision 1",
+      "It would replace “Imports retry without a limit.”",
+      "Approve"
+    ],
+    "capture": "project-knowledge-phone-waiting"
+  },
+  {
+    "tap": "Correct",
+    "expect": ["What the project should remember", "Save", "Cancel"],
+    "capture": "project-knowledge-phone-correcting"
+  },
+  {
+    "tap": "Cancel",
+    "expect": ["Approve"]
+  },
+  {
+    "tap": "History",
+    "expect": ["History"],
+    "capture": "project-knowledge-phone-history"
+  },
+  {
+    "tap": "Approve",
+    "expect": [
+      "retryImport is no longer in src/retry.ts",
+      "It goes against AGENTS.md: “let errors through”",
+      "Still true"
+    ],
+    "absent": ["Waiting for you · Known failure · Medium confidence · Revision 1"],
+    "capture": "project-knowledge-phone-held"
+  },
+  {
+    "tap": "Delete",
+    "expect": [
+      "Its words and history are removed from this chat’s computer. Messages in chats stay as they are.",
+      "Delete for good"
+    ],
+    "capture": "project-knowledge-phone-delete"
+  },
+  {
+    "tap": "Cancel",
+    "expect": ["In the next request · Known failure · Medium confidence · Revision 2"],
+    "expectScrolls": 3,
+    "capture": "project-knowledge-phone-sent"
+  },
+  {
+    "expect": ["No room · Pattern · Medium confidence · Revision 1"],
+    "expectScrolls": 3,
+    "capture": "project-knowledge-phone-no-room"
+  },
+  {
+    "expect": ["Replaced by “Imports stop after three tries.”"],
+    "expectScrolls": 3,
+    "capture": "project-knowledge-phone-replaced"
+  }
+]

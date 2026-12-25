@@ -148,7 +148,7 @@ export function raceRefusalMessage({ code, detail }: RaceRefusal): string {
     case 'not-comparable':
       return translate(
         'fork.loops.adaptive.races.refusal.notComparable',
-        "The goal or the machine has changed since the first race, so the two can't be compared."
+        "The goal, the machine or the loop's inputs have changed since the first race, so the two can't be compared."
       )
     case 'comparison-applies':
       return translate(
@@ -159,6 +159,42 @@ export function raceRefusalMessage({ code, detail }: RaceRefusal): string {
       return translate(
         'fork.loops.adaptive.races.refusal.comparisonWaves',
         'Choose a number of waves that splits the workers evenly and that the first race did not use.'
+      )
+    case 'copy-withdrawn':
+      return translate(
+        'fork.loops.adaptive.races.refusal.copyWithdrawn',
+        'Every worker needs the same inputs, but exact copy {{number}} is no longer allowed.',
+        { number: varied }
+      )
+    case 'copy-unconfirmed':
+      return translate(
+        'fork.loops.adaptive.races.refusal.copyUnconfirmed',
+        "Every worker needs the same inputs, but Quirky couldn't confirm that exact copy {{number}} is allowed.",
+        { number: varied }
+      )
+    case 'copy-expired':
+      return translate(
+        'fork.loops.adaptive.races.refusal.copyExpired',
+        'Every worker needs the same inputs, but exact copy {{number}} has expired.',
+        { number: varied }
+      )
+    case 'copy-deleted':
+      return translate(
+        'fork.loops.adaptive.races.refusal.copyDeleted',
+        'Every worker needs the same inputs, but exact copy {{number}} was deleted.',
+        { number: varied }
+      )
+    case 'copy-changed':
+      return translate(
+        'fork.loops.adaptive.races.refusal.copyChanged',
+        "Every worker needs the same inputs, but exact copy {{number}} doesn't match what was approved.",
+        { number: varied }
+      )
+    case 'copy-unavailable':
+      return translate(
+        'fork.loops.adaptive.races.refusal.copyUnavailable',
+        "Every worker needs the same inputs, but exact copy {{number}} isn't available.",
+        { number: varied }
       )
     case 'start-unmeasurable':
       return translate(

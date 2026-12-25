@@ -264,6 +264,33 @@
         "files": "Archivos que se indican a las sesiones nuevas",
         "filesHint": "Una ruta del espacio de trabajo por línea.",
         "errorFiles": "Introduce hasta 20 rutas dentro del espacio de trabajo.",
+        "copies": {
+          "label": "Copias exactas para cada sesión nueva",
+          "loading": "Buscando copias exactas…",
+          "none": "Aún no hay copias exactas. Guarda una desde Recursos del proyecto.",
+          "off": "Activa Recursos del proyecto para elegir copias exactas.",
+          "tooOld": "Actualiza Recursos del proyecto para elegir copias exactas.",
+          "notAllowed": "Elige este proyecto para Recursos del proyecto en Ajustes para poder elegir copias exactas.",
+          "failed": "No se pudieron leer las copias exactas.",
+          "retry": "Reintentar",
+          "otherComputer": "Elige las copias exactas en Quirky, en el equipo que tiene este proyecto.",
+          "tooMany": "Elige como máximo 20 copias exactas.",
+          "required": "Obligatoria",
+          "unavailable": "No disponible",
+          "numbered": "Copia exacta {{number}}",
+          "total": "{{characters}} caracteres",
+          "copied": "Copiado: {{time}}",
+          "line": "Línea {{line}}",
+          "lines": "Líneas {{start}}–{{end}}",
+          "snippet": "Fragmento de texto",
+          "chat": "Parte de un chat",
+          "artifact": "Artefacto",
+          "record": "Registro guardado",
+          "workspaceGone": "un espacio de trabajo que ya no está",
+          "files": "Archivos en {{place}}",
+          "filesChanged": "Archivos de trabajo en {{place}}, distintos del último commit",
+          "filesCommitted": "Archivos de trabajo en {{place}}, iguales al último commit"
+        },
         "unsupportedHost": "Este host es demasiado antiguo para elegir qué heredan las iteraciones nuevas. Actualiza Quirky allí o sigue el ajuste de sesión.",
         "inherited": "Heredado",
         "appliedInstead": "{{applied}} (ajuste: {{requested}})",
@@ -271,6 +298,16 @@
         "gap": {
           "workspaceShared": "La sesión nueva trabajó en la misma carpeta, así que podía ver los archivos que quedaron allí.",
           "memoryNotVerified": "Quirky no pudo comprobar qué recuerda el agente de sesiones anteriores."
+        },
+        "leftOut": {
+          "grantWithdrawn": "La copia exacta {{number}} se omitió porque ya no estaba permitida.",
+          "grantUnknown": "La copia exacta {{number}} se omitió porque Quirky no pudo confirmar que estuviera permitida.",
+          "expired": "La copia exacta {{number}} se omitió porque había caducado.",
+          "deleted": "La copia exacta {{number}} se omitió porque se había eliminado.",
+          "contentChanged": "La copia exacta {{number}} se omitió porque no coincidía con lo que se aprobó.",
+          "contentUnavailable": "La copia exacta {{number}} se omitió porque no estaba disponible.",
+          "policy": "La copia exacta {{number}} se omitió porque esta política solo pasa las copias obligatorias.",
+          "other": "La copia exacta {{number}} se omitió ({{reason}})."
         }
       },
       "referee": {
@@ -1239,9 +1276,15 @@
             "agentNotEligible": "Un agente no puede iniciarse aquí. {{reason}}",
             "raceOpen": "La última carrera de este bucle no ha terminado.",
             "staleRevision": "El bucle ha cambiado desde que lo miraste. Revísalo e inténtalo de nuevo.",
-            "notComparable": "El objetivo o el equipo han cambiado desde la primera carrera, así que no se pueden comparar.",
+            "notComparable": "El objetivo, el equipo o el material del bucle han cambiado desde la primera carrera, así que no se pueden comparar.",
             "comparisonApplies": "Una carrera que repite otra anterior parte de archivos antiguos, así que su resultado no se puede aplicar.",
             "comparisonWaves": "Elige un número de tandas que reparta por igual a los participantes y que la primera carrera no haya usado.",
+            "copyWithdrawn": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} ya no está permitida.",
+            "copyUnconfirmed": "Todos los participantes necesitan el mismo material, pero Quirky no pudo confirmar que la copia exacta {{number}} esté permitida.",
+            "copyExpired": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} ha caducado.",
+            "copyDeleted": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} se eliminó.",
+            "copyChanged": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} no coincide con lo que se aprobó.",
+            "copyUnavailable": "Todos los participantes necesitan el mismo material, pero la copia exacta {{number}} no está disponible.",
             "startUnmeasurable": "Quirky no pudo medir el objetivo en una copia nueva: {{reason}}"
           },
           "apply": {

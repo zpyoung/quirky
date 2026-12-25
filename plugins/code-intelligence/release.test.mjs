@@ -275,9 +275,10 @@ test('the packed plugin keeps a confirmed link across a restart and a detach, no
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const { default: plugin } = await import(pathToFileURL(join(path, manifest.main)).href)
   t.after(() => plugin.dispose())
-  const { approvedRequirements } = approvedUndoTurn()
+  const { approvedRequirements, state } = approvedUndoTurn()
   const host = sourceHost(UNDO_WORKSPACE, { approvedRequirements })
   const { projectKey, workspaceId } = host
+  Object.assign(state, { workspaceId, reviews: 'met' })
   let invoke = await preparePlugin(plugin, commands)
   const tool = async (name, input) => {
     const call = { method: 'call', projectKey, name, input }
@@ -325,6 +326,18 @@ test('the packed plugin keeps a confirmed link across a restart and a detach, no
     }
   )
   assert.deepEqual([counts.confirmed, counts.unmapped, obligations.length], [1, 5, 5])
+  const question = {
+    workspaceId,
+    of: { objectiveId: UNDO_OBJECTIVE, scenarioId: 'SC-2' },
+    show: 'all'
+  }
+  const proven = await tool('find_verification_gaps', question)
+  assert.equal(proven.obligations[0].status, 'confirmed')
+  assert.equal(proven.requirements.R3.verified, true)
+  assert.deepEqual(
+    await invoke('verification.gaps', host.context(directory, 'desktop'), question),
+    proven
+  )
 
   const sweep = () =>
     invoke('index.sweep', host.context(directory, 'job'), {

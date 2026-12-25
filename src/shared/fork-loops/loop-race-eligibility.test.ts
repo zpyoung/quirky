@@ -48,6 +48,7 @@ const READY: RaceStartFacts = {
   setupPolicy: 'run-by-default',
   unsavedReason: null,
   effects: [{ kind: 'commit' }],
+  copy: null,
   unavailableAgents: [],
   budget: null
 }
@@ -107,6 +108,7 @@ describe('when a race may start', () => {
     ['not-comparable', { comparison: { ...comparison, matchesFirstRace: false } }],
     ['comparison-waves', { comparison: { ...comparison, hasOtherWaves: false } }],
     ['comparison-applies', { comparison: { ...comparison, applies: true } }],
+    ['copy-expired', { copy: { code: 'copy-expired', detail: '2' } }],
     ['agent-not-eligible', { unavailableAgents: [{ agent: 'codex', reason: 'signed out' }] }],
     ['iterations', { budget: 'iterations-limit' }],
     ['concurrency', { budget: 'concurrency-limit' }],
@@ -182,6 +184,8 @@ describe('reading a refusal back from a message', () => {
     { code: 'time-too-short', detail: '40' },
     { code: 'agent-not-eligible', detail: 'codex: not signed in' },
     { code: 'stale-revision', detail: null },
+    { code: 'copy-withdrawn', detail: '2' },
+    { code: 'copy-unconfirmed', detail: '12' },
     { code: 'start-unmeasurable', detail: 'no number was printed' }
   ]
   it.each(texts)('finds $code with its detail', (refusal) => {

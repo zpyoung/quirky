@@ -186,15 +186,21 @@ export async function allowAgent(page: Page, standIn: PiBoltStandIn): Promise<vo
   expect(resolvedPath).toBe(standIn.command)
 }
 
+export const modulesRow = (page: Page): Locator =>
+  page.locator('[data-approval="extension:pi-bolt"]')
+
+export async function reviewModules(page: Page): Promise<Locator> {
+  await modulesRow(page).getByRole('button', { name: 'Review Modules inside Pi-Bolt' }).click()
+  return page.getByRole('dialog', { name: 'Turn on modules inside Pi-Bolt?' })
+}
+
 /** Turns on the one module inside Pi-Bolt whose label starts as given. */
 export async function turnModuleOn(page: Page, module: RegExp): Promise<void> {
-  const row = page.locator('[data-approval="extension:pi-bolt"]')
-  await row.getByRole('button', { name: 'Review Modules inside Pi-Bolt' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Turn on modules inside Pi-Bolt?' })
+  const dialog = await reviewModules(page)
   await dialog.getByRole('checkbox', { name: module }).click()
   await dialog.getByRole('button', { name: 'Allow modules' }).click()
   await expect(dialog).toBeHidden()
-  await expect(row).toContainText('Allowed')
+  await expect(modulesRow(page)).toContainText('Allowed')
 }
 
 /** Turns Observe on for the workspace's project, as `quirky observe enable` does. */

@@ -307,7 +307,7 @@ const cases = [
         allowUntested: true
       })
       const pin = { kind: 'pin', id: 'pin-1', text: 'pin: never edit the lockfile', scope: 'chat' }
-      assert.equal(chat.change({ ...pin, section: 'working', required: true }).ok, true)
+      assert.equal((await chat.change({ ...pin, section: 'working', required: true })).ok, true)
       await chat.send(`say ${SAID}`)
       await eventually('the tools for exploring', async () => {
         await chat.send('/quirky-tools verify', async () => chat.agentData('notice:latest'))
@@ -325,8 +325,8 @@ const cases = [
       const names = toolNames(body)
       assert.ok(names.includes(RECALL) && !names.includes('edit') && !names.includes('write'))
       // The inspector measures what was sent, not what Pi would have sent.
-      const { lastRequest } = await eventually('the inspector', () => {
-        const context = chat.inspect()
+      const { lastRequest } = await eventually('the inspector', async () => {
+        const context = await chat.inspect()
         return context.lastRequest && context
       })
       const conversation = JSON.stringify(body.messages).length / 4

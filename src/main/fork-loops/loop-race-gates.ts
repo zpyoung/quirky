@@ -2,6 +2,7 @@ import type { LoopConfig } from '../../shared/fork-loops/loop-types'
 import { isRaceOpen } from '../../shared/fork-loops/loop-race'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import { LoopStoreError, type StoredLoop } from './loop-database'
+import { raceInputsOf } from './loop-race-inputs'
 import type { StoredRace } from './loop-race-records'
 import { mayStillWork } from './loop-workspace-writers'
 
@@ -41,10 +42,17 @@ export function assertRaceLetsEdit(
   before: LoopConfig,
   after: LoopConfig
 ): void {
-  const judgedBy = ({ adaptive, protectedPaths, checkpoints, race: settings }: LoopConfig) => ({
+  const judgedBy = ({
+    adaptive,
+    protectedPaths,
+    checkpoints,
+    handoff,
+    race: settings
+  }: LoopConfig) => ({
     adaptive,
     protectedPaths: protectedPaths ?? [],
     outputs: checkpoints?.outputs ?? [],
+    inputs: raceInputsOf(handoff),
     settings
   })
   if (race && isRaceOpen(race) && !structuralValuesEqual(judgedBy(before), judgedBy(after))) {

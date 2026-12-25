@@ -3,12 +3,14 @@ import {
   createHarness,
   INPUT
 } from '../../../src/main/fork-loops/loop-service.test-support'
+import { createLoopFrozenInputs } from '../../../src/main/fork-loops/loop-frozen-inputs'
 import { LoopService } from '../../../src/main/fork-loops/loop-service'
 import { loopStartDraftChecks } from '../../../src/main/fork-loops/loop-start-draft-checks'
 import { LoopStartDrafts } from '../../../src/main/fork-loops/loop-start-drafts'
 import type { LoopStartsPort } from '../../../src/main/plugins/plugin-reviewed-starts'
 import type { LoopSnapshot } from '../../../src/shared/fork-loops/loop-types'
 import type { LoopDraftWindowTarget } from '../../../src/shared/plugins/loop-draft-window-target'
+import type { LoopHandoffRecord } from '../../../src/main/fork-loops/loop-handoff-records'
 import type { ExitBoundaries } from './exit-boundaries'
 
 type DraftPlugins = Parameters<typeof loopStartDraftChecks>[0]
@@ -23,11 +25,14 @@ export class RecoveryLoops {
   readonly shown: LoopDraftWindowTarget[] = []
   /** Times a launch reached the agent boundary. */
   launchRequests = 0
+  /** Settles every turn as soon as its prompt is sent. Without it a turn stays open. */
+  endsTurns = false
   private readonly records = createHarness({
     hold: true,
     workspace: { kind: 'folder', runGit: null }
   })
   private drafts: LoopStartDrafts | null = null
+  private service: LoopService | null = null
 
   constructor(
     private readonly profile: string,
@@ -39,9 +44,42 @@ export class RecoveryLoops {
     return this.records.state.launches
   }
 
+  /** Every prompt that was written to a loop's agent, oldest first. */
+  get prompts(): string[] {
+    return this.records.prompts.map(({ prompt }) => prompt)
+  }
+
+  /** What each session of a loop was given, as saved. */
+  handoffs(loopId: string): LoopHandoffRecord[] {
+    return this.records.deps.driverDeps.handoffs.records.list(loopId)
+  }
+
+  /** The loop service of the current host process. */
+  get owner(): LoopService {
+    if (!this.service) {
+      throw new Error('No host is running')
+    }
+    return this.service
+  }
+
+  /** Waits until nothing drives the loop. */
+  async idle(loopId: string): Promise<LoopSnapshot> {
+    const deadline = performance.now() + 10_000
+    for (;;) {
+      const loop = this.owner.get(loopId)
+      if (!loop || performance.now() > deadline) {
+        throw new Error(`Loop ${loopId} never came to rest`)
+      }
+      if (loop.state !== 'running') {
+        return loop
+      }
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+  }
+
   /** The loop owner of a new host process. */
   restart(plugins: DraftPlugins): LoopStartsPort {
-    const { deps, runtime, store } = this.records
+    const { deps, runtime, state, store } = this.records
     const service = new LoopService({
       ...deps,
       runtime: {
@@ -53,8 +91,25 @@ export class RecoveryLoops {
           await this.boundaries.cross('agent.launchTerminal performed')
           return terminal
         }
+      },
+      driverDeps: {
+        ...deps.driverDeps,
+        handoffs: {
+          ...deps.driverDeps.handoffs,
+          readResource: createLoopFrozenInputs(plugins, (loopId) => store.getLoop(loopId)?.name)
+        },
+        observer: {
+          observeIteration: async (args) => {
+            if (!this.endsTurns) {
+              return deps.driverDeps.observer.observeIteration(args)
+            }
+            state.clock += 1000
+            return { kind: 'settled', settledAt: state.clock }
+          }
+        }
       }
     })
+    this.service = service
     const drafts = new LoopStartDrafts({
       ...loopStartDraftChecks(plugins),
       profileDirectory: () => this.profile,

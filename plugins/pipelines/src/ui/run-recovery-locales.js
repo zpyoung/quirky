@@ -32,7 +32,7 @@ const RECOVERY_LOCALES = {
     scheduled: 'Next step at {time}.',
     overdue: 'The next step was due at {time} and has not happened.',
     wakeUnknown: "Quirky can't tell when the next step is.",
-    tries: 'Asked {used} of {limit} times.',
+    tries: 'Tried {used} of {limit} times.',
     held: 'Other work is kept out of {workspace}.',
     heldElsewhere: 'Other work is kept out of its workspaces.',
     evidence: {
@@ -65,6 +65,8 @@ const RECOVERY_LOCALES = {
       launch_refused: 'El agente de esta etapa no se inició. Quirky volverá a pedirlo.',
       launch_unreadable:
         'Quirky no puede leer lo que pidió al iniciar el agente de esta etapa. Puede haber uno trabajando.',
+      launch_copies_unconfirmed:
+        'Quirky nunca supo si se inició un agente, y no puede volver a preguntarlo hasta que Recursos del proyecto confirme que las copias exactas que recibiría siguen permitidas. Puede haber uno trabajando. Comprueba que Recursos del proyecto esté activado para este proyecto.',
       start_not_confirmed:
         'Quirky no pudo confirmar que se iniciara el agente de esta etapa. Responde en Needs You.',
       question_sending:
@@ -97,6 +99,8 @@ const RECOVERY_LOCALES = {
         'Una persona repitió la comprobación de esta etapa, y la de una etapa anterior no vale para este trabajo. El agente de la etapa no lo sabe.',
       earlier_launch_unconfirmed:
         'Quirky nunca supo si se inició el agente de una etapa anterior, y vuelve a preguntarlo antes de iniciar el de esta etapa. Puede haber uno trabajando.',
+      earlier_start_not_confirmed:
+        'Quirky no pudo confirmar que se iniciara el agente de una etapa anterior. Puede haber uno trabajando. Responde en Needs You.',
       workspace_release_pending:
         'Esta ejecución terminó, pero su espacio de trabajo sigue reservado.'
     },
@@ -149,7 +153,7 @@ const RECOVERY_LOCALES = {
     scheduled: 'Próximo paso: {time}.',
     overdue: 'El próximo paso estaba previsto para {time} y no ha ocurrido.',
     wakeUnknown: 'Quirky no sabe cuándo será el próximo paso.',
-    tries: 'Pedido {used} de {limit} veces.',
+    tries: 'Intentado {used} de {limit} veces.',
     held: 'Otros trabajos no pueden usar {workspace}.',
     heldElsewhere: 'Otros trabajos no pueden usar sus espacios de trabajo.',
     evidence: {
@@ -182,6 +186,8 @@ const RECOVERY_LOCALES = {
       launch_refused: "L'agent de cette étape n'a pas démarré. Quirky va le redemander.",
       launch_unreadable:
         "Quirky ne peut pas lire ce qu'il a demandé au démarrage de l'agent de cette étape. Il y en a peut-être un au travail.",
+      launch_copies_unconfirmed:
+        "Quirky n'a jamais su si un agent a démarré, et ne peut pas le redemander tant que Ressources du projet n'a pas confirmé que les copies exactes qu'il recevrait sont toujours autorisées. Il y en a peut-être un au travail. Vérifiez que Ressources du projet est activé pour ce projet.",
       start_not_confirmed:
         "Quirky n'a pas pu confirmer le démarrage de l'agent de cette étape. Répondez dans « Vous concerne ».",
       question_sending:
@@ -214,6 +220,8 @@ const RECOVERY_LOCALES = {
         "Une personne a relancé la vérification de cette étape, et celle d'une étape précédente ne vaut pas pour ce travail. L'agent de l'étape n'en a pas été informé.",
       earlier_launch_unconfirmed:
         "Quirky n'a jamais su si l'agent d'une étape précédente a démarré, et le redemande avant de démarrer celui de cette étape. Il y en a peut-être un au travail.",
+      earlier_start_not_confirmed:
+        "Quirky n'a pas pu confirmer le démarrage de l'agent d'une étape précédente. Il y en a peut-être un au travail. Répondez dans « Vous concerne ».",
       workspace_release_pending:
         'Cette exécution est terminée, mais son espace de travail est toujours réservé.'
     },
@@ -266,7 +274,7 @@ const RECOVERY_LOCALES = {
     scheduled: 'Prochaine étape : {time}.',
     overdue: "La prochaine étape était prévue pour {time} et n'a pas eu lieu.",
     wakeUnknown: 'Quirky ne sait pas quand aura lieu la prochaine étape.',
-    tries: 'Demandé {used} fois sur {limit}.',
+    tries: 'Essayé {used} fois sur {limit}.',
     held: 'Aucun autre travail ne peut utiliser {workspace}.',
     heldElsewhere: 'Aucun autre travail ne peut utiliser ses espaces de travail.',
     evidence: {
@@ -299,6 +307,8 @@ const RECOVERY_LOCALES = {
       launch_refused: 'このステージのエージェントは開始しませんでした。Quirky が再度依頼します。',
       launch_unreadable:
         'Quirky はこのステージのエージェントを開始したときの依頼を読み取れません。作業中の可能性があります。',
+      launch_copies_unconfirmed:
+        'エージェントが開始したか確認できていません。渡すはずの正確なコピーがまだ許可されていることをプロジェクトのリソースが確認するまで、もう一度依頼できません。作業中のエージェントがいる可能性があります。このプロジェクトでプロジェクトのリソースがオンになっているか確認してください。',
       start_not_confirmed:
         'このステージのエージェントが開始したか確認できませんでした。「対応が必要」で回答してください。',
       question_sending: 'このステージの質問がワークストリームに届いたか確認できていません。',
@@ -328,6 +338,8 @@ const RECOVERY_LOCALES = {
         'このステージのチェックは人が再実行しましたが、前のステージのチェックがこの作業には有効ではありません。担当エージェントには伝わっていません。',
       earlier_launch_unconfirmed:
         '前のステージのエージェントが開始したか確認できていないため、このステージのエージェントを開始する前にもう一度確認します。作業中のエージェントがいる可能性があります。',
+      earlier_start_not_confirmed:
+        '前のステージのエージェントが開始したか確認できませんでした。作業中の可能性があります。「対応が必要」で回答してください。',
       workspace_release_pending: 'この実行は終了しましたが、ワークスペースはまだ確保されています。'
     },
     reasons: {
@@ -378,7 +390,7 @@ const RECOVERY_LOCALES = {
     scheduled: '次の処理 {time}。',
     overdue: '次の処理は {time} の予定でしたが、まだ行われていません。',
     wakeUnknown: '次の処理がいつかわかりません。',
-    tries: '{limit} 回中 {used} 回依頼しました。',
+    tries: '{limit} 回中 {used} 回試しました。',
     held: '他の作業は {workspace} を使えません。',
     heldElsewhere: '他の作業はこのワークスペースを使えません。',
     evidence: {
@@ -411,6 +423,8 @@ const RECOVERY_LOCALES = {
       launch_refused: '이 단계의 에이전트가 시작되지 않았습니다. Quirky가 다시 요청합니다.',
       launch_unreadable:
         '이 단계의 에이전트를 시작할 때 요청한 내용을 읽을 수 없습니다. 작업 중일 수 있습니다.',
+      launch_copies_unconfirmed:
+        '에이전트가 시작되었는지 확인하지 못했습니다. 에이전트가 받을 정확한 사본이 아직 허용되는지 프로젝트 리소스가 확인해 줄 때까지 다시 요청할 수 없습니다. 작업 중인 에이전트가 있을 수 있습니다. 이 프로젝트에서 프로젝트 리소스가 켜져 있는지 확인하세요.',
       start_not_confirmed:
         '이 단계의 에이전트가 시작되었는지 확인하지 못했습니다. "확인 필요"에서 답변하세요.',
       question_sending: '이 단계의 질문이 워크스트림에 전달되었는지 확인되지 않았습니다.',
@@ -441,6 +455,8 @@ const RECOVERY_LOCALES = {
         '사람이 이 단계의 검사를 다시 실행했지만, 이전 단계의 검사가 이 작업에는 유효하지 않습니다. 이 단계의 에이전트는 아직 이를 모릅니다.',
       earlier_launch_unconfirmed:
         '이전 단계의 에이전트가 시작되었는지 듣지 못해, 이 단계의 에이전트를 시작하기 전에 다시 묻습니다. 작업 중인 에이전트가 있을 수 있습니다.',
+      earlier_start_not_confirmed:
+        '이전 단계의 에이전트가 시작되었는지 확인하지 못했습니다. 작업 중일 수 있습니다. "확인 필요"에서 답변하세요.',
       workspace_release_pending: '이 실행은 끝났지만 작업 공간이 아직 점유되어 있습니다.'
     },
     reasons: {
@@ -491,7 +507,7 @@ const RECOVERY_LOCALES = {
     scheduled: '다음 처리 {time}.',
     overdue: '다음 처리가 {time}에 예정되었지만 아직 이루어지지 않았습니다.',
     wakeUnknown: '다음 처리가 언제인지 알 수 없습니다.',
-    tries: '{limit}회 중 {used}회 요청했습니다.',
+    tries: '{limit}회 중 {used}회 시도했습니다.',
     held: '다른 작업은 {workspace}을(를) 사용할 수 없습니다.',
     heldElsewhere: '다른 작업은 이 작업 공간을 사용할 수 없습니다.',
     evidence: {
@@ -522,6 +538,8 @@ const RECOVERY_LOCALES = {
       launch_unconfirmed: 'Quirky 请求了此阶段的代理，但一直未得知是否已启动。可能有一个正在工作。',
       launch_refused: '此阶段的代理未启动。Quirky 将再次请求。',
       launch_unreadable: 'Quirky 无法读取启动此阶段代理时的请求。可能有一个正在工作。',
+      launch_copies_unconfirmed:
+        'Quirky 一直不知道是否有代理已启动。在项目资源确认该代理会收到的精确副本仍被允许之前，Quirky 无法再次请求。可能有代理正在工作。请检查此项目的项目资源是否已开启。',
       start_not_confirmed: 'Quirky 无法确认此阶段的代理是否已启动。请在“需要你”中回答。',
       question_sending: 'Quirky 尚未确认此阶段的问题是否已送达其工作流。',
       question_answered: '此阶段的问题已得到回答。此次运行尚未采用该回答。',
@@ -544,6 +562,8 @@ const RECOVERY_LOCALES = {
         '有人重新运行了此阶段的检查，但先前阶段的检查对这项工作无效。此阶段的代理尚未得知。',
       earlier_launch_unconfirmed:
         'Quirky 一直不知道先前阶段的代理是否已启动，会在启动此阶段的代理之前再次询问。可能有代理正在工作。',
+      earlier_start_not_confirmed:
+        'Quirky 无法确认先前阶段的代理是否已启动。可能有一个正在工作。请在“需要你”中回答。',
       workspace_release_pending: '此次运行已结束，但其工作区仍被占用。'
     },
     reasons: {
@@ -592,7 +612,7 @@ const RECOVERY_LOCALES = {
     scheduled: '下一步：{time}。',
     overdue: '下一步原定于 {time}，但尚未发生。',
     wakeUnknown: 'Quirky 不知道下一步何时进行。',
-    tries: '已请求 {used} 次，最多 {limit} 次。',
+    tries: '已尝试 {used} 次，最多 {limit} 次。',
     held: '其他工作无法使用 {workspace}。',
     heldElsewhere: '其他工作无法使用其工作区。',
     evidence: {

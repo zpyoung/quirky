@@ -264,6 +264,33 @@
         "files": "새 세션에 알려 줄 파일",
         "filesHint": "작업 공간 안의 경로를 한 줄에 하나씩 입력하세요.",
         "errorFiles": "작업 공간 안의 경로를 20개까지 입력하세요.",
+        "copies": {
+          "label": "새 세션마다 줄 정확한 사본",
+          "loading": "정확한 사본을 찾는 중…",
+          "none": "아직 정확한 사본이 없습니다. 프로젝트 리소스에서 저장하세요.",
+          "off": "정확한 사본을 선택하려면 프로젝트 리소스를 켜세요.",
+          "tooOld": "정확한 사본을 선택하려면 프로젝트 리소스를 업데이트하세요.",
+          "notAllowed": "정확한 사본을 선택하려면 설정에서 프로젝트 리소스에 이 프로젝트를 선택하세요.",
+          "failed": "정확한 사본을 읽을 수 없습니다.",
+          "retry": "다시 시도",
+          "otherComputer": "정확한 사본은 이 프로젝트가 있는 컴퓨터의 Quirky에서 선택하세요.",
+          "tooMany": "정확한 사본은 20개까지 선택하세요.",
+          "required": "필수",
+          "unavailable": "사용할 수 없음",
+          "numbered": "정확한 사본 {{number}}",
+          "total": "{{characters}}자",
+          "copied": "복사함: {{time}}",
+          "line": "{{line}}번째 줄",
+          "lines": "{{start}}~{{end}}번째 줄",
+          "snippet": "텍스트 스니펫",
+          "chat": "채팅의 일부",
+          "artifact": "아티팩트",
+          "record": "저장된 기록",
+          "workspaceGone": "더 이상 없는 작업 공간",
+          "files": "{{place}}의 파일",
+          "filesChanged": "{{place}}의 작업 파일(마지막 커밋과 다름)",
+          "filesCommitted": "{{place}}의 작업 파일(마지막 커밋과 같음)"
+        },
         "unsupportedHost": "이 호스트는 오래되어 새 반복이 이어받을 내용을 선택할 수 없습니다. 호스트의 Quirky를 업데이트하거나 세션 설정을 따르세요.",
         "inherited": "이어받은 내용",
         "appliedInstead": "{{applied}} (설정: {{requested}})",
@@ -271,6 +298,16 @@
         "gap": {
           "workspaceShared": "새 세션이 같은 폴더에서 작업했으므로 그곳에 남아 있던 파일을 볼 수 있었습니다.",
           "memoryNotVerified": "에이전트가 이전 세션에서 무엇을 기억하는지 확인할 수 없었습니다."
+        },
+        "leftOut": {
+          "grantWithdrawn": "정확한 사본 {{number}}은(는) 더 이상 허용되지 않아 제외되었습니다.",
+          "grantUnknown": "정확한 사본 {{number}}은(는) 허용 여부를 확인할 수 없어 제외되었습니다.",
+          "expired": "정확한 사본 {{number}}은(는) 만료되어 제외되었습니다.",
+          "deleted": "정확한 사본 {{number}}은(는) 삭제되어 제외되었습니다.",
+          "contentChanged": "정확한 사본 {{number}}은(는) 승인된 내용과 일치하지 않아 제외되었습니다.",
+          "contentUnavailable": "정확한 사본 {{number}}은(는) 사용할 수 없어 제외되었습니다.",
+          "policy": "정확한 사본 {{number}}은(는) 이 정책이 필수 사본만 전달하므로 제외되었습니다.",
+          "other": "정확한 사본 {{number}}은(는) 제외되었습니다({{reason}})."
         }
       },
       "referee": {
@@ -1239,9 +1276,15 @@
             "agentNotEligible": "여기에서 시작할 수 없는 에이전트가 있습니다. {{reason}}",
             "raceOpen": "이 루프의 마지막 경쟁이 아직 끝나지 않았습니다.",
             "staleRevision": "확인하신 뒤에 루프가 변경되었습니다. 다시 확인하고 시도하세요.",
-            "notComparable": "첫 경쟁 이후 목표나 컴퓨터가 바뀌어 둘을 비교할 수 없습니다.",
+            "notComparable": "첫 경쟁 이후 목표나 컴퓨터, 또는 루프에 제공되는 자료가 바뀌어 둘을 비교할 수 없습니다.",
             "comparisonApplies": "이전 경쟁을 반복하는 경쟁은 예전 파일에서 시작하므로 결과를 적용할 수 없습니다.",
             "comparisonWaves": "작업자를 똑같이 나눌 수 있고 첫 경쟁에서 쓰지 않은 차수를 선택하세요.",
+            "copyWithdrawn": "모든 작업자에게 같은 자료가 필요하지만 정확한 사본 {{number}}은(는) 더 이상 허용되지 않습니다.",
+            "copyUnconfirmed": "모든 작업자에게 같은 자료가 필요하지만 정확한 사본 {{number}}의 허용 여부를 확인할 수 없습니다.",
+            "copyExpired": "모든 작업자에게 같은 자료가 필요하지만 정확한 사본 {{number}}이(가) 만료되었습니다.",
+            "copyDeleted": "모든 작업자에게 같은 자료가 필요하지만 정확한 사본 {{number}}이(가) 삭제되었습니다.",
+            "copyChanged": "모든 작업자에게 같은 자료가 필요하지만 정확한 사본 {{number}}이(가) 승인된 내용과 일치하지 않습니다.",
+            "copyUnavailable": "모든 작업자에게 같은 자료가 필요하지만 정확한 사본 {{number}}을(를) 사용할 수 없습니다.",
             "startUnmeasurable": "Quirky가 새 사본에서 목표를 측정하지 못했습니다: {{reason}}"
           },
           "apply": {

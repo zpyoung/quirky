@@ -1,15 +1,15 @@
 import type { RaceBinding, RaceWorkerState } from '../../shared/fork-loops/loop-race'
 import { RACE_WORKER_REASONS, RACE_WORKER_UNSEEN } from '../../shared/fork-loops/loop-race-reasons'
 import { submissionOf } from '../../shared/fork-loops/loop-race-results'
-import { composeRacePrompt } from '../../shared/fork-loops/loop-race-prompt'
 import { errorMessage, LoopPromptOutcomeUnknownError } from './loop-agent-session'
 import { sourceKeyOf } from './loop-attempt-spending'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { StoredCheckpoint } from './loop-checkpoint-store'
 import type { LoopCheckpoints } from './loop-checkpoints'
 import type { StoredLoop } from './loop-database'
-import type { LoopEvidenceTools, LoopTargets } from './loop-driver-types'
+import type { LoopEvidenceTools, LoopHandoffSources, LoopTargets } from './loop-driver-types'
 import { readOutputs } from './loop-output-files'
+import { composeWorkerPrompt } from './loop-race-inputs'
 import {
   raceScope,
   type RaceContents,
@@ -32,7 +32,7 @@ import { workspaceInput } from './loop-workspace-input'
 const MINUTE_MS = 60_000
 const UNUSABLE_REMOTE = 'file:///quirky-race-workers-do-not-push/'
 
-export type RaceWorkerDeps = {
+export type RaceWorkerDeps = Pick<LoopHandoffSources, 'readResource'> & {
   store: LoopRaceStore
   ledger: Pick<
     LoopBudgetLedger,
@@ -198,7 +198,7 @@ export class RaceWorkerRun {
     }
     try {
       await session.send(
-        composeRacePrompt({ body: start.prompt, hint: this.worker.asked.hint }),
+        () => composeWorkerPrompt(this.deps, loop, this.worker, start, workspace.targets.workspace),
         endingAfter(this.timeLeftMs(), signal)
       )
     } catch (error) {

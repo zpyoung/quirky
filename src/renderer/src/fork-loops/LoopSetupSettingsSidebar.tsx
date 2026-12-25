@@ -157,6 +157,7 @@ export function LoopSetupSettingsSidebar({
   defaultAgent,
   showCost,
   showCheckpointCommits,
+  copiesWorkspace,
   goal,
   goalErrors,
   support,
@@ -172,6 +173,7 @@ export function LoopSetupSettingsSidebar({
   defaultAgent: React.ComponentProps<typeof AgentLaunchPicker>['defaultAgent']
   showCost: boolean
   showCheckpointCommits: boolean
+  copiesWorkspace: string | null
   goal: AdaptiveDraft
   goalErrors: ReadonlySet<AdaptiveFieldError>
   support: AdaptiveHostSupport
@@ -221,6 +223,7 @@ export function LoopSetupSettingsSidebar({
             showCost={showCost}
             showCheckpointCommits={showCheckpointCommits}
             showDoneSignals={!goal.enabled}
+            copiesWorkspace={copiesWorkspace}
           />
           {goal.enabled ? (
             <>

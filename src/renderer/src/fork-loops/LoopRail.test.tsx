@@ -485,6 +485,37 @@ describe('LoopRail', () => {
     expect(screen.getByText(/an earlier attempt was cut off/)).toBeInTheDocument()
   })
 
+  it('says which exact copies an iteration went without, whatever the loop names now', async () => {
+    const api = installApi()
+    const { policy, request } = HANDOFF_INTERRUPTED
+    const handoff = createHandoff({ ...request, resolution: resolveHandoffPolicy(policy) })
+    if (handoff.status !== 'ready') {
+      throw new Error(handoff.reason)
+    }
+    const { manifest } = handoff
+    const withheld = [
+      { id: 'resource-1', reason: 'expired' },
+      { id: 'resource-2', reason: 'policy' },
+      { id: 'resource-3', reason: 'not_for_workers' },
+      { id: 'notes', reason: 'policy' }
+    ]
+    api.iterations.mockResolvedValue([
+      iterationDetail({ n: 4, handoff: { ...manifest, audit: { ...manifest.audit, withheld } } })
+    ])
+    seed(makeLoop({ recentIterations: [iteration({ n: 4 })] }))
+
+    render(<LoopRail paneKey={PANE_KEY} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Iteration 4/ }))
+    })
+
+    expect(screen.getAllByText(/was left out/).map(({ textContent }) => textContent)).toEqual([
+      'Exact copy 2 was left out because it had expired.',
+      'Exact copy 3 was left out because this policy passes required copies only.',
+      'Exact copy 4 was left out (not for workers).'
+    ])
+  })
+
   it('says what was advised, what the loop did about it and how it turned out', async () => {
     const api = installApi()
     const recommendation = assessProgress(STALLED)

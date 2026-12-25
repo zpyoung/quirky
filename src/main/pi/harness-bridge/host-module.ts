@@ -2,12 +2,14 @@
 // only ever sees values its contract allows.
 
 import type { z } from 'zod'
+import type { CardMode } from '../../../shared/harness-bridge/card-mode'
 import type {
   HarnessBridgeErrorCode,
   HarnessBridgeScope
 } from '../../../shared/harness-bridge/harness-bridge-frames'
 import type { CorrectionRun } from '../../native-chat/check-plan/check-corrections'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
+import type { ChatKnowledge } from '../../native-chat/project-knowledge/host-project-knowledge'
 import type {
   HarnessCommandContract,
   HarnessModuleContract,
@@ -45,10 +47,14 @@ export type HostModuleCall = {
   checks: ChatCheckPlan | null
   /** Settles once the chat has every tool call the run made. Null while no agent runs. */
   runBoundary: (() => Promise<RunBoundary>) | null
+  /** What the chat's project has learned; null while that module is off. */
+  knowledge: ChatKnowledge | null
   /** What the chat's own workspace is granted, asked again each time; null where nothing can be. */
   capabilities: ChatCapabilities | null
   /** Null where the chat has no host that can show one. */
   views: ChatReports | null
+  /** When the agent may show a card, as the person has it now. */
+  cards: CardMode
   /** Settles once the chat has the row of this tool call, or after a moment without it. */
   toolStarted(toolCallId: string): Promise<void>
   /** The payloads this module reported under `name`, oldest first. */
@@ -59,8 +65,8 @@ export type HostModuleCall = {
   /** Stores a command, then sends it. An answer that never comes stays visible in the chat. */
   command<P, R>(name: string, contract: HarnessCommandContract<P, R>, params: P): void
   /** One row in the chat that says what the module did last. Every client shows it, phones too;
-   *  null adds none, and corrects one that is there. */
-  note(text: string | null): void
+   *  null adds none, and corrects one that is there. `correct` never adds one. */
+  note(text: string | null, how?: 'correct'): void
 }
 
 type HostRequest = (params: unknown, call: HostModuleCall) => Promise<unknown>
@@ -68,6 +74,8 @@ type HostEvent = {
   parse(payload: unknown): unknown
   /** Runs once an event is stored, and never for a duplicate. */
   stored(payload: unknown, call: HostModuleCall): void
+  /** What the chat keeps of an event and the one before it; without this, the event as it came. */
+  join?(earlier: unknown, latest: unknown): unknown
 }
 
 /** A tool call as Pi's own output tells of it, whatever the extension says. */
@@ -87,6 +95,8 @@ export type HostHarnessModule = {
   events: Readonly<Record<string, HostEvent>>
   /** Told only while the module is on. */
   toolReported?(report: PiToolReport, call: Pick<HostModuleCall, 'turnId' | 'note'>): void
+  /** A person decided about the project's knowledge, in this chat or another. */
+  knowledgeDecided?(waiting: number, call: HostModuleCall): void
   /** Lets go of what the module holds: a person turned it off, or its process is over. */
   stopped?(): void
 }
@@ -109,11 +119,21 @@ export function hostRequest<P, R>(
 
 export function hostEvent<P>(
   schema: z.ZodType<P>,
-  stored: (payload: P, call: HostModuleCall) => void
+  stored: (payload: P, call: HostModuleCall) => void,
+  join?: (earlier: P, latest: P) => P
 ): HostEvent {
   return {
     parse: (payload) => parsed(schema, payload),
-    stored: (payload, call) => stored(parsed(schema, payload), call)
+    stored: (payload, call) => stored(parsed(schema, payload), call),
+    ...(join
+      ? {
+          join: (earlier, latest) => {
+            // Another version may have stored it; that must not refuse every later event.
+            const known = schema.safeParse(earlier)
+            return known.success ? join(known.data, parsed(schema, latest)) : latest
+          }
+        }
+      : {})
   }
 }
 
@@ -123,7 +143,7 @@ export function defineHostModule<Contract extends HarnessModuleContract>(
   handlers: {
     requests: Record<keyof Contract['requests'] & string, HostRequest>
     events: Record<keyof Contract['events'] & string, HostEvent>
-  }
+  } & Pick<HostHarnessModule, 'knowledgeDecided'>
 ): HostHarnessModule {
   return { contract, ...handlers }
 }

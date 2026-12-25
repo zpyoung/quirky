@@ -57,6 +57,7 @@ import { diffSnapshots, snapshotWorkingTree } from './loop-diff'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
 import { evaluateIteration } from './loop-evaluator'
 import { createLoopFlowQueries } from './loop-flow-queries'
+import { createLoopFrozenInputs } from './loop-frozen-inputs'
 import { forwardLoopChangesToRenderer } from './loop-ipc-forward'
 import { LoopHistory } from './loop-history'
 import { createLocalLoopFilesystem } from './loop-notes-file'
@@ -260,6 +261,10 @@ export function startLoops(
     meterFor,
     changed
   })
+  const readResource = createLoopFrozenInputs(
+    currentPluginService,
+    (loopId) => loopStore.getLoop(loopId)?.name
+  )
   const observer = createIterationObserver({
     runtime,
     hookSource: agentHookServer,
@@ -290,6 +295,7 @@ export function startLoops(
       targets
     }),
     targets,
+    readResource,
     setupPolicy: (worktreeId) => setupPolicyIn(store, worktreeId),
     meterFor,
     changed,
@@ -326,7 +332,8 @@ export function startLoops(
       targets,
       handoffs: {
         records: new LoopHandoffRecords(database),
-        advice: refereeHandoffAdvice(loopStore, refereeRecords)
+        advice: refereeHandoffAdvice(loopStore, refereeRecords),
+        readResource
       },
       referee: { records: refereeRecords },
       flowQueries: createLoopFlowQueries(currentPluginService),

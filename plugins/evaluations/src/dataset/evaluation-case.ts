@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { recordedStatementSchema } from '../reviews/behavior-record'
 
 const MAX_TEXT = 256 * 1024
 const label = z.string().trim().min(1).max(200)
@@ -91,7 +92,9 @@ export const caseFactsSchema = z
             digest: z
               .string()
               .regex(/^[0-9a-f]{64}$/)
-              .nullable()
+              .nullable(),
+            /** Of a pull request, when the case was made. Missing means that nobody said. */
+            state: z.enum(['open', 'merged', 'closed']).optional()
           })
         )
         .max(60),
@@ -108,6 +111,44 @@ export const caseFactsSchema = z
     path: ['provenance', 'confirmation'],
     message: 'a historical case needs a confirmed defect or control; otherwise label it synthetic'
   })
+
+/** What the change does to behaviour, wrong or not, for scoring what reviewers say about it. */
+const caseBehaviorSchema = z.strictObject({
+  category: z.enum([
+    'retry-policy',
+    'exception-handling',
+    'ipc-dispatch',
+    'clean-refactor',
+    'false-objection',
+    'other'
+  ]),
+  expected: z
+    .array(
+      z.strictObject({
+        id: identifier,
+        path: filePath,
+        line: z.number().int().positive().nullable(),
+        /** `conditional` when it depends on something that the code doesn't show. */
+        basis: z.enum(['observed', 'conditional']),
+        statement: z.string().trim().min(1).max(4000),
+        /** The behaviour records that would state it. */
+        recordedAs: z
+          .array(
+            z.strictObject({
+              kind: recordedStatementSchema,
+              path: filePath,
+              symbol: z.string().min(1).max(1024).nullable()
+            })
+          )
+          .max(20)
+      })
+    )
+    .max(20)
+    .refine(
+      (changes) => new Set(changes.map(({ id }) => id)).size === changes.length,
+      'must have different ids'
+    )
+})
 
 export const caseAnswersSchema = z
   .strictObject({
@@ -132,7 +173,8 @@ export const caseAnswersSchema = z
       )
       .max(20),
     /** Applied on top of the change. */
-    reference: caseChangeSchema.nullable()
+    reference: caseChangeSchema.nullable(),
+    behavior: caseBehaviorSchema.optional()
   })
   .refine(
     ({ checks, defects }) =>
@@ -151,6 +193,21 @@ function labelMatches({ facts, answers }: { facts: CaseFacts; answers: CaseAnswe
 const labelProblem =
   'a defect needs annotations and a reference solution, and a clean control has neither'
 
+/** What an open or abandoned pull request says is wrong was never confirmed by its history. */
+function pullRequestsSettled({ facts, answers }: { facts: CaseFacts; answers: CaseAnswers }) {
+  const { sources, confirmation } = facts.provenance
+  const states = sources
+    .filter(({ kind }) => kind === 'pull-request')
+    .map(({ state }) => state ?? 'unknown')
+  const isUnconfirmed =
+    facts.label === 'defect' &&
+    confirmation?.method === 'git-history' &&
+    states.some((state) => state === 'open' || state === 'closed')
+  return !isUnconfirmed && !(answers.behavior && states.includes('unknown'))
+}
+const pullRequestProblem =
+  'a defect confirmed by Git history needs merged pull requests, and a case with expected behaviour changes needs the state of every pull request'
+
 /** The file a reviewed fixture is imported from. */
 export const evaluationCaseSchema = z
   .strictObject({
@@ -160,6 +217,7 @@ export const evaluationCaseSchema = z
     ...evaluatorRecord
   })
   .refine(labelMatches, labelProblem)
+  .refine(pullRequestsSettled, pullRequestProblem)
 
 /** What a person adds to a run's own inputs to make a case of it. */
 export const evaluationAnswersSchema = z
@@ -170,6 +228,7 @@ export const evaluationAnswersSchema = z
     ...evaluatorRecord
   })
   .refine(labelMatches, labelProblem)
+  .refine(pullRequestsSettled, pullRequestProblem)
 
 export type CaseFile = z.infer<typeof caseFile>
 export type CaseChange = z.infer<typeof caseChangeSchema>
@@ -177,6 +236,8 @@ export type CaseBase = z.infer<typeof caseBaseSchema>
 export type ParticipantInputs = z.infer<typeof participantInputsSchema>
 export type CaseFacts = z.infer<typeof caseFactsSchema>
 export type CaseAnswers = z.infer<typeof caseAnswersSchema>
+export type CaseBehavior = z.infer<typeof caseBehaviorSchema>
+export type ExpectedChange = CaseBehavior['expected'][number]
 export type EvaluationCase = z.infer<typeof evaluationCaseSchema>
 export type EvaluationAnswers = z.infer<typeof evaluationAnswersSchema>
 

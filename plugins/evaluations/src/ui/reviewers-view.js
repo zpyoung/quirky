@@ -16,10 +16,12 @@ export function reviewersResults({ experiments }, { t, values, addSample, addPla
       el(
         'div',
         { class: 'actions' },
-        button('add-sample', t('addSample'), addSample),
+        button('add-sample', t('addSample'), () => addSample('reviewers')),
+        button('add-behavior-sample', t('behavior.addSample'), () => addSample('behavior')),
         fileButton('add-plan', t('addPlan'), addPlan)
       ),
       el('p', { class: 'muted' }, t('sampleNote')),
+      el('p', { class: 'muted' }, t('behavior.sampleNote')),
       experiments.length === 0
         ? el('p', { class: 'muted' }, t('noComparisons'))
         : table(

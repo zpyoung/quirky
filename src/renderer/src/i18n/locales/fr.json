@@ -11598,7 +11598,7 @@
             "agentHarnessRun": "Ajouter un agent de chat qui exécute un programme sur cet ordinateur, une fois que vous l’autorisez",
             "chatViewAppCode": "Ajouter une vue de chat qui s’exécute comme du code de l’application Quirky avec un accès complet, une fois que vous l’autorisez",
             "loopHistoryRead": "Lire ce que les boucles ont fait, comment elles se sont terminées, l’agent et le modèle utilisés et leur coût dans les projets approuvés, y compris les boucles déjà exécutées",
-            "approvedRequirementsRead": "Lire les exigences que vous avez approuvées pour les objectifs des projets approuvés. Elles peuvent contenir l’intégralité du brief ou du plan que vous avez fourni. Il ne voit jamais une proposition que vous n’avez pas approuvée et ne peut rien modifier ni approuver",
+            "approvedRequirementsRead": "Lire les exigences que vous avez approuvées pour les objectifs des projets approuvés. Elles peuvent contenir l’intégralité du brief ou du plan que vous avez fourni. Il voit aussi ce que les revues indépendantes en ont dit, mais pas leurs preuves. Il ne voit jamais une proposition que vous n’avez pas approuvée et ne peut rien modifier ni approuver",
             "workspaceTabsOpen": "Trouver et ouvrir des fichiers et des pages, et démarrer des terminaux vides, dans les espaces de travail des projets approuvés lorsque vous le demandez. Il ne peut ni fermer d’onglets ni exécuter de commandes"
           },
           "decisionFailed": "Impossible d'enregistrer la décision d'autorisation. Réessayez."
@@ -12645,6 +12645,14 @@
           "waiting": "En attente",
           "viewKitNeeded": "Cette vue nécessite chat-view@{{value0}}. Cette version de Quirky a chat-view@{{value1}}. {{value2}} utilisera la vue intégrée tant que vous n’aurez pas mis Quirky à jour.",
           "modulePresent": "Permet à l’agent d’afficher dans le chat un court rapport avec des tableaux et des chiffres, et de vous demander de choisir parmi son contenu.",
+          "cardsLabel": "Quand afficher les rapports",
+          "cardsText": "Texte seul",
+          "cardsTextDetail": "L’agent répond en texte. Les rapports déjà présents dans un chat y restent, et vous pouvez toujours y répondre.",
+          "cardsOnRequest": "À votre demande",
+          "cardsOnRequestDetail": "L’agent a pour consigne de n’afficher un rapport que lorsque vous en demandez un.",
+          "cardsAutomatic": "Automatique",
+          "cardsAutomaticDetail": "L’agent peut aussi afficher un rapport de lui-même, un seul au plus pour chaque message que vous envoyez.",
+          "cardsAtOnce": "Les chats ouverts appliquent le changement aussitôt.",
           "moduleLanguageTools": "Permet à l’agent de consulter les types, les définitions, les utilisations et les erreurs du compilateur en TypeScript et JavaScript, et vous montre les nouvelles erreurs après ses modifications.",
           "moduleEditVersions": "Enregistre ce que contenait un fichier avant et après chaque modification de l’agent, sur l’ordinateur qui exécute la discussion, et signale quand c’est impossible. L’annulation s’en sert pour ne défaire que ces modifications.",
           "moduleShorterOutput": "Envoie des versions plus courtes des longs journaux de build et des lectures de fichiers dépassées. Quirky garde les originaux pendant une semaine, et le modèle peut les relire.",
@@ -12672,7 +12680,9 @@
           "extensionRow": "Modules dans {{value0}}",
           "moduleCheckPlan": "Affiche les vérifications encore ouvertes et indique à Quirky les fichiers de test écrits par une exécution.",
           "moduleCheckCorrection": "Renvoie l’agent au travail une fois lorsqu’une vérification lancée pour votre message échoue. Cela consomme davantage de votre budget de modèle.",
-          "moduleTrajectory": "Suit les appels d’outils, les requêtes au modèle et les sous-agents pour une trace d’activité. Quirky n’en conserve que pour les projets que vous autorisez avec quirky observe, et s’en sert pour calculer le coût d’un chat."
+          "moduleTrajectory": "Suit les appels d’outils, les requêtes au modèle et les sous-agents pour une trace d’activité. Quirky n’en conserve que pour les projets que vous autorisez avec quirky observe, et s’en sert pour calculer le coût d’un chat.",
+          "moduleChangeImpact": "Permet à l’agent de trouver le code, les tests et les vérifications qui dépendent d’une modification. Il faut le plugin Code Intelligence dans le projet du chat.",
+          "moduleProjectKnowledge": "Permet à l’agent de proposer ce que les prochains chats doivent savoir, et envoie avec vos épingles les entrées approuvées qui conviennent au travail. Le contexte épinglé est nécessaire."
         },
         "PluginStopChatsDialog": {
           "title": "Arrêter les chats en cours ?",

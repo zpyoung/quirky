@@ -5,6 +5,7 @@ import {
   ProviderUnavailable,
   RunDetailUnavailable
 } from '../pipeline-run-client'
+import { BEHAVIOR_CASES } from '../seeds/behavior-cases'
 import { SEED_CASES } from '../seeds/seed-cases'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { caseDocuments } from './case-documents'
@@ -39,6 +40,8 @@ const uploadId = z.string().min(1).max(64)
 const runId = z.string().min(1).max(128)
 const note = z.string().trim().min(1).max(2000)
 
+const BUILT_IN = { pipeline: SEED_CASES, behavior: BEHAVIOR_CASES }
+
 const readInput = z.discriminatedUnion('view', [
   z.strictObject({
     projectKey,
@@ -63,7 +66,12 @@ const uploadInput = z.strictObject({
   text: z.string().min(1).max(TEXT_PART)
 })
 const actInput = z.discriminatedUnion('action', [
-  z.strictObject({ projectKey, action: z.literal('add-seeds') }),
+  z.strictObject({
+    projectKey,
+    action: z.literal('add-seeds'),
+    /** An older panel names none and means the first. */
+    set: z.enum(['pipeline', 'behavior']).optional()
+  }),
   z.strictObject({
     projectKey,
     action: z.literal('import'),
@@ -345,7 +353,11 @@ export function uploadCasePart(
 function noteCopiedSeed(cases: CaseStore, key: string): void {
   const { body, exposures } = cases.get(key)
   const print = body && caseFingerprint(body)
-  const seed = print && SEED_CASES.find((item) => areNearDuplicates(caseFingerprint(item), print))
+  const seed =
+    print &&
+    Object.values(BUILT_IN)
+      .flat()
+      .find((item) => areNearDuplicates(caseFingerprint(item), print))
   if (seed?.facts.answersPublishedAt && exposures.length === 0) {
     cases.expose(key, 'published', seed.facts.answersPublishedAt)
   }
@@ -404,7 +416,7 @@ export async function changeDatasets(
       })
       switch (input.action) {
         case 'add-seeds': {
-          const added = SEED_CASES.map((seed) => cases.add(seed, { by }))
+          const added = BUILT_IN[input.set ?? 'pipeline'].map((seed) => cases.add(seed, { by }))
           return { added: added.filter((item) => item.added).length }
         }
         case 'import': {
