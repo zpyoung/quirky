@@ -143,14 +143,20 @@ changes; Pi's saved chat keeps every output whole.
 | An earlier read of a file that was read again after a change | A note with the revision of the earlier text. The newer text stays whole.                             |
 
 Nothing else is shortened: not your messages, your pins, a failed read, or a command that shows
-content, such as `cat`, `grep` or `git diff`. A command Quirky doesn't know counts as content.
+content, such as `cat`, `grep` or `git diff`. That includes `head` or `tail` of a file beside a build,
+and a build tool asked to print its settings or a list. A command Quirky doesn't know counts as content.
+
+A shell can hide that a build failed, as in `npm run build | tail`, `npm test || true` or
+`make; echo done`. For such a command the model is told that the exit status can't be relied on, never
+that it succeeded. If any line names a problem, it gets as many lines as for a failed build.
 
 **Reading it back.** Quirky first stores the original on the computer that runs the chat; if it can't,
 the output goes out whole. The model gets `quirky_recall_output`, which returns the lines it asks
 for, by operation, or by file and revision. Only the chat that made an output can read it. An
 original expires after a week, or sooner when a chat has more than 4 million characters of them or
-the computer more than 64 million. An expired one is called expired, never replaced by something
-else. An output over 262,144 characters, or with a line over 8,000, is never shortened.
+the computer more than 64 million. Quirky deletes expired text when its chat host starts and every
+hour while it runs, even if you turned the module off. An expired original is called expired, never
+replaced by something else. An output over 262,144 characters, or with a line over 8,000, is never shortened.
 
 **When it steps back.** If the provider refuses a shortened request, Pi repeats it unchanged in the
 same turn. If that works, the chat sends everything whole until its process ends, and says so. The
