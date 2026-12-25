@@ -22,6 +22,11 @@ vi.mock('@/store', () => ({
 
 const NOTEBOOK = '/repo/nb.ipynb'
 const store = createEditorStore()
+store.setState({
+  browserTabsByWorktree: {},
+  tabsByWorktree: {},
+  activeBrowserTabIdByWorktree: {}
+})
 storeRef.current = store
 
 function notebookText(cellIds: string[]): string {
