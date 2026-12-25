@@ -314,7 +314,7 @@ port and collects nothing by itself. Your test writes a file, and you choose it.
    those of the call. Only the owner can approve it, under Needs you.
 2. `import_observations` takes the export as `{ "text" }`, for a CI artifact you downloaded, or as
    `{ "relativePath", "contentDigest"? }`, for a file of that workspace. A file that Git ignores isn't in a
-   source snapshot, so pass its text. Before the approval, neither is read.
+   source snapshot, so pass its text. A command line or a paired device may carry less than 1 MiB. Before the approval, neither is read.
 3. `observation_status` counts what arrived and what is missing, and `read_observations` pages the spans.
 
 The export is OTLP/JSON, `{ "resourceSpans": [...] }`, of at most 1 MiB and 32 levels. Archives,
@@ -344,13 +344,16 @@ stored. `omitted` counts the attributes, events and messages among it. An attrib
 span. What the program chose, such as an operation ID, is stored as a digest for this project, so a secret in
 the wrong place isn't kept as text. Whoever can guess a short value can confirm it from its digest.
 
+To find a name you know in the spans, take the first 32 hex digits of the SHA-256 of the JSON
+`["operation","local","<project key>","<operation ID>"]`. Use `step`, `file` or `symbol` for the others.
+
 A receipt has `accepted`, `duplicate`, `skipped` (another version), `rejected`, `conflicts` (the first content
 stays), `dropped` (past a limit), `foreign` (another run or none, of which only this count stays) and
 `omitted`. `partial` means that at least one span wasn't taken. The same export, or the same spans in another
-order, changes no count in the summary.
+order, changes no count of spans, gaps or refusals.
 
 Gaps stay visible. `missing_parent` and `missing_link` mark a span that points to one that isn't here,
-`missing` lists holes in a sequence, and `{ "unknown": ... }` says why a value is absent. Spans are listed by
+`missing` lists the first 10 holes in a sequence with the rest counted in `omittedMissing`, and `{ "unknown": ... }` says why a value is absent. Spans are listed by
 ID, never by time. **A missing span doesn't show that code didn't run.** Spans change no check, no answer of
 the tools above and nothing in the program.
 
@@ -366,8 +369,8 @@ in a project; a second gets `busy` and nothing is queued.
   this happened while the plugin was off. As with the index, withdrawing the _last_ project stops the plugin,
   so the file stays until a project is granted again or the plugin's data is deleted.
 
-An approval covers one run once. After it was erased, the owner is asked again. A host without a window or a
-paired phone to ask on answers `owner_unavailable`, so nothing can be imported there. Pi-Bolt, TrajectDB and
+An approval covers one run once. After it was erased, the owner is asked again. A standalone `quirkyd` host has
+no Needs you and answers `owner_unavailable`, so nothing can be imported there. On `quirky serve`, answer on a paired device. Pi-Bolt, TrajectDB and
 OpenTelemetry collectors aren't needed.
 
 Agent trajectories are something else: they say what an agent did, with an approval and a retention of their

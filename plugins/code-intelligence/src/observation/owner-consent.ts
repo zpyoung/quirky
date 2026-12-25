@@ -33,7 +33,8 @@ function question(binding: RunBinding, keepMs: number, catalog: ProjectCatalog):
     `Run ${run} in ${environment}, ${build.kind} ${build.digest.slice(0, 12)}, workspace ${workspaceName(workspaceId, catalog)}${member === null ? '' : `, member ${member}`}.`,
     `Code Intelligence keeps the structure, durations and status of the spans and digests of their names, for ${days === 1 ? '1 day' : `${days} days`}. It keeps no names, messages, headers or payloads.`,
     'This covers every export of this run until then, or until you stop it.'
-  ].join(' ')
+    // Needs you shows the first line as the title.
+  ].join('\n')
 }
 
 /** Puts one question to the owner. Asking again shows nothing twice, and restores it after a restart. */

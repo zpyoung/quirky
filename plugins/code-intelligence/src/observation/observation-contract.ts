@@ -15,7 +15,7 @@ export const OBSERVATION_LIMITS = {
   exportBytes: 1024 * 1024,
   /** A valid export needs 15 levels. */
   exportDepth: 32,
-  /** No valid export of the largest size holds more. */
+  /** More than an exporter fits into the largest export. */
   exportSpans: 10_000,
   projectSpans: 20_000,
   projectApprovals: 32,
@@ -136,6 +136,7 @@ export type StreamSummary = {
   expected: Known<number>
   sampling: Known<number>
   missing: Pick<TrajectoryCoverage['missing'][number], 'from' | 'to'>[]
+  omittedMissing: number
 }
 
 export type ObservationSummary = {
@@ -143,6 +144,7 @@ export type ObservationSummary = {
   refused: Record<RefusedReason, number>
   /** Spans whose parent isn't held. */
   missingParents: number
+  /** Program instances with at least one held span. */
   streams: StreamSummary[]
   omittedStreams: number
   imports: {

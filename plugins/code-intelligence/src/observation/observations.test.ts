@@ -409,6 +409,32 @@ it('stops at its limits and says what it left out', async () => {
   })
 })
 
+it('keeps no program instance without a span, and counts the holes it leaves out', async () => {
+  const { call, approve } = observedWorkspace()
+  const approvalId = await approve()
+  const empty = ['a', 'b', 'c'].map((id) => recordedBy([], { 'service.instance.id': id }))
+  const every = Array.from({ length: 12 }, (_, at) => recordedSpan(2 * at + 2))
+  await call('import_observations', {
+    approvalId,
+    export: { text: exportOf(...empty, recordedBy(every)) }
+  })
+  const { approvals } = await call('observation_status', { approvalId })
+  expect(approvals).toMatchObject([
+    {
+      summary: {
+        streams: [
+          {
+            held: 12,
+            missing: Array.from({ length: 10 }, (_, at) => ({ from: 2 * at + 1, to: 2 * at + 1 })),
+            omittedMissing: 2
+          }
+        ],
+        omittedStreams: 0
+      }
+    }
+  ])
+})
+
 it('keeps few traces of erased approvals', async () => {
   const { clock, owner, call, binding } = observedWorkspace({ limits: { projectApprovals: 2 } })
   const asked: unknown[] = []

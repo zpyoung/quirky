@@ -5,7 +5,7 @@
   "id": "code-intelligence",
   "name": "Code Intelligence",
   "version": "1.0.0",
-  "description": "Experimental. Indexes the TypeScript and JavaScript of a workspace so agents and plugins can follow declarations, imports, calls and effects without reading every file.",
+  "description": "Experimental. Indexes the TypeScript and JavaScript of a workspace so agents and plugins can follow declarations, imports, calls and effects without reading every file. Imports the recorded spans of a test run only after you approve that run.",
   "engines": { "quirky": ">=__FIRST_V2_HOST__" },
   "main": "worker.mjs",
   "requires": {

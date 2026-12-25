@@ -13,8 +13,9 @@ import {
 } from './observation-contract'
 import type { ReadExport } from './span-export'
 
+/** With 64 receipts, a summary of this many also fits into one scoped request. */
 const STREAMS_SHOWN = 50
-const HOLES_SHOWN = 20
+const HOLES_SHOWN = 10
 /** With the text around it, this stays below the 64 KiB a scoped request may return. */
 const PAGE_BYTES = 40 * 1024
 
@@ -32,7 +33,7 @@ const streamRow = z.object({
   conflicting: z.number(),
   held: z.number()
 })
-const holeRow = z.object({ gap_from: z.number(), gap_to: z.number() })
+const holeRow = z.object({ gap_from: z.number(), gap_to: z.number(), total: z.number() })
 const importRow = z.object({
   export_digest: z.string(),
   imported_at: z.number(),
@@ -62,7 +63,6 @@ export class SpanRecords {
       foreign: read.foreign,
       omitted: read.omitted
     }
-    this.addStreams(approvalId, read)
     const held = db.prepare('SELECT body FROM observations WHERE approval_id = ? AND id = ?')
     const insert = db.prepare(
       `INSERT INTO observations (approval_id, id, stream, sequence, parent, body)
@@ -99,6 +99,7 @@ export class SpanRecords {
         noteRefusal(id, reason)
       }
     }
+    this.addStreams(approvalId, read)
     return receipt
   }
 
@@ -183,6 +184,10 @@ export class SpanRecords {
   }
 
   private addStreams(approvalId: string, { streams }: ReadExport): void {
+    // Every stream needs a held span, so an export can't fill the disk with empty ones.
+    const holdsSpan = this.db.prepare(
+      'SELECT 1 FROM observations WHERE approval_id = ? AND stream = ? LIMIT 1'
+    )
     // One program instance that contradicts itself leaves both numbers unknown.
     const add = this.db.prepare(
       `INSERT INTO streams (approval_id, id, expected, sampling) VALUES (?, ?, ?, ?)
@@ -194,13 +199,15 @@ export class SpanRecords {
          sampling = COALESCE(sampling, excluded.sampling)`
     )
     for (const { id, expected, sampling } of streams) {
-      add.run(approvalId, id, expected, sampling)
+      if (holdsSpan.get(approvalId, id)) {
+        add.run(approvalId, id, expected, sampling)
+      }
     }
   }
 
   private streams(approvalId: string): StreamSummary[] {
     const holes = this.db.prepare(
-      `SELECT prev + 1 AS gap_from, sequence - 1 AS gap_to FROM (
+      `SELECT prev + 1 AS gap_from, sequence - 1 AS gap_to, COUNT(*) OVER () AS total FROM (
          SELECT sequence, LAG(sequence, 1, 0) OVER (ORDER BY sequence) AS prev FROM observations
          WHERE approval_id = ? AND stream = ? AND sequence IS NOT NULL)
        WHERE sequence > prev + 1 ORDER BY gap_from LIMIT ?`
@@ -216,15 +223,14 @@ export class SpanRecords {
         const { id, expected, sampling, conflicting, held } = streamRow.parse(row)
         const declared = (value: number | null) =>
           conflicting ? { unknown: 'conflicting_values' } : (value ?? { unknown: 'not_reported' })
+        const gaps = holes.all(approvalId, id, HOLES_SHOWN).map((hole) => holeRow.parse(hole))
         return {
           stream: id,
           held,
           expected: declared(expected),
           sampling: declared(sampling),
-          missing: holes.all(approvalId, id, HOLES_SHOWN).map((hole) => {
-            const { gap_from: from, gap_to: to } = holeRow.parse(hole)
-            return { from, to }
-          })
+          missing: gaps.map(({ gap_from: from, gap_to: to }) => ({ from, to })),
+          omittedMissing: (gaps[0]?.total ?? 0) - gaps.length
         }
       })
   }
