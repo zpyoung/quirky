@@ -12,6 +12,7 @@ import { filterFields, overviewResults } from './overview-view.js'
 import { reviewersPanel } from './reviewers-panel.js'
 import { runResults } from './run-view.js'
 import { runValues } from './run-values.js'
+import behaviorTexts from './translations-behavior.json'
 import outcomeTexts from './translations-outcomes.json'
 import verificationTexts from './translations-verification.json'
 import runTexts from './translations.json'
@@ -23,7 +24,12 @@ const PAGE = 25
 const catalogs = Object.fromEntries(
   Object.keys(runTexts).map((name) => [
     name,
-    { ...runTexts[name], ...outcomeTexts[name], ...verificationTexts[name] }
+    {
+      ...runTexts[name],
+      ...outcomeTexts[name],
+      ...verificationTexts[name],
+      ...behaviorTexts[name]
+    }
   ])
 )
 const { t, language } = panelMessages(catalogs, document.documentElement.lang || navigator.language)

@@ -102,7 +102,8 @@ export function sessionReviewer(
     },
     async stop(sessionId, operationId) {
       await sessions.stop({ operationId, projectKey, sessionId })
-      return spendOf(sessionId)
+      // The host doesn't report tokens.
+      return { spend: await spendOf(sessionId), tokens: null }
     }
   }
 }

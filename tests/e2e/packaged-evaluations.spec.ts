@@ -1,14 +1,20 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Page } from '@stablyai/playwright-test'
 import { z } from 'zod'
+import {
+  approvePlugin,
+  attachPluginLogs,
+  EVALUATIONS as evaluations,
+  installEvaluations,
+  listedPlugin,
+  openEvaluations
+} from './helpers/evaluations-pilot'
 import { buildIssuePilot } from './helpers/issue-plugin-build'
 import { expect, test } from './helpers/quirky-app'
 import { linkPilot } from './helpers/run-history-pilot'
 
 const projectKey = 'folder:evaluations-proof'
-const evaluations = 'quirky.evaluations'
 const pipelines = 'quirky.pipelines'
 const workstreams = 'quirky.workstreams'
 
@@ -22,46 +28,6 @@ test.use({
   }
 })
 
-async function installPacked(page: Page, path: string, hash: string) {
-  await page.evaluate(
-    async ({ path, hash }) => {
-      const { manage } = window.api.plugins
-      if (!manage) {
-        throw new Error('Missing plugin management')
-      }
-      const source = { kind: 'folder' as const, path }
-      const preview = await manage({ action: 'preview', source })
-      await manage({
-        action: 'apply',
-        pluginKey: preview.pluginKey,
-        source,
-        hash,
-        expectedGeneration: preview.generation
-      })
-    },
-    { path, hash }
-  )
-}
-
-const listed = (page: Page, pluginKey: string) =>
-  page.evaluate(
-    async (pluginKey) =>
-      (await window.api.plugins.list()).find((entry) => entry.pluginKey === pluginKey),
-    pluginKey
-  )
-
-async function approve(page: Page, pluginKey: string) {
-  const plugin = await listed(page, pluginKey)
-  if (!plugin?.consentFingerprint) {
-    throw new Error(`Missing plugin: ${pluginKey}`)
-  }
-  await page.evaluate(
-    ({ pluginKey, reviewedFingerprint }) =>
-      window.api.plugins.consent({ pluginKey, reviewedFingerprint, decision: 'approve' }),
-    { pluginKey, reviewedFingerprint: plugin.consentFingerprint }
-  )
-}
-
 test('the packed Evaluations plugin shows real runs, and pipelines run the same with it disabled', async ({
   quirkyPage: page,
   electronApp,
@@ -72,11 +38,9 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
   registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
   for (const name of ['workstreams', 'pipelines'] as const) {
     await linkPilot(page, (await buildIssuePilot(base, name)).root)
-    await approve(page, `quirky.${name}`)
+    await approvePlugin(page, `quirky.${name}`)
   }
-  const { root, build } = await buildIssuePilot(base, 'evaluations')
-  await installPacked(page, root, build.hash)
-  await approve(page, evaluations)
+  await installEvaluations(page, base)
 
   const call = (pluginKey: string, name: string, input: Record<string, unknown>) =>
     page.evaluate(
@@ -114,36 +78,9 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
   await call(pipelines, 'runs_stop', { runId: stopped })
   const running = await start(await createScope('Running run'))
 
-  await electronApp.evaluate(({ BrowserWindow }, pluginKey) => {
-    BrowserWindow.getAllWindows()[0]?.webContents.send('plugins:openPanel', {
-      pluginKey,
-      panelId: 'overview'
-    })
-  }, evaluations)
-  const frame = page.frameLocator('iframe[title="Evaluations"]')
+  const panel = await openEvaluations(page, electronApp)
+  const { frame, press, capture, captureThemes } = panel
   const runs = frame.getByRole('region', { name: 'Observed runs' }).locator('tbody tr')
-  const cdp = await page.context().newCDPSession(page)
-  const capture = async (name: string) => {
-    await expect(frame.locator('main')).not.toHaveAttribute('aria-busy', 'true')
-    await frame.locator('main').evaluate(async () => {
-      await document.fonts.ready
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 1500)
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            clearTimeout(timer)
-            resolve()
-          })
-        )
-      })
-    })
-    const directory = test.info().outputPath('appearance-screenshots')
-    await mkdir(directory, { recursive: true })
-    // a hidden window can still hold the previous frame, so the first capture is discarded.
-    await cdp.send('Page.captureScreenshot', { format: 'png' })
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
-    await writeFile(join(directory, `${name}.png`), Buffer.from(data, 'base64'))
-  }
   try {
     await expect(frame.getByText('Following Pipelines.')).toBeVisible({ timeout: 30000 })
     await expect(runs).toHaveCount(2, { timeout: 30000 })
@@ -168,19 +105,6 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     await expect(frame.getByRole('region', { name: 'Discovery', exact: true })).toBeVisible()
     await capture('evaluations-run')
 
-    const press = (name: string) =>
-      frame.getByRole('button', { name, exact: true }).dispatchEvent('click')
-    // the app rebuilds the panel for a new theme, and a rebuilt panel opens on its Overview.
-    const captureThemes = async (name: string, reopen: () => Promise<void>) => {
-      for (const theme of ['light', 'dark'] as const) {
-        await frame.locator('main').evaluate((main) => main.setAttribute('data-replaced', ''))
-        await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
-        await expect(frame.locator('main[data-replaced]')).toHaveCount(0)
-        await expect(frame.getByText('Following Pipelines.')).toBeVisible({ timeout: 30000 })
-        await reopen()
-        await capture(`${name}-${theme}`)
-      }
-    }
     await press('Outcomes')
     await press('Start following outcomes')
     await expect(frame.getByRole('region', { name: 'Success rule' })).toContainText(
@@ -316,7 +240,7 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
       evaluations
     )
     await expect
-      .poll(async () => (await listed(page, evaluations))?.status, { timeout: 15000 })
+      .poll(async () => (await listedPlugin(page, evaluations))?.status, { timeout: 15000 })
       .toBe('disabled')
     expect(await runStatus(running)).toBe('running')
     await call(pipelines, 'runs_stop', { runId: running })
@@ -328,15 +252,8 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
     ).toMatchObject({ value: { outcome: 'needs-approval' } })
   } finally {
     for (const pluginKey of [evaluations, pipelines]) {
-      const logs = await page.evaluate(
-        (pluginKey) => window.api.plugins.getLogs({ pluginKey }),
-        pluginKey
-      )
-      await test.info().attach(`${pluginKey}-logs`, {
-        body: JSON.stringify(logs, null, 2),
-        contentType: 'application/json'
-      })
+      await attachPluginLogs(page, pluginKey)
     }
-    await cdp.detach()
+    await panel.close()
   }
 })

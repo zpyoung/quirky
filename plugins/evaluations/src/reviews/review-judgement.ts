@@ -1,14 +1,9 @@
 import { DatasetProblem } from '../dataset/case-store'
 import type { DatasetExperiments } from '../dataset/dataset-experiments'
-import { contentDigest } from '../dataset/evaluation-case'
+import { contentDigest, type CaseBehavior, type CaseFacts } from '../dataset/evaluation-case'
 import { groupFindings, type KnownDefect, type ReportedFinding } from './finding-groups'
-import type {
-  ReviewExperiment,
-  ReviewStore,
-  Ruling,
-  StoredReview,
-  StoredRuling
-} from './review-store'
+import type { ReviewPlan } from './review-plan'
+import type { FindingRuling, ReviewExperiment, ReviewStore, StoredReview } from './review-store'
 import type { Judged, ScoredCase, ScoredReview } from './review-scoring'
 
 export type JudgedGroup = {
@@ -32,15 +27,47 @@ export type JudgedCase = ScoredCase & {
   requirements: string | null
   knownDefects: (KnownDefect & { isRuled: boolean })[]
   eligible: boolean
+  /** The digest of what every reviewer got, which also finds its behaviour record. */
+  inputDigest: string
+  /** Null when nobody described its behaviour, or once it is erased. */
+  behavior: CaseBehavior | null
+  /** How its known defects were confirmed. */
+  confirmation: DefectConfirmation
+  isErased: boolean
 }
+/** None of them says that users ever met the defect. */
+export type DefectConfirmation = 'reproduced' | 'later-fix' | 'unknown'
 export type JudgedExperiment = {
   cases: JudgedCase[]
   reviews: ScoredReview[]
   groups: JudgedGroup[]
 }
 
+function confirmationOf({ provenance }: CaseFacts): DefectConfirmation {
+  const pulls = provenance.sources.filter(({ kind }) => kind === 'pull-request')
+  switch (provenance.confirmation?.method) {
+    case 'reproduction':
+      return 'reproduced'
+    case 'git-history':
+      return pulls.length > 0 && pulls.every(({ state }) => state === 'merged')
+        ? 'later-fix'
+        : 'unknown'
+    default:
+      return 'unknown'
+  }
+}
+
+/** In the order of the plan, so that grouping can't depend on who happened to go first. */
+export function inComparisonOrder(
+  { arms }: Pick<ReviewPlan, 'arms'>,
+  reviews: readonly StoredReview[]
+): StoredReview[] {
+  const place = ({ armId }: StoredReview) => arms.findIndex(({ id }) => id === armId)
+  return [...reviews].sort((a, b) => place(a) - place(b) || a.repeat - b.repeat)
+}
+
 function scoredReview(review: StoredReview, findings: Judged[]): ScoredReview {
-  const { taskId, armId, repeat, state, report, ran, durationMs, spend } = review
+  const { taskId, armId, repeat, state, report, ran, durationMs, spend, tokens } = review
   // Without its report nobody can say what it found, and that isn't a clean pass.
   const isErased = state === 'completed' && !(report && 'findings' in report)
   const outcome = isErased || (state === 'incomplete' && ran) ? 'incomplete' : 'not-run'
@@ -53,14 +80,15 @@ function scoredReview(review: StoredReview, findings: Judged[]): ScoredReview {
     ran,
     findings,
     durationMs,
-    spend
+    spend,
+    tokens
   }
 }
 
 function decide(
   groupId: string,
   defectId: string | null,
-  ruling: StoredRuling | undefined
+  ruling: FindingRuling | undefined
 ): Pick<JudgedGroup, 'verdict' | 'target' | 'decidedBy'> {
   if (defectId !== null) {
     return { verdict: 'defect', target: defectId, decidedBy: 'rule' }
@@ -87,13 +115,19 @@ export function judgeExperiment(
     return { cases: [], reviews: [], groups: [] }
   }
   const reviews = store.reviews(reviewId)
-  const rulings = new Map(store.rulings(reviewId).map((ruling) => [ruling.groupId, ruling]))
+  const rulings = new Map(
+    store
+      .rulings(reviewId)
+      .flatMap((ruling) => (ruling.verdict === 'claim' ? [] : [[ruling.groupId, ruling] as const]))
+  )
+  // Only new plans, because the decisions on older ones name groups made in the order they ran.
+  const ordered = plan.behavior ? inComparisonOrder(plan, reviews) : reviews
   const judged = new Map<number, Judged[]>(reviews.map(({ position }) => [position, []]))
   const groups: JudgedGroup[] = []
   const cases = experiments.evaluatorTasks(experimentId).map((task): JudgedCase => {
     const { taskId, facts, body } = task
     const known = body?.answers.defects ?? []
-    const reported = reviews
+    const reported = ordered
       .filter((review) => review.taskId === taskId && review.state === 'completed')
       .flatMap(({ report, ...review }) =>
         report && 'findings' in report
@@ -142,6 +176,10 @@ export function judgeExperiment(
       isPublic: task.isPublic,
       requirements: body?.participant.requirements ?? null,
       eligible: plan.eligible?.families.includes(facts.family) ?? true,
+      inputDigest: task.inputDigest,
+      behavior: body?.answers.behavior ?? null,
+      confirmation: confirmationOf(facts),
+      isErased: body === null,
       defects: [
         ...known.map(({ id, severity }) => ({ id, severity, known: true })),
         ...added.map(({ id, severity }) => ({ id, severity, known: false }))
@@ -195,7 +233,7 @@ export function decideFinding(
   experiment: ReviewExperiment,
   judged: JudgedExperiment,
   groupId: string,
-  ruling: Ruling,
+  ruling: FindingRuling,
   by: string
 ): void {
   const { reviewId, experimentId } = experiment

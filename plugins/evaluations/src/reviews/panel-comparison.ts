@@ -72,6 +72,33 @@ function joinReviewers(
   })
 }
 
+export const caseCounts = (cases: readonly (ScoredCase & { family: string })[]) => ({
+  families: new Set(cases.map(({ family }) => family)).size,
+  defects: cases.filter(({ label }) => label === 'defect').length,
+  controls: cases.filter(({ label }) => label === 'clean-control').length
+})
+
+/** Too few cases for a claim. Good for trying things out. */
+export const isExploratory = ({ families, defects, controls }: ReturnType<typeof caseCounts>) =>
+  families < HOLDOUT_FLOOR.families ||
+  defects < HOLDOUT_FLOOR.defects ||
+  controls < HOLDOUT_FLOOR.controls
+
+/** `counts` are of the cases with a round that everybody completed. */
+export function comparisonDoubts(
+  counts: ReturnType<typeof caseCounts>,
+  pairs: Share,
+  state: { ended: boolean; undecided: number }
+): PanelDoubt[] {
+  const doubts: [PanelDoubt, boolean][] = [
+    ['small-sample', isExploratory(counts)],
+    ['incomplete-rounds', pairs.count < pairs.of],
+    ['undecided', state.undecided > 0],
+    ['not-ended', !state.ended]
+  ]
+  return doubts.flatMap(([doubt, applies]) => (applies ? [doubt] : []))
+}
+
 /** What one more reviewer adds to those before it, on the same inputs. */
 export function comparePanels(
   cases: readonly (ScoredCase & { family: string })[],
@@ -88,11 +115,7 @@ export function comparePanels(
   const compared = cases.filter(({ taskId }) => larger.some((round) => round.taskId === taskId))
   const { pairs, addedCatches, addedFalseAlarms, addedTimeMs, addedSpend, uniqueDefects } =
     combineArms(PANEL, addedId, [...smaller, ...reviews.filter(({ armId }) => armId === addedId)])
-  const counts = {
-    families: new Set(compared.map(({ family }) => family)).size,
-    defects: compared.filter(({ label }) => label === 'defect').length,
-    controls: compared.filter(({ label }) => label === 'clean-control').length
-  }
+  const counts = caseCounts(compared)
   const quality = (armIds: readonly string[], rounds: readonly ScoredReview[]): PanelQuality => {
     const clean = rounds.filter((round) => isClean(known, round))
     return {
@@ -103,17 +126,6 @@ export function comparePanels(
       spend: totalSpend(reviews.filter(({ armId }) => armIds.includes(armId)))
     }
   }
-  const doubts: [PanelDoubt, boolean][] = [
-    [
-      'small-sample',
-      counts.families < HOLDOUT_FLOOR.families ||
-        counts.defects < HOLDOUT_FLOOR.defects ||
-        counts.controls < HOLDOUT_FLOOR.controls
-    ],
-    ['incomplete-rounds', pairs.count < pairs.of],
-    ['undecided', state.undecided > 0],
-    ['not-ended', !state.ended]
-  ]
   return {
     smallerIds: [...smallerIds],
     addedId,
@@ -139,6 +151,6 @@ export function comparePanels(
         { confirmed: uniqueDefects, failed: 0, pending: 0, unknown: state.undecided }
       )
     },
-    doubts: doubts.flatMap(([doubt, applies]) => (applies ? [doubt] : []))
+    doubts: comparisonDoubts(counts, pairs, state)
   }
 }

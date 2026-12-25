@@ -311,6 +311,30 @@ models may be trained on them. Quirky records that on the cases and on private i
 nearly the same as one. They are good for development and for trying out the tools, and can never
 support a release claim. Never commit a private holdout to a repository.
 
+### Behaviour-review cases
+
+`src/seeds/behavior-cases.ts` has eight more, for asking whether records of what a change does to
+behaviour help a reviewer. Each case lists every such change and the records that would state it.
+
+| Family              | Cases              | What changes                                                       |
+| ------------------- | ------------------ | ------------------------------------------------------------------ |
+| `plugin-list-retry` | Defect and control | How often Quirky asks again for a list of plugins it couldn't read |
+| `listener-failure`  | Defect and control | What happens to the other listeners when one fails                 |
+| `ipc-sender-guard`  | Defect and control | A new IPC channel, without and with a check of the sender          |
+| `moved-function`    | Control            | Nothing. A function has another name and another file              |
+| `moved-guard`       | Control            | Nothing for its users. A check moved from a function to its caller |
+
+The first family is historical: the file before #1319, as #1319 left it, and as #1348 left it. Both
+pull requests are merged. The defect came out of a review, and no incident with users is known. The
+other families are synthetic. These answers are public too.
+
+The hidden test of `plugin-list-retry` runs the TypeScript file as it is. Where Node can't read
+TypeScript, the case has no result and can't be verified.
+
+`src/seeds/behavior-records.json` holds what Code Intelligence says about each case. Its
+[`compare:cases` command](../code-intelligence/README.md#independent-build-and-verification) writes
+that file. It was never edited by hand, and the expected changes were written before it first ran.
+
 ### Removing sensitive text
 
 - **Redact** adds a revision without the text and erases the earlier ones, also when only an
@@ -448,6 +472,142 @@ recomputes it. Both findings that no rule could place were decided to be false a
 There, adding the second reviewer to the first finds 1 more defect and raises 1 more false alarm in
 the 3 of 4 rounds that both completed, for 10m 50s and $1.19.
 
+### With and without behaviour records
+
+A comparison can ask whether a reviewer finds more when it also gets records of what the change does
+to behaviour. The **behaviour-review sample** does so for the
+[behaviour-review cases](#behaviour-review-cases) in the development partition. It is scripted, so it
+measures nothing about real reviewers. The
+[initial report](#behaviour-records-initial-report) shows its result.
+
+- Both reviewers get the same change and the same prompt. Only the second one also gets the records.
+- Approval is refused when a case has no record, when a record was made from other code, or when it
+  contains a hidden answer. The page names the cases.
+- The plan shows the criteria before the first review starts. Meeting them changes no setting:
+  behaviour records stay optional.
+
+Reviewers also say what the change does. After the findings, **Decide about claims** asks whether each
+of these claims is correct and which expected changes it is about. A claim is never a catch or a false
+alarm. One that states as a fact what only happens under a condition is wrong. The page doesn't say who
+made the claim, and the rest of the report appears once every finding and claim is decided.
+
+The report then compares both reviewers over the same rounds: defects gained and lost, false alarms,
+time with preparation, tokens and cost, correct and wrong claims, and expected changes that nobody
+mentioned, also by category.
+
+Running the same recorded plan on the same cases again gives the same report, in any order. Only
+**Earlier comparisons of these cases** can differ. It isn't part of the report: it counts the other
+comparisons in this project that had finished a review of these cases before this one ended, so
+running a plan again adds one. For agents that were started on validation cases, one or more makes
+the outcome inconclusive.
+
+### Behaviour records: initial report
+
+> **No reviewer was measured.** The first part measures the program that makes the records. The second
+> is a script written by hand. The two are never added together.
+
+#### Measured: what the records say about the built-in cases
+
+Code Intelligence compared the two versions of each
+[behaviour-review case](#behaviour-review-cases). A test recomputes these tables from
+[`src/seeds/behavior-records.json`](src/seeds/behavior-records.json).
+
+| Comparer          | Extractor version | Commit       | CI run |
+| ----------------- | ----------------- | ------------ | ------ |
+| `behavior-diff@2` | 6                 | `8e8c8475f1` | None   |
+
+| Case                        | Changes in the record | Left out | Gaps | Expected changes covered | Characters added | Preparation |
+| --------------------------- | --------------------- | -------- | ---- | ------------------------ | ---------------- | ----------- |
+| `plugin-list-retry` defect  | 15                    | 13       | 2    | 4/4                      | 46,775           | 392 ms      |
+| `plugin-list-retry` control | 7                     | 23       | 2    | 3/3                      | 29,272           | 216 ms      |
+| `listener-failure` defect   | 1                     | 0        | 2    | 2/2                      | 2,628            | 29 ms       |
+| `listener-failure` control  | 1                     | 0        | 2    | 1/1                      | 2,805            | 23 ms       |
+| `ipc-sender-guard` defect   | 2                     | 0        | 2    | 1/2                      | 3,453            | 29 ms       |
+| `ipc-sender-guard` control  | 2                     | 0        | 2    | 1/1                      | 4,276            | 25 ms       |
+| `moved-function` control    | 4                     | 0        | 2    | 0/0                      | 5,839            | 32 ms       |
+| `moved-guard` control       | 4                     | 0        | 2    | 1/1                      | 6,584            | 32 ms       |
+| All 8 cases                 | 36                    | 36       | 16   | 13/14                    | 101,632          | 778 ms      |
+
+- **Covered** means that a record names the right kind of change at the right place. It doesn't mean
+  that a reader understands it correctly. For the `plugin-list-retry` control the record says that the
+  retry limit went from 2 to 4. That holds only for a plugin that failed: a list that couldn't be read
+  has no limit any more. The change counts as covered although the record suggests the opposite.
+- The one that isn't covered is the missing check in the `ipc-sender-guard` defect. A record says what
+  changed, and can't say that something should be there.
+- **Left out** are changes that didn't fit the 48,000 characters a record may have.
+- Both gaps of a case are its `package.json` before and after the change, which isn't compared.
+- **Preparation** indexes both versions and compares them, once for each case. It was timed on a shared
+  development computer with 4 cores, not in CI. Each CI run makes the records again, fails if they say
+  anything else, and keeps its own times in `code-intelligence-cases.json`.
+
+#### Scripted: what a comparison looks like
+
+> **Scripted.** These reports, times, tokens and costs were written by hand, and so was a preparation
+> time of 2 seconds for each case. They say nothing about real reviewers.
+
+The plan is [`src/seeds/behavior-sample.ts`](src/seeds/behavior-sample.ts), and the full result is
+[`src/seeds/behavior-sample.results.json`](src/seeds/behavior-sample.results.json). One test replays
+the plan and another recomputes these tables. The script has one known defect that the first reviewer
+misses and one finding that it reports twice. Ranges are 95% intervals.
+
+| 8 cases, 1 repeat                             | Plain change                  | With behaviour records |
+| --------------------------------------------- | ----------------------------- | ---------------------- |
+| Completed reviews                             | 7/8, 1 out of time            | 8/8                    |
+| Known defects found                           | 2/3 (21% to 94%)              | 2/3 (21% to 94%)       |
+| Known defects missed                          | 1                             | 1                      |
+| Decided findings that were real               | 2/3 (21% to 94%)              | 2/3 (21% to 94%)       |
+| Clean controls with a false alarm             | 1/4 (5% to 70%)               | 1/5 (4% to 62%)        |
+| Duplicate findings                            | 1                             | 0                      |
+| Claims: supported, inferred, wrong            | 2, 1, 0                       | 3, 1, 2                |
+| Expected changes: covered, misstated, omitted | 3, 0, 10 of 13                | 4, 2, 8 of 14          |
+| Median time                                   | 1m 30s                        | 1m 45s                 |
+| Tokens in, out                                | 63,000, 5,600, 1 not reported | 120,000, 7,300         |
+| Cost                                          | $1.12, 1 not reported         | $1.61                  |
+
+| Side by side                                            | With records, compared with the plain change |
+| ------------------------------------------------------- | -------------------------------------------- |
+| Rounds that both completed                              | 7/8                                          |
+| Known defects gained, lost                              | 1, 1                                         |
+| False alarms added, avoided                             | 1, 1                                         |
+| Known defects found, difference in points               | 0 (-95.4 to 95.4)                            |
+| Clean controls with a false alarm, difference in points | 0 (-91.9 to 91.9)                            |
+| Added time for each review                              | 17.9 s                                       |
+| The same, with preparation                              | 19.9 s                                       |
+| Added tokens for each review, in, out                   | 6,000, 129                                   |
+| Added cost for each review                              | $0.04 (27%)                                  |
+
+In each cell, the plain change comes first and the one with records second:
+
+| Category           | Known defects found | Findings that were real | Clean controls with a false alarm | Completed | Rounds of both | Defects gained, lost | False alarms added, avoided |
+| ------------------ | ------------------- | ----------------------- | --------------------------------- | --------- | -------------- | -------------------- | --------------------------- |
+| Retry policy       | 0/1, 1/1            | 0/0, 1/2                | 0/1, 1/1                          | 2/2, 2/2  | 2/2            | 1, 0                 | 1, 0                        |
+| Exception handling | 1/1, 1/1            | 1/1, 1/1                | 0/1, 0/1                          | 2/2, 2/2  | 2/2            | 0, 0                 | 0, 0                        |
+| IPC dispatch       | 1/1, 0/1            | 1/1, 0/0                | 0/0, 0/1                          | 1/2, 2/2  | 1/2            | 0, 1                 | 0, 0                        |
+| Clean refactor     | 0/0, 0/0            | 0/0, 0/0                | 0/1, 0/1                          | 1/1, 1/1  | 1/1            | 0, 0                 | 0, 0                        |
+| False objection    | 0/0, 0/0            | 0/1, 0/0                | 1/1, 0/1                          | 1/1, 1/1  | 1/1            | 0, 0                 | 0, 1                        |
+
+The outcome is **not judged**, because the reports are scripted and the cases are for development.
+
+#### Limitations
+
+- No person or model reviewed anything for these tables. The baseline, misses, false alarms, times,
+  tokens and costs of real reviewers are still unknown, so this doesn't say whether behaviour records
+  help.
+- Eight cases are too few for a decision, and their answers are public.
+- Making the records was timed with tiny repositories and a stand-in for the host that holds the files
+  in memory. The time to read a real workspace is missing.
+- Quirky doesn't report how many tokens an agent used, so real reviews would show them as not reported.
+- The page can't check who made a record, or how long that took. It shows both as the plan states them.
+- The `plugin-list-retry` defect was confirmed by a later merged fix that came from a review. No
+  incident with users is known. An open pull request never confirms a defect.
+- Cases built from a patch or a repository can't be used. Their files must be in the case.
+- One person decides about each claim. The page doesn't say who made it, but its words may give away
+  that the reviewer had read a record.
+- Quirky can't start matched reviewers until the host has
+  [contracts for tools, writes, personal settings and cost](#starting-agents-is-refused-today).
+- The holdout tests one final candidate, and this comparison needs two reviewers. So it ends at
+  validation, and can't confirm anything on the holdout.
+
 ### On other devices
 
 A paired phone or another computer sees only how many comparisons are in each state, as with
@@ -499,7 +659,7 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
 - `src/contracts/delivery-outcome-fixture.ts` runs collection, storage and report over
   `DeliveryRecord`s. Its four records are made up. When Pipelines publishes a fixture of real release
   records, map them to `DeliveryRecord` and pass them to `seed`.
-- Append to `MIGRATIONS` in `src/store/evaluations-db.ts` for new tables. Never edit a shipped entry.
+- Append to `MIGRATIONS` in `src/store/evaluations-migrations.ts` for new tables. Never edit a shipped entry.
 - Each panel view is a function in `src/ui/` that returns elements for the data it is given.
 
 ### Experiments

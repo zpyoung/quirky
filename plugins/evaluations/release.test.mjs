@@ -129,21 +129,24 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
   assert.deepEqual(await act({ action: 'verify', caseKey, revision }), { running: false })
   const verified = await invoke('datasets.read', context, { projectKey, view: 'case', caseKey })
   assert.equal(verified.verified, 'passed')
+  assert.deepEqual(await act({ action: 'add-seeds', set: 'behavior' }), { added: 8 })
+  assert.deepEqual(await act({ action: 'add-seeds', set: 'pipeline' }), { added: 0 })
 
-  // The packed plugin also carries the sample, which starts no agent and waits for its owner.
-  const { reviewId } = await invoke('reviews.act', context, { projectKey, action: 'add-sample' })
-  const read = { projectKey, view: 'experiment', reviewId }
-  const { experiment } = await invoke('reviews.read', context, read)
-  assert.equal(experiment.state, 'planned')
-  assert.deepEqual(
-    await invoke('reviews.act', context, {
-      projectKey,
-      action: 'approve',
-      reviewId,
-      planDigest: experiment.planDigest
-    }),
-    { problem: 'no_freeze', detail: null }
-  )
+  // The packed plugin also carries both samples, which start no agent and wait for their owner.
+  for (const sample of ['reviewers', 'behavior']) {
+    const ask = (input) => invoke('reviews.act', context, { projectKey, ...input })
+    const { reviewId } = await ask({ action: 'add-sample', sample })
+    const read = { projectKey, view: 'experiment', reviewId }
+    const { experiment } = await invoke('reviews.read', context, read)
+    assert.equal(experiment.state, 'planned')
+    assert.deepEqual(
+      await ask({ action: 'approve', reviewId, planDigest: experiment.planDigest }),
+      {
+        problem: 'no_freeze',
+        detail: null
+      }
+    )
+  }
 
   await invoke('panel.action', context, { projectKey, action: 'delete' })
   assert.equal((await overview()).observedRuns, 0)

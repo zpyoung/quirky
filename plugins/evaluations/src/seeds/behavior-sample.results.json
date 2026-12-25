@@ -1,0 +1,783 @@
+{
+  "arms": [
+    {
+      "armId": "plain",
+      "name": "Plain change",
+      "all": {
+        "planned": 8,
+        "completed": 7,
+        "notRun": 0,
+        "incomplete": [
+          {
+            "reason": "timed_out",
+            "count": 1
+          }
+        ],
+        "recall": {
+          "count": 2,
+          "of": 3
+        },
+        "recallWithIncomplete": {
+          "count": 2,
+          "of": 3
+        },
+        "precision": {
+          "count": 2,
+          "of": 3
+        },
+        "cleanFalsePositives": {
+          "count": 1,
+          "of": 4
+        },
+        "cleanUndecided": 0,
+        "falseAlarms": 1,
+        "unresolved": 0,
+        "duplicates": 1,
+        "newDefects": 0,
+        "recallBySeverity": [
+          {
+            "severity": "high",
+            "recall": {
+              "count": 2,
+              "of": 2
+            }
+          },
+          {
+            "severity": "medium",
+            "recall": {
+              "count": 0,
+              "of": 1
+            }
+          }
+        ],
+        "severityAgreed": {
+          "count": 2,
+          "of": 2
+        },
+        "time": {
+          "medianMs": 90000,
+          "minMs": 80000,
+          "maxMs": 120000,
+          "totalMs": 1230000
+        },
+        "spend": {
+          "totals": [
+            {
+              "currency": "USD",
+              "micros": "1120000"
+            }
+          ],
+          "quality": "partial"
+        },
+        "recallByRepeat": null,
+        "unsteadyDefects": null
+      },
+      "eligible": null
+    },
+    {
+      "armId": "informed",
+      "name": "With behaviour records",
+      "all": {
+        "planned": 8,
+        "completed": 8,
+        "notRun": 0,
+        "incomplete": [],
+        "recall": {
+          "count": 2,
+          "of": 3
+        },
+        "recallWithIncomplete": {
+          "count": 2,
+          "of": 3
+        },
+        "precision": {
+          "count": 2,
+          "of": 3
+        },
+        "cleanFalsePositives": {
+          "count": 1,
+          "of": 5
+        },
+        "cleanUndecided": 0,
+        "falseAlarms": 1,
+        "unresolved": 0,
+        "duplicates": 0,
+        "newDefects": 0,
+        "recallBySeverity": [
+          {
+            "severity": "high",
+            "recall": {
+              "count": 1,
+              "of": 2
+            }
+          },
+          {
+            "severity": "medium",
+            "recall": {
+              "count": 1,
+              "of": 1
+            }
+          }
+        ],
+        "severityAgreed": {
+          "count": 1,
+          "of": 2
+        },
+        "time": {
+          "medianMs": 105000,
+          "minMs": 95000,
+          "maxMs": 125000,
+          "totalMs": 850000
+        },
+        "spend": {
+          "totals": [
+            {
+              "currency": "USD",
+              "micros": "1610000"
+            }
+          ],
+          "quality": "reported"
+        },
+        "recallByRepeat": null,
+        "unsteadyDefects": null
+      },
+      "eligible": null
+    }
+  ],
+  "combinations": [
+    {
+      "baseId": "plain",
+      "addedId": "informed",
+      "pairs": {
+        "count": 7,
+        "of": 8
+      },
+      "uniqueDefects": 1,
+      "addedCatches": 1,
+      "sharedCatches": 1,
+      "addedFalseAlarms": 1,
+      "addedTimeMs": 850000,
+      "addedSpend": {
+        "totals": [
+          {
+            "currency": "USD",
+            "micros": "1610000"
+          }
+        ],
+        "quality": "reported"
+      }
+    }
+  ],
+  "panels": [],
+  "counts": {
+    "families": 5,
+    "defects": 3,
+    "controls": 5
+  },
+  "exploratory": true,
+  "ended": true,
+  "undecided": 0,
+  "undecidedClaims": 0,
+  "earlierComparisons": 0,
+  "behavior": {
+    "cohort": "scripted",
+    "defects": {
+      "reproduced": 2,
+      "later-fix": 1,
+      "unknown": 0
+    },
+    "erasedCases": 0,
+    "records": {
+      "comparer": "behavior-diff@2",
+      "extractorVersion": 6,
+      "cases": {
+        "count": 8,
+        "of": 8
+      },
+      "coverage": {
+        "count": 13,
+        "of": 14
+      },
+      "characters": {
+        "total": 101632,
+        "largest": 46775
+      },
+      "preparation": {
+        "ms": 16000,
+        "measured": 8,
+        "missing": 0
+      }
+    },
+    "arms": [
+      {
+        "armId": "plain",
+        "name": "Plain change",
+        "planned": 8,
+        "completed": 7,
+        "notRun": 0,
+        "incomplete": [
+          {
+            "reason": "timed_out",
+            "count": 1
+          }
+        ],
+        "recall": {
+          "count": 2,
+          "of": 3,
+          "interval": {
+            "low": 21,
+            "high": 94
+          }
+        },
+        "precision": {
+          "count": 2,
+          "of": 3,
+          "interval": {
+            "low": 21,
+            "high": 94
+          }
+        },
+        "cleanFalsePositives": {
+          "count": 1,
+          "of": 4,
+          "interval": {
+            "low": 5,
+            "high": 70
+          }
+        },
+        "claims": {
+          "supported": 2,
+          "inferred": 1,
+          "wrong": 0
+        },
+        "changes": {
+          "covered": 3,
+          "misstated": 0,
+          "omitted": 10,
+          "of": 13
+        },
+        "tokens": {
+          "input": 63000,
+          "output": 5600,
+          "reported": {
+            "count": 7,
+            "of": 8
+          }
+        }
+      },
+      {
+        "armId": "informed",
+        "name": "With behaviour records",
+        "planned": 8,
+        "completed": 8,
+        "notRun": 0,
+        "incomplete": [],
+        "recall": {
+          "count": 2,
+          "of": 3,
+          "interval": {
+            "low": 21,
+            "high": 94
+          }
+        },
+        "precision": {
+          "count": 2,
+          "of": 3,
+          "interval": {
+            "low": 21,
+            "high": 94
+          }
+        },
+        "cleanFalsePositives": {
+          "count": 1,
+          "of": 5,
+          "interval": {
+            "low": 4,
+            "high": 62
+          }
+        },
+        "claims": {
+          "supported": 3,
+          "inferred": 1,
+          "wrong": 2
+        },
+        "changes": {
+          "covered": 4,
+          "misstated": 2,
+          "omitted": 8,
+          "of": 14
+        },
+        "tokens": {
+          "input": 120000,
+          "output": 7300,
+          "reported": {
+            "count": 8,
+            "of": 8
+          }
+        }
+      }
+    ],
+    "categories": [
+      {
+        "category": "retry-policy",
+        "cases": 2,
+        "arms": [
+          {
+            "armId": "plain",
+            "planned": 2,
+            "completed": 2,
+            "notRun": 0,
+            "incomplete": [],
+            "recall": {
+              "count": 0,
+              "of": 1,
+              "interval": {
+                "low": 0,
+                "high": 79
+              }
+            },
+            "precision": {
+              "count": 0,
+              "of": 0,
+              "interval": null
+            },
+            "cleanFalsePositives": {
+              "count": 0,
+              "of": 1,
+              "interval": {
+                "low": 0,
+                "high": 79
+              }
+            }
+          },
+          {
+            "armId": "informed",
+            "planned": 2,
+            "completed": 2,
+            "notRun": 0,
+            "incomplete": [],
+            "recall": {
+              "count": 1,
+              "of": 1,
+              "interval": {
+                "low": 21,
+                "high": 100
+              }
+            },
+            "precision": {
+              "count": 1,
+              "of": 2,
+              "interval": {
+                "low": 9,
+                "high": 91
+              }
+            },
+            "cleanFalsePositives": {
+              "count": 1,
+              "of": 1,
+              "interval": {
+                "low": 21,
+                "high": 100
+              }
+            }
+          }
+        ],
+        "pairs": {
+          "count": 2,
+          "of": 2
+        },
+        "gainedDefects": 1,
+        "lostDefects": 0,
+        "addedFalseAlarms": 1,
+        "avoidedFalseAlarms": 0
+      },
+      {
+        "category": "exception-handling",
+        "cases": 2,
+        "arms": [
+          {
+            "armId": "plain",
+            "planned": 2,
+            "completed": 2,
+            "notRun": 0,
+            "incomplete": [],
+            "recall": {
+              "count": 1,
+              "of": 1,
+              "interval": {
+                "low": 21,
+                "high": 100
+              }
+            },
+            "precision": {
+              "count": 1,
+              "of": 1,
+              "interval": {
+                "low": 21,
+                "high": 100
+              }
+            },
+            "cleanFalsePositives": {
+              "count": 0,
+              "of": 1,
+              "interval": {
+                "low": 0,
+                "high": 79
+              }
+            }
+          },
+          {
+            "armId": "informed",
+            "planned": 2,
+            "completed": 2,
+            "notRun": 0,
+            "incomplete": [],
+            "recall": {
+              "count": 1,
+              "of": 1,
+              "interval": {
+                "low": 21,
+                "high": 100
+              }
+            },
+            "precision": {
+              "count": 1,
+              "of": 1,
+              "interval": {
+                "low": 21,
+                "high": 100
+              }
+            },
+            "cleanFalsePositives": {
+              "count": 0,
+              "of": 1,
+              "interval": {
+                "low": 0,
+                "high": 79
+              }
+            }
+          }
+        ],
+        "pairs": {
+          "count": 2,
+          "of": 2
+        },
+        "gainedDefects": 0,
+        "lostDefects": 0,
+        "addedFalseAlarms": 0,
+        "avoidedFalseAlarms": 0
+      },
+      {
+        "category": "ipc-dispatch",
+        "cases": 2,
+        "arms": [
+          {
+            "armId": "plain",
+            "planned": 2,
+            "completed": 1,
+            "notRun": 0,
+            "incomplete": [
+              {
+                "reason": "timed_out",
+                "count": 1
+              }
+            ],
+            "recall": {
+              "count": 1,
+              "of": 1,
+              "interval": {
+                "low": 21,
+                "high": 100
+              }
+            },
+            "precision": {
+              "count": 1,
+              "of": 1,
+              "interval": {
+                "low": 21,
+                "high": 100
+              }
+            },
+            "cleanFalsePositives": {
+              "count": 0,
+              "of": 0,
+              "interval": null
+            }
+          },
+          {
+            "armId": "informed",
+            "planned": 2,
+            "completed": 2,
+            "notRun": 0,
+            "incomplete": [],
+            "recall": {
+              "count": 0,
+              "of": 1,
+              "interval": {
+                "low": 0,
+                "high": 79
+              }
+            },
+            "precision": {
+              "count": 0,
+              "of": 0,
+              "interval": null
+            },
+            "cleanFalsePositives": {
+              "count": 0,
+              "of": 1,
+              "interval": {
+                "low": 0,
+                "high": 79
+              }
+            }
+          }
+        ],
+        "pairs": {
+          "count": 1,
+          "of": 2
+        },
+        "gainedDefects": 0,
+        "lostDefects": 1,
+        "addedFalseAlarms": 0,
+        "avoidedFalseAlarms": 0
+      },
+      {
+        "category": "clean-refactor",
+        "cases": 1,
+        "arms": [
+          {
+            "armId": "plain",
+            "planned": 1,
+            "completed": 1,
+            "notRun": 0,
+            "incomplete": [],
+            "recall": {
+              "count": 0,
+              "of": 0,
+              "interval": null
+            },
+            "precision": {
+              "count": 0,
+              "of": 0,
+              "interval": null
+            },
+            "cleanFalsePositives": {
+              "count": 0,
+              "of": 1,
+              "interval": {
+                "low": 0,
+                "high": 79
+              }
+            }
+          },
+          {
+            "armId": "informed",
+            "planned": 1,
+            "completed": 1,
+            "notRun": 0,
+            "incomplete": [],
+            "recall": {
+              "count": 0,
+              "of": 0,
+              "interval": null
+            },
+            "precision": {
+              "count": 0,
+              "of": 0,
+              "interval": null
+            },
+            "cleanFalsePositives": {
+              "count": 0,
+              "of": 1,
+              "interval": {
+                "low": 0,
+                "high": 79
+              }
+            }
+          }
+        ],
+        "pairs": {
+          "count": 1,
+          "of": 1
+        },
+        "gainedDefects": 0,
+        "lostDefects": 0,
+        "addedFalseAlarms": 0,
+        "avoidedFalseAlarms": 0
+      },
+      {
+        "category": "false-objection",
+        "cases": 1,
+        "arms": [
+          {
+            "armId": "plain",
+            "planned": 1,
+            "completed": 1,
+            "notRun": 0,
+            "incomplete": [],
+            "recall": {
+              "count": 0,
+              "of": 0,
+              "interval": null
+            },
+            "precision": {
+              "count": 0,
+              "of": 1,
+              "interval": {
+                "low": 0,
+                "high": 79
+              }
+            },
+            "cleanFalsePositives": {
+              "count": 1,
+              "of": 1,
+              "interval": {
+                "low": 21,
+                "high": 100
+              }
+            }
+          },
+          {
+            "armId": "informed",
+            "planned": 1,
+            "completed": 1,
+            "notRun": 0,
+            "incomplete": [],
+            "recall": {
+              "count": 0,
+              "of": 0,
+              "interval": null
+            },
+            "precision": {
+              "count": 0,
+              "of": 0,
+              "interval": null
+            },
+            "cleanFalsePositives": {
+              "count": 0,
+              "of": 1,
+              "interval": {
+                "low": 0,
+                "high": 79
+              }
+            }
+          }
+        ],
+        "pairs": {
+          "count": 1,
+          "of": 1
+        },
+        "gainedDefects": 0,
+        "lostDefects": 0,
+        "addedFalseAlarms": 0,
+        "avoidedFalseAlarms": 1
+      }
+    ],
+    "paired": {
+      "pairs": {
+        "count": 7,
+        "of": 8
+      },
+      "gainedDefects": 1,
+      "lostDefects": 1,
+      "addedFalseAlarms": 1,
+      "avoidedFalseAlarms": 1,
+      "recall": {
+        "estimate": 0,
+        "low": -95.4,
+        "high": 95.4
+      },
+      "cleanFalsePositives": {
+        "estimate": 0,
+        "low": -91.9,
+        "high": 91.9
+      },
+      "addedMs": {
+        "review": {
+          "value": 17857.14285714286,
+          "measured": {
+            "count": 7,
+            "of": 7
+          }
+        },
+        "withPreparation": {
+          "value": 19857.14285714286,
+          "measured": {
+            "count": 7,
+            "of": 7
+          }
+        }
+      },
+      "addedTokens": {
+        "input": {
+          "value": 6000,
+          "measured": {
+            "count": 7,
+            "of": 7
+          }
+        },
+        "output": {
+          "value": 128.57142857142858,
+          "measured": {
+            "count": 7,
+            "of": 7
+          }
+        }
+      },
+      "addedCost": {
+        "currency": "USD",
+        "micros": {
+          "value": 42857,
+          "measured": {
+            "count": 7,
+            "of": 7
+          }
+        },
+        "percent": {
+          "value": 26.785714285714285,
+          "measured": {
+            "count": 7,
+            "of": 7
+          }
+        }
+      }
+    },
+    "promotion": {
+      "outcome": "not-judged",
+      "reasons": ["scripted", "development"],
+      "criteria": [
+        {
+          "id": "recall",
+          "limit": 5,
+          "value": 0,
+          "result": "open"
+        },
+        {
+          "id": "clean-false-positives",
+          "limit": 5,
+          "value": 0,
+          "result": "open"
+        },
+        {
+          "id": "time",
+          "limit": 2,
+          "value": 0.330952380952381,
+          "result": "met"
+        },
+        {
+          "id": "cost",
+          "limit": 50,
+          "value": 26.785714285714285,
+          "result": "met"
+        },
+        {
+          "id": "wrong-claims",
+          "limit": 10,
+          "value": 33.33333333333333,
+          "result": "missed"
+        }
+      ]
+    }
+  }
+}

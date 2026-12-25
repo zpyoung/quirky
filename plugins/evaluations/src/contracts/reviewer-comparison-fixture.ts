@@ -1,5 +1,6 @@
 import { contentDigest, type EvaluationCase } from '../dataset/evaluation-case'
 import type { Partition } from '../dataset/family-partitions'
+import { judgeBehavior } from '../reviews/claim-judgement'
 import { recordedReviewer } from '../reviews/recorded-reviewer'
 import { decideFinding, judgeExperiment, nextUndecided } from '../reviews/review-judgement'
 import { parseReviewPlan, type Recording, type ReviewPlan } from '../reviews/review-plan'
@@ -10,7 +11,7 @@ import { ReviewStore } from '../reviews/review-store'
 import type { Reviewer } from '../reviews/reviewer'
 import { openDatasetFixture } from './dataset-fixture'
 
-const arm = (id: string, prompt: string) => ({
+export const reviewerArm = (id: string, prompt: string) => ({
   id,
   name: `Reviewer ${id}`,
   prompt,
@@ -28,7 +29,7 @@ export function comparisonPlan(changes: Partial<ReviewPlan> = {}): ReviewPlan {
     version: 1,
     name: 'Prompt a or prompt b',
     purpose: 'search',
-    arms: [arm('a', 'Review the change.'), arm('b', 'Review the change twice.')],
+    arms: [reviewerArm('a', 'Review the change.'), reviewerArm('b', 'Review the change twice.')],
     change: { setting: 'prompt', why: 'Does looking twice help?' },
     repeats: 1,
     eligible: null,
@@ -66,9 +67,19 @@ export const recorded = (recordings: Recording[]): ReviewPlan['runner'] => ({
 /** Frozen cases and the code that compares reviewers on them. */
 export async function openComparisonFixture(
   cases: readonly [EvaluationCase, Partition][],
-  { reviewer, now }: { reviewer?: Reviewer; now?: () => number } = {}
+  {
+    reviewer,
+    now,
+    pick,
+    directory
+  }: {
+    reviewer?: Reviewer
+    now?: () => number
+    pick?: (below: number) => number
+    directory?: string
+  } = {}
 ) {
-  const datasets = await openDatasetFixture()
+  const datasets = await openDatasetFixture(directory)
   for (const [value] of cases) {
     datasets.admit(value)
   }
@@ -83,21 +94,26 @@ export async function openComparisonFixture(
     datasets,
     store,
     ({ reviewId }) => reviewer ?? recordedReviewer(store.recordings(reviewId)),
-    now
+    now,
+    pick
   )
   const judge = (reviewId: string) =>
     judgeExperiment(datasets.experiments, store, store.get(reviewId))
+  const behavior = (reviewId: string) =>
+    judgeBehavior(datasets.experiments, store, store.get(reviewId))
   return {
     ...datasets,
     store,
     runs,
     judge,
+    behavior,
     approve(plan: ReviewPlan): string {
       const reviewId = store.add(plan, [], 'owner')
       runs.approve(reviewId, store.get(reviewId).planDigest, 'owner')
       return reviewId
     },
-    results: (reviewId: string) => reviewResults(store.get(reviewId), judge(reviewId)),
+    results: (reviewId: string) =>
+      reviewResults(store.get(reviewId), judge(reviewId), behavior(reviewId)),
     /** Every finding that no rule could place turns out to be wrong. */
     rejectUndecided(reviewId: string): void {
       let { next } = nextUndecided(store.get(reviewId), judge(reviewId))
