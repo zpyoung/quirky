@@ -4,6 +4,7 @@ import { SAVED_BUILD_ADDRESS } from '../../packages/plugin-sdk/live-resources-fi
 import { PLUGIN_LIVE_RESOURCES_CAPABILITY } from '../host-runtime-capabilities'
 import {
   PairedResourceFollower,
+  type PairedResourceHandlers,
   type PairedResourcePort,
   type PairedResourceState
 } from './paired-resource-follower'
@@ -18,8 +19,9 @@ const READY = {
 }
 const HOST_AHEAD_MS = 3_600_000
 
-let subscribed: { params: unknown; handlers: Parameters<PairedResourcePort['subscribe']>[2] }[]
+let subscribed: { params: unknown; handlers: PairedResourceHandlers }[]
 let acknowledged: unknown[]
+let releases: number
 let isHeld: boolean
 let isReachable: boolean
 let states: PairedResourceState[]
@@ -54,6 +56,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ now: 1_000_000 })
   subscribed = []
   acknowledged = []
+  releases = 0
   states = []
   onState = (state) => states.push(state)
   isHeld = true
@@ -65,13 +68,15 @@ beforeEach(async () => {
       }
       return [PLUGIN_LIVE_RESOURCES_CAPABILITY]
     },
-    async request(method, params) {
-      if (method === 'plugins.liveResources.acknowledge') {
-        acknowledged.push(params)
-      }
+    async acknowledge(params) {
+      acknowledged.push(params)
       return { held: isHeld }
     },
-    async subscribe(_method, params, handlers) {
+    async release() {
+      releases += 1
+      return { released: true }
+    },
+    async subscribe(params, handlers) {
       subscribed.push({ params, handlers })
       return { unsubscribe: () => {} }
     }
@@ -140,4 +145,30 @@ it('stops showing a view at its expiry while the host is away, whatever its cloc
   expect(states.at(-1)).toHaveProperty('view.cursor.revision', 1)
   await vi.advanceTimersByTimeAsync(1_000)
   expect(states.at(-1)).toMatchObject({ status: 'connecting', view: null })
+})
+
+it('ends the stream while out of sight, then asks to continue from what it holds', async () => {
+  follower.pause()
+  expect(releases).toBe(1)
+  subscribed.at(-1)?.handlers.onClose()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(subscribed).toHaveLength(1)
+  expect(acknowledged).toHaveLength(1)
+
+  follower.resume()
+  expect(states.at(-1)).toMatchObject({ status: 'connecting', view: { cursor: { revision: 1 } } })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(resumeSent()).toMatchObject(RESUME_AT_1)
+  receive(READY)
+  expect(states.at(-1)).toMatchObject({ status: 'connecting', view: null })
+})
+
+it('forgets a view that expires out of sight, without a request', async () => {
+  follower.pause()
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(states.at(-1)).toMatchObject({ status: 'connecting', view: null })
+  expect(subscribed).toHaveLength(1)
+  follower.resume()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(resumeSent()).not.toHaveProperty('resume')
 })

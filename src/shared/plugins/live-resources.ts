@@ -1,5 +1,4 @@
 import { z } from 'zod'
-// Types only: phones bundle this module, and their bundler can't see the SDK folder.
 import type { ResourceFrame } from '../../packages/plugin-sdk/live-resources'
 import type { PluginCapabilityKind } from './plugin-capabilities'
 import { projectScope } from './project-catalog'

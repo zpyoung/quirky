@@ -164,6 +164,27 @@ describe('reconnecting', () => {
     ])
   })
 
+  it('reads nothing while out of sight, then asks whether what it holds still counts', async () => {
+    const view = followPaired(phone)
+    await settle()
+    view.pause()
+    await settle(0)
+    expect(vi.getTimerCount()).toBe(1) // The view's own expiry.
+    view.resume()
+    await settle()
+    expect(phone.sent.findLast(({ type }) => type === 'ready')).toMatchObject({ resumed: true })
+    expect(phone.sent.at(-1)).toMatchObject({ frame: { kind: 'change', changed: [] } })
+
+    view.pause()
+    const [reads, frames] = [host.calls.length, phone.frames().length]
+    await commit(PASSED)
+    expect(host.calls).toHaveLength(reads)
+    expect(phone.frames()).toHaveLength(frames)
+    view.resume()
+    await settle()
+    expect(view.build()).toEqual(PASSED)
+  })
+
   it('sends a fresh snapshot when the changes it missed are gone', async () => {
     const view = followPaired(phone)
     await settle()
@@ -304,6 +325,18 @@ describe('rights', () => {
     phone.isDown = false
     const before = phone.sent.length
     await settle(RECONNECT_MS)
+    expect(phone.sent.slice(before)).toEqual([])
+    expect(view.last()).toEqual({ status: 'closed', reason: 'revoked' })
+  })
+
+  it('drops what it held out of sight once it may not read it any more', async () => {
+    const view = followPaired(phone)
+    await settle()
+    view.pause()
+    allow({ laptop: [PROJECT] })
+    const before = phone.sent.length
+    view.resume()
+    await settle()
     expect(phone.sent.slice(before)).toEqual([])
     expect(view.last()).toEqual({ status: 'closed', reason: 'revoked' })
   })

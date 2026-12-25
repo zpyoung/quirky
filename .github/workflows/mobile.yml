@@ -14,6 +14,8 @@ on:
       # recordings and the host params check, so any shared edit can move a golden or break mobile's
       # typecheck. Why the root lockfile: those modules resolve their packages from the root install.
       - 'src/shared/**'
+      # Phones bundle the frame rules for live plugin resources from the SDK.
+      - 'src/packages/plugin-sdk/**'
       # Mobile's Node RPC recording tools import this package.
       - 'src/packages/process-host/**'
       - 'pnpm-lock.yaml'
@@ -67,6 +69,7 @@ on:
     paths:
       - 'mobile/**'
       - 'src/shared/**'
+      - 'src/packages/plugin-sdk/**'
       - 'src/packages/process-host/**'
       - 'pnpm-lock.yaml'
       - 'src/main/agent-launch/**'
