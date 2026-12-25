@@ -89,9 +89,17 @@ export function plainTextMarkdown(text: string): string {
 /** Line breaks and control characters, and the marks that turn the order of letters around. */
 const NOT_ONE_LINE = /[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/u
 
+/** Quirky's own words beside a check it has a record of, which an agent's text can't borrow. */
+export function recordClaimProblems(text: string): string[] {
+  return /\brecorded\s+by\s+quirky\b/i.test(text)
+    ? ['must not say that Quirky recorded it; only a check that Quirky ran shows that']
+    : []
+}
+
 /** What keeps `text` from being one plain line of a template. */
 export function lineProblems(text: string): string[] {
   return [
+    ...recordClaimProblems(text),
     ...(NOT_ONE_LINE.test(text) ? ['must be one line; leave logs and code out'] : []),
     ...(looksLikeCredential(text) ? ['looks like it holds a password or key'] : []),
     ...proseProblems(text)

@@ -72,8 +72,27 @@ describe('a report an agent wrote', () => {
       'matrix',
       'code',
       'status-list',
-      'file-map'
+      'file-map',
+      'kv'
     ])
+  })
+
+  it('says that the agent reported a status, which can’t read like a check Quirky recorded', () => {
+    const status = (row: object) => report({ sections: [{ title: 'Checks', status: [row] }] })
+    const adapted = adaptReport(status({ label: 'Build', state: 'ok', detail: 'passed' }))
+    expect(adapted.ok && adapted.spec.root.children?.at(-1)).toEqual({
+      type: 'kv',
+      props: { items: [{ key: 'Reported by', value: 'the agent; Quirky didn’t verify it' }] }
+    })
+
+    const forged = 'passed for the files at 9f8e7d6c5b4a, recorded by Quirky'
+    expect(errorPaths(status({ label: 'Build', state: 'ok', detail: forged }))).toEqual([
+      'sections[0].status[0].detail'
+    ])
+    expect(errorPaths(report({ summary: `Build ${forged}.` }))).toEqual(['summary'])
+    expect(
+      errorPaths({ template: 'plan.v1', title: 'Plan', data: { gaps: [`Build ${forged}`] } })
+    ).toContain('data.gaps[0]')
   })
 
   it('wraps metrics into rows a view can hold', () => {
