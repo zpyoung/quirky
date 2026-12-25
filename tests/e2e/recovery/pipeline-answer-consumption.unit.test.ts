@@ -7,6 +7,7 @@ import type { Loss } from './exit-boundaries'
 import { FOLDER_PROJECT, recoveryHosts, type PluginRecoveryHost } from './plugin-recovery-host'
 import {
   advanceStage,
+  boundLaunch,
   answerOnlyDecision,
   callWorkstreams,
   createPipeline,
@@ -553,7 +554,13 @@ it('replaces an approval given after the lease expired on a commit that has move
       method: 'call',
       projectKey,
       name: 'stage_verdict',
-      input: { runId, stageId: 'tech-spec', status: 'pass', summary: 'Looks right.' }
+      input: {
+        runId,
+        stageId: 'tech-spec',
+        launch: boundLaunch(host, projectKey, runId, 'tech-spec'),
+        status: 'pass',
+        summary: 'Looks right.'
+      }
     },
     LOCAL_WORKTREE.caller
   )

@@ -23,6 +23,9 @@ records it before the effect and refuses to repeat an effect whose answer it doe
   saved, asked again under the same id and never reported as an agent at work, and its stage can't be advanced
   meanwhile. **Fixture**:
   [worker-launch-exits.unit.test.ts](../../tests/e2e/recovery/worker-launch-exits.unit.test.ts).
+- **Stopping a one-off stops its agent before its workspace is freed.** While the host can't confirm the stop,
+  the run stays stopped, the workspace stays held and the release is retried. **Fixture**:
+  [one-off-stop.unit.test.ts](../../tests/e2e/recovery/one-off-stop.unit.test.ts).
 
 ## Four things that recover separately
 
@@ -116,21 +119,21 @@ whose agent isn't confirmed yet. **Read**
 | Stable key          | `(project_key, operation_id, kind)`. A stage's agent launches under an id hashed from its run, stage, attempt, round and role                                                                                                                                                                                                                                                                                                                                                                  |
 | Write order         | One-off receipt lookup → start intent → validation → Workstreams scope → run applied ([coordinator](../../plugins/pipelines/src/one-off/one-off-coordinator.ts)). For a stage agent: launch intent → Workstreams → session and intent settled together ([stage launch](../../plugins/pipelines/src/engine/stage-launch.ts)). For an answer: run saved → scope report and release if it finished → cursor saved. For a decision: request saved on the run → Workstreams → card saved on the run |
 | Lease or generation | Run revision, and the Workstreams scope lease                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Recovery entry      | `job.tick` in the [worker](../../plugins/pipelines/src/worker.ts). It starts the agent a running one-off still lacks, under the same launch id, sends any running run's saved decision request again, and reads new answers                                                                                                                                                                                                                                                                    |
+| Recovery entry      | `job.tick` in the [worker](../../plugins/pipelines/src/worker.ts). It starts the agent a running one-off still lacks, under the same launch id, sends any running run's saved decision request again, retries the release of any ended run Workstreams hasn't confirmed, and reads new answers                                                                                                                                                                                                 |
 | Observations        | [Scope events](../../plugins/pipelines/src/worker-scope-events.ts) from Workstreams, read from a saved cursor. Nothing looks up a launch whose answer was lost except by sending the saved request again                                                                                                                                                                                                                                                                                       |
 | Terminal states     | Completed, stopped                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 ### Workstreams
 
-|                     |                                                                                                                                                                                                                                                                                                                             |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Storage owner       | The Workstreams plugin's records, receipts and scopes                                                                                                                                                                                                                                                                       |
-| Stable key          | The operation id. A stage worker launches as `scope-worker:<operation>` and an orchestrator as `<operation>:orchestrator`                                                                                                                                                                                                   |
-| Write order         | For a stage worker: receipt lookup → lease → request noted → earlier stage agent ended → worker limit → launch → session and receipt saved together ([worker start](../../plugins/workstreams/src/providers/scope-worker-start.ts)). For a new Workstream: the row and receipt commit first, then the orchestrator launches |
-| Lease or generation | 60-minute [scope lease](../../plugins/workstreams/src/providers/scope-lease-ops.ts), and the host's execution lease, which is only in memory. A one-off's lease is renewed when it is next used, unless a newer lease replaced it or it was released                                                                        |
-| Recovery entry      | `job.tick`, which delivers settled answers again under a stable delivery id, asks open questions again after a restart and acknowledges each owner answer it has saved                                                                                                                                                      |
-| Observations        | The host's session records and the approval broker's events. An accepted owner answer stays on the host's Needs you item until it is acknowledged                                                                                                                                                                           |
-| Terminal states     | Closed. A decision ends as `settled`                                                                                                                                                                                                                                                                                        |
+|                     |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage owner       | The Workstreams plugin's records, receipts and scopes                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Stable key          | The operation id. A stage worker launches as `scope-worker:<operation>` and an orchestrator as `<operation>:orchestrator`                                                                                                                                                                                                                                                                                                                                                         |
+| Write order         | For a stage worker: receipt lookup → lease → request noted → earlier stage agent ended → worker limit → launch → session and receipt saved together ([worker start](../../plugins/workstreams/src/providers/scope-worker-start.ts)). For a stopped one-off: agents stopped → host lease, claim and scope released ([release](../../plugins/workstreams/src/providers/scope-lease-ops.ts)). For a new Workstream: the row and receipt commit first, then the orchestrator launches |
+| Lease or generation | 60-minute [scope lease](../../plugins/workstreams/src/providers/scope-lease-ops.ts), and the host's execution lease, which is only in memory. A one-off's lease is renewed when it is next used, unless a newer lease replaced it or it was released                                                                                                                                                                                                                              |
+| Recovery entry      | `job.tick`, which delivers settled answers again under a stable delivery id, asks open questions again after a restart, acknowledges each owner answer it has saved and [retries saved agent stops](../../plugins/workstreams/src/providers/scope-worker-stop.ts)                                                                                                                                                                                                                 |
+| Observations        | The host's session records and the approval broker's events. An accepted owner answer stays on the host's Needs you item until it is acknowledged                                                                                                                                                                                                                                                                                                                                 |
+| Terminal states     | Closed. A decision ends as `settled`                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ### Bots
 
@@ -362,7 +365,11 @@ sessions.
 
 [one-off-binding.unit.test.ts](../../tests/e2e/recovery/one-off-binding.unit.test.ts) covers repeated starts,
 changed input, a run that moves, stops or loses its grant while its agent starts, and which agent may hand a
-stage over. A one-off's agent names the launch id from its brief in `stage_advance` and `stage_verdict`. That
+stage over.
+[one-off-stop.unit.test.ts](../../tests/e2e/recovery/one-off-stop.unit.test.ts) covers stopping a one-off: its
+agent is stopped before its workspace is freed, a stop that fails keeps the workspace held until a later tick,
+and an agent that started during the stop is stopped later.
+A one-off's agent names the launch id from its brief in `stage_advance` and `stage_verdict`. That
 shows which launch the call claims to come from. It doesn't prove who is calling, and runs saved by an earlier
 release aren't checked.
 
@@ -412,13 +419,22 @@ Observed by a fixture or test and left as they are:
   `plugin-sessions.json` keeps the last 5000 launches. Past either, the owner stops the run and checks the
   running agents. **Read**.
 - **Stopping a run whose launch is unanswered may leave an agent running** if the host exited after starting it,
-  because nothing names that session. A run that stops or loses its grant while the host is still up closes it,
-  and the host then forgets the launch, so the same request starts a new agent. **Read** for the first,
-  **Fixture** for the second.
-- **The direct Workstream scope has no way to stop one worker.** An agent that starts after its stage moved on
-  is not bound. Its Workstream closes it with the scope or before a one-off's next agent only if the launch was
-  answered. Because of that a one-off stage can't be advanced while its launch is unanswered. A stage in an
-  attached Workstream still can, and its agent keeps running until someone stops it. **Read**.
+  because nothing names that session and no host call says which session an earlier launch started. A run that
+  stops or loses its grant while the host is still up closes it, and the host then forgets the launch, so the
+  same request starts a new agent. **Read** for the first, **Fixture** for the second.
+- **Deleting a worktree does not stop a one-off.** Nothing tells its Workstream, so the run stays running and
+  keeps its claim until the owner stops it. Only a workspace detached from its scope ends the run as removed; it
+  is then freed even if the agent can't be stopped, and Workstreams keeps asking the host once a tick. **Read**.
+- **The direct Workstream scope has no request to stop one worker.** An agent that starts after its stage moved
+  on is not bound. Its Workstream closes it when a one-off is stopped, or before a one-off's next agent, only if
+  the launch was answered. Because of that a one-off stage can't be advanced while its launch is unanswered. A
+  stage in an attached Workstream still can, and stopping its run leaves its agents running, since the
+  Workstream owns them. **Read**.
+- **A finished run leaves its last agent open.** Only stopping a one-off, or detaching its workspace, stops its
+  agents. **Fixture**: [one-off-stop.unit.test.ts](../../tests/e2e/recovery/one-off-stop.unit.test.ts).
+- **A saved stop is dropped once a Workstream takes the agent on.** An agent that could not be stopped, and was
+  then attached to a Workstream as a worker, stays open there. **Fixture**:
+  [one-off-stop.unit.test.ts](../../tests/e2e/recovery/one-off-stop.unit.test.ts).
 - **A Workstream whose host exits during startup** reads as active, with no session and no reason, until its owner
   restarts it. That restart can start a second session, as described above.
 - **A saved Issues workflow can't start a Workstream.** It sends `worktreeName` and `branchName`, which the

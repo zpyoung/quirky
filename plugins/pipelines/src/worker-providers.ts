@@ -115,6 +115,7 @@ export function registerProviderCommands(
       history: RunHistoryStore,
       projectKey: string
     ) => Promise<void>
+    resumedAt: () => number | null
   }
 ): void {
   const singleProject = (context: Context, approved: Set<string>): string => {
@@ -456,9 +457,17 @@ export function registerProviderCommands(
         return { state: 'gone' }
       }
       if (latest.status === 'running') {
-        const launch = oneOffLaunchState(opened.runs, opened.runs.getRun(projectKey, latest.runId))
+        const run = opened.runs.getRun(projectKey, latest.runId)
+        const launch = oneOffLaunchState(opened.runs, run)
+        // still pending after a tick tried it, minutes on, is stuck; time Quirky was closed isn't.
+        const resumedAt = deps.resumedAt()
+        const stuck =
+          launch?.state === 'pending' &&
+          run &&
+          resumedAt !== null &&
+          resumedAt - Date.parse(run.updatedAt) > 180_000
         const attention =
-          launch?.state === 'unknown'
+          launch?.state === 'unknown' || stuck
             ? UNCONFIRMED_LAUNCH
             : launch?.state === 'refused'
               ? `The stage agent did not start: ${launch.reason}`

@@ -2,7 +2,6 @@ import { definePlugin, type Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { pipelineDefinitionSchema } from './domain/pipeline-schema'
 import { PipelineRunStore } from './engine/run-store'
-import type { RunHistoryStore } from './history/run-history'
 import { withStageCompletions } from './history/stage-completion'
 import { declaredTestInput } from './gates/declared-test'
 import { syncProjectUsage } from './history/usage-sync'
@@ -372,6 +371,8 @@ export default definePlugin({
     registry.command('panel.read', handlePanelRead)
     registry.command('panel.action', handlePanelAction)
     registry.command('tools.dispatch', handleTools)
+    // when this worker last finished trying the running stages again.
+    let resumedAt: number | null = null
     registry.command('job.tick', async (context, rawInput) => {
       const parsed = z
         .object({ lease: z.object({ jobId: z.string(), token: z.string() }) })
@@ -438,6 +439,7 @@ export default definePlugin({
                 })
               )
             }
+            resumedAt = Date.now()
             // timed from here, so a slow workstream provider can't use up usage's share.
             const usageDeadline = Date.now() + 5_000
             const usageContext: Context = {
@@ -468,7 +470,8 @@ export default definePlugin({
     registerProviderCommands(registry, {
       openContextDb,
       requireProject,
-      syncProjectUsage
+      syncProjectUsage,
+      resumedAt: () => resumedAt
     })
   },
   dispose() {

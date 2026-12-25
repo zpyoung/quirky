@@ -62,7 +62,8 @@ function setup(projects?: Context['projects']) {
         }
         return key
       },
-      syncProjectUsage: async () => {}
+      syncProjectUsage: async () => {},
+      resumedAt: () => null
     }
   )
   const invoke = (name: string, input: unknown) => {

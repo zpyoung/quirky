@@ -6,18 +6,33 @@ import { finalizeTerminalRun } from './engine/stage-transitions'
 import { withinScopeSyncDeadline } from './scope-sync-deadline'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
 
+function boundedCleanup(scope: WorkstreamsScopePort, deadline: number): WorkstreamsScopePort {
+  return {
+    ...scope,
+    // the report takes the smaller share, so a slow one can't leave the release unasked.
+    report: (projectKey, request) =>
+      withinScopeSyncDeadline(Date.now() + Math.min(1_000, (deadline - Date.now()) / 2), () =>
+        scope.report(projectKey, request)
+      ),
+    release: (projectKey, request) =>
+      withinScopeSyncDeadline(deadline, () => scope.release(projectKey, request))
+  }
+}
+
 /** Delivers saved Workstream answers and lifecycle events without replaying the whole feed. */
 export async function syncScopeEvents(
   projectKey: string,
   deps: { runs: PipelineRunStore; engine: PipelineEngine; scope: WorkstreamsScopePort },
   deadline: number
 ): Promise<void> {
+  // half the time is for cleanup, and no one run gets all of it, so answers are still read.
+  const cleanupDeadline = Date.now() + (deadline - Date.now()) / 2
   for (const run of deps.runs.listPendingFinalizations(projectKey)) {
-    if (Date.now() >= deadline) {
-      return
+    if (Date.now() >= cleanupDeadline) {
+      break
     }
     await finalizeTerminalRun(
-      deps.scope,
+      boundedCleanup(deps.scope, Math.min(cleanupDeadline, Date.now() + 3_000)),
       run,
       run.status === 'completed'
         ? 'finished'

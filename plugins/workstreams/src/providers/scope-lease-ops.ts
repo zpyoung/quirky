@@ -11,6 +11,13 @@ import {
 import type { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import type { ScopeLeaseRecord, WorkstreamRecord } from '../domain/workstream-types'
 import type { WorkstreamsDb } from '../store/workstreams-db'
+import type { ScopeProviderPorts } from './scope-provider'
+import {
+  liveWorkerIds,
+  markWorkersStopped,
+  oweWorkerStop,
+  stopWorkerSession
+} from './scope-worker-stop'
 
 const LEASE_TTL_MS = 60 * 60 * 1000
 
@@ -238,12 +245,18 @@ export async function acquireScopeLease(
 
 export async function releaseScopeLease(
   db: WorkstreamsDb,
-  executionLeases: Context['executionLeases'] | undefined,
+  { sessions, executionLeases }: ScopeProviderPorts,
   nowMs: () => number,
   projectKey: string,
   rawInput: unknown
 ): Promise<ScopeReleaseResult> {
   const params = scopeReleaseParams.parse(rawInput)
+  const answer = (status: 'released' | 'already_released'): ScopeReleaseResult =>
+    scopeReleaseResult.parse({
+      status,
+      operationId: params.operationId,
+      workspacePreserved: true
+    })
   const lease = db.getLease(params.leaseId)
   if (
     !lease ||
@@ -259,26 +272,67 @@ export async function releaseScopeLease(
     })
   }
   if (lease.releasedAt !== null) {
-    return scopeReleaseResult.parse({
-      status: 'already_released',
+    return answer('already_released')
+  }
+  /** The one-off this release ends, unless it was reopened or a newer lease has it. */
+  const endedScope = () => {
+    const ws = lease.restricted ? db.getWorkstream(projectKey, lease.scopeId) : null
+    return ws &&
+      ws.status !== 'archived' &&
+      ws.lifecycleEpoch === lease.lifecycleEpoch &&
+      !db.hasNewerUnreleasedLease(ws.id, lease.leaseId)
+      ? ws
+      : null
+  }
+  const stopsAgents = params.outcome === 'stopped' || params.outcome === 'worktree-removed'
+  // a removed workspace leaves its claim nothing to protect, so a failed stop is owed instead.
+  const waitsForStop = params.outcome === 'stopped'
+  const stillRunning = () => {
+    const ws = stopsAgents && sessions ? endedScope() : null
+    return ws ? liveWorkerIds(ws) : []
+  }
+  const unconfirmed = () =>
+    scopeReleaseResult.parse({
+      status: 'refused',
       operationId: params.operationId,
-      workspacePreserved: true
+      code: 'peer_unreachable',
+      reason: 'Quirky could not confirm the agent stopped, so the workspace is still held.'
     })
+  const live = stillRunning()
+  if (sessions && live.length > 0) {
+    const stopped = new Set<string>()
+    await Promise.all(
+      live.map(async (sessionId) => {
+        const operationId = `scope-release-stop:${sessionId}`.slice(0, 128)
+        if (await stopWorkerSession(sessions, projectKey, sessionId, operationId)) {
+          stopped.add(sessionId)
+        }
+      })
+    )
+    if (stopped.size > 0) {
+      markWorkersStopped(db, projectKey, lease.scopeId, stopped, nowMs())
+    }
+    if (waitsForStop && stopped.size < live.length) {
+      return unconfirmed()
+    }
   }
   if (executionLeases) {
     await executionLeases.release({ projectKey, leaseId: lease.leaseId })
   }
   const now = nowMs()
-  lease.releasedAt = now
-  db.saveLease(lease)
-  if (lease.restricted) {
-    const ws = db.getWorkstream(projectKey, lease.scopeId)
-    if (
-      ws &&
-      ws.status !== 'archived' &&
-      ws.lifecycleEpoch === lease.lifecycleEpoch &&
-      !db.hasNewerUnreleasedLease(ws.id, lease.leaseId)
-    ) {
+  const closed = db.transaction(() => {
+    // read again: an agent may have been recorded while the others were stopping.
+    const late = stillRunning()
+    if (waitsForStop && late.length > 0) {
+      return false
+    }
+    for (const sessionId of late) {
+      oweWorkerStop(db, projectKey, sessionId, now)
+    }
+    const ws = endedScope()
+    lease.releasedAt = now
+    db.saveLease(lease)
+    if (ws) {
       const prevRev = ws.revision
       db.releaseAllClaimsForWorkstream(ws.id)
       ws.status = 'archived'
@@ -301,10 +355,7 @@ export async function releaseScopeLease(
         now
       )
     }
-  }
-  return scopeReleaseResult.parse({
-    status: 'released',
-    operationId: params.operationId,
-    workspacePreserved: true
+    return true
   })
+  return closed ? answer('released') : unconfirmed()
 }

@@ -2,7 +2,10 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { STAGE_LAUNCH } from '../../../plugins/pipelines/src/engine/stage-launch-intent'
-import { checkStageLaunch } from '../../../plugins/pipelines/src/one-off/one-off-launch-state'
+import {
+  checkStageLaunch,
+  UNCONFIRMED_LAUNCH
+} from '../../../plugins/pipelines/src/one-off/one-off-launch-state'
 import type { PipelineRunRecord } from '../../../plugins/pipelines/src/engine/run-state'
 import { PipelineRunStore } from '../../../plugins/pipelines/src/engine/run-store'
 import { PipelinesDb } from '../../../plugins/pipelines/src/store/pipelines-db'
@@ -763,4 +766,40 @@ it('takes the author and the reviewer launch on a review stage, and no other', a
   expect(check(author!.launchOperationId!)).toBe('accepted')
   expect(check('stage_reviewer')).toBe('accepted')
   expect(check('stage_other')).toBe('stale')
+})
+
+it('asks for attention only once a launch has been pending for minutes', async () => {
+  const host = await hostWithPipeline(LOCAL_FOLDER)
+  const held = host.boundaries.hold(ASKING)
+  const starting = startOneOff(host, LOCAL_FOLDER, 'start-1')
+  await held.reached
+  const status = () =>
+    host.request('issues', {
+      pluginKey: 'quirky.pipelines',
+      name: 'workflows.status',
+      version: 1,
+      projectKey: LOCAL_FOLDER.projectKey,
+      input: {
+        resource: {
+          kind: 'one-off',
+          workstreamId: onlyWorkstream(host, LOCAL_FOLDER.projectKey).id,
+          label: PIPELINE
+        }
+      }
+    })
+
+  expect(await status()).toEqual({ state: 'running', attention: null })
+  host.advance(181_000)
+  // time alone proves nothing: Quirky may have been closed, with no tick to try again.
+  expect(await status()).toEqual({ state: 'running', attention: null })
+  // keeps the tick from starting it, so it is still pending afterwards.
+  host.intercepts.set('quirky.pipelines requests.send scope.get', () => {
+    throw new Error('peer_offline')
+  })
+  await host.runJob('pipelines')
+  expect(await status()).toMatchObject({ attention: UNCONFIRMED_LAUNCH })
+  host.intercepts.clear()
+
+  held.release()
+  await starting
 })

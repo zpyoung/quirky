@@ -169,14 +169,9 @@ export class WorkstreamsScopeProvider {
 
   async release(projectKey: string, rawInput: unknown): Promise<ScopeReleaseResult> {
     const params = scopeReleaseParams.parse(rawInput)
-    const result = await releaseScopeLease(
-      this.db,
-      this.ports.executionLeases,
-      this.nowMs,
-      projectKey,
-      params
-    )
-    if (result.status !== 'refused') {
+    const result = await releaseScopeLease(this.db, this.ports, this.nowMs, projectKey, params)
+    // a stop not yet confirmed still ends the run, so its questions can't be answered any more.
+    if (result.status !== 'refused' || result.code === 'peer_unreachable') {
       const lease = this.db.getLease(params.leaseId)
       if (lease) {
         await this.decisions.withdrawRequestedDecisions(projectKey, params.scopeId, lease)

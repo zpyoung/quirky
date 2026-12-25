@@ -340,14 +340,7 @@ it.each([
       : implementation(command, input)
   )
   activeRunId = 'run-1'
-  document.body.innerHTML = html
-  new Function('invoke', 'onPanelSlot', 'registerView', 'pickLocale', source)(
-    invoke,
-    () => {},
-    () => {},
-    () => pickLocale('en')
-  )
-  await vi.waitFor(() => expect(document.querySelectorAll('.list-item')).toHaveLength(2))
+  await open()
   button('Run History').click()
   document.querySelector<HTMLButtonElement>('.list-item')!.click()
   await vi.waitFor(() => expect(button('Stop pipeline')).toBeTruthy())

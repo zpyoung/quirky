@@ -10,6 +10,13 @@ import type { ScopeLeaseRecord, WorkstreamRecord } from '../domain/workstream-ty
 import type { WorkstreamsDb } from '../store/workstreams-db'
 import { ensureHostLease } from './scope-lease-ops'
 import type { ScopeProviderPorts } from './scope-provider'
+import {
+  markWorkersStopped,
+  oweWorkerStop,
+  requestWorkerStop,
+  settleOwedWorkerStop,
+  stopWorkerSession
+} from './scope-worker-stop'
 
 type RefusalCode = Extract<ScopeStartWorkerResult, { status: 'refused' }>['code']
 type LeaseCheck =
@@ -112,6 +119,12 @@ export async function startScopeWorker(
     model: params.model ?? null
   }
   const { sessions, executionLeases } = deps.ports
+  // a release that finished while the agent started missed the host lease taken for it.
+  const dropReleasedHostLease = async () => {
+    if (executionLeases && db.getLease(lease.leaseId)?.releasedAt != null) {
+      await executionLeases.release({ projectKey, leaseId: lease.leaseId })
+    }
+  }
   if (sessions) {
     if (executionLeases) {
       const held = await ensureHostLease(executionLeases, current, lease, nowMs())
@@ -139,6 +152,7 @@ export async function startScopeWorker(
           : started.code === 'peer_offline'
             ? 'peer_unreachable'
             : 'scope_denied'
+      await dropReleasedHostLease()
       return nothingStarted(code, started.reason)
     }
     launched = started
@@ -160,16 +174,15 @@ export async function startScopeWorker(
         return scopeStartWorkerResult.parse(saved.result)
       }
       const latest = db.getWorkstream(projectKey, ws.id)
-      if (latest?.status !== 'active') {
-        return { code: 'scope_inactive', reason: 'The workstream closed while the agent started.' }
+      const unwanted = movedOn(latest, ws.lifecycleEpoch, member.memberKey)
+      if (unwanted) {
+        // saved before the stop is asked, so a failed stop or an exit doesn't lose it.
+        if (sessions) {
+          oweWorkerStop(db, projectKey, launched.sessionId, nowMs())
+        }
+        return unwanted
       }
-      if (latest.lifecycleEpoch !== ws.lifecycleEpoch) {
-        return { code: 'epoch_mismatch', reason: 'The workstream changed while the agent started.' }
-      }
-      if (!latest.members.some((m) => m.memberKey === member.memberKey)) {
-        return { code: 'not_found', reason: 'The workspace left while the agent started.' }
-      }
-      if (!latest.sessions.some((s) => s.sessionId === launched.sessionId)) {
+      if (latest && !latest.sessions.some((s) => s.sessionId === launched.sessionId)) {
         const prevRev = latest.revision
         latest.sessions.push({
           sessionId: launched.sessionId,
@@ -194,12 +207,33 @@ export async function startScopeWorker(
   if ('status' in recorded) {
     return recorded
   }
-  await sessions?.stop({
-    operationId: `scope-worker-closed:${params.operationId}`,
-    projectKey,
-    sessionId: launched.sessionId
-  })
+  const operationId = `scope-worker-closed:${params.operationId}`
+  const stopped =
+    !sessions || (await stopWorkerSession(sessions, projectKey, launched.sessionId, operationId))
+  await dropReleasedHostLease()
+  if (!stopped) {
+    throw new Error('worker_stop_unconfirmed')
+  }
+  settleOwedWorkerStop(db, projectKey, launched.sessionId)
   return refused(recorded.code, recorded.reason)
+}
+
+/** Why an agent that just started no longer belongs to this scope. */
+function movedOn(
+  latest: WorkstreamRecord | null,
+  lifecycleEpoch: number,
+  memberKey: string
+): { code: RefusalCode; reason: string } | null {
+  if (latest?.status !== 'active') {
+    return { code: 'scope_inactive', reason: 'The workstream closed while the agent started.' }
+  }
+  if (latest.lifecycleEpoch !== lifecycleEpoch) {
+    return { code: 'epoch_mismatch', reason: 'The workstream changed while the agent started.' }
+  }
+  if (!latest.members.some((m) => m.memberKey === memberKey)) {
+    return { code: 'not_found', reason: 'The workspace left while the agent started.' }
+  }
+  return null
 }
 
 /**
@@ -218,28 +252,14 @@ async function endEarlierOneOffWorkers(
     return
   }
   for (const session of toEnd) {
-    await ports.sessions?.stop({
-      operationId: `scope-worker-handover:${operationId}:${session.sessionId}`,
-      projectKey,
-      sessionId: session.sessionId
-    })
+    if (ports.sessions) {
+      await requestWorkerStop(ports.sessions, {
+        operationId: `scope-worker-handover:${operationId}:${session.sessionId}`,
+        projectKey,
+        sessionId: session.sessionId
+      })
+    }
   }
   const ended = new Set(toEnd.map((session) => session.sessionId))
-  db.transaction(() => {
-    const latest = db.getWorkstream(projectKey, ws.id)
-    if (!latest) {
-      return
-    }
-    const prevRev = latest.revision
-    for (const session of latest.sessions) {
-      if (ended.has(session.sessionId)) {
-        session.stoppedAt ??= new Date(nowMs()).toISOString()
-      }
-    }
-    latest.revision += 1
-    latest.updatedAt = nowMs()
-    if (!db.updateWorkstreamCas(latest, prevRev)) {
-      throw new Error('workstream_revision_conflict')
-    }
-  })
+  markWorkersStopped(db, projectKey, ws.id, ended, nowMs())
 }

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { parsePluginManifest } from '../../shared/plugins/plugin-manifest'
 import { authorizeSource } from './plugin-source-identity'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
@@ -549,5 +550,65 @@ describe('plugin sessions', () => {
       expect(await send(changed)).toMatchObject({ status: 'refused', code: 'launch_failed' })
     }
     expect(call).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for a chat whose tab is already hidden to be closed, and passes on a failure', async () => {
+    const directory = profile()
+    const { host } = fakeHost()
+    // a close still running has hidden the tab and not yet proved the exit.
+    host.chats = async () => [
+      {
+        sessionId: 'chat-new',
+        workspaceId: WORKTREE_A,
+        agent: 'claude',
+        name: null,
+        open: false,
+        state: 'idle'
+      }
+    ]
+    host.stopChat = async () => {
+      throw new Error('The session is still attached.')
+    }
+    const owner = sessionsOwner(store, runtime, directory, host)
+    await dispatch(plugin(), owner, 'sessions.launch', launch)
+
+    await expect(
+      dispatch(plugin(), owner, 'sessions.stop', {
+        operationId: 'stop-1',
+        projectKey: 'project:a',
+        sessionId: 'chat-new'
+      })
+    ).rejects.toThrow('still attached')
+  })
+
+  it('takes no terminal as stopped while the process listing cannot be read', async () => {
+    const directory = profile()
+    const { host, call } = fakeHost()
+    call.mockImplementation(async (method, params) => {
+      if (method === 'agent.launchReplay') {
+        return {
+          ok: true,
+          result: {
+            outcome: { kind: 'terminal', handle: 'term-1' },
+            worktreeId: WORKTREE_A,
+            receipt: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: '.' }
+          }
+        }
+      }
+      return z.object({ requireFreshPtyLiveness: z.boolean().optional() }).parse(params)
+        .requireFreshPtyLiveness
+        ? { ok: false, code: 'runtime_error', message: 'terminal_liveness_unavailable' }
+        : { ok: true, result: { terminals: [] } }
+    })
+    const owner = sessionsOwner(store, runtime, directory, host)
+    await dispatch(plugin(), owner, 'sessions.launch', launch)
+
+    await expect(
+      dispatch(plugin(), owner, 'sessions.stop', {
+        operationId: 'stop-1',
+        projectKey: 'project:a',
+        sessionId: 'term-1'
+      })
+    ).rejects.toThrow('terminal_liveness_unavailable')
   })
 })

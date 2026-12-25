@@ -877,3 +877,99 @@ it.each(['tool', 'panel'] as const)(
     ).toMatchObject(completed)
   }
 )
+
+/** Stops four runs whose releases all fail, leaving each to the tick. Oldest first. */
+async function fourUnreleasedRuns() {
+  const f = await setup()
+  await f.call('definitions_create', { id: 'blank', starter: 'blank' })
+  const runIds = [await f.apply('blank', 'apply-0')]
+  const scopeIds = [f.scopeId]
+  for (const index of [1, 2, 3]) {
+    const other = await f.lifecycle.create({
+      operationId: `goal-${index}`,
+      projectKey,
+      name: `Goal ${index}`,
+      goal,
+      liaisonEnabled: false,
+      launchOrchestrator: false
+    })
+    if (other.status !== 'created') {
+      throw new Error(other.reason)
+    }
+    await f.call('runs_apply', {
+      scopeId: other.workstream.id,
+      pipelineId: 'blank',
+      operationId: `apply-${index}`
+    })
+    scopeIds.push(other.workstream.id)
+  }
+  const { value } = z
+    .object({ value: z.object({ runs: z.array(z.object({ runId: z.string() })) }) })
+    .parse(await f.call('runs_list', {}))
+  runIds.push(...value.runs.map((run) => run.runId).filter((id) => id !== runIds[0]))
+  const send = f.send.getMockImplementation()!
+  f.send.mockImplementation(async (request) => {
+    if (request.name === 'scope.release') {
+      throw new Error('Workstreams disconnected')
+    }
+    return send(request)
+  })
+  for (const runId of runIds) {
+    await f.call('runs_stop', { runId })
+  }
+  f.send.mockImplementation(send)
+  return { f, send, scopeIds }
+}
+
+const releaseInput = z.object({ scopeId: z.string() })
+
+it('reaches every unreleased run over two ticks while the oldest releases never answer', async () => {
+  const { f, send, scopeIds } = await fourUnreleasedRuns()
+  const hung = new Set<string>()
+  const released: string[] = []
+  f.send.mockImplementation(async (request) => {
+    if (request.name !== 'scope.release') {
+      return send(request)
+    }
+    const { scopeId } = releaseInput.parse(requestSchema.parse(request).input)
+    // the first three asked for never answer: more than one tick has time for.
+    if (hung.has(scopeId) || (hung.size < 3 && released.length === 0)) {
+      hung.add(scopeId)
+      return new Promise<never>(() => {})
+    }
+    released.push(scopeId)
+    return send(request)
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: Date.now() })
+
+  for (let tick = 0; tick < 2; tick += 1) {
+    const ticking = f.tick()
+    await vi.advanceTimersByTimeAsync(20_000)
+    await ticking
+  }
+
+  expect(released).toEqual(scopeIds.filter((scopeId) => !hung.has(scopeId)))
+  expect(released).toHaveLength(1)
+})
+
+it('asks for the release of a run whose report is slow', async () => {
+  const { f, send, scopeIds } = await fourUnreleasedRuns()
+  const released = new Set<string>()
+  f.send.mockImplementation(async (request) => {
+    const { name, input } = requestSchema.parse(request)
+    if (name === 'scope.report') {
+      return new Promise<never>(() => {})
+    }
+    if (name === 'scope.release') {
+      released.add(releaseInput.parse(input).scopeId)
+    }
+    return send(request)
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: Date.now() })
+
+  const ticking = f.tick()
+  await vi.advanceTimersByTimeAsync(20_000)
+  await ticking
+
+  expect([...released].sort()).toEqual([...scopeIds].sort())
+})
