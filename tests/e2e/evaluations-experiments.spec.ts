@@ -3,13 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Locator } from '@stablyai/playwright-test'
 import { STALE_COMPLETION } from '../../plugins/evaluations/src/seeds/stale-completion'
-import { buildIssuePilot } from './helpers/issue-plugin-build'
-import { captureIssuePanel } from './helpers/issues-pilot'
-import { approvePlugin } from './helpers/plugin-approval'
+import { EVALUATIONS, openEvaluationsPanel, stateAttempt } from './helpers/evaluations-panel'
 import { expect, test } from './helpers/quirky-app'
-import { linkPilot } from './helpers/run-history-pilot'
 
-const evaluations = 'quirky.evaluations'
 const FAMILY = 'issue-1012-stale-completion'
 const ENVIRONMENT = 'macOS 26, Node.js 24'
 const MODEL = 'Model 5'
@@ -66,7 +62,7 @@ function solution(label: string) {
 test.use({
   quirkyAppExtraEnv: {
     QUIRKY_PLUGIN_PROJECT_SCOPES: JSON.stringify({
-      [evaluations]: ['folder:evaluations-experiments']
+      [EVALUATIONS]: ['folder:evaluations-experiments']
     })
   }
 })
@@ -79,38 +75,10 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
   test.setTimeout(420000)
   const base = await mkdtemp(join(tmpdir(), 'evaluations-experiments-'))
   registerPostElectronShutdownCleanup(() => rm(base, { recursive: true, force: true }))
-  await linkPilot(page, (await buildIssuePilot(base, 'evaluations')).root)
-  await approvePlugin(page, evaluations)
-  await electronApp.evaluate(({ BrowserWindow }, pluginKey) => {
-    BrowserWindow.getAllWindows()[0]?.webContents.send('plugins:openPanel', {
-      pluginKey,
-      panelId: 'overview'
-    })
-  }, evaluations)
-
-  const frame = page.frameLocator('iframe[title="Evaluations"]')
-  // a table can bear the name of the section around it
-  const region = (name: string) => frame.getByRole('region', { name, exact: true }).first()
-  const press = (name: string, options?: { timeout: number }) =>
-    frame.getByRole('button', { name, exact: true }).dispatchEvent('click', undefined, options)
-  const cdp = await page.context().newCDPSession(page)
-  const capture = (name: string) => captureIssuePanel(page, cdp, `evaluations-${name}`, frame)
-  /** Another theme rebuilds the frame at the list, so `path` holds the buttons that lead back. */
-  const captureThemes = async (name: string, from: Locator, path: string[]) => {
-    for (const theme of ['light', 'dark'] as const) {
-      await page.evaluate((theme) => window.__store?.getState().updateSettings({ theme }), theme)
-      await expect(async () => {
-        await expect(frame.locator('html')).toHaveClass(theme, { timeout: 3000 })
-        await press('Experiments', { timeout: 3000 })
-        for (const step of path) {
-          await press(step, { timeout: 3000 })
-        }
-        await from.evaluate((element) => element.scrollIntoView(), undefined, { timeout: 3000 })
-        await capture(`${name}-${theme}`)
-        await expect(from).toBeInViewport({ timeout: 1000 })
-      }).toPass({ timeout: 60000 })
-    }
-  }
+  const panel = await openEvaluationsPanel(page, electronApp, base)
+  const { frame, region, press, capture } = panel
+  const captureThemes = (name: string, from: Locator, path: string[]) =>
+    panel.captureThemes(name, from, ['Experiments', ...path])
 
   try {
     await press('Datasets')
@@ -138,16 +106,12 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
     await expect(frame.getByText('No experiments yet.')).toBeVisible()
     await press('Try the sample')
     await expect(frame.getByText('Simulated sample. Not evidence.')).toBeVisible()
-    await expect(region('Test first')).toContainText('Better than the baseline')
+    await expect(region('Test first')).toContainText('Better than the current setup')
     await expect(region('Two agents')).toContainText('Not enough evidence')
     await captureThemes('experiment-sample', frame.getByRole('heading', { name: SAMPLE }), [SAMPLE])
     await press('Back to Experiments')
 
-    await frame.locator('input[aria-label="New experiment…"]').setInputFiles({
-      name: 'plan.json',
-      mimeType: 'application/json',
-      buffer: Buffer.from(JSON.stringify(plan))
-    })
+    await panel.chooseFile('New experiment…', plan)
     await expect(region('Not approved yet')).toContainText('Attempts6')
     await captureThemes('experiment-plan', region('Not approved yet'), [plan.name])
     await press('Approve plan')
@@ -156,6 +120,20 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
     const attempts = frame.getByRole('region', { name: /^Attempt \d+: / })
     await expect(attempts).toHaveCount(6, { timeout: 60000 })
     await captureThemes('experiment-folders', attempts.first(), [plan.name, 'Show folders'])
+
+    // An attempt that is given up can have cost money too.
+    const closing = attempts.first().getByRole('button', { name: 'Close folder', exact: true })
+    await closing.dispatchEvent('click')
+    const cost = frame.getByLabel('What did it cost so far, in US dollars?')
+    await expect(cost).toBeVisible()
+    await cost.evaluate((element) => element.scrollIntoView())
+    await capture('experiment-closing-folder')
+    await cost.fill('0.30')
+    await closing.dispatchEvent('click')
+    await expect(attempts).toHaveCount(5)
+    await press('Open folders')
+    await expect(attempts).toHaveCount(6, { timeout: 60000 })
+
     for (const [name, { label, cost }] of Object.entries(ATTEMPTS)) {
       const own = frame.getByRole('region', { name: new RegExp(`^Attempt \\d+: ${name}$`) })
       await expect(own).toHaveCount(2)
@@ -163,22 +141,7 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
         const { path, text } = solution(label)
         const directory = await attempt.locator('.identifier').innerText()
         await writeFile(join(directory, path), text)
-        await attempt.getByLabel('New session?').selectOption('yes')
-        for (const [field, value] of [
-          ['Minutes, if known', '4'],
-          ['Cost in US dollars, if known', cost]
-        ]) {
-          await attempt.getByLabel(field).fill(value)
-          await attempt.getByLabel(field).dispatchEvent('change')
-        }
-        for (const statement of [
-          `It ran in: ${ENVIRONMENT}`,
-          `It used: ${MODEL}`,
-          'Done, take this result'
-        ]) {
-          await attempt.getByLabel(statement).dispatchEvent('click')
-          await expect(attempt.getByLabel(statement)).toBeChecked()
-        }
+        await stateAttempt(attempt, { cost, environment: ENVIRONMENT, providers: MODEL })
       }
     }
     await attempts.first().evaluate((element) => element.scrollIntoView())
@@ -187,8 +150,9 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
     await expect(frame.getByText('Results taken: 6 of 6')).toBeVisible({ timeout: 60000 })
     // Quirky leaves time between two looks at an attempt, so this takes about half a minute.
     await expect(region('Results')).toBeVisible({ timeout: 120000 })
-    await expect(region('Short prompt')).toContainText('Too few independent cases: 1/20.')
+    await expect(region('Short prompt')).toContainText('Too few independent issues: 1/20.')
     await expect(region('Cheaper model')).toContainText('Breaks a condition it must meet')
+    await expect(region('Progress')).toContainText('Spent in folders without a result: $0.30.')
     await captureThemes('experiment-results', region('Results'), [plan.name])
     await press('Trade-offs')
     const candidates = region('Trade-offs').locator('tbody tr')
@@ -215,14 +179,6 @@ test('compares two changes by hand, from a plan file to the trade-offs', async (
     await expect(finished).toContainText('Finished6/6')
     await captureThemes('experiments', finished, [])
   } finally {
-    const logs = await page.evaluate(
-      (pluginKey) => window.api.plugins.getLogs({ pluginKey }),
-      evaluations
-    )
-    await test.info().attach(`${evaluations}-logs`, {
-      body: JSON.stringify(logs, null, 2),
-      contentType: 'application/json'
-    })
-    await cdp.detach()
+    await panel.close()
   }
 })
