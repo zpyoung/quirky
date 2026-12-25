@@ -1930,5 +1930,215 @@
     "ja": "何も送信されていません。印の付いた回答を確認してください。",
     "ko": "아무것도 전송되지 않았습니다. 표시된 답변을 확인하세요.",
     "zh": "尚未发送任何内容。请检查标出的回答。"
+  },
+  "session.chat.cost.changeUnknown": {
+    "es": "Desconocido: no había cambiado nada de lo que Quirky registró",
+    "fr": "Inconnu : rien de ce que Quirky a enregistré n’avait changé",
+    "ja": "不明: Quirky が記録した内容に変更はありませんでした",
+    "ko": "알 수 없음: Quirky가 기록한 내용은 바뀌지 않았습니다",
+    "zh": "未知：Quirky 记录的内容没有变化"
+  },
+  "session.chat.cost.changeNotRecorded": {
+    "es": "Desconocido: Quirky no registró qué cambió",
+    "fr": "Inconnu : Quirky n’a pas enregistré ce qui a changé",
+    "ja": "不明: 何が変わったかを Quirky は記録していません",
+    "ko": "알 수 없음: 무엇이 바뀌었는지 Quirky가 기록하지 않았습니다",
+    "zh": "未知：Quirky 没有记录发生了什么变化"
+  },
+  "session.chat.cost.changeModel": {
+    "es": "Cambió el modelo",
+    "fr": "Le modèle a changé",
+    "ja": "モデルが変わりました",
+    "ko": "모델이 바뀌었습니다",
+    "zh": "模型已更改"
+  },
+  "session.chat.cost.changeToolOrder": {
+    "es": "Las mismas herramientas estaban en otro orden",
+    "fr": "Les mêmes outils étaient dans un autre ordre",
+    "ja": "同じツールの順序が変わりました",
+    "ko": "같은 도구의 순서가 바뀌었습니다",
+    "zh": "相同的工具顺序不同"
+  },
+  "session.chat.cost.changeTools": {
+    "es": "Cambiaron las herramientas",
+    "fr": "Les outils ont changé",
+    "ja": "ツールが変わりました",
+    "ko": "도구가 바뀌었습니다",
+    "zh": "工具已更改"
+  },
+  "session.chat.cost.changeSystemTime": {
+    "es": "Solo cambió una fecha u hora en las instrucciones",
+    "fr": "Seule une date ou une heure a changé dans les instructions",
+    "ja": "指示の中の日付か時刻だけが変わりました",
+    "ko": "지침의 날짜나 시간만 바뀌었습니다",
+    "zh": "指令中只有日期或时间发生了变化"
+  },
+  "session.chat.cost.changeSystem": {
+    "es": "Cambiaron las instrucciones",
+    "fr": "Les instructions ont changé",
+    "ja": "指示が変わりました",
+    "ko": "지침이 바뀌었습니다",
+    "zh": "指令已更改"
+  },
+  "session.chat.cost.changePins": {
+    "es": "Cambió el contexto fijado",
+    "fr": "Le contexte épinglé a changé",
+    "ja": "固定したコンテキストが変わりました",
+    "ko": "고정된 컨텍스트가 바뀌었습니다",
+    "zh": "固定的上下文已更改"
+  },
+  "session.chat.cost.changeCompaction": {
+    "es": "Se compactó el chat",
+    "fr": "Le chat a été compacté",
+    "ja": "チャットが圧縮されました",
+    "ko": "채팅이 압축되었습니다",
+    "zh": "聊天已压缩"
+  },
+  "session.chat.cost.changeConversation": {
+    "es": "Cambiaron mensajes anteriores",
+    "fr": "Des messages précédents ont changé",
+    "ja": "以前のメッセージが変わりました",
+    "ko": "이전 메시지가 바뀌었습니다",
+    "zh": "较早的消息已更改"
+  },
+  "session.chat.cost.lossInTurn": {
+    "es": "Turno {{turn}}: {{tokens}} tokens. {{change}}",
+    "fr": "Tour {{turn}} : {{tokens}} jetons. {{change}}",
+    "ja": "ターン {{turn}}: {{tokens}} トークン。{{change}}",
+    "ko": "{{turn}}번째 턴: {{tokens}}토큰. {{change}}",
+    "zh": "第 {{turn}} 轮：{{tokens}} 个 token。{{change}}"
+  },
+  "session.chat.cost.loss": {
+    "es": "{{tokens}} tokens. {{change}}",
+    "fr": "{{tokens}} jetons. {{change}}",
+    "ja": "{{tokens}} トークン。{{change}}",
+    "ko": "{{tokens}}토큰. {{change}}",
+    "zh": "{{tokens}} 个 token。{{change}}"
+  },
+  "session.chat.cost.unknown": {
+    "es": "desconocido",
+    "fr": "inconnu",
+    "ja": "不明",
+    "ko": "알 수 없음",
+    "zh": "未知"
+  },
+  "session.chat.cost.input": {
+    "es": "Entrada: {{tokens}} tokens",
+    "fr": "Entrée : {{tokens}} jetons",
+    "ja": "入力: {{tokens}} トークン",
+    "ko": "입력: {{tokens}}토큰",
+    "zh": "输入：{{tokens}} 个 token"
+  },
+  "session.chat.cost.cacheReadShare": {
+    "es": "Leído de la caché del proveedor: {{tokens}} tokens, {{share}} % de la entrada",
+    "fr": "Lu dans le cache du fournisseur : {{tokens}} jetons, {{share}} % de l’entrée",
+    "ja": "プロバイダーのキャッシュから読み取り: {{tokens}} トークン、入力の {{share}}%",
+    "ko": "공급자 캐시에서 읽음: {{tokens}}토큰, 입력의 {{share}}%",
+    "zh": "从提供商缓存读取：{{tokens}} 个 token，占输入的 {{share}}%"
+  },
+  "session.chat.cost.cacheRead": {
+    "es": "Leído de la caché del proveedor: {{tokens}} tokens",
+    "fr": "Lu dans le cache du fournisseur : {{tokens}} jetons",
+    "ja": "プロバイダーのキャッシュから読み取り: {{tokens}} トークン",
+    "ko": "공급자 캐시에서 읽음: {{tokens}}토큰",
+    "zh": "从提供商缓存读取：{{tokens}} 个 token"
+  },
+  "session.chat.cost.output": {
+    "es": "Salida: {{tokens}} tokens",
+    "fr": "Sortie : {{tokens}} jetons",
+    "ja": "出力: {{tokens}} トークン",
+    "ko": "출력: {{tokens}}토큰",
+    "zh": "输出：{{tokens}} 个 token"
+  },
+  "session.chat.cost.charged": {
+    "es": "Cobrado por el proveedor: {{amount}}",
+    "fr": "Facturé par le fournisseur : {{amount}}",
+    "ja": "プロバイダーによる請求額: {{amount}}",
+    "ko": "공급자 청구액: {{amount}}",
+    "zh": "提供商收取的费用：{{amount}}"
+  },
+  "session.chat.cost.estimated": {
+    "es": "Estimación según {{table}}: {{amount}}",
+    "fr": "Estimation d’après {{table}} : {{amount}}",
+    "ja": "{{table}} による推定: {{amount}}",
+    "ko": "{{table}} 기준 추정: {{amount}}",
+    "zh": "按 {{table}} 估算：{{amount}}"
+  },
+  "session.chat.cost.unpriced": {
+    "es": "Solicitudes sin precio: {{requests}} (tokens: {{tokens}})",
+    "fr": "Requêtes sans prix : {{requests}} (jetons : {{tokens}})",
+    "ja": "価格不明のリクエスト: {{requests}} (トークン: {{tokens}})",
+    "ko": "가격을 모르는 요청: {{requests}} (토큰: {{tokens}})",
+    "zh": "没有价格的请求：{{requests}}（token：{{tokens}}）"
+  },
+  "session.chat.cost.loading": {
+    "es": "Cargando los costes…",
+    "fr": "Chargement des coûts…",
+    "ja": "コストを読み込み中…",
+    "ko": "비용을 불러오는 중…",
+    "zh": "正在加载费用…"
+  },
+  "session.chat.cost.olderHost": {
+    "es": "Actualiza Quirky en el equipo de este chat para ver los costes.",
+    "fr": "Mettez Quirky à jour sur l’ordinateur de ce chat pour voir les coûts.",
+    "ja": "コストを表示するには、このチャットのコンピューターの Quirky を更新してください。",
+    "ko": "비용을 보려면 이 채팅이 실행되는 컴퓨터의 Quirky를 업데이트하세요.",
+    "zh": "请更新此聊天所在电脑上的 Quirky，才能查看费用。"
+  },
+  "session.chat.cost.failed": {
+    "es": "Quirky no pudo cargar los costes. Cierra esto y ábrelo de nuevo para reintentarlo.",
+    "fr": "Quirky n’a pas pu charger les coûts. Fermez puis rouvrez cette vue pour réessayer.",
+    "ja": "Quirky はコストを読み込めませんでした。閉じて開き直すと再試行します。",
+    "ko": "Quirky가 비용을 불러오지 못했습니다. 닫았다가 다시 열면 재시도합니다.",
+    "zh": "Quirky 无法加载费用。请关闭后重新打开以重试。"
+  },
+  "session.chat.cost.notObserved": {
+    "es": "Observe no recopila este chat, así que no se conocen sus costes.",
+    "fr": "Observe ne collecte pas ce chat ; ses coûts ne sont donc pas connus.",
+    "ja": "Observe はこのチャットを収集していないため、コストはわかりません。",
+    "ko": "Observe가 이 채팅을 수집하지 않아 비용을 알 수 없습니다.",
+    "zh": "Observe 未收集此聊天，因此费用未知。"
+  },
+  "session.chat.cost.none": {
+    "es": "Observe todavía no ha recopilado ninguna solicitud al modelo de este chat.",
+    "fr": "Observe n’a encore collecté aucune requête au modèle de ce chat.",
+    "ja": "Observe はこのチャットのモデルリクエストをまだ収集していません。",
+    "ko": "Observe가 아직 이 채팅의 모델 요청을 수집하지 않았습니다.",
+    "zh": "Observe 尚未收集此聊天的模型请求。"
+  },
+  "session.chat.cost.requests": {
+    "es": "Solicitudes al modelo: {{number}}",
+    "fr": "Requêtes au modèle : {{number}}",
+    "ja": "モデルリクエスト: {{number}}",
+    "ko": "모델 요청: {{number}}",
+    "zh": "模型请求：{{number}}"
+  },
+  "session.chat.cost.tooLow": {
+    "es": "Parte del uso no se informó o no se recopiló, así que estas sumas pueden quedarse cortas.",
+    "fr": "Une partie de la consommation n’a pas été indiquée ou collectée ; ces totaux peuvent donc être trop bas.",
+    "ja": "報告または収集されなかった使用量があるため、これらの合計は実際より少ない場合があります。",
+    "ko": "보고되거나 수집되지 않은 사용량이 있어 이 합계는 실제보다 적을 수 있습니다.",
+    "zh": "部分用量未报告或未收集，因此这些合计可能偏低。"
+  },
+  "session.chat.cost.losses": {
+    "es": "Entrada que no se volvió a leer de la caché:",
+    "fr": "Entrée qui n’a pas été relue dans le cache :",
+    "ja": "キャッシュから再び読み取られなかった入力:",
+    "ko": "캐시에서 다시 읽지 못한 입력:",
+    "zh": "未能再次从缓存读取的输入："
+  },
+  "session.chat.cost.note": {
+    "es": "Un cambio que aparece junto a una pérdida ocurrió al mismo tiempo, lo que no demuestra que fuera la causa. Las estimaciones no son lo que se te cobra.",
+    "fr": "Un changement affiché avec une perte s’est produit au même moment, ce qui ne prouve pas que c’en était la cause. Les estimations ne correspondent pas à ce qui vous est facturé.",
+    "ja": "損失と一緒に表示される変更は同じ時に起きたことであり、原因だとは限りません。推定額は請求額ではありません。",
+    "ko": "손실과 함께 표시된 변경은 같은 때에 일어난 일이며, 원인이라는 증거는 아닙니다. 추정치는 실제 청구액이 아닙니다.",
+    "zh": "与损失一同列出的变化只是同时发生，不能证明就是原因。估算值并非实际账单金额。"
+  },
+  "session.chat.cost.title": {
+    "es": "Coste y reutilización del prompt",
+    "fr": "Coût et réutilisation du prompt",
+    "ja": "コストとプロンプトの再利用",
+    "ko": "비용과 프롬프트 재사용",
+    "zh": "费用与提示词复用"
   }
 }
