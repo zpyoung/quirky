@@ -111,6 +111,16 @@ export const PIPELINES_LOCALES = {
     handoffCounts: '{passed} passed on, {withheld} left out',
     handoffShared:
       'It shared the workspace with earlier agents, and Quirky could not check the agent’s own memory.',
+    copyGrantWithdrawn: 'Exact copy {number} was left out because it was no longer allowed.',
+    copyGrantUnknown:
+      'Exact copy {number} was left out because Quirky couldn’t confirm that it was allowed.',
+    copyExpired: 'Exact copy {number} was left out because it had expired.',
+    copyDeleted: 'Exact copy {number} was left out because it had been deleted.',
+    copyContentChanged:
+      'Exact copy {number} was left out because it didn’t match what was approved.',
+    copyContentUnavailable: 'Exact copy {number} was left out because it wasn’t available.',
+    copyPolicy: 'Exact copy {number} was left out because this policy passes required copies only.',
+    copyOther: 'Exact copy {number} was left out ({reason}).',
     adviceGiven: 'Advice: {action} ({reason})',
     adviceFollowed: 'Followed',
     adviceVetoed: 'Not followed: {reason}',
@@ -243,6 +253,17 @@ export const PIPELINES_LOCALES = {
     handoffCounts: '{passed} transmitidos, {withheld} excluidos',
     handoffShared:
       'Compartió el espacio de trabajo con agentes anteriores y Quirky no pudo comprobar la memoria propia del agente.',
+    copyGrantWithdrawn: 'La copia exacta {number} se omitió porque ya no estaba permitida.',
+    copyGrantUnknown:
+      'La copia exacta {number} se omitió porque Quirky no pudo confirmar que estuviera permitida.',
+    copyExpired: 'La copia exacta {number} se omitió porque había caducado.',
+    copyDeleted: 'La copia exacta {number} se omitió porque se había eliminado.',
+    copyContentChanged:
+      'La copia exacta {number} se omitió porque no coincidía con lo que se aprobó.',
+    copyContentUnavailable: 'La copia exacta {number} se omitió porque no estaba disponible.',
+    copyPolicy:
+      'La copia exacta {number} se omitió porque esta política solo pasa las copias obligatorias.',
+    copyOther: 'La copia exacta {number} se omitió ({reason}).',
     adviceGiven: 'Consejo: {action} ({reason})',
     adviceFollowed: 'Seguido',
     adviceVetoed: 'No seguido: {reason}',
@@ -379,6 +400,18 @@ export const PIPELINES_LOCALES = {
     handoffCounts: '{passed} transmis, {withheld} écartés',
     handoffShared:
       'Il partageait l’espace de travail avec les agents précédents, et Quirky n’a pas pu vérifier la mémoire propre à l’agent.',
+    copyGrantWithdrawn: 'La copie exacte {number} a été écartée, car elle n’était plus autorisée.',
+    copyGrantUnknown:
+      'La copie exacte {number} a été écartée, car Quirky n’a pas pu confirmer qu’elle était autorisée.',
+    copyExpired: 'La copie exacte {number} a été écartée, car elle avait expiré.',
+    copyDeleted: 'La copie exacte {number} a été écartée, car elle avait été supprimée.',
+    copyContentChanged:
+      'La copie exacte {number} a été écartée, car elle ne correspondait pas à ce qui avait été approuvé.',
+    copyContentUnavailable:
+      'La copie exacte {number} a été écartée, car elle n’était pas disponible.',
+    copyPolicy:
+      'La copie exacte {number} a été écartée, car cette règle ne transmet que les copies obligatoires.',
+    copyOther: 'La copie exacte {number} a été écartée ({reason}).',
     adviceGiven: 'Conseil : {action} ({reason})',
     adviceFollowed: 'Suivi',
     adviceVetoed: 'Non suivi : {reason}',
@@ -510,6 +543,17 @@ export const PIPELINES_LOCALES = {
     handoffCounts: '{passed} 件を引き継ぎ、{withheld} 件を除外',
     handoffShared:
       '前のエージェントとワークスペースを共有していました。エージェント自身の記憶は Quirky では確認できませんでした。',
+    copyGrantWithdrawn: '正確なコピー {number} は、許可が取り消されていたため除外されました。',
+    copyGrantUnknown:
+      '正確なコピー {number} は、許可されていることを確認できなかったため除外されました。',
+    copyExpired: '正確なコピー {number} は、期限が切れていたため除外されました。',
+    copyDeleted: '正確なコピー {number} は、削除されていたため除外されました。',
+    copyContentChanged:
+      '正確なコピー {number} は、承認された内容と一致しなかったため除外されました。',
+    copyContentUnavailable: '正確なコピー {number} は、利用できなかったため除外されました。',
+    copyPolicy:
+      '正確なコピー {number} は、このポリシーが必須のコピーだけを渡すため除外されました。',
+    copyOther: '正確なコピー {number} は除外されました（{reason}）。',
     adviceGiven: '助言: {action}（{reason}）',
     adviceFollowed: '従いました',
     adviceVetoed: '従いませんでした: {reason}',
@@ -640,6 +684,14 @@ export const PIPELINES_LOCALES = {
     handoffCounts: '{passed}개 전달, {withheld}개 제외',
     handoffShared:
       '이전 에이전트와 작업 공간을 공유했으며, 에이전트 자체의 기억은 Quirky가 확인할 수 없었습니다.',
+    copyGrantWithdrawn: '정확한 사본 {number}은(는) 더 이상 허용되지 않아 제외되었습니다.',
+    copyGrantUnknown: '정확한 사본 {number}은(는) 허용 여부를 확인할 수 없어 제외되었습니다.',
+    copyExpired: '정확한 사본 {number}은(는) 만료되어 제외되었습니다.',
+    copyDeleted: '정확한 사본 {number}은(는) 삭제되어 제외되었습니다.',
+    copyContentChanged: '정확한 사본 {number}은(는) 승인된 내용과 일치하지 않아 제외되었습니다.',
+    copyContentUnavailable: '정확한 사본 {number}은(는) 사용할 수 없어 제외되었습니다.',
+    copyPolicy: '정확한 사본 {number}은(는) 이 정책이 필수 사본만 전달하므로 제외되었습니다.',
+    copyOther: '정확한 사본 {number}은(는) 제외되었습니다({reason}).',
     adviceGiven: '조언: {action} ({reason})',
     adviceFollowed: '따름',
     adviceVetoed: '따르지 않음: {reason}',
@@ -760,6 +812,14 @@ export const PIPELINES_LOCALES = {
     handoffUsedInstead: '启动方式：{policy}（你选择了 {requested}：{reason}）',
     handoffCounts: '已传递 {passed} 项，排除 {withheld} 项',
     handoffShared: '它与之前的代理共用工作区，Quirky 无法检查代理自身的记忆。',
+    copyGrantWithdrawn: '精确副本 {number} 已不再获得允许，因此未提供。',
+    copyGrantUnknown: 'Quirky 无法确认精确副本 {number} 是否获得允许，因此未提供。',
+    copyExpired: '精确副本 {number} 已过期，因此未提供。',
+    copyDeleted: '精确副本 {number} 已被删除，因此未提供。',
+    copyContentChanged: '精确副本 {number} 与批准的内容不一致，因此未提供。',
+    copyContentUnavailable: '精确副本 {number} 不可用，因此未提供。',
+    copyPolicy: '此策略只传递必需的副本，因此未提供精确副本 {number}。',
+    copyOther: '未提供精确副本 {number}（{reason}）。',
     adviceGiven: '建议：{action}（{reason}）',
     adviceFollowed: '已遵循',
     adviceVetoed: '未遵循：{reason}',

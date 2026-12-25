@@ -56,6 +56,26 @@ export function renderStageHandoffs(view, stages) {
 
 const handoffWords = (code) => code.replaceAll(/[_-]/g, ' ')
 
+const COPY_LEFT_OUT = {
+  grant_withdrawn: 'copyGrantWithdrawn',
+  grant_unknown: 'copyGrantUnknown',
+  expired: 'copyExpired',
+  deleted: 'copyDeleted',
+  content_changed: 'copyContentChanged',
+  content_unavailable: 'copyContentUnavailable',
+  policy: 'copyPolicy'
+}
+
+function leftOutText(t, { id, reason }) {
+  const place = /^resource-(\d+)$/.exec(id)
+  return place
+    ? fillText(t[COPY_LEFT_OUT[reason] ?? 'copyOther'], {
+        number: Number(place[1]) + 1,
+        reason: handoffWords(reason)
+      })
+    : `${id}: ${handoffWords(reason)}`
+}
+
 /** Says what one session was given in place of the session before it. */
 export function renderSessionHandoff({ el, t }, handoff) {
   const name = (policy) => t[HANDOFF_POLICIES[policy]?.[0]] ?? policy
@@ -77,9 +97,7 @@ export function renderSessionHandoff({ el, t }, handoff) {
         withheld: handoff.withheld.length
       })
     }),
-    ...handoff.withheld.map((item) =>
-      el('span', { text: `${item.id}: ${handoffWords(item.reason)}` })
-    ),
+    ...handoff.withheld.map((item) => el('span', { text: leftOutText(t, item) })),
     handoff.gaps.length > 0 ? el('span', { text: t.handoffShared }) : null
   ])
 }
