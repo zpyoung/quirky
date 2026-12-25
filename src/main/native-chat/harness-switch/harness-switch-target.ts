@@ -1,5 +1,5 @@
 import type { AgentSessionAccountHome } from '../../../shared/agent-session-account-home'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session-journal-types'
+import type { AgentJournalSnapshot } from '../../../shared/agent-session-journal-types'
 import type { StructuredAgentId } from '../../../shared/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import type { AgentSessionDormantSegment } from '../../../shared/agent-session-segment'
@@ -9,7 +9,10 @@ import type {
   AgentSessionSwitchHarnessResult
 } from '../../../shared/rpc-contract/structured-agent-session-switch-params'
 import { assertAgentSessionOptionsAdmitted } from '../../runtime/agent-session-record-options'
-import { buildPendingHarnessHandoff } from './harness-switch-handoff-delivery'
+import {
+  buildPendingHarnessHandoff,
+  undeliveredSubmissionKeys
+} from './harness-switch-handoff-delivery'
 import type { HarnessSwitchHost, HarnessSwitchPorts } from './harness-switch-operation'
 
 type RefusedResult = Extract<AgentSessionSwitchHarnessResult, { status: 'refused' }>
@@ -30,7 +33,7 @@ export async function planTarget(
   ports: HarnessSwitchPorts,
   live: AgentSessionRecord,
   params: Pick<AgentSessionSwitchHarnessParams, 'agent' | 'options'>,
-  items: readonly AgentJournalRenderItem[]
+  { items, submissions }: Pick<AgentJournalSnapshot, 'items' | 'submissions'>
 ): Promise<PlannedTarget | { refusal: RefusedResult }> {
   const remembered = (live.dormantSegments ?? []).findLast(
     (segment) => segment.provider === params.agent
@@ -45,6 +48,7 @@ export async function planTarget(
   } else if (resume) {
     const catchUp = buildPendingHarnessHandoff({
       items,
+      undelivered: undeliveredSubmissionKeys(submissions),
       pending: {
         switchItemId: '',
         kind: 'catch-up',

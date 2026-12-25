@@ -34,14 +34,16 @@ export class KeybindingService {
   constructor(options: KeybindingServiceOptions) {
     this.configPath = getUserKeybindingsPath(options.homePath)
     this.platform = options.platform ?? process.platform
-    // Why: older builds persisted custom shortcuts inside global settings.
-    // Once a keybindings file exists, it is the sole source of truth.
-    migrateLegacyKeybindings(this.configPath, this.platform, options.getLegacyOverrides?.())
-    // Why: pre-existing installs keep the old tab-switch chords. Only mark the
-    // one-shot done on success so a transient IO failure retries next launch
-    // instead of silently dropping the pin.
-    if (options.legacyTabSwitchSeed?.isPending()) {
-      try {
+    // Why: one try block, because a seed that ran after a failed migration would create the
+    // file and stop the legacy overrides from ever being migrated. Both retry next launch.
+    try {
+      // Why: older builds persisted custom shortcuts inside global settings.
+      // Once a keybindings file exists, it is the sole source of truth.
+      migrateLegacyKeybindings(this.configPath, this.platform, options.getLegacyOverrides?.())
+      // Why: pre-existing installs keep the old tab-switch chords. Only mark the
+      // one-shot done on success so a transient IO failure retries next launch
+      // instead of silently dropping the pin.
+      if (options.legacyTabSwitchSeed?.isPending()) {
         // Why: the seed already read the file to build its snapshot — prime the
         // lazy cache with it instead of re-reading on the first getSnapshot().
         this.snapshot = seedLegacyTabSwitchBindings(
@@ -50,9 +52,9 @@ export class KeybindingService {
           LEGACY_TAB_SWITCH_BINDINGS
         ).snapshot
         options.legacyTabSwitchSeed.markSeeded()
-      } catch (error) {
-        console.error('Failed to seed legacy tab-switch keybindings:', error)
       }
+    } catch (error) {
+      console.error('Failed to migrate legacy keybindings:', error)
     }
   }
 

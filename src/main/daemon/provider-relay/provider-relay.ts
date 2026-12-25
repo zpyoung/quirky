@@ -199,12 +199,20 @@ export class ProviderRelay {
     if (this.attachment !== attachment) {
       throw new Error(RELAY_TAKEN_OVER)
     }
+    // The client ignores requests inside the replay, so any made while it ran must be listed too.
+    const late = this.pending
+      .records()
+      .filter(({ seq }) => seq <= replayThroughSeq && !pending.some((held) => held.seq === seq))
+    for (const record of late) {
+      // Never awaited: the spool is live again, so an exit could overtake a held-back request.
+      attachment.sendLine('relayPending', record)
+    }
     if (this.exitAnnounced) {
       this.sendExit()
     }
     return {
       replayThroughSeq,
-      pending: pending.map((record) => record.seq),
+      pending: [...pending, ...late].map((record) => record.seq),
       maxClientRequestId: this.pending.maxClientRequestId,
       ...(this.pending.acpPrompt ? { acpPrompt: this.pending.acpPrompt } : {}),
       ...(this.pending.acpOptions ? { acpOptions: this.pending.acpOptions } : {}),
