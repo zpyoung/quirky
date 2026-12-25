@@ -13,6 +13,7 @@ import {
   MercuryNativeConnection,
   MercuryProtocolError
 } from './mercury-native-connection'
+import { mercuryProfileKey, mercuryProfilePaths } from './mercury-profile-store'
 import { MercurySessionClient, type MercurySessionClientDeps } from './mercury-session-client'
 import { MercurySessionService } from './mercury-session-service'
 import { MercuryStalePromptError } from './mercury-session-chat'
@@ -641,7 +642,7 @@ describe('policy revisions', () => {
     return { policyId: 'quirky-avatar', revision, actor: 'quirky-host', role: 'avatar', tools: [] }
   }
 
-  it('fences the client a newer revision replaces before the new one binds, and refuses older ones', async () => {
+  async function serviceRig() {
     const fake = await new FakeMercuryNativeGateway().listen()
     const mercuryRoot = await mkdtemp(join(tmpdir(), 'mercury-revisions-'))
     const service = new MercurySessionService({
@@ -655,6 +656,11 @@ describe('policy revisions', () => {
       await fake.close()
       await rm(mercuryRoot, { recursive: true, force: true })
     })
+    return { fake, mercuryRoot, service }
+  }
+
+  it('fences the client a newer revision replaces before the new one binds, and refuses older ones', async () => {
+    const { fake, service } = await serviceRig()
     const first = await service.client(REF, grant(1))
     const stale = await first.chat('chat-1', { title: 'Avatar', cwd: null })
     expect(await service.client(REF)).toBe(first)
@@ -680,6 +686,30 @@ describe('policy revisions', () => {
         tools: [{ name: 'terminal', source: 'builtin', required: false }]
       })
     ).rejects.toThrow(/higher revision/)
+  })
+
+  it('neither resends nor stays held by a send its profile was stopped under', async () => {
+    const { fake, mercuryRoot, service } = await serviceRig()
+    const open = async () =>
+      (await service.client(REF)).chat('chat-1', { title: 'Avatar', cwd: null })
+    const stopped = await open()
+    fake.delay.add('prompt.submit')
+    const cut = stopped.submit('Say hello once.')
+    await until(() => fake.methods('prompt.submit').length === 1, 'the send')
+    await service.close(REF, 'profile-stopped')
+    expect((await cut).state).toBe('unconfirmed')
+    fake.restart()
+
+    const next = await open()
+    expect([stopped.isFenced, next.isFenced]).toEqual([true, false])
+    expect(next.admissions()).toMatchObject([{ state: 'submitting', unconfirmed: true }])
+    const { root } = mercuryProfilePaths(mercuryRoot, mercuryProfileKey(REF))
+    expect(await countUnsettledAdmissions(root)).toBe(0)
+    expect((await next.submit('Carry on.')).state).toBe('admitted')
+    expect(fake.methods('prompt.submit').map(({ params }) => params.text)).toEqual([
+      'Say hello once.',
+      'Carry on.'
+    ])
   })
 })
 

@@ -420,42 +420,47 @@ describe('Mercury supervisor chat tools', () => {
       'bot-chat': { slot: BOT, title: 'Helper · Home', tools: 'propose' }
     }
     const leases: ReturnType<FakeMercuryNativeGateway['lease']>[] = []
-    const sessionClient = new MercurySessionClient({
-      ref: { executionHostId: 'host-scope', ...BOT },
-      store,
-      acquire: async () => {
-        const lease = Object.assign(fake.lease(), { ownerPid: OWNER_PID })
-        leases.push(lease)
-        return lease
-      },
-      reconnectDelaysMs: [5, 5, 5],
-      connect: (lease) =>
-        MercuryNativeConnection.open(lease, { requestTimeoutMs: 400, heartbeatIntervalMs: 60_000 }),
-      binder: (request) =>
-        planMercuryToolBind(
-          {
-            bridge: { endpoint: () => ({ url: 'http://127.0.0.1:1/mcp/bot', token: 'token' }) },
-            bindings,
-            tools: () => [
-              {
-                name: 'quirky_bot_get',
-                description: 'Read this bot.',
-                inputSchema: { type: 'object' },
-                kind: 'read',
-                run: async () => null
-              }
-            ],
-            session: (chatKey) => {
-              const session = bound[chatKey]
-              return session ? { slot: session.slot, scope: session.tools } : null
+    const openClient = () =>
+      new MercurySessionClient({
+        ref: { executionHostId: 'host-scope', ...BOT },
+        store,
+        acquire: async () => {
+          const lease = Object.assign(fake.lease(), { ownerPid: OWNER_PID })
+          leases.push(lease)
+          return lease
+        },
+        reconnectDelaysMs: [5, 5, 5],
+        connect: (lease) =>
+          MercuryNativeConnection.open(lease, {
+            requestTimeoutMs: 400,
+            heartbeatIntervalMs: 60_000
+          }),
+        binder: (request) =>
+          planMercuryToolBind(
+            {
+              bridge: { endpoint: () => ({ url: 'http://127.0.0.1:1/mcp/bot', token: 'token' }) },
+              bindings,
+              tools: () => [
+                {
+                  name: 'quirky_bot_get',
+                  description: 'Read this bot.',
+                  inputSchema: { type: 'object' },
+                  kind: 'read',
+                  run: async () => null
+                }
+              ],
+              session: (chatKey) => {
+                const session = bound[chatKey]
+                return session ? { slot: session.slot, scope: session.tools } : null
+              },
+              slotKey: (slot) => mercuryProfileKey({ executionHostId: 'host-scope', ...slot }),
+              writeEndpoint: async () => {},
+              nextRevision: () => (revision += 1)
             },
-            slotKey: (slot) => mercuryProfileKey({ executionHostId: 'host-scope', ...slot }),
-            writeEndpoint: async () => {},
-            nextRevision: () => (revision += 1)
-          },
-          request
-        )
-    })
+            request
+          )
+      })
+    let sessionClient = openClient()
     cleanups.push(async () => {
       await sessionClient.shutdown()
       await fake.close()
@@ -479,7 +484,14 @@ describe('Mercury supervisor chat tools', () => {
       fake.restart()
       leases.at(-1)?.retire({ reason: 'crashed' })
     }
-    return { adapter, bound, crashOwner, fake, served, sessionClient }
+    /** The profile stops, and its next client reattaches the chats with unsettled work. */
+    const replaceClient = async () => {
+      await sessionClient.fence('profile-stopped')
+      fake.restart()
+      sessionClient = openClient()
+      await sessionClient.resumeRecorded()
+    }
+    return { adapter, bound, crashOwner, fake, replaceClient, served, sessionClient }
   }
 
   it('serves a chat its tools again when it is reopened on the connection it was closed on', async () => {
@@ -527,6 +539,24 @@ describe('Mercury supervisor chat tools', () => {
 
     bound['bot-chat'] = session
     await adapter.acquire(input('bot-chat'))
+    expect(served()).toMatchObject({ chatKey: 'bot-chat', state: 'active' })
+  })
+
+  it('reports the turn a profile stop lost while its fenced chat is open, and serves the replacement its tools', async () => {
+    const { adapter, replaceClient, served, sessionClient } = await toolRig()
+    await adapter.acquire(input('bot-chat'))
+    const chat = await sessionClient.chat('bot-chat', { title: 'Helper · Home', cwd: null })
+    await chat.submit('Work')
+    await replaceClient()
+
+    expect(adapter.providerChildSuperseded('bot-chat')).toBe(true)
+    expect(await adapter.admissions('bot-chat')).toMatchObject([{ state: 'unknown' }])
+
+    // as the host replaces it: the old child ends, which also ends the tools its successor bound
+    await adapter.closeSession('bot-chat')
+    expect(served()).toBeNull()
+    await adapter.acquire(input('bot-chat'))
+    expect(adapter.providerChildSuperseded('bot-chat')).toBe(false)
     expect(served()).toMatchObject({ chatKey: 'bot-chat', state: 'active' })
   })
 })

@@ -349,10 +349,11 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
   }
 
   /** Mercury's record of a chat's sends; it reads the profile's recorded sessions after they
-   *  reconciled, and starts no chat. Undefined when the profile can't be asked. */
+   *  reconciled, and starts no chat. A fenced chat's own record never settles again, so it isn't
+   *  read. Undefined when the profile can't be asked. */
   async admissions(sessionId: string): Promise<MercuryStoredAdmission[] | undefined> {
     const live = this.sessions.get(sessionId)
-    if (live && !live.closed) {
+    if (live && !live.closed && !live.chat.isFenced) {
       return live.chat.admissions()
     }
     const session = this.deps.resolveSession(sessionId)

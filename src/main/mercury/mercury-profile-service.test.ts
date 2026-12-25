@@ -485,6 +485,8 @@ describe('MercuryProfileService reset', () => {
       await expect(h.service.reset(bot('bot-1'), 0)).rejects.toThrow(MercuryResetRefusedError)
       await expect(h.service.reset(bot('bot-1'), 0)).rejects.toThrow(refusal)
       expect(h.events.slice(events).some((event) => event.startsWith('retire'))).toBe(false)
+      // closing would end a chat whose turn the owner is still running
+      expect(h.events.slice(events).some((event) => event.startsWith('close'))).toBe(false)
       expect(h.service.status(bot('bot-1'))).toMatchObject({
         storeGeneration: 0,
         profileKey: before.profileKey,
@@ -495,6 +497,23 @@ describe('MercuryProfileService reset', () => {
     expect(await h.service.unsettled(bot('bot-1'))).toBeNull()
     h.setUnsettled(async () => 0)
     expect(await h.service.unsettled(bot('bot-1'))).toBe(0)
+  })
+
+  it('counts again once the sessions are closed, so a turn admitted meanwhile still refuses the reset', async () => {
+    const h = await harness()
+    await makeReady(h, bot('bot-1'))
+    const { profileKey } = h.service.status(bot('bot-1'))
+    h.setUnsettled(async () => (h.events.includes(`close ${profileKey}`) ? 1 : 0))
+    const events = h.events.length
+
+    await expect(h.service.reset(bot('bot-1'), 0)).rejects.toThrow(MercuryResetRefusedError)
+
+    expect(h.events.slice(events)).toEqual([
+      `count ${profileKey}`,
+      `close ${profileKey}`,
+      `count ${profileKey}`
+    ])
+    expect(h.service.status(bot('bot-1')).storeGeneration).toBe(0)
   })
 
   it('refuses every turn on a used-up limit for its own reason, apart from the unattended opt-in', async () => {
@@ -547,6 +566,7 @@ describe('MercuryProfileService reset', () => {
 
     // the open turn settled before the count came back, so the reset goes ahead
     openTurn.close()
+    h.setUnsettled(async () => 0)
     release(0)
     await expect(resetting).resolves.toMatchObject({ storeGeneration: 1 })
     expect(h.service.readiness(avatar)).toMatchObject({
