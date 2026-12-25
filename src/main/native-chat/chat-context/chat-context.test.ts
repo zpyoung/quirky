@@ -157,7 +157,14 @@ it('refuses what looks like a credential, wherever it stands', () => {
     'connect to postgres://admin:hunter2secret@db.internal/prod',
     'redis://:p!ss/word@cache.internal',
     'log in as admin:hunter2secret@db.internal',
-    'https://example.com/file?X-Amz-Signature=0123456789abcdef'
+    'https://example.com/file?X-Amz-Signature=0123456789abcdef',
+    'run with GITHUB_TOKEN=a1B2c3D4',
+    'DB_PASSWORD=broken',
+    'Authorization: Basic dXNlcjpwYXNz',
+    '{"password": "hunter2secret"}',
+    'deploy --password hunter2secret',
+    'use sk_live_hunter2aaaaaaaa',
+    '{\\"password\\":\\"hunter2\\"}'
   ]) {
     expect(chats.change(CHAT, pin('three', text)), text).toBe('looks-like-credential')
   }
@@ -175,7 +182,15 @@ it.each([
   'mailto:me@example.com',
   'use node:22@sha256:0123456789abcdef',
   'http://localhost:4873/lodash@4.17.21',
-  'clone ssh://git@example.com/team/app'
+  'clone ssh://git@example.com/team/app',
+  'keep max_tokens=128000',
+  'add a --password option',
+  'pass `--token <value>` or --token $TOKEN',
+  'type `api_token: string`',
+  'run with GITHUB_TOKEN=$GITHUB_TOKEN',
+  'const tokenLimit = readLimit(model2)',
+  'outputTokens: response.data.usage.output_tokens',
+  'Authorization: Basic authentication is required'
 ])('takes “%s”, which holds no password', (text) => {
   expect(chats.change(CHAT, pin('one', text))).toBeNull()
 })
