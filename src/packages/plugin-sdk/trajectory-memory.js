@@ -1,4 +1,4 @@
-import { canonicalJson } from './trajectory-canonical-json.js'
+import { canonicalJson } from './canonical-json.js'
 import {
   readTrajectoryEvent,
   TRAJECTORY_BATCH_LIMIT,

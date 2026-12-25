@@ -1029,6 +1029,13 @@ Mercury keeps its own reservations and ledger, in `src/main/mercury/mercury-spen
 `mercury-spend-ledger.ts`. They stay the only record of spend on Mercury profiles. An owner that uses
 this contract must not record that spend a second time.
 
+## Canonical JSON
+
+`@quirky/plugin-sdk/canonical-json` exports `canonicalJson(value)`. It writes JSON with sorted keys, so
+equal values give the same text and the same digest. It throws `canonical_json_unsupported_value` on
+anything JSON would drop or change, such as `undefined`, `NaN` or a `Date`. Like the check results, it
+is bundled into your plugin and needs no contract, grant or minimum host.
+
 ## Agent trajectories
 
 `@quirky/plugin-sdk/trajectory` is a portable event contract for what an agent run did: launches,
