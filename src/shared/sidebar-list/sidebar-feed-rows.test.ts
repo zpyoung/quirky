@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host'
+import type { FolderWorkspace } from '../folder-workspace-types'
 import type { ProjectGroup } from '../project-group-types'
+import { createProjectGroup } from '../project-groups'
 import type { Repo } from '../repo-types'
 import { NO_WORKSPACE_ROW_FILTERS } from '../workspace-view/workspace-row-filters'
 import type { Worktree } from '../worktree/types'
@@ -281,6 +283,59 @@ describe('the desktop’s hover hold over the shared builder', () => {
     expect(shown(withHeldProjectRecency(liveIndex, engagedAt))).toEqual([
       '|a::/w/1@0',
       '|b::/w/2@0'
+    ])
+  })
+})
+
+describe('tags a workspace inherits', () => {
+  const team: ProjectGroup = {
+    ...createProjectGroup({ name: 'Team', createdFrom: 'manual', tabOrder: 0 }),
+    id: 'team',
+    parentPath: '/team',
+    tags: ['backend']
+  }
+  const repos = [repo('api', { projectGroupId: 'team' }), repo('web', { tags: ['ui'] })]
+  const folder: FolderWorkspace = {
+    id: 'notes',
+    projectGroupId: 'team',
+    name: 'notes',
+    folderPath: '/notes',
+    linkedTask: null,
+    comment: '',
+    isArchived: false,
+    isUnread: false,
+    isPinned: false,
+    sortOrder: 0,
+    lastActivityAt: 0,
+    createdAt: 0,
+    updatedAt: 0,
+    tags: []
+  }
+  const workspaces = buildWorkspaceRows({
+    worktrees: [worktree('api::/w/one', { tags: [] }), worktree('web::/w/two', { tags: ['mine'] })],
+    folderWorkspaces: [folder],
+    repos,
+    lineageById: {}
+  })
+  const built = (overrides: Partial<SidebarFeedView>) =>
+    buildSidebarFeedRows(domains({ workspaces }), catalog(repos, [team]), view(overrides))
+
+  it('filters worktrees and folder workspaces by them', () => {
+    const rows = built({ filters: { ...NO_WORKSPACE_ROW_FILTERS, tags: ['backend'] } }).sectionRows
+    expect(rows.flatMap((row) => (row.type === 'item' ? [row.worktree.id] : []))).toEqual([
+      'api::/w/one'
+    ])
+    const none = built({ filters: { ...NO_WORKSPACE_ROW_FILTERS, tags: ['ui'] } }).sectionRows
+    expect(none.some((row) => row.type === 'folder-workspace')).toBe(false)
+    expect(rows.some((row) => row.type === 'folder-workspace')).toBe(true)
+  })
+
+  it('groups by them', () => {
+    const rows = built({ groupBy: 'tag' }).sectionRows
+    expect(rows.flatMap((row) => (row.type === 'header' ? [row.label] : []))).toEqual([
+      'backend',
+      'mine',
+      'ui'
     ])
   })
 })

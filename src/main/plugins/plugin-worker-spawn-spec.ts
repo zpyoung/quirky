@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { HOST_REQUEST_CONSUMER } from '../../shared/plugins/plugin-request-manifest'
 import { PLUGIN_V2_CONTRACTS } from '../../shared/plugins/plugin-manifest'
 import type { PluginCapabilityKind } from '../../shared/plugins/plugin-capabilities'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
@@ -21,9 +22,16 @@ export function buildPluginWorkerSpawnSpec(
             readOnly: [
               ...new Set([
                 ...(plugin.manifest.contributes.panelCommands ?? [])
-                  .filter((c) => c.access === 'read' || c.access === 'projects')
+                  .filter(
+                    (c) => c.access === 'read' || c.access === 'projects' || c.access === 'search'
+                  )
                   .map((c) => c.id),
-                ...(plugin.manifest.contributes.exports ?? []).map((e) => e.command)
+                ...(plugin.manifest.contributes.exports ?? []).map((e) => e.command),
+                ...(plugin.manifest.contributes.liveResources ?? []).map((r) => r.handler),
+                // The host asks these for people who only look, so they can't change anything.
+                ...(plugin.manifest.contributes.provides ?? [])
+                  .filter((p) => p.consumers.includes(HOST_REQUEST_CONSUMER))
+                  .map((p) => p.handler)
               ])
             ],
             activationId: plugin.generation ?? randomUUID(),
@@ -31,6 +39,7 @@ export function buildPluginWorkerSpawnSpec(
             workflows: plugin.manifest.contributes.chatWorkflows?.map((w) => w.handler),
             commands: [
               ...(plugin.manifest.contributes.provides ?? []).map((p) => p.handler),
+              ...(plugin.manifest.contributes.liveResources ?? []).map((r) => r.handler),
               ...plugin.manifest.contributes.commands.filter((c) => !c.openPanel).map((c) => c.id),
               ...(plugin.manifest.contributes.chatWorkflows ?? []).map((w) => w.handler)
             ],

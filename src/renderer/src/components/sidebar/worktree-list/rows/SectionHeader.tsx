@@ -50,6 +50,8 @@ import {
   handleRepoHeaderCollapseAffordancePointerDown,
   shouldIgnoreRepoHeaderToggle
 } from './header-event-guards'
+import { ProjectHeaderTagChips } from '../../worktree-tags/HeaderTagChips'
+import { WorktreeCardTagChips } from '../../worktree-tags/WorktreeCardTagChips'
 import type { WorktreeGroupMembershipDragPreview } from '../../fork-worktree-groups/worktree-group-membership-drag-preview'
 import type { WorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
 import { getWorktreeOptionId } from './option-dom'
@@ -379,6 +381,10 @@ export function renderWorktreeSectionHeaderRow(args: {
                 <RepoForkIndicator upstream={row.repo?.upstream} />
                 <FolderPathStatusIndicator status={projectGroupPathStatus} />
                 {isRepoHeader ? <RepoScanUnavailableIndicator repo={row.repo!} /> : null}
+                {headerRepo ? <ProjectHeaderTagChips repo={headerRepo} /> : null}
+                {!headerRepo && projectGroupForHeader?.tags ? (
+                  <WorktreeCardTagChips tagNames={projectGroupForHeader.tags} />
+                ) : null}
               </div>
             </div>
           </div>
@@ -413,7 +419,7 @@ export function renderWorktreeSectionHeaderRow(args: {
                 hostId={projectGroupHostIdForHeader}
                 label={label}
                 onRename={ctx.onRenameProjectGroup}
-                scriptGroup={projectGroupForHeader}
+                projectGroup={projectGroupForHeader}
                 orderableGroup={
                   ctx.headerDrag.canReorderRepoHeaders && !projectGroupForHeader?.parentGroupId
                     ? projectGroupForHeader

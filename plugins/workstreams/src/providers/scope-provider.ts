@@ -16,6 +16,7 @@ import {
   type ScopeChangesResult,
   type ScopeGetResult,
   type ScopeReleaseResult,
+  type ScopeRenewResult,
   type ScopeReportResult,
   type ScopeRequestDecisionResult,
   type ScopeStartWorkerResult
@@ -38,13 +39,14 @@ import {
   renewScopeLease,
   stopWorkerSessions
 } from './scope-lease-ops'
+import { renewLeaseForHost } from './scope-lease-renewal'
 
 export type ScopeProviderPorts = {
   sessions?: Context['sessions']
   executionLeases?: Context['executionLeases']
 }
 
-/** Implements all 7 frozen quirky.workstreams scope v1 provider handlers for Pipelines and generic consumers. */
+/** Implements the quirky.workstreams scope v1 provider handlers for Pipelines and generic consumers. */
 export class WorkstreamsScopeProvider {
   constructor(
     private readonly db: WorkstreamsDb,
@@ -138,6 +140,23 @@ export class WorkstreamsScopeProvider {
       this.lifecycle,
       this.ports.executionLeases,
       this.nowMs,
+      projectKey,
+      consumerPluginKey,
+      rawInput
+    )
+  }
+
+  async renew(
+    projectKey: string,
+    consumerPluginKey: string,
+    rawInput: unknown
+  ): Promise<ScopeRenewResult> {
+    return renewLeaseForHost(
+      this.db,
+      this.lifecycle,
+      this.ports.executionLeases,
+      (scopeId, token, { leaseId, lifecycleEpoch, membershipRevision }) =>
+        this.validateLease(projectKey, leaseId, token, scopeId, lifecycleEpoch, membershipRevision),
       projectKey,
       consumerPluginKey,
       rawInput

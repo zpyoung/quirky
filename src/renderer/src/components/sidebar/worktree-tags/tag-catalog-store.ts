@@ -4,7 +4,6 @@ import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { AppState } from '@/store/types'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspace-worktree'
 import { parseExecutionHostId } from '../../../../../shared/execution-host'
 import { WORKTREE_TAGS_RUNTIME_CAPABILITY } from '../../../../../shared/worktree-runtime-capabilities'
 import {
@@ -19,6 +18,7 @@ import {
   PENDING_TAG_OP_MAX_AGE_MS,
   type PendingTagCatalogOp
 } from '../../../../../shared/workspace-view/workspace-view-ui'
+import { renameTagInViews } from '../workspace-views/rename-tag-in-views'
 import { LOCAL_TAG_HOST_KEY, mergeTagCatalogs, type MergedTag } from './merge-tag-catalogs'
 
 type TagCatalogState = {
@@ -140,6 +140,10 @@ async function replayPendingOps(hostKey: string, hostTags: readonly WorktreeTag[
       } else if (op.op === 'rename' && op.newName !== undefined) {
         names.delete(key)
         names.add(normalizeTagName(op.newName))
+        // Why only the first host: views already follow a rename any host took.
+        if (!op.appliedHostIds?.length) {
+          renameTagInViews(op.name, op.newName)
+        }
       }
     } else {
       stalled.add(key)
@@ -251,12 +255,12 @@ export function useTagCatalogLoaded(): boolean {
 let askedAboutUnknownKeys = new Set<string>()
 
 /**
- * Refreshes the catalog when a worktree row carries a tag no host catalog lists yet, as happens
+ * Refreshes the catalog when a worktree, project or group row carries a tag no host catalog lists yet, as happens
  * when the CLI or another client tags a workspace. Each unknown name triggers one refresh, so a
  * tag that stays unlisted cannot loop.
  */
 export function refreshForUnlistedRowTags(
-  rows: readonly Pick<Worktree, 'tags'>[]
+  rows: readonly { tags?: readonly string[] }[]
 ): Promise<void> | null {
   const listed = new Set(
     Object.values(useTagCatalogStore.getState().tagsByHost).flatMap((tags) =>
@@ -287,6 +291,8 @@ export function useTagCatalogSync(): void {
   const runtimeStatusByEnvironmentId = useAppStore((state) => state.runtimeStatusByEnvironmentId)
   const worktreesByRepo = useAppStore((state) => state.worktreesByRepo)
   const folderWorkspaces = useAppStore((state) => state.folderWorkspaces)
+  const repos = useAppStore((state) => state.repos)
+  const projectGroups = useAppStore((state) => state.projectGroups)
   const tagsByHost = useTagCatalogStore((state) => state.tagsByHost)
   useEffect(() => {
     void refreshTagCatalog()
@@ -297,9 +303,11 @@ export function useTagCatalogSync(): void {
     }
     void refreshForUnlistedRowTags([
       ...Object.values(worktreesByRepo).flat(),
-      ...(folderWorkspaces ?? []).map(folderWorkspaceToWorktree)
+      ...(folderWorkspaces ?? []),
+      ...repos,
+      ...(projectGroups ?? [])
     ])
-  }, [worktreesByRepo, folderWorkspaces, tagsByHost])
+  }, [worktreesByRepo, folderWorkspaces, repos, projectGroups, tagsByHost])
   useEffect(() => {
     const offReposChanged = window.api.repos.onChanged(() => {
       void refreshTagCatalog()
@@ -380,6 +388,9 @@ async function fanOutToHostsHolding(
     }
   }
   recordOp({ ...op, appliedHostIds: applied })
+  if (op.newName !== undefined && applied.length > 0) {
+    renameTagInViews(name, op.newName)
+  }
   await refreshTagCatalog()
   return firstFailure ?? { ok: true }
 }
@@ -395,7 +406,7 @@ export function recolorTag(name: string, color: WorktreeTagColor | null): Promis
   return fanOutToHostsHolding(name, { op: 'recolor', name, color, at: Date.now() })
 }
 
-/** Removes the tag from every worktree on every connected host. */
+/** Removes the tag from every worktree, project and group on every connected host. */
 export function deleteTag(name: string): Promise<TagWriteResult> {
   return fanOutToHostsHolding(name, { op: 'delete', name, at: Date.now() })
 }
@@ -480,15 +491,4 @@ async function pushMergedColorsToHost(
       })
     }
   }
-}
-
-/** Applies one change to several worktrees at once, for the bulk bar. */
-export async function assignTagsToWorktrees(
-  worktrees: readonly Pick<Worktree, 'id' | 'hostId' | 'tags'>[],
-  change: WorktreeTagMutation
-): Promise<TagWriteResult> {
-  const results = await Promise.all(
-    worktrees.filter(worktreeSupportsTags).map((worktree) => assignWorktreeTags(worktree, change))
-  )
-  return results.find((result) => !result.ok) ?? { ok: true }
 }

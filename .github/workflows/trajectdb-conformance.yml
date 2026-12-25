@@ -1,0 +1,61 @@
+name: TrajectDB conformance
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      - '.github/workflows/trajectdb-conformance.yml'
+      - 'config/scripts/trajectdb-conformance/**'
+      - 'config/scripts/trajectdb-release.mjs'
+      - 'src/main/loopback-port-bind.ts'
+      - 'src/main/native-chat/agent-session-journal/journal-*.ts'
+      - 'src/main/provider-process/**'
+      - 'src/main/trajectory-store/**'
+      - 'src/packages/plugin-sdk/canonical-json.js'
+      - 'src/packages/plugin-sdk/trajectory*'
+      - 'src/shared/trajectdb-release.json'
+      - 'src/shared/trajectory-store-status.ts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trajectdb-conformance-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  disposable-instance:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Download the pinned release and check its SHA-256
+        run: node config/scripts/trajectdb-release.mjs trajectdb-download
+      - name: Check who built it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          release=src/shared/trajectdb-release.json
+          repository=$(jq -r .repository "$release")
+          gh attestation verify trajectdb-download/trajectdb-*.tar.gz \
+            --repo "$repository" \
+            --signer-workflow "$repository/.github/workflows/release.yml" \
+            --source-ref "refs/tags/$(jq -r .tag "$release")" \
+            --source-digest "$(jq -r .sourceCommit "$release")"
+      - name: Run the store against disposable instances
+        run: node config/scripts/trajectdb-conformance/run.mjs trajectdb-download trajectdb-report/report.json
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: trajectdb-conformance-${{ matrix.os }}
+          path: trajectdb-report
+          retention-days: 30

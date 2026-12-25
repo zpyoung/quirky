@@ -25,6 +25,10 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'editorLocation:read',
   'executionSnapshots:run',
   'sourceSnapshots:read',
+  'liveResources:provide',
+  'liveResources:read',
+  'fileReferences:use',
+  'languageNavigation:read',
   'agentUsage:read',
   'loopHistory:read',
   'workspaces:manage',
@@ -50,6 +54,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'settings:own',
   'panel:invoke',
   'sidebar:contribute',
+  'search:contribute',
   'service',
   'browser:open',
   'shell:openExternal',
@@ -64,13 +69,21 @@ export const workflowCapabilities = {
   'projectAlerts:send':
     'Display project notifications on this desktop and paired devices with access to the project',
   'editorLocation:read':
-    'Receive the active file’s relative path and line when you run an editor command in an approved local project',
+    'Receive the active file’s relative path, and the line or lines you selected, when you run an editor command in an approved local project',
   'toolSource:read':
     'Identify the agent, session, workspace, branch and commit that called a tool in an approved project',
   'executionSnapshots:run':
     'Inspect workspaces and run bounded commands in isolated temporary snapshots for approved projects',
   'sourceSnapshots:read':
     'Read source files, without changing or running them, in approved projects. Files that look like secrets, ignored files and build output are left out',
+  'liveResources:provide':
+    'Share the live data it declares with the plugins it names, in projects both can use',
+  'liveResources:read':
+    'Read live data shared by the plugins it names, in projects both can use, without changing it',
+  'fileReferences:use':
+    'Keep and open references to files and folders in approved projects, and to others you choose. The plugin learns whether one moved or changed, but never its contents or where it is on this Mac',
+  'languageNavigation:read':
+    'Look up definitions, references, implementations and type errors in approved projects, without changing or running their code',
   'agentUsage:read': 'Read session usage and cost metrics for approved projects',
   'loopHistory:read':
     'Read what loops did, how they ended, which agent and model they used and what they cost in approved projects, including loops that ran earlier',
@@ -99,6 +112,18 @@ export const workflowCapabilities = {
   'plugins:call': 'Call approved read-only exports of other plugins'
 }
 
+/** The other kinds an API 2 plugin can ask for. */
+export const hostCapabilities: ReadonlySet<string> = new Set<
+  (typeof PLUGIN_CAPABILITY_KINDS)[number]
+>([
+  'events:subscribe',
+  'panel:invoke',
+  'sidebar:contribute',
+  'search:contribute',
+  'storage',
+  'service'
+])
+
 export type PluginCapabilityKind = (typeof PLUGIN_CAPABILITY_KINDS)[number]
 
 // Strict object (not a bare enum) so scoped fields can be added per-kind later
@@ -125,6 +150,8 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
     "Let the plugin's panels run its own commands, open its panels, and receive its updates",
   'sidebar:contribute':
     "Show resources for approved projects in the sidebar and open the plugin's panel when you select a linked workspace",
+  'search:contribute':
+    'Receive what you type in the command palette and show matching items from approved projects there',
   service: 'Run its declared background programs on your computer and talk to them',
   'browser:open': 'Open web pages in browser tabs in Quirky',
   'shell:openExternal': 'Open links in your default browser or other apps',

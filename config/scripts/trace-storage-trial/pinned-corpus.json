@@ -1,0 +1,189 @@
+{
+  "sha256": "5f559a7f0b7bb4b3b7fc4e00773a8cd8dc1472ac106b4b8eaef83e567e091b53",
+  "deliveries": 15733,
+  "receipts": {
+    "accepted": 11674,
+    "duplicate": 614,
+    "revised": 2744,
+    "superseded": 548,
+    "skipped: unsupported_version": 57,
+    "rejected: malformed_event": 56,
+    "rejected: revision_conflict": 40
+  },
+  "missingRanges": 213,
+  "scopes": [
+    {
+      "project": "project-7c1e",
+      "host": "local",
+      "events": 2896,
+      "historySha256": "977cb5994ff1df9853e3b93155822120d6acf32b25e9a5bfdb5b523ff0573c19",
+      "matches": {
+        "exactCall": [
+          "run-0 attempt-1 tool:call-10",
+          "run-14 attempt-1 tool:call-14",
+          "run-28 attempt-1 tool:call-17",
+          "run-42 attempt-1 tool:call-9"
+        ],
+        "otherArguments": [
+          "run-1 attempt-1 tool:call-9",
+          "run-15 attempt-1 tool:call-13",
+          "run-29 attempt-1 tool:call-11",
+          "run-43 attempt-1 tool:call-16"
+        ],
+        "absentCall": [],
+        "retriedToSuccess": [
+          "run-17 attempt-1 tool:call-10 tool:call-11",
+          "run-3 attempt-1 tool:call-11 tool:call-12",
+          "run-31 attempt-1 tool:call-16 tool:call-17",
+          "run-45 attempt-1 tool:call-15 tool:call-16"
+        ],
+        "repeatedCall": [
+          "run-19 attempt-1 tool:call-12 tool:call-13 tool:call-14",
+          "run-33 attempt-1 tool:call-17 tool:call-18 tool:call-19",
+          "run-47 attempt-1 tool:call-10 tool:call-11 tool:call-12",
+          "run-5 attempt-1 tool:call-15 tool:call-16 tool:call-17"
+        ],
+        "failedLintAfterEdit": [
+          "run-21 attempt-1 edit:run-21-event-41 check:run-21-event-42",
+          "run-35 attempt-1 edit:run-35-event-41 check:run-35-event-42",
+          "run-7 attempt-1 edit:run-7-event-29 check:run-7-event-30"
+        ],
+        "recoveredDeploy": [
+          "run-10 attempt-1 tool:call-13 tool:call-15",
+          "run-24 attempt-1 tool:call-16 tool:call-18",
+          "run-38 attempt-1 tool:call-14 tool:call-16"
+        ],
+        "forks": []
+      }
+    },
+    {
+      "project": "project-7c1e",
+      "host": "ssh:build-box",
+      "events": 2947,
+      "historySha256": "11cc1497b984df5e1703dadb4d5f0e5b629344b27852b7623b3063074df26f77",
+      "matches": {
+        "exactCall": [
+          "run-23 attempt-1 tool:call-16",
+          "run-37 attempt-1 tool:call-16",
+          "run-9 attempt-1 tool:call-15"
+        ],
+        "otherArguments": [
+          "run-10 attempt-1 tool:call-15",
+          "run-24 attempt-1 tool:call-13",
+          "run-38 attempt-1 tool:call-13"
+        ],
+        "absentCall": [],
+        "retriedToSuccess": [
+          "run-12 attempt-1 tool:call-12 tool:call-13",
+          "run-26 attempt-1 tool:call-11 tool:call-12",
+          "run-40 attempt-1 tool:call-16 tool:call-17"
+        ],
+        "repeatedCall": [
+          "run-0 attempt-1 tool:call-16 tool:call-17 tool:call-18",
+          "run-14 attempt-1 tool:call-15 tool:call-16 tool:call-17",
+          "run-28 attempt-1 tool:call-13 tool:call-14 tool:call-15",
+          "run-42 attempt-1 tool:call-12 tool:call-13 tool:call-14"
+        ],
+        "failedLintAfterEdit": [
+          "run-16 attempt-1 edit:run-16-event-41 check:run-16-event-42",
+          "run-2 attempt-1 edit:run-2-event-31 check:run-2-event-32",
+          "run-30 attempt-1 edit:run-30-event-43 check:run-30-event-44",
+          "run-44 attempt-1 edit:run-44-event-31 check:run-44-event-32"
+        ],
+        "recoveredDeploy": [
+          "run-19 attempt-1 tool:call-15 tool:call-17",
+          "run-33 attempt-1 tool:call-17 tool:call-19",
+          "run-47 attempt-1 tool:call-15 tool:call-17",
+          "run-5 attempt-1 tool:call-9 tool:call-11"
+        ],
+        "forks": []
+      }
+    },
+    {
+      "project": "project-b90d",
+      "host": "local",
+      "events": 2977,
+      "historySha256": "bc7d7a290083d0118b2dd6b093590e5a97a64b7cb26978429d7f838cd5692956",
+      "matches": {
+        "exactCall": [
+          "run-18 attempt-1 tool:call-10",
+          "run-32 attempt-1 tool:call-12",
+          "run-4 attempt-1 tool:call-16",
+          "run-46 attempt-1 tool:call-14"
+        ],
+        "otherArguments": [
+          "run-19 attempt-1 tool:call-10",
+          "run-33 attempt-1 tool:call-10",
+          "run-47 attempt-1 tool:call-17",
+          "run-5 attempt-1 tool:call-16"
+        ],
+        "absentCall": [],
+        "retriedToSuccess": [
+          "run-21 attempt-1 tool:call-13 tool:call-14",
+          "run-35 attempt-1 tool:call-16 tool:call-17",
+          "run-7 attempt-1 tool:call-16 tool:call-17"
+        ],
+        "repeatedCall": [
+          "run-23 attempt-1 tool:call-15 tool:call-16 tool:call-17",
+          "run-37 attempt-1 tool:call-15 tool:call-16 tool:call-17",
+          "run-9 attempt-1 tool:call-10 tool:call-11 tool:call-9"
+        ],
+        "failedLintAfterEdit": [
+          "run-11 attempt-1 edit:run-11-event-31 check:run-11-event-32",
+          "run-25 attempt-1 edit:run-25-event-47 check:run-25-event-48",
+          "run-39 attempt-1 edit:run-39-event-33 check:run-39-event-34"
+        ],
+        "recoveredDeploy": [
+          "run-0 attempt-1 tool:call-12 tool:call-14",
+          "run-14 attempt-1 tool:call-14 tool:call-16",
+          "run-28 attempt-1 tool:call-16 tool:call-18",
+          "run-42 attempt-1 tool:call-15 tool:call-17"
+        ],
+        "forks": []
+      }
+    },
+    {
+      "project": "folder-4d2a",
+      "host": "local",
+      "events": 2854,
+      "historySha256": "2eed23f66f0395a1db5e0afcfa343f0db5f49af22acef9f20ff1567b7984a711",
+      "matches": {
+        "exactCall": [
+          "run-13 attempt-1 tool:call-14",
+          "run-27 attempt-1 tool:call-14",
+          "run-41 attempt-1 tool:call-10"
+        ],
+        "otherArguments": [
+          "run-0 attempt-1 tool:call-10",
+          "run-14 attempt-1 tool:call-12",
+          "run-28 attempt-1 tool:call-12",
+          "run-42 attempt-1 tool:call-17"
+        ],
+        "absentCall": [],
+        "retriedToSuccess": [
+          "run-16 attempt-1 tool:call-12 tool:call-13",
+          "run-2 attempt-1 tool:call-17 tool:call-18",
+          "run-30 attempt-1 tool:call-10 tool:call-11",
+          "run-44 attempt-1 tool:call-11 tool:call-12"
+        ],
+        "repeatedCall": [
+          "run-18 attempt-1 tool:call-12 tool:call-13 tool:call-14",
+          "run-32 attempt-1 tool:call-14 tool:call-15 tool:call-16",
+          "run-4 attempt-1 tool:call-14 tool:call-15 tool:call-16",
+          "run-46 attempt-1 tool:call-12 tool:call-13 tool:call-14"
+        ],
+        "failedLintAfterEdit": [
+          "run-20 attempt-1 edit:run-20-event-37 check:run-20-event-38",
+          "run-34 attempt-1 edit:run-34-event-37 check:run-34-event-38",
+          "run-6 attempt-1 edit:run-6-event-35 check:run-6-event-36"
+        ],
+        "recoveredDeploy": [
+          "run-23 attempt-1 tool:call-12 tool:call-14",
+          "run-37 attempt-1 tool:call-11 tool:call-13",
+          "run-9 attempt-1 tool:call-11 tool:call-13"
+        ],
+        "forks": ["run-3 attempt-2"]
+      }
+    }
+  ]
+}

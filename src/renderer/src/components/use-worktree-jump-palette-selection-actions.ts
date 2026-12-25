@@ -1,5 +1,7 @@
+import { closeAgentBoardOverPaletteTarget } from './worktree-jump-palette-agent-board'
 import { skipPaletteExitAnimation } from './worktree-jump-palette-exit-animation'
 import { useWorktreeJumpPaletteTaskSelection } from './use-worktree-jump-palette-task-selection'
+import { useWorktreeJumpPalettePluginSelection } from './use-worktree-jump-palette-plugin-selection'
 import type { WorktreeJumpPaletteTaskSearch } from './use-worktree-jump-palette-task-search'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
@@ -34,13 +36,6 @@ function getSettingsTargetFromSectionId(sectionId: string): {
     return { pane: 'repo', repoId: sectionId.slice('repo-'.length) }
   }
   return { pane: sectionId as SettingsNavTarget, repoId: null }
-}
-
-/** The agents board covers the main area, so whatever the palette opens there must come in front of it. */
-function closeAgentBoardOverPaletteTarget(): void {
-  if (useAppStore.getState().agentDashboardDrawerOpen) {
-    useAppStore.getState().setAgentDashboardDrawerOpen(false)
-  }
 }
 
 type WorktreeJumpPaletteSelectionActionsInput = WorktreeJumpPaletteStoreState &
@@ -286,6 +281,13 @@ export function useWorktreeJumpPaletteSelectionActions({
     skipRestoreFocusRef,
     setSelectedItemId
   })
+  const handleSelectPluginResult = useWorktreeJumpPalettePluginSelection({
+    workspaces,
+    closeModal,
+    recordFeatureInteraction,
+    skipRestoreFocusRef,
+    setSelectedItemId
+  })
   const handleSelectItem = useCallback(
     (item: PaletteItem) => {
       if (item.type === 'worktree') {
@@ -300,6 +302,8 @@ export function useWorktreeJumpPaletteSelectionActions({
         handleSelectWorkspaceTab(item.result)
       } else if (item.type === 'task') {
         handleSelectTask(item.result)
+      } else if (item.type === 'plugin-search') {
+        handleSelectPluginResult(item.result)
       } else if (item.type === 'settings') {
         handleSelectSettings(item.result)
       } else {
@@ -308,6 +312,7 @@ export function useWorktreeJumpPaletteSelectionActions({
     },
     [
       handleSelectTask,
+      handleSelectPluginResult,
       handleSelectBrowserPage,
       handleSelectProjectTarget,
       handleSelectQuickAction,

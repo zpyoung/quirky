@@ -89,6 +89,14 @@ describe('the long-press details sheet', () => {
     )
   })
 
+  it('lists its own tags apart from the ones its project or group passes down', () => {
+    const { root } = render({ tags: ['Backend', 'Urgent'], inheritedTags: ['Team'] })
+    expect(texts(root).slice(2)).toEqual(['Backend, Urgent', 'Inherited: Team'])
+    expect(texts(render({ tags: [], inheritedTags: ['Team'] }).root).slice(2)).toEqual([
+      'Inherited: Team'
+    ])
+  })
+
   it('says which automation made the workspace, or just that one did on an older host', () => {
     expect(
       texts(render({ automationCreated: true, automationName: 'Nightly dependency bump' }).root)

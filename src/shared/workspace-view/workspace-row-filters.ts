@@ -77,7 +77,7 @@ export type WorkspaceRowFactReader<Row> = {
   isMainWorktree: (row: Row) => boolean
   isSleeping: (row: Row) => boolean
   /**
-   * The row's tag names. Undefined means the row's host predates tags, which a tag filter excludes
+   * The row's tag names, its own and inherited (inherited-tags.ts). Undefined means the row's host predates tags, which a tag filter excludes
    * and never reads as "no tags". A reader that omits this treats every row as such a host's.
    */
   tags?: (row: Row) => readonly string[] | undefined
@@ -107,6 +107,14 @@ const KIND_READERS: Record<
   automationCreated: (read, row) => read.isAutomationCreated(row),
   cliCreated: (read, row) => read.isCliCreated(row),
   detachedHead: (read, row) => read.isDetachedHead(row)
+}
+
+/** Whether a row with these tags passes a tag filter; an empty filter keeps every row. */
+export function matchesTagFilter(
+  rowTags: readonly string[] | undefined,
+  filter: readonly string[] | undefined
+): boolean {
+  return !filter?.length || rowHasAnyTag(rowTags, new Set(filter))
 }
 
 function rowHasAnyTag(

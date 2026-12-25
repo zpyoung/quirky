@@ -5,26 +5,89 @@
     <select id="scope" aria-label="Project or folder"></select>
     <button type="button" id="refresh">Refresh</button>
   </header>
-  <div id="save-form" role="group" aria-label="Save a resource" hidden>
-    <label>
-      <span>Web address</span>
-      <input
-        id="address"
-        type="text"
-        inputmode="url"
-        autocomplete="off"
-        spellcheck="false"
-        placeholder="https://"
-      />
-    </label>
-    <label>
-      <span>Name (optional)</span>
-      <input id="name" type="text" maxlength="200" autocomplete="off" />
-    </label>
-    <button type="button" id="save" class="primary">Save</button>
+  <div id="search" role="search" aria-label="Search saved resources">
+    <input
+      id="query"
+      type="search"
+      aria-label="Search saved resources"
+      maxlength="200"
+      autocomplete="off"
+      spellcheck="false"
+    />
+    <select id="search-in" aria-label="Where to search"></select>
+  </div>
+  <div id="search-projects" role="group" aria-label="Projects to search" hidden></div>
+  <div class="saved">
+    <div id="collections" role="group" aria-label="Collections" hidden>
+      <select id="collection" aria-label="Collection"></select>
+      <button type="button" id="new-collection">New collection</button>
+      <button type="button" id="rename-collection">Rename collection</button>
+      <button type="button" id="delete-collection">Delete collection</button>
+      <button type="button" id="pick">Add saved resources</button>
+    </div>
+    <div id="collection-form" hidden></div>
+    <div id="picker" role="group" aria-label="Add saved resources" hidden></div>
+    <div id="save-form" role="group" aria-label="Save a resource" hidden>
+      <div class="kinds" role="group" aria-label="What to save">
+        <button type="button" id="save-link" aria-pressed="true">Link</button>
+        <button type="button" id="save-text" aria-pressed="false">Text snippet</button>
+        <button type="button" id="save-file" aria-pressed="false">File or folder</button>
+      </div>
+      <label id="address-field">
+        <span>Web address</span>
+        <input
+          id="address"
+          type="text"
+          inputmode="url"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="https://"
+        />
+      </label>
+      <label id="text-field" hidden>
+        <span>Text to keep and copy</span>
+        <textarea id="text" rows="3" maxlength="2000" spellcheck="false"></textarea>
+      </label>
+      <div id="file-field" role="group" aria-label="File or folder" hidden>
+        <div class="actions">
+          <button type="button" id="choose-file">Choose file</button>
+          <button type="button" id="choose-folder">Choose folder</button>
+          <output id="chosen" for="choose-file choose-folder"></output>
+        </div>
+        <p id="chosen-hint" class="hint"></p>
+        <label id="lines-field" class="choice" hidden>
+          <input id="only-lines" type="checkbox" checked />
+          <span></span>
+        </label>
+        <label id="mode-field" hidden>
+          <span>Where to look for it</span>
+          <select id="mode">
+            <option value="any">The same path in any checkout</option>
+            <option id="mode-exact" value="exact"></option>
+          </select>
+        </label>
+      </div>
+      <label>
+        <span>Name (optional)</span>
+        <input id="name" type="text" maxlength="200" autocomplete="off" />
+      </label>
+      <label id="purpose-field" hidden>
+        <span>Why it matters here</span>
+        <input id="purpose" type="text" maxlength="300" autocomplete="off" />
+      </label>
+      <button type="button" id="save" class="primary">Save</button>
+    </div>
   </div>
   <p id="feedback" role="status" aria-live="polite"></p>
-  <ul id="resources" aria-label="Saved resources"></ul>
-  <button type="button" id="more" hidden>Load more</button>
+  <div class="saved">
+    <p id="only" hidden>
+      <span>Showing one resource.</span>
+      <button type="button" id="show-all" class="quiet">Show all</button>
+    </p>
+    <ul id="resources" aria-label="Saved resources"></ul>
+    <button type="button" id="more" hidden>Load more</button>
+  </div>
+  <ul id="results" aria-label="Search results" hidden></ul>
+  <button type="button" id="more-results" hidden>Load more</button>
 </main>
 <!-- quirky:inline resources.js -->

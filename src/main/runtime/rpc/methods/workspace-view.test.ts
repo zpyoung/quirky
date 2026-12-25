@@ -2,6 +2,8 @@ import '../unused-default-rpc-methods.test-fixture'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FolderWorkspace } from '../../../../shared/folder-workspace-types'
 import type { PersistedUIState } from '../../../../shared/persisted-ui-state-types'
+import type { ProjectGroup } from '../../../../shared/project-group-types'
+import { createProjectGroup } from '../../../../shared/project-groups'
 import type { Repo } from '../../../../shared/repo-types'
 import type { RuntimeListingHostScope } from '../../../../shared/runtime-listing-host-scope'
 import type {
@@ -164,6 +166,7 @@ type Host = {
   folders?: FolderWorkspace[]
   ps?: RuntimeWorktreePsSummary[]
   repos?: Repo[]
+  groups?: ProjectGroup[]
   hostScope?: RuntimeListingHostScope
   visits?: Record<string, number>
   prCache?: ReturnType<QuirkyRuntimeService['getGitHubPRCache']>
@@ -190,6 +193,7 @@ function call(host: Host, method: string, params?: unknown) {
     listWorktreeTags: () => (host.tags ?? []).map((name) => ({ name, color: null, createdAt: 1 })),
     listVisibleRepos: () => host.repos ?? [REPO],
     listVisibleFolderWorkspaces: () => folders,
+    listProjectGroups: () => host.groups ?? [],
     getGitHubPRCache: () => host.prCache ?? {},
     getWorkspaceSessionForHost: () => ({ lastVisitedAtByWorktreeId: host.visits ?? {} }),
     listManagedWorktrees,
@@ -338,6 +342,28 @@ describe('workspaceView.worktrees', () => {
       hostScope: { hostIds: ['local'], omittedHostIds: [] },
       view: { id: 'v1', deletedTags: [], unresolvedTags: [] }
     })
+  })
+
+  it('matches a tag a worktree or folder workspace inherits from its project or group', async () => {
+    const host: Host = {
+      views: [view('v1', 'Service', { tags: ['service'] })],
+      tags: ['service'],
+      repos: [{ ...REPO, projectGroupId: 'group-1' }],
+      groups: [
+        {
+          ...createProjectGroup({ name: 'Team', createdFrom: 'manual', tabOrder: 0 }),
+          id: 'group-1',
+          tags: ['service']
+        }
+      ],
+      // the runtime stamps what each worktree inherits before the view reads it
+      worktrees: [worktree('apple', { inheritedTags: ['service'] }), worktree('zebra')],
+      folders: [
+        folderWorkspace(),
+        folderWorkspace({ id: 'f2', projectGroupId: 'group-2', name: 'x' })
+      ]
+    }
+    await expect(matched(host, { view: 'v1' })).resolves.toEqual(['apple', 'notes'])
   })
 
   it('ignores a deleted tag, unless a paired server may still have it', async () => {

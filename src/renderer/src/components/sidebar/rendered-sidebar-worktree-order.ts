@@ -30,6 +30,7 @@ import {
   filterProjectGroupsForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../shared/sidebar-list/host-filtering'
+import { selectInheritedTagIndex } from './worktree-tags/inherited-tag-index'
 import { selectWorkspaceBoardStatuses } from '@/store/host-workspace-status-columns'
 
 const EMPTY_REPO_ID_SET: ReadonlySet<string> = Object.freeze(new Set<string>())
@@ -83,6 +84,7 @@ export function computeRenderedSidebarRows(
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
     repoOrder: getLogicalRepoOrderRankById(state.repos.map((repo) => repo.id)),
     workspaceStatuses: selectWorkspaceBoardStatuses(state),
+    workspaceTags: selectInheritedTagIndex(state),
     projectOrderBy: state.projectOrderBy,
     lineageById: state.worktreeLineageById,
     worktreeMap: getWorktreeMapFromState(state),

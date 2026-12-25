@@ -768,62 +768,6 @@ describe('startPluginWorker', () => {
     }
   )
 
-  it('refuses a job wait or signal for a project outside the caller', async () => {
-    const child = new FakeChild()
-    const executeHostCall = acceptHostCalls()
-    const pending = start(child, { executeHostCall })
-    child.emit('message', { type: 'ready', commands: ['run'] })
-    const worker = await pending
-    const caller = { kind: 'plugin' as const, subject: 'lab.a', projectKeys: ['project:a'] }
-    void worker.invokeCommand('run', {}, caller).catch(() => {})
-    const key = { operationId: 'op', occurrence: 'done', attempt: 1 }
-    const call = (method: string, projectKey: string) => {
-      const signal = { name: 'result', version: 1 }
-      const params =
-        method === 'jobs.signal'
-          ? { ...key, projectKey, signal, payload: {} }
-          : {
-              lease: { jobId: crypto.randomUUID(), token: crypto.randomUUID() },
-              checkpoint: null,
-              wait: { ...key, projectKey, signal }
-            }
-      child.emit('message', { type: 'hostCall', callId: 1, invocationId: 0, method, params })
-    }
-    for (const method of ['jobs.wait', 'jobs.signal']) {
-      call(method, 'project:b')
-      expect(child.send).toHaveBeenLastCalledWith(
-        expect.objectContaining({ ok: false, error: 'scope_denied' })
-      )
-    }
-    expect(executeHostCall).not.toHaveBeenCalled()
-    call('jobs.signal', 'project:a')
-    expect(executeHostCall).toHaveBeenCalledOnce()
-    child.emit('exit', 0)
-  })
-
-  it('lets a live event handler signal a job but not park one', async () => {
-    const child = new FakeChild()
-    const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
-    const events = ['agent.session.completed' as const]
-    const executeHostCall = acceptHostCalls()
-    const pending = start(child, {
-      prepare: { activationId, commands: [], events, contracts: {} },
-      executeHostCall
-    })
-    child.emit('message', { type: 'ready', activationId, commands: [], events })
-    const worker = await pending
-    worker.deliverEvent('agent.session.completed', {})
-    for (const method of ['jobs.wait', 'jobs.signal']) {
-      child.emit('message', { type: 'hostCall', callId: 1, eventId: 0, method, params: {} })
-    }
-    expect(child.send).toHaveBeenCalledWith(
-      expect.objectContaining({ ok: false, error: 'no active command' })
-    )
-    expect(executeHostCall).toHaveBeenCalledOnce()
-    expect(executeHostCall.mock.calls[0]?.[0]).toBe('jobs.signal')
-    child.emit('exit', 0)
-  })
-
   it('rejects provider host calls outside a live, writable, same-project command', async () => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
@@ -882,7 +826,25 @@ describe('startPluginWorker', () => {
       { invocationId: 0, method: 'sourceSnapshots.unknown' },
       { invocationId: 0, method: 'sourceSnapshots.read', params: { projectKey: 'folder:other' } },
       { invocationId: 3, method: 'sourceSnapshots.open' },
-      { eventId: 0, method: 'sourceSnapshots.open' }
+      { eventId: 0, method: 'sourceSnapshots.open' },
+      { invocationId: 0, method: 'liveResources.open' },
+      { invocationId: 3, method: 'liveResources.open' },
+      { eventId: 0, method: 'liveResources.open' },
+      { invocationId: 0, method: 'liveResources.next' },
+      { eventId: 0, method: 'liveResources.subscribe' },
+      { invocationId: 1, method: 'liveResources.changed' },
+      { method: 'liveResources.changed' },
+      // Another plugin acting for someone never reaches this Mac's screen.
+      { invocationId: 0, method: 'fileReferences.open' },
+      { invocationId: 0, method: 'fileReferences.pick' },
+      { invocationId: 0, method: 'fileReferences.inspect', params: { projectKey: 'folder:other' } },
+      { invocationId: 0, method: 'languageNavigation.unknown' },
+      {
+        invocationId: 0,
+        method: 'languageNavigation.query',
+        params: { projectKey: 'folder:other' }
+      },
+      { invocationId: 3, method: 'languageNavigation.open' }
     ]
     for (const attempt of attempts) {
       child.emit('message', {

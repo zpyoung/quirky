@@ -120,6 +120,56 @@ function waitForGate(name, proceed) {
   check()
 }
 
+/** Runs `quirky view` as an agent's shell would, and appends what it printed to the visual log. */
+async function runVisualCli(viewArgs) {
+  const result = await require('@quirky/process-host').runProcess({
+    program: process.execPath,
+    args: [
+      fs.readFileSync(join(dirname(launchLog), 'visual-cli'), 'utf8'),
+      'view',
+      ...viewArgs,
+      '--json'
+    ],
+    cwd: process.cwd(),
+    env: process.env,
+    timeoutMs: 30000
+  })
+  const { code, stdout, stderr } = result
+  fs.appendFileSync(`${launchLog}.visual`, `${JSON.stringify({ code, stdout, stderr })}\n`)
+  return result
+}
+
+/** Opens a decision, then, once the spec allows it, revises it twice from version 1 and retries. */
+async function publishDecisionCard() {
+  const spec = (title) =>
+    JSON.stringify({
+      title,
+      interaction: { version: 1, mode: 'action', text: 'Ship the release now, or wait a day?' },
+      root: {
+        type: 'stack',
+        children: [
+          { type: 'markdown', props: { text: 'All checks passed.' } },
+          { type: 'button', props: { label: 'Ship now', action: 'ship' } },
+          { type: 'button', props: { label: 'Wait a day', action: 'wait' } }
+        ]
+      }
+    })
+  const opened = await runVisualCli(['open', '--spec', spec('First plan')])
+  if (opened.code !== 0) {
+    return
+  }
+  const { viewId, operationId } = JSON.parse(opened.stdout).result
+  const gate = join(dirname(launchLog), 'revise-decision-card')
+  while (!fs.existsSync(gate)) {
+    await new Promise((done) => setTimeout(done, 50))
+  }
+  const update = (title) =>
+    runVisualCli(['update', '--id', viewId, '--spec', spec(title), '--expected-version', '1'])
+  await update('Latest plan')
+  await update('Delayed plan')
+  await runVisualCli(['open', '--spec', spec('First plan'), '--operation-id', operationId])
+}
+
 async function startTurn(frame) {
   recordPausedEvent('turn-start')
   // The CLI's --replay-user-messages echo, which opens the turn.
@@ -145,30 +195,22 @@ async function startTurn(frame) {
   }
   const prompt = JSON.stringify(frame.message ?? '')
   if (prompt.includes('Show an ordinary inline chart')) {
-    const result = await require('@quirky/process-host').runProcess({
-      program: process.execPath,
-      args: [
-        fs.readFileSync(join(dirname(launchLog), 'visual-cli'), 'utf8'),
-        'view',
-        'open',
-        '--spec',
-        JSON.stringify({
-          title: 'Sales report',
-          root: { type: 'markdown', props: { text: 'Quarterly revenue' } }
-        }),
-        '--placement',
-        'inline',
-        '--json'
-      ],
-      cwd: process.cwd(),
-      env: process.env,
-      timeoutMs: 30000
-    })
-    fs.appendFileSync(
-      `${launchLog}.visual`,
-      JSON.stringify({ code: result.code, stdout: result.stdout, stderr: result.stderr })
-    )
+    const result = await runVisualCli([
+      'open',
+      '--spec',
+      JSON.stringify({
+        title: 'Sales report',
+        root: { type: 'markdown', props: { text: 'Quarterly revenue' } }
+      }),
+      '--placement',
+      'inline'
+    ])
     finishTurn(result.code === 0 ? 'Created the chart.' : 'Visual refused.')
+    return
+  }
+  if (prompt.includes('Publish a decision card')) {
+    await publishDecisionCard()
+    finishTurn('The decision card is ready.')
     return
   }
   const scenario = join(dirname(launchLog), 'workflow.json')

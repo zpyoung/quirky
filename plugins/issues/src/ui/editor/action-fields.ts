@@ -129,9 +129,22 @@ export function actionFields(
       )
     const onlyRepo = options?.repos.length === 1 ? options.repos[0]?.[0] : undefined
     const baseRef = options?.repoBases.get(current.repo ?? onlyRepo ?? '')
-    const inRepo = !(folder && current.action === 'worktree_run')
+    const isRun = current.action === 'worktree_run'
+    const inRepo = !(folder && isRun)
+    // A new workstream can't run a pipeline; one saved earlier stays visible so it can be cleared.
+    const pipelineField =
+      isRun || current.pipeline
+        ? [
+            target(
+              'pipeline',
+              'pipelines',
+              t('Pipeline'),
+              isRun ? t("Default for the issue's kind") : t('No pipeline')
+            )
+          ]
+        : []
     return [
-      target('pipeline', 'pipelines', t('Pipeline'), t("Default for the issue's kind")),
+      ...pipelineField,
       ...(inRepo
         ? [
             target('repo', 'repos', t('Repo'), t("The project's only repo")),

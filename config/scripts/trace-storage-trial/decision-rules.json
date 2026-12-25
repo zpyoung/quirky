@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "question": "Which storage option is the simplest adequate one for contract trajectories on one host?",
+  "simplestFirst": ["sqlite", "duckdb", "trajectdb"],
+  "simplicity": {
+    "sqlite": "Built into the runtime Quirky already ships. No download, process or port.",
+    "duckdb": "In-process, but a native package for each platform.",
+    "trajectdb": "A separate service with a process, ports, a credential and its own upgrades."
+  },
+  "gates": {
+    "receipts": "Every delivery gets the receipt the contract's in-memory consumer gives.",
+    "history": "Every scope reads back the same events in the same order, and projects to the same graph.",
+    "coverage": "Held, skipped, rejected and conflicting counts and missing sequences equal the reference.",
+    "matches": "Every pattern query returns exactly the reference records, including the same tool with different arguments.",
+    "grants": "A reader granted one project and host never receives another's records, also when every ID is reused.",
+    "erase": "Erasing one run, then one project and host, removes it from every read, also after reopening, and changes nothing else.",
+    "erasedText": "After the documented reclaim step, no candidate file holds an erased identifier as plain text.",
+    "acknowledged": "Events acknowledged before the processes were killed are still there after reopening.",
+    "teardown": "No process, listening port or file is left behind."
+  },
+  "gateRule": "One failed gate rejects the candidate. An operation it doesn't implement is reported separately, and rejects it only if a gate needs that operation.",
+  "decisionMetric": "matchP95Ms: 95th percentile latency of one pattern query over the fixed query mix, measured by the caller after warmup, for each round",
+  "budgets": {
+    "matchP95Ms": 100,
+    "historyPageP95Ms": 50,
+    "acceptBatchP95Ms": 100,
+    "eraseScopeMs": 2000,
+    "reopenMs": 2000,
+    "peakTreeRssMiB": 512,
+    "diskToCorpusRatio": 3
+  },
+  "budgetRule": "The median over rounds must be within every budget. A candidate over a budget is inadequate, not rejected.",
+  "replacement": {
+    "minimumSpeedup": 2,
+    "minimumSavingMs": 20,
+    "rule": "The simplest candidate that passes every gate and budget wins. A less simple one replaces it only if it also passes both, its median paired matchP95Ms is at least minimumSpeedup times lower, it saves at least minimumSavingMs, and it is faster in every round by more than the largest control ratio."
+  },
+  "inconclusive": {
+    "maximumMedianControlRatio": 1.5,
+    "rule": "A run is inconclusive when a round is missing or failed for a candidate that passed the gates, or when the two identical SQLite arms differ by more than maximumMedianControlRatio at the median. The simplest candidate that passed every gate then stays in place."
+  },
+  "schedule": {
+    "arms": ["sqlite", "sqlite-control", "duckdb", "trajectdb"],
+    "rounds": 8,
+    "order": "Balanced Latin square, so each arm takes each position and follows each other arm equally often.",
+    "warmupPasses": 2,
+    "measuredPasses": 10
+  },
+  "limits": {
+    "cpus": 2,
+    "treeRssMiB": 1024,
+    "engineMemoryMiB": 256,
+    "trialSeconds": 180
+  },
+  "equalConditions": "Each trial is a new process with an empty data folder. Every accepted batch is synced to disk before it is acknowledged. Result caches are off."
+}

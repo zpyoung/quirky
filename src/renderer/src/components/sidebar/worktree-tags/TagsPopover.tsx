@@ -10,18 +10,17 @@ import {
   TAG_NAME_MAX,
   isValidTagName,
   normalizeTagName,
-  type WorktreeTagColor
+  type WorktreeTagColor,
+  type WorktreeTagMutation
 } from '../../../../../shared/worktree-tags/worktree-tag-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import { inheritedSourceLabel } from './inherited-source-label'
 import {
-  assignTagsToWorktrees,
   createTag,
   deleteTag,
   refreshTagCatalog,
   recolorTag,
   renameTag,
   useMergedTagCatalog,
-  worktreeSupportsTags,
   type TagWriteResult
 } from './tag-catalog-store'
 import { tagColorVar } from './tag-color-tokens'
@@ -29,14 +28,14 @@ import { TagDeleteDialog } from './TagDeleteDialog'
 import { TagRowMenu } from './TagRowMenu'
 import { TagSwatchRow } from './TagSwatchRow'
 import { describeTagWriteFailure } from './tag-write-failure-message'
-import { useLiveWorktrees } from './use-live-worktrees'
+import { useTagTargets, type TagSubject, type TagTarget } from './use-tag-targets'
 
 type TagsPopoverProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Where the popover points: the card for one worktree, the Tag button for a selection. */
+  /** Where the popover points: the card or header tagged, the Tag button for a selection. */
   anchorRect: DOMRect | null
-  worktrees: readonly Worktree[]
+  subject: TagSubject
 }
 
 type TagCheckState = boolean | 'indeterminate'
@@ -47,25 +46,69 @@ function reportFailure(result: TagWriteResult): void {
   }
 }
 
-function checkStateFor(worktrees: readonly Worktree[], key: string): TagCheckState {
-  const holders = worktrees.filter((worktree) =>
-    (worktree.tags ?? []).some((name) => normalizeTagName(name) === key)
+function checkStateFor(targets: readonly TagTarget[], key: string): TagCheckState {
+  const holders = targets.filter((target) =>
+    (target.tags ?? []).some((name) => normalizeTagName(name) === key)
   ).length
   if (holders === 0) {
     return false
   }
-  return holders === worktrees.length ? true : 'indeterminate'
+  return holders === targets.length ? true : 'indeterminate'
+}
+
+/** Said only when every target has the tag from above, so an unchecked box is not read as absent. */
+function inheritedLabelFor(targets: readonly TagTarget[], key: string): string | null {
+  const sources = targets.flatMap(
+    (target) => target.inherited.find((tag) => normalizeTagName(tag.name) === key)?.source ?? []
+  )
+  return sources.length === targets.length ? inheritedSourceLabel(sources) : null
+}
+
+function skippedMessage(subject: TagSubject, count: number): string {
+  if (subject.kind !== 'workspaces') {
+    return count === 1
+      ? translate(
+          'auto.components.sidebar.TagsPopover.skippedProjectHosts_one',
+          '{{count}} host can’t tag projects or groups yet and is left out. Update Quirky there.',
+          { count }
+        )
+      : translate(
+          'auto.components.sidebar.TagsPopover.skippedProjectHosts_other',
+          '{{count}} hosts can’t tag projects or groups yet and are left out. Update Quirky there.',
+          { count }
+        )
+  }
+  return count === 1
+    ? translate(
+        'auto.components.sidebar.TagsPopover.skippedHosts_one',
+        '{{count}} workspace is on a host without tag support and is left out.',
+        { count }
+      )
+    : translate(
+        'auto.components.sidebar.TagsPopover.skippedHosts_other',
+        '{{count}} workspaces are on hosts without tag support and are left out.',
+        { count }
+      )
+}
+
+async function assignToAll(
+  targets: readonly TagTarget[],
+  change: WorktreeTagMutation
+): Promise<TagWriteResult> {
+  const results = await Promise.all(targets.map((target) => target.assign(change)))
+  return results.find((result) => !result.ok) ?? { ok: true }
 }
 
 /**
- * Tags for one worktree or a selection. A tag some of the selection carries shows mixed, and
- * checking it tags all of them. Rows on a host without tag support are left out.
+ * Tags for a worktree, a selection, a project or a project group. The checks show what each holds
+ * itself: a tag only some of them hold shows mixed, and checking it tags all of them. Records on a
+ * host without tag support are left out.
  */
 export function TagsPopover({
   open,
   onOpenChange,
   anchorRect,
-  worktrees
+  subject
 }: TagsPopoverProps): React.JSX.Element | null {
   const virtualAnchorRef = useMemo(
     () => (anchorRect ? { current: { getBoundingClientRect: () => anchorRect } } : undefined),
@@ -92,16 +135,16 @@ export function TagsPopover({
         }}
       >
         <div className="flex flex-col gap-2">
-          <TagsPopoverBody worktrees={worktrees} />
+          <TagsPopoverBody subject={subject} />
         </div>
       </PopoverContent>
     </Popover>
   )
 }
 
-function TagsPopoverBody({ worktrees }: { worktrees: readonly Worktree[] }): React.JSX.Element {
-  const live = useLiveWorktrees(worktrees)
-  const taggable = useMemo(() => live.filter(worktreeSupportsTags), [live])
+function TagsPopoverBody({ subject }: { subject: TagSubject }): React.JSX.Element {
+  const targets = useTagTargets(subject)
+  const taggable = useMemo(() => targets.filter((target) => target.tags !== undefined), [targets])
   const catalog = useMergedTagCatalog()
   const [query, setQuery] = useState('')
   const [newColor, setNewColor] = useState<WorktreeTagColor | null>(null)
@@ -116,7 +159,7 @@ function TagsPopoverBody({ worktrees }: { worktrees: readonly Worktree[] }): Rea
   const visible = catalog.filter((tag) => tag.key.includes(needle))
   const canCreate =
     isValidTagName(trimmed) && !catalog.some((tag) => tag.key === normalizeTagName(trimmed))
-  const skipped = live.length - taggable.length
+  const skipped = targets.length - taggable.length
 
   const run = async (task: () => Promise<TagWriteResult>): Promise<void> => {
     if (busyRef.current) {
@@ -132,7 +175,7 @@ function TagsPopoverBody({ worktrees }: { worktrees: readonly Worktree[] }): Rea
 
   const toggle = (name: string, state: TagCheckState): void => {
     void run(() =>
-      assignTagsToWorktrees(taggable, state === true ? { removeTags: [name] } : { addTags: [name] })
+      assignToAll(taggable, state === true ? { removeTags: [name] } : { addTags: [name] })
     )
   }
 
@@ -147,7 +190,7 @@ function TagsPopoverBody({ worktrees }: { worktrees: readonly Worktree[] }): Rea
       }
       setQuery('')
       setNewColor(null)
-      return assignTagsToWorktrees(taggable, { addTags: [trimmed] })
+      return assignToAll(taggable, { addTags: [trimmed] })
     })
   }
 
@@ -188,6 +231,7 @@ function TagsPopoverBody({ worktrees }: { worktrees: readonly Worktree[] }): Rea
       <div className="scrollbar-sleek max-h-56 overflow-y-auto">
         {visible.map((tag) => {
           const state = checkStateFor(taggable, tag.key)
+          const inheritedLabel = inheritedLabelFor(taggable, tag.key)
           if (renaming?.key === tag.key) {
             const mergesInto = catalog.some(
               (other) => other.key !== tag.key && other.key === normalizeTagName(renaming.value)
@@ -245,6 +289,11 @@ function TagsPopoverBody({ worktrees }: { worktrees: readonly Worktree[] }): Rea
                   style={{ backgroundColor: tagColorVar(tag.color) }}
                 />
                 <span className="min-w-0 truncate">{tag.name}</span>
+                {inheritedLabel ? (
+                  <span className="ml-auto min-w-0 max-w-1/2 shrink-0 truncate text-[11px] text-muted-foreground">
+                    {inheritedLabel}
+                  </span>
+                ) : null}
               </label>
               <TagRowMenu
                 tag={tag}
@@ -283,17 +332,7 @@ function TagsPopoverBody({ worktrees }: { worktrees: readonly Worktree[] }): Rea
       ) : null}
       {skipped > 0 ? (
         <div className="border-t border-border pt-2 text-[11px] text-muted-foreground">
-          {skipped === 1
-            ? translate(
-                'auto.components.sidebar.TagsPopover.skippedHosts_one',
-                '{{count}} workspace is on a host without tag support and is left out.',
-                { count: skipped }
-              )
-            : translate(
-                'auto.components.sidebar.TagsPopover.skippedHosts_other',
-                '{{count}} workspaces are on hosts without tag support and are left out.',
-                { count: skipped }
-              )}
+          {skippedMessage(subject, skipped)}
         </div>
       ) : null}
     </>

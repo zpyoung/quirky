@@ -1,20 +1,10 @@
 import { z } from 'zod'
 import { projectScope } from './project-catalog'
+import { jobSchema, lease } from './plugin-job'
+import { workflowKey } from './workflow-key'
 
-export const workflowKey = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/)
 const count = z.number().int().nonnegative()
 const version = count.min(1)
-export const lease = z.strictObject({ jobId: z.uuid(), token: z.uuid() })
-export const jobSchema = z.strictObject({
-  jobId: z.uuid(),
-  handler: workflowKey,
-  version,
-  status: z.enum(['queued', 'running', 'paused', 'done', 'cancelled']),
-  attempts: count,
-  checkpoint: z.json(),
-  dueAt: count
-})
-export type PluginJob = z.infer<typeof jobSchema>
 export const documentSchema = z
   .record(z.string(), z.json())
   .refine(

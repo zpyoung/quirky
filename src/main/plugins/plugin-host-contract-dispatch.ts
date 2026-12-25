@@ -12,16 +12,26 @@ import {
   type OwnerApprovalsPort,
   type PluginOwnerApprovalBroker
 } from './plugin-owner-approvals'
+import {
+  PluginFileReferences,
+  type FileReferenceMethod,
+  type FileReferencesPort
+} from './plugin-file-references'
+import {
+  PluginLanguageNavigation,
+  type LanguageNavigationMethod,
+  type LanguageServersPort
+} from './plugin-language-navigation'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import {
   dispatchScopedSessionOperation,
   type SessionOperationMethod,
   type SessionsPort
 } from './plugin-sessions'
-import type {
+import {
   PluginSourceSnapshots,
-  SourceSnapshotMethod,
-  SourceSnapshotsPort
+  type SourceSnapshotMethod,
+  type SourceSnapshotsPort
 } from './plugin-source-snapshots'
 import {
   dispatchScopedWorkspaceOperation,
@@ -95,6 +105,30 @@ function asSourceMethod(method: string): SourceSnapshotMethod | null {
   }
 }
 
+function asFileReferenceMethod(method: string): FileReferenceMethod | null {
+  switch (method) {
+    case 'fileReferences.pick':
+    case 'fileReferences.inspect':
+    case 'fileReferences.open':
+      return method
+    default:
+      return null
+  }
+}
+
+function asLanguageMethod(method: string): LanguageNavigationMethod | null {
+  switch (method) {
+    case 'languageNavigation.open':
+    case 'languageNavigation.query':
+    case 'languageNavigation.update':
+    case 'languageNavigation.cancel':
+    case 'languageNavigation.close':
+      return method
+    default:
+      return null
+  }
+}
+
 export type GenericHostPorts = {
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
@@ -103,6 +137,8 @@ export type GenericHostPorts = {
   ownerApprovalsPort?: OwnerApprovalsPort
   loopHistory?: LoopHistoryPort
   sourceSnapshots?: SourceSnapshotsPort
+  fileReferences?: FileReferencesPort
+  languageServers?: LanguageServersPort
   projectGrants?: ProjectGrantsSource
 }
 
@@ -113,9 +149,29 @@ export type GenericHostContractDeps = {
   leases: PluginExecutionLeaseRegistry
   approvals: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
-  sources: PluginSourceSnapshots
   authorizeSessionLaunch?: RequestScope['authorizeSessionLaunch']
+} & WorkspaceSourceOwners
+
+export type WorkspaceSourceOwners = {
+  sources: PluginSourceSnapshots
+  files: PluginFileReferences
+  languages: PluginLanguageNavigation
 }
+
+export const workspaceSourceOwners = (
+  catalog: GenericHostContractDeps['catalog'],
+  ports?: GenericHostPorts
+): WorkspaceSourceOwners => ({
+  sources: new PluginSourceSnapshots(catalog, ports),
+  files: new PluginFileReferences(catalog, ports),
+  languages: new PluginLanguageNavigation(catalog, ports)
+})
+
+/** These act on this Mac's screen, so only the person at it may ask for them. */
+export const DESKTOP_HOST_METHODS: ReadonlySet<string> = new Set([
+  'fileReferences.pick',
+  'fileReferences.open'
+])
 
 export function isGenericHostContractMethod(method: string): boolean {
   return (
@@ -123,7 +179,9 @@ export function isGenericHostContractMethod(method: string): boolean {
     asSessionMethod(method) !== null ||
     asLeaseMethod(method) !== null ||
     asApprovalMethod(method) !== null ||
-    asSourceMethod(method) !== null
+    asSourceMethod(method) !== null ||
+    asFileReferenceMethod(method) !== null ||
+    asLanguageMethod(method) !== null
   )
 }
 
@@ -177,6 +235,14 @@ export function dispatchGenericHostContractMethod(
   const sourceMethod = asSourceMethod(method)
   if (sourceMethod) {
     return deps.sources.dispatch(plugin, sourceMethod, input, check)
+  }
+  const fileMethod = asFileReferenceMethod(method)
+  if (fileMethod) {
+    return deps.files.dispatch(plugin, fileMethod, input, check)
+  }
+  const languageMethod = asLanguageMethod(method)
+  if (languageMethod) {
+    return deps.languages.dispatch(plugin, languageMethod, input, check)
   }
   throw new Error('unsupported_contract')
 }

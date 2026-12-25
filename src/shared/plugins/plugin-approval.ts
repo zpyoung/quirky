@@ -158,7 +158,8 @@ export type ApprovedPluginView = {
   defaultFor: readonly string[]
 }
 
-// IPC plugins:approvals and RPC plugins.approvals: no params -> PluginApprovalRow[]
+// IPC plugins:approvals: no params -> PluginApprovalRow[]
+// RPC plugins.approvals: { extensions?: true } to include extension rows -> PluginApprovalRow[]
 // IPC plugins:decideApproval and RPC plugins.decideApproval: PluginApprovalDecision -> PluginApprovalOutcome
 
 export type PluginApprovals = {

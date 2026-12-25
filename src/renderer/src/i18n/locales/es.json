@@ -591,7 +591,21 @@
     "taskCreate": "Crear espacio de trabajo",
     "taskSearchLoading": "Buscando tareas…",
     "taskSearchFailed": "No se pudieron buscar algunas fuentes de tareas",
-    "taskSearchRetry": "Reintentar"
+    "taskSearchRetry": "Reintentar",
+    "pluginSearchLoading": "Buscando en los plugins…",
+    "pluginSearchFailed": "No se pudo buscar en algunos hosts",
+    "pluginSearchNeedsWorkspace": "Abre primero un espacio de trabajo en {{value0}} y vuelve a intentarlo.",
+    "pluginSearchUnavailable": "{{value0}} ya no puede abrir este resultado.",
+    "pluginMatch": {
+      "use": "En «{{value0}}»: {{value1}}",
+      "address": "Dirección: {{value0}}",
+      "text": "Texto: {{value0}}",
+      "note": "Nota: {{value0}}"
+    },
+    "pluginUse": {
+      "curated": "En {{value0}}",
+      "observed": "Usado por {{value0}}"
+    }
   },
   "auto": {
     "App": {

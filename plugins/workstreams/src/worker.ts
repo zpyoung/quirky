@@ -319,76 +319,82 @@ export default definePlugin({
       )
     })
 
-    // 7 frozen scope.* v1 providers for quirky.pipelines (#1058) and generic consumers
-    const scopeHandlers: [
+    type ScopeRequest = { projectKey: string; consumer: string; input: unknown }
+    type ScopeHandler = [
       string,
-      (
+      1 | 2,
+      (services: WorkstreamServices, request: ScopeRequest, context: Context) => unknown
+    ]
+    const scopeHandler = (
+      name: string,
+      answer: (
         provider: WorkstreamsScopeProvider,
         projectKey: string,
         consumer: string,
         input: unknown
       ) => unknown
-    ][] = [
-      ['scope.get', (p, pk, _c, input) => p.get(pk, input)],
-      ['scope.changes', (p, pk, _c, input) => p.changes(pk, input)],
-      ['scope.acquire', (p, pk, c, input) => p.acquire(pk, c, input)],
-      ['scope.release', (p, pk, _c, input) => p.release(pk, input)],
-      ['scope.startWorker', (p, pk, _c, input) => p.startWorker(pk, input)],
-      [
-        'scope.report',
-        async (p, pk, _c, input) => {
-          const result = p.report(pk, input)
-          // a slow coordinator must not fail the report; the job retries what was not sent.
-          await withinSyncDeadline(Date.now() + 5_000, () => p.deliverPipelineHandoffs(pk)).catch(
-            () => undefined
-          )
-          return result
-        }
-      ],
-      ['scope.requestDecision', (p, pk, _c, input) => p.requestDecision(pk, input)]
-    ]
-    for (const [name, fn] of scopeHandlers) {
-      registry.command(`provide.${name}`, async (context, raw) => {
-        const req = await verifyConsumerRequest(context, name, 1, raw)
-        return withServices(context, (services) => {
-          const provider = new WorkstreamsScopeProvider(
+    ): ScopeHandler => [
+      name,
+      1,
+      (services, { projectKey, consumer, input }, context) =>
+        answer(
+          new WorkstreamsScopeProvider(
             services.db,
             services.lifecycle,
             services.coordination,
             services.decisions,
             { sessions: context.sessions, executionLeases: context.executionLeases }
-          )
-          return fn(provider, req.projectKey, req.consumer, req.input)
-        })
-      })
-    }
-
-    const consultationHandlers: [
-      string,
-      (
+          ),
+          projectKey,
+          consumer,
+          input
+        )
+    ]
+    const consultationHandler = (
+      name: string,
+      answer: (
         provider: WorkstreamsConsultationProvider,
         projectKey: string,
         consumer: string,
         input: unknown
       ) => unknown
-    ][] = [
-      ['scope.consult', (p, pk, c, input) => p.consult(pk, c, input)],
-      ['scope.consultations', (p, pk, c, input) => p.read(pk, c, input)],
-      ['scope.answerConsultation', (p, pk, c, input) => p.answer(pk, c, input)],
-      ['scope.escalateConsultation', (p, pk, c, input) => p.escalate(pk, c, input)],
-      ['scope.withdrawConsultation', (p, pk, c, input) => p.withdraw(pk, c, input)]
+    ): ScopeHandler => [
+      name,
+      2,
+      ({ db, decisions }, { projectKey, consumer, input }) =>
+        answer(new WorkstreamsConsultationProvider(db, decisions), projectKey, consumer, input)
     ]
-    for (const [name, fn] of consultationHandlers) {
-      registry.command(`provide.${name}`, async (context, raw) => {
-        const req = await verifyConsumerRequest(context, name, 2, raw)
-        return withServices(context, ({ db, decisions }) =>
-          fn(
-            new WorkstreamsConsultationProvider(db, decisions),
-            req.projectKey,
-            req.consumer,
-            req.input
-          )
+    // One table, so the code index can still tell which registration a scope request reaches.
+    const scopeHandlers = [
+      scopeHandler('scope.get', (p, pk, _c, input) => p.get(pk, input)),
+      scopeHandler('scope.changes', (p, pk, _c, input) => p.changes(pk, input)),
+      scopeHandler('scope.acquire', (p, pk, c, input) => p.acquire(pk, c, input)),
+      scopeHandler('scope.renew', (p, pk, c, input) => p.renew(pk, c, input)),
+      scopeHandler('scope.release', (p, pk, _c, input) => p.release(pk, input)),
+      scopeHandler('scope.startWorker', (p, pk, _c, input) => p.startWorker(pk, input)),
+      scopeHandler('scope.report', async (p, pk, _c, input) => {
+        const result = p.report(pk, input)
+        // a slow coordinator must not fail the report; the job retries what was not sent.
+        await withinSyncDeadline(Date.now() + 5_000, () => p.deliverPipelineHandoffs(pk)).catch(
+          () => undefined
         )
+        return result
+      }),
+      scopeHandler('scope.requestDecision', (p, pk, _c, input) => p.requestDecision(pk, input)),
+      consultationHandler('scope.consult', (p, pk, c, input) => p.consult(pk, c, input)),
+      consultationHandler('scope.consultations', (p, pk, c, input) => p.read(pk, c, input)),
+      consultationHandler('scope.answerConsultation', (p, pk, c, input) => p.answer(pk, c, input)),
+      consultationHandler('scope.escalateConsultation', (p, pk, c, input) =>
+        p.escalate(pk, c, input)
+      ),
+      consultationHandler('scope.withdrawConsultation', (p, pk, c, input) =>
+        p.withdraw(pk, c, input)
+      )
+    ]
+    for (const [name, version, answer] of scopeHandlers) {
+      registry.command(`provide.${name}`, async (context, raw) => {
+        const req = await verifyConsumerRequest(context, name, version, raw)
+        return withServices(context, (services) => answer(services, req, context))
       })
     }
 

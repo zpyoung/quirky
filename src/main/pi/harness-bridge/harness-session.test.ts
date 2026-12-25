@@ -167,6 +167,19 @@ it('follows a person turning a module off and on again in a running chat', async
   ])
 })
 
+it('stops an untested module in a running chat once untested versions are not allowed', async () => {
+  const chat = await start()
+  const { next } = await extensionOf(chat)
+  decide({ allowUntested: false })
+  await expect(next('modules')).resolves.toMatchObject({ modules: [] })
+  await expect(chat.notes()).resolves.toEqual([
+    'Run summary is off because Quirky hasn’t tested Pi-Bolt 99.0.0 on linux-x64.'
+  ])
+
+  decide({ allowUntested: true })
+  await expect(next('modules')).resolves.toMatchObject({ modules: ['run-summary'] })
+})
+
 it('writes down an update that was never confirmed when Pi exits', async () => {
   const chat = await start()
   const { next, send, scope } = await extensionOf(chat)

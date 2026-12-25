@@ -480,9 +480,10 @@ export function formatViewErrors(errors: readonly ViewValidationError[]): string
  * every problem is reported at once. On success `spec` is canonical, holding only known fields.
  */
 export function validateViewSpec(
-  input: unknown
+  input: unknown,
+  accept?: { interaction?: boolean }
 ): { ok: true; spec: ViewSpec } | { ok: false; errors: string[] } {
-  const result = checkViewSpec(input)
+  const result = checkViewSpec(input, accept)
   if (result.ok) {
     return result
   }

@@ -1,144 +1,44 @@
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
-import { getAgentStatusEpochNow } from '@/lib/agent-status-epoch-clock'
-import type { Repo } from '../../../../shared/repo-types'
-import type { Worktree } from '../../../../shared/worktree/types'
-import { computeVisibleWorktrees } from './visible-worktrees'
-import { getWorktreeIdsWithLiveAgent } from '@/lib/worktree-activity-state'
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host'
-import type { AppState } from '@/store/types'
-import {
-  EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
-  getPairedDeviceIdsByEnvironment
-} from '../../../../shared/workspace-creator-visibility'
-import { getStructuredChatWorktreeIds } from './visible-worktree-activity-inputs'
+import type { Repo } from '../../../../shared/repo-types'
+import type { SortBy } from '../../../../shared/sidebar-list/smart-sort'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { useWorkspaceActivityFilter } from './fork-workspace-activity-window/use-workspace-activity-filter'
-import { useWorkspaceReviewFilter } from './fork-workspace-review-filters/use-workspace-review-filter'
+import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
+import type { Worktree } from '../../../../shared/worktree/types'
+import type { SidebarWorktreeFilters } from './worktree-list/listing/use-filters'
+import { useVisibleSidebarWorktrees } from './worktree-list/listing/use-visible-worktrees'
 
-type UseVisibleWorkspaceKanbanWorktreeIdsParams = {
-  allWorktrees: readonly Worktree[]
-  repoMap: Map<string, Repo>
-}
+const NO_LINEAGE: Record<string, WorktreeLineage> = {}
 
-const EMPTY_WORKTREE_ID_SET: ReadonlySet<string> = new Set()
-const EMPTY_RUNTIME_ENVIRONMENTS: AppState['runtimeEnvironments'] = []
-const EMPTY_RUNTIME_STATUS_BY_ENVIRONMENT_ID: AppState['runtimeStatusByEnvironmentId'] = new Map()
-
+/** The workspaces the sidebar's own filters keep, by host identity, minus its nesting-only parents. */
 export function useVisibleWorkspaceKanbanWorktreeIds({
   allWorktrees,
-  repoMap
-}: UseVisibleWorkspaceKanbanWorktreeIdsParams): ReadonlySet<string> {
-  const workspaceActivity = useWorkspaceActivityFilter()
-  const workspaceReview = useWorkspaceReviewFilter()
-  const worktreesByRepo = useAppStore((s) => s.worktreesByRepo)
-  const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
-  const hideDefaultBranchWorkspace = useAppStore((s) => s.hideDefaultBranchWorkspace)
-  const hideAutomationGeneratedWorkspaces = useAppStore((s) => s.hideAutomationGeneratedWorkspaces)
-  const hideCliCreatedWorkspaces = useAppStore((s) => s.hideCliCreatedWorkspaces)
-  const hideDetachedHeadWorkspaces = useAppStore((s) => s.hideDetachedHeadWorkspaces)
-  const hideWorkspacesFromOtherDevices = useAppStore((s) => s.hideWorkspacesFromOtherDevices)
-  const runtimeEnvironments = useAppStore((s) =>
-    s.hideWorkspacesFromOtherDevices ? s.runtimeEnvironments : EMPTY_RUNTIME_ENVIRONMENTS
+  repoMap,
+  filterState,
+  sortBy
+}: {
+  allWorktrees: readonly Worktree[]
+  repoMap: Map<string, Repo>
+  filterState: SidebarWorktreeFilters['filterState']
+  sortBy: SortBy
+}): { visibleWorktreeIds: ReadonlySet<string>; activityHiddenCount: number } {
+  const defaultHostId = useAppStore((s) => getSettingsFocusedExecutionHostId(s.settings))
+  const sortedIds = useMemo(() => allWorktrees.map((worktree) => worktree.id), [allWorktrees])
+  const { visibleWorktrees, activityHiddenCount } = useVisibleSidebarWorktrees({
+    filterState,
+    sortBy,
+    sortedIds,
+    repoMap,
+    worktreeLineageById: NO_LINEAGE,
+    // Why: the board has no nesting, so a parent pulled in for its child would read as a match.
+    injectLineageAncestors: false,
+    defaultHostId,
+    agentSendTargetWorktreeId: null
+  })
+  const visibleWorktreeIds = useMemo(
+    () => new Set(visibleWorktrees.map(getWorktreeHostIdentity)),
+    [visibleWorktrees]
   )
-  const runtimeStatusByEnvironmentId = useAppStore((s) =>
-    s.hideWorkspacesFromOtherDevices
-      ? s.runtimeStatusByEnvironmentId
-      : EMPTY_RUNTIME_STATUS_BY_ENVIRONMENT_ID
-  )
-  const alwaysShowDefaultBranchWorkspace = useAppStore((s) => s.alwaysShowDefaultBranchWorkspace)
-  const workspaceHostScope = useAppStore((s) => s.workspaceHostScope)
-  const visibleWorkspaceHostIds = useAppStore((s) => s.visibleWorkspaceHostIds)
-  const settings = useAppStore((s) => s.settings)
-  const filterRepoIds = useAppStore((s) => s.filterRepoIds)
-  const tabsByWorktree = useAppStore((s) => (!showSleepingWorkspaces ? s.tabsByWorktree : null))
-  const ptyIdsByTabId = useAppStore((s) => (!showSleepingWorkspaces ? s.ptyIdsByTabId : null))
-  const browserTabsByWorktree = useAppStore((s) =>
-    !showSleepingWorkspaces ? s.browserTabsByWorktree : null
-  )
-  const worktreeIdsWithStructuredChat = useAppStore((s) =>
-    getStructuredChatWorktreeIds(
-      showSleepingWorkspaces,
-      s.unifiedTabsByWorktree,
-      s.structuredChatSleptAtByPaneKey
-    )
-  )
-  const agentStatusEpoch = useAppStore((s) => (!showSleepingWorkspaces ? s.agentStatusEpoch : 0))
-  // Why: skip the clock entirely when the epoch is the opt-out sentinel, so a
-  // sleeping-workspaces board cannot evict the sample the live boards share.
-  const agentStatusNow = showSleepingWorkspaces ? 0 : getAgentStatusEpochNow(agentStatusEpoch)
-  // Why snapshot on the epoch: the always-mounted drawer must not scan every
-  // agent on unrelated store writes; membership changes advance this tick. Keep
-  // the epoch itself in the deps — two bumps in one millisecond share a sample,
-  // so `agentStatusNow` alone would not re-key the memo.
-  const worktreeIdsWithLiveAgent = useMemo(() => {
-    void agentStatusEpoch
-    return !showSleepingWorkspaces
-      ? getWorktreeIdsWithLiveAgent(
-          useAppStore.getState().agentStatusByPaneKey,
-          tabsByWorktree,
-          agentStatusNow
-        )
-      : EMPTY_WORKTREE_ID_SET
-  }, [agentStatusEpoch, agentStatusNow, showSleepingWorkspaces, tabsByWorktree])
-
-  return useMemo(() => {
-    // Why: the board has its own status ordering, but visibility must match
-    // the sidebar filters exactly so hidden workspaces do not reappear here.
-    const sortedIds = allWorktrees.map((worktree) => worktree.id)
-    return new Set(
-      computeVisibleWorktrees(worktreesByRepo, sortedIds, {
-        filterRepoIds,
-        showSleepingWorkspaces,
-        tabsByWorktree,
-        ptyIdsByTabId,
-        browserTabsByWorktree,
-        worktreeIdsWithLiveAgent,
-        worktreeIdsWithStructuredChat,
-        hideDefaultBranchWorkspace,
-        hideAutomationGeneratedWorkspaces,
-        hideCliCreatedWorkspaces,
-        hideDetachedHeadWorkspaces,
-        hideWorkspacesFromOtherDevices,
-        pairedDeviceIdsByEnvironment: hideWorkspacesFromOtherDevices
-          ? getPairedDeviceIdsByEnvironment(runtimeEnvironments, runtimeStatusByEnvironmentId)
-          : EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT,
-        alwaysShowDefaultBranchWorkspace,
-        workspaceHostScope,
-        visibleWorkspaceHostIds,
-        defaultHostId: getSettingsFocusedExecutionHostId(settings),
-        repoMap,
-        workspaceActivity,
-        workspaceReview,
-        worktreeLineageById: {},
-        // Why: the board has no nested lineage presentation. Ancestor injection
-        // would make filtered-out parents appear as ordinary cards.
-        injectLineageAncestors: false
-      }).map(getWorktreeHostIdentity)
-    )
-  }, [
-    allWorktrees,
-    browserTabsByWorktree,
-    filterRepoIds,
-    hideDefaultBranchWorkspace,
-    hideAutomationGeneratedWorkspaces,
-    hideCliCreatedWorkspaces,
-    hideDetachedHeadWorkspaces,
-    hideWorkspacesFromOtherDevices,
-    alwaysShowDefaultBranchWorkspace,
-    workspaceHostScope,
-    visibleWorkspaceHostIds,
-    settings,
-    ptyIdsByTabId,
-    runtimeEnvironments,
-    runtimeStatusByEnvironmentId,
-    showSleepingWorkspaces,
-    tabsByWorktree,
-    workspaceActivity,
-    workspaceReview,
-    worktreeIdsWithLiveAgent,
-    worktreeIdsWithStructuredChat,
-    worktreesByRepo,
-    repoMap
-  ])
+  return { visibleWorktreeIds, activityHiddenCount }
 }
