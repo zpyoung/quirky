@@ -132,8 +132,15 @@ every module that does, this one runs only on tested versions:
   says when it covers only part of the code or left something out. An answer about a text that changed
   meanwhile is thrown away and asked again.
 - "New" means since the agent first used `edit` or `write` on a file, counted anew when Pi-Bolt starts again. What a shell command changed isn't
-  followed, and a check says when it couldn't compare everything. Half a second after the agent stops
-  editing, Pi-Bolt's strip shows how many new errors there are. Only `quirky_diagnostics` tells the agent.
+  followed, so once one ran after an edit, a check says it can't be sure which errors are older. Half a
+  second after the agent stops editing, Pi-Bolt's strip shows how many new errors there are. Only
+  `quirky_diagnostics` tells the agent.
+- The settings come from the nearest `tsconfig.json` or `jsconfig.json`. If that one doesn't list the file, they
+  come from the first project it refers to that does. When none does, errors are listed but never called new.
+- Quirky looks through up to 20,000 script and JSON files of a workspace, plus the file asked about. Past that an
+  answer says that it is partial, and nothing is checked by itself. A project that is too much for the server's 3
+  GB of memory gets no answer. After a question that failed or took too long, checks wait until one works. In a
+  folder without git, a file past the first 100,000 may not be found, and the tool says so.
 - Chats and plugins such as Code Intelligence share one server for each workspace and project file, and none
   sees another's unsaved or earlier text. The tools work with Code Intelligence turned off. A server stops
   after five minutes without a question.

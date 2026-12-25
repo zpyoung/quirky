@@ -630,7 +630,10 @@ plugins with [`languageNavigation`](#language-navigation), through leases of the
 - **`ask`** answers for a name on a line: `symbol`, `definition`, `references` or `implementations`. The answer has
   the file's SHA-256 as its `version`, the positions, how many were `omitted` and why it is `partial`.
 - **`check`** lists the compiler errors of up to 8 files, `introduced` apart from `existing`. `compared` says whether
-  the two could be told apart `fully`, `partly` or not at all.
+  the two could be told apart `fully`, `partly` or not at all. An `automatic` one checks nothing in a workspace
+  that is too much for a server.
+
+An answer has at most 100 locations and 24 KiB, which the files of a check share.
 
 An answer is about the text that is in the file when it arrives; an older one is asked again. `unavailable` comes
 with a `reason` and never means that there is nothing to find. Turning the module off, a cancel or the end
@@ -1054,8 +1057,9 @@ again when asked. Your lease outlives it.
 `typescript` and `javascript` are supported and share a server. It uses the TypeScript that ships
 with Quirky, not the project's own, and never loads language service plugins or runs code from the
 workspace. `configuration` names a project file such as `packages/app/tsconfig.json`. Without it, the
-host uses `tsconfig.json` or `jsconfig.json` at the workspace root. If the root file only lists
-`references`, name the project you want.
+host uses `tsconfig.json` or `jsconfig.json` at the workspace root. If that file leaves the document
+out, the first project it lists in `references` that has it is used, and the answer's
+`configuration` names that one.
 
 `document` is `{ relativePath, contentDigest, overlayVersion? }`: the SHA-256 of the bytes you read
 and, for an unsaved buffer, its version. If the file or buffer no longer matches, the answer is
@@ -1076,9 +1080,10 @@ missing:
 - `unresolved_imports`: an import leads nowhere, often because dependencies aren't installed or are
   linked from outside the workspace.
 - `configuration_errors`: the project file has mistakes.
-- `outside_configuration`: the project file doesn't include the document.
+- `outside_configuration`: neither the project file nor one it refers to includes the document.
 - `overlay_omitted`: a buffer belongs to a file that is left out by design.
-- `unreadable_source` or `file_limit`: some source couldn't be listed or read.
+- `unreadable_source` or `file_limit`: some source couldn't be read, or there are over 20,000 script and
+  JSON files. The document and the project files are read even then.
 - `result_limit`: `omitted` results didn't fit. An answer holds up to 200 results or 48 KiB.
 
 A lease lasts 30 to 900 seconds (300 by default), and each query and update extends it by that time.
