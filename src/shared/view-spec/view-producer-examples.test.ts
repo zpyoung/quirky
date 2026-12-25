@@ -1,10 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readResourceViewDefinition } from '../plugins/resource-view-definition'
 import { readOnlyViewSummary } from './read-only-view-summary'
 import { splitViewSpec } from './stored-view-spec'
 import {
   CHOICE_REVISION,
+  VIEW_DEFINITION_EXAMPLE,
+  VIEW_GUIDE_EXAMPLE_NAMES,
   VIEW_PRODUCER_EXAMPLES,
   type ViewProducerExample
 } from './view-producer-examples'
@@ -61,6 +64,12 @@ describe('the producer guide examples', () => {
     const shown = JSON.stringify(fallback.spec)
     expect(values.filter((value) => shown.includes(value))).toEqual([])
   })
+
+  it('include a definition that a host takes for review, and that is no card', () => {
+    const { definition } = VIEW_DEFINITION_EXAMPLE
+    expect(readResourceViewDefinition(definition)).toMatchObject({ ok: true })
+    expect(validateViewSpec(definition).ok).toBe(false)
+  })
 })
 
 describe('docs/readme/chat-views.md', () => {
@@ -69,17 +78,23 @@ describe('docs/readme/chat-views.md', () => {
   )
 
   it('prints the shipped examples and patch, and no spec of its own', () => {
-    const shipped: unknown[] = [...EXAMPLES.map(([, { spec }]) => spec), CHOICE_REVISION]
+    const { definition } = VIEW_DEFINITION_EXAMPLE
+    const shipped: unknown[] = [
+      ...EXAMPLES.map(([, { spec }]) => spec),
+      CHOICE_REVISION,
+      definition
+    ]
     expect(blocks.length).toBeGreaterThan(0)
     for (const block of blocks) {
       expect(shipped).toContainEqual(block)
     }
     expect(blocks).toContainEqual(CHOICE_REVISION)
+    expect(blocks).toContainEqual(definition)
   })
 
   it('names every example', () => {
-    expect(EXAMPLES.map(([name]) => name).filter((name) => !GUIDE.includes(`\`${name}\``))).toEqual(
-      []
-    )
+    const named = (name: string) =>
+      GUIDE.includes(`\`${name}\``) || GUIDE.includes(`--example ${name}\``)
+    expect(VIEW_GUIDE_EXAMPLE_NAMES.filter((name) => !named(name))).toEqual([])
   })
 })

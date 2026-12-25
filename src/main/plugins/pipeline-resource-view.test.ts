@@ -19,6 +19,7 @@ import { PINNED_VIEW, RUN_COST_VIEW } from '../../packages/plugin-sdk/resource-v
 import { toolResult } from '../../shared/plugins/plugin-tools'
 import type { OpenedResourceView } from '../../shared/plugins/resource-view-review'
 import { resourceViewMethods } from '../../shared/plugins/resource-views'
+import { VIEW_DEFINITION_EXAMPLE } from '../../shared/view-spec/view-producer-examples'
 import {
   DESKTOP,
   livePipelineHost,
@@ -211,6 +212,23 @@ describe('a cost and progress view of one run', () => {
     expect((await openFor(owner, viewId)).sources).toMatchObject([
       { state: 'unavailable', reason: 'unsupported_version', records: [] }
     ])
+  })
+
+  it('keeps the chat guide’s example, and shows no value from it once its provider is gone', async () => {
+    const { definition: example } = VIEW_DEFINITION_EXAMPLE
+    const sources = example.sources.map((source) => ({ ...source, key: RUN }))
+    const viewId = await propose({ definition: { ...example, sources } })
+    expect(await decide(viewId, 'save')).toEqual({ status: 'saved', revision: 1 })
+    expect(shown(await openFor(phone, viewId))).toMatch(/2 \/ 2.*\$1\.20/)
+
+    live.host.uninstall(PIPELINES)
+    for (const who of [owner, phone]) {
+      const withoutProvider = await openFor(who, viewId)
+      expect(withoutProvider.sources).toMatchObject([
+        { state: 'unavailable', reason: 'not_enabled', records: [] }
+      ])
+      expect(shown(withoutProvider)).not.toMatch(/2 \/ 2|\$1\.20/)
+    }
   })
 
   it('marks a sample and reads nothing for it', async () => {
