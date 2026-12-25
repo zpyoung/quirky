@@ -59,7 +59,13 @@ export type AgentJournalPeerCardItem = {
   activity: string | null
   reply: string | null
   failure: { reason: PeerFailureReason; detail: string; resetsAt: number | null } | null
-  usage: { inputTokens: number; outputTokens: number; costUsd: number | null } | null
+  usage: {
+    inputTokens: number
+    outputTokens: number
+    costUsd: number | null
+    /** Absent when the harness doesn't call its cost an estimate, and on older hosts' items. */
+    costQuality?: 'estimated'
+  } | null
   /** The previous session's model, on the first card after a fresh session changed it. */
   modelChangedFrom: string | null
   startedAt: number
@@ -137,7 +143,12 @@ export const CONSULT_ITEM_ARMS = [
       })
       .nullable(),
     usage: z
-      .object({ inputTokens: Count, outputTokens: Count, costUsd: Time.nullable() })
+      .object({
+        inputTokens: Count,
+        outputTokens: Count,
+        costUsd: Time.nullable(),
+        costQuality: z.literal('estimated').optional().catch(undefined)
+      })
       .nullable(),
     modelChangedFrom: z.string().nullable(),
     startedAt: Time,
