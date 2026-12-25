@@ -111,7 +111,7 @@ describe('view replies', () => {
 describe('view interaction state', () => {
   const [, spec, , resolved] = ACCEPTED_REPLIES[1]
   const stored = storedVisual(spec)
-  const reply = { ...resolved, viewVersion: 3 }
+  const reply = { ...resolved, viewVersion: 3, messageId: 'message-1' }
 
   it('takes a reply only while open and only at the version shown', () => {
     const open = viewInteractionState(stored)

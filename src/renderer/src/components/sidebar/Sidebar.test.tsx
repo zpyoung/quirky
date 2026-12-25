@@ -52,6 +52,7 @@ vi.mock('./SidebarAgentsList', () => ({
 vi.mock('./workspace-views/WorkspaceViewTabs', () => ({
   WorkspaceViewTabs: () => <div data-testid="workspace-view-tabs" />
 }))
+vi.mock('./workspace-views/WindowSaveViewDialog', () => ({ WindowSaveViewDialog: () => null }))
 vi.mock('./worktree-tags/tag-catalog-store', () => ({ useTagCatalogSync: () => undefined }))
 vi.mock('./SidebarNav', () => ({
   default: () => <div data-testid="sidebar-nav" />

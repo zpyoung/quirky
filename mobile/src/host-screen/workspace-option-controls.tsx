@@ -182,10 +182,10 @@ function ProjectsPage({ controller }: WorkspaceOptionProps) {
 function tagsSeenOnRows(rows: readonly object[]): { key: string; name: string }[] {
   const seen = new Map<string, string>()
   for (const row of rows) {
-    if (!('tags' in row) || !Array.isArray(row.tags)) {
-      continue
-    }
-    for (const name of row.tags) {
+    const own = 'tags' in row && Array.isArray(row.tags) ? row.tags : []
+    const inherited =
+      'inheritedTags' in row && Array.isArray(row.inheritedTags) ? row.inheritedTags : []
+    for (const name of [...own, ...inherited]) {
       if (typeof name === 'string' && normalizeTagName(name) && !seen.has(normalizeTagName(name))) {
         seen.set(normalizeTagName(name), name.trim())
       }

@@ -87,6 +87,26 @@ describe('ChatTurnList', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
+  it('says No reply only where somebody asked', () => {
+    const turns = projectChatTurns(
+      [
+        journalRow('s1', 1, { kind: 'status', text: 'Modules are off.' }),
+        userRow('u1', 2, 'unanswered')
+      ],
+      { sessionAgent: 'claude' }
+    )
+    render(
+      <ChatTurnEnvContext.Provider value={env}>
+        <ChatTurnList turns={turns} isWorking={false} />
+      </ChatTurnEnvContext.Provider>
+    )
+
+    const [before, asked] = screen.getByRole('log').querySelectorAll('[data-turn-key]')
+    expect(before).toHaveTextContent('Modules are off.')
+    expect(before).not.toHaveTextContent('No reply')
+    expect(asked).toHaveTextContent('No reply')
+  })
+
   it('folds an earlier turn’s work, opens it on the stub and closes it on a remount', () => {
     const { unmount } = render(list())
     const stub = () => screen.getByRole('button', { expanded: false })

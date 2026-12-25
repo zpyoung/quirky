@@ -16,6 +16,7 @@ import type { JournalLoad } from './journal-open'
 import { JournalQueuedMessages } from './journal-queued-messages'
 import { JournalStopMarks } from './journal-stop-marks'
 import { JournalStopAcceptor } from './journal-stop-acceptance'
+import { JournalViewReplyAcceptor } from './journal-view-reply-acceptance'
 import { journalQueuePauseRestatement } from './queued-message-pause'
 import type { JournalReducerState } from './journal-reducer'
 import { JournalRowWriter, type JournalOperationReceipt } from './journal-row-writer'
@@ -62,6 +63,7 @@ export type JournalStoreCollaborators = {
   stopMarks: JournalStopMarks
   context: JournalContextController
   stops: JournalStopAcceptor
+  viewReplies: JournalViewReplyAcceptor
   /** Restores the store's state from disk. Owned here because it needs the same
    *  collaborators the constructor just built. */
   restore: () => Promise<void>
@@ -137,6 +139,12 @@ export function createJournalStoreCollaborators(host: JournalStoreHost): Journal
       cards: queuedMessages
     }),
     stops: new JournalStopAcceptor({ writer: rowWriter, state: host.state }),
+    viewReplies: new JournalViewReplyAcceptor({
+      writer: rowWriter,
+      state: host.state,
+      identity: host.identity,
+      cards: queuedMessages
+    }),
     // Behind the stored fact: settles drafts whose consumed submission the loaded journal shows
     // refused (a downgrade wrote no hook), then prunes. Bookkeeping, never failing the open.
     restore: () =>

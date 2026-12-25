@@ -21,6 +21,7 @@ type CardStore = {
   hostedReviewCache: Record<string, unknown>
   prCache: Record<string, unknown>
   issueCache: Record<string, unknown>
+  repos: unknown[]
   projectGroups: unknown[]
   workspacePortScan: { key: string; result: WorkspacePortScanResult } | null
   agentActivityDisplayMode: 'compact' | 'full' | undefined
@@ -85,6 +86,7 @@ function initialStore(): CardStore {
     hostedReviewCache: {},
     prCache: {},
     issueCache: {},
+    repos: [],
     projectGroups: [],
     workspacePortScan: null,
     agentActivityDisplayMode: undefined,

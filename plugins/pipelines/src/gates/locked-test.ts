@@ -1,3 +1,4 @@
+import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import type { DeclaredTest, LockedTest, PipelineRunRecord } from '../engine/run-state'
 import { sha256Hex } from '../store/pipelines-db'
@@ -5,12 +6,12 @@ import { sha256Hex } from '../store/pipelines-db'
 export function lockTest(
   declared: DeclaredTest,
   contents: string,
-  hostId: string,
+  members: readonly Pick<ScopeMember, 'memberKey' | 'hostId'>[],
   startingCommitByMember: Record<string, string>
 ): LockedTest {
   return {
     memberKey: declared.memberKey,
-    hostId,
+    hostId: members.find((member) => member.memberKey === declared.memberKey)?.hostId ?? 'local',
     command: declared.command,
     testFilePath: declared.testFilePath,
     commitOid: startingCommitByMember[declared.memberKey] ?? '',
@@ -36,7 +37,7 @@ export function lockDeclaredTest(run: PipelineRunRecord, stage: PipelineStage): 
   if (!result || !commitOid) {
     return
   }
-  run.stages[next.id]!.lockedTest = lockTest(declared, declared.contents, result.hostId, {
+  run.stages[next.id]!.lockedTest = lockTest(declared, declared.contents, [result], {
     [declared.memberKey]: commitOid
   })
 }

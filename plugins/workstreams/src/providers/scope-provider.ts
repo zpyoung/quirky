@@ -15,6 +15,7 @@ import {
   type ScopeChangesResult,
   type ScopeGetResult,
   type ScopeReleaseResult,
+  type ScopeRenewResult,
   type ScopeReportResult,
   type ScopeRequestDecisionResult,
   type ScopeStartWorkerResult
@@ -30,6 +31,7 @@ import {
   queuePipelineHandoff
 } from '../domain/pipeline-handoff-delivery'
 import { acquireScopeLease, releaseScopeLease, renewScopeLease } from './scope-lease-ops'
+import { renewLeaseForHost } from './scope-lease-renewal'
 import { startScopeWorker } from './scope-worker-start'
 
 export type ScopeProviderPorts = {
@@ -39,7 +41,7 @@ export type ScopeProviderPorts = {
 
 const savedFiling = z.object({ decision: z.object({ id: z.string() }) })
 
-/** Implements all 7 frozen quirky.workstreams scope v1 provider handlers for Pipelines and generic consumers. */
+/** Implements the quirky.workstreams scope v1 provider handlers for Pipelines and generic consumers. */
 export class WorkstreamsScopeProvider {
   constructor(
     private readonly db: WorkstreamsDb,
@@ -133,6 +135,23 @@ export class WorkstreamsScopeProvider {
       this.lifecycle,
       this.ports.executionLeases,
       this.nowMs,
+      projectKey,
+      consumerPluginKey,
+      rawInput
+    )
+  }
+
+  async renew(
+    projectKey: string,
+    consumerPluginKey: string,
+    rawInput: unknown
+  ): Promise<ScopeRenewResult> {
+    return renewLeaseForHost(
+      this.db,
+      this.lifecycle,
+      this.ports.executionLeases,
+      (scopeId, token, { leaseId, lifecycleEpoch, membershipRevision }) =>
+        this.validateLease(projectKey, leaseId, token, scopeId, lifecycleEpoch, membershipRevision),
       projectKey,
       consumerPluginKey,
       rawInput

@@ -3,12 +3,14 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/
 import { cpus, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { startWorker } from './worker-process.mjs'
+import { SHIPPED_WORKER, startWorker } from './worker-process.mjs'
 
 const { values: options } = parseArgs({
   options: { out: { type: 'string' }, samples: { type: 'string', default: '20' } }
 })
-const HERE = import.meta.dirname
+const PLUGIN = join(import.meta.dirname, '../../../plugins/pi-durable')
+/** The shipped worker's own entry before it is bundled. */
+const UNBUNDLED_WORKER = join(PLUGIN, 'worker/durable-worker.mjs')
 const SAMPLES = Number(options.samples)
 const LONG_CHAT_TURNS = 200
 const IDLE_WATCH_MS = 3_000
@@ -43,9 +45,9 @@ async function measureFiles(directory) {
 }
 
 async function measurePackage() {
-  const lock = JSON.parse(await readFile(join(HERE, 'package-lock.json'), 'utf8'))
+  const lock = JSON.parse(await readFile(join(PLUGIN, 'package-lock.json'), 'utf8'))
   const packages = Object.entries(lock.packages).filter(([path]) => path !== '')
-  const modules = join(HERE, 'node_modules')
+  const modules = join(PLUGIN, 'node_modules')
   const own = ['pi-durable', 'pi-ai', 'pi-schema', 'chord']
   const sizes = await Promise.all(
     own.map((name) => measureFiles(join(modules, '@earendil-works', name)))
@@ -81,9 +83,11 @@ async function bundle(name, input) {
   return { outfile, size: { bytes: (await stat(outfile)).size, imports } }
 }
 
-/** One file with every import the worker needs, as a packaged app would carry it. */
-const bundleWorker = () =>
-  bundle('worker-bundle.mjs', { entryPoints: [join(HERE, 'durable-worker.mjs')] })
+/** The file the plugin ships, as its own build recorded it. */
+async function measureShippedWorker() {
+  const record = JSON.parse(await readFile(join(PLUGIN, 'bin/bundle-record.json'), 'utf8'))
+  return { bytes: (await stat(SHIPPED_WORKER)).size, importsOutsideNode: record.importsOutsideNode }
+}
 
 /** The same library with every model provider client it ships, which a real agent needs. */
 const bundleWithProviders = () =>
@@ -91,15 +95,15 @@ const bundleWithProviders = () =>
     stdin: {
       contents:
         "export * from '@earendil-works/pi-durable'; export * as providers from '@earendil-works/pi-ai/compat'",
-      resolveDir: HERE
+      resolveDir: PLUGIN
     }
   })
 
 async function timeStart(directory, entry) {
   const startedAt = performance.now()
   const worker = startWorker(directory, { guarded: true }, entry)
-  const { event, error } = await worker.started()
-  if (event !== 'ready') {
+  const { type, error } = await worker.started()
+  if (type !== 'ready') {
     throw new Error(`The worker did not start: ${error?.message}`)
   }
   return { worker, ms: performance.now() - startedAt }
@@ -175,7 +179,6 @@ async function measureLoad(directory) {
 }
 
 try {
-  const worker = await bundleWorker()
   const withProviders = await bundleWithProviders()
   const short = await killedSession(0)
   const long = await killedSession(LONG_CHAT_TURNS)
@@ -196,11 +199,11 @@ try {
       cpuCount: cpus().length
     },
     package: await measurePackage(),
-    bundle: { worker: worker.size, withEveryProvider: withProviders.size },
+    bundle: { worker: await measureShippedWorker(), withEveryProvider: withProviders.size },
     coldStartMs: {
       bareNode,
-      fromPackages: await sample(() => coldStart()),
-      fromBundle: await sample(() => coldStart(worker.outfile))
+      fromPackages: await sample(() => coldStart(UNBUNDLED_WORKER)),
+      fromBundle: await sample(() => coldStart(SHIPPED_WORKER))
     },
     recoveryMs: {
       oneParkedTurn: await sample(() => recover(short)),

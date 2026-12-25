@@ -34,10 +34,20 @@ export declare function onPanelSlot(
   }) => void
 ): () => void
 
+export type EditorSelection = {
+  path: string
+  line?: number
+  /** This and the fields below are only sent to an `editorRange` command. */
+  workspaceId?: string
+  lines?: { start: number; end: number }
+  /** The buffer differs from the file on disk. */
+  unsaved?: boolean
+}
+
 export declare function onPanelCommand(
   handler: (
     command: string,
-    selection?: { projectKey: string; editor?: { path: string; line?: number } },
+    selection?: { projectKey: string; editor?: EditorSelection },
     presentation?: 'dialog'
   ) => void
 ): () => void

@@ -223,6 +223,26 @@ export const scopeAcquireResult = z.discriminatedUnion('status', [
   })
 ])
 
+/** The host sends this for the consumer, so the consumer only declares it. */
+export const scopeRenewParams = z.strictObject({
+  leaseId: scopeToken,
+  token: scopeToken,
+  scopeId: scopeToken
+})
+
+export const scopeRenewResult = z.discriminatedUnion('status', [
+  z.strictObject({
+    status: z.literal('renewed'),
+    lease: scopeLeaseSchema,
+    snapshot: scopeSnapshotSchema
+  }),
+  z.strictObject({
+    status: z.literal('refused'),
+    code: scopeRefusalCode,
+    reason: z.string().max(512)
+  })
+])
+
 export const scopeReleaseParams = z.strictObject({
   operationId: scopeToken,
   leaseId: scopeToken,
@@ -354,6 +374,7 @@ export type ScopeLease = z.infer<typeof scopeLeaseSchema>
 export type ScopeEvent = z.infer<typeof scopeEventSchema>
 export type ScopeAcquireRequest = z.infer<typeof scopeAcquireParams>
 export type ScopeAcquireResult = z.infer<typeof scopeAcquireResult>
+export type ScopeRenewResult = z.infer<typeof scopeRenewResult>
 export type ScopeReleaseRequest = z.infer<typeof scopeReleaseParams>
 export type ScopeReleaseResult = z.infer<typeof scopeReleaseResult>
 export type ScopeStartWorkerRequest = z.infer<typeof scopeStartWorkerParams>

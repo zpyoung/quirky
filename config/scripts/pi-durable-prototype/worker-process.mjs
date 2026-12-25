@@ -1,8 +1,13 @@
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { createInterface } from 'node:readline'
 
-const WORKER = fileURLToPath(new URL('./durable-worker.mjs', import.meta.url))
+/** The file the plugin ships, byte for byte. It is always guarded. */
+export const SHIPPED_WORKER = fileURLToPath(
+  new URL('../../../plugins/pi-durable/bin/pi-durable-worker.mjs', import.meta.url)
+)
+const LIBRARY_WORKER = fileURLToPath(new URL('./library-worker.mjs', import.meta.url))
 const DEFAULT_WAIT_MS = 20_000
 
 export class WorkerExitedError extends Error {
@@ -19,11 +24,22 @@ export function ignoreWorkerExit(error) {
   }
 }
 
+/** The shipped one-shot read of what a session has saved; it resumes nothing. */
+export async function readReceipts(directory) {
+  const run = promisify(execFile)
+  const { stdout } = await run(process.execPath, [SHIPPED_WORKER, 'receipts', directory])
+  return JSON.parse(stdout).receipts
+}
+
 /** Starts one real worker process; `kill()` sends SIGKILL and waits for the exit. */
-export function startWorker(directory, options = {}, entry = WORKER) {
-  const child = spawn(process.execPath, [entry, JSON.stringify({ directory, ...options })], {
-    stdio: ['pipe', 'pipe', 'pipe']
-  })
+export function startWorker(directory, { guarded, ...drill } = {}, entry) {
+  const worker = entry ?? (guarded ? SHIPPED_WORKER : LIBRARY_WORKER)
+  const child = spawn(
+    process.execPath,
+    // The CI wait is a drill: the plugin has no CI source of its own yet.
+    [worker, 'session', directory, '--drill', JSON.stringify({ ciWaits: true, ...drill })],
+    { stdio: ['pipe', 'pipe', 'pipe'] }
+  )
   const events = []
   const waiting = new Set()
   const requests = new Map()
@@ -47,9 +63,11 @@ export function startWorker(directory, options = {}, entry = WORKER) {
   })
   createInterface({ input: child.stdout }).on('line', (line) => {
     const message = JSON.parse(line)
-    if (message.id !== undefined) {
-      requests.get(message.id)?.resolve(message)
-      requests.delete(message.id)
+    if (message.type === 'response') {
+      const { id, success, data, error } = message
+      const name = error?.split(':')[0]
+      requests.get(Number(id))?.resolve(success ? { result: data } : { error: { name } })
+      requests.delete(Number(id))
       return
     }
     events.push(message)
@@ -82,7 +100,7 @@ export function startWorker(directory, options = {}, entry = WORKER) {
       clearTimeout(timer)
     }
   }
-  const request = (op, params = {}) => {
+  const request = (type, params = {}) => {
     if (!isAlive) {
       return Promise.reject(new WorkerExitedError())
     }
@@ -90,8 +108,8 @@ export function startWorker(directory, options = {}, entry = WORKER) {
     const answered = new Promise((resolve, reject) => {
       requests.set(id, { resolve, reject })
     })
-    child.stdin.write(`${JSON.stringify({ id, op, ...params })}\n`)
-    return bounded(answered, op)
+    child.stdin.write(`${JSON.stringify({ id: String(id), type, ...params })}\n`)
+    return bounded(answered, type)
   }
   return {
     pid: child.pid,
@@ -99,12 +117,12 @@ export function startWorker(directory, options = {}, entry = WORKER) {
     request,
     started: () =>
       bounded(
-        event(({ event: name }) => ['ready', 'refused', 'failed'].includes(name)),
+        event(({ type }) => ['ready', 'refused', 'failed'].includes(type)),
         'the worker to start'
       ),
     held: (point) =>
       bounded(
-        event((message) => message.event === 'held' && message.point === point),
+        event((message) => message.type === 'held' && message.point === point),
         `the worker to reach ${point}`
       ),
     /** Repeats a read until it satisfies `check`; the state is only ever read, never pushed. */

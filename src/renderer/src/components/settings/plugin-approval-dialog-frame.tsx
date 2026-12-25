@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../ui/dialog'
-import type { usePluginApprovalDecision } from './plugin-approval-decision'
+import type { PluginApprovalChoice, usePluginApprovalDecision } from './plugin-approval-decision'
 import { pluginApprovalSubtitle } from './plugin-approval-presentation'
 
 export function PluginApprovalSectionLabel({
@@ -61,6 +61,9 @@ type PluginApprovalDialogFrameProps = {
   declineLabel: string
   approveLabel: string
   approveBlocked: boolean
+  /** What is already allowed was edited here, so it can be allowed again as edited. */
+  changesAllowed?: boolean
+  choice?: PluginApprovalChoice
   onClose: () => void
   children: React.ReactNode
 }
@@ -81,7 +84,7 @@ function changedNote(row: PluginApprovalRow): string | null {
     : null
 }
 
-/** The shell both approval dialogs share. Closing it decides nothing. */
+/** The shell the approval dialogs share. Closing it decides nothing. */
 export function PluginApprovalDialogFrame({
   title,
   approval,
@@ -89,6 +92,8 @@ export function PluginApprovalDialogFrame({
   declineLabel,
   approveLabel,
   approveBlocked,
+  changesAllowed = false,
+  choice,
   onClose,
   children
 }: PluginApprovalDialogFrameProps): React.JSX.Element {
@@ -150,7 +155,7 @@ export function PluginApprovalDialogFrame({
             {busy === 'decline' ? <Loader2 className="animate-spin" /> : null}
             {declineLabel}
           </Button>
-          {allowed ? (
+          {allowed && !changesAllowed ? (
             <Button size="sm" disabled={Boolean(busy)} onClick={onClose}>
               {translate('auto.components.settings.PluginApproval.close', 'Close')}
             </Button>
@@ -158,7 +163,7 @@ export function PluginApprovalDialogFrame({
             <Button
               size="sm"
               disabled={Boolean(busy) || gone || approveBlocked || row.fingerprint === null}
-              onClick={() => void decide('approve')}
+              onClick={() => void decide('approve', choice)}
             >
               {busy === 'approve' ? <Loader2 className="animate-spin" /> : null}
               {approveLabel}

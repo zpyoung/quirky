@@ -18,19 +18,21 @@ export function openNarrowSessionAdapter(directory, options) {
   return {
     async acquire(extra) {
       worker = startWorker(directory, { ...options, ...extra })
-      return (await worker.started()).event
+      return (await worker.started()).type
     },
     open: () => ask('resume'),
     async dispatch({ clientMessageId, text, steer = false }) {
       try {
         const whenBusy = steer ? 'steer' : 'followUp'
-        const { id } = await ask('submit', { requestId: clientMessageId, text, whenBusy })
+        const saved = await ask('submit', { requestId: clientMessageId, text, whenBusy })
+        if (saved.outcome === 'conflict') {
+          return { state: 'rejected', reason: saved.outcome }
+        }
+        const { id } = saved
         const providerIdentity = { provider: 'pi-durable', submissionId: id }
         return { state: 'accepted', providerIdentity }
       } catch (error) {
-        return error.conflict
-          ? { state: 'rejected', reason: error.name }
-          : { state: 'unknown', reason: error.name }
+        return { state: 'unknown', reason: error.name }
       }
     },
     /** One read by exact id per send in doubt; the owner lease makes an absent one final. */

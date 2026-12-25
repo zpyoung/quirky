@@ -167,6 +167,7 @@ export class RepoLifecycleOperations {
         | 'projectGroupId'
         | 'projectGroupOrder'
         | 'projectHostSetupMethod'
+        | 'tags'
       >
     > & {
       externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null

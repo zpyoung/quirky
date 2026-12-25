@@ -1,6 +1,7 @@
 import type { RefinementCtx } from 'zod'
 import type { PluginSlot } from './plugin-manifest'
 import { isPluginCommandAliasActionId } from './plugin-command-actions'
+import { HOST_REQUEST_CONSUMER } from './plugin-request-manifest'
 import { getKeybindingConflictIdentity } from '../keybindings'
 import {
   validatePluginAgentDeclarations,
@@ -12,6 +13,8 @@ type IdentifiedContribution = { id: string }
 type PathContribution = { path: string }
 
 type ContributionValidationManifest = {
+  publisher: string
+  id: string
   main?: string
   contributes: {
     panels: IdentifiedContribution[]
@@ -56,6 +59,9 @@ export function validatePluginManifestContributions(
   ctx: RefinementCtx
 ): void {
   const services = manifest.contributes.services ?? []
+  if (`${manifest.publisher}.${manifest.id}` === HOST_REQUEST_CONSUMER) {
+    ctx.addIssue({ code: 'custom', path: ['id'], message: 'reserved for the host' })
+  }
   for (const path of ['panels', 'commands'] as const) {
     rejectDuplicateValues(
       manifest.contributes[path],
@@ -197,6 +203,7 @@ export function validateApi2HostContracts(
         action?: string
         openPanel?: string
         presentation?: 'dialog'
+        selection?: string
       }[]
       panelCommands?: { id: string; access: string }[]
       exports?: { command: string }[]
@@ -277,6 +284,8 @@ export function validateApi2HostContracts(
   for (const [contract, cap] of [
     ['executionSnapshots', 'executionSnapshots:run'],
     ['sourceSnapshots', 'sourceSnapshots:read'],
+    ['fileReferences', 'fileReferences:use'],
+    ['languageNavigation', 'languageNavigation:read'],
     ['agentUsage', 'agentUsage:read'],
     ['workspaces', 'workspaces:manage'],
     ['sessions', 'sessions:manage'],
@@ -296,6 +305,7 @@ export function validateApi2HostContracts(
   }
   for (const [extension, contract] of [
     ['projects.relatedReads', 'projects'],
+    ['editorLocation.range', 'editorLocation'],
     ['sessions.directory', 'sessions'],
     ['ownerApprovals.updates', 'ownerApprovals'],
     ['ownerApprovals.acknowledge', 'ownerApprovals'],
@@ -324,6 +334,15 @@ export function validateApi2HostContracts(
   }
   validatePluginAgentDeclarations(manifest, has, reject)
   const { commands, panelCommands, slots } = manifest.contributes
+  if (has('editorLocation:read') !== commands.some((c) => c.selection?.startsWith('editor'))) {
+    reject('Editor locations require a dedicated panel command and explicit permission')
+  }
+  if (
+    (manifest.requires?.['editorLocation.range'] === 1) !==
+    commands.some((c) => c.selection === 'editorRange')
+  ) {
+    reject('Editor ranges require editorLocation.range@1')
+  }
   if (
     commands.some((command) => command.presentation) !==
       (manifest.requires?.['panels.dialog'] === 1) ||
@@ -331,29 +350,32 @@ export function validateApi2HostContracts(
   ) {
     reject('Panel dialogs require panels.dialog@1 and a command that opens a panel')
   }
-  const sidebar = slots?.some((slot) => slot.sidebar) ?? false
-  if (sidebar !== has('sidebar:contribute') || sidebar !== (manifest.requires?.sidebar === 1)) {
-    reject('Sidebar slots require sidebar@1 and the sidebar:contribute capability')
-  }
-  for (const slot of slots ?? []) {
-    if (!slot.sidebar) {
-      continue
+  for (const [name, access] of [
+    ['sidebar', 'projects'],
+    ['search', 'search']
+  ] as const) {
+    const readers = slots?.filter((slot) => slot[name]) ?? []
+    const used = readers.length > 0
+    if (used !== has(`${name}:contribute`) || used !== (manifest.requires?.[name] === 1)) {
+      reject(`Slots with ${name} require ${name}@1 and the ${name}:contribute capability`)
     }
-    const { command } = slot.sidebar
-    if (
-      slot.location !== 'workspace' ||
-      slot.when === 'always' ||
-      !slot.panel ||
-      !panelCommands?.some((c) => c.id === command && c.access === 'projects') ||
-      !commands.some((c) => c.id === command && c.internal && !c.action && !c.openPanel)
-    ) {
-      reject(`Sidebar slot ${slot.id} requires a workspace panel and an internal projects command`)
+    for (const slot of readers) {
+      const command = slot[name]?.command
+      if (
+        slot.location !== 'workspace' ||
+        slot.when === 'always' ||
+        !slot.panel ||
+        !panelCommands?.some((c) => c.id === command && c.access === access) ||
+        !commands.some((c) => c.id === command && c.internal && !c.action && !c.openPanel)
+      ) {
+        reject(`Slot ${slot.id} requires a workspace panel and an internal ${access} command`)
+      }
     }
   }
   const allowed = new Set<string>()
   for (const { id, access } of panelCommands ?? []) {
     if (
-      (access === 'project' || access === 'projects') &&
+      (access === 'project' || access === 'projects' || access === 'search') &&
       (manifest.requires?.['panels.project'] !== 1 ||
         manifest.requires.projects !== 1 ||
         manifest.requires.invocation !== 1 ||
@@ -363,6 +385,9 @@ export function validateApi2HostContracts(
         manifest.contributes.slots?.some((slot) => slot.command === id))
     ) {
       reject('Project panels require authenticated project commands')
+    }
+    if (access === 'search' && manifest.requires?.search !== 1) {
+      reject('Search commands require search@1')
     }
     if (
       access === 'preferences' &&
