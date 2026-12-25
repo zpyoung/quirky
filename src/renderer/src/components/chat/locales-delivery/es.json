@@ -248,7 +248,9 @@
         "replaces": "Sustituiría a «{{text}}»",
         "wordingUnchecked": "La comprobación no verifica este texto, que es del propio agente",
         "eventRestored": "Restablecida, porque se rechazó o eliminó la que la sustituía",
-        "problemCannotWatch": "Quirky solo puede vigilar un archivo existente, no una carpeta ni un patrón."
+        "problemCannotWatch": "Quirky solo puede vigilar un archivo existente, no una carpeta ni un patrón.",
+        "pathsWrong": "Escribe hasta {{limit}} rutas desde la carpeta del propio proyecto, como src/retry.ts o src.",
+        "symbolsWrong": "Escribe hasta {{limit}} nombres de dos caracteres o más, sin espacios, como retryImport."
       }
     }
   }

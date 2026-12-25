@@ -248,7 +248,9 @@
         "replaces": "“{{text}}”을(를) 대체하게 됩니다",
         "wordingUnchecked": "이 문구는 에이전트가 작성한 것으로, 검사가 확인하지 않습니다",
         "eventRestored": "이를 대체한 항목이 거부되거나 삭제되어 다시 적용됨",
-        "problemCannotWatch": "Quirky는 폴더나 패턴이 아니라 실제로 있는 단일 파일만 감시할 수 있습니다."
+        "problemCannotWatch": "Quirky는 폴더나 패턴이 아니라 실제로 있는 단일 파일만 감시할 수 있습니다.",
+        "pathsWrong": "프로젝트 폴더를 기준으로 한 경로를 {{limit}}개까지 입력하세요(예: src/retry.ts 또는 src).",
+        "symbolsWrong": "공백 없이 두 글자 이상인 이름을 {{limit}}개까지 입력하세요(예: retryImport)."
       }
     }
   }

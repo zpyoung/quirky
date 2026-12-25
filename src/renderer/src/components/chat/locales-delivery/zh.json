@@ -248,7 +248,9 @@
         "replaces": "它将取代“{{text}}”",
         "wordingUnchecked": "此措辞由智能体撰写，检查并不验证它",
         "eventRestored": "已恢复，因为取代它的条目被拒绝或删除",
-        "problemCannotWatch": "Quirky 只能监视现有的单个文件，不能监视文件夹或通配模式。"
+        "problemCannotWatch": "Quirky 只能监视现有的单个文件，不能监视文件夹或通配模式。",
+        "pathsWrong": "最多填写 {{limit}} 个以项目自身文件夹为起点的路径，例如 src/retry.ts 或 src。",
+        "symbolsWrong": "最多填写 {{limit}} 个名称，每个至少两个字符且不含空格，例如 retryImport。"
       }
     }
   }

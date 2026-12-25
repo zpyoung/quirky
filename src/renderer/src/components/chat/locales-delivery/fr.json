@@ -248,7 +248,9 @@
         "replaces": "Elle remplacerait « {{text}} »",
         "wordingUnchecked": "La vérification ne porte pas sur ce texte, rédigé par l’agent",
         "eventRestored": "Rétablie, car celle qui la remplaçait a été rejetée ou supprimée",
-        "problemCannotWatch": "Quirky ne peut surveiller qu’un seul fichier existant, pas un dossier ni un motif."
+        "problemCannotWatch": "Quirky ne peut surveiller qu’un seul fichier existant, pas un dossier ni un motif.",
+        "pathsWrong": "Écrivez jusqu’à {{limit}} chemins depuis le dossier du projet, comme src/retry.ts ou src.",
+        "symbolsWrong": "Écrivez jusqu’à {{limit}} noms d’au moins deux caractères, sans espaces, comme retryImport."
       }
     }
   }

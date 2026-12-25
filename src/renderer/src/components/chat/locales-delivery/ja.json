@@ -248,7 +248,9 @@
         "replaces": "「{{text}}」を置き換えます",
         "wordingUnchecked": "この文章は Agent が書いたもので、チェックの対象ではありません",
         "eventRestored": "置き換えた項目が却下または削除されたため、元に戻しました",
-        "problemCannotWatch": "Quirky が監視できるのは存在する単一のファイルだけで、フォルダーやパターンは監視できません。"
+        "problemCannotWatch": "Quirky が監視できるのは存在する単一のファイルだけで、フォルダーやパターンは監視できません。",
+        "pathsWrong": "プロジェクトのフォルダーからのパスを {{limit}} 個まで入力してください（src/retry.ts や src など）。",
+        "symbolsWrong": "2 文字以上で空白を含まない名前を {{limit}} 個まで入力してください（retryImport など）。"
       }
     }
   }
