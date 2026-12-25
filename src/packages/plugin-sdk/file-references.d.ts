@@ -18,7 +18,7 @@ export type FileReference = {
 
 export type FileReferenceInspection = {
   state: 'available' | 'changed' | 'missing' | 'ambiguous' | 'offline' | 'unsupported'
-  reason?: 'lines' | 'replaced' | 'outside' | 'workspace' | 'remote' | 'too_large'
+  reason?: 'lines' | 'replaced' | 'outside' | 'workspace' | 'remote' | 'too_large' | 'secret'
   item?: FileItem
   lines?: { start: number; end: number; digest: string }
   /** The checkouts that have it. */

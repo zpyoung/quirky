@@ -31,7 +31,8 @@ const PROBLEMS = {
   offline: "Its disk isn't connected or didn't answer.",
   unsupported: "This can't be opened from here.",
   'unsupported/remote': 'Its checkout is on another computer.',
-  'unsupported/too_large': 'This file is too large to compare its lines.'
+  'unsupported/too_large': 'This file is too large to compare its lines.',
+  'unsupported/secret': "This file may hold secrets, so its lines aren't compared."
 }
 
 /** What is wrong with a checked file, or null when nothing is. */

@@ -12,7 +12,10 @@ const PRACTICE_MODEL = { tokensPerSecond: 200 }
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`)
 
 const sessionCommands = (session, feed, exit) => ({
-  submit: ({ requestId, text, whenBusy }) => session.submit(requestId, text, whenBusy),
+  submit: ({ requestId, text, whenBusy, model }) =>
+    session.submit(requestId, text, whenBusy, model),
+  'use-models': (update) => session.hostModels.use(update),
+  'model-answer': (reply) => session.hostModels.answer(reply),
   resume: async () => {
     session.resume()
     await feed.start()
@@ -55,7 +58,11 @@ async function answer(commands, { id, type, ...params }) {
 }
 
 async function runSession(directory, options, isDrill) {
-  const session = await openDurableSession(directory, { model: PRACTICE_MODEL, ...options })
+  const session = await openDurableSession(directory, {
+    model: PRACTICE_MODEL,
+    askHost: send,
+    ...options
+  })
   const feed = createChatFeed(session, send)
   const exit = async () => {
     feed.stop()

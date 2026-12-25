@@ -17,6 +17,7 @@ import {
   mercurySpendWindow,
   type GrantRow,
   type MercuryAttempt,
+  type MercuryAttemptRecord,
   type MercuryCostKind,
   type MercuryReservation,
   type MercurySpendScope
@@ -292,6 +293,39 @@ export function readGrant(sql: Database.Database, grantHash: string): GrantRow |
     rates_json: row.rates_json === null ? null : String(row.rates_json),
     assignment_id: row.assignment_id === null ? null : String(row.assignment_id),
     cap_micros: row.cap_micros === null ? null : Number(row.cap_micros)
+  }
+}
+
+export function readMercuryAttempt(
+  sql: Database.Database,
+  attemptId: string
+): MercuryAttemptRecord | null {
+  const row = sql
+    .prepare(
+      'SELECT state, price_version, cost_kind, rates_json, reserved_micros, settled_micros, ' +
+        'input_tokens, output_tokens, cache_read_tokens, cache_write_tokens ' +
+        'FROM spend_attempts WHERE attempt_id = ?'
+    )
+    .get(attemptId)
+  if (!row) {
+    return null
+  }
+  const count = (value: unknown): number | null => (value === null ? null : Number(value))
+  const state = String(row.state)
+  const costKind = String(row.cost_kind)
+  return {
+    state: state === 'settled' || state === 'reserved' ? state : 'uncertain',
+    priceVersion: String(row.price_version),
+    costKind: costKind === 'priced' || costKind === 'flat' ? costKind : 'unknown',
+    hasOwnRates: row.rates_json !== null,
+    reservedMicros: Number(row.reserved_micros),
+    settledMicros: count(row.settled_micros),
+    usage: {
+      inputTokens: count(row.input_tokens),
+      outputTokens: count(row.output_tokens),
+      cacheReadTokens: count(row.cache_read_tokens),
+      cacheWriteTokens: count(row.cache_write_tokens)
+    }
   }
 }
 

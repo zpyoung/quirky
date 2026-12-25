@@ -166,6 +166,26 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
       '--allow-untested      Let modules that only read run on versions Quirky hasn’t tested',
     off: '--off                 Turn the extension off'
   },
+  'plugin models': { agent: '--agent <id>          Agent id the plugin declares' },
+  'plugin approve-model': {
+    agent: '--agent <id>          Agent id the plugin declares',
+    model: '--model <id>          The model as provider/model',
+    'context-window': '--context-window <n>  Tokens the model reads at most',
+    rates: '--rates <dollars>     Per million tokens: input,output[,cache read,cache write]',
+    flat: '--flat                Billed at a flat price, so requests are not counted',
+    endpoint: '--endpoint <url>      Address of a custom provider',
+    protocol: '--protocol <name>     messages or chat, for a custom provider',
+    effort: '--effort <effort>     Reasoning effort to offer; repeat for more',
+    'max-output': '--max-output <n>      Tokens one answer may have (default 8192)',
+    'daily-limit': '--daily-limit <n>     Dollars this agent may spend a day',
+    'allow-unattended':
+      '--allow-unattended    Let it be called when no person has just asked. Needs a limit unless --flat',
+    'no-unattended': '--no-unattended       Take that back'
+  },
+  'plugin remove-model': {
+    agent: '--agent <id>          Agent id the plugin declares',
+    model: '--model <id>          The model as provider/model'
+  },
   'plugin chat': { file: '--file <path>      Input file in the chat scratch directory' },
   'review show': { host: REVIEW_HOST_HELP },
   'review checks': { host: REVIEW_HOST_HELP },
