@@ -811,14 +811,9 @@ function renderDetail(ws) {
       el('button', {
         type: 'button',
         text: ws.liaisonEnabled ? t.liaisonOn : t.liaisonOff,
-        onClick: async () => {
-          await invoke('panel.action', {
-            projectKey: state.projectKey,
-            action: 'liaison.toggle',
-            payload: { workstreamId: ws.id, enabled: !ws.liaisonEnabled }
-          })
-          await loadData()
-        }
+        ...disabled,
+        onClick: () =>
+          workstreamAction(ws, 'liaison.toggle', { enabled: !ws.liaisonEnabled }, () => loadData())
       }),
       canRestartCoordinator(ws)
         ? el('button', {
