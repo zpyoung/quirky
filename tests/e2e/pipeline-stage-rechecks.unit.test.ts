@@ -306,6 +306,80 @@ it('calls a requirement partly met while one workspace fails its check', async (
   f.db.close()
 })
 
+/** The feature with one requirement, which only its first check covers. */
+async function implementedFor(members: Members) {
+  const f = setupFeature(members)
+  const { runId } = await f.engine.apply(project, {
+    scopeId: 'ws_1',
+    pipelineId: 'feature',
+    startStageId: 'implement',
+    operationId: 'apply',
+    launchContext: {
+      requirements: { ...requirements, criteria: [{ id: 'HEIM-REQ-1', stages: ['implement'] }] }
+    }
+  })
+  await f.advance(runId, 'implement')
+  return {
+    ...f,
+    runId,
+    failAtB: async (memberKey: string) => {
+      f.moveTo(B, memberKey)
+      await f.review(runId)
+      f.runSnapshot.mockResolvedValueOnce({ ...ran(1, 'FAIL'), headBefore: B, headAfter: B })
+    },
+    requirement: () =>
+      recheckPage(f.read(runId), [], undefined).records.find(
+        ({ record }) => record === 'requirement'
+      )
+  }
+}
+
+it('leaves a requirement unverified while a workspace that joined later was never checked', async () => {
+  const f = await implementedFor(WORKTREE)
+  const get = f.scope.get.bind(f.scope)
+  f.scope.get = async (...args) => {
+    const fetched = await get(...args)
+    const [service] = fetched.found ? fetched.snapshot.members : []
+    return fetched.found && service
+      ? {
+          ...fetched,
+          snapshot: {
+            ...fetched.snapshot,
+            members: [service, { ...service, memberKey: 'web', workspaceId: 'worktree:web' }]
+          }
+        }
+      : fetched
+  }
+  f.dirty.add('web')
+  await f.review(f.runId)
+  await f.advance(f.runId, 'review')
+
+  expect(f.read(f.runId).stages.implement!.applicability?.web?.reasons).toEqual(['missing_record'])
+  expect(f.requirement()).toMatchObject({ state: 'unverified', proofs: [{ result: 'passed' }] })
+  f.db.close()
+})
+
+it('never counts an earlier pass for a repeat that failed before it was judged', async () => {
+  const f = await implementedFor(WORKTREE)
+  await f.failAtB('service')
+  const { getRun } = f.runs
+  f.runs.getRun = (...args) => {
+    const run = getRun.apply(f.runs, args)
+    if (run?.stages.implement!.rechecks?.at(-1)?.outcome === 'failed') {
+      throw new Error('stopped before judging')
+    }
+    return run
+  }
+  await expect(f.advance(f.runId, 'review')).rejects.toThrow('stopped before judging')
+  f.runs.getRun = getRun
+
+  expect(f.requirement()).toMatchObject({
+    state: 'missing',
+    proofs: [{ result: 'failed', applicability: null, commit: B }]
+  })
+  f.db.close()
+})
+
 it('names the broken check when the owner is asked to accept the review as it is', async () => {
   const f = setupRechecks()
   const runId = await f.start()

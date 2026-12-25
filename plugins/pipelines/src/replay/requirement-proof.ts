@@ -6,7 +6,7 @@ import type {
 import { bindsMemberContent, type PipelineStage } from '../domain/pipeline-schema'
 import type { MemberGateCheckResult, PipelineRunRecord, StageRunState } from '../engine/run-state'
 import { NOT_READ } from '../engine/stage-progress-input'
-import { standingCheckResults } from '../history/stage-completion'
+import { savedProof, standingCheckResults } from '../history/stage-completion'
 import { checkKey, coveredCriteria } from './stage-records'
 
 const MAX_PROOFS = 64
@@ -38,7 +38,13 @@ function proofOf(
   state: StageRunState,
   result: ReturnType<typeof standingResults>[number]
 ): RequirementProof {
-  const { applicability = null, reasons = [] } = state.applicability?.[result.memberKey] ?? {}
+  const said = state.applicability?.[result.memberKey]
+  const isRepeat = state.rechecks?.some(
+    (recheck) => recheck.result === result.place && recheck.outcome !== 'reused'
+  )
+  // only the verdict on the stage's own pass names no place, and it says nothing of a repeat.
+  const isJudged = said?.result === undefined ? !isRepeat : said.result === result.place
+  const { applicability = null, reasons = [] } = (isJudged && said) || {}
   const isCurrent = applicability === null || applicability === 'not-certifying'
   return {
     stageId: stage.id,
@@ -80,8 +86,11 @@ export function requirementRecords(run: PipelineRunRecord): RequirementRecord[] 
       const state = run.stages[stage.id]
       return state ? standingResults(state).map((result) => proofOf(run, stage, state, result)) : []
     })
-    const isUnchecked = stages.some(({ id: stageId }) =>
-      proofs.every((proof) => proof.stageId !== stageId)
+    // a workspace that joined after the check has no result to list, only what the engine said of it.
+    const isUnchecked = stages.some(
+      (stage) =>
+        proofs.every(({ stageId }) => stageId !== stage.id) ||
+        savedProof(stage, run.stages[stage.id]?.applicability) !== 'applies'
     )
     const state = stateOf(proofs)
     return {
