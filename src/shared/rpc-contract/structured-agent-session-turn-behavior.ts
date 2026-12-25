@@ -22,7 +22,9 @@ export const AgentSessionTurnBehaviorParams = z
     /** The snapshots the client shows. Work never starts for a pair the turn no longer has. */
     pair: TurnTrees.strict().nullable(),
     /** Without this, a read only says what is already known. */
-    start: z.boolean().default(false)
+    start: z.boolean().default(false),
+    /** With `start`, a failure the host still remembers is tried again. */
+    retry: z.boolean().default(false)
   })
   .strict()
 

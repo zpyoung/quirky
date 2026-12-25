@@ -106,7 +106,7 @@ export function TurnBehaviorReview({
           pair ? null : files
         ])
       : null,
-    read: useCallback((start) => readTurnBehavior(turn, start), [turn]),
+    read: useCallback((ask) => readTurnBehavior(turn, ask), [turn]),
     automatic
   })
   const [shown, setShown] = useState<{

@@ -5,7 +5,8 @@ import { getIntlLocale, translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import type {
   BehaviorReview,
-  BehaviorReviewState
+  BehaviorReviewState,
+  BehaviorReviewUnavailable
 } from '../../../../shared/behavior-review/behavior-review'
 import {
   BehaviorChangeList,
@@ -179,6 +180,13 @@ function Ready({
   )
 }
 
+/** What can be otherwise by the time the reader looks again: they fixed it, or it passed. */
+const WORTH_ANOTHER_CHECK: ReadonlySet<BehaviorReviewUnavailable> = new Set([
+  'not-granted',
+  'analyzer-outdated',
+  'failed'
+])
+
 const NO_NOTES: readonly string[] = []
 
 function CheckButton({
@@ -249,7 +257,7 @@ export function BehaviorReviewPanel({
       {state.state === 'unavailable' && (
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           <span className="min-w-0">{unavailable}</span>
-          {state.reason === 'failed' && (
+          {WORTH_ANOTHER_CHECK.has(state.reason) && (
             <CheckButton
               label={translate('components.behaviorReview.panel.checkAgain', 'Check again')}
               onCheck={onCheck}

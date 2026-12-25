@@ -3,6 +3,7 @@ import type {
   BehaviorPassage,
   BehaviorReviewState
 } from '../../../shared/behavior-review/behavior-review'
+import type { BehaviorReviewAsk } from '../../../shared/behavior-review/follow-behavior-review'
 import {
   AGENT_SESSION_TURN_BEHAVIOR_METHOD,
   AGENT_SESSION_TURN_SOURCE_METHOD,
@@ -28,14 +29,14 @@ export type ShownTurn = {
  */
 export async function readTurnBehavior(
   { target, sessionId, turnId, pair }: ShownTurn,
-  start: boolean
+  ask: BehaviorReviewAsk
 ): Promise<BehaviorReviewState | null> {
   const reply = AgentSessionTurnBehaviorResultSchema.safeParse(
     await callStructuredAgentSession<unknown>(target, AGENT_SESSION_TURN_BEHAVIOR_METHOD, {
       sessionId,
       turnId,
       pair,
-      start
+      ...ask
     })
   )
   if (!reply.success) {

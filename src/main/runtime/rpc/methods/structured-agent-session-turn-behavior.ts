@@ -59,19 +59,19 @@ export const STRUCTURED_AGENT_SESSION_TURN_BEHAVIOR_METHODS = [
     name: AGENT_SESSION_TURN_BEHAVIOR_METHOD,
     permission: 'workspace',
     params: AgentSessionTurnBehaviorParams,
-    handler: async ({ sessionId, turnId, pair, start }, ctx) => {
+    handler: async ({ sessionId, turnId, pair, start, retry }, ctx) => {
       const source = await turnChangesSource(ctx, sessionId, turnId)
       const { caller } = ctx
-      if (!caller || caller.kind === 'avatar') {
-        throw new Error('scope_denied')
-      }
       return readTurnBehavior(
         source,
-        { turnId, pair, start },
+        { turnId, pair, start, retry },
         {
           plugins: currentPluginService(),
           reviews,
-          reader: { kind: caller.kind, subject: rpcCallerOperationKey(caller) }
+          reader:
+            caller && caller.kind !== 'avatar'
+              ? { kind: caller.kind, subject: rpcCallerOperationKey(caller) }
+              : null
         }
       )
     }

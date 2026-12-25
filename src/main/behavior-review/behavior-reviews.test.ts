@@ -124,6 +124,25 @@ it('forgets an answer from another version of the analyzer', async () => {
   })
 })
 
+it('keeps a failure for a while, unless the reader asks for another try', async () => {
+  const analyzer = analyzerStandIn({
+    compare_behavior: (_input, call) => {
+      if (call === 0) {
+        throw new Error('worker exited')
+      }
+      return comparison()
+    }
+  })
+  const reviews = new BehaviorReviews(() => analyzer.port)
+  const failed = { state: 'unavailable', reason: 'failed' }
+  await expect(settled(reviews, request())).resolves.toEqual(failed)
+  await expect(reviews.read(request(), desktop, start)).resolves.toEqual(failed)
+  await expect(
+    reviews.read(request(), desktop, { start: true, retry: true })
+  ).resolves.toMatchObject({ state: 'building' })
+  await expect(settled(reviews, request())).resolves.toMatchObject({ state: 'ready' })
+})
+
 it('has no answer without an analyzer', async () => {
   const reviews = new BehaviorReviews(() => null)
   await expect(reviews.read(request(), desktop, start)).resolves.toEqual({

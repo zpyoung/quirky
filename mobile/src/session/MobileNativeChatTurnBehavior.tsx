@@ -29,6 +29,7 @@ export function MobileNativeChatTurnBehavior({
   const source = useContext(MobileNativeChatItemSourceContext)
   const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
   const [answer, setAnswer] = useState<{ of: string; state: BehaviorReviewState } | null>(null)
+  const [retries, setRetries] = useState(0)
   const client = source?.turnBehavior ? source.client : null
   const sessionId = source?.sessionId
   const of = JSON.stringify([sessionId, turnId, fromTree, toTree])
@@ -38,17 +39,18 @@ export function MobileNativeChatTurnBehavior({
     }
     const pair = fromTree && toTree ? { fromTree, toTree } : null
     return followBehaviorReview(
-      (start) => readMobileTurnBehavior({ client, sessionId }, { turnId, pair }, start),
-      open,
+      (ask) => readMobileTurnBehavior({ client, sessionId }, { turnId, pair }, ask),
+      { start: open, retry: retries > 0 },
       (state) => setAnswer({ of, state })
     )
-  }, [client, fromTree, of, open, sessionId, toTree, turnId])
+  }, [client, fromTree, of, open, retries, sessionId, toTree, turnId])
   const state = client && answer?.of === of ? answer.state : null
   if (state === null || (state.state === 'unavailable' && state.reason === 'not-enabled')) {
     return null
   }
   const note = [styles.note, scaledType(typography.metaSize, fontScale)]
-  if (state.state === 'unavailable') {
+  const failed = state.state === 'unavailable' && state.reason === 'failed'
+  if (state.state === 'unavailable' && !failed) {
     return (
       <Text style={note}>
         {t('session.turnBehavior.unavailable', "Behavioral changes can't be shown for this turn.")}
@@ -63,16 +65,23 @@ export function MobileNativeChatTurnBehavior({
     <View>
       <Pressable
         style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
-        onPress={() => setOpen(!open)}
+        onPress={() => {
+          setOpen(failed || !open)
+          if (failed) {
+            setRetries((times) => times + 1)
+          }
+        }}
         accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
+        accessibilityState={failed ? {} : { expanded: open }}
       >
         <Text style={[styles.toggleText, scaledType(typography.bodySize, fontScale)]}>
-          {count === null
-            ? t('session.turnBehavior.check', 'Check behavior')
-            : count === 1
-              ? t('session.turnBehavior.countOne', '{{count}} behavioral change', { count })
-              : t('session.turnBehavior.countMany', '{{count}} behavioral changes', { count })}
+          {failed
+            ? t('session.turnBehavior.checkAgain', "Couldn't compare behavior. Check again")
+            : count === null
+              ? t('session.turnBehavior.check', 'Check behavior')
+              : count === 1
+                ? t('session.turnBehavior.countOne', '{{count}} behavioral change', { count })
+                : t('session.turnBehavior.countMany', '{{count}} behavioral changes', { count })}
         </Text>
       </Pressable>
       {open && state.state === 'ready' ? (

@@ -166,7 +166,12 @@ function samePair(left: TurnTrees | null, right: TurnTrees | null): boolean {
 /** How one turn's changes behave, for the pair of snapshots its card names now. */
 export async function readTurnBehavior(
   source: TurnChangesSource,
-  { turnId, pair: shown, start }: { turnId: string; pair: TurnTrees | null; start: boolean },
+  {
+    turnId,
+    pair: shown,
+    start,
+    retry
+  }: { turnId: string; pair: TurnTrees | null; start: boolean; retry: boolean },
   {
     plugins,
     reviews,
@@ -174,7 +179,8 @@ export async function readTurnBehavior(
   }: {
     plugins: TurnPluginHost | null
     reviews: BehaviorReviews
-    reader: ProviderReader
+    /** Null for a caller the transport couldn't name, which has no grants. */
+    reader: ProviderReader | null
   }
 ): Promise<AgentSessionTurnBehaviorResult> {
   const body = await source.changes()
@@ -188,7 +194,7 @@ export async function readTurnBehavior(
   if (!body) {
     return answer(unavailable('versions-gone'))
   }
-  if (!plugins) {
+  if (!plugins || !reader) {
     return answer(unavailable('not-enabled'))
   }
   const placed = await placeOf(source, plugins)
@@ -196,12 +202,12 @@ export async function readTurnBehavior(
     // Everything a device without a grant could learn from is one answer.
     return answer(unavailable(reader.kind === 'paired-device' ? 'not-enabled' : placed))
   }
-  if (!pair && (body.source === 'git-tree' || body.files.length === 0)) {
-    return answer(unavailable('versions-gone'))
-  }
   const review = readTurnChangesReview(body.review)
-  if (review && (review.viewOnly === 'expired' || (pair && (await source.expired())))) {
-    return answer(unavailable('versions-gone'))
+  const gone = pair
+    ? review && (review.viewOnly === 'expired' || (await source.expired()))
+    : body.source === 'git-tree' || body.files.length === 0 || review?.viewOnly === 'expired'
+  if (gone) {
+    return answer(unavailable((await reviews.refusal(placed, reader)) ?? 'versions-gone'))
   }
   // An unknown end can't be shown to come before a capture, so nothing counts as one after it.
   const writtenAt = pair ? 0 : ((await source.writtenAt()) ?? Infinity)
@@ -211,7 +217,8 @@ export async function readTurnBehavior(
   }
   const state = await reviews.read(request, reader, {
     // An obsolete card must not make the host index a pair that nobody will look at.
-    start: start && samePair(pair, shown)
+    start: start && samePair(pair, shown),
+    retry
   })
   return answer(withTurnNotes(state, turnNotes(review, pair !== null)))
 }

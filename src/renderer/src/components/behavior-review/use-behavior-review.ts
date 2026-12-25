@@ -21,13 +21,16 @@ export function useBehaviorReview({
 }): { state: BehaviorReviewState | null; check: () => void } {
   const [answer, setAnswer] = useState<{ key: string; state: BehaviorReviewState } | null>(null)
   const [asked, setAsked] = useState<{ key: string | null; times: number }>({ key: null, times: 0 })
-  const start = automatic || (key !== null && asked.key === key)
+  const wanted = key !== null && asked.key === key
+  const start = automatic || wanted
   useEffect(
     () =>
       key === null
         ? undefined
-        : followBehaviorReview(read, start, (state) => setAnswer({ key, state })),
-    [asked.times, key, read, start]
+        : followBehaviorReview(read, { start, retry: wanted }, (state) =>
+            setAnswer({ key, state })
+          ),
+    [asked.times, key, read, start, wanted]
   )
   const check = useCallback(() => setAsked(({ times }) => ({ key, times: times + 1 })), [key])
   return { state: key !== null && answer?.key === key ? answer.state : null, check }

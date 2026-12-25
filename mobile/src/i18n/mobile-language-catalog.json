@@ -916,6 +916,13 @@
     "ko": "이 턴의 동작 변경을 표시할 수 없습니다.",
     "zh": "无法显示本轮的行为变更。"
   },
+  "session.turnBehavior.checkAgain": {
+    "es": "No se pudo comparar el comportamiento. Comprobar de nuevo",
+    "fr": "Impossible de comparer le comportement. Vérifier à nouveau",
+    "ja": "動作を比較できませんでした。もう一度確認",
+    "ko": "동작을 비교하지 못했습니다. 다시 확인",
+    "zh": "无法比较行为。再次检查"
+  },
   "session.turnBehavior.comparing": {
     "es": "Comparando el comportamiento",
     "fr": "Comparaison du comportement",

@@ -76,7 +76,7 @@ function harness({
   const reviews = new BehaviorReviews(() => plugins)
   const read = (
     asked: { pair?: typeof pair | null; start?: boolean } = {},
-    reader: Parameters<BehaviorReviews['read']>[1] = { kind: 'desktop', subject: 'desktop' },
+    reader: Parameters<BehaviorReviews['read']>[1] | null = { kind: 'desktop', subject: 'desktop' },
     host: TurnPluginHost | null = plugins
   ) =>
     readTurnBehavior(
@@ -93,7 +93,7 @@ function harness({
         directory: async () => join(root, folder),
         expired: async () => state.expired
       },
-      { turnId: 't1', pair, start: true, ...asked },
+      { turnId: 't1', pair, start: true, retry: false, ...asked },
       { plugins: host, reviews, reader }
     )
   const settled = (asked?: Parameters<typeof read>[0]) =>
@@ -203,7 +203,7 @@ it('compares a folder without Git by two captures of the files the turn named', 
 })
 
 it('tells a paired device the same about a missing plugin and an ungranted project', async () => {
-  const { state, read } = harness()
+  const { analyzer, state, read } = harness()
   const phone = { kind: 'paired-device' as const, subject: 'phone' }
   const reason = async (...asked: Parameters<typeof read>) => {
     const { behavior } = await read(...asked)
@@ -216,4 +216,11 @@ it('tells a paired device the same about a missing plugin and an ungranted proje
   await expect(reason()).resolves.toBe('not-enabled')
   await expect(reason({}, phone)).resolves.toBe('not-enabled')
   await expect(reason({}, undefined, null)).resolves.toBe('not-enabled')
+
+  state.scopes = ['project:app']
+  await expect(reason({}, null)).resolves.toBe('not-enabled')
+  state.body = changes({ toTree: undefined })
+  await expect(reason({}, phone)).resolves.toBe('versions-gone')
+  analyzer.check.mockRejectedValueOnce(new Error('scope_denied'))
+  await expect(reason({}, phone)).resolves.toBe('not-enabled')
 })
