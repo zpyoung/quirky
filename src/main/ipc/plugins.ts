@@ -39,6 +39,7 @@ import {
   runningPluginAgentChats
 } from '../plugins/plugin-agent-running-chats'
 import { removePluginApprovalSettings } from '../plugins/plugin-approval-settings'
+import { piDurableModelAccess } from '../pi-durable/durable-model-access'
 import { normalizePluginIdList } from '../../shared/plugins/plugin-consent-state'
 import {
   isAllowedPluginGitUrl,
@@ -300,6 +301,8 @@ export function registerPluginHandlers(
       throw new Error(`cannot remove protected or non-installed plugin ${parsed.pluginKey}`)
     }
     refuseWhilePluginAgentRuns({ pluginKey: parsed.pluginKey }, parsed.stopRunning)
+    // Before the plugin goes, because a removal that fails here can be tried again.
+    piDurableModelAccess(pluginService.options.userDataPath).forgetPlugin(parsed.pluginKey)
     await pluginService.removePlugin(parsed.pluginKey, () =>
       removeInstalledPlugin({
         pluginsDir,
