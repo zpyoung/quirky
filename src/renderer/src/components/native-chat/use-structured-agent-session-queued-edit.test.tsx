@@ -14,6 +14,7 @@ import type {
   AgentSessionQueuedMessageEditHoldResult,
   AgentSessionQueuedMessageUpdateResult
 } from '../../../../shared/agent-session-wire'
+import { formatScreenContextEnvelope } from '../../../../shared/avatar/avatar-envelopes'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/structured-agent-session-send-mutation'
 import { useStructuredAgentSessionQueuedEdit } from './use-structured-agent-session-queued-edit'
 import { projectQueuedMessageCards } from './structured-agent-session-queued-cards'
@@ -192,6 +193,41 @@ describe('inline queued editor', () => {
     act(() => hook.result.current.editor?.save())
     expect(hook.result.current.editor).toBeUndefined()
     expect(writeSpy).not.toHaveBeenCalled()
+  })
+
+  it('edits only the words of an avatar message and saves them behind its screen context', async () => {
+    const context = `${formatScreenContextEnvelope({
+      windowId: 'window-1',
+      label: 'Folder workspace',
+      view: 'terminal',
+      worktreeId: 'folder-1',
+      hostId: 'remote-host',
+      tab: null,
+      file: null
+    })}\n`
+    const queued = withText(`${context}original`)
+    const hook = harness(true, { messages: [queued] })
+    await begin(hook)
+    expect(hook.result.current.editor?.text).toBe('original')
+    act(() => hook.result.current.editor?.save())
+    expect(hook.result.current.editor).toBeUndefined()
+    expect(writeSpy).not.toHaveBeenCalled()
+
+    await begin(hook)
+    act(() => hook.result.current.editor?.change(''))
+    expect(hook.result.current.editor?.canSave).toBe(false)
+    act(() => hook.result.current.editor?.change('edited'))
+    act(() => hook.result.current.editor?.save())
+    await waitFor(() => expect(hook.result.current.editor).toBeUndefined())
+    expect(writeSpy).toHaveBeenCalledExactlyOnceWith(
+      'agentSession.queuedMessageUpdate',
+      'agentSession.queuedMessageUpdate',
+      {
+        messageId: 'card',
+        expectedBodyFingerprint: agentSessionSendBodyFingerprint(SESSION, queued.body),
+        text: `${context}edited`
+      }
+    )
   })
 
   it('Cancel during a slow acquire closes at once and releases that edit after it lands', async () => {

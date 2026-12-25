@@ -5,7 +5,8 @@ import type {
 } from '../../../src/shared/agent-session-wire'
 import { agentSessionSendBodyFingerprint } from '../../../src/shared/structured-agent-session-send-mutation'
 import {
-  queuedMessageEditableText,
+  queuedEditTextWithContext,
+  queuedEditWords,
   queuedMessageWithEdit
 } from '../../../src/shared/queued-message-edit'
 import type { RpcClient } from '../transport/rpc-client'
@@ -85,7 +86,7 @@ export function useMobileStructuredQueuedEdit(args: {
         return false
       }
       const message = args.messages?.find((entry) => entry.messageId === messageId)
-      const text = message ? queuedMessageEditableText(message.body) : null
+      const text = message ? queuedEditWords(message.body) : null
       if (!message || text === null) {
         return false
       }
@@ -137,15 +138,14 @@ export function useMobileStructuredQueuedEdit(args: {
   )
   const save = useCallback(async (): Promise<boolean> => {
     const edit = active.current
-    if (
-      !edit ||
-      edit.saving ||
-      !sessionId ||
-      !queuedMessageWithEdit(edit.body, { text: edit.text }).ok
-    ) {
+    if (!edit || edit.saving || !sessionId) {
       return false
     }
-    if (edit.text === queuedMessageEditableText(edit.body)) {
+    const text = queuedEditTextWithContext(edit.body, edit.text)
+    if (!queuedMessageWithEdit(edit.body, { text }).ok) {
+      return false
+    }
+    if (edit.text === queuedEditWords(edit.body)) {
       close()
       return true
     }
@@ -154,7 +154,7 @@ export function useMobileStructuredQueuedEdit(args: {
     const result = await mutate<AgentSessionQueuedMessageUpdateResult>(
       'agentSession.queuedMessageUpdate',
       'agentSession.queuedMessageUpdate',
-      { messageId: edit.messageId, expectedBodyFingerprint: edit.fingerprint, text: edit.text },
+      { messageId: edit.messageId, expectedBodyFingerprint: edit.fingerprint, text },
       () => isOpen(active, edit)
     )
     // A reply landing mid chat switch belongs to the chat being left.
@@ -221,7 +221,9 @@ export function useMobileStructuredQueuedEdit(args: {
           messageId: shown.messageId,
           text: shown.text,
           saving: shown.saving,
-          canSave: queuedMessageWithEdit(shown.body, { text: shown.text }).ok,
+          canSave: queuedMessageWithEdit(shown.body, {
+            text: queuedEditTextWithContext(shown.body, shown.text)
+          }).ok,
           change,
           save,
           cancel: () => {

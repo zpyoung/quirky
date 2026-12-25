@@ -16,7 +16,7 @@ import {
   queuedEditDirty,
   queuedEditInput,
   queuedEditSaveHeld,
-  queuedMessageEditableText,
+  queuedEditWords,
   queuedMessageWithEdit
 } from '../../../../shared/queued-message-edit'
 import { queuedEditChangedNotice, queuedEditNotice } from './queued-message-edit-notices'
@@ -156,7 +156,7 @@ export function useStructuredAgentSessionQueuedEdit(args: {
         return
       }
       const message = messages?.find((entry) => entry.messageId === messageId)
-      const text = message ? queuedMessageEditableText(message.body) : null
+      const text = message ? queuedEditWords(message.body) : null
       if (!message || text === null) {
         return
       }

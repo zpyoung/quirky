@@ -1,6 +1,7 @@
 import { act } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionQueuedMessage } from '../../../src/shared/agent-session-wire'
+import { formatScreenContextEnvelope } from '../../../src/shared/avatar/avatar-envelopes'
 import { agentSessionSendBodyFingerprint } from '../../../src/shared/structured-agent-session-send-mutation'
 import { queuedMessageWithEdit } from '../../../src/shared/queued-message-edit'
 import { rpcOk, rpcTestClient } from '../test-support/rpc-test-client'
@@ -138,6 +139,39 @@ describe('mobile in-place queued Edit', () => {
     expect(hook.current.queued.cards[0]?.text).toBe('edited')
     expect(host.calls(DELETE)).toEqual([])
     expect(append).not.toHaveBeenCalled()
+  })
+
+  it('shows and edits only the words of an avatar message, keeping its screen context', async () => {
+    const context = `${formatScreenContextEnvelope({
+      windowId: 'mobile',
+      label: 'Folder workspace',
+      view: 'terminal',
+      worktreeId: 'folder-1',
+      hostId: 'remote-host',
+      tab: null,
+      file: null
+    })}\n`
+    const message = queuedDraft({
+      messageId: 'avatar-card',
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: `${context}original` }]
+      }
+    })
+    await mount(message)
+    expect(hook.current.queued.cards[0]?.text).toBe('original')
+    expect(hook.current.queued.editor?.text).toBe('original')
+    act(() => hook.current.queued.editor!.change(''))
+    expect(hook.current.queued.editor?.canSave).toBe(false)
+    act(() => hook.current.queued.editor!.change('edited'))
+    await act(async () => {
+      expect(await hook.current.queued.editor!.save()).toBe(true)
+    })
+    expect(fieldsOf(host.calls(UPDATE)[0]?.[1])).toMatchObject({
+      messageId: 'avatar-card',
+      text: `${context}edited`
+    })
   })
 
   it('hands a stale Save to the composer and reopens on the newer text; keeps an unconfirmed one', async () => {
