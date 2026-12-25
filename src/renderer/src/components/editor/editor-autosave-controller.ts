@@ -26,6 +26,7 @@ import {
   QUIRKY_EDITOR_SAVE_DIRTY_FILES_EVENT
 } from '../../../../shared/editor-save-events'
 
+import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buffer-close-rule'
 import { editorBufferOf } from '@/store/slices/editor/buffers/editor-buffer-record'
 
 const NOT_SAVED_MESSAGE = "The file wasn't saved. Try saving again."
@@ -63,6 +64,12 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
         const result = await queueSave(file, draft)
         if (result !== 'written') {
           onNotClosed?.(result === 'failed' ? 'not-saved' : result)
+          return
+        }
+        // Why: the tab stays editable during a slow save, and closing would drop text typed since.
+        flushPendingEditorBuffer(store.getState(), fileId)
+        if (needsSavePromptOnClose(store.getState(), fileId)) {
+          onNotClosed?.('edited-during-save')
           return
         }
       } catch {
