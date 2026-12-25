@@ -12,6 +12,7 @@ export const COMPAT_FOLDERS = [
     folder: 'src/shared/workspace-layout/old-client',
     entries: ['old-client-session-tab-rows', 'old-client-session-tabs-projection'],
     importers: [
+      'src/main/runtime/session-tabs/headless-terminal-tab-close.ts',
       'src/main/runtime/terminal/launch/mobile-terminal-chat-fork-create.ts',
       'src/main/runtime/terminal/surface/terminal-surface-index.ts'
     ]

@@ -9,8 +9,13 @@ import {
   type StructuredAgentSessionAcquireInput,
   type StructuredAgentSessionAdapter
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import type { SessionReportViews } from '../native-chat/agent-session-wire/structured-agent-session-report-views'
 import { providerSpawnedProcessIdentity } from '../provider-process/provider-spawned-process-identity'
 import { ProviderAcquisitionStarts } from '../provider-process/provider-acquisition-starts'
+import type { ChatCheckPlan } from '../native-chat/check-plan/host-check-plan'
+import type { ChatContext } from '../native-chat/chat-context/chat-context'
+import { PINNED_CONTEXT_CONTRACT } from '../../shared/harness-bridge/harness-module-contracts'
+import type { HarnessCapabilitySources } from './harness-bridge/chat-capabilities'
 import type { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
 import { HarnessSession } from './harness-bridge/harness-session'
 import { compactPiRpcSession } from './rpc-compaction'
@@ -27,8 +32,17 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
     spawnToken: string
   }) => Promise<PiRpcResolvedLaunch>
   readProcessStartTime?: (pid: number) => Promise<number | null>
-  /** Where extension modules keep what they report; absent, no extension is loaded. */
-  harnessRecords?: HarnessBridgeRecords
+  /** What extension modules read and write; absent, no extension is loaded. */
+  harness?: {
+    records: HarnessBridgeRecords
+    chatContext: ChatContext
+    /** What a chat's changes still need checked. */
+    checkPlan: (sessionId: string) => ChatCheckPlan | null
+    /** What this host can let a chat read through its extension. */
+    capabilities: HarnessCapabilitySources
+    /** The reports of a chat, for the module that shows them; null while no host can. */
+    reportViews: (sessionId: string) => SessionReportViews | null
+  }
 }
 
 export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
@@ -150,15 +164,41 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private async prepareHarness(
     { identity }: StructuredAgentSessionAcquireInput,
     generation: string,
-    { harness: plan }: PiRpcResolvedLaunch
+    lineage: PiRpcResolvedLaunch
   ): Promise<HarnessSession | null> {
-    const { harnessRecords: records, logger } = this.deps
-    if (!plan || !records) {
+    const { harness, logger } = this.deps
+    if (!lineage.harness || !harness) {
       return null
     }
     const { hostId: host, workspaceId: workspace, sessionId: session } = identity
     const scope = { host, workspace, session, generation }
-    return HarnessSession.prepare({ plan, scope, agentName: this.name, records, logger })
+    return HarnessSession.prepare({
+      ...lineage.harness,
+      scope,
+      agentName: this.name,
+      lineage,
+      records: harness.records,
+      chatContext: harness.chatContext,
+      checks: () => harness.checkPlan(session),
+      capabilities: harness.capabilities,
+      views: () => harness.reportViews(session),
+      logger
+    })
+  }
+
+  contextStanding: NonNullable<StructuredAgentSessionAdapter['contextStanding']> = (sessionId) => {
+    const extension = this.deps.profile?.harnessExtension
+    if (!extension) {
+      return { state: 'unsupported' }
+    }
+    const { id } = PINNED_CONTEXT_CONTRACT
+    if (!extension.approved()?.modules.includes(id)) {
+      return { state: 'off', reason: 'turned-off' }
+    }
+    const session = this.sessions.get(sessionId)
+    return session && !session.connection.closed
+      ? (session.harness?.standing(id) ?? { state: 'off', reason: 'not-running' })
+      : { state: 'waiting' }
   }
 
   open: NonNullable<StructuredAgentSessionAdapter['open']> = async (input) => {

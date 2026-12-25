@@ -181,6 +181,34 @@ describe('loop checkpoints', () => {
     })
   })
 
+  it("offers no change for someone else's file that a restore may never write", async () => {
+    const workspace = dirtyRepository()
+    const h = await regressed(
+      {
+        config: { protectedPaths: ['colleague.txt'] },
+        measure: () => {
+          if (workspace.read('app.txt') === 'worse\n') {
+            workspace.write('colleague.txt', 'theirs, edited\n')
+          }
+        }
+      },
+      workspace
+    )
+    const { files, token } = await h.checkpoints.preview('loop-1', h.seq)
+    expect(files.find(({ path }) => path === 'colleague.txt')).toEqual({
+      path: 'colleague.txt',
+      change: null,
+      owner: 'other',
+      state: 'kept',
+      reason: 'it is a protected path'
+    })
+    const pick = { checkpoint: h.seq, token, paths: ['colleague.txt'], includeNotOwned: true }
+    expect(await h.checkpoints.apply('loop-1', pick)).toMatchObject({
+      state: 'conflict',
+      reason: 'colleague.txt: it is a protected path'
+    })
+  })
+
   it('restores nothing by itself when another agent worked beside the loop', async () => {
     const workspace = dirtyRepository()
     const busy = createCheckpointHarness({

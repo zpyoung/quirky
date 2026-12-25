@@ -371,7 +371,8 @@
             "unknown": "알 수 없음"
           },
           "noOperations": "아직 사용한 것이 없습니다.",
-          "omitted": "이전 항목 {{count}}개는 표시되지 않음",
+          "omitted_one": "이전 항목 1개는 표시되지 않음",
+          "omitted_other": "이전 항목 {{count}}개는 표시되지 않음",
           "changes": "한도 변경",
           "refused": "거부됨: {{detail}} ({{by}})",
           "granted": "{{detail}} ({{by}})",
@@ -545,7 +546,8 @@
           "claimed": "에이전트의 말: {{approach}}",
           "advice": "Quirky의 조언입니다. 루프는 변경되지 않습니다.",
           "empty": "아직 기록된 시도가 없습니다",
-          "omitted": "이전 시도 {{count}}개는 표시되지 않음",
+          "omitted_one": "이전 시도 1개는 표시되지 않음",
+          "omitted_other": "이전 시도 {{count}}개는 표시되지 않음",
           "title": "시도",
           "timeUnknown": "시간 측정되지 않음",
           "action": {
@@ -676,7 +678,8 @@
           "restores_other": "파일 {{count}}개를 복원합니다",
           "removes_one": "파일 1개를 제거합니다",
           "removes_other": "파일 {{count}}개를 제거합니다",
-          "moreFiles": "{{count}}개 더 있음",
+          "moreFiles_one": "1개 더 있음",
+          "moreFiles_other": "{{count}}개 더 있음",
           "file": {
             "restore": "복원",
             "remove": "제거",

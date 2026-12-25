@@ -239,7 +239,13 @@ export function decideObjectivePlanReviewGate(
     action: {
       ...action,
       approvalRequired: true as const,
-      ...(owedIds.length === 0 ? {} : { uncoveredRequirementIds: owedIds })
+      ...(owedIds.length === 0
+        ? {}
+        : {
+            // an approval counts only for the scope its uncovered IDs were read against
+            evidenceKey: `${action.evidenceKey}:requirements-${world.requirements?.approvedRevision}`,
+            uncoveredRequirementIds: owedIds
+          })
     }
   }
   if (!objectivePlanReviewApplies(world, attempts, target)) {

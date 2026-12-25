@@ -77,3 +77,47 @@ it.each(['question', 'escalation'] as const)(
     })
   }
 )
+
+it('does not raise an answered worker question again when its message is read twice', async () => {
+  const world = await heimdallWorld()
+  const host = bootHeimdallHost(world)
+  const watcherId = await host.enroll()
+  await host.service.reconcileForTesting(watcherId)
+  const [attempt] = getLatestAttempts(world.ledgerStore.read(watcherId))
+  const { message } = world.orchestration.db.createQuestion({
+    runId: world.enrollments.list()[0]?.orchestrationRunId ?? '',
+    dispatchId: attempt?.dispatchId ?? '',
+    askerHandle: 'term_worker',
+    question: 'main or the release branch?'
+  })
+
+  const append = world.ledgerStore.append.bind(world.ledgerStore)
+  const failing = vi.spyOn(world.ledgerStore, 'append').mockImplementation((entry, options) => {
+    if (entry.kind === 'evidence' && entry.source?.messageId === message.id) {
+      throw new Error('database is locked')
+    }
+    return append(entry, options)
+  })
+  await host.service.reconcileForTesting(watcherId)
+  expect(failing).toHaveBeenCalled()
+  failing.mockRestore()
+
+  const [entry] = (await host.service.fleet()).entries
+  const answered = await host.service.command({
+    target: entry.target,
+    expectedOwner: entry.ownerFence,
+    command: { kind: 'answer-question', messageId: message.id, body: 'main' }
+  })
+  expect(answered).toMatchObject({ status: 'applied' })
+  await host.service.reconcileForTesting(watcherId)
+
+  const { entries } = world.ledgerStore.read(watcherId)
+  expect(
+    entries.some((saved) => saved.kind === 'evidence' && saved.source?.messageId === message.id)
+  ).toBe(true)
+  const statuses = entries.flatMap((saved) =>
+    saved.kind === 'escalation' && saved.escalationKind === 'worker-question' ? [saved.status] : []
+  )
+  expect(statuses).toEqual(['open', 'resolved'])
+  expect(world.enrollments.list()[0]?.enabled).toBe(true)
+})

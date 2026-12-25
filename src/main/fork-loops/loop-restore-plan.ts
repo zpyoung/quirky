@@ -23,6 +23,7 @@ import { readOutputs, unrecordedReason, type OutputManifest } from './loop-outpu
 export type PlannedFile = RestoreFile & { disk: DiskChange | null }
 export type RestorePlan = { files: PlannedFile[]; now: WorkspaceState; treeUsable: boolean }
 
+const PROTECTED_REASON = 'it is a protected path'
 const MODE_EXECUTABLE = 0o755
 const MODE_REGULAR = 0o644
 
@@ -229,16 +230,18 @@ export async function planRestore(args: {
       const why = 'it changed while it was being read'
       files.push({ ...shown, owner: 'unknown', state: 'blocked', reason: why, disk: null })
     } else if (owner === 'other') {
-      const blocked = 'blocked' in made || isProtected.has(path)
-      files.push({ ...shown, owner, state: 'kept', reason, disk: blocked ? null : change })
+      const barred = isProtected.has(path)
+        ? PROTECTED_REASON
+        : 'blocked' in made
+          ? made.blocked
+          : null
+      files.push(
+        barred === null
+          ? { ...shown, owner, state: 'kept', reason, disk: change }
+          : { path, change: null, owner, state: 'kept', reason: barred, disk: null }
+      )
     } else if (isProtected.has(path)) {
-      files.push({
-        ...shown,
-        owner,
-        state: 'blocked',
-        reason: 'it is a protected path',
-        disk: null
-      })
+      files.push({ ...shown, owner, state: 'blocked', reason: PROTECTED_REASON, disk: null })
     } else if ('blocked' in made) {
       files.push({ ...shown, owner, state: 'blocked', reason: made.blocked, disk: null })
     } else {

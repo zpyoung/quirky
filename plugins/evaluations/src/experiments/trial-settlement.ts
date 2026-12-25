@@ -13,8 +13,7 @@ import {
   workerNote,
   type ExperimentRun,
   type OpenTrial,
-  type Settled,
-  type WorkerNote
+  type Settled
 } from './experiment-run'
 import { foldTrialLedger, type TrialLedger } from './trial-ledger'
 import {
@@ -25,7 +24,7 @@ import {
   type TrialScorer,
   type TrialSend
 } from './trial-ports'
-import { limitedResult, type TrialResult } from './trial-result'
+import { brokenTrialLimit, limitedResult, type TrialResult } from './trial-result'
 import type { PlannedTrial } from './trial-schedule'
 import { currentOperation, haltReason } from './trial-stopping'
 
@@ -274,20 +273,6 @@ function chargeUsage(
   })
 }
 
-function brokenLimit(
-  plan: ExperimentPlan,
-  progress: TrialProgress,
-  askedAt: number
-): WorkerNote['brokenLimit'] {
-  return progress.status !== 'running'
-    ? null
-    : askedAt - progress.startedAt >= plan.trialTimeoutMs
-      ? 'time_limit'
-      : (knownMicros(plan, progress) ?? 0) > plan.limits.perTrial.costMicros
-        ? 'cost_limit'
-        : null
-}
-
 const laterRow = ({ status }: Send, failures: number, now: number): SendChange => ({
   status,
   failures,
@@ -353,7 +338,14 @@ function settleProgress(
       result: isOver ? 'settled' : 'score'
     }
   }
-  const limit = note.brokenLimit ?? brokenLimit(frozen.plan, progress, askedAt)
+  const limit =
+    note.brokenLimit ??
+    (progress.status === 'running'
+      ? brokenTrialLimit(frozen.plan, {
+          elapsedMs: askedAt - progress.startedAt,
+          costMicros: knownMicros(frozen.plan, progress)
+        })
+      : null)
   const isQuiet = progress.status === 'unknown' || send.status === 'stopping'
   const failures = isQuiet ? send.failures + 1 : 0
   const isLeftOut =

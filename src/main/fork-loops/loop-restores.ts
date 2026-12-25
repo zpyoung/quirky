@@ -35,7 +35,7 @@ const TREE_NOT_COMPARED = 'the git snapshot could not be compared with the works
 
 export type LoopRestoresDeps = LoopCheckpointsDeps & {
   fence: Pick<WorkspaceLockMap, 'runRestore'>
-  writers: Pick<LoopWorkspaceWriters, 'workingNow'>
+  writers: Pick<LoopWorkspaceWriters, 'workingNowOrShown'>
   unsavedText?: RestoreTransactionDeps['unsavedText']
   /** Where disposable copies go. They belong to the person; Quirky never deletes one. */
   exportRoot(): string
@@ -131,7 +131,7 @@ export class LoopRestores {
         if ('conflict' in chosen) {
           return refuse(chosen.conflict, diff)
         }
-        const working = this.deps.writers.workingNow(loop)
+        const working = await this.deps.writers.workingNowOrShown(loop)
         if (working.length > 0) {
           return refuse(`still at work in this workspace: ${working.join(', ')}`, diff)
         }

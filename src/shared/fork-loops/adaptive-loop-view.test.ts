@@ -241,28 +241,97 @@ describe('adaptiveLoopView', () => {
 })
 
 describe('adaptiveTrend', () => {
-  it('keeps a gap for a failed reading and drops readings of an earlier goal', () => {
-    const observation = (at: number, objectiveRevision: number, value: number | null) => ({
-      at,
+  type Explained = Parameters<typeof makeExplanation>[0]
+  const measured = (
+    n: number,
+    values: (number | null)[],
+    explanation: Explained | null = {},
+    objectiveRevision = 2
+  ) => {
+    const observations = values.map((value, index) => ({
+      seq: n * 10 + index,
+      at: n * 10 + index,
       objectiveRevision,
       signalId: 'metric',
+      reliability: 'sampled' as const,
       value:
         value === null
           ? { kind: 'unknown' as const, reason: 'timed out' }
           : { kind: 'reading' as const, value, unit: 'ms' }
-    })
+    }))
+    const evidence = observations.map(({ seq }) => seq)
+    return {
+      n,
+      attempt: 0,
+      adaptive: {
+        observations,
+        decision: explanation && {
+          at: n * 10 + 9,
+          explanation: makeExplanation({ evidence, ...explanation })
+        }
+      }
+    }
+  }
+  const verdicts = (
+    kind: 'improve' | 'maintain',
+    iterations: Parameters<typeof adaptiveTrend>[0]
+  ) => adaptiveTrend(iterations, kind, 2).map(({ value, verdict }) => [value, verdict])
+
+  it('keeps a gap for a failed reading and drops readings of an earlier goal', () => {
     expect(
       adaptiveTrend(
         [
-          { n: 3, attempt: 0, observations: [observation(30, 2, null)] },
-          { n: 2, attempt: 0, observations: [observation(20, 2, 140), observation(21, 2, 139)] },
-          { n: 1, attempt: 0, observations: [observation(10, 1, 180)] }
+          measured(3, [null], { progress: 'unknown' }),
+          measured(2, [140, 139], { progress: null }),
+          measured(1, [180], {}, 1)
         ],
+        'improve',
         2
       )
     ).toEqual([
-      { iteration: { n: 2, attempt: 0 }, at: 21, value: 139 },
-      { iteration: { n: 3, attempt: 0 }, at: 30, value: null }
+      { iteration: { n: 2, attempt: 0 }, at: 21, value: 139, verdict: 'first' },
+      { iteration: { n: 3, attempt: 0 }, at: 30, value: null, verdict: 'unknown' }
+    ])
+  })
+
+  it('repeats what the host decided, which compares with the best result and not the last', () => {
+    expect(
+      verdicts('improve', [
+        measured(1, [120], { progress: 'regression' }),
+        measured(2, [110], { progress: 'regression' }),
+        measured(3, [80], { progress: 'progress' })
+      ])
+    ).toEqual([
+      [120, 'regression'],
+      [110, 'regression'],
+      [80, 'progress']
+    ])
+  })
+
+  it('says nothing about a reading that no decision has used yet', () => {
+    expect(
+      verdicts('improve', [
+        measured(1, [120], null),
+        measured(2, [110], { progress: 'progress', evidence: [10] })
+      ])
+    ).toEqual([
+      [120, 'unknown'],
+      [110, 'unknown']
+    ])
+  })
+
+  it('takes a watched number as healthy only by the bounds the host used', () => {
+    const target = { kind: 'target' as const, id: 'metric', status: 'failed' as const }
+    expect(
+      verdicts('maintain', [
+        measured(1, [190]),
+        measured(2, [190], { unmet: [target] }),
+        measured(3, [120], { unmet: [failedCheck] })
+      ])
+    ).toEqual([
+      [190, 'in-bounds'],
+      [190, 'out-of-bounds'],
+      [120, 'in-bounds']
     ])
   })
 })

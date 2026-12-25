@@ -7,8 +7,7 @@ import {
 import {
   DEFAULT_CONFIRM_READINGS,
   tradeoffMetrics,
-  type AdaptiveLoopConfig,
-  type LoopObjective
+  type AdaptiveLoopConfig
 } from '../../../../shared/fork-loops/adaptive-objective'
 import { LOOPS_ATTEMPTS_RUNTIME_CAPABILITY } from '../../../../shared/fork-loops/capability'
 import { currentReason } from '../../../../shared/fork-loops/adaptive-signal-name'
@@ -20,26 +19,6 @@ import { AdaptiveTrend } from './AdaptiveTrend'
 import { LoopAttemptTimeline } from './LoopAttemptTimeline'
 import { LoopBudgetPanel } from './LoopBudgetPanel'
 import { LoopResults } from './LoopResults'
-
-function MetricTrend({
-  iterations,
-  revision,
-  objective
-}: {
-  iterations: readonly IterationDetail[]
-  revision: number
-  objective: Exclude<LoopObjective, { kind: 'complete' }>
-}): React.JSX.Element {
-  const points = adaptiveTrend(
-    iterations.map(({ n, attempt, adaptive }) => ({
-      n,
-      attempt,
-      observations: adaptive?.observations ?? []
-    })),
-    revision
-  )
-  return <AdaptiveTrend points={points} objective={objective} />
-}
 
 export function AdaptiveGoalPanel({
   loop,
@@ -79,7 +58,10 @@ export function AdaptiveGoalPanel({
       />
       <AdaptiveNextStep next={view.next} reason={reason === '' ? null : reason} />
       {objective.kind === 'complete' || iterations === null || revision === undefined ? null : (
-        <MetricTrend iterations={iterations} revision={revision} objective={objective} />
+        <AdaptiveTrend
+          points={adaptiveTrend(iterations, objective.kind, revision)}
+          unit={objective.metric.unit}
+        />
       )}
       {loop.budget ? (
         <LoopBudgetPanel

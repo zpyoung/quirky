@@ -18,14 +18,55 @@ import {
 
 type ExtensionModule = NonNullable<PluginApprovalRow['extension']>['modules'][number]
 
+function modulePurpose(id: string): string | null {
+  switch (id) {
+    case 'run-summary':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleRunSummary',
+        'Counts each run’s tool calls and shows the chat’s totals.'
+      )
+    case 'check-plan':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleCheckPlan',
+        'Shows which checks are open, and tells Quirky which test files a run wrote.'
+      )
+    case 'check-correction':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleCheckCorrection',
+        'Sends the agent back once when a check it ran for your message failed. That uses more of your model budget.'
+      )
+    case 'trajectory':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleTrajectory',
+        'Follows tool calls, model requests and subagents for an activity trace. Quirky doesn’t collect traces yet.'
+      )
+    case 'shorter-output':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleShorterOutput',
+        'Sends long build logs and outdated file reads shorter. Quirky keeps the originals for a week, and the model can read them back.'
+      )
+    case 'pinned-context':
+      return translate(
+        'auto.components.settings.PluginApproval.modulePinnedContext',
+        'Adds what you pin to each request, and checks what was sent.'
+      )
+    case 'tool-selection':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleToolSelection',
+        'Shows the model only the tools for the task you pick with /quirky-tools. The model can find the rest, and can read what your plugins offer for the chat’s project.'
+      )
+    case 'present':
+      return translate(
+        'auto.components.settings.PluginApproval.modulePresent',
+        'Lets the agent show a short report with tables and numbers in the chat.'
+      )
+    default:
+      return null
+  }
+}
+
 function moduleDetail({ id, access }: ExtensionModule): string {
-  const does =
-    id === 'run-summary'
-      ? translate(
-          'auto.components.settings.PluginApproval.moduleRunSummary',
-          'Counts each run’s tool calls and shows the chat’s totals.'
-        )
-      : null
+  const does = modulePurpose(id)
   const reach =
     access === 'read'
       ? translate('auto.components.settings.PluginApproval.moduleReads', 'It only reads.')

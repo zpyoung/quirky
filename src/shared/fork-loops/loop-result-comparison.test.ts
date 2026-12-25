@@ -206,6 +206,13 @@ describe('comparing the results of a loop', () => {
     expect(tied.of(1).tiedWith).toEqual([2])
     expect(tied.selection).toEqual({ kind: 'selected', checkpoint: 2, reason: 'equivalent' })
   })
+
+  it('counts the smallest change of a large number too, so giving up time for it is a question', () => {
+    const bytes = goal({ direction: 'decrease' })
+    const compared = compare([point(1, 1_000_000, 5), point(2, 999_999, 30)], { adaptive: bytes })
+    expect(standings(compared)).toEqual(['frontier', 'frontier'])
+    expect(compared.selection).toMatchObject({ kind: 'ask', options: [1, 2] })
+  })
 })
 
 describe('what was not measured', () => {

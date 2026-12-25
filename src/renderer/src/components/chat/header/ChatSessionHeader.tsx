@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 import { useAppStore } from '@/store'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+import { ChatContextAction } from '../context/ChatContextAction'
 import { ChatHandleField } from './ChatHandleField'
 import { ChatHeader } from './ChatHeader'
 import { ChatUndoRewindAction } from './ChatUndoRewindAction'
@@ -8,7 +9,7 @@ import { useChatHeaderFork } from './use-chat-header-fork'
 
 type Drawn = Omit<
   ComponentProps<typeof ChatHeader>,
-  'handle' | 'cacheTtlMs' | 'undoRewind' | 'fork' | 'trailing'
+  'handle' | 'cacheTtlMs' | 'context' | 'undoRewind' | 'fork' | 'trailing'
 >
 
 /** How long the person's prompt cache lasts, or 0 while its timer is off. */
@@ -42,6 +43,14 @@ export function ChatSessionHeader({
       {...drawn}
       handle={<ChatHandleField target={target} sessionId={sessionId} />}
       cacheTtlMs={cacheTtlMs}
+      context={
+        <ChatContextAction
+          target={target}
+          sessionId={sessionId}
+          agent={drawn.sessionAgent}
+          turn={drawn.status.kind}
+        />
+      }
       undoRewind={
         journalEpoch ? (
           <ChatUndoRewindAction

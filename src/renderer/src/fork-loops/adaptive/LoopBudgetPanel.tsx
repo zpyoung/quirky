@@ -253,9 +253,13 @@ function BudgetHistory({ report }: { report: LoopBudgetReport }): React.JSX.Elem
       )}
       {omittedOperations > 0 ? (
         <p className="text-muted-foreground">
-          {translate('fork.loops.adaptive.budget.omitted', '{{count}} older entries not shown', {
-            count: omittedOperations
-          })}
+          {omittedOperations === 1
+            ? translate('fork.loops.adaptive.budget.omitted_one', '1 older entry not shown')
+            : translate(
+                'fork.loops.adaptive.budget.omitted_other',
+                '{{count}} older entries not shown',
+                { count: omittedOperations }
+              )}
         </p>
       ) : null}
       {events.length > 0 ? (

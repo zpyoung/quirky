@@ -12,7 +12,7 @@ import {
 } from '../../../../shared/fork-loops/adaptive-loop.test-fixture'
 import { adaptiveLoopView } from '../../../../shared/fork-loops/adaptive-loop-view'
 import type { LoopSnapshot } from '../../../../shared/fork-loops/loop-types'
-import { AdaptiveSummary } from './AdaptiveSummary'
+import { AdaptiveNextStep, AdaptiveSummary } from './AdaptiveSummary'
 
 function renderSummary(loop: LoopSnapshot): void {
   const view = adaptiveLoopView(loop, 0)
@@ -47,4 +47,16 @@ describe('AdaptiveSummary', () => {
     expect(screen.getByText('Not measured')).toBeInTheDocument()
     expect(screen.queryByText('Pass')).not.toBeInTheDocument()
   })
+})
+
+it('says on which day a sample that is not due today comes', () => {
+  const nextStep = (at: number): HTMLElement => {
+    cleanup()
+    render(<AdaptiveNextStep next={{ code: 'sample', at }} reason={null} />)
+    return screen.getByText(/^Quirky takes the next sample\./)
+  }
+  const later = Date.now() + 5 * 86_400_000
+  const year = String(new Date(later).getFullYear())
+  expect(nextStep(later)).toHaveTextContent(year)
+  expect(nextStep(Date.now() + 60_000)).not.toHaveTextContent(year)
 })
