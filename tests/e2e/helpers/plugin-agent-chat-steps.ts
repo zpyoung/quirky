@@ -225,7 +225,15 @@ export async function openNewChat(
   await page.getByRole('button', { name: 'New tab' }).click({ force: true })
   await page.getByRole('menuitem', { name: 'New agent', exact: true }).click()
   const launcher = page.locator('[data-agent-launch-picker]')
-  await launcher.getByRole('button', { name: 'Chat', exact: true }).click()
+  const chatChoice = launcher.getByRole('button', { name: 'Chat', exact: true })
+  await expect(chatChoice).toBeVisible()
+  const box = await chatChoice.boundingBox()
+  if (!box) {
+    throw new Error('the launcher has no Chat button to point at')
+  }
+  // A menu near the right edge opens its launcher to the left, and closes it unless it sees the pointer move there.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 20 })
+  await chatChoice.click()
   await beforeDone?.(launcher)
   await launcher.getByRole('button', { name: 'Done', exact: true }).click()
   const chat = visibleChat(page)
