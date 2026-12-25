@@ -93,13 +93,13 @@
       "answer": {
         "status": "ok",
         "equivalence": "not_established",
+        "checkOutcomes": "unavailable",
         "limits": [],
         "cursor": null
       },
       "first": {
         "kind": "guard_inverted",
         "materiality": "high",
-        "checkOutcomes": "unavailable",
         "capability": {
           "path": "src/main/plugins/plugin-list.ts",
           "symbol": "listPlugins"
