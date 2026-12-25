@@ -246,8 +246,8 @@ export const LoopWorktreeSummarySchema = z
         goalStatus: AdaptiveLoopStatusSchema.optional(),
         /** The loop's results trade off and a person has to say which one to prefer. */
         asksForResult: z.literal(true).optional(),
-        /** Only while a race runs or waits for a person. */
-        race: LoopRaceSummarySchema.optional()
+        /** The loop's latest race, while it is open. */
+        race: LoopRaceSummarySchema.pick({ state: true, workers: true }).optional()
       })
       .strict()
   })

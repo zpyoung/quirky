@@ -1,5 +1,6 @@
 import { LOOPS_DECISIONS_RUNTIME_CAPABILITY } from './capability'
 import type { PendingLoopDecision } from './loop-owner-decision'
+import { isRaceWaiting } from './loop-race'
 import type { LoopSnapshot } from './loop-types'
 
 export type LoopActionId =
@@ -19,6 +20,7 @@ export type LoopUnavailableReason =
   | 'already-paused'
   | 'decision-running'
   | 'decision-required'
+  | 'race-waiting'
   | 'host-too-old'
   | NonNullable<PendingLoopDecision['approvalBlocked']>
 
@@ -31,6 +33,7 @@ export const LOOP_UNAVAILABLE_ACTION_TEXT: Record<LoopUnavailableReason, string>
   'already-paused': 'The loop is already paused.',
   'decision-running': 'An approved change is being applied.',
   'decision-required': 'Answer the pending decision first.',
+  'race-waiting': 'Answer the race first.',
   'host-too-old':
     "This host's Quirky version doesn't support this action. Update Quirky on the host.",
   'snapshot-missing': 'The saved files for this checkpoint are no longer available.',
@@ -43,7 +46,7 @@ export type LoopActionAvailability =
   | { available: false; reason: LoopUnavailableReason }
 
 export type LoopActionContext = {
-  loop: Pick<LoopSnapshot, 'state' | 'ownerDecisions'>
+  loop: Pick<LoopSnapshot, 'state' | 'ownerDecisions' | 'race'>
   /** Null until the host has said what it supports. */
   capabilities: readonly string[] | null
   contact: 'live' | 'lost'
@@ -51,7 +54,7 @@ export type LoopActionContext = {
 
 function transitionBlock(
   action: LoopActionId,
-  { state, ownerDecisions }: LoopActionContext['loop']
+  { state, ownerDecisions, race }: LoopActionContext['loop']
 ): LoopUnavailableReason | null {
   const pending = ownerDecisions?.pending !== undefined
   const running = ownerDecisions?.last?.state === 'approved'
@@ -62,7 +65,10 @@ function transitionBlock(
       if (state !== 'paused') {
         return 'not-paused'
       }
-      return running ? 'decision-running' : pending ? 'decision-required' : null
+      if (running || pending) {
+        return running ? 'decision-running' : 'decision-required'
+      }
+      return race && isRaceWaiting(race) ? 'race-waiting' : null
     case 'approve-decision':
     case 'decline-decision':
       return running ? 'decision-running' : null

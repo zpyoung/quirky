@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { raceOf } from '../../../shared/fork-loops/adaptive-loop.test-fixture'
 import {
   LOOPS_AGENTS_RUNTIME_CAPABILITY,
+  LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
   LOOPS_RACES_RUNTIME_CAPABILITY
 } from '../../../shared/fork-loops/capability'
 import { loopHostApi } from './loop-host-api'
@@ -63,5 +64,15 @@ it('asks a paired host that names them', async () => {
     ['loops:races', { loopId, limit: 5 }],
     ['loops:startRace', start],
     ['loops:answerRace', answer]
+  ])
+})
+
+it('exports a result only from a paired host that keeps results', async () => {
+  setPairedContact('env-a', 'live', ['loops.v1'])
+  await expect(paired.exportCheckpoint(loopId, 3)).rejects.toThrow('Update Quirky on the host')
+  setPairedContact('env-a', 'live', ['loops.v1', LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY])
+  await paired.exportCheckpoint(loopId, 3)
+  expect(sent.filter(([method]) => method !== 'loops:list')).toEqual([
+    ['loops:exportCheckpoint', { loopId, checkpoint: 3 }]
   ])
 })

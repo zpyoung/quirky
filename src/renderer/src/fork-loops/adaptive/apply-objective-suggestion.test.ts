@@ -3,6 +3,7 @@ import { maintainObjective } from '../../../../shared/fork-loops/adaptive-loop.t
 import type { LoopSetupDraft } from '../LoopSetupAdvancedFields'
 import { createAgentPlanDraft } from './agent-plan-draft'
 import { createAdaptiveDraft, type AdaptiveDraft } from './adaptive-draft-state'
+import { createRaceDraft, enableRaceDraft } from './race-draft'
 import { applyObjectiveSuggestion, type ObjectiveSuggestion } from './apply-objective-suggestion'
 
 const suggestion: ObjectiveSuggestion = {
@@ -66,4 +67,10 @@ it('keeps the exploration level, agents and critic the user set up', () => {
   const agents = { ...createAgentPlanDraft(), exploration: 'new-approach' as const }
   const { patch } = applyObjectiveSuggestion(setup({ agents }), suggestion, true)
   expect(patch.adaptive).toMatchObject({ goal: 'maintain', agents })
+})
+
+it('leaves the competing approaches a person set up as they are', () => {
+  const race = enableRaceDraft(createRaceDraft(), { agent: 'claude' })
+  const { patch } = applyObjectiveSuggestion(setup({ race }), suggestion, true)
+  expect(patch.adaptive?.race).toEqual(race)
 })

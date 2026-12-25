@@ -7,6 +7,7 @@ import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import type { WorktreeStatus } from '@/lib/worktree-status'
 import { useAppStore } from '@/store'
+import { isRaceOpen, isRaceWaiting } from '../../../shared/fork-loops/loop-race'
 import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 
 const REPLACEABLE_STATUSES: readonly WorktreeStatus[] = ['active', 'done', 'inactive']
@@ -33,7 +34,11 @@ function glyphStateOf(loop: LoopSnapshot): LoopGlyphState | null {
   if (loop.state === 'completed' || loop.state === 'stopped') {
     return null
   }
-  if (loop.state === 'needs-you' || loop.ownerDecisions?.pending) {
+  if (
+    loop.state === 'needs-you' ||
+    loop.ownerDecisions?.pending ||
+    (loop.race && isRaceWaiting(loop.race))
+  ) {
     return 'needs-you'
   }
   if (loop.unverifiableSince !== undefined) {
@@ -57,9 +62,31 @@ function stateLabel(state: LoopGlyphState): string {
   }
 }
 
+/** What the state alone leaves out: a race runs, or waits for an answer. */
+function raceLabel(
+  { state: loopState, ownerDecisions, race }: LoopSnapshot,
+  state: LoopGlyphState
+): string | null {
+  if (!race || loopState === 'needs-you' || ownerDecisions?.pending) {
+    return null
+  }
+  if (state === 'needs-you') {
+    return translate('fork.loops.adaptive.races.glyph.choice', 'Needs your choice')
+  }
+  return state === 'running' && isRaceOpen(race)
+    ? translate('fork.loops.adaptive.races.glyph.racing', 'Racing {{n}} approaches', {
+        n: race.workers.total
+      })
+    : null
+}
+
 function glyphLabel(loop: LoopSnapshot, state: LoopGlyphState): string {
   const max = loop.config.caps.maxIterations
-  const values = { n: loop.iterationsCompleted, max, state: stateLabel(state) }
+  const values = {
+    n: loop.iterationsCompleted,
+    max,
+    state: raceLabel(loop, state) ?? stateLabel(state)
+  }
   return max === undefined
     ? translate('fork.loops.status.glyph.tooltip', 'Loop {{n}} · {{state}}', values)
     : translate('fork.loops.status.glyph.tooltipWithCap', 'Loop {{n}}/{{max}} · {{state}}', values)

@@ -9,8 +9,10 @@ import {
 } from './adaptive-loop.test-fixture'
 import { LoopRaceConfigSchema } from './loop-race-config'
 import {
+  raceRefusalFrom,
   raceRefusalText,
   raceStartRefusal,
+  type RaceRefusal,
   type RaceRefusalCode,
   type RaceStartFacts
 } from './loop-race-eligibility'
@@ -159,4 +161,28 @@ it('needs waves of equal size', () => {
     LoopRaceConfigSchema.safeParse(raceOf(workers, { waves })).success
   expect([isValid(4, 2), isValid(3, 3), isValid(3, 1)]).toEqual([true, true, true])
   expect([isValid(3, 2), isValid(2, 4)]).toEqual([false, false])
+})
+
+describe('reading a refusal back from a message', () => {
+  const texts: RaceRefusal[] = [
+    { code: 'not-set-up', detail: null },
+    { code: 'standard-loop', detail: null },
+    { code: 'too-many-signals', detail: '8' },
+    { code: 'submodules', detail: 'vendor/lib' },
+    { code: 'start-not-saved', detail: 'a.bin is too large' },
+    { code: 'concurrency', detail: '1' },
+    { code: 'concurrency', detail: null },
+    { code: 'time-too-short', detail: '40' },
+    { code: 'agent-not-eligible', detail: 'codex: not signed in' },
+    { code: 'stale-revision', detail: null },
+    { code: 'start-unmeasurable', detail: 'no number was printed' }
+  ]
+  it.each(texts)('finds $code with its detail', (refusal) => {
+    expect(raceRefusalFrom(raceRefusalText(refusal))).toEqual(refusal)
+  })
+
+  it('leaves a message alone that is no refusal', () => {
+    expect(raceRefusalFrom('The host went away')).toBeNull()
+    expect(raceRefusalFrom('')).toBeNull()
+  })
 })

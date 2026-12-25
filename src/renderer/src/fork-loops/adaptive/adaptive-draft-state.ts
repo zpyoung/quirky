@@ -15,6 +15,7 @@ import {
   type AgentPlanDraft,
   type AgentPlanFieldError
 } from './agent-plan-draft'
+import { createRaceDraft, raceDraftFrom, type RaceDraft, type RaceFieldError } from './race-draft'
 
 export type AdaptiveGoalKind = LoopObjective['kind']
 export type RubricCriterionRole = RubricCriterion['role']
@@ -81,6 +82,7 @@ export type AdaptiveDraft = {
   finalCheckMinutes: string
   /** Null for a plan that only a newer Quirky can show, which is left as it is. */
   agents: AgentPlanDraft | null
+  race: RaceDraft
 }
 
 export type AdaptiveFieldError =
@@ -101,6 +103,7 @@ export type AdaptiveFieldError =
   | 'finalCheckCostUsd'
   | 'finalCheckMinutes'
   | 'goal'
+  | RaceFieldError
 
 export function createAdaptiveDraft(): AdaptiveDraft {
   return {
@@ -129,7 +132,8 @@ export function createAdaptiveDraft(): AdaptiveDraft {
     constraints: '',
     finalCheckCostUsd: '',
     finalCheckMinutes: '',
-    agents: createAgentPlanDraft()
+    agents: createAgentPlanDraft(),
+    race: createRaceDraft()
   }
 }
 
@@ -237,14 +241,20 @@ function text(value: number | undefined): string {
 
 export function adaptiveDraftFrom(
   adaptive: AdaptiveLoopConfig | null,
-  { budget, checkpoints, agents }: Pick<LoopConfig, 'budget' | 'checkpoints' | 'agents'>
+  {
+    budget,
+    checkpoints,
+    agents,
+    race
+  }: Pick<LoopConfig, 'budget' | 'checkpoints' | 'agents' | 'race'>
 ): AdaptiveDraft {
   const draft: AdaptiveDraft = {
     ...createAdaptiveDraft(),
     keepOutputs: (checkpoints?.outputs ?? []).join('\n'),
     finalCheckCostUsd: text(budget?.finalChecks?.costUsd),
     finalCheckMinutes: text(budget?.finalChecks?.activeMinutes),
-    agents: agentPlanDraftFrom(agents)
+    agents: agentPlanDraftFrom(agents),
+    race: raceDraftFrom(race)
   }
   if (!adaptive) {
     return draft

@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { closeHarnessDatabases } from './loop-driver.test-support'
-import { isRaceOpen, isRaceWaiting } from './loop-race-records'
+import { isRaceOpen, isRaceWaiting } from '../../shared/fork-loops/loop-race'
 import {
   connect,
   createRaceWorld,

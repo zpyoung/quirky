@@ -36,6 +36,22 @@ function loop(overrides: Partial<LoopSnapshot> & { id: string }): LoopSnapshot {
 }
 
 describe('summarizeWorktreeLoops', () => {
+  it('tells about a race only while it is open', () => {
+    const racing = (state: 'running' | 'needs-choice' | 'applied') =>
+      summarizeWorktreeLoops(
+        [
+          loop({
+            id: 'a',
+            race: { id: 'race-1', revision: 2, state, workers: { total: 3, working: 2 } }
+          })
+        ],
+        'repo::/wt'
+      )?.primary.race
+    expect(racing('running')).toEqual({ state: 'running', workers: { total: 3, working: 2 } })
+    expect(racing('needs-choice')?.state).toBe('needs-choice')
+    expect(racing('applied')).toBeUndefined()
+  })
+
   it('returns undefined when the worktree has no loops', () => {
     expect(summarizeWorktreeLoops([], 'repo::/wt')).toBeUndefined()
     expect(
@@ -85,22 +101,6 @@ describe('summarizeWorktreeLoops', () => {
       )?.primary
     expect(asks(2)).toMatchObject({ asksForResult: true })
     expect(asks(0)).not.toHaveProperty('asksForResult')
-  })
-
-  it('mentions a race only while it runs or waits for an answer', () => {
-    const raceIn = (state: 'running' | 'needs-choice' | 'applied') =>
-      summarizeWorktreeLoops(
-        [
-          loop({
-            id: 'a',
-            race: { id: 'race-1', revision: 3, state, workers: { total: 3, working: 0 } }
-          })
-        ],
-        'repo::/wt'
-      )?.primary.race
-    expect(raceIn('running')).toMatchObject({ state: 'running', workers: { total: 3 } })
-    expect(raceIn('needs-choice')).toMatchObject({ state: 'needs-choice' })
-    expect(raceIn('applied')).toBeUndefined()
   })
 
   it('takes the most recently updated of several live loops', () => {

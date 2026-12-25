@@ -9,7 +9,6 @@ import {
   RacePurposeSchema,
   RaceStateSchema,
   RaceWorkerStateSchema,
-  type RaceState,
   type RaceWorkerState
 } from '../../shared/fork-loops/loop-race'
 import { LoopRaceConfigSchema, RaceApproachSchema } from '../../shared/fork-loops/loop-race-config'
@@ -143,25 +142,6 @@ export const StoredRaceWorkspaceSchema = z.object({
   keptReason: z.string().nullable()
 })
 export type StoredRaceWorkspace = z.infer<typeof StoredRaceWorkspaceSchema>
-
-const ENDED_RACES: ReadonlySet<RaceState> = new Set([
-  'applied',
-  'kept',
-  'compared',
-  'cancelled',
-  'failed'
-])
-
-const WAITING_RACES: ReadonlySet<RaceState> = new Set(['needs-choice', 'conflict', 'interrupted'])
-
-export function isRaceOpen({ state }: Pick<StoredRace, 'state'>): boolean {
-  return !ENDED_RACES.has(state)
-}
-
-/** Open, with nothing running until a person answers. */
-export function isRaceWaiting({ state }: Pick<StoredRace, 'state'>): boolean {
-  return WAITING_RACES.has(state)
-}
 
 const WORKERS_AT_WORK: ReadonlySet<RaceWorkerState> = new Set([
   'reserved',

@@ -15,6 +15,7 @@ import {
 } from '../../../../shared/fork-loops/loop-budget-config'
 import type { LoopAgentPlan } from '../../../../shared/fork-loops/loop-agent-plan'
 import type { LoopCheckpointPolicy } from '../../../../shared/fork-loops/loop-checkpoint-policy'
+import type { LoopRaceConfig } from '../../../../shared/fork-loops/loop-race-config'
 import { LoopRubricSchema, type LoopRubric } from '../../../../shared/fork-loops/loop-rubric'
 import {
   canProveQueueItems,
@@ -27,6 +28,7 @@ import {
   type RubricDraft
 } from './adaptive-draft-state'
 import { agentPlanFrom } from './agent-plan-draft'
+import { raceConfigFrom } from './race-draft'
 import { checkpointsFrom, tradeoffsFrom } from './tradeoffs-from-draft'
 
 const DEFAULT_TIMEOUT_SECONDS = 300
@@ -53,6 +55,7 @@ type StoredGoal = {
   budget?: LoopBudgetConfig
   checkpoints?: LoopCheckpointPolicy
   agents?: LoopAgentPlan
+  race?: LoopRaceConfig
 }
 
 export type AdaptiveBuild =
@@ -62,6 +65,7 @@ export type AdaptiveBuild =
       /** Only for a goal with trade-offs; any other leaves the loop's own policy as it is. */
       checkpoints?: LoopCheckpointPolicy
       agents?: LoopAgentPlan
+      race?: LoopRaceConfig
     }
   | { errors: ReadonlySet<AdaptiveFieldError> }
 
@@ -428,15 +432,19 @@ export function adaptiveConfigFromDraft(
     errors.add(issues.every(({ path }) => path.at(-1) === 'artifacts') ? 'rubricChecks' : 'goal')
   }
   if ('errors' in agentPlan) {
-    return { errors: new Set([...errors, ...agentPlan.errors]) }
+    agentPlan.errors.forEach((error) => errors.add(error))
   }
-  const { plan: agents } = agentPlan
+  const raced = raceConfigFrom(draft.race, stored.race)
+  if ('errors' in raced) {
+    raced.errors.forEach((error) => errors.add(error))
+  }
   return errors.size > 0
     ? { errors }
     : {
         adaptive,
         ...(budget ? { budget } : {}),
         ...(checkpoints ? { checkpoints } : {}),
-        ...(agents ? { agents } : {})
+        ...('plan' in agentPlan && agentPlan.plan ? { agents: agentPlan.plan } : {}),
+        ...('race' in raced && raced.race ? { race: raced.race } : {})
       }
 }

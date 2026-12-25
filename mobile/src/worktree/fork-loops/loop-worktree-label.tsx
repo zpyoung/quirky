@@ -42,11 +42,30 @@ const GOAL_STATUS_TEXT = new Map<string, string>([
   ['verified', 'verified complete']
 ])
 
-function describeLoopState({
-  state,
-  pauseReason,
-  goalStatus
-}: LoopWorktreeSummary['primary']): string {
+const RUNNING_RACES: ReadonlySet<string> = new Set([
+  'requested',
+  'calibrating',
+  'running',
+  'checking',
+  'selected',
+  'applying'
+])
+const WAITING_RACES: ReadonlySet<string> = new Set(['needs-choice', 'conflict', 'interrupted'])
+
+/** Null without a race, and for a race state that only a newer host knows. */
+function describeRace({ race }: LoopWorktreeSummary['primary']): string | null {
+  if (race && WAITING_RACES.has(race.state)) {
+    return 'needs your choice on your computer'
+  }
+  return race && RUNNING_RACES.has(race.state) ? `racing ${race.workers.total} approaches` : null
+}
+
+function describeLoopState(loop: LoopWorktreeSummary['primary']): string {
+  const { state, pauseReason, goalStatus } = loop
+  const race = goalStatus === 'decision' ? null : describeRace(loop)
+  if (race) {
+    return race
+  }
   const goal = goalStatus && GOAL_STATUS_TEXT.get(goalStatus)
   if (goal) {
     return goal

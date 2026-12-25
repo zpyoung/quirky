@@ -32,6 +32,26 @@ export const RaceStateSchema = z.enum([
 ])
 export type RaceState = z.infer<typeof RaceStateSchema>
 
+const ENDED_RACES: ReadonlySet<RaceState> = new Set([
+  'applied',
+  'kept',
+  'compared',
+  'cancelled',
+  'failed'
+])
+
+const WAITING_RACES: ReadonlySet<RaceState> = new Set(['needs-choice', 'conflict', 'interrupted'])
+
+/** Also true of a state that only a newer version knows. */
+export function isRaceOpen({ state }: { state: RaceState }): boolean {
+  return !ENDED_RACES.has(state)
+}
+
+/** Open, with nothing running until a person answers. */
+export function isRaceWaiting({ state }: { state: RaceState }): boolean {
+  return WAITING_RACES.has(state)
+}
+
 /** What every client sees of a loop's latest race; `loops:races` has the rest. */
 export const LoopRaceSummarySchema = z
   .object({

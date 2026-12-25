@@ -22,6 +22,7 @@ import type { TuiAgent } from '../../../shared/tui-agent'
 import { AdaptiveAdvancedFields } from './adaptive/AdaptiveAdvancedFields'
 import type { AdaptiveDraft, AdaptiveFieldError } from './adaptive/adaptive-draft-state'
 import type { AdaptiveHostSupport } from './adaptive/adaptive-host-support'
+import { RaceFields, type RaceFieldsLoop } from './adaptive/RaceFields'
 import { LoopModeField } from './adaptive/LoopModeField'
 import { IntervalFields } from './loop-config-fields'
 import {
@@ -160,6 +161,7 @@ export function LoopSetupSettingsSidebar({
   support,
   tradeoffProblem,
   agentPlanProblem,
+  raceLoop,
   onModeChange,
   onAgentChange,
   ...section
@@ -175,6 +177,7 @@ export function LoopSetupSettingsSidebar({
   /** Why the host would refuse to compare results. */
   tradeoffProblem: string | null
   agentPlanProblem: string | null
+  raceLoop: RaceFieldsLoop
   onModeChange: (adaptive: boolean) => void
   onAgentChange: (agent: TuiAgent, overrides?: AgentLaunchOverrides) => void
 }): React.JSX.Element {
@@ -219,25 +222,37 @@ export function LoopSetupSettingsSidebar({
             showDoneSignals={!goal.enabled}
           />
           {goal.enabled ? (
-            <AdaptiveAdvancedFields
-              draft={goal}
-              errors={goalErrors}
-              update={(patch) => section.update({ adaptive: { ...goal, ...patch } })}
-              idPrefix="loop-setup"
-              hostHasBudget={support.budget}
-              hostComparesResults={support.tradeoffs}
-              // only a Git workspace can commit checkpoints
-              isFolderWorkspace={!showCheckpointCommits}
-              tradeoffProblem={tradeoffProblem}
-              showCost={showCost}
-              agentPlan={{
-                hostExplores: support.agents,
-                hostRotates: support.agentRotation,
-                agentTarget: target,
-                main: { agent, model: section.draft.launchOverrides?.model },
-                problem: agentPlanProblem
-              }}
-            />
+            <>
+              <AdaptiveAdvancedFields
+                draft={goal}
+                errors={goalErrors}
+                update={(patch) => section.update({ adaptive: { ...goal, ...patch } })}
+                idPrefix="loop-setup"
+                hostHasBudget={support.budget}
+                hostComparesResults={support.tradeoffs}
+                // only a Git workspace can commit checkpoints
+                isFolderWorkspace={!showCheckpointCommits}
+                tradeoffProblem={tradeoffProblem}
+                showCost={showCost}
+                agentPlan={{
+                  hostExplores: support.agents,
+                  hostRotates: support.agentRotation,
+                  agentTarget: target,
+                  main: { agent, model: section.draft.launchOverrides?.model },
+                  problem: agentPlanProblem
+                }}
+              />
+              <div className="pt-4">
+                <RaceFields
+                  draft={goal.race}
+                  errors={goalErrors}
+                  update={(race) => section.update({ adaptive: { ...goal, race } })}
+                  idPrefix="loop-setup"
+                  showCost={showCost}
+                  loop={raceLoop}
+                />
+              </div>
+            </>
           ) : null}
         </CollapsibleContent>
       </Collapsible>

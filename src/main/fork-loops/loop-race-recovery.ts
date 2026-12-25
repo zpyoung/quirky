@@ -1,19 +1,17 @@
+import { isRaceOpen, isRaceWaiting } from '../../shared/fork-loops/loop-race'
+import { RACE_WORKER_UNSEEN } from '../../shared/fork-loops/loop-race-reasons'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { LoopCheckpointStore } from './loop-checkpoint-store'
 import type { StoredLoop } from './loop-database'
 import type { LoopTargets } from './loop-driver-types'
 import type { RaceResultApplier } from './loop-race-application'
 import {
-  isRaceOpen,
-  isRaceWaiting,
   isWorkerOpen,
   type StoredRace,
   type StoredRaceWorker,
   type StoredRaceWorkspace
 } from './loop-race-records'
 import { RaceWorkerRun, type RaceWorkerDeps } from './loop-race-worker'
-
-const UNSEEN_END = 'nobody saw its agent stop'
 
 export type RaceRecoveryDeps = RaceWorkerDeps & {
   ledger: LoopBudgetLedger
@@ -74,7 +72,7 @@ export class RaceRecovery {
       case 'launching': {
         store.moveWorker(worker, 'cancelled', { reason: 'the race ended first', endedAt })
         if (worker.state === 'launching' && row && !(await this.isClosed(row, worker))) {
-          workspaces.keep(row.marker, UNSEEN_END)
+          workspaces.keep(row.marker, RACE_WORKER_UNSEEN)
         }
         return
       }
@@ -82,13 +80,15 @@ export class RaceRecovery {
       case 'stopping': {
         const isGone = row !== undefined && (await this.isClosed(row, worker))
         store.moveWorker(worker, isGone ? 'failed' : 'unknown-end', {
-          reason: isGone ? 'Quirky stopped while it worked' : UNSEEN_END,
+          reason: isGone ? 'Quirky stopped while it worked' : RACE_WORKER_UNSEEN,
           endedAt
         })
         if (row) {
           workspaces.keep(
             row.marker,
-            isGone ? 'its files were not saved, because Quirky stopped while it worked' : UNSEEN_END
+            isGone
+              ? 'its files were not saved, because Quirky stopped while it worked'
+              : RACE_WORKER_UNSEEN
           )
         }
         return
@@ -151,7 +151,7 @@ export class RaceRecovery {
         continue
       }
       if (worker?.state === 'unknown-end') {
-        workspaces.keep(row.marker, UNSEEN_END)
+        workspaces.keep(row.marker, RACE_WORKER_UNSEEN)
       } else if (worker?.state === 'failed' && worker.ran !== null) {
         workspaces.keep(row.marker, worker.reason ?? 'its files were not saved')
       } else {

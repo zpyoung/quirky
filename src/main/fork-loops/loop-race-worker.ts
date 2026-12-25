@@ -1,4 +1,5 @@
 import type { RaceBinding, RaceWorkerState } from '../../shared/fork-loops/loop-race'
+import { RACE_WORKER_UNSEEN } from '../../shared/fork-loops/loop-race-reasons'
 import { submissionOf } from '../../shared/fork-loops/loop-race-results'
 import { composeRacePrompt } from '../../shared/fork-loops/loop-race-prompt'
 import { errorMessage, LoopPromptOutcomeUnknownError } from './loop-agent-session'
@@ -137,7 +138,7 @@ export class RaceWorkerRun {
       if (await sessions.closeIn(workspace.worktreeId, null).catch(() => false)) {
         await close()
       } else {
-        workspaces.keep(workspace.marker, 'nobody saw its agent stop')
+        workspaces.keep(workspace.marker, RACE_WORKER_UNSEEN)
       }
       return false
     }
@@ -167,7 +168,7 @@ export class RaceWorkerRun {
       if (isStopped) {
         await close()
       } else {
-        workspaces.keep(workspace.marker, 'nobody saw its agent stop')
+        workspaces.keep(workspace.marker, RACE_WORKER_UNSEEN)
       }
       return false
     }
@@ -217,7 +218,7 @@ export class RaceWorkerRun {
     if (isStopped) {
       await this.deps.workspaces.closeMarked(loop, race.id, marker)
     } else {
-      this.deps.workspaces.keep(marker, 'nobody saw its agent stop')
+      this.deps.workspaces.keep(marker, RACE_WORKER_UNSEEN)
     }
     return false
   }
@@ -248,7 +249,7 @@ export class RaceWorkerRun {
       })
     })
     if (!isGone) {
-      this.deps.workspaces.keep(marker, 'nobody saw its agent stop')
+      this.deps.workspaces.keep(marker, RACE_WORKER_UNSEEN)
     }
     return isGone
   }

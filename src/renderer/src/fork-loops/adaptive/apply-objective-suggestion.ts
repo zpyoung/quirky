@@ -69,7 +69,8 @@ export function applyObjectiveSuggestion(
       confirmReadings: current.confirmReadings,
       finalCheckCostUsd: current.finalCheckCostUsd,
       finalCheckMinutes: current.finalCheckMinutes,
-      agents: current.agents
+      agents: current.agents,
+      race: current.race
     })
   } else {
     kept.push('goal')

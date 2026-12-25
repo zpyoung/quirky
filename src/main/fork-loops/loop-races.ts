@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import type { LoopRaceSummary, LoopRaceView, RaceBinding } from '../../shared/fork-loops/loop-race'
+import {
+  isRaceOpen,
+  isRaceWaiting,
+  type LoopRaceSummary,
+  type LoopRaceView,
+  type RaceBinding
+} from '../../shared/fork-loops/loop-race'
 import { LoopRaceConfigSchema, type LoopRaceConfig } from '../../shared/fork-loops/loop-race-config'
+import { RACE_REASONS } from '../../shared/fork-loops/loop-race-reasons'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import { errorMessage } from './loop-agent-session'
 import type { LoopCheckpoints } from './loop-checkpoints'
@@ -11,7 +18,7 @@ import {
   type RaceApplicationDeps,
   type RaceChoice
 } from './loop-race-application'
-import { isRaceOpen, isRaceWaiting, mayRunAgent, type StoredRace } from './loop-race-records'
+import { mayRunAgent, type StoredRace } from './loop-race-records'
 import { RaceRecovery } from './loop-race-recovery'
 import { RaceRun, type RaceControl, type RaceRunnerDeps } from './loop-race-runner'
 import { RaceRefusedError, raceRefusalFor, type RaceRequest } from './loop-race-start'
@@ -21,9 +28,6 @@ import { raceView } from './loop-race-view'
 import { isEnded } from './loop-store'
 
 const MINUTE_MS = 60_000
-const RESTARTED = 'Quirky restarted during the race. Nothing was applied.'
-const STOPPED = 'The race was stopped. Nothing was applied.'
-const LOOP_ENDED = 'The loop ended during the race. Nothing was applied.'
 
 export type LoopRacesDeps = Omit<RaceRunnerDeps, 'applier' | 'checkpoints' | 'checkpointStore'> &
   Pick<RaceApplicationDeps, 'restores'> & {
@@ -168,10 +172,10 @@ export class LoopRaces {
       await this.recovery.settle(this.loop(loopId), raceId, {
         end: isOver ? 'cancelled' : failure && !hasWorkers ? 'failed' : null,
         reason: isOver
-          ? STOPPED
+          ? RACE_REASONS.stopped
           : failure
             ? `The race broke off: ${errorMessage(failure.error)}`
-            : RESTARTED
+            : RACE_REASONS.restarted
       })
     }
     await this.tidy(loopId, raceId)
@@ -203,7 +207,7 @@ export class LoopRaces {
         const isOver = isEnded(loop.state)
         await this.recovery.settle(loop, id, {
           end: isOver ? 'cancelled' : null,
-          reason: isOver ? LOOP_ENDED : RESTARTED
+          reason: isOver ? RACE_REASONS['loop-ended'] : RACE_REASONS.restarted
         })
         await this.tidy(loopId, id)
       })
@@ -233,7 +237,7 @@ export class LoopRaces {
       await cancel()
       return this.deps.store.require(raceId)
     }
-    const reason = how === 'kept' ? 'The files were kept as they are.' : STOPPED
+    const reason = how === 'kept' ? RACE_REASONS['kept-by-person'] : RACE_REASONS.stopped
     const race = this.unchanged(raceId, revision, (now) => this.isIdle(now))
     return this.answer(race, async () => {
       this.deps.store.move(race, how, { reason })
@@ -289,7 +293,7 @@ export class LoopRaces {
    * stop or a pause can store it with its own writes. Call `recover` afterwards. A race that is
    * driven ends through its signal instead.
    */
-  cancelIdle(loopId: string, reason = STOPPED): boolean {
+  cancelIdle(loopId: string, reason: string = RACE_REASONS.stopped): boolean {
     const race = this.deps.store.openRace(loopId)
     if (!race || !this.isIdle(race)) {
       return false

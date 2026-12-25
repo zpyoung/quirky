@@ -1,7 +1,8 @@
 import type { LoopConfig } from '../../shared/fork-loops/loop-types'
+import { isRaceOpen } from '../../shared/fork-loops/loop-race'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import { LoopStoreError, type StoredLoop } from './loop-database'
-import { isRaceOpen, type StoredRace } from './loop-race-records'
+import type { StoredRace } from './loop-race-records'
 import { mayStillWork } from './loop-workspace-writers'
 
 const ANSWER_FIRST = {

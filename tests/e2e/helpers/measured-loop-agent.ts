@@ -2,12 +2,17 @@ import { createFakeLoopAgent, type FakeLoopAgent } from './idle-loop-agent'
 
 /**
  * A stand-in for `claude` that writes `results[n - 1]` into its workspace in iteration `n`, then
- * reports a finished turn through the agent hooks. Each result maps a file name to its content.
+ * reports a finished turn through the agent hooks. Each result maps a file name to its content. As
+ * a race worker, which is told no iteration, it writes the approach that its hint names.
  */
-export function createMeasuredLoopAgent(results: readonly Record<string, string>[]): FakeLoopAgent {
+export function createMeasuredLoopAgent(
+  results: readonly Record<string, string>[],
+  approaches: Readonly<Record<string, Record<string, string>>> = {}
+): FakeLoopAgent {
   return createFakeLoopAgent(`
 const { writeFileSync } = require('node:fs')
 const results = ${JSON.stringify(results)}
+const approaches = ${JSON.stringify(approaches)}
 let received = ''
 let finished = 0
 let pending = null
@@ -33,11 +38,15 @@ async function report(hook_event_name, prompt) {
 }
 
 async function work() {
-  const n = Number([...received.matchAll(/This is iteration (\\d+)/g)].at(-1)?.[1] ?? 0)
+  const approach = received.match(/Approach to take: (\\w+)/)?.[1]
+  const n = Number(
+    [...received.matchAll(/This is iteration (\\d+)/g)].at(-1)?.[1] ?? (approach ? 1 : 0)
+  )
   if (n <= finished) return
   finished = n
-  await report('UserPromptSubmit', 'iteration ' + n)
-  for (const [file, content] of Object.entries(results[n - 1] ?? {})) writeFileSync(file, content)
+  await report('UserPromptSubmit', approach ?? 'iteration ' + n)
+  const files = approach ? approaches[approach] : results[n - 1]
+  for (const [file, content] of Object.entries(files ?? {})) writeFileSync(file, content)
   await report('Stop')
 }
 

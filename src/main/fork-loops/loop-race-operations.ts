@@ -1,5 +1,6 @@
 import type { LoopRaceView } from '../../shared/fork-loops/loop-race'
 import { LOOP_RACE_REPORT_LIMIT } from '../../shared/fork-loops/loop-race-api'
+import { RACE_REASONS } from '../../shared/fork-loops/loop-race-reasons'
 import type { AdaptiveLoopOperations } from './adaptive-loop-operations'
 import { requireAdaptiveLoop, type AdaptiveLoopSource } from './adaptive-loop-lookup'
 import type { LoopCaller } from './loop-caller'
@@ -9,8 +10,6 @@ import { assertNotOwnAgent } from './loop-limit-guard'
 import type { LoopOwnerDecisions } from './loop-owner-decisions'
 import { assertIdleForAnswer, assertPauseLetsRace } from './loop-race-gates'
 import type { LoopRaces, RacePausedFor } from './loop-races'
-
-const NOT_TAKEN_UP = 'The loop could not be resumed, so the race did not run.'
 
 /** Racing approaches for a loop, and answering a race that waits for a person. */
 export function createLoopRaceOperations(
@@ -53,7 +52,7 @@ export function createLoopRaceOperations(
     try {
       await deps.wake(loopId, caller)
     } catch (error) {
-      races.putDown(loopId, NOT_TAKEN_UP)
+      races.putDown(loopId, RACE_REASONS['not-resumed'])
       throw error
     }
   }

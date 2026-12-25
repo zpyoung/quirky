@@ -240,3 +240,31 @@ export function raceRefusalText({ code, detail }: RaceRefusal): string {
   const text = REFUSAL_TEXT[code]
   return typeof text === 'string' ? text : text(detail ?? '')
 }
+
+function isRaceRefusalCode(code: string): code is RaceRefusalCode {
+  return Object.hasOwn(REFUSAL_TEXT, code)
+}
+
+const DETAIL = '\u0000'
+
+/**
+ * The refusal a host's message says, so a client can say it in its own language: an error carries
+ * only text. Null for any other message, also for one that another version words differently.
+ */
+export function raceRefusalFrom(message: string): RaceRefusal | null {
+  for (const code of Object.keys(REFUSAL_TEXT).filter(isRaceRefusalCode)) {
+    if (raceRefusalText({ code, detail: null }) === message) {
+      return refuse(code)
+    }
+    const [before, after] = raceRefusalText({ code, detail: DETAIL }).split(DETAIL)
+    if (
+      after !== undefined &&
+      message.length > before.length + after.length &&
+      message.startsWith(before) &&
+      message.endsWith(after)
+    ) {
+      return refuse(code, message.slice(before.length, message.length - after.length))
+    }
+  }
+  return null
+}

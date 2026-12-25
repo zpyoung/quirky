@@ -1,11 +1,15 @@
 import { z } from 'zod'
-import type { RacePurpose, RaceState, RaceWorkerState } from '../../shared/fork-loops/loop-race'
+import {
+  isRaceOpen,
+  type RacePurpose,
+  type RaceState,
+  type RaceWorkerState
+} from '../../shared/fork-loops/loop-race'
 import type { LoopRaceConfig, RaceApproach } from '../../shared/fork-loops/loop-race-config'
 import type Database from '../sqlite/sync-database'
 import { LoopStoreError, nullableJson, type LoopDatabase } from './loop-database'
 import { writeLoopRecords } from './loop-database-write'
 import {
-  isRaceOpen,
   raceOfScope,
   StoredRaceSchema,
   StoredRaceWorkerSchema,

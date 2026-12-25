@@ -4,10 +4,12 @@ import {
   type LoopAction
 } from '../../shared/fork-loops/loop-decision-rules'
 import { LOOP_NO_PROGRESS_ITERATIONS, type PauseReason } from '../../shared/fork-loops/loop-types'
+import { isRaceWaiting } from '../../shared/fork-loops/loop-race'
+import { RACE_REASONS } from '../../shared/fork-loops/loop-race-reasons'
 import { stallOf } from './loop-agent-director'
 import type { LoopAttemptRecorder } from './loop-attempt-recording'
 import type { StoredLoop } from './loop-database'
-import { isRaceWaiting, type StoredRace } from './loop-race-records'
+import type { StoredRace } from './loop-race-records'
 import type { RaceControl } from './loop-race-runner'
 import type { RaceSource } from './loop-race-start'
 import type { LoopRaces } from './loop-races'
@@ -110,10 +112,10 @@ export class LoopRaceTurns {
       }
     }
     if (action.kind === 'complete') {
-      races.cancelIdle(loop.id, 'The loop finished before the race could start.')
+      races.cancelIdle(loop.id, RACE_REASONS['loop-finished'])
       await races.recover(loop.id)
     } else if (action.kind === 'pause') {
-      races.putDown(loop.id, 'The loop paused before the race could start.')
+      races.putDown(loop.id, RACE_REASONS['loop-paused'])
     }
     return PROCEED
   }
