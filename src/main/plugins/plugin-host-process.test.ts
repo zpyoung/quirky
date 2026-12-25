@@ -846,6 +846,13 @@ describe('startPluginWorker', () => {
       { invocationId: 0, method: 'captures.confirm' },
       { invocationId: 0, method: 'captures.open' },
       { invocationId: 0, method: 'projectActivity.open' },
+      {
+        invocationId: 0,
+        method: 'projectActivity.sessions',
+        params: { projectKey: 'folder:other' }
+      },
+      { invocationId: 3, method: 'projectActivity.decisions' },
+      { eventId: 0, method: 'projectActivity.open' },
       { invocationId: 0, method: 'fileReferences.inspect', params: { projectKey: 'folder:other' } },
       { invocationId: 0, method: 'languageNavigation.unknown' },
       {

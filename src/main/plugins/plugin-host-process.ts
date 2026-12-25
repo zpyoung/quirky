@@ -286,7 +286,7 @@ export async function startPluginWorker(
             }
           }
           const tiedToCommand =
-            /^(?:sourceSnapshots|fileReferences|captures|languageNavigation)\./.test(
+            /^(?:sourceSnapshots|fileReferences|captures|projectActivity|languageNavigation)\./.test(
               message.method
             ) || LIVE_RESOURCE_READS.includes(message.method)
           const readOnly = invocation && options.prepare?.readOnly?.includes(invocation.commandId)
