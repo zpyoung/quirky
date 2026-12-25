@@ -175,6 +175,35 @@ describe('an improving loop judges an attempt the way it decides', () => {
   })
 })
 
+it('counts the attempt that met every required signal, whatever an optional one did', async () => {
+  const signal = (id: string, required: boolean) => ({
+    id,
+    label: id,
+    required,
+    runWhen: 'every-iteration' as const,
+    probe: { kind: 'command' as const, command: id, timeoutSeconds: 60 }
+  })
+  const h = createHarness({
+    paid: true,
+    config: adaptiveLoop({
+      adaptive: {
+        version: 1,
+        evidenceScope: 'loop',
+        objective: { kind: 'complete', signals: [signal('tests', true), signal('lint', false)] }
+      }
+    }),
+    tree: () => 'same',
+    checks: [FAIL, PASS, PASS, FAIL]
+  })
+  await h.run()
+
+  expect(h.row().state).toBe('completed')
+  expect(h.attempts.report(h.row()).attempts.map(({ disposition }) => disposition)).toEqual([
+    'unchanged',
+    'advanced'
+  ])
+})
+
 describe('a watch judges a repair by the sample that checked it', () => {
   const watch = (healthy: number, recovered: number, caps: { maxIterations: number }) =>
     adaptiveLoop({

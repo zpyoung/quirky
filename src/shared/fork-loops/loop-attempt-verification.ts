@@ -171,9 +171,19 @@ function improveDisposition({
 }
 
 function outcomeDisposition(
-  observations: readonly LoopAttemptObservation[],
+  { objective }: AdaptiveLoopConfig,
+  seen: readonly LoopAttemptObservation[],
   startedFrom: LoopAttempt | null
 ): LoopAttemptVerification['disposition'] {
+  // an optional signal never decides whether the loop is done
+  const optional = new Set(
+    objective.kind === 'complete'
+      ? objective.signals.filter(({ required }) => !required).map(({ id }) => id)
+      : []
+  )
+  const judged = (all: readonly LoopAttemptObservation[]) =>
+    all.filter(({ id }) => !optional.has(id))
+  const observations = judged(seen)
   if (observations.length === 0 || observations.some(({ outcome }) => outcome === 'unknown')) {
     return 'unverified'
   }
@@ -182,7 +192,7 @@ function outcomeDisposition(
     // nothing to compare this result with, so only reaching the goal counts as a gain
     return passed === observations.length ? 'advanced' : 'unchanged'
   }
-  const before = passes(startedFrom.verified.observations)
+  const before = passes(judged(startedFrom.verified.observations))
   return passed > before ? 'advanced' : passed < before ? 'regressed' : 'unchanged'
 }
 
@@ -222,6 +232,6 @@ export function verifyLoopAttempt(args: {
     disposition: improved
       ? improveDisposition(improved)
       : // a repair answers new drift, so an earlier repair is nothing to compare it with
-        outcomeDisposition(seen, objective.kind === 'maintain' ? null : startedFrom)
+        outcomeDisposition(adaptive, seen, objective.kind === 'maintain' ? null : startedFrom)
   }
 }
