@@ -16,6 +16,7 @@ import {
 } from './harness-bridge-host.mjs'
 import { checkCorrectionCases } from './check-correction-cases.mjs'
 import { checkPlanCases } from './check-plan-cases.mjs'
+import { turnUndoCases } from './turn-undo-cases.mjs'
 import { editVersionsCases, untestedEditVersionsCase } from './edit-versions-cases.mjs'
 import { readExpectedResults } from './expected-results.mjs'
 import { evidenceCardCases } from './evidence-card-cases.mjs'
@@ -429,6 +430,7 @@ const cases = [
   untestedEditVersionsCase(UNTESTED_VERSION),
   // The module only reads, so these also run where nobody has recorded results yet, as on a new platform.
   ...editVersionsCases,
+  ...turnUndoCases,
   ...allModulesCases,
   ...allModulesRequestCases
 ]

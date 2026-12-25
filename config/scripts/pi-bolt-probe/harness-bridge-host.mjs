@@ -49,6 +49,15 @@ export { pluginAgentId } from './src/shared/plugins/plugin-agent-id'
 export { createHostChatContext } from './src/main/native-chat/chat-context/host-chat-context'
 export { HarnessBridgeRecords } from './src/main/pi/harness-bridge/harness-bridge-records'
 export { replayableEdits } from './src/main/pi/harness-bridge/edit-replay'
+export { createHostTurnUndo } from './src/main/native-chat/turn-review/undo/turn-undo-host'
+export { TurnUndoRecords } from './src/main/native-chat/turn-review/undo/turn-undo-records'
+export { TurnUndos } from './src/main/native-chat/turn-review/undo/turn-undos'
+export { FileChangeNotes } from './src/main/native-chat/turn-review/revert/file-change-notes'
+export { createHostTurnReview } from './src/main/native-chat/turn-review/snapshots/host-turn-review'
+export { createHostTurnObserver } from './src/main/native-chat/agent-session-wire/host-turn-observer'
+export { WorkspaceLockMap } from './src/main/native-chat/checkpoints/rewind-checkpoint-workspace-fence'
+export { structuredAgentSessionPayloadFingerprint } from './src/shared/structured-agent-session-mutation'
+export { readTurnChangesReview } from './src/shared/turn-changes-review'
 export { packPlugin } from './src/cli/plugin-build'
 export { discoverPlugins } from './src/main/plugins/plugin-discovery'
 export { HARNESS_MODULE_CONTRACTS } from './src/shared/harness-bridge/harness-module-contracts'
@@ -505,7 +514,9 @@ export async function openHost(
       })
     }
     // As the real host does: told of every commit, whether or not a module is on.
+    const moreObservers = []
     const observe = () => {
+      moreObservers.forEach((tell) => tell())
       checks.observe(sessionId, rig.journal)
       views.observe(sessionId, rig.journal)
     }
@@ -546,6 +557,16 @@ export async function openHost(
       speak,
       /** The chat's records on this host. */
       database: journalDatabase.db,
+      /** What the chat's own host is made of, to put one more part of it on. */
+      parts: {
+        store,
+        journal: rig.journal,
+        adapter,
+        journalDatabase,
+        resolveWorkspacePath,
+        logger
+      },
+      onCommit: (tell) => moreObservers.push(tell),
       decide,
       statusRows,
       agentData,
