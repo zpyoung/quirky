@@ -102,7 +102,8 @@ pattern or a preference. Each entry names the files and code it is about, where 
 sure it is and when to stop trusting it.
 
 - **A proposal is sent to no chat** until you approve it, or until a check from `quirky.yaml` that the
-  agent named fails before the chat's change and passes after it. A check never replaces an entry you
+  agent named fails before the chat's change and passes after it. That shows the change worked, not that
+  the agent worded the entry well, and Quirky says so next to it. A check never replaces an entry you
   approved. Preferences, decisions, guidance and entries taken from a linked source always need you.
 - **Each request gets a few entries**, at most 8 and about 1,200 tokens, after your pins and only in
   the room they leave. Quirky picks them by the words of your last message and the goal, and by the
@@ -110,10 +111,16 @@ sure it is and when to stop trusting it.
 - **An entry is held back, not rewritten,** where a name it is about is gone, a file it watches changed,
   its check fails, its source changed or was withdrawn, or it goes against your pins or an
   `AGENTS.md` or `CLAUDE.md`. For the last one, the agent has to quote the instruction and Quirky looks for the
-  quote. Files are read in the chat's own folder, so a branch holds nothing back elsewhere.
+  quote. Files are read in the chat's own folder, so a branch holds nothing back elsewhere. **Still
+  true** counts for that folder only; every other worktree keeps judging by its own files.
+- **Quirky watches single files that are there.** It refuses a proposal that asks it to watch a folder or a
+  pattern such as `src/**`.
 - **Context** on the desktop, and **Project knowledge** below the messages on a phone, show every entry
   with its source, its history and why it is or isn't sent. Approve, correct, reject or delete it
-  there. You can add your own on the desktop.
+  there. You can add your own on the desktop. If an entry changed since you opened the list, your choice
+  isn't applied and you see it as it is now.
+- **An entry that would replace another shows its words first.** If you reject or delete the
+  new one, the old one comes back.
 - **Deleting removes the words** from the entry and its history on the computer that runs the chat. Messages in
   chats stay as they are, and removing a bookmark an entry was taken from deletes nothing here.
 

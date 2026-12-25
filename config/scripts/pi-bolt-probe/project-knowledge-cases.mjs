@@ -157,9 +157,21 @@ export function projectKnowledgeCases({ untestedVersion }) {
         writeFileSync(path.join(second.directory, 'src/retry.js'), 'renamedImport()\n')
         await second.chat.send(ASKS)
         assert.deepEqual(await knowledgeSent(second.chat), [])
-        assert.equal((await only(second.chat)).holds[0].reason, 'symbol-gone')
+        const stale = await only(second.chat)
+        assert.equal(stale.holds[0].reason, 'symbol-gone')
         await chat.send(ASKS)
         assert.deepEqual(await knowledgeSent(chat), ['verified'])
+
+        // Still true there says nothing about the first worktree, which goes on watching its own.
+        const { id, revision } = stale
+        await changed(second.chat, { kind: 'confirm', id, revision })
+        await second.chat.send(ASKS)
+        assert.deepEqual(await knowledgeSent(second.chat), ['verified'])
+        await chat.send(ASKS)
+        assert.deepEqual(await knowledgeSent(chat), ['verified'])
+        writeFileSync(path.join(chat.project, 'src/retry.js'), 'renamedImport()\n')
+        await chat.send(ASKS)
+        assert.deepEqual(await knowledgeSent(chat), [])
       }
     },
     {
@@ -192,6 +204,8 @@ export function projectKnowledgeCases({ untestedVersion }) {
         assert.match(answers(chat), /password or key/)
         await propose(chat, { text: `The importer loops. ${REASONING}` })
         assert.match(answers(chat), /private reasoning/)
+        await propose(chat, { stale_when_changed: ['src/**'] })
+        assert.match(answers(chat), /single files/)
         assert.deepEqual((await chat.knowledge()).entries, [])
 
         const marked = `${LESSON} canary-of-the-proposal`
@@ -255,9 +269,12 @@ export function projectKnowledgeCases({ untestedVersion }) {
 
         const approved = async () =>
           (await chat.knowledge('kn_approved-1')).entries.find(({ id }) => id === 'kn_approved-1')
+        const { revision: seen } = await approved()
         says('kn_approved-1', 'current', 'r2')
         await chat.send(ASKS)
         assert.deepEqual(await knowledgeSent(chat), [])
+        const late = { kind: 'confirm', id: 'kn_approved-1', revision: seen }
+        assert.equal((await chat.changeKnowledge(late)).reason, 'changed')
         const doubted = await approved()
         assert.deepEqual(doubted.holds, [{ reason: 'source', state: 'changed' }])
         assert.deepEqual([doubted.text, doubted.status], [text, 'active'])
