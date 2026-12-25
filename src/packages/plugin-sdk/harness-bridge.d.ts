@@ -3,12 +3,36 @@
 
 export type RunTotals = { runs: number; toolCalls: number; toolFailures: number }
 
+/** Proof that a report is in the chat of `session`: one view, at revision `version`. */
+export type ViewReceipt = {
+  v: 1
+  session: string
+  viewId: string
+  version: number
+  template: 'report.v1'
+}
+type PresentCall = { callId: string; report: unknown }
+
 /** The modules Quirky knows and what each one may say. A new module gets an entry here. */
 export type HarnessModuleMessages = {
   'run-summary': {
     requests: { totals: { params: Record<string, never>; result: RunTotals } }
     events: { 'run-finished': { toolCalls: number; toolFailures: number; durationMs: number } }
     commands: { 'show-totals': { params: RunTotals; result: { shown: boolean } } }
+  }
+  present: {
+    requests: {
+      publish: {
+        params: PresentCall
+        result:
+          | { status: 'shown'; receipt: ViewReceipt }
+          | { status: 'refused'; errors: { path: string; message: string }[] }
+          | { status: 'unavailable' }
+      }
+      receipt: { params: PresentCall; result: { receipt: ViewReceipt | null } }
+    }
+    events: Record<never, never>
+    commands: Record<never, never>
   }
 }
 
@@ -18,6 +42,36 @@ export type PiHookEvents = {
   agent_settled: object
   tool_execution_end: { toolCallId: string; toolName: string; isError: boolean }
 }
+
+/** A tool the model may call while its module is on. */
+export type HarnessTool = {
+  name: string
+  label: string
+  description: string
+  /** One line for the list of tools in the system prompt. */
+  promptSnippet?: string
+  /** Rules for the system prompt; each has to name the tool. */
+  promptGuidelines?: string[]
+  /** JSON Schema. Pi checks a call against it first. */
+  parameters: object
+  /** Runs before that check; what it throws is the answer the model gets. */
+  prepareArguments?(raw: unknown): unknown
+  /** Another tool already has this name and keeps it, so this one was not added. */
+  onNameTaken(): void
+  execute(params: unknown, call: HarnessToolCall): Promise<HarnessToolResult>
+}
+
+export type HarnessToolCall = {
+  /** The same for as long as this call lasts, whatever happens to the connection. */
+  toolCallId: string
+  /** Aborted when the person stops the run. */
+  signal: AbortSignal | undefined
+  /** This tool's calls in earlier messages, oldest first. One that never ended has no `details`. */
+  earlierCalls(): { toolCallId: string; params: unknown; details: unknown }[]
+}
+
+/** `details` is kept in Pi's session; the model sees only `text`. */
+export type HarnessToolResult = { text: string; details: unknown; isError?: boolean }
 
 /** `code` is what Quirky answered, such as `module-off`, `expired` or `disconnected`. */
 export declare class HarnessBridgeError extends Error {
@@ -52,7 +106,7 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
   request<Name extends keyof HarnessModuleMessages[Id]['requests']>(
     name: Name,
     params: HarnessModuleMessages[Id]['requests'][Name] extends { params: infer P } ? P : never,
-    options?: { timeoutMs?: number }
+    options?: { timeoutMs?: number; signal?: AbortSignal | undefined }
   ): Promise<HarnessModuleMessages[Id]['requests'][Name] extends { result: infer R } ? R : never>
   /** Reports a fact for Quirky to store. It is sent again until Quirky says it is stored; one that
    *  waits too long, or is refused, shows in the chat's status strip. */
@@ -60,6 +114,8 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
     name: Name,
     payload: HarnessModuleMessages[Id]['events'][Name]
   ): void
+  /** Gives the model a tool, and takes it away while the module is off. Call it from `start`. */
+  offerTool(tool: HarnessTool): void
   /** A line in the chat's status strip; null clears it. Showing one sends Quirky no message. */
   showStatus(text: string | null): void
 }

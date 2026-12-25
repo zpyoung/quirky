@@ -6,15 +6,21 @@ import { join } from 'node:path'
 import {
   defineHarnessModule,
   harnessExtension,
+  type HarnessModuleBridge,
   type HarnessModuleMessages
 } from '@quirky/plugin-sdk/harness-bridge'
 import { afterEach, beforeEach, expect, expectTypeOf, it, vi } from 'vitest'
 import type { z } from 'zod'
-import type { RUN_SUMMARY_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
+import { codexProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
+import type {
+  PRESENT_CONTRACT,
+  RUN_SUMMARY_CONTRACT
+} from '../../../shared/harness-bridge/harness-module-contracts'
 import {
-  closeTestJournalHostDatabases,
+  createTrackedJournalOpener,
   openTestJournalHostDatabase
 } from '../../native-chat/agent-session-journal/journal-host-database-test-support'
+import { StructuredAgentSessionVisuals } from '../../native-chat/agent-session-wire/structured-agent-session-visuals'
 import { HarnessBridge } from './harness-bridge'
 import { HarnessBridgeRecords } from './harness-bridge-records'
 import { listenForHarnessExtension } from './harness-bridge-socket'
@@ -24,6 +30,7 @@ const SESSION_FILE = '/pi/sessions/one.jsonl'
 const SHARED_STATE = Symbol.for('quirky.harness-bridge.v1')
 const REPORT = { toolCalls: 1, toolFailures: 0, durationMs: 1 }
 
+const journals = createTrackedJournalOpener()
 let stateDirectory: string
 const cleanups: (() => unknown)[] = []
 
@@ -37,12 +44,25 @@ afterEach(async () => {
   }
   delete process.env.QUIRKY_HARNESS_BRIDGE
   Reflect.deleteProperty(process, SHARED_STATE)
-  closeTestJournalHostDatabases()
+  await journals.closeAll()
   rmSync(stateDirectory, { recursive: true, force: true })
 })
 
-/** Pi as an extension sees it: named events, and one status per key. */
+type PiTool = {
+  name: string
+  execute?(
+    toolCallId: string,
+    params: unknown,
+    signal: undefined,
+    onUpdate: undefined,
+    context: unknown
+  ): Promise<{ content: { text: string }[]; details: unknown; isError?: boolean }>
+}
+
+/** Pi as an extension sees it: named events, one status per key, and the tools of the model. */
 class Pi {
+  private readonly tools = new Map<string, PiTool>()
+  private active: string[] = []
   private readonly listeners = new Map<string, ((event: unknown, context: unknown) => unknown)[]>()
   readonly statuses = new Map<string, string | undefined>()
 
@@ -50,26 +70,63 @@ class Pi {
     this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener])
   }
 
+  readonly registerTool = (tool: PiTool): void => {
+    this.tools.set(tool.name, tool)
+    this.active.push(tool.name)
+  }
+  readonly getAllTools = () => [...this.tools.values()]
+  readonly getActiveTools = () => [...this.active]
+  readonly setActiveTools = (names: string[]): void => {
+    this.active = names
+  }
+
+  readonly messages: Record<string, unknown>[] = []
+  private readonly context = {
+    sessionManager: {
+      getSessionFile: () => SESSION_FILE,
+      getBranch: () => this.messages.map((message) => ({ type: 'message', message }))
+    },
+    ui: { setStatus: (key: string, text?: string) => this.statuses.set(key, text) }
+  }
+
   async emit(name: string, event: Record<string, unknown> = {}): Promise<void> {
-    const context = {
-      sessionManager: { getSessionFile: () => SESSION_FILE },
-      ui: { setStatus: (key: string, text?: string) => this.statuses.set(key, text) }
-    }
     for (const listener of this.listeners.get(name) ?? []) {
-      await listener(event, context)
+      await listener(event, this.context)
     }
+  }
+
+  call(name: string, toolCallId: string, params: unknown) {
+    const execute = this.tools.get(name)?.execute
+    if (!execute) {
+      throw new Error(`no tool ${name}`)
+    }
+    return execute(toolCallId, params, undefined, undefined, this.context)
   }
 }
 
-async function openHost() {
+async function openHost(modules = ['run-summary']) {
   let database = openTestJournalHostDatabase(stateDirectory)
-  const on = new Set(['run-summary'])
+  const on = new Set(modules)
+  const journal = await journals.open({
+    identity: {
+      sessionId: 'chat-1',
+      workspaceId: 'folder-1',
+      hostId: 'local',
+      agent: 'codex',
+      providerHandle: codexProviderHandle('thread-1')
+    },
+    stateDirectory,
+    now: () => 1,
+    mintEpoch: () => 'epoch-1'
+  })
+  const visuals = new StructuredAgentSessionVisuals({ fence: () => 1 })
   const records = new HarnessBridgeRecords(() => database)
   const bridge = new HarnessBridge({
     scope: { host: 'local', workspace: 'folder-1', session: 'chat-1', generation: 'process-1' },
     enabled: () => on,
     modules: HOST_HARNESS_MODULES,
     records,
+    views: () => visuals.reportViews('chat-1', async () => journal),
     verifyExtension: () => true,
     onRefused: () => {},
     onAbsent: () => {},
@@ -87,6 +144,7 @@ async function openHost() {
   return {
     bridge,
     on,
+    shown: () => journal.snapshot().items.map(({ body }) => body.kind),
     stored: () => records.eventPayloads('chat-1', 'run-summary', 'run-finished'),
     unconfirmed: () => records.unconfirmedCommands('chat-1'),
     closeDatabase: () => database.close(),
@@ -94,14 +152,39 @@ async function openHost() {
   }
 }
 
-type Bridge = Parameters<Parameters<typeof defineHarnessModule<'run-summary'>>[0]['start']>[0]
-
-async function load(start: (bridge: Bridge) => void, reason = 'startup') {
-  const pi = new Pi()
-  harnessExtension([defineHarnessModule({ id: 'run-summary', start })])(pi)
+async function open(pi: Pi, extension: (pi: unknown) => void, reason = 'startup') {
+  extension(pi)
   cleanups.push(() => pi.emit('session_shutdown'))
   await pi.emit('session_start', { reason })
   return pi
+}
+
+const load = (start: (bridge: HarnessModuleBridge<'run-summary'>) => void, reason?: string) =>
+  open(new Pi(), harnessExtension([defineHarnessModule({ id: 'run-summary', start })]), reason)
+
+const SAMPLE = {
+  title: 'Bundle size',
+  summary: 'One package grew.',
+  sections: [{ table: { columns: ['Package'], rows: [['zxcvbn']] } }]
+}
+
+/** An extension whose one tool publishes the report it is called with. */
+function loadTool(pi = new Pi()) {
+  const nameTaken = vi.fn()
+  const start = (bridge: HarnessModuleBridge<'present'>): void =>
+    bridge.offerTool({
+      name: 'present',
+      label: 'Present',
+      description: 'Shows a report.',
+      parameters: { type: 'object' },
+      onNameTaken: nameTaken,
+      execute: async (report, { toolCallId, earlierCalls }) => ({
+        text: `after ${earlierCalls().length} earlier`,
+        details: await bridge.request('publish', { callId: toolCallId, report })
+      })
+    })
+  const extension = harnessExtension([defineHarnessModule({ id: 'present', start })])
+  return open(pi, extension).then(() => ({ pi, nameTaken }))
 }
 
 it('does nothing outside Quirky', async () => {
@@ -253,6 +336,74 @@ it('follows a module being turned off and on again while the chat runs', async (
   expect(heard).toHaveBeenCalledOnce()
 })
 
+it('gives the model a tool before its first run, whose report shows once per call', async () => {
+  const host = await openHost(['present'])
+  const { pi } = await loadTool()
+  await pi.emit('before_agent_start')
+  expect(pi.getActiveTools()).toEqual(['present'])
+
+  host.bridge.toolStarted('call-1')
+  const first = await pi.call('present', 'call-1', SAMPLE)
+  const again = await pi.call('present', 'call-1', SAMPLE)
+  expect(first.details).toMatchObject({
+    status: 'shown',
+    receipt: { session: 'chat-1', version: 1, template: 'report.v1' }
+  })
+  expect(again.details).toEqual(first.details)
+  expect(host.shown()).toEqual(['message', 'visual'])
+})
+
+it('tells a tool which of its calls came before', async () => {
+  const host = await openHost(['present'])
+  const { pi } = await loadTool()
+  await pi.emit('before_agent_start')
+  const toolCall = (id: string, name = 'present') => ({ type: 'toolCall', id, name, arguments: {} })
+  pi.messages.push(
+    { role: 'user', content: 'Show it' },
+    { role: 'assistant', content: [toolCall('call-1'), toolCall('call-2', 'bash')] },
+    { role: 'toolResult', toolCallId: 'call-1', details: {} },
+    { role: 'assistant', content: [toolCall('call-3')] }
+  )
+  host.bridge.toolStarted('call-3')
+  const { content } = await pi.call('present', 'call-3', SAMPLE)
+  expect(content).toMatchObject([{ text: 'after 1 earlier' }])
+})
+
+it('leaves a tool that already has the name alone', async () => {
+  await openHost(['present'])
+  const pi = new Pi()
+  const theirs = { name: 'present' }
+  pi.registerTool(theirs)
+  const { nameTaken } = await loadTool(pi)
+  await pi.emit('before_agent_start')
+
+  expect(nameTaken).toHaveBeenCalled()
+  expect(pi.getAllTools()).toEqual([theirs])
+  expect(pi.getActiveTools()).toEqual(['present'])
+})
+
+it('takes the tool away with its module, and leaves the others', async () => {
+  const host = await openHost(['present'])
+  const pi = new Pi()
+  pi.registerTool({ name: 'bash' })
+  await loadTool(pi)
+  await vi.waitFor(() => expect(pi.getActiveTools()).toEqual(['bash', 'present']))
+
+  host.on.clear()
+  host.bridge.modulesChanged()
+  await vi.waitFor(() => expect(pi.getActiveTools()).toEqual(['bash']))
+  host.on.add('present')
+  host.bridge.modulesChanged()
+  await vi.waitFor(() => expect(pi.getActiveTools()).toEqual(['bash', 'present']))
+})
+
+it('never adds the tool of a module that is off', async () => {
+  await openHost([])
+  const { pi } = await loadTool()
+  await pi.emit('before_agent_start')
+  expect(pi.getAllTools()).toEqual([])
+})
+
 it('describes the same messages as the host’s contract', () => {
   type Sdk = HarnessModuleMessages['run-summary']
   type Host = typeof RUN_SUMMARY_CONTRACT
@@ -264,5 +415,17 @@ it('describes the same messages as the host’s contract', () => {
   >()
   expectTypeOf<Sdk['commands']['show-totals']['params']>().toEqualTypeOf<
     z.infer<Host['commands']['show-totals']['params']>
+  >()
+
+  type SdkPresent = HarnessModuleMessages['present']['requests']
+  type HostPresent = (typeof PRESENT_CONTRACT)['requests']
+  expectTypeOf<SdkPresent['publish']['params']>().toEqualTypeOf<
+    z.infer<HostPresent['publish']['params']>
+  >()
+  expectTypeOf<SdkPresent['publish']['result']>().toEqualTypeOf<
+    z.infer<HostPresent['publish']['result']>
+  >()
+  expectTypeOf<SdkPresent['receipt']['result']>().toEqualTypeOf<
+    z.infer<HostPresent['receipt']['result']>
   >()
 })

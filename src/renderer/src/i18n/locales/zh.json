@@ -12499,6 +12499,7 @@
           "viewWhere": "显示位置",
           "waiting": "等待中",
           "viewKitNeeded": "此视图需要 chat-view@{{value0}}。当前 Quirky 提供 chat-view@{{value1}}。在您更新 Quirky 之前，{{value2}} 将使用内置视图。",
+          "modulePresent": "让智能体在聊天中显示包含表格和数字的简短报告。",
           "moduleRunSummary": "统计每次运行的工具调用，并显示聊天的总数。",
           "moduleReads": "它只会读取。",
           "moduleWrites": "它可以进行更改，因此绝不会在 Quirky 未测试的版本上运行。",

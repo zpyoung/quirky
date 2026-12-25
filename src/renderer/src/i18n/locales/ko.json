@@ -12499,6 +12499,7 @@
           "viewWhere": "표시 위치",
           "waiting": "대기 중",
           "viewKitNeeded": "이 보기에는 chat-view@{{value0}}이(가) 필요합니다. 현재 Quirky에는 chat-view@{{value1}}이(가) 있습니다. Quirky를 업데이트할 때까지 {{value2}}은(는) 기본 제공 보기를 사용합니다.",
+          "modulePresent": "에이전트가 표와 숫자가 담긴 짧은 보고서를 채팅에 표시할 수 있게 합니다.",
           "moduleRunSummary": "실행마다 도구 호출을 세고 채팅의 합계를 표시합니다.",
           "moduleReads": "읽기만 합니다.",
           "moduleWrites": "변경할 수 있으므로 Quirky가 테스트하지 않은 버전에서는 실행되지 않습니다.",

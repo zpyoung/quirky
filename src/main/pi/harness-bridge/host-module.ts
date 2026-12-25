@@ -8,6 +8,7 @@ import type {
   HarnessModuleContract,
   HarnessRequestContract
 } from '../../../shared/harness-bridge/harness-module-contracts'
+import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-visuals'
 
 /** An answer the extension gets instead of a result. */
 export class HarnessBridgeError extends Error {
@@ -22,9 +23,14 @@ export class HarnessBridgeError extends Error {
 
 /** What a handler may use, all of it bound to one chat and one module. */
 export type HostModuleCall = {
+  session: string
   turnId: string | null
   /** Aborted when the extension cancels, runs out of time or disconnects. */
   signal: AbortSignal
+  /** Null where the chat has no host that can show one. */
+  views: SessionReportViews | null
+  /** Settles once the chat has the row of this tool call, or after a moment without it. */
+  toolStarted(toolCallId: string): Promise<void>
   /** The payloads this module reported under `name`, oldest first. */
   reported<T>(name: string, schema: z.ZodType<T>): T[]
   /** Stores a command, then sends it. An answer that never comes stays visible in the chat. */

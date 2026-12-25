@@ -9,6 +9,7 @@ import {
   type StructuredAgentSessionAcquireInput,
   type StructuredAgentSessionAdapter
 } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import type { SessionReportViews } from '../native-chat/agent-session-wire/structured-agent-session-visuals'
 import { providerSpawnedProcessIdentity } from '../provider-process/provider-spawned-process-identity'
 import { ProviderAcquisitionStarts } from '../provider-process/provider-acquisition-starts'
 import type { HarnessBridgeRecords } from './harness-bridge/harness-bridge-records'
@@ -29,6 +30,8 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
   readProcessStartTime?: (pid: number) => Promise<number | null>
   /** Where extension modules keep what they report; absent, no extension is loaded. */
   harnessRecords?: HarnessBridgeRecords
+  /** The reports of a chat, for the module that shows them; null while no host can. */
+  harnessViews?: (sessionId: string) => SessionReportViews | null
 }
 
 export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
@@ -152,13 +155,20 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     generation: string,
     { harness: plan }: PiRpcResolvedLaunch
   ): Promise<HarnessSession | null> {
-    const { harnessRecords: records, logger } = this.deps
+    const { harnessRecords: records, harnessViews, logger } = this.deps
     if (!plan || !records) {
       return null
     }
     const { hostId: host, workspaceId: workspace, sessionId: session } = identity
     const scope = { host, workspace, session, generation }
-    return HarnessSession.prepare({ plan, scope, agentName: this.name, records, logger })
+    return HarnessSession.prepare({
+      plan,
+      scope,
+      agentName: this.name,
+      records,
+      views: () => harnessViews?.(session) ?? null,
+      logger
+    })
   }
 
   open: NonNullable<StructuredAgentSessionAdapter['open']> = async (input) => {

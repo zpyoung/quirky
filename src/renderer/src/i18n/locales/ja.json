@@ -12499,6 +12499,7 @@
           "viewWhere": "表示される場所",
           "waiting": "確認待ち",
           "viewKitNeeded": "このビューにはchat-view@{{value0}}が必要です。このQuirkyはchat-view@{{value1}}です。Quirkyを更新するまで、{{value2}}は組み込みビューを使います。",
+          "modulePresent": "エージェントが表や数値を含む短いレポートをチャットに表示できるようにします。",
           "moduleRunSummary": "実行ごとのツール呼び出しを数え、チャットの合計を表示します。",
           "moduleReads": "読み取りのみを行います。",
           "moduleWrites": "変更を加えられるため、Quirkyがテストしていないバージョンでは実行されません。",

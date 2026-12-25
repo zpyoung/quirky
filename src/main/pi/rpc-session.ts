@@ -182,6 +182,11 @@ export class PiRpcSession {
           this.turns.receive(frame)
           if (frame.type === 'agent_start') {
             this.harness?.runStarted(this.lane.openTurnId)
+          } else if (
+            frame.type === 'tool_execution_start' &&
+            typeof frame.toolCallId === 'string'
+          ) {
+            this.harness?.toolStarted(frame.toolCallId)
           }
         }
       },

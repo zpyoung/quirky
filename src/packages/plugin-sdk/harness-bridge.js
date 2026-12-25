@@ -7,6 +7,7 @@ const FRAME_BYTES = 64 * 1024
 const REQUEST_TIMEOUT_MS = 5000
 const OVERDUE_MS = 5000
 const SHUTDOWN_WAIT_MS = 1000
+const FIRST_RUN_WAIT_MS = 2000
 const REPORT_LIMIT = 64
 const ANSWER_LIMIT = 256
 const RETRY_DELAYS_MS = [100, 400, 1600, 5000]
@@ -47,8 +48,30 @@ const later = (work, delayMs) => {
   return timer
 }
 
+/** The calls of `toolName` in earlier messages of this conversation, and what each one kept. */
+function earlierCalls(context, toolName, toolCallId) {
+  const messages = context.sessionManager.getBranch().flatMap((entry) => entry.message ?? [])
+  const results = new Map(
+    messages.flatMap((message) =>
+      message.role === 'toolResult' ? [[message.toolCallId, message.details]] : []
+    )
+  )
+  return messages
+    .filter(({ role, content }) => role === 'assistant' && Array.isArray(content))
+    .map(({ content }) => content.filter(({ type }) => type === 'toolCall'))
+    .filter((calls) => !calls.some(({ id }) => id === toolCallId))
+    .flat()
+    .filter(({ name }) => name === toolName)
+    .map((call) => ({ toolCallId: call.id, params: call.arguments, details: results.get(call.id) }))
+}
+
 class HostLink {
-  constructor(modules) {
+  constructor(modules, pi) {
+    this.pi = pi
+    this.tools = []
+    this.known = new Promise((resolve) => {
+      this.nowKnown = resolve
+    })
     this.state = processState()
     this.commands = new Map(modules.map(({ id }) => [id, new Map()]))
     this.connected = new Map(modules.map(({ id }) => [id, []]))
@@ -81,6 +104,57 @@ class HostLink {
         tell(this.turnedOff.get(id))
       }
     }
+    this.tools.forEach((offer) => quietly(() => this.syncTool(offer)))
+    this.nowKnown()
+  }
+
+  /** Gives Pi a tool while its module is on. A tool that already has the name keeps it: Pi would
+   *  let this one replace it without a word. */
+  syncTool(offer) {
+    const { id, tool, inPi } = offer
+    if (this.on.has(id) === (inPi === 'active')) {
+      return
+    }
+    if (inPi) {
+      const active = this.pi.getActiveTools().filter((name) => name !== tool.name)
+      offer.inPi = inPi === 'active' ? 'withdrawn' : 'active'
+      this.pi.setActiveTools(offer.inPi === 'active' ? [...active, tool.name] : active)
+    } else if (this.pi.getAllTools().some(({ name }) => name === tool.name)) {
+      tool.onNameTaken()
+    } else {
+      offer.inPi = 'active'
+      this.pi.registerTool(this.piTool(tool))
+    }
+  }
+
+  piTool({ onNameTaken: _onNameTaken, execute, ...definition }) {
+    return {
+      ...definition,
+      // Two at once could each ask about the other.
+      executionMode: 'sequential',
+      execute: async (toolCallId, params, signal, _onUpdate, context) => {
+        const { text, details, isError } = await execute(params, {
+          toolCallId,
+          signal,
+          earlierCalls: () => earlierCalls(context, definition.name, toolCallId)
+        })
+        return { content: [{ type: 'text', text }], details, isError }
+      }
+    }
+  }
+
+  offerTool(id, tool) {
+    if (this.tools.length === 0) {
+      // Pi settles a run's tools as it starts, which can be before Quirky says what is on.
+      this.pi.on('before_agent_start', async () => {
+        this.firstRunWait ??= Promise.race([
+          this.known,
+          new Promise((resolve) => setTimeout(resolve, FIRST_RUN_WAIT_MS))
+        ])
+        await this.firstRunWait
+      })
+    }
+    this.tools.push({ id, tool })
   }
 
   setStatus(key, text) {
@@ -211,7 +285,10 @@ class HostLink {
     this.socket?.end()
   }
 
-  request(module, name, params, { timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+  request(module, name, params, { timeoutMs = REQUEST_TIMEOUT_MS, signal } = {}) {
+    if (signal?.aborted) {
+      return Promise.reject(new HarnessBridgeError('cancelled'))
+    }
     if (!this.scope) {
       return Promise.reject(new HarnessBridgeError('disconnected'))
     }
@@ -225,14 +302,18 @@ class HostLink {
     return new Promise((resolve, reject) => {
       const settle = (finish) => (value) => {
         clearTimeout(timer)
+        signal?.removeEventListener('abort', cancel)
         this.requests.delete(id)
         finish(value)
       }
       const fail = settle(reject)
-      const timer = later(() => {
+      const stop = (code) => {
         this.send({ type: 'cancel', id })
-        fail(new HarnessBridgeError('expired'))
-      }, timeoutMs)
+        fail(new HarnessBridgeError(code))
+      }
+      const cancel = () => stop('cancelled')
+      const timer = later(() => stop('expired'), timeoutMs)
+      signal?.addEventListener('abort', cancel)
       this.requests.set(id, { done: settle(resolve), fail })
       this.send(frame)
     })
@@ -362,7 +443,7 @@ export function harnessExtension(modules) {
       if (!state.socketPath) {
         return
       }
-      const link = new HostLink(modules)
+      const link = new HostLink(modules, pi)
       pi.on('session_start', (event, context) =>
         quietly(() => link.open(context, String(event.reason ?? 'startup')))
       )
@@ -385,6 +466,7 @@ export function harnessExtension(modules) {
             onCommand: (name, run) => link.commands.get(id).set(name, run),
             request: (name, params, options) => link.request(id, name, params, options),
             report: (name, payload) => link.report(id, name, payload),
+            offerTool: (tool) => link.offerTool(id, tool),
             showStatus: (text) => link.setStatus(`quirky:${id}`, text)
           })
         )

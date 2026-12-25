@@ -32,6 +32,7 @@ function createPiRpcAdapter(
   return new PiRpcSessionAdapter({
     resolveLaunch: (profile ? undefined : deps.resolvePiLaunch) ?? compose(),
     harnessRecords: new HarnessBridgeRecords(() => context.journalDatabase),
+    harnessViews: (sessionId) => context.host()?.reportViews(sessionId) ?? null,
     ...(profile ? { profile } : {}),
     ...(deps.openPiConnection ? { openConnection: deps.openPiConnection } : {}),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),

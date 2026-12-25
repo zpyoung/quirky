@@ -7,6 +7,7 @@ import type {
   HarnessBridgeScope
 } from '../../../shared/harness-bridge/harness-bridge-frames'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/structured-agent-session-logger'
+import type { SessionReportViews } from '../../native-chat/agent-session-wire/structured-agent-session-visuals'
 import { HarnessBridge } from './harness-bridge'
 import type { HarnessBridgeRecords } from './harness-bridge-records'
 import { listenForHarnessExtension, type HarnessBridgeSocket } from './harness-bridge-socket'
@@ -23,6 +24,7 @@ type HarnessSessionInput = {
   scope: HarnessBridgeScope
   agentName: string
   records: HarnessBridgeRecords
+  views?: () => SessionReportViews | null
   logger: StructuredAgentSessionLogger
 }
 
@@ -67,6 +69,7 @@ export class HarnessSession {
       enabled: plan.enabled,
       modules: HOST_HARNESS_MODULES,
       records: input.records,
+      views: input.views,
       verifyExtension: () => plan.holdsCode(),
       onConnected: (reason) => {
         if (reason === 'reload') {
@@ -130,6 +133,10 @@ export class HarnessSession {
 
   runStarted(turnId: string | null): void {
     this.bridge.runStarted(turnId)
+  }
+
+  toolStarted(toolCallId: string): void {
+    this.bridge.toolStarted(toolCallId)
   }
 
   /** Call it while the chat still takes rows, so what stayed unconfirmed is written down. */

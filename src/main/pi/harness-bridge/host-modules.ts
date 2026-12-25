@@ -7,6 +7,7 @@ import {
   type HostHarnessModule,
   type HostModuleCall
 } from './host-module'
+import { present } from './present-module'
 
 const { requests, events, commands } = RUN_SUMMARY_CONTRACT
 
@@ -32,4 +33,4 @@ const runSummary = defineHostModule(RUN_SUMMARY_CONTRACT, {
   }
 })
 
-export const HOST_HARNESS_MODULES: readonly HostHarnessModule[] = [runSummary]
+export const HOST_HARNESS_MODULES: readonly HostHarnessModule[] = [runSummary, present]
