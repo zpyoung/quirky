@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
+import {
+  CURSOR,
+  details,
+  edit,
+  IMPACT,
+  open,
+  status,
+  STEP,
+  told,
+  toolsShown,
+  TRACE
+} from './change-impact-chat.mjs'
 import { eventually } from './harness-bridge-host.mjs'
 import {
   GREETING_FILES,
@@ -12,82 +24,13 @@ import {
   TWO_TARGETS
 } from './impact-fixture-projects.mjs'
 import { PLUGIN_WORKSPACES } from './running-code-intelligence.mjs'
-import { ask, blocks, call, callsAsTold } from './told-tool-calls.mjs'
+import { ask, call } from './told-tool-calls.mjs'
 
-const IMPACT = 'quirky_change_impact'
-const TRACE = 'quirky_trace_flow'
-const STATUS = 'status:quirky:change-impact'
 const ORDINARY = /Use the code navigation tools, grep, find and read instead\./
 const GREETER = GREETING_FILES.greeter
 const NOTES = { path: NOTE_FILES.window, symbol: 'showNotes' }
-/** A model writes the cursor or a step ID it was given; the script takes them from the last answer. */
-const [CURSOR, STEP] = ['<cursor>', '<step>']
-
-const edit = (path, oldText, newText) => call('edit', { path, edits: [{ oldText, newText }] })
 const newParameter = edit(GREETER, ' greet(name: string)', ' greet(name: string, tongue: string)')
 const otherBody = edit(GREETER, 'name.trim()', 'name.trimEnd()')
-
-const results = (body) =>
-  blocks(body).flatMap(({ type, content }) =>
-    type === 'tool_result' ? [Array.isArray(content) ? content[0].text : content] : []
-  )
-async function told(chat, ...calls) {
-  await ask(chat, ...calls)
-  return results(chat.requests().at(-1)).slice(-calls.length)
-}
-const toolsShown = (chat) =>
-  chat
-    .requests()
-    .at(-1)
-    .tools.map(({ name }) => name)
-    .filter((name) => name.startsWith('quirky_'))
-const status = async (chat) => (await chat.agentData(STATUS))?.head
-
-/** What Pi keeps of each call beside its text, oldest first. */
-const details = (chat, name) =>
-  Object.entries(JSON.parse(chat.savedSessions()))
-    .toSorted()
-    .flatMap(([, text]) => text.split('\n').filter(Boolean))
-    .map((line) => JSON.parse(line).message)
-    .filter((message) => message?.role === 'toolResult' && message.toolName === name)
-    .map((message) => message.details)
-
-/** Opens a chat on `files` whose host has the plugin and the language servers. */
-async function open(
-  { host, openAnother, plugin },
-  files,
-  { modules = ['change-impact'], worktree = false, remote = false, beforeCall, ...options } = {}
-) {
-  const chat = await openAnother({
-    files,
-    worktree,
-    capabilities: host.pluginHarnessSources(plugin.service),
-    reply: async (request) => {
-      const reply = callsAsTold(request)
-      const [next] = reply.toolCalls ?? []
-      if (!next) {
-        return reply
-      }
-      await beforeCall?.(next)
-      const given = results(request.body).join('\n')
-      const cursor = given
-        .match(/cursor "([^"]+)"/g)
-        ?.at(-1)
-        ?.slice(8, -1)
-      const step = given
-        .match(/\[([a-f0-9]{12})\]/g)
-        ?.at(-1)
-        ?.slice(1, -1)
-      const input = JSON.stringify(next.input).replace(CURSOR, cursor).replace(STEP, step)
-      return { toolCalls: [{ ...next, input: JSON.parse(input) }] }
-    },
-    ...options
-  })
-  plugin.place(worktree ? 'git-worktree' : 'folder', chat.project, { remote })
-  await chat.decide('extension', { modules, allowUntested: true })
-  await chat.start()
-  return chat
-}
 
 /** Notes what a chat asks the plugin, and can hold one operation until `release`. */
 function watchCalls(service) {
@@ -139,7 +82,7 @@ export const changeImpactCases = [
       )
       assert.match(found, /Suggestions, not test results or approvals\./)
       assert.match(found, /greeter\.ts:1 Greeter: signature changed/)
-      assert.match(found, /greeter\.ts:9 greetAll: uses a type here that changed/)
+      assert.match(found, /greeter\.ts:9 greetAll: uses something here that changed/)
       assert.match(
         found,
         /New compiler errors.*\n {2}src\/main\/desktop-greeter\.ts:4:18 error TS2554/

@@ -120,6 +120,60 @@ export function pressSave(): string {
 `
 }
 
+const STRICT_PROJECT =
+  '{"compilerOptions":{"strict":true,"types":[],"noEmit":true},"include":["src"]}\n'
+
+/** A class that another file extends. A new abstract member breaks that file, a new private one doesn't. */
+export const EXTENDED_CLASS = {
+  'tsconfig.json': STRICT_PROJECT,
+  'src/store.ts': `export abstract class Store {
+  abstract save(): void
+  private flush(): void {}
+}
+`,
+  'src/disk.ts': `import { Store } from './store'
+
+export class Disk extends Store {
+  save(): void {}
+}
+`,
+  'src/disk.test.ts': `import { Disk } from './disk'
+
+it('saves', () => new Disk().save())
+`
+}
+
+/** A type that reaches the function another file calls only through two more types of its file. */
+export const NESTED_TYPES = {
+  'tsconfig.json': STRICT_PROJECT,
+  'src/types.ts': `export interface Inner {
+  size: number
+}
+
+type Middle = { inner: Inner }
+
+export interface Outer {
+  middle: Middle
+}
+
+export const measure = (outer: Outer) => outer.middle
+
+function scale(): number {
+  return 1
+}
+
+export const scaled = () => scale()
+`,
+  'src/user.ts': `import { measure } from './types'
+
+export const run = () => measure({ middle: { inner: { size: 1 } } })
+`,
+  'src/user.test.ts': `import { run } from './user'
+
+it('measures', () => run())
+`
+}
+
 /** More callers than one page of an answer holds. */
 export const MANY_USERS = {
   'src/count.ts': 'export const count = () => 1\n',
