@@ -211,8 +211,8 @@ export class DeliveryOutcomeFixture {
     )
   }
 
-  /** What a person records about an issue now. */
-  say(issue: string, fact: string, value = 'found'): string {
+  /** What a person records about an issue now, also of something that happened before. */
+  say(issue: string, fact: string, value = 'found', occurredAt = this.clock): string {
     const id = observationId(issue, fact, value, this.clock)
     this.ledger.write(() =>
       this.ledger.observe({
@@ -224,7 +224,7 @@ export class DeliveryOutcomeFixture {
         evidence: null,
         by: 'owner',
         note: 'Read the issue.',
-        occurredAt: this.clock,
+        occurredAt,
         recordedAt: this.clock
       })
     )

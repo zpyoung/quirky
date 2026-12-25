@@ -40,7 +40,7 @@ export async function readLoops(context: Context, rawInput: unknown, withProject
   return withProjectDb(input.projectKey, (db) =>
     answer<object>(async () => {
       const loops = new StoredLoops(db, input.projectKey)
-      const judged = judgeLoops(db, input.projectKey, loops.list(), Date.now())
+      const judged = judgeLoops(db, input.projectKey, loops, Date.now())
       if (!isEvaluator(context)) {
         if (input.view !== 'list') {
           throw new Error('scope_denied')

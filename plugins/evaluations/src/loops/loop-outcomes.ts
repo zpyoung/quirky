@@ -3,7 +3,7 @@ import { OutcomeLedger } from '../outcomes/outcome-ledger'
 import { attributeWork } from '../outcomes/work-attribution'
 import type { EvaluationsDb } from '../store/evaluations-db'
 import { RunObservations } from '../store/run-observations'
-import type { StoredLoop } from './loop-store'
+import type { StoredLoop, StoredLoops } from './loop-store'
 
 /** What became of a loop's work. The loop's own checks never count, because nobody else made them. */
 export type LoopOutcome = {
@@ -68,25 +68,20 @@ function outcomeOf(
 export function judgeLoops(
   db: EvaluationsDb,
   projectKey: string,
-  loops: readonly StoredLoop[],
+  stored: StoredLoops,
   now: number
 ): JudgedLoop[] {
   const ledger = new OutcomeLedger(db, projectKey)
   const [current] = ledger.rules()
   const records = ledger.records()
   const names = new Map(records.issues.map(({ key, id }) => [key, id]))
-  const loopsOf = new Map<string, number>()
-  for (const { link } of loops) {
-    if (link?.issueKey) {
-      loopsOf.set(link.issueKey, (loopsOf.get(link.issueKey) ?? 0) + 1)
-    }
-  }
+  const loopsOf = stored.loopsByIssue()
   const attribution = attributeWork(records, new RunObservations(db).runs(projectKey))
   const outcomes = current
     ? issueOutcomes(records, attribution, current.rule, now, new Set(loopsOf.keys()))
     : []
   const byKey = new Map(outcomes.map((issue) => [issue.key, issue]))
-  return loops.map((loop) => {
+  return stored.list().map((loop) => {
     const key = loop.link?.issueKey ?? ''
     const issue = byKey.get(key)
     const workers = (loopsOf.get(key) ?? 0) + (issue ? issue.runs.length + issue.laterRuns : 0)

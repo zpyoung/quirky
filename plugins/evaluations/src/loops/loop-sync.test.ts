@@ -255,3 +255,39 @@ it('keeps the link that a person made when the loop is read again', async () => 
     summary: { revision: 'r2' }
   })
 })
+
+it('has the link again when a loop was missing from a list and comes back', async () => {
+  host.add('a')
+  host.add('b')
+  await sync()
+  const work = { issueKey: 'manual:SHOP-1', by: 'owner', at: clock, note: 'Its work.' }
+  loops.link('a', work)
+
+  host.records.clear()
+  await sync()
+  expect(kept()).toEqual([])
+  expect(loops.get('a')).toBeNull()
+  // still missing, so nothing may drop it later
+  clock += 5 * MINUTE
+  await sync()
+
+  host.add('a')
+  host.add('b')
+  await sync()
+  expect(kept()).toEqual(['a', 'b'])
+  expect(loops.get('a')).toMatchObject({ link: work, links: [work], summary: { iterations: 3 } })
+  expect(loops.get('b')?.links).toEqual([])
+})
+
+it('keeps nothing but the link of a loop that is gone, and not even that once a person deletes the runs', async () => {
+  host.add('a', { roles: { worker: { agent: 'claude', model: 'gone-model' }, judge: null } })
+  await sync()
+  loops.link('a', { issueKey: 'manual:SHOP-1', by: 'owner', at: clock, note: 'Its work.' })
+  host.records.clear()
+  await sync()
+  const stored = () => JSON.stringify(db.db.prepare('SELECT * FROM evaluation_states').all())
+  expect(stored()).toContain('manual:SHOP-1')
+  expect(stored()).not.toContain('gone-model')
+  deleteLoops(db, PROJECT)
+  expect(stored()).toBe('[]')
+})

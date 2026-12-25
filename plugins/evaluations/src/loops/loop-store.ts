@@ -22,6 +22,8 @@ const loopStateSchema = z.object({
   readAt: time.catch(0),
   /** The host has it but couldn't read it. What was read before stays. */
   isUnreadable: z.boolean().catch(false),
+  /** A complete list no longer has it. Only its links stay, for when it comes back. */
+  isGone: z.boolean().catch(false),
   /** Oldest first, and never changed. */
   links: z.array(linkSchema).catch([])
 })
@@ -48,7 +50,13 @@ const NEW_LOOP: LoopState = {
   revision: '',
   readAt: 0,
   isUnreadable: false,
+  isGone: false,
   links: []
+}
+
+function storedLoop(loopId: string, state: LoopState): StoredLoop {
+  const link = state.links.at(-1)
+  return { ...state, loopId, link: link?.issueKey ? link : null }
 }
 
 /** A project's loops. They tell nothing about a case, so losing the key must not hide them. */
@@ -101,19 +109,34 @@ export class StoredLoops {
 
   get(loopId: string): StoredLoop | null {
     const stored = this.records.state(this.key(loopId))
-    if (!stored) {
-      return null
-    }
-    const state = loopStateSchema.parse(stored.state)
-    const link = state.links.at(-1)
-    return { ...state, loopId, link: link?.issueKey ? link : null }
+    const loop = stored && storedLoop(loopId, loopStateSchema.parse(stored.state))
+    return loop && !loop.isGone ? loop : null
+  }
+
+  private all(): StoredLoop[] {
+    const { projectKey, records } = this
+    return [
+      ...records.openStates(projectKey, LOOP),
+      ...records.closedStates(projectKey, LOOP)
+    ].flatMap((key) => {
+      const stored = records.state(key)
+      return stored ? [storedLoop(key.stateId, loopStateSchema.parse(stored.state))] : []
+    })
   }
 
   list(): StoredLoop[] {
-    const { projectKey, records } = this
-    return [...records.openStates(projectKey, LOOP), ...records.closedStates(projectKey, LOOP)]
-      .flatMap(({ stateId }) => this.get(stateId) ?? [])
+    return this.all()
+      .filter(({ isGone }) => !isGone)
       .sort((a, b) => (b.summary?.startedAt ?? 0) - (a.summary?.startedAt ?? 0))
+  }
+
+  /** How many loops a person linked to each issue. One that is gone worked on its issue too. */
+  loopsByIssue(): Map<string, number> {
+    const linked = Map.groupBy(
+      this.all().flatMap(({ link }) => link?.issueKey ?? []),
+      (issueKey) => issueKey
+    )
+    return new Map([...linked].map(([issueKey, loops]) => [issueKey, loops.length]))
   }
 
   saveRead(loopId: string, revision: string, summary: LoopState['summary'], at: number): void {
@@ -123,7 +146,8 @@ export class StoredLoops {
         revision,
         readAt: at,
         summary: summary ?? before.summary,
-        isUnreadable: summary === null
+        isUnreadable: summary === null,
+        isGone: false
       }))
     )
   }
@@ -131,8 +155,13 @@ export class StoredLoops {
   /** Only a list that was read to its end can say that a loop is gone. */
   keepOnly(listed: ReadonlySet<string>): void {
     this.whileObserving(() => {
-      for (const { loopId } of this.list()) {
-        if (!listed.has(loopId)) {
+      for (const { loopId, links, readAt } of this.list()) {
+        if (listed.has(loopId)) {
+          continue
+        }
+        if (links.length > 0) {
+          this.change(loopId, readAt, () => ({ ...NEW_LOOP, isGone: true, links }))
+        } else {
           this.records.removeState(this.key(loopId))
         }
       }

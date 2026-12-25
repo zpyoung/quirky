@@ -139,6 +139,56 @@ it('gives no loop the credit for an issue that others worked on too', async () =
   expect(await outcomeOf('b')).toMatchObject({ state: 'unknown', reason: 'issue_shared' })
 })
 
+it('gives no loop the credit for an issue that a deleted loop worked on too', async () => {
+  host.add('a')
+  host.add('b')
+  addIssue('SHOP-1')
+  await act({ action: 'read-now' })
+  await link('a', 'SHOP-1')
+  await link('b', 'SHOP-1')
+  deliver('SHOP-1')
+  host.records.delete('b')
+  await act({ action: 'read-now' })
+  expect(await outcomeOf('b')).toBeUndefined()
+  expect(await outcomeOf('a')).toMatchObject({ state: 'unknown', reason: 'issue_shared' })
+  expect(await link('b', null)).toMatchObject({ problem: 'loop_unknown' })
+})
+
+it('counts a late regression against its loop once, and only if it began within the window', async () => {
+  for (const [loop, issue] of [
+    ['a', 'SHOP-1'],
+    ['b', 'SHOP-2']
+  ]) {
+    host.add(loop)
+    addIssue(issue)
+  }
+  await act({ action: 'read-now' })
+  await link('a', 'SHOP-1')
+  await link('b', 'SHOP-2')
+  const delivered = Date.now()
+  deliver('SHOP-1')
+  vi.setSystemTime(delivered)
+  deliver('SHOP-2')
+  expect((await list()).counts.outcomes).toMatchObject({ confirmed: 2, failed: 0 })
+
+  delivery.clock = Date.now() + 30 * DAY
+  vi.setSystemTime(delivery.clock)
+  delivery.say('SHOP-1', 'regression', 'found', delivered + 2 * DAY)
+  delivery.say('SHOP-2', 'regression')
+  const failed = { state: 'failed', from: 'issue', reason: 'regression' }
+  expect(await outcomeOf('a')).toEqual(failed)
+  expect(await outcomeOf('b')).toMatchObject({ state: 'confirmed' })
+
+  // reading the loop again, or hearing of it twice, adds nothing
+  host.add('a', { revision: 'r2' })
+  await act({ action: 'read-now' })
+  delivery.passDays(1)
+  delivery.say('SHOP-1', 'regression', 'found', delivered + 3 * DAY)
+  expect(await list()).toMatchObject({
+    counts: { loops: 2, outcomes: { confirmed: 1, failed: 1, pending: 0, unknown: 0 } }
+  })
+})
+
 it('gives no credit for something delivered before the loop started', async () => {
   addIssue('SHOP-1')
   deliver('SHOP-1')
