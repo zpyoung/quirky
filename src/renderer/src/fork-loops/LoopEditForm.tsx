@@ -102,7 +102,10 @@ function isConfigKey(key: string): key is EditedKey {
   return Object.hasOwn(EDITED_CONFIG, key)
 }
 
-const CONFIG_KEYS = Object.keys(EDITED_CONFIG).filter(isConfigKey)
+// computed on use, because code that runs at load time would make every edit reload the window
+function configKeys(): EditedKey[] {
+  return Object.keys(EDITED_CONFIG).filter(isConfigKey)
+}
 
 const FIELD_ERROR_BY_PATH: Record<string, FieldError> = {
   'pacing.minutes': 'interval',
@@ -240,7 +243,7 @@ function replacesNewerSetting(
 ): boolean {
   return (
     (patch.name !== undefined && live.name !== seen.name) ||
-    [...CONFIG_KEYS, 'checkpoints' as const].some(
+    [...configKeys(), 'checkpoints' as const].some(
       (key) =>
         Object.hasOwn(patch, key) &&
         !MERGED_KEYS.includes(key) &&
@@ -272,7 +275,7 @@ function editPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): 
     patch.name = name
   }
   const unreadableGoal = hasUnreadableGoal(baseline.config)
-  for (const key of CONFIG_KEYS) {
+  for (const key of configKeys()) {
     if (unreadableGoal && GOAL_KEYS.has(key)) {
       continue
     }

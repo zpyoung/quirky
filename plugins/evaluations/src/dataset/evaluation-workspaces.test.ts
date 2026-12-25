@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -116,11 +124,14 @@ it('reads the same change when it is asked for twice at once', async () => {
   const [first, second, lines] = await Promise.all([
     workspaces.collect(id, participant),
     workspaces.collect(id, participant),
-    workspaces.givenLines(id, participant, ['answer.js'])
+    workspaces.givenLines(id, git(path, 'rev-parse', 'HEAD').trim(), ['answer.js', 'other.js'])
   ])
   expect(first).toMatchObject({ patch: expect.stringContaining('+export const sum = () => 1') })
   expect(second).toEqual(first)
-  expect(lines.get('answer.js')).toBe(1)
+  expect([...lines]).toEqual([
+    ['answer.js', 1],
+    ['other.js', null]
+  ])
   await workspaces.close(id)
 })
 
@@ -192,4 +203,36 @@ it('finds answers that the base or its history already holds', async () => {
     passed: false,
     detail: 'hidden test: docs/copied.md'
   })
+})
+
+it('writes the whole change beside the repository, also when the case marks its files as binary', async () => {
+  const { workspaces } = await open()
+  const { participant } = smallCase('sum', 'defect')
+  const { id, path } = await workspaces.openForParticipant({
+    ...participant,
+    base: {
+      kind: 'files',
+      files: [
+        { path: '.gitattributes', text: '*.js -diff\n' },
+        { path: 'answer.js', text: 'export const sum = () => 0\n' }
+      ]
+    },
+    change: {
+      kind: 'files',
+      files: [
+        { path: 'answer.js', text: 'export const sum = () => 2\n' },
+        { path: 'data.bin', text: 'a\0b' },
+        { path: 'naïve.js', text: 'export {}\n' }
+      ]
+    }
+  })
+  await workspaces.writeChange(id, 'change.diff')
+  const change = readFileSync(join(path, '..', 'change.diff'), 'utf8')
+  expect(change).toContain('--- answer.js\n+++ answer.js\n')
+  expect(change).toContain('-export const sum = () => 0\n+export const sum = () => 2\n')
+  expect(change).toContain('+++ naïve.js\n@@ -0,0 +1 @@\n+export {}\n')
+  expect(change).toContain('Binary files /dev/null and data.bin differ')
+  expect(change).not.toContain('\0')
+  await workspaces.close(id)
+  expect(existsSync(join(path, '..'))).toBe(false)
 })

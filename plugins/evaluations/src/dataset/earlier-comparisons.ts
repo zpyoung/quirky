@@ -4,8 +4,9 @@ import { z } from 'zod'
 const countRow = z.object({ count: z.number() })
 
 /**
- * How many other experiments had a review of one of its cases end before its own last one did. What
- * runs later can't change that, so the count of an experiment that has ended stays the same.
+ * How many other experiments had a review of one of its cases end before its own last one did. One
+ * that never started doesn't count, because nobody saw the case. What runs later can't change that,
+ * so the count of an experiment that has ended stays the same.
  */
 export function countEarlierComparisons(
   db: DatabaseSync,
@@ -24,6 +25,7 @@ export function countEarlierComparisons(
           AND review.experiment_id = used.experiment_id
           AND review.task_id = used.task_id
           AND review.state IN ('completed', 'incomplete')
+          AND review.ran = 1
         WHERE chosen.project_key = ? AND chosen.experiment_id = ?
           AND COALESCE(review.ended_at, 0) < (
             SELECT MAX(own.ended_at) FROM reviewer_reviews own

@@ -5,10 +5,8 @@ import type { CaseFacts, CaseFile, ParticipantInputs } from '../dataset/evaluati
 import type { BehaviorEntry } from './behavior-plan'
 import type { BehaviorRecord } from './behavior-record'
 import type { ReviewPlan } from './review-plan'
-import { reviewerBrief } from './reviewer-brief'
+import { MAX_PROMPT, reviewerBrief } from './reviewer-brief'
 
-/** What `sessions.launch` takes as a prompt. */
-const MAX_BRIEF = 65_536
 /** Shorter answers are found in any code. */
 const MIN_ANSWER = 4
 const WORD = /[\p{L}\p{N}_$]+/gu
@@ -169,7 +167,7 @@ export function checkRecords(
   refuse('brief_too_long', (item) =>
     arms.some((arm) => {
       const record = (arm.evidence && recordOf(item)) ?? null
-      return reviewerBrief(item.body.participant, arm, { record }).length > MAX_BRIEF
+      return reviewerBrief(item.body.participant, arm, { record }).length > MAX_PROMPT
     })
   )
 }

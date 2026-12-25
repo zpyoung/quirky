@@ -1,6 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises'
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -16,6 +26,12 @@ import {
 
 const MAX_SUBMISSION = 256 * 1024
 const CREATE_GRACE_MS = 60_000
+/** How long a review keeps its workspace after its time, while nobody can tell that it ended. */
+const RELEASE_GRACE_MS = 5 * 60_000
+/** While the Mac slept, a chat's time ran out but its agent stood still. The host needs this to end it. */
+const WAKE_GRACE_MS = 2 * 60_000
+/** When a reviewer without time was first seen, on a clock that nobody can set. */
+const overdueSince = new Map<string, number>()
 const workspaceRow = z.object({
   project_key: z.string(),
   workspace_id: z.string(),
@@ -50,7 +66,8 @@ export const newWorkspaceId = () => `workspace-${randomUUID()}`
 
 /**
  * Hidden tests must be readable while they run, and agents run as the same user. So a participant's
- * workspace and an evaluator's never exist at the same time, in any project.
+ * workspace and an evaluator's never exist at the same time, in any project. Only the folder of a
+ * reviewer that must have left may still be there.
  */
 export class EvaluationWorkspaces {
   constructor(
@@ -85,6 +102,39 @@ export class EvaluationWorkspaces {
     }
   }
 
+  /** Puts the change beside the repository, for a participant without Git. Null if it is empty. */
+  async writeChange(id: string, name: string): Promise<string | null> {
+    const directory = this.directory(id)
+    if (!directory) {
+      throw new DatasetProblem('workspace_closed')
+    }
+    const plain = ['--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-prefix']
+    const git = ['-c', 'core.quotePath=false', '--literal-pathspecs', 'diff', ...plain]
+    const diff = (options: string[], paths: string[] = []) =>
+      isolatedGit([...git, ...options, 'HEAD~1', 'HEAD', '--', ...paths], {
+        cwd: join(directory, 'repository')
+      })
+    // The case's own attributes could hide a text file as binary.
+    const withoutBinary = async (paths?: string[]) => {
+      const text = await diff(['--text'], paths)
+      return text.includes('\0') ? null : text
+    }
+    let change = await withoutBinary()
+    if (change === null) {
+      const paths = (await diff(['--name-only', '-z'])).split('\0').filter(Boolean)
+      const parts: string[] = []
+      for (const path of paths) {
+        parts.push((await withoutBinary([path])) ?? (await diff([], [path])))
+      }
+      change = parts.join('')
+    }
+    if (!change) {
+      return null
+    }
+    await writeFile(join(directory, name), change, { flag: 'wx' })
+    return change
+  }
+
   /** Reads what the participant changed and deletes its workspace. Null means no change. */
   async submit(id: string, inputs: ParticipantInputs): Promise<CaseChange | null> {
     try {
@@ -117,28 +167,30 @@ export class EvaluationWorkspaces {
     return patch ? { kind: 'patch', patch } : null
   }
 
-  /** How many lines each path had when the participant got it, or null without such a file. */
+  /**
+   * How many lines each path had at the commit a reviewer got, or null without such a file. Reads
+   * the reviewer's own folder, because the project's repository may be gone by now.
+   */
   async givenLines(
     id: string,
-    inputs: ParticipantInputs,
+    commit: string,
     paths: readonly string[]
   ): Promise<Map<string, number | null>> {
     const directory = this.directory(id)
     if (paths.length === 0 || !directory) {
       return new Map()
     }
-    return this.withFresh(directory, inputs, async (cwd) => {
-      const listed = await isolatedGit(['ls-tree', '-r', '-z', '--name-only', 'HEAD'], { cwd })
-      const given = new Set(listed.split('\0'))
-      const lines = new Map<string, number | null>()
-      for (const path of new Set(paths)) {
-        const text = given.has(path)
-          ? await isolatedGit(['cat-file', 'blob', `HEAD:${path}`], { cwd })
-          : null
-        lines.set(path, text === null ? null : text.replace(/\n$/, '').split('\n').length)
-      }
-      return lines
-    })
+    const cwd = join(directory, 'repository')
+    const listed = await isolatedGit(['ls-tree', '-r', '-z', '--name-only', commit], { cwd })
+    const given = new Set(listed.split('\0'))
+    const lines = new Map<string, number | null>()
+    for (const path of new Set(paths)) {
+      const text = given.has(path)
+        ? await isolatedGit(['cat-file', 'blob', `${commit}:${path}`], { cwd })
+        : null
+      lines.set(path, text === null ? null : text.replace(/\n$/, '').split('\n').length)
+    }
+    return lines
   }
 
   /** A file a participant left beside its repository, or null. Links and large files are refused. */
@@ -159,6 +211,7 @@ export class EvaluationWorkspaces {
     const row = this.open().find((item) => item.workspace_id === id)
     if (row) {
       await removeFolder(row.path)
+      overdueSince.delete(id)
       this.store.db
         .prepare(
           'UPDATE dataset_workspaces SET removed_at = ? WHERE project_key = ? AND workspace_id = ?'
@@ -178,20 +231,56 @@ export class EvaluationWorkspaces {
   }
 
   /**
-   * Deletes what a crash left behind. Call it only when this process has nothing open. A review that
-   * may still be running keeps its workspace until its time is up, and a person's open attempt keeps
-   * its folder for good, because it may hold work.
+   * Deletes what a crash left behind. Call it only when this process has nothing open. A review keeps
+   * its workspace until it is settled, because its reply may be waiting, and a person's open attempt
+   * keeps its folder for good, because it may hold work.
    */
   async removeAbandoned(): Promise<void> {
-    const inUse = this.store.db.prepare(
-      `SELECT 1 FROM reviewer_reviews
-         WHERE workspace_id = ? AND state = 'running' AND deadline_at > ?`
-    )
     for (const { workspace_id: id } of this.open()) {
-      if (!inUse.get(id, Date.now()) && !this.isAttempt(id, true)) {
+      if (this.reviewerIn(id) === null && !this.isAttempt(id, true)) {
         await this.close(id)
       }
     }
+  }
+
+  /** Whether a reviewer in any project may still be at work. */
+  mayHaveReviewer(): boolean {
+    return this.open('participant').some(
+      ({ workspace_id: id }) => this.reviewerIn(id) === 'at-work'
+    )
+  }
+
+  /** Whether a running review is so long over its time that its agent can't be there any more. */
+  reviewerHasLeft(id: string): boolean {
+    return this.reviewerIn(id) === 'gone'
+  }
+
+  /** By its time alone, because nobody follows a review whose project was taken back. */
+  private reviewerIn(id: string): 'at-work' | 'gone' | null {
+    const row = this.store.db
+      .prepare(
+        `SELECT deadline_at > ? AS hasTime FROM reviewer_reviews
+           WHERE workspace_id = ? AND state = 'running'`
+      )
+      .get(Date.now() - RELEASE_GRACE_MS, id)
+    if (!row) {
+      return null
+    }
+    if (row.hasTime === 1) {
+      overdueSince.delete(id)
+      return 'at-work'
+    }
+    const since = overdueSince.get(id) ?? performance.now()
+    overdueSince.set(id, since)
+    return performance.now() - since < WAKE_GRACE_MS ? 'at-work' : 'gone'
+  }
+
+  private isOccupied({ workspace_id: id, path, at }: z.infer<typeof workspaceRow>): boolean {
+    const reviewer = this.reviewerIn(id)
+    // The system may clear its temporary folder, but a new row's folder may not exist yet.
+    return reviewer === null
+      ? existsSync(path) || Date.now() - at < CREATE_GRACE_MS
+      : reviewer === 'at-work'
   }
 
   /** Deletes the folders of attempts that were taken or whose case was erased. */
@@ -246,8 +335,7 @@ export class EvaluationWorkspaces {
     const path = join(await realpath(tmpdir()), `quirky-${id}`)
     this.store.transaction(() => {
       const other = this.open(audience === 'evaluator' ? 'participant' : 'evaluator')
-      // The system may clear its temporary folder, but a new row's folder may not exist yet.
-      if (other.some(({ path, at }) => existsSync(path) || Date.now() - at < CREATE_GRACE_MS)) {
+      if (other.some((row) => this.isOccupied(row))) {
         throw new DatasetProblem(audience === 'evaluator' ? 'participant_at_work' : 'tests_running')
       }
       this.store.db

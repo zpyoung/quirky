@@ -1,38 +1,86 @@
+import { rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { Context } from '@quirky/plugin-sdk'
-import { addedCosts, usageSessionId } from '@quirky/plugin-sdk/agent-usage'
 import { DatasetProblem } from '../dataset/case-store'
 import type { HostFolders } from '../dataset/evaluation-workspaces'
-import type { Spend } from './review-plan'
+import {
+  isSameModel,
+  millisecondsOf,
+  reportFromReply,
+  reviewFromChat,
+  spendFromChat
+} from './chat-review'
+import { hostAnswer } from './host-answer-limit'
+import { reviewSpendLimit, type ReviewPlan } from './review-plan'
 import type { Reviewer } from './reviewer'
+import { REPORT_FILE } from './reviewer-brief'
 
-type SessionPorts = Pick<Context, 'sessions' | 'workspaces' | 'agentUsage'>
+type SessionPorts = Pick<Context, 'sessions' | 'workspaces' | 'contracts'>
 
-/** What a comparison needs the host to hold a reviewer to. */
-const NEEDED = ['model', 'effort', 'tools', 'writes', 'personal-settings', 'spend'] as const
-type Need = (typeof NEEDED)[number]
+/** What a comparison needs the host to hold a reviewer to, and the contracts that do. */
+const HELD_BY = {
+  model: ['sessions'],
+  effort: ['sessions'],
+  tools: ['sessions.chats', 'sessions.readOnly'],
+  writes: ['sessions.chats', 'sessions.readOnly'],
+  'personal-settings': ['sessions.chats', 'sessions.readOnly'],
+  spend: ['sessions.chats', 'sessions.limits']
+} as const satisfies Record<string, readonly string[]>
 
-/**
- * What the published contracts enforce, by name and version. `sessions@1` passes a model and an
- * effort on. It can't limit tools or writes, or leave out the user's own instructions, skills and
- * plugins, and `agentUsage@1` leaves out agents that run in a plugin's own folder. List a contract
- * here only once the host enforces what it adds.
- */
-const ENFORCED: Readonly<Record<string, readonly Need[]>> = {
-  'sessions@1': ['model', 'effort']
-}
+const AGENT = 'claude'
+/** The most that a host holds one chat to. */
+const MAX_COST_MICROS = 1_000_000_000n
+const TOOLS = ['Read', 'Grep', 'Glob']
+/** The same for every review, because other agents can read the titles of chats. */
+const TITLE = 'Reviewer comparison'
 
 /** Why the host can't run a matched reviewer. Any reason refuses the arm: advice is no isolation. */
-export function sessionRefusals(contracts: Readonly<Record<string, number>>): Need[] {
-  const enforced = new Set(
-    Object.entries(contracts).flatMap(([name, version]) => ENFORCED[`${name}@${version}`] ?? [])
+export function sessionRefusals(contracts: Readonly<Record<string, number>>): string[] {
+  return Object.entries(HELD_BY)
+    .filter(([, names]) => names.some((name) => contracts[name] !== 1))
+    .map(([need]) => need)
+}
+
+/** Refuses what the host would refuse later, or run differently for each reviewer. */
+export function assertLivePlan({ arms, budget }: ReviewPlan): void {
+  for (const { id, agent, tools } of arms) {
+    if (agent !== AGENT) {
+      throw new DatasetProblem('live_agent', id)
+    }
+    if (tools.join() !== TOOLS.join()) {
+      throw new DatasetProblem('live_tools', id)
+    }
+  }
+  const { maxSpend, maxReviews } = budget
+  const share = maxSpend ? reviewSpendLimit(maxSpend.micros, maxReviews) : 0n
+  if (maxSpend?.currency !== 'USD' || share < 1n || share > MAX_COST_MICROS) {
+    throw new DatasetProblem('live_budget')
+  }
+}
+
+/** A contract says what a host can do. This asks whether it will do it for this plugin and agent. */
+export async function assertReadOnlyAccess(
+  { sessions }: SessionPorts,
+  projectKey: string
+): Promise<void> {
+  const support = await hostAnswer(sessions.accessSupport({ projectKey, agent: AGENT })).catch(
+    (error: unknown) => {
+      console.error('Could not ask how reviewers are contained', error)
+      return null
+    }
   )
-  return NEEDED.filter((need) => !enforced.has(need))
+  const tools = support?.readOnlyTools?.toSorted().join()
+  if (!support?.isolated || tools !== TOOLS.toSorted().join()) {
+    throw new DatasetProblem('access_not_limited', support?.reason ?? null)
+  }
 }
 
 export function sessionFolders({ workspaces }: SessionPorts, projectKey: string): HostFolders {
   return {
     async create(name) {
-      const made = await workspaces.createFolder({ operationId: name, projectKey, name })
+      const made = await hostAnswer(
+        workspaces.createFolder({ operationId: name, projectKey, name })
+      )
       if (made.status === 'refused') {
         throw new DatasetProblem('workspace_refused', made.reason)
       }
@@ -41,72 +89,107 @@ export function sessionFolders({ workspaces }: SessionPorts, projectKey: string)
   }
 }
 
-const STARTING_MS = 60_000
+/** When each reply without a time was first seen, so its charge can still arrive. */
+const untimedReplies = new Map<string, number>()
 
-/** One fresh agent session for each review. The caller holds it to the budget and stops it. */
+function untimedSince(sessionId: string, now: number): number {
+  const since = untimedReplies.get(sessionId) ?? now
+  untimedReplies.set(sessionId, since)
+  return since
+}
+
+/** One fresh read-only chat for each review. The caller holds it to the budget and stops it. */
 export function sessionReviewer(
-  { sessions, agentUsage }: SessionPorts,
+  { sessions, contracts }: SessionPorts,
   projectKey: string,
-  /** When the report was written, or null without one. */
-  reportedAt: (directory: string) => Promise<number | null>,
   now: () => number = Date.now
 ): Reviewer {
-  const spendOf = async (sessionId: string): Promise<Spend> => {
-    const { samples, coverage } = await agentUsage.session({
-      projectKey,
-      sessionId: usageSessionId(projectKey, sessionId)
-    })
-    const currency = samples[0]?.currency ?? null
-    const added = addedCosts(samples).filter((micros) => micros !== null)
-    const isKnown =
-      coverage === 'complete' &&
-      added.length === samples.length &&
-      samples.every((sample) => sample.currency === currency)
-    return isKnown && currency !== null
-      ? { currency, micros: added.reduce((sum, micros) => sum + micros, 0n).toString() }
-      : null
-  }
+  const spendOf = (sessionId: string) =>
+    hostAnswer(sessions.readChat({ projectKey, sessionId })).then(spendFromChat, () => null)
   return {
-    async start({ operationId, arm, brief, hostWorkspaceId }) {
+    async start({ operationId, arm, brief, hostWorkspaceId, limits: { activeMs, costMicros } }) {
       if (!hostWorkspaceId) {
         return { refused: 'workspace_refused' }
       }
-      const launched = await sessions.launch({
-        operationId,
-        projectKey,
-        workspaceId: hostWorkspaceId,
-        agent: arm.agent,
-        model: arm.model,
-        effort: arm.effort,
-        prompt: brief
-      })
-      if (launched.status === 'refused') {
+      if (sessionRefusals(contracts).length > 0) {
         return { refused: 'launch_refused' }
       }
-      const { sessionId, model, promptDelivered } = launched
-      if (model !== arm.model) {
-        return { sessionId, problem: 'model_differs' }
+      const started = await hostAnswer(
+        sessions.startChat({
+          operationId,
+          projectKey,
+          workspaceId: hostWorkspaceId,
+          agent: AGENT,
+          model: arm.model,
+          effort: arm.effort,
+          title: TITLE,
+          prompt: brief,
+          limits: { activeMs, ...(costMicros !== null && { costMicros }) },
+          access: 'read-only'
+        })
+      ).catch((error: unknown) => {
+        console.error('Could not tell whether a reviewer started', error)
+        return null
+      })
+      // The host doesn't say what happened to the review that has this ID.
+      const isReused = started?.status === 'refused' && started.code === 'operation_reused'
+      if (!started || isReused) {
+        return { isUnknown: true }
       }
-      return { sessionId, problem: promptDelivered === false ? 'prompt_not_delivered' : null }
+      if (started.status === 'refused') {
+        console.error('Quirky refused to start a reviewer', started.code, started.reason)
+        return { refused: 'launch_refused' }
+      }
+      const { sessionId, startedAt, model, promptDelivered } = started
+      const problem = promptDelivered === false ? 'prompt_not_delivered' : null
+      return {
+        sessionId,
+        startedAt: millisecondsOf(startedAt),
+        problem: model !== null && !isSameModel(arm.model, model) ? 'model_differs' : problem
+      }
     },
-    async poll(sessionId, { directory, startedAt }) {
-      const { state } = await sessions.inspect({ projectKey, sessionId })
-      const reported = await reportedAt(directory)
-      // Nobody may have looked for a while, so the report tells better when the review ended.
-      const durationMs = Math.max(0, (reported ?? now()) - startedAt)
-      // An agent is idle before it reads its prompt as well as after its report.
-      const isStarting = state === 'idle' && reported === null && durationMs < STARTING_MS
-      if (state === 'active' || isStarting) {
-        return { state: 'running' }
+    async poll(sessionId, { operationId, arm, directory, isLastLook }) {
+      const asked = { operationId, model: arm.model }
+      const chat = await hostAnswer(sessions.readChat({ projectKey, sessionId }))
+      const at = now()
+      const isUntimed =
+        chat.found &&
+        chat.newestTurn !== null &&
+        chat.newestTurn.outcome !== 'running' &&
+        chat.newestTurn.finishedAt === null
+      const review = reviewFromChat(chat, {
+        asked,
+        now: at,
+        repliedAt: isUntimed ? untimedSince(sessionId, at) : null,
+        isLastLook
+      })
+      if (review.state !== 'ended') {
+        return review
       }
-      return state === 'waiting'
-        ? { state: 'incomplete', reason: 'asked_for_input', durationMs }
-        : { state: 'ended', durationMs }
+      const { durationMs } = review
+      const answer = await hostAnswer(sessions.readReply({ projectKey, sessionId }))
+      if (!answer.found) {
+        return { state: 'incomplete', reason: 'session_lost', durationMs }
+      }
+      const read = reportFromReply(answer.reply, asked)
+      if ('reason' in read) {
+        return { state: 'incomplete', reason: read.reason, durationMs }
+      }
+      if (directory) {
+        const path = join(directory, REPORT_FILE)
+        // Whatever is there didn't come from this reply.
+        await rm(path, { recursive: true, force: true })
+        await writeFile(path, read.report, { flag: 'wx' })
+      }
+      return { state: 'ended', durationMs }
     },
     async stop(sessionId, operationId) {
-      await sessions.stop({ operationId, projectKey, sessionId })
+      untimedReplies.delete(sessionId)
+      // Stopping can cut off a charge that is known now.
+      const spend = await spendOf(sessionId)
+      await hostAnswer(sessions.stop({ operationId: `${operationId}:stop`, projectKey, sessionId }))
       // The host doesn't report tokens.
-      return { spend: await spendOf(sessionId), tokens: null }
+      return { spend: spend ?? (await spendOf(sessionId)), tokens: null }
     }
   }
 }

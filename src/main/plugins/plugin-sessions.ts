@@ -66,7 +66,11 @@ import {
   startAuthorizedSession,
   type StartScope
 } from './plugin-session-authorized-starts'
-import { directoryWorkspaces, hasSessionGrant } from './plugin-session-project-scope'
+import {
+  directoryWorkspaces,
+  hasSessionGrant,
+  requireSessionGrant
+} from './plugin-session-project-scope'
 import { sessionWorkspace, type ProjectWorkspaces } from './plugin-session-workspaces'
 
 export type ContinueRefusal = Extract<SessionContinueChatResult, { status: 'refused' }>
@@ -167,6 +171,7 @@ function requireSessions(plugin: ValidDiscoveredPlugin): void {
 const launchStarts = {
   result: sessionLaunchResult,
   reusedCode: 'launch_failed',
+  comparesEveryRepeat: false,
   isRememberedOnceStopped: false
 }
 
@@ -174,6 +179,7 @@ const launchStarts = {
 const chatStarts = {
   result: sessionStartChatResult,
   reusedCode: 'operation_reused',
+  comparesEveryRepeat: true,
   isRememberedOnceStopped: true
 }
 
@@ -238,31 +244,25 @@ export async function dispatchScopedSessionOperation(
     case 'sessions.readChat': {
       requireSessions(plugin)
       const params = sessionReadChatParams.parse(input)
-      if (!hasSessionGrant(plugin, params.projectKey, grants)) {
-        throw new Error('scope_denied')
-      }
+      requireSessionGrant(plugin, params.projectKey, check, grants)
       const res = await port.readChat(plugin.pluginKey, params)
-      check()
+      requireSessionGrant(plugin, params.projectKey, check, grants)
       return sessionReadChatResult.parse(res)
     }
     case 'sessions.readReply': {
       requireSessions(plugin)
       const params = sessionReadReplyParams.parse(input)
-      if (!hasSessionGrant(plugin, params.projectKey, grants)) {
-        throw new Error('scope_denied')
-      }
+      requireSessionGrant(plugin, params.projectKey, check, grants)
       const res = await port.readReply(plugin.pluginKey, params)
-      check()
+      requireSessionGrant(plugin, params.projectKey, check, grants)
       return sessionReadReplyResult.parse(res)
     }
     case 'sessions.accessSupport': {
       requireSessions(plugin)
       const params = sessionAccessSupportParams.parse(input)
-      if (!hasSessionGrant(plugin, params.projectKey, grants)) {
-        throw new Error('scope_denied')
-      }
+      requireSessionGrant(plugin, params.projectKey, check, grants)
       const res = await port.accessSupport(params.agent)
-      check()
+      requireSessionGrant(plugin, params.projectKey, check, grants)
       return sessionAccessSupportResult.parse(res)
     }
     case 'sessions.stop': {

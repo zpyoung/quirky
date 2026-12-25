@@ -64,6 +64,18 @@ it('describes what a third reviewer adds to two, over the same rounds', () => {
   })
 })
 
+it('calls a cost an estimate also when another charge is unknown', () => {
+  const spend = { currency: 'USD', micros: '100000', quality: 'estimated' as const }
+  const charged = reviews.map((review) => ({
+    ...review,
+    spend: review.taskId === 'clean-4' ? null : spend
+  }))
+  expect(comparePanels(cases, ['a', 'b'], 'c', charged, settled).added.perCatch).toMatchObject({
+    state: 'provisional',
+    isEstimated: true
+  })
+})
+
 it('leaves a round out for everyone when one reviewer didn’t finish it, and says so', () => {
   const stalled = reviews.map((review) =>
     review.armId === 'b' && review.taskId === 'defect-3'

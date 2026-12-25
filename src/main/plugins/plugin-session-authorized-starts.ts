@@ -13,7 +13,7 @@ import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import type { RequestScope } from './plugin-requests'
-import { hasSessionGrant, projectWorkspaces } from './plugin-session-project-scope'
+import { projectWorkspaces, requireSessionGrant } from './plugin-session-project-scope'
 import { sessionWorkspace } from './plugin-session-workspaces'
 import type { ContinueRefusal, SessionsPort } from './plugin-sessions'
 
@@ -61,6 +61,8 @@ type StartKind<Result> = {
   result: z.ZodType<Result>
   /** Refuses an operation that already started a session with different settings. */
   reusedCode: string
+  /** Without a lease, `sessions.launch` answers its first session whatever the repeat asks for. */
+  comparesEveryRepeat: boolean
   isRememberedOnceStopped: boolean
 }
 
@@ -84,7 +86,7 @@ export function startAuthorizedSession<Result extends StartResult>(
 /** The grant, lease and child checks, before and after. Stops an agent it started if access was lost meanwhile. */
 async function startInScope<Result extends StartResult>(
   params: SessionLaunchParams,
-  { result, reusedCode, isRememberedOnceStopped }: StartKind<Result>,
+  { result, reusedCode, comparesEveryRepeat, isRememberedOnceStopped }: StartKind<Result>,
   scope: StartScope,
   start: (resolved: SessionLaunchParams) => Promise<Started<Result>>
 ): Promise<Result> {
@@ -96,12 +98,13 @@ async function startInScope<Result extends StartResult>(
     return refuse('scope_denied', childProblem)
   }
   const loops = scope.loopWork?.host ?? null
+  const refusesOtherSettings = Boolean(params.leaseId) || comparesEveryRepeat
   const recorded =
-    params.leaseId || loops
+    refusesOtherSettings || loops
       ? await port.recordedLaunch?.(plugin.pluginKey, resolved, params.projectKey)
       : undefined
   check()
-  if (params.leaseId && recorded === 'mismatch') {
+  if (refusesOtherSettings && recorded === 'mismatch') {
     return refuse(reusedCode, 'This operation already started a session with different settings.')
   }
   const { leaseId } = params
@@ -214,9 +217,7 @@ export async function continueAuthorizedChat(
 ): Promise<SessionContinueChatResult> {
   const { plugin, port, leases, check, grants, childTasks } = scope
   const { projectKey, sessionId, operationId, leaseId } = params
-  if (!hasSessionGrant(plugin, projectKey, grants)) {
-    throw new Error('scope_denied')
-  }
+  requireSessionGrant(plugin, projectKey, check, grants)
   const admission: { launched: SessionLaunchParams | null; paid: NestedRun | null } = {
     launched: null,
     paid: null
@@ -283,7 +284,7 @@ export async function continueAuthorizedChat(
   const { launched } = admission
   // Without an admission an earlier call sent it, and only its answer was asked for.
   if (result.status === 'refused' || !launched) {
-    check()
+    requireSessionGrant(plugin, projectKey, check, grants)
     return result
   }
   try {
