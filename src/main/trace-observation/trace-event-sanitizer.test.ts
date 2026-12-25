@@ -48,9 +48,9 @@ function leaves(value: unknown, path = '', rebuild = (next: unknown): unknown =>
   return [{ path, replace: rebuild }]
 }
 
-/** What the graph says about outcomes and order, without the names. */
+/** What the graph says about outcomes, without the names. Attempts are listed by name, so by facts here. */
 function graphFacts(events: TrajectoryEvent[]) {
-  return projectTrajectory(events).attempts.map(({ origin, outcome, nodes, gaps }) => ({
+  const attempts = projectTrajectory(events).attempts.map(({ origin, outcome, nodes, gaps }) => ({
     origin: origin && 'kind' in origin ? origin.kind : origin,
     outcome,
     nodes: nodes
@@ -66,6 +66,7 @@ function graphFacts(events: TrajectoryEvent[]) {
       .toSorted(),
     gaps: gaps.map(({ reason }) => reason).toSorted()
   }))
+  return attempts.map((attempt) => JSON.stringify(attempt)).toSorted()
 }
 
 describe('trace event sanitizer', () => {
