@@ -696,7 +696,9 @@ describe('when the work keeps changing', () => {
     expect((await f.reviewAt(runId)).outcome).toBe('needs-approval')
     expect(f.ranFor).toHaveLength(runs)
     expect(f.cards(runId)).toMatchObject([{ kind: 'rechecks-exhausted', state: 'pending' }])
-    expect(f.lastBody()).toContain('Its check has already run again 1 time')
+    expect(f.lastBody()).toContain(
+      'Fix failed at bbbbbbbb, but service is now at cccccccc. Its check has already run again 1 time'
+    )
     return { f, runId }
   }
 
