@@ -47,8 +47,8 @@ export class LoopObjectiveRunner {
   private input: string | null | undefined = undefined
   /** Stands in for a tree id in a folder, where nothing can prove a later state is the same. */
   private folderInput = ''
-  /** The attempt that left `folderInput` behind; null when nobody vouches for it, as after a pause. */
-  private folderLeftBy: Attempt | null = null
+  /** The attempt that left what no tree can show; null when nobody vouches for it, as after a pause. */
+  private leftBy: Attempt | null = null
   private lastAssistantMessage: string | undefined = undefined
   /** Read once per round: a waiting loop decides every second, and only this runner adds any. */
   private recorded: LoopObservation[] | null = null
@@ -74,7 +74,7 @@ export class LoopObjectiveRunner {
     this.attemptsSince = this.now()
     this.lastAssistantMessage = undefined
     this.usageLimit = null
-    this.workspaceMayHaveChanged(reviewed)
+    this.workspaceMayHaveChanged(this.recorder?.restoredAfter(reviewed) ? null : reviewed)
   }
 
   async iterationSending(ctx: IterationContext): Promise<void> {
@@ -295,7 +295,7 @@ export class LoopObjectiveRunner {
   private workspaceMayHaveChanged(leftBy: Attempt | null): void {
     this.input = undefined
     this.folderInput = `session:${randomUUID()}`
-    this.folderLeftBy = leftBy
+    this.leftBy = leftBy
   }
 
   private async measureInput(): Promise<string | null> {
@@ -342,10 +342,13 @@ export class LoopObjectiveRunner {
     if (!targets || input === null) {
       return false
     }
-    const { tree } = parseWorkspaceInput(input)
-    if (tree === null) {
-      const leftBy = this.folderLeftBy
-      return leftBy?.n === iteration.n && leftBy.attempt === iteration.attempt
+    const { tree, outputs } = parseWorkspaceInput(input)
+    if (tree === null || outputs !== null) {
+      const { leftBy } = this
+      const untouched = leftBy?.n === iteration.n && leftBy.attempt === iteration.attempt
+      if (tree === null || !untouched) {
+        return untouched
+      }
     }
     const changedFiles =
       iteration.treeAfter === null
