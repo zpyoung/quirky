@@ -52,7 +52,7 @@ const KIND_AGNOSTIC_INTERVENTION_VOCABULARY = KIND_AGNOSTIC_VOCABULARY_LINES.joi
 
 function kindAgnosticVocabularyFor(deviation: Deviation): string {
   if (deviation.kind === 'worker-question') {
-    return `${KIND_AGNOSTIC_INTERVENTION_VOCABULARY}\nThis deviation is worker question ${JSON.stringify(deviation.messageId)}; answer it with answer-worker naming that messageId.`
+    return `${KIND_AGNOSTIC_INTERVENTION_VOCABULARY}\nThis deviation is worker question ${JSON.stringify(deviation.messageId)}; answer it with answer-worker naming that messageId. continue is rejected while the question is open.`
   }
   if (deviation.kind === 'worker-escalation') {
     return [
