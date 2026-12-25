@@ -956,6 +956,59 @@ describe('PipelineEngine reviewer verdicts recorded through stage_verdict', () =
     }
   })
 
+  it('records a locked test on the host of the project that holds it', async () => {
+    const { db, engine, scope } = setupEngine({
+      async runSnapshot() {
+        return {
+          status: 'completed',
+          exitCode: 1,
+          timedOut: false,
+          stdout: '1 test failed',
+          stderr: '',
+          headBefore: 'a'.repeat(40),
+          headAfter: 'a'.repeat(40),
+          sourceChanged: false,
+          durationMs: 20
+        }
+      }
+    })
+    try {
+      const { runId } = await engine.apply('project:p1', {
+        scopeId: 'ws_1',
+        pipelineId: 'bug-fix',
+        operationId: 'op-locked-test-host'
+      })
+      const fetched = await scope.get('project:p1', 'ws_1')
+      if (!fetched.found) {
+        throw new Error('Expected the seeded workstream')
+      }
+      const [first] = fetched.snapshot.members
+      vi.spyOn(scope, 'get').mockResolvedValue({
+        ...fetched,
+        snapshot: {
+          ...fetched.snapshot,
+          members: [
+            first!,
+            { ...first!, memberKey: 'repo-b', workspaceId: 'worktree:wt-b', hostId: 'ssh:build' }
+          ]
+        }
+      })
+      const reproduced = await engine.advanceStage('project:p1', {
+        runId,
+        stageId: 'reproduce',
+        declaredTest: { memberKey: 'repo-b', command: 'sh repro.sh', testFilePath: 'repro.sh' },
+        lockedTestContents: 'exit 1\n'
+      })
+      expect(reproduced.outcome).toBe('passed')
+      expect(reproduced.run?.stages.fix?.lockedTest).toMatchObject({
+        memberKey: 'repo-b',
+        hostId: 'ssh:build'
+      })
+    } finally {
+      db.close()
+    }
+  })
+
   it('checks a stage again after the scope read that follows its gate failed', async () => {
     const { db, engine, runs, scope, gates } = setupEngine()
     try {

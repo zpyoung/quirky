@@ -1157,6 +1157,13 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "workflow-editor-new-workstream-step",
+      "sourceSha": "2b45354bb07818fa237a329a3c769f6079caca28",
+      "runId": 51750650159,
+      "specs": ["tests/e2e/issue-workflows-automation.spec.ts"],
+      "artifacts": ["issue-workflows-screenshots"]
+    },
+    {
       "id": "evaluations-run-overview",
       "sourceSha": "d2bf7e68c8ba31ef7568b924ebd11d67e0df90e6",
       "runId": 51684641599,
