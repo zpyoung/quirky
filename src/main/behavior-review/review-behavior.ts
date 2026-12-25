@@ -35,11 +35,11 @@ type Resolved = {
   trees: ComparedTrees
 }
 
-/** The two trees a review compares, or why this reader can't have them. */
-async function resolved(
-  { member, comparison }: ReviewedVersions,
-  { plugins, reviews, trees, reader, signal }: ReviewBehaviorHost
-): Promise<Resolved | BehaviorReviewUnavailable> {
+/** The workspace a review is of, or why this reader can't have it. */
+async function readableWorkspace(
+  member: ReviewedVersions['member'],
+  { plugins, reviews, reader }: ReviewBehaviorHost
+): Promise<AnalyzedWorkspace | BehaviorReviewUnavailable> {
   if (!plugins || !reader) {
     return 'not-enabled'
   }
@@ -48,9 +48,17 @@ async function resolved(
     // Everything a device without a grant could learn from is one answer.
     return reader.kind === 'paired-device' ? 'not-enabled' : workspace
   }
-  const refusal = await reviews.refusal(workspace, reader)
-  if (refusal) {
-    return refusal
+  return (await reviews.refusal(workspace, reader)) ?? workspace
+}
+
+/** The two trees a review compares, or why this reader can't have them. */
+async function resolved(
+  { member, comparison }: ReviewedVersions,
+  host: ReviewBehaviorHost
+): Promise<Resolved | BehaviorReviewUnavailable> {
+  const workspace = await readableWorkspace(member, host)
+  if (typeof workspace === 'string') {
+    return workspace
   }
   if (workspace.kind === 'folder') {
     return 'no-versions'
@@ -59,7 +67,7 @@ async function resolved(
     return 'not-pinned'
   }
   try {
-    const found = await trees.read(workspace.path, comparison, signal)
+    const found = await host.trees.read(workspace.path, comparison, host.signal)
     return typeof found === 'string' ? found : { workspace, comparison, trees: found }
   } catch {
     // Git's own message can hold a path.
@@ -110,9 +118,12 @@ export async function readReviewSource(
     return { ok: false }
   }
   const { base, head } = found.trees
-  return readTreeSource(found.workspace.path, (side === 'before' ? base : head).tree, {
-    path,
-    line,
-    endLine
-  })
+  const excerpt = await readTreeSource(
+    found.workspace.path,
+    (side === 'before' ? base : head).tree,
+    { path, line, endLine }
+  )
+  // The owner can take the project or the device away while Git reads.
+  const allowed = typeof (await readableWorkspace(versions.member, host)) !== 'string'
+  return allowed ? excerpt : { ok: false }
 }

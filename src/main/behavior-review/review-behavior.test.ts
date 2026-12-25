@@ -220,6 +220,15 @@ it('reads a cited line from the pinned version, and never a secret', async () =>
   await expect(source({}, null)).resolves.toEqual({ ok: false })
 })
 
+it('withholds lines from a device whose grant ended while they were read', async () => {
+  const { analyzer, source } = harness()
+  analyzer.check
+    .mockResolvedValueOnce({ available: true, revision: 'one' })
+    .mockRejectedValueOnce(new Error('scope_denied'))
+  await expect(source({}, PHONE)).resolves.toEqual({ ok: false })
+  await expect(source({}, PHONE)).resolves.toMatchObject({ ok: true, lines: ['two'] })
+})
+
 it('takes no option, second line or search for a ref', () => {
   const versions = {
     member: TOPIC,
