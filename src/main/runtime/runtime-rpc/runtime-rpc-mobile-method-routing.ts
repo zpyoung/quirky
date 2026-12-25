@@ -205,6 +205,9 @@ export const EXECUTION_HOST_METHODS = [
   'plugins.readProvider',
   'plugins.workflowCatalog',
   'plugins.workflowChanges',
+  'plugins.liveResources.acknowledge',
+  'plugins.liveResources.release',
+  'plugins.liveResources.subscribe',
   'plugins.mobile.catalog',
   'plugins.mobile.panelAction',
   'plugins.mobile.panelClose',
@@ -278,8 +281,10 @@ export const EXECUTION_HOST_METHODS = [
   'worktree.set',
   'worktree.show',
   'worktree.sleep',
-  // The phone only reads the catalog; creating and editing tags stays on the desktop.
-  'worktreeTag.list'
+  // No delete: it is owed to every paired server, and only the desktop records what each still owes.
+  'worktreeTag.create',
+  'worktreeTag.list',
+  'worktreeTag.update'
 ] as const
 
 export const MOBILE_RPC_METHOD_ROUTES: ReadonlyMap<string, MobileRpcMethodRoute> = new Map([

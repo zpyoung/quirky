@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { getDefaultSettings, getDefaultUIState } from '../../shared/constants'
 import type { GlobalSettings } from '../../shared/global-settings-types'
 import type { PersistedUIState } from '../../shared/persisted-ui-state-types'
+import { NO_WORKSPACE_ROW_FILTERS } from '../../shared/workspace-view/workspace-row-filters'
 import { publishWorkspaceViewChanges } from './runtime-workspace-view-change-events'
 
 function fakeStore() {
@@ -53,6 +54,27 @@ describe('publishWorkspaceViewChanges', () => {
       [{ type: 'workspaceViewChanged' }],
       [{ type: 'workspaceViewChanged' }]
     ])
+  })
+
+  it('announces a view saved on any device, so the others list it', () => {
+    const store = fakeStore()
+    const emit = vi.fn()
+    publishWorkspaceViewChanges(store, emit)
+    store.update({
+      savedWorkspaceViews: [
+        {
+          id: 'v1',
+          name: 'Release',
+          starred: true,
+          filters: { ...NO_WORKSPACE_ROW_FILTERS },
+          groupBy: 'repo',
+          sortBy: 'recent',
+          createdAt: 1
+        }
+      ]
+    })
+    store.update({ workspaceViewSections: [{ viewId: 'v1', name: 'Release' }] })
+    expect(emit).toHaveBeenCalledTimes(2)
   })
 
   it('announces a change to the card layout, card style or pinned placement, and nothing else', () => {

@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto')
 const fs = require('node:fs')
 const { homedir } = require('node:os')
 const { dirname, join } = require('node:path')
+const { openGuideExample, requestedGuideExample } = require('./guide-example-publisher.cjs')
 
 const [launchLog, ...args] = process.argv.slice(2)
 const pausedTurnDir = args[0] === '--stub-paused-turn' ? dirname(launchLog) : null
@@ -139,22 +140,28 @@ async function runVisualCli(viewArgs) {
   return result
 }
 
-/** Opens a decision, then, once the spec allows it, revises it twice from version 1 and retries. */
+const SHIP_DECISION = {
+  interaction: { version: 1, mode: 'action', text: 'Ship the release now, or wait a day?' },
+  root: {
+    type: 'stack',
+    children: [
+      { type: 'markdown', props: { text: 'All checks passed.' } },
+      { type: 'button', props: { label: 'Ship now', action: 'ship' } },
+      { type: 'button', props: { label: 'Wait a day', action: 'wait' } }
+    ]
+  }
+}
+
+/** Opens a decision, then, once the spec allows it, revises it twice from version 1 and retries.
+ *  A `decision-form.json` beside the launch log takes the place of the ship decision, in the panel. */
 async function publishDecisionCard() {
-  const spec = (title) =>
-    JSON.stringify({
-      title,
-      interaction: { version: 1, mode: 'action', text: 'Ship the release now, or wait a day?' },
-      root: {
-        type: 'stack',
-        children: [
-          { type: 'markdown', props: { text: 'All checks passed.' } },
-          { type: 'button', props: { label: 'Ship now', action: 'ship' } },
-          { type: 'button', props: { label: 'Wait a day', action: 'wait' } }
-        ]
-      }
-    })
-  const opened = await runVisualCli(['open', '--spec', spec('First plan')])
+  const form = join(dirname(launchLog), 'decision-form.json')
+  const [decision, placement] = fs.existsSync(form)
+    ? [JSON.parse(fs.readFileSync(form, 'utf8')), 'pane']
+    : [SHIP_DECISION, 'inline']
+  const spec = (title) => JSON.stringify({ title, ...decision })
+  const open = ['open', '--spec', spec('First plan'), '--placement', placement]
+  const opened = await runVisualCli(open)
   if (opened.code !== 0) {
     return
   }
@@ -167,7 +174,7 @@ async function publishDecisionCard() {
     runVisualCli(['update', '--id', viewId, '--spec', spec(title), '--expected-version', '1'])
   await update('Latest plan')
   await update('Delayed plan')
-  await runVisualCli(['open', '--spec', spec('First plan'), '--operation-id', operationId])
+  await runVisualCli([...open, '--operation-id', operationId])
 }
 
 async function startTurn(frame) {
@@ -211,6 +218,19 @@ async function startTurn(frame) {
   if (prompt.includes('Publish a decision card')) {
     await publishDecisionCard()
     finishTurn('The decision card is ready.')
+    return
+  }
+  const guideExample = requestedGuideExample(prompt)
+  if (guideExample) {
+    finishTurn(await openGuideExample(guideExample, dirname(launchLog), process.env))
+    return
+  }
+  if (prompt.includes('Show an HTML page')) {
+    fs.writeFileSync(
+      join(process.env.QUIRKY_CHAT_SCRATCH_DIR, 'guide-page.html'),
+      '<!doctype html><title>Guide page</title><p>Drawn by a page of its own.</p>'
+    )
+    finishTurn('::quirky-visual{file="guide-page.html" title="Guide page"}')
     return
   }
   const scenario = join(dirname(launchLog), 'workflow.json')

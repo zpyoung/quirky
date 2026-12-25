@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import type {
+  CandidateStanding,
+  ComparisonReason
+} from '../../packages/plugin-sdk/objective-comparison'
 import { UnmetItemSchema } from './adaptive-observation'
 
 const TimestampMsSchema = z.number().int().nonnegative()
@@ -63,6 +67,34 @@ export const CheckpointCostSchema = z
   })
   .strict()
 export type CheckpointCost = z.infer<typeof CheckpointCostSchema>
+
+/** What a comparison needs from a checkpoint after its observations are pruned. */
+export const CheckpointMeasuresSchema = z
+  .object({
+    version: z.literal(1),
+    /** Null when it wasn't recorded or the readings come from more than one machine. */
+    environment: z.string().nullable(),
+    doubts: z.array(z.enum(['workspace-unknown', 'protected-paths', 'attempt-unfinished'])),
+    /** One entry per number that was tried, so a missing key means nobody tried it. */
+    metrics: z.record(
+      z.string(),
+      z
+        .object({
+          unit: z.string(),
+          readings: z.array(z.number()),
+          /** Why there is none, redacted; null when there is one. */
+          reason: z.string().nullable(),
+          evidence: z.array(z.number().int())
+        })
+        .strict()
+    ),
+    /** The checkpoint this one was restored from, when its files were proven the same. */
+    sameFilesAs: SeqSchema.nullable(),
+    /** False means the spending beside it is a lower bound. */
+    spendingIsKnown: z.boolean()
+  })
+  .strict()
+export type CheckpointMeasures = z.infer<typeof CheckpointMeasuresSchema>
 
 export const LoopCheckpointViewSchema = z
   .object({
@@ -147,10 +179,72 @@ export const LoopRestoreRecordSchema = z
   .strict()
 export type LoopRestoreRecord = z.infer<typeof LoopRestoreRecordSchema>
 
+/** Results that trade one goal for another, and no rule that picks between them. */
+export const LoopResultQuestionSchema = z
+  .object({
+    reason: z.enum(['choice_not_authorized', 'choice_no_longer_valid', 'order_unresolved']),
+    options: z.number().int().nonnegative()
+  })
+  .strict()
+export type LoopResultQuestion = z.infer<typeof LoopResultQuestionSchema>
+
+export type LoopComparedMeasure = {
+  value: number | null
+  /** A null end is open: too few readings to say. */
+  low: number | null
+  high: number | null
+  readings: number
+  needed: number
+  reason: string | null
+}
+
+export type LoopComparedResult = {
+  checkpoint: number
+  /** Earlier measurements of the same files, which this one replaces. */
+  replaces: number[]
+  standing: CandidateStanding
+  selectable: boolean
+  /** The SDK's codes, as `code:subject`. */
+  reasons: ComparisonReason[]
+  dominatedBy: { checkpoint: number; better: string[] }[]
+  tiedWith: number[]
+  uncertainAgainst: number[]
+  measures: Record<string, LoopComparedMeasure>
+  spendingIsKnown: boolean
+}
+
+export type LoopResultComparison = {
+  /** The goal's own metric first. */
+  metrics: {
+    id: string
+    label: string | null
+    unit: string
+    direction: 'increase' | 'decrease'
+    minimumChange: number
+    limit: number | null
+  }[]
+  order: string[] | null
+  baseline: number | null
+  /** Null after a restore, until its files are measured. */
+  current: number | null
+  results: LoopComparedResult[]
+  selection:
+    | {
+        kind: 'selected'
+        checkpoint: number
+        reason: 'user_choice' | 'only_candidate' | 'configured_order' | 'equivalent'
+      }
+    | { kind: 'ask'; reason: LoopResultQuestion['reason']; options: number[] }
+    | { kind: 'none'; reason: string }
+  choice: { checkpoint: number; at: number } | null
+}
+
 export type LoopCheckpointList = {
   checkpoints: LoopCheckpointView[]
   restores: LoopRestoreRecord[]
   effects: LoopExternalEffect[]
+  /** Absent for a goal without trade-offs, and from a host that can't compare. */
+  comparison?: LoopResultComparison
 }
 
 /** Why `reference` may no longer be acted on, or null while it still names the live checkpoint. */

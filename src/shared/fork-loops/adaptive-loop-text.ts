@@ -66,6 +66,7 @@ export const ADAPTIVE_NEXT_STEP_TEXT: Record<AdaptiveNextStepCode, string> = {
   'fix-agent': "Check why the agent can't run, then resume.",
   'fix-measurement': "Fix the check Quirky couldn't run, then resume.",
   'keep-files': 'Resume to keep the current files.',
+  'choose-result': 'Choose the result you prefer.',
   resume: 'Resume when you are ready.',
   measure: 'Quirky is measuring the result.',
   'finish-iteration': 'Quirky measures the result when the agent finishes.',

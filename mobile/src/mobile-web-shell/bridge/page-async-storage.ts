@@ -1,5 +1,6 @@
 import {
   isHostWorkspaceStorageKey,
+  isLaterPageStorageKey,
   isPageStorageKeyForRoute,
   PAGE_STORAGE_MAX_VALUE_CHARS
 } from '../page-storage-keys'
@@ -20,18 +21,20 @@ import {
 type PageStorageWriter = (key: string, value: string | null) => boolean
 
 /** Why a write went nowhere, in the page's own words rather than a boolean. */
-type PageStorageRefusal = 'not-allowed' | 'too-large' | 'not-delivered'
+type PageStorageRefusal = 'not-allowed' | 'too-large' | 'not-delivered' | 'app-too-old'
 
 const REFUSAL_SENTENCES: Record<PageStorageRefusal, string> = {
   'not-allowed': 'this screen was not given that setting to write',
   'too-large': `a stored value may be at most ${String(PAGE_STORAGE_MAX_VALUE_CHARS)} characters`,
-  'not-delivered': 'the app did not take the write'
+  'not-delivered': 'the app did not take the write',
+  'app-too-old': 'this version of the app does not keep that setting'
 }
 
 /**
  * A write the page could not make, as something a screen can put on itself.
  *
- * Raised for one refusal only, `too-large`, and that scope is the whole of ruling 33.4. The real
+ * Raised for `too-large`, and that scope is the whole of ruling 33.4. `app-too-old` joins it for
+ * the later keys only, whose writers all report a failed save. The real
  * AsyncStorage rejects when its store refuses — a value over the row limit is a SQLite error on
  * Android — so rejecting is the module's own contract for a value too big, and the caller that
  * needs it is written for it: the durable send journal, whose composer catches this and answers
@@ -75,6 +78,9 @@ let routePathname = ''
  *  from the shell on demand and may be written. */
 let readWorkspaceKey: ((key: string) => Promise<string | null>) | null = null
 
+/** Whether this shell keeps the later keys; an older one drops the whole write unread. */
+let keepsLaterKeys = false
+
 /** Called once by the entry, before anything renders, with what `init` carried. */
 export function publishPageStorage(
   entries: Readonly<Record<string, string>>,
@@ -82,13 +88,15 @@ export function publishPageStorage(
   forHostId: string,
   forRoutePathname: string,
   forOversizeKeys: readonly string[] = [],
-  forWorkspaceKeyReader: ((key: string) => Promise<string | null>) | null = null
+  forWorkspaceKeyReader: ((key: string) => Promise<string | null>) | null = null,
+  forLaterStorage: Readonly<Record<string, string>> | null = null
 ): void {
   values.clear()
   oversizeKeys = new Set(forOversizeKeys)
-  for (const [key, value] of Object.entries(entries)) {
+  for (const [key, value] of Object.entries({ ...entries, ...forLaterStorage })) {
     values.set(key, value)
   }
+  keepsLaterKeys = forLaterStorage !== null
   write = writer
   hostId = forHostId
   routePathname = forRoutePathname
@@ -111,6 +119,9 @@ function getItem(key: string): Promise<string | null> {
 function accept(key: string, value: string | null): PageStorageRefusal | null {
   if (!isPageStorageKeyForRoute(key, hostId, routePathname, readWorkspaceKey !== null)) {
     return 'not-allowed'
+  }
+  if (isLaterPageStorageKey(key) && !keepsLaterKeys) {
+    return 'app-too-old'
   }
   // The envelope's own bound, imported rather than restated: without it an oversized value is
   // cached here and dropped on the wire, so the page reads back a write no other screen can see.
@@ -149,7 +160,7 @@ function refusalError(
   if (refusal === null) {
     return null
   }
-  if (refusal === 'too-large') {
+  if (refusal === 'too-large' || refusal === 'app-too-old') {
     return new PageStorageRefusedError(key, refusal)
   }
   console.warn('[page-bridge] storage-write-dropped', { key, refusal })

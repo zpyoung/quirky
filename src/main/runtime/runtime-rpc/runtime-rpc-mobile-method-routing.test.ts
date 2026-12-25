@@ -38,6 +38,12 @@ describe('mobile RPC method routing census', () => {
     }
   )
 
+  it('lets the phone create and recolor tags on the owning host, but not delete them', () => {
+    expect(MOBILE_RPC_METHOD_ROUTES.get('worktreeTag.create')).toBe('execution-host')
+    expect(MOBILE_RPC_METHOD_ROUTES.get('worktreeTag.update')).toBe('execution-host')
+    expect(MOBILE_RPC_METHOD_ROUTES.has('worktreeTag.delete')).toBe(false)
+  })
+
   it('keeps ask.register and ask.wait off the phone allowlist', () => {
     expect(MOBILE_RPC_METHOD_ROUTES.has('ask.register')).toBe(false)
     expect(MOBILE_RPC_METHOD_ROUTES.has('ask.wait')).toBe(false)

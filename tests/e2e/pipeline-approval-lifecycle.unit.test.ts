@@ -23,7 +23,8 @@ const manifest = z
   .object({
     contributes: z.object({
       commands: z.array(z.object({ id: z.string() })),
-      provides: z.array(z.object({ handler: z.string() }))
+      provides: z.array(z.object({ handler: z.string() })),
+      liveResources: z.array(z.object({ handler: z.string() }))
     })
   })
   .parse(
@@ -33,7 +34,8 @@ const manifest = z
   )
 const commands = [
   ...manifest.contributes.commands.map((command) => command.id),
-  ...manifest.contributes.provides.map((provider) => provider.handler)
+  ...manifest.contributes.provides.map((provider) => provider.handler),
+  ...manifest.contributes.liveResources.map((resource) => resource.handler)
 ]
 const projectKey = 'project:workday-digest-service'
 const goal =

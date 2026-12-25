@@ -4,6 +4,7 @@ import type { MobileChatRewind } from './use-mobile-chat-rewind'
 import type { MobileInterruptedContinue } from './use-mobile-interrupted-continue'
 import type { MobileChatFollowUpIntent } from './mobile-native-chat-follow-up-preference'
 import type { MobileConsultActions } from './mobile-native-chat-consult-actions'
+import type { MobileDecisionHost } from './decisions/mobile-decision-host-context'
 import type { MobilePeerSession } from './mobile-native-chat-peer-session'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
 import type { MobileSessionView } from '../storage/session-view-preferences'
@@ -73,6 +74,8 @@ export type MobileNativeChatController = {
     actions: MobileConsultActions | null
     peerSession: MobilePeerSession | null | undefined
   } | null
+  /** Structured lane: how the chat's decision cards are answered. */
+  nativeChatDecisions?: MobileDecisionHost | null
   nativeChatAgentWorking: boolean
   nativeChatUsageLimitContinuation?: MobileUsageLimitContinuation
   /** What labels the live turn's one indicator row; null off the structured lane. */

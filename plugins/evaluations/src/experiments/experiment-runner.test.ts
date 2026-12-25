@@ -481,6 +481,20 @@ describe('a clock that is set back', () => {
     expect(outcomeOf(experiment)).toMatchObject({ runs: 6, spent: 600 })
   })
 
+  it('waits a day for a cost, and not until the old time returns', async () => {
+    const experiment = start({ cases: fixtureCases(1) })
+    const { trials } = experiment
+    trials.scriptOf = () => ({ costMicros: null })
+    trials.now += FOREVER
+    await experiment.advance()
+    await experiment.wait()
+    trials.now -= FOREVER
+    const setBackTo = trials.now
+    await experiment.finish(HOUR)
+    expect(trials.now - setBackTo).toBeLessThan(26 * HOUR)
+    expect(outcomeOf(experiment)).toMatchObject({ runs: 2, spent: null, held: 2_000 })
+  })
+
   it('takes no late "unavailable" as proof once the request was sent again', async () => {
     const experiment = start({ cases: fixtureCases(1), limits: limits(1, 1) })
     const { trials } = experiment
@@ -598,7 +612,7 @@ describe('stopping', () => {
     const experiment = start({ cases: fixtureCases(1) })
     const { trials } = experiment
     trials.scriptOf = ({ armId }) => (armId === 'candidate' ? { currency: 'EUR' } : {})
-    await experiment.finish()
+    await experiment.finish(HOUR)
     expect(outcomeOf(experiment)).toMatchObject({ runs: 2, spent: 100, held: 1_000 })
     expect(experiment.codes()).toContain('cost_unknown')
   })
@@ -621,6 +635,91 @@ describe('stopping', () => {
       spentMicros: 300,
       heldMicros: 700
     })
+  })
+})
+
+describe('usage that comes after the end', () => {
+  it('is charged once, and frees the money that the next pairs waited for', async () => {
+    const planned = limits(2, 1)
+    const experiment = start({
+      limits: { ...planned, experiment: { ...planned.experiment, costMicros: 3_500 } }
+    })
+    const { trials, wait } = experiment
+    const knownAt = trials.now + HOUR
+    trials.scriptOf = () => ({ costMicros: trials.now < knownAt ? null : 100 })
+    await experiment.advance()
+    await wait()
+    expect(experiment.states().filter((state) => state === 'recorded')).toHaveLength(2)
+    expect(experimentUsage(experiment.ledger())).toMatchObject({
+      spentMicros: null,
+      heldMicros: 2_000
+    })
+    await experiment.finish(MINUTE)
+    expect(outcomeOf(experiment)).toMatchObject({ runs: 6, spent: 600, held: 0 })
+    expect(experiment.codes()).not.toContain('cost_unknown')
+    expectSound(experiment)
+  })
+
+  it('holds up no verdict once the deadline lets nothing else start', async () => {
+    const planned = limits(2, 1)
+    const experiment = start({
+      limits: {
+        ...planned,
+        experiment: { ...planned.experiment, costMicros: 3_500 },
+        deadlineAt: 1_000_000 + HOUR
+      }
+    })
+    const { trials, wait } = experiment
+    trials.scriptOf = () => ({
+      costMicros: null,
+      result: { status: 'failed', failureReason: 'crashed' }
+    })
+    await experiment.advance()
+    await wait()
+    expect(experiment.verdicts()).toEqual([])
+    await wait(HOUR)
+    expect(experiment.verdicts()).toMatchObject([{ coverage: { completePairs: 1 } }])
+    expect(experiment.ledger().phase).toBe('exhausted')
+  })
+
+  it('is asked about only after the running trials', async () => {
+    const experiment = start()
+    const { trials, key } = experiment
+    trials.scriptOf = () => ({ costMicros: null })
+    await experiment.advance()
+    await experiment.wait()
+    const observe = trials.observe.bind(trials)
+    const asked: string[] = []
+    trials.observe = (reference) => {
+      asked.push(reference)
+      trials.now += MINUTE
+      return observe(reference)
+    }
+    trials.now += POLL_MS
+    await advanceExperiment(records, { launcher: trials, scorer: trials, evaluator }, key, {
+      now: () => trials.now,
+      deadline: trials.now + 1
+    })
+    // the first pair has ended without a cost, and its rows have waited longer
+    expect(asked).toEqual(['run-3'])
+  })
+
+  it('does not delay a verdict that it cannot change', async () => {
+    const experiment = start({ cases: fixtureCases(1) })
+    const { trials, wait } = experiment
+    const knownAt = trials.now + HOUR
+    trials.scriptOf = ({ armId }) =>
+      armId === 'candidate'
+        ? { durationMs: FOREVER, costMicros: trials.now < knownAt ? null : 300 }
+        : {}
+    await experiment.advance()
+    expect(await wait()).toBe('waiting')
+    const before = experiment.verdicts()
+    expect(before).toMatchObject([{ coverage: { completePairs: 1 } }])
+    expect(experiment.codes()).toContain('cost_unknown')
+    await experiment.finish(MINUTE)
+    expect(outcomeOf(experiment)).toMatchObject({ runs: 2, spent: 400, held: 0 })
+    expect(experiment.verdicts()).toEqual(before)
   })
 })
 
@@ -705,12 +804,118 @@ describe('verdicts', () => {
     expect(experiment.codes()).toContain('simulated_evidence')
   })
 
-  it('counts a candidate that always runs out of time as a loss', async () => {
+  it.each([
+    ['is stopped', FOREVER, 0],
+    ['ended before anyone looked', POLL_MS - 1, 0],
+    ['ended a while before its time was reported', POLL_MS - 1, HOUR]
+  ])('counts an overrun as a loss when the trial %s', async (_, durationMs, reportedAfter) => {
     const experiment = wide(20)
-    experiment.trials.scriptOf = (trial) => (isCandidate(trial) ? { durationMs: FOREVER } : {})
+    const { trials } = experiment
+    const knownAt = trials.now + reportedAfter
+    trials.scriptOf = (trial) =>
+      isCandidate(trial) ? { durationMs, isTimeKnown: trials.now >= knownAt } : {}
+    await experiment.finish()
+    expect(experiment.verdicts()).toMatchObject([
+      { outcome: 'rejected', coverage: { completePairs: 20 } }
+    ])
+    expect(experiment.codes()).toContain('metric_worse')
+  })
+
+  it.each([
+    ['reported at once', 0],
+    ['reported an hour later', HOUR]
+  ])('counts a cost over the limit as a loss when it is %s', async (_, reportedAfter) => {
+    const experiment = wide(20)
+    const { trials } = experiment
+    const knownAt = trials.now + reportedAfter
+    trials.scriptOf = (trial) =>
+      isCandidate(trial) ? { costMicros: trials.now >= knownAt ? 1_500 : null } : {}
+    await experiment.finish()
+    expect(experiment.verdicts()).toMatchObject([
+      { outcome: 'rejected', coverage: { completePairs: 20 } }
+    ])
+    expect(experiment.codes()).toContain('metric_worse')
+  })
+
+  it('waits for no cost once the launcher says none will come', async () => {
+    const experiment = wide(20)
+    const { trials } = experiment
+    trials.scriptOf = () => ({ costMicros: null, isUsageFinal: true })
+    const openedAt = trials.now
+    await experiment.finish()
+    expect(experiment.verdicts()).toHaveLength(1)
+    expect(trials.now - openedAt).toBeLessThan(HOUR)
+    expect(outcomeOf(experiment)).toMatchObject({ spent: null, held: 40_000 })
+  })
+
+  it('keeps that word when every later look is lost', async () => {
+    const experiment = wide(1)
+    const { trials, wait } = experiment
+    trials.scriptOf = () => ({ costMicros: null, isUsageFinal: true })
+    trials.isScorerReady = false
+    for (let step = 0; step < 8; step += 1) {
+      await wait()
+    }
+    trials.faultOf = (call) => (call === 'observe' ? 'lose-request' : null)
+    trials.isScorerReady = true
+    const scoredAt = trials.now
+    await experiment.finish()
+    expect(trials.now - scoredAt).toBeLessThan(HOUR)
+  })
+
+  it('waits for the exact cost behind an estimate, also after a lost look', async () => {
+    const experiment = wide(20)
+    const { trials, wait } = experiment
+    let exact = false
+    trials.scriptOf = (trial) => ({
+      ...(isCandidate(trial) ? { costMicros: exact ? 1_500 : 900, isCostEstimated: !exact } : {}),
+      result: scored(isCandidate(trial) ? 1 : 0)
+    })
+    for (let step = 0; step < 60; step += 1) {
+      await wait()
+    }
+    trials.faultOf = (call) => (call === 'observe' ? 'lose-request' : null)
+    await wait(MINUTE)
+    expect(experiment.verdicts()).toEqual([])
+    trials.faultOf = () => null
+    exact = true
     await experiment.finish()
     expect(experiment.verdicts()).toMatchObject([{ outcome: 'rejected' }])
-    expect(experiment.codes()).toContain('metric_worse')
+  })
+
+  it.each([14_500, 15_500])('passes a trial of %i ms that costs its whole limit', async (ms) => {
+    const planned = limits(8, 4)
+    const experiment = wide(20, {
+      trialTimeoutMs: MINUTE,
+      limits: {
+        ...planned,
+        experiment: { ...planned.experiment, activeMs: HOUR },
+        perArm: { ...planned.perArm, activeMs: HOUR },
+        perTrial: { ...planned.perTrial, activeMs: MINUTE }
+      }
+    })
+    experiment.trials.scriptOf = (trial) => ({
+      durationMs: ms,
+      costMicros: 1_000,
+      result: scored(isCandidate(trial) ? 1 : 0)
+    })
+    await experiment.finish()
+    expect(experiment.trials.stops).toEqual([])
+    expect(experiment.verdicts()).toMatchObject([{ outcome: 'eligible' }])
+  })
+
+  it.each([
+    ['time', { isTimeKnown: false }],
+    ['cost', { costMicros: null }],
+    ['cost in this currency', { currency: 'EUR', costMicros: 1_500 }]
+  ])('takes a trial whose %s stays unknown as neither a loss nor a pass', async (_, unknown) => {
+    const experiment = wide(20)
+    experiment.trials.scriptOf = (trial) => (isCandidate(trial) ? unknown : {})
+    await experiment.finish(HOUR)
+    expect(experiment.verdicts()).toMatchObject([
+      { outcome: 'inconclusive', coverage: { completePairs: 0, omittedPairs: 20 } }
+    ])
+    expect(experiment.codes()).not.toContain('metric_worse')
   })
 
   it('rejects a cheaper candidate that does worse', async () => {
@@ -734,17 +939,24 @@ describe('verdicts', () => {
     expect(few.codes()).toContain('too_few_units')
   })
 
-  it('claims a saving only when every cost is known', async () => {
-    const outcomeWith = async (unknownCase: string | null) => {
+  it('claims a saving only when every cost is known, and waits a day for a late one', async () => {
+    const outcomeWith = async (reportedAfter: number) => {
       const experiment = wide(20, { metrics: savings })
-      experiment.trials.scriptOf = (trial) => ({
-        costMicros: isCandidate(trial) && trial.caseId === unknownCase ? null : cheaper(trial)
+      const { trials } = experiment
+      const knownAt = trials.now + reportedAfter
+      trials.scriptOf = (trial) => ({
+        costMicros:
+          isCandidate(trial) && trial.caseId === 'defect-3' && trials.now < knownAt
+            ? null
+            : cheaper(trial)
       })
-      await experiment.finish()
+      await experiment.finish(30 * MINUTE)
+      expect(trials.now - knownAt).toBeLessThan(HOUR)
       return experiment
     }
-    expect((await outcomeWith(null)).verdicts()).toMatchObject([{ outcome: 'eligible' }])
-    const unknown = await outcomeWith('defect-3')
+    const late = await outcomeWith(20 * HOUR)
+    expect(late.verdicts()).toMatchObject([{ outcome: 'eligible' }])
+    const unknown = await outcomeWith(48 * HOUR)
     expect(unknown.verdicts()).toMatchObject([{ outcome: 'inconclusive' }])
     expect(unknown.codes()).toContain('cost_unknown')
     expect(experimentUsage(unknown.ledger())).toMatchObject({

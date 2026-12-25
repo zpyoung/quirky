@@ -3,9 +3,11 @@ import { QUIRKY_SIDEBAR_INPUTS_IS_MAIN } from '../../../src/shared/sidebar-input
 import { buildSidebarFeedRows } from '../../../src/shared/sidebar-list/sidebar-feed-rows'
 import { indexHiddenProjects } from '../../../src/shared/hidden-projects'
 import { repoIconFeedKey } from '../../../src/shared/sidebar-list/repo-icon-data-urls-contract'
+import type { SidebarViewSection } from '../../../src/shared/sidebar-list/view-section-rows'
 import type { ProjectOrderBy } from '../../../src/shared/ui-chrome-types'
 import type { RpcClient } from '../transport/rpc-client'
 import { buildProjectSectionCatalog } from '../worktree/project-section-catalog'
+import { resolveMobileViewSections } from '../worktree/mobile-view-sections'
 import { useWorkspaceSections } from '../worktree/use-workspace-sections'
 import { buildFilterRepos, type WorkspaceSectionRepo } from '../worktree/workspace-filter-repos'
 import type { Section, SectionRepo, Worktree } from '../worktree/workspace-list-types'
@@ -56,11 +58,20 @@ function useFilterRepos(
   )
 }
 
-/** The phone's own list rules, for a page built without the feed. */
-function useLegacyHostListSections({
+function useViewSections({
   displayWorktrees,
   state
-}: HostListSectionsInputs): HostListSections {
+}: HostListSectionsInputs): readonly SidebarViewSection[] {
+  return useMemo(
+    () => resolveMobileViewSections(state.view, displayWorktrees, state.repoHostIdByRepoId),
+    [state.view, displayWorktrees, state.repoHostIdByRepoId]
+  )
+}
+
+/** The phone's own list rules, for a page built without the feed. */
+function useLegacyHostListSections(inputs: HostListSectionsInputs): HostListSections {
+  const { displayWorktrees, state } = inputs
+  const viewSections = useViewSections(inputs)
   const projectCatalog = useMemo(
     () =>
       buildProjectSectionCatalog(
@@ -90,7 +101,8 @@ function useLegacyHostListSections({
     filterCatalogRepos: state.servedProjectSections?.repos ?? state.desktopRepos,
     collapsedGroups,
     workspaceStatuses: state.view.workspaceStatuses,
-    repoHostIdByRepoId: state.repoHostIdByRepoId
+    repoHostIdByRepoId: state.repoHostIdByRepoId,
+    viewSections
   })
   return { ...sectionsResult, collapsedGroups, projectOrderBy: projectCatalog.projectOrderBy }
 }
@@ -98,13 +110,9 @@ function useLegacyHostListSections({
 const NO_SECTIONS: Section[] = []
 
 /** The desktop sidebar's own list, built by the shared builder from the host's feed. */
-function useFeedHostListSections({
-  client,
-  feed,
-  displayWorktrees,
-  hostPlatform,
-  state
-}: HostListSectionsInputs): HostListSections {
+function useFeedHostListSections(inputs: HostListSectionsInputs): HostListSections {
+  const { client, feed, displayWorktrees, hostPlatform, state } = inputs
+  const viewSections = useViewSections(inputs)
   const collapsedGroups = useCollapsedGroups(state)
   const domains = feed?.kind === 'ready' ? feed.domains : null
   // The catalog installed with the rows; a desktop that predates it answers mobileRelay.projectSections.
@@ -126,8 +134,8 @@ function useFeedHostListSections({
     [state.view, projectOrderBy, domains, hostPlatform]
   )
   const built = useMemo(
-    () => (domains ? buildSidebarFeedRows(domains, catalog, view) : null),
-    [domains, catalog, view]
+    () => (domains ? buildSidebarFeedRows(domains, catalog, view, { viewSections }) : null),
+    [domains, catalog, view, viewSections]
   )
   const loading = feed?.kind === 'loading'
   const sections = useMemo(

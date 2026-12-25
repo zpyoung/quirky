@@ -2,9 +2,10 @@ import {
   DEFAULT_CONFIRM_READINGS,
   OBJECTIVE_COMPARISON_ID,
   OBJECTIVE_METRIC_ID,
+  tradeoffMetrics,
   type AdaptiveLoopConfig
 } from './adaptive-objective'
-import { median, withinBounds } from './adaptive-evidence-groups'
+import { limitBounds, median, withinBounds } from './adaptive-evidence-groups'
 import type { LoopObservation } from './adaptive-observation'
 import {
   checkFailureSignature,
@@ -66,8 +67,19 @@ function measurementOf(
 function outcomeOfReading(
   { objective, constraints }: AdaptiveLoopConfig,
   signalId: string,
-  reading: number
+  reading: number,
+  taken: number
 ): LoopAttemptObservation['outcome'] {
+  const tradeoff = tradeoffMetrics(objective).find(({ id }) => id === signalId)
+  if (tradeoff) {
+    const bounds = limitBounds(tradeoff)
+    if (bounds && !withinBounds(reading, bounds)) {
+      return 'failed'
+    }
+    return bounds && taken >= (tradeoff.confirmReadings ?? DEFAULT_CONFIRM_READINGS)
+      ? 'passed'
+      : 'unknown'
+  }
   const probe = constraints?.find(({ id }) => id === signalId)?.probe
   if (probe?.kind === 'metric') {
     return withinBounds(reading, probe.bounds) ? 'passed' : 'failed'
@@ -86,9 +98,14 @@ function outcomeOfReading(
 
 function observationOf(
   adaptive: AdaptiveLoopConfig,
-  { signalId, value, reliability, source }: LoopObservation
+  { signalId, value, reliability, source }: LoopObservation,
+  taken: number
 ): LoopAttemptObservation {
-  const isConstraint = adaptive.constraints?.some(({ id }) => id === signalId) ?? false
+  const isConstraint =
+    adaptive.constraints?.some(({ id }) => id === signalId) ||
+    tradeoffMetrics(adaptive.objective).some(
+      ({ id, limit }) => id === signalId && limit !== undefined
+    )
   return {
     id: signalId,
     source: isConstraint
@@ -104,7 +121,7 @@ function observationOf(
         : value.kind === 'fail'
           ? 'failed'
           : value.kind === 'reading'
-            ? outcomeOfReading(adaptive, signalId, value.value)
+            ? outcomeOfReading(adaptive, signalId, value.value, taken)
             : value.kind === 'comparison' && value.result === 'candidate'
               ? 'passed'
               : value.kind === 'comparison' && value.result === 'incumbent'
@@ -122,6 +139,30 @@ function observationOf(
               ? `compared with the best earlier version: ${value.result}`
               : null
   }
+}
+
+/** The last observation of each signal, or the worst reading of a number with a limit. */
+function decisiveObservations(
+  { objective }: AdaptiveLoopConfig,
+  observations: readonly LoopObservation[]
+): LoopObservation[] {
+  const decisive = new Map(observations.map((observation) => [observation.signalId, observation]))
+  for (const { id, direction, limit } of tradeoffMetrics(objective)) {
+    let worst: { value: number; observation: LoopObservation } | null = null
+    for (const observation of limit === undefined ? [] : observations) {
+      if (observation.signalId !== id || observation.value.kind !== 'reading') {
+        continue
+      }
+      const { value } = observation.value
+      if (!worst || (direction === 'increase' ? value < worst.value : value > worst.value)) {
+        worst = { value, observation }
+      }
+    }
+    if (worst) {
+      decisive.set(id, worst.observation)
+    }
+  }
+  return [...decisive.values()]
 }
 
 function failureSignatureOf(observations: readonly LoopObservation[]): string | null {
@@ -203,7 +244,7 @@ export function verifyLoopAttempt(args: {
 }): LoopAttemptVerification {
   const { adaptive, observations, baseline, earlier } = args
   const { startedFrom = earlier.at(-1) ?? null } = args
-  const latest = new Map(observations.map((observation) => [observation.signalId, observation]))
+  const decisive = decisiveObservations(adaptive, observations)
   const measurement = measurementOf(adaptive, observations)
   // the last gain, not the last reading, so that small steps add up
   const anchor = earlier.reduce<LoopAttemptMeasurement | null>(
@@ -219,7 +260,12 @@ export function verifyLoopAttempt(args: {
         : last,
     measurementOf(adaptive, baseline)
   )
-  const seen = [...latest.values()].map((observation) => observationOf(adaptive, observation))
+  const seen = decisive.map((observation) => {
+    const taken = observations.filter(
+      ({ signalId, value }) => signalId === observation.signalId && value.kind === 'reading'
+    )
+    return observationOf(adaptive, observation, taken.length)
+  })
   return {
     verified: {
       observations: seen,
@@ -232,7 +278,7 @@ export function verifyLoopAttempt(args: {
               reliability: measurement.reliability
             }
           : null,
-      failureSignature: failureSignatureOf([...latest.values()])
+      failureSignature: failureSignatureOf(decisive)
     },
     disposition: dispositionOf(adaptive, { observations: seen, measurement }, anchor, startedFrom)
   }

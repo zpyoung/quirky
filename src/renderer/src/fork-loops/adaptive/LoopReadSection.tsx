@@ -6,11 +6,12 @@ import type { LoopHost } from '../loop-host'
 import type { LoopHostApi } from '../loop-host-api'
 import { useLoopHostRead } from './use-loop-host-read'
 
-/** A closed section that asks the host for its content only once it is opened. */
+/** A section that asks the host for its content only while it is open. */
 export function LoopReadSection<T>({
   title,
   host,
   version,
+  defaultOpen = false,
   read,
   children
 }: {
@@ -18,13 +19,16 @@ export function LoopReadSection<T>({
   host: LoopHost
   /** Changes when the content may have, so an open section reads again. */
   version: string
+  /** Whether it is open until the person opens or closes it. */
+  defaultOpen?: boolean
   read: (api: LoopHostApi) => Promise<T>
   children: (data: T) => React.ReactNode
 }): React.JSX.Element {
-  const [open, setOpen] = useState(false)
+  const [userOpen, setUserOpen] = useState<boolean | null>(null)
+  const open = userOpen ?? defaultOpen
   const { status, data } = useLoopHostRead(host, open ? version : null, read)
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
+    <Collapsible open={open} onOpenChange={setUserOpen}>
       <CollapsibleTrigger variant="row" className="py-1 text-xs">
         {title}
         <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-data-[state=open]:rotate-90" />

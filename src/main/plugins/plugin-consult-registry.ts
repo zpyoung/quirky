@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { ConsultExport, ConsultReceipt } from '../../packages/plugin-sdk/worker'
-import { parseWorkspaceKey } from '../../shared/workspace-scope'
 import { deviceGrants } from './plugin-device-grants'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerHandle } from './plugin-host-process'
-import type { ProjectIdentities } from './plugin-project-scopes'
+import { projectOfWorkspace, type ProjectIdentities } from './plugin-project-scopes'
 
 type Owner = { kind: 'desktop' | 'paired-device'; subject: string }
 type Target = { pluginKey: string; projectKey: string; generation: string }
@@ -24,25 +23,6 @@ const receipt = z.strictObject({
     .regex(/^[^\p{Cc}\p{Cf}]+$/u)
 })
 
-function projectFor(workspace: string, catalog: ProjectIdentities) {
-  const key = parseWorkspaceKey(workspace)
-  const id = key?.type === 'folder' ? key.folderWorkspaceId : (key?.worktreeId ?? workspace)
-  const folders = key?.type === 'worktree' ? [] : catalog.folders.filter((f) => f.id === id)
-  const trees = key?.type === 'folder' ? [] : catalog.worktrees.filter((w) => w.id === id)
-  if (trees.length + folders.length !== 1) {
-    return null
-  }
-  const tree = trees[0]
-  if (!tree) {
-    return `folder:${id}`
-  }
-  // Resolve ambiguity against all projects before filtering by the caller's grants.
-  const owners = catalog.projects.filter(
-    (p) => (!tree.projectId || tree.projectId === p.id) && p.sourceRepoIds.includes(tree.repoId)
-  )
-  return owners.length === 1 ? `project:${owners[0]!.id}` : null
-}
-
 export class PluginConsultRegistry {
   constructor(
     private readonly approved: () => readonly ValidDiscoveredPlugin[],
@@ -54,7 +34,7 @@ export class PluginConsultRegistry {
 
   private async eligible(owner: Owner, workspace: string) {
     const identities = await this.catalog()
-    const projectKey = identities && projectFor(workspace, identities)
+    const projectKey = identities && projectOfWorkspace(workspace, identities)
     if (!projectKey) {
       return []
     }

@@ -4,6 +4,7 @@ import type { ProjectGroup } from '../project-group-types'
 import type { Repo } from '../repo-types'
 import type { DetectedWorktree, WorkspaceStatus, Worktree } from '../worktree/types'
 import type { ExecutionHostId } from '../execution-host'
+import type { ViewSectionProblem } from '../workspace-view/workspace-view-sections'
 import type { PRGroupKey } from '../workspace-view/workspace-pr-groups'
 
 export type WorktreeGroupBy = 'none' | 'workspace-status' | 'repo' | 'pr-status' | 'tag'
@@ -26,6 +27,8 @@ export type SidebarHeaderIcon =
   /** The section for rows with no tag; each client names it. */
   | { kind: 'untagged' }
   | { kind: 'workspace-status'; status: WorkspaceStatus }
+  /** A section a saved view fills, named by the header's label. */
+  | { kind: 'saved-view' }
 
 /** A worktree's PR lane, read by each client from its own PR facts. */
 export type SidebarPRGroupReader = (worktree: Worktree) => PRGroupKey
@@ -45,6 +48,8 @@ export type GroupHeaderRow = {
   hostWorktreeCounts?: ReadonlyMap<ExecutionHostId, number>
   hostWorktreeIds?: ReadonlyMap<ExecutionHostId, readonly string[]>
   worktreeIds?: readonly string[]
+  /** Set on a saved view's section, so its header can open the view, drop the section or say what is missing. */
+  viewSection?: { viewId: string; problem: ViewSectionProblem | null }
 }
 
 export type WorktreeRow = {
@@ -108,6 +113,8 @@ export type FolderWorkspaceRow = {
   key: string
   folderWorkspace: FolderWorkspace
   projectGroup: ProjectGroup
+  /** The section listing this copy, set when the folder workspace can list in several. */
+  sectionKey?: string
   depth: number
   groupDepth: number
 }

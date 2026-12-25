@@ -28,6 +28,7 @@ import { useHostViewSettings } from './use-host-view-settings'
 import { countActiveWorkspaceFilters } from '../../../src/shared/workspace-view/workspace-row-filters'
 import { countNeedsYouRows } from '../worktree/phone-needs-you'
 import { useHostWorktreeActions } from './use-host-worktree-actions'
+import { useWorkspaceTags } from './use-workspace-tags'
 import { useHostWorktreeCatalog } from './use-host-worktree-catalog'
 import { useHostDisplay } from '../transport/use-host-display'
 
@@ -97,9 +98,14 @@ export function useHostScreenController({
     state,
     feedCarriesCatalog
   })
+  const refreshTagsRef = useRef<(() => Promise<void>) | null>(null)
   const fetchRepoMetadata = useCallback<FetchHostRepoMetadata>(
     (options) => {
       void fetchProjectSections(options)
+      // A renamed, recolored or deleted tag arrives as a repos change, which forces this read.
+      if (options?.force) {
+        void refreshTagsRef.current?.()
+      }
       return fetchRepoMetadataOnly(options)
     },
     [fetchProjectSections, fetchRepoMetadataOnly]
@@ -127,6 +133,19 @@ export function useHostScreenController({
     router,
     state
   })
+
+  const tags = useWorkspaceTags({
+    client,
+    connState,
+    hostId,
+    hostCapabilities,
+    state,
+    ownerForRow: actions.ownerForRow,
+    fetchWorktrees: catalog.fetchWorktrees
+  })
+  useEffect(() => {
+    refreshTagsRef.current = tags.refresh
+  }, [tags.refresh])
 
   const resolvedRouteActionState = resolveHostRouteActionState(state.routeActionState, action)
   // Why: resolve `action=newWorktree` before commit, but don't reopen after the user closes while the URL persists.
@@ -195,7 +214,8 @@ export function useHostScreenController({
     setDismissedNotice,
     settings,
     showNewWorktree,
-    state
+    state,
+    tags
   }
 }
 

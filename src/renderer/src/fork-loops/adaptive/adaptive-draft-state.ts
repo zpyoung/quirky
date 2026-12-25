@@ -2,7 +2,10 @@ import type {
   AdaptiveLoopConfig,
   LoopObjective
 } from '../../../../shared/fork-loops/adaptive-objective'
-import { AdaptiveLoopConfigSchema } from '../../../../shared/fork-loops/adaptive-objective'
+import {
+  AdaptiveLoopConfigSchema,
+  tradeoffMetrics
+} from '../../../../shared/fork-loops/adaptive-objective'
 import type { LoopRubric } from '../../../../shared/fork-loops/loop-rubric'
 import type { LoopConfig } from '../../../../shared/fork-loops/loop-types'
 import type { RubricCriterion } from '../../../../shared/fork-loops/rubric-assessment'
@@ -27,6 +30,17 @@ export type RubricDraft =
   | { kind: 'criteria'; criteria: RubricCriterionDraft[] }
   | { kind: 'stored'; rubric: LoopRubric }
 
+/** One more number to compare results on; `key` is its id once it was saved. */
+export type TradeoffDraft = {
+  key: string
+  name: string
+  command: string
+  unit: string
+  better: 'higher' | 'lower'
+  minimumChange: string
+  limit: string
+}
+
 export type AdaptiveDraft = {
   enabled: boolean
   goal: AdaptiveGoalKind
@@ -46,6 +60,11 @@ export type AdaptiveDraft = {
   better: 'higher' | 'lower'
   minimumChange: string
   target: string
+  tradeoffs: TradeoffDraft[]
+  /** Keys of the numbers that pick a result, most important first; null asks the person. */
+  resultOrder: string[] | null
+  /** Files saved with each result, one per line. */
+  keepOutputs: string
   healthyMin: string
   healthyMax: string
   sampleEveryMinutes: string
@@ -63,6 +82,8 @@ export type AdaptiveFieldError =
   | 'confirmReadings'
   | 'minimumChange'
   | 'target'
+  | 'tradeoffs'
+  | 'keepOutputs'
   | 'healthy'
   | 'sampleEveryMinutes'
   | 'recoverySamples'
@@ -89,6 +110,9 @@ export function createAdaptiveDraft(): AdaptiveDraft {
     better: 'lower',
     minimumChange: '',
     target: '',
+    tradeoffs: [],
+    resultOrder: null,
+    keepOutputs: '',
     healthyMin: '',
     healthyMax: '',
     sampleEveryMinutes: '60',
@@ -183,16 +207,32 @@ export function readableGoal(adaptive: LoopConfig['adaptive']): AdaptiveLoopConf
   return parsed.success ? parsed.data : null
 }
 
+function tradeoffDraftsOf(objective: LoopObjective): TradeoffDraft[] {
+  return tradeoffMetrics(objective).map(
+    ({ id, label, command, unit, direction, minimumChange, limit }) => ({
+      key: id,
+      name: label ?? '',
+      command,
+      unit,
+      better: direction === 'increase' ? 'higher' : 'lower',
+      minimumChange: String(minimumChange),
+      limit: limit === undefined ? '' : String(limit)
+    })
+  )
+}
+
 function text(value: number | undefined): string {
   return value === undefined ? '' : String(value)
 }
 
 export function adaptiveDraftFrom(
   adaptive: AdaptiveLoopConfig | null,
-  budget: LoopConfig['budget']
+  budget: LoopConfig['budget'],
+  checkpoints?: LoopConfig['checkpoints']
 ): AdaptiveDraft {
   const draft: AdaptiveDraft = {
     ...createAdaptiveDraft(),
+    keepOutputs: (checkpoints?.outputs ?? []).join('\n'),
     finalCheckCostUsd: text(budget?.finalChecks?.costUsd),
     finalCheckMinutes: text(budget?.finalChecks?.activeMinutes)
   }
@@ -236,6 +276,8 @@ export function adaptiveDraftFrom(
         better: objective.direction === 'increase' ? 'higher' : 'lower',
         minimumChange: text(objective.minimumChange),
         target: text(objective.target),
+        tradeoffs: tradeoffDraftsOf(objective),
+        resultOrder: objective.tradeoffs?.order ?? null,
         rubric: rubricDraftOf(objective.comparison, true)
       }
     : {
@@ -247,9 +289,12 @@ export function adaptiveDraftFrom(
       }
 }
 
-/** A goal that never finishes can't be proven one queue item at a time. */
+/** Neither a goal that never finishes nor one that compares whole results is about one queue item. */
 export function canProveQueueItems(draft: AdaptiveDraft): boolean {
-  return draft.goal === 'complete' || (draft.goal === 'improve' && draft.target.trim() !== '')
+  return (
+    draft.goal === 'complete' ||
+    (draft.goal === 'improve' && draft.target.trim() !== '' && draft.tradeoffs.length === 0)
+  )
 }
 
 const DEFAULT_CHECK_TIMEOUT_SECONDS = 300

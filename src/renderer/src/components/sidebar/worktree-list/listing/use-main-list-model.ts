@@ -195,7 +195,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
           ? [args.agentSendTargetWorktreeId]
           : undefined,
         importedWorktreesByRepo,
-        newExternalWorktreesInboxByRepo
+        newExternalWorktreesInboxByRepo,
+        viewSections: args.viewSections
       }),
     [
       domains,
@@ -205,7 +206,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       rankedIds,
       args.agentSendTargetWorktreeId,
       importedWorktreesByRepo,
-      newExternalWorktreesInboxByRepo
+      newExternalWorktreesInboxByRepo,
+      args.viewSections
     ]
   )
 

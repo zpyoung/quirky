@@ -213,7 +213,8 @@ bootstrapShellPage({
             storageReadResultSchema.parse(
               (await client.callNativeVerb('native.storage.read', { key })).result
             ).value
-        : null
+        : null,
+      session.laterStorage ?? null
     )
     createRoot(container).render(
       // Above `ExpoRoot`, not inside its wrapper: a route this bundle cannot resolve or import
