@@ -163,9 +163,13 @@ function possibleReviewers(review: Review, stages: readonly ProviderStage[]): Se
   return own.length > 0 ? own : present
 }
 
+/** Pipelines says so when a reviewer named a launch that isn't one of this stage's reviewers. */
+const isUnresolved = ({ sessionId }: Review) => sessionId.startsWith('unresolved:')
+
 /**
- * Which session gave each verdict. An agent reports through a tool that names its caller only
- * roughly, so such a verdict belongs to a session when no other could have given it.
+ * Which session gave each verdict. Pipelines knows it when the reviewer named its launch. Older
+ * records and reviewers that someone started by hand name only the tool's caller, so such a verdict
+ * belongs to a session when no other could have given it.
  */
 function reviewSessions({ stages, records }: RunVerification) {
   const known = new Map(
@@ -177,7 +181,7 @@ function reviewSessions({ stages, records }: RunVerification) {
     const session = known.get(review.sessionId)
     const possible = session ? [session] : possibleReviewers(review, stages)
     const [only] = possible
-    if (only && possible.length === 1) {
+    if (only && possible.length === 1 && !isUnresolved(review)) {
       matched.set(review.key, only)
     } else {
       possible.forEach(({ sessionId }) => candidates.add(sessionId))
@@ -223,12 +227,15 @@ function recordedVisits(
     }
     const session = matched.get(record.key)
     const { member, commit } = record
+    // Pipelines timed the session it knows, so a time it couldn't tell stays unknown.
+    const inferred = session?.sessionId === record.sessionId ? undefined : session
     return [
       {
         ...shared,
         detector: detector('review', id, revision, session),
         elapsedMs:
-          record.elapsedMs ?? (session ? Math.max(0, shared.at - timeOf(session.startedAt)) : null),
+          record.elapsedMs ??
+          (inferred ? Math.max(0, shared.at - timeOf(inferred.startedAt)) : null),
         outcome: record.outcome,
         input: commit === null ? null : JSON.stringify([member.key, member.host, commit]),
         runnerMs: null,

@@ -13,6 +13,7 @@ import {
   type EnabledAgentDescriptor,
   type SkillAvailabilityLookup
 } from './cast-resolver'
+import { HIDDEN_REPORT_ID, reportKey, savedReportId, startsReviewer } from './reviewer-report-id'
 import type {
   PipelineRunRecord,
   StageDecisionKind,
@@ -132,6 +133,12 @@ export async function launchStageWorkerForRun(
 
   const prompt = handoff?.text ?? stageInstructions(stage, input)
   const skill = stageState.allowPromptOnly ? null : stageSkill
+  // A start repeated from an older version keeps its text, which has no place for a report ID.
+  const reportId =
+    startsReviewer(stage, input.role) && prompt.includes(HIDDEN_REPORT_ID)
+      ? savedReportId(deps.runs, run, input.operationId, deps.nowIso())
+      : null
+  const reporting = reportId ? { reportKey: reportKey(reportId) } : {}
   const { replay } = deps.runs
   const worker = {
     operationId: input.operationId,
@@ -159,7 +166,7 @@ export async function launchStageWorkerForRun(
   if (start) {
     // Saved before the start: from here on, the session this replaces can't report a result.
     run = updateStage(deps, run, stage, (state) => {
-      state.startingHandoff = start
+      state.startingHandoff = { ...start, ...reporting }
       state.round = handoff?.round ?? state.round
     })
   }
@@ -179,7 +186,7 @@ export async function launchStageWorkerForRun(
     model: cast.model,
     effort: cast.effort,
     skill,
-    prompt,
+    prompt: reportId ? prompt.replaceAll(HIDDEN_REPORT_ID, reportId) : prompt,
     interactive: stage.interactive
   })
   if (started.status !== 'started') {
@@ -222,6 +229,7 @@ export async function launchStageWorkerForRun(
     endedAt: null,
     outcome: 'running',
     attemptKey,
+    ...reporting,
     ...(handoff
       ? {
           handoff: {
@@ -285,7 +293,10 @@ function fileLaunchDecision(
 }
 
 function stageInstructions(stage: PipelineStage, input: StageLaunchInput): string {
-  return input.promptOverride ?? stage.prompt ?? `Execute stage ${stage.name}`
+  const instructions = input.promptOverride ?? stage.prompt ?? `Execute stage ${stage.name}`
+  return !startsReviewer(stage, input.role) || instructions.includes(HIDDEN_REPORT_ID)
+    ? instructions
+    : `${instructions}\n\nWhen you record your verdict with stage_verdict, add "handoffId":"${HIDDEN_REPORT_ID}" to its input.`
 }
 
 function readWorkspace(deps: StageLaunchDeps, run: PipelineRunRecord, member: ScopeMember) {

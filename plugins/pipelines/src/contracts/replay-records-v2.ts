@@ -277,6 +277,7 @@ export const reviewRecordSchema = z.strictObject({
   ...memberPosition,
   ...visit,
   outcome: z.enum(['passed', 'failed']),
+  /** `tool:<caller>` when it named no launch, `unresolved:<reason>` when what it named is none here. */
   sessionId: z.string().max(256),
   relayed: z.boolean(),
   /** `unchecked` when the reviewer could have been the author. */

@@ -176,11 +176,13 @@ is decided.
 A reviewer that rejected the work without naming a finding still gives one to decide. Until then it
 isn't said to have missed anything.
 
-A detector is a check or reviewer together with its revision, agent and model. Reviewers report through
-a tool, and Pipelines doesn't publish which session called it. A verdict belongs to a session when only
-that one was reviewing the same attempt. When several were, their verdicts are shown as one reviewer
-without an agent, and what each session cost stays with the session. Such a verdict never counts as
-independent.
+A detector is a check or reviewer together with its revision, agent and model. A reviewer that Pipelines
+started names its own launch when it reports, so its verdict has that session's agent, time and cost,
+however many others were reviewing. Older records, and reviewers that someone started by hand, name no
+launch. Such a verdict belongs to a session when only that one was reviewing the same attempt. When
+several were, their verdicts are shown as one reviewer without an agent, and what each session cost
+stays with the session. A verdict that named a launch Pipelines can't place is given to nobody. Naming
+a launch doesn't prove who is reviewing, so no verdict from the tool counts as independent.
 
 A detector **missed** a defect only when all of this holds:
 

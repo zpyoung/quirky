@@ -95,6 +95,8 @@ export type FixtureEvidence = {
     /** The requirement its findings are about. */
     criterion?: string
     repairs?: string[]
+    /** Null when Pipelines couldn't tell. */
+    elapsedMs?: number | null
   }[]
   /** Findings that a later review left out, by name. */
   dismissed?: string[]
@@ -190,7 +192,7 @@ function reviewRecords(runId: string, { reviews = [] }: FixtureEvidence) {
       revision: review.revision ?? null
     },
     criteria: review.criteria ?? [],
-    elapsedMs: 1000,
+    elapsedMs: orUnknown(review.elapsedMs === undefined ? 1000 : review.elapsedMs, 'clock_moved'),
     retryOf: null,
     repairs: review.repairs ?? [],
     chargeIds: [],

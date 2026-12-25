@@ -50,6 +50,8 @@ export type StageSessionBinding = {
   attemptKey?: string
   /** Set when the stage chooses what a new session inherits. Later results must name this ID. */
   handoff?: Pick<HandoffManifest, 'id' | 'policy'> & { steering: string[] }
+  /** Digest of the ID this reviewer was told to report with. */
+  reportKey?: string
 }
 
 export type VerdictFinding = {
@@ -75,6 +77,8 @@ export type StageVerdict = {
   findings?: VerdictFinding[]
   /** The handoff whose session recorded it, when that session said so. */
   handoffId?: string
+  /** The launch the reviewer named, or why what it named is none. Gates never read it. */
+  reporter?: { sessionId: string } | { unresolved: string }
 }
 
 /** Where a member's tests run and who chose them, or why no command could be chosen. */
@@ -226,6 +230,8 @@ export type StageRunState = {
     id: string
     attempt: number
     steering: string[]
+    /** Set for a reviewer, which reports with this ID in place of `id`. */
+    reportKey?: string
     /** What was asked for while the answer is unknown: the host refuses the same start with other text. */
     unanswered?: { manifest: HandoffManifest; text: string }
   }

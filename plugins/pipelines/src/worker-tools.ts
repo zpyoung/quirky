@@ -2,6 +2,7 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { runsListParams } from './contracts/pipelines-exports-v1'
 import type { RunHistoryStore } from './history/run-history'
+import { withoutReportIds } from './engine/reviewer-report-id'
 import { LibraryError } from './library/library-error'
 import {
   DEFINITION_CHANGE_TOOLS,
@@ -287,7 +288,7 @@ export async function dispatchPipelineTools(
           value: await engine.advanceStage(projectKey, {
             runId: z.string().parse(args.runId),
             stageId: z.string().parse(args.stageId),
-            handoffNote: z.string().optional().parse(args.handoffNote),
+            handoffNote: z.string().optional().parse(withoutReportIds(args).handoffNote),
             handoffId: z.string().optional().parse(args.handoffId)
           })
         }
@@ -303,7 +304,7 @@ export async function dispatchPipelineTools(
             memberKey: z.string().min(1).optional(),
             handoffId: z.string().min(1).optional()
           })
-          .parse(args)
+          .parse({ ...withoutReportIds(args), handoffId: args.handoffId })
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
         const { engine } = buildRuntimeCoordinators(context, opened)
         return {
