@@ -7,6 +7,7 @@ import { exactRange, familyUnits, UNKNOWN_RANGE, type UnitRange } from '../evide
 import type { AttemptRecording } from '../experiments/attempt-recording'
 import { HIDDEN_TESTS } from '../experiments/hidden-test-scorer'
 import { conditionStatus, statedCondition, type RecordedCase } from '../experiments/recorded-plan'
+import { brokenTrialLimit } from '../experiments/trial-result'
 import type { SearchFile } from './search-file'
 import type { DevelopmentScore } from './search-score'
 
@@ -24,19 +25,22 @@ const rangeOf = (value: number | null | undefined): UnitRange =>
 function judges(file: SearchFile): Record<string, { of: Judge; bounds: { min: 0; max: number } }> {
   const { attemptCostMicros } = file.limits
   const { trialTimeoutMs } = file
+  const attemptLimits = {
+    trialTimeoutMs,
+    limits: { perTrial: { costMicros: attemptCostMicros } }
+  }
   return {
     'hidden-tests-passed': {
       of: ({ recording, tests }) => {
-        const [spent, took] = [recording?.spend?.micros ?? null, recording?.durationMs ?? null]
-        const ranOut =
-          recording?.ended === 'timed-out' ||
-          (spent ?? 0) > attemptCostMicros ||
-          (took ?? 0) > trialTimeoutMs
-        if (ranOut) {
+        const costMicros = recording?.spend?.micros ?? null
+        const elapsedMs = recording?.durationMs ?? null
+        const brokenLimit = brokenTrialLimit(attemptLimits, { costMicros, elapsedMs })
+        if (recording?.ended === 'timed-out' || brokenLimit !== null) {
           return exactRange(0)
         }
         // One without a cost or time may have run out as well.
-        const isKnown = tests && tests.outcome !== 'unavailable' && spent !== null && took !== null
+        const isKnown =
+          tests && tests.outcome !== 'unavailable' && costMicros !== null && elapsedMs !== null
         return isKnown ? exactRange(tests.outcome === 'passed' ? 1 : 0) : UNKNOWN_RANGE
       },
       bounds: { min: 0, max: 1 }

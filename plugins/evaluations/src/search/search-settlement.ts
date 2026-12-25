@@ -6,6 +6,7 @@ import {
 } from '../evidence/evidence-records'
 import { CALL_WINDOW_MS, isDue, LONGEST_WAIT_MS } from '../experiments/experiment-run'
 import type { LaunchReply } from '../experiments/trial-ports'
+import { brokenTrialLimit } from '../experiments/trial-result'
 import type { SendChange } from '../records/evaluation-records'
 import { draftDigestOf } from './attempt-events'
 import { NO_USAGE, type OperationUsage } from './search-budget'
@@ -273,13 +274,12 @@ function brokenLimit(
   progress: Progress,
   askedAt: number
 ): WorkNote['brokenLimit'] {
-  return progress.status !== 'running'
-    ? null
-    : askedAt - progress.startedAt >= limits.activeMs
-      ? 'time_limit'
-      : (usageOf(progress).costMicros ?? 0) > limits.costMicros
-        ? 'cost_limit'
-        : null
+  return progress.status === 'running'
+    ? brokenTrialLimit(
+        { trialTimeoutMs: limits.activeMs, limits: { perTrial: limits } },
+        { elapsedMs: askedAt - progress.startedAt, costMicros: usageOf(progress).costMicros }
+      )
+    : null
 }
 
 /** Records the result, or ends the attempt when there is none that counts. */
