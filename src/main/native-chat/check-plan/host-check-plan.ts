@@ -120,7 +120,12 @@ function chatCheckPlan(
 
 type HostDeps = Pick<
   StructuredAgentSessionHostDeps,
-  'store' | 'resolveWorkspacePath' | 'journalDatabase' | 'logger' | 'chatTurnTrace'
+  | 'store'
+  | 'resolveWorkspacePath'
+  | 'journalDatabase'
+  | 'logger'
+  | 'chatTurnTrace'
+  | 'correctionSpending'
 >
 
 export function createHostCheckPlan(deps: () => HostDeps) {
@@ -149,7 +154,11 @@ export function createHostCheckPlan(deps: () => HostDeps) {
     records,
     judge: (sessionId) => service.judge(sessionId),
     directory,
-    journal: (sessionId) => observer.journal(sessionId)
+    journal: (sessionId) => observer.journal(sessionId),
+    spending: {
+      read: async (sessionId) => deps().correctionSpending?.read(sessionId),
+      refusal: (sessionId) => deps().correctionSpending?.refusal(sessionId) ?? null
+    }
   })
   const claims: CompletionClaims = new CompletionClaims({
     records,

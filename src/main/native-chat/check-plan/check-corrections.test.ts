@@ -9,7 +9,7 @@ import {
   closeProviderTimelineRigs,
   openProviderTimelineRig
 } from '../agent-session-timeline/provider-timeline-assembler-test-support'
-import { CheckCorrections, type CorrectionRun } from './check-corrections'
+import { CheckCorrections, type CorrectionRun, type CorrectionSpending } from './check-corrections'
 import {
   CHAT,
   ciCheck,
@@ -34,7 +34,7 @@ const MESSAGE = {
 type Rig = Awaited<ReturnType<typeof openProviderTimelineRig>>
 
 /** A chat with real checks and a real journal, whose agent and CI only say what the test does. */
-async function openCorrectedChat(kind: 'git' | 'folder' = 'folder') {
+async function openCorrectedChat(kind: 'git' | 'folder' = 'folder', spending?: CorrectionSpending) {
   const chat = openCheckPlanChat(kind)
   const { journal }: Rig = await openProviderTimelineRig()
   const open = () =>
@@ -43,6 +43,7 @@ async function openCorrectedChat(kind: 'git' | 'folder' = 'folder') {
       judge: (sessionId) => chat.service.judge(sessionId),
       directory: async () => chat.directory,
       journal: () => journal,
+      spending,
       now: () => chat.world.now
     })
   let corrections = open()
@@ -438,4 +439,27 @@ describe('once the turn has ended, says that the correction', () => {
     await chat.service.readCi(CHAT, review(), chat.commit())
     await expect(outcome()).resolves.toMatchObject({ outcome: 'failed' })
   })
+})
+
+it('keeps the correction for later when whoever pays for the chat allows no more', async () => {
+  const spending: { limit: 'stopped' | 'cost-limit' | null; found: 'cost-limit' | null } = {
+    limit: null,
+    found: 'cost-limit'
+  }
+  const { ask, fail, atRunEnd } = await openCorrectedChat('folder', {
+    // the reading is what shows that the limit is reached
+    read: async () => {
+      spending.limit ??= spending.found
+    },
+    refusal: () => spending.limit
+  })
+  const turn = await ask('message-1')
+  await fail()
+  const refused = { action: 'finish', remaining: 1, operationId: null }
+  await expect(atRunEnd(turn.turnId)).resolves.toEqual({ ...refused, reason: 'cost-limit' })
+  spending.limit = 'stopped'
+  await expect(atRunEnd(turn.turnId)).resolves.toEqual({ ...refused, reason: 'stopped' })
+  spending.limit = null
+  spending.found = null
+  await expect(atRunEnd(turn.turnId)).resolves.toMatchObject({ action: 'correct', remaining: 0 })
 })

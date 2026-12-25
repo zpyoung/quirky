@@ -1,3 +1,4 @@
+import type { CorrectionSpending } from '../check-plan/check-corrections'
 import type { StructuredAgentSessionLimitEndings } from './structured-agent-session-limits'
 import type { StructuredAgentSessionStatusObserverOptions } from './structured-agent-session-status-observation'
 import type { SubmissionRejectionFact } from '../../../shared/agent-session-failure'
@@ -153,6 +154,8 @@ export type StructuredAgentSessionHostDeps = {
   contextResources?: ChatContextResources
   /** What Observe holds of a chat's turn; absent, nothing is collected. */
   chatTurnTrace?: ReadChatTurnTrace
+  /** Loops on this host that pay for a chat; absent, no chat has one. */
+  correctionSpending?: CorrectionSpending
   queuedHarnessSwitch?: HarnessSwitchPorts
   chatAccounts?: StructuredChatAccountSelection
   /** Ends chats started with a time or cost limit; absent, only their next start is refused. */

@@ -1,3 +1,4 @@
+import { findLoopNestedWork } from '../rpc/methods/fork-loops/service-binding'
 import { resolveStructuredCodexAccountKind } from '../structured-agent-account-home'
 import { ensurePortBlockForWorkspaceId } from '../../ports/workspace-port-block-assignment'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/structured-agent-session-registry'
@@ -420,6 +421,10 @@ export abstract class QuirkyRuntimeWithGetWorktreePs extends QuirkyRuntimeWithWo
         (await this.resolveRuntimeFileTarget(`id:${workspaceId}`)).worktree.path,
       hasWorkingTerminalAgent: (workspaceId) => this.hasWorkingTerminalAgent(workspaceId),
       traceObservation: () => getTraceObservation(runtime),
+      correctionSpending: {
+        read: async (sessionId) => findLoopNestedWork(runtime)?.readChat(sessionId),
+        refusal: (sessionId) => findLoopNestedWork(runtime)?.correctionRefusal(sessionId) ?? null
+      },
       unsavedText: createUnsavedTextGateway({
         runtime,
         workspaceRoot: (workspaceId) => this.editorWorkspaceRoot(workspaceId)

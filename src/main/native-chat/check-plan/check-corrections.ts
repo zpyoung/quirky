@@ -98,6 +98,14 @@ const SHOWN_REASONS: ReadonlySet<NoCorrectionReason> = new Set([
   'cost-limit'
 ])
 
+/** Whoever pays for the chat when it isn't the person who reads it. */
+export type CorrectionSpending = {
+  /** Learns what the chat has cost by now. */
+  read: (sessionId: string) => Promise<void>
+  /** Why the chat may use no more; null when it may, or when nobody else pays for it. */
+  refusal: (sessionId: string) => 'stopped' | 'cost-limit' | null
+}
+
 type CheckCorrectionsDeps = {
   records: CheckPlanRecords
   judge: (sessionId: string) => Promise<JudgedChecks<StoredCheck> | null>
@@ -105,6 +113,7 @@ type CheckCorrectionsDeps = {
   directory: (sessionId: string) => Promise<string | null>
   /** Null when this host doesn't have the chat open. */
   journal: (sessionId: string) => CheckPlanJournal | null
+  spending?: CorrectionSpending
   limits?: Partial<CorrectionLimits>
   now?: () => number
 }
@@ -131,7 +140,12 @@ export class CheckCorrections {
 
   /** Allows one correction for the failures that stand now, and stores that it did. */
   async decide(sessionId: string, run: CorrectionRun): Promise<CorrectionDecision> {
-    const read = Promise.all([this.deps.judge(sessionId), this.deps.directory(sessionId)])
+    const { spending } = this.deps
+    const read = Promise.all([
+      this.deps.judge(sessionId),
+      this.deps.directory(sessionId),
+      spending?.read(sessionId)
+    ])
     const [judged, directory] = (await unlessStopped(read, run.stop)) ?? [null, null]
     run.signal?.throwIfAborted()
     // Nothing is awaited from here on: a stop or a message can't come between reading and claiming.
@@ -186,6 +200,10 @@ export class CheckCorrections {
       directory,
       this.openEvidence(sessionId, journal, judged)
     )
+    const refusal = spending?.refusal(sessionId)
+    if (refusal) {
+      return finish(refusal)
+    }
     const claim = records.claimCorrection(
       sessionId,
       {
