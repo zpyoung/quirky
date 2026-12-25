@@ -9,6 +9,7 @@ import {
   type AgentJournalItemBody
 } from '../../../../shared/agent-session-journal-types'
 import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../shared/view-spec/view-spec-catalog-interaction'
+import { AGENT_SESSION_SWITCH_HARNESS_METHOD } from '../../../../shared/rpc-contract/structured-agent-session-switch-params'
 import type { ViewReplyResult } from '../../../../shared/view-spec/view-interaction-types'
 import { openTestJournalHostDatabase } from '../../../native-chat/agent-session-journal/journal-host-database-test-support'
 import type { AgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-store'
@@ -250,6 +251,45 @@ describe('the message that carries it', () => {
     expect(deliveredAnswers()).toEqual([])
     expect(await rig.resume()).toMatchObject({ ok: true })
     await eventually(() => expect(deliveredAnswers()).toEqual([KEEP_TEXT]))
+  })
+
+  it('runs on the live agent’s choices after a switch', async () => {
+    const claudePick = { model: 'sonnet', effort: 'high' }
+    const claudeHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/fixture/claude' }
+    const viewId = await openView(DECISION)
+    const operationId = viewOperationId()
+    const working = await rig.workingSend()
+    expect(await replyToView(keep(viewId), { operationId })).toMatchObject({ delivery: 'queued' })
+    await rig.stop()
+    await rig.settleAccepted(working, 'stopped')
+
+    const fields = {
+      agent: 'claude',
+      options: claudePick,
+      interrupt: 'none' as const,
+      carryPrompts: true
+    }
+    const envelope = {
+      ...rig.envelope(fields, AGENT_SESSION_SWITCH_HARNESS_METHOD, hostTestOperationId()),
+      expectedRuntimeFence: fence()
+    }
+    expect(
+      await rig.host.switchHarness(
+        CALLER,
+        { envelope, ...fields },
+        { resolveAccountHome: async () => claudeHome, accountHomeResolves: async () => true }
+      )
+    ).toMatchObject({ status: 'switched' })
+
+    expect(await rig.resume()).toMatchObject({ ok: true })
+    await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
+    expect(rig.dispatch.mock.lastCall?.[0].body.blocks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ text: expect.stringContaining(KEEP_TEXT) })
+      ])
+    )
+    expect((await rig.handoff(operationId))?.options).toEqual(claudePick)
+    expect(rig.dispatch.mock.lastCall?.[0].executionOptions).toEqual(claudePick)
   })
 
   it('stays the answer when its card is deleted', async () => {

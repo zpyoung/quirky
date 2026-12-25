@@ -285,6 +285,7 @@ function placeReply(
       delivery: {
         kind: 'queue',
         hostInstance: structuredAgentSessionHostInstance(),
+        optionsAgent: ctx.agent,
         ...(agent ? { agent } : {})
       }
     }

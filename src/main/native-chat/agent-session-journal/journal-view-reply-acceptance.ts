@@ -34,7 +34,13 @@ export type JournalViewReplyAcceptanceInput = {
    *  hand-over. `queue`: a card of this host process, sent once the work in flight ends. */
   delivery:
     | { kind: 'send' | 'in-place' }
-    | { kind: 'queue'; hostInstance: string; agent?: QueuedMessageRow['agent'] }
+    | {
+        kind: 'queue'
+        hostInstance: string
+        /** The agent `message.options` were captured for. */
+        optionsAgent: NonNullable<QueuedMessageRow['optionsAgent']>
+        agent?: QueuedMessageRow['agent']
+      }
 }
 
 export class JournalViewReplyAcceptor {
@@ -91,7 +97,11 @@ export class JournalViewReplyAcceptor {
 
   private card(
     message: JournalViewReplyAcceptanceInput['message'],
-    { hostInstance, agent }: Extract<JournalViewReplyAcceptanceInput['delivery'], { kind: 'queue' }>
+    {
+      hostInstance,
+      optionsAgent,
+      agent
+    }: Extract<JournalViewReplyAcceptanceInput['delivery'], { kind: 'queue' }>
   ): JournalOperationReceipt {
     const { cards, state } = this.deps
     const { clientMessageId, payloadFingerprint, ...content } = message
@@ -105,6 +115,7 @@ export class JournalViewReplyAcceptor {
             fingerprint: payloadFingerprint,
             hostInstance,
             queuedAt: { epoch, sequence: lastSequence },
+            optionsAgent,
             ...(agent ? { agent } : {})
           },
           positions: []
