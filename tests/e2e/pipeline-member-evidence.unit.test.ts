@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { runsGetResult } from '../../plugins/pipelines/src/contracts/pipelines-exports-v1'
+import { exportRunDetailV1 } from '../../plugins/pipelines/src/history/run-history'
 import type { DeclaredTest } from '../../plugins/pipelines/src/engine/run-state'
 import type { GateExecutionPorts } from '../../plugins/pipelines/src/gates/gate-evaluator'
 import { withStageCompletions } from '../../plugins/pipelines/src/history/stage-completion'
@@ -254,7 +255,7 @@ describe('draft PR evidence per workspace', () => {
     const f = await draftPr({ service: 'unknown' }, false, [], 'draft-pr')
     await f.answer(f.runId, 'draft-pr', 'approve')
     const detail = f.runs.history.getRunDetail(project, f.runId)!
-    expect(() => runsGetResult.parse(detail)).not.toThrow()
+    expect(() => runsGetResult.parse(exportRunDetailV1(detail))).not.toThrow()
     const shown = withStageCompletions(detail, f.read(f.runId))!
     expect(shown.stages.at(-1)?.completion).toEqual({ kind: 'approved' })
     // stages before the starting one were never run.
