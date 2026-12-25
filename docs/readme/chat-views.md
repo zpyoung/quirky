@@ -147,15 +147,89 @@ Three things can show the same data. They differ in what is kept and who agreed 
 | A read-only definition for a project             | The approved definition and the resources it names, never the data | The owner reviews a preview and saves it                              |
 | A plugin's [chat view](plugin-sdk.md#chat-views) | Code from the plugin                                               | The owner allows it on each desktop, because it runs with full access |
 
-Quirky can't save a definition for a project yet. A card can't be turned into one, or into a plugin, by
-saving its spec. Keep the spec yourself and open it again if you need it.
+A card can't be turned into a definition, or into a plugin, by saving its spec. Keep the spec yourself and
+open it again if you need it.
+
+### Definitions a project keeps
+
+An agent proposes a definition with `resource_view_preview`, a tool of any plugin that offers
+[agent-authored views](plugin-sdk.md#agent-authored-views). `quirky view guide` describes it on hosts that
+support it, and `quirky view guide --example definition` prints this one:
+
+```json
+{
+  "version": 1,
+  "title": "Run progress",
+  "description": "Shows how many stages of one pipeline run are done, and what it cost so far.",
+  "sources": [
+    {
+      "id": "run",
+      "provider": "quirky.pipelines",
+      "type": "run-delivery",
+      "key": "run_7f3a",
+      "schema": 1
+    }
+  ],
+  "blocks": [
+    {
+      "template": "progress",
+      "label": "Stages done",
+      "done": {
+        "source": "run",
+        "record": "summary",
+        "field": "progress.done"
+      },
+      "total": {
+        "source": "run",
+        "record": "summary",
+        "field": "progress.total"
+      }
+    },
+    {
+      "template": "metric",
+      "label": "Cost so far",
+      "value": {
+        "source": "run",
+        "record": "summary",
+        "field": "cost.micros",
+        "format": "money",
+        "currency": "cost.currency"
+      }
+    }
+  ]
+}
+```
+
+Each source names a resource type that a plugin registers, and each value names one field of it. The
+definition holds no values. `description` is the fallback text: an app without saved views shows it, with the
+names of the sources and fields, and offers no way to approve.
+
+| Step    | What happens                                                                                                                                                                                     |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Preview | It opens in the agent's chat, with today's values, and saves nothing. The tool returns its `viewId`. It is gone after a day, or when the host restarts.                                          |
+| Decline | The preview closes and nothing was saved.                                                                                                                                                        |
+| Approve | The host keeps the definition under the same `viewId`, as `revision` 1. If the definition or its access changed since it was opened, nothing is saved and the owner looks again.                 |
+| Reopen  | The host reads the values again under today's access. A field that was withdrawn is named, without its value. A source whose plugin was removed shows no values.                                 |
+| Change  | The agent proposes a new definition with `revises` set to the `viewId`. The saved one stays until the owner approves. Bringing back an earlier version also makes a new `revision`.              |
+| Remove  | The view and its earlier versions are gone, and opening it answers `unavailable`, `missing`, as for one that was never saved. The chat, the resources and each plugin's access stay as they are. |
+
+Only the owner approves, declines, restores or removes. They do it in the chat card, or under **Saved views**
+in the workspace's `+` menu or on the phone. No command, tool or worker call does it for them.
+
+A definition can't run code. One with a script, a link, markup or a template of its own is refused whole.
+
+### What may be saved
 
 A plugin that reads [live resources](plugin-sdk.md#live-resources) can keep a reference to one:
 
 - **Save** the resource's `address`, as `readResourceAddress` returns it. It names the host, provider,
   project, type, key and schema version, and grants nothing.
 - **Don't save** a cursor, subscription, `grant`, credential, plugin generation, view operation ID or
-  the values themselves. A `viewId` is only good in the chat that opened it.
+  the values themselves. A card's `viewId` is only good in the chat that opened it.
+
+Once the owner has approved a definition, you can also save its `viewId` and `revision`, with the key of the
+plugin that proposed it. Don't save the `viewId` of a preview, or a review token. Both expire, and neither
+shows that the owner agreed.
 
 Opening a saved address checks today's access, every time. `resource` shows the values it gets.
 When there are none, whether the grant was withdrawn, the provider removed or the resource deleted, show
@@ -223,6 +297,9 @@ the current commit passed.
 | A paired desktop and a paired browser                                      | `tests/e2e/paired-decision-card.spec.ts`, `tests/e2e/paired-web-decision-card.spec.ts` |
 | Revisions, two devices at once, an older phone                             | `tests/e2e/native-chat-decision-card.spec.ts`                                          |
 | Keyboard, themes, a form across a restart                                  | `tests/e2e/native-chat-decision-form.spec.ts`                                          |
+| Reviewing, saving, reopening and removing a definition                     | `tests/e2e/resource-view-review.spec.ts`                                               |
+| The example definition, access, versions and refusals, over real run data  | `src/main/plugins/pipeline-resource-view.test.ts`                                      |
+| A definition's preview in the agent's chat                                 | `src/main/native-chat/agent-session-wire/resource-view-chat-card.test.ts`              |
 | A plugin's chat view and the built-in one                                  | `tests/e2e/plugin-chat-view.spec.ts`                                                   |
 | A released build on either side                                            | `tests/e2e/cross-version-wire/cross-version-agent-session-views.unit.test.ts`          |
 | A card from a saved address, and its fallback                              | `src/main/plugins/live-resource-card.test.ts`                                          |

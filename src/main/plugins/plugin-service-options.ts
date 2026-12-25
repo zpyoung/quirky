@@ -4,9 +4,12 @@ import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { AgentUsagePort } from './plugin-agent-usage'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
+import type { PluginCaptures } from './plugin-captures'
+import type { PluginProjectActivity } from './plugin-project-activity'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import type { FileReferencesPort } from './plugin-file-references'
 import type { OwnerApprovalsPort, PluginOwnerApprovalBroker } from './plugin-owner-approvals'
+import type { ReviewNotesPort } from './plugin-review-notes'
 import type { SessionsPort } from './plugin-sessions'
 import type { LanguageServersPort } from '../language-navigation/language-lease'
 import type { TraceCollectionGate } from '../trajectory-capture/trace-collection-gate'
@@ -16,6 +19,7 @@ import type { DispatchProjectAlert } from './plugin-project-alerts'
 import type { InspectRepository } from './plugin-repository-reviews'
 import type { SubscribeToPullRequests } from './plugin-pull-requests'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
+import type { PublishResourceViewCard } from './plugin-resource-views'
 import type { WorkflowPorts } from './plugin-workflows'
 import type { PluginWorkerFactory } from './plugin-worker-manager'
 import type { PluginLinkHostHooks } from './plugin-host-service-bindings'
@@ -52,9 +56,13 @@ export type PluginServiceOptions = {
   fileReferences?: FileReferencesPort
   languageServers?: LanguageServersPort
   chatTraces?: TraceCollectionGate
+  captures?: PluginCaptures
+  projectActivity?: PluginProjectActivity
+  reviewNotes?: ReviewNotesPort
   agentUsage?: AgentUsagePort
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
+  publishResourceViewCard?: PublishResourceViewCard
   executionLeases?: PluginExecutionLeaseRegistry
   ownerApprovals?: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort

@@ -1,4 +1,12 @@
 import {
+  captureConfirmParams,
+  captureConfirmResult,
+  captureOpenParams,
+  captureOpenResult,
+  captureReadParams,
+  captureReadResult
+} from './capture-draft'
+import {
   fileReferenceInspectParams,
   fileReferenceInspectResult,
   fileReferenceOpenParams,
@@ -19,6 +27,19 @@ import {
   languageNavigationUpdateResult
 } from './language-navigation'
 import {
+  projectActivityDecisionsResult,
+  projectActivityOpenParams,
+  projectActivityOpenResult,
+  projectActivityReadParams,
+  projectActivitySessionsResult
+} from './project-activity'
+import {
+  sourceCiteParams,
+  sourceCiteResult,
+  sourceOpenCitedParams,
+  sourceOpenCitedResult
+} from './source-citations'
+import {
   sourceSnapshotCloseParams,
   sourceSnapshotCloseResult,
   sourceSnapshotListParams,
@@ -28,9 +49,18 @@ import {
   sourceSnapshotReadParams,
   sourceSnapshotReadResult
 } from './source-snapshots'
+import {
+  reviewNoteAddParams,
+  reviewNoteAddResult,
+  reviewNoteStatusParams,
+  reviewNoteStatusResult
+} from './review-notes'
 import { hostMethod } from './host-method-definition'
 
-/** Reads of a project's source and references to its files, without changing or running anything. */
+/**
+ * Reads of a project's source and what happens in it, references to what is in it and notes on it.
+ * None runs anything or edits a file.
+ */
 export const workspaceSourceMethods = [
   hostMethod(
     'sourceSnapshots.open',
@@ -115,5 +145,57 @@ export const workspaceSourceMethods = [
     false,
     fileReferenceOpenParams,
     fileReferenceOpenResult
+  ),
+  hostMethod('captures.read', 'captures:review', false, captureReadParams, captureReadResult),
+  hostMethod(
+    'captures.confirm',
+    'captures:review',
+    false,
+    captureConfirmParams,
+    captureConfirmResult
+  ),
+  hostMethod('captures.open', 'captures:review', false, captureOpenParams, captureOpenResult),
+  hostMethod(
+    'projectActivity.sessions',
+    'projectActivity:read',
+    false,
+    projectActivityReadParams,
+    projectActivitySessionsResult
+  ),
+  hostMethod(
+    'projectActivity.decisions',
+    'projectActivity:read',
+    false,
+    projectActivityReadParams,
+    projectActivityDecisionsResult
+  ),
+  hostMethod(
+    'projectActivity.open',
+    'projectActivity:read',
+    false,
+    projectActivityOpenParams,
+    projectActivityOpenResult
+  ),
+  hostMethod(
+    'fileReferences.cite',
+    'fileReferences:use',
+    false,
+    sourceCiteParams,
+    sourceCiteResult
+  ),
+  hostMethod(
+    'fileReferences.openCited',
+    'fileReferences:use',
+    false,
+    sourceOpenCitedParams,
+    sourceOpenCitedResult
+  ),
+  hostMethod('reviewNotes.add', 'reviewNotes:add', true, reviewNoteAddParams, reviewNoteAddResult),
+  hostMethod(
+    'reviewNotes.status',
+    'reviewNotes:add',
+    false,
+    reviewNoteStatusParams,
+    reviewNoteStatusResult
   )
 ]

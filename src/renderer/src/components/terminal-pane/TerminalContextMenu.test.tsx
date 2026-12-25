@@ -8,6 +8,7 @@ import type { KeybindingOverrides } from '../../../../shared/keybindings'
 type ItemProps = { onSelect?: () => void; children?: React.ReactNode }
 
 const items = vi.hoisted(() => ({ list: [] as ItemProps[] }))
+const offerCapture = vi.hoisted(() => vi.fn())
 const shortcuts = vi.hoisted(() => ({ list: [] as string[] }))
 
 vi.mock('@/components/ui/dropdown-menu', async () => {
@@ -41,6 +42,12 @@ vi.mock('@/components/ui/dropdown-menu', async () => {
   }
 })
 vi.mock('@/i18n/i18n', () => ({ translate: vi.fn((_key: string, fallback: string) => fallback) }))
+vi.mock('@/lib/plugin-capture-offer', () => ({
+  useWorkspaceCaptureReviewers: (worktreeId: string) =>
+    worktreeId === 'wt-1' ? [{ pluginKey: 'lab.library', title: 'Save to Library' }] : [],
+  captureWorkspaceId: (worktreeId: string) => `worktree:${worktreeId}`,
+  offerCapture
+}))
 vi.mock('@/lib/agent-catalog', () => ({ AgentIcon: () => null }))
 vi.mock('./terminal-context-menu-dismiss', () => ({
   shouldIgnoreTerminalMenuPointerDownOutside: () => false
@@ -69,6 +76,8 @@ function renderMenu(overrides: Record<string, unknown> = {}): string {
     canExpandPane: true,
     menuPaneIsExpanded: false,
     onCopy: vi.fn(),
+    worktreeId: 'wt-1',
+    readSelection: () => '',
     onSelectAll: vi.fn(),
     onPaste: vi.fn(),
     onSplitRight: vi.fn(),
@@ -129,6 +138,28 @@ describe('TerminalContextMenu', () => {
     renderMenu()
     expect(translate).toHaveBeenCalled()
     expect(items.list.length).toBeGreaterThan(0)
+  })
+
+  it('offers to save the selected text, and nothing when no text is selected', () => {
+    const saveItem = () =>
+      items.list.find((item) => childrenText(item.children) === 'Save to Library')
+    renderMenu()
+    expect(saveItem()).toBeUndefined()
+
+    renderMenu({ readSelection: () => 'pnpm lint' })
+    expect(offerCapture).not.toHaveBeenCalled()
+    saveItem()?.onSelect?.()
+    expect(offerCapture.mock.calls).toEqual([
+      [
+        expect.objectContaining({ pluginKey: 'lab.library' }),
+        {
+          title: 'Terminal output',
+          workspaceId: 'worktree:wt-1',
+          source: { kind: 'terminal' },
+          text: 'pnpm lint'
+        }
+      ]
+    ])
   })
 
   // Why: revealing a terminal file link lives in its click popover, not the right-click menu.

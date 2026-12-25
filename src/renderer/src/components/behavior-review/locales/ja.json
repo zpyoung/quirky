@@ -1,0 +1,147 @@
+{
+  "components": {
+    "behaviorReview": {
+      "kind": {
+        "retryLimitChanged": "再試行の上限が変更",
+        "retryConditionChanged": "再試行の条件が変更",
+        "retryDelayChanged": "再試行の待ち時間が変更",
+        "retryAdded": "再試行を追加",
+        "retryRemoved": "再試行を削除",
+        "catchRemoved": "エラーを捕捉しなくなった",
+        "guardInverted": "条件が逆転",
+        "limitChanged": "上限が変更",
+        "guardRemoved": "条件を削除",
+        "guardAdded": "条件を追加",
+        "guardChanged": "条件が変更",
+        "waitChanged": "待機のしかたが変更",
+        "writeAdded": "書き込みを追加",
+        "writeRemoved": "書き込みを削除",
+        "targetChanged": "呼び出し先が変更",
+        "orderChanged": "順序が変更",
+        "exitAdded": "早期終了を追加",
+        "exitRemoved": "早期終了を削除",
+        "exitChanged": "結果が変更",
+        "catchAdded": "エラーを捕捉するようになった",
+        "callAdded": "呼び出しを追加",
+        "callRemoved": "呼び出しを削除",
+        "functionRemoved": "関数を削除",
+        "functionAdded": "関数を追加",
+        "matchAmbiguous": "関数が分割または統合",
+        "stepMoved": "処理が移動",
+        "functionMoved": "関数が移動",
+        "codeChanged": "解析では説明できないコードの変更"
+      },
+      "risk": {
+        "sustainedPolling": "条件が満たされている間、繰り返し続ける可能性があります",
+        "laterFailuresReachCallers": "失敗が呼び出し元に届く可能性があります",
+        "callsCanOverlap": "呼び出しが重なる可能性があります",
+        "laterStepsCanStartFirst": "この処理が終わる前に次の処理が始まる可能性があります",
+        "writeNewlyReachable": "以前はなかった場所で書き込みが起きる可能性があります",
+        "callCanBeSkipped": "呼び出しが省かれる可能性があります"
+      },
+      "unknown": {
+        "dynamicCall": "呼び出し先は実行時に決まります",
+        "ambiguousCall": "呼び出し先の候補が複数あります",
+        "unresolvedCall": "たどれない呼び出しがあります",
+        "callbackMayNotRun": "コールバックが実行されない可能性があります",
+        "unmodeledCode": "このコードの一部は解析されていません",
+        "limitSourceUnproven": "上限の出どころがはっきりしません",
+        "delaySourceUnproven": "待ち時間の出どころがはっきりしません",
+        "matchedBySimilarity": "似ているため同じものとして比較しました",
+        "callersNotFound": "呼び出し元が見つかりませんでした",
+        "callersNotFollowed": "一部の呼び出し元はたどっていません"
+      },
+      "handling": {
+        "awaited": "結果を待つ",
+        "joined": "ほかの処理とまとめて待つ",
+        "returned": "Promise を返す",
+        "detached": "結果を待たない"
+      },
+      "side": {
+        "limit": "上限 {{value}}",
+        "noLimit": "上限が見つかりません",
+        "delay": "待ち時間 {{ms}} ms",
+        "delayUpTo": "待ち時間は最大 {{ms}} ms",
+        "delayComputed": "計算された待ち時間",
+        "delayComputedMs": "計算された待ち時間 {{ms}} ms",
+        "runsWhen": "実行条件: {{conditions}}",
+        "always": "毎回実行",
+        "order": "順序: {{names}}",
+        "absent": "なし"
+      },
+      "list": {
+        "title": "動作の変更",
+        "before": "変更前",
+        "after": "変更後",
+        "startedBy": "呼び出し元",
+        "couldFollow": "考えられる影響",
+        "unclear": "不明な点",
+        "tests": "テスト",
+        "testsNote": "これらのテストはこのコードを呼び出します。このレビューでは実行していません。",
+        "high": "特に重要な可能性が高い",
+        "place": "{{path}} の {{symbol}}",
+        "showChange": "変更を表示",
+        "showNamed": "変更を表示: {{change}}、{{place}}",
+        "openTest": "テスト {{path}} を開く",
+        "reverted": "この変更は後で元に戻されました",
+        "showAll": "{{count}} 件すべて表示"
+      },
+      "panel": {
+        "countOne": "動作の変更 {{count}} 件",
+        "countMany": "動作の変更 {{count}} 件",
+        "none": "動作の変更は見つかりませんでした。何も変わっていないという証明ではありません。",
+        "check": "動作を確認",
+        "checkAgain": "もう一度確認",
+        "comparing": "動作を比較中",
+        "comparingProgress": "動作を比較中、{{total}} ファイル中 {{done}}",
+        "omittedOne": "ほかに {{count}} 件の変更があります。",
+        "omittedMany": "ほかに {{count}} 件の変更があります。",
+        "notComparedOne": "変更された {{count}} ファイルを比較できませんでした。",
+        "notComparedMany": "変更された {{count}} ファイルを比較できませんでした。",
+        "partial": "コードの一部を比較できませんでした。",
+        "within": "ワークスペースが大きすぎるため、{{folder}} だけを比較しました。",
+        "captures": "{{before}} と {{after}} に保存した 2 つの記録です。ほかの編集も含まれている可能性があります。",
+        "showing": "{{path}} の {{line}} 行目を表示中"
+      },
+      "unavailable": {
+        "notGranted": "Code Intelligence はこのプロジェクトを読み取れません。動作の変更を表示するには、設定でアクセスを許可してください。",
+        "analyzerOutdated": "動作の変更を表示するには、Code Intelligence を更新してください。",
+        "versionsGone": "比較するスナップショットがないため、動作の変更を表示できません。",
+        "noVersions": "このフォルダは変更の前後で記録されていないため、動作の変更を表示できません。",
+        "notPinned": "この差分は既知の 2 つのコミットを比べたものではないため、動作の変更を表示できません。",
+        "notFetched": "これらのコミットはまだこのリポジトリにありません。フェッチすると動作の変更を表示できます。",
+        "noCommonBase": "2 つのバージョンに共通の履歴がないため、動作の変更を表示できません。",
+        "remote": "別のコンピューターにあるファイルの動作の変更は表示できません。",
+        "tooLarge": "このワークスペースは大きすぎるため、動作を比較できません。",
+        "failed": "動作を比較できませんでした。"
+      },
+      "source": {
+        "before": "変更前のソース: {{path}}",
+        "after": "変更後のソース: {{path}}",
+        "loading": "ソースを読み込み中",
+        "gone": "このソースは表示できません。"
+      },
+      "turn": {
+        "attribution": "このターン中の変更です。それぞれの変更を誰が行ったかは示しません。",
+        "namedOnly": "編集ツールが示したファイルだけが含まれます。それぞれの変更を誰が行ったかは示しません。",
+        "someReverted": "このターンの変更の一部は元に戻されました。"
+      },
+      "review": {
+        "toggle": "動作",
+        "close": "動作の変更を閉じる",
+        "previous": "前の変更",
+        "next": "次の変更",
+        "moved": "その後ブランチが変わりました。ここに表示しているのは、この差分のバージョンについての内容です。",
+        "openLatest": "最新の変更を開く",
+        "earlier": "以前の比較",
+        "outdated": "古い結果です。比較した {{base}} と {{head}} は、このレビューにはもう表示されていません。",
+        "waiting": "応答を待っています",
+        "committedOnly": "コミットしていない変更は含まれません。"
+      },
+      "explorer": {
+        "open": "システムエクスプローラーで表示",
+        "unavailable": "このホストでシステムエクスプローラーを開けませんでした。"
+      }
+    }
+  }
+}

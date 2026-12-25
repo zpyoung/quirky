@@ -13,7 +13,9 @@ afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
-async function createPlugin(): Promise<ValidDiscoveredPlugin> {
+async function createPlugin(
+  capabilities = [{ kind: 'notifications:show' }]
+): Promise<ValidDiscoveredPlugin> {
   const rootDir = await mkdtemp(join(tmpdir(), 'quirky-plugin-panel-controller-'))
   roots.push(rootDir)
   await writeFile(join(rootDir, 'panel.html'), '<h1>Panel</h1>')
@@ -33,7 +35,7 @@ async function createPlugin(): Promise<ValidDiscoveredPlugin> {
         commands: [],
         events: []
       },
-      capabilities: [{ kind: 'notifications:show' }]
+      capabilities
     }),
     consentFingerprint: 'sha256-consented',
     contentHash: null,
@@ -150,6 +152,22 @@ describe('PluginPanelController identity binding', () => {
     finishVerification()
 
     await expect(opening).resolves.toBeNull()
+  })
+
+  it.each([
+    ['notifications:show', undefined],
+    ['shell:openExternal', true]
+  ])('tells a paired client whether a panel with %s may open links', async (kind, opensLinks) => {
+    const plugin = await createPlugin([{ kind }])
+    const controller = new PluginPanelController({
+      resolveApprovedPlugin: () => plugin,
+      contentVerifier: { verify: vi.fn().mockResolvedValue(undefined) },
+      executeHostCall: vi.fn(),
+      log: () => vi.fn()
+    })
+
+    const entry = await controller.open('runtime:one', plugin.pluginKey, 'dashboard')
+    expect(entry?.opensLinks).toBe(opensLinks)
   })
 
   it('invalidates an open dev-panel session when its manifest revision changes', async () => {

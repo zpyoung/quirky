@@ -1,3 +1,5 @@
+import type { CaptureOffer, CaptureWindowTarget } from '../../shared/plugins/capture-draft'
+import type { ProjectActivityWindowTarget } from '../../shared/plugins/project-activity'
 import type { PluginSlot } from '../../shared/plugins/plugin-manifest'
 import type {
   PluginManageRequest,
@@ -23,6 +25,7 @@ import type {
   RunningPluginAgentChat
 } from '../../shared/plugins/plugin-agent-running-chat'
 import type { PluginLanguagePackRegistration } from '../../shared/plugins/plugin-language-pack-artifact'
+import type { CitedDiffTarget } from '../../shared/plugins/source-citations'
 import type { PluginPanelPush } from '../../shared/plugins/plugin-panel-push'
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
 import type { PluginManifest, PluginPanelContribution } from '../../shared/plugins/plugin-manifest'
@@ -87,6 +90,13 @@ export type PluginHostListEntry = {
   isDev: boolean
   developmentFolder?: string
   slots?: PluginSlot[]
+  /** Only where this window can offer the plugin something to save. */
+  captureReview?: {
+    panel: string
+    title: string
+    translations?: PluginSlot['translations']
+    recordsFrom: string[]
+  }
   projectScopes?: string[]
   /** Absent on a host that predates owner-chosen project grants. */
   needsProjectGrants?: boolean
@@ -297,6 +307,24 @@ export type PluginsApi = {
   onOpenPanel: (callback: (event: { pluginKey: string; panelId: string }) => void) => () => void
   /** Fires when the owner opens a saved folder. It selects the folder in its workspace's explorer. */
   onRevealFolder?: (callback: (event: { worktreeId: string; path: string }) => void) => () => void
+  /** Hands the plugin what the user picked here. Its review names the draft by the returned id. */
+  offerCapture?: (args: {
+    pluginKey: string
+    offer: CaptureOffer
+  }) => Promise<{ captureId: string }>
+  /** The same for a record the user picked in another plugin's panel. */
+  offerPanelCapture?: (args: {
+    pluginKey: string
+    sessionToken: string
+    offer: unknown
+  }) => Promise<{ captureId: string }>
+  discardCapture?: (captureId: string) => Promise<void>
+  /** Fires when the owner opens a saved chat or a saved record of a plugin. */
+  onOpenCaptureSource?: (callback: (target: CaptureWindowTarget) => void) => () => void
+  /** Fires when the owner opens a session or a pending decision that a plugin listed. */
+  onOpenProjectActivity?: (callback: (target: ProjectActivityWindowTarget) => void) => () => void
+  /** Fires when the owner opens a cited place that only a diff can show. */
+  onOpenCitedDiff?: (callback: (target: CitedDiffTarget) => void) => () => void
   /** Fires with the fresh service projection whenever a plugin's services change. */
   onServicesChanged: (
     callback: (event: { pluginKey: string; services: PluginHostService[] }) => void

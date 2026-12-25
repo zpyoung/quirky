@@ -1,14 +1,20 @@
 import {
   invoke,
   onPanelCommand,
+  onPanelHidden,
+  onPanelShown,
   onPanelSlot,
   panelMessages,
   registerView
 } from '@quirky/plugin-sdk/panel'
+import { createCaptureReview } from './capture-review.js'
 import { createCollectionNaming } from './collection-naming.js'
 import { createCollectionPicking } from './collection-picking.js'
 import { createFileChoosing } from './file-choosing.js'
+import { createLinkedWork } from './linked-work.js'
 import { element } from './panel-element.js'
+import { createProjectCheck } from './project-check.js'
+import { createProjectHome } from './project-home.js'
 import { refusalMessage } from './refusal-messages.js'
 import { nameOf } from './resource-name.js'
 import { readRows } from './resource-pages.js'
@@ -20,6 +26,7 @@ import { scopeOptions } from '../scope-options'
 import catalogs from './translations.json'
 
 const LOADING_NOTICE_DELAY_MS = 200
+const HOME_SLOTS = ['project-home', 'project-home-menu']
 const UNREACHABLE = "Couldn't reach Project Resources. Try again."
 
 const { language, t } = panelMessages(catalogs, document.documentElement.lang || navigator.language)
@@ -34,6 +41,7 @@ const choice = find('#collection')
 const feedback = find('#feedback')
 const more = find('#more')
 const only = find('#only')
+const desktopOnly = find('#desktop-only')
 
 for (const node of document.querySelectorAll('h1, button, label > span, #only > span, option')) {
   node.textContent = t(node.textContent)
@@ -42,17 +50,28 @@ for (const node of document.querySelectorAll('[aria-label]')) {
   node.setAttribute('aria-label', t(node.getAttribute('aria-label')))
 }
 
+desktopOnly.textContent = t(
+  'You can search, read and copy here. To save, edit, answer, start work or open files, use Quirky on the computer that has this project.'
+)
+
 const state = {
   projects: null,
   wanted: null,
   key: null,
   canEdit: false,
   collections: [],
+  /** The Workstreams that something in this project is linked to. */
+  workstreams: [],
   /** The collection being shown, or null for every saved resource. */
   collectionId: null,
   collection: null,
   /** The one resource being shown after a link or a search result was opened. */
   only: null,
+  /** Shows only what needs someone, and how many that are in the whole project. */
+  attention: false,
+  attentionCount: 0,
+  /** Shows the project's home in place of its saved resources. */
+  home: false,
   /** `{key, id}` of the workspace the panel was opened from. */
   workspace: null,
   rows: [],
@@ -77,7 +96,13 @@ const panel = {
   change,
   read,
   show,
+  redraw: render,
   goTo,
+  showAttention: (on) =>
+    leaveDrafts(() => {
+      search.close()
+      void show(state.key, null, null, on)
+    }),
   want,
   announce,
   scopes: () => scopeOptions(state.projects ?? [], t),
@@ -88,11 +113,15 @@ const panel = {
 }
 const files = createFileChoosing(panel)
 const saveForm = createSaveForm(() => void saveResource(), files)
+panel.linkedWork = createLinkedWork(panel)
 const rows = createRowEditing(panel, find('#resources'))
+const projectCheck = createProjectCheck(panel, { ...rows.checks, render: rows.render })
 const naming = createCollectionNaming(panel, find('#collection-form'))
 const picking = createCollectionPicking(panel, find('#picker'))
-panel.editors.push(rows, naming, picking)
+const home = createProjectHome(panel, main, find('#home'))
+panel.editors.push(rows, naming, picking, panel.linkedWork, home)
 const search = createResourceSearch(panel, main)
+createCaptureReview(panel, main)
 
 function say(text, problem = false, values = {}) {
   feedback.setAttribute('role', problem ? 'alert' : 'status')
@@ -100,22 +129,45 @@ function say(text, problem = false, values = {}) {
 }
 
 function render() {
-  const editing = state.canEdit && Boolean(state.key) && !state.only
+  main.classList.toggle('at-home', state.home)
+  find('h1').textContent = t(state.home ? 'Project home' : 'Project Resources')
+  const goHomeButton = find('#go-home')
+  goHomeButton.hidden = !state.key
+  goHomeButton.textContent = t(state.home ? 'All resources' : 'Project home')
+  const editing = state.canEdit && Boolean(state.key) && !state.only && !state.attention
+  desktopOnly.hidden = !state.key || state.canEdit
   saveForm.show(editing, Boolean(state.collectionId))
   collections.hidden = !state.key
   find('#new-collection').hidden = !editing
   for (const id of ['#rename-collection', '#delete-collection', '#pick']) {
     find(id).hidden = !editing || !state.collection
   }
+  showCollectionLinks()
   choice.replaceChildren(
     option('', t('All resources')),
     ...state.collections.map(({ id, name, size }) => option(id, `${name} (${size})`))
   )
   showPlace()
   search.updatePlaces()
+  projectCheck.show()
   only.hidden = !state.only
   more.hidden = !state.cursor
   rows.render()
+}
+
+function showCollectionLinks() {
+  const { collection } = state
+  const subject = { kind: 'collection', id: collection?.id }
+  const opener = find('#collection-work')
+  opener.hidden = !collection || Boolean(state.only)
+  const count = collection?.associations.length ?? 0
+  opener.textContent = `${t('Linked work')}${count > 0 ? ` (${count})` : ''}`
+  opener.setAttribute('aria-expanded', String(panel.linkedWork.isOpenFor(subject)))
+  const holder = find('#collection-links')
+  const part = opener.hidden ? null : panel.linkedWork.partFor(subject)
+  if (holder.firstChild !== part) {
+    holder.replaceChildren(...(part ? [part] : []))
+  }
 }
 
 function showPlace() {
@@ -140,7 +192,9 @@ function sayIfEmpty() {
   if (state.rows.length > 0) {
     return
   }
-  if (state.collectionId) {
+  if (state.attention) {
+    say('Nothing needs attention.')
+  } else if (state.collectionId) {
     say(
       state.canEdit
         ? 'This collection is empty. Save something above or add what you already saved.'
@@ -160,7 +214,14 @@ const clearRows = () => Object.assign(state, { collection: null, rows: [], curso
 /** Shows what the owning host has now. Returns false if it could not, or if a later read replaced it. */
 async function read({ append = false } = {}) {
   const turn = ++reads
-  const { key, collectionId, cursor, only: one } = state
+  if (state.home) {
+    const shown = await home.load()
+    if (shown) {
+      sayNotice()
+    }
+    return shown
+  }
+  const { key, collectionId, cursor, only: one, attention } = state
   main.setAttribute('aria-busy', 'true')
   const loading = setTimeout(() => {
     if (turn === reads) {
@@ -172,7 +233,11 @@ async function read({ append = false } = {}) {
   try {
     ;[listed, page] = await Promise.all([
       invoke('collections.list', { projectKey: key }),
-      readRows(key, collectionId, append ? { cursor } : { wanted: state.rows.length, only: one })
+      readRows(
+        key,
+        collectionId,
+        append ? { cursor, attention } : { wanted: state.rows.length, only: one, attention }
+      )
     ])
   } catch {
     page = null
@@ -207,7 +272,7 @@ async function read({ append = false } = {}) {
   if (refused !== undefined) {
     if (!append) {
       clearRows()
-      state.collections = []
+      Object.assign(state, { collections: [], workstreams: [], attentionCount: 0 })
       render()
     }
     say(refused ? refusalMessage(refused.code) : UNREACHABLE, true)
@@ -218,6 +283,8 @@ async function read({ append = false } = {}) {
   const loaded = [...shown, ...page.value.rows.filter(({ entry }) => !known.has(entry.id))]
   Object.assign(state, {
     collections: listed.value.items,
+    workstreams: listed.value.workstreams,
+    attentionCount: listed.value.attention,
     collection: page.value.collection,
     rows: rows.keepOpenRow(loaded),
     cursor: page.value.cursor
@@ -226,22 +293,34 @@ async function read({ append = false } = {}) {
   say('')
   render()
   sayIfEmpty()
+  sayNotice()
+  rows.checks.refresh()
+  return true
+}
+
+function sayNotice() {
   if (notice) {
     say(notice, true)
     notice = null
   }
-  rows.checkFiles({ append })
-  return true
 }
 
-/** Shows a collection, or every resource, and closes what was open somewhere else. */
-async function show(key, collectionId = null, one = null) {
-  if (state.key !== key || state.collectionId !== collectionId || state.only !== one) {
+/** Shows a home, a collection or every resource, and closes what was open somewhere else. */
+async function show(key, collectionId = null, one = null, attention = false, atHome = false) {
+  const isShown =
+    state.key === key &&
+    state.collectionId === collectionId &&
+    state.only === one &&
+    state.attention === attention &&
+    state.home === atHome
+  if (!isShown) {
     if (state.key !== key) {
-      state.collections = []
+      Object.assign(state, { collections: [], workstreams: [], attentionCount: 0 })
+      projectCheck.leave()
     }
-    Object.assign(state, { key, collectionId, only: one })
+    Object.assign(state, { key, collectionId, only: one, attention, home: atHome })
     clearRows()
+    rows.checks.forgetAll()
     panel.editors.forEach((editor) => editor.reset())
   }
   render()
@@ -274,7 +353,25 @@ function goTo(key, collectionId = null, one = null) {
     search.close()
     void show(key, collectionId, one)
   }
-  if (key === state.key && collectionId === state.collectionId && one === state.only) {
+  const isShown =
+    key === state.key &&
+    collectionId === state.collectionId &&
+    one === state.only &&
+    !state.attention &&
+    !state.home
+  if (isShown) {
+    go()
+  } else {
+    leaveDrafts(go)
+  }
+}
+
+function goHome(key) {
+  const go = () => {
+    search.close()
+    void show(key, null, null, false, true)
+  }
+  if (state.home && key === state.key) {
     go()
   } else {
     leaveDrafts(go)
@@ -290,7 +387,16 @@ function announce(problem) {
 }
 
 function showNothing() {
-  Object.assign(state, { key: null, collections: [], collectionId: null, only: null })
+  Object.assign(state, {
+    key: null,
+    collections: [],
+    workstreams: [],
+    collectionId: null,
+    only: null,
+    attention: false,
+    attentionCount: 0
+  })
+  projectCheck.leave()
   clearRows()
   panel.editors.forEach((editor) => editor.reset())
   render()
@@ -325,12 +431,22 @@ async function start() {
   const granted = (place) => answer.projects.some((project) => project.key === place?.key)
   const place = [
     state.wanted,
-    { key: state.key, collectionId: state.collectionId, only: state.only },
-    { key: answer.projects[0]?.key }
+    {
+      key: state.key,
+      collectionId: state.collectionId,
+      only: state.only,
+      attention: state.attention,
+      home: state.home
+    },
+    { key: answer.projects[0]?.key, home: state.home }
   ].find(granted)
   state.wanted = null
   if (place) {
-    void show(place.key, place.collectionId, place.only).then(search.refresh)
+    rows.checks.forgetAll()
+    void show(place.key, place.collectionId, place.only, place.attention, place.home).then(() => {
+      search.refresh()
+      panel.linkedWork.refresh()
+    })
     return
   }
   main.removeAttribute('aria-busy')
@@ -441,16 +557,24 @@ function saySaved(status, name, collection) {
 find('#show-all').addEventListener('click', () => goTo(state.key, state.collectionId))
 find('#refresh').addEventListener('click', () => void start())
 more.addEventListener('click', () => void read({ append: true }))
-scope.addEventListener('change', () => goTo(scope.value))
+scope.addEventListener('change', () => (state.home ? goHome(scope.value) : goTo(scope.value)))
+find('#go-home').addEventListener('click', () => (state.home ? goTo(state.key) : goHome(state.key)))
 choice.addEventListener('change', () => goTo(state.key, choice.value || null))
 find('#new-collection').addEventListener('click', () => naming.begin('create'))
 find('#rename-collection').addEventListener('click', () => naming.begin('rename'))
 find('#delete-collection').addEventListener('click', () => naming.begin('delete'))
 find('#pick').addEventListener('click', picking.begin)
+find('#collection-work').addEventListener('click', () =>
+  panel.linkedWork.toggle({ kind: 'collection', id: state.collectionId })
+)
 
 function want(place) {
   if (state.projects?.some((project) => project.key === place.key)) {
-    goTo(place.key, place.collectionId, place.only)
+    if (place.home) {
+      goHome(place.key)
+    } else {
+      goTo(place.key, place.collectionId, place.only)
+    }
   } else {
     state.wanted = place
     search.close()
@@ -461,13 +585,30 @@ function want(place) {
 }
 
 onPanelSlot(({ slotId, projectKey, workspaceKey, resourceId }) => {
-  if (slotId === 'resources-workspace' && readRoute(resourceId ?? '')) {
+  if (HOME_SLOTS.includes(slotId) && projectKey) {
+    want({ key: projectKey, home: true })
+  } else if (slotId === 'resources-workspace' && readRoute(resourceId ?? '')) {
     void search.follow(resourceId)
   } else if (slotId === 'resources-workspace' && projectKey) {
     state.workspace = workspaceKey?.startsWith('worktree:')
       ? { key: projectKey, id: workspaceKey }
       : null
     want({ key: projectKey, collectionId: projectKey === state.key ? state.collectionId : null })
+  }
+})
+
+/** A paired device may lose its grant while nobody looks, so it starts over when it is seen again. */
+onPanelHidden(() => {
+  if (!state.canEdit) {
+    reads += 1
+    home.pause()
+    search.pause()
+    main.removeAttribute('aria-busy')
+  }
+})
+onPanelShown(() => {
+  if (!state.canEdit) {
+    void start()
   }
 })
 
@@ -490,6 +631,8 @@ registerView(
     key: state.key,
     collectionId: state.collectionId,
     only: state.only,
+    home: state.home,
+    note: home.capture(),
     query: search.capture(),
     edit: rows.capture(),
     ...saveForm.capture()
@@ -501,10 +644,12 @@ registerView(
     saveForm.restore(value)
     if (!state.wanted) {
       rows.restore(value.edit)
+      home.restore(value.note, value.key)
       want({
         key: value.key,
         collectionId: typeof value.collectionId === 'string' ? value.collectionId : null,
-        only: typeof value.only === 'string' ? value.only : null
+        only: typeof value.only === 'string' ? value.only : null,
+        home: value.home === true
       })
       search.restore(value.query)
     }

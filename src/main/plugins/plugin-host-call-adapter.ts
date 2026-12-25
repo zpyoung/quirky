@@ -1,17 +1,24 @@
 import { workflowMethods } from '../../shared/plugins/plugin-workflows'
 import { z } from 'zod'
-import { commandsInvokeParams } from '../../shared/plugins/plugin-host-api'
+import { commandsInvokeParams, shellOpenExternalParams } from '../../shared/plugins/plugin-host-api'
 import { isQualifiedPluginKey, type PluginManifest } from '../../shared/plugins/plugin-manifest'
 import type { PluginPanelActionOutcome } from '../../shared/plugins/plugin-panel-bridge'
+import { isHttpUrl } from './plugin-external-url-policy'
 import { executePluginHostCall, type ExecutePluginHostCallInput } from './plugin-host-methods'
+import type { PluginHostCallOrigin } from './plugin-service-options'
 
 export function allowsPluginV2Call(
   manifest: PluginManifest,
   method: string,
   params: unknown,
-  viaPanel: boolean
+  { viaPanel, caller }: Pick<PluginHostCallOrigin, 'viaPanel' | 'caller'>
 ): boolean {
   if (viaPanel) {
+    if (method === 'shell.openExternal') {
+      const link = shellOpenExternalParams.safeParse(params)
+      // A paired client opens the link where its user is, not on this computer.
+      return caller?.kind !== 'paired-device' && link.success && isHttpUrl(link.data.url)
+    }
     if (method === 'service.fetch') {
       return manifest.requires?.services === 1
     }

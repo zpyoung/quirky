@@ -8,7 +8,11 @@ import {
   AGENT_SESSION_INTERACTIVE_VIEWS_RUNTIME_CAPABILITY,
   AGENT_SESSION_VIEW_REPLIES_RUNTIME_CAPABILITY
 } from '../../shared/agent-session-view-reply-capabilities'
-import { VIEW_PRODUCER_EXAMPLES } from '../../shared/view-spec/view-producer-examples'
+import { PLUGIN_RESOURCE_VIEWS_CAPABILITY } from '../../shared/host-runtime-capabilities'
+import {
+  VIEW_DEFINITION_EXAMPLE,
+  VIEW_PRODUCER_EXAMPLES
+} from '../../shared/view-spec/view-producer-examples'
 import { INTERACTIVE_VIEW_EXAMPLES } from '../../shared/view-spec/view-spec-catalog-interaction'
 import { QUIRKY_AGENT_SESSION_ID_ENV } from '../../shared/agent-session-caller-env'
 import { validateViewSpec } from '../../shared/view-spec/view-spec-validation'
@@ -228,9 +232,11 @@ describe('quirky view CLI handlers', () => {
       await VIEW_HANDLERS['view guide'](ctx({ example: 'comparison' }))
       // agent shells default to JSON output, and the file must hold the spec there too
       await VIEW_HANDLERS['view guide'](ctx({ example: 'form' }, true))
+      await VIEW_HANDLERS['view guide'](ctx({ example: 'definition' }))
 
       expect(JSON.parse(logs[0] ?? '')).toEqual(VIEW_PRODUCER_EXAMPLES.comparison.spec)
       expect(JSON.parse(logs[1] ?? '')).toEqual(VIEW_PRODUCER_EXAMPLES.form.spec)
+      expect(JSON.parse(logs[2] ?? '')).toEqual(VIEW_DEFINITION_EXAMPLE.definition)
       expect(callMock).not.toHaveBeenCalled()
     })
 
@@ -274,6 +280,23 @@ describe('quirky view CLI handlers', () => {
       expect(printed.guide.includes('view close --id <viewId> --expected-version')).toBe(
         support !== 'none'
       )
+      expect(printed.guide).not.toContain('resource_view_preview')
+    })
+
+    it('names the tool for a view to keep only on a host that saves views', async () => {
+      callMock.mockImplementation(async () => ({
+        result: {
+          capabilities: [
+            AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY,
+            PLUGIN_RESOURCE_VIEWS_CAPABILITY
+          ]
+        }
+      }))
+
+      await VIEW_HANDLERS['view guide'](ctx({}))
+
+      expect(logs[0]).toContain('resource_view_preview')
+      expect(logs[0]).toContain(VIEW_DEFINITION_EXAMPLE.text)
     })
   })
 

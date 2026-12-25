@@ -4,15 +4,25 @@ import { z } from 'zod'
 import { applyAcceptedOwnerAnswers } from './domain/workstream-approval-sync'
 import { reconcileWorkstreamCompletion } from './domain/workstream-completion'
 import { LIAISON_ROUTING_POLICY } from './domain/workstream-types'
+import {
+  linkResource,
+  readLinkCandidates,
+  readLinkedResources,
+  unlinkResource
+} from './linked-resources'
+import { workstreamAnswers } from './paired-workstreams'
 import type { WorkstreamServices } from './worker-tools'
 
 const readInputSchema = z.object({
   projectKey: z.string().min(1),
-  view: z.enum(['overview', 'detail', 'doc']).default('overview'),
+  view: z
+    .enum(['overview', 'detail', 'doc', 'resources', 'resource-candidates'])
+    .default('overview'),
   workstreamId: z.string().optional(),
   query: z.string().optional(),
   includeArchived: z.boolean().optional(),
-  docPath: z.string().optional()
+  docPath: z.string().optional(),
+  cursor: z.string().optional()
 })
 
 const actionInputSchema = z.object({
@@ -36,7 +46,9 @@ const actionInputSchema = z.object({
     'close.preview',
     'close.commit',
     'workstream.reopen',
-    'workstream.restart'
+    'workstream.restart',
+    'resource.link',
+    'resource.unlink'
   ]),
   payload: z.record(z.string(), z.unknown()).default({})
 })
@@ -57,21 +69,32 @@ export async function handlePanelRead(
 ): Promise<unknown> {
   const input = readInputSchema.parse(rawInput)
   await requireProject(context, input.projectKey)
+  const shown = await workstreamAnswers(context)
   if (input.view === 'doc' && input.workstreamId && input.docPath) {
-    return services.coordination.readDoc({
-      projectKey: input.projectKey,
-      workstreamId: input.workstreamId,
-      relativePath: input.docPath
-    })
+    return shown.answer(
+      await services.coordination.readDoc({
+        projectKey: input.projectKey,
+        workstreamId: input.workstreamId,
+        relativePath: input.docPath
+      })
+    )
+  }
+  if (input.view === 'resources' || input.view === 'resource-candidates') {
+    const { cursor, query, projectKey } = input
+    const workstreamId = z.string().min(1).parse(input.workstreamId)
+    const reader = { db: services.db, projectKey }
+    return input.view === 'resources'
+      ? readLinkedResources(context, reader, { workstreamId, cursor })
+      : readLinkCandidates(context, reader, { workstreamId, query })
   }
   if (input.view === 'detail' && input.workstreamId) {
     const ws = services.db.getWorkstream(input.projectKey, input.workstreamId)
-    return {
+    return shown.answer({
       ...(ws
         ? await reconcileWorkstreamCompletion(context, services.db, ws)
         : { workstream: null, progress: null }),
       liaisonPolicy: LIAISON_ROUTING_POLICY
-    }
+    })
   }
   const active = services.db.listWorkstreams(input.projectKey, { query: input.query })
   const archived = input.includeArchived
@@ -92,8 +115,8 @@ export async function handlePanelRead(
     pipelinesAvailable = check.available
   }
   return {
-    active,
-    archived,
+    active: shown.records(active),
+    archived: shown.records(archived),
     pipelinesAvailable,
     liaisonPolicy: LIAISON_ROUTING_POLICY
   }
@@ -116,6 +139,7 @@ export async function handlePanelAction(
   }
   await requireProject(context, input.projectKey)
   const p = input.payload
+  const shown = await workstreamAnswers(context)
   const actor = caller.kind === 'paired-device' ? 'phone' : caller.subject || 'owner'
 
   switch (input.action) {
@@ -162,12 +186,14 @@ export async function handlePanelAction(
       return services.lifecycle.detachMember({ projectKey: input.projectKey, ...parsed })
     }
     case 'todo.add':
-      return services.coordination.addTodo({
-        projectKey: input.projectKey,
-        workstreamId: z.string().min(1).parse(p.workstreamId),
-        text: z.string().min(1).parse(p.text),
-        actor
-      })
+      return shown.answer(
+        services.coordination.addTodo({
+          projectKey: input.projectKey,
+          workstreamId: z.string().min(1).parse(p.workstreamId),
+          text: z.string().min(1).parse(p.text),
+          actor
+        })
+      )
     case 'todo.update': {
       const parsed = z
         .object({
@@ -177,7 +203,9 @@ export async function handlePanelAction(
           state: z.enum(['open', 'in-progress', 'done']).optional()
         })
         .parse(p)
-      return services.coordination.updateTodo({ projectKey: input.projectKey, ...parsed })
+      return shown.answer(
+        services.coordination.updateTodo({ projectKey: input.projectKey, ...parsed })
+      )
     }
     case 'todo.reorder': {
       const parsed = z
@@ -211,11 +239,13 @@ export async function handlePanelAction(
           enabled: z.boolean()
         })
         .parse(p)
-      return services.coordination.setLiaisonEnabled({
-        operationId: `liaison_${randomUUID().slice(0, 10)}`,
-        projectKey: input.projectKey,
-        ...parsed
-      })
+      return shown.answer(
+        await services.coordination.setLiaisonEnabled({
+          operationId: `liaison_${randomUUID().slice(0, 10)}`,
+          projectKey: input.projectKey,
+          ...parsed
+        })
+      )
     }
     case 'rule.add':
       return services.decisions.addRule({
@@ -263,15 +293,17 @@ export async function handlePanelAction(
         })
         .parse(p)
       await applyAcceptedOwnerAnswers(context, services.db, input.projectKey)
-      return services.decisions.settleDecision({
-        projectKey: input.projectKey,
-        workstreamId: parsed.workstreamId,
-        decisionId: parsed.decisionId,
-        optionId: parsed.optionId,
-        text: parsed.text,
-        actor,
-        role: 'owner'
-      })
+      return shown.answer(
+        await services.decisions.settleDecision({
+          projectKey: input.projectKey,
+          workstreamId: parsed.workstreamId,
+          decisionId: parsed.decisionId,
+          optionId: parsed.optionId,
+          text: parsed.text,
+          actor,
+          role: 'owner'
+        })
+      )
     }
     case 'decision.reopen':
       return services.decisions.reopenDecision({
@@ -296,11 +328,13 @@ export async function handlePanelAction(
       })
     }
     case 'summary.markSeen':
-      return services.coordination.markSummarySeen({
-        projectKey: input.projectKey,
-        workstreamId: z.string().min(1).parse(p.workstreamId),
-        version: typeof p.version === 'number' ? p.version : undefined
-      })
+      return shown.answer(
+        services.coordination.markSummarySeen({
+          projectKey: input.projectKey,
+          workstreamId: z.string().min(1).parse(p.workstreamId),
+          version: typeof p.version === 'number' ? p.version : undefined
+        })
+      )
     case 'close.preview':
       return services.closer.preview({
         projectKey: input.projectKey,
@@ -330,6 +364,10 @@ export async function handlePanelAction(
         ...parsed
       })
     }
+    case 'resource.link':
+      return linkResource(context, { db: services.db, projectKey: input.projectKey }, p)
+    case 'resource.unlink':
+      return unlinkResource(context, { db: services.db, projectKey: input.projectKey }, p)
     case 'workstream.reopen':
       return services.lifecycle.reopen({
         projectKey: input.projectKey,

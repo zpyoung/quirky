@@ -6,6 +6,146 @@
         "updateBody": "마지막으로 승인한 후 업데이트되었습니다. 이 탭을 표시하려면 업데이트를 검토하세요.",
         "firstBody": "켜고 이 탭을 표시하려면 요청 내용을 검토하세요.",
         "action": "검토"
+      },
+      "liveRun": {
+        "delivery": {
+          "running": "진행 중",
+          "stopped": "전달 전에 중지됨",
+          "verified": "완료됨, 필수 검사를 모두 통과함",
+          "unverified": "완료됐지만 최종 작업에서 일부 필수 검사를 통과하지 못함",
+          "unknown": "아직 전달되었는지 알 수 없음"
+        },
+        "status": {
+          "completed": "완료됨",
+          "stopped": "중지됨",
+          "unknown": "상태를 알 수 없음"
+        },
+        "pending": {
+          "stageApproval": "이 단계의 작업 승인",
+          "handoffApproval": "인계 승인",
+          "roundCap": "검토 라운드를 모두 사용함",
+          "attemptsExhausted": "시도 횟수를 모두 사용함",
+          "checkErrors": "검사를 실행할 수 없음",
+          "relaunchesExhausted": "에이전트가 계속 중지됨",
+          "stageSkip": "이 단계를 건너뛸지 결정",
+          "castFallback": "대체 에이전트 선택",
+          "other": "결정을 기다리는 중"
+        },
+        "stagesDone": "{{total}}개 단계 중 {{done}}개 완료",
+        "gap": {
+          "stale": "최신 정보가 아닐 수 있음",
+          "withheld": "이 기기와 공유되지 않음",
+          "missing": "기록되지 않음",
+          "unavailable": "읽을 수 없음"
+        },
+        "cost": {
+          "unavailable": "단일 합계를 표시할 수 없음",
+          "estimated": "{{amount}}, 추정",
+          "partial": "{{amount}}, 일부 비용 누락"
+        },
+        "unknown": "알 수 없음",
+        "row": {
+          "delivery": "전달",
+          "pending": "내 응답을 기다림",
+          "stage": "단계",
+          "progress": "진행률",
+          "checks": "필수 검사",
+          "verified": "마지막으로 검증된 커밋",
+          "cost": "비용"
+        },
+        "attempt": "시도 {{attempt}}",
+        "checksPassed": "{{required}}개 중 {{verified}}개 통과",
+        "noChecks": "필수 항목 없음",
+        "noneVerified": "아직 없음",
+        "state": {
+          "loading": "컴퓨터를 기다리는 중…",
+          "reconnecting": "다시 연결 중입니다. 최신 정보가 아닐 수 있습니다.",
+          "stale": "최신 정보가 아닐 수 있습니다.",
+          "unsupportedHost": "여기에서 실행을 확인하려면 컴퓨터의 Quirky를 업데이트하세요.",
+          "unsupportedClient": "여기에서 실행을 확인하려면 이 기기의 Quirky를 업데이트하세요.",
+          "unsupportedVersion": "컴퓨터의 Pipelines 버전으로는 이 기기와 공유할 수 없습니다.",
+          "missing": "더 이상 컴퓨터에 없습니다.",
+          "notShared": "컴퓨터가 이 프로젝트의 실행을 이 기기와 공유하지 않습니다. 컴퓨터에서 Pipelines와 Run History를 켜고 이 기기에 Run History 사용을 허용하세요.",
+          "unavailable": "지금은 컴퓨터에서 읽을 수 없습니다."
+        },
+        "readAt": "{{time}}에 읽음",
+        "revision": "업데이트 {{revision}}, {{time}}에 읽음",
+        "title": "파이프라인 실행",
+        "empty": "이 프로젝트에는 아직 실행이 없습니다.",
+        "openNeedsYou": "나를 기다림 열기",
+        "back": "모든 실행",
+        "description": "컴퓨터에서 실시간으로 표시, 읽기 전용입니다."
+      },
+      "resourceView": {
+        "value": {
+          "missing": "사용할 수 없음",
+          "sample": "샘플",
+          "yes": "예",
+          "no": "아니요",
+          "hiddenRows": "표시되지 않은 행: {{count}}"
+        },
+        "trouble": {
+          "unsupportedHost": "저장된 보기를 사용하려면 컴퓨터의 Quirky를 업데이트하세요.",
+          "unsupportedClient": "이 보기를 표시하려면 이 기기의 Quirky를 업데이트하세요.",
+          "unreachable": "지금은 컴퓨터에서 확인할 수 없어 아무것도 표시하지 않습니다."
+        },
+        "unavailable": {
+          "missing": "이 보기는 더 이상 사용할 수 없습니다. 제거되었거나 거절되었거나 저장된 적이 없습니다.",
+          "storage": "지금은 컴퓨터가 저장된 보기를 읽거나 쓸 수 없습니다."
+        },
+        "source": {
+          "notPermitted": "허용되지 않아 이 내용은 표시되지 않습니다.",
+          "notEnabled": "필요한 플러그인이 꺼져 있어 이 내용은 표시되지 않습니다.",
+          "missing": "더 이상 존재하지 않습니다.",
+          "changed": "제공하는 플러그인이 변경되어 이 보기와 더 이상 맞지 않습니다.",
+          "failed": "지금은 읽을 수 없어 이 내용은 표시되지 않습니다.",
+          "withheld": "더 이상 허용되지 않음: {{fields}}",
+          "stale": "최신 정보가 아닐 수 있습니다.",
+          "fields": "읽는 항목: {{fields}}"
+        },
+        "status": {
+          "saved": "저장된 보기, 버전 {{revision}}, {{plugin}}을(를) 통해 제안됨",
+          "waiting": "{{plugin}}을(를) 통해 제안된 미리 보기입니다. 아직 아무것도 저장되지 않았습니다.",
+          "waitingChange": "{{plugin}}을(를) 통해 제안된 미리 보기입니다. 저장하면 버전 {{revision}}을(를) 대체합니다."
+        },
+        "entry": {
+          "waiting": "검토 대기 중",
+          "version": "버전 {{revision}}"
+        },
+        "done": {
+          "saved": "이 프로젝트에 저장했습니다.",
+          "declined": "거절했습니다. 아무것도 저장되지 않았습니다.",
+          "removed": "제거했습니다. 실행, 채팅, 플러그인은 그대로입니다.",
+          "restored": "이전 버전으로 되돌렸습니다."
+        },
+        "failed": {
+          "unreachable": "컴퓨터가 응답하지 않았습니다. 다시 시도하기 전에 보기를 확인하세요.",
+          "gone": "더 이상 없습니다.",
+          "changed": "연 이후에 변경되었습니다. 다시 확인한 후 결정하세요.",
+          "notPermitted": "사용하는 항목 중 허용되지 않은 것이 있어 저장할 수 없습니다.",
+          "tooMany": "이 프로젝트의 보기가 최대 개수에 도달했습니다. 먼저 하나를 제거하세요."
+        },
+        "title": "저장된 보기",
+        "description": "에이전트가 이 프로젝트를 위해 구성한 읽기 전용 보기입니다. 저장, 변경, 제거는 사용자만 할 수 있습니다.",
+        "back": "모든 보기",
+        "loadingList": "보기를 불러오는 중…",
+        "empty": "아직 보기가 없습니다. 이를 제공하는 플러그인이 있는 에이전트가 채팅에서 제안할 수 있습니다.",
+        "earlier": "이전 버전",
+        "earlierVersion": "버전 {{revision}}: {{title}}, {{time}}에 저장됨",
+        "restoreVersion": "버전 {{revision}}(으)로 되돌리기",
+        "restore": "되돌리기",
+        "removeExplain": "이 보기와 이전 버전을 제거할까요? 실행, 채팅, 플러그인은 그대로 유지됩니다.",
+        "remove": "보기 제거",
+        "keep": "유지",
+        "loading": "보기를 여는 중…",
+        "sample": "샘플이며 실제 데이터가 아닙니다",
+        "sources": "읽는 내용",
+        "review": {
+          "explain": "저장하면 이 레이아웃과 읽는 대상의 이름이 프로젝트에 보관됩니다. 데이터는 보관되지 않으며 새로운 접근 권한도 부여되지 않습니다.",
+          "cannotSave": "읽는 내용 중 허용되지 않은 것이 있는 동안에는 저장할 수 없습니다.",
+          "save": "보기 저장",
+          "decline": "거절"
+        }
       }
     }
   }

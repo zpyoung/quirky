@@ -255,6 +255,19 @@ async function setup() {
           { runId }
         )
       ),
+    resolve: (input: unknown) =>
+      invoke(
+        'provide.captures.resolve',
+        {
+          ...context,
+          invocation: {
+            kind: 'plugin',
+            subject: 'quirky.project-resources',
+            projectKeys: [projectKey]
+          }
+        },
+        input
+      ),
     restart: async () => {
       plugin.dispose?.()
       invoke = await start()
@@ -262,7 +275,12 @@ async function setup() {
   }
 }
 
-async function savePipeline(f: Awaited<ReturnType<typeof setup>>, id: string, name: string) {
+async function savePipeline(
+  f: Awaited<ReturnType<typeof setup>>,
+  id: string,
+  name: string,
+  buildOutputs: string[] = []
+) {
   await f.call('definitions_create', { id, starter: 'blank' })
   const saved = await f.act('definition.saveYaml', {
     id,
@@ -278,6 +296,7 @@ async function savePipeline(f: Awaited<ReturnType<typeof setup>>, id: string, na
       '      kind: evidence',
       '      check: tests-pass',
       '      command: pnpm test',
+      ...buildOutputs,
       '  - id: polish',
       '    name: Polish',
       '    prompt: Polish it.',
@@ -385,6 +404,64 @@ it('keeps every attempt of a retried one-off, and what its agents cost, after it
   expect(page()).toContain('Attempt 1 · claude / sonnet')
   expect(page()).toContain('FAIL cart.test.ts')
   expect(page()).toContain('stage approval · withdrawn')
+})
+
+it('offers a run and what its finished stages wrote for saving, and opens them again', async () => {
+  const f = await setup()
+  await savePipeline(f, 'ship', 'Ship', [
+    '    outputs:',
+    '      - key: notes',
+    '        path: docs/notes.md'
+  ])
+  const { run } = z.object({ run: z.object({ runId: z.string() }) }).parse(
+    await f.call('one_off_start', {
+      operationId: 'cart',
+      workspaceId: `worktree:${worktreeId}`,
+      pipelineId: 'ship',
+      goal: 'Fix the cart total'
+    })
+  )
+  const output = `${run.runId}/build/notes`
+  const resolve = (type: string, id: string) => f.resolve({ type, id })
+  expect(await resolve('output', output)).toEqual({ state: 'missing' })
+  await f.call('stage_advance', { runId: run.runId, stageId: 'build' })
+
+  const offered: { projectKey: string; title: string; record: object }[] = []
+  const { navigate } = openPipelinesPanel((name, input) => f.command(name, input), {
+    title: 'Save to Library',
+    offer: async (offer) => {
+      offered.push(offer)
+      return true
+    }
+  })
+  await vi.waitFor(() =>
+    expect(document.getElementById('view-root')!.textContent).toContain('Ship')
+  )
+  await navigate({
+    slotId: 'workspace-run-pipeline',
+    projectKey,
+    resourceId: `output:${output}`
+  })
+  const buttons = [...document.querySelectorAll('button')].filter(
+    (node) => node.textContent === 'Save to Library'
+  )
+  expect(offered).toEqual([])
+  for (const node of buttons) {
+    node.click()
+  }
+  expect(offered).toEqual([
+    { projectKey, title: 'Ship', record: { type: 'run', id: run.runId } },
+    { projectKey, title: 'docs/notes.md', record: { type: 'output', id: output } }
+  ])
+  expect(await resolve('run', run.runId)).toMatchObject({
+    state: 'found',
+    title: `Ship · ${run.runId}`
+  })
+  expect(await resolve('output', output)).toMatchObject({
+    state: 'found',
+    title: 'docs/notes.md · Ship'
+  })
+  expect(await resolve('run', 'run_other')).toEqual({ state: 'missing' })
 })
 
 it('keeps the stopped run when its workstream switches pipeline, and never shows its unknown cost as zero', async () => {

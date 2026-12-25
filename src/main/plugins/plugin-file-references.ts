@@ -13,8 +13,10 @@ import {
   type FileReferenceOpenResult,
   type FileReferencePickResult
 } from '../../shared/plugins/file-references'
+import type { CitedDiffTarget } from '../../shared/plugins/source-citations'
 import { withTimeout } from '../../shared/promise-timeout-fallback'
 import type { ExternalFileHandles } from './external-file-handle'
+import { FileRecognition } from './file-recognition'
 import {
   externalFileAt,
   linesAt,
@@ -22,10 +24,13 @@ import {
   locateInWorkspace,
   type Located
 } from './file-reference-location'
+import type { FileSightings } from './file-sighting'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
 import { ProjectSourceAccess } from './plugin-project-source-access'
+import { PluginSourceCitations, type SourceCitationMethod } from './plugin-source-citations'
 import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
+import type { SourceCitationSeals } from './source-citation-seal'
 
 /** Leaves room before the command that asked runs out of time. */
 const CHOOSING_MS = 20_000
@@ -37,15 +42,19 @@ export type FileReferenceMethod =
   | 'fileReferences.pick'
   | 'fileReferences.inspect'
   | 'fileReferences.open'
+  | SourceCitationMethod
 
 export type FileReferencesPort = {
   resolveWorkspace: (workspaceId: string) => Promise<ResolvedSnapshotWorkspace>
   handles: ExternalFileHandles
+  sightings: FileSightings
+  citations: SourceCitationSeals
   /** Only an app with a window has these. Without them, picking and opening are unsupported. */
   desktop?: {
     choose: (item: FileItem) => Promise<string | null>
     openFile: (workspaceId: string, path: string, line?: number) => Promise<void>
     openFolder: (workspaceId: string, absolutePath: string) => void
+    openDiff: (target: CitedDiffTarget) => void
     /** Shows an item outside the workspaces without running it. */
     showExternal: (absolutePath: string) => void
   }
@@ -55,11 +64,11 @@ type FileReferenceDeps = {
   fileReferences?: FileReferencesPort
   projectGrants?: ProjectGrantsSource
 }
-type Project = { pluginKey: string; projectKey: string; workspaceIds: string[] }
-type Workspace = { id: string; name: string; root: string }
+export type Project = { pluginKey: string; projectKey: string; workspaceIds: string[] }
+export type Workspace = { id: string; name: string; root: string; kind: 'git' | 'folder' }
 /** Where an available item was found. It never leaves this host. */
 type Place = { workspaceId?: string; path: string; absolutePath: string }
-type Inspected = { result: FileReferenceInspection; at?: Place }
+export type Inspected = { result: FileReferenceInspection; at?: Place }
 
 type PendingPick = {
   operationId: string
@@ -73,12 +82,14 @@ type PendingPick = {
 export class PluginFileReferences {
   private readonly picks = new Map<string, PendingPick>()
   private readonly access: ProjectSourceAccess
+  private readonly citations: PluginSourceCitations
 
   constructor(
     catalog: (() => Promise<ProjectIdentities>) | undefined,
     private readonly deps: FileReferenceDeps = {}
   ) {
     this.access = new ProjectSourceAccess('fileReferences', catalog, deps.projectGrants)
+    this.citations = new PluginSourceCitations(catalog, deps)
   }
 
   async dispatch(
@@ -107,6 +118,9 @@ export class PluginFileReferences {
         return fileReferenceOpenResult.parse(
           await this.open(plugin, fileReferenceOpenParams.parse(input), port, check)
         )
+      case 'fileReferences.cite':
+      case 'fileReferences.openCited':
+        return this.citations.dispatch(plugin, method, input, check)
     }
   }
 
@@ -187,7 +201,7 @@ export class PluginFileReferences {
     }
     const [{ result, at }] = await inspectAll(port, project, [reference])
     await this.authorize(plugin, projectKey, check)
-    if (!at) {
+    if (!at || result.reason === 'replaced') {
       return { opened: false, result }
     }
     try {
@@ -206,7 +220,7 @@ export class PluginFileReferences {
   }
 }
 
-type LocalWorkspaces = (workspaceId: string) => Promise<Workspace | 'gone' | 'remote'>
+export type LocalWorkspaces = (workspaceId: string) => Promise<Workspace | 'unresolved' | 'remote'>
 
 function localWorkspaces(port: FileReferencesPort): LocalWorkspaces {
   const known = new Map<string, ReturnType<LocalWorkspaces>>()
@@ -216,10 +230,15 @@ function localWorkspaces(port: FileReferencesPort): LocalWorkspaces {
       port.resolveWorkspace(id).then((workspace) =>
         // A remote path is never looked up here, where another file can have the same one.
         !workspace
-          ? 'gone'
+          ? 'unresolved'
           : workspace.remote
             ? 'remote'
-            : { id, name: basename(workspace.path) || workspace.path, root: workspace.path }
+            : {
+                id,
+                name: basename(workspace.path) || workspace.path,
+                root: workspace.path,
+                kind: workspace.kind
+              }
       )
     known.set(id, answer)
     return answer
@@ -235,10 +254,13 @@ async function inspectAll(
   const workspaces = localWorkspaces(port)
   const deadline = Date.now() + INSPECT_DEADLINE_MS
   const signal = AbortSignal.timeout(INSPECT_DEADLINE_MS)
+  const recognition = new FileRecognition(port.sightings, project, workspaces, signal)
   return Promise.all(
     references.map(async (reference) => {
       const found = await withTimeout(
-        inspect(port, project, reference, workspaces, signal),
+        inspect(port, project, reference, workspaces, signal).then((inspected) =>
+          recognition.recognize(reference, inspected)
+        ),
         deadline - Date.now(),
         null
       )
@@ -281,13 +303,14 @@ async function inspect(
 }
 
 async function inspectIn(
-  workspace: Workspace | 'gone' | 'remote',
+  workspace: Workspace | 'unresolved' | 'remote',
   path: string,
   reference: FileReference,
   signal: AbortSignal
 ): Promise<Inspected> {
-  if (workspace === 'gone') {
-    return { result: { state: 'missing', reason: 'workspace' } }
+  // The project still has it, so its host not answering says nothing about the file.
+  if (workspace === 'unresolved') {
+    return { result: { state: 'offline' } }
   }
   if (workspace === 'remote') {
     return { result: { state: 'unsupported', reason: 'remote' } }
@@ -372,7 +395,7 @@ async function placeOf(
   let inner: { workspace: Workspace; path: string; depth: number } | undefined
   for (const id of project.workspaceIds) {
     const workspace = await workspaces(id)
-    if (workspace === 'gone' || workspace === 'remote') {
+    if (workspace === 'unresolved' || workspace === 'remote') {
       continue
     }
     const root = await externalFileAt(workspace.root).catch(() => null)

@@ -4,6 +4,7 @@ export {
   TRAJECTORY_RECOVERY_VERSION,
   TRAJECTORY_REFERENCE_LIMIT,
   TRAJECTORY_VERSION,
+  isTrajectoryIdentifier,
   isTrajectoryUnknown,
   negotiateTrajectory,
   readTrajectoryEvent

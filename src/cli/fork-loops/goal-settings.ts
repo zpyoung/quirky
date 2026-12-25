@@ -2,6 +2,7 @@ import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from '../../shared/fork-loops/capability'
@@ -26,7 +27,9 @@ const MISSING_SETTING_TEXT: Record<LoopSettingCapability, string> = {
   [LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY]:
     "The running Quirky runtime doesn't keep loop checkpoints. Update Quirky on the host, or retry without --tradeoffs-file and --keep-output.",
   [LOOPS_TRADEOFFS_RUNTIME_CAPABILITY]:
-    "The running Quirky runtime can't compare results on several numbers. Update Quirky on the host, or retry without --tradeoffs-file."
+    "The running Quirky runtime can't compare results on several numbers. Update Quirky on the host, or retry without --tradeoffs-file.",
+  [LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY]:
+    "The running Quirky runtime doesn't support --flow-queries. Update Quirky on the host, or leave it out."
 }
 
 export type GoalSettings = Pick<LoopEditPatch, 'adaptive' | 'budget' | 'checkpoints'>
@@ -34,6 +37,8 @@ export type GoalSettings = Pick<LoopEditPatch, 'adaptive' | 'budget' | 'checkpoi
 type GoalSettingsSource = Omit<LoopGoalSource, 'current'> & {
   /** The loop being edited; absent when one is being created. */
   current?: LoopConfig
+  /** Saved with the loop's other switches, but it needs the same check here. */
+  flowQueries?: boolean
 }
 
 /** The goal and its limits as the flags ask, refused here when the host would reject or drop them. */
@@ -56,7 +61,10 @@ export async function readGoalSettings(
     ...(budget === undefined ? {} : { budget }),
     ...(checkpoints === undefined ? {} : { checkpoints })
   }
-  const missing = missingLoopSettingCapability(settings, capabilities)
+  const missing = missingLoopSettingCapability(
+    { ...settings, flowQueries: source.flowQueries },
+    capabilities
+  )
   if (missing) {
     throw new RuntimeClientError('incompatible_runtime', MISSING_SETTING_TEXT[missing])
   }

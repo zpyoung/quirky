@@ -78,18 +78,26 @@ function checkSection(checks) {
   ]
 }
 
+/** The number a rule's ratio is judged against, so nobody has to work it out from rounded medians. */
+function measuredShare({ reference, candidate }) {
+  return reference.median > 0
+    ? `${((candidate.median / reference.median) * 100).toFixed(1)}%`
+    : 'none'
+}
+
 function decisionSection(decisions) {
   return decisions.flatMap((decision) => [
     `### ${decision.id}: ${decision.outcome}`,
     decision.question,
     table(
-      ['Rule', 'Runs', 'Reference', 'Candidate', 'Met'],
+      ['Rule', 'Runs', 'Reference', 'Candidate', 'Share', 'Met'],
       decision.rules.flatMap((rule) =>
         rule.observed.map((entry) => [
           `${rule.kind} ${rule.metric} ${rule.addedBytes === undefined ? `≤ ${rule.ratio}×` : `≤ +${rule.addedBytes} bytes`}`,
           entry.runs ?? '',
           formatValue(rule.metric, entry.reference.median),
           formatValue(rule.metric, entry.candidate.median),
+          measuredShare(entry),
           entry.met ? 'yes' : 'no'
         ])
       )

@@ -10,6 +10,7 @@ import { LIVE_RUN_TYPES } from './live-run-records'
 export const PROJECT = 'project:p1'
 export const RUN = 'run_followed'
 export const SESSION = 'session_build'
+const MEMBER_KEY = 'attached:0:worktree:repo::/srv/private/checkout'
 export const STARTED_AT = Date.parse('2026-12-14T00:00:00.000Z')
 
 const definition = pipelineDefinitionSchema.parse({
@@ -32,7 +33,7 @@ function runRecord(projectKey: string, runId: string): PipelineRunRecord {
       {
         sessionId: SESSION,
         role: 'work',
-        memberKey: 'attached:0:worktree:repo::/srv/private/checkout',
+        memberKey: MEMBER_KEY,
         hostId: 'local',
         surface: 'terminal',
         agent: 'claude',
@@ -149,6 +150,28 @@ export function recordedRuns(
           finishedAt: at,
           archivedAt: at
         })
+      })
+    },
+    /** Records what the reviewer said about a commit, for the attempt and round the run is in. */
+    review(digest: string, outcome: 'verified' | 'failed' = 'verified') {
+      this.update((run, at) => {
+        const review = run.stages.review!
+        const { attempts, round } = review
+        review.gateResults = [
+          {
+            memberKey: MEMBER_KEY,
+            hostId: 'local',
+            check: 'reviewer',
+            command: null,
+            outcome,
+            reason: outcome === 'verified' ? 'reviewer_passed' : 'reviewer_failed',
+            diagnostic: `Read ${MEMBER_KEY}`,
+            inputFingerprint: digest,
+            attempt: attempts + 1,
+            round,
+            at
+          }
+        ]
       })
     },
     usage: (micros: string, revision: number, change: Partial<AgentUsageSample> = {}) =>

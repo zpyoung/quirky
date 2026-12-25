@@ -27,6 +27,7 @@ export function composeLoopPrompt(args: {
   notes: string[]
   history: IterationRecord[]
   includePreamble: boolean
+  codePaths?: string
 }): string {
   const { loop, ctx, item, notes, history } = args
   const { config } = loop
@@ -38,6 +39,7 @@ export function composeLoopPrompt(args: {
     previousCheck: history.at(-1)?.check ?? null,
     ...(ctx.objectiveStatus ? { objectiveStatus: ctx.objectiveStatus } : {}),
     steerNotes: notes,
+    ...(args.codePaths === undefined ? {} : { codePaths: args.codePaths }),
     body,
     notesPath: ctx.targets
       ? loopNotesPath(ctx.targets.workspace, loop.slug)
@@ -97,6 +99,7 @@ export async function deliverIterationPrompt(args: {
   const { deps, ctx, item, pane, signal } = args
   const { loop } = ctx
   const now = (): number => deps.now?.() ?? Date.now()
+  let baseline = loop.flowBaseline
   let needsYou = false
   const setNeedsYou = (next: boolean, resumedIn: IterationPhase = 'sending'): void => {
     if (next !== needsYou) {
@@ -111,6 +114,16 @@ export async function deliverIterationPrompt(args: {
   for (;;) {
     let dialogOpen = false
     ctx.before = ctx.targets ? await deps.tools.snapshotTree(ctx.targets.workspace) : null
+    if (loop.config.flowQueries && baseline === null && ctx.before?.headSha) {
+      baseline = ctx.before.headSha
+      deps.store.updateLoop(loop.id, { flowBaseline: baseline })
+    }
+    const codePaths = loop.config.flowQueries
+      ? await deps.flowQueries?.({ loop, baseline, signal })
+      : undefined
+    if (codePaths !== undefined && (signal.aborted || args.stopped())) {
+      return { kind: 'aborted' }
+    }
     ctx.usageBefore = loop.paneKey
       ? await deps.tools.readUsage(loop.paneKey, loop.worktreeId, loop.agent)
       : null
@@ -128,7 +141,8 @@ export async function deliverIterationPrompt(args: {
         item,
         notes,
         history: args.history(),
-        includePreamble: args.includePreamble
+        includePreamble: args.includePreamble,
+        ...(codePaths === undefined ? {} : { codePaths })
       })
       ctx.promptSent = prompt
       const sentAt = now()

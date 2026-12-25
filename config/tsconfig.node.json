@@ -31,6 +31,8 @@
   ],
   "compilerOptions": {
     "composite": true,
+    // Tests here import example plugins, whose own tests run in Node and name .ts files in full.
+    "rewriteRelativeImportExtensions": true,
     "types": ["electron-vite/node"]
   }
 }
