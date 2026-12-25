@@ -44,6 +44,11 @@ export const RevisionAmendmentPatchSchema = z
   )
 export type RevisionAmendmentPatch = z.infer<typeof RevisionAmendmentPatchSchema>
 
+/** Names the patch that made an amendment; an earlier refused one can have the same digest. */
+export function plannerRepairAttestation(patchId: string): string {
+  return `planner-repair:${patchId}`
+}
+
 export type AmendedPlanOutcome =
   | { ok: true; plan: ObjectivePlanTask[] }
   | { ok: false; reason: 'invalid-dependency-graph'; detail: string }

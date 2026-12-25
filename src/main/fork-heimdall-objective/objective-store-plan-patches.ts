@@ -7,6 +7,7 @@ import {
   PlannerReportSchema,
   type ObjectivePlanAssumption
 } from '../../shared/fork-heimdall-objective/plan-schema'
+import { plannerRepairAttestation } from '../../shared/fork-heimdall-objective/revision-amendment'
 import type { RequirementMapping } from '../../shared/fork-heimdall-objective/requirement-contract'
 import type Database from '../sqlite/sync-database'
 import type { ObjectiveDatabase } from './objective-database'
@@ -299,7 +300,7 @@ export function applyPlanPatch(
             ...(requirementMappings === undefined ? {} : { requirementMappings }),
             patch: {
               digest: row.digest,
-              attestation: `planner-repair:${args.patchId}`,
+              attestation: plannerRepairAttestation(args.patchId),
               upsertTasks,
               dropTaskKeys
             }

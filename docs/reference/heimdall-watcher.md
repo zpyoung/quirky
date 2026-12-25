@@ -831,8 +831,9 @@ with one commit at landing.
   landed are the new start; unfinished ones are still the task's to report. A task that the patch
   repeats unchanged does not run again. Each patch needs a `digest` the revision never had, because
   reviews are keyed by it; one already used is refused as `digest-in-use`. Replaying the same amendment
-  changes nothing. A planner repair that repeats an applied one is refused too, and spends the repair
-  budget.
+  changes nothing. A planner repair that repeats an applied one, or leaves the plan as it is, is
+  refused too, and spends the repair budget. An owner amendment that changes the plan answers the
+  repairs refused before it: its tasks run, and the repair budget starts again.
 - **Operator edits.** Uncommitted changes in the enrolled worktree pause the train with the note
   `Merge train paused by operator edits: …`. A parallel run never leaves that tree dirty itself, so
   those changes are always yours. The train resumes once the tree is clean.

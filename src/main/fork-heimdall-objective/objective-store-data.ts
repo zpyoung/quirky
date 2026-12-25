@@ -248,6 +248,7 @@ export type RevisionAmendmentRefusal =
   | { ok: false; reason: 'changes-frozen-node'; taskKey: string }
   | { ok: false; reason: 'drops-requirement-coverage'; detail: string }
   | { ok: false; reason: 'digest-in-use'; detail: string }
+  | { ok: false; reason: 'changes-nothing'; detail: string }
 
 export type RevisionAmendmentApplied = {
   ok: true
