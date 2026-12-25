@@ -1,12 +1,11 @@
 import { z } from 'zod'
-import { EXTRACTOR_VERSION } from './extraction/module-facts'
+import { isOfThisAnalyzer } from './flow/pinned-index'
 import { grantedIndex, projectOf, questionOf, type OpenIndex } from './flow-provider'
 import type { IndexContext } from './refresh/index-context'
 import { partitionKey, type IndexRequest } from './refresh/index-request'
 import { indexView, relativePath } from './refresh/index-view'
 import type { RefreshProgress } from './refresh/index-refresh'
 import type { RefreshResult } from './refresh/refresh-sessions'
-import { INDEX_SCHEMA_VERSION } from './store/index-db'
 import type { GenerationRecord } from './store/index-generation'
 
 /** Both sides of a few comparisons. Turns make new ones all day, and the explorer needs the room. */
@@ -82,10 +81,7 @@ export async function providePinnedIndex(
   const key = partitionKey(request)
   const known = store.published(key)?.record
   // A pinned tree never changes, so only a newer analyzer can make its index out of date.
-  if (
-    known?.extractorVersion === EXTRACTOR_VERSION &&
-    known.schemaVersion === INDEX_SCHEMA_VERSION
-  ) {
+  if (known && isOfThisAnalyzer(known)) {
     return { status: 'ready', ...ready(known) }
   }
   await sessions.endIdle(context)
@@ -119,7 +115,8 @@ export async function provideSavedIndexes(
         withBuffers
       )
     )
-    return found && ready(found.record)
+    // Neither can be compared once an update reads code another way.
+    return found && isOfThisAnalyzer(found.record) ? ready(found.record) : null
   }
   return { baseline: saved(true), current: saved(false) }
 }
