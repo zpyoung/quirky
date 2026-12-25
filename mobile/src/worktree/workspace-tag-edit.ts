@@ -117,7 +117,8 @@ async function sendAssign(client: RpcClient, edit: AssignTagEdit): Promise<TagEd
     if (!folderWorkspace) {
       return { kind: 'refused', message: WORKSPACE_GONE_MESSAGE }
     }
-    tags = folderWorkspace.tags
+    // A host leaves `tags` out of a folder workspace that holds none.
+    tags = folderWorkspace.tags ?? []
   }
   const key = normalizeTagName(edit.name)
   // An older host answers the call and ignores the tags in it.
