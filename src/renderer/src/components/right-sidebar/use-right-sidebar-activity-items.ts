@@ -25,6 +25,7 @@ import { AgentSessionHistoryIcon } from './agent-session-history-icon'
 import { useSourceControlDirtyItemOverride } from './fork-dirty-branch-indicator/use-source-control-dirty-item-override'
 import { getSessionInfoActivityItem } from './fork-session-info/session-info-activity-item'
 import { useAvatarActivityItems } from '../avatar/avatar-activity-item'
+import { useVisibleWorktreeDiffComments } from '../diff-comments/use-visible-worktree-diff-comments'
 import { useBotsAvailable } from '../bots/use-bots-state'
 import { useNeedsYouActivityItems } from '../needs-you/needs-you-activity-item'
 import { canShowRightSidebarForView } from '@/lib/right-sidebar-visibility'
@@ -58,6 +59,7 @@ export function useRightSidebarActivityItems({
   const activeWorkspaceScope = parseWorkspaceKey(activeWorktreeId ?? '')
   const isFolderWorkspace = activeWorkspaceScope?.type === 'folder'
   const isFolder = isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) : false)
+  const hasReviewNotes = useVisibleWorktreeDiffComments(activeWorktreeId).comments.length > 0
   // Why the owner: a managed server's workspace names its server, not an SSH connection.
   const hasRemoteHost = useAppStore((s) =>
     portsPanelReachesRemoteHost(
@@ -169,7 +171,8 @@ export function useRightSidebarActivityItems({
         title: translate('auto.components.right.sidebar.index.0314901467', 'Source Control'),
         shortcut: sourceControlShortcut === 'Unassigned' ? '' : sourceControlShortcut,
         ...sourceControlDirtyItemOverride,
-        gitOnly: !isFolderWorkspace
+        // A folder project has nothing but its review notes there.
+        gitOnly: !isFolderWorkspace && !hasReviewNotes
       },
       {
         id: 'checks',
@@ -194,6 +197,7 @@ export function useRightSidebarActivityItems({
       botsActivityItems,
       checksShortcut,
       explorerShortcut,
+      hasReviewNotes,
       panelBadges,
       isFolderWorkspace,
       needsYouActivityItems,

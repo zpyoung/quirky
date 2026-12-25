@@ -336,6 +336,10 @@ An `id` comes from the function, the call and the kind, and from no index. The s
 the same proposals after a refresh or a restart, and `lost_acknowledgement` and `timeout` share
 `single_launch`, since both leave the same doubt.
 
+For Quirky's own launches, the [exit-point matrix](../../docs/reference/recovery-guarantees.md#exit-point-matrix)
+has worked cases. Its columns "After the side effect" and "Before acknowledgement" are a `lost_acknowledgement`,
+and "Before intent" is an `unavailable`. The tool doesn't read that matrix.
+
 `coverage` says what is known about tests:
 
 - `uncovered` means that no test in the index leads to this code. `unknown` means that the search was cut
@@ -563,7 +567,8 @@ returns to the tree. A paired device gets the same lists.
 
 **Suggested checks** has the proposals of [`suggest_checks`](#checks-for-a-failure). **Add to review notes** puts one
 of them among the review notes of the workspace, at the call that fails, through
-[`reviewNotes@1`](../../docs/readme/plugin-sdk.md#review-notes). You edit, send or delete it there like any other note.
+[`reviewNotes@1`](../../docs/readme/plugin-sdk.md#review-notes). You send or delete it there like any other note, and
+in a Git worktree you can edit it in the diff. A folder has no diff, so a note there opens its file.
 The panel adds a check once, and refuses when the file changed since it was indexed or is on another computer.
 Opening or closing any of this adds no note, builds no index and runs no check.
 

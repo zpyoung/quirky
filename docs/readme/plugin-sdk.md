@@ -1086,9 +1086,10 @@ no diff of the two revisions. A changed or deleted range never opens somewhere e
 ### Review notes
 
 `reviewNotes@1` lets an API 2 worker put a suggestion among the review notes of a worktree or a
-folder. The user sees it in Source Control on the desktop and in the review on a phone, and decides
-whether to edit it, send it to an agent or remove it. Declare `reviewNotes@1`, `projects@1` and
-`invocation@1` with `reviewNotes:add` and `projects:read`.
+folder. The user finds it in Source Control on the desktop and decides whether to send it to an agent
+or remove it. A Git worktree also shows it at its line in the diff, and in the review on a phone.
+The phone has no review for a folder, so there the note waits for the desktop. Declare
+`reviewNotes@1`, `projects@1` and `invocation@1` with `reviewNotes:add` and `projects:read`.
 
 - `ctx.reviewNotes.add({ projectKey, workspaceId, key, path, lines, body })` adds one note. Choose a
   `key` that stays the same for the same suggestion: a note that is still there answers

@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { FolderNotes } from '../notes/folder-notes'
 import { SourceControlPanelReady } from './panel-ready'
 import { useSourceControlPanelModel } from './use-panel-model'
 
@@ -19,11 +20,14 @@ export function SourceControlPanel() {
   }
   if (isFolder) {
     return (
-      <div className="flex items-center justify-center h-full text-xs text-muted-foreground px-4 text-center">
-        {translate(
-          'auto.components.right.sidebar.SourceControl.e131cd7128',
-          'Source Control is only available for Git repositories'
-        )}
+      <div className="flex h-full flex-col">
+        <FolderNotes workspaceId={activeWorktree.id} folderPath={worktreePath} />
+        <div className="flex flex-1 items-center justify-center px-4 text-center text-xs text-muted-foreground">
+          {translate(
+            'auto.components.right.sidebar.SourceControl.e131cd7128',
+            'Source Control is only available for Git repositories'
+          )}
+        </div>
       </div>
     )
   }

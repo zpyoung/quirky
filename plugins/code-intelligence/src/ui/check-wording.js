@@ -3,7 +3,7 @@ import { filled } from './filled-text.js'
 /** What a review note may hold. */
 const MAX_NOTE = 8000
 
-export const FAULTS = {
+const FAULTS = {
   rejection: '{name} answers with an error',
   timeout: '{name} gives no answer in time',
   unavailable: "{name} can't be reached",
