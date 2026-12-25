@@ -575,6 +575,15 @@ is written to the workspace.
   can be sent again, and `receipt` says whether it arrived.
 - **A receipt** names the chat, the view, its revision and its template. It holds in that chat only.
 - **Templates** such as `report.v1` keep their meaning. A new look gets a new id.
+- **Coding templates** take plain `data` instead of a summary and sections: `decision.v1`,
+  `review.v1`, `behavior-review.v1`, `plan.v1` and `benchmark.v1`. Quirky writes the summary from
+  the same rows, so both say the same. Each row keeps the id the model gave it. Unknown values,
+  partial or stale evidence and rows left out are said in words, and a comparison with a zero
+  baseline or different units gets no percentage.
+- **Checks** in a report read as passed only when Quirky recorded that pass for the files as they
+  are now. Anything else is shown as what the agent says.
+- **Choices.** For rows a person could choose from, `publish` also returns a `decision`: the
+  question and the ids of the rows shown. The report itself never shows a control for it.
 - **Where it can't be shown**, the tool tells the model to answer in text: the module is off, the
   chat's host is older or doesn't answer, or another tool is already named `present`. Pi-Bolt's own
   view shows the name clash in its status strip.
