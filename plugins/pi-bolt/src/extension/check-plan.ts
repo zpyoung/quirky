@@ -20,12 +20,18 @@ export const checkPlan = defineHarnessModule({
   id: 'check-plan',
   start(bridge) {
     const linked = new Set<string>()
+    let latest = 0
     const show = async () => {
-      const { checklist } = await bridge.request(
-        'checklist',
-        {},
-        { timeoutMs: CHECKLIST_TIMEOUT_MS }
-      )
+      latest += 1
+      const asked = latest
+      // A line nobody can bring up to date is worse than none; the chat keeps its own list.
+      const { checklist } = await bridge
+        .request('checklist', {}, { timeoutMs: CHECKLIST_TIMEOUT_MS })
+        .catch(() => ({ checklist: null }))
+      // A later run started, or asked again, while this answer was on its way.
+      if (asked !== latest) {
+        return
+      }
       const total = checklist ? checklist.items.length + checklist.omitted : 0
       bridge.showStatus(
         checklist && total > 0
@@ -34,7 +40,10 @@ export const checkPlan = defineHarnessModule({
       )
     }
     // What the last run left on screen is about files this run may change.
-    bridge.on('agent_start', () => bridge.showStatus(null))
+    bridge.on('agent_start', () => {
+      latest += 1
+      bridge.showStatus(null)
+    })
     bridge.on('tool_execution_start', ({ toolName, args }) => {
       const path = writtenTest(toolName, args)
       if (path && linked.size < LINKED_LIMIT) {
@@ -46,9 +55,10 @@ export const checkPlan = defineHarnessModule({
         bridge.report('tests-linked', { paths: [...linked] })
         linked.clear()
       }
-      return show()
+      // Not returned: Quirky answers once this run has ended, so Pi must not wait for it.
+      void show()
     })
     bridge.onTurnedOff(() => linked.clear())
-    bridge.onConnected(show)
+    bridge.onConnected(() => void show())
   }
 })

@@ -41,6 +41,8 @@ type SessionState = {
   sequence: number
   turn: Turn | null
   running: boolean
+  /** Told when the turn ends. */
+  waiting: Set<() => void>
   /** Shell calls seen running, until their end is seen. */
   calls: Set<string>
   row: PublishedRow | null
@@ -73,6 +75,22 @@ export class CheckPlanObserver {
     while (this.pending.size > 0) {
       await Promise.all(this.pending)
     }
+  }
+
+  /** Resolves once the chat's turn has ended here, or after `limitMs`. An agent can say it is done
+   *  before the journal has its last calls, and would be told about checks that still run. */
+  turnEnded(sessionId: string, limitMs: number): Promise<void> {
+    const state = this.states.get(sessionId)
+    if (!state?.running) {
+      return Promise.resolve()
+    }
+    return new Promise((resolve) => {
+      const limit = setTimeout(resolve, limitMs)
+      state.waiting.add(() => {
+        clearTimeout(limit)
+        resolve()
+      })
+    })
   }
 
   /** One journal commit, or a journal that was just opened. */
@@ -119,6 +137,7 @@ export class CheckPlanObserver {
       sequence: cursor.sequence,
       turn: null,
       running: false,
+      waiting: new Set(),
       calls: new Set(),
       row: null,
       review: null,
@@ -207,6 +226,10 @@ export class CheckPlanObserver {
     const turn = readAgentJournalTurn(journal.itemBody(state.turn.itemId) ?? undefined)
     if (turn?.state !== 'running') {
       state.running = false
+      for (const told of state.waiting) {
+        told()
+      }
+      state.waiting.clear()
       this.refresh(sessionId, state)
     }
   }

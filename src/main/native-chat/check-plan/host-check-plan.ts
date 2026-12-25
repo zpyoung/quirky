@@ -16,8 +16,12 @@ import {
 } from './check-plan-service'
 import { readGitHubChecks } from './ci-check-evidence'
 
+// Within the time a module gives its request.
+const TURN_END_LIMIT_MS = 5_000
+
 /** What an agent's module may do with its chat's plan: read it, and propose test files. */
 export type ChatCheckPlan = {
+  /** As of the end of the turn that is running, if one is. */
   checklist(): Promise<VerificationChecklist | null>
   evidence(checkId: string): Promise<CheckEvidence | null>
   /** Asks for the permitted check that covers each file. It never says one ran. */
@@ -38,18 +42,23 @@ function linkedTest(source: string, path: string): unknown {
   }
 }
 
-export function chatCheckPlan(
+function chatCheckPlan(
   {
     service,
     directory,
-    logger
+    logger,
+    observer
   }: Pick<CheckPlanServiceDeps, 'directory' | 'logger'> & {
     service: CheckPlanService
+    observer: CheckPlanObserver
   },
   sessionId: string
 ): ChatCheckPlan {
   return {
-    checklist: async () => (await service.judge(sessionId))?.checklist ?? null,
+    checklist: async () => {
+      await observer.turnEnded(sessionId, TURN_END_LIMIT_MS)
+      return (await service.judge(sessionId))?.checklist ?? null
+    },
     evidence: (checkId) => service.evidence(sessionId, checkId),
     linkTests: async (source, paths) => {
       try {
@@ -116,6 +125,6 @@ export function createHostCheckPlan(deps: () => HostDeps) {
     },
     forget: (sessionId: string) => records.forget(sessionId),
     of: (sessionId: string): ChatCheckPlan =>
-      chatCheckPlan({ service, directory, logger: deps().logger }, sessionId)
+      chatCheckPlan({ service, directory, logger: deps().logger, observer }, sessionId)
   }
 }

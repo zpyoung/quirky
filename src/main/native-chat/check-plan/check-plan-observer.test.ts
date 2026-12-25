@@ -95,6 +95,7 @@ async function openObservedChat() {
       )
   return {
     chat,
+    turnEnded: () => observer.turnEnded(CHAT, 60_000),
     turn,
     run,
     rows,
@@ -151,4 +152,15 @@ it('does not count a subagent’s run as the chat’s own', async () => {
   await run('call-1', 'turn-1', 'subagent-1')
   await turn('turn-1', 'completed')
   expect(unit()).toMatchObject({ status: 'unverified', reason: 'not_run' })
+})
+
+it('lets a reader wait for the turn to end, so it can’t read a run that just ended as running', async () => {
+  const { chat, turn, run, turnEnded } = await openObservedChat()
+  await turnEnded()
+  await turn('turn-1', 'running')
+  chat.write('src/retry.ts', 'edited\n')
+  const read = turnEnded().then(() => chat.items())
+  await run('call-1', 'turn-1')
+  await turn('turn-1', 'completed')
+  await expect(read).resolves.toMatchObject({ 'check:unit': 'passed' })
 })
