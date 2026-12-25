@@ -27,10 +27,11 @@ afterEach(closeOneOffPipelineRuns)
 
 async function recoveryOf(
   f: OneOffPipelineRun,
-  clock = new BackgroundTickClock(0)
+  clock = new BackgroundTickClock(0),
+  caller: 'desktop' | 'tool' = 'desktop'
 ): Promise<RecoveryState> {
   return describeRunRecovery(f.runs, f.run, {
-    caller: 'desktop',
+    caller,
     wait: await readStageWaitStatus(f.scope, f.run),
     clock,
     nowMs: f.nowMs
@@ -368,7 +369,13 @@ it('drops an old refusal in the launch and the recovery alike once a later agent
   await f.reject(null, 'Not good enough.')
   await f.tick()
   await f.engine.advanceStage(projectKey, { runId: f.runId, stageId: 'build' })
-  expect((await recoveryOf(f)).items[0]?.cause).toBe('launch_pending')
+  const due = await recoveryOf(f)
+  expect(due.items[0]?.cause).toBe('launch_pending')
+  expect(available(due)).toContain('reconcile')
+  // starting the next agent would end the one that calls the tool.
+  expect((await recoveryOf(f, undefined, 'tool')).items[0]?.actions).toContainEqual(
+    expect.objectContaining({ action: 'reconcile', available: false, reason: 'in-progress' })
+  )
   expect(oneOffLaunchState(f.runs, f.run)?.state).toBe('pending')
 })
 

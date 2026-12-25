@@ -343,6 +343,8 @@ function launchItem({ runs, run, stage, state, sources }: CurrentStage): Recover
     basis: ['launch', refused?.operationId ?? null, refused?.updatedAt ?? null],
     since: refused ? new Date(refused.createdAt).toISOString() : run.updatedAt,
     nextWake: tick,
+    // starting the next agent ends the earlier one, which may be the one calling this tool.
+    blocked: { ...facts.blocked, ...(caller === 'tool' ? { reconcile: 'in-progress' } : {}) },
     evidence: [
       ...(refused
         ? [{ kind: 'launch-receipt', id: refused.operationId, state: 'available' as const }]

@@ -606,11 +606,11 @@ browser and a phone. `runs_get` returns the same state as `recovery`
 ([contract](../../src/packages/plugin-sdk/recovery-state.d.ts)). It names the item, its receipt or decision,
 when Quirky looks again, and what can be done:
 
-| Action                                    | What it does                                                                                                                                     | Desktop | Paired device | Command line    |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------------- | --------------- |
-| Check again (`runs_recover`, `reconcile`) | Repeats the same saved operation, or reads its answer. It never starts a second operation                                                        | Yes     | Yes           | Yes             |
-| Run the check again                       | Repeats a stage check that the host cut off, or one a person repeated that did not pass. Offered only when no unconfirmed agent could be at work | Yes     | Yes           | No              |
-| Stop pipeline                             | Ends the run and releases its workspace                                                                                                          | Yes     | No            | Use `runs_stop` |
+| Action                                    | What it does                                                                                                                                                                           | Desktop | Paired device | Command line    |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------- | --------------- |
+| Check again (`runs_recover`, `reconcile`) | Repeats the same saved operation, or reads its answer. It never starts a second operation. Only a person can start the next stage's agent with it, since that ends the agent before it | Yes     | Yes           | Yes             |
+| Run the check again                       | Repeats a stage check that the host cut off, or one a person repeated that did not pass. Offered only when no unconfirmed agent could be at work                                       | Yes     | Yes           | No              |
+| Stop pipeline                             | Ends the run and releases its workspace                                                                                                                                                | Yes     | No            | Use `runs_stop` |
 
 - **An action only works on what its reader saw.** It carries the item's version. If recovery or another device
   got there first, nothing happens and the reader gets the current state. **Fixture**:
