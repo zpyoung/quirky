@@ -1127,6 +1127,41 @@
         "tests/e2e/pipeline-approval-lifecycle.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "ownership-panel",
+      "sourceSha": "a27337d98ef309929e253ddcab2ec222077b2e3f",
+      "runId": 51705204993,
+      "specs": ["tests/e2e/packaged-ownership.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "objective-requirements-approval",
+      "sourceSha": "a27337d98ef309929e253ddcab2ec222077b2e3f",
+      "runId": 51705204993,
+      "specs": ["tests/e2e/objective-requirements-approval.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "avatar-pipeline-change-review",
+      "sourceSha": "a27337d98ef309929e253ddcab2ec222077b2e3f",
+      "runId": 51705204993,
+      "specs": [
+        "tests/e2e/avatar-pipeline-change-card.spec.ts",
+        "tests/e2e/avatar-cleanup-card.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pipelines-replay-content-settings",
+      "sourceSha": "a27337d98ef309929e253ddcab2ec222077b2e3f",
+      "runId": 51705204993,
+      "specs": [
+        "tests/e2e/packaged-pipelines.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts",
+        "tests/e2e/packaged-workstreams.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
