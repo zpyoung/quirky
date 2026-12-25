@@ -531,8 +531,8 @@ about those again. Quirky asks again when the file or its list of modules change
 - A running chat keeps the build it started on, a `/reload` in Pi included. A newly approved build
   starts with the next chat process. Old copies stay, since a chat may still use them.
 - Turning a module off stops it in running chats at once and takes its line out of the status strip.
-  A chat that started with it picks it up again when you turn it back on. Any other module starts with
-  the next chat process.
+  So does turning off untested versions, for a module that runs on one. A chat that started with it
+  picks it up again when you turn it back on. Any other module starts with the next chat process.
 - The first start with a new copy or a new Pi-Bolt loads it once without a session. If Pi can't
   load it, the chat starts without it.
 - The owner's Pi folder, settings and extensions aren't changed, and their extensions still load.
