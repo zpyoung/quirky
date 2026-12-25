@@ -37,6 +37,31 @@ export function requireCurrentRun(
   return run
 }
 
+/**
+ * In each transaction that lets something be sent, because the store may have changed since the look
+ * before it. `ownStep` is left to a caller that says itself what became of it.
+ */
+export function requireSameBindings(
+  { resources }: Pick<PresetCall, 'resources'>,
+  { steps }: PresetRun['definition'],
+  results: Pick<RunStep, 'stepId' | 'bindingRevision'>[],
+  ownStep?: string
+): void {
+  for (const step of steps) {
+    if (step.kind !== 'resource' || !step.required || step.id === ownStep) {
+      continue
+    }
+    const entry = resources.find(step.resourceId)
+    if (!entry) {
+      throw new ReferenceRefusal('preset_blocked')
+    }
+    const reviewed = results.find(({ stepId }) => stepId === step.id)
+    if (entry.binding.revision !== reviewed?.bindingRevision) {
+      throw new ReferenceRefusal('preset_changed')
+    }
+  }
+}
+
 /** Open or shown, and still what was asked for. */
 export const isReady = ({ status, reason }: Pick<RunStep, 'status' | 'reason'>): boolean =>
   status === 'opened' || status === 'shown' || (status === 'reused' && reason !== 'elsewhere')

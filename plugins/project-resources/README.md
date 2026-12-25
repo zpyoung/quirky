@@ -319,6 +319,8 @@ Nothing goes on by itself after a restart. A command stops before its 30 seconds
 **Before anything is sent**, by `presets.open`, `presets.resume`, `presets.startTerminal` or `starts.confirm`,
 the preset, its revision, the workspace, the project's approval and every required step are checked again
 ([`preset-gate.ts`](./src/preset-gate.ts)). A terminal or an agent also waits until every required tab is open.
+Each claim reads the store once more, so a required resource that was deleted or repointed in the meantime stops
+what is left. Tabs that opened before that stay, and are saved with the run.
 A start that was planned for a preset and fails this is `canceled` and sends nothing. The link to a preset
 approves nothing: the person still reviews the start.
 

@@ -1,5 +1,5 @@
 import type { ResourceContext } from './approved-projects'
-import { passGate, requireCurrentRun, type ReadPresets } from './preset-gate'
+import { passGate, requireCurrentRun, requireSameBindings, type ReadPresets } from './preset-gate'
 import { ReferenceRefusal } from './reference-refusal'
 import type { StartTarget } from './start-draft'
 import type { PresetSlot } from './store/preset-slot-store'
@@ -72,6 +72,7 @@ export function claimForAgent(
   { slot }: SeenSlot
 ): void {
   const run = requireCurrentRun(call, projectKey, link.runId)
+  requireSameBindings(call, run.definition, call.presetRuns.stepsOf(run.id))
   if (!call.presetSlots.claimForStart(run, link.stepId, slot, startId)) {
     throw new ReferenceRefusal('preset_changed')
   }

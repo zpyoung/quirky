@@ -14,6 +14,7 @@ import {
   workOn,
   type PresetWork
 } from './preset-dispatch'
+import { requireSameBindings } from './preset-gate'
 import { placesFor, requirePlace } from './preset-place'
 import {
   digestOfPreview,
@@ -256,12 +257,17 @@ async function openReviewed(work: PresetWork, input: OpenInput): Promise<void> {
   if (isBlocked(resolution)) {
     throw new ReferenceRefusal('preset_blocked')
   }
-  const results = resolution.steps.map((resolved) => ({ resolved, ...statusOf(resolved) }))
+  const results = resolution.steps.map((resolved) => ({
+    ...statusOf(resolved),
+    stepId: resolved.step.id,
+    bindingRevision: resolved.entry?.binding.revision ?? null
+  }))
   await inStore((call) => {
     const { preset, workspace, withdrawals } = readReviewed(call)
     if (withdrawals !== read.withdrawals) {
       throw new ReferenceRefusal('preset_changed')
     }
+    requireSameBindings(call, preset.definition, results)
     call.presetRuns.create(
       {
         id: input.runId,
@@ -273,17 +279,10 @@ async function openReviewed(work: PresetWork, input: OpenInput): Promise<void> {
         digest: input.digest,
         withdrawals
       },
-      results.map(({ resolved: { step, entry }, status, reason }) => ({
-        stepId: step.id,
-        status,
-        reason,
-        bindingRevision: entry?.binding.revision ?? null
-      }))
+      results
     )
   })
-  const pending = results.flatMap(({ resolved, status }) =>
-    status === 'pending' ? [resolved] : []
-  )
+  const pending = resolution.steps.filter((_step, at) => results[at]?.status === 'pending')
   await openPending(work, input.runId, pending)
 }
 

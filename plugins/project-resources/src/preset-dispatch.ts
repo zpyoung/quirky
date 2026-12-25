@@ -1,6 +1,13 @@
 import { answerInTime } from './answer-in-time'
 import type { ResourceContext } from './approved-projects'
-import { lookAtRun, passGate, requireCurrentRun, requirePassed, type RunLook } from './preset-gate'
+import {
+  lookAtRun,
+  passGate,
+  requireCurrentRun,
+  requirePassed,
+  requireSameBindings,
+  type RunLook
+} from './preset-gate'
 import type { RunReason, RunStatus } from './preset-outcome'
 import { RESOLVE_MS, savedSteps, tabOf, type ResolvedStep } from './preset-resolution'
 import { describeRun, isBeingSent, isTooOld, sending } from './preset-results'
@@ -116,7 +123,10 @@ async function sendClaimed(
   })
 }
 
-/** The step as the store has it now, or null when its status is no longer the one that was read. */
+/**
+ * The step as the store has it now, or null when its status is no longer the one that was read.
+ * Refuses it once anything else that the preset requires was deleted or points elsewhere.
+ */
 function stepNow(
   call: Parameters<Parameters<InStore<unknown>>[0]>[0],
   { projectKey }: PresetWork,
@@ -124,13 +134,18 @@ function stepNow(
   { stepId, from }: { stepId: string; from: RunStatus }
 ) {
   const run = requireCurrentRun(call, projectKey, runId)
-  const result = call.presetRuns.stepsOf(runId).find((step) => step.stepId === stepId)
+  const results = call.presetRuns.stepsOf(runId)
+  const result = results.find((step) => step.stepId === stepId)
   const [saved] = savedSteps(
     call,
     run,
     run.definition.steps.filter(({ id }) => id === stepId)
   )
-  return saved && result?.status === from ? { run, result, saved } : null
+  if (!saved || result?.status !== from) {
+    return null
+  }
+  requireSameBindings(call, run.definition, results, stepId)
+  return { run, result, saved }
 }
 
 type OpenedStep = {
