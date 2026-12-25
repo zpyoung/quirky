@@ -7,7 +7,7 @@ import { getDefaultSettings } from '../../../../shared/constants'
 import { PluginsSettingsSection } from './PluginsSettingsSection'
 import { usePluginApprovalRequest, type PluginApprovalTarget } from './plugin-approval-request'
 import { clickElement, findButton, renderNode, unmountRendered } from './plugin-approval-test-dom'
-import { agentRow, viewRow } from './plugin-approval-test-rows'
+import { agentRow, extensionRow, viewRow } from './plugin-approval-test-rows'
 
 vi.mock('./SettingsSection', () => ({
   SettingsSection: ({ children }: { children: React.ReactNode }) => <section>{children}</section>
@@ -236,6 +236,41 @@ describe('plugin approvals in Settings', () => {
     await clickElement(findButton('Allow agent'))
 
     expect(dialogTitle()).toBe('Let Pi-Bolt draw its own chats?')
+  })
+
+  it('shows modules nobody turned on as off, and asks about them only once their code changed', async () => {
+    approvals.mockResolvedValue([{ ...agentRow, state: 'approved' }, extensionRow])
+    await renderSection()
+    const row = () => document.body.querySelector('[data-approval="extension:pi-bolt"]')
+    expect(row()?.textContent).toContain('Off')
+    await clickElement(findButton('Install'))
+    expect(dialogTitle()).toBeNull()
+
+    approvals.mockResolvedValue([
+      { ...agentRow, state: 'approved' },
+      { ...extensionRow, state: 'changed' }
+    ])
+    await clickElement(findButton('Install'))
+    expect(dialogTitle()).toBe('Turn on modules inside Pi-Bolt?')
+    expect(row()?.textContent).toContain('Changed')
+  })
+
+  it('shows modules as off once they are turned off', async () => {
+    const turnedOn = { ...extensionRow, state: 'approved' as const }
+    approvals.mockResolvedValue([{ ...agentRow, state: 'approved' }, turnedOn])
+    await renderSection()
+    const row = () => document.body.querySelector('[data-approval="extension:pi-bolt"]')
+    expect(row()?.textContent).toContain('Allowed')
+    await clickElement(row()!.querySelector('button')!)
+    approvals.mockResolvedValue([
+      { ...agentRow, state: 'approved' },
+      { ...extensionRow, state: 'declined' }
+    ])
+
+    await clickElement(findButton('Turn all off'))
+
+    expect(dialogTitle()).toBeNull()
+    expect(row()?.textContent).toContain('Off')
   })
 
   it('opens approvals, not base consent, after installing a plugin of only agents and views', async () => {

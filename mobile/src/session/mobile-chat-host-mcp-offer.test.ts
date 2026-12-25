@@ -17,8 +17,10 @@ describe('which chats offer MCP servers', () => {
 
   it("follows the driver the chat's own host runs a plugin agent on", () => {
     publishMobileHostAgentRows('host-pi', [pluginAgentRow(AGENT, { driver: 'pi-rpc' })])
+    publishMobileHostAgentRows('host-durable', [pluginAgentRow(AGENT, { driver: 'pi-durable' })])
     publishMobileHostAgentRows('host-acp', [pluginAgentRow(AGENT, { driver: 'acp' })])
     expect(mobileChatAgentHasMcp(AGENT, 'host-pi')).toBe(false)
+    expect(mobileChatAgentHasMcp(AGENT, 'host-durable')).toBe(false)
     expect(mobileChatAgentHasMcp(AGENT, 'host-acp')).toBe(true)
   })
 })

@@ -12,7 +12,7 @@ const live = {
     await host.send('request-1', 'plan: edit:x')
     await host.reaches(isRunning('apply_edit'), 'the edit to start')
     const rival = host.startRival()
-    const { event } = await rival.started()
+    const { type: event } = await rival.started()
     host.note({ rival: event })
     if (event === 'ready') {
       await rival.request('resume')
@@ -35,7 +35,7 @@ const bothAccept = {
     await host.send('request-1', 'plan: read:notes')
     await host.finished()
     const rival = host.startRival()
-    const { event } = await rival.started()
+    const { type: event } = await rival.started()
     host.note({ rival: event })
     if (event === 'ready') {
       host.follow(rival)
@@ -69,8 +69,13 @@ const together = {
   async run(host) {
     const contenders = [host.startRival(), host.startRival()]
     const answers = await Promise.all(contenders.map((contender) => contender.started()))
-    host.note({ contenders: answers.map(({ event }) => event).toSorted() })
-    host.follow(contenders[answers.findIndex(({ event }) => event === 'ready')])
+    const types = answers.map(({ type }) => type).toSorted()
+    host.note({ contenders: types })
+    const owner = contenders[answers.findIndex(({ type }) => type === 'ready')]
+    if (!owner) {
+      throw new Error(`neither worker became the owner: ${types.join(', ')}`)
+    }
+    host.follow(owner)
     await host.send('request-1', 'plan: edit:x')
     await host.finished()
   },
@@ -88,7 +93,7 @@ const stopped = {
     await host.send('request-1', 'plan: ci:main')
     host.worker.signal('SIGSTOP')
     const rival = host.startRival()
-    host.note({ rival: (await rival.started()).event })
+    host.note({ rival: (await rival.started()).type })
     host.worker.signal('SIGCONT')
     await host.reaches(
       (session) => session.live.some((task) => task.tool === 'run_ci' && task.state === 'sleeping'),
@@ -108,7 +113,7 @@ const takeover = {
     await host.start({ hold: { point: 'edit:after-effect' } })
     const sent = host.send('request-1', 'plan: edit:x')
     await host.worker.held('edit:after-effect')
-    host.note({ rivalWhileFrozen: (await host.startRival().started()).event })
+    host.note({ rivalWhileFrozen: (await host.startRival().started()).type })
     await host.kill()
     await sent
     host.note({ rivalAfterKill: await host.reopen() })

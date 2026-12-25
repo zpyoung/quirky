@@ -5,7 +5,9 @@ import { isAbsolute, posix, resolve } from 'node:path'
 import { z } from 'zod'
 import { pluginAgentId } from '../../shared/plugins/plugin-agent-id'
 import {
+  PLUGIN_AGENT_EXTENSION_MAX_BYTES,
   PLUGIN_AGENT_ICON_MAX_BYTES,
+  type PluginAgentExtension,
   type PluginAgentHarness,
   type PluginChatViewContribution
 } from '../../shared/plugins/plugin-agent-manifest'
@@ -55,7 +57,17 @@ export type PluginViewSubject = {
   requires: string[]
 }
 
-export type PluginSubject = PluginAgentSubject | PluginViewSubject
+export type PluginExtensionSubject = {
+  kind: 'extension'
+  plugin: ValidDiscoveredPlugin
+  harness: PluginAgentHarness
+  extension: PluginAgentExtension
+  /** Both null when the file can't be read. */
+  fingerprint: string | null
+  sha256: string | null
+}
+
+export type PluginSubject = PluginAgentSubject | PluginViewSubject | PluginExtensionSubject
 
 /** The command line as the driver runs it, which is what a person approves. Flags a driver adds for
  *  one chat, such as the session file, aren't part of it. */
@@ -91,6 +103,10 @@ async function hashFile(path: string): Promise<string> {
 
 export async function readPluginViewFile(rootDir: string, path: string): Promise<Buffer> {
   return readContained(rootDir, path, PLUGIN_PANEL_ENTRY_MAX_BYTES)
+}
+
+export async function readPluginExtensionFile(rootDir: string, path: string): Promise<Buffer> {
+  return readContained(rootDir, path, PLUGIN_AGENT_EXTENSION_MAX_BYTES)
 }
 
 async function readContained(rootDir: string, path: string, maxBytes: number): Promise<Buffer> {
@@ -163,6 +179,23 @@ async function readAgentSubject(
   }
 }
 
+async function readExtensionSubject(
+  plugin: ValidDiscoveredPlugin,
+  harness: PluginAgentHarness,
+  extension: PluginAgentExtension
+): Promise<PluginExtensionSubject> {
+  const subject = { kind: 'extension' as const, plugin, harness, extension }
+  try {
+    const content = await readPluginExtensionFile(plugin.rootDir, extension.entry)
+    const sha256 = createHash('sha256').update(content).digest('hex')
+    // A linked folder is read by its code too: it runs with the agent's full access.
+    const fingerprint = `sha256-${digest(['extension', plugin.pluginKey, harness.id, extension.modules, sha256])}`
+    return { ...subject, fingerprint, sha256 }
+  } catch {
+    return { ...subject, fingerprint: null, sha256: null }
+  }
+}
+
 async function readRequires(rootDir: string, entry: string): Promise<string[]> {
   const path = posix.join(posix.dirname(entry), CHAT_VIEW_REQUIRES_FILE)
   try {
@@ -220,7 +253,7 @@ async function readViewSubject(
   }
 }
 
-/** A plugin's declared agents, then its views, as this host's files stand now. */
+/** A plugin's declared agents, then their extensions and its views, as this host's files stand now. */
 export async function readPluginSubjects(
   plugin: ValidDiscoveredPlugin,
   loginShellEnv: () => Promise<NodeJS.ProcessEnv>
@@ -229,6 +262,9 @@ export async function readPluginSubjects(
   return Promise.all<PluginSubject>([
     ...agentHarnesses.map(async (harness) =>
       readAgentSubject(plugin, harness, await loginShellEnv())
+    ),
+    ...agentHarnesses.flatMap((harness) =>
+      harness.extension ? [readExtensionSubject(plugin, harness, harness.extension)] : []
     ),
     ...chatViews.map((view) => readViewSubject(plugin, view))
   ])
