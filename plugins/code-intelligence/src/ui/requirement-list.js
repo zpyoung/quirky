@@ -43,7 +43,8 @@ export function createRequirementList(
     checkIndex,
     selected,
     showPath,
-    showChange
+    showChange,
+    linksChanged
   }
 ) {
   const toggle = offer.querySelector('button')
@@ -72,6 +73,8 @@ export function createRequirementList(
   let listing = null
   /** Nobody looks again on their own before this time. */
   let restUntil = 0
+  /** Puts the keyboard back on what led here from another view. False when that is gone. */
+  let returnFocus = null
 
   const view = createRequirementView(root, {
     t,
@@ -266,6 +269,7 @@ export function createRequirementList(
     page = null
     chosen = null
     question = null
+    returnFocus = null
     restUntil = 0
     show = SHOWN[0]
     toggle.setAttribute('aria-expanded', 'false')
@@ -273,9 +277,12 @@ export function createRequirementList(
   }
 
   function leave() {
+    const returned = returnFocus
     clear()
     say('')
-    toggle.focus()
+    if (!returned?.()) {
+      toggle.focus()
+    }
   }
 
   function closeForm() {
@@ -299,7 +306,7 @@ export function createRequirementList(
     return answer ?? { status: 'unavailable', reason: 'offline' }
   }
 
-  async function readList(turn, wanted) {
+  async function readList(turn, wanted, sought) {
     const { view: shown, index } = place()
     const of = show === 'step' ? selected()?.of : null
     question = {
@@ -314,7 +321,7 @@ export function createRequirementList(
       return noWorkspace()
     }
     const read = readFor(turn)
-    const next = await readPage(read, { ...question, wanted }, checkIndex)
+    const next = await readPage(read, { ...question, wanted, sought }, checkIndex)
     return next && readOpened(read, { ...next, otherReviews: page?.otherReviews ?? [] })
   }
 
@@ -322,7 +329,7 @@ export function createRequirementList(
     readDetails(read, shown, { ...question, opened, openHistories, openReviews }, t)
 
   /** Reads everything on the screen again. False when a later request took over. */
-  async function load({ told = false, quiet = false, more = 0 } = {}) {
+  async function load({ told = false, quiet = false, more = 0, sought = null } = {}) {
     clearTimeout(moved)
     const turn = nextTurn()
     listing = turn
@@ -333,7 +340,7 @@ export function createRequirementList(
       say(t('Loading…'))
     }
     const began = performance.now()
-    const next = await readList(turn, (page?.rows.length ?? 0) + more)
+    const next = await readList(turn, (page?.rows.length ?? 0) + more, sought)
     if (!next || turn !== turns) {
       return false
     }
@@ -400,6 +407,7 @@ export function createRequirementList(
     if (saved) {
       form = null
       opened.add(row.id)
+      linksChanged()
     }
     if (answer) {
       await load()
@@ -479,15 +487,35 @@ export function createRequirementList(
     )
   }
 
-  async function open({ focus }) {
+  async function open({ focus, sought = null }) {
     isOpen = true
     toggle.setAttribute('aria-expanded', 'true')
-    const loaded = load({ told: focus })
+    const loaded = load({ told: focus, sought })
     root.hidden = false
     if (focus) {
       root.querySelector('h2').focus()
     }
-    await loaded
+    return loaded
+  }
+
+  /** Opens the list at one approved scenario that another view names. */
+  async function reveal(scenario, back) {
+    const { objectiveId, scenarioId } = scenario
+    forget()
+    chosen = objectiveId
+    show = 'all'
+    returnFocus = back
+    if (!(await open({ focus: true, sought: scenario })) || page.gap !== null) {
+      return
+    }
+    const row = page.rows.find((one) => one.scenarioId === scenarioId)
+    if (chosen !== objectiveId || !row) {
+      say(gapText('scenario_unknown', t), true)
+      return
+    }
+    opened.add(row.id)
+    render()
+    view.focusOn(`row:${row.id}`)
   }
 
   toggle.addEventListener('click', () => (isOpen ? leave() : void open({ focus: true })))
@@ -513,6 +541,7 @@ export function createRequirementList(
 
   return {
     clear,
+    reveal: (scenario, back) => void reveal(scenario, back),
     /** Whether a project is open to ask about. */
     offer(is) {
       offer.hidden = !is

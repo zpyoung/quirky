@@ -89,6 +89,9 @@ const NEXT = {
   run_again: 'Ask for them to be run again before you write another.'
 }
 
+/** Said only when a scenario is shown, because the link is about the code and not about the check. */
+export const LINKED =
+  'A scenario listed under a check was approved for its code, not for the check. The check is still a guess.'
 export const HYPOTHESIS =
   'These expectations are guesses from the source. Nobody approved them, and opening them runs nothing.'
 

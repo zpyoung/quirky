@@ -145,9 +145,15 @@ async function readObjectives(read, workspaceId) {
   return { objectives, gap: null, objectivesLeft: cursor !== null || !complete }
 }
 
-/** Reads as many rows as are on the screen, or one page more. */
+const obligationIn = ({ obligations }, { requirementId, scenarioId }) =>
+  obligations.find(
+    (one) =>
+      one.scenarioId === scenarioId && (scenarioId !== null || one.requirementId === requirementId)
+  )
+
+/** Reads as many rows as are on the screen, one page more, or as far as the one that is sought. */
 async function readRows(read, objectiveId, asked) {
-  const { show, of, wanted, workspaceId } = asked
+  const { show, of, wanted, workspaceId, sought } = asked
   if (show === 'step' && !of) {
     return empty('nothing_selected')
   }
@@ -174,7 +180,8 @@ async function readRows(read, objectiveId, asked) {
       return empty(answer.reason)
     }
     found = pageFrom(answer, found, asked)
-    if (found.cursor === null || found.rows.length >= wanted) {
+    const isThere = !sought || obligationIn({ obligations: found.rows }, sought)
+    if (found.cursor === null || (found.rows.length >= wanted && isThere)) {
       return found
     }
   }
@@ -208,12 +215,6 @@ export async function readPage(read, asked, checkIndex) {
 }
 
 export const noWorkspace = () => ({ ...empty('no_workspace'), chosen: null })
-
-const obligationIn = ({ obligations }, { requirementId, scenarioId }) =>
-  obligations.find(
-    (one) =>
-      one.scenarioId === scenarioId && (scenarioId !== null || one.requirementId === requirementId)
-  )
 
 /** The requirement behind a row of a step, which only names it. */
 async function readWhole(read, row, asked, t) {

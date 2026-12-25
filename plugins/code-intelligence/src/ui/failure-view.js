@@ -1,9 +1,11 @@
+import { changeName } from './change-wording.js'
 import {
   checkParts,
   checkTitle,
   coverageLines,
   faultText,
   HYPOTHESIS,
+  LINKED,
   placeText,
   retryText
 } from './check-wording.js'
@@ -16,11 +18,13 @@ import {
   unknownRows
 } from './failure-wording.js'
 import { element } from './panel-element.js'
+import { objectiveName, placeText as codeText, rowName } from './requirement-wording.js'
 
 const list = (rows) => element('ul', {}, ...rows)
+const scenarioKey = ({ objectiveId, scenarioId }) => JSON.stringify([objectiveId, scenarioId])
 
 /** What a failure would do and what to check about it, as lists that read the same on a phone. */
-export function createFailureView(root, { t, show, add, close }) {
+export function createFailureView(root, { t, show, add, showChange, showScenario, close }) {
   /** Apart from the rest, so that what is read or focused above it stays as it is. */
   const suggested = element('div', { class: 'checks' })
 
@@ -64,6 +68,31 @@ export function createFailureView(root, { t, show, add, close }) {
     )
   }
 
+  /** What the owner approved for the code of a check, which is no reason to believe the check. */
+  function scenarioRow(id, scenario) {
+    const key = scenarioKey(scenario)
+    const name = rowName({ is: 'link', ...scenario }, t)
+    const open = button(
+      name,
+      () => showScenario(scenario, () => focusScenario(id, key)),
+      t('Show requirement: {name}', { name })
+    )
+    open.dataset.scenario = key
+    return element('li', {}, open, ' ', objectiveName(scenario.objectiveId, t))
+  }
+
+  const checkNode = (id) => suggested.querySelector(`[data-check="${id}"]`)
+
+  /** Puts the keyboard on a scenario, or on its check when it isn't shown there any more. */
+  function focusScenario(id, key) {
+    const buttons = [...(checkNode(id)?.querySelectorAll('[data-scenario]') ?? [])]
+    const node =
+      buttons.find(({ dataset }) => dataset.scenario === key) ??
+      checkNode(id)?.querySelector('.name')
+    node?.focus()
+    return Boolean(node)
+  }
+
   function checkRow(check, notes) {
     const node = element(
       'li',
@@ -73,6 +102,7 @@ export function createFailureView(root, { t, show, add, close }) {
         element('span', { class: 'about' }, title),
         list(lines.map((text) => element('li', {}, text)))
       ]),
+      element('div', { class: 'approved', hidden: '' }),
       element('span', { class: 'sources' }, ...check.citations.map(source)),
       noteLine(check, notes.get(check.id))
     )
@@ -84,18 +114,66 @@ export function createFailureView(root, { t, show, add, close }) {
     return changes.map(({ path, symbol, citation }) => row({ text: symbol ?? path, citation }))
   }
 
-  function checksOf({ proposals, omitted, coverage, changed }, notes) {
+  /** The tree beside this has both sides of each change. */
+  function comparedRows({ changes }) {
+    return changes.map(({ id, kind, path, symbol }) => {
+      const name = `${changeName(kind, t)}: ${codeText({ path, symbol })}`
+      const label = t('Show change: {name}', { name })
+      return element(
+        'li',
+        {},
+        name,
+        ' ',
+        button(t('Show change'), () => showChange(id), label)
+      )
+    })
+  }
+
+  function changedParts(changed, isCompared) {
+    return isCompared
+      ? part('Changed in this comparison', comparedRows(changed))
+      : part('Changed since the indexed baseline', changeRows(changed))
+  }
+
+  function checksOf({ proposals, omitted, coverage, changed, isCompared }, { notes, isBeside }) {
     const tests = coverage.tests.map(({ path, symbol }) => (symbol ? `${path} ${symbol}` : path))
     return [
-      ...(changed ? part('Changed since the indexed baseline', changeRows(changed)) : []),
+      ...(changed && isBeside ? changedParts(changed, isCompared) : []),
       element('h3', {}, t('Suggested checks')),
       element('p', { class: 'hint' }, t(HYPOTHESIS)),
+      element('p', { class: 'hint linked', hidden: '' }),
       list([...coverageLines(coverage, t), ...tests].map((text) => element('li', {}, text))),
       list(proposals.map((check) => checkRow(check, notes))),
       ...(omitted > 0
         ? [element('p', {}, t('More of this was left out: {count}', { count: omitted }))]
         : [])
     ]
+  }
+
+  /** Changes only the lines about approval, and keeps the keyboard where it was. */
+  function showScenarios({ checks, scenarios }) {
+    const hint = suggested.querySelector('.linked')
+    hint.hidden = Object.keys(scenarios).length === 0
+    hint.textContent = hint.hidden ? '' : t(LINKED)
+    for (const { id } of checks.proposals) {
+      const slot = checkNode(id).querySelector('.approved')
+      const held = slot.contains(document.activeElement)
+        ? document.activeElement.dataset.scenario
+        : null
+      const own = scenarios[id] ?? []
+      slot.hidden = own.length === 0
+      slot.replaceChildren(
+        ...(slot.hidden
+          ? []
+          : [
+              element('span', { class: 'about' }, t('Approved for this code')),
+              list(own.map((one) => scenarioRow(id, one)))
+            ])
+      )
+      if (held) {
+        focusScenario(id, held)
+      }
+    }
   }
 
   return {
@@ -113,11 +191,15 @@ export function createFailureView(root, { t, show, add, close }) {
     },
     /** Puts the keyboard on a check after its button is gone. */
     focusCheck: (id) => root.querySelector(`[data-check="${id}"] .name`)?.focus(),
-    showChecks({ checks, notes, problem }) {
+    showChecks({ checks, problem, ...shown }) {
       suggested.replaceChildren(
-        ...(checks ? checksOf(checks, notes) : [element('p', {}, problem ?? t('Loading…'))])
+        ...(checks ? checksOf(checks, shown) : [element('p', {}, problem ?? t('Loading…'))])
       )
+      if (checks) {
+        showScenarios({ checks, ...shown })
+      }
     },
+    showScenarios,
     render({ asked, answer, steps }) {
       const risk = firstRisk({ ...answer, steps }, t)
       const inCategory = (...wanted) =>

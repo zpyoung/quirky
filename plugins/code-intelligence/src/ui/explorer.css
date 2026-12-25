@@ -322,6 +322,9 @@ h3 {
 #failure li li {
   padding-left: 0.75rem;
 }
+#failure .approved button {
+  text-align: start;
+}
 #requirements h2:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;

@@ -1,12 +1,21 @@
 import { expect, it } from 'vitest'
 import { z } from 'zod'
+import { comparedCommits } from '../fixtures/compared-sources'
 import { explorerCaller, pairedAnswer } from '../fixtures/explorer-caller'
 import { RETRIED_LAUNCH } from '../fixtures/failing-flows'
 import { indexedWorkspace } from '../fixtures/indexed-workspace'
+import { openContext } from './review-context'
 
 const suggested = z.object({
   proposals: z.array(z.object({ id: z.string(), kind: z.string() })),
   notes: z.array(z.object({ id: z.string(), state: z.string() }))
+})
+const compared = z.object({
+  isCompared: z.boolean(),
+  changed: z.object({
+    baseline: z.object({ id: z.string() }),
+    changes: z.array(z.object({ id: z.string() }))
+  })
 })
 
 async function failingLaunch(kind: 'desktop' | 'paired-device' = 'desktop') {
@@ -90,4 +99,43 @@ it('refuses every question once the grant is gone', async () => {
   await expect(ask('explorer.checks', question)).rejects.toThrow('scope_denied')
   await expect(add()).rejects.toThrow('scope_denied')
   expect(review.writes).toBe(0)
+})
+
+it('compares with the version that the open comparison has before, and only its files', async () => {
+  const path = 'src/launch.ts'
+  const { workspace, ids, result } = await comparedCommits(RETRIED_LAUNCH, {
+    ...RETRIED_LAUNCH,
+    [path]: RETRIED_LAUNCH[path].replace('MAX_ATTEMPTS = 3', 'MAX_ATTEMPTS = 5')
+  })
+  const { ask, context } = explorerCaller(workspace)
+  const { before, after } = ids
+  const opened = async (more: Record<string, unknown> = {}) => {
+    const range = { kind: 'range', subject: 'before..after', before: { generationId: before } }
+    const input = { ...range, index: { generationId: after }, ...more }
+    const { resourceId } = await openContext(context(), input, workspace.open)
+    return resourceId.replace('context:', '')
+  }
+  const checks = (contextId: string) =>
+    ask('explorer.checks', {
+      generationId: after,
+      contextId,
+      start: { path, symbol: 'launch' },
+      target: { path: 'src/worker-host.ts', symbol: 'workers.start' },
+      fault: 'lost_acknowledgement',
+      depth: 4
+    })
+  const { isCompared, changed } = compared.parse(await checks(await opened()))
+  expect([isCompared, changed.baseline.id]).toEqual([true, before])
+  expect(changed.changes).not.toEqual([])
+  // The tree lists the same changes by the same IDs.
+  expect(result.changes.map(({ id }) => id)).toEqual(
+    expect.arrayContaining(changed.changes.map(({ id }) => id))
+  )
+  expect(await checks(await opened({ paths: ['src/worker-host.ts'] }))).toMatchObject({
+    isCompared: true,
+    changed: null
+  })
+  // Another version than the one on the screen says nothing about this failure.
+  const other = await opened({ index: { generationId: before }, before: undefined })
+  expect(await checks(other)).toMatchObject({ isCompared: false })
 })

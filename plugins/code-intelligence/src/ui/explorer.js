@@ -160,6 +160,9 @@ const failures = createFailureRun(
       const item = view.selected()
       return item ? failureQuestion(tree.ancestors(item), t) : null
     },
+    comparison: comparedHere,
+    showChange: (id) => void showListedChange(id),
+    showScenario: (scenario, back) => requirements.reveal(scenario, back),
     back: () => view.focusFirst()
   }
 )
@@ -181,7 +184,8 @@ const requirements = createRequirementList(
       return item ? selectedCode(tree.ancestors(item), t) : null
     },
     showPath: (start) => void showLinked(start),
-    showChange
+    showChange,
+    linksChanged: () => failures.recheck()
   }
 )
 
@@ -268,6 +272,7 @@ async function recheck({ loading = false } = {}) {
       await readAgain()
     } else if (!gone) {
       requirements.recheck()
+      failures.recheck()
     }
   } finally {
     checking = false
@@ -545,6 +550,7 @@ function showQuery(query, { contextId = null, linked = null, place = null } = {}
     }
     Object.assign(state, { query, cursor: null, context: context || null })
     requirements.comparisonMoved()
+    failures.comparisonMoved()
     tree.follow(query.direction)
     clearResults()
     showParameters()
@@ -647,6 +653,12 @@ async function showChange(id) {
     view.select(item, { focus: true })
   }
   return isListed
+}
+
+async function showListedChange(id) {
+  if ((await showChange(id)) === false) {
+    say(t("This change isn't in the list of the comparison."), true)
+  }
 }
 
 async function showMore() {
