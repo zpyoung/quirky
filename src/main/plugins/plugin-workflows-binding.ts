@@ -52,6 +52,7 @@ export function bindWorkflows(
       executionLeases: options.executionLeases,
       ownerApprovals: options.ownerApprovals,
       ownerApprovalsPort: options.ownerApprovalsPort,
+      loopHistory: options.loopHistory,
       sourceSnapshots: options.sourceSnapshots,
       fileReferences: options.fileReferences,
       languageServers: options.languageServers,

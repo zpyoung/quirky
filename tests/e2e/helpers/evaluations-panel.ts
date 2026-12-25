@@ -1,4 +1,7 @@
 import type { ElectronApplication, Locator, Page } from '@stablyai/playwright-test'
+import { profileDataDirectory } from '../../../src/main/plugins/plugin-project-scopes'
+import { getQuirkyProfileDirectory } from '../../../src/main/quirky-profiles/profile-storage-paths'
+import { DEFAULT_LOCAL_QUIRKY_PROFILE_ID } from '../../../src/shared/quirky-profiles'
 import { buildIssuePilot } from './issue-plugin-build'
 import { captureIssuePanel } from './issues-pilot'
 import { approvePlugin } from './plugin-approval'
@@ -7,14 +10,43 @@ import { linkPilot } from './run-history-pilot'
 
 export const EVALUATIONS = 'quirky.evaluations'
 
-/** Builds the plugin in `base`, approves it and opens its panel. The window stays hidden. */
+/** Where the installed plugin keeps its database. */
+export async function evaluationsDirectory(electronApp: ElectronApplication): Promise<string> {
+  const userData = await electronApp.evaluate(({ app }) => app.getPath('userData'))
+  return profileDataDirectory(
+    getQuirkyProfileDirectory(DEFAULT_LOCAL_QUIRKY_PROFILE_ID, userData),
+    EVALUATIONS
+  )
+}
+
+/** Builds the plugin in `base` and approves it, for `projects` or those the environment grants. */
+export async function installEvaluations(
+  page: Page,
+  base: string,
+  projects?: string[]
+): Promise<void> {
+  await linkPilot(page, (await buildIssuePilot(base, 'evaluations')).root)
+  if (projects) {
+    // a plugin without a project can't be approved
+    await page.evaluate((args) => window.api.plugins.grantProjects?.(args), {
+      pluginKey: EVALUATIONS,
+      projectKeys: projects
+    })
+  }
+  await approvePlugin(page, EVALUATIONS)
+}
+
+/** Installs the plugin and opens its panel. The window stays hidden. */
 export async function openEvaluationsPanel(
   page: Page,
   electronApp: ElectronApplication,
   base: string
 ) {
-  await linkPilot(page, (await buildIssuePilot(base, 'evaluations')).root)
-  await approvePlugin(page, EVALUATIONS)
+  await installEvaluations(page, base)
+  return openInstalledEvaluations(page, electronApp)
+}
+
+export async function openInstalledEvaluations(page: Page, electronApp: ElectronApplication) {
   await electronApp.evaluate(({ BrowserWindow }, pluginKey) => {
     BrowserWindow.getAllWindows()[0]?.webContents.send('plugins:openPanel', {
       pluginKey,

@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 
 vi.mock('../../shared/secret-store', () => ({
   hasSecretStore: () => true,
@@ -16,6 +16,7 @@ vi.mock('../../shared/secret-store', () => ({
 import { hashPluginTree } from './plugin-content-hash'
 import { isInvalidDiscoveredPlugin } from './plugin-discovery'
 import { managePlugin } from './plugin-management'
+import { PluginResourceViews } from './plugin-resource-views'
 import { PluginService } from './plugin-service'
 
 const cleanups: (() => Promise<void>)[] = []
@@ -136,4 +137,19 @@ it('seals an API 2 worker’s secret, keeps it when its projects change, deletes
     ok: false,
     code: 'capability_denied'
   })
+})
+
+it('deletes a plugin’s data also when the saved views of all plugins can’t be read', async () => {
+  const root = await publishPlugin(true)
+  await (
+    await start(root, 'shop')
+  )('secrets.set', { key: 'token', value: 'plain-text-token' })
+  expect(await sealedFiles(root)).toHaveLength(1)
+  const read = vi
+    .spyOn(PluginResourceViews.prototype, 'forget')
+    .mockRejectedValue(new Error('storage_unavailable'))
+  onTestFinished(() => read.mockRestore())
+
+  await expect(deletePluginData(root)).rejects.toThrow('storage_unavailable')
+  expect(await sealedFiles(root)).toEqual([])
 })

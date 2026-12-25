@@ -42,10 +42,12 @@ import {
 import { CheckboxField, SelectField, TextField } from './LoopLabeledFields'
 import {
   handoffDraft,
+  handoffErrorField,
   handoffFromDraft,
   pathLines,
   type LoopHandoffDraft
 } from './LoopHandoffFields'
+import { mergeExactCopies } from './loop-exact-copies'
 import { LoopRefereeField, refereeFromChoice } from './LoopRefereeField'
 import {
   IntervalFields,
@@ -93,7 +95,10 @@ function isConfigKey(key: string): key is EditedKey {
   return Object.hasOwn(EDITED_CONFIG, key)
 }
 
-const CONFIG_KEYS = Object.keys(EDITED_CONFIG).filter(isConfigKey)
+// computed on use, because code that runs at load time would make every edit reload the window
+function configKeys(): EditedKey[] {
+  return Object.keys(EDITED_CONFIG).filter(isConfigKey)
+}
 
 const FIELD_ERROR_BY_PATH: Record<string, FieldError> = {
   'pacing.minutes': 'interval',
@@ -278,7 +283,12 @@ function mergeHandoff(
               pathLines(before.handoffFiles),
               pathLines(current.handoffFiles),
               pathLines(draft.handoffFiles)
-            ).join('\n')
+            ).join('\n'),
+      handoffCopies: mergeExactCopies(
+        before.handoffCopies,
+        draft.handoffCopies,
+        current.handoffCopies
+      )
     },
     live
   )
@@ -295,7 +305,7 @@ function replacesNewerSetting(
 ): boolean {
   return (
     (patch.name !== undefined && live.name !== seen.name) ||
-    [...CONFIG_KEYS, 'checkpoints' as const].some(
+    [...configKeys(), 'checkpoints' as const].some(
       (key) =>
         Object.hasOwn(patch, key) &&
         !MERGED_KEYS.includes(key) &&
@@ -327,7 +337,7 @@ function editPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): 
     patch.name = name
   }
   const unreadableGoal = hasUnreadableGoal(baseline.config)
-  for (const key of CONFIG_KEYS) {
+  for (const key of configKeys()) {
     if (unreadableGoal && (key === 'adaptive' || key === 'budget' || key === 'done')) {
       continue
     }
@@ -358,7 +368,9 @@ function invalidFields(
   }
   for (const issue of LoopEditPatchSchema.safeParse(patch).error?.issues ?? []) {
     const field =
-      issue.path[0] === 'handoff' ? 'handoffFiles' : FIELD_ERROR_BY_PATH[issue.path.join('.')]
+      issue.path[0] === 'handoff'
+        ? handoffErrorField(issue.path.slice(1))
+        : FIELD_ERROR_BY_PATH[issue.path.join('.')]
     if (field) {
       errors.add(field)
     }
@@ -539,6 +551,7 @@ export function LoopEditForm({
             showCost={showCost}
             showCheckpointCommits={!isFolderWorkspace}
             showDoneSignals={!goal.enabled && !unreadableGoal}
+            copiesWorkspace={target?.kind === 'local' ? loop.worktreeId : null}
           />
           {goal.enabled ? (
             <AdaptiveAdvancedFields

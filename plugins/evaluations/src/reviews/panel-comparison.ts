@@ -1,6 +1,6 @@
 import { HOLDOUT_FLOOR } from '../dataset/family-partitions'
 import { descriptiveMeanInterval, type DescriptiveInterval } from '../evidence/mean-interval'
-import { averageRange, exactRange, UNKNOWN_RANGE, type UnitRange } from '../evidence/unit-range'
+import { exactRange, familyUnits, UNKNOWN_RANGE, type UnitRange } from '../evidence/unit-range'
 import { costPerSuccess, type CostPerSuccess } from '../outcomes/outcome-report'
 import { estimateShare, type ShareEstimate } from '../verification/share-interval'
 import {
@@ -99,13 +99,36 @@ function joinReviewers(
   })
 }
 
+export const caseCounts = (cases: readonly (ScoredCase & { family: string })[]) => ({
+  families: new Set(cases.map(({ family }) => family)).size,
+  defects: cases.filter(({ label }) => label === 'defect').length,
+  controls: cases.filter(({ label }) => label === 'clean-control').length
+})
+
+/** Too few cases for a claim. Good for trying things out. */
+export const isExploratory = ({ families, defects, controls }: ReturnType<typeof caseCounts>) =>
+  families < HOLDOUT_FLOOR.families ||
+  defects < HOLDOUT_FLOOR.defects ||
+  controls < HOLDOUT_FLOOR.controls
+
+/** `counts` are of the cases with a round that everybody completed. */
+export function comparisonDoubts(
+  counts: ReturnType<typeof caseCounts>,
+  pairs: Share,
+  state: { ended: boolean; undecided: number }
+): PanelDoubt[] {
+  const doubts: [PanelDoubt, boolean][] = [
+    ['small-sample', isExploratory(counts)],
+    ['incomplete-rounds', pairs.count < pairs.of],
+    ['undecided', state.undecided > 0],
+    ['not-ended', !state.ended]
+  ]
+  return doubts.flatMap(([doubt, applies]) => (applies ? [doubt] : []))
+}
+
 /** One value for each issue family, because repeats and variants of one issue aren't independent. */
-function meanByFamily(rounds: readonly { family: string; range: UnitRange }[]): Amount {
-  const families = [...Map.groupBy(rounds, ({ family }) => family).values()]
-  const { method: _, ...amount } = descriptiveMeanInterval(
-    families.map((family) => averageRange(family.map(({ range }) => range))),
-    0.025
-  )
+function meanByFamily(rounds: readonly { familyId: string; range: UnitRange }[]): Amount {
+  const { method: _, ...amount } = descriptiveMeanInterval(familyUnits(rounds), 0.025)
   return amount
 }
 
@@ -115,7 +138,7 @@ function addedPerRound(
 ): AddedPerRound {
   const amounts = (rangeOf: (review: ScoredReview) => UnitRange) =>
     rounds.map((review) => ({
-      family: cases.get(review.taskId)?.family ?? review.taskId,
+      familyId: cases.get(review.taskId)?.family ?? review.taskId,
       range: rangeOf(review)
     }))
   const currencies = new Set(rounds.flatMap(({ spend }) => spend?.currency ?? []))
@@ -186,11 +209,7 @@ function comparePanel(
   const compared = cases.filter(({ taskId }) => larger.some((round) => round.taskId === taskId))
   const { pairs, addedCatches, addedFalseAlarms, addedTimeMs, addedSpend, uniqueDefects } =
     combineArms(PANEL, addedId, [...smaller, ...reviews.filter(({ armId }) => armId === addedId)])
-  const counts = {
-    families: new Set(compared.map(({ family }) => family)).size,
-    defects: compared.filter(({ label }) => label === 'defect').length,
-    controls: compared.filter(({ label }) => label === 'clean-control').length
-  }
+  const counts = caseCounts(compared)
   const quality = (armIds: readonly string[], rounds: readonly ScoredReview[]): PanelQuality => {
     const clean = rounds.filter((round) => isClean(known, round))
     return {
@@ -201,17 +220,6 @@ function comparePanel(
       spend: totalSpend(reviews.filter(({ armId }) => armIds.includes(armId)))
     }
   }
-  const doubts: [PanelDoubt, boolean][] = [
-    [
-      'small-sample',
-      counts.families < HOLDOUT_FLOOR.families ||
-        counts.defects < HOLDOUT_FLOOR.defects ||
-        counts.controls < HOLDOUT_FLOOR.controls
-    ],
-    ['incomplete-rounds', pairs.count < pairs.of],
-    ['undecided', state.undecided > 0],
-    ['not-ended', !state.ended]
-  ]
   return {
     smallerIds: [...smallerIds],
     addedId,
@@ -241,6 +249,6 @@ function comparePanel(
         reviews.filter((review) => review.armId === addedId && matched.has(roundOf(review)))
       )
     },
-    doubts: doubts.flatMap(([doubt, applies]) => (applies ? [doubt] : []))
+    doubts: comparisonDoubts(counts, pairs, state)
   }
 }

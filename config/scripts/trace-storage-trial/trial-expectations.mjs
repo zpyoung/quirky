@@ -30,12 +30,16 @@ export async function readHistory(history, scope, limit = TRAJECTORY_BATCH_LIMIT
 const inScope = (scope) => (hole) => hole.project === scope.project && hole.host === scope.host
 
 /** What every read must answer for these events, by the reference matcher. */
-export function answersFor(events, missing) {
-  return TRIAL_SCOPES.map((scope, index) => ({
+export function answersFor(
+  events,
+  missing,
+  { scopes = TRIAL_SCOPES, patterns = () => TRIAL_PATTERNS } = {}
+) {
+  return scopes.map((scope, index) => ({
     scope,
     events: events[index],
     matches: Object.fromEntries(
-      Object.entries(TRIAL_PATTERNS).map(([name, pattern]) => [
+      Object.entries(patterns(events[index])).map(([name, pattern]) => [
         name,
         matchTrajectories(events[index], pattern, {
           host: scope.host,
@@ -46,8 +50,11 @@ export function answersFor(events, missing) {
   }))
 }
 
-/** The contract's in-memory consumer decides receipts, history and coverage. */
-export async function referenceFor(deliveries) {
+/**
+ * The contract's in-memory consumer decides receipts, history and coverage. `corpus` names other
+ * scopes than the synthetic ones, and the patterns to ask of each scope's events.
+ */
+export async function referenceFor(deliveries, corpus = {}) {
   const memory = createMemoryTrajectory({ maxEvents: deliveries.length + 1 })
   const receipts = []
   for (const batch of batchesOf(deliveries)) {
@@ -55,10 +62,37 @@ export async function referenceFor(deliveries) {
   }
   const coverage = await memory.coverage()
   const events = []
-  for (const scope of TRIAL_SCOPES) {
+  for (const scope of corpus.scopes ?? TRIAL_SCOPES) {
     events.push((await readHistory(memory.history, scope)).events)
   }
-  return { receipts, coverage, answers: answersFor(events, coverage.missing) }
+  return { receipts, coverage, answers: answersFor(events, coverage.missing, corpus) }
+}
+
+/**
+ * What a pattern query may answer while one of `live` is being written: what held before it, or after.
+ * Every `readEvery`th delivery is read during its write.
+ */
+export async function answersDuringWrites({ imported, live, scope, pattern, readEvery }) {
+  const memory = createMemoryTrajectory({ maxEvents: [...imported, ...live].flat().length + 1 })
+  for (const batch of imported) {
+    await memory.accept(batch)
+  }
+  async function answer() {
+    const { events } = await readHistory(memory.history, scope)
+    const { missing } = await memory.coverage()
+    return matchTrajectories(events, pattern, {
+      host: scope.host,
+      missing: missing.filter(inScope(scope))
+    })
+  }
+  const accepted = []
+  for (const [index, batch] of live.entries()) {
+    const isRead = index % readEvery === 0
+    const before = isRead ? await answer() : null
+    await memory.accept(batch)
+    accepted.push(isRead ? [before, await answer()] : null)
+  }
+  return accepted
 }
 
 /** The records the generator planted, which the reference matcher must find and nothing else. */

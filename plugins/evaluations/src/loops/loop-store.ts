@@ -1,0 +1,194 @@
+import { z } from 'zod'
+import { EvaluationRecords, type StateKey } from '../records/evaluation-records'
+import type { EvaluationsDb } from '../store/evaluations-db'
+import { RunObservations } from '../store/run-observations'
+import { loopSummarySchema } from './loop-record'
+
+const LOOP = 'loop'
+const LOOP_SYNC = 'loop-sync'
+
+const time = z.number()
+const linkSchema = z.object({
+  /** Null once a person took the link back. */
+  issueKey: z.string().nullable(),
+  by: z.string(),
+  at: time,
+  note: z.string()
+})
+const loopStateSchema = z.object({
+  summary: loopSummarySchema.nullable().catch(null),
+  /** Compare it only for equality. */
+  revision: z.string().catch(''),
+  readAt: time.catch(0),
+  /** The host has it but couldn't read it. What was read before stays. */
+  isUnreadable: z.boolean().catch(false),
+  /** A complete list no longer has it. Only its links stay, for when it comes back. */
+  isGone: z.boolean().catch(false),
+  /** Oldest first, and never changed. */
+  links: z.array(linkSchema).catch([])
+})
+const syncSchema = z.object({
+  checkedAt: time,
+  /** When the last list that was read to its end began. */
+  completeAt: time.nullable(),
+  /** The last list stopped before its end. The next one goes on from there. */
+  isPartial: z.boolean(),
+  /** Listed but not read yet. */
+  waiting: z.number(),
+  /** Oldest first: long times between two complete lists. What was deleted then is missing here. */
+  gaps: z.array(z.object({ from: time, to: time })),
+  problem: z.string().nullable()
+})
+
+type LoopState = z.infer<typeof loopStateSchema>
+export type LoopLink = z.infer<typeof linkSchema>
+export type StoredLoop = LoopState & { loopId: string; link: LoopLink | null }
+export type LoopSyncState = z.infer<typeof syncSchema>
+
+const NEW_LOOP: LoopState = {
+  summary: null,
+  revision: '',
+  readAt: 0,
+  isUnreadable: false,
+  isGone: false,
+  links: []
+}
+
+function storedLoop(loopId: string, state: LoopState): StoredLoop {
+  const link = state.links.at(-1)
+  return { ...state, loopId, link: link?.issueKey ? link : null }
+}
+
+/** A project's loops. They tell nothing about a case, so losing the key must not hide them. */
+export class StoredLoops {
+  private readonly records: EvaluationRecords
+
+  constructor(
+    private readonly store: EvaluationsDb,
+    private readonly projectKey: string
+  ) {
+    this.records = new EvaluationRecords(store, {
+      seal: (text) => text,
+      unseal: (stored) => stored
+    })
+  }
+
+  private key(stateId: string, kind = LOOP): StateKey {
+    return { projectKey: this.projectKey, kind, stateId }
+  }
+
+  private put(key: StateKey, state: unknown, isOpen: boolean, at: number): void {
+    const stored = this.records.state(key)
+    if (!stored) {
+      this.records.openState(key, { documentDigest: null, state, at })
+    }
+    if (stored || !isOpen) {
+      this.records.saveState(key, stored?.revision ?? 1, { state, isOpen, at })
+    }
+  }
+
+  private change(loopId: string, at: number, next: (before: LoopState) => LoopState): void {
+    const key = this.key(loopId)
+    const stored = this.records.state(key)
+    const state = next(stored ? loopStateSchema.parse(stored.state) : NEW_LOOP)
+    this.put(key, state, state.summary?.state !== 'ended', at)
+  }
+
+  isObserving(): boolean {
+    return new RunObservations(this.store).observation(this.projectKey).observing
+  }
+
+  /** Writes nothing once a person paused or deleted the project, even for a pass under way. */
+  private whileObserving(work: () => void): void {
+    this.store.transaction(() => {
+      if (this.isObserving()) {
+        work()
+      }
+    })
+  }
+
+  get(loopId: string): StoredLoop | null {
+    const stored = this.records.state(this.key(loopId))
+    const loop = stored && storedLoop(loopId, loopStateSchema.parse(stored.state))
+    return loop && !loop.isGone ? loop : null
+  }
+
+  private all(): StoredLoop[] {
+    const { projectKey, records } = this
+    return [
+      ...records.openStates(projectKey, LOOP),
+      ...records.closedStates(projectKey, LOOP)
+    ].flatMap((key) => {
+      const stored = records.state(key)
+      return stored ? [storedLoop(key.stateId, loopStateSchema.parse(stored.state))] : []
+    })
+  }
+
+  list(): StoredLoop[] {
+    return this.all()
+      .filter(({ isGone }) => !isGone)
+      .sort((a, b) => (b.summary?.startedAt ?? 0) - (a.summary?.startedAt ?? 0))
+  }
+
+  /** How many loops a person linked to each issue. One that is gone worked on its issue too. */
+  loopsByIssue(): Map<string, number> {
+    const linked = Map.groupBy(
+      this.all().flatMap(({ link }) => link?.issueKey ?? []),
+      (issueKey) => issueKey
+    )
+    return new Map([...linked].map(([issueKey, loops]) => [issueKey, loops.length]))
+  }
+
+  saveRead(loopId: string, revision: string, summary: LoopState['summary'], at: number): void {
+    this.whileObserving(() =>
+      this.change(loopId, at, (before) => ({
+        ...before,
+        revision,
+        readAt: at,
+        summary: summary ?? before.summary,
+        isUnreadable: summary === null,
+        isGone: false
+      }))
+    )
+  }
+
+  /** Only a list that was read to its end can say that a loop is gone. */
+  keepOnly(listed: ReadonlySet<string>): void {
+    this.whileObserving(() => {
+      for (const { loopId, links, readAt } of this.list()) {
+        if (listed.has(loopId)) {
+          continue
+        }
+        if (links.length > 0) {
+          this.change(loopId, readAt, () => ({ ...NEW_LOOP, isGone: true, links }))
+        } else {
+          this.records.removeState(this.key(loopId))
+        }
+      }
+    })
+  }
+
+  link(loopId: string, link: LoopLink): void {
+    this.change(loopId, link.at, (before) => ({ ...before, links: [...before.links, link] }))
+  }
+
+  sync(): LoopSyncState | null {
+    const stored = this.records.state(this.key(LOOP_SYNC, LOOP_SYNC))
+    return stored ? (syncSchema.safeParse(stored.state).data ?? null) : null
+  }
+
+  saveSync(state: LoopSyncState): void {
+    this.whileObserving(() =>
+      this.put(this.key(LOOP_SYNC, LOOP_SYNC), state, true, state.checkedAt)
+    )
+  }
+}
+
+/** Reads nothing, and joins the transaction that deletes the stored runs. */
+export function deleteLoops({ db }: Pick<EvaluationsDb, 'db'>, projectKey: string): void {
+  db.prepare('DELETE FROM evaluation_states WHERE project_key = ? AND kind IN (?, ?)').run(
+    projectKey,
+    LOOP,
+    LOOP_SYNC
+  )
+}

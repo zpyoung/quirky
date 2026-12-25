@@ -13,6 +13,7 @@ import {
   type ExecutionLeaseMethod,
   type PluginExecutionLeaseRegistry
 } from './plugin-execution-leases'
+import type { LoopHistoryPort } from './plugin-loop-history'
 import {
   dispatchScopedOwnerApproval,
   type OwnerApprovalMethod,
@@ -216,6 +217,7 @@ function asApprovedRequirementsMethod(method: string): ApprovedRequirementsMetho
   switch (method) {
     case 'approvedRequirements.list':
     case 'approvedRequirements.read':
+    case 'approvedRequirements.verdicts':
       return method
     default:
       return null
@@ -240,6 +242,7 @@ export type GenericHostPorts = {
   executionLeases?: PluginExecutionLeaseRegistry
   ownerApprovals?: PluginOwnerApprovalBroker
   ownerApprovalsPort?: OwnerApprovalsPort
+  loopHistory?: LoopHistoryPort
   sourceSnapshots?: SourceSnapshotsPort
   fileReferences?: FileReferencesPort
   languageServers?: LanguageServersPort

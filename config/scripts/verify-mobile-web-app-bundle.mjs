@@ -39,11 +39,11 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount) {
  * refused asset on a phone. Splitting barely moves it — the same code is emitted in more files —
  * so shrinking this still means cutting code.
  *
- * Project knowledge adds about 50 KB of screens and translations to a budget that was nearly
- * full, so it needs two more 32 KiB steps; the first-route, chunk-count and asset-count limits
- * stay put.
+ * The project knowledge screens measured 9,764,919 budgeted bytes. Starting fresh and delegated
+ * tasks add up to 38 KB. Round up to the next 32 KiB boundary and one more (about 27 KB
+ * of headroom); the first-route, chunk-count and asset-count limits stay put.
  */
-export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024 + 352 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 9 * 1024 * 1024 + 384 * 1024
 
 // Only these licensed terminal fonts have their own allowance; other fonts and code count.
 export const MOBILE_WEB_APP_TERMINAL_FONT_MAX_BYTES = 1300 * 1024

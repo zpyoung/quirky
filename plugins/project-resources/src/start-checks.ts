@@ -2,6 +2,7 @@ import type { Invocation, ProjectCatalog } from '@quirky/plugin-sdk'
 import type { ResourceContext } from './approved-projects'
 import { placesIn } from './association-target'
 import { isFile, referenceTo } from './file-reference-state'
+import { INVESTIGATOR } from './investigation-agent'
 import type { Stores } from './project-stores'
 import { isScopeDenied } from './record-provider'
 import { ReferenceRefusal } from './reference-refusal'
@@ -36,6 +37,10 @@ export async function answerOf<T>(asked: Promise<T>): Promise<T> {
 
 export const placesToStart = (catalog: ProjectCatalog, projectKey: string) =>
   placesIn(catalog, projectKey).filter(({ kind }) => kind === 'folder' || kind === 'worktree')
+
+/** What the user calls the checkout or folder, or null once the project no longer has it. */
+export const placeNameOf = (catalog: ProjectCatalog, projectKey: string, id: string | null) =>
+  placesToStart(catalog, projectKey).find((place) => place.id === id)?.name ?? null
 
 /** Why an agent can't be given this one, or null when it can. */
 export function refusalFor(
@@ -125,9 +130,6 @@ export function healthOfEach(
     ])
   )
 }
-
-/** The only agent whose Plan mode is known to hold its edits back. */
-export const INVESTIGATOR = 'claude'
 
 type Agent = Awaited<ReturnType<ResourceContext['sessions']['agents']>>['agents'][number]
 

@@ -19,10 +19,12 @@ import {
   earlierCheckEvidence,
   recheckEvidence
 } from './earlier-check-wait'
+import { isHeldByCopies } from './launch-copies'
 import type { PipelineRunRecord, StageRunState } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import { isStageAgentUnproven, isStageCheckRunning } from './stage-advance'
 import {
+  lastRefusedLaunch,
   mayHaveUnheardAgent,
   STAGE_LAUNCH,
   startHoldingNextAgent,
@@ -153,10 +155,16 @@ function questionItem({ run, stage, state, sources }: CurrentStage): RecoveryIte
   }
   const isAboutStart =
     pending.kind === 'handoff-paused' && !!pending.degradedReasons?.includes('start_not_confirmed')
+  const askedStageId = question.startAsked?.stageId ?? stage.id
+  const isEarlier = askedStageId !== stage.id
+  const unconfirmed = isEarlier ? 'earlier_start_not_confirmed' : 'start_not_confirmed'
   const about = isAboutStart
     ? {
         ...facts,
-        subject: { kind: 'stage-launch' as const, id: stage.id },
+        subject: { kind: 'stage-launch' as const, id: askedStageId },
+        ...(isEarlier
+          ? { attempt: run.stages[askedStageId]?.startingHandoff?.attempt ?? null }
+          : {}),
         uncertainty: 'outcome-unknown' as const,
         retryPolicy: 'after-proof' as const
       }
@@ -164,7 +172,7 @@ function questionItem({ run, stage, state, sources }: CurrentStage): RecoveryIte
   if (isAboutStart && wait.state !== 'read') {
     return item(run, caller, {
       ...about,
-      cause: 'start_not_confirmed',
+      cause: unconfirmed,
       nextWake: { kind: 'none' },
       evidence: evidence('available'),
       blocked: answer
@@ -198,9 +206,7 @@ function questionItem({ run, stage, state, sources }: CurrentStage): RecoveryIte
     cause: isWithLiaison
       ? 'question_with_liaison'
       : (undelivered ??
-        (isAboutStart
-          ? 'start_not_confirmed'
-          : (earlierCheckCause(state, question) ?? 'question_open'))),
+        (isAboutStart ? unconfirmed : (earlierCheckCause(state, question) ?? 'question_open'))),
     nextWake: isWithLiaison
       ? { kind: 'scheduled', at: new Date(respondBy).toISOString() }
       : { kind: undelivered === 'question_unsent' ? 'unknown' : 'none' },
@@ -303,11 +309,16 @@ function launchItem({ runs, run, stage, state, sources }: CurrentStage): Recover
     const saved = runs.readEffect(run.projectKey, operationId, STAGE_LAUNCH)
     const isSending = saved?.status === 'executing' && saved.updatedAt >= clock.workerStartedAt
     const asks = state.startingHandoff?.unanswered ? state.startingHandoff.asks : null
+    const cause = isSending
+      ? 'launch_pending'
+      : isHeldByCopies(saved)
+        ? 'launch_copies_unconfirmed'
+        : 'launch_unconfirmed'
     const reconcile = isSending ? 'in-progress' : isDue ? undefined : 'nothing-to-check'
     return item(run, caller, {
       ...facts,
-      cause: isSending ? 'launch_pending' : 'launch_unconfirmed',
-      basis: ['launch', operationId, saved?.status ?? null, asks],
+      cause,
+      basis: ['launch', operationId, saved?.status ?? null, asks, cause],
       since: saved ? new Date(saved.createdAt).toISOString() : null,
       uncertainty: isSending ? 'none' : 'outcome-unknown',
       nextWake: isDue ? tick : { kind: 'none' },
@@ -323,9 +334,12 @@ function launchItem({ runs, run, stage, state, sources }: CurrentStage): Recover
   if (holding) {
     const { operationId } = holding.request
     const saved = runs.readEffect(run.projectKey, operationId, STAGE_LAUNCH)
+    const copyTries = run.stages[holding.stageId]?.givenUpStart?.copyTries ?? 0
+    const isHeld = isHeldByCopies(saved)
     return item(run, caller, {
       ...facts,
-      cause: 'earlier_launch_unconfirmed',
+      cause: isHeld ? 'launch_copies_unconfirmed' : 'earlier_launch_unconfirmed',
+      tries: isHeld && copyTries > 0 ? { used: copyTries, limit: START_ASK_LIMIT } : null,
       subject: { kind: 'stage-launch', id: holding.stageId },
       attempt: holding.attempts + 1,
       basis: ['launch', operationId, saved?.updatedAt ?? null],
@@ -335,19 +349,15 @@ function launchItem({ runs, run, stage, state, sources }: CurrentStage): Recover
       evidence: [{ kind: 'launch-receipt', id: operationId, state: 'available' }]
     })
   }
-  const last = runs.findStageEffect(
-    run.projectKey,
-    STAGE_LAUNCH,
-    { runId: run.runId, stageId: stage.id },
-    ['failed', 'succeeded']
-  )
-  const refused = last?.status === 'failed' ? last : null
+  const refused = lastRefusedLaunch(runs, run, stage.id)
   return item(run, caller, {
     ...facts,
     cause: refused ? 'launch_refused' : 'launch_pending',
     basis: ['launch', refused?.operationId ?? null, refused?.updatedAt ?? null],
     since: refused ? new Date(refused.createdAt).toISOString() : run.updatedAt,
     nextWake: tick,
+    // starting the next agent ends the earlier one, which may be the one calling this tool.
+    blocked: { ...facts.blocked, ...(caller === 'tool' ? { reconcile: 'in-progress' } : {}) },
     evidence: [
       ...(refused
         ? [{ kind: 'launch-receipt', id: refused.operationId, state: 'available' as const }]

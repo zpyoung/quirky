@@ -8,7 +8,7 @@ import {
   type TaskCohort
 } from '../evidence/evidence-records'
 import { independentDifference, type MeanInterval } from '../evidence/mean-interval'
-import { exactRange, UNKNOWN_RANGE, type UnitRange } from '../evidence/unit-range'
+import { exactRange, familyUnits, UNKNOWN_RANGE, type UnitRange } from '../evidence/unit-range'
 import { metricMeanInterval } from '../evidence/metric-interval'
 import type { Confounder } from './confounders'
 import {
@@ -23,7 +23,7 @@ import {
   type PatternRef,
   type RunBasis
 } from './run-observation'
-import { averageByFamily, type PatternContrast, type TaskUnit } from './task-units'
+import type { PatternContrast, TaskUnit } from './task-units'
 
 export type SupportPolicy = {
   /** Independent issue families needed on each side. */
@@ -102,9 +102,10 @@ function sideInterval(
     return task.state === 'unknown' || !isPossible ? UNKNOWN_RANGE : value
   }
   // A task with an unknown exposure may belong to either side, so it widens both.
-  const ranges = averageByFamily(
-    units.filter((unit) => unit.state === state || unit.state === 'unknown'),
-    read
+  const ranges = familyUnits(
+    units
+      .filter((unit) => unit.state === state || unit.state === 'unknown')
+      .map((unit) => ({ familyId: unit.familyKey, range: read(unit) }))
   )
   return metricMeanInterval(metric, ranges, tail)
 }

@@ -34,6 +34,18 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-bolt-project-knowledge-and-report-setting",
+      "sourceSha": "cd01cb0d1a169cf02652aeb725560ae211812183",
+      "runId": 51838618427,
+      "specs": [
+        "tests/e2e/plugin-agent-knowledge.spec.ts",
+        "tests/e2e/plugin-agent-report.spec.ts",
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/plugin-agent-turn-changes.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-catalog-recovery",
       "sourceSha": "1e850b9c3b624abc8382f5116419dc0b8d2a3eed",
       "runId": 51497984996,
@@ -1425,6 +1437,24 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "evaluations-lost-key-experiments",
+      "sourceSha": "5b19754063ba68679b5c1952e3693b06c456c505",
+      "runId": 51831801701,
+      "specs": [
+        "tests/e2e/packaged-evaluations.spec.ts",
+        "tests/e2e/evaluations-experiments.spec.ts",
+        "tests/e2e/pipeline-run-recovery.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-lost-key",
+      "sourceSha": "296e41a7f0aa9d25b127aca6533714298e1d5775",
+      "runId": 51824289890,
+      "specs": ["tests/e2e/packaged-evaluations.spec.ts", "tests/e2e/packaged-ownership.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "evaluations-outcomes-datasets-reviewers",
       "sourceSha": "83aac844cecfc9d717d6f1dc5ca33013a9bf9978",
       "runId": 51799171157,
@@ -1601,6 +1631,18 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "resource-start-paired-goal-note",
+      "sourceSha": "59ac124f6e414080f12558a6c92bc6554d8be02a",
+      "runId": 51828312365,
+      "specs": [
+        "tests/e2e/project-resources-start.spec.ts",
+        "tests/e2e/project-resources-presets.spec.ts",
+        "tests/e2e/project-resources-preset-retries.spec.ts",
+        "tests/e2e/system-explorer-requirements.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "project-resources-start-work",
       "sourceSha": "33cb388927dcb2125f6a05ceea9df38bc4cea307",
       "runId": 51812944757,
@@ -1649,6 +1691,76 @@
         "tests/e2e/evaluations-searches.spec.ts",
         "tests/e2e/evaluations-experiments.spec.ts",
         "tests/e2e/packaged-evaluations.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-loops",
+      "sourceSha": "72f846840a141f4163750c24404355a001013c1b",
+      "runId": 51839492105,
+      "specs": [
+        "tests/e2e/evaluations-loops.spec.ts",
+        "tests/e2e/evaluations-searches.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts",
+        "tests/e2e/loop-result-comparison.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "exact-copies",
+      "sourceSha": "385f623955f1d6a16b83ee294d15a217af596b7b",
+      "runId": 51843015605,
+      "specs": [
+        "tests/e2e/project-resources-frozen-inputs.spec.ts",
+        "tests/e2e/project-resources-paired.spec.ts",
+        "tests/e2e/loop-handoff-setup.spec.ts",
+        "tests/e2e/loop-progress-advice.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pipeline-exact-copies",
+      "sourceSha": "385f623955f1d6a16b83ee294d15a217af596b7b",
+      "runId": 51842972657,
+      "specs": ["tests/e2e/pipeline-launch.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "requirement-proof",
+      "sourceSha": "385f623955f1d6a16b83ee294d15a217af596b7b",
+      "runId": 51842972657,
+      "specs": [
+        "tests/e2e/system-explorer-proof.spec.ts",
+        "tests/e2e/system-explorer-requirements.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "behavior-drift",
+      "sourceSha": "385f623955f1d6a16b83ee294d15a217af596b7b",
+      "runId": 51842972657,
+      "specs": [
+        "tests/e2e/system-explorer-drift.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "behavior-record-reviews",
+      "sourceSha": "385f623955f1d6a16b83ee294d15a217af596b7b",
+      "runId": 51842972657,
+      "specs": ["tests/e2e/packaged-evaluations-behavior.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "explorer-approved-scenarios",
+      "sourceSha": "385f623955f1d6a16b83ee294d15a217af596b7b",
+      "runId": 51843015605,
+      "specs": [
+        "tests/e2e/system-explorer.spec.ts",
+        "tests/e2e/system-explorer-comparison.spec.ts",
+        "tests/e2e/review-behavior.spec.ts",
+        "tests/e2e/turn-behavior-review.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
     }

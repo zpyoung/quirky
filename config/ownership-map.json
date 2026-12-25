@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 14,
-  "sourceRevision": "45599df74e606fdbac15a130e314befbb5bd7e69",
+  "revision": 18,
+  "sourceRevision": "047b322589eb2ef90dca181f1d4e31aae8dd8aae",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -68,12 +68,12 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "aeed82f532dde83b9571b955e530657dffb0773ae7b38e46c561c188f524ae06"
+            "digest": "5a1859f898dd07defa7d8eb32f3ae9a458b6d066284ef4a89fc5fa0bb47fa85d"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
             "declares": ["provide.operations.get"],
-            "digest": "b0d97fbb05c5629e454a8e76fa73b0e89195ed9af148cc2cc76f7fb9ff833277"
+            "digest": "210f1bcf7b683fa7350ffa466031f1e1b8babaf7acc6dae5bb9cfd1205bf043a"
           },
           {
             "path": "plugins/pipelines/src/one-off/one-off-start-outcome.ts",
@@ -144,7 +144,7 @@
           {
             "path": "src/main/plugins/plugin-execution-leases.ts",
             "declares": ["PluginExecutionLeaseRegistry"],
-            "digest": "8cc49cecd231a7f90a6d77d26762f9b26b355b216c04c4233f70d814fcb4641d"
+            "digest": "0879ad91dea835428c067ba4cbd103c76b803410435e8ed285f7bfc7c88b0d73"
           }
         ],
         "provider": {
@@ -178,7 +178,10 @@
         },
         {
           "domain": "host",
-          "paths": ["src/main/plugins/plugin-workstream-reads.ts"]
+          "paths": [
+            "src/main/plugins/plugin-workstream-reads.ts",
+            "src/main/plugins/plugin-child-task-owner.ts"
+          ]
         }
       ],
       "constraints": [
@@ -302,7 +305,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "99ce067cb409806c92c9ab36d782b199fbad66899f954c6c7bc27dcf2a316831"
+            "digest": "eac610c9f3d8739b7c71489d43ff190cf8d4fbf0286002e06b7a9773396a532c"
           }
         ],
         "provider": {

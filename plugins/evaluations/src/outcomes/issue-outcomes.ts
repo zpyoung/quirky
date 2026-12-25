@@ -61,7 +61,11 @@ export type IssueOutcome = {
   problems: ProblemFact[]
   /** A problem after the window. It doesn't change the outcome for this window. */
   laterProblem: boolean
+  firstDeliveredAt: number | null
+  /** The last delivery that counts. */
   deliveredAt: number | null
+  /** When it was abandoned or its last pull request was closed. Null for a delivered issue. */
+  givenUpAt: number | null
   windowEndsAt: number | null
   followedUpAt: number | null
   /** Runs that count, oldest first. */
@@ -296,7 +300,9 @@ export function issueOutcomes(
   records: OutcomeRecords,
   { runsOfIssue, issuesOfPullRequest, pullRequestsOfRun }: Attribution,
   rule: OutcomeRule,
-  now: number
+  now: number,
+  /** Issues with work that isn't a run, such as a loop. */
+  alsoWorkedOn: ReadonlySet<string> = new Set()
 ): IssueOutcome[] {
   const facts = factsBySubject(records.observations)
   const knownPullRequests = new Map(records.pullRequests.map((pr) => [pr.key, pr]))
@@ -307,7 +313,7 @@ export function issueOutcomes(
         (a.startedMs ?? Infinity) - (b.startedMs ?? Infinity) || a.runId.localeCompare(b.runId)
     )
     const live = all.filter(isLive)
-    if (live.length === 0) {
+    if (live.length === 0 && !alsoWorkedOn.has(issue.key)) {
       return []
     }
     const own = facts.get(`issue\0${issue.key}`) ?? []
@@ -403,6 +409,12 @@ export function issueOutcomes(
     const experimentRuns = all.filter((run) => !isLive(run))
     const minutes = own.filter(({ fact }) => fact === 'human-minutes')
     const abandonedAt = own.findLast(({ fact }) => fact === 'abandoned')?.occurredAt ?? null
+    const closedAt = pullRequests.flatMap(
+      ({ key }) =>
+        (facts.get(`pull-request\0${key}`) ?? []).findLast(
+          ({ fact, value }) => fact === 'state' && value === 'closed'
+        )?.occurredAt ?? []
+    )
     return [
       {
         key: issue.key,
@@ -425,7 +437,10 @@ export function issueOutcomes(
         review,
         problems: [...new Set(problems)],
         laterProblem: troubles.some(({ fact, at }) => isProblem(fact) && !inWindow(at)),
+        firstDeliveredAt: firstAt,
         deliveredAt,
+        givenUpAt:
+          firstAt !== null ? null : (abandonedAt ?? closedAt.toSorted((a, b) => b - a)[0] ?? null),
         windowEndsAt,
         followedUpAt,
         runs,

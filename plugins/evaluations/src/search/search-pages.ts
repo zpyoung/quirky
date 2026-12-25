@@ -1,11 +1,16 @@
 import { summarizeBudget } from '@quirky/plugin-sdk/budget-reservations'
 import { DatasetProblem } from '../dataset/case-store'
 import { answer } from '../dataset/dataset-commands'
-import type { DecisionReason } from '../evidence/evidence-records'
+import {
+  configurationDigest,
+  type CandidateRef,
+  type DecisionReason
+} from '../evidence/evidence-records'
 import { shownFolders } from '../experiments/attempt-folder-pages'
 import { openFolderCount } from '../experiments/attempt-folders'
 import type { RecordedStore } from '../experiments/attempt-recording'
 import { checkId, checkOf, checkProgress, checkWork, searchFolders } from './check-attempts'
+import { knownWithdrawal } from './frontier-store'
 import { draftingAttempt } from './imported-drafts'
 import {
   artifactOf,
@@ -105,11 +110,16 @@ const shownScore = (score: DevelopmentScore | null) =>
     )
   }
 
-function progressOf(value: ManualSearch, state: SearchState, offset: number) {
+function progressOf(store: RecordedStore, value: ManualSearch, state: SearchState, offset: number) {
   if (value.start === null) {
     return null
   }
   const { objective } = value.start
+  const withdrawalOf = ({ configuration }: CandidateRef) =>
+    knownWithdrawal(store.records, store.projectKey, {
+      basis: { dataset: objective.dataset, providers: objective.protectedInputs.providers },
+      result: { configurationDigest: configurationDigest(configuration) }
+    })
   const { attempts, stopReason } = searchProvenance(objective, state)
   const numbered = attempts.map((attempt, index) => ({
     ...attempt,
@@ -137,15 +147,16 @@ function progressOf(value: ManualSearch, state: SearchState, offset: number) {
     drafts: sent
       .toReversed()
       .slice(offset, offset + DRAFT_PAGE)
-      .map(({ attemptId, number, name, state: status, standing, changes, reasons, score }) => ({
+      .map(({ attemptId, number, name, state: status, candidate, score, ...draft }) => ({
         attemptId,
         number,
         name,
         state: status,
-        standing,
-        changes: shownPaths(changes.slice(0, REASONS_SHOWN).map(({ path }) => path)),
-        moreChanges: Math.max(0, changes.length - REASONS_SHOWN),
-        ...shownReasons(value, reasons),
+        standing: draft.standing,
+        withdrawal: candidate && withdrawalOf(candidate),
+        changes: shownPaths(draft.changes.slice(0, REASONS_SHOWN).map(({ path }) => path)),
+        moreChanges: Math.max(0, draft.changes.length - REASONS_SHOWN),
+        ...shownReasons(value, draft.reasons),
         score
       })),
     shortlist:
@@ -153,6 +164,7 @@ function progressOf(value: ManualSearch, state: SearchState, offset: number) {
         ? {
             digest: shortlistDigest(objective, state),
             names: candidates.map(({ id }) => candidateName(value, id)),
+            withdrawals: candidates.map(withdrawalOf),
             frozenAt: state.shortlist?.frozenAt ?? null
           }
         : null
@@ -186,7 +198,7 @@ export async function readSearch(store: RecordedStore, searchId: string, offset:
         ? await answer(async () => previewSearch(store, searchId, Date.now()))
         : null,
     refusals: value.refusals,
-    progress: state && progressOf(value, state, offset),
+    progress: state && progressOf(store, value, state, offset),
     brief:
       state && drafting && value.start && search.state === 'draft'
         ? workerBrief(value.start.objective, state, drafting.attemptId)

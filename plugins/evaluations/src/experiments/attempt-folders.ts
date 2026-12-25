@@ -171,13 +171,17 @@ const experimentWork: FindWork = (store, experimentId, step) => {
   return plannedWork(plan)
 }
 
-/** Deletes what a crash left half made. Its attempt gets a new folder. */
+/** Deletes a folder that a crash left half made. Its attempt gets a new one. */
+export async function removeHalfMade(store: RecordedStore, workspaceId: string): Promise<void> {
+  if (openRow(store, workspaceId)?.folder.phase === 'opening' && !openingNow.has(workspaceId)) {
+    await store.datasets.workspaces.close(workspaceId)
+    endFolder(store, workspaceId, NEVER_USED)
+  }
+}
+
 export async function removeUnfinished(store: RecordedStore, experimentId: string): Promise<void> {
-  for (const { workspaceId, phase } of openFolders(store, experimentId)) {
-    if (phase === 'opening' && !openingNow.has(workspaceId)) {
-      await store.datasets.workspaces.close(workspaceId)
-      endFolder(store, workspaceId, NEVER_USED)
-    }
+  for (const { workspaceId } of openFolders(store, experimentId)) {
+    await removeHalfMade(store, workspaceId)
   }
 }
 

@@ -1,3 +1,4 @@
+import { ALLOWANCE_LIMITS, blockingLimit, isAllowance } from './handoff-allowance.js'
 import { DIGEST, TOKEN, hasExactKeys, isName, matches } from './wire-values.js'
 
 export const REFEREE_VERSION = 1
@@ -23,7 +24,6 @@ export const REFEREE_ACTIONS = [
 const INTERVENTIONS = ['reset', 'pivot', 'rotate', 'backtrack', 'explore']
 const EXPERIMENT_ACTIONS = ['continue', 'reset']
 const PROGRESS = ['gain', 'small-gain', 'none', 'worse', 'unknown']
-const LIMITS = ['attempts', 'activeMs', 'costUsd']
 const ATTEMPTS_TO_EXPLORE = 3
 const REPEATS_TO_STALL = 2
 
@@ -72,17 +72,6 @@ function isAttempt(value) {
     nullable(value.failure, (failure) => matches(failure, DIGEST)) &&
     nullable(value.checks, isTally) &&
     nullable(value.checkpoint, isToken)
-  )
-}
-
-function isAllowance(value) {
-  return (
-    hasExactKeys(value, LIMITS) &&
-    LIMITS.every(
-      (name) =>
-        hasExactKeys(value[name], ['limit', 'spent']) &&
-        Object.values(value[name]).every((amount) => nullable(amount, isAmount))
-    )
   )
 }
 
@@ -188,7 +177,7 @@ function basisOf({ subject, objective, attempts }) {
 }
 
 function spentLimit(allowance) {
-  const name = LIMITS.find((entry) => {
+  const name = ALLOWANCE_LIMITS.find((entry) => {
     const { limit, spent } = allowance[entry]
     return limit !== null && spent !== null && spent >= limit
   })
@@ -428,15 +417,9 @@ function vetoOf(recommendation, { input, policy, host }) {
     if (previous !== -1 && attempts.length - 1 - previous < policy.cooldown) {
       return veto('cooling_down')
     }
-    const limit = LIMITS.find((name) => {
-      const { limit: most, spent } = input.allowance[name]
-      return most !== null && (spent === null || spent >= most)
-    })
-    if (limit) {
-      return veto(
-        input.allowance[limit].spent === null ? 'allowance_unknown' : 'allowance_spent',
-        limit
-      )
+    const blocked = blockingLimit(input.allowance)
+    if (blocked) {
+      return veto(blocked.reason, blocked.name)
     }
   }
   return policy.mode === 'advise' ? veto('advisory_only') : null
@@ -496,4 +479,16 @@ export function refereeInterventions(records) {
         : []
     )
     .slice(-REFEREE_ATTEMPT_LIMIT)
+}
+
+/** The session an adaptive handoff gives the next attempt, or null when no advice may decide it. */
+export function refereeHandoffChoice({ recommendation, effective }) {
+  if (!recommendation || !effective) {
+    return null
+  }
+  const { reason } = recommendation
+  if (effective.action === 'reset') {
+    return { policy: 'evidence-only', reason }
+  }
+  return effective.action === 'continue' ? { policy: 'continue', reason } : null
 }

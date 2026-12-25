@@ -63,6 +63,20 @@ export function browserLinkUrlIdentity(url: string): string | null {
   return parsed.username || parsed.password ? null : normalized
 }
 
+/** The runtime that renders a page, null for this app. A page that recorded none is its worktree's. */
+export function browserPageRuntimeId(
+  state: Pick<AppState, 'remoteBrowserPageHandlesByPageId'>,
+  page: Pick<BrowserPage, 'id' | 'browserRuntimeEnvironmentId'>,
+  worktreeRuntimeId: string | null
+): string | null {
+  return (
+    state.remoteBrowserPageHandlesByPageId[page.id]?.environmentId ??
+    (page.browserRuntimeEnvironmentId === undefined
+      ? worktreeRuntimeId
+      : page.browserRuntimeEnvironmentId)
+  )
+}
+
 export function createBrowserLinkPageMatcher(
   state: AppState,
   destination: BrowserLinkDestination
@@ -73,8 +87,10 @@ export function createBrowserLinkPageMatcher(
     destination.sessionProfileId,
     destination.sessionPartition
   )
-  const inferredRuntimeId =
-    runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(state, destination.worktreeId) ?? null
+  const worktreeRuntimeId = runtimeEnvironmentIdWithLegacyFallbackUnlessTwin(
+    state,
+    destination.worktreeId
+  )
   const resource = destination.resource
   const urlIdentity = resource.kind === 'website' ? browserLinkUrlIdentity(resource.url) : null
   return (workspace, page) => {
@@ -85,11 +101,7 @@ export function createBrowserLinkPageMatcher(
     if (handle?.staged || handle?.restoredFromSession) {
       return false
     }
-    const runtimeId =
-      handle?.environmentId ??
-      (page.browserRuntimeEnvironmentId === undefined
-        ? inferredRuntimeId
-        : page.browserRuntimeEnvironmentId)
+    const runtimeId = browserPageRuntimeId(state, page, worktreeRuntimeId)
     if (runtimeId !== destination.browserRuntimeEnvironmentId) {
       return false
     }

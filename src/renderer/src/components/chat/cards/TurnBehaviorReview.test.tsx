@@ -414,6 +414,13 @@ it('reads an undone file as reverted, unless something else changed it too', asy
   )
 })
 
+it('says some changes were reverted when Undo left what something else did to the file', async () => {
+  show({ body: { review: undoable({ path: RETRY_FILE, state: 'undone', alsoChanged: true }) } })
+  fireEvent.click(await screen.findByRole('button', { name: '1 behavioral change' }))
+
+  expect(screen.getByText('Some changes from this turn were reverted.')).toBeInTheDocument()
+})
+
 it('asks nothing about files that git ignores, which no snapshot holds', async () => {
   show({
     body: {

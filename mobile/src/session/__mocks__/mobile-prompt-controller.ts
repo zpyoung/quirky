@@ -75,6 +75,9 @@ vi.mock('../MobileNativeChatAsk', () => ({ MobileNativeChatAsk: 'ChatAsk' }))
 vi.mock('../MobileNativeChatDebateExportSheet', () => ({
   MobileNativeChatDebateExportSheet: 'DebateExportSheet'
 }))
+vi.mock('../MobileNativeChatProjectKnowledge', () => ({
+  MobileNativeChatProjectKnowledge: 'ProjectKnowledge'
+}))
 vi.mock('../MobileNativeChatSessionOptionPickers', () => ({
   MobileNativeChatSessionOptionPickers: 'SessionOptions'
 }))

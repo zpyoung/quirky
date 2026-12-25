@@ -28,12 +28,12 @@ import { brokenTrialLimit, limitedResult, type TrialResult } from './trial-resul
 import type { PlannedTrial } from './trial-schedule'
 import { currentOperation, haltReason } from './trial-stopping'
 
-const POLL_MS = 15_000
+export const POLL_MS = 15_000
 const FIRST_RETRY_MS = 10_000
 const REFUSAL_LIMIT = 3
 const GIVE_UP_GRACE_MS = 600_000
-/** How long an ended trial may go without its whole usage or its score. */
-const ENDED_WAIT_MS = 86_400_000
+/** How long ended work may go without its whole usage, or a trial without its score. */
+export const ENDED_WAIT_MS = 86_400_000
 /** After a night asleep the time is long over, and one failed look proves little. */
 const LOOKS_BEFORE_GIVING_UP = 3
 
@@ -42,12 +42,12 @@ type TrialPorts = { launcher: TrialLauncher; scorer: TrialScorer }
 
 const UNKNOWN = { status: 'unknown' } as const
 
-const refusalNoteSchema = z.strictObject({
+export const refusalNoteSchema = z.strictObject({
   isUnavailable: z.boolean(),
   reason: decisionReasonSchema
 })
 
-async function answerOr<T>(call: () => Promise<T>, otherwise: T): Promise<T> {
+export async function answerOr<T>(call: () => Promise<T>, otherwise: T): Promise<T> {
   try {
     return await call()
   } catch {
@@ -55,11 +55,11 @@ async function answerOr<T>(call: () => Promise<T>, otherwise: T): Promise<T> {
   }
 }
 
-function retryAfter(failures: number): number {
+export function retryAfter(failures: number): number {
   return Math.min(LONGEST_WAIT_MS, FIRST_RETRY_MS * 2 ** Math.max(0, failures - 1))
 }
 
-function isGivenUp(now: number, giveUpAt: number, failures: number): boolean {
+export function isGivenUp(now: number, giveUpAt: number, failures: number): boolean {
   return now >= giveUpAt && failures >= LOOKS_BEFORE_GIVING_UP
 }
 
@@ -240,7 +240,7 @@ async function lookUpLaunch(
   })
 }
 
-const amountOrNull = (value: number | null): number | null =>
+export const amountOrNull = (value: number | null): number | null =>
   value !== null && Number.isSafeInteger(value) && value >= 0 ? value : null
 
 function knownMicros({ limits }: ExperimentPlan, progress: TrialProgress): number | null {

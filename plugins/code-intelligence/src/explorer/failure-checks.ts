@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { answerChecks } from '../check-provider'
+import { answerChecks, type ComparedWith } from '../check-provider'
 import {
   checkInput,
   failurePlace,
@@ -18,6 +18,7 @@ import {
   unavailable,
   type ExplorerCall
 } from './explorer-scope'
+import { storedContext } from './review-context'
 
 const question = z.strictObject({
   projectKey,
@@ -40,18 +41,44 @@ export const readFailurePage = explorerCommand(
   }
 )
 
-function checksOf({ context, index, budget, input }: ExplorerCall<Question>): Promise<CheckAnswer> {
+function checksOf(
+  { context, index, budget, input }: ExplorerCall<Question>,
+  comparedWith: ComparedWith | null = null
+): Promise<CheckAnswer> {
   const { generationId, start, target, fault, depth } = input
   return answerChecks(
     context,
     { ...index, budget },
-    checkInput.parse({ index: { generationId }, start, target, fault, depth })
+    checkInput.parse({ index: { generationId }, start, target, fault, depth }),
+    comparedWith
   )
 }
 
+const checksQuestion = question.extend({
+  /** The comparison on the screen, whose later version is the index that is asked about. */
+  contextId: digestSchema.optional()
+})
+
+/** The earlier version of that comparison. Null when it isn't one of this index any more. */
+function comparedIn({
+  index: { store },
+  input: { projectKey: project, contextId, generationId }
+}: ExplorerCall<z.output<typeof checksQuestion>>): ComparedWith | null {
+  const stored = contextId === undefined ? null : storedContext(store, project, contextId)
+  const after = stored && lookUp(store, project, stored.index)
+  return stored?.before && after?.record.id === generationId
+    ? { generationId: stored.before.generationId, paths: stored.paths }
+    : null
+}
+
 /** The checks a failure asks for, and which of them the user already keeps as review notes. */
-export const suggestChecks = explorerCommand(question, async (call) => {
-  const answer = await checksOf(call)
+export const suggestChecks = explorerCommand(checksQuestion, async (call) => {
+  const comparedWith = comparedIn(call)
+  const answer = {
+    ...(await checksOf(call, comparedWith)),
+    /** Whether `changed` is about the comparison on the screen. */
+    isCompared: comparedWith !== null
+  }
   const { generation, proposals } = answer
   if (!generation || proposals.length === 0) {
     return { ...answer, notes: [] }

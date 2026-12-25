@@ -11,7 +11,13 @@ import type * as RuntimeRpc from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
 import type { BehaviorPassage } from '../../../../shared/behavior-review/behavior-review'
 import { REVIEW_BEHAVIOR_RUNTIME_CAPABILITY } from '../../../../shared/source-control-runtime-capabilities'
-import { passage, readyBehavior, RETRY_FILE, retryChange } from './behavior-review.test-fixture'
+import {
+  passage,
+  readyBehavior,
+  readyWithRequirements,
+  RETRY_FILE,
+  retryChange
+} from './behavior-review.test-fixture'
 import { ReviewBehaviorColumn } from './ReviewBehaviorColumn'
 import { ReviewBehaviorToggle } from './ReviewBehaviorToggle'
 import { useBehaviorDisclosure } from './use-behavior-disclosure'
@@ -393,4 +399,85 @@ it('leaves out sides that say nothing and gives each reason once', async () => {
   expect(await screen.findByText('Some of this code wasn’t analyzed')).toBeVisible()
   expect(screen.queryByText('Before')).toBeNull()
   expect(screen.queryByText('After')).toBeNull()
+})
+
+const requirements = () =>
+  screen.findByRole('button', { name: 'Requirements near these changes: 1' })
+const NOT_VERIFIED =
+  /^R4 \(SC-3 “Keep a later edit”\): Linked code changed here \(Early exit removed in undoFile\)\. Not verified\. An independent review said “Verified”\. The files that the review looked at changed\.$/
+
+it('tells on request which requirements lost their pass, and only while the host can say so', async () => {
+  const connected = (hostContactEpoch: number) =>
+    act(() =>
+      useAppStore.setState({
+        runtimeStatusByEnvironmentId: new Map([
+          ['server', { status: null, checkedAt: hostContactEpoch, hostContactEpoch }]
+        ])
+      })
+    )
+  connected(1)
+  host.answer = () => about(FIRST_HEAD, readyWithRequirements())
+  show()
+  await open()
+  const toggle = await requirements()
+  expect(screen.queryByText(NOT_VERIFIED)).toBeNull()
+  fireEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByText(NOT_VERIFIED)).toBeInTheDocument()
+  expect(
+    screen.getByText('Other requirements: 1 not met or partly met, 2 not verified.')
+  ).toBeInTheDocument()
+
+  host.answer = () => Promise.reject(new Error('disconnected'))
+  connected(2)
+  await waitFor(() => expect(screen.queryByText(NOT_VERIFIED)).toBeNull())
+  expect(button(LIMIT)).toBeInTheDocument()
+})
+
+it('says beside the requirements what a recorded run of one version shows', async () => {
+  const { requirements: results, ...ready } = readyWithRequirements()
+  const observed = {
+    text: 'Told by the host.',
+    findings: [
+      {
+        scenarioId: 'SC-1',
+        title: 'A prompt is sent once',
+        symbol: 'sendAgentPrompt',
+        run: 'ci-4821',
+        environment: 'ci',
+        side: 'after',
+        completions: 2
+      }
+    ],
+    omitted: 0,
+    notCompared: 2,
+    missingCommit: '9c8b7a6'
+  }
+  host.answer = () =>
+    about(FIRST_HEAD, { ...ready, requirements: Object.assign({ observed }, results) })
+  show()
+  await open()
+  const toggle = await requirements()
+  expect(screen.queryByText(/^Recorded run/)).toBeNull()
+  fireEvent.click(toggle)
+  expect(
+    screen.getByText(
+      'Recorded run ci-4821 (ci) says it used the new version. In it, sendAgentPrompt completed 2 times for one operation; the spans don’t show whether each one had the effect. SC-1 “A prompt is sent once” expects once. This is one occurrence, not a verdict.'
+    )
+  ).toBeInTheDocument()
+  expect(
+    screen.getByText('2 recorded runs couldn’t be compared: commit 9c8b7a6 isn’t indexed.')
+  ).toBeInTheDocument()
+})
+
+it('keeps no verdict with the comparison from before a push', async () => {
+  host.answer = (_method, params) => about(comparedHead(params), readyWithRequirements())
+  const { push } = show()
+  await open()
+  await requirements()
+  host.answer = (_method, params) => about(comparedHead(params), { state: 'idle' })
+  push()
+  const earlier = await screen.findByRole('region', { name: 'Earlier comparison' })
+  expect(within(earlier).getByRole('button', { name: LIMIT })).toBeInTheDocument()
+  expect(within(earlier).queryByText(/^Requirements/)).toBeNull()
 })

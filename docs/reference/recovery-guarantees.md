@@ -241,7 +241,7 @@ isn't confirmed yet. **Read**
 | Write order         | One-off receipt lookup → validation → start intent → Workstreams scope → run applied ([coordinator](../../plugins/pipelines/src/one-off/one-off-coordinator.ts)). For a stage agent: launch intent → Workstreams → session and intent settled together ([stage launch](../../plugins/pipelines/src/engine/stage-launch.ts)). For an answer: run saved → scope report and release if it finished → cursor saved. For a decision: request saved on the run → Workstreams → card saved on the run |
 | Lease or generation | Run revision, and the Workstreams scope lease                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Recovery entry      | `job.tick` in the [worker](../../plugins/pipelines/src/worker.ts). It starts the agent a running one-off still lacks, under the same launch id, sends any running run's saved decision request again, retries the release of any ended run Workstreams hasn't confirmed, and reads new answers                                                                                                                                                                                                 |
-| Observations        | [Scope events](../../plugins/pipelines/src/worker-scope-events.ts) from Workstreams, read from a saved cursor. Nothing looks up a launch whose answer was lost except by sending the saved request again                                                                                                                                                                                                                                                                                       |
+| Observations        | [Scope events](../../plugins/pipelines/src/worker-scope-events.ts) from Workstreams, read from a saved cursor. Nothing looks up a launch whose answer was lost except by sending the saved request again, and one with [exact copies](../../plugins/pipelines/README.md#what-a-new-session-inherits) only while Project Resources still allows them                                                                                                                                            |
 | Terminal states     | Completed, stopped                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 ### Workstreams
@@ -530,6 +530,13 @@ someone sets it, and with it off nothing here applies.
   sent to the new one until the old one is gone.
 - **When it pauses.** A withdrawn or changed checkpoint, a missing or changed required input, or a limit whose
   spend is unknown pauses the loop with the reason. The queue item stays taken for the next attempt.
+- **Exact copies.** The approved text is read from Project Resources again before every session and every prompt,
+  and only the copy named by its ID, revision and digest is passed on. Changing or removing the source doesn't
+  matter. Once a required copy is deleted, expired or withdrawn, no new session gets the task; what an earlier one
+  was given stays on record. A required copy that Project Resources can't confirm within 5 seconds pauses the
+  loop too.
+  **Fixture**, for loops and pipelines:
+  [frozen-input-handoff.unit.test.ts](../../tests/e2e/recovery/frozen-input-handoff.unit.test.ts).
 - **What carries over.** Iterations, active time, cost, approvals and the agent's launch options stay on the loop
   row; no handoff resets them.
 - **With a budget.** The attempt's budget is reserved before the handoff is prepared, and all sessions spend one
@@ -565,7 +572,9 @@ one-off runs only.
   refused, and the intent stays unknown, which is what happened. **Fixture**:
   [handoff-launch-exits.unit.test.ts](../../tests/e2e/recovery/handoff-launch-exits.unit.test.ts).
 - **Saved text.** The intent is kept apart from the run, so no tool answers with its text. The text is deleted once
-  the start is answered, was asked for that last time, or the run ends.
+  the start is answered, was asked for that last time, or the run ends. One whose exact copy was refused is deleted
+  when the owner's card is saved on the run, so a lost card or reply neither keeps the text nor asks twice.
+  **Test**: [pipeline-exact-copies.unit.test.ts](../../tests/e2e/pipeline-exact-copies.unit.test.ts).
 - **Late results.** Once the start is saved, a hand-over or review naming an older handoff is refused
   ([check](../../plugins/pipelines/src/engine/stage-handoff-late-results.ts)). An agent that leaves its ID out is
   not recognized as late.
@@ -608,7 +617,8 @@ off. It is off unless someone sets it. With `advise`, nothing here changes what 
   worse only when nothing about it is uncertain. A trade, an overlap or a missing reading is unknown, which is
   neither a gain nor a stall. Repeated readings of one result are one attempt, and advice waits until they are in.
 - **Unread constraints.** While a constraint can't be read, no result is better or worse. A repeated failure of
-  another check still counts as a stall. A Complete goal is judged on its required signals and its constraints.
+  another check still counts as a stall. A Complete goal is judged on its required signals and its constraints,
+  and a better number that breaks a constraint is no gain. The adaptive handoff reads an attempt the same way.
 - **Going back.** Only through the checkpoint restore and its fence, to the best verified checkpoint, and only in a
   loop whose policy may restore by itself. Never over a result a person chose, or to one that only traded one
   number for another.
@@ -668,11 +678,11 @@ browser and a phone. `runs_get` returns the same state as `recovery`
 ([contract](../../src/packages/plugin-sdk/recovery-state.d.ts)). It names the item, its receipt or decision,
 when Quirky looks again, and what can be done:
 
-| Action                                    | What it does                                                                                                                                     | Desktop | Paired device | Command line    |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------- | ------------- | --------------- |
-| Check again (`runs_recover`, `reconcile`) | Repeats the same saved operation, or reads its answer. It never starts a second operation                                                        | Yes     | Yes           | Yes             |
-| Run the check again                       | Repeats a stage check that the host cut off, or one a person repeated that did not pass. Offered only when no unconfirmed agent could be at work | Yes     | Yes           | No              |
-| Stop pipeline                             | Ends the run and releases its workspace                                                                                                          | Yes     | No            | Use `runs_stop` |
+| Action                                    | What it does                                                                                                                                                                           | Desktop | Paired device | Command line    |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------- | --------------- |
+| Check again (`runs_recover`, `reconcile`) | Repeats the same saved operation, or reads its answer. It never starts a second operation. Only a person can start the next stage's agent with it, since that ends the agent before it | Yes     | Yes           | Yes             |
+| Run the check again                       | Repeats a stage check that the host cut off, or one a person repeated that did not pass. Offered only when no unconfirmed agent could be at work                                       | Yes     | Yes           | No              |
+| Stop pipeline                             | Ends the run and releases its workspace                                                                                                                                                | Yes     | No            | Use `runs_stop` |
 
 - **An action only works on what its reader saw.** It carries the item's version. If recovery or another device
   got there first, nothing happens and the reader gets the current state. **Fixture**:
@@ -689,7 +699,8 @@ when Quirky looks again, and what can be done:
   repeat that was cut off, and only the owner's answer allows one more. **Test**:
   [pipeline-recheck-recovery.unit.test.ts](../../tests/e2e/pipeline-recheck-recovery.unit.test.ts).
 - **A start nobody heard of stays in sight.** A stage held by an earlier stage's start says so, and checking again
-  repeats that same start first. A stopped run keeps saying that its agent may be open. **Test**:
+  repeats that same start first. While Project Resources doesn't confirm its exact copies, the run names that instead,
+  and the owner is asked after five tries. A stopped run keeps saying that its agent may be open. **Test**:
   [pipeline-run-recovery-state.unit.test.ts](../../tests/e2e/pipeline-run-recovery-state.unit.test.ts).
 - **Two devices acting at once act once.** The others are told it is in progress or has changed. **Fixture**: the
   same file.

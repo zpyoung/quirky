@@ -111,6 +111,8 @@ it('answers only the project the host checked for this caller', async () => {
     'list_scenarios',
     'trace_requirements',
     'propose_mapping',
+    'find_verification_gaps',
+    'find_behavior_drift',
     'cited_summary'
   ])
   const context = host.context(directory)

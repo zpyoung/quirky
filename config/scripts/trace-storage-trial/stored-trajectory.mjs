@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  projectTrajectory,
   readTrajectoryEvent,
   TRAJECTORY_BATCH_LIMIT,
   TRAJECTORY_CAPABILITIES
@@ -9,8 +10,10 @@ import {
   receipt,
   settleDelivery
 } from '../../../src/packages/plugin-sdk/trajectory-delivery.js'
+import { diffSteps } from './attempt-step-diff.mjs'
 import { inScope, literal, matchesFromRows, patternQuery } from './pattern-query.mjs'
 import { eventRow } from './stored-event-row.mjs'
+import { costQuery, costsFromRows, stepRowsQuery, stepsFromRows } from './workload-queries.mjs'
 import { sortMatches } from './trajectory-pattern-matcher.mjs'
 
 const keyOf = ({ project, host }, id) => JSON.stringify([project, host, id])
@@ -102,6 +105,26 @@ export async function openStoredTrajectory(engine) {
       async match(pattern) {
         const rows = await engine.query(patternQuery(grant, pattern, engine.tables))
         return sortMatches(matchesFromRows(pattern, rows))
+      },
+      /** Everything one session holds, and the graph that shows what happened in it. */
+      async session(session) {
+        const rows = await engine.query(
+          `select position, body from ${events} where ${inScope(grant)} and session = ${literal(session)} order by position`
+        )
+        const held = rows.map(({ body }) => JSON.parse(body))
+        return { events: held, graph: projectTrajectory(held) }
+      },
+      /** What two attempts did alike and differently. */
+      async diff(first, second) {
+        const [before, after] = await Promise.all(
+          [first, second].map(async (attempt) =>
+            stepsFromRows(await engine.query(stepRowsQuery(grant, attempt, engine.tables)))
+          )
+        )
+        return diffSteps(before, after)
+      },
+      async costs() {
+        return costsFromRows(await engine.query(costQuery(grant, engine.tables)))
       }
     }
   }
@@ -156,6 +179,15 @@ from spaced where sequence > coalesce(previous, 0) + 1`)
             ]
           : [['events', `${inScope(scope)} and run = ${literal(run)}`]]
       )
+    },
+    /** The retention limit: only the newest events of a scope stay. It gives no disk space back. */
+    async keepNewest(scope, count) {
+      const [oldestKept] = await engine.query(
+        `select position from ${events} where ${inScope(scope)} order by position desc limit 1 offset ${count - 1}`
+      )
+      await engine.remove([
+        ['events', `${inScope(scope)} and position < ${Number(oldestKept.position)}`]
+      ])
     },
     close: () => engine.close()
   }

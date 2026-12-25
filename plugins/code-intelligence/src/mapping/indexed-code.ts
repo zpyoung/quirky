@@ -19,7 +19,12 @@ import type { PinnedIndex } from '../flow/pinned-index'
 import { PluginRoutes } from '../flow/plugin-routes'
 import { linkKey } from '../resolution/link-keys'
 import type { IndexStore } from '../store/index-store'
-import { MAPPING_LIMITS, type FunctionEvidence, type Reached } from './mapping-contract'
+import {
+  MAPPING_LIMITS,
+  type CurrentPlace,
+  type FunctionEvidence,
+  type Reached
+} from './mapping-contract'
 
 /** More files with one body than this say nothing about which of them is meant. */
 const MAX_FILES = 200
@@ -106,7 +111,7 @@ export class IndexedCode {
       nodes: nodes.filter(
         (one) =>
           pathName(one) !== pathName(node) &&
-          isMoreThanChance(localName(one) === localName(node), parts)
+          isMoreThanChance(localName(nameOf(one)) === localName(nameOf(node)), parts)
       ),
       limited
     }
@@ -187,7 +192,7 @@ export class IndexedCode {
     // Equal code somewhere else is the same function only when it left the place it had.
     return (
       stored.code === now.code &&
-      lastName(stored.symbol) === lastName(now.symbol) &&
+      localName(stored.symbol) === localName(now.symbol) &&
       !this.isStillAt(stored.path, stored.symbol, stored.code)
     )
   }
@@ -223,13 +228,16 @@ export class IndexedCode {
   }
 }
 
-export function lastName(symbol: string): string | undefined {
-  return unnumbered(symbol).split(/[>.]/).at(-1)
-}
-
 export function rangeOf({ module, symbol }: FlowNode): SourceRange {
   return module.facts.symbols[symbol!]!.range
 }
+
+export const placeOf = (node: FlowNode): CurrentPlace => ({
+  path: node.module.path,
+  symbol: nameOf(node),
+  range: rangeOf(node),
+  contentDigest: node.module.contentDigest
+})
 
 /** Only for a function, which always has a digest of its code. */
 export function codeOf({ module, symbol }: FlowNode): string {

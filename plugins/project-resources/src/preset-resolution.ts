@@ -4,6 +4,7 @@ import { answerInTime } from './answer-in-time'
 import type { ResourceContext } from './approved-projects'
 import { referenceTo } from './file-reference-state'
 import { liveBindingOf } from './live-binding'
+import { blocksPreset } from './preset-blocker'
 import type { PresetNote, PresetOutcome, PresetReason } from './preset-outcome'
 import type { Stores } from './project-stores'
 import { isScopeDenied } from './record-provider'
@@ -435,13 +436,7 @@ export async function resolveSteps(
   }
 }
 
-/** A required step that isn't there stops everything. One that may have started still is there. */
-export const isBlocked = ({ steps }: Pick<Resolution, 'steps'>): boolean =>
-  steps.some(
-    ({ step, outcome, reason }) =>
-      step.required &&
-      (outcome === 'missing' || (outcome === 'skipped' && reason !== 'start_unresolved'))
-  )
+export const isBlocked = ({ steps }: Pick<Resolution, 'steps'>): boolean => steps.some(blocksPreset)
 
 /** The same for a tab that was opened or closed since, and for nothing else that the user saw. */
 export function digestOfPreview({

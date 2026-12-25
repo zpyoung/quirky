@@ -18,6 +18,7 @@ import {
   malformedFields,
   MEASURABLE,
   planText,
+  recordedPlanSchema,
   statedCondition
 } from '../experiments/recorded-plan'
 import { DAY_MS } from '../overview/run-overview'
@@ -63,10 +64,7 @@ export const searchFileSchema = z.strictObject({
     )
     .min(1)
     .max(3),
-  constraints: z
-    .array(z.string().regex(/^(?:clean-controls-pass|check:[a-z0-9][a-z0-9-]{0,63})$/))
-    .min(1)
-    .max(32),
+  constraints: recordedPlanSchema.shape.constraints,
   repetitions: positive.max(20),
   confidence: z.number().min(0.8).max(0.999).default(0.95),
   minimumUnits: positive,

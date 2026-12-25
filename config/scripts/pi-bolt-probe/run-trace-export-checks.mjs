@@ -8,7 +8,7 @@ import { fetchTrajectdb } from '../trajectdb-release.mjs'
 import { eventually, loadHost } from './harness-bridge-host.mjs'
 import { openObservedChat, personOf, startObserve } from './observed-chat.mjs'
 import { readVersions } from './probe-run.mjs'
-import { startTrajectdb, valueOf } from './trajectdb-behind-faults.mjs'
+import { startHostTrajectdb, connectToTrajectdb, valueOf } from './trajectdb-behind-faults.mjs'
 import { bash, MARKER, USER_EXTENSION } from './trajectory-chat.mjs'
 
 const STORE = 'trajectdb'
@@ -54,11 +54,7 @@ const byKind = (rows, kind) => rows.filter((row) => row.kind === kind)
 /** One host with its Observe, its own TrajectDB and a chat, all on folders of their own. */
 async function openCase({ host, command, program, folder }, { replies, maxSpans, limits, model }) {
   const storeFolder = path.join(folder, 'trajectory-store')
-  const dataFolder = path.join(storeFolder, 'trajectdb')
-  mkdirSync(dataFolder, { recursive: true })
-  await host.ensureApiKey(dataFolder)
-  const database = await startTrajectdb(program, dataFolder, host.apiKeyFile(dataFolder))
-  await database.up()
+  const database = await startHostTrajectdb(host, program, storeFolder)
   // Moved forward by a check instead of waiting for a retry.
   let ahead = 0
   let owner = null
@@ -77,13 +73,7 @@ async function openCase({ host, command, program, folder }, { replies, maxSpans,
   }
   const startedAt = Date.now()
   await startHost()
-  await owner.configure({
-    engine: 'trajectdb',
-    port: database.port,
-    program: null,
-    dataFolder: null
-  })
-  await owner.check()
+  await connectToTrajectdb(owner, database)
   const left = [...replies]
   const chat = await openObservedChat(host, () => service, {
     command,

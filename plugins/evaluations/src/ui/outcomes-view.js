@@ -387,6 +387,13 @@ export function outcomesResults(data, context) {
     ),
     ...(current ? [linkSection(data, context), issueSection(data, context)].filter(Boolean) : []),
     ruleSection(data, context),
-    sourcesSection(data, context)
+    sourcesSection(data, context),
+    el(
+      'section',
+      { 'aria-label': t('loops') },
+      el('h2', {}, t('loops')),
+      el('p', { class: 'muted' }, t('loops.intro')),
+      el('div', { class: 'actions' }, button('loops', t('loops.show'), context.openLoops))
+    )
   ]
 }

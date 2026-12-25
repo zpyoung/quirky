@@ -3,17 +3,21 @@ import { z } from 'zod'
 import { DatasetProblem, holdsSealedCases } from '../dataset/case-store'
 import type { EvaluatorVault } from '../dataset/evaluator-vault'
 import type { EvaluationsDb } from '../store/evaluations-db'
+import { behaviorEntrySchema, type BehaviorEntry } from './behavior-plan'
 import {
   parseReviewPlan,
   planDigest,
   recordingSchema,
   spendSchema,
+  tokensSchema,
   type PlannedReview,
   type Recording,
   type ReviewPlan,
-  type Spend
+  type Spend,
+  type Tokens
 } from './review-plan'
-import { findingSchema } from './review-report'
+import { claimSchema, findingSchema } from './review-report'
+import type { ReviewUse } from './reviewer'
 
 const experimentRow = z.object({
   review_id: z.string(),
@@ -46,18 +50,36 @@ const reviewRow = z.object({
   started_at: z.number().nullable(),
   deadline_at: z.number().nullable(),
   duration_ms: z.number().nullable(),
-  spend_json: z.string().nullable()
+  spend_json: z.string().nullable(),
+  tokens_json: z.string().nullable(),
+  /** Null while it hasn't ended, and for one that ended before version 7. */
+  ended_at: z.number().nullable()
 })
-const inputSchema = z.strictObject({ digest: z.string(), commit: z.string() })
+const inputSchema = z.strictObject({
+  digest: z.string(),
+  commit: z.string(),
+  /** The digest of the whole instructions, where reviewers get different ones by design. */
+  brief: z.string().optional()
+})
 const reportSchema = z.union([
-  z.strictObject({ findings: z.array(findingSchema.safeExtend({ located: z.boolean() })) }),
+  z.strictObject({
+    findings: z.array(findingSchema.safeExtend({ located: z.boolean() })),
+    claims: z.array(claimSchema.extend({ located: z.boolean() })).optional()
+  }),
   z.strictObject({ problem: z.string() })
 ])
 const rulingSchema = z.discriminatedUnion('verdict', [
   /** `defectId` is one of the case, or one that an earlier ruling added. */
   z.strictObject({ verdict: z.literal('defect'), defectId: z.string(), note: z.string() }),
   z.strictObject({ verdict: z.literal('new-defect'), note: z.string() }),
-  z.strictObject({ verdict: z.literal('false-alarm'), note: z.string() })
+  z.strictObject({ verdict: z.literal('false-alarm'), note: z.string() }),
+  /** About what a reviewer said the change does. It names the expected changes it is about. */
+  z.strictObject({
+    verdict: z.literal('claim'),
+    correct: z.boolean(),
+    expectedIds: z.array(z.string()),
+    note: z.string()
+  })
 ])
 
 export type ReviewExperiment = {
@@ -92,16 +114,18 @@ export type StoredReview = PlannedReview & {
   deadlineAt: number | null
   durationMs: number | null
   spend: Spend
+  tokens: Tokens
 }
 export type Ruling = z.infer<typeof rulingSchema>
+export type ClaimRuling = Extract<Ruling, { verdict: 'claim' }>
+export type FindingRuling = Exclude<Ruling, ClaimRuling>
 export type StoredRuling = Ruling & { groupId: string; by: string; at: number }
-export type ReviewEnd = {
+export type ReviewEnd = ReviewUse & {
   state: 'completed' | 'incomplete'
   reason: string | null
   ran: boolean
   report: StoredReport | null
   durationMs: number | null
-  spend: Spend
 }
 
 /** One project's reviewer experiments. Plans never change once stored. */
@@ -118,10 +142,14 @@ export class ReviewStore {
 
   add(plan: ReviewPlan, refusals: readonly string[], by: string): string {
     const reviewId = `review-${randomUUID()}`
-    const { runner } = plan
-    const recordings = runner.kind === 'recorded' ? runner.recordings : []
-    const kept =
-      runner.kind === 'recorded' ? { ...plan, runner: { ...runner, recordings: [] } } : plan
+    const { runner, behavior } = plan
+    const kept: ReviewPlan = {
+      ...plan,
+      ...(runner.kind === 'recorded' && { runner: { ...runner, recordings: [] } }),
+      ...(behavior && {
+        behavior: { ...behavior, records: { ...behavior.records, entries: [] } }
+      })
+    }
     const isPublic = !holdsSealedCases(this.store)
     this.store.transaction(() => {
       this.store.db
@@ -139,19 +167,10 @@ export class ReviewStore {
           by,
           Date.now()
         )
-      for (const [ordinal, recording] of recordings.entries()) {
-        this.store.db
-          .prepare(
-            `INSERT INTO reviewer_recordings(project_key, review_id, ordinal, recording)
-             VALUES (?, ?, ?, ?)`
-          )
-          .run(
-            this.projectKey,
-            reviewId,
-            ordinal,
-            this.vault.seal(JSON.stringify(recording), `${reviewId}/recording`, isPublic)
-          )
+      if (runner.kind === 'recorded') {
+        this.addParts(reviewId, 'recording', runner.recordings, isPublic)
       }
+      this.addParts(reviewId, 'record', behavior?.records.entries ?? [], isPublic)
     })
     return reviewId
   }
@@ -186,18 +205,20 @@ export class ReviewStore {
 
   /** By a number that stays the same when another recording is erased. */
   recordings(reviewId: string): Map<number, Recording> {
-    const rows = this.store.db
-      .prepare(
-        `SELECT ordinal, recording FROM reviewer_recordings
-         WHERE project_key = ? AND review_id = ? ORDER BY ordinal`
-      )
-      .all(this.projectKey, reviewId)
-      .map((row) => z.object({ ordinal: z.number(), recording: z.string() }).parse(row))
     return new Map(
-      rows.map(({ ordinal, recording }) => [
+      this.parts(reviewId, 'recording').map(({ ordinal, value }) => [
         ordinal,
-        recordingSchema.parse(JSON.parse(this.vault.unseal(recording, `${reviewId}/recording`)))
+        recordingSchema.parse(value)
       ])
+    )
+  }
+
+  /** The behaviour records by the digest of the inputs they were made from. */
+  records(reviewId: string): Map<string, BehaviorEntry> {
+    return new Map(
+      this.parts(reviewId, 'record')
+        .map(({ value }) => behaviorEntrySchema.parse(value))
+        .map((entry) => [entry.input, entry])
     )
   }
 
@@ -267,7 +288,8 @@ export class ReviewStore {
           startedAt: row.started_at,
           deadlineAt: row.deadline_at,
           durationMs: row.duration_ms,
-          spend: row.spend_json === null ? null : spendSchema.parse(JSON.parse(row.spend_json))
+          spend: row.spend_json === null ? null : spendSchema.parse(JSON.parse(row.spend_json)),
+          tokens: row.tokens_json === null ? null : tokensSchema.parse(JSON.parse(row.tokens_json))
         }
       })
   }
@@ -328,7 +350,9 @@ export class ReviewStore {
         end.report &&
         this.vault.seal(JSON.stringify(end.report), `${reviewId}/${position}/report`, isPublic),
       duration_ms: end.durationMs,
-      spend_json: end.spend && JSON.stringify(end.spend)
+      spend_json: end.spend && JSON.stringify(end.spend),
+      tokens_json: end.tokens && JSON.stringify(end.tokens),
+      ended_at: Date.now()
     })
   }
 
@@ -377,6 +401,39 @@ export class ReviewStore {
           Date.now()
         )
     )
+  }
+
+  /** Kept apart from their plan, so that erasing a case can erase what they quote of it. */
+  private addParts(
+    reviewId: string,
+    kind: 'recording' | 'record',
+    items: readonly (Recording | BehaviorEntry)[],
+    isPublic: boolean
+  ): void {
+    const insert = this.store.db.prepare(
+      `INSERT INTO reviewer_${kind}s(project_key, review_id, ordinal, ${kind}) VALUES (?, ?, ?, ?)`
+    )
+    for (const [ordinal, item] of items.entries()) {
+      const text = this.vault.seal(JSON.stringify(item), `${reviewId}/${kind}`, isPublic)
+      insert.run(this.projectKey, reviewId, ordinal, text)
+    }
+  }
+
+  private parts(
+    reviewId: string,
+    kind: 'recording' | 'record'
+  ): { ordinal: number; value: unknown }[] {
+    return this.store.db
+      .prepare(
+        `SELECT ordinal, ${kind} AS text FROM reviewer_${kind}s
+         WHERE project_key = ? AND review_id = ? ORDER BY ordinal`
+      )
+      .all(this.projectKey, reviewId)
+      .map((row) => z.object({ ordinal: z.number(), text: z.string() }).parse(row))
+      .map(({ ordinal, text }) => ({
+        ordinal,
+        value: JSON.parse(this.vault.unseal(text, `${reviewId}/${kind}`))
+      }))
   }
 
   private update(

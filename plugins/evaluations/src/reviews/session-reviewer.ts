@@ -1,6 +1,6 @@
 import type { Context } from '@quirky/plugin-sdk'
+import { addedCosts, usageSessionId } from '@quirky/plugin-sdk/agent-usage'
 import { DatasetProblem } from '../dataset/case-store'
-import { contentDigest } from '../dataset/evaluation-case'
 import type { HostFolders } from '../dataset/evaluation-workspaces'
 import type { Spend } from './review-plan'
 import type { Reviewer } from './reviewer'
@@ -52,15 +52,18 @@ export function sessionReviewer(
   now: () => number = Date.now
 ): Reviewer {
   const spendOf = async (sessionId: string): Promise<Spend> => {
-    // The host files a session's usage under this digest of its ID.
     const { samples, coverage } = await agentUsage.session({
       projectKey,
-      sessionId: contentDigest([projectKey, sessionId])
+      sessionId: usageSessionId(projectKey, sessionId)
     })
-    // Each sample is a running total, so the newest one covers the session.
-    const { micros = null, currency = null } = samples.at(-1) ?? {}
-    return coverage === 'complete' && micros !== null && currency !== null
-      ? { currency, micros }
+    const currency = samples[0]?.currency ?? null
+    const added = addedCosts(samples).filter((micros) => micros !== null)
+    const isKnown =
+      coverage === 'complete' &&
+      added.length === samples.length &&
+      samples.every((sample) => sample.currency === currency)
+    return isKnown && currency !== null
+      ? { currency, micros: added.reduce((sum, micros) => sum + micros, 0n).toString() }
       : null
   }
   return {
@@ -102,7 +105,8 @@ export function sessionReviewer(
     },
     async stop(sessionId, operationId) {
       await sessions.stop({ operationId, projectKey, sessionId })
-      return spendOf(sessionId)
+      // The host doesn't report tokens.
+      return { spend: await spendOf(sessionId), tokens: null }
     }
   }
 }

@@ -40,14 +40,17 @@ const flowStart = z.union([
     .refine(({ transport, provider }) => provider !== undefined || !transport.startsWith('plugin-'))
 ])
 
+/** As far and as many steps as one question can ask for. */
+export const WHOLE_FLOW = { depth: 12, nodes: 400 } as const
+
 export const flowInput = z.strictObject({
   index: z.union([z.strictObject({ generationId: digestSchema }), savedView]),
   start: flowStart,
   /** Answer only when the index still describes the workspace. This reads the workspace. */
   requireCurrent: z.boolean().default(false),
-  depth: z.int().min(1).max(12).default(6),
+  depth: z.int().min(1).max(WHOLE_FLOW.depth).default(6),
   /** Steps in the whole answer. Each leads to one place in the code. */
-  nodes: z.int().min(1).max(400).default(150),
+  nodes: z.int().min(1).max(WHOLE_FLOW.nodes).default(150),
   cursor: z
     .string()
     .regex(/^[a-f0-9]{32}\.[a-f0-9]{32}$/)

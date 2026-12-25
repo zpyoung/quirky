@@ -196,7 +196,8 @@ export function createPluginWorkerRuntime(
           },
           approvedRequirements: {
             list: method('approvedRequirements.list'),
-            read: method('approvedRequirements.read')
+            read: method('approvedRequirements.read'),
+            verdicts: method('approvedRequirements.verdicts')
           },
           workspaceTabs: {
             find: method('workspaceTabs.find'),
@@ -206,6 +207,10 @@ export function createPluginWorkerRuntime(
           agentUsage: {
             changes: method('agentUsage.changes'),
             session: method('agentUsage.session')
+          },
+          loopHistory: {
+            list: method('loopHistory.list'),
+            read: method('loopHistory.read')
           },
           workspaces: {
             createWorktree: method('workspaces.createWorktree'),

@@ -6,12 +6,15 @@ import {
   type LoopHandoffConfig,
   type LoopHandoffPolicy
 } from '../../../shared/fork-loops/loop-handoff'
+import type { HandoffResourceRef } from '../../../packages/plugin-sdk/handoff'
+import { LoopExactCopies } from './LoopExactCopies'
 import { SelectField, TextField } from './LoopLabeledFields'
 
 export type LoopHandoffDraft = {
   /** `session` leaves the choice to the loop's session setting. */
   handoffPolicy: LoopHandoffPolicy | 'session'
   handoffFiles: string
+  handoffCopies: readonly HandoffResourceRef[]
 }
 
 export function handoffPolicyLabel(policy: LoopHandoffPolicy): string {
@@ -32,7 +35,8 @@ export function handoffPolicyLabel(policy: LoopHandoffPolicy): string {
 export function handoffDraft(handoff: LoopHandoffConfig | undefined): LoopHandoffDraft {
   return {
     handoffPolicy: handoff?.policy ?? 'session',
-    handoffFiles: (handoff?.artifacts ?? []).map(({ path }) => path).join('\n')
+    handoffFiles: (handoff?.artifacts ?? []).map(({ path }) => path).join('\n'),
+    handoffCopies: handoff?.resources ?? []
   }
 }
 
@@ -44,32 +48,41 @@ export function pathLines(text: string): string[] {
     .filter((line) => line !== '')
 }
 
-/** Keeps what the form doesn't show: approved digests, the named checkpoint and resources. */
+/** The field that a problem in the handoff belongs to, from the issue's path below it. */
+export function handoffErrorField(path: readonly PropertyKey[]): 'handoffCopies' | 'handoffFiles' {
+  return path[0] === 'resources' ? 'handoffCopies' : 'handoffFiles'
+}
+
+/** Keeps what the form doesn't show: approved digests and the named checkpoint. */
 export function handoffFromDraft(
-  { handoffPolicy, handoffFiles }: LoopHandoffDraft,
+  { handoffPolicy, handoffFiles, handoffCopies }: LoopHandoffDraft,
   current?: LoopHandoffConfig
 ): LoopHandoffConfig | undefined {
   if (handoffPolicy === 'session') {
     return undefined
   }
-  const { artifacts: _before, ...kept } = current ?? {}
+  const { artifacts: _artifacts, resources: _resources, ...kept } = current ?? {}
   const artifacts = handoffArtifacts(pathLines(handoffFiles), current)
   return {
     ...kept,
     version: LOOP_HANDOFF_VERSION,
     policy: handoffPolicy,
-    ...(artifacts.length > 0 ? { artifacts } : {})
+    ...(artifacts.length > 0 ? { artifacts } : {}),
+    ...(handoffCopies.length > 0 ? { resources: [...handoffCopies] } : {})
   }
 }
 
 export function LoopHandoffFields({
   draft,
-  invalidFiles,
+  errors,
+  copiesWorkspace,
   update,
   idPrefix
 }: {
   draft: LoopHandoffDraft
-  invalidFiles: boolean
+  errors: ReadonlySet<string>
+  /** Where to read the project's exact copies; null when another computer has them. */
+  copiesWorkspace: string | null
   update: (patch: Partial<LoopHandoffDraft>) => void
   idPrefix: string
 }): React.JSX.Element {
@@ -102,22 +115,31 @@ export function LoopHandoffFields({
         }}
       />
       {draft.handoffPolicy === 'session' ? null : (
-        <TextField
-          id={`${idPrefix}-handoff-files`}
-          rows={2}
-          label={translate('fork.loops.handoff.files', 'Files to point new sessions to')}
-          hint={translate('fork.loops.handoff.filesHint', 'One path in the workspace per line.')}
-          value={draft.handoffFiles}
-          error={
-            invalidFiles
-              ? translate(
-                  'fork.loops.handoff.errorFiles',
-                  'Enter up to 20 paths inside the workspace.'
-                )
-              : undefined
-          }
-          onChange={(handoffFiles) => update({ handoffFiles })}
-        />
+        <>
+          <TextField
+            id={`${idPrefix}-handoff-files`}
+            rows={2}
+            label={translate('fork.loops.handoff.files', 'Files to point new sessions to')}
+            hint={translate('fork.loops.handoff.filesHint', 'One path in the workspace per line.')}
+            value={draft.handoffFiles}
+            error={
+              errors.has('handoffFiles')
+                ? translate(
+                    'fork.loops.handoff.errorFiles',
+                    'Enter up to 20 paths inside the workspace.'
+                  )
+                : undefined
+            }
+            onChange={(handoffFiles) => update({ handoffFiles })}
+          />
+          <LoopExactCopies
+            chosen={draft.handoffCopies}
+            workspace={copiesWorkspace}
+            isTooMany={errors.has('handoffCopies')}
+            onChange={(handoffCopies) => update({ handoffCopies })}
+            idPrefix={idPrefix}
+          />
+        </>
       )}
     </>
   )

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { candidateEntry } from './install-candidates.mjs'
+import { UnsupportedQueryError } from './workload-problems.mjs'
 
 const START_TIMEOUT_MS = 20_000
 
@@ -62,14 +63,18 @@ export async function startTrajectdb({ folder, candidatesFolder, cpus, engineMem
     })
     const text = await response.text()
     if (!response.ok) {
-      throw new Error(`TrajectDB answered ${response.status}: ${text.slice(0, 300)}`)
+      const refusal = `TrajectDB answered ${response.status}: ${text.slice(0, 300)}`
+      throw response.status === 429 ? new UnsupportedQueryError(refusal) : new Error(refusal)
     }
     return text
   }
 
   async function stop() {
     child.kill('SIGTERM')
-    const stopped = await Promise.race([exited.then(() => true), delay(10_000, false)])
+    const stopped = await Promise.race([
+      exited.then(() => true),
+      delay(10_000, false, { ref: false })
+    ])
     if (!stopped) {
       child.kill('SIGKILL')
       await exited

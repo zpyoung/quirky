@@ -1,6 +1,7 @@
-import { HOLDOUT_FLOOR } from '../dataset/family-partitions'
+import { behaviorReport, type BehaviorReport } from './behavior-report'
+import { undecidedClaims, type JudgedBehavior } from './claim-judgement'
 import { hasEnded, type JudgedExperiment } from './review-judgement'
-import { comparePanels, type PanelComparison } from './panel-comparison'
+import { caseCounts, comparePanels, isExploratory, type PanelComparison } from './panel-comparison'
 import type { ReviewExperiment } from './review-store'
 import { combineArms, scoreArm, type ArmMetrics, type Combination } from './review-scoring'
 
@@ -16,12 +17,19 @@ export type ReviewResults = {
   ended: boolean
   /** Findings that wait for a person. Until there are none, precision can still change. */
   undecided: number
+  /** Only with behaviour records: claims that wait for a person, once the findings are decided. */
+  undecidedClaims?: number
+  /** Beside the report, because it is about the project: replaying a plan adds one here only. */
+  earlierComparisons?: number
+  /** Null while anything is undecided. */
+  behavior?: BehaviorReport | null
 }
 
 /** The same scoring for every partition, so results can be compared. */
 export function reviewResults(
   experiment: ReviewExperiment,
-  { cases, reviews, groups }: JudgedExperiment
+  { cases, reviews, groups }: JudgedExperiment,
+  behavior: JudgedBehavior | null = null
 ): ReviewResults {
   const { arms, eligible } = experiment.plan
   const chosen = cases.filter((item) => item.eligible)
@@ -29,13 +37,10 @@ export function reviewResults(
   const eligibleReviews = reviews.filter(({ taskId }) => chosenIds.has(taskId))
   const of = (armId: string, list: typeof reviews) => list.filter((item) => item.armId === armId)
   const [baseline, ...others] = arms
-  const counts = {
-    families: new Set(cases.map(({ family }) => family)).size,
-    defects: cases.filter(({ label }) => label === 'defect').length,
-    controls: cases.filter(({ label }) => label === 'clean-control').length
-  }
+  const counts = caseCounts(cases)
   const ended = hasEnded(experiment)
   const undecided = groups.filter(({ verdict }) => verdict === 'unresolved').length
+  const openClaims = behavior ? undecidedClaims(behavior).length : 0
   return {
     arms: arms.map(({ id, name }) => ({
       armId: id,
@@ -56,11 +61,20 @@ export function reviewResults(
       )
     ),
     counts,
-    exploratory:
-      counts.families < HOLDOUT_FLOOR.families ||
-      counts.defects < HOLDOUT_FLOOR.defects ||
-      counts.controls < HOLDOUT_FLOOR.controls,
+    exploratory: isExploratory(counts),
     ended,
-    undecided
+    undecided,
+    ...(behavior && {
+      undecidedClaims: openClaims,
+      earlierComparisons: behavior.earlierComparisons,
+      behavior:
+        undecided + openClaims === 0
+          ? behaviorReport(
+              experiment.plan,
+              { cases: chosen, reviews: eligibleReviews, ended },
+              behavior
+            )
+          : null
+    })
   }
 }
