@@ -63,6 +63,19 @@ it('says how the automatic correction went, unless a later turn replaced the lis
   expect(textIn(draw({ ...checklist, superseded: true }))).not.toContain(said)
 })
 
+it.each([
+  ['not-started', 'message-waiting', 'because your stop or message came first'],
+  ['not-started', 'not-continued', 'because the agent ended its run without it'],
+  ['stopped', null, 'You stopped the automatic correction'],
+  ['stopped', 'cost-limit', 'reached its cost limit']
+] as const)(
+  'gives the real cause of a correction that ended as %s for %s',
+  (outcome, reason, said) => {
+    const correction = { operationId: 'operation-1', remaining: 0, outcome, reason }
+    expect(textIn(draw({ ...STALE_PASS_CHECKLIST, correction }))).toContain(said)
+  }
+)
+
 it('speaks the phone’s language', () => {
   act(() => setMobileUiLocale('fr'))
   const drawn = textIn(

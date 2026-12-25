@@ -67,6 +67,15 @@ it('says how a correction went to a client that can’t draw it', () => {
   expect(said({ outcome: 'passed', reason: null })).toBe(
     'The failed checks passed after one automatic correction.'
   )
+  expect(said({ outcome: 'not-started', reason: 'message-waiting' })).toBe(
+    'The automatic correction didn’t run, because your stop or message came first.'
+  )
+  expect(said({ outcome: 'not-started', reason: 'not-continued' })).toBe(
+    'The automatic correction didn’t run, because the agent ended its run without it.'
+  )
+  expect(said({ outcome: 'stopped', reason: 'cost-limit' })).toBe(
+    'Quirky stopped the automatic correction, because this request reached its cost limit.'
+  )
 })
 
 it('drops only a correction that a newer host words differently', () => {

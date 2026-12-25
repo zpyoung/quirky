@@ -93,6 +93,22 @@ it('says how the automatic correction went, also when nothing is left to check',
   expect(screen.getByText(/One automatic correction ran/)).toBeInTheDocument()
 })
 
+it.each([
+  ['not-started', 'message-waiting', /because your stop or message came first/],
+  ['not-started', 'not-continued', /because the agent ended its run without it/],
+  ['stopped', null, /You stopped the automatic correction/],
+  ['stopped', 'time-limit', /reached its time limit/]
+] as const)(
+  'gives the real cause of a correction that ended as %s for %s',
+  (outcome, reason, said) => {
+    transcript({
+      ...STALE_PASS_CHECKLIST,
+      correction: { operationId: 'operation-1', remaining: 0, outcome, reason }
+    })
+    expect(screen.getByText(said)).toBeInTheDocument()
+  }
+)
+
 it('lists nothing for a checklist a later turn replaced', () => {
   transcript({
     ...STALE_PASS_CHECKLIST,

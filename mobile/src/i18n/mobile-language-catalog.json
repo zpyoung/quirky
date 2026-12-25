@@ -1273,6 +1273,27 @@
     "ko": "중지 또는 메시지가 먼저 도착하여 자동 수정이 실행되지 않았습니다.",
     "zh": "自动修正未运行，因为你的停止操作或消息先到达。"
   },
+  "session.checks.correctionStoppedForTime": {
+    "es": "Quirky detuvo la corrección automática, porque esta solicitud alcanzó su límite de tiempo.",
+    "fr": "Quirky a arrêté la correction automatique, car cette demande a atteint sa limite de temps.",
+    "ja": "このリクエストが時間制限に達したため、Quirky は自動修正を停止しました。",
+    "ko": "이 요청이 시간 한도에 도달하여 Quirky가 자동 수정을 중지했습니다.",
+    "zh": "Quirky 已停止自动修正，因为此请求已达到时间上限。"
+  },
+  "session.checks.correctionStoppedForCost": {
+    "es": "Quirky detuvo la corrección automática, porque esta solicitud alcanzó su límite de coste.",
+    "fr": "Quirky a arrêté la correction automatique, car cette demande a atteint sa limite de coût.",
+    "ja": "このリクエストが費用上限に達したため、Quirky は自動修正を停止しました。",
+    "ko": "이 요청이 비용 한도에 도달하여 Quirky가 자동 수정을 중지했습니다.",
+    "zh": "Quirky 已停止自动修正，因为此请求已达到费用上限。"
+  },
+  "session.checks.correctionNotContinued": {
+    "es": "La corrección automática no se hizo, porque el agente terminó sin ella.",
+    "fr": "La correction automatique n’a pas eu lieu, car l’agent a terminé sans elle.",
+    "ja": "修正に進まずに実行が終わったため、自動修正は実行されませんでした。",
+    "ko": "수정으로 이어지지 않고 실행이 끝나 자동 수정이 실행되지 않았습니다.",
+    "zh": "自动修正未运行，因为这次运行没有继续就结束了。"
+  },
   "session.checks.correctionUnknown": {
     "es": "Quirky no puede saber si se hizo la corrección automática y no la enviará de nuevo.",
     "fr": "Quirky ne peut pas savoir si la correction automatique a eu lieu et ne la renverra pas.",

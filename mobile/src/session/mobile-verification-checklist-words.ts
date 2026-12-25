@@ -44,12 +44,9 @@ export function correctionWords({ outcome, reason }: VerificationCorrection, t: 
         'One automatic correction ran, but the checks it was for haven’t passed on the final files.'
       )
     case 'stopped':
-      return t('session.checks.correctionStopped', 'You stopped the automatic correction.')
+      return stoppedWords(reason, t)
     case 'not-started':
-      return t(
-        'session.checks.correctionNotStarted',
-        'The automatic correction didn’t run, because your stop or message came first.'
-      )
+      return notStartedWords(reason, t)
     case 'unknown':
       return t(
         'session.checks.correctionUnknown',
@@ -57,6 +54,39 @@ export function correctionWords({ outcome, reason }: VerificationCorrection, t: 
       )
     case 'withheld':
       return withheldWords(reason, t)
+  }
+}
+
+function stoppedWords(reason: string | null, t: Translate): string {
+  switch (reason) {
+    case 'time-limit':
+      return t(
+        'session.checks.correctionStoppedForTime',
+        'Quirky stopped the automatic correction, because this request reached its time limit.'
+      )
+    case 'cost-limit':
+      return t(
+        'session.checks.correctionStoppedForCost',
+        'Quirky stopped the automatic correction, because this request reached its cost limit.'
+      )
+    default:
+      return t('session.checks.correctionStopped', 'You stopped the automatic correction.')
+  }
+}
+
+function notStartedWords(reason: string | null, t: Translate): string {
+  switch (reason) {
+    case 'stopped':
+    case 'message-waiting':
+      return t(
+        'session.checks.correctionNotStarted',
+        'The automatic correction didn’t run, because your stop or message came first.'
+      )
+    default:
+      return t(
+        'session.checks.correctionNotContinued',
+        'The automatic correction didn’t run, because the agent ended its run without it.'
+      )
   }
 }
 

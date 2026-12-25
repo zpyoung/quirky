@@ -139,8 +139,18 @@ const CORRECTION_WORDS: Record<Exclude<VerificationCorrectionOutcome, 'withheld'
   unconfirmed:
     'One automatic correction ran, but the checks it was for haven’t passed on the final files.',
   stopped: 'You stopped the automatic correction.',
-  'not-started': 'The automatic correction didn’t run, because your stop or message came first.',
+  'not-started': 'The automatic correction didn’t run, because the agent ended its run without it.',
   unknown: 'Quirky can’t tell whether the automatic correction ran, and won’t send it again.'
+}
+const CAME_FIRST = 'The automatic correction didn’t run, because your stop or message came first.'
+/** Where the reason says more than the outcome. */
+const REASONED_WORDS: Readonly<Record<string, string>> = {
+  'not-started:stopped': CAME_FIRST,
+  'not-started:message-waiting': CAME_FIRST,
+  'stopped:time-limit':
+    'Quirky stopped the automatic correction, because this request reached its time limit.',
+  'stopped:cost-limit':
+    'Quirky stopped the automatic correction, because this request reached its cost limit.'
 }
 const WITHHELD_WORDS: Readonly<Record<string, string>> = {
   'message-waiting': 'because a message of yours was waiting',
@@ -151,7 +161,7 @@ const WITHHELD_WORDS: Readonly<Record<string, string>> = {
 
 function correctionText({ outcome, reason }: VerificationCorrection): string {
   if (outcome !== 'withheld') {
-    return CORRECTION_WORDS[outcome]
+    return REASONED_WORDS[`${outcome}:${reason}`] ?? CORRECTION_WORDS[outcome]
   }
   const why = WITHHELD_WORDS[reason ?? '']
   return `Quirky started no automatic correction${why ? `, ${why}` : ''}.`

@@ -44,15 +44,9 @@ export function correctionWords({ outcome, reason }: VerificationCorrection): st
         'One automatic correction ran, but the checks it was for haven’t passed on the final files.'
       )
     case 'stopped':
-      return translate(
-        'components.chat.checks.correctionStopped',
-        'You stopped the automatic correction.'
-      )
+      return stoppedWords(reason)
     case 'not-started':
-      return translate(
-        'components.chat.checks.correctionNotStarted',
-        'The automatic correction didn’t run, because your stop or message came first.'
-      )
+      return notStartedWords(reason)
     case 'unknown':
       return translate(
         'components.chat.checks.correctionUnknown',
@@ -60,6 +54,42 @@ export function correctionWords({ outcome, reason }: VerificationCorrection): st
       )
     case 'withheld':
       return withheldWords(reason)
+  }
+}
+
+function stoppedWords(reason: string | null): string {
+  switch (reason) {
+    case 'time-limit':
+      return translate(
+        'components.chat.checks.correctionStoppedForTime',
+        'Quirky stopped the automatic correction, because this request reached its time limit.'
+      )
+    case 'cost-limit':
+      return translate(
+        'components.chat.checks.correctionStoppedForCost',
+        'Quirky stopped the automatic correction, because this request reached its cost limit.'
+      )
+    default:
+      return translate(
+        'components.chat.checks.correctionStopped',
+        'You stopped the automatic correction.'
+      )
+  }
+}
+
+function notStartedWords(reason: string | null): string {
+  switch (reason) {
+    case 'stopped':
+    case 'message-waiting':
+      return translate(
+        'components.chat.checks.correctionNotStarted',
+        'The automatic correction didn’t run, because your stop or message came first.'
+      )
+    default:
+      return translate(
+        'components.chat.checks.correctionNotContinued',
+        'The automatic correction didn’t run, because the agent ended its run without it.'
+      )
   }
 }
 
