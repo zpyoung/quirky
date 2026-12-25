@@ -24,7 +24,7 @@ files, and the CLI reaches the same methods there (`traceObservation.*`, capabil
 SSH host is refused, because its sessions can't prove who they are to this host.
 
 There is no switch in the desktop settings and none on phones. A phone can call only
-`traceObservation.cost`, for one chat.
+`traceObservation.cost`, for one chat. The host refuses it a whole project (`chat_only`).
 
 A chat that is already open is collected from its next message on, or from that message's second model
 request. `stop` ends collection at once: the host refuses whatever is still on its way.
@@ -87,12 +87,26 @@ and turns too, the newest 100 of each. The sums cover all of them.
 
 Each model request counts once, under its model, its turn, and the chat or child that made it. Only the
 last revision of a streamed usage counts. A retry is another request. A replayed answer isn't billed,
-so it isn't counted. A child's own total counts only when its requests aren't in the history. If
-neither is there, the report says that the child is missing.
+so it isn't counted.
 
-A number that nobody reported is unknown, never 0. Each sum says how many requests it lacks. The share
-read from the cache comes only from requests that reported both numbers, and is unknown when their
-input is 0.
+A request that is still running, or whose process was killed, has only a running total. Its tokens
+count as the least it used, each sum names it among the requests that didn't report everything, and it
+has no price. No loss is measured on it or from it.
+
+A parent can say what a child spent in all. That adds only what the child's own requests lack:
+
+- With none of them in the history, the total counts as one request (`child-total`).
+- With some, what the total has beyond them counts as one more (`child-rest`). A charge beyond their
+  charges pays for all of the child, so their estimates give way to it (`priced_with_child`).
+- When the total says no more than they do, it is left out (`childTotalsLeftOut`).
+
+A total is read as including the children below that child, so nothing counts twice. If there is neither
+a total nor a request, the report says that the child is missing.
+
+A number that nobody reported is unknown, never 0. Each sum says how many requests didn't report all of
+it. The share read from the cache comes only from finished requests that reported both numbers. It is
+unknown when their input is 0 (`no_input`), or when no input was reported along with its cache reads
+(`usage_not_reported`).
 
 | Price            | Where it comes from                                                                       |
 | ---------------- | ----------------------------------------------------------------------------------------- |
@@ -125,7 +139,7 @@ if only the conversation could have changed. An extension that Pi loads after Qu
 request once it was recorded.
 
 `sameStartTokens` in the JSON estimates from the text how much of the start stayed the same, at 4
-characters a token. It says what could have been reused, not what was.
+characters a token. Without a measured cache it compares with the request just before. It says what could have been reused, not what was.
 
 ### Avoidable tokens
 
