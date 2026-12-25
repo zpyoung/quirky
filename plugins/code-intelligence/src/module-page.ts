@@ -40,7 +40,10 @@ function sectionRows(
     case 'symbols': {
       const linked = new Map(links.symbols.map((one) => [one.symbol, one]))
       return facts.symbols.map(
-        ({ alias: _alias, base: _base, holds: _holds, ...symbol }, index) => {
+        (
+          { alias: _alias, base: _base, holds: _holds, code: _code, numbers: _numbers, ...symbol },
+          index
+        ) => {
           const { alias, base } = linked.get(index) ?? {}
           return {
             ...symbol,
@@ -98,10 +101,15 @@ function sectionRows(
       })
     case 'declarations':
       return (facts.plugin?.declarations ?? []).map((row, index) => ({ ...row, index }))
-    case 'guards':
     case 'regions':
+      return facts.regions.map(owned)
+    // The terms of a condition name symbols by their number. compare_behavior gives them in full.
+    case 'guards':
+      return facts.guards.map(({ condition: _condition, ...row }, index) => owned(row, index))
     case 'exits':
-      return facts[section].map((row, index) => owned(row, index))
+      return facts.exits.map(
+        ({ condition: _condition, value: _value, code: _code, ...row }, index) => owned(row, index)
+      )
   }
 }
 

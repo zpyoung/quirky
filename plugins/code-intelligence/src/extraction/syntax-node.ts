@@ -22,13 +22,15 @@ function isNode(value: unknown): value is t.Node {
   )
 }
 
+/** Whether something in the tree is code that can run, and not a type or a detail of a node. */
+export function isRunningNode(value: unknown): value is t.Node {
+  return isNode(value) && (!value.type.startsWith('TS') || RUNNING_TS_NODES.has(value.type))
+}
+
 /** Child nodes that can run, in the order the parser stores them. */
 export function childNodes(node: t.Node): t.Node[] {
   const values: unknown[] = Object.values(node)
-  return values
-    .flat()
-    .filter(isNode)
-    .filter(({ type }) => !type.startsWith('TS') || RUNNING_TS_NODES.has(type))
+  return values.flat().filter(isRunningNode)
 }
 
 /** The expression under type assertions, which change nothing at run time. */

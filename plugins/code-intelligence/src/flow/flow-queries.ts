@@ -1,7 +1,6 @@
 import { digestOf } from '../content-digest'
 import type { IndexStatus } from '../refresh/refresh-sessions'
-import { THIS_HOST, partitionKey, type IndexRequest } from '../refresh/index-request'
-import type { GenerationRecord } from '../store/index-generation'
+import { THIS_HOST, type IndexRequest } from '../refresh/index-request'
 import type { IndexStore } from '../store/index-store'
 import { DownstreamEdges } from './downstream-edges'
 import { FlowBudget, FlowCancelled, type FlowBudgetOptions } from './flow-budget'
@@ -10,6 +9,7 @@ import { entriesOf, type Entry } from './flow-start'
 import { FlowWalk } from './flow-walk'
 import { HandoffRoutes } from './handoff-routes'
 import { GenerationGone, IndexedModules } from './indexed-modules'
+import { described, lookUp, outdated, type PinnedIndex } from './pinned-index'
 import { PluginRoutes } from './plugin-routes'
 import { UpstreamEdges } from './upstream-edges'
 
@@ -42,38 +42,10 @@ type FlowIndex = {
   confirm: (workspaceId: string) => Promise<void>
   budget?: FlowBudgetOptions
 }
-type Found = NonNullable<ReturnType<IndexStore['generation']>>
 type Answer = Omit<FlowResult, 'cursor' | 'generation'>
 
 function without(status: 'stale' | 'unavailable', reason: string): FlowResult {
   return { status, reason, ...NOTHING }
-}
-
-function described({ id, source, coverage }: GenerationRecord): FlowResult['generation'] {
-  return { id, source, complete: coverage.complete }
-}
-
-function lookUp(store: IndexStore, projectKey: string, index: FlowInput['index']): Found | null {
-  if ('generationId' in index) {
-    return store.generation(THIS_HOST, projectKey, index.generationId)
-  }
-  const { workspaceId, tree, base, within } = index
-  return store.published(
-    partitionKey({ projectKey, workspaceId, tree, base, within, overlays: [] })
-  )
-}
-
-/** The request that would build an index again. Unsaved buffers are gone, so theirs is never current. */
-function requestOf(projectKey: string, { source, within }: GenerationRecord): IndexRequest {
-  const { workspaceId, tree, baseCommit } = source
-  return {
-    projectKey,
-    workspaceId,
-    tree,
-    ...(tree === 'base' && baseCommit ? { base: baseCommit } : {}),
-    ...(within === null ? {} : { within }),
-    overlays: []
-  }
 }
 
 function evidenceOf(steps: readonly FlowStep[]): FlowResult['evidence'] {
@@ -145,7 +117,7 @@ function surfacesOf(steps: readonly FlowStep[]): FlowResult['surfaces'] {
 async function answer(
   operation: FlowOperation,
   { start, depth, nodes }: FlowInput,
-  { partition, record }: Found,
+  { partition, record }: PinnedIndex,
   { store, budget: options }: FlowIndex
 ): Promise<Answer> {
   const budget = new FlowBudget(options)
@@ -255,15 +227,9 @@ export async function readFlow(
   if (asked !== page) {
     return { ...without('stale', 'cursor_of_another_question'), generation }
   }
-  if (input.requireCurrent) {
-    const now = await index.status(requestOf(projectKey, record))
-    if (now.status === 'unavailable' || now.status === 'cancelled') {
-      const reason = now.status === 'cancelled' ? 'cancelled' : now.reason
-      return { ...without('unavailable', reason), generation }
-    }
-    if (now.status !== 'current' || now.generation.id !== record.id) {
-      return { ...without('stale', 'workspace_changed'), generation }
-    }
+  const old = input.requireCurrent ? await outdated(record, projectKey, index.status) : null
+  if (old) {
+    return { ...without(old.status, old.reason), generation }
   }
   let whole: Answer
   try {
