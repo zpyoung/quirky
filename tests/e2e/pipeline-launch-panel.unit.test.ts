@@ -323,6 +323,37 @@ it('says on each stage line whether it was verified, approved, accepted or skipp
   )
 })
 
+it.each([
+  ['unknown', 'Check Agent sessions, or stop this run.'],
+  ['pending', 'Waiting for the agent to be confirmed.'],
+  ['refused', 'The agent did not start: Worker limit reached'],
+  ['confirmed', null]
+] as const)('says in Run History when a launch is %s', async (state, notice) => {
+  const implementation = invoke.getMockImplementation()!
+  invoke.mockImplementation((command, input) =>
+    input?.view === 'run-detail'
+      ? Promise.resolve({
+          run: { runId: 'run-1', pipelineName: 'Feature', status: 'running' },
+          launch: { state, reason: 'Worker limit reached' },
+          stages: []
+        })
+      : implementation(command, input)
+  )
+  activeRunId = 'run-1'
+  await open()
+  button('Run History').click()
+  document.querySelector<HTMLButtonElement>('.list-item')!.click()
+  await vi.waitFor(() => expect(button('Stop pipeline')).toBeTruthy())
+  const shown = [...document.querySelectorAll('[role="status"]')]
+    .map((node) => node.textContent)
+    .join(' ')
+  if (notice) {
+    expect(shown).toContain(notice)
+  } else {
+    expect(document.body.textContent).not.toContain('confirm')
+  }
+})
+
 it('shows why the workspace refused a run and lets me press Run pipeline again', async () => {
   const implementation = invoke.getMockImplementation()!
   invoke.mockImplementation((command, input) =>

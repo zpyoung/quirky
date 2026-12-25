@@ -10,6 +10,8 @@ import type { DeclaredTest, PipelineRunRecord } from './run-state'
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { sendStageFiling } from './stage-decision-filing'
+import { provesUnansweredStart } from './stage-handoff-late-results'
+import { unresolvedStageLaunch } from './stage-launch-intent'
 import {
   applyStageProof,
   markSeenCommits,
@@ -62,6 +64,23 @@ function releaseGate(
   runs.commitRun(latest, expected)
 }
 
+/** An unconfirmed agent may be running, so moving on could leave two agents alive for one run. */
+function requireConfirmedAgent(
+  runs: PipelineRunStore,
+  run: PipelineRunRecord,
+  { stageId, handoffId }: StageAdvanceInput
+): void {
+  if (
+    run.oneOff &&
+    unresolvedStageLaunch(runs, run, stageId) &&
+    !provesUnansweredStart(run.stages[stageId], handoffId)
+  ) {
+    throw new Error(
+      'stage_worker_unconfirmed: Quirky has not confirmed the agent for this stage. Check Agent sessions, or stop this run.'
+    )
+  }
+}
+
 /**
  * Runs the current stage's gate and commits the result only if the run, stage, round, attempt and
  * scope it started from are all unchanged (#1012).
@@ -98,6 +117,7 @@ export async function advanceCurrentStage(
     releaseGate(runs, initial, stage, deps.nowIso())
     return advanceCurrentStage(deps, current()!, stage, input)
   }
+  requireConfirmedAgent(runs, initial, input)
 
   const fetched = await scope.get(projectKey, initial.scopeId)
   const testCommands =
@@ -127,6 +147,8 @@ export async function advanceCurrentStage(
   ) {
     return { outcome: 'stale-discarded', run }
   }
+  // saving a launch leaves the run's revision alone, so look again now that nothing awaits.
+  requireConfirmedAgent(runs, run, input)
 
   const state = run.stages[stage.id]!
   const preRevision = run.revision

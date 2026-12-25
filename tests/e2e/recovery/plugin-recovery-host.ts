@@ -456,6 +456,22 @@ export class PluginRecoveryHost {
     )
   }
 
+  /** Sends one plugin's declared request to another, through the host's broker. */
+  async request(
+    from: PluginName,
+    params: {
+      pluginKey: string
+      name: string
+      version: number
+      projectKey: string
+      input: unknown
+    }
+  ): Promise<unknown> {
+    const reply = await this.hostCall(this.running(), this.plugin(from), 'requests.send', params)
+    const { result } = z.object({ available: z.literal(true), result: z.unknown() }).parse(reply)
+    return result
+  }
+
   /** Runs the plugin's background job once if it is due, as `PluginWorkflows.advance` does. */
   async runJob(name: PluginName): Promise<boolean> {
     const { jobs } = this.running()

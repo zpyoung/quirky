@@ -35,7 +35,7 @@ export const declaredTestFields = {
 
 /** The last test declared or locked by this stage or one before it. */
 export function latestTest(
-  run: PipelineRunRecord,
+  run: Pick<PipelineRunRecord, 'definition' | 'stages'>,
   stage: PipelineStage,
   kind: 'declaredTest' | 'lockedTest'
 ): DeclaredTest | null {

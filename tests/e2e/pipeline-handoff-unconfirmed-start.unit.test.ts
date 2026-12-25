@@ -255,40 +255,14 @@ describe('a start whose reply was lost on a stage with a handoff', () => {
     expect(f.starts.at(-1)?.prompt).toContain(REJECTION)
   })
 
-  it.each(['first', 'second'] as const)(
-    "is replaced when a version that didn't save all of it made the stage's %s start",
-    async (which) => {
-      const f = new OneOffPipelineRun()
-      f.workstreams.faults.failNextStartWorkerWithTimeout = which === 'first'
-      await f.start({ handoff: { policy: 'clean' }, gate: { ...shellGate, attempts: 5 } })
-      if (which === 'second') {
-        f.output = 'one failure'
-        await f.handOver(0)
-        await f.tickWithLostReply()
-        f.output = ''
-      }
-      const { run } = f
-      const { id, attempt, steering } = run.stages.build?.startingHandoff ?? {}
-      const unanswered = { manifest: {}, text: f.starts.at(-1)?.prompt }
-      Object.assign(run.stages.build ?? {}, {
-        startingHandoff: { id, attempt, steering, unanswered }
-      })
-      f.runs.commitRun(run)
-      const old = f.starts.length - 1
-      await ticks(f, 2)
-      expect(f.starts).toHaveLength(old + 2)
-      expect(f.stage.sessions).toHaveLength(old + 1)
-      expect((await f.handOver(old)).outcome).toBe('stale-discarded')
-      expect((await f.handOver(old + 1)).outcome).toBe('passed')
-    }
-  )
-
   it.each(['passed', 'stopped', 'confirmed'] as const)(
     'keeps what its agent was given out of the run, and nowhere once the stage or start is %s',
     async (end) => {
       const f = new OneOffPipelineRun()
       const savedText = () =>
-        JSON.stringify(f.db.db.prepare('SELECT result_json FROM effect_receipts').all())
+        JSON.stringify(
+          f.db.db.prepare('SELECT payload_json, result_json FROM effect_receipts').all()
+        )
       f.workstreams.faults.failNextStartWorkerWithTimeout = true
       await f.start({ handoff: { policy: 'clean' }, gate: { ...shellGate, attempts: 5 } })
       expect(savedText()).toContain('Work only in')
@@ -431,14 +405,20 @@ it.each([{ handoff: { policy: 'clean' } }, {}] as const)(
   }
 )
 
-it('asks for a reviewer under another ID than a version that told it no report ID', async () => {
+it("keeps an earlier release's ID and instructions for a reviewer it may have started", async () => {
   const f = new OneOffPipelineRun()
   await f.start({ gate: { kind: 'reviewer' } })
   await f.handOver(0)
+  const { run } = f
+  delete run.oneOff?.launchFence
+  f.runs.commitRun(run)
   await f.tick()
-  const earlier = (role: string) =>
+  const started = (role: string) =>
     `stage_${sha256Hex(`${f.runId}:build:0:0:${role}`).slice(0, 24)}`
-  expect(f.starts[0]?.operationId).toBe(earlier('work'))
-  expect(f.starts[1]?.role).toBe('check')
-  expect(f.starts[1]?.operationId).not.toBe(earlier('check'))
+  expect(f.starts.map(({ operationId }) => operationId)).toEqual([
+    started('work'),
+    started('check')
+  ])
+  expect(f.starts[1]?.prompt).not.toContain('handoffId')
+  expect(f.stage.sessions.at(-1)).not.toHaveProperty('reportKey')
 })

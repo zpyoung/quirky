@@ -6,6 +6,7 @@ import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
 import type { WorkstreamRecord } from '../domain/workstream-types'
 import { WorkstreamsScopeProvider } from '../providers/scope-provider'
 import { nextScopeWorkerChecks, recordEndedScopeWorkers } from '../providers/scope-worker-endings'
+import { noteWorkerStopAsked } from '../providers/scope-worker-stop'
 import { WorkstreamsDb } from '../store/workstreams-db'
 
 const PROJECT = 'project:service'
@@ -190,6 +191,10 @@ it.each<{ what: string; end: (scope: Awaited<ReturnType<typeof openScope>>) => u
   {
     what: 'it was stopped',
     end: (scope) => scope.change((ws) => (ws.sessions[0]!.stoppedAt = new Date().toISOString()))
+  },
+  {
+    what: 'a stop was asked but not confirmed',
+    end: () => noteWorkerStopAsked(db, PROJECT, 'worker-01', Date.now())
   },
   { what: 'its scope is closing', end: (scope) => scope.change((ws) => (ws.status = 'closing')) }
 ])('reports nothing when $what while the host was asked', async ({ end }) => {

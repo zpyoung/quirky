@@ -277,7 +277,10 @@ describe('Workstreams inter-plugin v1 providers (quirky.pipelines, quirky.issues
     it('keeps the worktree claimed until a failed stop is retried', async () => {
       const f = await startAgent('one-off')
       f.stop.mockRejectedValueOnce(new Error('host offline'))
-      await expect(f.release('stopped')).rejects.toThrow('host offline')
+      expect(await f.release('stopped')).toMatchObject({
+        status: 'refused',
+        code: 'peer_unreachable'
+      })
       expect(f.worker()).toMatchObject({ stoppedAt: null })
       expect(await f.acquireOneOff('acq-too-early')).toMatchObject({ status: 'refused' })
 

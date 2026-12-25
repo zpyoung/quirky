@@ -102,7 +102,7 @@ class FolderRuns {
   /** Hands the first stage's work over without a verdict, and starts the reviewer it then needs. */
   async review(runId: string, stageId: string) {
     const author = this.starts.at(-1)
-    await this.tool('stage_advance', { runId, stageId, handoffId: author && handoffIdIn(author) })
+    await this.advance(runId, stageId, { handoffId: author && handoffIdIn(author) })
     await (await this.tools()).tick()
     return this.newest('check')
   }
@@ -134,10 +134,17 @@ class FolderRuns {
     return start
   }
 
+  /** Named by the newest launch unless told otherwise, so that only the report ID decides. */
+  advance(runId: string, stageId: string, more = {}) {
+    const launch = this.starts.at(-1)?.operationId
+    return this.tool('stage_advance', { runId, stageId, launch, ...more })
+  }
+
   verdict(runId: string, stageId: string, handoffId: string | undefined, more = {}) {
     return this.tool('stage_verdict', {
       runId,
       stageId,
+      launch: this.starts.at(-1)?.operationId,
       status: 'fail',
       summary: 'The notes are out of order.',
       ...(handoffId ? { handoffId } : {}),
@@ -182,6 +189,12 @@ it('ties two reviewers of a folder to their own launches, also after a restart, 
   const first = f.newest('check')
   expect(first).toEqual(asked)
   const second = await f.reviewBeside(runId, 'sort')
+  // A run that checks launches takes a verdict only from the newest reviewer, and never has two.
+  const run = f.runs.getRun(projectKey, runId)
+  delete run?.oneOff?.launchFence
+  if (run) {
+    f.runs.commitRun(run)
+  }
   await f.restart()
 
   const ids = [first, second].map((start) => handoffIdIn(start) ?? '')
@@ -193,11 +206,7 @@ it('ties two reviewers of a folder to their own launches, also after a restart, 
   })
   await f.verdict(runId, 'sort', one, { status: 'pass' })
   await f.verdict(runId, 'sort', two)
-  const answer = await f.tool('stage_advance', {
-    runId,
-    stageId: 'sort',
-    handoffNote: `By\n${one}`
-  })
+  const answer = await f.advance(runId, 'sort', { handoffNote: `By\n${one}` })
 
   const [claude, codex] = ['claude', 'codex'].map((agent) => f.sessionOf(runId, 'sort', agent))
   const reviews = f.reviews(runId)
@@ -260,7 +269,7 @@ it('records what names no reviewer of the stage without giving it to one, and th
   const runId = await f.start('tidy', [stageOf('sort'), stageOf('check')])
   const earlier = handoffIdIn(await f.review(runId, 'sort'))
   await f.verdict(runId, 'sort', earlier, { status: 'pass' })
-  await f.tool('stage_advance', { runId, stageId: 'sort' })
+  await f.advance(runId, 'sort')
   const [card] = f.stage(runId, 'sort').decisions
   f.workstreams.settleDecision({
     scopeId: f.runs.getRun(projectKey, runId)?.scopeId ?? '',
@@ -291,11 +300,11 @@ it('records what names no reviewer of the stage without giving it to one, and th
     }
   ])
   expect(JSON.stringify(f.runs.getRun(projectKey, runId))).not.toContain('made-up')
-  await f.tool('stage_advance', { runId, stageId: 'check' })
+  await f.advance(runId, 'check')
   expect(f.stage(runId, 'check').gateResults.at(-1)).toMatchObject({ reason: 'reviewer_rejected' })
 })
 
-it('gives a reviewer with a handoff one ID, refuses the one it replaced and an earlier version still reports', async () => {
+it('gives a reviewer with a handoff one ID, and refuses the one it replaced', async () => {
   const f = new FolderRuns()
   const runId = await f.start('tidy', [stageOf('sort', { handoff: { policy: 'clean' } })])
   const author = handoffIdIn(f.newest('work'))
@@ -303,7 +312,8 @@ it('gives a reviewer with a handoff one ID, refuses the one it replaced and an e
   await f.verdict(runId, 'sort', author)
   expect(f.reviews(runId).at(-1)?.chargeIds).toEqual({ unknown: 'handoff_id_of_an_author' })
 
-  const lost = handoffIdIn(await f.review(runId, 'sort'))
+  const lostStart = await f.review(runId, 'sort')
+  const lost = handoffIdIn(lostStart)
   const session = f.stage(runId, 'sort').sessions.at(-1)
   expect(lost).not.toBe(session?.handoff?.id)
   f.workstreams.finishWorker({
@@ -317,21 +327,11 @@ it('gives a reviewer with a handoff one ID, refuses the one it replaced and an e
   for (const id of [lost, author, 'made-up', f.stage(runId, 'sort').startingHandoff?.id]) {
     await expect(f.verdict(runId, 'sort', id)).rejects.toThrow('session_replaced')
   }
+  await expect(f.verdict(runId, 'sort', lost, { launch: lostStart.operationId })).rejects.toThrow(
+    'stage_worker_mismatch'
+  )
   await f.verdict(runId, 'sort', replacement)
   const latest = f.stage(runId, 'sort').sessions.at(-1)
   expect(f.reviews(runId).at(-1)?.sessionId).toBe(latest?.sessionId)
   expect(f.stage(runId, 'sort').verdicts.at(-1)?.handoffId).toBe(latest?.handoff?.id)
-
-  // Started before reviewers had an ID of their own, so it knows only the handoff's.
-  const run = f.runs.getRun(projectKey, runId)
-  delete run?.stages.sort?.startingHandoff?.reportKey
-  for (const started of run?.stages.sort?.sessions ?? []) {
-    delete started.reportKey
-  }
-  if (run) {
-    f.runs.commitRun(run)
-  }
-  await f.verdict(runId, 'sort', latest?.handoff?.id)
-  expect(f.stage(runId, 'sort').verdicts.at(-1)).toMatchObject({ handoffId: latest?.handoff?.id })
-  expect(f.reviews(runId).at(-1)?.sessionId).toBe('tool:trusted-local:runtime')
 })

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   exportedRunSummarySchema,
   exportedStageDetailSchema,
+  operationOutcomeResult,
   pipelineMemberKey,
   pipelineToken,
   runsGetParams,
@@ -23,8 +24,8 @@ import {
 
 /**
  * Version 2 of the run exports, beside an unchanged version 1. A consumer asks for version 2 and
- * falls back when the host answers `incompatible`. `runs.changes` and `operations.get` exist only
- * in version 1 and cover both.
+ * falls back when the host answers `incompatible`. `runs.changes` exists only in version 1 and
+ * covers both.
  */
 
 const unknownSchema = z.strictObject({ unknown: pipelineToken })
@@ -132,6 +133,38 @@ export const artifactsGetResult = z.discriminatedUnion('state', [
     /** `not_captured`, `pending`, `expired`, `deleted`, `altered`, `too_large` or a host reason. */
     reason: pipelineToken
   })
+])
+
+/** What is known about the current stage's agent. Only `confirmed` says one is bound. */
+export const launchStateSchema = z.discriminatedUnion('state', [
+  z.strictObject({ state: z.literal('saved') }),
+  z.strictObject({
+    state: z.literal('pending'),
+    stageId: pipelineToken,
+    attempt: z.number().int().positive()
+  }),
+  z.strictObject({
+    state: z.literal('confirmed'),
+    stageId: pipelineToken,
+    attempt: z.number().int().positive(),
+    sessionId: z.string().min(1),
+    hostId: z.string().min(1),
+    workspaceId: z.string().min(1)
+  }),
+  z.strictObject({ state: z.literal('refused'), reason: z.string().max(512) }),
+  z.strictObject({ state: z.literal('unknown'), reason: z.string().max(512) })
+])
+
+export type LaunchState = z.infer<typeof launchStateSchema>
+
+const [committed, refused, pending, missing] = operationOutcomeResult.options
+
+/** `operations.get` version 2: version 1 plus `launch` once a run is committed. */
+export const operationOutcomeResultV2 = z.discriminatedUnion('status', [
+  committed.extend({ launch: launchStateSchema }),
+  refused,
+  pending,
+  missing
 ])
 
 export type RunsStartParamsV2 = z.infer<typeof runsStartParamsV2>

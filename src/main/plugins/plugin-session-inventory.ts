@@ -42,8 +42,12 @@ const agentStatus = z.object({
   })
 })
 
-export async function readTerminals(host: PluginSessionRuntime): Promise<SessionTerminal[]> {
+export async function readTerminals(
+  host: PluginSessionRuntime,
+  options: { requireFreshPtyLiveness?: boolean } = {}
+): Promise<SessionTerminal[]> {
   const response = await host.call('terminal.list', {
+    ...options,
     limit: 1000,
     includePreview: false,
     includeVisualLayouts: false

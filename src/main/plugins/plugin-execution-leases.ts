@@ -215,7 +215,8 @@ export class PluginExecutionLeaseRegistry {
     generation: string,
     projectKey: string,
     leaseId: string,
-    workspaceId: string
+    workspaceId: string,
+    alreadyStarted = false
   ): { ok: true } | { ok: false; code: 'lease_denied' | 'worker_cap_reached'; reason: string } {
     this.pruneExpired()
     const lease = this.leases.get(this.key(pluginKey, leaseId))
@@ -233,7 +234,8 @@ export class PluginExecutionLeaseRegistry {
         reason: `Workspace ${workspaceId} is outside execution lease ${leaseId}.`
       }
     }
-    if (lease.sessions.size >= lease.maxConcurrentWorkers) {
+    // a replay of a recorded launch starts nothing, so it takes no new worker slot.
+    if (!alreadyStarted && lease.sessions.size >= lease.maxConcurrentWorkers) {
       return {
         ok: false,
         code: 'worker_cap_reached',

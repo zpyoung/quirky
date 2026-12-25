@@ -1,6 +1,6 @@
 import type { ExecutionSnapshotStateResult, ReviewIdentity } from '@quirky/plugin-sdk'
 import type { CheckApplicability, CheckResult } from '@quirky/plugin-sdk/check-results'
-import type { HandoffManifest, HandoffPolicy } from '@quirky/plugin-sdk/handoff'
+import type { HandoffPolicy } from '@quirky/plugin-sdk/handoff'
 import type { RefereeRecord } from '@quirky/plugin-sdk/referee'
 import type { ArtifactRef } from '../contracts/replay-records-v2'
 import type { ScopeEvent, ScopeLease } from '../contracts/workstreams-scope-v1'
@@ -10,7 +10,6 @@ import type {
   PipelineDefinition,
   PipelineStage
 } from '../domain/pipeline-schema'
-import type { ResolvedCast } from './cast-resolver'
 
 export type StageStatus =
   | 'waiting'
@@ -48,6 +47,8 @@ export type StageSessionBinding = {
   startedAt: string
   endedAt: string | null
   outcome: string
+  /** The launch that bound this session; an agent names it when it hands its stage over. */
+  launchOperationId?: string
   /** Its attempt record; absent on sessions started before Pipelines kept one. */
   attemptKey?: string
   /** Set on a stage that uses handoffs: its start, and the answers it was started with. */
@@ -228,15 +229,6 @@ export type CastOverride = {
   decisionId: string
 }
 
-/** All that one start asks for. The host refuses the same start with anything else in it. */
-export type StageStartRequest = {
-  manifest?: HandoffManifest
-  text: string
-  cast: ResolvedCast
-  skill: string | null
-  checkpoint: ExecutionSnapshotStateResult | null
-}
-
 export type StageRunState = {
   stageId: string
   status: StageStatus
@@ -274,6 +266,8 @@ export type StageRunState = {
   /** The newest start asked for, saved first, so a session it replaces can't report a late result. */
   startingHandoff?: {
     id: string
+    /** The saved launch it waits on. That intent alone says what was asked and whether it was answered. */
+    launch?: string
     role: StageSessionRole
     relaunchOf: string | null
     attempt: number
@@ -283,7 +277,7 @@ export type StageRunState = {
     reportKey?: string
     /** Its author handed the work over before the start was confirmed. */
     awaitsReview?: true
-    /** Set while the reply is unknown. What was asked for is kept apart, because tools answer with the run. */
+    /** Read from that launch's receipt with the run, and never saved with it. */
     unanswered?: true
     asks: number
     askedAt: string
@@ -309,6 +303,8 @@ export type OneOffMetadata = {
   outcome: 'finished' | 'stopped' | 'worktree-removed' | null
   prUrl: string | null
   trackerRef: Record<string, unknown> | null
+  /** Set on new runs: an agent's hand-over must name the launch that is bound to the stage. */
+  launchFence?: true
 }
 
 export type PipelineRunRecord = {
