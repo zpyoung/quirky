@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 7,
-  "sourceRevision": "dc56d5564262a17f3934674f2ed6310d43715dcc",
+  "revision": 8,
+  "sourceRevision": "cecce703fa9fc04c96bc98d0e7d1791076f73f73",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -60,7 +60,7 @@
     {
       "id": "pipelines.launch-receipt",
       "domain": "pipelines",
-      "revision": 2,
+      "revision": 3,
       "behavior": "Say whether a Pipeline launch already happened, by its operation ID",
       "aliases": ["launch", "lost-launch-recovery", "launch-receipt-reconciliation"],
       "authority": {
@@ -68,12 +68,17 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "7fa7466b61e23e8aefef9aea4f32ff975b0e9c882e408395075d8399e4206dc8"
+            "digest": "a6fcfaee6b411e60c89189764c9cf3c1ba893dde23e37e904be17d3015899a97"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
-            "declares": ["startOutcome", "provide.operations.get"],
-            "digest": "a7a83c8c2f224ea7b343147cd1bb0adf446187935318ee507c4ea52ae2a49ebb"
+            "declares": ["provide.operations.get"],
+            "digest": "f800439b72d55cfaa95d39996b059d5ed63c9d6689321ad8406096a7fbc24e3c"
+          },
+          {
+            "path": "plugins/pipelines/src/one-off/one-off-start-outcome.ts",
+            "declares": ["startOutcome"],
+            "digest": "2a22f5edcdaefc8a24b2b07a117ebfbf43dedc1a8a5cabf387ad7210aad662e9"
           },
           {
             "path": "plugins/pipelines/src/contracts/pipelines-exports-v1.ts",
@@ -275,7 +280,7 @@
     {
       "id": "pipelines.stage-advance",
       "domain": "pipelines",
-      "revision": 2,
+      "revision": 3,
       "behavior": "Close a stage and open the next one",
       "aliases": ["stage-advance"],
       "authority": {
@@ -287,7 +292,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "76e5a354dcc398f56570e2518e72dc591ea9882b358901fda4975ae6369957f1"
+            "digest": "f3ba69651b53ba0dccc08d5d41cce70a51da50f743abf0bf1573155d638dd14c"
           }
         ],
         "provider": {
@@ -315,7 +320,8 @@
       "constraints": [
         "Save the run under its expected revision before reporting the stage.",
         "Only a passed gate, a settled decision, a met skip condition or a run started at a later stage closes a stage.",
-        "A passed gate or an approval leaves the stage open when required proof or the approved commit has changed since."
+        "A passed gate or an approval leaves the stage open when required proof or the approved commit has changed since.",
+        "An answer that reopens a one-off stage starts a new agent with that answer. Work and verdicts from before it no longer count."
       ],
       "reviewRule": {
         "id": "rule:stage-advance",
