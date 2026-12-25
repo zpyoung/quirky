@@ -22,9 +22,12 @@ export type SessionChatsContext = {
      */
     isolation?: 'no-personal-settings'
     /**
-     * Holds the agent to tools that only read (`accessSupport().readOnlyTools`) and to files of its
-     * own folder, at every start, or refuses with `access_unsupported`. Always isolated too. It
-     * asks nobody: everything else is denied at once. Requires sessions.readOnly@1.
+     * Gives the agent only tools that read (`accessSupport().readOnlyTools`), for files of its own
+     * folder, at every start, or refuses with `access_unsupported`. Always isolated too. It asks
+     * nobody: everything else is denied at once. Not a wall, and not proven yet with a signed-in
+     * Claude: see `accessSupport().filesOutsideWorkspace`. An agent that turns out to have another
+     * tool has already started: Quirky then closes the chat, and `readChat` says so in `refusal`.
+     * Requires sessions.readOnly@1.
      */
     access?: 'read-only'
   }): Promise<
@@ -93,6 +96,11 @@ export type SessionChatsContext = {
           /** Known spend above the limit; null while the cost is unknown. */
           overrunMicros: number | null
         } | null
+        /**
+         * Set once Quirky closed the chat for good because its agent had other tools than `access`
+         * allows. Part of an answer may be in the chat. Don't use it.
+         */
+        refusal?: { code: 'access_unsupported'; reason: string }
         /** Something besides the first prompt and `continueChat` messages was sent in the chat. */
         hasOtherMessages: boolean
       }

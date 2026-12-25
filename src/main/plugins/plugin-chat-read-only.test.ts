@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { sessionAccessSupportResult } from '../../shared/plugins/session-access'
 import { sessionContinueChatResult } from '../../shared/plugins/session-continuation'
+import { agentSessionFailureFact } from '../../shared/agent-session-failure'
 import { isReadOnlySession } from '../native-chat/read-only-session-gate'
 import {
   budgets,
@@ -18,7 +19,8 @@ import {
   saveConversation,
   start,
   turn,
-  WORKTREE
+  WORKTREE,
+  write
 } from './plugin-chat-test-rig'
 import { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 
@@ -26,6 +28,16 @@ installPluginChatRig()
 
 const access = 'read-only'
 const OTHER_SETTINGS = { status: 'refused', code: 'launch_failed' }
+
+const goOn = async (sessionId: string, operationId = 'again') =>
+  sessionContinueChatResult.parse(
+    await dispatch('sessions.continueChat', {
+      operationId,
+      projectKey: 'project:a',
+      sessionId,
+      prompt: 'Go on'
+    })
+  )
 
 describe('a chat that only reads', () => {
   it('needs its own contract, which also answers what is supported', async () => {
@@ -62,16 +74,7 @@ describe('a chat that only reads', () => {
     await rest(sessionId)
     await restart()
 
-    expect(
-      sessionContinueChatResult.parse(
-        await dispatch('sessions.continueChat', {
-          operationId: 'again',
-          projectKey: 'project:a',
-          sessionId,
-          prompt: 'Go on'
-        })
-      )
-    ).toMatchObject({ status: 'continued' })
+    expect(await goOn(sessionId)).toMatchObject({ status: 'continued' })
 
     await vi.waitFor(() => expect(held).toHaveLength(2))
     expect(held).toEqual([
@@ -145,6 +148,62 @@ describe('a chat that only reads', () => {
     )
     expect(support).toMatchObject({ isolated: false, readOnlyTools: null })
     expect(support.reason).toContain(reason)
+  })
+
+  it('says why it was closed for a tool too many, and never starts that agent again', async () => {
+    const reason = 'Claude reports more tools than this chat may have: Bash'
+    saveConversation()
+    const sessionId = await running(undefined, { access })
+    await vi.waitFor(async () => expect((await read(sessionId)).state).not.toBe('starting'))
+    const child = rig.host.collaboratorsForTests().sessions.get(sessionId)?.child
+    if (!child?.generation) {
+      throw new Error('The chat has no agent.')
+    }
+    await rig.host.handleAdapterEvent({
+      type: 'ended',
+      sessionId,
+      reason,
+      failure: agentSessionFailureFact('extraToolsOffered', {
+        detail: { text: reason, audience: 'log' }
+      }),
+      cause: 'unexpected-exit',
+      fence: child.fence,
+      acquisitionGeneration: child.generation
+    })
+    await restart()
+
+    const refusal = { code: 'access_unsupported', reason }
+    expect(await read(sessionId)).toMatchObject({ state: 'ended', refusal })
+    expect(await goOn(sessionId)).toEqual({ status: 'refused', ...refusal })
+    await write(sessionId, 'Go on')
+    await vi.waitFor(async () => {
+      const { submissions } = await rig.host.journalSnapshot(sessionId)
+      expect(submissions.at(-1)?.rejection).toMatchObject({
+        kind: 'extraToolsOffered',
+        detail: { text: reason }
+      })
+    })
+    expect(rig.adapter.acquire).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes no message that would change its mode', async () => {
+    const sessionId = await running(undefined, { access })
+    expect(await write(sessionId, 'Plan it', { interactionMode: 'plan' })).toMatchObject({
+      ok: false,
+      refusal: { details: { reason: 'limitedChat' } }
+    })
+    expect(await write(sessionId, 'Go on', { interactionMode: 'default' })).toMatchObject({
+      ok: true
+    })
+  })
+
+  it('starts beside project settings that Claude will not read', async () => {
+    mkdirSync(join(rig.root, 'workspace', '.claude'), { recursive: true })
+    writeFileSync(
+      join(rig.root, 'workspace', '.claude', 'settings.json'),
+      JSON.stringify({ sandbox: {} })
+    )
+    expect(await start({ access })).toMatchObject({ status: 'started' })
   })
 
   it('is refused where Claude signs in through the settings of the person', async () => {

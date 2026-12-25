@@ -17823,6 +17823,7 @@
         "claudeAccountFolderMissing": "Falta la carpeta de la cuenta de Claude seleccionada. Vuelva a iniciar sesión en ella o elija otra cuenta.",
         "chatLimitReached": "Este chat se inició con un límite de tiempo o de coste y no puede continuar.",
         "isolationUnavailable": "Este chat funciona sin tus propios ajustes y Quirky no puede iniciarlo así aquí.",
+        "extraToolsOffered": "{{agent}} ofreció herramientas que este chat de solo lectura no puede tener, así que Quirky lo cerró.",
         "claudeAccountSetupFailed": "No se pudo configurar la cuenta de Claude seleccionada. Vuelva a intentarlo o elija otra cuenta.",
         "agentCommandNotRunnable": "{{agent}}: el Comando en Ajustes → Agentes debe ser la ruta o el nombre de un programa que Quirky pueda encontrar, sin argumentos ni variables. Cámbielo o restablézcalo con Reiniciar.",
         "runtimeNotInstalled": "{{agent}} no está instalado en el equipo que ejecuta este chat. Instálelo desde el chat en una versión actual de Quirky.",

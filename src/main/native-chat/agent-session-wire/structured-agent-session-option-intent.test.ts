@@ -48,23 +48,25 @@ function pickPermissionMode(held: Pick<AgentSessionRecord, 'peerOf' | 'launchBou
 
 describe('permission mode pick on a chat held to reading', () => {
   it.each([
-    ['live peer', { peerOf: PEER_OF }, 'A consulted peer is always read-only'],
+    ['live peer', { peerOf: PEER_OF }, 'A consulted peer is always read-only', 'optionRejected'],
     [
       'retired peer',
       { peerOf: { ...PEER_OF, retiredAt: 5 } },
-      'A consulted peer is always read-only'
+      'A consulted peer is always read-only',
+      'optionRejected'
     ],
     [
       'read-only chat',
       { launchBounds: { v: 1, isIsolated: true, access: 'read-only' } },
-      'This chat is always read-only'
+      'This chat is always read-only',
+      'limitedChat'
     ]
-  ] as const)('refuses it on a %s and records nothing', async (_state, held, message) => {
+  ] as const)('refuses it on a %s and records nothing', async (_state, held, message, reason) => {
     const { outcome, store, ctx } = pickPermissionMode(held)
 
     await expect(outcome).resolves.toMatchObject({
       ok: false,
-      refusal: { message }
+      refusal: { message, details: { reason } }
     })
     expect(store.replaceSessionOptions).not.toHaveBeenCalled()
     expect(ctx.publish).not.toHaveBeenCalled()

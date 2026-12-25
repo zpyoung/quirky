@@ -17,7 +17,10 @@ import {
   structuredAgentSessionPickReply
 } from './structured-agent-session-pick-reply'
 import { pickAgentSessionOption } from '../../runtime/agent-session-record-options'
-import { isAgentSessionRefusalError } from '../../../shared/agent-session-wire-refusals'
+import {
+  isAgentSessionRefusalError,
+  type AgentSessionWireRefusal
+} from '../../../shared/agent-session-wire-refusals'
 import { limitedAgentSessionRefusal } from './structured-agent-session-limits'
 import { readOnlyHoldOf } from '../read-only-session-gate'
 
@@ -58,6 +61,28 @@ export function structuredAgentSessionOptionOverridesRefusal(
       )
 }
 
+/** Another mode for a session held to reading; null for any other. */
+export function readOnlyModeRefusal(
+  record: Parameters<typeof readOnlyHoldOf>[0]
+): AgentSessionWireRefusal | null {
+  switch (readOnlyHoldOf(record)) {
+    case 'consult-peer':
+      return refuse(
+        'agent_session_operation_invalid',
+        { reason: 'optionRejected' },
+        'A consulted peer is always read-only'
+      )
+    case 'read-only-chat':
+      return refuse(
+        'agent_session_operation_invalid',
+        { reason: 'limitedChat' },
+        'This chat is always read-only'
+      )
+    case null:
+      return null
+  }
+}
+
 /** Records a pick for the next start. Only a key the provider would accept is kept, and only a
  *  value the chat's model runs; a model pick drops an inherited effort or Fast it doesn't. */
 export async function recordStructuredAgentSessionOptionIntent(
@@ -83,26 +108,16 @@ export async function recordStructuredAgentSessionOptionIntent(
       )
     }
   }
-  const hold = readOnlyHoldOf(record)
-  if (
-    hold &&
-    (input.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID ||
-      input.key === AGENT_SESSION_INTERACTION_MODE_OPTION_ID)
-  ) {
-    return {
-      ok: false,
-      refusal: refuse(
-        'agent_session_operation_invalid',
-        { reason: 'optionRejected' },
-        hold === 'consult-peer'
-          ? 'A consulted peer is always read-only'
-          : 'This chat is always read-only'
-      )
-    }
-  }
-  const limited = input.key === 'model' ? limitedAgentSessionRefusal(record) : null
-  if (limited) {
-    return { ok: false, refusal: limited }
+  const isMode =
+    input.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID ||
+    input.key === AGENT_SESSION_INTERACTION_MODE_OPTION_ID
+  const fixed = isMode
+    ? readOnlyModeRefusal(record)
+    : input.key === 'model'
+      ? limitedAgentSessionRefusal(record)
+      : null
+  if (fixed) {
+    return { ok: false, refusal: fixed }
   }
   const models = await savedAgentSessionCatalogModels(deps, record.provider, sessionId)
   let options: Readonly<Record<string, string>>

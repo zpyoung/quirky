@@ -7,6 +7,7 @@ import {
   type AgentSessionLaunchBounds,
   type AgentSessionLimitEnd
 } from '../../../shared/agent-session-launch-bounds'
+import { providerDiagnostic, withProviderDiagnostic } from '../../../shared/agent-session-failure'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session-queued-submission'
 import type { AgentSessionRecord } from '../../../shared/agent-session-record'
 import { agentSessionSpend } from '../../../shared/agent-session-spend'
@@ -46,11 +47,25 @@ export async function recordAgentSessionLimitEnd(
   })
 }
 
+/** Saves which tools a read-only chat's agent had too many, so no later start pays for it again. */
+export async function recordAgentSessionToolsProblem(
+  store: Pick<AgentSessionRecordStore, 'transitionHandoff'>,
+  sessionId: string,
+  problem: string
+): Promise<void> {
+  await store.transitionHandoff(sessionId, (record) => {
+    const bounds = readAgentSessionLaunchBounds(record)
+    return bounds === null || bounds === 'unreadable' || bounds.access === undefined
+      ? record
+      : { ...record, launchBounds: { ...bounds, toolsProblem: problem.slice(0, 1000) } }
+  })
+}
+
 type LimitJournal = Pick<AgentSessionJournal, 'snapshot' | 'submissions'>
 
 /** Why a limited chat can't go on. */
 export type AgentSessionLimitProblem = {
-  code: 'limit_reached' | 'spend_unknown'
+  code: 'limit_reached' | 'spend_unknown' | 'access_unsupported'
   message: string
   /** The time ran out before the chat used anything, so no stop has recorded it. */
   isUnusedAtDeadline?: true
@@ -61,6 +76,9 @@ export function limitedAgentSessionAllowance(
   bounds: AgentSessionLaunchBounds,
   journal: LimitJournal
 ): { budgetUsd: number | undefined } | { problem: AgentSessionLimitProblem } {
+  if (bounds.toolsProblem) {
+    return { problem: { code: 'access_unsupported', message: bounds.toolsProblem } }
+  }
   const reached = (message: string) => ({ problem: { code: 'limit_reached' as const, message } })
   if (bounds.endedBy === 'cost' || bounds.endedBy === 'time') {
     return reached(`This chat was ended by its ${bounds.endedBy} limit.`)
@@ -118,6 +136,13 @@ export async function admitLimitedAgentSessionStart(
   }
   const allowance = limitedAgentSessionAllowance(bounds, await openJournal())
   if ('problem' in allowance) {
+    if (allowance.problem.code === 'access_unsupported') {
+      const { message } = allowance.problem
+      throw new AgentSessionPreSpawnError(
+        withProviderDiagnostic(new Error(message), providerDiagnostic(message, 'log')),
+        { reason: 'extraToolsOffered' }
+      )
+    }
     if (allowance.problem.isUnusedAtDeadline) {
       await recordAgentSessionLimitEnd(deps.store, record.sessionId, 'time')
     }

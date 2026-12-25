@@ -545,6 +545,8 @@ With `sessions.chats@1`:
   can't pass one. Nobody but the person answers its questions and permission requests, so it
   stays `waiting` until they do.
 - `title` can be read by other agents. Don't put anything in it that the agent shouldn't know.
+- The `systemPrompt` and `prompt` together can't start with a slash, because agents read that as a
+  command. Such a start is refused with `launch_failed`.
 - Repeating a start tells you in `promptDelivered: false` that the agent never received its
   prompt, as when Quirky quit before handing it over. Quirky doesn't send it again.
 - `ctx.sessions.readChat({ projectKey, sessionId })` reads a chat that your plugin started in
@@ -616,23 +618,28 @@ chat anything it must not find out.
 
 With `sessions.readOnly@1`, `startChat` also takes `access: 'read-only'`, for a chat that only
 reads, such as a judge. Everything above holds for it too, with or without `isolation`, so it is
-refused with `access_unsupported` in the same cases. Beyond that:
+refused with `access_unsupported` in the same cases, except that the project's settings don't
+matter: it never reads them. Beyond that:
 
 - Only Claude can. Every other agent is refused with its reason.
 - Claude has the tools `Read`, `Grep` and `Glob` and no other: no shell, edits, subagents, skills or
   questions. Every other call is denied at once, whatever the person's permission mode, and nobody
-  is asked. The chat always shows the mode "Ask", which can't be changed.
+  is asked. The chat always shows the mode "Ask", which can't be changed. Claude's own slash
+  commands are off too, `/compact` included, because some write files or settings.
 - The three tools open files in the chat's own folder only, with links resolved. That is the
   workspace, also when it is a folder without Git. Deny rules for the rest of the home folder,
-  Quirky's own files and the repository's other worktrees back this up.
+  Quirky's own files and the repository's other worktrees back this up. They leave out a link that
+  leads to the workspace, because Claude would then deny the workspace too.
 - Claude reads no settings at all, so also none of the project's settings and instructions. It is
   told that the session is read-only and to answer from what it has. Put what it needs in the
   prompt or in the folder.
 - Quirky compares the tools that Claude reports at each turn with those three. If there is any
-  other, the chat is closed. Claude reports them only once it has the prompt, so it can have begun
-  to answer. A Claude without `Grep` or `Glob` goes on with what it has.
+  other, the chat is closed for good. Claude reports them only once it has the prompt, so it can
+  have begun to answer. `readChat` then has a `refusal` that names the tools: don't use that answer.
+  `continueChat` is refused with `access_unsupported`. Repeating `startChat` still gives you the
+  chat. A Claude without `Grep` or `Glob` goes on with what it has.
 - A person can write in the chat, and so can your plugin with `continueChat`. It stays read-only,
-  also after a restart.
+  also after a restart. A fork of it is read-only too, but has none of its limits.
 - It takes `limits` and a `leaseId` like any other chat. A repeat must ask for the same `access`.
 - It runs on this Mac only. In a workspace on a remote host the start is refused with
   `peer_offline`. An older Quirky refuses a plugin that requires `sessions.readOnly@1`.
@@ -658,7 +665,8 @@ sends one more message in a chat that your plugin started in that project with `
   answers a question or a permission request.
 - `costMicros` needs `sessions.limits@1`. It is a new, lower total for the whole chat. A higher one
   is refused with `limit_raised`, and the deadline never moves. To lower it, Quirky first ends an
-  agent that still runs. `limit_reached` and `spend_unknown` say why a limited chat can't go on.
+  agent that still runs. `limit_reached` and `spend_unknown` say why a limited chat can't go on, and
+  `access_unsupported` why a read-only one can't.
 - `stop` waits for a message that is being sent, so that message can't start the agent again.
 - The same `operationId` sends one message, also after a restart, and is refused with another
   message. On a repeat, `promptDelivered: false` means that the agent never received it. Quirky

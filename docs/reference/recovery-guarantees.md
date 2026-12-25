@@ -127,7 +127,8 @@ isn't. A version of Quirky that can't read this on the record doesn't start the 
 A chat started with `sessions.readOnly@1` says that on its record too, from the first write, and each start
 gives its agent only the tools that read. A version of Quirky that knows `sessions.isolated@1` or
 `sessions.limits@1` but not this doesn't start the chat. An older one starts it as an ordinary chat in "Ask"
-if a person writes in it.
+if a person writes in it. If the agent came with other tools, that is saved before its process is let go, so
+nothing starts it again, also after a restart.
 **Test**: [plugin-chat-read-only.test.ts](../../src/main/plugins/plugin-chat-read-only.test.ts).
 
 A message that a plugin sends with `sessions.continue@1` gets its ID in `plugin-chat-continues.json` before it is

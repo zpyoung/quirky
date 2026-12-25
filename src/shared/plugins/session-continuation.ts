@@ -34,6 +34,7 @@ export const sessionContinueChatResult = z.discriminatedUnion('status', [
       'lease_denied',
       'peer_offline',
       'limit_raised',
+      'access_unsupported',
       'continue_failed'
     ]),
     reason: z.string().min(1).max(1000)

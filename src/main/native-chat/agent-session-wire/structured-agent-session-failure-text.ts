@@ -44,7 +44,8 @@ const TYPED_START_REFUSALS = [
   'agentCommandNotRunnable',
   'runtimeNotInstalled',
   'chatLimitReached',
-  'isolationUnavailable'
+  'isolationUnavailable',
+  'extraToolsOffered'
 ] as const satisfies readonly (AgentSessionFailureKind &
   AgentSessionRefusalReason<'agent_session_operation_invalid'>)[]
 

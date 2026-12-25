@@ -1,3 +1,4 @@
+import { providerDiagnostic, withProviderDiagnostic } from '../../shared/agent-session-failure'
 import { configuredClaudePermissionMode } from './claude-plan-approval-mode'
 import {
   AgentSessionAcquisitionRefusal,
@@ -122,7 +123,10 @@ export async function acquireClaudeSession({
         callbacks.handleExit(
           sessionId,
           attempt,
-          new AgentSessionAcquisitionRefusal(toolsProblem, 'isolationUnavailable')
+          withProviderDiagnostic(
+            new AgentSessionAcquisitionRefusal(toolsProblem, 'extraToolsOffered'),
+            providerDiagnostic(toolsProblem, 'log')
+          )
         )
       )
       return

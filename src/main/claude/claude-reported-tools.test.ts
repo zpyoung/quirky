@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { installReadOnlySessionSource } from '../native-chat/read-only-session-gate'
+import { claudeReadOnlyCallRefusal } from './claude-isolated-tool-access'
 import type { ClaudeStructuredSessionEvent } from './claude-structured-session-adapter'
 import {
   acquired,
@@ -16,10 +18,18 @@ const init = (fields: object) => ({
   ...fields
 })
 
+const judge = claudeReadOnlyCallRefusal({
+  workspace: '/work/repo',
+  ownFolder: '/tmp/own',
+  claudeConfigDir: '/accounts/claude',
+  providerSessionId: PROVIDER_SESSION_ID,
+  isReadOnly: true
+})
+
 async function readOnlyClaude(isReadOnly = true) {
   const claude = fakeClaude()
   const events: ClaudeStructuredSessionEvent[] = []
-  await acquired(claude, isReadOnly ? { readOnlyCallRefusal: () => null } : {}, events)
+  await acquired(claude, isReadOnly ? { readOnlyCallRefusal: judge } : {}, events)
   const connection = claude.connections[0]
   if (!connection) {
     throw new Error('Expected a connection')
@@ -29,11 +39,15 @@ async function readOnlyClaude(isReadOnly = true) {
 
 describe('the tools Claude reports in a chat that only reads', () => {
   it.each([
-    { name: 'one tool more', tools: ['Read', 'Grep', 'Glob', 'Bash'] },
-    { name: 'a tool of a server', tools: ['Read', 'mcp__github__get_issue'] },
-    { name: 'an entry it cannot read', tools: ['Read', 7] },
-    { name: 'no list', tools: undefined }
-  ])('closes the chat for $name', async ({ tools }) => {
+    { name: 'one tool more', tools: ['Read', 'Grep', 'Glob', 'Bash'], reason: 'may have: Bash' },
+    {
+      name: 'a tool of a server',
+      tools: ['Read', 'mcp__github__get_issue'],
+      reason: 'mcp__github__get_issue'
+    },
+    { name: 'an entry it cannot read', tools: ['Read', 7], reason: 'non-string' },
+    { name: 'no list', tools: undefined, reason: 'does not report' }
+  ])('closes the chat for $name, and names it', async ({ tools, reason }) => {
     const { connection, events } = await readOnlyClaude()
 
     connection.handlers.onMessage?.(init({ tools }))
@@ -43,7 +57,10 @@ describe('the tools Claude reports in a chat that only reads', () => {
         expect.objectContaining({
           type: 'ended',
           cause: 'unexpected-exit',
-          failure: expect.objectContaining({ kind: 'isolationUnavailable' })
+          failure: {
+            kind: 'extraToolsOffered',
+            detail: { audience: 'log', text: expect.stringContaining(reason) }
+          }
         })
       )
     )
@@ -66,5 +83,29 @@ describe('the tools Claude reports in a chat that only reads', () => {
     connection.handlers.onMessage?.(init({ tools: ['Read', 'Bash'] }))
     await tick()
     expect(connection.closeCount).toBe(0)
+  })
+})
+
+describe('the calls Claude asks about in a chat that only reads', () => {
+  afterEach(() => installReadOnlySessionSource(null))
+
+  it('are judged by the launch of that chat', async () => {
+    installReadOnlySessionSource(() => ({
+      launchBounds: { v: 1, isIsolated: true, access: 'read-only' }
+    }))
+    const { connection } = await readOnlyClaude()
+    const behavior = async (tool: string, input: Record<string, unknown>) =>
+      (
+        await connection.handlers.canUseTool?.(tool, input, {
+          requestId: 'request-1',
+          toolUseID: 'tool-1',
+          signal: new AbortController().signal
+        })
+      )?.behavior
+
+    expect(await behavior('Read', { file_path: '/work/repo/a.ts' })).toBe('allow')
+    expect(await behavior('Read', { file_path: '/work/other/a.ts' })).toBe('deny')
+    expect(await behavior('Bash', { command: 'ls' })).toBe('deny')
+    expect(await behavior('Write', { file_path: '/work/repo/a.ts' })).toBe('deny')
   })
 })

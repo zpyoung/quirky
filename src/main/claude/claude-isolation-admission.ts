@@ -74,6 +74,8 @@ export async function admitClaudeIsolation(input: {
   claudeConfigDir: string
   /** Absent when no workspace is chosen yet, so only the person's side is read. */
   workspace?: string
+  /** False for a chat that only reads: Claude then reads none of the project's settings. */
+  readsProjectSettings: boolean
   env?: Readonly<Record<string, string>>
 }): Promise<ClaudeIsolationAdmission> {
   const refuse = (reason: string) => ({ isAdmitted: false as const, reason })
@@ -87,7 +89,8 @@ export async function admitClaudeIsolation(input: {
   if (input.workspace && isPathInsideOrEqual(input.workspace, homedir())) {
     return refuse(HOLDS_HOME)
   }
-  const projectFolder = input.workspace && join(input.workspace, '.claude')
+  const projectFolder =
+    input.readsProjectSettings && input.workspace && join(input.workspace, '.claude')
   const personal = [
     join(input.claudeConfigDir, 'settings.json'),
     ...(projectFolder ? [join(projectFolder, 'settings.local.json')] : [])

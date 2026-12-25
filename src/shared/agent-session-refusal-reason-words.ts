@@ -124,6 +124,7 @@ const REASON_WORDS = {
     runtimeNotInstalled: { fact: 'runtimeNotInstalled', action: 'actFirst' },
     chatLimitReached: { fact: 'chatLimitReached', action: 'goElsewhere' },
     isolationUnavailable: { fact: 'isolationUnavailable', action: 'goElsewhere' },
+    extraToolsOffered: { fact: 'extraToolsOffered', action: 'hostFinding' },
     attachFailed: codeWords('retry')
   },
   agent_session_ownership_unknown: {

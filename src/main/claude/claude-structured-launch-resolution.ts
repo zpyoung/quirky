@@ -404,7 +404,9 @@ export function claudeStructuredLaunchPart(
             ...configured.extraArgs,
             ...CLAUDE_STRUCTURED_BASE_OPTIONS.extraArgs,
             ...permission.extraArgs,
-            ...thinkingDisplayArgs
+            ...thinkingDisplayArgs,
+            // Claude runs its own commands without a tool call, and some write files or settings.
+            ...(hold === 'read-only-chat' ? { 'disable-slash-commands': null } : {})
           },
           // Claude owns where a resumed conversation continues; the stored leaf is Quirky's bookkeeping.
           ...(resumesTranscript

@@ -17828,6 +17828,7 @@
         "claudeAccountFolderMissing": "所选 Claude 账户的文件夹不存在。请重新登录该账户或选择其他账户。",
         "chatLimitReached": "此聊天启动时设置了时间或费用上限，无法继续。",
         "isolationUnavailable": "此聊天不使用你自己的设置运行，而 Quirky 无法在这里以这种方式启动它。",
+        "extraToolsOffered": "{{agent}} 提供了此只读聊天不允许使用的工具，因此 Quirky 已将其关闭。",
         "claudeAccountSetupFailed": "无法设置所选 Claude 账户。请重试或选择其他账户。",
         "agentCommandNotRunnable": "{{agent}} 在设置 → 智能体中的命令必须是 Quirky 能找到的程序路径或名称，且不能包含参数或变量。请修改或重置。",
         "runtimeNotInstalled": "运行此聊天的计算机上未安装 {{agent}}。请在最新版本的 Quirky 中从聊天里安装。",

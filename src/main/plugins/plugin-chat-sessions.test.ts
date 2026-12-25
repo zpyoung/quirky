@@ -265,6 +265,14 @@ describe('sessions.startChat', () => {
     expect(rig.store.listRecords()).toEqual([])
   })
 
+  it('starts nothing for a prompt that the agent would run as its own command', async () => {
+    expect(await start({ prompt: ' /config verbose=true' })).toMatchObject({
+      status: 'refused',
+      code: 'launch_failed'
+    })
+    expect(rig.adapter.acquire).not.toHaveBeenCalled()
+  })
+
   it('refuses an agent that the person turned off', async () => {
     expect(await start({ agent: 'claude' })).toMatchObject({ code: 'agent_unavailable' })
   })

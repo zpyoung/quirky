@@ -149,6 +149,19 @@ describe('agentSession.fork through the real create', () => {
     expect(publishTab).toHaveBeenCalledWith(expect.objectContaining({ sessionId }))
   })
 
+  it('keeps a fork of a read-only chat read-only, without the limits of the first', async () => {
+    await attachSource()
+    const held = { v: 1, isIsolated: true, access: 'read-only' } as const
+    await rig.store.transitionHandoff(SESSION, (record) => ({
+      ...record,
+      launchBounds: { ...held, costMicros: 5_000_000, deadlineAt: 1 }
+    }))
+
+    const copy = forkedSessionId(await fork())
+
+    expect(rig.store.getRecord(copy)?.launchBounds).toEqual(held)
+  })
+
   it('copies decisions as history: neither copy takes an answer, and the original still does', async () => {
     await attachSource()
     const decision = INTERACTIVE_VIEW_EXAMPLES.action

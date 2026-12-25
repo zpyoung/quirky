@@ -100,7 +100,12 @@ export async function claudeIsolatedLaunch(input: {
 }> {
   const { sessionId, workspace, claudeConfigDir, providerSessionId, dataDirectory, isReadOnly } =
     input
-  const admission = await admitClaudeIsolation({ claudeConfigDir, workspace, env: input.env })
+  const admission = await admitClaudeIsolation({
+    claudeConfigDir,
+    workspace,
+    readsProjectSettings: !isReadOnly,
+    env: input.env
+  })
   if (!admission.isAdmitted) {
     throw claudeIsolationRefused(admission.reason)
   }

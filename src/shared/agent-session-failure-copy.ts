@@ -82,6 +82,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
   chatLimitReached: "This chat was started with a time or cost limit and can't continue.",
   isolationUnavailable:
     "This chat runs without your own settings, and Quirky can't start it that way here.",
+  extraToolsOffered:
+    '{{agent}} offered tools that this read-only chat may not have, so Quirky closed it.',
   chooseClaudeAccount: 'Choose or add one in Claude Accounts settings.',
   chooseClaudeAccountThenRunCommand:
     'Choose or add one in Claude Accounts settings, then run /{{command}} again.',

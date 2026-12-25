@@ -26,6 +26,7 @@ export async function chatAccessProblem(
   }
   const admission = await admitClaudeIsolation({
     claudeConfigDir: home.path,
+    readsProjectSettings: !isReadOnly,
     ...(workspace ? { workspace } : {})
   })
   return admission.isAdmitted ? null : admission.reason

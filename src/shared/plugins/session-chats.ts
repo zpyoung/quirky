@@ -75,6 +75,13 @@ export const sessionReadChatResult = z.discriminatedUnion('found', [
     }),
     /** Null for a chat started without limits. */
     limits: sessionLimitStateSchema.nullable(),
+    /** Why Quirky closed the chat for good: its agent had other tools than `access` allows. */
+    refusal: z
+      .strictObject({
+        code: z.literal('access_unsupported'),
+        reason: z.string().min(1).max(1000)
+      })
+      .optional(),
     /** Something besides the plugin's first prompt and `continueChat` messages was sent. */
     hasOtherMessages: z.boolean()
   })

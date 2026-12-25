@@ -65,6 +65,7 @@ export async function readPluginChat(
       (await structuredAgentSessionLaunchPermission(host.deps, record)) ?? 'agent-default',
     cost,
     limits: chatLimits(record, cost),
+    ...chatRefusal(record),
     hasOtherMessages:
       journal.submissions.some(({ clientMessageId }) => !ownMessages.has(clientMessageId)) ||
       clearedInto(record) !== null ||
@@ -112,6 +113,13 @@ function chatCost(
       !spend.isMissing &&
       submissions.every(({ dispatchState }) => dispatchState !== 'unknown')
   }
+}
+
+function chatRefusal(record: AgentSessionRecord): Pick<ReadChat, 'refusal'> {
+  const bounds = readAgentSessionLaunchBounds(record)
+  return bounds !== 'unreadable' && bounds?.toolsProblem
+    ? { refusal: { code: 'access_unsupported', reason: bounds.toolsProblem } }
+    : {}
 }
 
 function chatLimits(record: AgentSessionRecord, cost: ReadChat['cost']): ReadChat['limits'] {

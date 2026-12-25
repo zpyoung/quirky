@@ -3,6 +3,7 @@ import {
   type AgentSessionLaunchBounds
 } from '../../shared/agent-session-launch-bounds'
 import { createStructuredAgentSessionId } from '../../shared/structured-agent-session-create'
+import { isSlashCommandDraft } from '../../shared/native-chat-slash-commands'
 import { structuredAgentSessionSendBody } from '../../shared/structured-agent-session-send-mutation'
 import { SendBody } from '../../shared/rpc-contract/structured-agent-session-message-params'
 import type { SessionStartChatResult } from '../../shared/plugins/session-chats'
@@ -253,11 +254,14 @@ export function chatSessionLauncher(
     if (exposed) {
       return refuse('access_unsupported', exposed)
     }
-    const body = SendBody.safeParse(
-      structuredAgentSessionSendBody(request.wire.prompt?.text ?? '', [])
-    )
+    const prompt = request.wire.prompt?.text ?? ''
+    const body = SendBody.safeParse(structuredAgentSessionSendBody(prompt, []))
     if (!body.success) {
       return refuse('launch_failed', 'The prompt is empty or too large for a chat.')
+    }
+    // Claude runs its own commands without a tool call, so no permission or limit holds them.
+    if (isSlashCommandDraft(prompt)) {
+      return refuse('launch_failed', "A prompt can't start with a slash.")
     }
     const row: LaunchRow = recorded ?? {
       pluginKey,

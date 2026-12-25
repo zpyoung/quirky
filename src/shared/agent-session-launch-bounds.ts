@@ -11,8 +11,10 @@ const launchBounds = z
     endedBy: z.enum(['cost', 'time', 'app-closed']).optional(),
     /** Runs without the person's own settings and keys, at every start. */
     isIsolated: z.literal(true).optional(),
-    /** Only reads files of its own folder, at every start. Never without `isIsolated`. */
-    access: z.literal('read-only').optional()
+    /** Gets only tools that read, for its own folder, at every start. Never without `isIsolated`. */
+    access: z.literal('read-only').optional(),
+    /** Its agent came with other tools than `access` allows, so it never starts again. */
+    toolsProblem: z.string().min(1).max(1000).optional()
   })
   .refine(({ access, isIsolated }) => access === undefined || isIsolated === true)
 

@@ -145,6 +145,12 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         'components.native-chat.failureWords.isolationUnavailable',
         COPY.isolationUnavailable
       ),
+    extraToolsOffered: (values) =>
+      translate(
+        'components.native-chat.failureWords.extraToolsOffered',
+        COPY.extraToolsOffered,
+        values
+      ),
     agentCommandNotRunnable: (values) =>
       translate(
         'components.native-chat.failureWords.agentCommandNotRunnable',

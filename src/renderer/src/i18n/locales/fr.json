@@ -17949,6 +17949,7 @@
         "claudeAccountFolderMissing": "Le dossier du compte Claude sélectionné est introuvable. Reconnectez-vous à ce compte ou choisissez-en un autre.",
         "chatLimitReached": "Ce chat a été lancé avec une limite de temps ou de coût et ne peut pas continuer.",
         "isolationUnavailable": "Ce chat fonctionne sans vos propres réglages, et Quirky ne peut pas le lancer ainsi ici.",
+        "extraToolsOffered": "{{agent}} a proposé des outils auxquels ce chat en lecture seule n'a pas droit ; Quirky l'a donc fermé.",
         "claudeAccountSetupFailed": "Le compte Claude sélectionné n'a pas pu être configuré. Réessayez ou choisissez un autre compte.",
         "agentCommandNotRunnable": "{{agent}} : la Commande dans Paramètres → Agents doit être le chemin ou le nom d'un programme qu'Quirky peut trouver, sans arguments ni variables. Modifiez-la ou réinitialisez-la.",
         "runtimeNotInstalled": "{{agent}} n'est pas installé sur l'ordinateur qui exécute ce chat. Installez-le depuis le chat dans une version récente d'Quirky.",

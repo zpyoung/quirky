@@ -16,6 +16,10 @@ import { isSettledBackgroundTaskState } from '../../../../shared/native-chat-bac
 import { readAgentJournalTurn } from '../../../../shared/agent-session-turn-record'
 import { openPointIdentity } from '../../../../shared/consult/consult-journal-items'
 import type { StructuredAgentId } from '../../../../shared/agent-session-provider-handle'
+import {
+  isReadOnlyChat,
+  type AgentSessionLaunchBounds
+} from '../../../../shared/agent-session-launch-bounds'
 import type { AgentSessionRecord } from '../../../../shared/agent-session-record'
 import type {
   AgentSessionDormantSegment,
@@ -25,11 +29,22 @@ import {
   switchItemIdentity,
   type AgentJournalSwitchItem
 } from '../../../../shared/agent-session-switch-item'
+import type { AgentSessionFoundingSeed } from '../../agent-session-reservation-admission'
 import type { JournalReplacementItem } from '../../../native-chat/agent-session-journal/journal-epoch-replacement'
 import { settledForFork } from '../../../native-chat/consult/consult-session-lifecycle-hooks'
 import { cardSettledForFork } from '../../../native-chat/evidence-cards/forked-card'
 
 export const FORK_ITEM_IDENTITY = { provider: 'quirky', clientMessageId: 'fork' } as const
+
+/** A fork of a read-only chat is one too: whatever its agent read stays with tools that only read. */
+export function heldForkSeed(
+  source: AgentSessionRecord,
+  accountHome: AgentSessionFoundingSeed['accountHome'],
+  seed: AgentSessionFoundingSeed | undefined
+): AgentSessionFoundingSeed | undefined {
+  const launchBounds: AgentSessionLaunchBounds = { v: 1, isIsolated: true, access: 'read-only' }
+  return isReadOnlyChat(source) ? { accountHome, ...seed, launchBounds } : seed
+}
 
 export function forkOpeningItem(
   record: AgentSessionRecord,

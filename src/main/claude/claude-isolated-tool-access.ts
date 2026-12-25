@@ -50,6 +50,8 @@ const READING_TOOLS: ReadonlySet<string> = new Set(['Glob', 'Grep', 'LSP', 'Read
 const CONTROL_FILE = /(^|\/)\.git(\/|$)|^\.claude\/settings(\.local)?\.json$/i
 
 const GLOB_CHARACTERS = /[*?[\]{}()!]/
+/** Claude searches the folder above from the first of these on, also when it is part of a name. */
+const EXPANDED_CHARACTERS = /[*?[\]{}\\]/
 
 const filePaths = z.looseObject({
   file_path: z.string().optional(),
@@ -75,8 +77,15 @@ function absolutePath(cwd: string, path: string): string {
   return resolve(cwd, path.trim().replace(/^~(?=\/|$)/, homedir()))
 }
 
-/** The folder a glob starts in, or null when it could climb out of that folder again. */
-function globRoot(cwd: string, pattern: string): string | null {
+/** The folder a glob starts in, or null when it could climb out of that folder again. `known` are
+ *  folders whose own names are no pattern. */
+function globRoot(cwd: string, pattern: string, known: readonly string[] = []): string | null {
+  const start = known.find(
+    (folder) => pattern.trim().startsWith(`${folder}/`) && !EXPANDED_CHARACTERS.test(folder)
+  )
+  if (start) {
+    return globRoot(start, pattern.trim().slice(start.length + 1))
+  }
   const segments = pattern.trim().split('/')
   const first = segments.findIndex((segment) => GLOB_CHARACTERS.test(segment))
   const fixed = first === -1 ? segments : segments.slice(0, first)
@@ -86,7 +95,10 @@ function globRoot(cwd: string, pattern: string): string | null {
 }
 
 /** Every path a call names. Null when one can't be told. */
-function namedPaths({ tool_name, tool_input, cwd }: z.infer<typeof toolCall>): string[] | null {
+function namedPaths(
+  { tool_name, tool_input, cwd }: z.infer<typeof toolCall>,
+  workspace: string
+): string[] | null {
   const input = filePaths.safeParse(tool_input ?? {}).data
   if (!input) {
     return null
@@ -98,7 +110,8 @@ function namedPaths({ tool_name, tool_input, cwd }: z.infer<typeof toolCall>): s
     return paths
   }
   const glob = globInput.safeParse(tool_input).data
-  const root = glob && globRoot(glob.path ? absolutePath(cwd, glob.path) : cwd, glob.pattern)
+  const root =
+    glob && globRoot(glob.path ? absolutePath(cwd, glob.path) : cwd, glob.pattern, [workspace, cwd])
   return root ? [...paths, root] : null
 }
 
@@ -126,7 +139,7 @@ function isolatedCallRefusal(roots: ClaudeIsolatedRoots, call: unknown): string 
   if (!WORK_TOOLS.has(tool) || isAgentElsewhere) {
     return `This chat is isolated: it can't use ${isAgentElsewhere ? 'an agent elsewhere' : tool}.`
   }
-  const paths = namedPaths(parsed)
+  const paths = namedPaths(parsed, roots.workspace)
   if (!paths) {
     return outside
   }

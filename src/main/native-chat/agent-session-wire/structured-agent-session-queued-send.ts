@@ -6,6 +6,7 @@ import type { StructuredAgentSessionSendControl } from '../../../shared/structur
 import type { AgentJournalMessageItem } from '../../../shared/agent-session-journal-types'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-host-mutations'
 import { limitedAgentSessionRefusal } from './structured-agent-session-limits'
+import { readOnlyModeRefusal } from './structured-agent-session-option-intent'
 import { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-queued-messages'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
 
@@ -35,6 +36,10 @@ export async function runQueueableStructuredAgentSessionSend(
     if (refusal) {
       return { ok: false, refusal }
     }
+  }
+  const fixedMode = params.options?.interactionMode === 'plan' ? readOnlyModeRefusal(record) : null
+  if (fixedMode) {
+    return { ok: false, refusal: fixedMode }
   }
   // The queue decision runs first: a capable send while the session owes work (a
   // /compact included — it is a queued message like any other) becomes a draft;

@@ -425,7 +425,11 @@ describe('a Claude launch that only reads', () => {
     )
     expect(options).not.toHaveProperty('plugins')
     expect(options).not.toHaveProperty('additionalDirectories')
-    expect(Object.keys(options.extraArgs ?? {})).toEqual(['replay-user-messages'])
+    // The second keeps Claude from running its own commands, such as one that saves its settings.
+    expect(Object.keys(options.extraArgs ?? {})).toEqual([
+      'replay-user-messages',
+      'disable-slash-commands'
+    ])
     expect(env).not.toHaveProperty('GITHUB_TOKEN')
     expect(env).not.toHaveProperty('PROJECT_KEY')
     expect(inheritsNoEnv).toBe(true)
@@ -458,6 +462,20 @@ describe('a Claude launch that only reads', () => {
     }
     expect(deny.filter((rule) => rule.includes(workspace))).toEqual([])
     expect(settingsOf(await launch()).permissions).not.toHaveProperty('deny')
+  })
+
+  it('starts whatever the settings of a project say that it does not read', async () => {
+    writeJson(join(workspace, '.claude', 'settings.json'), {
+      sandbox: { enabled: false },
+      permissions: { allow: ['WebFetch(domain:example.com)'] }
+    })
+    writeJson(join(workspace, '.claude', 'settings.local.json'), { apiKeyHelper: '/bin/key' })
+    expect((await readOnly()).options.settingSources).toEqual([])
+    writeFileSync(join(workspace, '.claude', 'settings.json'), '{ broken')
+    expect((await readOnly()).options.settingSources).toEqual([])
+
+    writeJson(join(configDir, 'settings.json'), { apiKeyHelper: '/bin/key' })
+    await expect(readOnly()).rejects.toMatchObject({ reason: 'isolationUnavailable' })
   })
 
   it('works in a folder without Git', async () => {
@@ -509,6 +527,20 @@ describe('a Claude launch that only reads', () => {
       expect(await hookDecision(started, tool, input)).toBe('as usual')
       expect(readOnlyCallRefusal?.(tool, input)).toBeNull()
     }
+  })
+
+  it('searches its own folder by its full name, unless Claude would search another one', async () => {
+    const decisionIn = async (name: string) => {
+      workspace = join(home, name)
+      mkdirSync(join(workspace, 'src'), { recursive: true })
+      return hookDecision(await readOnly(), 'Glob', { pattern: `${workspace}/src/**/*.ts` })
+    }
+    expect(await decisionIn('Project (copy)!')).toBe('as usual')
+    expect(
+      await hookDecision(await readOnly(), 'Glob', { pattern: `${workspace}/*/../../**` })
+    ).toEqual(denied)
+    // Claude reads these as a pattern, which finds "my x" beside it.
+    expect(await decisionIn('my [x]')).toEqual(denied)
   })
 
   it('has no record that says read-only without isolated', () => {

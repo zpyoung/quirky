@@ -94,6 +94,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'chatLimitReached',
     /** The chat runs without the person's own settings, which isn't possible here. */
     'isolationUnavailable',
+    /** The agent of a read-only chat came with tools beyond the ones that read. */
+    'extraToolsOffered',
     /** The agent started, then Quirky could not open the chat's conversation for it. */
     'attachFailed'
   ],

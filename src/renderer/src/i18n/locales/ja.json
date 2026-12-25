@@ -17862,6 +17862,7 @@
         "claudeAccountFolderMissing": "選択した Claude アカウントのフォルダーが見つかりません。もう一度サインインするか、別のアカウントを選択してください。",
         "chatLimitReached": "このチャットは時間または費用の上限付きで開始されたため、続行できません。",
         "isolationUnavailable": "このチャットはご自身の設定を使わずに実行されますが、ここではその方法で開始できません。",
+        "extraToolsOffered": "{{agent}} が、この読み取り専用チャットでは使えないツールを提示したため、Quirky がチャットを閉じました。",
         "claudeAccountSetupFailed": "選択した Claude アカウントを設定できませんでした。もう一度試すか、別のアカウントを選択してください。",
         "agentCommandNotRunnable": "[設定] → [Agent] にある {{agent}} の [コマンド] には、Quirky が見つけられるプログラムのパスまたは名前を、引数や変数なしで指定する必要があります。変更するか、[リセット] してください。",
         "runtimeNotInstalled": "{{agent}} はこのチャットを実行しているコンピューターにインストールされていません。最新バージョンの Quirky でチャットからインストールしてください。",
