@@ -39,6 +39,10 @@ export async function analyzedWorkspace(
   if (!member) {
     return 'failed'
   }
+  // The owner can withdraw the last project while the running plugin still holds it.
+  if (scopes.length === 0) {
+    return 'not-granted'
+  }
   const catalog = approvedCatalog(await projectCatalog(), scopes)
   const repoOf = new Map(catalog.worktrees.map(({ id, repoId }) => [`worktree:${id}`, repoId]))
   const isMember = (workspaceId: string): boolean =>
