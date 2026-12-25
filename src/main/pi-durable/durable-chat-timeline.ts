@@ -21,6 +21,10 @@ type OpenRun = { run: number; requests: string[]; turn: string; isOpen: boolean 
 /** Said once at the start of every chat, because nothing else in it looks unlike a real agent. */
 export const PRACTICE_MODEL_NOTICE =
   'Practice agent. It calls no AI model: its answers are fixed text, and its edits only touch a file in its own session folder.'
+const approvedModelNotice = (model: string): string =>
+  `Practice agent with an approved AI model, ${model}. Its answers come from that model and its edits still only touch a file in its own session folder.`
+/** What providers add to a model's name to say which snapshot of it answered. */
+const SNAPSHOT_DATE = /^(?:[-@:]\d{4}-?\d{2}-?\d{2})?$/
 const NEW_CONVERSATION_NOTICE =
   'The agent cannot copy or rewind a saved session, so it started a new one from the messages above. Anything still running or waiting in the earlier one is not part of it.'
 
@@ -48,6 +52,8 @@ export class PiDurableChatTimeline {
       generation: string
       /** When the person sent a message this child took; undefined for one an earlier child took. */
       requestedAt: (request: string) => number | undefined
+      /** Why a run that failed did, when the host knows better than the worker's own words. */
+      modelFailure: () => string | null
       /** A run ended, and with it the cards its turn held. */
       onRunEnded: () => void
     }
@@ -63,15 +69,46 @@ export class PiDurableChatTimeline {
   }
 
   /** What a person has to know about a conversation this child has just started. */
-  announceConversation(): void {
+  announceConversation(model: string | null): void {
     const isContinuation =
       this.held(this.rowItemId('practice-model')) !== null ||
+      this.held(this.rowItemId('approved-model')) !== null ||
       this.held(agentJournalItemKey(FORK_ITEM_IDENTITY)) !== null
-    this.status(isContinuation ? `new-session:${this.deps.generation}` : 'practice-model', {
+    if (isContinuation) {
+      this.notice(`new-session:${this.deps.generation}`, NEW_CONVERSATION_NOTICE)
+    } else {
+      this.announceModel(model)
+    }
+  }
+
+  /** Whether fixed text or an AI model answers, said the first time each does in this chat. */
+  announceModel(model: string | null): void {
+    if (model === null) {
+      this.notice('practice-model', PRACTICE_MODEL_NOTICE)
+    } else {
+      this.notice('approved-model', approvedModelNotice(model))
+    }
+  }
+
+  /** Which model answered, as the provider itself names it, said once for each. */
+  noteModelUsed(id: string, destination: string, servedModel: string | null): void {
+    const model = id.slice(id.indexOf('/') + 1)
+    const isAsked =
+      servedModel?.startsWith(model) === true && SNAPSHOT_DATE.test(servedModel.slice(model.length))
+    this.status(`model-used:${id}:${destination}:${servedModel}`, {
       kind: 'status',
-      text: isContinuation ? NEW_CONVERSATION_NOTICE : PRACTICE_MODEL_NOTICE,
-      tone: 'warning'
+      text:
+        servedModel === null
+          ? `${destination} answered for ${id} without naming the model it used.`
+          : isAsked
+            ? `${destination} answered with ${servedModel}.`
+            : `You chose ${id}, but ${destination} says it answered with ${servedModel}.`,
+      ...(isAsked ? {} : { tone: 'warning' })
     })
+  }
+
+  private notice(item: string, text: string): void {
+    this.status(item, { kind: 'status', text, tone: 'warning' })
   }
 
   private event(event: PiDurableChatEvent): void {
@@ -205,7 +242,9 @@ export class PiDurableChatTimeline {
       const words = agentSessionFailureWords(
         agentSessionFailureFact('providerRejected', {
           detail: providerDiagnostic(
-            detail ?? `The run ended without an answer: ${reason}`,
+            (reason === 'model_error' ? this.deps.modelFailure() : null) ??
+              detail ??
+              `The run ended without an answer: ${reason}`,
             'person'
           )
         }),

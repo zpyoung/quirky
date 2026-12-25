@@ -362,7 +362,8 @@ in `command`.
 
 `pi-durable` runs an agent whose work is saved by the program itself, so it goes on after a killed worker, a
 crash or a restart. [Pi Durable](../../plugins/pi-durable/README.md) is the only agent on it. It is
-experimental, it is not bundled with Quirky, and it calls no AI model: its answers are fixed practice text.
+experimental and not bundled with Quirky. It calls no AI model until a person approves one on the host: its
+answers are fixed practice text.
 
 **Why it has its own driver.** ACP has no message id to look a lost message up by, cancels running work to
 steer, and drops an approval when the agent restarts. Adding private requests to ACP needs the same new
@@ -376,7 +377,7 @@ name. No host runs the agent through ACP or `pi-rpc` instead. If the driver goes
 stay readable, and any of them can continue with another agent.
 
 **Why one file.** The library installs 92 packages, 105 MB, over the 50 MB limit for a plugin's files. The plugin
-ships one 0.4 MB file, and the app depends on none of those packages. `command` must be a `./` path, so
+ships one 1.1 MB file, and the app depends on none of those packages. `command` must be a `./` path, so
 the approval covers the exact file that runs. The host runs it on its own runtime, without the
 tokens in your environment.
 
@@ -391,11 +392,20 @@ The program can't copy or rewind a saved session. After a fork or a rewind, Quir
 visible messages, and the chat says so. If the saved session is missing, the chat stays readable and refuses
 to go on.
 
+**Models.** The host that runs the chat holds the approved models, their keys and the spending record. The program
+holds none of them. It asks the host before every HTTP request, and the host answers with a loopback address and
+headers for that one attempt, or with a reason. The headers work once, and only with the effort and kind of
+request that were asked for. Quirky's [Mercury relay](../architecture/mercury-spend-limits.md)
+then adds the key on the way out. So no key is in the program, its environment, its database or its output, and
+a retry, a compaction or a child's request can't skip the spending check. A request for a model that isn't
+approved there is refused. It never falls back to another model or to the client's own sign-in. A program from
+before this can't ask, so its host refuses the model and says to update the plugin.
+[The plugin's README](../../plugins/pi-durable/README.md#use-an-ai-model) has the commands.
+
 **Not there yet.** The agent always has full access: it asks only about an edit whose outcome is unknown. Two
 things are left as extension points:
 
-- Asking before an edit, real models and sign-in belong in the program's model and approval steps. The host already
-  shows and answers its cards.
+- Asking before an edit belongs in the program's approval step. The host already shows and answers its cards.
 - Waiting for CI is in the program and its recovery suite, but no chat can start such a wait yet.
 
 ### Approving on a server
