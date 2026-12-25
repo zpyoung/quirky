@@ -2,7 +2,10 @@ import { stat } from 'node:fs/promises'
 import { isAbsolute, join, relative } from 'node:path'
 import { getSystemCodexHomePath } from '../codex/codex-home-paths'
 import { agentForksConversations, agentForksThroughChat } from '../../shared/agent-resume-argv'
-import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session-account-home'
+import {
+  isLegacyAgentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '../../shared/agent-session-account-home'
 import { selectedChatAccountHome } from '../../shared/agent-session-launched-account'
 import { agentSessionProviderHandleChainHead } from '../../shared/agent-session-provider-handle'
 import { pendingAgentSessionRewindFork } from '../../shared/agent-session-rewind'
@@ -81,7 +84,7 @@ export async function prepareStructuredChatCliFork(
   const metadata = record && structuredAgentRosterMetadata(record.provider)
   const head = record && agentSessionProviderHandleChainHead(record.providerHandleChain)
   // An account move leaves `record.accountHome` at the home the chat was created in.
-  const accountHome = record && (selectedChatAccountHome(record) ?? record.accountHome)
+  let accountHome = record && (selectedChatAccountHome(record) ?? record.accountHome)
   if (
     !host ||
     !record ||
@@ -157,10 +160,18 @@ export async function prepareStructuredChatCliFork(
       throw new Error('The saved conversation does not match this chat.')
     }
   } else {
-    const store = importer.conversationStore({ accountHome, launchEnv })
-    filePath = store
-      ? await importer.findTranscript({ providerSessionId, store, launchEnv, workspaceCwd: cwd })
-      : null
+    const findIn = async (home: AgentSessionAccountHome): Promise<string | null> => {
+      const store = importer.conversationStore({ accountHome: home, launchEnv })
+      return store
+        ? importer.findTranscript({ providerSessionId, store, launchEnv, workspaceCwd: cwd })
+        : null
+    }
+    filePath = await findIn(accountHome)
+    if (!filePath && accountHome !== record.accountHome) {
+      // Removing an account deletes its home; the created-in home can still hold the conversation.
+      accountHome = record.accountHome
+      filePath = await findIn(accountHome)
+    }
   }
   if (!filePath || !isAbsolute(filePath)) {
     throw new Error('This chat has no saved conversation to copy.')

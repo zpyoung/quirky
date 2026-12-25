@@ -122,14 +122,19 @@ it.each([
   {
     thread: 'started after the move, which only the new account holds',
     createdIn: ['codex-accounts', 'account-a', 'home'],
-    linkedFromOldHome: false
+    heldBy: ['current']
   },
   {
     thread: 'linked from the system home into the new account',
     createdIn: ['system'],
-    linkedFromOldHome: true
+    heldBy: ['old', 'current']
+  },
+  {
+    thread: 'left only in the created-in home after the new account was removed',
+    createdIn: ['system'],
+    heldBy: ['old']
   }
-])('opens a moved Codex chat in its current account: thread $thread', async (scenario) => {
+])('opens a moved Codex chat from the home that holds it: thread $thread', async (scenario) => {
   root = await mkdtemp(join(tmpdir(), 'chat-cli-fork-'))
   vi.stubEnv('QUIRKY_USER_DATA_PATH', root)
   const oldHome = join(root, ...scenario.createdIn)
@@ -150,7 +155,8 @@ it.each([
   ]
   const day = join('sessions', '2026', '10', '15')
   const rollout = join(day, 'rollout-2026-10-15-moved-conversation.jsonl')
-  for (const home of scenario.linkedFromOldHome ? [oldHome, currentHome] : [currentHome]) {
+  const holders = scenario.heldBy.map((home) => (home === 'old' ? oldHome : currentHome))
+  for (const home of holders) {
     await mkdir(join(home, day), { recursive: true })
     await writeFile(join(home, rollout), '{"saved":true}\n')
   }
@@ -158,13 +164,15 @@ it.each([
   const result = await prepareStructuredChatCliFork(request, (args) =>
     prepareLegacySharedCodexSessionResume(args, {
       isHostSystemDefaultRealHomeSelected: () => false,
-      getSelectedHostAccountCodexHomePath: () => currentHome
+      getSelectedHostAccountCodexHomePath: () =>
+        holders.includes(currentHome) ? currentHome : null
     })
   )
+  const expectedHome = holders.at(-1)!
   expect(result.cliForkSource).toMatchObject({
     sessionId: 'moved-conversation',
-    codexHome: currentHome,
-    filePath: join(currentHome, rollout)
+    codexHome: expectedHome,
+    filePath: join(expectedHome, rollout)
   })
 })
 
