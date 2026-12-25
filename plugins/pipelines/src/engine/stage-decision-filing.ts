@@ -115,15 +115,15 @@ export async function sendStageFiling(
     } else {
       state.status = stage.rounds ? 'in-round' : 'open'
       state.filing = null
+      if (kind === 'progress-stalled') {
+        withdrawEscalation(state)
+      }
     }
     latest.revision += 1
     latest.updatedAt = nowIso
     runs.commitRun(latest, expected)
   }
   if (filed.status !== 'filed') {
-    if (kind === 'progress-stalled') {
-      withdrawEscalation(runs, run, stage)
-    }
     throw new Error(`decision_refused:${filed.code}`)
   }
   return filed.decisionId

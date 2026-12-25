@@ -11,7 +11,7 @@ import { evaluateSkipCondition, type SkipFacts } from './skip-evaluator'
 import { stageAttemptCap } from './stage-attempt-cap'
 import { stageApprovalBody } from './stage-approval-text'
 import { fileStageDecision, recordFiledDecision } from './stage-decision-filing'
-import { consultStageReferee, stalledStageBody, withdrawEscalation } from './stage-referee'
+import { consultStageReferee, stalledStageBody } from './stage-referee'
 
 const LIAISON_MIRRORED_KINDS: Record<string, true> = {
   'pipeline-applied': true,
@@ -359,7 +359,6 @@ export async function commitGateEvaluation(deps: {
       )
     } catch (error) {
       console.error('Could not ask about a stalled stage', run.runId, stage.id, error)
-      withdrawEscalation(runs, run, stage)
     }
   }
   if (st.attempts >= cap) {

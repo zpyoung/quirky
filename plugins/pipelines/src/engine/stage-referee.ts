@@ -97,22 +97,12 @@ export async function consultStageReferee(
   return record
 }
 
-/**
- * For a card that was refused: the record must not say the owner was asked, and the stage goes on by
- * its limits. A request that is still saved will be sent again, so its record stands.
- */
-export function withdrawEscalation(
-  runs: PipelineRunStore,
-  run: PipelineRunRecord,
-  stage: PipelineStage
-): void {
-  const fresh = runs.getRun(run.projectKey, run.runId)
-  const state = fresh?.stages[stage.id]
-  const latest = state?.referee?.at(-1)
-  if (fresh && !state?.filing && latest?.effective?.action === 'escalate') {
+/** For a card that was refused: the record must not say the owner was asked. */
+export function withdrawEscalation({ referee }: StageRunState): void {
+  const latest = referee?.at(-1)
+  if (latest?.effective?.action === 'escalate') {
     latest.effective = null
     latest.veto = { reason: 'resource_unavailable', subject: null }
-    runs.commitRun(fresh, fresh.revision)
   }
 }
 
