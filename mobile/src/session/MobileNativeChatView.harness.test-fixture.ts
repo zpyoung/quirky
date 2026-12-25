@@ -56,6 +56,7 @@ export type Overrides = {
   peerSession?: Parameters<typeof MobileNativeChatView>[0]['peerSession']
   composerText?: string
   captureDraftClear?: Parameters<typeof MobileNativeChatView>[0]['captureDraftClear']
+  structuredComposer?: Parameters<typeof MobileNativeChatView>[0]['structuredComposer']
   itemSource?: ContextType<typeof MobileNativeChatItemSourceContext>
   agentUnavailable?: Parameters<typeof MobileNativeChatView>[0]['agentUnavailable']
 }
