@@ -57,6 +57,7 @@ const choose = (chosenId: string) => ({
   chosenId,
   incumbentId: null
 })
+const namedBy = { kind: 'user', id: 'owner' } as const
 const withdrawal = { kind: 'candidate-withdrawn', subject: B, at: 25 } as const
 const codesOf = (result: ReturnType<typeof freezeIntendedCandidate>) =>
   result.ok ? [] : result.reasons.map(({ code }) => code)
@@ -105,7 +106,9 @@ it('applies a withdrawal to frontiers and results that come after it', () => {
     expect(record.events).toEqual([withdrawal])
     expect([A, B].map((id) => standingOf(record, id))).toEqual(['frontier', 'withdrawn'])
     expect(
-      codesOf(freezeIntendedCandidate(records, key, { digest: seen, choice: choose(B) }, 32))
+      codesOf(
+        freezeIntendedCandidate(records, key, { digest: seen, choice: choose(B), namedBy }, 32)
+      )
     ).toContain('choice_no_longer_valid')
   }
   expect(current(late.key).record.previousDigest).toBeNull()
@@ -137,7 +140,7 @@ it('changes no frontier when one of them can not be replaced', () => {
 it('names one candidate for the record that was seen, and none for a replaced one', () => {
   const { key, digest: seen } = publish()
   const freeze = (shown: string, chosenId: string, now = 30) =>
-    freezeIntendedCandidate(records, key, { digest: shown, choice: choose(chosenId) }, now)
+    freezeIntendedCandidate(records, key, { digest: shown, choice: choose(chosenId), namedBy }, now)
 
   const named = freeze(seen, B)
   expect(named).toMatchObject({ ok: true, intended: { configurationDigest: B, frozenAt: 30 } })
@@ -145,7 +148,7 @@ it('names one candidate for the record that was seen, and none for a replaced on
   expect(codesOf(freeze(seen, C))).toEqual(['intended_already_frozen'])
 
   invalidateFrontiers(records, PROJECT, withdrawal)
-  expect(current(key).intended).toBeNull()
+  expect(current(key)).toMatchObject({ intended: null, isChoiceOutdated: true })
   expect(codesOf(freeze(seen, C))).toEqual(['frontier_replaced'])
   expect(codesOf(freeze(current(key).digest, B))).toContain('choice_no_longer_valid')
   expect(freeze(current(key).digest, C)).toMatchObject({ ok: true })

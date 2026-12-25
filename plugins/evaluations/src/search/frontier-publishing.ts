@@ -1,7 +1,26 @@
 import type { EvaluationVerdict } from '../evidence/evaluation-verdict'
+import type { ExperimentPlan } from '../experiments/experiment-plan'
 import type { EvaluationRecords } from '../records/evaluation-records'
-import { frontierEntriesFrom, type FrontierRules } from './frontier-records'
+import { frontierEntriesFrom, frontierRulesKey, type FrontierRules } from './frontier-records'
 import { publishFrontier } from './frontier-store'
+
+/** The floors and tolerances of an approved plan. `fixedAt` is when it was approved. */
+export function frontierRulesFrom(plan: ExperimentPlan, fixedAt: number): FrontierRules {
+  const rules = {
+    version: 1 as const,
+    id: 'rules',
+    basis: plan.basis,
+    nature: plan.nature,
+    origin: plan.origin,
+    metrics: plan.metrics
+      .filter(({ role }) => role !== 'observed')
+      .map(({ definition }) => definition),
+    constraints: plan.constraints,
+    minimumUnits: plan.minimumEvidence.units,
+    uncertainty: 'supported-only' as const
+  }
+  return { ...rules, id: `rules_${frontierRulesKey(rules).slice(0, 40)}`, fixedAt }
+}
 
 /** Call it in the transaction that saves the verdict. A repeat changes nothing. */
 export function publishSettled(

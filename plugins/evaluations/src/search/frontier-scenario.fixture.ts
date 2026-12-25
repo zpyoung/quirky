@@ -16,6 +16,7 @@ export const rules: FrontierRules = {
     resourceLimits: digest('6')
   },
   nature: 'measured',
+  origin: 'launched',
   metrics: [
     {
       ...metric,
@@ -56,6 +57,7 @@ export const entry = (
     evidenceDigest: digest('8'),
     basis: rules.basis,
     nature: 'measured',
+    origin: 'launched',
     outcome: 'eligible',
     startedAt: 6,
     decidedAt: 10,

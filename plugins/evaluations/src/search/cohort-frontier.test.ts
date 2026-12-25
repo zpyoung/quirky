@@ -58,7 +58,7 @@ const intend = (record: FrontierRecord, chosenId: string | null = B) => {
   const result = intendedCandidate(
     record,
     { mode: 'ask', order: [], chosenId, incumbentId: null },
-    30
+    { namedBy: { kind: 'user', id: 'owner' }, frozenAt: 30 }
   )
   return result.ok
     ? NAMES.get(result.intended.configurationDigest)

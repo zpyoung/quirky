@@ -132,6 +132,16 @@
         "internal": true
       },
       {
+        "id": "frontiers.read",
+        "title": "Read trade-offs between candidates",
+        "internal": true
+      },
+      {
+        "id": "frontiers.act",
+        "title": "Name or withdraw a candidate",
+        "internal": true
+      },
+      {
         "id": "job.tick",
         "title": "Follow pipeline runs",
         "internal": true
@@ -180,6 +190,14 @@
       },
       {
         "id": "outcomes.act",
+        "access": "project"
+      },
+      {
+        "id": "frontiers.read",
+        "access": "project"
+      },
+      {
+        "id": "frontiers.act",
         "access": "project"
       }
     ],

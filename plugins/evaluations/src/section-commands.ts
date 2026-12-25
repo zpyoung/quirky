@@ -1,5 +1,6 @@
 import type { Context } from '@quirky/plugin-sdk'
 import type { WithProjectDb } from './dataset/dataset-commands'
+import { changeFrontiers, readFrontiers } from './search/frontier-commands'
 
 /** Checks its own input and gives reasons through `answer`. */
 export type SectionCommand = (
@@ -23,7 +24,8 @@ export type BackgroundStep = {
 /** Each needs a command and a panel command of the same ID in the manifest. */
 export const SECTION_COMMANDS: Readonly<Record<string, SectionCommand>> = {
   // `experiments.read`, `experiments.act`
-  // `frontiers.read`, `frontiers.act`
+  'frontiers.read': readFrontiers,
+  'frontiers.act': changeFrontiers
 }
 
 /** The first one also needs the command `work.tick` and the job `evaluations.work` in the manifest. */
