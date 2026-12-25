@@ -3,12 +3,12 @@
 import { folderWorkspaceKey } from '../../shared/workspace-scope'
 import type { HarnessChat } from '../pi/harness-bridge/chat-capabilities'
 import type { PluginActionHost } from './plugin-avatar-actions'
-import { approvedCatalog } from './plugin-project-scopes'
+import { approvedCatalog, holdsProjectGrant } from './plugin-project-scopes'
 import type { PluginServiceOptions } from './plugin-service-options'
 
 /** The parts of the plugin service that answer a chat. */
 export type HarnessPluginHost = Omit<PluginActionHost, 'options'> & {
-  options: Pick<PluginServiceOptions, 'projectId' | 'projectCatalog'>
+  options: Pick<PluginServiceOptions, 'projectId' | 'projectCatalog' | 'projectGrants'>
 }
 
 /** The granted project or folder the chat's workspace belongs to now, for each plugin that reads. */
@@ -31,6 +31,9 @@ export async function readableScopes(
       continue
     }
     const scope = plugin.projectScopes?.find((key) => {
+      if (!holdsProjectGrant(plugin, key, host.options.projectGrants)) {
+        return false
+      }
       const { folders, worktrees } = approvedCatalog(identities, [key])
       return workspaceKind === 'folder'
         ? folders.some(({ id }) => folderWorkspaceKey(id) === workspace)
