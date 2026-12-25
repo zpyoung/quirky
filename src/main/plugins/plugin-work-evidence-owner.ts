@@ -162,21 +162,27 @@ export function workEvidenceOwner({ chats, traces }: WorkEvidenceSources): WorkE
   }
 
   return {
-    list: async ({ holding, ...query }) => {
+    list: async ({ holding, cursor, limit, ...query }) => {
       const source = await open(query)
       if (!source) {
         return null
       }
+      const rest = source.records
+        .map((record) => ({ id: `${CHAT}${record.sessionId}`, record }))
+        .filter(({ id }) => cursor === undefined || id > cursor)
+        .toSorted((left, right) => (left.id < right.id ? -1 : 1))
       const heads: { id: string; revision: string }[] = []
-      for (const record of source.records) {
+      // A revision takes several queries, so only those of this page are worked out.
+      for (const { id, record } of rest.slice(0, limit)) {
         const revision = source.revision(record)
         if (revision === null) {
           return null
         }
-        heads.push({ id: `${CHAT}${record.sessionId}`, revision })
+        heads.push({ id, revision })
       }
       return {
-        heads: heads.toSorted((left, right) => (left.id < right.id ? -1 : 1)),
+        heads,
+        cursor: heads.length < rest.length ? (heads.at(-1)?.id ?? null) : null,
         withheld: source.withheld,
         drop: source.readers?.settle(source.store, query.projectKey, holding) ?? [...holding]
       }

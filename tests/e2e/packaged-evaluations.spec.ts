@@ -189,15 +189,16 @@ test('the packed Evaluations plugin shows real runs, and pipelines run the same 
       'Last read completely:',
       { timeout: 30000 }
     )
-    const work = frame.getByRole('region', { name: 'Tasks', exact: true })
-    await expect(work.locator('tbody tr')).toHaveCount(2)
-    await expect(work).toContainText('Unknown: still running')
+    const work = frame.getByRole('region', { name: 'Tasks', exact: true }).locator('tbody tr')
+    const runningWork = work.filter({ hasText: 'Unknown: still running' })
+    await expect(work).toHaveCount(2)
+    await expect(runningWork).toHaveCount(1)
     await expect(frame.getByRole('region', { name: 'Observed together' })).toContainText(
       'Not the result of an experiment.'
     )
     await captureThemes('evaluations-work', async () => {
       await press('Verified work')
-      await expect(work).toContainText('Unknown: still running')
+      await expect(runningWork).toHaveCount(1)
     })
 
     await press('Datasets')

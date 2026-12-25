@@ -10,7 +10,9 @@ const reviewRow = z.object({ place: z.string().nullable(), session: z.string().n
  * Such a folder can be opened in another project too. The ID of a folder workspace names no path, so
  * a person's attempt in one can't be told from other work.
  */
-export function evaluationChats({ db }: EvaluationsDb): (record: HeldRecord) => boolean {
+export function evaluationChats({
+  db
+}: EvaluationsDb): (record: Pick<HeldRecord, 'run'>) => boolean {
   const folders = db
     .prepare('SELECT path, host_workspace_id AS place FROM dataset_workspaces')
     .all()

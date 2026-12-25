@@ -9,8 +9,20 @@ const DELIVERIES: Delivery[] = ['merged', 'accepted', 'open', 'closed', 'reverte
 const countOf = <T>(items: readonly T[], matches: (item: T) => boolean): number =>
   items.filter(matches).length
 
+const DELIVERED = new Set<Delivery>(['merged', 'accepted', 'reverted'])
+
+/** Without a delivery that someone follows nobody could have seen a defect, which isn't none. */
+function countEscaped(tasks: readonly WorkTask[], isFollowed: boolean) {
+  const found = countOf(tasks, ({ escaped }) => escaped.length > 0)
+  const clear = countOf(
+    tasks,
+    ({ escaped, delivery }) => escaped.length === 0 && isFollowed && DELIVERED.has(delivery)
+  )
+  return { found, known: found + clear, unknown: tasks.length - found - clear }
+}
+
 /** Every task is in the denominator, whatever is missing about it. */
-export function measureTasks(tasks: readonly WorkTask[]) {
+export function measureTasks(tasks: readonly WorkTask[], isFollowed: boolean) {
   const states = {
     verified: countOf(tasks, ({ state }) => state === 'verified'),
     failed: countOf(tasks, ({ state }) => state === 'failed'),
@@ -32,7 +44,7 @@ export function measureTasks(tasks: readonly WorkTask[]) {
       failed: countOf(tasks, ({ firstPass }) => firstPass === false),
       unknown: countOf(tasks, ({ firstPass }) => firstPass === null)
     },
-    escaped: countOf(tasks, ({ escaped }) => escaped.length > 0),
+    escaped: countEscaped(tasks, isFollowed),
     deliveries: DELIVERIES.map((name) => ({
       name,
       tasks: countOf(tasks, ({ delivery }) => delivery === name)
@@ -79,7 +91,11 @@ function grouped<Item, Name>(items: readonly Item[], nameOf: (item: Item) => Nam
 }
 
 /** What was seen together. Nobody assigned it at random, so it never shows an effect. */
-function associations(tasks: readonly WorkTask[], records: readonly HeldRecord[]) {
+function associations(
+  tasks: readonly WorkTask[],
+  records: readonly HeldRecord[],
+  isFollowed: boolean
+) {
   const names = new Map(
     records.flatMap(({ configurations }) => configurations.map((one) => [one.id, one]))
   )
@@ -88,7 +104,7 @@ function associations(tasks: readonly WorkTask[], records: readonly HeldRecord[]
     verified: countOf(group, ({ state }) => state === 'verified'),
     failed: countOf(group, ({ state }) => state === 'failed'),
     unknown: countOf(group, ({ state }) => state === 'unknown'),
-    escaped: countOf(group, ({ escaped }) => escaped.length > 0)
+    escaped: countEscaped(group, isFollowed)
   })
   const byConfiguration = grouped(tasks, ({ configuration }) => configuration)
   return {
@@ -115,15 +131,24 @@ function traceGaps(records: readonly HeldRecord[]) {
   ).map(({ name, items }) => ({ state: name, attempts: items.length }))
 }
 
-export function workReport(tasks: readonly WorkTask[], records: readonly HeldRecord[]) {
+/** `isFollowed` says whether someone still looks at what becomes of delivered work. */
+export function workReport(
+  tasks: readonly WorkTask[],
+  records: readonly HeldRecord[],
+  isFollowed: boolean
+) {
   const work = tasks.filter(({ benchmark }) => benchmark === null)
   const benchmarks = tasks.filter(({ benchmark }) => benchmark !== null)
   return {
-    work: measureTasks(work),
+    work: measureTasks(work, isFollowed),
     benchmarks: grouped(benchmarks, ({ benchmark }) => [benchmark?.set, benchmark?.arm])
       .slice(0, GROUP_LIMIT)
-      .map(({ name: [set, arm], items: group }) => ({ set, arm, ...measureTasks(group) })),
-    associations: associations(work, records),
+      .map(({ name: [set, arm], items: group }) => ({
+        set,
+        arm,
+        ...measureTasks(group, isFollowed)
+      })),
+    associations: associations(work, records, isFollowed),
     traces: traceGaps(records)
   }
 }

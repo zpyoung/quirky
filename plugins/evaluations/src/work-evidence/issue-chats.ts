@@ -4,18 +4,25 @@ import { evaluationChats } from './evaluation-chats'
 import { WorkEvidenceStore } from './work-evidence-store'
 import { pullRequestKeys } from './work-tasks'
 
-/** The issues that a chat worked on, by a pull request it opened itself. */
+/** Those of `issues` that a chat worked on, by a pull request it opened itself. */
 export function issuesOfChats(
   db: EvaluationsDb,
   project: string,
-  { issuesOfPullRequest }: Pick<Attribution, 'issuesOfPullRequest'>
+  { issuesOfPullRequest }: Pick<Attribution, 'issuesOfPullRequest'>,
+  issues: ReadonlySet<string>
 ): Set<string> {
+  const wanted = new Map(
+    [...issuesOfPullRequest].filter(([, named]) => [...named].some((issue) => issues.has(issue)))
+  )
+  if (wanted.size === 0) {
+    return new Set()
+  }
   const isOfEvaluation = evaluationChats(db)
   return new Set(
     new WorkEvidenceStore(db, project)
-      .records()
-      .filter((record) => record.source === 'chat' && !isOfEvaluation(record))
+      .chatsWithPullRequests()
+      .filter((chat) => !isOfEvaluation(chat))
       .flatMap(pullRequestKeys)
-      .flatMap((key) => [...(issuesOfPullRequest.get(key) ?? [])])
+      .flatMap((key) => [...(wanted.get(key) ?? [])])
   )
 }

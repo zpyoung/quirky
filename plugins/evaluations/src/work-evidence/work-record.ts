@@ -107,20 +107,22 @@ const pullRequest: z.ZodType<WorkPullRequest> = z.object({
   url: text,
   checks: z.array(z.object({ commit: text, verdict: z.enum(['passed', 'failed', 'cancelled']) }))
 })
+export const workRun: z.ZodType<WorkEvidenceRecord['run']> = z.object({
+  sessionId: text.nullable(),
+  workspaceId: z.string().max(8192).nullable(),
+  workspaceKind: z.enum(['git-worktree', 'folder']).nullable(),
+  createdAt: known(time),
+  continues: text.nullable(),
+  askedBy: text.nullable()
+})
+export const workPullRequests = known(z.array(pullRequest))
 
 /** What a newer host adds is left out. A value that isn't known here makes a record unreadable. */
 export const workRecord: z.ZodType<WorkEvidenceRecord> = z.object({
   version: z.literal(1),
   id: text.min(1),
   source: z.enum(['chat', 'benchmark']),
-  run: z.object({
-    sessionId: text.nullable(),
-    workspaceId: z.string().max(8192).nullable(),
-    workspaceKind: z.enum(['git-worktree', 'folder']).nullable(),
-    createdAt: known(time),
-    continues: text.nullable(),
-    askedBy: text.nullable()
-  }),
+  run: workRun,
   task: z.object({ set: text, arm: text, id: text, repetition: count }).nullable(),
   rules: z.record(text, text),
   configurations: z.array(configuration),
@@ -133,7 +135,7 @@ export const workRecord: z.ZodType<WorkEvidenceRecord> = z.object({
   corrections: known(z.array(z.object({ id: text, state: text }))),
   interventions: known(count),
   elapsedMs: known(count),
-  pullRequests: known(z.array(pullRequest))
+  pullRequests: workPullRequests
 })
 
 /** What an `import` of benchmark tries reads. `config/scripts/harness-benchmark` writes it. */

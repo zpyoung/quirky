@@ -20,11 +20,15 @@ export type WorkEvidenceQuery = {
 
 /** Both answer null while this host can't say, as before its chats are loaded. */
 export type WorkEvidencePort = {
-  /** Every chat of the project in the order of their IDs. */
-  list: (query: WorkEvidenceQuery & { holding: readonly string[] }) => Promise<{
+  /** At most `limit` of the project's chats, in the order of their IDs and after `cursor`. */
+  list: (
+    query: WorkEvidenceQuery & { holding: readonly string[]; cursor?: string; limit: number }
+  ) => Promise<{
     heads: WorkEvidenceHead[]
     withheld: number
     drop: string[]
+    /** Null on the last page. */
+    cursor: string | null
   } | null>
   /** Null for a chat that isn't the project's, or not any more. */
   read: (
@@ -69,21 +73,16 @@ export class PluginWorkEvidence {
     const { projectKey, holding, cursor } = workEvidenceListParams.parse(input)
     const listed = await this.deps.workEvidence?.list({
       ...(await this.query(plugin, projectKey, check)),
-      holding
+      holding,
+      cursor,
+      limit: WORK_EVIDENCE_LIMITS.page
     })
     await this.query(plugin, projectKey, check)
     if (!listed) {
       return workEvidenceListResult.parse({ state: 'unavailable' })
     }
-    const rest = listed.heads.filter(({ id }) => cursor === undefined || id > cursor)
-    const page = rest.slice(0, WORK_EVIDENCE_LIMITS.page)
-    return workEvidenceListResult.parse({
-      state: 'ok',
-      records: page,
-      withheld: listed.withheld,
-      drop: listed.drop,
-      cursor: page.length < rest.length ? (page.at(-1)?.id ?? null) : null
-    })
+    const { heads: records, ...rest } = listed
+    return workEvidenceListResult.parse({ state: 'ok', records, ...rest })
   }
 
   private async read(plugin: ValidDiscoveredPlugin, input: unknown, check: () => void) {

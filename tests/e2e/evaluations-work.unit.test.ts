@@ -136,6 +136,7 @@ it('asks the host for nothing until a person turns it on, and then shows every t
   const measures = document.querySelector('dl.measures')?.textContent
   expect(measures).toContain('1 of 2')
   expect(measures).toContain('$4.00')
+  expect(measures).toContain('Escaped defectsUnknownUnknown for 2 tasks')
   expect(text('Observed together')).toContain('Not the result of an experiment.')
 
   await tick()

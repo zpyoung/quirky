@@ -9,6 +9,7 @@ import {
 } from '../dataset/dataset-commands'
 import { DatasetProblem } from '../dataset/case-store'
 import { canonicalDigest } from '../evidence/canonical-digest'
+import { StoredLoops } from '../loops/loop-store'
 import { OutcomeLedger } from '../outcomes/outcome-ledger'
 import { sharedCharges, totalCharges } from '../outcomes/outcome-report'
 import type { EvaluationsDb } from '../store/evaluations-db'
@@ -51,14 +52,17 @@ function requirePerson({ invocation }: Context): void {
 export function readWork(db: EvaluationsDb, project: string) {
   const observations = new RunObservations(db)
   const records = new WorkEvidenceStore(db, project).records()
+  const ledger = new OutcomeLedger(db, project)
   const { tasks, apart } = workTasks({
     records,
-    ledger: new OutcomeLedger(db, project).records(),
+    ledger: ledger.records(),
     runs: observations.runs(project),
     stagesOf: (runId) => observations.stages(project, runId),
+    loopsByIssue: new StoredLoops(db, project).loopsByIssue(),
     isOfEvaluation: evaluationChats(db)
   })
-  return { tasks, apart, report: workReport(tasks, records) }
+  const isFollowed = ledger.tracking().on && observations.observation(project).observing
+  return { tasks, apart, report: workReport(tasks, records, isFollowed) }
 }
 
 const costOf = (task: WorkTask) => totalCharges(sharedCharges([task.charges]))

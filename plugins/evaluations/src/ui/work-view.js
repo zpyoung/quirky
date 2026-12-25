@@ -6,9 +6,11 @@ const STATES = ['verified', 'failed', 'unknown']
 
 const heading = (text) => el('h2', { tabindex: -1, 'data-focus': 'heading' }, text)
 const note = (text) => el('p', { class: 'muted' }, text)
+const escapedCount = ({ found, known }, t) =>
+  known === 0 ? t('unknown') : t('outcomes.of', { count: found, total: known })
 
 function measures(report, { t, values }) {
-  const { states, firstPass, perVerified, cost, time, people, attempts } = report
+  const { states, firstPass, escaped, perVerified, cost, time, people, attempts } = report
   const of = (count) => t('outcomes.of', { count, total: report.tasks })
   const card = (name, value, ...notes) =>
     el(
@@ -23,7 +25,12 @@ function measures(report, { t, values }) {
     { class: 'measures' },
     card(t('work.verified'), of(states.verified), t('work.stateCounts', states)),
     card(t('work.firstPass'), of(firstPass.passed), t('work.firstPassCounts', firstPass)),
-    card(t('work.escaped'), of(report.escaped), t('work.escapedNote')),
+    card(
+      t('work.escaped'),
+      escapedCount(escaped, t),
+      escaped.unknown > 0 && t('work.notKnownFor', { count: escaped.unknown }),
+      t('work.escapedNote')
+    ),
     card(
       t('work.costPerVerified'),
       outcomeValues({ t, values }).perSuccess(perVerified),
@@ -113,8 +120,11 @@ function sourceSection(data, { t, values, view, act, importFile, askToForget }) 
 }
 
 function associationSection({ associations }, { t }) {
-  const columns = ['tasks', ...STATES, 'escaped']
-  const row = (name, group) => [name, ...columns.map((column) => String(group[column]))]
+  const row = (name, group) => [
+    name,
+    ...['tasks', ...STATES].map((column) => String(group[column])),
+    escapedCount(group.escaped, t)
+  ]
   const title = t('work.associations')
   const headings = (first) => [
     first,

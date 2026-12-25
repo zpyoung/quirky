@@ -4,6 +4,7 @@
 import type { WorkClaim } from '@quirky/plugin-sdk'
 import type { Charge } from '../outcomes/issue-outcomes'
 import type { OutcomeObservation } from '../outcomes/outcome-rows'
+import type { StoredLoop } from '../loops/loop-store'
 import type { ObservedCost, ProviderStage } from '../pipeline-run-client'
 import type { ObservedRun } from '../store/run-observations'
 import type { HeldAttempt, HeldRecord } from './work-evidence-store'
@@ -24,6 +25,7 @@ export type WorkReason =
   | 'conflict'
   | 'did-not-finish'
   | 'order-unknown'
+  | 'loop-not-judged'
 export type Verdict = { state: WorkState; reason: WorkReason }
 
 export type UnitAttempt = {
@@ -307,4 +309,45 @@ function runCharges(run: ObservedRun, chats: readonly WorkUnit[]): Charge[] {
     return [{ ...own, cost: run.status === 'running' ? { ...cost, quality: 'partial' } : cost }]
   }
   return [...chats.flatMap(({ charges }) => charges), { ...own, cost: NO_COST }]
+}
+
+/** A loop's own checks settle nothing. What it says of its end isn't repeated here as a success. */
+function loopEnd(summary: StoredLoop['summary']): string | null {
+  if (summary?.state === 'open') {
+    return 'open'
+  }
+  const outcome = summary?.outcome ?? null
+  return outcome === null || outcome === 'stopped' ? outcome : 'completed'
+}
+
+/** A loop that a person linked to the issue of a task. One that can't be read has a missing cost. */
+export function loopAttempt({ loopId, summary }: StoredLoop): UnitAttempt {
+  const id = `loop:${loopId}`
+  const at = summary?.startedAt ?? null
+  const spent = summary?.total.cost
+  const isPriced = spent !== undefined && spent.micros !== null
+  const charge = { id, at, kind: 'loop' }
+  const priced: Charge[] = isPriced
+    ? [
+        {
+          ...charge,
+          cost: {
+            currency: 'USD',
+            micros: String(spent.micros),
+            quality: summary?.state === 'open' ? 'partial' : spent.quality
+          }
+        }
+      ]
+    : []
+  // An amount that its owner typed in isn't in the cost, and isn't what it cost either.
+  const isMissing = !isPriced || (summary?.total.assumedMicros ?? 0) > 0
+  return {
+    id,
+    startedAt: at,
+    end: loopEnd(summary),
+    verdict: { state: 'unknown', reason: 'loop-not-judged' },
+    configuration: null,
+    trace: null,
+    charges: isMissing ? [...priced, { ...charge, id: `${id}:unpriced`, cost: NO_COST }] : priced
+  }
 }

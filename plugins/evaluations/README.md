@@ -263,14 +263,23 @@ and both tables count a charge once. When Pipelines has the cost of a run, that 
 Benchmark tasks are never counted with real work, and neither is a chat known to belong to one of this
 plugin's own experiments.
 
+Escaped defects have a denominator of their own: the tasks where one was found, and those merged, accepted or
+reverted while [Delivery outcomes](#delivery-outcomes) follows the project. Nobody could have seen a defect in
+the others, so they are shown as unknown.
+
 - A chat belongs to an experiment if it ran in a folder that was made for a review or an
   [attempt](#testing-a-change), also after that comparison was deleted or if the folder is open in another
-  project. The ID of a folder workspace doesn't name its path. So a chat in an attempt folder that you added
-  to Quirky as a plain folder can't be told from other work, and counts as such.
+  project. A version before 1.7.0 didn't keep which folder Quirky had made for a review. So if one deleted the
+  comparison, a chat that is still in that folder counts as real work.
+- The ID of a folder workspace doesn't name its path. So a chat in an attempt folder that you added to Quirky
+  as a plain folder can't be told from other work, and counts as such.
 - The result and cost of an attempt are what the person who made it recorded. They are never filled in from
   here.
-- [Loops](#loops) run in terminals, not in chats, and don't say which chat or pull request was theirs. Their
-  cost isn't in a task here. A loop gets no credit for an issue whose pull request a chat opened.
+- [Loops](#loops) run in terminals, not in chats, and don't say which chat or pull request was theirs. Only a
+  person's link to an issue does. A loop with such a link is another attempt at the task of that issue, with
+  its cost, so the task didn't pass the first time. The cost is a missing charge if the loop was deleted or
+  can't be read. A loop never decides the result, and an issue that only loops worked on is no task here. A
+  loop gets no credit for an issue whose pull request a chat opened.
 
 **Observed together** shows how tasks with one setup, or with a correction, turned out. Nobody assigned
 those at random, so it is not the result of an experiment. [Testing a change](#testing-a-change) is for that.
@@ -278,7 +287,8 @@ those at random, so it is not the result of an experiment. [Testing a change](#t
 ### What goes away
 
 - **Pause observation** on the overview stops reading new work here too. While something is held, the host is
-  still asked what was deleted, so that it goes here as well.
+  still asked what was deleted, so that it goes here as well. That isn't a read: **Last read completely**
+  keeps its time.
 - A trace expires here on the date the host gave it. An erase in Observe reaches this plugin at its next
   read, within a minute while the plugin runs, and Observe shows it as pending until then. What was verified
   stays, and its cost becomes missing.

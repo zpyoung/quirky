@@ -2,6 +2,7 @@
 // other: a launch, a link in the outcome ledger that nobody rejected, a pull request that the chat
 // itself opened, the chat that asked for a peer, or the key of a benchmark. Never a time or a title.
 
+import type { StoredLoop } from '../loops/loop-store'
 import {
   chargeCost,
   factsBySubject,
@@ -19,7 +20,14 @@ import type { ProviderStage } from '../pipeline-run-client'
 import type { ObservedRun } from '../store/run-observations'
 import type { HeldRecord } from './work-evidence-store'
 import { isKnown } from './work-record'
-import { recordUnit, runUnit, type UnitAttempt, type WorkState, type WorkUnit } from './work-units'
+import {
+  loopAttempt,
+  recordUnit,
+  runUnit,
+  type UnitAttempt,
+  type WorkState,
+  type WorkUnit
+} from './work-units'
 
 export type Delivery = 'unknown' | 'open' | 'closed' | 'merged' | 'accepted' | 'reverted'
 export type TaskReason = WorkUnit['verdict']['reason'] | 'ci-failed' | ProblemFact
@@ -54,6 +62,8 @@ export type WorkSources = {
   ledger: OutcomeRecords
   runs: readonly ObservedRun[]
   stagesOf: (runId: string) => readonly ProviderStage[]
+  /** Those that a person linked to each issue. */
+  loopsByIssue: ReadonlyMap<string, readonly StoredLoop[]>
   /** Whether an evaluation started the chat. It is counted and otherwise left out. */
   isOfEvaluation: (record: HeldRecord) => boolean
 }
@@ -87,7 +97,7 @@ const node = {
   pullRequest: (key: string) => `pull-request ${key}`
 }
 
-export const pullRequestKeys = ({ pullRequests }: HeldRecord): string[] =>
+export const pullRequestKeys = ({ pullRequests }: Pick<HeldRecord, 'pullRequests'>): string[] =>
   isKnown(pullRequests)
     ? pullRequests.flatMap(({ url }) => identifyPullRequest(url)?.key ?? [])
     : []
@@ -97,7 +107,14 @@ const sum = (values: readonly (number | null)[]): number | null =>
     ? null
     : values.reduce<number>((total, value) => total + (value ?? 0), 0)
 
-export function workTasks({ records, ledger, runs, stagesOf, isOfEvaluation }: WorkSources) {
+export function workTasks({
+  records,
+  ledger,
+  runs,
+  stagesOf,
+  loopsByIssue,
+  isOfEvaluation
+}: WorkSources) {
   const attribution = attributeWork(ledger, runs)
   const facts = factsBySubject(ledger.observations)
   const knownPullRequests = new Map(ledger.pullRequests.map((pr) => [pr.key, pr]))
@@ -207,6 +224,11 @@ export function workTasks({ records, ledger, runs, stagesOf, isOfEvaluation }: W
     const deciding = units.length > 0 ? units : helpers
     const newest = deciding.at(-1)
     const all = [...deciding, ...(deciding === helpers ? [] : helpers)]
+    // They worked on it and cost something, but settle nothing: nobody else checked what they did.
+    const loops = issues
+      .flatMap((key) => loopsByIssue.get(key) ?? [])
+      .filter(({ summary }) => summary === null || summary.purpose === 'live')
+      .map(loopAttempt)
 
     const acceptedAt = issueFacts.flatMap((held) =>
       held.filter(({ fact }) => fact === 'delivered').map(({ occurredAt }) => occurredAt)
@@ -255,7 +277,7 @@ export function workTasks({ records, ledger, runs, stagesOf, isOfEvaluation }: W
             : newest.verdict.state === 'verified' && ciFailed
               ? { state: 'unknown', reason: 'ci-failed' }
               : newest.verdict
-    const starts = all.flatMap(({ startedAt }) => startedAt ?? [])
+    const starts = [...all, ...loops].flatMap(({ startedAt }) => startedAt ?? [])
     const startedAt = starts.length === 0 ? null : Math.min(...starts)
     const minutes = issueFacts.flat().filter(({ fact }) => fact === 'human-minutes')
     const verifiedAt = verdict.state === 'verified' ? newest?.verifiedAt : null
@@ -264,7 +286,7 @@ export function workTasks({ records, ledger, runs, stagesOf, isOfEvaluation }: W
       id: all.map(({ id }) => id).toSorted()[0] ?? root,
       benchmark: benchmark ?? null,
       ...verdict,
-      firstPass: deciding.length > 1 ? false : (newest?.firstPass ?? null),
+      firstPass: deciding.length + loops.length > 1 ? false : (newest?.firstPass ?? null),
       delivery: deliveryOf(
         prs,
         acceptedAt,
@@ -272,9 +294,9 @@ export function workTasks({ records, ledger, runs, stagesOf, isOfEvaluation }: W
       ),
       escaped: [...new Set(problems.map(({ fact }) => fact))],
       units: deciding,
-      attempts: all.flatMap(({ attempts }) => attempts),
+      attempts: [...all.flatMap(({ attempts }) => attempts), ...loops],
       charges: [
-        ...all.flatMap(({ charges }) => charges),
+        ...[...all, ...loops].flatMap(({ charges }) => charges),
         ...ledger.charges
           .filter(
             ({ issueKey, kind, operationId }) =>
@@ -289,7 +311,7 @@ export function workTasks({ records, ledger, runs, stagesOf, isOfEvaluation }: W
             cost: chargeCost(charge)
           }))
       ],
-      interventions: sum(all.map(({ interventions }) => interventions)),
+      interventions: loops.length > 0 ? null : sum(all.map(({ interventions }) => interventions)),
       corrections: sum(all.map(({ corrections }) => corrections)),
       minutes:
         minutes.length === 0

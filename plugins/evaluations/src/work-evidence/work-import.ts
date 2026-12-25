@@ -12,7 +12,7 @@ const HOLDING_LIMIT = 1000
 type Host = Pick<Context, 'workEvidence'>
 type Clock = { now: () => number; deadline: number }
 
-export type ImportOutcome = 'complete' | 'more' | 'unavailable' | 'nothing'
+export type ImportOutcome = 'complete' | 'more' | 'unavailable' | 'paused' | 'nothing'
 
 class Unavailable extends Error {}
 
@@ -25,10 +25,12 @@ async function pass(
   { now, deadline }: Clock
 ): Promise<ImportOutcome> {
   const isReading = () => store.importState().following && isObserving()
+  const outcomeUnread = () =>
+    isReading() ? 'more' : store.importState().following ? 'paused' : 'nothing'
   const reading = isReading()
   const held = store.revisions('chat')
   if (!reading && held.size === 0 && store.importState().state !== 'unchecked') {
-    return 'nothing'
+    return outcomeUnread()
   }
   const named = new Set<string>()
   const wanted: WorkEvidenceHead[] = []
@@ -67,7 +69,7 @@ async function pass(
     }
     // Someone can have turned this off during the read.
     if (!isReading()) {
-      return 'more'
+      return outcomeUnread()
     }
     for (const { record, revision } of answer.records) {
       const read = workRecord.safeParse(record)
@@ -83,8 +85,8 @@ async function pass(
     }
     queue.unshift(...answer.rest)
   }
-  store.completePass(named, { withheld, unreadable, at: now() })
-  return 'complete'
+  store.completePass(named, { withheld, unreadable: reading ? unreadable : null, at: now() })
+  return reading ? 'complete' : outcomeUnread()
 }
 
 const passes = new Map<string, Promise<ImportOutcome>>()

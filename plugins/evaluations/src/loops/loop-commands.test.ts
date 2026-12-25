@@ -7,6 +7,7 @@ import { WORK_EVIDENCE_FIXTURES } from '@quirky/plugin-sdk/work-evidence-fixture
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { DeliveryOutcomeFixture, OUTCOME_RULE } from '../contracts/delivery-outcome-fixture'
+import { readWork } from '../work-evidence/work-evidence-commands'
 import { WorkEvidenceStore } from '../work-evidence/work-evidence-store'
 import evaluations from '../worker'
 import { FixtureLoopHistory } from './loop-scenario.fixture'
@@ -91,6 +92,21 @@ const addIssue = (id: string) =>
     delivery.ledger.addIssue({ namespace: 'linear', id, uid: null }, Date.now())
   )
 
+const linkPullRequest = () =>
+  delivery.ledger.write(() =>
+    delivery.ledger.link({
+      kind: 'pull-request-issue',
+      from: 'github:shop/app#7',
+      to: 'linear:SHOP-1',
+      state: 'confirmed',
+      source: 'owner',
+      evidence: null,
+      by: 'owner',
+      note: 'It is for this issue.',
+      at: Date.now()
+    })
+  )
+
 it('never takes a loop’s own word: verified without a linked issue is unknown', async () => {
   host.add('a')
   await act({ action: 'read-now' })
@@ -153,27 +169,58 @@ it('gives no loop the credit for an issue whose pull request a chat opened', asy
   await act({ action: 'read-now' })
   await link('a', 'SHOP-1')
   deliver('SHOP-1')
-  const { db, project, ledger } = delivery
+  const { db, project } = delivery
   const chats = new WorkEvidenceStore(db, project)
   chats.save(WORK_EVIDENCE_FIXTURES.openedPullRequest, 'r1', Date.now())
   expect(await outcomeOf('a')).toMatchObject({ state: 'confirmed' })
 
-  ledger.write(() =>
-    ledger.link({
-      kind: 'pull-request-issue',
-      from: 'github:shop/app#7',
-      to: 'linear:SHOP-1',
-      state: 'confirmed',
-      source: 'owner',
-      evidence: null,
-      by: 'owner',
-      note: 'It is for this issue.',
-      at: Date.now()
-    })
-  )
+  linkPullRequest()
   expect(await outcomeOf('a')).toMatchObject({ state: 'unknown', reason: 'issue_shared' })
   chats.forget('all')
   expect(await outcomeOf('a')).not.toMatchObject({ reason: 'issue_shared' })
+})
+
+it('counts a linked loop, and what it cost, as an attempt at the task of its issue', async () => {
+  host.add('a')
+  host.add('replayed', { purpose: 'replay' })
+  delivery.pullRequest(7, { state: 'open' })
+  addIssue('SHOP-1')
+  await act({ action: 'read-now' })
+  const { db, project } = delivery
+  const chat = WORK_EVIDENCE_FIXTURES.openedPullRequest
+  new WorkEvidenceStore(db, project).save(chat, 'r1', Date.now())
+  linkPullRequest()
+  const work = () => {
+    const { tasks, report } = readWork(db, project)
+    return { task: tasks[0], count: tasks.length, ...report.work }
+  }
+  const alone = { state: 'verified', firstPass: true, interventions: 0 }
+  expect(work()).toMatchObject({
+    count: 1,
+    task: alone,
+    cost: { totals: [{ currency: 'USD', micros: '1000000' }], quality: 'reported' }
+  })
+
+  await link('replayed', 'SHOP-1')
+  expect(work().task).toMatchObject(alone)
+  await link('a', 'SHOP-1')
+  const shared = { state: 'verified', firstPass: false, interventions: null }
+  expect(work()).toMatchObject({
+    count: 1,
+    task: { ...shared, attempts: [{}, { id: 'loop:a', end: 'completed' }] },
+    attempts: { total: 2, verified: 1, unknown: 1 },
+    cost: { totals: [{ currency: 'USD', micros: '3000000' }], quality: 'reported', unpriced: 0 }
+  })
+
+  // Its record is gone, but not that it worked on the issue.
+  host.records.delete('a')
+  await act({ action: 'read-now' })
+  expect(work()).toMatchObject({
+    count: 1,
+    task: shared,
+    cost: { totals: [{ micros: '1000000' }], quality: 'partial', unpriced: 1 },
+    perVerified: { state: 'provisional', missingCharges: 1 }
+  })
 })
 
 it('gives no loop the credit for an issue that a deleted loop worked on too', async () => {

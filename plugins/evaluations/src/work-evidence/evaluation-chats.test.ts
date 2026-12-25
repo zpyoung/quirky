@@ -79,16 +79,43 @@ it('reads no new work while observation is paused, and still hears what was dele
   await host.import()
   outcomes.observations.setObserving(outcomes.project, false)
   host.put(second)
-  await host.import()
+  expect(await host.import()).toBe('paused')
   expect(host.reads).toEqual([first.id])
   host.records.delete(first.id)
   await host.import()
   expect(counted()).toEqual({ tasks: 0, apart: 0 })
   const asked = host.holdings.length
-  expect(await host.import()).toBe('nothing')
+  expect(await host.import()).toBe('paused')
   expect(host.holdings).toHaveLength(asked)
 
   outcomes.observations.setObserving(outcomes.project, true)
   await host.import()
   expect(counted()).toEqual({ tasks: 1, apart: 0 })
+})
+
+it('says it read everything only after a pass that could read', async () => {
+  const { observations, project } = outcomes
+  const [first, second] = [chatIn('first', 'worktree:repo::/a'), chatIn('second', 'folder:b')]
+  const source = () => host.store.importState()
+  host.put(first, second)
+  observations.setObserving(project, false)
+  expect(await host.import()).toBe('paused')
+  expect(source()).toMatchObject({ state: 'ok', checkedAt: host.now, completedAt: null })
+
+  observations.setObserving(project, true)
+  // A newer host can say something that this version doesn't know.
+  Object.assign(second, { source: 'something-new' })
+  expect(await host.import()).toBe('complete')
+  const read = { completedAt: host.now, unreadable: 1 }
+  expect(source()).toMatchObject(read)
+
+  observations.setObserving(project, false)
+  host.now += 60_000
+  expect(await host.import()).toBe('paused')
+  expect(source()).toMatchObject({ ...read, checkedAt: host.now })
+
+  observations.setObserving(project, true)
+  host.store.follow(false)
+  expect(await host.import()).toBe('nothing')
+  expect(source()).toMatchObject(read)
 })

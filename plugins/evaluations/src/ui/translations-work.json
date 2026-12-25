@@ -7,7 +7,7 @@
     "work.firstPass": "Passed the first time",
     "work.firstPassCounts": "Not the first time: {failed} · Unknown: {unknown}",
     "work.escaped": "Escaped defects",
-    "work.escapedNote": "Problems found after delivery, also those repaired since.",
+    "work.escapedNote": "Problems found after delivery, also those repaired since. Unknown for work that isn’t known to be delivered, and while outcomes aren’t followed.",
     "work.costPerVerified": "Cost per verified task",
     "work.totalCost": "All attempts, failed and canceled ones too: {cost}",
     "work.time": "Time to verified",
@@ -39,6 +39,7 @@
     "work.onDesktop": "Change this in the desktop app on that computer.",
     "work.outcome.complete": "Read completely.",
     "work.outcome.more": "There is more to read. Quirky goes on in the background.",
+    "work.outcome.paused": "Observation is paused, so no work was read.",
     "work.outcome.nothing": "Done.",
     "work.outcome.unavailable": "The host can’t say what it has yet. Quirky tries again.",
     "work.outcome.failed": "It couldn’t be read. Quirky tries again.",
@@ -112,7 +113,8 @@
     "problem.work_task_unknown": "This work isn’t stored here any more.",
     "problem.invalid_work_file": "This isn’t a file of benchmark results that Evaluations can read.",
     "work.reason.did-not-finish": "ended before it could be checked",
-    "work.reason.order-unknown": "not known which attempt came last"
+    "work.reason.order-unknown": "not known which attempt came last",
+    "work.reason.loop-not-judged": "a loop isn’t judged here"
   },
   "es": {
     "work.tab": "Trabajo verificado",
@@ -122,7 +124,7 @@
     "work.firstPass": "Superado a la primera",
     "work.firstPassCounts": "No a la primera: {failed} · Desconocidos: {unknown}",
     "work.escaped": "Defectos no detectados",
-    "work.escapedNote": "Problemas hallados tras la entrega, también los ya reparados.",
+    "work.escapedNote": "Problemas hallados tras la entrega, también los ya reparados. Se desconoce si no consta que el trabajo se entregó o mientras no se siguen los resultados.",
     "work.costPerVerified": "Coste por tarea verificada",
     "work.totalCost": "Todos los intentos, también los fallidos y cancelados: {cost}",
     "work.time": "Tiempo hasta verificar",
@@ -154,6 +156,7 @@
     "work.onDesktop": "Cámbialo en la app de escritorio de ese equipo.",
     "work.outcome.complete": "Lectura completa.",
     "work.outcome.more": "Queda más por leer. Quirky sigue en segundo plano.",
+    "work.outcome.paused": "La observación está en pausa, así que no se leyó ningún trabajo.",
     "work.outcome.nothing": "Hecho.",
     "work.outcome.unavailable": "El host aún no puede decir qué tiene. Quirky lo reintentará.",
     "work.outcome.failed": "No se pudo leer. Quirky lo reintentará.",
@@ -227,7 +230,8 @@
     "problem.work_task_unknown": "Este trabajo ya no está guardado aquí.",
     "problem.invalid_work_file": "Este archivo no contiene resultados de benchmark que Evaluations pueda leer.",
     "work.reason.did-not-finish": "terminó antes de poder comprobarse",
-    "work.reason.order-unknown": "no se sabe qué intento fue el último"
+    "work.reason.order-unknown": "no se sabe qué intento fue el último",
+    "work.reason.loop-not-judged": "los bucles no se juzgan aquí"
   },
   "fr": {
     "work.tab": "Travail vérifié",
@@ -237,7 +241,7 @@
     "work.firstPass": "Réussi du premier coup",
     "work.firstPassCounts": "Pas du premier coup : {failed} · Inconnus : {unknown}",
     "work.escaped": "Défauts non détectés",
-    "work.escapedNote": "Problèmes trouvés après la livraison, y compris ceux réparés depuis.",
+    "work.escapedNote": "Problèmes trouvés après la livraison, y compris ceux réparés depuis. Inconnu si rien n’indique que le travail a été livré, et tant que les résultats ne sont pas suivis.",
     "work.costPerVerified": "Coût par tâche vérifiée",
     "work.totalCost": "Toutes les tentatives, y compris échouées et annulées : {cost}",
     "work.time": "Temps avant vérification",
@@ -269,6 +273,7 @@
     "work.onDesktop": "Modifiez ceci dans l’app de bureau de cet ordinateur.",
     "work.outcome.complete": "Lecture complète.",
     "work.outcome.more": "Il reste des données à lire. Quirky continue en arrière-plan.",
+    "work.outcome.paused": "L’observation est en pause, aucun travail n’a donc été lu.",
     "work.outcome.nothing": "Terminé.",
     "work.outcome.unavailable": "L’hôte ne peut pas encore dire ce qu’il possède. Quirky réessaiera.",
     "work.outcome.failed": "Lecture impossible. Quirky réessaiera.",
@@ -342,7 +347,8 @@
     "problem.work_task_unknown": "Ce travail n’est plus enregistré ici.",
     "problem.invalid_work_file": "Ce fichier ne contient pas de résultats de benchmark lisibles par Evaluations.",
     "work.reason.did-not-finish": "terminé avant de pouvoir être contrôlé",
-    "work.reason.order-unknown": "on ne sait pas quelle tentative est la dernière"
+    "work.reason.order-unknown": "on ne sait pas quelle tentative est la dernière",
+    "work.reason.loop-not-judged": "les boucles ne sont pas jugées ici"
   },
   "ja": {
     "work.tab": "検証済みの作業",
@@ -352,7 +358,7 @@
     "work.firstPass": "初回で合格",
     "work.firstPassCounts": "初回では不合格: {failed} · 不明: {unknown}",
     "work.escaped": "見逃された不具合",
-    "work.escapedNote": "納品後に見つかった問題です。その後修正されたものも含みます。",
+    "work.escapedNote": "納品後に見つかった問題です。その後修正されたものも含みます。納品が確認できない作業と、結果を追跡していない間は不明です。",
     "work.costPerVerified": "検証済みタスクあたりの費用",
     "work.totalCost": "失敗と取り消しを含むすべての試行: {cost}",
     "work.time": "検証までの時間",
@@ -384,6 +390,7 @@
     "work.onDesktop": "変更は、そのコンピューターのデスクトップアプリで行ってください。",
     "work.outcome.complete": "すべて読み取りました。",
     "work.outcome.more": "続きがあります。バックグラウンドで読み取ります。",
+    "work.outcome.paused": "記録が一時停止中のため、作業は読み取られませんでした。",
     "work.outcome.nothing": "完了しました。",
     "work.outcome.unavailable": "ホストはまだ応答できません。再試行します。",
     "work.outcome.failed": "読み取れませんでした。再試行します。",
@@ -457,7 +464,8 @@
     "problem.work_task_unknown": "この作業はもう保存されていません。",
     "problem.invalid_work_file": "Evaluations が読めるベンチマーク結果のファイルではありません。",
     "work.reason.did-not-finish": "チェックの前に終了",
-    "work.reason.order-unknown": "どの試行が最後か不明"
+    "work.reason.order-unknown": "どの試行が最後か不明",
+    "work.reason.loop-not-judged": "ループはここでは判定されない"
   },
   "ko": {
     "work.tab": "검증된 작업",
@@ -467,7 +475,7 @@
     "work.firstPass": "첫 시도에 통과",
     "work.firstPassCounts": "첫 시도에 통과 못함: {failed} · 알 수 없음: {unknown}",
     "work.escaped": "놓친 결함",
-    "work.escapedNote": "전달 후 발견된 문제이며, 이후 수정된 것도 포함합니다.",
+    "work.escapedNote": "전달 후 발견된 문제이며, 이후 수정된 것도 포함합니다. 전달 여부를 모르는 작업이거나 결과를 추적하지 않는 동안에는 알 수 없습니다.",
     "work.costPerVerified": "검증된 작업당 비용",
     "work.totalCost": "실패하거나 취소된 시도를 포함한 전체: {cost}",
     "work.time": "검증까지 걸린 시간",
@@ -499,6 +507,7 @@
     "work.onDesktop": "해당 컴퓨터의 데스크톱 앱에서 변경하세요.",
     "work.outcome.complete": "모두 읽었습니다.",
     "work.outcome.more": "읽을 내용이 더 있습니다. 백그라운드에서 계속합니다.",
+    "work.outcome.paused": "관찰이 일시 중지되어 작업을 읽지 않았습니다.",
     "work.outcome.nothing": "완료했습니다.",
     "work.outcome.unavailable": "호스트가 아직 알려줄 수 없습니다. 다시 시도합니다.",
     "work.outcome.failed": "읽을 수 없었습니다. 다시 시도합니다.",
@@ -572,7 +581,8 @@
     "problem.work_task_unknown": "이 작업은 더 이상 저장되어 있지 않습니다.",
     "problem.invalid_work_file": "Evaluations가 읽을 수 있는 벤치마크 결과 파일이 아닙니다.",
     "work.reason.did-not-finish": "검사 전에 종료됨",
-    "work.reason.order-unknown": "어느 시도가 마지막인지 알 수 없음"
+    "work.reason.order-unknown": "어느 시도가 마지막인지 알 수 없음",
+    "work.reason.loop-not-judged": "루프는 여기서 판정하지 않음"
   },
   "zh": {
     "work.tab": "已验证的工作",
@@ -582,7 +592,7 @@
     "work.firstPass": "首次通过",
     "work.firstPassCounts": "非首次通过：{failed} · 未知：{unknown}",
     "work.escaped": "漏检缺陷",
-    "work.escapedNote": "交付后发现的问题，包括之后已修复的问题。",
+    "work.escapedNote": "交付后发现的问题，包括之后已修复的问题。如果不清楚工作是否已交付，或未跟踪结果，则为未知。",
     "work.costPerVerified": "每个已验证任务的成本",
     "work.totalCost": "包括失败和取消在内的所有尝试：{cost}",
     "work.time": "到验证完成的时间",
@@ -614,6 +624,7 @@
     "work.onDesktop": "请在那台电脑的桌面应用中更改。",
     "work.outcome.complete": "已完整读取。",
     "work.outcome.more": "还有更多内容。Quirky 会在后台继续读取。",
+    "work.outcome.paused": "观察已暂停，因此没有读取任何工作。",
     "work.outcome.nothing": "完成。",
     "work.outcome.unavailable": "主机尚无法提供其内容。Quirky 会重试。",
     "work.outcome.failed": "无法读取。Quirky 会重试。",
@@ -687,6 +698,7 @@
     "problem.work_task_unknown": "此工作已不再保存在这里。",
     "problem.invalid_work_file": "这不是 Evaluations 可读取的基准测试结果文件。",
     "work.reason.did-not-finish": "在检查前已结束",
-    "work.reason.order-unknown": "不清楚哪次尝试是最后一次"
+    "work.reason.order-unknown": "不清楚哪次尝试是最后一次",
+    "work.reason.loop-not-judged": "此处不评判循环"
   }
 }

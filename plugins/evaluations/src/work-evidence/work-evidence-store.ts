@@ -2,7 +2,7 @@ import type { WorkAttempt, WorkEvidenceRecord, WorkTrace } from '@quirky/plugin-
 import { z } from 'zod'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import type { EvaluationsDb } from '../store/evaluations-db'
-import { isKnown, workRecord, workTrace } from './work-record'
+import { isKnown, workPullRequests, workRecord, workRun, workTrace } from './work-record'
 
 export type ImportState = 'never' | 'unchecked' | 'ok' | 'unavailable' | 'failed'
 
@@ -42,6 +42,7 @@ const traceRow = z.object({
   gone: z.enum(['erased', 'expired']).nullable()
 })
 const revisionRow = z.object({ record_id: z.string(), revision: z.string() })
+const pullRequestRow = z.object({ run: z.string(), pull_requests: z.string() })
 const collectionRow = z.object({ collection: z.string() })
 
 const isHeld = (trace: WorkTrace): trace is Extract<WorkTrace, { collection: string }> =>
@@ -106,10 +107,13 @@ export class WorkEvidenceStore {
     })
   }
 
-  /** A chat that a whole pass didn't name was deleted on its host. */
+  /**
+   * A chat that a whole pass didn't name was deleted on its host. `unreadable` is null for a pass that
+   * only asked what was deleted, which says nothing about how complete the reading is.
+   */
   completePass(
     named: ReadonlySet<string>,
-    { withheld, unreadable, at }: { withheld: number; unreadable: number; at: number }
+    { withheld, unreadable, at }: { withheld: number; unreadable: number | null; at: number }
   ): void {
     const gone = [...this.revisions('chat').keys()].filter((id) => !named.has(id))
     if (gone.length > 0) {
@@ -118,8 +122,9 @@ export class WorkEvidenceStore {
     this.store.transaction(() => {
       this.store.db
         .prepare(
-          `UPDATE work_imports SET state = 'ok', checked_at = ?1, completed_at = ?1, withheld = ?2,
-             unreadable = ?3, removed = removed + ?4 WHERE project_key = ?5`
+          `UPDATE work_imports SET state = 'ok', checked_at = ?1, withheld = ?2,
+             completed_at = CASE WHEN ?3 IS NULL THEN completed_at ELSE ?1 END,
+             unreadable = COALESCE(?3, unreadable), removed = removed + ?4 WHERE project_key = ?5`
         )
         .run(at, withheld, unreadable, gone.length, this.project)
     })
@@ -263,6 +268,25 @@ export class WorkEvidenceStore {
             ...attempt,
             trace: traces.get(`${record.id}\0${attempt.id}`) ?? attempt.trace
           }))
+        }
+      })
+  }
+
+  /** What says which pull requests a chat opened. Reading its whole record costs far more. */
+  chatsWithPullRequests(): Pick<WorkEvidenceRecord, 'run' | 'pullRequests'>[] {
+    return this.store.db
+      .prepare(
+        `SELECT json_extract(record_json, '$.run') AS run,
+           json_extract(record_json, '$.pullRequests') AS pull_requests
+         FROM work_records WHERE project_key = ? AND source = 'chat'
+           AND json_array_length(record_json, '$.pullRequests') > 0`
+      )
+      .all(this.project)
+      .map((row) => {
+        const { run, pull_requests: pullRequests } = pullRequestRow.parse(row)
+        return {
+          run: workRun.parse(JSON.parse(run)),
+          pullRequests: workPullRequests.parse(JSON.parse(pullRequests))
         }
       })
   }

@@ -234,7 +234,7 @@ const steps = [
       const reverted = evaluations.work().report.work
       assert.equal(reverted.tasks, passed.tasks)
       assert.equal(reverted.states.verified, passed.states.verified - 1)
-      assert.equal(reverted.escaped, 1)
+      assert.equal(reverted.escaped.found, 1)
       assert.deepEqual(reverted.cost, passed.cost)
       const [charge] = taskOf('pull-request').charges
       assert.equal(Number(charge.cost.micros), await observedMicros(chat))

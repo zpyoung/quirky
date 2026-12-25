@@ -87,7 +87,9 @@ describe('a standalone chat, a retried benchmark and a pull request that is reve
     expect(taskOf('session-pull-request')).toMatchObject({ state: 'verified', delivery: 'open' })
     outcomes.pullRequest(7, { state: 'merged' })
     expect(taskOf('session-pull-request')).toMatchObject({ state: 'verified', delivery: 'merged' })
-    expect(host.work().total).toMatchObject({ tasks: 2, states: { verified: 2 }, escaped: 0 })
+    expect(host.work().total).toMatchObject({ tasks: 2, states: { verified: 2 } })
+    // Nobody could have seen a defect of the chat whose work isn't known to be delivered.
+    expect(host.work().total.escaped).toEqual({ found: 0, known: 1, unknown: 1 })
 
     outcomes.passDays(1)
     outcomes.pullRequest(8, { state: 'merged', title: 'Revert "A change"' }, 'Reverts shop/app#7')
@@ -102,7 +104,7 @@ describe('a standalone chat, a retried benchmark and a pull request that is reve
     expect(total).toMatchObject({
       tasks: 2,
       states: { verified: 1, failed: 1, unknown: 0 },
-      escaped: 1,
+      escaped: { found: 1, known: 1 },
       attempts: { total: 2 },
       perVerified: { amounts: [{ micros: String(2 * DOLLAR) }] }
     })
@@ -137,7 +139,7 @@ describe('a standalone chat, a retried benchmark and a pull request that is reve
     expect(taskOf('session-pull-request')).toMatchObject({ ...repaired, delivery: 'reverted' })
     outcomes.pullRequest(9, { state: 'merged' })
     expect(taskOf('session-pull-request')).toMatchObject({ ...repaired, delivery: 'merged' })
-    expect(host.work().total).toMatchObject({ tasks: 1, escaped: 1 })
+    expect(host.work().total).toMatchObject({ tasks: 1, escaped: { found: 1, known: 1 } })
   })
 
   it('changes nothing when everything is delivered again', async () => {
@@ -307,7 +309,7 @@ describe('what comes late, disagrees or goes away', () => {
     expect(total).toMatchObject({
       tasks: 1,
       states: { verified: 1 },
-      escaped: 1,
+      escaped: { found: 1 },
       firstPass: { passed: 0, failed: 1 }
     })
     expect(dollars(total.cost)).toEqual([3])
@@ -576,6 +578,22 @@ describe('an interrupted attempt, its replacement and a delivered revision', () 
       attempts: { total: 3 }
     })
   })
+})
+
+it('shows no defects as unknown while nobody follows what becomes of delivered work', async () => {
+  host.put(standaloneChat, openedPullRequest)
+  await host.import()
+  outcomes.pullRequest(7, { state: 'merged' })
+  const seen = () => host.work().total.escaped
+  expect(seen()).toEqual({ found: 0, known: 1, unknown: 1 })
+  outcomes.observations.setObserving(outcomes.project, false)
+  expect(seen()).toEqual({ found: 0, known: 0, unknown: 2 })
+  outcomes.observations.setObserving(outcomes.project, true)
+  outcomes.ledger.setTracking(false)
+  expect(seen()).toEqual({ found: 0, known: 0, unknown: 2 })
+  expect(host.work().report.associations.corrections).toMatchObject([
+    { tasks: 2, escaped: { found: 0, known: 0 } }
+  ])
 })
 
 it('labels what was seen together, with what is unknown in each group', async () => {

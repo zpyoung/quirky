@@ -197,14 +197,17 @@ function reader(port: WorkEvidencePort) {
   }
 }
 
-const hostReader = () =>
+const hostReader = (onRevision: (sessionId: string) => void = () => {}) =>
   reader(
     workEvidenceOwner({
       chats: async () => ({
         records: () => records,
         facts: {
           of: (id) => facts.get(id) ?? NO_FACTS,
-          revision: (id) => JSON.stringify(facts.get(id) ?? null)
+          revision: (id) => {
+            onRevision(id)
+            return JSON.stringify(facts.get(id) ?? null)
+          }
         }
       }),
       traces: () => traces
@@ -295,7 +298,7 @@ describe('the grant', () => {
 
     grants = { [PLUGIN]: [ALPHA] }
     const slow = reader({
-      list: async () => ({ heads: [], withheld: 0, drop: [] }),
+      list: async () => ({ heads: [], withheld: 0, drop: [], cursor: null }),
       read: async () => {
         grants = {}
         return { revision: 'a'.repeat(64), record: workChat('one') }
@@ -331,8 +334,23 @@ describe('the grant', () => {
   })
 })
 
-it('gives long lists and large records in parts, in one order', async () => {
-  const ids = Array.from({ length: 250 }, (_, at) => `chat:${String(at).padStart(3, '0')}`)
+it('gives a long list in parts, in one order, and looks only at the chats of that part', async () => {
+  const names = Array.from({ length: 250 }, (_, at) => String(at).padStart(3, '0'))
+  names.toReversed().forEach((name) => chat(name))
+  const asked: string[] = []
+  const { list } = hostReader((id) => asked.push(id))
+  const first = await list()
+  expect(asked).toEqual(names.slice(0, WORK_EVIDENCE_LIMITS.page))
+  const second = await list([], first.cursor ?? undefined)
+  expect(asked).toEqual(names)
+  expect([...first.records, ...second.records].map(({ id }) => id)).toEqual(
+    names.map((name) => `chat:${name}`)
+  )
+  expect(second.cursor).toBeNull()
+})
+
+it('gives large records in parts', async () => {
+  const ids = Array.from({ length: 5 }, (_, at) => `chat:${at}`)
   const long = 'x'.repeat(256)
   const large = {
     ...workClaim('turn', 1),
@@ -349,27 +367,18 @@ it('gives long lists and large records in parts, in one order', async () => {
       input: { kind: 'git-worktree', id: long }
     }))
   }
-  const { list, read } = reader({
-    list: async () => ({
-      heads: ids.map((id) => ({ id, revision: 'a'.repeat(64) })),
-      withheld: 0,
-      drop: []
-    }),
+  const { read } = reader({
+    list: async () => null,
     read: async ({ id }) => ({
       revision: 'a'.repeat(64),
       record: { ...workChat(id), claims: { count: 1, first: large, newest: large } }
     }),
     release: () => {}
   })
-  const first = await list()
-  const second = await list([], first.cursor ?? undefined)
-  expect([...first.records, ...second.records].map(({ id }) => id)).toEqual(ids)
-  expect(second.cursor).toBeNull()
-
-  const part = await read(...ids.slice(0, 5))
+  const part = await read(...ids)
   expect(part.records.length).toBeGreaterThan(0)
   expect(part.records.length).toBeLessThan(5)
-  expect(part.rest).toEqual(ids.slice(part.records.length, 5))
+  expect(part.rest).toEqual(ids.slice(part.records.length))
 })
 
 describe('the record', () => {
