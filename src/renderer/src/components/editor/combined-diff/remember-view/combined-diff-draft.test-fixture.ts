@@ -5,8 +5,13 @@ import {
 } from './combined-diff-view-cache'
 
 /** Leaves the unsaved section edit a View all changes tab keeps after it closes. */
-export function rememberCombinedDiffDraft(viewKey: string, rootPath: string, path: string): void {
-  const lease = claimCombinedDiffView(viewKey, 'workspace', undefined, { rootPath })
+export function rememberCombinedDiffDraft(
+  viewKey: string,
+  rootPath: string,
+  path: string,
+  worktreeId = 'workspace'
+): void {
+  const lease = claimCombinedDiffView(viewKey, worktreeId, undefined, { rootPath })
   rememberCombinedDiffView(lease, {
     view: {
       entrySignature: 'one',
