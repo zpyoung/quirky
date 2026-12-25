@@ -43,4 +43,6 @@ The plugin suite in `test.mjs` runs with the packaged SDK. Each event starts wit
 | SC-17 · Phone                   | `fixture.json` drives paired answers, including decision changes, sealed previews, spec approval and implementation. The next session takes the alternative Done path.             |
 | SC-18 · Instructions            | The start fixture checks standing guidance. The paired suite counts actual instruction copies at the provider and repeats the check across replacement.                            |
 
+The agent can ask `code-path` where a path of the code goes, or what depends on a file. Quirky answers from the Code Intelligence plugin when the owner turned it on for the project. Without it the answer says why, and the agent reads the source as before.
+
 The plugin has no background worker loop. A bound agent discovers its scoped tools with `quirky plugin chat list`. It can post a step from the session scratch directory. Only a human owner can authorize the approved artifact and launch work.

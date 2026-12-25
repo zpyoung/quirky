@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { getIntlLocale } from '@/i18n/i18n'
 import { WorkflowPanelFrame } from '../../../../../shared/plugins/workflow-panel-frame'
 import {
@@ -15,8 +15,10 @@ import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { ChatTurnEnvContext } from '../turn/chat-turn-env'
 import { HtmlFrame } from '../panels/view-render/HtmlFrame'
 import { WorkflowMarkdown } from './WorkflowMarkdown'
+import { WorkflowRailCaptures } from './WorkflowRailCaptures'
 import { useRequiredWorkflowEnv, useWorkflowEnv } from './workflow-env'
 import type { ChatView } from '../../../../../shared/plugins/chat-workflow'
 import '../panels/panels.css'
@@ -373,6 +375,7 @@ export function WorkflowTranscriptFooter() {
 }
 export function WorkflowPanel({ onClose }: { onClose: () => void }) {
   const { state, snapshot } = useRequiredWorkflowEnv()
+  const capture = useContext(ChatTurnEnvContext)?.capture
   if (!state || !snapshot?.active || !state.rail) {
     return null
   }
@@ -380,9 +383,18 @@ export function WorkflowPanel({ onClose }: { onClose: () => void }) {
     <aside className="native-chat-panel-panel native-chat-workflow-panel" aria-label={state.title}>
       <header className="native-chat-panel-panel-header">
         <h3 className="native-chat-panel-panel-title">{state.title}</h3>
-        <Button size="sm" variant="ghost" className="ml-auto" onClick={onClose} aria-label="Close">
-          <X size={14} />
-        </Button>
+        <div className="ml-auto flex items-center">
+          {capture && !snapshot.suspended ? (
+            <WorkflowRailCaptures
+              instanceId={snapshot.instanceId}
+              rail={state.rail}
+              capture={capture}
+            />
+          ) : null}
+          <Button size="sm" variant="ghost" onClick={onClose} aria-label="Close">
+            <X size={14} />
+          </Button>
+        </div>
       </header>
       <div className="grid min-h-0 gap-4 overflow-y-auto scrollbar-sleek p-3 text-sm">
         <WorkflowBlocks blocks={state.rail} surface="sidePanel">

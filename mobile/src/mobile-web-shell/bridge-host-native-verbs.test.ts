@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { initOf, notify, request } from './bridge-host-exchange.test-fixture'
 import { ID, harness, type Harness } from './bridge-host-test-harness'
 import { bridgeId, clientFrame, flushBridge } from './bridge-host-test-fakes'
@@ -141,6 +141,26 @@ describe('a native method the page asks for', () => {
     await ask(bridge, 'native.host.tool', { tool: 'mcp' })
     expect(opened).toEqual([{ tool: 'mcp' }])
     expect(reachedTheDesktop(bridge)).toEqual([])
+  })
+
+  it('takes the place of a plugin panel, and no panel for another tool', async () => {
+    const serveNativeVerb = vi.fn(async () => ({ opened: true }))
+    const bridge = harness({ ready: true, routeGrants: ['native.host.tool'], serveNativeVerb })
+    const panel = {
+      pluginKey: 'quirky.code-intelligence',
+      panelId: 'explorer',
+      slotId: 'explorer-workspace',
+      projectKey: 'project:app',
+      resourceId: 'context:1'
+    }
+    await ask(bridge, 'native.host.tool', { tool: 'mcp', panel })
+    expect(refusal(bridge)?.code).toBe('native_verb_params')
+    expect(serveNativeVerb).not.toHaveBeenCalled()
+    await ask(bridge, 'native.host.tool', { tool: 'plugins', panel })
+    expect(serveNativeVerb).toHaveBeenCalledExactlyOnceWith('native.host.tool', {
+      tool: 'plugins',
+      panel
+    })
   })
 
   it('refuses a result the verb does not declare, rather than passing it to the page', async () => {

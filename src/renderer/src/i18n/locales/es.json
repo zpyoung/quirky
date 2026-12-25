@@ -12539,7 +12539,7 @@
           "extensionRow": "Módulos dentro de {{value0}}",
           "moduleCheckPlan": "Muestra qué comprobaciones quedan abiertas y dice a Quirky qué archivos de prueba escribió una ejecución.",
           "moduleCheckCorrection": "Devuelve la tarea al agente una vez cuando falla una comprobación que ejecutó para tu mensaje. Eso consume más de tu presupuesto del modelo.",
-          "moduleTrajectory": "Sigue las llamadas a herramientas, las solicitudes al modelo y los subagentes para un registro de actividad. Quirky todavía no recopila estos registros."
+          "moduleTrajectory": "Sigue las llamadas a herramientas, las solicitudes al modelo y los subagentes para un registro de actividad. Quirky solo los guarda para los proyectos que permitas con quirky observe."
         },
         "PluginStopChatsDialog": {
           "title": "¿Detener los chats en curso?",

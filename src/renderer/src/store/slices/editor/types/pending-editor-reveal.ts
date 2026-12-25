@@ -5,6 +5,8 @@ export type PendingEditorReveal = {
   column: number
   matchLength: number
   viewStateId?: string
+  /** Set for a diff, whose viewer shows the line on this side. */
+  diffSide?: 'original' | 'modified'
   canApply?: () => boolean
   onApplied?: () => void
 }

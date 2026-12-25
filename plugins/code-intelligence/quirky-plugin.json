@@ -5,7 +5,7 @@
   "id": "code-intelligence",
   "name": "Code Intelligence",
   "version": "1.0.0",
-  "description": "Experimental. Indexes the TypeScript and JavaScript of a workspace so agents and plugins can follow declarations, imports, calls and effects without reading every file.",
+  "description": "Experimental. Indexes the TypeScript and JavaScript of a workspace so agents, plugins and the System Explorer panel can follow declarations, imports, calls and effects without reading every file. Imports the recorded spans of a test run only after you approve that run.",
   "engines": { "quirky": ">=__FIRST_V2_HOST__" },
   "main": "worker.mjs",
   "requires": {
@@ -17,13 +17,25 @@
     "jobs": 1,
     "schedules": 1,
     "sourceSnapshots": 1,
-    "requests": 1
+    "sourceSnapshots.pinned": 1,
+    "requests": 1,
+    "ownerApprovals": 1,
+    "panels.project": 1,
+    "panels.slots": 1,
+    "ui.slots": 1,
+    "fileReferences": 1,
+    "fileReferences.source": 1,
+    "reviewNotes": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
     { "kind": "profile:own" },
     { "kind": "jobs:own" },
-    { "kind": "sourceSnapshots:read" }
+    { "kind": "sourceSnapshots:read" },
+    { "kind": "ownerApprovals:request" },
+    { "kind": "panel:invoke" },
+    { "kind": "fileReferences:use" },
+    { "kind": "reviewNotes:add" }
   ],
   "contributes": {
     "tools": "index.tools",
@@ -39,12 +51,139 @@
         "version": 1,
         "handler": "flow.impact",
         "consumers": ["quirky.host"]
+      },
+      {
+        "name": "compare_behavior",
+        "version": 1,
+        "handler": "behavior.compare",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "analyze_failure",
+        "version": 1,
+        "handler": "failure.analyze",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "observation_status",
+        "version": 1,
+        "handler": "observation.status",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "read_observations",
+        "version": 1,
+        "handler": "observation.read",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "match_observations",
+        "version": 1,
+        "handler": "observation.match",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "cited_summary",
+        "version": 1,
+        "handler": "summary.read",
+        "consumers": ["quirky.host", "quirky.pipelines"]
+      },
+      {
+        "name": "affected_consumers",
+        "version": 1,
+        "handler": "consumers.read",
+        "consumers": ["quirky.host", "quirky.ownership"]
+      },
+      {
+        "name": "index_pinned_tree",
+        "version": 1,
+        "handler": "index.pinned",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "saved_indexes",
+        "version": 1,
+        "handler": "index.saved",
+        "consumers": ["quirky.host"]
+      },
+      {
+        "name": "open_context",
+        "version": 1,
+        "handler": "context.open",
+        "consumers": ["quirky.host"]
+      }
+    ],
+    "panels": [
+      {
+        "id": "explorer",
+        "title": "System Explorer",
+        "location": "main",
+        "entry": "explorer.html",
+        "clientApi": 1
+      }
+    ],
+    "slots": [
+      {
+        "id": "explorer-workspace",
+        "location": "workspace",
+        "icon": "layers",
+        "when": "workspace",
+        "title": "System Explorer",
+        "translations": {
+          "en": "System Explorer",
+          "es": "Explorador del sistema",
+          "fr": "Explorateur du système",
+          "ja": "システムエクスプローラー",
+          "ko": "시스템 탐색기",
+          "zh": "系统浏览器"
+        },
+        "command": "slot.open",
+        "panel": "explorer"
       }
     ],
     "jobs": [{ "id": "index-sweep", "version": 1, "command": "index.sweep", "onActivation": true }],
     "commands": [
       { "id": "index.tools", "title": "Code Intelligence tools", "internal": true },
-      { "id": "index.sweep", "title": "Remove unused indexes", "internal": true }
+      { "id": "index.sweep", "title": "Remove unused indexes", "internal": true },
+      { "id": "slot.open", "title": "Open System Explorer", "internal": true },
+      { "id": "explorer.projects", "title": "List approved projects", "internal": true },
+      { "id": "explorer.indexes", "title": "List indexes", "internal": true },
+      { "id": "explorer.check", "title": "Check an index", "internal": true },
+      { "id": "explorer.refresh", "title": "Build an index", "internal": true },
+      { "id": "explorer.cancel", "title": "Stop a question or a refresh", "internal": true },
+      { "id": "explorer.capabilities", "title": "List capabilities", "internal": true },
+      { "id": "explorer.handlers", "title": "List what answers a capability", "internal": true },
+      { "id": "explorer.steps", "title": "List the next steps of a path", "internal": true },
+      { "id": "explorer.runs", "title": "List recorded runs", "internal": true },
+      { "id": "explorer.observed", "title": "Show the recorded path", "internal": true },
+      { "id": "explorer.evidence", "title": "Read recorded spans", "internal": true },
+      { "id": "explorer.failure", "title": "Read what a failure stops", "internal": true },
+      { "id": "explorer.checks", "title": "Suggest checks for a failure", "internal": true },
+      { "id": "explorer.note", "title": "Add a check to the review notes", "internal": true },
+      { "id": "explorer.source", "title": "Read cited source", "internal": true },
+      { "id": "explorer.open", "title": "Open cited source", "internal": true },
+      { "id": "explorer.context", "title": "Read a review context", "internal": true },
+      { "id": "explorer.changes", "title": "List changes in behavior", "internal": true }
+    ],
+    "panelCommands": [
+      { "id": "explorer.projects", "access": "projects" },
+      { "id": "explorer.indexes", "access": "project" },
+      { "id": "explorer.check", "access": "project" },
+      { "id": "explorer.refresh", "access": "project" },
+      { "id": "explorer.cancel", "access": "project" },
+      { "id": "explorer.capabilities", "access": "project" },
+      { "id": "explorer.handlers", "access": "project" },
+      { "id": "explorer.steps", "access": "project" },
+      { "id": "explorer.runs", "access": "project" },
+      { "id": "explorer.observed", "access": "project" },
+      { "id": "explorer.evidence", "access": "project" },
+      { "id": "explorer.failure", "access": "project" },
+      { "id": "explorer.checks", "access": "project" },
+      { "id": "explorer.note", "access": "project" },
+      { "id": "explorer.source", "access": "project" },
+      { "id": "explorer.open", "access": "project" },
+      { "id": "explorer.context", "access": "project" },
+      { "id": "explorer.changes", "access": "project" }
     ]
   }
 }

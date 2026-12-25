@@ -35,17 +35,20 @@ export async function panelProjects(context: Context) {
   const projects = keys.map((key) => {
     const identity = projectIdentityFor(key, catalog)
     const names = groups.filter((g) => g.members.includes(key)).map((g) => g.name)
+    // Only the desktop starts work, and a workspace ID ends in a path on this host.
     const workspaces =
-      key.startsWith('folder:') && identity
-        ? [key]
-        : catalog.worktrees.flatMap((tree) => {
-            const workspace = `worktree:${tree.id}`
-            try {
-              return resolveProjectKey({ workspace }, catalog) === key ? [workspace] : []
-            } catch {
-              return []
-            }
-          })
+      caller.kind !== 'desktop'
+        ? []
+        : key.startsWith('folder:') && identity
+          ? [key]
+          : catalog.worktrees.flatMap((tree) => {
+              const workspace = `worktree:${tree.id}`
+              try {
+                return resolveProjectKey({ workspace }, catalog) === key ? [workspace] : []
+              } catch {
+                return []
+              }
+            })
     return {
       key,
       name: identity?.displayName ?? key,

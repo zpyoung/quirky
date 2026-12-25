@@ -12,6 +12,13 @@ export const PANEL_OPEN_LINK_TYPE = 'quirky-panel-open-link'
 export const PANEL_CLOSE_TYPE = 'quirky-panel-close'
 export const PLUGIN_PANEL_FRAME_NAME_PREFIX = 'quirky-plugin-panel:'
 
+/** Publish topic the host sends a panel frame when its tab is shown again after being hidden,
+ *  so the panel can catch up on what changed. Older hosts never send it. */
+export const PANEL_SHOWN_TOPIC = 'quirky.shown'
+
+/** Sent when the tab is hidden, so the panel can stop work that only matters while it is seen. */
+export const PANEL_HIDDEN_TOPIC = 'quirky.hidden'
+
 /** Per-plugin bridge budgets, enforced host-side. */
 export const PANEL_MESSAGE_MAX_BYTES = 64 * 1024
 export const PANEL_MESSAGE_RATE_LIMIT = { maxMessages: 30, perMs: 10_000 }

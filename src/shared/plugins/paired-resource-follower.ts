@@ -24,17 +24,20 @@ const RENEWALS_PER_LEASE = 3
 export type PairedResourcePort = {
   /** What the connected host advertises. Rejects while it can't be reached. */
   capabilities: () => Promise<readonly string[]>
-  request: (method: string, params: unknown) => Promise<unknown>
-  /** The same shape as `subscribeRuntimeRpc`. */
+  /** Opens `plugins.liveResources.subscribe` with the handlers of `subscribeRuntimeRpc`. */
   subscribe: (
-    method: string,
-    params: unknown,
-    handlers: {
-      onEvent: (result: unknown) => void
-      onError: (error: unknown) => void
-      onClose: () => void
-    }
+    request: PluginLiveResourceSubscribeRequest,
+    handlers: PairedResourceHandlers
   ) => Promise<{ unsubscribe: () => void }>
+  acknowledge: (params: { stream: string; sequence: number }) => Promise<unknown>
+  /** Must never wait for a later connection, where it would end the stream that continues it. */
+  release: (params: { handle: string }) => Promise<unknown>
+}
+
+export type PairedResourceHandlers = {
+  onEvent: (result: unknown) => void
+  onError: (error: unknown) => void
+  onClose: () => void
 }
 
 export type PairedResourceTarget = {
@@ -50,7 +53,7 @@ export type PairedResourceState =
   | { status: 'connecting'; view: ResourceView | null; clockOffset: number }
   /** Add `clockOffset` to the local time before asking `resourceViewState`. */
   | { status: 'live'; view: ResourceView; clockOffset: number }
-  /** There is no stream. Use the read path that the host had before, such as an export. */
+  /** There is no stream for now. Use the read path that the host had before, such as an export. */
   | { status: 'unavailable'; reason: PairedResourceUnavailableReason | 'unsupported_host' }
   | { status: 'closed'; reason: ResourceCloseReason }
 
@@ -58,12 +61,8 @@ type Ready = Extract<PairedResourceMessage, { type: 'ready' }>
 type FrameMessage = Extract<PairedResourceMessage, { type: 'frame' }>
 type Settled = Extract<PairedResourceState, { status: 'unavailable' | 'closed' }>
 
-/** These can pass without anyone changing a plugin or a grant. */
-const PASSING_REASONS: readonly Settled['reason'][] = [
-  'provider_failed',
-  'too_many_subscriptions',
-  'expired'
-]
+/** Asking again can't help, or would open whatever took over the key. */
+const FINAL_REASONS: readonly Settled['reason'][] = ['replaced', 'too_large', 'unsupported_client']
 
 const accessDenied = z.union([
   z.object({ code: z.literal('unauthorized') }),
@@ -87,7 +86,10 @@ export class PairedResourceFollower {
   private retryTimer?: ReturnType<typeof setTimeout>
   private renewTimer?: ReturnType<typeof setInterval>
   private expiryTimer?: ReturnType<typeof setTimeout>
+  /** Since the last acknowledgement failed. A transport that reconnects by itself reports nothing. */
+  private isHostSilent = false
   private isReleased = false
+  private isPaused = false
 
   constructor(
     private readonly port: PairedResourcePort,
@@ -107,6 +109,25 @@ export class PairedResourceFollower {
     this.drop()
   }
 
+  /** Call while the view is out of sight. What is held stays until it expires, for `resume`. */
+  pause(): void {
+    if (!this.isReleased && !this.isPaused) {
+      this.isPaused = true
+      this.letGo()
+    }
+  }
+
+  /** Asks the host again, which decides whether the held view may continue. */
+  resume(): void {
+    if (this.isReleased || !this.isPaused) {
+      return
+    }
+    this.isPaused = false
+    this.failures = 0
+    void this.connect()
+    this.report()
+  }
+
   private async connect(): Promise<void> {
     const attempt = Symbol('connection')
     this.attempt = attempt
@@ -119,20 +140,16 @@ export class PairedResourceFollower {
         this.settle({ status: 'unavailable', reason: 'unsupported_host' })
         return
       }
-      const connection = await this.port.subscribe(
-        'plugins.liveResources.subscribe',
-        this.subscribeRequest(),
-        {
-          onEvent: (result) => attempt === this.attempt && this.receive(result),
-          onError: (error) => attempt === this.attempt && this.fail(error),
-          onClose: () => attempt === this.attempt && this.reconnect()
-        }
-      )
+      const connection = await this.port.subscribe(this.subscribeRequest(), {
+        onEvent: (result) => attempt === this.attempt && this.receive(result),
+        onError: (error) => attempt === this.attempt && this.fail(error),
+        onClose: () => attempt === this.attempt && this.reconnect()
+      })
       if (attempt === this.attempt) {
         this.connection = connection
       } else {
         connection.unsubscribe()
-        if (this.isReleased) {
+        if (this.isReleased || this.isPaused) {
           this.sendRelease()
         }
       }
@@ -188,6 +205,7 @@ export class PairedResourceFollower {
       return
     }
     this.stream = { id, projectKey, sequence: 0 }
+    this.isHostSilent = false
     if (!resumed) {
       this.drop()
     }
@@ -219,6 +237,7 @@ export class PairedResourceFollower {
     })
     if (next.status === 'updated') {
       stream.sequence = sequence
+      this.isHostSilent = false
       this.failures = 0
       this.held = { view: next.view, grant }
       this.clockOffset = sentAt - Date.now()
@@ -251,22 +270,35 @@ export class PairedResourceFollower {
     }
     const { id, sequence } = stream
     this.port
-      .request('plugins.liveResources.acknowledge', { stream: id, sequence })
+      .acknowledge({ stream: id, sequence })
       .then((answer) => {
         const isGone = pairedResourceAcknowledgement.safeParse(answer).data?.held === false
         if (isGone && this.stream === stream) {
           this.reconnect()
+        } else {
+          this.hear(stream, true)
         }
       })
-      // The next renewal says the same again, and the transport reports a lost connection.
-      .catch(() => undefined)
+      // The next renewal says the same again.
+      .catch(() => this.hear(stream, false))
+  }
+
+  private hear(stream: PairedResourceFollower['stream'], isAnswer: boolean): void {
+    if (this.stream === stream && this.isHostSilent === isAnswer) {
+      this.isHostSilent = !isAnswer
+      this.report()
+    }
   }
 
   private expireIn(delayMs: number): void {
     clearTimeout(this.expiryTimer)
     this.expiryTimer = setTimeout(() => {
       this.drop()
-      this.reconnect()
+      if (this.isPaused) {
+        this.report()
+      } else {
+        this.reconnect()
+      }
     }, delayMs)
   }
 
@@ -307,7 +339,7 @@ export class PairedResourceFollower {
       this.detach()
     }
     this.drop()
-    if (PASSING_REASONS.includes(state.reason)) {
+    if (!FINAL_REASONS.includes(state.reason)) {
       this.retryLater()
     }
     this.onState(state)
@@ -319,9 +351,7 @@ export class PairedResourceFollower {
   }
 
   private sendRelease(): void {
-    this.port
-      .request('plugins.liveResources.release', { handle: this.handle })
-      .catch(() => undefined)
+    this.port.release({ handle: this.handle }).catch(() => undefined)
   }
 
   private detach(): void {
@@ -346,7 +376,7 @@ export class PairedResourceFollower {
     }
     // After `ready` a resumed view is confirmed only by its first frame.
     this.onState(
-      held && stream && stream.sequence > 0
+      held && stream && stream.sequence > 0 && !this.isHostSilent
         ? { status: 'live', view: held.view, clockOffset }
         : { status: 'connecting', view: held?.view ?? null, clockOffset }
     )

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { runsChangesResult, runsGetResult, runsListResult } from '../contracts/pipelines-exports-v1'
 import { reportRunChanges } from '../worker-live-runs'
+import { RECENT_RUNS_KEY, RECENT_RUNS_LIMIT } from './live-recent-runs'
 import { USAGE_LATE_MS } from './live-run-frames'
 import { liveStageKey } from './live-run-records'
 import {
@@ -97,11 +98,16 @@ describe('following a run', () => {
     const readers = [
       { type: 'run', key: RUN },
       { type: 'run-status', key: RUN },
-      { type: 'run-stage', key: STAGE }
+      { type: 'run-stage', key: STAGE },
+      { type: 'run-cost', key: RUN },
+      { type: 'run-verification', key: RUN },
+      { type: 'recent-runs', key: RECENT_RUNS_KEY }
     ].map(({ type, key }) => ({ type, key, held: reader(type, key) }))
     readers.forEach(({ held }) => held.read())
     const steps: [string, () => void, string | null][] = [
       ['a stage update', PASS_BUILD, null],
+      ['a review', () => recorded.review('c0ffee'), null],
+      ['a review of a newer commit', () => recorded.review('beef00'), null],
       ['a first cost', () => recorded.usage('1000', 1), '1000'],
       ['the end and the archive', () => recorded.archive(), '1000'],
       ['a late correction', () => recorded.usage('4500', 2), '4500'],
@@ -126,6 +132,7 @@ describe('following a run', () => {
       expect(readers[2].held.view().records.get('stage')).toMatchObject({
         cost: detail?.stages[0]?.cost
       })
+      expect(readers[3].held.view().records.get('cost')).toMatchObject({ cost: detail?.run.cost })
     }
   })
 
@@ -233,6 +240,7 @@ describe('following a run', () => {
       `run-stage:${STAGE}`,
       `run-stage:${STAGE}.1`
     ])
+    expect(reported).toContain(`recent-runs:${RECENT_RUNS_KEY}`)
   })
 
   it('leaves the position and the report alone when a commit rolls back', () => {
@@ -263,6 +271,67 @@ describe('following a run', () => {
   })
 })
 
+describe('the list of recent runs', () => {
+  const recent = () => reader('recent-runs', RECENT_RUNS_KEY)
+
+  it('says where each run is, and what it waits for', () => {
+    recorded.update((run, at) => {
+      Object.assign(run.stages.build!, { status: 'passed', finishedAt: at })
+      Object.assign(run.stages.review!, { status: 'open', openedAt: at })
+      run.currentStageId = 'review'
+    })
+    const held = recent()
+    held.read()
+    expect([...held.view().records]).toEqual([
+      [
+        'recent.0',
+        {
+          runId: RUN,
+          pipelineName: 'Feature',
+          oneOff: false,
+          status: 'running',
+          stageName: 'Review',
+          pendingDecision: null,
+          progress: { done: 1, total: 2 },
+          startedAt: new Date(STARTED_AT).toISOString(),
+          updatedAt: new Date(STARTED_AT + 60_000).toISOString(),
+          finishedAt: null
+        }
+      ]
+    ])
+  })
+
+  it('keeps the newest runs when older ones drop off, without a reader holding both', () => {
+    const held = recent()
+    held.read()
+    for (let index = 0; index < RECENT_RUNS_LIMIT; index += 1) {
+      recorded.add(`run_later_${String(index).padStart(2, '0')}`)
+      held.read()
+    }
+    recorded.update((run) => {
+      run.stages.build!.round = 1
+    })
+    held.read()
+    const listed = [...held.view().records.values()].map(({ runId }) => runId)
+    expect(listed).toHaveLength(RECENT_RUNS_LIMIT)
+    expect(new Set(listed).size).toBe(RECENT_RUNS_LIMIT)
+    expect(listed[0]).toBe(RUN)
+    expect(listed).not.toContain('run_later_00')
+  })
+
+  it('shows neither costs nor another project, and is empty before the first run', () => {
+    const held = recent()
+    const { cursor } = held.read()
+    recorded.usage('1000', 1)
+    recorded.add('run_elsewhere', 'project:p2')
+    expect(held.read().cursor).toEqual(cursor)
+    expect(
+      recorded.read('recent-runs', RECENT_RUNS_KEY, null, { inProject: 'project:p3' })
+    ).toMatchObject({ kind: 'snapshot', cursor: { revision: 0 }, records: [] })
+    expect(recorded.read('recent-runs', RUN, null)).toEqual({ kind: 'missing' })
+  })
+})
+
 describe('what a reader may learn', () => {
   it('answers a reader without costs exactly as if the cost had not changed', () => {
     const later = STARTED_AT + USAGE_LATE_MS * 2
@@ -276,6 +345,58 @@ describe('what a reader may learn', () => {
     const reported = recorded.changes.slice(reports)
     expect(reported.length).toBeGreaterThan(0)
     expect(reported.every(({ hasProgress }) => !hasProgress)).toBe(true)
+  })
+
+  it('keeps verification readers from learning about costs, and cost readers about progress', () => {
+    const [verification, cost] = [reader('run-verification'), reader('run-cost')]
+    const before = [verification.read(), cost.read()].map(({ cursor }) => cursor.revision)
+    recorded.usage('1000', 1)
+    expect(verification.read().cursor.revision).toBe(before[0])
+    const { revision } = cost.read().cursor
+    expect(revision).toBeGreaterThan(before[1])
+    PASS_BUILD()
+    expect(cost.read().cursor.revision).toBe(revision)
+    expect(verification.read().cursor.revision).toBe(reader('run-status').read().cursor.revision)
+  })
+
+  it('shares what a gate found last, without a place, a command or an unproven pass', () => {
+    recorded.review('c0ffee')
+    const held = reader('run-verification')
+    held.read()
+    expect(held.view().records.get('stage.0')).toMatchObject({
+      check: null,
+      checks: [],
+      hasNewerWork: true
+    })
+    expect(held.view().records.get('stage.1')).toMatchObject({
+      check: 'reviewer',
+      checks: [{ hostId: 'local', outcome: 'verified', digest: 'c0ffee' }],
+      hasNewerWork: false
+    })
+
+    recorded.update((run, at) => {
+      const { gateResults } = run.stages.review!
+      const [first] = gateResults
+      gateResults.push(
+        { ...first!, hostId: 'ssh:olivia@build-box', reason: 'reviewer_pass_relayed', at },
+        { ...first!, inputFingerprint: null, at }
+      )
+    })
+    const text = JSON.stringify(held.read())
+    expect(held.view().records.get('stage.1')).toMatchObject({
+      checks: [{ outcome: 'unverified' }, { outcome: 'unverified', digest: null }]
+    })
+    expect(text).not.toMatch(/srv|private|olivia|build-box|diagnostic/)
+
+    const startSession = (role: 'check' | 'fix') => {
+      recorded.update(({ stages: { build, review } }, at) =>
+        review!.sessions.push({ ...build!.sessions[0]!, role, startedAt: at })
+      )
+      held.read()
+      return held.view().records.get('stage.1')
+    }
+    expect(startSession('check')).toMatchObject({ hasNewerWork: false })
+    expect(startSession('fix')).toMatchObject({ hasNewerWork: true })
   })
 
   it('says when costs are missing or late instead of passing them off as current', () => {

@@ -16,6 +16,7 @@ import type {
   WatcherStatus
 } from '../../../../../shared/fork-heimdall/watcher-types'
 import type { RpcContext } from '../../core'
+import { readsFlowQueries, withoutFlowQueries } from './objective-flow-queries-wire'
 
 type HeimdallWireProjectionContext = Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
 
@@ -89,6 +90,11 @@ function degradeParallelListEntry(entry: WatcherListEntry): WatcherListEntry {
   return { ...entry, enrollment: { ...enrollment, kindPayload } }
 }
 
+function withoutFleetFlowQueries(entry: WatcherFleetEntry): WatcherFleetEntry {
+  const listEntry = withoutFlowQueries(entry.entry)
+  return listEntry === entry.entry ? entry : { ...entry, entry: listEntry }
+}
+
 function degradeParallelFleetEntry(entry: WatcherFleetEntry): WatcherFleetEntry {
   const listEntry = degradeParallelListEntry(entry.entry)
   if (entry.parallel === undefined) {
@@ -125,7 +131,8 @@ export function projectWatcherListEntryForClient(
   context: HeimdallWireProjectionContext
 ): WatcherListEntry {
   const typed = negotiatedTypedParkReason(context) ? entry : degradeListEntry(entry)
-  const projected = negotiatedRequirements(context) ? typed : degradeRequirementsListEntry(typed)
+  const tracked = negotiatedRequirements(context) ? typed : degradeRequirementsListEntry(typed)
+  const projected = readsFlowQueries(context) ? tracked : withoutFlowQueries(tracked)
   return negotiatedParallelExecution(context) ? projected : degradeParallelListEntry(projected)
 }
 
@@ -136,12 +143,14 @@ export function projectHeimdallFleetSnapshotForClient(
   const typedParkReason = negotiatedTypedParkReason(context)
   const parallelExecution = negotiatedParallelExecution(context)
   const requirements = negotiatedRequirements(context)
-  if (typedParkReason && parallelExecution && requirements) {
+  const flowQueries = readsFlowQueries(context)
+  if (typedParkReason && parallelExecution && requirements && flowQueries) {
     return snapshot
   }
   const entries = snapshot.entries.map((entry) => {
     const typed = typedParkReason ? entry : degradeFleetEntry(entry)
-    const projected = requirements ? typed : degradeRequirementsFleetEntry(typed)
+    const tracked = requirements ? typed : degradeRequirementsFleetEntry(typed)
+    const projected = flowQueries ? tracked : withoutFleetFlowQueries(tracked)
     return parallelExecution ? projected : degradeParallelFleetEntry(projected)
   })
   return entries.some((entry, index) => entry !== snapshot.entries[index])
@@ -156,7 +165,8 @@ export function projectHeimdallDetailParkReasonForClient(
   const typed = negotiatedTypedParkReason(context)
     ? detail.watcher
     : degradeFleetEntry(detail.watcher)
-  const projected = negotiatedRequirements(context) ? typed : degradeRequirementsFleetEntry(typed)
+  const tracked = negotiatedRequirements(context) ? typed : degradeRequirementsFleetEntry(typed)
+  const projected = readsFlowQueries(context) ? tracked : withoutFleetFlowQueries(tracked)
   const watcher = negotiatedParallelExecution(context)
     ? projected
     : degradeParallelFleetEntry(projected)
@@ -197,9 +207,14 @@ export function projectObjectiveDetailForClient(
 }
 
 export function projectObjectiveDetailParallelForClient(
-  detail: ObjectiveDetail,
+  source: ObjectiveDetail,
   context: HeimdallWireProjectionContext
 ): ObjectiveDetail {
+  const { flowQueries, ...olderContract } = source.contract
+  const detail =
+    flowQueries === undefined || readsFlowQueries(context)
+      ? source
+      : { ...source, contract: olderContract }
   if (negotiatedParallelExecution(context)) {
     return detail
   }

@@ -8,9 +8,10 @@ import { preparePlugin } from '@quirky/plugin-sdk/test'
 
 const { path, hash } = JSON.parse(readFileSync('release.json', 'utf8'))
 const manifest = JSON.parse(readFileSync(join(path, 'quirky-plugin.json'), 'utf8'))
-const commands = manifest.contributes.commands
-  .filter(({ openPanel }) => !openPanel)
-  .map(({ id }) => id)
+const commands = [
+  ...manifest.contributes.commands.filter(({ openPanel }) => !openPanel).map(({ id }) => id),
+  ...manifest.contributes.provides.map(({ handler }) => handler)
+]
 const scopes = ['project:release-check', 'folder:release-notes']
 
 test('the packed plugin keeps entries and collections per scope across a restart', async (t) => {
@@ -76,6 +77,50 @@ test('the packed plugin keeps entries and collections per scope across a restart
   assert.equal(saved.id, resourceId)
   const costs = saved.uses.find(({ name }) => name === 'Costs')
 
+  const target = { hostId: 'local', id: 'ws_release' }
+  const request = (name) => ({
+    ...context(scopes[0]),
+    invocation: {
+      kind: 'plugin',
+      subject: 'quirky.workstreams',
+      authority: 'release-authority',
+      projectKeys: [scopes[0]]
+    },
+    requests: {
+      verify: async (query) =>
+        query.name === name &&
+        query.consumer === 'quirky.workstreams' &&
+        query.authority === 'release-authority'
+    }
+  })
+  const ask = (name, input) => invoke(`provide.${name}`, request(name), { target, ...input })
+  const newLink = {
+    operationId: 'release-link',
+    subject: { kind: 'resource', id: resourceId },
+    target: { ...target, name: 'Release Smoke' },
+    purpose: 'Rollback plan',
+    note: null
+  }
+  assert.equal((await ask('associations.link', newLink)).value.status, 'linked')
+  const inWorkstream = { kind: 'workstream', id: target.id }
+  const linkedResults = async () =>
+    (
+      await invoke('resources.search', context(scopes[0]), {
+        query: 'rollback',
+        association: inWorkstream
+      })
+    ).value.items.map(({ id }) => id)
+  assert.deepEqual(await linkedResults(), [resourceId])
+
+  const pin = { id: resourceId, expectedRevision: 1, pinned: true }
+  assert.equal((await call('resources.pin', scopes[0], pin)).ok, true)
+  const written = { expectedRevision: 1, lastOutcome: 'Cutover done', nextStep: 'Watch errors' }
+  assert.equal((await call('home.note', scopes[0], written)).ok, true)
+  const homeOf = async (projectKey) => {
+    const { note, pins } = (await call('home.read', projectKey)).value
+    return [note.nextStep, pins.items.map(({ entry }) => entry.id)]
+  }
+
   const beforeRestart = invoke
   plugin.dispose()
   invoke = await preparePlugin(plugin, commands)
@@ -83,6 +128,12 @@ test('the packed plugin keeps entries and collections per scope across a restart
     beforeRestart('resources.list', context(scopes[0]), { projectKey: scopes[0] }),
     /stale_generation/
   )
+  assert.deepEqual(await homeOf(scopes[0]), ['Watch errors', [resourceId]])
+  assert.deepEqual(await homeOf(scopes[1]), [null, []])
+  const sidebar = await invoke('home.sidebar', context(scopes[0]), {})
+  assert.deepEqual(sidebar.sidebarItems, [
+    { projectKey: scopes[0], resourceId: 'home', title: 'Release', description: 'Watch errors' }
+  ])
   for (const projectKey of scopes) {
     const { value } = await call('resources.list', projectKey)
     assert.deepEqual(value.items.map(({ source }) => source.url).sort(), [...targets].sort())
@@ -96,6 +147,13 @@ test('the packed plugin keeps entries and collections per scope across a restart
       [[resourceId, `For ${name}`]]
     )
   }
+
+  assert.deepEqual(await linkedResults(), [resourceId])
+  const [link] = (await ask('associations.list', {})).value.items
+  assert.deepEqual([link.basis, link.subject.id], ['linked', resourceId])
+  const unlink = { operationId: 'release-unlink', id: link.id, expectedRevision: link.revision }
+  assert.equal((await ask('associations.unlink', unlink)).ok, true)
+  assert.deepEqual(await linkedResults(), [])
 
   const followed = await search(costs.route)
   assert.deepEqual(
@@ -140,6 +198,80 @@ test('the packed plugin keeps entries and collections per scope across a restart
     expectedRevision: 1
   })
   assert.equal(removed.ok, true)
+
+  const handle = 'c2VhbGVkLWNoYXQ'
+  const shown = []
+  const draft = {
+    version: 1,
+    captureId: '00000000-0000-4000-8000-000000000001',
+    projectKey: scopes[1],
+    suggestedProjectKey: scopes[1],
+    title: 'Why we chose this',
+    source: { kind: 'chat' },
+    excerpt: { text: 'Only if the user keeps it', shortened: false }
+  }
+  const withCaptures = {
+    ...context(scopes[1]),
+    captures: {
+      confirm: async () => ({ status: 'ready', draft, handle }),
+      open: async ({ source }) => {
+        shown.push(source)
+        return { result: 'opened' }
+      }
+    }
+  }
+  const { value: captured } = await invoke('captures.save', withCaptures, {
+    projectKey: scopes[1],
+    operationId: 'release-capture',
+    captureId: draft.captureId,
+    title: draft.title,
+    purpose: null,
+    visibility: 'people',
+    keepText: false,
+    addTo: null
+  })
+  assert.equal(captured.entry.excerpt, null)
+  const chat = { projectKey: scopes[1], id: captured.entry.id }
+  assert.equal((await invoke('resources.open', withCaptures, chat)).value.opened, true)
+  assert.deepEqual(shown, [{ kind: 'handle', handle }])
+  const dropped = await call('resources.unlink', scopes[1], { id: chat.id, expectedRevision: 1 })
+  assert.equal(dropped.ok, true)
+
+  const locator = { provider: 'quirky.pipelines', type: 'run-delivery', key: 'run_release' }
+  const address = { version: 1, hostId: 'local', keyspace: 1, schema: 1, ...locator }
+  const run = { ...address, projectKey: scopes[1] }
+  const { value: savedRun } = await call('resources.save', scopes[1], {
+    target: { kind: 'live', address: run }
+  })
+  assert.deepEqual(savedRun.entry.source.address, run)
+  const turns = []
+  const withRuns = {
+    ...context(scopes[1]),
+    liveResources: {
+      subscribe: async (wanted) => {
+        turns.push(wanted)
+        return { status: 'subscribed', subscription: 'release-subscription' }
+      },
+      next: async () => ({ status: 'waiting' }),
+      release: async (held) => {
+        turns.push(held)
+        return null
+      }
+    }
+  }
+  const following = { projectKey: scopes[1], subscription: 'release-subscription' }
+  const wanted = { projectKey: scopes[1], resource: locator }
+  const turn = await invoke('live.follow', withRuns, wanted)
+  assert.deepEqual(
+    [turn.value.status, turn.value.subscription],
+    ['waiting', following.subscription]
+  )
+  assert.equal((await invoke('live.release', withRuns, following)).ok, true)
+  assert.deepEqual(turns, [wanted, following])
+  const refusedType = { ...wanted, resource: { ...locator, type: 'run-cost' } }
+  assert.equal((await invoke('live.follow', withRuns, refusedType)).code, 'invalid_argument')
+  const runGone = { id: savedRun.entry.id, expectedRevision: 1 }
+  assert.equal((await call('resources.unlink', scopes[1], runGone)).ok, true)
 
   const { items, placements } = (await call('resources.list', scopes[0])).value
   const [entry] = items

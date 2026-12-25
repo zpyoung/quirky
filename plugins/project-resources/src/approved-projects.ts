@@ -3,8 +3,17 @@ import type { Context, ProjectCatalog } from '@quirky/plugin-sdk'
 /** The only parts of the host this plugin uses. */
 export type ResourceContext = Pick<
   Context,
-  'invocation' | 'profile' | 'projects' | 'fileReferences'
->
+  | 'invocation'
+  | 'profile'
+  | 'projects'
+  | 'fileReferences'
+  | 'captures'
+  | 'requests'
+  | 'projectActivity'
+> & {
+  liveResources: Pick<Context['liveResources'], 'open' | 'subscribe' | 'next' | 'release'>
+  resourceViews: Pick<Context['resourceViews'], 'open'>
+}
 
 export type ApprovedProject = {
   key: string

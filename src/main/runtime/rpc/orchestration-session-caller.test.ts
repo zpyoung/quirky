@@ -565,4 +565,28 @@ describe('orchestration session callers at the dispatch entry', () => {
       }
     })
   })
+
+  describe('plugins.tools callers', () => {
+    const toolRequest = (sessionId: string) =>
+      orchestrationRequest(
+        'plugins.tools',
+        { pluginKey: 'lab.history', generation: 'g1', request: { method: 'call' } },
+        { sessionId }
+      )
+
+    it('names the chat that called and keeps what else the call says of itself', async () => {
+      const request = toolRequest(SESSION_X)
+      const resolved = await resolveOrchestrationSessionCaller(h.runtime, request, undefined)
+      expect(resolved.caller?.sessionId).toBe(SESSION_X)
+      expect(resolved.request.orchestrationCompatibilityEvidence).toEqual(
+        request.orchestrationCompatibilityEvidence
+      )
+    })
+
+    it('lets a claim it can’t check through without a chat', async () => {
+      const request = toolRequest('not-a-session')
+      const { caller } = await resolveOrchestrationSessionCaller(h.runtime, request, undefined)
+      expect(caller).toBeUndefined()
+    })
+  })
 })

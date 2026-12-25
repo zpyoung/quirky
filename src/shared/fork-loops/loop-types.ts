@@ -85,7 +85,9 @@ export const LoopConfigSchema = z
     /** Keeps verified results to return to. Only an adaptive loop has any. */
     checkpoints: LoopCheckpointPolicySchema.optional(),
     /** Adaptive loops only, and beside the objective so an edit of one can't drop the other. */
-    budget: LoopBudgetConfigSchema.optional()
+    budget: LoopBudgetConfigSchema.optional(),
+    /** Adds what Code Intelligence cites about the loop's changes to each prompt. Decides nothing. */
+    flowQueries: z.boolean().optional()
   })
   .strict()
 export type LoopConfig = z.infer<typeof LoopConfigSchema>

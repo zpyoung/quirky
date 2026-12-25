@@ -176,22 +176,31 @@ export function ChatView({
   const scroller = useRef<HTMLDivElement | null>(null)
   const agentsCards = useAgentsCardsOnScreen(scroller)
 
-  const env = useChatViewTurnEnv(controller, {
-    sessionId,
-    target,
-    markdown,
-    onOpenPlan,
-    onOpenVisual,
-    workspaceRoot,
-    worktreeId,
-    readWorkspaceImage,
-    watchAgentsCard: agentsCards.watch,
-    fork,
-    liveAgent: agent,
-    onForked,
-    onReply,
-    consult
-  })
+  const newestChangesTurnId = useMemo(() => {
+    const newest = journalItems.findLast((item) => item.body.kind === 'turn-changes')
+    return newest?.body.kind === 'turn-changes' ? newest.body.turnId : null
+  }, [journalItems])
+  const env = useChatViewTurnEnv(
+    controller,
+    {
+      sessionId,
+      target,
+      markdown,
+      onOpenPlan,
+      onOpenVisual,
+      workspaceRoot,
+      worktreeId,
+      readWorkspaceImage,
+      watchAgentsCard: agentsCards.watch,
+      fork,
+      liveAgent: agent,
+      onForked,
+      onReply,
+      consult,
+      newestChangesTurnId
+    },
+    headerTitle ?? tabTitle
+  )
 
   const status = chatHeaderStatus({
     isWorking: controller.isWorking,

@@ -5,16 +5,19 @@ import { ReviewLoading } from '../review-loading'
 import { translate } from '@/i18n/i18n'
 import { hasBoundedCommentBodyText } from '@/lib/comment-body-submit-state'
 import type { GitLabWorkItem } from '../../../../shared/gitlab-types'
+import { GitLabFileList } from './gitlab-file-list'
+import type { GitLabDialogRepoSelector } from './gitlab-item-dialog-types'
 import type { GitLabItemDialogState } from './use-gitlab-item-dialog-state'
 import type { GitLabReviewActions } from './use-gitlab-review-actions'
 
 type Props = {
   item: GitLabWorkItem
+  repoSelector: GitLabDialogRepoSelector | null
   state: GitLabItemDialogState
   reviewActions: GitLabReviewActions
 }
 
-export function GitLabFilesTab({ item, state, reviewActions }: Props) {
+export function GitLabFilesTab({ item, repoSelector, state, reviewActions }: Props) {
   if (item.type !== 'mr') {
     return null
   }
@@ -91,44 +94,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
               </Button>
             </div>
           </div>
-          <div className="space-y-2">
-            {details.files.map((file) => (
-              <div
-                key={file.path}
-                role="group"
-                aria-label={file.path}
-                className="rounded-md border border-border/50 bg-muted/10"
-              >
-                <div className="flex items-center justify-between gap-2 border-b border-border/40 px-3 py-2">
-                  <div className="min-w-0">
-                    <div className="break-all font-mono text-xs text-foreground">{file.path}</div>
-                    {file.oldPath ? (
-                      <div className="break-all font-mono text-[11px] text-muted-foreground">
-                        {translate('auto.components.GitLabItemDialog.a7eb4f4916', 'from')}{' '}
-                        {file.oldPath}
-                      </div>
-                    ) : null}
-                  </div>
-                  <div className="shrink-0 text-[11px] text-muted-foreground">
-                    <span className="text-git-decoration-added">+{file.additions}</span>{' '}
-                    <span className="text-git-decoration-deleted">-{file.deletions}</span>
-                  </div>
-                </div>
-                {file.diff ? (
-                  <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words px-3 py-2 font-mono text-[11px] leading-4 text-foreground scrollbar-sleek">
-                    {file.diff}
-                  </pre>
-                ) : (
-                  <div className="px-3 py-3 text-xs text-muted-foreground">
-                    {translate(
-                      'auto.components.GitLabItemDialog.007423f585',
-                      'Diff content unavailable.'
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+          <GitLabFileList details={details} files={details.files} repoSelector={repoSelector} />
         </>
       ) : (
         <p className="text-sm text-muted-foreground">

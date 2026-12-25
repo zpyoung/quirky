@@ -34,6 +34,7 @@ import {
   ScopedSqliteDatabase,
   type ScopedDatabaseDirectorySource
 } from '../fork-heimdall/scoped-sqlite-database'
+import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
 import {
   ADAPTIVE_READ_COLUMNS,
   ADAPTIVE_ROW_SHAPE,
@@ -48,7 +49,7 @@ import {
   encodeCheckpointPauseReason,
   LOOP_SCHEMA_V3_SQL
 } from './loop-checkpoint-schema'
-import { LOOP_SCHEMA_V1_SQL } from './loop-base-schema'
+import { encodeFlowQueries, LOOP_FLOW_SCHEMA_SQL } from './loop-flow-schema'
 import {
   encodeAdaptivePauseReason,
   encodePauseReason,
@@ -63,7 +64,8 @@ const LOOP_MIGRATIONS = [
   LOOP_SCHEMA_V2_SQL,
   LOOP_SCHEMA_V3_SQL,
   LOOP_ADAPTIVE_SCHEMA_SQL,
-  LOOP_RESULT_COMPARISON_SCHEMA_SQL
+  LOOP_RESULT_COMPARISON_SCHEMA_SQL,
+  LOOP_FLOW_SCHEMA_SQL
 ]
 export const LOOP_DATABASE_SCHEMA_VERSION = LOOP_MIGRATIONS.length
 export const LOOP_DATABASE_BUSY_TIMEOUT_MS = 5_000
@@ -145,6 +147,8 @@ export type StoredLoop = LoopAdaptiveFields & {
   objective: ObjectiveRevision | null
   /** The last iteration whose protected-path hits a person resumed past. */
   reviewedHitsThrough: number
+  /** The commit that a loop with `flowQueries` is compared with; null until one was needed. */
+  flowBaseline: string | null
   /** Restores applied to this loop's files; anything measured under a lower number is stale. */
   restoreEpoch: number
   /** The last iteration a person kept, or a restore already dealt with, however it compared. */
@@ -174,6 +178,7 @@ export type LoopInsert = Pick<
       | 'reviewedHitsThrough'
       | 'restoreEpoch'
       | 'exploredThrough'
+      | 'flowBaseline'
     >
   >
 
@@ -269,6 +274,8 @@ const LoopRowSchema = z.object({
   ended_at: z.number().nullable(),
   objective_revision: z.number().nullable(),
   reviewed_hits_through: z.number(),
+  flow_queries: z.number(),
+  flow_baseline: z.string().nullable(),
   adaptive_json: z.string().nullable(),
   since_json: z.string().nullable(),
   checkpoints_json: z.string().nullable(),
@@ -318,8 +325,9 @@ const SteerNoteRowSchema = z.object({
 export const LOOP_COLUMNS = `id, worktree_id, workspace_kind, execution_host_id, name, slug, agent,
   launch_overrides_json, preset, config_json, state, pause_reason, pause_detail, tab_id, pane_key,
   pty_id, detached, iterations_completed, active_ms, cost_usd, skipped_ticks, next_iteration_at,
-  created_at, updated_at, ended_at, adaptive_pause_reason, checkpoint_pause_reason, checkpoints_json`
-export const LOOP_READ_COLUMNS = `${LOOP_COLUMNS}, ${CHECKPOINT_READ_COLUMNS}, ${OBJECTIVE_READ_COLUMNS}, ${ADAPTIVE_READ_COLUMNS}`
+  created_at, updated_at, ended_at, adaptive_pause_reason, checkpoint_pause_reason, checkpoints_json,
+  flow_queries`
+export const LOOP_READ_COLUMNS = `${LOOP_COLUMNS}, flow_baseline, ${CHECKPOINT_READ_COLUMNS}, ${OBJECTIVE_READ_COLUMNS}, ${ADAPTIVE_READ_COLUMNS}`
 
 export const ITERATION_COLUMNS = `loop_id, n, attempt, prompt_sent, started_at, ended_at, end_reason,
   check_json, evaluator_json, diff_json, cost_usd, markers_json, output_tail, tree_before, tree_after,
@@ -351,11 +359,12 @@ export function identity<V extends Database.BindValue>(value: V): V {
   return value
 }
 
-/** The config without its objective, checkpoint policy and budget, which older builds cannot parse. */
+/** The config without what other columns own, because older builds cannot parse it. */
 export function encodeConfig({
   adaptive: _adaptive,
   checkpoints: _checkpoints,
   budget: _budget,
+  flowQueries: _flowQueries,
   ...config
 }: LoopConfig): string {
   return JSON.stringify(config)
@@ -372,6 +381,7 @@ export function patchAssignments(patch: LoopPatch): [string, Database.BindValue]
   assign(out, 'launch_overrides_json', patch.launchOverrides, nullableJson)
   assign(out, 'preset', patch.preset, identity)
   assign(out, 'config_json', patch.config, encodeConfig)
+  assign(out, 'flow_queries', patch.config, encodeFlowQueries)
   assign(out, 'checkpoints_json', patch.config, ({ checkpoints }) => nullableJson(checkpoints))
   assign(out, 'state', patch.state, identity)
   assign(out, 'pause_reason', patch.pauseReason, encodePauseReason)
@@ -389,6 +399,7 @@ export function patchAssignments(patch: LoopPatch): [string, Database.BindValue]
   assign(out, 'next_iteration_at', patch.nextIterationAt, identity)
   assign(out, 'ended_at', patch.endedAt, identity)
   assign(out, 'reviewed_hits_through', patch.reviewedHitsThrough, identity)
+  assign(out, 'flow_baseline', patch.flowBaseline, identity)
   assign(out, 'explored_through', patch.exploredThrough, identity)
   return out
 }
@@ -438,7 +449,8 @@ export function toStoredLoop(raw: unknown): StoredLoop {
     config: {
       ...config,
       ...(adaptive ? { adaptive } : {}),
-      ...(checkpoints ? { checkpoints } : {})
+      ...(checkpoints ? { checkpoints } : {}),
+      ...(row.flow_queries === 1 ? { flowQueries: true } : {})
     },
     state: row.state,
     pauseReason: row.checkpoint_pause_reason ?? row.adaptive_pause_reason ?? row.pause_reason,
@@ -464,7 +476,8 @@ export function toStoredLoop(raw: unknown): StoredLoop {
           }),
     reviewedHitsThrough: row.reviewed_hits_through,
     restoreEpoch: row.restore_epoch,
-    exploredThrough: row.explored_through
+    exploredThrough: row.explored_through,
+    flowBaseline: row.flow_baseline
   }
 }
 

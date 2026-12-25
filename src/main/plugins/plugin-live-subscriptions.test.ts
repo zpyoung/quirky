@@ -13,6 +13,7 @@ import {
   type LiveResourceHost,
   type LiveResourceReader
 } from './live-resource-host.test-fixture'
+import { pairedManifest } from './paired-resource-link.test-fixture'
 import { LIVE_SUBSCRIPTION_LEASE_MS } from './plugin-live-resource-leases'
 import { LIVE_RESOURCE_READ_TTL_MS } from './plugin-live-resources'
 import { LIVE_SUBSCRIPTION_LIMITS, PluginLiveSubscriptions } from './plugin-live-subscriptions'
@@ -229,6 +230,11 @@ describe('sharing', () => {
 
   it('keeps callers and projects apart, and hides which subscriptions exist', async () => {
     const phone = { ...OWNER, kind: 'paired-device' as const, subject: 'phone' }
+    const input = { projectKey: PROJECT, resource: BUILD }
+    const keptHere = { status: 'unavailable', reason: 'unsupported_version' }
+    expect(await board.call('liveResources.open', input, phone)).toEqual(keptHere)
+    expect(await board.call('liveResources.subscribe', input, phone)).toEqual(keptHere)
+    provider = host.install(pairedManifest())
     const desktop = await follow(board)
     const device = await follow(board, { caller: phone })
     const folder = await follow(board, { projectKey: FOLDER })
@@ -236,6 +242,8 @@ describe('sharing', () => {
     for (const reader of [desktop, device, folder]) {
       expect(await reader.next()).toBe('snapshot')
     }
+    expect(desktop.build()).toHaveProperty('cost')
+    expect(device.build()).not.toHaveProperty('cost')
     await commit(PASSED, FOLDER)
     expect(await desktop.next()).toBe('waiting')
     expect(await folder.next()).toBe('change')

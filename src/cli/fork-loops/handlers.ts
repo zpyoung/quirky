@@ -206,7 +206,8 @@ function buildCreateDraft(flags: Flags): CreateDraft {
     ...(protectedPaths.length === 0 ? {} : { protectedPaths }),
     checkpointCommits: getBooleanFlag(flags, 'checkpoint-commits') ?? false,
     askBeforeNext: getBooleanFlag(flags, 'ask-before-next') ?? false,
-    resumeAtLimitReset: getBooleanFlag(flags, 'resume-at-reset') ?? false
+    resumeAtLimitReset: getBooleanFlag(flags, 'resume-at-reset') ?? false,
+    ...(getBooleanFlag(flags, 'flow-queries') ? { flowQueries: true } : {})
   }
   return {
     input: {
@@ -359,6 +360,11 @@ function buildEditPatch(flags: Flags, current: LoopConfig, goal: GoalSettings): 
     patch.resumeAtLimitReset = resumeAtLimitReset
   }
 
+  const flowQueries = getBooleanFlag(flags, 'flow-queries')
+  if (flowQueries !== undefined) {
+    patch.flowQueries = flowQueries
+  }
+
   if (Object.keys(patch).length === 0) {
     throw invalid('Nothing to edit; pass at least one setting flag')
   }
@@ -380,7 +386,8 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     const capabilities = await requireLoopsCapability(context)
     const goal = await readGoalSettings(context.flags, capabilities, {
       cwd: context.cwd,
-      isQueue: context.flags.get('preset') === 'queue'
+      isQueue: context.flags.get('preset') === 'queue',
+      flowQueries: getBooleanFlag(context.flags, 'flow-queries')
     })
     const draft = buildCreateDraft(goal.adaptive ? withoutDoneFlags(context.flags) : context.flags)
     const worktreeId = await resolveLoopWorktreeId(
@@ -467,7 +474,8 @@ export const LOOP_HANDLERS: Record<string, CommandHandler> = {
     const goal = await readGoalSettings(flags, capabilities, {
       cwd,
       isQueue: config.promptSource.kind === 'queue',
-      current: config
+      current: config,
+      flowQueries: getBooleanFlag(flags, 'flow-queries')
     })
     const isAdaptive = goal.adaptive ?? (goal.adaptive === undefined && config.adaptive)
     const patch = buildEditPatch(isAdaptive ? withoutDoneFlags(flags) : flags, config, goal)

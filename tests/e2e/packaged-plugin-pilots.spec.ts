@@ -57,14 +57,18 @@ async function approve(host: HeadlessPairedRuntimeHost, pluginKey = key) {
     decision: 'approve'
   })
 }
-const invoke = async (host: HeadlessPairedRuntimeHost) =>
-  (
-    await host.client.call('plugins.invokeCommand', {
+/** Which build answers on a host: its tools are all that a caller outside the app may ask for. */
+async function runningBuild(host: HeadlessPairedRuntimeHost) {
+  const generation = (await entries(host)).find((p) => p.pluginKey === key)?.generation
+  const { skill } = (
+    await host.client.call<{ skill: { instructions: string } }>('plugins.tools', {
       pluginKey: key,
-      commandId: 'history.list',
-      args: { projectKey: 'project:repo:demo-project' }
+      generation,
+      request: { method: 'list', projectKey: 'project:repo:demo-project' }
     })
   ).result
+  return Number(/ Build (\d+)\.$/.exec(skill.instructions)?.[1] ?? 1)
+}
 async function binaryHash(executablePath: string) {
   return createHash('sha256')
     .update(await readFile(executablePath))
@@ -172,8 +176,7 @@ test('one frozen host runs two checkouts and a second profile installs identical
     await approve(author)
     await approve(author, 'lab.follow-ups')
     const active = async (host = author) => (await entries(host)).find((p) => p.pluginKey === key)
-    const live = { runs: [] as { runId: string }[] }
-    expect(await invoke(author)).toMatchObject(live)
+    expect(await runningBuild(author)).toBe(1)
     const control = (await entries(author)).find((p) => p.pluginKey === 'lab.follow-ups')
     expect(
       (
@@ -185,28 +188,28 @@ test('one frozen host runs two checkouts and a second profile installs identical
     ).toEqual([])
     const worker = join(history.root, 'src', 'worker.ts')
     const source = await readFile(worker, 'utf8')
+    const agentTools = join(history.root, 'src', 'agent-tools.ts')
+    const instructions = await readFile(agentTools, 'utf8')
     const change = async (n: number) => {
+      const end = '${RESOURCE_VIEW_TOOL_INSTRUCTIONS}`'
+      expect(instructions).toContain(end)
       await writeFile(
-        worker,
-        source
-          .replace(
-            "return { runs: [], cursor: null, coverage: 'degraded', unavailableReason: res.reason }",
-            `return { runs: [], cursor: null, coverage: 'degraded', unavailableReason: res.reason, build: ${n} }`
-          )
-          .replace('return res.result', `return Object.assign({}, res.result, { build: ${n} })`)
+        agentTools,
+        instructions.replace(end, () => `${end.slice(0, -1)} Build ${n}.\``)
       )
+      await writeFile(worker, source)
       return buildPlugin(history.root, pilotVersion)
     }
     const second = await change(2)
     await expect.poll(async () => (await active())?.revision, { timeout: 20000 }).toBe(second.hash)
-    expect(await invoke(author)).toMatchObject({ ...live, build: 2 })
+    expect(await runningBuild(author)).toBe(2)
     await checkDesktop(second.hash, 2)
     await writeFile(worker, 'export default {prepare(){}}')
     const broken = await buildPlugin(history.root, pilotVersion)
     await expect
       .poll(async () => (await active())?.failedRevision, { timeout: 20000 })
       .toBe(broken.hash)
-    expect(await invoke(author)).toMatchObject({ ...live, build: 2 })
+    expect(await runningBuild(author)).toBe(2)
     expect((await entries(author)).find((p) => p.pluginKey === 'lab.follow-ups')?.generation).toBe(
       control?.generation
     )
@@ -233,7 +236,7 @@ test('one frozen host runs two checkouts and a second profile installs identical
       hash: preview.hash
     })
     await approve(consumer)
-    expect(await invoke(consumer)).toMatchObject(live)
+    expect(await runningBuild(consumer)).toBe(1)
     const manage = async (action: string, args: Record<string, unknown> = {}) =>
       consumer.client.call('plugins.manage', {
         action,
@@ -251,7 +254,7 @@ test('one frozen host runs two checkouts and a second profile installs identical
         revision: history.first.hash,
         tracking: { paused: true }
       })
-      expect(await invoke(consumer)).toMatchObject(live)
+      expect(await runningBuild(consumer)).toBe(1)
     } finally {
       await rename(offline, release)
     }
@@ -261,7 +264,7 @@ test('one frozen host runs two checkouts and a second profile installs identical
     expect((await active(consumer))?.revision).toBe(history.first.hash)
     await manage('update')
     expect((await active(consumer))?.revision).toBe(second.hash)
-    await expect.poll(() => invoke(consumer)).toMatchObject({ ...live, build: 2 })
+    await expect.poll(() => runningBuild(consumer)).toBe(2)
     const third = await change(3)
     await checkDesktop(third.hash, 3)
     await publish(third, generateKeyPairSync('ed25519').privateKey)
@@ -271,11 +274,11 @@ test('one frozen host runs two checkouts and a second profile installs identical
       tracking: { paused: true }
     })
     await consumer.restartServeProcess()
-    expect(await invoke(consumer)).toMatchObject({ ...live, build: 2 })
+    expect(await runningBuild(consumer)).toBe(2)
     await manage('rollback')
     await approve(consumer)
     expect((await active(consumer))?.revision).toBe(history.first.hash)
-    expect(await invoke(consumer)).toMatchObject(live)
+    expect(await runningBuild(consumer)).toBe(1)
     await stable(author)
     await stable(consumer)
     await checkDesktop(third.hash, 3)
@@ -285,7 +288,6 @@ test('one frozen host runs two checkouts and a second profile installs identical
         binary,
         liveRunId,
         hostVersion: appInfo.version,
-        runId: live.runs[0]?.runId ?? null,
         sessionId: 'session_pilot',
         packaged: appInfo.packaged,
         firstCommit,

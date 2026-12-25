@@ -274,6 +274,8 @@ export function TerminalPaneSurface({
               contextMenu.menuPaneId !== null && contextMenu.menuPaneId === expandedPaneId
             }
             onCopy={() => void contextMenu.onCopy()}
+            worktreeId={worktreeId}
+            readSelection={contextMenu.readSelection}
             onSelectAll={contextMenu.onSelectAll}
             onPaste={() => void contextMenu.onPaste()}
             onSplitRight={contextMenu.onSplitRight}

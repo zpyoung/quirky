@@ -162,6 +162,34 @@ body {
   padding: 4px 8px;
   white-space: pre-wrap;
 }
+.ws-resources,
+.ws-resource-group,
+.ws-resource-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.ws-resources {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.ws-resource-group,
+.ws-resource-group > ul,
+.ws-resource-form {
+  width: 100%;
+}
+.ws-resources :where(h2, h3, p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ws-resources :where(h2, h3) {
+  font-size: 0.875rem;
+}
+.ws-resources select {
+  max-width: 100%;
+}
 @media (max-width: 640px) {
   .ws-grid {
     grid-template-columns: minmax(0, 1fr);

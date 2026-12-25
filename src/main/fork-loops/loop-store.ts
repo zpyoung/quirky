@@ -42,6 +42,7 @@ import {
   type StoredIteration,
   type StoredLoop
 } from './loop-database'
+import { encodeFlowQueries } from './loop-flow-schema'
 import { writeLoopRecords } from './loop-database-write'
 import {
   appendDecision,
@@ -78,7 +79,7 @@ export class LoopStore {
     return this.write((db) => {
       const timestamp = this.now()
       db.prepare(
-        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO loops (${LOOP_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         input.id,
         input.worktreeId,
@@ -107,7 +108,8 @@ export class LoopStore {
         isEnded(input.state) ? timestamp : null,
         encodeAdaptivePauseReason(input.pauseReason ?? null),
         encodeCheckpointPauseReason(input.pauseReason ?? null),
-        nullableJson(input.config.checkpoints)
+        nullableJson(input.config.checkpoints),
+        encodeFlowQueries(input.config)
       )
       insertBudget(db, input.id, input.config)
       writeObjective(db, input.id, null, input.config, timestamp)

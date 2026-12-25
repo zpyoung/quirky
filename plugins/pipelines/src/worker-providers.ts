@@ -27,6 +27,7 @@ import { oneOffLaunchState, UNCONFIRMED_LAUNCH } from './one-off/one-off-launch-
 import { checkPipelineScopeProject } from './pipeline-project-boundary'
 import { registerDefinitionProviders } from './pipeline-definition-providers'
 import type { PipelinesDb } from './store/pipelines-db'
+import { registerCapturedRecordProviders } from './worker-captured-records'
 import { registerLiveRunCommands } from './worker-live-runs'
 import { registerReplayProviders } from './worker-replay-providers'
 
@@ -93,6 +94,7 @@ export function registerProviderCommands(
   }
   registerLiveRunCommands(registry, { openContextDb: deps.openContextDb, singleProject })
 
+  registerCapturedRecordProviders(registry, { openContextDb: deps.openContextDb, singleProject })
   registerDefinitionProviders(registry, deps.openContextDb, singleProject)
   registerReplayProviders(registry, { ...deps, singleProject })
 

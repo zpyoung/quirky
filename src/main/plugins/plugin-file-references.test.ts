@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { link, mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -10,7 +11,9 @@ import {
 } from '../../shared/plugins/file-references'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { externalFileHandles } from './external-file-handle'
+import { fileSightings } from './file-sighting'
 import type { FileReferencesPort } from './plugin-file-references'
+import { sourceCitationSeals } from './source-citation-seal'
 import { authorizeSource } from './plugin-source-identity'
 import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
 import { PluginWorkflows } from './plugin-workflows'
@@ -135,11 +138,14 @@ async function fileHost() {
     choose: vi.fn<(item: 'file' | 'folder') => Promise<string | null>>(async () => null),
     openFile: vi.fn(async (_workspaceId: string, _path: string, _line?: number) => {}),
     openFolder: vi.fn((_workspaceId: string, _path: string) => {}),
+    openDiff: vi.fn(),
     showExternal: vi.fn((_path: string) => {})
   }
   const port: FileReferencesPort = {
     resolveWorkspace: async (workspaceId) => workspaces.get(workspaceId) ?? null,
     handles: externalFileHandles(at('profile/file-reference-key')),
+    sightings: fileSightings(at('profile/file-reference-key')),
+    citations: sourceCitationSeals(at('profile/file-reference-key')),
     desktop
   }
   const workflows = new PluginWorkflows(
@@ -352,6 +358,9 @@ it('calls an ejected disk offline, not missing', async () => {
   const path = '/Volumes/quirky-test-disk-that-is-not-there/service'
   workspaces.set(MAIN, { kind: 'git', path, remote: false })
   expect(await library.inspect(inCheckout('src/app.ts'))).toEqual({ state: 'offline' })
+  // Still in the project, but nothing says where it is.
+  workspaces.delete(MAIN)
+  expect(await library.inspect(inCheckout('src/app.ts'))).toEqual({ state: 'offline' })
 })
 
 it('places a picked item in the project, or keeps one outside it by handle', async () => {
@@ -367,7 +376,7 @@ it('places a picked item in the project, or keeps one outside it by handle', asy
 
   const brief = await pickExternal('outside/brief.pdf', 'file')
   expect(brief.place.kind).toBe('external')
-  expect(await library.inspect(brief)).toEqual({ state: 'available', item: 'file' })
+  expect(await library.inspect(brief)).toMatchObject({ state: 'available', item: 'file' })
   await library.open(brief)
   expect(desktop.showExternal).toHaveBeenLastCalledWith(at('outside/brief.pdf'))
   // Another project's checkout is outside this one, and picking it again is the same item.
@@ -406,6 +415,30 @@ it('only honors a handle for the plugin and project it was made for', async () =
   expect(await rival.inspect(brief)).toEqual(missing)
   expect(await library.inspect(brief, FOLDER)).toEqual(missing)
   expect(await library.inspect({ place: { kind: 'external', handle: 'made-up' } })).toEqual(missing)
+})
+
+it('takes neither a citation nor a sighting for a picked item, nor a citation for a sighting', async () => {
+  const { library, port } = host
+  const owner = { pluginKey: 'lab.library', projectKey: PROJECT }
+  const citation = await port.citations.issue(owner, {
+    citation: {
+      workspaceId: MAIN,
+      path: 'docs/plan.md',
+      contentDigest: 'a'.repeat(64),
+      lines: { start: 1, end: 1 },
+      revision: { tree: 'working' }
+    },
+    linesDigest: 'b'.repeat(64)
+  })
+  const plan = inCheckout('docs/plan.md', { item: 'file' })
+  const { seen = '' } = await library.inspect(plan)
+  expect(seen).not.toBe('')
+  for (const handle of [citation, seen]) {
+    expect(await library.inspect({ place: { kind: 'external', handle } })).toEqual({
+      state: 'missing'
+    })
+  }
+  expect(await library.inspect({ ...plan, known: citation })).toEqual(await library.inspect(plan))
 })
 
 it('hides another project behind the same answer as a checkout that never existed', async () => {
@@ -480,4 +513,165 @@ it('never passes on an error that names a path', async () => {
   const answer = await library.open(inCheckout('src/app.ts'))
   expect(answer).toMatchObject({ opened: false, result: { state: 'available' } })
   expect(JSON.stringify(answer)).not.toMatch(new RegExp(`EACCES|${host.directory}`))
+})
+
+/** The reference a plugin keeps once an inspection has seen the item. */
+async function sighted(reference: FileReference, projectKey = PROJECT): Promise<FileReference> {
+  const { state, seen, lines } = await host.library.inspect(reference, projectKey)
+  expect(state).toBe('available')
+  expect(seen).toEqual(expect.any(String))
+  return { ...reference, known: seen, ...(lines ? { lines } : {}) }
+}
+
+const commit = (root: string, ...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], {
+    cwd: root,
+    stdio: 'pipe'
+  })
+function repository(root: string) {
+  commit(root, 'init', '--initial-branch=main')
+  commit(root, 'add', '--all')
+  commit(root, 'commit', '--message=First')
+}
+
+it('follows the item itself through a rename, never a new file at its old path', async () => {
+  const { library, at } = host
+  repository(at('main'))
+  const plan = await sighted(inCheckout('docs/plan.md', { item: 'file' }))
+  const lines = await sighted(inCheckout('src/app.ts', { lines: { start: 2, end: 3 } }))
+  const docs = await sighted(inCheckout('docs', { item: 'folder' }))
+  expect(await library.inspect(plan)).toMatchObject({ state: 'available' })
+
+  await mkdir(at('main/archive'))
+  await rename(at('main/docs/plan.md'), at('main/archive/plan.md'))
+  await rename(at('main/src/app.ts'), at('main/archive/app.ts'))
+  const gone = await library.inspect(plan)
+  expect(gone).toMatchObject({
+    state: 'missing',
+    moved: { workspaceId: MAIN, path: 'archive/plan.md', state: 'available' }
+  })
+  const followed = inCheckout('archive/plan.md', { item: 'file', known: gone.moved?.seen })
+  expect(await library.inspect(followed)).toMatchObject({ state: 'available' })
+  expect(await library.inspect(lines)).toMatchObject({
+    state: 'missing',
+    moved: { path: 'archive/app.ts', state: 'available', lines: lines.lines }
+  })
+
+  // The same name and even the same text do not make a new file the one that was saved.
+  await writeTree(at('main'), { 'docs/plan.md': 'another plan\n', 'archive/plan.md': 'edited\n' })
+  expect(await library.inspect(plan)).toMatchObject({
+    state: 'changed',
+    reason: 'replaced',
+    item: 'file',
+    moved: { path: 'archive/plan.md', state: 'changed', reason: 'edited' }
+  })
+  expect(await library.open(plan)).toMatchObject({ opened: false, result: { reason: 'replaced' } })
+  expect(host.desktop.openFile).not.toHaveBeenCalled()
+  await rm(at('main/archive/plan.md'))
+  const unsure = await library.inspect(plan)
+  expect(unsure).toMatchObject({ state: 'changed', reason: 'rewritten' })
+  expect(unsure.moved).toBeUndefined()
+
+  await rename(at('main/docs'), at('main/handbook'))
+  expect(await library.inspect(docs)).toMatchObject({ moved: { path: 'handbook' } })
+})
+
+it('does not look for an item that left its workspace, or choose between two of them', async () => {
+  const { library, at } = host
+  const notes: FileReference = { place: { kind: 'project', path: 'plan.md' }, item: 'file' }
+  const kept = await sighted(notes, FOLDER)
+  await mkdir(at('notes/2025/done'), { recursive: true })
+  await rename(at('notes/plan.md'), at('notes/2025/done/plan.md'))
+  expect(await library.inspect(kept, FOLDER)).toMatchObject({
+    moved: { workspaceId: FOLDER, path: '2025/done/plan.md' }
+  })
+  await link(at('notes/2025/done/plan.md'), at('notes/copy.md'))
+  expect(await library.inspect(kept, FOLDER)).toEqual({ state: 'missing' })
+  await rm(at('notes/copy.md'))
+  await rename(at('notes/2025/done/plan.md'), at('sibling/plan.md'))
+  expect(await library.inspect(kept, FOLDER)).toEqual({ state: 'missing' })
+})
+
+it('says that another branch explains a file that differs or is gone', async () => {
+  const { library, at } = host
+  repository(at('main'))
+  const plan = await sighted(inCheckout('docs/plan.md', { item: 'file' }))
+  const app = await sighted(inCheckout('src/app.ts', { item: 'file' }))
+  commit(at('main'), 'switch', '--create', 'next')
+  await rm(at('main/docs/plan.md'))
+  await rm(at('main/src/app.ts'))
+  await writeTree(at('main'), { 'src/app.ts': 'rewritten\n' })
+  commit(at('main'), 'commit', '--all', '--message=Second')
+  expect(await library.inspect(plan)).toEqual({ state: 'missing', reason: 'branch' })
+  expect(await library.inspect(app)).toMatchObject({ state: 'changed', reason: 'branch' })
+  commit(at('main'), 'switch', 'main')
+  expect(await library.inspect(plan)).toMatchObject({ state: 'available' })
+  expect(await library.inspect(app)).toMatchObject({ state: 'available' })
+})
+
+it('says that a file that may hold secrets changed or moved, but gives no digest of it', async () => {
+  const { library, at } = host
+  await writeTree(at('main'), { '.env': 'PIN=1234\n' })
+  await writeTree(at('outside'), { 'deploy.pem': '1234\n' })
+  repository(at('main'))
+  await symlink('.env', at('main/settings.txt'))
+  const outside = await pickExternal('outside/deploy.pem', 'file')
+  for (const reference of [inCheckout('.env'), inCheckout('settings.txt'), outside]) {
+    expect(await library.inspect(reference)).not.toHaveProperty('revision')
+  }
+  const env = await sighted(inCheckout('.env', { item: 'file' }))
+  await writeTree(at('main'), { '.env': 'PIN=9999\n' })
+  const edited = await library.inspect(env)
+  expect(edited).toMatchObject({ state: 'changed', reason: 'edited' })
+  expect(edited).not.toHaveProperty('revision')
+  await rename(at('main/.env'), at('main/.env.local'))
+  const { moved } = await library.inspect(env)
+  expect(moved).toMatchObject({ path: '.env.local', state: 'changed', reason: 'edited' })
+  expect(moved).not.toHaveProperty('revision')
+})
+
+it('never says whether another file equals one that may hold secrets', async () => {
+  const { library, at } = host
+  await writeTree(at('main'), {
+    '.env': 'PIN=1234\n',
+    'right.txt': 'PIN=1234\n',
+    'wrong.txt': 'PIN=9999\n'
+  })
+  const saw = async (path: string) => (await sighted(inCheckout(path, { item: 'file' }))).known
+  const compare = async (path: string, known?: string) => {
+    const { seen: _seen, ...answer } = await library.inspect(
+      inCheckout(path, { item: 'file', known })
+    )
+    return answer
+  }
+  const [right, wrong, env] = [await saw('right.txt'), await saw('wrong.txt'), await saw('.env')]
+  await rm(at('main/right.txt'))
+  await rm(at('main/wrong.txt'))
+  expect(await compare('.env', right)).toMatchObject({ state: 'changed' })
+  expect(await compare('.env', right)).toEqual(await compare('.env', wrong))
+
+  await writeTree(at('main'), { 'right.txt': 'PIN=1234\n' })
+  expect(await compare('right.txt', env)).toMatchObject({ state: 'changed' })
+  expect(await compare('.env', env)).toMatchObject({ state: 'available' })
+})
+
+it('compares contents with what was seen, and ignores a note made for someone else', async () => {
+  const { library, rival, at } = host
+  const plan = await sighted(inCheckout('docs/plan.md', { item: 'file' }))
+  const theirs = (await rival.inspect(inCheckout('docs/plan.md'))).seen
+  await writeTree(at('main'), { 'docs/plan.md': 'step two\n' })
+  const edited = await library.inspect(plan)
+  expect(edited).toMatchObject({ state: 'changed', reason: 'edited' })
+  expect(await library.open(plan)).toMatchObject({ opened: true, result: { reason: 'edited' } })
+  expect(JSON.stringify(edited)).not.toMatch(/step two/)
+  for (const known of [theirs, 'made-up']) {
+    expect(await library.inspect({ ...plan, known })).toMatchObject({ state: 'available' })
+  }
+  // Saved again with the same text, as many editors do.
+  await writeFile(at('main/docs/draft'), 'plan\n')
+  await rename(at('main/docs/draft'), at('main/docs/plan.md'))
+  expect(await library.inspect(plan)).toMatchObject({ state: 'available' })
+  await writeFile(at('main/docs/draft'), 'plan, again\n')
+  await rename(at('main/docs/draft'), at('main/docs/plan.md'))
+  expect(await library.inspect(plan)).toMatchObject({ state: 'changed', reason: 'rewritten' })
 })

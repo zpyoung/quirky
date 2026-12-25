@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 10,
-  "sourceRevision": "b5e234bc8b522026174920f014adb55a74b32526",
+  "revision": 11,
+  "sourceRevision": "daecdbe776441f55600a51b2d1f2b74d690f0333",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -68,12 +68,12 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "a6fcfaee6b411e60c89189764c9cf3c1ba893dde23e37e904be17d3015899a97"
+            "digest": "be949b02f0be6d706f2c38b9ecbbd4c0a1e696a267c07b6b88efc7d5887a6bfd"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
             "declares": ["provide.operations.get"],
-            "digest": "af0d55dea0726b458de700a63f5acbd9ab5a1c07b4417f8fc8da3013daaed924"
+            "digest": "b0d97fbb05c5629e454a8e76fa73b0e89195ed9af148cc2cc76f7fb9ff833277"
           },
           {
             "path": "plugins/pipelines/src/one-off/one-off-start-outcome.ts",
@@ -170,6 +170,7 @@
           "domain": "workstreams",
           "paths": [
             "plugins/workstreams/src/providers/scope-provider.ts",
+            "plugins/workstreams/src/providers/scope-lease-renewal.ts",
             "plugins/workstreams/src/providers/scope-worker-start.ts",
             "plugins/workstreams/src/domain/workstream-close.ts",
             "plugins/workstreams/src/domain/workstream-completion.ts"
