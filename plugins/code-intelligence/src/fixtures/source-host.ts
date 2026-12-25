@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type {
+  ApprovedRequirementsContext,
   Context,
   Invocation,
   OwnerApprovalsContext,
@@ -11,7 +12,13 @@ import type {
 
 type HostContext = Pick<
   Context,
-  'invocation' | 'jobs' | 'ownerApprovals' | 'profile' | 'projects' | 'sourceSnapshots'
+  | 'approvedRequirements'
+  | 'invocation'
+  | 'jobs'
+  | 'ownerApprovals'
+  | 'profile'
+  | 'projects'
+  | 'sourceSnapshots'
 >
 type Pinned = {
   operationId: string
@@ -32,6 +39,8 @@ export type SourceHostOptions = {
   workspaceId?: string
   /** Who answers questions to the owner. Without it, nothing may ask. */
   ownerApprovals?: OwnerApprovalsContext
+  /** What Heimdall answers. Without it, Heimdall isn't running on this host. */
+  approvedRequirements?: ApprovedRequirementsContext
   /** Bytes of text in one read, where the real host uses 64 KiB. */
   pageBytes?: number
 }
@@ -66,7 +75,8 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     projectKey = workspaceKind === 'git' ? 'project:p1' : 'folder:f1',
     workspaceId = workspaceKind === 'git' ? 'worktree:w1' : projectKey,
     pageBytes = 64 * 1024,
-    ownerApprovals
+    ownerApprovals,
+    approvedRequirements
   } = options
   const pinned = new Map<string, Pinned>()
   const state = {
@@ -80,6 +90,8 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     /** Files the host leaves out of a snapshot. It says how many, and never which. */
     omitted: new Set<string>(),
     granted: true,
+    /** Taken out of the approved projects for now, which keeps what was approved. */
+    detached: false,
     reads: [] as string[],
     opened: 0,
     requeued: [] as unknown[],
@@ -251,13 +263,33 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
     }
   }
 
-  function context(directory: string, kind: Invocation['kind'] = 'local-cli'): HostContext {
+  function context(
+    directory: string,
+    kind: Invocation['kind'] = 'local-cli',
+    /** The host says so for a call that came through a live panel session. */
+    panel = false
+  ): HostContext {
     const unused = async () => {
       throw new Error('unused')
     }
     return {
-      invocation: { kind, subject: 'test', projectKeys: [projectKey] },
+      invocation: {
+        kind,
+        subject: 'test',
+        projectKeys: [projectKey],
+        ...(panel ? { panel: true as const } : {})
+      },
       sourceSnapshots,
+      approvedRequirements: {
+        async list(input) {
+          requireAccess(input.projectKey)
+          return approvedRequirements?.list(input) ?? { state: 'unavailable' }
+        },
+        async read(input) {
+          requireAccess(input.projectKey)
+          return approvedRequirements?.read(input) ?? { state: 'unavailable' }
+        }
+      },
       ownerApprovals: ownerApprovals ?? { submit: unused, withdraw: unused, changes: unused },
       profile: { directory: async () => ({ path: directory, generation: 'test' }) },
       projects: {
@@ -273,7 +305,7 @@ export function sourceHost(files: Record<string, string>, options: SourceHostOpt
             workspaceKind === 'git'
               ? [{ id: workspaceId.replace(/^worktree:/, ''), repoId: 'r1', projectId: null }]
               : [],
-          detached: []
+          detached: state.detached ? [projectKey] : []
         })
       },
       jobs: {

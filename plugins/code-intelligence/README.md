@@ -126,6 +126,9 @@ file stays until a project is granted again or the plugin's data is deleted.
 Spans of test runs are in a file of their own, `code-observations.db`, with their own approval and
 retention. See [recorded spans](#recorded-spans).
 
+Links to approved requirements are in `code-mappings.db`, because the index can be thrown away and what a
+person decided can't. See [requirements and code](#requirements-and-code).
+
 ## Tools
 
 The caller needs access to the project. Use `quirky plugin tools quirky.code-intelligence`.
@@ -150,6 +153,9 @@ The caller needs access to the project. Use `quirky plugin tools quirky.code-int
 | `match_observations`   | `approvalId`, `index`, `start`, `files?`, `trace?`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?` |
 | `stop_observations`    | `approvalId`                                                                                         |
 | `erase_observations`   | `approvalId`, or `all`                                                                               |
+| `list_scenarios`       | `workspaceId`, `path`, `cursor?`                                                                     |
+| `trace_requirements`   | `workspaceId`, `generationId?`, `of?`, `cursor?`                                                     |
+| `propose_mapping`      | an obligation, `targets`, `rationale`, `confidence`, `replaces?`                                     |
 
 A refresh works for up to about 15 seconds per call. While it answers `building`, call it again with
 the same input. Later calls and later refreshes reuse finished files.
@@ -502,6 +508,64 @@ recorder and copy what CI uploads as `recovery-observations`, with the build set
 
 The [System Explorer](#a-recorded-path) draws the answer over a flow by the step IDs, which are those of
 `trace_flow` for the same index. Other clients can do the same.
+
+### Requirements and code
+
+A link connects something the owner approved in Heimdall to the code that carries it out. It shows where
+a requirement lives. It doesn't show that the code works, so every answer has `checkOutcomes` and
+`ownership` set to `unavailable`, and no link starts, approves or passes anything.
+
+The requirements are read live through `approvedRequirements@1` and never stored. Each scenario with a
+Given, When and Then is one obligation, and so is approved text that no such scenario covers. A scenario
+is named by its ID, such as `SC-2`, or by a digest of its title. The position in the text never counts, so
+another order keeps every link. `list_scenarios` reads the scenarios in one Markdown file. Nobody approved
+those, so they can't be linked: `quirky heimdall propose-requirements` is the way in.
+
+`trace_requirements` answers in both directions:
+
+| `of`                                           | Answer                                                          |
+| ---------------------------------------------- | --------------------------------------------------------------- |
+| nothing                                        | The objectives and the state of their approval                  |
+| `{ objectiveId, requirementId?, scenarioId? }` | Every obligation with its links, and links whose text is gone   |
+| `{ linkId }`                                   | Every version of a link, with who suggested and who decided     |
+| `{ path, symbol? }`                            | The links that lead to a function, a test or anything in a file |
+| `{ start, stepId }`                            | The links that lead to one step of `trace_flow`                 |
+
+`propose_mapping` takes the obligation, the approval revision, the index and up to five targets. A target
+is a `step` of a flow, a `range` of lines, a `test`, or `missing` for behavior without code. Several targets
+are alternatives for one place. When another function does the same and could be meant as well, or a
+contract has several handlers, the plugin adds them, and a person has to choose.
+
+Anyone may suggest a link. Only somebody in a live [System Explorer](#system-explorer) panel can confirm or
+reject it, which the host vouches for with `panels.session@1`. A program that holds the credentials of a
+paired device can open a panel too, so the record says where a decision was made, not that a person was proven.
+
+The status of a link is worked out on every read, against the approval and the index as they are now:
+
+| Status        | When                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------------- |
+| `confirmed`   | A person confirmed it, and the scenario and the code are both the same                               |
+| `proposed`    | It holds, and nobody decided yet                                                                     |
+| `rejected`    | A person said no. An agent can't suggest the same again                                              |
+| `stale`       | The scenario, the function, the test or what the function calls changed or is gone                   |
+| `unresolved`  | Nobody can tell: several candidates, no code yet, a limit, an incomplete index, or another workspace |
+| `unavailable` | There is no index, approval or file of links to compare                                              |
+
+An edit elsewhere in the file, a renamed file or another handler above this one doesn't make a link stale.
+A function that went to another file keeps its link, with the notice `moved`, when it is the only one with
+this code in a complete index. Two states of a workspace can't tell a move from a copy whose original was
+deleted, so both look like a move. `source_advanced` says that the brief changed around the same words.
+
+An obligation is `confirmed` when a step or a range is. A test alone leaves it `unmapped` with the reason
+`tests_only`. A confirmed gap keeps it `unresolved` until a person confirms a link that names the gap in
+`replaces`, or rejects the gap.
+
+`code-mappings.db` holds IDs, digests, places, decisions and the words of whoever suggested or rejected
+a link. It holds no text of a requirement, a scenario, a title or source. It keeps up to 2,000 links for a
+project, 20 decided versions of one link and 100 events for each. Past a limit, a new one is refused with
+`too_many_mappings`, and no decision makes way. Links are deleted when the project's grant ends. A project
+that is detached keeps them, but nobody can read them until it is back. A file that is damaged or comes from
+a newer version stays as it is, and the answers then say `mappings_unavailable`.
 
 ### Cited answers for a prompt
 
