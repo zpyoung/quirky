@@ -587,7 +587,8 @@
             "folderDiff": "폴더 작업 공간에는 루브릭이 읽을 diff가 없습니다.",
             "folderProtectedPaths": "폴더 작업 공간에서는 보호할 경로를 확인할 수 없으므로 루브릭과 함께 사용할 수 없습니다.",
             "pairwiseNeedsSnapshots": "이전 버전을 보관하는 Git 작업 공간에서 '개선' 목표를 사용할 때만 두 버전을 비교할 수 있습니다.",
-            "screenshots": "이 호스트의 평가기는 아직 스크린샷을 읽을 수 없습니다."
+            "screenshots": "이 호스트의 평가기는 아직 스크린샷을 읽을 수 없습니다.",
+            "tooManyScreenshots": "루브릭 하나에는 스크린샷을 최대 4개까지 사용할 수 있습니다."
           },
           "role": {
             "mandatory": "반드시 통과",
@@ -613,6 +614,7 @@
           "weight": "비중",
           "evidence": "판단 자료",
           "path": "작업 공간 내 파일 경로",
+          "screenshotHint": "PNG, JPEG 또는 WebP, 최대 3MB. 이미지는 평가기에 그대로 전달되며, Quirky는 이미지에서 비밀 정보를 제거할 수 없습니다.",
           "more": "추가 옵션",
           "evidenceNumber": "자료 {{n}}",
           "removeEvidence": "자료 {{n}} 제거",

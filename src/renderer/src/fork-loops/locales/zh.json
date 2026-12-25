@@ -587,7 +587,8 @@
             "folderDiff": "文件夹工作区没有可供评分标准读取的 diff。",
             "folderProtectedPaths": "在文件夹工作区中无法检查受保护路径，因此不能同时使用评分标准。",
             "pairwiseNeedsSnapshots": "只有在保留先前版本的 Git 工作区中使用“改进”目标时，才能比较两个版本。",
-            "screenshots": "此主机的评判者暂时无法读取屏幕截图。"
+            "screenshots": "此主机的评判者暂时无法读取屏幕截图。",
+            "tooManyScreenshots": "一个评分标准最多可以使用 4 张屏幕截图。"
           },
           "role": {
             "mandatory": "必须通过",
@@ -613,6 +614,7 @@
           "weight": "权重",
           "evidence": "评判依据",
           "path": "工作区中的文件路径",
+          "screenshotHint": "PNG、JPEG 或 WebP，最大 3 MB。图片会原样发送给评判者，Quirky 无法移除其中的机密信息，请您留意。",
           "more": "更多选项",
           "evidenceNumber": "依据 {{n}}",
           "removeEvidence": "移除依据 {{n}}",

@@ -587,7 +587,8 @@
             "folderDiff": "Un espace de travail de type dossier n’a pas de diff à lire pour une grille d’évaluation.",
             "folderProtectedPaths": "Une grille d’évaluation ne peut pas être utilisée avec des chemins protégés dans un espace de travail de type dossier, où ils ne peuvent pas être vérifiés.",
             "pairwiseNeedsSnapshots": "Deux versions ne peuvent être comparées que pour un objectif Améliorer dans un espace de travail Git, qui conserve les précédentes.",
-            "screenshots": "L’évaluateur de cet hôte ne peut pas encore lire les captures d’écran."
+            "screenshots": "L’évaluateur de cet hôte ne peut pas encore lire les captures d’écran.",
+            "tooManyScreenshots": "Une grille d’évaluation peut utiliser au maximum 4 captures d’écran."
           },
           "role": {
             "mandatory": "Doit réussir",
@@ -613,6 +614,7 @@
           "weight": "Poids",
           "evidence": "Évalué d’après",
           "path": "Chemin du fichier dans l’espace de travail",
+          "screenshotHint": "PNG, JPEG ou WebP, 3 Mo au maximum. L’image est envoyée telle quelle à l’évaluateur : Quirky ne peut pas en retirer les secrets.",
           "more": "Plus d’options",
           "evidenceNumber": "Élément {{n}}",
           "removeEvidence": "Retirer l’élément {{n}}",

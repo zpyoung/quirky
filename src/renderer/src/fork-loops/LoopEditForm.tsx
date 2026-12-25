@@ -393,7 +393,8 @@ export function LoopEditForm({
           config: next,
           workspaceKind: isFolderWorkspace ? 'folder' : 'git',
           agent: loop.agent,
-          callsAreMetered: support.budget
+          callsAreMetered: support.budget,
+          judgeReadsScreenshots: support.rubricScreenshots
         })
       : null
   const budgetProblem =

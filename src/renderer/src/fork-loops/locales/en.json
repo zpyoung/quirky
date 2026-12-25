@@ -587,7 +587,8 @@
             "folderDiff": "A folder workspace has no diff for a rubric to read.",
             "folderProtectedPaths": "A rubric can't be used with protected paths in a folder workspace, where they can't be checked.",
             "pairwiseNeedsSnapshots": "Two versions can only be compared for an Improve goal in a Git workspace, which keeps the earlier ones.",
-            "screenshots": "This host's assessor can't read screenshots yet."
+            "screenshots": "This host's assessor can't read screenshots yet.",
+            "tooManyScreenshots": "A rubric can use at most 4 screenshots."
           },
           "role": {
             "mandatory": "Must pass",
@@ -613,6 +614,7 @@
           "weight": "Weight",
           "evidence": "Judged from",
           "path": "File path in the workspace",
+          "screenshotHint": "PNG, JPEG or WebP, up to 3 MB. The picture goes to the judge as it is: Quirky can't remove secrets from it.",
           "more": "More options",
           "evidenceNumber": "Evidence {{n}}",
           "removeEvidence": "Remove evidence {{n}}",

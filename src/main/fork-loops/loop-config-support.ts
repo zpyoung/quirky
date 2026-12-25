@@ -26,7 +26,11 @@ import {
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopDriverDeps, LoopDriverRuntime } from './loop-driver-types'
-import { isLoopEvaluatorAvailable } from './loop-evaluator'
+import {
+  EVALUATOR_READS_PICTURES,
+  evaluatorCliForAgent,
+  isLoopEvaluatorAvailable
+} from './loop-evaluator'
 
 type LoopSetup = {
   agent: LoopCreateInput['agent']
@@ -96,7 +100,8 @@ export function assertLoopSupported(
     config,
     workspaceKind,
     agent,
-    callsAreMetered
+    callsAreMetered,
+    judgeReadsScreenshots: EVALUATOR_READS_PICTURES[evaluatorCliForAgent(agent)]
   })
   if (problem) {
     refuse(RUBRIC_SETUP_PROBLEM_TEXT[problem])

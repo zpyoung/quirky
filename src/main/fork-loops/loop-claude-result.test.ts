@@ -67,6 +67,18 @@ describe('parseClaudeResult', () => {
     expect(parseClaudeResult(stdout)?.usage).toBeNull()
   })
 
+  it('finds the result after the other frames of a stream, the first of them cut off', () => {
+    const frames = [
+      '-code","tools":[]}',
+      JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'x' }] } }),
+      JSON.stringify(success)
+    ]
+    expect(parseClaudeResult(`${frames.join('\n')}\n`)).toMatchObject({
+      reply: 'VERDICT: met',
+      usage: { costUsd: 0.02 }
+    })
+  })
+
   it.each([
     ['prose', 'Error: Exceeded USD budget (0.25)'],
     ['two results', `${JSON.stringify(success)}\n${JSON.stringify(success)}`],

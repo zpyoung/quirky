@@ -294,6 +294,54 @@ describe('editing the goal of a loop', () => {
     ])
   })
 
+  it('sends a screenshot rubric only to a host whose judge can see it', () => {
+    const rubric: LoopRubric = {
+      rubric: {
+        version: 1,
+        id: 'page',
+        revision: 1,
+        criteria: [
+          {
+            id: 'legend',
+            name: 'Legend',
+            role: 'mandatory',
+            anchors: [0, 1].map((score) => ({ score, observable: `Looks like ${score}` })),
+            passAt: 1,
+            evidence: ['screenshot']
+          }
+        ],
+        minimumScored: 0
+      },
+      artifacts: [{ id: 'page', kind: 'screenshot', path: 'page.png' }],
+      maxSamples: 1,
+      pairwise: false
+    }
+    const [check] = completeObjective.signals
+    const signal = { ...check, id: 'quality', probe: { kind: 'rubric' as const, rubric } }
+    const loop = makeAdaptiveLoop({ ...completeObjective, signals: [signal] }, null)
+    const older = mocks.capabilities
+    const onSave = renderForm(loop)
+    type('What is judged', 'A legend')
+    expect(screen.getByText("This host's assessor can't read screenshots yet.")).toBeInTheDocument()
+    save()
+    expect(onSave).not.toHaveBeenCalled()
+    cleanup()
+
+    mocks.capabilities = [...older, 'loops.rubric-screenshots.v1']
+    try {
+      const onSaveNewer = renderForm(loop)
+      type('What is judged', 'A legend')
+      expect(screen.getByText(/Quirky can't remove secrets from it/)).toBeInTheDocument()
+      save()
+      expect(onSaveNewer.mock.calls[0][0]).toHaveProperty(
+        'adaptive.objective.signals.0.probe.rubric.artifacts',
+        rubric.artifacts
+      )
+    } finally {
+      mocks.capabilities = older
+    }
+  })
+
   it('still renames a stored loop whose evaluator a new goal could not have', () => {
     const [check] = completeObjective.signals
     const probe = { kind: 'evaluator' as const, condition: 'it reads well' }

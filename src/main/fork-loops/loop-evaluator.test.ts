@@ -1,5 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  createLocalEvaluatorCli,
   evaluateIteration,
   evaluatorCliForAgent,
   isLoopEvaluatorAvailable,
@@ -214,5 +218,44 @@ describe('isLoopEvaluatorAvailable', () => {
     expect(isLoopEvaluatorAvailable('codex', resolve)).toBe(false)
     expect(resolve).toHaveBeenCalledWith('claude')
     expect(resolve).toHaveBeenCalledWith('codex')
+  })
+})
+
+describe('createLocalEvaluatorCli', () => {
+  let directory = ''
+
+  afterEach(async () => {
+    vi.unstubAllEnvs()
+    await rm(directory, { recursive: true, force: true })
+  })
+
+  it('keeps the result at the end of a stream that is longer than what it keeps', async () => {
+    directory = await mkdtemp(join(tmpdir(), 'quirky-evaluator-'))
+    const frame = { type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0.02 }
+    await writeFile(
+      join(directory, 'claude'),
+      `#!${process.execPath}
+const input = require('node:fs').readFileSync(0, 'utf8')
+const noise = JSON.stringify({ type: 'assistant', text: 'x'.repeat(1000) }) + '\\n'
+const frame = { ...${JSON.stringify(frame)}, result: 'read ' + input.length }
+process.stdout.write(noise.repeat(400) + JSON.stringify(frame) + '\\n')
+`
+    )
+    await chmod(join(directory, 'claude'), 0o755)
+    vi.stubEnv('PATH', `${directory}${delimiter}${process.env.PATH}`)
+
+    const reply = await createLocalEvaluatorCli().run({
+      binary: 'claude',
+      args: [],
+      input: 'x'.repeat(9 * 1024 * 1024),
+      timeoutMs: 30_000,
+      jsonResult: true,
+      outputCapture: 'tail'
+    })
+    expect(reply).toEqual({
+      ok: true,
+      stdout: `read ${9 * 1024 * 1024}`,
+      usage: { costUsd: 0.02, quality: 'estimated' }
+    })
   })
 })

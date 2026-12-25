@@ -587,7 +587,8 @@
             "folderDiff": "フォルダーのワークスペースには、ルーブリックが読み取る差分がありません。",
             "folderProtectedPaths": "フォルダーのワークスペースでは保護するパスを確認できないため、ルーブリックと併用できません。",
             "pairwiseNeedsSnapshots": "2 つのバージョンを比較できるのは、以前のバージョンが残る Git ワークスペースで「改善」を目標にした場合だけです。",
-            "screenshots": "このホストの判定役はまだスクリーンショットを読み取れません。"
+            "screenshots": "このホストの判定役はまだスクリーンショットを読み取れません。",
+            "tooManyScreenshots": "1 つのルーブリックで使えるスクリーンショットは 4 枚までです。"
           },
           "role": {
             "mandatory": "合格必須",
@@ -613,6 +614,7 @@
           "weight": "重み",
           "evidence": "判定の材料",
           "path": "ワークスペース内のファイルパス",
+          "screenshotHint": "PNG、JPEG、WebP(3 MB まで)。画像はそのまま判定役に送られます。Quirky は画像から機密情報を取り除けません。",
           "more": "その他のオプション",
           "evidenceNumber": "材料 {{n}}",
           "removeEvidence": "材料 {{n}} を削除",

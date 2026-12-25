@@ -62,7 +62,13 @@ function criticProblem(
   if (agent !== 'claude') {
     return { code: 'critic-agent', agent }
   }
-  const unreadable = judgedArtifactsProblem({ artifacts, workspaceKind, protectedPaths })
+  const unreadable = judgedArtifactsProblem({
+    artifacts,
+    workspaceKind,
+    protectedPaths,
+    // every finding must quote what it is about, which a picture has no text for
+    judgeReadsScreenshots: false
+  })
   if (unreadable) {
     return { code: CRITIC_ARTIFACT_PROBLEM[unreadable] }
   }

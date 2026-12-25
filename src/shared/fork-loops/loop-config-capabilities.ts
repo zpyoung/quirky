@@ -11,9 +11,11 @@ import {
   LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_RESET_APPROVAL_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
+  LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from './capability'
 import { rotatesAgents } from './loop-agent-plan'
+import type { LoopRubric } from './loop-rubric'
 import type { LoopEditPatch } from './loop-types'
 
 export type LoopSettingCapability =
@@ -24,6 +26,7 @@ export type LoopSettingCapability =
   | typeof LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY
   | typeof LOOPS_RACES_RUNTIME_CAPABILITY
   | typeof LOOPS_RUBRIC_RUNTIME_CAPABILITY
+  | typeof LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY
   | typeof LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY
   | typeof LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
   | typeof LOOPS_HANDOFF_RUNTIME_CAPABILITY
@@ -43,12 +46,27 @@ export type LoopSettingsByCapability = Pick<
   | 'resetApproval'
 >
 
-export function hasRubric(adaptive: AdaptiveLoopConfig | null | undefined): boolean {
+function rubricsOf(adaptive: AdaptiveLoopConfig | null | undefined): LoopRubric[] {
   const objective = adaptive?.objective
-  return (
-    (objective?.kind === 'complete' &&
-      objective.signals.some(({ probe }) => probe.kind === 'rubric')) ||
-    (objective?.kind === 'improve' && objective.comparison !== undefined)
+  switch (objective?.kind) {
+    case 'complete':
+      return objective.signals.flatMap(({ probe }) =>
+        probe.kind === 'rubric' ? [probe.rubric] : []
+      )
+    case 'improve':
+      return objective.comparison ? [objective.comparison] : []
+    default:
+      return []
+  }
+}
+
+export function hasRubric(adaptive: AdaptiveLoopConfig | null | undefined): boolean {
+  return rubricsOf(adaptive).length > 0
+}
+
+function hasScreenshots(adaptive: AdaptiveLoopConfig | null | undefined): boolean {
+  return rubricsOf(adaptive).some(({ artifacts }) =>
+    artifacts.some(({ kind }) => kind === 'screenshot')
   )
 }
 
@@ -62,6 +80,7 @@ export function missingLoopSettingCapability(
     ...(settings.budget === undefined ? [] : [LOOPS_BUDGET_RUNTIME_CAPABILITY]),
     ...(settings.checkpoints === undefined ? [] : [LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY]),
     ...(hasRubric(settings.adaptive) ? [LOOPS_RUBRIC_RUNTIME_CAPABILITY] : []),
+    ...(hasScreenshots(settings.adaptive) ? [LOOPS_RUBRIC_SCREENSHOTS_RUNTIME_CAPABILITY] : []),
     ...(tradeoffMetrics(settings.adaptive?.objective).length > 0
       ? [LOOPS_TRADEOFFS_RUNTIME_CAPABILITY]
       : []),

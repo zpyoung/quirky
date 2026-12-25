@@ -40,11 +40,21 @@ export function RubricPathField({
   onChange: (patch: Partial<RubricEvidenceDraft>) => void
 }): React.JSX.Element | null {
   return hasPath(evidence.source) ? (
-    <RubricTextField
-      id={id}
-      label={translate('fork.loops.adaptive.rubric.path', 'File path in the workspace')}
-      value={evidence.path}
-      onChange={(path) => onChange({ path })}
-    />
+    <div className="space-y-1">
+      <RubricTextField
+        id={id}
+        label={translate('fork.loops.adaptive.rubric.path', 'File path in the workspace')}
+        value={evidence.path}
+        onChange={(path) => onChange({ path })}
+      />
+      {evidence.source === 'screenshot' && (
+        <p className="text-xs text-muted-foreground">
+          {translate(
+            'fork.loops.adaptive.rubric.screenshotHint',
+            "PNG, JPEG or WebP, up to 3 MB. The picture goes to the judge as it is: Quirky can't remove secrets from it."
+          )}
+        </p>
+      )}
+    </div>
   ) : null
 }

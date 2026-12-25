@@ -17,7 +17,14 @@ import type { LoopEvaluatorCli, LoopEvaluatorRequest } from './loop-evaluator'
 import { createLocalLoopFilesystem, type LoopGitRunner } from './loop-notes-file'
 import { createLoopRubricAssessor } from './loop-rubric-assessor'
 import type { LoopRubricComparisonArgs } from './loop-rubric-comparison'
-import { rubricOf, SOURCES } from './loop-rubric.test-support'
+import {
+  OTHER_SCREEN,
+  readAssessorInput,
+  rubricOf,
+  SCREEN,
+  SOURCES,
+  squaresShown
+} from './loop-rubric.test-support'
 
 const execFileAsync = promisify(execFile)
 const RUBRIC: LoopRubric = rubricOf(undefined, { pairwise: true })
@@ -286,11 +293,57 @@ describe('comparing two versions', () => {
   })
 })
 
-it('neither prefers nor passes one of two interface versions without its screenshot', async () => {
-  const rubric = rubricOf([{ ...SOURCES, evidence: ['screenshot'] }], {
-    pairwise: true,
-    artifacts: [{ id: 'screen', kind: 'screenshot', path: 'screen.png' }]
+const INTERFACE = rubricOf([{ ...SOURCES, evidence: ['screenshot'] }], {
+  pairwise: true,
+  artifacts: [{ id: 'screen', kind: 'screenshot', path: 'screen.png' }]
+})
+
+it('prefers one of two interface versions by the pictures Git kept of each', async () => {
+  const run = vi.fn<LoopEvaluatorCli['run']>(async ({ input }) => {
+    const { prompt, pictures } = readAssessorInput(input)
+    const shown = pictures.slice(0, -1)
+    const evidence = [{ artifactId: 'screen', quote: 'a legend under the chart' }]
+    const preferred = shown[0]?.equals(OTHER_SCREEN) ? 'first' : 'second'
+    const answer = shown.length === 2 ? { preferred, evidence } : { score: 1, evidence }
+    const control = squaresShown(pictures.at(-1) ?? Buffer.alloc(0))
+    const nonce = /RESULT-([0-9a-f]+):/.exec(prompt)?.[1]
+    return {
+      ok: true,
+      stdout: `RESULT-${nonce}: ${JSON.stringify({ sources: answer, _control: control })}`
+    }
   })
+  const h = createHarness({ config: improving(INTERFACE) })
+  const { workspace } = targets()
+  const keep = async (screen: Buffer): Promise<string> => {
+    await writeFile(join(root, 'screen.png'), screen)
+    return `tree:${(await snapshotWorkingTree(workspace))?.treeId}`
+  }
+  const incumbent = await keep(SCREEN)
+  const input = await keep(OTHER_SCREEN)
+  // what is judged is what Git kept, not what lies there now
+  await writeFile(join(root, 'screen.png'), 'no picture any more')
+  const runGitBytes = async (args: string[]): Promise<Buffer> =>
+    (await execFileAsync('git', args, { cwd: root, encoding: 'buffer' })).stdout
+  const measured = await createLoopRubricAssessor({ database: h.database, cli: { run } }).compare({
+    loop: h.row(),
+    signalId: 'comparison',
+    rubric: INTERFACE,
+    objectiveRevision: 1,
+    scope: 'loop',
+    iteration: ITERATION,
+    input,
+    targets: { ...targets(), workspace: { ...workspace, runGitBytes } },
+    compare: { incumbent: { iteration: null, input: incumbent }, baseline: incumbent },
+    meter: UNMETERED_CALLS,
+    signal: new AbortController().signal
+  })
+
+  expect(measured.value).toEqual({ kind: 'comparison', result: 'candidate' })
+  expect(run).toHaveBeenCalledTimes(4)
+})
+
+it('neither prefers nor passes one of two interface versions without its screenshot', async () => {
+  const rubric = INTERFACE
   const cli = assessorPreferring(clearest)
   const { args, assessor, measured } = await compare(cli, [PLAIN, CLEAR], { rubric })
   const { compare: _versions, ...judged } = args

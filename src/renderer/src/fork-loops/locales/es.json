@@ -587,7 +587,8 @@
             "folderDiff": "Un espacio de trabajo de carpeta no tiene un diff que una rúbrica pueda leer.",
             "folderProtectedPaths": "No se puede usar una rúbrica con rutas protegidas en un espacio de trabajo de carpeta, donde no se pueden comprobar.",
             "pairwiseNeedsSnapshots": "Solo se pueden comparar dos versiones con un objetivo Mejorar en un espacio de trabajo de Git, que conserva las anteriores.",
-            "screenshots": "El evaluador de este host aún no puede leer capturas de pantalla."
+            "screenshots": "El evaluador de este host aún no puede leer capturas de pantalla.",
+            "tooManyScreenshots": "Una rúbrica puede usar como máximo 4 capturas de pantalla."
           },
           "role": {
             "mandatory": "Debe pasar",
@@ -613,6 +614,7 @@
           "weight": "Peso",
           "evidence": "Se juzga a partir de",
           "path": "Ruta del archivo en el espacio de trabajo",
+          "screenshotHint": "PNG, JPEG o WebP, de hasta 3 MB. La imagen llega al evaluador tal cual: Quirky no puede quitar secretos de ella.",
           "more": "Más opciones",
           "evidenceNumber": "Evidencia {{n}}",
           "removeEvidence": "Quitar la evidencia {{n}}",

@@ -13,6 +13,12 @@ import { evidenceBlock } from './loop-evidence-block'
 
 export type LoopEvaluatorBinary = 'claude' | 'codex'
 
+/** Codex's CLI only takes pictures as files, and it has no proven mode without tools. */
+export const EVALUATOR_READS_PICTURES: Record<LoopEvaluatorBinary, boolean> = {
+  claude: true,
+  codex: false
+}
+
 export type LoopEvaluatorRequest = {
   binary: LoopEvaluatorBinary
   args: string[]
@@ -22,6 +28,8 @@ export type LoopEvaluatorRequest = {
   signal?: AbortSignal
   /** Reads stdout as the CLI's JSON result, so `stdout` is only the reply and usage is known. */
   jsonResult?: boolean
+  /** What to keep of a long output; the result of a streamed call comes last. */
+  outputCapture?: 'head' | 'tail'
 }
 
 /** `usage` is absent when the CLI reported none, which is unknown and never free. */
@@ -77,6 +85,8 @@ export function evaluatorArgs(
     outputFormat?: 'text' | 'json'
     maxCostUsd?: number | null
     leavesNoSession?: boolean
+    /** Reads one streamed user message from stdin, the only way to give the CLI a picture. */
+    sendsPictures?: boolean
     /** Only Claude's CLI is ever asked for one. */
     model?: string
   } = {}
@@ -94,8 +104,10 @@ export function evaluatorArgs(
         '-p',
         '--model',
         options.model ?? DEFAULT_EVALUATOR_MODEL,
+        // the CLI takes streamed input only with streamed output, and that only with --verbose
+        ...(options.sendsPictures ? ['--input-format', 'stream-json', '--verbose'] : []),
         '--output-format',
-        options.outputFormat ?? 'text',
+        options.sendsPictures ? 'stream-json' : (options.outputFormat ?? 'text'),
         '--permission-mode',
         'plan',
         '--tools',
@@ -175,16 +187,19 @@ export function createLocalEvaluatorCli(): LoopEvaluatorCli {
           usage: { costUsd: 0, quality: 'reported' }
         }
       }
-      const result = await runProcess({
-        program,
-        args: request.args,
-        input: request.input,
-        cwd: tmpdir(),
-        env: withCliRuntimeOnPath(program, process.env),
-        timeoutMs: request.timeoutMs,
-        maxOutputBytes: EVALUATOR_MAX_OUTPUT_BYTES,
-        ...(request.signal ? { signal: request.signal } : {})
-      })
+      const result = await runProcess(
+        {
+          program,
+          args: request.args,
+          input: request.input,
+          cwd: tmpdir(),
+          env: withCliRuntimeOnPath(program, process.env),
+          timeoutMs: request.timeoutMs,
+          maxOutputBytes: EVALUATOR_MAX_OUTPUT_BYTES,
+          ...(request.signal ? { signal: request.signal } : {})
+        },
+        request.outputCapture
+      )
       // a call that failed was still paid for, so what it reported is kept either way
       const reported =
         request.jsonResult && request.binary === 'claude'

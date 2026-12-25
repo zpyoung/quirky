@@ -59,7 +59,8 @@ const UNAVAILABLE_TEXT: Record<string, string> = {
 const FAILURE_TEXT = {
   'assessor-failed': 'it could not be run',
   'assessor-unparseable': 'its answer could not be read',
-  'assessor-aborted': 'it was interrupted'
+  'assessor-aborted': 'it was interrupted',
+  'assessor-missed-pictures': 'it could not see the pictures'
 } as const satisfies Record<NonNullable<RubricCallResult['failure']>, string>
 
 /** Asking again would find the same, so the loop pauses and names the artifact at once. */
