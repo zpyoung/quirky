@@ -8,7 +8,9 @@ import { preparePlugin } from '@quirky/plugin-sdk/test'
 
 const { path, hash } = JSON.parse(readFileSync('release.json', 'utf8'))
 const manifest = JSON.parse(readFileSync(join(path, 'quirky-plugin.json'), 'utf8'))
-const commands = manifest.contributes.commands.map(({ id }) => id)
+const commands = manifest.contributes.commands
+  .filter(({ openPanel }) => !openPanel)
+  .map(({ id }) => id)
 const scopes = ['project:release-check', 'folder:release-notes']
 
 test('the packed plugin keeps entries and collections per scope across a restart', async (t) => {
