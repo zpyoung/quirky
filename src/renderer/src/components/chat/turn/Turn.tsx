@@ -64,6 +64,8 @@ import { AvatarHostNoteRow, hostNoteOf } from './AvatarHostNoteRow'
 import { AvatarContextChip } from '../../avatar/AvatarContextChip'
 import { readNativeChatReply } from '../../../../../shared/native-chat-reply'
 import { ChatReplyAction } from './ChatReply'
+import { CaptureButtons } from '../../plugin-capture/CaptureButtons'
+import { selectedTextIn } from './use-chat-capture'
 import { ChatUserAttachments } from './ChatUserAttachments'
 
 const timeOf = (at: number): string =>
@@ -189,7 +191,7 @@ function BlockView({
   turnId: string | null
   agent: string
 }): React.JSX.Element | null {
-  const { roster, watchAgentsCard, sessionId, target, fork, onReply } = useChatTurnEnv()
+  const { roster, watchAgentsCard, sessionId, target, fork, onReply, capture } = useChatTurnEnv()
   const executionHostId = useChatExecutionHostId()
   const readFullItem = useCallback(
     async (itemId: string): Promise<AgentJournalRenderItem | null> =>
@@ -222,14 +224,26 @@ function BlockView({
               {translate('components.chat.fork.fromResponse', 'Fork from this response')}
             </Button>
           ) : null}
-          {onReply && !block.streaming && block.text.trim() ? (
-            <div className="opacity-0 transition-opacity focus-within:opacity-100 group-hover/reply:opacity-100">
+          {(onReply || capture) && !block.streaming && block.text.trim() ? (
+            <div className="flex items-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/reply:opacity-100">
               <ChatReplyAction
                 itemId={block.itemId}
                 author={structuredAgentLabel(agent, executionHostId)}
                 text={block.text}
                 onReply={onReply}
               />
+              {capture ? (
+                <CaptureButtons
+                  reviewers={capture.reviewers}
+                  size="icon-xs"
+                  offer={(button) =>
+                    capture.offerOf(
+                      { kind: 'message', id: block.itemId },
+                      selectedTextIn(button.closest('[data-chat-reply-item]')) || block.text
+                    )
+                  }
+                />
+              ) : null}
             </div>
           ) : null}
         </div>

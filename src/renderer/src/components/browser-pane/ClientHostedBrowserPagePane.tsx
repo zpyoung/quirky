@@ -499,6 +499,7 @@ export function ClientHostedBrowserPagePane({
       {/* IPC-driven context menu in a Portal so position:fixed escapes ancestor transform/backdrop-filter containing blocks. */}
       <BrowserPageContextMenu
         browserPageId={browserTab.id}
+        pageTitle={browserTab.title}
         worktreeId={worktreeId}
         canGoBack={browserTab.canGoBack}
         canGoForward={browserTab.canGoForward}

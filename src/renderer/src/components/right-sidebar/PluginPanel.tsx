@@ -19,6 +19,7 @@ import {
 import { capturePanelView, type PanelView } from './plugin-panel-view'
 import type { PluginPanelDialogFrame } from '@/store/plugin-panel-dialog'
 import { attachPanelNavigation } from '@/lib/plugin-panel-navigation'
+import { panelCaptures } from '@/lib/plugin-capture-offer'
 import { createPanelWatchdog } from './plugin-panel-watchdog'
 import { buildPanelDesignTokenCss, currentPanelColorScheme } from './plugin-panel-design-token-css'
 import { usePluginPanelThemeRevision } from './use-plugin-panel-theme-revision'
@@ -89,6 +90,7 @@ export function PluginPanelSurface({
   const lastSession = useRef<string | null>(null)
   const themeRevision = usePluginPanelThemeRevision()
   const onClose = dialog?.onClose
+  const captureId = dialog?.captureId
   const viewScope = useRef<string | undefined>(undefined)
   const [draft] = useState(() => dialog?.draft)
 
@@ -130,7 +132,12 @@ export function PluginPanelSurface({
       openLink: client?.openLink,
       isActive: () => active,
       onPong: (pingId) => watchdog.handlePong(pingId),
-      onClose
+      onClose,
+      // Only this Mac holds a capture, so a paired host's panel has nowhere to offer one.
+      captures:
+        pluginKey && client === window.api?.plugins
+          ? panelCaptures(pluginKey, sessionToken)
+          : undefined
     })
     window.addEventListener('message', handler)
     const pushSender = createPanelPushSender({
@@ -183,6 +190,16 @@ export function PluginPanelSurface({
       }
     })
   }, [tabId, documentGeneration, loadedFrameKey, panelFrameKey])
+
+  // Again for each new document, such as after a theme change, or the review would show the list.
+  useEffect(() => {
+    if (captureId && panelFrameKey && loadedFrameKey === panelFrameKey) {
+      iframeRef.current?.contentWindow?.postMessage(
+        { type: PANEL_PUSH_TYPE, pushes: [{ kind: 'capture-review', captureId }] },
+        '*'
+      )
+    }
+  }, [captureId, loadedFrameKey, panelFrameKey])
 
   useEffect(() => {
     if (!panelFrameKey || loadedFrameKey !== panelFrameKey) {

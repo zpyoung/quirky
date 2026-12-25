@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { getIntlLocale } from '@/i18n/i18n'
 import { WorkflowPanelFrame } from '../../../../../shared/plugins/workflow-panel-frame'
 import {
@@ -15,6 +15,9 @@ import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { CaptureButtons } from '../../plugin-capture/CaptureButtons'
+import { ChatTurnEnvContext } from '../turn/chat-turn-env'
+import type { ChatCapture } from '../turn/use-chat-capture'
 import { HtmlFrame } from '../panels/view-render/HtmlFrame'
 import { WorkflowMarkdown } from './WorkflowMarkdown'
 import { useRequiredWorkflowEnv, useWorkflowEnv } from './workflow-env'
@@ -104,7 +107,7 @@ function Artifact({ file }: { file: NonNullable<Block['artifact']> }) {
   )
 }
 
-function Controls({ block: b }: { block: Block }) {
+function Controls({ block: b, capture }: { block: Block; capture?: ChatCapture }) {
   const { values, update, act, busy, snapshot } = useRequiredWorkflowEnv()
   const [confirmation, set] = useState<string>()
   const content = (
@@ -233,7 +236,24 @@ function Controls({ block: b }: { block: Block }) {
   }
   return (
     <section className={cn('grid min-w-0 gap-2', b.layout !== 'compact' && 'py-1')}>
-      {b.title && <h4 className="text-sm font-semibold">{b.title}</h4>}
+      {b.title && (
+        <div className="flex min-w-0 items-start gap-1">
+          <h4 className="min-w-0 flex-1 text-sm font-semibold">{b.title}</h4>
+          {capture && snapshot ? (
+            <CaptureButtons
+              reviewers={capture.reviewers}
+              size="icon-xs"
+              offer={() =>
+                capture.offerOf(
+                  { kind: 'card', id: `${snapshot.instanceId}:${b.id}` },
+                  [b.title, b.body].filter(Boolean).join('\n'),
+                  b.title
+                )
+              }
+            />
+          ) : null}
+        </div>
+      )}
       {content}
     </section>
   )
@@ -243,6 +263,7 @@ type BlocksProps = { blocks: Block[]; surface: WorkflowPanelSurface; children?: 
 
 function WorkflowBlocks({ blocks, surface, children }: BlocksProps) {
   const { snapshot } = useRequiredWorkflowEnv()
+  const capture = useRailCapture(surface)
   if (!snapshot || snapshot.suspended) {
     return null
   }
@@ -254,6 +275,7 @@ function WorkflowBlocks({ blocks, surface, children }: BlocksProps) {
           <Controls
             key={`${snapshot.instanceId}.${snapshot.route.generation}.${snapshot.revision}.${block.id}`}
             block={block}
+            capture={capture}
           />
         ))}
       </>
@@ -266,7 +288,14 @@ function WorkflowBlocks({ blocks, surface, children }: BlocksProps) {
   )
 }
 
+/** The side panel holds what was decided. The transcript below it holds open questions. */
+function useRailCapture(surface: WorkflowPanelSurface): ChatCapture | undefined {
+  const env = useContext(ChatTurnEnvContext)
+  return surface === 'sidePanel' ? env?.capture : undefined
+}
+
 function PanelBlocks({ blocks, surface, children }: BlocksProps) {
+  const capture = useRailCapture(surface)
   const { snapshot, values, busy, update, act } = useRequiredWorkflowEnv()
   const themeRevision = usePluginPanelThemeRevision()
   const groups = useMemo(() => panelGroups(blocks), [blocks])
@@ -289,6 +318,7 @@ function PanelBlocks({ blocks, surface, children }: BlocksProps) {
           <Controls
             key={`${snapshot.instanceId}.${snapshot.route.generation}.${snapshot.revision}.${block.id}`}
             block={block}
+            capture={capture}
           />
         ))
         if (!group.panel) {

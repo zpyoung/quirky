@@ -176,22 +176,26 @@ export function ChatView({
   const scroller = useRef<HTMLDivElement | null>(null)
   const agentsCards = useAgentsCardsOnScreen(scroller)
 
-  const env = useChatViewTurnEnv(controller, {
-    sessionId,
-    target,
-    markdown,
-    onOpenPlan,
-    onOpenVisual,
-    workspaceRoot,
-    worktreeId,
-    readWorkspaceImage,
-    watchAgentsCard: agentsCards.watch,
-    fork,
-    liveAgent: agent,
-    onForked,
-    onReply,
-    consult
-  })
+  const env = useChatViewTurnEnv(
+    controller,
+    {
+      sessionId,
+      target,
+      markdown,
+      onOpenPlan,
+      onOpenVisual,
+      workspaceRoot,
+      worktreeId,
+      readWorkspaceImage,
+      watchAgentsCard: agentsCards.watch,
+      fork,
+      liveAgent: agent,
+      onForked,
+      onReply,
+      consult
+    },
+    headerTitle ?? tabTitle
+  )
 
   const status = chatHeaderStatus({
     isWorking: controller.isWorking,

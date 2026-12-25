@@ -7,6 +7,7 @@ import type {
   useStructuredAgentSession
 } from '../../native-chat/use-structured-agent-session'
 import type { ChatTurnEnv } from './chat-turn-env'
+import { useChatCapture } from './use-chat-capture'
 import { hostSentItemIds } from './AvatarHostNoteRow'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
@@ -23,6 +24,7 @@ type Supplied = Omit<
   | 'hostServesV1ChatMethods'
   | 'harnessCapabilities'
   | 'hostSentItemIds'
+  | 'capture'
 >
 
 /** What a transcript's rows act through, built from the chat's session and what its mount adds. */
@@ -38,7 +40,8 @@ export function useChatViewTurnEnv(
     | 'subagentRoster'
     | 'submissions'
   >,
-  supplied: Supplied
+  supplied: Supplied,
+  chatName: string | undefined
 ): ChatTurnEnv {
   const { prompts, send, respond, cancel, turnId, rewind, subagentRoster, submissions } = controller
   const {
@@ -68,6 +71,7 @@ export function useChatViewTurnEnv(
     [harnesses]
   )
   const answerableAskIds = useMemo(() => new Set(prompts.map((prompt) => prompt.itemId)), [prompts])
+  const capture = useChatCapture({ sessionId, target, worktreeId, chatName })
   const hostSent = useMemo(() => hostSentItemIds(submissions), [submissions])
   return useMemo<ChatTurnEnv>(
     () => ({
@@ -98,9 +102,11 @@ export function useChatViewTurnEnv(
       harnessCapabilities,
       onForked,
       onReply,
+      capture,
       consult
     }),
     [
+      capture,
       liveAgent,
       consult,
       watchAgentsCard,

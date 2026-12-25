@@ -1,3 +1,4 @@
+import { readTerminalClipboardSelection } from './terminal-clipboard-selection-text'
 import { useCallback, useRef } from 'react'
 import type { ManagedPane, PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from './pty-transport-types'
@@ -57,6 +58,8 @@ type TerminalMenuState = {
   onMouseDownCapture: (event: React.MouseEvent<HTMLDivElement>) => void
   onPaneTitleContextMenu: (event: React.MouseEvent<HTMLElement>, paneId: number) => void
   onCopy: () => Promise<void>
+  /** Only the text selected in the pane the menu opened on. */
+  readSelection: () => string
   onSelectAll: () => void
   onCopyTerminalId: () => Promise<void>
   onCopyPaneId: () => Promise<void>
@@ -165,6 +168,11 @@ export function useTerminalPaneContextMenu({
   }
 
   const onCopy = async (): Promise<void> => copyTerminalPaneMenuSelection(resolveMenuPane())
+
+  const readSelection = (): string => {
+    const pane = resolveMenuPane()
+    return pane ? readTerminalClipboardSelection(pane.terminal) : ''
+  }
 
   const onSelectAll = (): void => {
     const pane = resolveMenuPane()
@@ -297,6 +305,7 @@ export function useTerminalPaneContextMenu({
     onMouseDownCapture,
     onPaneTitleContextMenu,
     onCopy,
+    readSelection,
     onSelectAll,
     onCopyTerminalId,
     onCopyPaneId,
