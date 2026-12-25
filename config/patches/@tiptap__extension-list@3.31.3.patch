@@ -117,7 +117,7 @@ index 283575c0a81fa24ea2d73cb8096de05bce7ab26b..e9a73ebeefc5045dc26cc23efb8a5794
 +				hasNestedItem ||= startsNestedItem;
  				itemLines.push(nextLine);
 -				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
-+				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent)));
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent + 4)));
 +				if (startsNestedItem) contentIndent = Math.min(contentIndent, nextIndent);
 +				fence = trackFence(fence, nextLine);
  				nextLineIndex += 1;
@@ -329,7 +329,7 @@ index 1fa29e72a755ce527b1840765bbe44e80df38c3d..b631aecf5bc67e88d6e2467c8a338234
 +				hasNestedItem ||= startsNestedItem;
  				itemLines.push(nextLine);
 -				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
-+				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent)));
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent + 4)));
 +				if (startsNestedItem) contentIndent = Math.min(contentIndent, nextIndent);
 +				fence = trackFence(fence, nextLine);
  				nextLineIndex += 1;
@@ -571,7 +571,7 @@ index a1f217bd0eb67c84404a4e4b447379eaf3a7f367..16dd4a0c5262ec0cbc016ae053456e54
 +				hasNestedItem ||= startsNestedItem;
  				itemLines.push(nextLine);
 -				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
-+				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent)));
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent + 4)));
 +				if (startsNestedItem) contentIndent = Math.min(contentIndent, nextIndent);
 +				fence = trackFence(fence, nextLine);
  				nextLineIndex += 1;
@@ -783,7 +783,7 @@ index ee2b2a9114cb40daa6061340ccd80d128c2981ba..7e1c9613bdec6ea888aee3cb46c8227b
 +				hasNestedItem ||= startsNestedItem;
  				itemLines.push(nextLine);
 -				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
-+				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent)));
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent + 4)));
 +				if (startsNestedItem) contentIndent = Math.min(contentIndent, nextIndent);
 +				fence = trackFence(fence, nextLine);
  				nextLineIndex += 1;
@@ -984,7 +984,7 @@ index 9373d830293b67e463c9764cec5bacd8c189b473..bb78cdcc55eef5504de038909d8ce9fb
 +				hasNestedItem ||= startsNestedItem;
  				itemLines.push(nextLine);
 -				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
-+				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent)));
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent + 4)));
 +				if (startsNestedItem) contentIndent = Math.min(contentIndent, nextIndent);
 +				fence = trackFence(fence, nextLine);
  				nextLineIndex += 1;
@@ -1185,7 +1185,7 @@ index ace73267067e8c785e080cbf5bc6655a0527aa36..78e32852ce171b823b928094dc499bf5
 +				hasNestedItem ||= startsNestedItem;
  				itemLines.push(nextLine);
 -				itemContentLines.push(nextLine.slice(Math.min(leadingWhitespace, contentIndent)));
-+				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent)));
++				itemContentLines.push(dedentColumns(nextLine, Math.min(contentIndent, fence?.indent ?? contentIndent), fence?.indent ?? (hasNestedItem ? Infinity : contentIndent + 4)));
 +				if (startsNestedItem) contentIndent = Math.min(contentIndent, nextIndent);
 +				fence = trackFence(fence, nextLine);
  				nextLineIndex += 1;

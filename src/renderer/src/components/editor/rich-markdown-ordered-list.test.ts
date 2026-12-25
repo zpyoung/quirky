@@ -293,7 +293,7 @@ describe('code blocks inside ordered list items', () => {
   it.each([
     ['eight spaces', ['        git clone <url>'], [' git clone <url>']],
     ['seven spaces', ['       List<String> a'], ['List<String> a']],
-    ['two tabs', ['\t\t<b>bold</b>'], ['<b>bold</b>']],
+    ['two tabs', ['\t\t<b>bold</b>', '\t\t\t<i>x</i>'], [' <b>bold</b>', ' \t<i>x</i>']],
     [
       'a tag split over lines',
       ['        <Button', '          size="sm">', '        <url> x'],
