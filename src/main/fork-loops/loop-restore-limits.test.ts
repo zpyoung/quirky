@@ -179,6 +179,52 @@ describe('what a loop may restore by itself', () => {
     expect(h.row().iterationsCompleted).toBe(3)
   })
 
+  it('does not claim who wrote what once a stop could not interrupt the agent', async () => {
+    const workspace = createWorkspace('git', { 'score.txt': '100\n', 'app.txt': 'start\n' })
+    const h = createCheckpointHarness({ workspace })
+    h.runtime.sendTerminal.mockRejectedValueOnce(new Error('connection lost'))
+    h.steps.push(async () => {
+      await h.service.stop('loop-1', 'now')
+      return { kind: 'aborted' }
+    })
+    await h.run()
+    expect(h.row().state).toBe('stopped')
+    workspace.write('app.txt', 'written late\n')
+
+    await vi.waitFor(async () => {
+      const { files } = await h.checkpoints.preview('loop-1', 1)
+      expect(files).toMatchObject([
+        { path: 'app.txt', state: 'needs-consent', reason: expect.stringContaining('end is not') }
+      ])
+    })
+  })
+
+  it.each(['stop', 'quit'])('sends nothing after a %s while the step is filed', async (kind) => {
+    const workspace = createWorkspace('git', { 'score.txt': '100\n' })
+    const h = createCheckpointHarness({ workspace })
+    h.store.addSteerNote('loop-1', 'keep it small')
+    const { store } = h.recording
+    const openStep = store.openStep.bind(store)
+    let left = Promise.resolve()
+    vi.spyOn(store, 'openStep').mockImplementationOnce((...args) => {
+      left = kind === 'quit' ? h.service.shutdown() : h.service.stop('loop-1', 'now').then()
+      return openStep(...args)
+    })
+    await h.service.resume('loop-1')
+    await vi.waitFor(() => expect(store.openStep).toHaveBeenCalled(), { timeout: 10_000 })
+    await left
+    if (kind === 'stop') {
+      await h.settled()
+    }
+
+    expect(h.prompts).toEqual([])
+    expect(new LoopCheckpointStore(h.database).listSteps('loop-1', 0)).toEqual([])
+    expect(h.store.listIterations('loop-1')).toMatchObject([
+      { promptSent: '', endReason: kind === 'quit' ? null : 'stopped' }
+    ])
+    expect(h.store.takePendingSteerNotes('loop-1', 1)).toMatchObject([{ body: 'keep it small' }])
+  })
+
   it('counts an agent in a folder workspace that holds the same files', async () => {
     const workspace = createWorkspace('git', { 'score.txt': '100\n' })
     const h = createCheckpointHarness({

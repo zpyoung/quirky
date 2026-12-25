@@ -125,7 +125,7 @@ export async function endIteration(
     errors: [failure ?? gathered?.error ?? ctx.error, interruptError]
   })
   const pending = host.objective.iterationEnded(ctx, {
-    endReason,
+    agentDone: endReason !== 'interrupted' && interruptError === null,
     treeAfter: evidence.treeAfter,
     lastAssistantMessage:
       settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
