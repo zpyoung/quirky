@@ -102,6 +102,17 @@ it('defers erasure alone where erased bytes stay, and what the export cannot ans
   expect(decision.costs.trajectdb.verdict).toBe('restrict')
 })
 
+it('defers live writes when the export slows a turn, and a search that the store refuses', () => {
+  const trials = trialsWith({ sqlite: 10, duckdb: 10, trajectdb: 10 }, ({ arm }) =>
+    arm === 'trajectdb' ? { reported: ['bashSuccessNext'] } : {}
+  )
+  const observe = { arms: { exporting: { overBudget: true, addedMs: 60 } } }
+  const decision = decide(trials, { observe })
+  expect(decision.liveWrites.trajectdb.verdict).toBe('defer')
+  expect(decision.search.trajectdb.verdict).toBe('defer')
+  expect(decision.costs.trajectdb.verdict).toBe('restrict')
+})
+
 it('reports two stores that change places between corpora, but not within the noise', () => {
   const trials = trialsWith({
     sqlite: { synthetic: 10, observed: 60, observedAtLimit: 60 },
@@ -119,7 +130,7 @@ it('reports two stores that change places between corpora, but not within the no
   ])
 })
 
-it('fails the cost of Observe on a slower turn or an event that never arrived', () => {
+it('finds a slower turn over budget, and fails on an event that never arrived', () => {
   const rules = { ...committed.observe, rounds: 2 }
   const runs = (exporting) =>
     [0, 1].flatMap((round) =>
@@ -131,7 +142,9 @@ it('fails the cost of Observe on a slower turn or an event that never arrived', 
       }))
     )
   expect(judgeObserve(runs({}), rules).failures).toEqual([])
-  expect(judgeObserve(runs({ turnMs: [100, 151, 300] }), rules).failures).toHaveLength(1)
+  const slower = judgeObserve(runs({ turnMs: [100, 151, 300] }), rules)
+  expect(slower.arms.exporting.overBudget).toBe(true)
+  expect(slower.arms['local-only'].overBudget).toBe(false)
   expect(judgeObserve(runs({ exported: { refused: 0, unsent: 1 } }), rules).failures).toHaveLength(
     1
   )

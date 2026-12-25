@@ -54,8 +54,8 @@ export async function compareExportedSpans({ database, collection, events }) {
       error = thrown
     }
     const ms = Math.round(performance.now() - started)
-    const failure = judgeAnswer({ workload, expected, actual, error, foreign: new Set() })
-    log.note(failure, workload, name, 0)
+    const failure = judgeAnswer({ name, expected, actual, error, foreign: new Set() })
+    log.note(failure, workload, name, 0, error)
     answered.push({ workload, name, size: expected.length ?? expected.same, agrees: !failure, ms })
   }
   return { answered, problems: log.problems, unsupported: UNSUPPORTED_BY_THE_EXPORT }

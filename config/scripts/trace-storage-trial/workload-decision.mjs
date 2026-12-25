@@ -104,9 +104,48 @@ function overShared(trials, corpora, candidate, rules) {
   })
 }
 
-function judgeWorkload(workload, candidate, { rules, trials, erasedBytes, exportedSpans, shared }) {
+/** Every question but these is one of the searches, which have names of their own. */
+const OTHER_QUESTIONS = { session: 'reconstruction', attempts: 'diff', costs: 'costs' }
+const workloadOf = (question) => OTHER_QUESTIONS[question] ?? 'search'
+
+/** What speaks against a store besides its own timings: what it can't answer, and what it costs. */
+function objections(workload, candidate, { rules, trials, erasedBytes, exportedSpans, observe }) {
+  const reasons = Object.keys(rules.declaredUnsupported[candidate] ?? {})
+    .filter(
+      (name) =>
+        workloadOf(name) === workload &&
+        trials.some(
+          ({ arm, set, reported }) =>
+            arm === candidate && rules.decidingSets.includes(set) && reported?.includes(name)
+        )
+    )
+    .map((name) => `it refuses ${name}`)
+  const left = erasedBytes[candidate]?.stages?.afterTheDocumentedReclaim
+  if (workload === 'erasure' && left?.files.length !== 0) {
+    reasons.push(
+      left ? `erased identifiers stay in ${left.files.join(', ')}` : 'erased bytes were not checked'
+    )
+  }
+  if (candidate !== rules.exportedTo) {
+    return reasons
+  }
+  const cannot = exportedSpans?.unsupported.workloads[workload]
+  if (cannot) {
+    reasons.push(`Quirky's own export can't answer it: ${cannot}`)
+  }
+  const exporting = observe?.arms.exporting
+  if (workload === 'liveWrites' && exporting?.overBudget) {
+    reasons.push(
+      `exporting to it adds ${exporting.addedMs} ms to a turn, over ${rules.observe.addedTurnMs}`
+    )
+  }
+  return reasons
+}
+
+function judgeWorkload(workload, candidate, shared, inputs) {
+  const { rules, trials } = inputs
   const { budgetP95Ms } = rules.workloads[workload]
-  const reasons = [...shared]
+  const reasons = [...shared, ...objections(workload, candidate, inputs)]
   const medians = {}
   let conclusive = true
   for (const set of rules.decidingSets) {
@@ -126,16 +165,6 @@ function judgeWorkload(workload, candidate, { rules, trials, erasedBytes, export
       conclusive = false
     }
   }
-  const left = erasedBytes[candidate]?.stages?.afterTheDocumentedReclaim
-  if (workload === 'erasure' && left?.files.length !== 0) {
-    reasons.push(
-      left ? `erased identifiers stay in ${left.files.join(', ')}` : 'erased bytes were not checked'
-    )
-  }
-  const cannot = exportedSpans?.unsupported.workloads[workload]
-  if (candidate === rules.exportedTo && cannot) {
-    reasons.push(`Quirky's own export can't answer it: ${cannot}`)
-  }
   return { medians, reasons, conclusive }
 }
 
@@ -148,7 +177,8 @@ function isEnoughFaster(comparison, noise, { minimumSpeedup, minimumSavingMs }) 
 }
 
 /** Applies the committed rules to the raw samples. It takes no threshold of its own. */
-export function decideWorkloads({ rules, trials, corpora, erasedBytes, exportedSpans }) {
+export function decideWorkloads(inputs) {
+  const { rules, trials, corpora } = inputs
   const largest = rules.decidingSets.at(-1)
   const shared = Object.fromEntries(
     rules.candidates.map((name) => [name, overShared(trials, corpora, name, rules)])
@@ -156,13 +186,7 @@ export function decideWorkloads({ rules, trials, corpora, erasedBytes, exportedS
   return Object.fromEntries(
     Object.keys(rules.workloads).map((workload) => {
       const judged = rules.candidates.map((candidate) => {
-        const result = judgeWorkload(workload, candidate, {
-          rules,
-          trials,
-          erasedBytes,
-          exportedSpans,
-          shared: shared[candidate]
-        })
+        const result = judgeWorkload(workload, candidate, shared[candidate], inputs)
         if (candidate === rules.fallback) {
           return [candidate, { verdict: 'keep', ...result }]
         }
@@ -189,6 +213,23 @@ export function decideWorkloads({ rules, trials, corpora, erasedBytes, exportedS
       })
       return [workload, Object.fromEntries(judged)]
     })
+  )
+}
+
+/** The stores of each corpus from fast to slow, by the median of their rounds' p95. */
+function rankStores({ rules, trials }) {
+  const medianP95 = (set, workload, arm) =>
+    median(finished(trials, set, arm).map((trial) => roundP95(trial, workload)))
+  const rank = (set, workload) =>
+    rules.candidates
+      .filter((arm) => finished(trials, set, arm).length > 0)
+      .map((arm) => ({ arm, p95: round(medianP95(set, workload, arm)) }))
+      .toSorted((left, right) => left.p95 - right.p95)
+  return Object.fromEntries(
+    Object.keys(rules.workloads).map((workload) => [
+      workload,
+      Object.fromEntries(Object.keys(rules.sets).map((set) => [set, rank(set, workload)]))
+    ])
   )
 }
 
@@ -221,7 +262,7 @@ export function rankingReversals({ rules, trials }) {
   )
 }
 
-export function summarizeTrials({ rules, trials, corpora }) {
+function summarizeTrials({ rules, trials, corpora }) {
   return Object.fromEntries(
     Object.keys(rules.sets).map((set) => [
       set,
@@ -270,8 +311,8 @@ function summarizeArm(trials, { deliveryBytes, importedDeliveries, held }, workl
 }
 
 /** Why a run is no evidence. Keeping the fallback isn't such a reason. */
-export function runFailures(results, rules) {
-  const { trials, faults, teardown, erasedBytes, observe } = results
+function runFailures(results) {
+  const { rules, trials, faults, teardown, erasedBytes, observe } = results
   const expected =
     rules.schedule.rounds * rules.schedule.arms.length * Object.keys(rules.sets).length
   const complete = trials.filter(({ failure }) => failure === null).length
@@ -288,3 +329,12 @@ export function runFailures(results, rules) {
     ...(observe?.failures ?? ['The cost of Observe was not measured.'])
   ]
 }
+
+/** Everything that follows from the raw samples and the rules they were taken under. */
+export const concludeWorkloads = (results) => ({
+  summary: summarizeTrials(results),
+  decision: decideWorkloads(results),
+  rankings: rankStores(results),
+  reversals: rankingReversals(results),
+  failures: runFailures(results)
+})

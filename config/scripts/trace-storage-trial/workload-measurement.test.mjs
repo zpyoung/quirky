@@ -60,5 +60,5 @@ it('accepts an unsupported question only where the store said so before', async 
     }
   })
   expect(await failuresOf(withoutSums, { costs: 'It has no sums.' })).toEqual([])
-  expect(await failuresOf(withoutSums, { diff: 'It has no diff.' })).not.toEqual([])
+  expect(await failuresOf(withoutSums, { attempts: 'It has no diff.' })).not.toEqual([])
 })

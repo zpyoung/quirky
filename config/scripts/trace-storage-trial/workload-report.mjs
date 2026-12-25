@@ -96,6 +96,7 @@ const OBSERVE_ROWS = [
     ({ turnP50Ms, turnP95Ms }) => `${milliseconds(turnP50Ms)} / ${milliseconds(turnP95Ms)}`
   ],
   ['Added to a turn ms, median over rounds', ({ addedMs }) => milliseconds(addedMs)],
+  ['Within the budget', ({ overBudget }) => (overBudget ? '**no**' : 'yes')],
   ['Lost, refused or unsent events', ({ lost }) => String(lost)]
 ]
 const RUN_ROWS = [
@@ -186,7 +187,7 @@ export function renderWorkloadReport(results) {
   const sets = Object.keys(rules.sets)
   const sections = [
     '# Trace workload comparison report',
-    'Written by `workload-report.mjs` from `workload-results.json`. Do not edit it.',
+    'Written by `workload-report.mjs` from `workload-results.json.gz`. Do not edit it.',
     ...(results.decisive
       ? []
       : ['**A dry run or a shortened one. Its verdicts are no evidence.**']),
@@ -223,6 +224,11 @@ export function renderWorkloadReport(results) {
         )
       )
       .join('\n'),
+    ...named(rules.declaredUnsupported).flatMap(([name, questions]) =>
+      named(questions).map(
+        ([question, why]) => `Declared unsupported, ${name}, ${question}: ${why}`
+      )
+    ),
     '## Synthetic and observed distributions',
     table(
       ['Measure', ...sets],
@@ -231,9 +237,20 @@ export function renderWorkloadReport(results) {
         ...sets.map((set) => read(corpora[set].distribution))
       ])
     ),
+    '### Order of the stores',
+    'The median over rounds of each p95, in ms, from fast to slow.',
+    table(
+      ['Workload', ...sets],
+      named(results.rankings).map(([workload, ranked]) => [
+        rules.workloads[workload].title,
+        ...sets.map((set) =>
+          ranked[set].map(({ arm, p95 }) => `${arm} ${milliseconds(p95)}`).join(', ')
+        )
+      ])
+    ),
     '### Stores that change places between two corpora',
     reversals.length === 0
-      ? 'None beyond the noise.'
+      ? 'None beyond the noise. A pair within it can still stand in another order above.'
       : reversals
           .map(
             ({ workload, from, to, fasterBefore, fasterAfter }) =>

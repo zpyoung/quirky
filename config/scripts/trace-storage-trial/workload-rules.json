@@ -12,6 +12,12 @@
   },
   "exportedTo": "trajectdb",
   "exportRule": "Quirky already exports to this store as spans. A workload that those spans can't answer is deferred, whatever custom tables could do.",
+  "declaredUnsupported": {
+    "trajectdb": {
+      "bashSuccessNext": "At Observe's default size limit it needs more than the 256 MiB that TrajectDB allows a query by default, so the server refuses it. SQLite and DuckDB answer it within the same limit."
+    }
+  },
+  "declaredRule": "Declared after the first measured run, which failed for it and stays in results/workloads-first-run. A store that refuses a declared question in a deciding set is deferred for that workload. No budget changed.",
   "decidingSets": ["observed", "observedAtLimit"],
   "workloads": {
     "liveWrites": {
@@ -75,6 +81,6 @@
     "warmupRounds": 1,
     "addedTurnMs": 50,
     "lostEvents": 0,
-    "rule": "The median of a round's turns is compared with the disabled arm's in the same round. The median difference must stay within addedTurnMs, and no event may be lost, refused or left unsent."
+    "rule": "The median of a round's turns is compared with the disabled arm's in the same round. The median difference must stay within addedTurnMs, and no event may be lost, refused or left unsent. A lost event or a missing round fails the run. A slower turn is over budget, which defers live writes to the exported store."
   }
 }

@@ -8,7 +8,7 @@ export const FAILURE_CLASSES = {
   unreportedUnsupported: 'It could not answer a question and had not said so before.'
 }
 
-/** Thrown by an adapter for a question that its store can't answer. */
+/** Thrown by an adapter for a question that its store can't answer or refuses. */
 export class UnsupportedQueryError extends Error {}
 
 const same = (left, right) => canonicalJson(left) === canonicalJson(right)
@@ -21,11 +21,11 @@ function namesAnother(actual, foreign) {
 
 /**
  * Judges one answer. `foreign` holds the names that only other projects use, and `unsupported` the
- * workloads that the candidate said it can't do.
+ * questions that the candidate said it can't answer.
  */
-export function judgeAnswer({ workload, expected, actual, error, foreign, unsupported = {} }) {
+export function judgeAnswer({ name, expected, actual, error, foreign, unsupported = {} }) {
   if (error) {
-    return workload in unsupported && error instanceof UnsupportedQueryError
+    return name in unsupported && error instanceof UnsupportedQueryError
       ? null
       : 'unreportedUnsupported'
   }
@@ -50,18 +50,24 @@ export function judgeHistory({ expected, actual, foreign }) {
 }
 
 const EXAMPLES_KEPT = 3
+const ERROR_KEPT = 200
 
 /** Counts the failures of each class and keeps the first few of them. */
 export function createProblemLog() {
   const problems = {}
   return {
     problems,
-    note(failure, workload, name, project) {
+    note(failure, workload, name, project, error = null) {
       if (failure) {
         problems[failure] ??= { count: 0, examples: [] }
         problems[failure].count += 1
         if (problems[failure].examples.length < EXAMPLES_KEPT) {
-          problems[failure].examples.push({ workload, name, project })
+          problems[failure].examples.push({
+            workload,
+            name,
+            project,
+            ...(error ? { error: error.message.slice(0, ERROR_KEPT) } : {})
+          })
         }
       }
     }

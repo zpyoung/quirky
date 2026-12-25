@@ -184,7 +184,13 @@ async function workloads() {
   const { ports, open, set, diskBytes } = openCorpusStore()
   const harnessRssMiB = Math.round(process.memoryUsage.rss() / 1024 / 1024)
   const instruments = { cpuSeconds, diskBytes }
-  const measured = await runWorkloads({ open, set, schedule: input.schedule, instruments })
+  const measured = await runWorkloads({
+    open,
+    set,
+    schedule: input.schedule,
+    unsupported: input.unsupported,
+    instruments
+  })
   return { ...measured, harnessRssMiB, ports }
 }
 

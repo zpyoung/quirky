@@ -77,16 +77,16 @@ export async function runWorkloads({ open, set, schedule, unsupported = {}, inst
       error = thrown
     }
     const failure = judgeAnswer({
-      workload,
+      name,
       expected,
       actual: answer.value,
       error,
       foreign: foreign[index],
       unsupported
     })
-    note(failure, workload, name, index)
+    note(failure, workload, name, index, error)
     if (error && !failure) {
-      reported.add(workload)
+      reported.add(name)
     } else {
       into?.push({ project: index, name, ms: answer.ms })
     }

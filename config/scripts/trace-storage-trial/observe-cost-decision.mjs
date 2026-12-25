@@ -35,9 +35,6 @@ export function judgeObserve(runs, rules) {
       if (lost > lostEvents) {
         failures.push(`${arm} lost ${lost} events.`)
       }
-      if (COMPARED.includes(arm) && addedMs > addedTurnMs) {
-        failures.push(`${arm} adds ${addedMs} ms to a turn, over ${addedTurnMs}.`)
-      }
       const turns = own.flatMap(({ turnMs }) => turnMs)
       return [
         arm,
@@ -45,6 +42,7 @@ export function judgeObserve(runs, rules) {
           turnP50Ms: nearestRank(turns, 0.5),
           turnP95Ms: nearestRank(turns, 0.95),
           addedMs,
+          overBudget: COMPARED.includes(arm) && addedMs > addedTurnMs,
           addedByRound,
           lost
         }

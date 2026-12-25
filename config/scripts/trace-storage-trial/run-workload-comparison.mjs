@@ -4,6 +4,7 @@ import { loadavg, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { parseArgs } from 'node:util'
+import { gzipSync } from 'node:zlib'
 import { readInstalledCandidate } from './install-candidates.mjs'
 import { expectedMatches } from './observed-traces/observed-answers.mjs'
 import { candidateOf } from './trial-decision.mjs'
@@ -11,12 +12,7 @@ import { describeEnvironment } from './trial-environment.mjs'
 import { armsInRound } from './trial-schedule.mjs'
 import { createWorkerRuns } from './trial-worker-runs.mjs'
 import { openWorkloadSet } from './workload-corpora.mjs'
-import {
-  decideWorkloads,
-  rankingReversals,
-  runFailures,
-  summarizeTrials
-} from './workload-decision.mjs'
+import { concludeWorkloads } from './workload-decision.mjs'
 import { FAILURE_CLASSES } from './workload-problems.mjs'
 import { renderWorkloadReport } from './workload-report.mjs'
 
@@ -66,14 +62,11 @@ async function main() {
     observe,
     exportedSpans: observe?.exportedSpans ?? null
   }
-  const report = {
-    ...results,
-    summary: summarizeTrials(results),
-    decision: decideWorkloads(results),
-    reversals: rankingReversals(results),
-    failures: runFailures(results, rules)
-  }
-  writeFileSync(join(outputFolder, 'workload-results.json'), `${JSON.stringify(report)}\n`)
+  const report = { ...results, ...concludeWorkloads(results) }
+  writeFileSync(
+    join(outputFolder, 'workload-results.json.gz'),
+    gzipSync(JSON.stringify(report), { level: 9 })
+  )
   writeFileSync(join(outputFolder, 'workload-report.md'), renderWorkloadReport(report))
   for (const [workload, judged] of Object.entries(report.decision)) {
     const verdicts = Object.entries(judged).map(([name, { verdict }]) => `${name} ${verdict}`)
@@ -144,6 +137,7 @@ async function compare({ root, candidatesFolder, rules, part, inject }) {
         const trial = await runWorker('workloads', candidateOf(arm), {
           setFile: setFiles[set],
           schedule,
+          unsupported: rules.declaredUnsupported[candidateOf(arm)],
           fault: arm === rules.fallback ? inject : undefined
         })
         trials.push({ set, arm, round, loadBefore, ...trial })
