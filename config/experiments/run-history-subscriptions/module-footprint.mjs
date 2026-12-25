@@ -24,7 +24,7 @@ const ARM_ENTRIES = {
 /** The files a decision would add or drop. Everything else is shared by both sides. */
 const MECHANISM_FILES = {
   'native-subscription': {
-    reference: ['src/arms/cursor-reads.ts'],
+    reference: ['src/arms/cursor-reads.ts', 'src/arms/run-list-pages.ts'],
     candidate: [
       'src/arms/run-subscriptions.ts',
       'src/arms/run-projection.ts',

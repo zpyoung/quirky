@@ -1,4 +1,15 @@
-type ScheduledEvent = { at: number; order: number; run: () => void }
+class ScheduledEvent {
+  constructor(
+    readonly at: number,
+    readonly order: number,
+    readonly run: () => void
+  ) {}
+
+  /** The app calls this on its timers. Nothing here keeps a process alive. */
+  unref(): this {
+    return this
+  }
+}
 
 /** Replays a timeline without waiting, so frames, bytes and coalescing repeat exactly. */
 export class VirtualClock {
@@ -6,9 +17,17 @@ export class VirtualClock {
   #order = 0
   #events: ScheduledEvent[] = []
 
-  schedule(at: number, run: () => void): void {
+  /** `startedAt` is what `Date.now` returns at time 0 while the clock is in control. */
+  constructor(private readonly startedAt: number) {}
+
+  /** Events that are still due, including timers that nobody cleared. */
+  get pending(): number {
+    return this.#events.length
+  }
+
+  schedule(at: number, run: () => void): ScheduledEvent {
     this.#order += 1
-    const event = { at, order: this.#order, run }
+    const event = new ScheduledEvent(at, this.#order, run)
     let low = 0
     let high = this.#events.length
     // Kept latest first, so taking the next event is a pop.
@@ -22,6 +41,7 @@ export class VirtualClock {
       }
     }
     this.#events.splice(low, 0, event)
+    return event
   }
 
   delay(durationMs: number): Promise<void> {
@@ -30,14 +50,46 @@ export class VirtualClock {
     return promise
   }
 
-  async run(afterEvent: () => void): Promise<void> {
+  /** Runs what is due by `until`. A long poll always schedules more, so there has to be an end. */
+  async run(afterEvent: () => void, until: number): Promise<void> {
     // Work already started may still be about to schedule its first event.
     await settle()
-    for (let event = this.#events.pop(); event; event = this.#events.pop()) {
+    for (let event = this.#take(until); event; event = this.#take(until)) {
       this.now = event.at
       event.run()
       await settle()
       afterEvent()
+    }
+    this.now = until
+  }
+
+  /** The app's own timers and clock follow this one until `work` ends. */
+  async control<T>(work: () => Promise<T>): Promise<T> {
+    const { setTimeout, clearTimeout } = globalThis
+    const { now } = Date
+    Object.assign(globalThis, {
+      setTimeout: (run: () => void, delayMs = 0) =>
+        this.schedule(this.now + Math.max(0, delayMs), run),
+      clearTimeout: (event?: ScheduledEvent) => this.#cancel(event)
+    })
+    Date.now = () => this.startedAt + Math.floor(this.now)
+    try {
+      return await work()
+    } finally {
+      Object.assign(globalThis, { setTimeout, clearTimeout })
+      Date.now = now
+    }
+  }
+
+  #take(until: number): ScheduledEvent | undefined {
+    const next = this.#events.at(-1)
+    return next && next.at <= until ? this.#events.pop() : undefined
+  }
+
+  #cancel(event: ScheduledEvent | undefined): void {
+    const index = event ? this.#events.indexOf(event) : -1
+    if (index !== -1) {
+      this.#events.splice(index, 1)
     }
   }
 }

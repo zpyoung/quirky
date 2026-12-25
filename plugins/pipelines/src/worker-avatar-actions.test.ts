@@ -52,7 +52,8 @@ async function setup(projectKey: string) {
   } as unknown as Context
   const invoke = await preparePlugin(plugin, [
     ...manifest.contributes.commands.map((command: { id: string }) => command.id),
-    ...manifest.contributes.provides.map((provider: { handler: string }) => provider.handler)
+    ...manifest.contributes.provides.map((provider: { handler: string }) => provider.handler),
+    ...manifest.contributes.liveResources.map((resource: { handler: string }) => resource.handler)
   ])
   const catalog = z
     .object({

@@ -418,7 +418,7 @@ describe('PluginPanel', () => {
     }
   )
 
-  it('tells the panel frame when its tab is shown again after being hidden', async () => {
+  it('tells the panel frame when its tab is hidden and shown again', async () => {
     let notify: (entries: { isIntersecting: boolean }[]) => void = () => {
       throw new Error('panel visibility observer was not installed')
     }
@@ -446,24 +446,24 @@ describe('PluginPanel', () => {
       throw new Error('panel frame has no window')
     }
     const postMessage = vi.spyOn(frameWindow, 'postMessage').mockImplementation(() => {})
-    const shown = [
-      {
-        type: 'quirky-panel-push',
-        pushes: [{ kind: 'publish', topic: 'quirky.shown', data: null }]
-      },
+    const message = (topic: string) => [
+      { type: 'quirky-panel-push', pushes: [{ kind: 'publish', topic, data: null }] },
       '*'
     ]
+    const hidden = message('quirky.hidden')
+    const shown = message('quirky.shown')
 
     notify([{ isIntersecting: true }])
     expect(postMessage).not.toHaveBeenCalled()
 
     notify([{ isIntersecting: false }])
+    notify([{ isIntersecting: false }])
     notify([{ isIntersecting: true }])
-    expect(postMessage.mock.calls).toEqual([shown])
+    expect(postMessage.mock.calls).toEqual([hidden, shown])
 
     // one batch can hold both switches when the tab is left and reopened quickly
     notify([{ isIntersecting: false }, { isIntersecting: true }])
-    expect(postMessage.mock.calls).toEqual([shown, shown])
+    expect(postMessage.mock.calls).toEqual([hidden, shown, hidden, shown])
   })
 
   it('publishes watchdog suspension to host-owned panel health state', async () => {

@@ -67,6 +67,9 @@ export declare function offerCapture(offer: {
 /** Runs when the panel's tab is shown again after being hidden. Older hosts never call it. */
 export declare function onPanelShown(handler: () => void): () => void
 
+/** Runs when the panel's tab is hidden. It never runs when a tab closes or on an older host. */
+export declare function onPanelHidden(handler: () => void): () => void
+
 /** Closes the dialog showing this panel. Does nothing when the panel is a tab. */
 export declare function closePanel(): void
 

@@ -20,6 +20,7 @@ import type { DefinitionLibrary } from './library/definition-library'
 import { OneOffCoordinator } from './one-off/one-off-coordinator'
 import { checkPipelineScopeProject } from './pipeline-project-boundary'
 import { sha256Hex, type PipelinesDb } from './store/pipelines-db'
+import { registerLiveRunCommands } from './worker-live-runs'
 
 function startOutcome(runs: PipelineRunStore, projectKey: string, operationId: string) {
   const receipt = runs.getReceipt<Record<string, unknown>>(projectKey, operationId, 'oneoff.start')
@@ -118,6 +119,7 @@ export function registerProviderCommands(
     }
     return deps.requireProject(approved, caller.projectKeys[0]!)
   }
+  registerLiveRunCommands(registry, { openContextDb: deps.openContextDb, singleProject })
 
   registry.command('provide.definitions.list', async (context, rawInput) => {
     const { cursor, limit } = definitionsListParams.parse(rawInput ?? {})

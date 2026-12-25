@@ -142,3 +142,53 @@ ES2020.
 
 A change that moves Run History onto live subscriptions (FAB-146) must first show that it fixes the two
 missed rules: phone bytes at 100 runs and retained heap at 1,000.
+
+### Where the missed rules stand
+
+FAB-146 added live run resources to the Pipelines plugin, and FAB-148 made the Run History example follow
+the run on screen through them. The amendment below adds that code to this benchmark. **No run has measured
+it yet**, so the two missed rules are not shown to be fixed. Until a run on this code meets the
+`live-run` rules, don't merge Run History 0.3.0, move other panels onto live runs or quote a saving.
+
+## Amendment, 25 December 2026 (FAB-148)
+
+Prompted by run [51682841219](https://github.com/zpyoung/quirky/actions/runs/51682841219), where the native
+subscription missed the phone byte rule at 100 runs and the heap rule at 1,000. It was written before the
+new arms ran once. No earlier rule changes.
+
+| New arm              | Mechanism                                                                                |
+| -------------------- | ---------------------------------------------------------------------------------------- |
+| `live-run`           | The shipped provider, live resource host, Run History worker commands and panel follower |
+| `cursor-visible-run` | `cursor-reads`, except that the list is read once and a hint for another run is ignored  |
+
+Both arms page the whole list once per connection and then keep only the inspected run current. A phone that
+drops its connection loses its panel, so it starts again from nothing.
+
+| Decision                                         | Gains required                                                                   | Limits                                                          |
+| ------------------------------------------------ | -------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| `live-run` or `cursor-reads`                     | Phone bytes ≤ 50% at 100 and 1,000 runs                                          | CPU ≤ 100% at 100 and 1,000 runs; retained heap ≤ 150% at 1,000 |
+| `live-run` or `cursor-visible-run` (attribution) | Desktop p95 latency ≤ 50% at every size; phone bytes ≤ 50% at 100 and 1,000 runs | The same                                                        |
+
+The first decision answers the two missed rules with their original limits. The second says how much of a
+gain comes from the provider, and how much from reading less.
+
+What to know before reading the numbers:
+
+- **Less is kept current.** `cursor-reads` refreshes every row of the list. The new arms show other rows as
+  they were when the list was read, as the panel does until someone refreshes it. The final-state gate
+  checks the inspected run in full, and of the other rows only that they are there.
+- **Latency covers the inspected run only** in the new arms. That is a different set of changes from
+  `cursor-reads`, so the first decision has no latency rule. A change counts as shown once its stage details
+  have arrived too.
+- **Sharing.** The desktop windows belong to one owner and share each read. Every phone is a caller of its
+  own, as on the real host.
+- **Idle time counts.** Every replay now runs for 60 seconds after its last change, because a waiting call
+  costs bytes even when nothing changes.
+- **Heap** covers the host, the plugin worker's state and all nine panels in one process, as for the other
+  arms. The memory of the separate plugin processes is not in it, and neither is their message passing.
+- **Timers are simulated.** The app's timers follow the benchmark's clock. The time that a shared read took is
+  added to every observer that gets its frame.
+
+Four gates are new. Once every observer has vanished, no timer may be left after the host's lease. The other
+three apply to `live-run`: two panels must share each read of a run, a late cost must reach both, and a
+reader without cost access must get no cost and no sign that one changed.

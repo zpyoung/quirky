@@ -7,6 +7,9 @@ import { sha256Hex, type PipelinesDb } from '../store/pipelines-db'
 import { redactDiagnostic, rollupUsageCosts, type StageSessionUse } from './usage-cost-rollup'
 import { UsageSampleStore, type ProjectCosts } from './usage-sample-store'
 
+/** Checks, sessions and decisions in one page of a stage. */
+export const STAGE_PAGE_SIZE = 50
+
 type RunRow = {
   project_key: string
   run_id: string
@@ -227,7 +230,11 @@ export class RunHistoryStore {
     return { runs, cursor: nextCursor, coverage }
   }
 
-  getRunDetail(projectKey: string, runId: string): RunDetail | null {
+  /**
+   * `page` counts from zero, oldest first. Without one, a stage shows its newest checks, sessions
+   * and decisions.
+   */
+  getRunDetail(projectKey: string, runId: string, page?: number): RunDetail | null {
     const row = this.store.db
       .prepare(
         `SELECT project_key, run_id, scope_id, pipeline_id, pipeline_name,
@@ -253,6 +260,11 @@ export class RunHistoryStore {
       )
       .all(projectKey, runId) as StageHistoryRow[]
 
+    const gatePage = page ?? 0
+    const pageOf = <T>(items: T[]) =>
+      page === undefined
+        ? items.slice(-STAGE_PAGE_SIZE)
+        : items.slice(page * STAGE_PAGE_SIZE, (page + 1) * STAGE_PAGE_SIZE)
     const stages: RunStageDetail[] = stageRows.map((s) => {
       const sessions = (JSON.parse(s.sessions_json) as StageSessionRecord[]).map((sess) => ({
         ...sess,
@@ -271,11 +283,11 @@ export class RunHistoryStore {
         openedAt: s.opened_at,
         finishedAt: s.finished_at,
         cost: costOf((use) => use.runId === runId && use.stageId === s.stage_id),
-        gates: gates.slice(0, 100),
-        moreGates: gates.length > 100,
-        checks: (JSON.parse(s.checks_json) as StageCheckRecord[]).slice(-50),
-        sessions: sessions.slice(-50),
-        decisions: (JSON.parse(s.decisions_json) as StageDecisionRecord[]).slice(-50)
+        gates: gates.slice(gatePage * 100, (gatePage + 1) * 100),
+        moreGates: gates.length > (gatePage + 1) * 100,
+        checks: pageOf(JSON.parse(s.checks_json) as StageCheckRecord[]),
+        sessions: pageOf(sessions),
+        decisions: pageOf(JSON.parse(s.decisions_json) as StageDecisionRecord[])
       }
     })
 

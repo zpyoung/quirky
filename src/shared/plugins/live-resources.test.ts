@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   applyResourceFrame,
+  readDerivation,
+  readDerivationRequest,
   readProviderFrame,
   readResourceAddress,
   resolveResourceVersion,
@@ -88,6 +90,38 @@ it('tells a stale view from an expired one', () => {
   expect(resourceViewState(unreachable, 100)).toBe('stale')
 })
 
+it('hands a deriving provider only sources in a known state', () => {
+  const view = {
+    state: 'current',
+    schema: 1,
+    revision: 4,
+    freshness: { observedAt: 100, staleAt: null },
+    coverage: { state: 'complete', missing: [] },
+    records: [{ id: 'summary', value: { status: 'passed' } }]
+  }
+  const request = (build: object) => ({ type: 'digest', key: 'k', schema: 1, sources: { build } })
+  for (const build of [view, { state: 'withheld' }, { state: 'missing' }]) {
+    expect(readDerivationRequest(request(build))).toEqual(request(build))
+  }
+  for (const build of [{ state: 'fine' }, { state: 'current' }, { ...view, state: 'withheld' }]) {
+    expect(() => readDerivationRequest(request(build))).toThrow('invalid_resource_request')
+  }
+})
+
+it('takes a derivation only without a cursor, a condition or an undeclared field', () => {
+  const fields = ['status']
+  const derivation = { records: [{ id: 'summary', value: { status: 'passed' } }], missing: [] }
+  expect(readDerivation(derivation, { fields })).toEqual({ ok: true, derivation })
+  expect(readDerivation({ ...derivation, coverage: 'complete' }, { fields })).toEqual({
+    ok: false,
+    reason: 'malformed'
+  })
+  expect(readDerivation(derivation, { fields: ['title'] })).toEqual({
+    ok: false,
+    reason: 'undeclared_field'
+  })
+})
+
 it('passes a newer address format to the host but not free text beside a locator', () => {
   const open = (resource: unknown) =>
     liveResourceOpenParams.safeParse({ projectKey: 'project:service', resource }).success
@@ -121,9 +155,32 @@ const provides = (change: object) => ({
   contributes: { liveResources: [{ ...BUILD_RESOURCE_DECLARATION, ...change }] }
 })
 
+const summary = { type: 'summary', handler: 'live.summary' }
+const ownSource = {
+  id: 'build',
+  pluginKey: 'lab.builds',
+  type: 'build',
+  schemas: [1],
+  fields: ['status']
+}
+/** The provider with a second resource that is derived from `sources`. */
+const derives = (...sources: object[]) => ({
+  capabilities: [...base.capabilities, { kind: 'liveResources:read' }],
+  contributes: {
+    liveResourceReads: [read],
+    liveResources: [
+      BUILD_RESOURCE_DECLARATION,
+      { ...BUILD_RESOURCE_DECLARATION, ...summary, sources }
+    ]
+  }
+})
+const UNREADABLE = 'must name sources it can read'
+
 describe('live resource manifests', () => {
   it('admits a provider, and a reader that only reads', () => {
-    for (const manifest of [base, { ...base, ...readsOnly }]) {
+    const foreign = { ...ownSource, id: 'other', pluginKey: read.pluginKey, schemas: [2] }
+    for (const change of [{}, readsOnly, derives(ownSource, foreign)]) {
+      const manifest = { ...base, ...change }
       expect(parsePluginManifest(manifest)).toMatchObject({ ok: true })
     }
   })
@@ -184,7 +241,20 @@ describe('live resource manifests', () => {
       'a field and a path inside it',
       provides({ versions: [{ schema: 1, fields: ['cost', 'cost.micros'] }] }),
       'a path inside it'
-    ]
+    ],
+    ['a source derived from itself', derives({ ...ownSource, type: 'summary' }), UNREADABLE],
+    [
+      'a source that it did not declare to read',
+      derives({ ...ownSource, pluginKey: 'lab.elsewhere' }),
+      UNREADABLE
+    ],
+    ['a source version nobody offers', derives({ ...ownSource, schemas: [9] }), UNREADABLE],
+    [
+      'a source for a field the result lacks',
+      derives({ ...ownSource, fields: ['owner'] }),
+      UNREADABLE
+    ],
+    ['one source twice', derives(ownSource, { ...ownSource, id: 'again' }), UNREADABLE]
   ])('refuses %s', (_name, change, error) => {
     expect(parsePluginManifest({ ...base, ...change })).toEqual({
       ok: false,

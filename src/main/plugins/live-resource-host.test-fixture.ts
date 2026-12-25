@@ -1,6 +1,8 @@
 import {
+  readDerivationRequest,
   readResourceRequest,
   resolveResourceResume,
+  type ResourceDerivationRequest,
   type ResourceProviderFrame,
   type ResourceProviderRequest
 } from '../../packages/plugin-sdk/live-resources'
@@ -8,9 +10,10 @@ import { BUILD_RESOURCE_DECLARATION } from '../../packages/plugin-sdk/live-resou
 import { liveResourceOpenResult } from '../../shared/plugins/live-resources'
 import type { PluginInvocation } from '../../shared/plugins/plugin-host-protocol'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
+import type { LiveResourcePorts } from './live-resource-grants'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { PluginWorkerHandle } from './plugin-host-process'
-import type { LiveResourcePorts } from './plugin-live-resources'
+import type { ProjectIdentities } from './plugin-project-scopes'
 import { authorizeSource } from './plugin-source-identity'
 import { PluginWorkflows } from './plugin-workflows'
 
@@ -18,6 +21,15 @@ export const PROJECT = 'project:service'
 export const FOLDER = 'folder:notes'
 export const BUILD = { provider: 'lab.builds', type: 'build', key: 'bld_7f3a' }
 export const HANDLER = BUILD_RESOURCE_DECLARATION.handler
+/** The project's worktree and the folder, as the host knows them. The IDs carry paths. */
+export const WORKTREE_WORKSPACE = 'worktree:repo-1::/srv/private/checkout'
+export const IDENTITIES: ProjectIdentities = {
+  projects: [{ id: 'service', displayName: 'Service', sourceRepoIds: ['repo-1'] }],
+  folders: [{ id: 'notes', name: 'Notes', projectGroupId: null }],
+  repos: [{ id: 'repo-1', projectGroupId: null }],
+  worktrees: [{ id: 'repo-1::/srv/private/checkout', repoId: 'repo-1', projectId: 'service' }],
+  groups: []
+}
 export const OWNER: PluginInvocation = {
   kind: 'desktop',
   subject: 'trusted-local:desktop',
@@ -111,10 +123,22 @@ export function liveResourceHost() {
   const plugins = new Map<string, ValidDiscoveredPlugin>()
   const source = new FakeBuilds()
   const calls: { command: string; request: ResourceProviderRequest; invocation: unknown }[] = []
-  const hooks: { answer: (request: ResourceProviderRequest) => unknown } = {
-    answer: (request) => source.answer(request)
+  const derivations: { request: ResourceDerivationRequest; invocation: unknown }[] = []
+  const hooks: {
+    answer: (request: ResourceProviderRequest) => unknown
+    derive: (request: ResourceDerivationRequest) => unknown
+  } = {
+    answer: (request) => source.answer(request),
+    derive: () => {
+      throw new Error('nothing derived')
+    }
   }
   const invokeCommand: PluginWorkerHandle['invokeCommand'] = async (command, input, invocation) => {
+    if (typeof input === 'object' && input !== null && 'sources' in input) {
+      const request = readDerivationRequest(input)
+      derivations.push({ request, invocation })
+      return hooks.derive(request)
+    }
     const request = readResourceRequest(input)
     calls.push({ command, request, invocation })
     return hooks.answer(request)
@@ -136,13 +160,14 @@ export function liveResourceHost() {
     }),
     projectGrants: () => grants
   } satisfies LiveResourcePorts
+  const identities = { current: IDENTITIES }
   const workflows = new PluginWorkflows(
     '/unused',
     undefined,
     async () => undefined,
     ports.approved,
     async () => {},
-    undefined,
+    async () => identities.current,
     ports.ensure,
     undefined,
     undefined,
@@ -161,8 +186,11 @@ export function liveResourceHost() {
     denied,
     source,
     calls,
+    derivations,
     hooks,
     ports,
+    identities,
+    workflows,
     reconcile,
     /** Installs a plugin, or reloads the one that has its key. */
     install(manifest: object, projects = [PROJECT, FOLDER]) {

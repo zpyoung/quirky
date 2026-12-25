@@ -13,26 +13,28 @@ const resourceLocator = z.strictObject({
 })
 /** The host reads the rest, so a newer address format gets an answer instead of an error. */
 const savedAddress = z.looseObject({ version: z.number().int().positive() })
-const resourceCursor = z.strictObject({
+export const resourceCursor = z.strictObject({
   schema: z.number().int().positive(),
   epoch: workflowKey,
   revision: z.number().int().nonnegative()
 })
 
+export const liveResourceTarget = z.union([resourceLocator, savedAddress])
+
 export const liveResourceOpenParams = z.strictObject({
   projectKey: projectScope,
-  resource: z.union([resourceLocator, savedAddress]),
+  resource: liveResourceTarget,
   since: resourceCursor.optional()
 })
 export type LiveResourceOpenParams = z.infer<typeof liveResourceOpenParams>
 
-function frameOf<Kind extends ResourceFrame['kind']>(...kinds: Kind[]) {
+export function frameOf<Kind extends ResourceFrame['kind']>(...kinds: Kind[]) {
   return z.custom<Extract<ResourceFrame, { kind: Kind }>>(
     (value) =>
       z.looseObject({ contract: z.literal(1), kind: z.enum(kinds) }).safeParse(value).success
   )
 }
-const unavailableReason = [
+export const liveResourceUnavailableReasons = [
   'not_enabled',
   'not_provided',
   'wrong_host',
@@ -46,7 +48,7 @@ export const liveResourceOpenResult = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('open'), frame: frameOf('snapshot', 'change') }),
   z.strictObject({
     status: z.literal('unavailable'),
-    reason: z.enum(unavailableReason)
+    reason: z.enum(liveResourceUnavailableReasons)
   })
 ])
 export type LiveResourceOpenResult = z.infer<typeof liveResourceOpenResult>
@@ -57,7 +59,7 @@ export const liveResourceSubscribeResult = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('subscribed'), subscription: z.uuid() }),
   z.strictObject({
     status: z.literal('unavailable'),
-    reason: z.enum([...unavailableReason, 'too_many_subscriptions'])
+    reason: z.enum([...liveResourceUnavailableReasons, 'too_many_subscriptions'])
   })
 ])
 export type LiveResourceSubscribeResult = z.infer<typeof liveResourceSubscribeResult>

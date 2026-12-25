@@ -45,7 +45,9 @@ selected host. Only the local desktop can delete project data. Providers own app
   `window.quirky.on('publish', handler)`. Refresh authoritative data on load and
   on the desktop's `quirky.resync` notification. `onPanelShown(handler)` runs when the
   panel's tab is shown again after being hidden (the `quirky.shown` topic), so a tab left open
-  can catch up; older hosts never send it. Keep a versioned view in preferences
+  can catch up; older hosts never send it. `onPanelHidden(handler)` (the `quirky.hidden` topic) runs
+  when the tab is hidden, so the panel can stop following what nobody sees. Older hosts don't
+  send that either, and no message tells a panel that its tab was closed. Keep a versioned view in preferences
   for document replacements. Discard responses superseded by a later request.
   To transfer transient view state between open desktop documents, call
   `registerView(1, capture, restore)` from the panel entry point or use
@@ -117,6 +119,39 @@ pipeline runs until the provider lists it. Both plugins need a grant for the pro
 `runs.changes` returns a `null` cursor at the end of the feed. Resume from the last event's cursor,
 not from that `null`. Late usage changes a run's cost without an event or a new revision, so list
 the runs again to see it. The [Evaluations plugin](../../plugins/evaluations/README.md) does both.
+
+To follow one run instead of polling, declare a `liveResourceReads` entry for
+`quirky.pipelines`. This is opt-in. The three routes above stay as they are, and starting or
+stopping work still goes through `runs.start`, `operations.get` and the other request routes.
+
+| Type               | Key                 | Holds                                                                     | Consumer                                      |
+| ------------------ | ------------------- | ------------------------------------------------------------------------- | --------------------------------------------- |
+| `run`              | the run ID          | The run and a summary of each stage, costs                                | `lab.run-history`                             |
+| `run-status`       | the run ID          | The same without costs                                                    | `lab.run-history`, `quirky.project-resources` |
+| `run-stage`        | `<runId>.<ordinal>` | One stage's gates, checks, sessions and cost                              | `lab.run-history`                             |
+| `run-cost`         | the run ID          | The run's cost and how it splits between stages                           | `lab.run-history`                             |
+| `run-verification` | the run ID          | Each stage's required check and what it found on which commit             | `lab.run-history`                             |
+| `run-delivery`     | the run ID          | One summary, derived from `run-status`, `run-cost` and `run-verification` | `lab.run-history`, `quirky.project-resources` |
+
+- `run` and `run-status` have one record named `run` and one `stage.<ordinal>` per stage. A
+  change carries only the records that changed. `totals` counts everything a stage has.
+- `run-stage` lists 50 checks, sessions and decisions and 100 gates a page, oldest first. Add
+  `.1` to the key for the second page, `.2` for the third and so on. A page past the end is `missing`.
+- `lastEventId` on the `run` record is a `runs.changes` cursor, so a reader can go back to polling
+  without missing an event.
+- A late cost moves `run` and `run-stage` even when the run ended long ago, and so does a later run
+  that resumes one of its agent sessions. Neither moves `run-status`, and nothing in that type says
+  that costs exist.
+- While costs are incomplete, `coverage.missing` names `cost.micros`. When usage hasn't been read
+  for five minutes, `health` is `degraded` with the reason `usage_late`.
+- `run-delivery` has a `summary` record and one `stage.<ordinal>` per stage. `delivery` is `running`,
+  `stopped`, `verified`, `unverified` or `unknown`. Only `verified` means that the run completed and
+  every required check passed on the attempt, round and newest commit of its stage, with no agent at
+  work after the last check. An owner's approval is `unverified`. Anything missing, stale, withheld or
+  read from another revision of the run makes it `unknown`. `sources` gives the state and revision
+  behind each part.
+- Paired devices can read all of these except `run-stage`, because check output can name files on
+  the host.
 
 A service may opt into `prepareSafe: true` only on an automatic port. The old and
 new process can overlap. Avoid shared writers during preparation. For a fixed port,
@@ -239,7 +274,7 @@ that main panel in a modal over the current view instead of in a tab.
 ## Data and side effects
 
 The [Run History example](../../examples/plugins/run-history/README.md) reads summary and detail
-pages from the executing host. Restart pagination on `cursor_expired`. A result may
+pages from the executing host and follows the open run live. Restart pagination on `cursor_expired`. A result may
 cover the current state, saved history or degraded storage. Use `quality` with
 `currency` and decimal-string `micros`. Missing usage has no numeric value. A
 partial sum omits unknown usage and mixed currencies cannot be added.
@@ -934,7 +969,9 @@ builds up a queue. If it missed more than the host keeps, it gets a snapshot wit
 `reset: 'cursor_compacted'`. If `applyResourceFrame` refuses a frame, release the subscription and
 subscribe again. If `next` throws, drop the view and subscribe again without `since`.
 
-Call `release({ projectKey, subscription })` once the view is hidden or closed. A subscription belongs
+Call `release({ projectKey, subscription })` once the view is hidden (`onPanelHidden`) or shows something
+else. A closed tab or a lost connection can't call it, and then the host ends the subscription a minute
+after the last `next`. A subscription belongs
 to the plugin generation, project and caller that opened it, so keep one for each caller. A plugin can
 hold 32 at once. After that, `subscribe` returns `too_many_subscriptions`.
 
@@ -970,7 +1007,8 @@ resource every two and a half minutes to renew the reader's access.
 - A `change` holds whole changed records and removed IDs since `base`. The revision may skip numbers,
   because several changes to one record can be sent as one. With nothing changed, it only
   refreshes the condition below.
-- `closed` ends a view. Only `next` returns it.
+- `closed` ends a view. It comes from `next`, or to a paired device, which also gets `released` when
+  the host lets go of its stream. It can then subscribe again.
 
 Send state this way, not events that must each be seen. Keep ordered history and command receipts in
 the provider's own requests.
@@ -994,6 +1032,100 @@ the same handler. Dropping a version refuses those readers with `unsupported_ver
 `steps.name` covers each step. The host refuses the whole frame if a record has any other field, so a
 new field can't reach a reader of an older version. A new field needs a new schema version.
 
+#### Deriving from other resources
+
+A resource can combine up to four others instead of reading its own data, such as one summary from a
+run's progress, cost and checks. Declare what it reads in `sources`:
+
+```json
+{
+  "type": "run-summary",
+  "keyspace": 1,
+  "handler": "live.run-summary",
+  "versions": [{ "schema": 1, "fields": ["status", "cost.currency", "cost.micros"] }],
+  "sources": [
+    { "id": "run", "pluginKey": "lab.runs", "type": "run", "schemas": [1], "fields": ["status"] },
+    { "id": "cost", "pluginKey": "lab.runs", "type": "cost", "schemas": [1], "fields": ["cost"] }
+  ],
+  "consumers": ["lab.board"]
+}
+```
+
+A source has the same key and project as the derived resource. It is another type of your own, or one
+of another plugin that you name in `liveResourceReads`. `fields` lists the derived paths that take data
+from it. A source can't be derived itself, so there are no cycles.
+
+The host reads the sources for one reader at a time, with **that reader's own rights**. The reader needs
+its own `liveResourceReads` entry, a place in each source's `consumers` and the project. For another
+plugin's source, you need all three as well. Your handler gets a `ResourceDerivationRequest`, which
+`readDerivationRequest` checks, with one state per source:
+
+| State         | What it means                                                                    |
+| ------------- | -------------------------------------------------------------------------------- |
+| `current`     | Has `records`, `revision`, `coverage` and `freshness`                            |
+| `stale`       | The same, but its provider can't vouch for the data now                          |
+| `withheld`    | The reader or your plugin may not read it. It doesn't say if there is anything   |
+| `missing`     | Its provider has no such resource                                                |
+| `unavailable` | Its plugin is off, failed or offers no version you know. The host tries it again |
+
+Return `{ records, missing }`, built from the request alone. Never turn a gap into a result: say
+`unknown` instead of success, and add costs up only in one currency. The host does the rest:
+
+- It refuses a field whose source is withheld, and names the fields of every unread source in
+  `coverage.missing`. The view is `complete` only when every source is.
+- `health` is `degraded` with `source_not_current` while a source is stale or unavailable. The view
+  expires with the first of its sources.
+- It counts the revisions, so a reader without a source sees no sign of its changes.
+- When a right is lost, nothing from before goes out any more. The next frame is a snapshot without
+  that source. If a reader loses all of them, it gets `scope_denied`.
+- Your own `changed` calls for a derived type aren't needed. A change to a source is enough, and a burst
+  across several sources becomes one derivation.
+
+Readers with equal rights and the same caller share the source reads. They end with the last reader.
+Each source counts as one of the reader's 32 subscriptions. A single `open` reads every source once.
+
+#### Paired phones and desktops
+
+A paired device can follow the same resource over its existing connection to the host. No plugin
+code, asset or worker access goes with it. Mark each version that may leave the host:
+
+```json
+"versions": [
+  { "schema": 1, "fields": ["title", "status"], "paired": true },
+  { "schema": 2, "fields": ["title", "status", "cost.micros"] }
+]
+```
+
+The device also says which schema versions it can show, and gets the newest one that it, the reader
+and the provider share. Without a `paired` version it gets `no_paired_version` and no data, and with
+none it can show, `unsupported_version`. Put no local paths or
+secrets in one. The host replaces those it recognizes with `[redacted-path]` or `[redacted-secret]`,
+and lines over 4,096 characters with `[redacted-long-line]`, but it can't recognize all of them.
+
+The device names the reader plugin whose `liveResourceReads` it uses. Before each frame the host
+checks both plugins' access, that the device is still paired with the same credential, and that the
+owner gave it the project for that reader in `QUIRKY_PLUGIN_DEVICE_SCOPES`. A client can name a
+worktree or folder workspace instead of the project, and the host finds its project.
+
+Hosts that support this advertise `plugins.live-resources.v1`:
+
+| Method                              | Purpose                                                          |
+| ----------------------------------- | ---------------------------------------------------------------- |
+| `plugins.liveResources.subscribe`   | Opens or resumes a stream, and replaces one with the same handle |
+| `plugins.liveResources.acknowledge` | Asks for the next frame and renews the 45-second lease           |
+| `plugins.liveResources.release`     | Ends a stream                                                    |
+
+The host sends one frame at a time, so a slow link gets fewer frames and never a queue. A device can
+hold eight streams and a host 24, and a frame can have 768 KiB. After a disconnect the host keeps the
+view until the lease ends. A device then continues from its cursor only if its last frame's `grant`
+still matches, which covers the device, its credential, both plugins and their grants, the resource,
+version and fields. Otherwise it drops its view and gets a new snapshot. A cursor or `grant` never
+gives access.
+
+`PairedResourceFollower` in `src/shared/plugins/paired-resource-follower.ts` is the client side. It
+reports `unsupported_host` for an older host and the reason when there is no stream, so the client can
+use the read path it had before.
+
 #### Saving a reference
 
 Save `frame.address`, never the view or its cursor. It holds the host, provider, project, type,
@@ -1015,6 +1147,30 @@ A host without the contract refuses the manifest with `unsupported_contract: liv
 your worker starts. `@quirky/plugin-sdk/live-resources-fixtures` exports a saved address and data-only
 cases for addresses, provider answers and frame sequences. Run them in each provider and reader.
 [`live-resource-probe`](../../examples/plugins/live-resource-probe/src/worker.ts) has both sides.
+
+#### Moving an existing panel
+
+The [Run History example](../../examples/plugins/run-history/README.md) follows the run on screen and
+keeps its older reads. Copy these parts:
+
+- **Worker.** [`run-following.ts`](../../examples/plugins/run-history/src/run-following.ts) answers one
+  turn for each call and keeps nothing between calls, so any number of panels can use it. It asks for
+  `waitMs: 12_000`, because a paired desktop gives up on a panel command after 15 seconds.
+- **Panel.** [`resource-follower.ts`](../../examples/plugins/run-history/src/ui/resource-follower.ts)
+  holds the view of any one resource, resumes from its cursor and reports one phase to show: loading, live, stale, reconnecting,
+  fallback or unavailable. Start it again on `quirky.resync`, because the host drops the answer to a
+  running call when it gives the panel a new session.
+- **Agents.** [`run-delivery-tool.ts`](../../examples/plugins/run-history/src/run-delivery-tool.ts)
+  opens the resource that the panel follows, so both show the same facts, coverage and revisions.
+- **Fallback.** Read with `requests` as before when the provider answers `not_provided`,
+  `not_enabled` or `unsupported_version`. Tell the user that the view no longer updates by itself.
+- **Expiry.** Compare `expiresAt` with a time from the host, not with the device's clock. The worker
+  adds its own time to each answer for this.
+
+To upgrade users, raise the plugin's version and add `liveResources: 1`, `liveResources:read` and the
+`liveResourceReads` entry. The new capability needs their approval again. A host without the contract
+refuses that version, so keep the previous release available for older hosts. The provider can
+be updated before or after the reader.
 
 ### File references
 

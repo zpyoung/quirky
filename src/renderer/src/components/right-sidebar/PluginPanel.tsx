@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { isPluginPanelTabKey } from '../../../../shared/plugins/plugin-manifest'
 import {
+  PANEL_HIDDEN_TOPIC,
   PANEL_PING_TYPE,
   PANEL_PUSH_TYPE,
   PANEL_SHOWN_TOPIC,
@@ -209,23 +210,25 @@ export function PluginPanelSurface({
     if (!frame) {
       return
     }
+    const tell = (topic: string) =>
+      frame.contentWindow?.postMessage(
+        { type: PANEL_PUSH_TYPE, pushes: [{ kind: 'publish', topic, data: null }] },
+        '*'
+      )
     let hidden = false
     const observer = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (entry.isIntersecting) {
           watchdog.start()
           if (hidden) {
-            frame.contentWindow?.postMessage(
-              {
-                type: PANEL_PUSH_TYPE,
-                pushes: [{ kind: 'publish', topic: PANEL_SHOWN_TOPIC, data: null }]
-              },
-              '*'
-            )
+            tell(PANEL_SHOWN_TOPIC)
           }
           hidden = false
         } else {
           watchdog.stop()
+          if (!hidden) {
+            tell(PANEL_HIDDEN_TOPIC)
+          }
           hidden = true
         }
       }
