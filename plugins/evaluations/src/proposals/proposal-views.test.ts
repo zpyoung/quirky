@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { openDatasetFixture } from '../contracts/dataset-fixture'
+import { recordedStore } from '../experiments/attempt-recording'
+import { invalidateFrontiers } from '../search/frontier-store'
+import { readProposal } from './improvement-reads'
 import { listFeedback, listFindings } from './proposal-agent-views'
 import { advanceProposal, refreshEvidence } from './proposal-advance'
 import { AS_OF, draft, harmfulRuns, snapshotOf } from './proposal-fixtures'
@@ -103,6 +107,32 @@ it('tells an agent the same whatever a trial found, and whatever a person did wi
     expect(await answers(ending)).toEqual({ agent: running.agent, status })
   }
   expect(JSON.stringify(running.agent)).not.toMatch(/validation|holdout|revision":\d|verdict/)
+})
+
+it('says that a result was withdrawn after it came back to the proposal', async () => {
+  const work = new ScriptedWork()
+  store.clock = work
+  store.queued()
+  accepted(store.apply({ type: 'launch' }))
+  work.now += 60_000
+  const { candidate } = store.judge()
+  await advanceProposal(store.records, store.key, work, {
+    now: () => work.now,
+    deadline: Infinity
+  })
+  const { records } = store
+  const datasets = await openDatasetFixture(store.db, PROJECT)
+  const verdicts = async () => {
+    const actor = { kind: 'user' as const, id: 'owner' }
+    const all = { ...recordedStore(datasets), records }
+    return (await readProposal(all, store.key.stateId, actor, work.now))?.verdicts
+  }
+  expect(await verdicts()).toMatchObject([{ outcome: 'eligible', withdrawal: null }])
+  const subject = candidate.configurationDigest
+  invalidateFrontiers(records, PROJECT, { kind: 'candidate-withdrawn', subject, at: work.now })
+  expect(await verdicts()).toMatchObject([
+    { outcome: 'eligible', withdrawal: 'candidate-withdrawn' }
+  ])
 })
 
 it('shows an agent the denominators and the runs that speak against a finding', () => {
