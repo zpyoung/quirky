@@ -203,6 +203,14 @@ describe('dispatchStructuredAgentSessionComposerCommand', () => {
         runConversationCommand
       })
     ).toMatchObject({ handled: true, accepted: false })
+    expect(
+      await dispatchStructuredAgentSessionComposerCommand('/clear\nfirst\nsecond', {
+        ...controller,
+        agent: 'claude',
+        conversationCommands: ['clear'],
+        runConversationCommand
+      })
+    ).toEqual({ handled: true, accepted: false, error: 'Use /clear without arguments.' })
     expect(runConversationCommand).not.toHaveBeenCalled()
   })
 })
