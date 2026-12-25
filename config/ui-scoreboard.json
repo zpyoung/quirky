@@ -1308,6 +1308,34 @@
         "tests/e2e/loop-older-paired-host.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "decision-cards-on-every-client",
+      "sourceSha": "6eac0491ce89f45d1964adacb7c548f016142e8e",
+      "runId": 51768191243,
+      "specs": [
+        "tests/e2e/chat-view-producer-guide.spec.ts",
+        "tests/e2e/headless-phone-decision-card.spec.ts",
+        "tests/e2e/native-chat-decision-card.spec.ts",
+        "tests/e2e/native-chat-decision-form.spec.ts",
+        "tests/e2e/paired-decision-card.spec.ts",
+        "tests/e2e/paired-web-decision-card.spec.ts",
+        "tests/e2e/plugin-chat-view.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "view-sections-and-phone-workspaces",
+      "sourceSha": "6eac0491ce89f45d1964adacb7c548f016142e8e",
+      "runId": 51768191243,
+      "specs": [
+        "tests/e2e/phone-auto-card-layout.spec.ts",
+        "tests/e2e/phone-workspace-tags-and-views.spec.ts",
+        "tests/e2e/project-group-tags.spec.ts",
+        "tests/e2e/workspace-view-sections-paired-host.spec.ts",
+        "tests/e2e/workspace-view-sections.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }
