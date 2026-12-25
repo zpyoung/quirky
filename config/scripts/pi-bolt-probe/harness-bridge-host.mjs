@@ -413,7 +413,7 @@ export async function openHost(
   const journalDatabase = host.openTestJournalHostDatabase(stateDirectory)
   const harnessRecords = new host.HarnessBridgeRecords(() => journalDatabase)
   // The host makes its tables on first use, and the trigger needs them there.
-  harnessRecords.unconfirmedCommands(SESSION_ID)
+  harnessRecords.unconfirmedCommands('')
   // Notes each command as the host stores it, which is before it is sent.
   journalDatabase.db.exec(`
     CREATE TABLE proof_commands (params TEXT NOT NULL);
