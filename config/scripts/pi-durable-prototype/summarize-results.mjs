@@ -94,18 +94,33 @@ function bridgeSection(report) {
   ]
 }
 
+const checkTable = ({ results }) =>
+  table(
+    ['Case', 'Checks', 'Failed'],
+    results.map(({ name, checks, failures, error }) => [
+      name,
+      checks.length,
+      error ? 'stopped early' : failures.map(({ what }) => what).join(', ') || 'none'
+    ])
+  )
+
+function ownershipSection(report) {
+  return [
+    '## Real hosts and their workers, killed, raced and replaced',
+    `${report.runtime}, ${report.platform}. ${report.interruption} Result: ${report.passed ? 'every check held' : 'FAILED'}.`,
+    checkTable(report),
+    'Some of these depend on timing. In this run:',
+    report.results
+      .flatMap(({ name, notes }) => notes.map((note) => `- ${name}. ${note}.`))
+      .join('\n')
+  ]
+}
+
 function approvedModelSection(report) {
   return [
     '## Approved models, with stand-in providers',
     `${report.runtime}, ${report.platform}. Result: ${report.passed ? 'every check held' : 'FAILED'}. ${report.keysPlanted} planted keys and ${report.tokensMade} tokens were looked for in ${report.searched.files} files, every chat and log, and ${report.searched.workers} worker environments. Found in: ${report.secretsFoundIn.join(', ') || 'none of them'}.`,
-    table(
-      ['Case', 'Checks', 'Failed'],
-      report.results.map(({ name, checks, failures, error }) => [
-        name,
-        checks.length,
-        error ? 'stopped early' : failures.map(({ what }) => what).join(', ') || 'none'
-      ])
-    )
+    checkTable(report)
   ]
 }
 
@@ -161,6 +176,7 @@ const sections = [
     await read('recovery-electron.json'),
     (report) => recoverySection(report, "Kill and reopen on the app's Electron runtime")
   ],
+  [await read('ownership.json'), ownershipSection],
   [await read('approved-models.json'), approvedModelSection],
   [await read('bridge.json'), bridgeSection],
   [await read('measurements.json'), measurementSection],

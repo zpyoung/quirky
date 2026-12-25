@@ -106,7 +106,7 @@ export function declaredAgentRegistration(
   const pinStart = () => startUnder(cleared ?? current())
   const checkDurable = (
     approved: ApprovedPluginAgent | undefined,
-    launch: { env: Record<string, string>; cwd: string }
+    launch: { env: Record<string, string>; cwd: string; onSupported?: (version: string) => void }
   ) =>
     checkDeclaredAgentLaunch({ ...launch, approved, startUnder, command: piDurableWorkerCommand })
   // It runs the program, so it never goes by the cached approval either.
@@ -159,11 +159,14 @@ export function declaredAgentRegistration(
       },
       clearProgram: async ({ env, cwd }) => {
         const { approved, program } = await clearStart()
-        const refusal = await checkDurable(approved, { env, cwd })
+        let version: string | null = null
+        const onSupported = (found: string) => (version = found)
+        const refusal = await checkDurable(approved, { env, cwd, onSupported })
         if (refusal) {
           throw declaredLaunchRefusalError(name(), refusal)
         }
-        return { path: program, args: approved.harness.args, start: startUnder(approved) }
+        const { args } = approved.harness
+        return { path: program, args, version, start: startUnder(approved) }
       }
     })
     return { ...durable, presentation, declaredLaunchCheck }

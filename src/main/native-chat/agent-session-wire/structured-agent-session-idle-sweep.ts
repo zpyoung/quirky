@@ -35,6 +35,8 @@ export type StructuredAgentSessionIdleSweepDeps = {
   hasOpenDispatch: (sessionId: string) => boolean
   /** The provider holds a send it took and has not answered; see `holdsDispatch`. */
   providerHoldsDispatch: (sessionId: string) => boolean
+  /** The provider saved all its open turn waits for; see `parkedChild`. */
+  parkedChild?: (sessionId: string) => (() => Promise<void>) | null
   /** The lease store the current-work projection reads (`heldStructuredAgentSessionCurrentWork`). */
   store: StructuredAgentSessionCurrentWorkHost['store']
   /** Each of these runs inside the session's serialize and never takes it again. */
@@ -58,6 +60,8 @@ export type StructuredAgentSessionChildWorkReads = {
   childWorkOpen: () => boolean
   hasOpenDispatch: () => boolean
   providerHoldsDispatch: () => boolean
+  /** Whether what the open turn waits for outlives the child, so the turn does not keep it. */
+  turnIsParked?: () => boolean
 }
 
 /** Work the running child owes apart from queued sends: a turn, a child agent, an open
@@ -69,7 +73,7 @@ export function structuredAgentSessionChildHasOpenWork(
 ): boolean {
   const work = reads.currentWork()
   return (
-    (work !== null && work.activeTurnId() !== null) ||
+    (work !== null && work.activeTurnId() !== null && reads.turnIsParked?.() !== true) ||
     reads.childWorkOpen() ||
     reads.hasOpenDispatch() ||
     reads.providerHoldsDispatch() ||
@@ -159,6 +163,7 @@ export class StructuredAgentSessionIdleSweep {
         await this.deps.stopStartingAgent(sessionId)
         return
       }
+      await this.deps.parkedChild?.(sessionId)?.()
       await this.deps.stopAgent(sessionId)
     }
     await this.deps.closeConversation(sessionId)
@@ -182,7 +187,8 @@ export class StructuredAgentSessionIdleSweep {
       currentWork: () => this.currentWork(sessionId, session),
       childWorkOpen: () => this.deps.childWorkOpen(sessionId),
       hasOpenDispatch: () => this.deps.hasOpenDispatch(sessionId),
-      providerHoldsDispatch: () => this.deps.providerHoldsDispatch(sessionId)
+      providerHoldsDispatch: () => this.deps.providerHoldsDispatch(sessionId),
+      turnIsParked: () => Boolean(this.deps.parkedChild?.(sessionId))
     })
   }
 
