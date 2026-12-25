@@ -1,9 +1,11 @@
 import type { LoopRestoreRecord } from '../../shared/fork-loops/loop-checkpoint'
+import { isRaceWaiting } from '../../shared/fork-loops/loop-race'
+import { RACE_REASONS } from '../../shared/fork-loops/loop-race-reasons'
 import type { LoopCheckpointStore, StoredCheckpoint } from './loop-checkpoint-store'
 import type { LoopCheckpoints } from './loop-checkpoints'
 import { LoopStoreError, type StoredLoop } from './loop-database'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver-types'
-import { isRaceWaiting, type StoredRace } from './loop-race-records'
+import type { StoredRace } from './loop-race-records'
 import type { LoopRaceStore } from './loop-race-store'
 import { contentsKey, contentsNow } from './loop-race-tree'
 import type { LoopRestores } from './loop-restores'
@@ -21,11 +23,6 @@ export type RaceApplicationDeps = {
 
 export type RaceChoice = { checkpoint: number; token: string; paths: readonly string[] }
 
-const UNCOMPARED =
-  'The result was applied, but Quirky stopped before it could tell whether the files are the checked ones.'
-const UNCHECKED_MIX =
-  'Files changed while the result was applied, so nobody has checked this mix together.'
-
 /** Writes the one result of a race into the loop's workspace. Every way of doing so is here. */
 export class RaceResultApplier {
   constructor(private readonly deps: RaceApplicationDeps) {}
@@ -38,7 +35,7 @@ export class RaceResultApplier {
     const { store, loops } = this.deps
     if (control.isPausing()) {
       store.move(race, 'needs-choice', {
-        reason: 'The loop was paused before the result was applied.'
+        reason: RACE_REASONS['paused-first']
       })
       return
     }
@@ -136,9 +133,9 @@ export class RaceResultApplier {
       return
     }
     // stored before the look at the files, which must not leave a finished application open
-    const applied = store.move(race, 'applied', { reason: UNCOMPARED })
+    const applied = store.move(race, 'applied', { reason: RACE_REASONS.uncompared })
     const isChecked = await this.holdsResult(race).catch(() => false)
-    store.move(applied, 'applied', { reason: isChecked ? null : UNCHECKED_MIX })
+    store.move(applied, 'applied', { reason: isChecked ? null : RACE_REASONS['unchecked-mix'] })
   }
 
   private async holdsResult(race: StoredRace): Promise<boolean> {

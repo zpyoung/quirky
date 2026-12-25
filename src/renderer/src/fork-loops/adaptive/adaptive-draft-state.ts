@@ -9,6 +9,7 @@ import {
 import type { LoopRubric } from '../../../../shared/fork-loops/loop-rubric'
 import type { LoopConfig } from '../../../../shared/fork-loops/loop-types'
 import type { RubricCriterion } from '../../../../shared/fork-loops/rubric-assessment'
+import { createRaceDraft, type RaceDraft, type RaceFieldError } from './race-draft'
 
 export type AdaptiveGoalKind = LoopObjective['kind']
 export type RubricCriterionRole = RubricCriterion['role']
@@ -73,6 +74,7 @@ export type AdaptiveDraft = {
   constraints: string
   finalCheckCostUsd: string
   finalCheckMinutes: string
+  race: RaceDraft
 }
 
 export type AdaptiveFieldError =
@@ -92,6 +94,7 @@ export type AdaptiveFieldError =
   | 'finalCheckCostUsd'
   | 'finalCheckMinutes'
   | 'goal'
+  | RaceFieldError
 
 export function createAdaptiveDraft(): AdaptiveDraft {
   return {
@@ -119,7 +122,8 @@ export function createAdaptiveDraft(): AdaptiveDraft {
     recoverySamples: '1',
     constraints: '',
     finalCheckCostUsd: '',
-    finalCheckMinutes: ''
+    finalCheckMinutes: '',
+    race: createRaceDraft()
   }
 }
 

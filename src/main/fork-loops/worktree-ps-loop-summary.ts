@@ -1,4 +1,5 @@
 import { adaptiveLoopStatus } from '../../shared/fork-loops/adaptive-loop-view'
+import { isRaceOpen } from '../../shared/fork-loops/loop-race'
 import type {
   LoopSnapshot,
   LoopState,
@@ -24,6 +25,7 @@ export function summarizeWorktreeLoops(
     return undefined
   }
   const maxIterations = primary.config.caps.maxIterations
+  const { race } = primary
   const goalStatus = adaptiveLoopStatus(primary, Date.now())
   return {
     loopCount: loops.length,
@@ -35,7 +37,8 @@ export function summarizeWorktreeLoops(
       iterationsCompleted: primary.iterationsCompleted,
       ...(maxIterations === undefined ? {} : { maxIterations }),
       ...(goalStatus === undefined ? {} : { goalStatus }),
-      ...(primary.resultQuestion?.options ? { asksForResult: true as const } : {})
+      ...(primary.resultQuestion?.options ? { asksForResult: true as const } : {}),
+      ...(race && isRaceOpen(race) ? { race: { state: race.state, workers: race.workers } } : {})
     }
   }
 }

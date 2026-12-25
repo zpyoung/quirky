@@ -44,6 +44,8 @@ export function buildForkLoopsApi(): LoopsApi &
       call(LOOP_CHECKPOINT_CHANNELS.preview, { loopId, checkpoint }),
     applyRestore: (loopId, selection) =>
       call(LOOP_CHECKPOINT_CHANNELS.apply, { loopId, ...selection }),
+    exportCheckpoint: (loopId, checkpoint) =>
+      call(LOOP_CHECKPOINT_CHANNELS.export, { loopId, checkpoint }),
     agents: (loopId) => call(LOOP_AGENT_CHANNELS.agents, { loopId }),
     dismissFinding: (params) => call(LOOP_AGENT_CHANNELS.dismissFinding, params),
     races: (loopId, opts) => call(LOOP_RACE_CHANNELS.races, { loopId, ...opts }),

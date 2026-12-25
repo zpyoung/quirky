@@ -4,6 +4,7 @@ import {
   nextWaveParent
 } from '../../shared/fork-loops/loop-race-results'
 import { raceBudgetProblem, raceRefusalText } from '../../shared/fork-loops/loop-race-eligibility'
+import { RACE_REASONS } from '../../shared/fork-loops/loop-race-reasons'
 import { protectedPathHits } from '../../shared/fork-loops/loop-progress'
 import type { RaceMeasurement, RaceWorkerState } from '../../shared/fork-loops/loop-race'
 import type { ResultCheckpoint } from '../../shared/fork-loops/loop-result-comparison'
@@ -59,8 +60,8 @@ const COMPARED: ReadonlySet<RaceWorkerState> = new Set(['checked', 'unchanged'])
 
 function keptReason(workers: readonly StoredRaceWorker[]): string {
   return workers.some(({ state }) => COMPARED.has(state))
-    ? 'Nothing beat the start.'
-    : 'No worker left a result that could be checked.'
+    ? RACE_REASONS['nothing-better']
+    : RACE_REASONS['nothing-checked']
 }
 
 /** One run of a race, from whatever its row says to an answer, or to where a person is needed. */
@@ -281,14 +282,17 @@ export class RaceRun {
       this.cancelUnsent(race, 'the race ended before its turn came')
       const selected = report.picked
       if (store.workers(race.id).every(({ ran }) => ran === null)) {
-        store.move(race, 'failed', { reason: 'No worker could start.', report })
+        store.move(race, 'failed', { reason: RACE_REASONS['none-started'], report })
       } else if (race.purpose === 'compare') {
         store.move(race, 'compared', { report, selected })
       } else if (report.kind === 'kept') {
         store.move(race, 'kept', { reason: keptReason(workers), report })
       } else if (report.kind === 'choose') {
-        const reason = 'The results need a person to choose between them.'
-        store.move(race, 'needs-choice', { reason, report, selected })
+        store.move(race, 'needs-choice', {
+          reason: RACE_REASONS['needs-person'],
+          report,
+          selected
+        })
       } else {
         store.move(race, 'selected', { report, selected })
       }

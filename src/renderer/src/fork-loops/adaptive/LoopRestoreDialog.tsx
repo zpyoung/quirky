@@ -15,8 +15,11 @@ import type {
   LoopRestoreRecord,
   RestoreFile
 } from '../../../../shared/fork-loops/loop-checkpoint'
+import type { LoopRaceView } from '../../../../shared/fork-loops/loop-race'
 import type { LoopHost } from '../loop-host'
 import { loopHostApi } from '../loop-host-api'
+import { raceFailureMessage } from './race-refusal-text'
+import { raceReasonText, raceStateText, uncheckedMixText } from './race-text'
 import { useLoopHostRead } from './use-loop-host-read'
 
 function changeText(change: NonNullable<RestoreFile['change']>): string {
@@ -135,6 +138,18 @@ function PreviewDetails({ preview }: { preview: LoopRestorePreview }): React.JSX
   )
 }
 
+function restoreLabel(count: number): string {
+  return count === 1
+    ? translate('fork.loops.adaptive.restore.apply_one', 'Restore 1 file')
+    : translate('fork.loops.adaptive.restore.apply_other', 'Restore {{count}} files', { count })
+}
+
+function applyLabel(count: number): string {
+  return count === 1
+    ? translate('fork.loops.adaptive.races.apply.files_one', 'Apply 1 file')
+    : translate('fork.loops.adaptive.races.apply.files_other', 'Apply {{count}} files', { count })
+}
+
 function restoredText(count: number): string {
   return count === 1
     ? translate('fork.loops.adaptive.restore.applied_one', 'Restored 1 file.')
@@ -164,19 +179,38 @@ function unrestoredText({ state, reason, differs }: LoopRestoreRecord): string {
   ].join(' ')
 }
 
-type Outcome = { kind: 'record'; record: LoopRestoreRecord } | { kind: 'failed'; message: string }
+type Outcome = { isRestored: boolean; message: string }
+
+function restoreOutcome(record: LoopRestoreRecord): Outcome {
+  return record.state === 'applied'
+    ? { isRestored: true, message: restoredText(record.files.length) }
+    : { isRestored: false, message: unrestoredText(record) }
+}
+
+function raceOutcome(race: LoopRaceView): Outcome {
+  const reason = raceReasonText(race)
+  return {
+    isRestored: race.state === 'applied',
+    message: [raceStateText(race), ...(reason === null ? [] : [reason])].join(' ')
+  }
+}
+
+/** The race whose result this is, as the person saw it. It answers the race instead of the loop. */
+export type AppliedRaceResult = Pick<LoopRaceView, 'id' | 'revision'> & { lane: number }
 
 /** Shows what restoring a checkpoint would do, then does it for the files that are ticked. */
 export function LoopRestoreDialog({
   loopId,
   checkpoint,
   host,
+  race,
   onRestored,
   onClose
 }: {
   loopId: string
   checkpoint: number
   host: LoopHost
+  race?: AppliedRaceResult
   /** Called once the host answered, because even a refused restore can change what it lists. */
   onRestored: () => void
   onClose: () => void
@@ -191,10 +225,14 @@ export function LoopRestoreDialog({
     `${loopId}:${checkpoint}:${round}`,
     (api) => api.previewRestore(loopId, checkpoint)
   )
-  const isChecked = ({ path, state, change }: RestoreFile): boolean =>
-    canRestore({ state, change }) && (ticked.get(path) ?? state === 'ready')
+  // a race only ever writes the files it still owns
+  const isAllowed = (file: RestoreFile): boolean =>
+    canRestore(file) && (race === undefined || file.state === 'ready')
+  const isChecked = (file: RestoreFile): boolean =>
+    isAllowed(file) && (ticked.get(file.path) ?? file.state === 'ready')
   const selected = preview?.files.filter(isChecked) ?? []
-  const isRestored = outcome?.kind === 'record' && outcome.record.state === 'applied'
+  const isRestored = outcome?.isRestored === true
+  const isMix = race !== undefined && selected.length < (preview?.files.length ?? 0)
   const canApply = status === 'ready' && outcome === null && host.blocked === null
 
   const apply = async (): Promise<void> => {
@@ -203,21 +241,33 @@ export function LoopRestoreDialog({
     }
     setSending(true)
     try {
-      const record = await loopHostApi(host.target).applyRestore(loopId, {
+      const api = loopHostApi(host.target)
+      const selection = {
         checkpoint,
         token: preview.token,
-        paths: selected.map(({ path }) => path),
-        ...(selected.some(({ state }) => state !== 'ready') ? { includeNotOwned: true } : {})
-      })
-      setOutcome({ kind: 'record', record })
+        paths: selected.map(({ path }) => path)
+      }
+      setOutcome(
+        race
+          ? raceOutcome(
+              await api.answerRace({
+                loopId,
+                raceId: race.id,
+                revision: race.revision,
+                answer: { kind: 'apply', ...selection }
+              })
+            )
+          : restoreOutcome(
+              await api.applyRestore(loopId, {
+                ...selection,
+                ...(selected.some(({ state }) => state !== 'ready')
+                  ? { includeNotOwned: true }
+                  : {})
+              })
+            )
+      )
     } catch (caught) {
-      setOutcome({
-        kind: 'failed',
-        message:
-          caught instanceof Error && caught.message
-            ? caught.message
-            : translate('fork.loops.rail.actionFailed', 'That did not go through. Try again.')
-      })
+      setOutcome({ isRestored: false, message: raceFailureMessage(caught) })
     } finally {
       setSending(false)
       onRestored()
@@ -241,15 +291,28 @@ export function LoopRestoreDialog({
       <DialogContent surface="security" className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {translate('fork.loops.adaptive.restore.title', 'Restore checkpoint {{checkpoint}}', {
-              checkpoint
-            })}
+            {race
+              ? translate(
+                  'fork.loops.adaptive.races.apply.title',
+                  'Apply the result of worker {{n}}',
+                  { n: race.lane }
+                )
+              : translate(
+                  'fork.loops.adaptive.restore.title',
+                  'Restore checkpoint {{checkpoint}}',
+                  { checkpoint }
+                )}
           </DialogTitle>
           <DialogDescription>
-            {translate(
-              'fork.loops.adaptive.restore.description',
-              'Nothing changes until you restore. Files that the loop did not change are not ticked.'
-            )}
+            {race
+              ? translate(
+                  'fork.loops.adaptive.races.apply.description',
+                  'Nothing changes until you apply. Files that changed since the race started stay as they are.'
+                )
+              : translate(
+                  'fork.loops.adaptive.restore.description',
+                  'Nothing changes until you restore. Files that the loop did not change are not ticked.'
+                )}
           </DialogDescription>
         </DialogHeader>
         <div className="scrollbar-sleek max-h-[60vh] space-y-3 overflow-y-auto">
@@ -263,17 +326,13 @@ export function LoopRestoreDialog({
               {translate('fork.loops.adaptive.read.failed', 'Could not load this from the host.')}
             </p>
           ) : null}
-          {outcome === null ? null : outcome.kind === 'failed' ? (
-            <p role="alert" className="text-xs break-words text-destructive">
-              {outcome.message}
-            </p>
-          ) : isRestored ? (
+          {outcome === null ? null : isRestored ? (
             <p role="status" className="text-xs">
-              {restoredText(outcome.record.files.length)}
+              {outcome.message}
             </p>
           ) : (
             <p role="alert" className="text-xs break-words text-destructive">
-              {unrestoredText(outcome.record)}
+              {outcome.message}
             </p>
           )}
           {canApply && preview ? (
@@ -289,7 +348,7 @@ export function LoopRestoreDialog({
                       key={file.path}
                       file={file}
                       checked={isChecked(file)}
-                      disabled={sending}
+                      disabled={sending || !isAllowed(file)}
                       onCheckedChange={(checked) =>
                         setTicked(new Map(ticked).set(file.path, checked))
                       }
@@ -297,6 +356,9 @@ export function LoopRestoreDialog({
                   ))}
                 </ul>
               )}
+              {isMix ? (
+                <p className="text-xs text-status-warning-foreground">{uncheckedMixText()}</p>
+              ) : null}
               <PreviewDetails preview={preview} />
             </>
           ) : null}
@@ -322,11 +384,7 @@ export function LoopRestoreDialog({
               disabled={sending || selected.length === 0}
               onClick={() => void apply()}
             >
-              {selected.length === 1
-                ? translate('fork.loops.adaptive.restore.apply_one', 'Restore 1 file')
-                : translate('fork.loops.adaptive.restore.apply_other', 'Restore {{count}} files', {
-                    count: selected.length
-                  })}
+              {race ? applyLabel(selected.length) : restoreLabel(selected.length)}
             </Button>
           ) : null}
         </DialogFooter>

@@ -25,6 +25,7 @@ import {
 } from '../../../shared/tui-agent-selection'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
 import { loopBudgetSetupProblem } from '../../../shared/fork-loops/loop-budget-setup'
+import { raceSettingsRefusal } from '../../../shared/fork-loops/loop-race-eligibility'
 import { rubricSetupProblem } from '../../../shared/fork-loops/loop-rubric-setup'
 import { tradeoffSetupProblem } from '../../../shared/fork-loops/loop-tradeoff-setup'
 import { adaptiveConfigFromDraft, type AdaptiveBuild } from './adaptive/adaptive-config-from-draft'
@@ -42,6 +43,7 @@ import {
   useLoopHostCapabilities
 } from './adaptive/adaptive-host-support'
 import { LoopSetupGoal } from './adaptive/LoopSetupGoal'
+import { useRaceUnavailableReason } from './adaptive/use-race-unavailable-reason'
 import { useIsFolderWorkspace } from './loop-config-fields'
 import {
   loopActionBlockText,
@@ -287,14 +289,22 @@ function LoopSetupForm({
     : ownerEnvironmentId === null
       ? { kind: 'local' }
       : null
-  const support = adaptiveHostSupport(useLoopHostCapabilities(host))
+  const capabilities = useLoopHostCapabilities(host)
+  const support = adaptiveHostSupport(capabilities)
+  const raceUnavailable = useRaceUnavailableReason(worktreeId, host, capabilities)
 
   const agent = draft.agent ?? agents[0]?.id ?? null
   const showCost = agent !== null && COST_REPORTING_AGENTS.includes(agent) && isLocalHost
   const goal = draft.adaptive.enabled
     ? adaptiveConfigFromDraft(
-        // like the cost cap, a reserve in a field that is hidden now doesn't count
-        showCost ? draft.adaptive : { ...draft.adaptive, finalCheckCostUsd: '' },
+        // like the cost cap, an amount in a field that is hidden now doesn't count
+        showCost
+          ? draft.adaptive
+          : {
+              ...draft.adaptive,
+              finalCheckCostUsd: '',
+              race: { ...draft.adaptive.race, workerCostUsd: '' }
+            },
         { isQueue: draft.preset === 'queue', stored: {} }
       )
     : null
@@ -328,12 +338,17 @@ function LoopSetupForm({
           workspaceKind: isFolderWorkspace ? 'folder' : 'git'
         })
       : null
+  const raceConfig = goal && 'adaptive' in goal ? { ...goal, caps } : null
+  const raceBlocked =
+    raceConfig?.race !== undefined &&
+    (raceUnavailable !== null || raceSettingsRefusal(raceConfig) !== null)
   const goalBlocked =
     draft.adaptive.enabled &&
     (goalErrors.size > 0 ||
       rubricProblem !== null ||
       budgetProblem !== null ||
       tradeoffProblem !== null ||
+      raceBlocked ||
       support.blockedReason !== null)
   const built = agent
     ? buildLoopCreateInput(draft, worktreeId, agent, showCost, !isFolderWorkspace, goal)
@@ -417,6 +432,14 @@ function LoopSetupForm({
           goalErrors={goalErrors}
           support={support}
           tradeoffProblem={tradeoffProblem && tradeoffSetupProblemText(tradeoffProblem)}
+          raceLoop={{
+            worktreeId,
+            target,
+            agent,
+            overrides: draft.launchOverrides,
+            unavailable: raceUnavailable,
+            config: raceConfig
+          }}
           onModeChange={(enabled) =>
             update({
               adaptive: enabled

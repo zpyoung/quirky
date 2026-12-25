@@ -14,6 +14,7 @@ import {
   type LoopBudgetConfig
 } from '../../../../shared/fork-loops/loop-budget-config'
 import type { LoopCheckpointPolicy } from '../../../../shared/fork-loops/loop-checkpoint-policy'
+import type { LoopRaceConfig } from '../../../../shared/fork-loops/loop-race-config'
 import { LoopRubricSchema, type LoopRubric } from '../../../../shared/fork-loops/loop-rubric'
 import {
   canProveQueueItems,
@@ -25,6 +26,7 @@ import {
   type RubricCriterionDraft,
   type RubricDraft
 } from './adaptive-draft-state'
+import { raceConfigFrom } from './race-draft'
 import { checkpointsFrom, tradeoffsFrom } from './tradeoffs-from-draft'
 
 const DEFAULT_TIMEOUT_SECONDS = 300
@@ -50,6 +52,7 @@ type StoredGoal = {
   adaptive?: AdaptiveLoopConfig
   budget?: LoopBudgetConfig
   checkpoints?: LoopCheckpointPolicy
+  race?: LoopRaceConfig
 }
 
 export type AdaptiveBuild =
@@ -58,6 +61,7 @@ export type AdaptiveBuild =
       budget?: LoopBudgetConfig
       /** Only for a goal with trade-offs; any other leaves the loop's own policy as it is. */
       checkpoints?: LoopCheckpointPolicy
+      race?: LoopRaceConfig
     }
   | { errors: ReadonlySet<AdaptiveFieldError> }
 
@@ -422,7 +426,16 @@ export function adaptiveConfigFromDraft(
     // only a test report with no command to print it is reported on a rubric's artifacts
     errors.add(issues.every(({ path }) => path.at(-1) === 'artifacts') ? 'rubricChecks' : 'goal')
   }
+  const raced = raceConfigFrom(draft.race, stored.race)
+  if ('errors' in raced) {
+    raced.errors.forEach((error) => errors.add(error))
+  }
   return errors.size > 0
     ? { errors }
-    : { adaptive, ...(budget ? { budget } : {}), ...(checkpoints ? { checkpoints } : {}) }
+    : {
+        adaptive,
+        ...(budget ? { budget } : {}),
+        ...(checkpoints ? { checkpoints } : {}),
+        ...('race' in raced && raced.race ? { race: raced.race } : {})
+      }
 }

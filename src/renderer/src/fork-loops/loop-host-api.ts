@@ -228,6 +228,13 @@ function pairedLoopHostApi(environmentId: string): LoopHostApi {
         { loopId, ...selection },
         LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY
       ),
+    exportCheckpoint: (loopId, checkpoint) =>
+      callPairedHost(
+        environmentId,
+        LOOP_CHECKPOINT_CHANNELS.export,
+        { loopId, checkpoint },
+        supports(LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY)
+      ),
     agents: (loopId) =>
       callPairedHost(
         environmentId,
