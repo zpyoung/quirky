@@ -251,13 +251,13 @@ it.each(readdirSync(UI).filter((name) => name.startsWith('translations')))(
     const catalogs = z
       .record(z.string(), z.record(z.string(), z.string()))
       .parse(JSON.parse(readFileSync(join(UI, name), 'utf8')))
-    const shapeOf = (texts: Record<string, string>) =>
+    const placeholdersOf = (texts: Record<string, string>) =>
       Object.fromEntries(
         Object.entries(texts).map(([key, value]) => [key, (value.match(/\{\w+\}/g) ?? []).sort()])
       )
     expect(Object.keys(catalogs).sort()).toEqual(['en', 'es', 'fr', 'ja', 'ko', 'zh'])
     for (const texts of Object.values(catalogs)) {
-      expect(shapeOf(texts)).toEqual(shapeOf(catalogs.en ?? {}))
+      expect(placeholdersOf(texts)).toEqual(placeholdersOf(catalogs.en ?? {}))
     }
   }
 )
