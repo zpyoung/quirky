@@ -28,7 +28,14 @@ export const liveResourceContributions = {
         keyspace: z.number().int().positive(),
         handler: pluginCommandIdSchema,
         versions: z
-          .array(z.strictObject({ schema: schemaVersion, fields: fieldPaths }))
+          .array(
+            z.strictObject({
+              schema: schemaVersion,
+              fields: fieldPaths,
+              /** The owner's paired devices may read this version. Without it they get none. */
+              paired: z.literal(true).optional()
+            })
+          )
           .min(1)
           .max(4)
           .refine((versions) => isUnique(versions.map(({ schema }) => schema))),

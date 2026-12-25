@@ -142,3 +142,24 @@ ES2020.
 
 A change that moves Run History onto live subscriptions (FAB-146) must first show that it fixes the two
 missed rules: phone bytes at 100 runs and retained heap at 1,000.
+
+### Where the missed rules stand
+
+FAB-146 adds live run resources to the Pipelines plugin. It is opt-in, and Run History still reads by
+cursor. The two missed rules are **not** shown to be fixed, because nobody has measured this provider yet.
+
+What the design settles without a measurement:
+
+- A reader follows one open run, not the whole list. What it receives and holds depends on that run's
+  stages, and not on how many runs the project has.
+- The provider keeps nothing per reader. A read is answered from the database, and the host shares one
+  view among readers with the same rights.
+- A change carries only the records that changed, and an open stage's checks and sessions are a separate
+  resource that is read on request.
+
+What still needs a benchmark run before Run History moves (FAB-148):
+
+- Phone bytes at 100 runs, at most 50% of cursor reads. The list still pages by cursor, so its bytes count
+  too.
+- Retained heap at 1,000 runs, at most 150% of cursor reads, on the host, in the plugin worker and in the
+  panel.

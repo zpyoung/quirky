@@ -111,7 +111,12 @@ export type LiveResourceDeclaration = {
   keyspace: number
   handler: string
   /** Every schema version the handler answers, with the only field paths each may carry. */
-  versions: { schema: number; fields: string[] }[]
+  versions: {
+    schema: number
+    fields: string[]
+    /** Lets the owner's paired phones and desktops read this version. Leave it out to keep it here. */
+    paired?: true
+  }[]
   consumers: string[]
 }
 /** One entry of `contributes.liveResourceReads`. */

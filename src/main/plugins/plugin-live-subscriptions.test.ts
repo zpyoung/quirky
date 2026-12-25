@@ -169,7 +169,7 @@ describe('sharing', () => {
     const connected = new Set(['tab-1', 'tab-2', 'tab-3'])
     const attach = async (tab: string, readerKey: string) => {
       const opened = await subscriptions.subscribe(
-        { readerKey, principal: 'owner', isCurrent: () => connected.has(tab) },
+        { readerKey, principal: 'owner', audience: 'host', isCurrent: () => connected.has(tab) },
         { projectKey: PROJECT, resource: BUILD },
         () => {}
       )

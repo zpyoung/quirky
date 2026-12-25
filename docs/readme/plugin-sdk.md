@@ -117,6 +117,30 @@ pipeline runs until the provider lists it. Both plugins need a grant for the pro
 not from that `null`. Late usage changes a run's cost without an event or a new revision, so list
 the runs again to see it. The [Evaluations plugin](../../plugins/evaluations/README.md) does both.
 
+To follow one run instead of polling, declare a `liveResourceReads` entry for
+`quirky.pipelines`. This is opt-in. The three routes above stay as they are, and starting or
+stopping work still goes through `runs.start`, `operations.get` and the other request routes.
+
+| Type         | Key                 | Holds                                        | Consumer                   |
+| ------------ | ------------------- | -------------------------------------------- | -------------------------- |
+| `run`        | the run ID          | The run and a summary of each stage, costs   | `lab.run-history`          |
+| `run-status` | the run ID          | The same without costs                       | `quirky.project-resources` |
+| `run-stage`  | `<runId>.<ordinal>` | One stage's gates, checks, sessions and cost | `lab.run-history`          |
+
+- `run` and `run-status` have one record named `run` and one `stage.<ordinal>` per stage. A
+  change carries only the records that changed. `totals` counts everything a stage has.
+- `run-stage` lists 50 checks, sessions and decisions and 100 gates a page, oldest first. Add
+  `.1` to the key for the second page, `.2` for the third and so on. A page past the end is `missing`.
+- `lastEventId` on the `run` record is a `runs.changes` cursor, so a reader can go back to polling
+  without missing an event.
+- A late cost moves `run` and `run-stage` even when the run ended long ago, and so does a later run
+  that resumes one of its agent sessions. Neither moves `run-status`, and nothing in that type says
+  that costs exist.
+- While costs are incomplete, `coverage.missing` names `cost.micros`. When usage hasn't been read
+  for five minutes, `health` is `degraded` with the reason `usage_late`.
+- Paired devices can read `run` and `run-status`. They can't read `run-stage`, because check
+  output can name files on the host.
+
 A service may opt into `prepareSafe: true` only on an automatic port. The old and
 new process can overlap. Avoid shared writers during preparation. For a fixed port,
 the host stops the old process before starting its replacement and attempts restoration
@@ -969,7 +993,8 @@ resource every two and a half minutes to renew the reader's access.
 - A `change` holds whole changed records and removed IDs since `base`. The revision may skip numbers,
   because several changes to one record can be sent as one. With nothing changed, it only
   refreshes the condition below.
-- `closed` ends a view. Only `next` returns it.
+- `closed` ends a view. It comes from `next`, or to a paired device, which also gets `released` when
+  the host lets go of its stream. It can then subscribe again.
 
 Send state this way, not events that must each be seen. Keep ordered history and command receipts in
 the provider's own requests.
@@ -992,6 +1017,48 @@ the same handler. Dropping a version refuses those readers with `unsupported_ver
 `fields` lists every field path a version may carry. Arrays have no path of their own, so
 `steps.name` covers each step. The host refuses the whole frame if a record has any other field, so a
 new field can't reach a reader of an older version. A new field needs a new schema version.
+
+#### Paired phones and desktops
+
+A paired device can follow the same resource over its existing connection to the host. No plugin
+code, asset or worker access goes with it. Mark each version that may leave the host:
+
+```json
+"versions": [
+  { "schema": 1, "fields": ["title", "status"], "paired": true },
+  { "schema": 2, "fields": ["title", "status", "cost.micros"] }
+]
+```
+
+The device also says which schema versions it can show, and gets the newest one that it, the reader
+and the provider share. Without a `paired` version it gets `no_paired_version` and no data, and with
+none it can show, `unsupported_version`. Put no local paths or
+secrets in one. The host replaces those it recognizes with `[redacted-path]` or `[redacted-secret]`,
+and lines over 4,096 characters with `[redacted-long-line]`, but it can't recognize all of them.
+
+The device names the reader plugin whose `liveResourceReads` it uses. Before each frame the host
+checks both plugins' access, that the device is still paired with the same credential, and that the
+owner gave it the project for that reader in `QUIRKY_PLUGIN_DEVICE_SCOPES`. A client can name a
+worktree or folder workspace instead of the project, and the host finds its project.
+
+Hosts that support this advertise `plugins.live-resources.v1`:
+
+| Method                              | Purpose                                                          |
+| ----------------------------------- | ---------------------------------------------------------------- |
+| `plugins.liveResources.subscribe`   | Opens or resumes a stream, and replaces one with the same handle |
+| `plugins.liveResources.acknowledge` | Asks for the next frame and renews the 45-second lease           |
+| `plugins.liveResources.release`     | Ends a stream                                                    |
+
+The host sends one frame at a time, so a slow link gets fewer frames and never a queue. A device can
+hold eight streams and a host 24, and a frame can have 768 KiB. After a disconnect the host keeps the
+view until the lease ends. A device then continues from its cursor only if its last frame's `grant`
+still matches, which covers the device, its credential, both plugins and their grants, the resource,
+version and fields. Otherwise it drops its view and gets a new snapshot. A cursor or `grant` never
+gives access.
+
+`PairedResourceFollower` in `src/shared/plugins/paired-resource-follower.ts` is the client side. It
+reports `unsupported_host` for an older host and the reason when there is no stream, so the client can
+use the read path it had before.
 
 #### Saving a reference
 

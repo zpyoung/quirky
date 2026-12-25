@@ -80,7 +80,10 @@ async function startHost(issuesManifest: PluginManifest) {
         bundle: true,
         platform: 'node',
         format: 'esm',
-        alias: { '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js') },
+        alias: {
+          '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js'),
+          '@quirky/plugin-sdk/live-resources': resolve('src/packages/plugin-sdk/live-resources.js')
+        },
         // yaml's CommonJS build requires node builtins, which an ESM bundle cannot do on its own.
         banner: {
           js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
@@ -133,7 +136,8 @@ async function startHost(issuesManifest: PluginManifest) {
         activationId: randomUUID(),
         commands: [
           ...manifest.contributes.commands.map((command) => command.id),
-          ...(manifest.contributes.provides ?? []).map((provider) => provider.handler)
+          ...(manifest.contributes.provides ?? []).map((provider) => provider.handler),
+          ...(manifest.contributes.liveResources ?? []).map((resource) => resource.handler)
         ],
         events: [],
         contracts: manifest.requires ?? {}
