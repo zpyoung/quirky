@@ -241,7 +241,9 @@ function spreadWithinCases(deltas: readonly (readonly number[])[]): number | nul
 }
 
 /** One value per issue family, so repeats and sibling cases add precision but no independence. */
-function familyUnits(entries: readonly { familyId: string; range: UnitRange }[]): UnitRange[] {
+export function familyUnits(
+  entries: readonly { familyId: string; range: UnitRange }[]
+): UnitRange[] {
   return [...Map.groupBy(entries, ({ familyId }) => familyId).values()].map((family) =>
     averageRange(family.map(({ range }) => range))
   )
