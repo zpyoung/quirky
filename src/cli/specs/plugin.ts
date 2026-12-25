@@ -59,14 +59,27 @@ export const PLUGIN_COMMAND_SPECS = [
     repeatableFlags: ['project']
   },
   {
-    ...command('approve', 'Approve a plugin’s agents and chat views on this host', 'key'),
-    usage: 'quirky plugin approve <plugin key> [--agent <id> | --view <id>]',
-    allowedFlags: [...GLOBAL_FLAGS, 'key', 'agent', 'view'],
+    ...command('approve', 'Approve a plugin’s agents, their extensions and chat views', 'key'),
+    usage:
+      'quirky plugin approve <plugin key> [--agent <id> | --view <id> | --extension <agent id> (--module <id> ... [--allow-untested] | --off)]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'key',
+      'agent',
+      'view',
+      'extension',
+      'module',
+      'allow-untested',
+      'off'
+    ],
+    repeatableFlags: ['module'],
+    booleanFlags: ['allow-untested', 'off'],
     notes: [
       'On a host running the desktop app, asks in the app, or in its next window if none is open, and decides nothing here.',
       'On quirkyd, or quirky serve with no window, shows each part and asks you to type yes, which needs an interactive terminal. No flag skips the question.',
       'These are guards, not a barrier: an agent running as you on such a host could still call the runtime or edit your settings.',
-      'Chat views are approved only on the desktop that shows them.'
+      'Chat views are approved only on the desktop that shows them.',
+      'An agent’s extension runs inside the agent with its full access. Its modules stay off until you name them, and --off turns them all off.'
     ]
   },
   command('create', 'Create a TypeScript plugin with a local SDK', 'name', true),

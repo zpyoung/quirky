@@ -3,6 +3,7 @@
  * and turn the plugin off. The program is a stand-in that speaks Pi's RPC protocol.
  */
 
+import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { chatComposer } from './helpers/native-chat-view'
 import {
@@ -161,6 +162,72 @@ test.describe('plugin agent chats', () => {
       await expect(chat.getByText('You first said: hello from quirky')).toBeVisible()
       await expect(chatComposer(chat)).toHaveCount(0)
       await capture(page, testInfo, 'built-in-view-plugin-off')
+    } finally {
+      await quirky?.dispose()
+      standIn.dispose()
+    }
+  })
+
+  test('turn a module on inside Pi-Bolt, see it in a chat, and turn it off', async ({
+    claudeStub
+  }, testInfo) => {
+    test.setTimeout(180_000)
+    // A version no compatibility report will ever cover, from a program that loads no extension.
+    const standIn = createPiBoltStandIn({ version: '1.99.0' })
+    mkdirSync(path.join(standIn.pluginDir, 'extension'))
+    writeFileSync(
+      path.join(standIn.pluginDir, 'extension', 'index.mjs'),
+      'export default () => {}\n'
+    )
+    let quirky: Quirky | undefined
+    try {
+      quirky = await startQuirky(testInfo, standIn, claudeStub.command)
+      const { page } = quirky
+      await linkPlugin(page, standIn.pluginDir)
+      await allowAgent(page, standIn)
+      const row = page.locator('[data-approval="extension:pi-bolt"]')
+      await expect(row).toContainText('Off')
+      const review = row.getByRole('button', { name: 'Review Modules inside Pi-Bolt' })
+      await review.click()
+      const dialog = page.getByRole('dialog', { name: 'Turn on modules inside Pi-Bolt?' })
+      const allow = dialog.getByRole('button', { name: 'Allow modules' })
+      const module = dialog.getByRole('checkbox', { name: /^Run summary/ })
+      await expect(dialog).toContainText('This plugin’s code runs inside Pi-Bolt.')
+      await expect(module).not.toBeChecked()
+      await expect(allow).toBeDisabled()
+      await capture(page, testInfo, 'turn-on-modules-default')
+      await module.click()
+      await dialog.getByRole('checkbox', { name: /^Allow untested versions/ }).click()
+      await allow.click()
+      await expect(dialog).toBeHidden()
+      await expect(row).toContainText('Allowed')
+      await closeSettings(page)
+
+      const chat = await openNewChat(page)
+      const picker = await lookAtPiBolt(page, chat, async (open) => {
+        await expect(open.getByText('Stub Large').first()).toBeVisible()
+      })
+      await page.keyboard.press('Escape')
+      await expect(picker).toBeHidden()
+      await send(page, chat, 'hello from quirky')
+      await expectReply(chat, 'Stand-in reply to: hello from quirky')
+      await expect(
+        chat.getByText('Pi-Bolt modules are off because the extension isn’t connected.')
+      ).toBeVisible({ timeout: 30_000 })
+      await capture(page, testInfo, 'built-in-view-modules-not-connected')
+      const chatStart = standIn.chatLaunches().find((args) => !args.includes('--no-session'))
+      expect(chatStart).toContain('-e')
+
+      await openPluginSettings(page)
+      await review.click()
+      await expect(module).toBeChecked()
+      await capture(page, testInfo, 'turn-on-modules-allowed')
+      await dialog.getByRole('button', { name: 'Turn all off' }).click()
+      await expect(dialog).toBeHidden()
+      await expect(row).not.toContainText('Allowed')
+      await closeSettings(page)
+      await expect(chat.getByText(/^Pi-Bolt modules are off\.$/)).toBeVisible({ timeout: 30_000 })
+      await capture(page, testInfo, 'built-in-view-modules-off')
     } finally {
       await quirky?.dispose()
       standIn.dispose()

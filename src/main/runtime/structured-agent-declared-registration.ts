@@ -7,6 +7,7 @@ import type { ApprovedPluginAgent } from '../../shared/plugins/plugin-approval'
 import { declaredAcpLaunchSpec } from '../acp/acp-declared-launch-spec'
 import { isStableCliVersionFrom } from '../agent-cli-version-probe'
 import type { PiRpcAgentProfile } from '../pi/rpc-agent-profile'
+import { readPluginExtensionFile } from '../plugins/plugin-approval-subjects'
 import { pluginPiFolder, pluginPiSettingsEnv } from '../pi/rpc-plugin-agent-folder'
 import {
   checkDeclaredAgentLaunch,
@@ -34,6 +35,8 @@ export type DeclaredAgentSource = {
   reread(): Promise<ApprovedPluginAgent | undefined>
   /** The last approval seen, for names that outlive it. */
   latest(): ApprovedPluginAgent
+  /** Tells when an approval may have changed; returns how to stop. */
+  onChanged(listener: () => void): () => void
 }
 
 // The first Pi release that takes `--skill`; a harness that names no Pi release gets no skills.
@@ -148,6 +151,11 @@ export function declaredAgentRegistration(
       return runs().version.args
     },
     pinStart,
+    harnessExtension: {
+      approved: () => source.approved()?.extension ?? null,
+      read: ({ entry }) => readPluginExtensionFile(current().rootDir, entry),
+      onChanged: source.onChanged
+    },
     checkVersion: (output) => {
       const { label, supported } = current().harness.version
       const found = readDeclaredAgentVersion(output, label)

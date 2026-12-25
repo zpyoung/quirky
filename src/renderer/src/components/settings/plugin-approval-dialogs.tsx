@@ -1,5 +1,6 @@
 import type { PluginHostListEntry } from '../../../../preload/api-types'
 import { PluginAgentApprovalDialog } from './PluginAgentApprovalDialog'
+import { PluginExtensionApprovalDialog } from './PluginExtensionApprovalDialog'
 import { PluginViewApprovalDialog } from './PluginViewApprovalDialog'
 import type { PluginApprovalsState } from './plugin-approval-state'
 
@@ -26,15 +27,20 @@ export function PluginApprovalDialogs({
     },
     plugin: plugins.find((plugin) => plugin.pluginKey === row.pluginKey)
   }
-  return row.subject.kind === 'agent' ? (
-    <PluginAgentApprovalDialog key={opened} {...dialog} />
-  ) : (
-    <PluginViewApprovalDialog
-      key={opened}
-      {...dialog}
-      agents={context.rows.filter(
-        (entry) => entry.pluginKey === row.pluginKey && entry.subject.kind === 'agent'
-      )}
-    />
-  )
+  switch (row.subject.kind) {
+    case 'agent':
+      return <PluginAgentApprovalDialog key={opened} {...dialog} />
+    case 'extension':
+      return <PluginExtensionApprovalDialog key={opened} {...dialog} />
+    case 'view':
+      return (
+        <PluginViewApprovalDialog
+          key={opened}
+          {...dialog}
+          agents={context.rows.filter(
+            (entry) => entry.pluginKey === row.pluginKey && entry.subject.kind === 'agent'
+          )}
+        />
+      )
+  }
 }

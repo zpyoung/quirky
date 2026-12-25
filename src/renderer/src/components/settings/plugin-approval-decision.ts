@@ -8,6 +8,8 @@ import { pluginApprovalErrorMessage } from './plugin-approval-presentation'
 import { isSamePluginApproval } from './plugin-approval-state'
 import { usePluginStopChatsConfirm } from './plugin-stop-chats-confirm'
 
+export type PluginApprovalChoice = Pick<PluginApprovalDecision, 'modules' | 'allowUntested'>
+
 export type PluginApprovalDialogProps = {
   row: PluginApprovalRow
   reload: () => Promise<PluginApprovalRow[] | null>
@@ -28,7 +30,10 @@ export function usePluginApprovalDecision({
   const [error, setError] = useState<string | null>(null)
   const { stopThenRun, stopDialog } = usePluginStopChatsConfirm()
 
-  const decide = async (decision: PluginApprovalDecision['decision']): Promise<void> => {
+  const decide = async (
+    decision: PluginApprovalDecision['decision'],
+    choice: PluginApprovalChoice = {}
+  ): Promise<void> => {
     if (busy) {
       return
     }
@@ -46,6 +51,7 @@ export function usePluginApprovalDecision({
         subject,
         reviewedFingerprint: fingerprint,
         decision,
+        ...choice,
         ...stop
       })
     try {

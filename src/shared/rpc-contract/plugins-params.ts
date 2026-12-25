@@ -56,6 +56,9 @@ export const PluginGrantProjectsParams = z.strictObject({
 
 export const PluginConsentParams = pluginConsentRequestSchema.extend({ stopRunning })
 
+/** A caller that knows no extension rows doesn't get them: it would offer to allow something it
+ *  can't describe. */
+export const PluginApprovalsParams = z.object({ extensions: z.boolean().optional() }).optional()
 export const PluginDecideApprovalParams = pluginApprovalDecisionSchema.extend({ stopRunning })
 
 export const PluginReadPanelEntryParams = z.object({

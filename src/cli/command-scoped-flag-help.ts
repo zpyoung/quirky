@@ -130,7 +130,12 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'plugin mcp': { project: '--project <key>       Granted project or folder key' },
   'plugin approve': {
     agent: '--agent <id>          Agent id the plugin declares',
-    view: '--view <id>           Chat view id the plugin declares'
+    view: '--view <id>           Chat view id the plugin declares',
+    extension: '--extension <id>      Agent id whose extension to review',
+    module: '--module <id>         Extension module to turn on; repeat for more',
+    'allow-untested':
+      '--allow-untested      Let modules that only read run on versions Quirky hasn’t tested',
+    off: '--off                 Turn the extension off'
   },
   'plugin chat': { file: '--file <path>      Input file in the chat scratch directory' },
   'review show': { host: REVIEW_HOST_HELP },
