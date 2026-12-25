@@ -42,6 +42,7 @@ import { SpaceWindowStatePublisher } from './components/workspace-space/SpaceWin
 import { installActiveWorktreeRemovalSuccessor } from './lib/active-worktree-removal-successor'
 import { openPluginPanelFromHost } from './lib/ensure-plugin-tab'
 import { openCaptureSource } from './lib/open-capture-source'
+import { openLoopDraft } from './lib/open-loop-draft'
 import { openProjectActivity } from './lib/open-project-activity'
 import { openCitedDiff } from './lib/open-cited-diff'
 import { revealWorkspaceSurface } from './lib/workspace-surface-reveal'
@@ -87,6 +88,7 @@ function App(): React.JSX.Element {
   )
   useEffect(() => window.api?.plugins?.onOpenCaptureSource?.(openCaptureSource), [])
   useEffect(() => window.api?.plugins?.onOpenProjectActivity?.(openProjectActivity), [])
+  useEffect(() => window.api?.plugins?.onOpenLoopDraft?.(openLoopDraft), [])
   useEffect(() => window.api?.plugins?.onOpenCitedDiff?.(openCitedDiff), [])
 
   // Why: the same vars are set inline on .app-layout below, but portaled surfaces

@@ -21,6 +21,7 @@ import { showSingleFlightOpenDialog } from '../ipc/single-flight-open-dialog'
 import { PluginCaptures } from '../plugins/plugin-captures'
 import { capturesOwner } from '../plugins/plugin-captures-owner'
 import { PluginProjectActivity } from '../plugins/plugin-project-activity'
+import { loopStartsOwner } from '../plugins/plugin-loop-starts-owner'
 import { projectActivityOwner } from '../plugins/plugin-project-activity-owner'
 import { PluginService } from '../plugins/plugin-service'
 import { PluginMarketplaceService } from '../plugins/plugin-marketplace-service'
@@ -159,6 +160,9 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
         sendToPluginWindow('plugins:openProjectActivity', target)
       )
     }),
+    loopStarts: loopStartsOwner(runtime, (target) =>
+      sendToPluginWindow('plugins:openLoopDraft', target)
+    ),
     ownerApprovalsPort: pluginApprovalAttention(runtime, ownerApprovals),
     workflows: pluginWorkflowPorts(runtime),
     subscribeToPullRequests: (observe) =>
