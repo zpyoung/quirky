@@ -389,12 +389,6 @@ export class PipelineEngine {
     if (initial.currentStageId !== input.stageId) {
       return { outcome: 'stale-discarded', run: initial }
     }
-    // its agent may be running, so moving on could leave two agents alive for one run.
-    if (initial.oneOff && unresolvedStageLaunch(this.deps.runs, initial, input.stageId)) {
-      throw new Error(
-        'stage_worker_unconfirmed: Quirky has not confirmed the agent for this stage. Check Agent sessions, or stop this run.'
-      )
-    }
     return advanceCurrentStage(
       {
         runs: this.deps.runs,
