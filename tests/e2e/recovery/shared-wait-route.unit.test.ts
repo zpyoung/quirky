@@ -343,7 +343,7 @@ it.each(
     await tick(host, 'workstreams')
     await tick(host, 'pipelines')
 
-    expect(onlyRun(host, projectKey)).toEqual(moved)
+    expect(onlyRun(host, projectKey)).toEqual({ ...moved, duplicateSignals: 1 })
     expect(onlyWorkstream(host, projectKey).activity).toEqual(settled)
     expect(host.ledger.get(card)).toMatchObject({ answerDelivery: 'acknowledged' })
     // one alert for each question, and none for an answer, a restart or a replay
@@ -477,7 +477,7 @@ it.each(
     writeAnswerCursor(host, projectKey, null)
     await tick(host, 'pipelines')
 
-    expect(onlyRun(host, projectKey)).toEqual(moved)
+    expect(onlyRun(host, projectKey)).toEqual({ ...moved, duplicateSignals: 1 })
     expect(onlyDecision(host, projectKey)).toMatchObject({
       id: asked.id,
       answerOptionId: 'approve'

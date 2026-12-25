@@ -67,6 +67,13 @@ the selected host. Only the local desktop can delete project data. Providers own
   recognizes from an error your command throws.
   `panelMessages(catalogs, tag)` returns the panel's `language` and a `t(key, values)` that fills
   `{name}` slots and falls back to English. Key the catalogs by message ID or by the English text.
+- `@quirky/plugin-sdk/scenario-text` exports `scenariosIn(text)`, the parser Heimdall uses for Given/When/Then
+  scenarios. A scenario starts at a list entry, heading or line that begins with an ID such as `SC-2` or with
+  `Scenario:`, and a `---` always ends it. Each has an `id`, `title`, `given`, `when`, `outcome` (the Then
+  step), `mustNot`, `complete` and line `range`. Its ID is the written one, or a digest: of the title when
+  there is no ID, and of the wording when two scenarios share an ID or title. No ID follows a scenario's
+  position. `mustNot` can miss a prohibition, so show `outcome` too. Use `scenariosAcross(texts)` for texts
+  that belong together.
 - `@quirky/plugin-sdk/test` exports `preparePlugin(plugin, commands, events)`.
   The returned function invokes a registered handler with a test context.
   Use `.emit(event, context, payload)` for events. Run a real host test for permission,
@@ -115,6 +122,9 @@ These contracts also have major 1. The
 - `captures` needs `captures:review` and `contributes.captureReview`. See [Captures](#captures).
 - `projectActivity` needs `projects@1`, `invocation@1`, `projectActivity:read` and `projects:read`. See
   [Project activity](#project-activity).
+- `panels.session` adds `panel: true` to `ctx.invocation` when a `project`, `projects` or `search` panel
+  command came through a panel the host opened, on the desktop or a paired device. A command invoked any other
+  way, such as `plugins.invokeCommand`, never has it. It needs `invocation@1`.
 - `panels.badges` needs an internal `project` panel command. `panels.dock` needs a main panel.
 - `projects.relatedReads` needs `projects@1`, `invocation@1` and `projects:read`.
 - `profile.setup` needs a `profileSetup` entry and `profile:own`.
@@ -524,6 +534,10 @@ Retrying with the same `operationId` never starts a second agent, also after a r
 call that rejects instead of returning `refused` has an unknown outcome: show it to the user
 and do not retry under a new id.
 
+`ctx.sessions.inspect` adds `asleep: true` to `ended` when the agent's process has stopped but
+opening its terminal resumes it. Starting a new agent then leaves the user with two. `stop` closes
+that terminal. It rejects if the host can't find or close the terminal, and says that the user has to close it.
+
 With `sessions.directory@1`:
 
 - `ctx.sessions.agents({ projectKey, workspaceId? })` lists detected, enabled agents and
@@ -533,6 +547,60 @@ With `sessions.directory@1`:
   start. Prompts, transcripts and paths are not included.
 - `ctx.sessions.send({ operationId, projectKey, sessionId, prompt })` sends one prompt. The
   same `operationId` sends once.
+
+With `sessions.reviewedStart@1`, a plugin can show a person how an agent will start, then start it
+that way or not at all:
+
+- `agents` adds `starts` to each agent. Each entry has the `surface` (`chat` or `terminal`) and the
+  `permissionMode`: `plan`, `ask`, `accept-edits`, `auto`, `full-access`, or `own-settings` when the
+  agent's own setup decides and the host can't tell.
+- `launch` takes one of those entries as `reviewed`. If the agent would now start with other
+  permissions, it answers `refused` with `agent_unavailable` and starts nothing. A chat that can't
+  open is refused, not started in a terminal. Any plugin with `sessions@1` may send `reviewed`.
+- `ctx.projects.catalog()` adds `withdrawals`, how often the owner took each approved project back from
+  your plugin. Keep the number with what a person reviewed. If it changed since, ask them again.
+- `ctx.sessions.receipt({ projectKey, operationId })` says what became of a launch whose reply you
+  lost, and never starts one.
+
+  | `state`   | Meaning                                                                         |
+  | --------- | ------------------------------------------------------------------------------- |
+  | `missing` | Nothing started. You can launch again with the same `operationId`.              |
+  | `pending` | The launch is still in progress.                                                |
+  | `started` | An agent started. `prompt` is `sent`, `missed` or `unconfirmed`.                |
+  | `stopped` | An agent started, then the host stopped it because your plugin lost access.     |
+  | `unknown` | The host can't tell. An agent may be running, so ask the person before a retry. |
+
+  `agent` is `null` when the host stopped before it recorded the reply and the session has closed.
+
+  Once it answers `started`, `inspect`, `stop` and `setTitle` accept its `sessionId` like any other.
+
+- `ctx.sessions.draftLoop({ operationId, projectKey, workspaceId, name, prompt })` fills in New loop
+  in the app. `opened` means it was sent to a window, not that anyone saw it or started a loop. Only
+  a desktop command can call it, and the command must still be running.
+- `ctx.sessions.loopStart({ operationId, projectKey })` says what became of the draft: `draft`,
+  `pending`, `started` with the `loopId` and `name`, `missing` or `unknown`. Add `withdraw: true` to
+  end a draft that nobody started. A draft lasts 30 minutes and ends when the app quits.
+
+`draftLoop` needs a provider that lists `quirky.host` as a consumer. The host asks it again when the
+person presses Start loop, because what the draft was made from can change while New loop is open:
+
+```json
+{
+  "contributes": {
+    "provides": [
+      {
+        "name": "loops.verifyDraft",
+        "version": 1,
+        "handler": "loop-draft.verify",
+        "consumers": ["quirky.host"]
+      }
+    ]
+  }
+}
+```
+
+It gets `{ operationId }` and answers `{ ready: true }`, or `{ ready: false }` to end the draft. If
+it fails, nothing starts and the person can try again.
 
 `workspaces.createWorktree` uses `branch` as the exact branch name, and the same
 `operationId` returns the same worktree.
@@ -745,12 +813,14 @@ Quirky doesn't have stays off there. A Quirky without this field refuses the man
 from **Modules inside &lt;agent&gt;** in Settings → Plugins, or on a host with no window:
 
 ```sh
-quirky plugin approve <plugin key> --extension <agent id> --module <id> [--module <id>] [--allow-untested]
+quirky plugin approve <plugin key> --extension <agent id> --module <id> [--module <id>] [--allow-untested] [--cards <mode>]
+quirky plugin approve <plugin key> --extension <agent id> --cards text|on-request|automatic
 quirky plugin approve <plugin key> --extension <agent id> --off
 ```
 
 Approving the agent or the chat view turns nothing on, and turning modules on or off doesn't ask
-about those again. Quirky asks again when the file or its list of modules changes.
+about those again. Quirky asks again when the file or its list of modules changes. `--cards` alone
+keeps the modules as they are and only sets [when reports are shown](#reports-from-a-tool).
 
 #### What runs
 
@@ -805,14 +875,14 @@ const runSummary = defineHarnessModule({
 export default harnessExtension([runSummary])
 ```
 
-| Call         | Delivery                                                                                                                                                                                                                                 |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                                                                                                   |
-| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                                                                                                |
-| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip.                                                                           |
-| `hook`       | An answer to a Pi hook that waits for one, such as `context` or `tool_call`. Pi goes on without it if the module is off or fails. Only a module that can make changes uses it.                                                           |
-| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                                                                                                    |
-| `offerTool`  | A tool for the model, there from the next run while its module is on. A tool that already has the name keeps it, and `onNameTaken` runs instead. `isUseful` leaves it out of a run, and `isOptional` lets `tool-selection` hold it back. |
+| Call         | Delivery                                                                                                                                                                                                                                                                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `showStatus` | Display only. It uses Pi's own status, which [chat views read](#chat-views), and sends Quirky nothing.                                                                                                                                                                                                                                            |
+| `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                                                                                                                                                                                                         |
+| `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip.                                                                                                                                                                                    |
+| `hook`       | An answer to a Pi hook that waits for one, such as `context` or `tool_call`. Pi goes on without it if the module is off or fails. Only a module that can make changes uses it.                                                                                                                                                                    |
+| `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                                                                                                                                                                                                             |
+| `offerTool`  | A tool for the model, there from the next run while its module is on. A tool that already has the name keeps it, and `onNameTaken` runs instead. `isUseful` leaves it out of a run, and `isOptional` lets `tool-selection` hold it back. `description` and `isOptional` may be functions, asked again whenever Quirky says how the module is set. |
 
 `request` is answered afresh each time, so never treat an answer as a permission. `tools` is Pi's own
 way to register tools and commands and to choose which ones are on. It keeps working while the
@@ -830,7 +900,9 @@ Otherwise it only asks what became of it.
 
 `bridge.on` also passes Pi's read-only session tree and abort signal. `keep` holds one object across a
 reload of the extension, `runs()` is the number of the current agent run, and `toolNames()` lists the
-tools Pi has registered. `offeredTools()` lists the ones from the `offerTool` of each module that is on, and `optionalTools()` those of them that a task may do without.
+tools Pi has registered. `offeredTools()` lists the ones from the `offerTool` of each module that is on, and `optionalTools()` those of them that a task may do without. `settings()` says how the person set the module, and is
+undefined until Quirky has said so. Put rules that depend on it in a tool's `description`: Pi-Bolt before 1.7 leaves
+`promptGuidelines` out of the run that a tool is added in.
 
 `pinned-context` is the module that adds text to requests. Quirky keeps the pins, picks what fits and hands
 over one block of text for each request; the module adds it through `context` and reports what it
@@ -839,6 +911,14 @@ the request itself. `src/shared/chat-context/chat-context.ts` holds its types. A
 [resources](../../src/shared/chat-context/chat-context.ts) through `contextResources`; Quirky doesn't
 yet, and a `human-only` one is shown to people and never reaches an agent. Text and entries travel in
 one bridge message, so a required resource that doesn't fit in it is left out and the inspector says so.
+
+`project-knowledge` sends nothing by itself: the entries Quirky picks go out in the `pinned-context` block, below
+every pin. The extension proposes entries, says which words, files and names the chat works on, and asks
+for a `review` once a run has settled. When a person decides about an entry, Quirky sends `show-waiting` with
+how many still wait. Quirky takes the project from the chat, never from the
+extension. An entry can name a resource by a stable `locator` with its revision and digest. A host can
+report what became of one through `knowledgeSources`; Quirky doesn't yet, so no source is watched
+until a host does. `src/shared/project-knowledge/project-knowledge.ts` holds the types.
 
 #### What a chat may read
 
@@ -881,6 +961,27 @@ of the process drops the questions under way and gives the servers back.
 - `src/main/pi/harness-bridge/edit-versions.ts` holds the limits: 50 turns and 32 MB for a chat, 256 MB for
   a host, 5 MB for a file. The oldest turns go first, and deleting the chat deletes its versions.
 
+#### What a change affects
+
+`change-impact` asks a plugin that provides `change_impact` and `trace_flow` in version 1, and that lists them with
+`index_status` and `read_module` in `avatarReadActions` and `refresh_index` in `avatarActions`. Quirky takes the
+chat, workspace and grant from the connection and checks the grant on every call. It asks the plugin for an
+index of the source as it is then, and reads the answer defensively. The index stays with the plugin.
+
+- **`available`** says whether such a plugin is on and granted, without starting it, or the `reason` why not.
+- **`ask`** starts from a path and symbol, from a contract, or from the chat's edits when `start` is null. `building`
+  means that the same question goes on where the index stopped. An `ok` answer has at most 16 `steps` with the plugin's own
+  ids, the changed `contracts`, `tests`, `checks`, `owners`, and in `gaps` what it doesn't cover. Only a step with the status
+  `resolved` is what the source says; the rest are inferred.
+- **`more`** and **`expand`** read on in one of the chat's last four answers. They answer `cursor-expired` once the source, the
+  index, the plugin or its grant is another.
+- **`problems`** and **`navigate`** are the `check` and `ask` of `language-tools`, for the files and calls of an answer.
+
+A plugin's other `provides` that chats may read, such as `compare_behavior`, are named in `offers`. Code Intelligence
+lists only what this module needs for chats, so it offers no other. A tool
+that already asks a plugin's tool lists its name in `covers` of `offerTool`, so `tool-selection` doesn't add that one
+too; `coveringTool(name)` says which tool that is.
+
 #### Output a request leaves out
 
 `shorter-output` shortens tool output in `before_provider_request`, after it asked Quirky to `keep` the
@@ -912,6 +1013,15 @@ shows the summary and says to open the view on desktop, unless the report asks f
 it shows as a card. A report can't hold HTML, links, task boxes, fields, buttons of its own or
 anything that runs, and nothing is written to the workspace.
 
+- **When.** The person chooses `cards`: `text`, `on-request` (the default) or `automatic`. Quirky keeps it
+  with the extension's approval and sends it as `settings` when the extension connects and whenever it
+  changes. An extension that doesn't say `settings: true` in its `hello`, as those from before
+  the choice, has the whole module turned off by `text`, so answers to its open cards then lose
+  Quirky's record. An older Quirky says nothing, which means `on-request`, and drops the choice if it
+  writes the approval again.
+- **One for a request.** In `automatic`, `publish` shows the first report of a request. A later one with
+  the same title replaces it, unless the first asks something or either is kept current. Any other
+  gets `unavailable` with `already`, the title of the report that is there. `quirky view` isn't counted.
 - **Asked twice, shown once.** The view's id comes from the chat, the tool call and the report, in
   the model's own form or as Pi changed it to fit the tool's schema. A report that is kept current is
   named after the request instead of the call. A `publish` that got no answer
@@ -957,7 +1067,7 @@ anything that runs, and nothing is written to the workspace.
   once in ordinary text. This is so in an older Quirky, in a chat that doesn't take answers from
   cards, and for more rows than one form can hold.
 - **Where it can't be shown**, the tool tells the model to answer in text: the module is off, the
-  chat's host is older or doesn't answer, or another tool is already named `present`. Pi-Bolt's own
+  person wants text only, the chat's host is older or doesn't answer, or another tool is already named `present`. Pi-Bolt's own
   view shows the name clash in its status strip.
 
 ### Chat views
@@ -1940,6 +2050,78 @@ The phone has no review for a folder, so there the note waits for the desktop. D
 
 One plugin can keep up to 100 notes in a workspace. Adding a note starts no agent, check or command.
 
+### Approved requirements
+
+`approvedRequirements@1` lets an API 2 worker read the requirements the owner approved for Heimdall
+objectives. Declare `approvedRequirements@1`, `projects@1` and `invocation@1` with
+`approvedRequirements:read` and `projects:read`. The two calls only read, so a read-only command can make
+them. Nothing here approves, changes or starts anything.
+
+- `ctx.approvedRequirements.list({ projectKey, cursor })` returns up to 100 objectives, newest first, each
+  with its `workspaceId`, `status`, approved `revision` and `sourceDigest`. `workspaceId` is null when the
+  worktree was removed. `status` is `approved`, `awaiting-approval`, `not-tracked`, `unsupported` or
+  `unreadable`; only `approved` has requirements to read.
+- `ctx.approvedRequirements.read({ projectKey, objectiveId, revision, cursor })` returns the requirements of
+  the approved revision, or of an earlier one. An answer is at most 48 KiB. A longer text goes on in the next
+  page: `offset` says where a part starts, and `more` that another follows.
+
+A `cursor` belongs to one revision. If the owner approves a newer one between pages, the rest of the old one
+still arrives, with `current: false`. Start again without the cursor. A requirement ID that is no longer in
+the list is retired.
+
+`changePending` says that a newer proposal waits for the owner, never what it says. `sourceChanged` says that
+the brief or plan the objective was enrolled with differs from the approved one. A `sourceId` that is free
+text or a path arrives as null.
+
+`{ state: 'unavailable' }` means that Heimdall isn't running on this host, not that there are no objectives.
+An unknown objective and one outside the grant fail alike, with `scope_denied`. In a repository that several
+projects use, only objectives that haven't ended and whose workspace still exists are listed. Each host
+answers for its own objectives.
+
+### Workspace tabs
+
+`workspaceTabs@1` lets an API 2 worker find and open files and web pages, and start an empty terminal, in a
+worktree or a folder of an approved project. Declare `workspaceTabs@1`, `projects@1` and `invocation@1` with
+`workspaceTabs:open` and `projects:read`. Nothing here closes a tab, runs a command, brings Quirky to the
+front, or changes which tab or workspace is shown.
+
+- `ctx.workspaceTabs.find({ projectKey, workspaceId, items })` looks for up to 20 items and opens nothing. A
+  read-only command and a paired device can call it, but not an agent or another plugin. An item is `{ kind: 'file', reference }` with a
+  [file reference](#file-references), `{ kind: 'page', url }`, or `{ kind: 'terminal' }`.
+- `ctx.workspaceTabs.open({ projectKey, workspaceId, operationId, item })` opens a file or a page unless the
+  workspace already shows it, in any split and any browser profile. A match answers `reused`.
+- `ctx.workspaceTabs.startTerminal({ projectKey, workspaceId, operationId, title })` starts a shell in the
+  workspace, without a command. It never takes over a terminal the user opened.
+
+Only the desktop app can call `open` and `startTerminal`. An `operationId` is your own name for one tab, 8 to
+100 letters, digits, `_`, `:` or `-`. Store it before you call. If you lose the answer, ask again with the same
+one: it always means the same tab, also after a restart, so you never get a second one. Give it to `find` to
+look for that tab too. `elsewhere` says that the tab shows something else now. `find` adds the reason
+`no_window` to an item that isn't open on a host without a window to open it in.
+
+| `find` state | Meaning                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| `open`       | The workspace has the item, or the tab of the operation.                                     |
+| `closed`     | Only for a terminal. It was closed, or the host has too many recent closes to rule that out. |
+| `absent`     | Neither. A file or a page that was closed is also `absent`.                                  |
+| `unknown`    | The same operation still runs, the host has no window, or its window didn't answer.          |
+
+| `unavailable` reason | Meaning                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `remote`             | The workspace is on another computer over SSH.                                     |
+| `offline`            | Its disk isn't connected, or didn't answer.                                        |
+| `missing`            | The file isn't in this workspace.                                                  |
+| `ambiguous`          | More than one place matches the reference.                                         |
+| `replaced`           | Something else took the file's place.                                              |
+| `outside`            | The reference leads out of the workspace.                                          |
+| `no_window`          | Quirky has no window on this host.                                                 |
+| `no_answer`          | The window didn't answer in time. The page may still open: ask again.              |
+| `never_opened`       | The user never opened this workspace. A first tab would make it skip its own tabs. |
+| `not_owned`          | Another Quirky keeps the tabs of this workspace.                                   |
+
+You never get a tab's ID, an absolute path or the address a page shows now. If your access ends while a tab
+opens, the call fails with `scope_denied` and the tab stays.
+
 ### Captures
 
 `captures@1` lets an API 2 plugin review and save what the owner picked somewhere else in Quirky: a
@@ -2038,6 +2220,8 @@ An API 2 worker can also declare the following project-scoped contracts alongsid
   sessions in approved workspaces, optionally bound to an active execution lease.
 - `sessions.directory@1` (`sessions:manage`, needs `sessions@1`): list the agents a
   project can start and its open agent sessions, and send a prompt to one.
+- `sessions.reviewedStart@1` (`sessions:manage`, needs `sessions@1`): see how each agent would
+  start, find out what became of a launch, and fill in New loop for a person to start.
 - `sessions.children@1` (`sessions:manage`, needs `sessions@1`): save which sessions a run
   is waiting for, stop them in order, and share one budget between them. See
   [Child work](#child-work).
@@ -2438,6 +2622,24 @@ When the stored and current policies differ, the stricter one wins, and an unkno
 `@quirky/plugin-sdk/effect-receipts-fixtures` exports `EFFECT_DECISION_FIXTURES`, data-only
 cases with their expected decisions. Run them in each consumer. The host applies the rule to
 job effects. It can't look an effect up, so an unresolved one stays `outcome_unknown`.
+
+## Recovery state
+
+`@quirky/plugin-sdk/recovery-state` is one answer to "why is this run waiting, and what is safe to
+do?". The engine that owns the run builds it, and every surface shows the same one. See the
+[types](../../src/packages/plugin-sdk/recovery-state.d.ts).
+
+- `describeRecoveryState(draft)` adds the English text and keeps the result within
+  `RECOVERY_LIMITS`. `omitted` counts the items it left out.
+- `judgeRecoveryAction(state, { itemId, version, action })` refuses an action read from an item that
+  has since changed or gone. Judge again right before the effect, with nothing awaited between.
+- `recoveryItemsFromChildren(view)` turns a [child tree](#child-work) into items.
+
+Task progress, files and the conversation are separate answers, because each can be lost alone. A
+value nobody could read is `unknown`, and one the engine doesn't keep is `not-tracked`. Neither is
+zero. Items carry references only: never put a prompt, an answer, a command or a diagnostic in one.
+
+`@quirky/plugin-sdk/recovery-state-fixtures` exports states and `RECOVERY_JUDGEMENT_FIXTURES`.
 
 ## Child work
 

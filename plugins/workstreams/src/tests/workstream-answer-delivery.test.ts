@@ -629,6 +629,9 @@ it.each([
       inspect: vi.fn(),
       list: vi.fn(),
       setTitle: vi.fn(),
+      receipt: vi.fn(),
+      draftLoop: vi.fn(),
+      loopStart: vi.fn(),
       agents: vi.fn(),
       send: vi.fn()
     }

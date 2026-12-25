@@ -23,6 +23,7 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     'runs.snapshot@2',
     'runs.evidence@2',
     'artifacts.get@2',
+    'definitions.get@1',
     'lookup@1'
   ])
   assert.deepEqual(manifest.capabilities.map(({ kind }) => kind).toSorted(), [
@@ -34,8 +35,22 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     'projects:read',
     'pullRequests:read',
     'requests:send',
-    'secrets'
+    'secrets',
+    'toolSource:read'
   ])
+
+  // Tests go on by themselves only when the job and its command are both in the packed manifest.
+  const { commands, jobs, panelCommands } = manifest.contributes
+  assert.ok(jobs.some(({ id, command }) => id === 'evaluations.work' && command === 'work.tick'))
+  // `preparePlugin` below fails when the worker and `commands` differ, so this covers each section.
+  const forPanel = commands.map(({ id }) => id).filter((id) => /\.(read|act)$/.test(id))
+  assert.ok(forPanel.includes('experiments.act'))
+  for (const id of forPanel) {
+    assert.ok(
+      panelCommands.some((command) => command.id === id),
+      id
+    )
+  }
 
   const run = {
     runId: 'run-1',
@@ -144,6 +159,15 @@ test('the packed plugin reads runs from a Pipelines with only version 1, proves 
     }),
     { problem: 'no_freeze', detail: null }
   )
+
+  // So does the simulated experiment.
+  const added = await invoke('experiments.act', context, { projectKey, action: 'add-sample' })
+  const simulated = await invoke('experiments.read', context, {
+    projectKey,
+    view: 'experiment',
+    experimentId: added.experimentId
+  })
+  assert.equal(simulated.results.candidates.length, 4)
 
   await invoke('panel.action', context, { projectKey, action: 'delete' })
   assert.equal((await overview()).observedRuns, 0)

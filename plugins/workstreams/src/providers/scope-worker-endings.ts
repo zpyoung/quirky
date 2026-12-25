@@ -147,7 +147,8 @@ export async function recordEndedScopeWorkers(
       const answer = await withinSyncDeadline(deadline, () =>
         sessions.inspect({ projectKey, sessionId })
       ).catch(() => null)
-      const hasEnded = answer?.found === true && answer.state === 'ended'
+      // opening its terminal resumes a sleeping agent, so a replacement would be a second one.
+      const hasEnded = answer?.found === true && answer.state === 'ended' && !answer.asleep
       if (hasEnded || suspectedAt !== null) {
         settleCheck(db, worker, hasEnded, Date.now())
       }

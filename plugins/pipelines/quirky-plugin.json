@@ -208,7 +208,13 @@
         "name": "definitions.get",
         "version": 1,
         "handler": "provide.definitions.get",
-        "consumers": ["quirky.issues", "quirky.workstreams", "lab.run-history", "quirky.avatar"]
+        "consumers": [
+          "quirky.issues",
+          "quirky.workstreams",
+          "lab.run-history",
+          "quirky.avatar",
+          "quirky.evaluations"
+        ]
       },
       {
         "name": "definitions.revisions",
@@ -351,6 +357,18 @@
         "name": "runs.evidence",
         "version": 2,
         "handler": "provide.v2.runs.evidence",
+        "consumers": ["quirky.evaluations"]
+      },
+      {
+        "name": "runs.rechecks",
+        "version": 1,
+        "handler": "provide.runs.rechecks",
+        "consumers": ["quirky.evaluations"]
+      },
+      {
+        "name": "rechecks.report",
+        "version": 1,
+        "handler": "provide.rechecks.report",
         "consumers": ["quirky.evaluations"]
       },
       {

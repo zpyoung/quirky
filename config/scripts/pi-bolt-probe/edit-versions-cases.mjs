@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { buildExtension, eventually, WORKSPACE_IDS } from './harness-bridge-host.mjs'
@@ -319,6 +320,7 @@ export default (pi) => {
         [
           '-e',
           `const fs = require('node:fs')
+           process.on('SIGTERM', () => process.exit())
            let saves = 0
            const save = () => {
              const now = fs.readFileSync(process.argv[1], 'utf8')
@@ -330,13 +332,16 @@ export default (pi) => {
         ],
         { stdio: 'ignore' }
       )
+      const stopped = once(editor, 'exit')
       try {
         await does(
           chat,
           ...Array.from({ length: 40 }, (_, at) => edit('a.txt', `line ${at};`, `pi ${at};`))
         )
       } finally {
-        editor.kill('SIGKILL')
+        // Between two saves: killed inside one, it leaves the file empty.
+        editor.kill('SIGTERM')
+        await stopped
       }
       const { turnId } = (await chat.turns()).at(-1)
       await kept(chat)

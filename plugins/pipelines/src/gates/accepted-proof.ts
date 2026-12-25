@@ -2,11 +2,14 @@ import type { ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
 import {
   assessCheckResult,
   isCheckInput,
-  type CheckApplicability
+  type CheckApplicability,
+  type CheckResult
 } from '@quirky/plugin-sdk/check-results'
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
-import type { PipelineStage } from '../domain/pipeline-schema'
-import type { PipelineRunRecord } from '../engine/run-state'
+import { bindsMemberContent, type PipelineStage } from '../domain/pipeline-schema'
+import { brokenProofText } from '../engine/broken-proof'
+import type { MemberGateCheckResult, PipelineRunRecord } from '../engine/run-state'
+import { coveredCriteria } from '../replay/stage-records'
 import { sha256Hex } from '../store/pipelines-db'
 import { gateCheckExpectation, gateCheckName, type GateCheckBindings } from './gate-check-result'
 import { gateExpectedMembers } from './gate-expected-members'
@@ -17,15 +20,20 @@ export type MemberObservations = ReadonlyMap<string, ExecutionSnapshotStateResul
 export type AcceptedProof = CheckApplicability & {
   stageId: string
   memberKey: string
-  /** Says what changed, when the proof no longer covers the member and nothing else does. */
+  /** Says what changed, fails or can't be confirmed now, when nothing else covers the member. */
   change: string | null
+  /** An owner's answer stands for it, whatever the check says. */
+  covered: boolean
+  /** The recorded result this is about. */
+  result: MemberGateCheckResult | null
 }
 
 /** The host names no execution environment, so the host a snapshot ran on stands for it. */
 export function proofBindings(run: PipelineRunRecord, hostId: string): GateCheckBindings {
   return {
     environment: `snapshot:${sha256Hex(hostId).slice(0, 16)}`,
-    grant: run.lease ? { id: run.lease.leaseId, revision: String(run.scopeEpoch) } : null
+    grant: run.lease ? { id: run.lease.leaseId, revision: String(run.scopeEpoch) } : null,
+    ...(run.requirements ? { requirementRevision: run.requirements.revision } : {})
   }
 }
 
@@ -44,19 +52,6 @@ export function movedMembers(
 ): string[] {
   return Object.entries(inputs ?? {}).flatMap(([memberKey, head]) =>
     heads[memberKey] && heads[memberKey] !== head ? [memberKey] : []
-  )
-}
-
-/** A gate whose result says something about the workspace's own content. */
-export function bindsMemberContent(stage: { gate: { kind: string; check?: string } }): boolean {
-  if (stage.gate.kind === 'reviewer') {
-    return true
-  }
-  // a reproduction is a claim about the base, and a pull request's state has no binding.
-  return (
-    stage.gate.kind === 'evidence' &&
-    stage.gate.check !== 'test-fails-now' &&
-    stage.gate.check !== 'draft-pr-open'
   )
 }
 
@@ -107,47 +102,70 @@ export function markMovedApprovals(run: PipelineRunRecord, heads: Record<string,
 const inputHead = (input: unknown): string | null =>
   isCheckInput(input) && input.kind === 'git-worktree' ? input.head : null
 
-/** Whether a stage's latest result on this member still counts for what the member holds now. */
+/** The commits the workspace's bound results were checked at, oldest first. */
+export function recordedHeads(
+  results: readonly MemberGateCheckResult[],
+  memberKey: string
+): string[] {
+  return results.flatMap(({ checkResult, ...result }) =>
+    result.memberKey === memberKey ? (inputHead(checkResult?.input) ?? []) : []
+  )
+}
+
+/** The proof says why it doesn't pass, and not that it is about something else. */
+function isAboutTheseInputs({ applicability, reasons }: CheckApplicability): boolean {
+  return applicability === 'applies' || !!reasons[0]?.startsWith('status_')
+}
+
+/** Whether a stage's result on this member still counts for what the member holds now. */
 export function machineProof(
   run: PipelineRunRecord,
   stage: PipelineStage,
   member: ScopeMember,
   observed: ExecutionSnapshotStateResult
-): CheckApplicability & { head: string | null } {
+): CheckApplicability & { head: string | null; result: MemberGateCheckResult | null } {
   const stageState = run.stages[stage.id]!
   const check = gateCheckName(stage)
-  const record = stageState.gateResults.findLast(
+  const records = stageState.gateResults.filter(
     (r) => r.check === check && r.memberKey === member.memberKey && r.hostId === member.hostId
   )
+  const expectation = gateCheckExpectation({
+    ...proofBindings(run, member.hostId),
+    stage,
+    stageState,
+    authorSessionIds: run.authorSessionIds,
+    member,
+    observed
+  })
+  // a stage that rechecks its work can return to a commit it has already checked.
+  const assess = (recorded: CheckResult) =>
+    assessCheckResult(
+      recorded,
+      stage.recheck ? { ...expectation, attempt: recorded.attempt } : expectation
+    )
+  const again = stage.recheck
+    ? records.findLast((r) => r.checkResult && isAboutTheseInputs(assess(r.checkResult)))
+    : undefined
+  const record = again ?? records.at(-1) ?? null
   if (!record?.checkResult) {
     // only a run that records proof can tell a workspace added later from an older run's silence.
     const added = !record && stageState.gateResults.some((r) => r.checkResult)
     return added
-      ? { applicability: 'stale', reasons: ['missing_record'], head: null }
-      : { applicability: 'unavailable', reasons: ['unrecorded_input'], head: null }
+      ? { applicability: 'stale', reasons: ['missing_record'], head: null, result: null }
+      : { applicability: 'unavailable', reasons: ['unrecorded_input'], head: null, result: record }
   }
   const recorded = record.checkResult
   const head = inputHead(recorded.input)
-  const verdict = assessCheckResult(
-    recorded,
-    gateCheckExpectation({
-      ...proofBindings(run, member.hostId),
-      stage,
-      stageState,
-      authorSessionIds: run.authorSessionIds,
-      member,
-      observed
-    })
-  )
+  const verdict = assess(recorded)
   // a record this version can't read says nothing, including which commit it was about.
   if (verdict.reasons.some((r) => r === 'unsupported_version' || r.startsWith('malformed_'))) {
-    return { ...verdict, head: null }
+    return { ...verdict, head: null, result: record }
   }
   // a later uncommitted file doesn't hide that the commit itself moved.
   if (head && observed.state === 'git' && observed.headOid && observed.headOid !== head) {
-    return { applicability: 'stale', reasons: ['input_changed'], head }
+    return { applicability: 'stale', reasons: ['input_changed'], head, result: record }
   }
-  return { ...verdict, head }
+  return { ...verdict, head, result: record }
 }
 
 function changeText(
@@ -168,6 +186,36 @@ function changeText(
     : `The ${stage.name} result no longer matches ${member.label}.`
 }
 
+/** What a stage that repeats its check has to show for work it neither passed nor saw change. */
+function unprovenText(
+  run: PipelineRunRecord,
+  stage: PipelineStage,
+  memberKey: string,
+  { result, head, reasons }: ReturnType<typeof machineProof>,
+  now: string | undefined
+): string {
+  // an uncommitted file on top doesn't undo a failure at the commit itself.
+  const failed =
+    reasons.includes('status_failed') || (result?.outcome === 'failed' && !!now && head === now)
+  return brokenProofText(run, {
+    stageId: stage.id,
+    memberKey,
+    inputFingerprint: (failed ? result?.inputFingerprint : now) ?? null,
+    reason: failed ? 'check_failed' : 'proof_unconfirmed',
+    requirements: coveredCriteria(run.requirements, stage.id)
+  })
+}
+
+/** A folder has no commit to compare, so the owner's answer stands until its check runs again. */
+function answeredSince(
+  approvals: ReturnType<typeof approvalsFor>,
+  result: MemberGateCheckResult | null
+): boolean {
+  return approvals.some(({ decision, own }) =>
+    result ? (decision.settledAt ?? decision.at) >= result.at : !own
+  )
+}
+
 /** Proof recorded only on workspaces the workstream no longer has, such as the locked test's. */
 function goneMemberProof(
   run: PipelineRunRecord,
@@ -182,7 +230,9 @@ function goneMemberProof(
     reasons: ['member_missing'],
     change: approvals.some((a) => a.decision.gone?.includes(memberKey))
       ? null
-      : `${stage.name} was checked on ${memberKey}, which is no longer in the workstream.`
+      : `${stage.name} was checked on ${memberKey}, which is no longer in the workstream.`,
+    covered: approvals.some((a) => a.decision.gone?.includes(memberKey)),
+    result: null
   }))
 }
 
@@ -218,26 +268,36 @@ export function assessAcceptedProof(
       const now = heads[memberKey]
       const machine = machineProof(run, prior, member, state)
       const bound = approvals.filter((a) => a.decision.inputs?.[memberKey])
-      const covered = bound.some(
-        ({ decision }) =>
-          decision.inputs![memberKey] === now && !decision.staleMembers?.includes(memberKey)
-      )
-      const approvalStale = !!passedByAnswer?.staleMembers?.includes(memberKey)
+      const covered =
+        bound.some(
+          ({ decision }) =>
+            decision.inputs![memberKey] === now && !decision.staleMembers?.includes(memberKey)
+        ) ||
+        (!!prior.recheck && member.kind === 'folder' && answeredSince(approvals, machine.result))
+      const approvalStale =
+        !!passedByAnswer?.staleMembers?.includes(memberKey) &&
+        !(prior.recheck && machine.applicability === 'applies')
       const applicability = approvalStale ? 'stale' : machine.applicability
       const reasons = approvalStale
         ? [...machine.reasons, 'approval_input_changed']
         : machine.reasons
       const accepted = bound.at(-1)?.decision.inputs?.[memberKey] ?? machine.head
+      const change =
+        prior.recheck &&
+        (reasons.includes('status_failed') || !['applies', 'stale'].includes(applicability))
+          ? unprovenText(run, prior, memberKey, machine, now)
+          : applicability === 'stale'
+            ? changeText(prior, member, accepted, now, reasons)
+            : null
       return [
         {
           stageId: prior.id,
           memberKey,
           applicability,
           reasons,
-          change:
-            applicability === 'stale' && !covered
-              ? changeText(prior, member, accepted, now, reasons)
-              : null
+          change: covered ? null : change,
+          covered,
+          result: machine.result
         }
       ]
     })

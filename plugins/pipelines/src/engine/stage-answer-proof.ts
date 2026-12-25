@@ -15,9 +15,10 @@ import type { GateExecutionPorts } from '../gates/gate-evaluator'
 import { observeMembers } from '../gates/observed-stage-gate'
 import type { PipelineRunRecord, StageDecisionRecord } from './run-state'
 import type { WorkstreamsScopePort } from './scope-port'
+import { PASSING_OPTIONS } from './skip-evaluator'
 import { stageApprovalBody } from './stage-approval-text'
 import { prepareStageFiling } from './stage-decision-filing'
-import { storeProofs } from './stage-proof'
+import { savedApplicability, storeProofs } from './stage-proof'
 
 /** What the workstream held when an answer was consumed; both empty when nothing was read. */
 export type AnsweredInputs = { members: readonly ScopeMember[]; reads: MemberObservations }
@@ -39,7 +40,7 @@ export async function observeAnsweredInputs(
   if (
     !stage ||
     !asked ||
-    !['approve', 'accept', 'skip'].includes(event.optionId ?? '') ||
+    !PASSING_OPTIONS.includes(event.optionId ?? '') ||
     (!asked.inputs && requiredProofStages(run, stage).length === 0)
   ) {
     return UNREAD
@@ -66,19 +67,25 @@ function withdrawUnconfirmed(
   nowIso: string
 ): void {
   for (const accepted of [stage, ...requiredProofStages(run, stage)]) {
-    const entries = run.stages[accepted.id]!.applicability ?? {}
+    const saved = run.stages[accepted.id]!
+    const entries = saved.applicability ?? {}
     for (const [memberKey, entry] of Object.entries(entries)) {
       if (entry.applicability !== 'applies') {
         continue
       }
       const member = members.find((m) => m.memberKey === memberKey)
+      if (!member && members.length > 0) {
+        // it left the workstream, so this answer isn't about it.
+        delete entries[memberKey]
+        continue
+      }
       const state = reads.get(memberKey)
-      const { applicability, reasons } =
+      const proof =
         member && state
           ? machineProof(run, accepted, member, state)
-          : { applicability: 'unavailable' as const, reasons: ['git_unreadable'] }
-      if (applicability !== 'applies') {
-        entries[memberKey] = { applicability, reasons, at: nowIso }
+          : { applicability: 'unavailable' as const, reasons: ['git_unreadable'], result: null }
+      if (proof.applicability !== 'applies') {
+        entries[memberKey] = savedApplicability(saved, proof, nowIso)
       }
     }
   }
@@ -107,20 +114,26 @@ export function applyAnsweredProof(
   }
   const assess = () => {
     const proofs = assessAcceptedProof(run, stage, members, reads)
-    // an unreadable workspace proves nothing, so it never voids an answer.
     const uncovered = proofs.filter(
-      (p) => p.change && (heads[p.memberKey] || p.reasons.includes('member_missing'))
+      (p) =>
+        p.change &&
+        (heads[p.memberKey] ||
+          p.reasons.includes('member_missing') ||
+          p.applicability === 'unavailable')
     )
     return { proofs, uncovered }
   }
   let { proofs, uncovered } = assess()
-  const refused = accepts && (moved.length > 0 || uncovered.length > 0)
+  // a workspace that can't be read or confirmed proves nothing, so it never voids an answer.
+  const refused =
+    accepts &&
+    (moved.length > 0 || uncovered.some(({ applicability }) => applicability !== 'unavailable'))
   if (refused) {
     // a refused answer covers nothing, so the replacement repeats everything it was asked about.
     decision.notApplied = true
     ;({ proofs, uncovered } = assess())
   }
-  storeProofs(run, proofs, nowIso)
+  storeProofs(run, proofs, members, nowIso)
   withdrawUnconfirmed(run, stage, answered, nowIso)
   if (!refused) {
     return 'applies'

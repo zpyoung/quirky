@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { projectGrants, type PluginProjectCatalog } from '../../shared/plugins/project-catalog'
 import { isQualifiedPluginKey } from '../../shared/plugins/plugin-manifest'
 import { parseWorkspaceKey } from '../../shared/workspace-scope'
+import type { ValidDiscoveredPlugin } from './plugin-discovery'
+import { projectOfWorktree } from './worktree-project'
 
 export type ProjectIdentities = Omit<
   PluginProjectCatalog,
@@ -19,10 +21,8 @@ export function worktreeProjectKey(
   catalog: Pick<ProjectIdentities, 'projects'>,
   tree: Pick<ProjectIdentities['worktrees'][number], 'repoId' | 'projectId'>
 ): string | undefined {
-  const owners = catalog.projects.filter(
-    (p) => p.sourceRepoIds.includes(tree.repoId) && (!tree.projectId || tree.projectId === p.id)
-  )
-  return owners.length === 1 ? `project:${owners[0]!.id}` : undefined
+  const owner = projectOfWorktree(catalog.projects, tree)
+  return owner && `project:${owner.id}`
 }
 
 export function readProjectGrants(value: string | undefined): Record<string, string[]> {
@@ -73,6 +73,49 @@ export function normalizeProjectGrants(value: unknown): Record<string, string[]>
   return grants
 }
 
+export type ProjectWithdrawals = Record<string, Record<string, number>>
+const withdrawalCounts = z.record(z.string(), z.int().nonnegative())
+
+export function normalizeProjectWithdrawals(value: unknown): ProjectWithdrawals {
+  const record = z.record(z.string(), z.unknown()).safeParse(value)
+  return Object.fromEntries(
+    Object.entries(record.data ?? {}).flatMap(([key, counts]) => {
+      const parsed = withdrawalCounts.safeParse(counts)
+      return parsed.success ? [[key, parsed.data]] : []
+    })
+  )
+}
+
+/** The settings that replace one plugin's grants, counting each project it loses. */
+export function projectGrantUpdate(
+  settings: { pluginProjectGrants?: unknown; pluginProjectWithdrawals?: unknown },
+  pluginKey: string,
+  keys: string[]
+): { pluginProjectGrants: Record<string, string[]>; pluginProjectWithdrawals: ProjectWithdrawals } {
+  const { [pluginKey]: held = [], ...others } = normalizeProjectGrants(settings.pluginProjectGrants)
+  const withdrawals = normalizeProjectWithdrawals(settings.pluginProjectWithdrawals)
+  const before = withdrawals[pluginKey] ?? {}
+  const lost = held.filter((key) => !keys.includes(key))
+  const counts = Object.fromEntries(lost.map((key) => [key, (before[key] ?? 0) + 1]))
+  return {
+    pluginProjectGrants: keys.length > 0 ? { ...others, [pluginKey]: keys } : others,
+    pluginProjectWithdrawals:
+      lost.length > 0 ? { ...withdrawals, [pluginKey]: { ...before, ...counts } } : withdrawals
+  }
+}
+
+/** Tells a plugin that starts reviewed work whether an approval is still the one it knew. */
+export function withdrawalsOf(
+  { pluginKey, manifest, projectScopes = [] }: ValidDiscoveredPlugin,
+  read: (() => ProjectWithdrawals) | undefined
+): Pick<PluginProjectCatalog, 'withdrawals'> {
+  if (manifest.requires?.['sessions.reviewedStart'] !== 1) {
+    return {}
+  }
+  const counts = read?.()[pluginKey] ?? {}
+  return { withdrawals: Object.fromEntries(projectScopes.map((key) => [key, counts[key] ?? 0])) }
+}
+
 export function approvedCatalog(
   input: ProjectIdentities,
   approved: string[]
@@ -99,15 +142,8 @@ export function approvedCatalog(
   }
   const worktrees = input.worktrees
     .filter((tree) => {
-      if (tree.projectId) {
-        return projects.some(
-          (p) => p.id === tree.projectId && p.sourceRepoIds.includes(tree.repoId)
-        )
-      }
-      return (
-        repos.has(tree.repoId) &&
-        input.projects.filter((p) => p.sourceRepoIds.includes(tree.repoId)).length === 1
-      )
+      const owner = worktreeProjectKey(input, tree)
+      return owner !== undefined && permitted.has(owner)
     })
     .map(({ id, repoId, projectId }) => ({ id, repoId, projectId }))
   const live = new Set([
@@ -142,6 +178,18 @@ export function projectWorkspaceIds(approved: PluginProjectCatalog, projectKey: 
         )
         .map((tree) => `worktree:${tree.id}`)
     : []
+}
+
+/** The project's repositories that no other project uses and whose every worktree is its own. */
+export function soleRepoIds(catalog: ProjectIdentities, projectKey: string): string[] {
+  const owner = catalog.projects.find((project) => `project:${project.id}` === projectKey)
+  return (owner?.sourceRepoIds ?? []).filter(
+    (repoId) =>
+      catalog.projects.every((p) => p === owner || !p.sourceRepoIds.includes(repoId)) &&
+      catalog.worktrees.every(
+        (tree) => tree.repoId !== repoId || worktreeProjectKey(catalog, tree) === projectKey
+      )
+  )
 }
 
 /** The workspace's place in a project the plugin was granted, or null when it is not in it. */

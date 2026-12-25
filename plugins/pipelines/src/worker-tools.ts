@@ -1,6 +1,7 @@
 import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { runsListParams } from './contracts/pipelines-exports-v1'
+import { rechecksReportParams, runsRechecksParams } from './contracts/pipelines-rechecks-v1'
 import type { RunHistoryStore } from './history/run-history'
 import { withoutReportIds } from './engine/reviewer-report-id'
 import { withStageCompletions } from './history/stage-completion'
@@ -11,218 +12,23 @@ import {
   oneOffLaunchState,
   presentOneOffStart
 } from './one-off/one-off-launch-state'
-import { createRequestScopePort } from './engine/scope-port'
-import { readStageWait } from './engine/stage-wait-status'
-import {
-  DEFINITION_CHANGE_TOOLS,
-  mayUseTool,
-  readDefinition,
-  runDefinitionChangeTool
-} from './worker-definition-tools'
+import { PIPELINE_TOOL_DEFINITIONS } from './pipeline-tool-definitions'
+import { mayUseTool, readDefinition, runDefinitionChangeTool } from './worker-definition-tools'
 import { advanceStageFromRequest } from './stage-advance-request'
-import { STAGE_BEHAVIOR_DEFINITION, readStageBehavior } from './stage-behavior'
+import { readStageBehavior } from './stage-behavior'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
+import { recheckPage } from './replay/recheck-records'
+import { recheckReport } from './replay/recheck-report'
+import {
+  readRunRecovery,
+  recoverRunFromRequest,
+  type RunRecoveryMemory
+} from './worker-run-recovery'
 import { reportedFindingSchema } from './replay/reported-findings'
 import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
 
-const LAUNCH_INPUT = {
-  type: 'string',
-  description:
-    'The launch ID from your brief, if it has one. A one-off stage agent cannot hand over without it.'
-}
-
 // these act for the owner, who is not held to a launch ID.
 const OWNER_CALLERS = new Set(['desktop', 'paired-device', 'avatar'])
-
-export const PIPELINE_TOOL_DEFINITIONS = [
-  {
-    name: 'definitions_list',
-    description:
-      'List pipeline definitions in the approved project, with the problems that stop an invalid one from starting.',
-    inputSchema: { type: 'object', properties: { includeArchived: { type: 'boolean' } } }
-  },
-  {
-    name: 'definitions_get',
-    description:
-      'Get a pipeline definition: its YAML, revision and problems, and an explanation with the agents, skills, commands, inputs and defaults it resolves to.',
-    inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } }
-  },
-  {
-    name: 'definitions_revisions',
-    description: 'List immutable revisions of a pipeline definition.',
-    inputSchema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } }
-  },
-  ...DEFINITION_CHANGE_TOOLS,
-  {
-    name: 'runs_list',
-    description: 'List pipeline runs and cost summaries.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        status: { type: 'string', enum: ['running', 'completed', 'stopped'] },
-        oneOffOnly: { type: 'boolean' }
-      }
-    }
-  },
-  {
-    name: 'runs_get',
-    description: 'Inspect stage timing, gate checks, decisions and cost breakdown of a run.',
-    inputSchema: {
-      type: 'object',
-      required: ['runId'],
-      properties: { runId: { type: 'string' } }
-    }
-  },
-  {
-    name: 'runs_apply',
-    description:
-      "Apply a pipeline to an active workstream. Set scopeId to the workstream's id. Reuse operationId when retrying.",
-    inputSchema: {
-      type: 'object',
-      required: ['operationId', 'scopeId', 'pipelineId'],
-      properties: {
-        operationId: { type: 'string' },
-        scopeId: {
-          type: 'string',
-          description:
-            "The workstream's id from quirky.workstreams workstreams_list or workstreams_show, not a workspace id."
-        },
-        pipelineId: { type: 'string' }
-      }
-    }
-  },
-  {
-    name: 'one_off_preflight',
-    description: 'Check workspace state, dirty files, live agents, and eligible pipelines.',
-    inputSchema: {
-      type: 'object',
-      required: ['workspaceId'],
-      properties: { workspaceId: { type: 'string' }, hostId: { type: 'string' } }
-    }
-  },
-  {
-    name: 'one_off_start',
-    description: 'Start a one-off pipeline run on an approved workspace.',
-    inputSchema: {
-      type: 'object',
-      required: ['operationId', 'workspaceId', 'pipelineId', 'goal'],
-      properties: {
-        operationId: { type: 'string' },
-        workspaceId: { type: 'string' },
-        hostId: { type: 'string' },
-        pipelineId: { type: 'string' },
-        goal: { type: 'string' }
-      }
-    }
-  },
-  {
-    name: 'stage_advance',
-    description: 'Request verification and advancement of the current pipeline stage.',
-    inputSchema: {
-      type: 'object',
-      required: ['runId', 'stageId'],
-      properties: {
-        runId: { type: 'string' },
-        stageId: { type: 'string' },
-        launch: LAUNCH_INPUT,
-        handoffNote: {
-          type: 'string',
-          description:
-            'What this stage produced, in a sentence or two. The owner reads it on the approval card.'
-        },
-        handoffId: {
-          type: 'string',
-          description:
-            'The handoffId your instructions gave you, if any. An agent that was replaced is told its result came too late.'
-        },
-        testCommand: {
-          type: 'string',
-          description:
-            "The command that runs only the reproduction test, from the repository root of a clean checkout without installed dependencies, so include any install step. Required with testFile when the stage's check is test-fails-now, such as Reproduce, or when it is fails-at-base-passes-now and no earlier stage locked a test."
-        },
-        testFile: {
-          type: 'string',
-          description:
-            "The reproduction test file's path from the repository root. Quirky keeps a copy, so later checks run this version."
-        },
-        memberKey: {
-          type: 'string',
-          description: 'The workspace that holds the test, when the workstream has several.'
-        }
-      }
-    }
-  },
-  {
-    name: 'stage_verdict',
-    description:
-      "Record a reviewer's pass or fail for a stage whose gate is a review, such as Tech spec or Review, then call stage_advance. Only the reviewer records it, never the agent that wrote the work. Commit the reviewed work first: a pass counts for each workspace's current commit and is void once it changes.",
-    inputSchema: {
-      type: 'object',
-      required: ['runId', 'stageId', 'status', 'summary'],
-      properties: {
-        runId: { type: 'string' },
-        stageId: { type: 'string' },
-        launch: LAUNCH_INPUT,
-        status: { type: 'string', enum: ['pass', 'fail'] },
-        summary: { type: 'string', description: 'What the reviewer found, in a sentence or two.' },
-        findings: {
-          type: 'array',
-          items: {
-            anyOf: [
-              { type: 'string' },
-              {
-                type: 'object',
-                required: ['id'],
-                additionalProperties: false,
-                properties: {
-                  id: {
-                    type: 'string',
-                    description:
-                      'Letters, digits and : . _ - only. Use the same id when the problem is still there in a later review.'
-                  },
-                  title: { type: 'string' },
-                  expected: { type: 'string', description: 'What should happen.' },
-                  observed: { type: 'string', description: 'What happens instead.' },
-                  reproduction: { type: 'string', description: 'How to see it.' },
-                  evidence: { type: 'string', description: 'Files, lines or output that show it.' },
-                  criterion: {
-                    type: 'string',
-                    description: 'ID of the approved requirement it breaks, if any.'
-                  }
-                }
-              }
-            ]
-          },
-          description:
-            'The problems found, for a fail: short names, or objects with what was expected and seen.'
-        },
-        memberKey: {
-          type: 'string',
-          description: 'Only this workspace of the workstream. Leave out to cover all of them.'
-        },
-        reviewedCommit: {
-          type: 'string',
-          description:
-            'The full ID of the commit you reviewed, for one Git workspace. A pass is void if the workspace has moved on from it.'
-        },
-        handoffId: {
-          type: 'string',
-          description: 'The handoffId your instructions gave you, if any.'
-        }
-      }
-    }
-  },
-  STAGE_BEHAVIOR_DEFINITION,
-  {
-    name: 'runs_stop',
-    description: 'Stop an active pipeline or one-off run.',
-    inputSchema: {
-      type: 'object',
-      required: ['runId'],
-      properties: { runId: { type: 'string' } }
-    }
-  }
-]
 
 export async function dispatchPipelineTools(
   context: Context,
@@ -235,6 +41,7 @@ export async function dispatchPipelineTools(
       history: RunHistoryStore,
       projectKey: string
     ) => Promise<void>
+    recovery: RunRecoveryMemory
   }
 ) {
   const req = z
@@ -250,7 +57,7 @@ export async function dispatchPipelineTools(
       skill: {
         name: 'quirky-pipelines',
         instructions:
-          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. To change a definition, read it with definitions_get, then call definitions_save, definitions_archive or definitions_restore with that revision: the owner sees the exact change and approves it. If it is refused as stale, read it again and prepare the change from the new version. A saved change is in Pipelines, under Library, by the pipeline's name. To explain a run, read its stages, checks and reasons with runs_get, and never guess what it doesn't say. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. A reviewer can read cited evidence of what the work changed with stage_behavior; it is optional and decides nothing. When a stage's check is test-fails-now, such as Reproduce in Bug fix, pass the reproduction test to stage_advance as testCommand and testFile. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
+          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. To change a definition, read it with definitions_get, then call definitions_save, definitions_archive or definitions_restore with that revision: the owner sees the exact change and approves it. If it is refused as stale, read it again and prepare the change from the new version. A saved change is in Pipelines, under Library, by the pipeline's name. To explain a run, read its stages, checks and reasons with runs_get, and never guess what it doesn't say. Its recovery part says why the run is waiting: use runs_recover to check an item again, and leave what needs a person to the owner. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. A reviewer can read cited evidence of what the work changed with stage_behavior; it is optional and decides nothing. When a stage's check is test-fails-now, such as Reproduce in Bug fix, pass the reproduction test to stage_advance as testCommand and testFile. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
       },
       tools: PIPELINE_TOOL_DEFINITIONS.filter((tool) => mayUseTool(context, tool.name))
     }
@@ -295,16 +102,43 @@ export async function dispatchPipelineTools(
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
         await deps.syncProjectUsage(context, history, projectKey)
         const runId = z.string().parse(args.runId)
-        const run = opened.runs.getRun(projectKey, runId)
+        const { run, wait, recovery } = await readRunRecovery(
+          context,
+          opened.runs,
+          projectKey,
+          runId,
+          deps.recovery,
+          'tool'
+        )
         const detail = withStageCompletions(history.getRunDetail(projectKey, runId), run)
         return {
           ok: true,
           value: detail && {
             ...detail,
             launch: oneOffLaunchState(opened.runs, run),
-            wait: await readStageWait(createRequestScopePort(context), run)
+            wait,
+            recovery
           }
         }
+      }
+      case 'runs_rechecks': {
+        const query = runsRechecksParams.parse(args)
+        const run = opened.runs.getRun(projectKey, query.runId)
+        return run
+          ? {
+              ok: true,
+              value: recheckPage(
+                run,
+                opened.runs.replay.ledger.records(projectKey, run.runId),
+                query.cursor
+              )
+            }
+          : { ok: false, code: 'not_found', message: 'There is no such run in this project.' }
+      }
+      case 'rechecks_report': {
+        const { runIds } = rechecksReportParams.parse(args)
+        await deps.syncProjectUsage(context, history, projectKey)
+        return { ok: true, value: recheckReport(opened.runs, projectKey, runIds) }
       }
       case 'runs_apply': {
         const input = z
@@ -415,9 +249,28 @@ export async function dispatchPipelineTools(
         const { engine } = buildRuntimeCoordinators(context, opened)
         return {
           ok: true,
-          value: await engine.stopRun(projectKey, z.string().parse(args.runId), 'stopped')
+          value: await engine.stopRun(
+            projectKey,
+            z.string().parse(args.runId),
+            'stopped',
+            z.number().int().positive().optional().parse(args.expectedRevision)
+          )
         }
       }
+      case 'runs_recover':
+        return args.action === 'cancel'
+          ? { ok: false, code: 'use_runs_stop', message: 'Use runs_stop to stop this run.' }
+          : {
+              ok: true,
+              value: await recoverRunFromRequest(
+                context,
+                opened,
+                projectKey,
+                args,
+                deps.recovery,
+                'tool'
+              )
+            }
       default:
         return { ok: false, code: 'unknown_tool', message: `Unknown tool: ${String(req.name)}` }
     }

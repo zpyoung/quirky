@@ -3,6 +3,7 @@
 
 import { randomUUID } from 'node:crypto'
 import type { Socket } from 'node:net'
+import { DEFAULT_CARD_MODE } from '../../../shared/harness-bridge/card-mode'
 import {
   HARNESS_BRIDGE_LIMITS,
   HARNESS_BRIDGE_VERSIONS,
@@ -27,6 +28,7 @@ import {
   type HostModuleCall,
   type PiToolReport
 } from './host-module'
+import { modulesToTell, saysTheSame, type ToldModules } from './told-modules'
 
 const HELLO_TIMEOUT_MS = 10_000
 const CONNECT_DEADLINE_MS = 10_000
@@ -38,8 +40,8 @@ type Connection = {
   peer: JsonlRpcPeer
   helloTimer: ReturnType<typeof setTimeout>
   hello: HarnessHello | null
-  /** Set once welcome: the modules the extension was last told are on. */
-  modules: ReadonlySet<string> | null
+  /** Set once welcome: what the extension was last told. */
+  told: ToldModules | null
 }
 
 export class HarnessBridge {
@@ -66,27 +68,35 @@ export class HarnessBridge {
     this.welcomeWhenKnown()
   }
 
-  /** The person turned modules on or off. */
+  /** The person turned modules on or off, or set one differently. */
   modulesChanged(): void {
     const enabled = this.options.enabled()
     this.stopModules((id) => !enabled.has(id))
+    this.tellModules()
+  }
+
+  private tellModules(): void {
     const { connection } = this
-    if (!connection?.hello || !connection.modules) {
+    if (!connection?.hello || !connection.told) {
       return
     }
-    const before = connection.modules
-    const modules = this.modulesOn(connection.hello)
-    if (modules.length === before.size && modules.every((id) => before.has(id))) {
+    const { on: before } = connection.told
+    const told = modulesToTell(this.options, connection.hello)
+    if (saysTheSame(told, connection.told)) {
       return
     }
-    connection.modules = new Set(modules)
-    this.send(connection, { type: 'modules', scope: this.options.scope, modules })
-    this.reconcile(connection, new Set(modules.filter((id) => !before.has(id))))
+    connection.told = told
+    const { on, settings } = told
+    const { scope } = this.options
+    this.send(connection, { type: 'modules', scope, modules: [...on], settings })
+    this.reconcile(connection, new Set([...on].filter((id) => !before.has(id))))
   }
 
   /** Pi began an agent run, which the host records under `turnId`. */
   runStarted(turnId: string | null): void {
     this.turns.started(turnId)
+    // Whether the chat can show a card may only be known by now.
+    this.tellModules()
   }
 
   /** The agent run goes on under another turn. */
@@ -103,10 +113,19 @@ export class HarnessBridge {
   toolReported(report: PiToolReport, turnId: string | null): void {
     const enabled = this.options.enabled()
     for (const { contract, toolReported } of this.options.modules) {
-      if (enabled.has(contract.id) && this.connection?.modules?.has(contract.id)) {
-        const note: HostModuleCall['note'] = (text) => this.options.onNote?.(contract.id, text)
+      if (enabled.has(contract.id) && this.connection?.told?.on.has(contract.id)) {
+        const note: HostModuleCall['note'] = (text, how) =>
+          this.options.onNote?.(contract.id, text, how)
         toolReported?.(report, { turnId, note })
       }
+    }
+  }
+
+  /** A person decided about the project's knowledge; `waiting` proposals still wait for one. */
+  knowledgeDecided(waiting: number): void {
+    for (const id of this.connection?.told?.on ?? []) {
+      const module = this.module(id)
+      module?.knowledgeDecided?.(waiting, this.moduleCall(module))
     }
   }
 
@@ -127,7 +146,7 @@ export class HarnessBridge {
     )
     const helloTimer = setTimeout(() => this.refuse(connection, 'invalid-hello'), HELLO_TIMEOUT_MS)
     helloTimer.unref()
-    const connection: Connection = { socket, peer, helloTimer, hello: null, modules: null }
+    const connection: Connection = { socket, peer, helloTimer, hello: null, told: null }
     if (this.connection) {
       this.refuse(connection, 'already-connected')
     } else {
@@ -210,8 +229,8 @@ export class HarnessBridge {
     if (this.connection !== connection || connection.socket.writableEnded) {
       return
     }
-    const { modules } = connection
-    if (!modules) {
+    const { told } = connection
+    if (!told) {
       const hello = connection.hello ? null : harnessHelloSchema.safeParse(record)
       if (!hello?.success) {
         this.refuse(connection, 'invalid-hello')
@@ -234,7 +253,7 @@ export class HarnessBridge {
     } else if (frame.data.type === 'reply') {
       this.commandAnswered(frame.data)
     } else {
-      void this.answer(connection, modules, frame.data)
+      void this.answer(connection, told.on, frame.data)
     }
   }
 
@@ -266,7 +285,7 @@ export class HarnessBridge {
   /** Waits for Pi to name its session, so an extension that is quicker can't vouch for itself. */
   private welcomeWhenKnown(): void {
     const { connection, sessionFile } = this
-    if (!connection?.hello || connection.modules || sessionFile === null) {
+    if (!connection?.hello || connection.told || sessionFile === null) {
       return
     }
     const { hello } = connection
@@ -285,23 +304,18 @@ export class HarnessBridge {
     }
     clearTimeout(this.absence)
     this.refused = false
-    const modules = this.modulesOn(hello)
-    connection.modules = new Set(modules)
+    connection.told = modulesToTell(this.options, hello)
+    const { on, settings } = connection.told
     this.send(connection, {
       type: 'welcome',
       version,
       scope: this.options.scope,
-      modules,
+      modules: [...on],
+      settings,
       limits: HARNESS_BRIDGE_LIMITS
     })
     this.options.onConnected?.(hello.reason)
-    this.reconcile(connection, connection.modules)
-  }
-
-  private modulesOn(hello: HarnessHello): string[] {
-    return [...this.options.enabled()].filter(
-      (id) => hello.modules.includes(id) && this.module(id) !== undefined
-    )
+    this.reconcile(connection, on)
   }
 
   private module(id: string): HostHarnessModule | undefined {
@@ -385,7 +399,8 @@ export class HarnessBridge {
     const added = this.options.records.addEvent(
       this.options.scope.session,
       { id, module: module.contract.id, name, turnId, payload },
-      module.contract.keepLatest?.[name]
+      module.contract.keepLatest?.[name],
+      event.join
     )
     switch (added) {
       case 'stored':
@@ -413,9 +428,9 @@ export class HarnessBridge {
 
   private moduleCall(
     { contract }: HostHarnessModule,
-    turnId: string | null,
-    run: number | null,
-    signal: AbortSignal
+    turnId: string | null = null,
+    run: number | null = null,
+    signal: AbortSignal = new AbortController().signal
   ): HostModuleCall {
     const { records, scope, capabilities, views, runBoundary } = this.options
     return {
@@ -425,8 +440,10 @@ export class HarnessBridge {
       turnOf: (known) => this.turns.rememberedTurnOf(known, signal),
       checks: this.options.checks?.() ?? null,
       runBoundary: runBoundary ?? null,
+      knowledge: this.options.knowledge?.() ?? null,
       capabilities: capabilities ?? null,
       views: views?.() ?? null,
+      cards: this.options.settings?.().present.cards ?? DEFAULT_CARD_MODE,
       toolStarted: (toolCallId) => this.tools.whenStarted(toolCallId),
       reported: (name, schema) =>
         records.eventPayloads(scope.session, contract.id, name).map((value) => schema.parse(value)),
@@ -436,7 +453,7 @@ export class HarnessBridge {
           { id: randomUUID(), module: contract.id, name, params: command.params.parse(params) },
           run
         ),
-      note: (text) => this.options.onNote?.(contract.id, text)
+      note: (text, how) => this.options.onNote?.(contract.id, text, how)
     }
   }
 
@@ -451,7 +468,7 @@ export class HarnessBridge {
       log('A harness command could not be stored, so it was not sent')
       return
     }
-    if (this.connection?.modules) {
+    if (this.connection?.told) {
       this.deliver(this.connection, command, run)
     }
     this.reportUnconfirmed()

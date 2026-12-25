@@ -23,8 +23,13 @@ import { showSingleFlightOpenDialog } from '../ipc/single-flight-open-dialog'
 import { PluginCaptures } from '../plugins/plugin-captures'
 import { capturesOwner } from '../plugins/plugin-captures-owner'
 import { PluginProjectActivity } from '../plugins/plugin-project-activity'
+import { loopStartsOwner } from '../plugins/plugin-loop-starts-owner'
 import { projectActivityOwner } from '../plugins/plugin-project-activity-owner'
 import { PluginService } from '../plugins/plugin-service'
+import { snapshotWorkspaceResolver } from '../plugins/plugin-snapshot-workspace'
+import { workspaceTabsOwner, type FindOrOpenPage } from '../plugins/plugin-workspace-tabs-owner'
+import { whenBrowserMainWindowReady } from '../browser/browser-main-window-readiness'
+import { findOrCreateBrowserTabInRenderer } from '../runtime/browser/browser-tab-renderer-create'
 import { PluginMarketplaceService } from '../plugins/plugin-marketplace-service'
 import { PluginMarketplaceInstaller } from '../plugins/plugin-marketplace-installer'
 import { PluginBundledBootstrapCoordinator } from '../plugins/plugin-bundled-bootstrap-coordinator'
@@ -98,6 +103,14 @@ function fileReferenceDesktop(
   }
 }
 
+/** Leaves time for the rest of a command when the window is closed or still starts. */
+const PAGE_WINDOW_WAIT_MS = 3000
+
+const pageInWindow: FindOrOpenPage = async (request) => {
+  const window = await whenBrowserMainWindowReady(PAGE_WINDOW_WAIT_MS)
+  return window && findOrCreateBrowserTabInRenderer(window, request)
+}
+
 function pluginCaptures(
   runtime: QuirkyRuntimeService,
   profileDirectory: string,
@@ -145,6 +158,9 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
       ...ownerOptions.fileReferences,
       desktop: fileReferenceDesktop(runtime)
     },
+    workspaceTabs: workspaceTabsOwner(runtime, snapshotWorkspaceResolver(store, runtime), {
+      page: pageInWindow
+    }),
     executionSnapshots: executionSnapshotsOwner(
       store,
       runtime,
@@ -161,6 +177,9 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
         sendToPluginWindow('plugins:openProjectActivity', target)
       )
     }),
+    loopStarts: loopStartsOwner(runtime, (target) =>
+      sendToPluginWindow('plugins:openLoopDraft', target)
+    ),
     ownerApprovalsPort: pluginApprovalAttention(runtime, ownerApprovals),
     workflows: pluginWorkflowPorts(runtime),
     subscribeToPullRequests: (observe) =>

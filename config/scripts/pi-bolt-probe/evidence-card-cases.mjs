@@ -7,7 +7,15 @@ import path from 'node:path'
 import { FILES } from './check-plan-cases.mjs'
 import { inTurn } from './coding-report-checks.mjs'
 import { eventually } from './harness-bridge-host.mjs'
-import { answers, leftNothing, receiptIn, texts, told, views } from './present-report-checks.mjs'
+import {
+  answers,
+  leftNothing,
+  offered,
+  receiptIn,
+  texts,
+  told,
+  views
+} from './present-report-checks.mjs'
 
 const ON = { modules: ['check-plan', 'present'], allowUntested: true }
 export const PROGRESS = { template: 'progress.v1', title: 'Fixing the retry' }
@@ -40,16 +48,23 @@ const cardSays = (chat, ...words) =>
     return view && words.every((word) => said(view).includes(word) && text.includes(word)) && view
   })
 
-/** Reads the newest card until told to stop: when each revision was first seen, and what it said. */
+/**
+ * Reads the newest card until told to stop: what each revision said, and the times it was written
+ * between. It is newer than the start of the last read without it, and older than the read with it.
+ */
 function watchCard(chat) {
   const seen = []
   let watching = true
+  let notBefore = performance.now()
   const done = (async () => {
     while (watching) {
+      const asked = performance.now()
       const view = (await cards(chat)).at(-1)
       if (view && view.version !== seen.at(-1)?.version) {
-        seen.push({ version: view.version, at: performance.now(), text: said(view) })
+        const { version } = view
+        seen.push({ version, notBefore, notAfter: performance.now(), text: said(view) })
       }
+      notBefore = asked
       await new Promise((resolve) => setTimeout(resolve, 10))
     }
   })()
@@ -60,13 +75,14 @@ function watchCard(chat) {
   }
 }
 
-/** Two writes a second at most, give or take how often this looks. */
+/** Two writes a second at most. A slow read widens the times it saw, so only a real rush fails. */
 function assertPaced(seen) {
-  seen.forEach(({ version, at }, index) => {
+  seen.forEach(({ version, notAfter }, index) => {
     const before = seen[index - 1]
     if (before) {
       assert.equal(version, before.version + 1, 'every revision was seen')
-      assert.ok(at - before.at > 450, `revision ${version} came ${at - before.at} ms after`)
+      const apart = notAfter - before.notBefore
+      assert.ok(apart > 450, `revision ${version} came at most ${apart} ms after`)
     }
   })
 }
@@ -351,14 +367,14 @@ export const evidenceCardCases = [
     }
   },
   {
-    title: 'without a host that can show views a progress card becomes an ordinary answer',
+    title: 'without a host that can show views no progress card is offered',
     chat: { showsViews: false },
-    reply: inTurn({ track: [shows(PROGRESS, 'card')] }),
+    reply: inTurn({}),
     async run(chat) {
       await chat.decide('extension', ON)
       await chat.start()
-      await answers(chat, 'track')
-      assert.match(told(chat, 'card').text, /ordinary text instead/)
+      await answers(chat)
+      assert.ok(chat.requests().length > 0 && !chat.requests().some(offered))
       await leftNothing(chat)
     }
   },

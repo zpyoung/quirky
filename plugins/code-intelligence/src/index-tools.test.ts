@@ -108,9 +108,13 @@ it('answers only the project the host checked for this caller', async () => {
     'match_observations',
     'stop_observations',
     'erase_observations',
+    'list_scenarios',
+    'trace_requirements',
+    'propose_mapping',
     'cited_summary'
   ])
   const context = host.context(directory)
+  expect(await run(list, host.context(directory, 'avatar'))).toEqual(await run(list))
   await expect(run(list, host.context(directory, 'plugin'))).rejects.toThrow('scope_denied')
   await expect(run({ ...list, projectKey: 'project:p2' })).rejects.toThrow('scope_denied')
   const both = { kind: 'desktop' as const, subject: 'test', projectKeys: ['project:p1', 'x'] }

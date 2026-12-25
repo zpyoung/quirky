@@ -1,7 +1,11 @@
 import type { ContextRequestReport } from '../../../shared/chat-context/chat-context'
 import { PINNED_CONTEXT_CONTRACT } from '../../../shared/harness-bridge/harness-module-contracts'
 import type { ChatContext } from '../../native-chat/chat-context/chat-context'
-import type { EffectiveContext } from '../../native-chat/chat-context/effective-context'
+import type {
+  EffectiveContext,
+  KnowledgeCandidate
+} from '../../native-chat/chat-context/effective-context'
+import { KNOWLEDGE_ID_PREFIX } from '../../../shared/project-knowledge/project-knowledge'
 import {
   defineHostModule,
   hostEvent,
@@ -20,9 +24,15 @@ function requestNote(report: ContextRequestReport, context: EffectiveContext): s
   const leftOut = context.entries.filter(({ reason }) => reason === 'over-budget').length
   const tooLarge = context.entries.filter(({ reason }) => reason === 'too-large').length
   const waiting = context.entries.filter(({ reason }) => reason === 'suggested').length
+  const learned = report.entries.filter(({ id }) => id.startsWith(KNOWLEDGE_ID_PREFIX)).length
+  const pinned = report.entries.length - learned
+  const held = [
+    ...(pinned > 0 || learned === 0 ? [counted(pinned, 'pinned item')] : []),
+    ...(learned > 0 ? [`${counted(learned, 'item')} of project knowledge`] : [])
+  ].join(' and ')
   const sent =
     report.copies > 0
-      ? `The last request held ${counted(report.entries.length, 'pinned item')}, about ${report.parts.pinned} tokens.`
+      ? `The last request held ${held}, about ${report.parts.pinned} tokens.`
       : 'The last request held no pinned items.'
   const quiet = report.copies === 0 && context.text === null && waiting + tooLarge === 0
   return quiet
@@ -40,18 +50,20 @@ function requestNote(report: ContextRequestReport, context: EffectiveContext): s
 export function pinnedContextModule(chatContext: ChatContext): HostHarnessModule {
   const effective = (
     { scope }: HostModuleCall,
-    room: { windowTokens: number | null; conversationTokens: number | null }
+    room: { windowTokens: number | null; conversationTokens: number | null },
+    knowledge: readonly KnowledgeCandidate[] = []
   ): EffectiveContext =>
-    chatContext.effective({ session: scope.session, workspace: scope.workspace }, room)
+    chatContext.effective({ session: scope.session, workspace: scope.workspace }, room, knowledge)
   return defineHostModule(PINNED_CONTEXT_CONTRACT, {
     requests: {
-      effective: hostRequest(requests.effective, (room, call) => {
-        const { text, entries } = effective(call, room)
+      effective: hostRequest(requests.effective, async (room, call) => {
+        const selected = (await call.knowledge?.selected()) ?? []
+        const { text, entries, knowledge } = effective(call, room, selected)
         return {
           text,
-          entries: entries
-            .filter(({ included }) => included)
-            .map(({ id, revision }) => ({ id, revision }))
+          entries: [...entries.filter(({ included }) => included), ...knowledge].map(
+            ({ id, revision }) => ({ id, revision })
+          )
         }
       })
     },

@@ -102,6 +102,8 @@ export class StructuredAgentSessionHost {
   private readonly chatRecords = createHostChatRecords(() => this.deps)
   /** What `agentSession.context` reads and changes. */
   readonly chatContext = this.chatRecords.chatContext
+  /** What `agentSession.knowledge` reads and changes. */
+  readonly projectKnowledge = this.chatRecords.projectKnowledge
   /** What each chat's changes still need checked. */
   readonly checkPlan = this.chatRecords.checkPlan
   /** What `agentSession.turnRevert` calls. */

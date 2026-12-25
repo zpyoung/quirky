@@ -1,7 +1,9 @@
-import { flowInput, type FlowInput, type FlowResult } from './flow/flow-contract'
+import type { ProjectCatalog } from '@quirky/plugin-sdk'
+import { flowInput, impactInput, type FlowInput, type FlowResult } from './flow/flow-contract'
 import type { FlowBudgetOptions } from './flow/flow-budget'
 import { readFlow, type FlowOperation } from './flow/flow-queries'
 import type { Observations } from './observation/observations'
+import type { MappingStore } from './mapping/mapping-store'
 import { approvalOf } from './project-approval'
 import type { IndexContext } from './refresh/index-context'
 import type { IndexRequest } from './refresh/index-request'
@@ -13,20 +15,32 @@ export type OpenIndex = {
   sessions: RefreshSessions
   /** Recorded spans, with an approval, a retention and a file of their own. */
   observations: Observations
+  /** Links from approved scenarios to code. Null when their file can't be read or is newer. */
+  mappings: MappingStore | null
   /** Limits for one question, and the signal that ends it with the plugin. */
   budget?: FlowBudgetOptions
 }
 
-/** Removes what a withdrawn grant no longer covers. */
+/** Removes what a withdrawn grant no longer covers, and says what the others do. */
 export function purgeUngranted(
-  { store, observations }: Pick<OpenIndex, 'store' | 'observations'>,
-  approval: Approval
-): void {
+  { store, observations, mappings }: Pick<OpenIndex, 'store' | 'observations' | 'mappings'>,
+  catalog: ProjectCatalog
+): Approval {
+  const approval = approvalOf(catalog)
   store.purge(approval)
   observations.purge(approval)
+  // A detached project keeps its decisions. Nobody sees them until it is attached again.
+  mappings?.purge(catalog.approved)
+  return approval
 }
 
-const CONSUMERS: ReadonlySet<string> = new Set(['plugin', 'desktop', 'local-cli', 'paired-device'])
+const CONSUMERS: ReadonlySet<string> = new Set([
+  'plugin',
+  'desktop',
+  'local-cli',
+  'paired-device',
+  'avatar'
+])
 
 /** The one project a caller may ask about. */
 export function projectOf({ invocation }: IndexContext): string {
@@ -48,9 +62,9 @@ export function questionOf(context: IndexContext, open: OpenIndex) {
       budget,
       status: (request: IndexRequest) => sessions.status(context, request),
       async confirm(workspaceId: string) {
-        const approval = approvalOf(await context.projects.catalog())
-        if (!approval.get(projectKey)?.has(workspaceId)) {
-          purgeUngranted(open, approval)
+        const catalog = await context.projects.catalog()
+        if (!approvalOf(catalog).get(projectKey)?.has(workspaceId)) {
+          purgeUngranted(open, catalog)
           throw new Error('scope_denied')
         }
       }
@@ -64,11 +78,10 @@ export async function grantedIndex(
   open: () => Promise<OpenIndex>
 ): Promise<OpenIndex> {
   const projectKey = projectOf(context)
-  const approval = approvalOf(await context.projects.catalog())
+  const catalog = await context.projects.catalog()
   const index = await open()
   // Before the check, so a call that comes too late still removes what it can't read any more.
-  purgeUngranted(index, approval)
-  if (!approval.has(projectKey)) {
+  if (!purgeUngranted(index, catalog).has(projectKey)) {
     throw new Error('scope_denied')
   }
   return index
@@ -91,7 +104,7 @@ export async function provideFlow(
   open: () => Promise<OpenIndex>
 ): Promise<FlowResult> {
   projectOf(context)
-  const input = flowInput.safeParse(raw)
+  const input = (operation === 'change_impact' ? impactInput : flowInput).safeParse(raw)
   if (!input.success) {
     throw new Error('invalid_argument')
   }

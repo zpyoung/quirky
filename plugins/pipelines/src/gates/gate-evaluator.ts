@@ -8,7 +8,12 @@ import type {
 } from '@quirky/plugin-sdk'
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
-import type { MemberGateCheckResult, PipelineRunRecord, StageRunState } from '../engine/run-state'
+import type {
+  MemberGateCheckResult,
+  PipelineRunRecord,
+  StageDecisionKind,
+  StageRunState
+} from '../engine/run-state'
 import { evaluateReviewerGateMembers } from './reviewer-gate'
 import {
   checkCouldNotRun,
@@ -42,6 +47,8 @@ export type GateEvaluationSummary = {
   prUrl?: string | null
   /** Set when a passing gate found nothing to check, so the stage is skipped. */
   skipReason?: string
+  /** Asks the owner with this kind of card in place of the usual one. */
+  askAs?: StageDecisionKind
 }
 
 /**
@@ -55,7 +62,9 @@ export async function evaluateStageGate(
   stage: PipelineStage,
   stageState: StageRunState,
   members: readonly ScopeMember[],
-  ports: GateExecutionPorts
+  ports: GateExecutionPorts,
+  /** Workspaces whose locked test is already known to fail at the base. */
+  provenBases: ReadonlySet<string> = new Set()
 ): Promise<GateEvaluationSummary> {
   const at = ports.nowIso?.() ?? new Date().toISOString()
 
@@ -92,7 +101,7 @@ export async function evaluateStageGate(
     return evaluateReviewerGateMembers(run, stageState, members, scopedPorts.readWorkspaceState, at)
   }
 
-  return evaluateEvidenceGate(run, stage, stageState, members, scopedPorts, at)
+  return evaluateEvidenceGate(run, stage, stageState, members, scopedPorts, at, provenBases)
 }
 
 async function evaluateEvidenceGate(
@@ -101,7 +110,8 @@ async function evaluateEvidenceGate(
   stageState: StageRunState,
   members: readonly ScopeMember[],
   ports: GateExecutionPorts,
-  at: string
+  at: string,
+  provenBases: ReadonlySet<string>
 ): Promise<GateEvaluationSummary> {
   if (stage.gate.kind !== 'evidence') {
     return { outcome: 'failed', results: [], degradedReasons: [], reason: 'Invalid gate kind' }
@@ -204,7 +214,7 @@ async function evaluateEvidenceGate(
     }
 
     // Base check for fails-at-base-passes-now using isolated baseRef snapshot + locked test overlay.
-    if (gate.check === 'fails-at-base-passes-now') {
+    if (gate.check === 'fails-at-base-passes-now' && !provenBases.has(member.memberKey)) {
       const baseRef =
         stageState.startingCommitByMember[member.memberKey] ?? stageState.lockedTest!.commitOid
       const baseRun = await ports.runSnapshot({

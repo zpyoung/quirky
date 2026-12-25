@@ -1,4 +1,10 @@
 import {
+  approvedRequirementsListParams,
+  approvedRequirementsListResult,
+  approvedRequirementsReadParams,
+  approvedRequirementsReadResult
+} from './approved-requirements'
+import {
   captureConfirmParams,
   captureConfirmResult,
   captureOpenParams,
@@ -55,11 +61,19 @@ import {
   reviewNoteStatusParams,
   reviewNoteStatusResult
 } from './review-notes'
+import {
+  workspaceTabsFindParams,
+  workspaceTabsFindResult,
+  workspaceTabsOpenParams,
+  workspaceTabsOpenResult,
+  workspaceTabsStartTerminalParams,
+  workspaceTabsStartTerminalResult
+} from './workspace-tabs'
 import { hostMethod } from './host-method-definition'
 
 /**
- * Reads of a project's source and what happens in it, references to what is in it and notes on it.
- * None runs anything or edits a file.
+ * Reads of a project's source and what happens in it, references to what is in it, notes on it and
+ * tabs that show it. None runs a command or edits a file.
  */
 export const workspaceSourceMethods = [
   hostMethod(
@@ -197,5 +211,40 @@ export const workspaceSourceMethods = [
     false,
     reviewNoteStatusParams,
     reviewNoteStatusResult
+  ),
+  hostMethod(
+    'approvedRequirements.list',
+    'approvedRequirements:read',
+    false,
+    approvedRequirementsListParams,
+    approvedRequirementsListResult
+  ),
+  hostMethod(
+    'approvedRequirements.read',
+    'approvedRequirements:read',
+    false,
+    approvedRequirementsReadParams,
+    approvedRequirementsReadResult
+  ),
+  hostMethod(
+    'workspaceTabs.find',
+    'workspaceTabs:open',
+    false,
+    workspaceTabsFindParams,
+    workspaceTabsFindResult
+  ),
+  hostMethod(
+    'workspaceTabs.open',
+    'workspaceTabs:open',
+    true,
+    workspaceTabsOpenParams,
+    workspaceTabsOpenResult
+  ),
+  hostMethod(
+    'workspaceTabs.startTerminal',
+    'workspaceTabs:open',
+    true,
+    workspaceTabsStartTerminalParams,
+    workspaceTabsStartTerminalResult
   )
 ]

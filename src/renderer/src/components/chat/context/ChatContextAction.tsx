@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useReducer, useState } from 'react'
 import { Pin } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -6,34 +6,27 @@ import {
   SheetContent,
   SheetDescription,
   SheetHeader,
-  SheetTitle
+  SheetTitle,
+  SheetTrigger
 } from '@/components/ui/sheet'
 import { translate } from '@/i18n/i18n'
 import { useStructuredAgentSessionLaunchDraft } from '@/lib/structured-agent-session-launch-registry'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/structured-agent-session-host-capability'
 import { useHostStructuredAgent } from '@/runtime/use-host-structured-agent'
 import { AGENT_SESSION_CONTEXT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session-runtime-capabilities'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
 import { ChatContextCost } from './ChatContextCost'
 import { ChatContextEntries } from './ChatContextEntries'
 import { ChatContextGoalForm, ChatContextPinForm } from './ChatContextForms'
 import { ChatContextRequests } from './ChatContextRequests'
+import { ProjectKnowledge } from './ProjectKnowledge'
 import { problemWords, standingWords } from './chat-context-words'
 import { useChatContext } from './use-chat-context'
+import type { InspectedChat } from './use-chat-inspection'
 
-type Chat = {
-  target: RuntimeClientTarget
-  sessionId: string
-  /** Changes when a turn starts or ends, which is when the last request does. */
-  turn: string
-}
+type Chat = Pick<InspectedChat, 'target' | 'sessionId' | 'turn'>
 
-function ChatContextInspector({ target, sessionId, turn }: Chat): React.JSX.Element {
-  const { context, failed, changing, problem, reload, change } = useChatContext(
-    target,
-    sessionId,
-    turn
-  )
+function ChatContextInspector(chat: InspectedChat): React.JSX.Element {
+  const { context, failed, changing, problem, reload, change } = useChatContext(chat)
   const retry = (
     <div role="alert" className="flex items-center justify-between gap-2 text-xs">
       <span className="text-destructive">{problemWords('not-reached')}</span>
@@ -102,21 +95,24 @@ export function ChatContextAction({
   )
   const draft = useStructuredAgentSessionLaunchDraft(chat.sessionId)
   const [open, setOpen] = useState(false)
+  // Pins and project knowledge share the room of a request, so a change to one can move the other.
+  const [changes, changed] = useReducer((count: number) => count + 1, 0)
   if (driver !== 'pi-rpc' || draft) {
     return null
   }
   return (
     <Sheet open={open} onOpenChange={setOpen}>
-      <Button
-        type="button"
-        variant="ghost"
-        size="xs"
-        title={translate('components.chat.context.open', 'Pin context and see what was sent')}
-        onClick={() => setOpen(true)}
-      >
-        <Pin aria-hidden="true" />
-        {translate('components.chat.context.button', 'Context')}
-      </Button>
+      <SheetTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          title={translate('components.chat.context.open', 'Pin context and see what was sent')}
+        >
+          <Pin aria-hidden="true" />
+          {translate('components.chat.context.button', 'Context')}
+        </Button>
+      </SheetTrigger>
       <SheetContent side="right" className="sm:max-w-md">
         <SheetHeader>
           <SheetTitle>{translate('components.chat.context.title', 'Pinned context')}</SheetTitle>
@@ -130,7 +126,8 @@ export function ChatContextAction({
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-4 scrollbar-sleek">
           {support === 'supported' ? (
             <>
-              <ChatContextInspector {...chat} />
+              <ChatContextInspector {...chat} changes={changes} changed={changed} />
+              <ProjectKnowledge {...chat} changes={changes} changed={changed} />
               <ChatContextCost {...chat} />
             </>
           ) : (

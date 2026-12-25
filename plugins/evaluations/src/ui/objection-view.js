@@ -208,7 +208,7 @@ function historySection({ statements }, { t, values }) {
             .map((item) => [
               values.time(item.at),
               said(item),
-              item.by,
+              values.person(item.by),
               prose(item.note),
               item.evidence
                 ? el(

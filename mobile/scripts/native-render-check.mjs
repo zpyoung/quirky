@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const PACKAGE = 'com.zpyoung.quirky.mobile'
+const APP_NAME = 'Quirky'
 const DUMP = '/sdcard/render-check.xml'
 const [scene, apk, outDir] = process.argv.slice(2)
 if (!scene || !apk || !outDir) {
@@ -102,11 +103,15 @@ function tapAt([x, y]) {
   adb('shell', 'input', 'tap', String(Math.round(x)), String(Math.round(y)))
 }
 
-/** Closes Android's dialog about a hung launcher. The app's own would be a finding, so it stays. */
-function closeLauncherDialog(nodes) {
+/** Closes Android's dialog about another app that hung, which covers the scene. This app's own would
+ *  be a finding, so it stays. */
+function closeOtherAppDialog(nodes) {
   const close = nodes.find((node) => isNamed(node, 'Close app') && node.center)
-  if (close && shows(nodes, "Pixel Launcher isn't responding")) {
-    console.log('closed the dialog about the launcher')
+  const hung = nodes
+    .map(({ text }) => /^(.+) isn't responding$/.exec(text)?.[1])
+    .find((name) => name !== undefined)
+  if (close && hung && hung !== APP_NAME && hung !== PACKAGE) {
+    console.log(`closed the dialog about ${hung}`)
     tapAt(close.center)
   }
 }
@@ -124,7 +129,7 @@ async function waitFor(wanted, { scrolls = 0, timeoutMs = 60_000, found = shows 
     if (Date.now() > deadline) {
       throw new Error(`not on screen: ${JSON.stringify(missing)}`)
     }
-    closeLauncherDialog(current.nodes)
+    closeOtherAppDialog(current.nodes)
     if (scrolled < scrolls) {
       scroll()
       scrolled += 1
