@@ -7,8 +7,10 @@ import {
   closeFolder,
   forgetOpeningFolders,
   openAttemptFolders,
-  openFolders
+  openFolders,
+  spentWithoutResult
 } from './attempt-folders'
+import { ATTEMPT_FOLDER } from './attempt-folder-record'
 import { loadRecording, recordedOrdinals } from './attempt-recording'
 import { openRecordedFixture, type RecordedFixture } from './recorded-experiment.fixture'
 import { buildTrialSchedule } from './trial-schedule'
@@ -75,6 +77,8 @@ it('opens an attempt again under a new ID when a crash left its folder half made
   expect(open.map(({ phase }) => phase)).toEqual(['open', 'open', 'open', 'open'])
   expect(open.map(({ workspaceId }) => workspaceId)).not.toContain(left.workspaceId)
   expect(open.map(({ operationId }) => operationId)).toContain(left.operationId)
+  // Nobody could work in it, so it cost nothing.
+  expect(spentWithoutResult(store, id)).toBe(0)
   await Promise.all(open.map(({ workspaceId }) => closeFolder(store, workspaceId)))
 })
 
@@ -172,4 +176,33 @@ it('keeps an amount that nobody knows unknown', async () => {
     environment: null
   })
   await Promise.all(folders.map(({ workspaceId }) => closeFolder(store, workspaceId)))
+})
+
+it('adds up what folders without a result cost, and knows no total once one is unknown', async () => {
+  const { store, id, folders, take } = await openOne()
+  const [first, second, third, last] = folders
+  await take(first)
+  expect(spentWithoutResult(store, id)).toBe(0)
+  await closeFolder(store, second.workspaceId, 300_000)
+  await rm(third.path ?? '', { recursive: true })
+  await expect(take(third)).rejects.toThrow('folder_missing')
+  expect(spentWithoutResult(store, id)).toBe(550_000)
+  await closeFolder(store, last.workspaceId)
+  expect(spentWithoutResult(store, id)).toBeNull()
+})
+
+it('calls the cost of a folder that an earlier version closed unknown', async () => {
+  const { store, id, folders } = await openOne()
+  const [first, ...rest] = folders
+  const key = {
+    projectKey: store.projectKey,
+    kind: ATTEMPT_FOLDER,
+    stateId: first.workspaceId
+  }
+  const { path: _path, workspaceId: _workspaceId, ...folder } = first
+  const state = { ...folder, phase: 'missing' }
+  const revision = store.records.state(key)?.revision ?? 0
+  store.records.saveState(key, revision, { state, isOpen: false, at: Date.now() })
+  expect(spentWithoutResult(store, id)).toBeNull()
+  await Promise.all(rest.map(({ workspaceId }) => closeFolder(store, workspaceId, 0)))
 })

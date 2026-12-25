@@ -52,13 +52,17 @@ function evidenceText({ t }, { nature, origin }) {
   return t(nature === 'simulated' ? 'tradeoffs.simulated' : `tradeoffs.${origin}`)
 }
 
-function workName(context, { taskClass, risk }) {
-  const { t } = context
-  return t('tradeoffs.work', {
-    task: taskClass ? known(context, `task.${taskClass}`, taskClass) : t('unknown'),
-    risk: risk ? known(context, `level.${risk}`, risk) : t('unknown')
+/** A kind of task or a risk that this panel doesn't know goes by its ID. */
+export const taskName = (context, taskClass) =>
+  taskClass ? known(context, `task.${taskClass}`, taskClass) : context.t('unknown')
+export const riskName = (context, risk) =>
+  risk ? known(context, `level.${risk}`, risk) : context.t('unknown')
+
+const workName = (context, { taskClass, risk }) =>
+  context.t('tradeoffs.work', {
+    task: taskName(context, taskClass),
+    risk: riskName(context, risk)
   })
-}
 
 function casesText({ t }, { partition, dataset }) {
   const name = t(`partition.${partition}`)
@@ -352,7 +356,7 @@ function resultSection(context, data, result) {
   const { metrics, row } = data
   const { experimentId, coverage, constraints, reasons, intendedChange } = result
   return el(
-    'div',
+    'section',
     { class: 'stage' },
     facts([
       [t('time'), values.time(result.decidedAt)],
