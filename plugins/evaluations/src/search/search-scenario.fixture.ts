@@ -286,7 +286,7 @@ export class SearchDriver {
   }
 
   stop(now = 10): void {
-    this.send({ type: 'cancel', now })
+    this.send({ type: 'cancel', reason: 'cancelled', now })
   }
 
   freeze(now = 11): string[] {

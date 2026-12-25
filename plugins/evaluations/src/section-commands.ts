@@ -4,6 +4,8 @@ import { changeExperiments, readExperiments } from './experiments/experiment-com
 import { experimentSteps } from './experiments/experiment-steps'
 import { deleteAnalyses } from './proposals/analysis-deletion'
 import { changeFrontiers, readFrontiers } from './search/frontier-commands'
+import { changeSearches, readSearches } from './search/search-commands'
+import { searchSteps } from './search/search-steps'
 import type { EvaluationsDb } from './store/evaluations-db'
 
 /** Checks its own input and gives reasons through `answer`. */
@@ -40,7 +42,10 @@ const WORKER_SECTIONS: readonly WorkerSection[] = [
     commands: { 'experiments.read': readExperiments, 'experiments.act': changeExperiments },
     step: experimentSteps
   },
-  // Place for searches: `searches.read`, `searches.act` and their step.
+  {
+    commands: { 'searches.read': readSearches, 'searches.act': changeSearches },
+    step: searchSteps
+  },
   { commands: { 'frontiers.read': readFrontiers, 'frontiers.act': changeFrontiers } },
   // Place for proposals: `proposals.read`, `proposals.act`, the tools for agents and their step.
   { deleteMadeFromRuns: deleteAnalyses }

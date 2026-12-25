@@ -52,6 +52,7 @@ import {
   isHardStop,
   plannedAttemptSchema,
   withAttempt,
+  type CancelReason,
   type PlannedAttempt,
   type SearchAttempt,
   type SearchState
@@ -63,7 +64,7 @@ export type SearchEvent =
   | { type: 'record-usage'; operationId: string; usage: OperationUsage; now: number }
   /** Stops the search if one of its rules says so. */
   | { type: 'check-stop'; now: number }
-  | { type: 'cancel'; now: number }
+  | { type: 'cancel'; reason: CancelReason; now: number }
   | { type: 'freeze'; shortlistId: string; now: number }
 
 /** What goes into the stored state, which could not be loaded again with anything else. */
@@ -268,12 +269,12 @@ const checkStop: Handler<'check-stop'> = ({ objective }, state, { now }) => {
   return reason ? accept(beginStop(state, reason), [reason]) : accept(state)
 }
 
-const cancelSearch: Handler<'cancel'> = (_inputs, state) => {
-  if (state.stopReason?.code === 'cancelled') {
+const cancelSearch: Handler<'cancel'> = (_inputs, state, { reason }) => {
+  if (state.stopReason?.code === reason) {
     return replay(state)
   }
   return state.phase === 'searching' || state.phase === 'stopping'
-    ? accept(beginStop(state, decisionReason('cancelled', state.searchId)))
+    ? accept(beginStop(state, decisionReason(reason, state.searchId)))
     : refuse(state, 'search_ended', state.phase)
 }
 

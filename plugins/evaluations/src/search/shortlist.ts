@@ -3,9 +3,11 @@ import {
   type BudgetQuality,
   type BudgetSummary
 } from '@quirky/plugin-sdk/budget-reservations'
+import { canonicalDigest } from '../evidence/canonical-digest'
 import {
   configurationDigest,
   decisionReason,
+  type CandidateRef,
   type DecisionReason
 } from '../evidence/evidence-records'
 import {
@@ -25,6 +27,35 @@ import {
 } from './search-state'
 
 /** The best first, then supported gains, then possible ones, each in planned order. */
+export function shortlistCandidates(
+  objective: SearchObjective,
+  state: SearchState
+): CandidateRef[] {
+  const attempts = scoredAttempts(state)
+  const ranking = rankCandidates(objective, state.baselineScore, attempts)
+  return attempts
+    .flatMap(({ attemptId, candidate }) => {
+      const ranked = ranking.candidates.get(attemptId)
+      return candidate && ranked?.isWorthValidating
+        ? [
+            {
+              candidate,
+              rank: ranked.standing === 'best' ? 0 : ranked.hasSupportedGain ? 1 : 2
+            }
+          ]
+        : []
+    })
+    .sort((left, right) => left.rank - right.rank)
+    .slice(0, objective.shortlistLimit)
+    .map(({ candidate }) => candidate)
+}
+
+/** Names what a freeze would keep, so that a person freezes only what was on the screen. */
+export function shortlistDigest(objective: SearchObjective, state: SearchState): string {
+  const candidates = state.shortlist?.candidates ?? shortlistCandidates(objective, state)
+  return canonicalDigest('shown-shortlist', [state.objectiveDigest, candidates])
+}
+
 export function freezeShortlist(input: {
   objective: SearchObjective
   state: SearchState
@@ -39,23 +70,7 @@ export function freezeShortlist(input: {
   if (objectiveDigest !== state.objectiveDigest) {
     return { ok: false, reasons: [decisionReason('objective_changed', objective.id)] }
   }
-  const attempts = scoredAttempts(state)
-  const ranking = rankCandidates(objective, state.baselineScore, attempts)
-  const eligible = attempts.flatMap(({ attemptId, candidate }) => {
-    const ranked = ranking.candidates.get(attemptId)
-    return candidate && ranked?.isWorthValidating
-      ? [
-          {
-            candidate,
-            rank: ranked.standing === 'best' ? 0 : ranked.hasSupportedGain ? 1 : 2
-          }
-        ]
-      : []
-  })
-  const candidates = eligible
-    .sort((left, right) => left.rank - right.rank)
-    .slice(0, objective.shortlistLimit)
-    .map(({ candidate }) => candidate)
+  const candidates = shortlistCandidates(objective, state)
   return candidates.length === 0
     ? { ok: false, reasons: [decisionReason('no_eligible_candidate', state.searchId)] }
     : {

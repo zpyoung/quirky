@@ -8,7 +8,7 @@ import { readableRecords, readableSeal } from '../records/readable-records.fixtu
 import { EvaluationsDb } from '../store/evaluations-db'
 import { deliver, scoreOf, ScriptedSearch, simulated } from './scripted-search.fixture'
 import { searchRequestSchema } from './search-ports'
-import { advanceSearch, cancelSearch, createSearch } from './search-runner'
+import { advanceSearch, cancelSearch, createSearch, freezeSearch } from './search-runner'
 import {
   artifact,
   BASELINE,
@@ -18,6 +18,7 @@ import {
   type Result
 } from './search-scenario.fixture'
 import { searchStateSchema } from './search-state'
+import { shortlistDigest } from './shortlist'
 
 const PROJECT = 'folder:/work'
 const POLL_MS = 15_000
@@ -65,15 +66,18 @@ type Setup = {
 
 let operations = 0
 
+const objectiveOf = ({ objective, limits }: Setup) =>
+  objectiveWith({ ...objective, limits: { ...LIMITS, ...limits } })
+
 function open(ports: ScriptedSearch, setup: Setup = {}) {
-  const { objective, limits, policy, operationId = `open-${(operations += 1)}` } = setup
+  const { policy, operationId = `open-${(operations += 1)}` } = setup
   return createSearch(
     records,
     ports,
     {
       projectKey: PROJECT,
       operationId,
-      objective: objectiveWith({ ...objective, limits: { ...LIMITS, ...limits } }),
+      objective: objectiveOf(setup),
       baselineArtifact: BASELINE,
       policy: { ...RUNNING_POLICY, ...policy },
       baselineScore: setup.baselineScore ?? simulated(BASELINE_SCORE)
@@ -89,20 +93,27 @@ function start(setup: Setup = {}) {
     throw new Error(opened.reasons.map(({ code }) => code).join())
   }
   const { key } = opened
+  const state = () => searchStateSchema.parse(records.state(key)?.state)
+  const shownDigest = () => shortlistDigest(objectiveOf(setup), state())
+  const freezeAsPerson = (store = records) =>
+    state().phase === 'stopped' && freezeSearch(store, ports, key, shownDigest(), ports.now)
   let steps = 0
-  const advance = (store = records) => {
+  const advance = async (store = records) => {
     steps += 1
     // no real time passes, so a test timeout couldn't end a loop that waits for nothing
     if (steps > 5_000) {
       throw new Error('search_still_waiting')
     }
-    return advanceSearch(store, ports, key, { now: () => ports.now, deadline: Infinity })
+    try {
+      return await advanceSearch(store, ports, key, { now: () => ports.now, deadline: Infinity })
+    } finally {
+      freezeAsPerson(store)
+    }
   }
   const wait = (ms = POLL_MS) => {
     ports.now += ms
     return advance()
   }
-  const state = () => searchStateSchema.parse(records.state(key)?.state)
   return {
     key,
     ports,
@@ -312,7 +323,7 @@ describe('a request without an answer', () => {
     const { ports, key } = search
     failOnce(search, 'draft:start', 'lose-request')
     await search.advance()
-    expect(cancelSearch(records, ports, key, ports.now)).toMatchObject({ ok: true })
+    expect(cancelSearch(records, ports, key, 'cancelled', ports.now)).toMatchObject({ ok: true })
     await search.wait(MINUTE)
     await search.wait(3 * MINUTE)
     expect(ports.worker.starts).toEqual([])
@@ -440,7 +451,7 @@ describe('limits and stopping', () => {
     await expect(search.wait()).rejects.toThrow('bounds_not_enforced')
     expect(search.attempts()).toMatchObject([{ state: 'scored' }])
     expect(ports.worker.runs.size).toBe(1)
-    cancelSearch(records, ports, key, ports.now)
+    cancelSearch(records, ports, key, 'cancelled', ports.now)
     await search.finish()
     expect(outcomeOf(search)).toMatchObject({ drafts: 1, checks: 1, shortlist: [0] })
   })
@@ -491,8 +502,10 @@ describe('limits and stopping', () => {
       ...(index === 1 ? { durationMs: FOREVER, costMicros: 30 } : {})
     })
     await search.until(() => ports.worker.starts.length === 2)
-    cancelSearch(records, ports, key, ports.now)
-    expect(cancelSearch(records, ports, key, ports.now)).toMatchObject({ replayed: true })
+    cancelSearch(records, ports, key, 'cancelled', ports.now)
+    expect(cancelSearch(records, ports, key, 'cancelled', ports.now)).toMatchObject({
+      replayed: true
+    })
     await search.finish()
     expect(ports.working()).toBe(0)
     expect(outcomeOf(search)).toMatchObject({
@@ -523,6 +536,59 @@ describe('limits and stopping', () => {
     expect(search.state().shortlist).toEqual(shortlist)
     expect(outcomeOf(search)).toMatchObject({ drafts: 2, checks: 1, spend: [200, 0] })
     expect(search.codes()[1]).toEqual(['result_after_stop'])
+  })
+})
+
+describe('the shortlist', () => {
+  /** Without the person who freezes it in the other tests. */
+  const untilStopped = async (search: Search) => {
+    const { ports, key } = search
+    const clock = { now: () => ports.now, deadline: Infinity }
+    while (search.state().phase !== 'stopped') {
+      ports.now += POLL_MS
+      await advanceSearch(records, ports, key, clock)
+    }
+    return () => advanceSearch(records, ports, key, clock)
+  }
+  const freeze = ({ ports, key }: Search, digest: string) =>
+    freezeSearch(records, ports, key, digest, ports.now)
+
+  it('waits for a person, who freezes only what was shown, and never changes after that', async () => {
+    const search = start()
+    expect(freeze(search, shortlistDigest(objectiveOf({}), search.state()))).toBe(false)
+    const advance = await untilStopped(search)
+    expect(await advance()).toBe('waiting')
+    expect(search.state()).toMatchObject({ phase: 'stopped', shortlist: null })
+    expect(freeze(search, 'something else')).toBe(false)
+    expect(search.state().shortlist).toBeNull()
+
+    const shown = shortlistDigest(objectiveOf({}), search.state())
+    expect(freeze(search, shown)).toBe(true)
+    const { shortlist } = search.state()
+    expect(search.shortlist()).toEqual([2])
+    search.ports.now += HOUR
+    expect(freeze(search, shown)).toBe(true)
+    expect(await advance()).toBe('closed')
+    expect(search.state().shortlist).toEqual(shortlist)
+  })
+
+  it('drops a check that is under way when the cases change', async () => {
+    const search = start()
+    const { scorer } = search.ports
+    const usual = scorer.scriptOf
+    scorer.scriptOf = (request, given, index) => ({
+      ...usual(request, given, index),
+      ...(index === 1 ? { durationMs: FOREVER } : {})
+    })
+    await search.until(() => scorer.starts.length === 2)
+    cancelSearch(records, search.ports, search.key, 'cases_changed', search.ports.now)
+    await search.finish()
+    expect(search.state().stopReason).toMatchObject({ code: 'cases_changed' })
+    expect(outcomeOf(search)).toMatchObject({
+      drafts: 2,
+      states: ['scored:best', 'discarded:null'],
+      shortlist: [0]
+    })
   })
 })
 
@@ -753,7 +819,8 @@ describe('opening a search', () => {
 
   it('refuses what the services can not promise', () => {
     expect(codes({})).toEqual([])
-    expect(codes({ baselineScore: BASELINE_SCORE })).toEqual(['measured_search_unavailable'])
+    expect(codes({ baselineScore: BASELINE_SCORE })).toEqual(['nature_mismatch'])
+    expect(codes({}, ({ scorer }) => (scorer.nature = 'measured'))).toEqual(['nature_mismatch'])
     expect(codes({}, ({ scorer }) => (scorer.enforcesLimits = false))).toEqual([
       'bounds_not_enforced'
     ])

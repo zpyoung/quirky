@@ -81,6 +81,7 @@ export class ScriptedService<Request extends SearchRequest, Output> implements S
   Request,
   Output
 > {
+  nature: DevelopmentScore['nature'] = 'simulated'
   enforcesLimits = true
   /** Stops are accepted, but the work goes on. */
   ignoresStops = false
