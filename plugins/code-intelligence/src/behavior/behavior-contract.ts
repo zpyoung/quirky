@@ -4,7 +4,7 @@ import { flowInput, flowResult, flowSite, stepStatus } from '../flow/flow-contra
 import { relativePath } from '../refresh/index-view'
 
 /** Raise the number when the same two indexes would give other changes or IDs. */
-export const COMPARER = 'behavior-diff@1'
+export const COMPARER = 'behavior-diff@2'
 
 const { index, requireCurrent, cursor } = flowInput.shape
 const count = z.int().nonnegative()

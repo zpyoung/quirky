@@ -103,7 +103,7 @@ export async function behaviorChanges(
   }
   const policies: Record<SideName, RetryPolicy[]> = { before: [], after: [] }
   for (const side of ['before', 'after'] as const) {
-    const finder = new RetryPolicies(sides[side].modules, readers[side])
+    const finder = new RetryPolicies(sides[side].modules, readers[side], budget)
     for (const pair of modules) {
       await budget.breathe()
       const module = pair[side]

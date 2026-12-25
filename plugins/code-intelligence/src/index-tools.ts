@@ -31,6 +31,7 @@ import { THIS_HOST, type IndexRequest } from './refresh/index-request'
 import { indexView, relativePath } from './refresh/index-view'
 import type { IndexStore } from './store/index-store'
 import { factsOutline } from './store/module-shards'
+import { namesItsBase } from './refresh/saved-view'
 import { answerSummary } from './summary-provider'
 import { summaryInput } from './summary/summary-contract'
 
@@ -319,7 +320,7 @@ export async function runTool(
   const indexRequest = (input: z.output<(typeof inputs)['index_status']>): IndexRequest | null => {
     const { tree, base, overlays } = input
     const buffers = new Set(overlays.map(({ relativePath: path }) => path))
-    return (tree === 'base') === (base !== undefined) &&
+    return namesItsBase({ tree, base }) &&
       (tree === 'working' || overlays.length === 0) &&
       buffers.size === overlays.length
       ? { ...input, projectKey }

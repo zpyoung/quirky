@@ -10,7 +10,7 @@ import { failureInput } from '../failure/failure-contract'
 import { relativePath } from '../refresh/index-view'
 
 /** Raise the number when the same index would give other proposals or IDs. */
-export const PROPOSER = 'failure-checks@1'
+export const PROPOSER = 'failure-checks@2'
 
 const { index, start, target, fault, requireCurrent, depth } = failureInput.shape
 

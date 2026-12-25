@@ -8,6 +8,7 @@ import {
   SOURCE_EXCERPT_MAX_LINES,
   SourceExcerptSchema
 } from '../../../shared/behavior-review/source-excerpt'
+import { turnBehaviorAnswer } from '../../../shared/behavior-review/turn-behavior-answer'
 import {
   AGENT_SESSION_TURN_BEHAVIOR_METHOD,
   AGENT_SESSION_TURN_SOURCE_METHOD,
@@ -41,15 +42,9 @@ export async function readTurnBehavior(
       ...ask
     })
   )
-  if (!reply.success) {
-    return { state: 'unavailable', reason: 'failed' }
-  }
-  const { pair: answered, behavior } = reply.data
-  return reply.data.turnId === turnId &&
-    answered?.fromTree === pair?.fromTree &&
-    answered?.toTree === pair?.toTree
-    ? behavior
-    : null
+  return reply.success
+    ? turnBehaviorAnswer({ turnId, pair }, reply.data)
+    : { state: 'unavailable', reason: 'failed' }
 }
 
 /** Lines of a file as the turn found or left it; null when the host can't show them. */

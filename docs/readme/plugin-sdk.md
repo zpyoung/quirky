@@ -1248,7 +1248,8 @@ files as a turn started or left them. The host passes a `pin` in a request to a 
 `quirky.host` as a consumer. Open it with `{ tree: 'pinned', pin }`. A pin works only for the project and
 workspace it was made for, and no plugin can make one. The same tree always has the same pin, so an
 index of it can be reused. `headCommit` and `baseCommit` are null, because HEAD doesn't identify a
-pinned tree. A plain folder inside a repository can have one too.
+pinned tree. A plain folder inside a repository can have one too. So can a
+repository inside the workspace; its paths start at the workspace's root.
 
 A pin that is foreign, invented or whose tree Git has removed answers `pin_unavailable`. So does
 every pin after the host restarts, until the host makes it again.
