@@ -982,12 +982,21 @@ capability. Without it, a missing checklist says nothing about the chat's checks
 - `requirements.coverage` is `none` when nothing gave Quirky approved requirements, and `last-known`
   when their source can't answer. `impact` is `unknown` when Quirky can't tell what changed, and then
   every check is listed.
+- `correction` says how the one automatic correction of the chat's last request went, once its turn
+  has ended. `passed` means that the checks it was for pass on the final files and no other fails. It
+  is missing when Quirky didn't decide about one, and on an older host.
 - It says nothing about whether to deliver. Whatever owns delivery reads the results and decides.
 
 An extension reads both through the `check-plan` module. `request('checklist', {})` returns the list,
 and `request('check-evidence', { checkId })` returns one check's `expected` bindings and recorded
 `results` for `assessCheckResult`. Its `tests-linked` report names test files the agent wrote. That
 can add a check the repository permits, never a command, a status or a permission.
+
+The `check-correction` module asks `request('decide', { costMicros })` as a run is about to end. The
+answer is `correct`, with the `message` to continue on and an `operationId`, or `finish` with a
+`reason`. A `correct` answer uses up the request's allowance before it is sent, so asking again gives
+`finish` with that `operationId`. Never send a `message` twice. Report `started` once the model gets
+it, or `withdrawn` if a stop or a message of the person came first.
 
 ### Current producers
 
