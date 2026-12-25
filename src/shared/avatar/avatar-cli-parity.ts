@@ -130,6 +130,7 @@ export const AVATAR_CLI_PARITY: Readonly<Record<string, AvatarCliParityEntry>> =
   'notifications list': { verb: 'notification.list' },
   open: { excluded: 'local-admin' },
   'open-url': { excluded: 'gui' },
+  'observe *': { excluded: 'user-only' },
   'orchestration *': { excluded: 'local-admin' },
   'orchestration dispatch': { verb: 'orchestration.run' },
   'orchestration dispatch-show': { verb: 'orchestration.read' },

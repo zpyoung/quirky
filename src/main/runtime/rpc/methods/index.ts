@@ -77,6 +77,7 @@ import { STRUCTURED_AGENT_SESSION_SUBAGENT_TRANSCRIPT_METHODS } from './structur
 import { MANAGED_RUNTIME_INSTALL_METHODS } from './managed-runtime-install'
 import { AGENT_CLI_UPDATE_METHODS } from './agent-cli-update'
 import { LEDGER_METHODS } from './ledger'
+import { TRACE_OBSERVATION_METHODS } from './trace-observation'
 import { AGENT_LAUNCH_METHODS } from './agent-launch'
 import { AGENT_SEND_WAIT_METHODS } from './agent-send-wait'
 import { ASK_METHODS } from './fork-ask-question-tool/ask'
@@ -114,6 +115,7 @@ const SESSION_AND_AGENT_METHOD_GROUPS = [
   QUIRKYD_TERMINAL_CENSUS_METHODS,
   AI_VAULT_METHODS,
   LEDGER_METHODS,
+  TRACE_OBSERVATION_METHODS,
   ASK_METHODS,
   HEIMDALL_METHODS,
   LOOPS_METHODS,

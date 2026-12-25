@@ -892,6 +892,14 @@ import {
   TerminalUpdateViewport
 } from './terminal-viewport-schemas-params'
 import {
+  TraceObservationEnableParams,
+  TraceObservationIngestParams,
+  TraceObservationOpenParams,
+  TraceObservationReadParams,
+  TraceObservationScopeParams,
+  TraceObservationStatusParams
+} from './trace-observation-params'
+import {
   UnsavedTextAnswerParams,
   UnsavedTextOpenFilesParams,
   UnsavedTextSubscribeParams
@@ -1940,6 +1948,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.restartSevered': TerminalDaemonRestartSeveredParams,
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
+  'traceObservation.enable': TraceObservationEnableParams,
+  'traceObservation.erase': TraceObservationScopeParams,
+  'traceObservation.ingest': TraceObservationIngestParams,
+  'traceObservation.open': TraceObservationOpenParams,
+  'traceObservation.read': TraceObservationReadParams,
+  'traceObservation.status': TraceObservationStatusParams,
+  'traceObservation.stop': TraceObservationScopeParams,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,
