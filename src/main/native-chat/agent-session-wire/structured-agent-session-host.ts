@@ -550,6 +550,10 @@ export class StructuredAgentSessionHost {
   readView = async (sessionId: string, input: VisualViewInput) =>
     this.visuals.read((await this.lifetime.conversation(sessionId)).journal, input)
 
+  /** One chat's reports, for the host's own modules; no client can reach them. */
+  reportViews = (sessionId: string) =>
+    this.visuals.reportViews(sessionId, () => this.conversationJournal(sessionId))
+
   /** A chat's journal, opened at rest when closed: where consults and pings write their items. */
   conversationJournal = async (sessionId: string) =>
     (await this.lifetime.conversation(sessionId)).journal
