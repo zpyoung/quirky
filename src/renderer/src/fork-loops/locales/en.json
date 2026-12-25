@@ -403,7 +403,10 @@
           "aboveZero": "Enter a number above 0.",
           "healthy": "Enter a lower limit, an upper limit or both.",
           "confirmReadings": "Enter a whole number from 1 to 10.",
-          "recoverySamples": "Enter a whole number from 1 to 100."
+          "recoverySamples": "Enter a whole number from 1 to 100.",
+          "worseIterations": "Enter a whole number from 0 to 100.",
+          "zeroOrMore": "Enter a whole number, 0 or more.",
+          "oneOrMore": "Enter a whole number, 1 or more."
         },
         "mode": {
           "label": "Mode",
@@ -803,7 +806,10 @@
           "finalCost": "Cost (USD)",
           "budgetHostTooOld": "This host's Quirky version can't keep part of a limit back. Update Quirky on the host.",
           "recovery": "Go back to an earlier result",
-          "recoveryReason": "Not available yet. You can't turn this on for a loop here."
+          "maxResets": "Most fresh starts",
+          "maxResetsHint": "Empty is no limit.",
+          "maxConcurrency": "Most work at once",
+          "maxConcurrencyHint": "Empty allows 1, or every competing approach."
         },
         "suggest": {
           "setting": {
@@ -1395,6 +1401,18 @@
             "endedLater": "Its agent was only ended later, so its files weren't used.",
             "quirkyStopped": "Quirky stopped while it worked."
           }
+        },
+        "recovery": {
+          "off": "Never",
+          "ask": "Ask me first",
+          "automatic": "Go back without asking",
+          "hint": "When iterations end worse than the best result.",
+          "worseIterations": "Worse iterations allowed in a row",
+          "hostTooOld": "This host's Quirky version can't go back to an earlier result. Update Quirky on the host.",
+          "unreadable": "This version of Quirky can't show when this loop goes back to an earlier result. Edit that in a newer Quirky. Saving here leaves it as it is.",
+          "askBeforeReset": "Ask me before a fresh session",
+          "askBeforeResetHint": "The loop pauses before it ends a session that is stuck.",
+          "resetHostTooOld": "This host's Quirky version can't ask before a fresh session. Update Quirky on the host."
         }
       }
     }

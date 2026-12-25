@@ -17,6 +17,7 @@ import type { LoopAgentPlan } from '../../../../shared/fork-loops/loop-agent-pla
 import type { LoopCheckpointPolicy } from '../../../../shared/fork-loops/loop-checkpoint-policy'
 import type { LoopRaceConfig } from '../../../../shared/fork-loops/loop-race-config'
 import { LoopRubricSchema, type LoopRubric } from '../../../../shared/fork-loops/loop-rubric'
+import type { LoopConfig } from '../../../../shared/fork-loops/loop-types'
 import {
   canProveQueueItems,
   draftLines,
@@ -29,7 +30,8 @@ import {
 } from './adaptive-draft-state'
 import { agentPlanFrom } from './agent-plan-draft'
 import { raceConfigFrom } from './race-draft'
-import { checkpointsFrom, tradeoffsFrom } from './tradeoffs-from-draft'
+import { checkpointsFrom } from './recovery-choice'
+import { tradeoffsFrom } from './tradeoffs-from-draft'
 
 const DEFAULT_TIMEOUT_SECONDS = 300
 const RUBRIC_ID = 'loop-rubric'
@@ -46,6 +48,8 @@ const FIELD_ERROR_BY_PATH: Record<string, AdaptiveFieldError> = {
   'objective.healthy.max': 'healthy',
   'objective.sampleEveryMinutes': 'sampleEveryMinutes',
   'objective.recovery.consecutiveSamples': 'recoverySamples',
+  maxResets: 'maxResets',
+  maxConcurrency: 'maxConcurrency',
   'finalChecks.costUsd': 'finalCheckCostUsd',
   'finalChecks.activeMinutes': 'finalCheckMinutes'
 }
@@ -56,16 +60,17 @@ type StoredGoal = {
   checkpoints?: LoopCheckpointPolicy
   agents?: LoopAgentPlan
   race?: LoopRaceConfig
+  resetApproval?: LoopConfig['resetApproval']
 }
 
 export type AdaptiveBuild =
   | {
       adaptive: AdaptiveLoopConfig
       budget?: LoopBudgetConfig
-      /** Only for a goal with trade-offs; any other leaves the loop's own policy as it is. */
       checkpoints?: LoopCheckpointPolicy
       agents?: LoopAgentPlan
       race?: LoopRaceConfig
+      resetApproval?: LoopConfig['resetApproval']
     }
   | { errors: ReadonlySet<AdaptiveFieldError> }
 
@@ -377,9 +382,18 @@ function budgetFrom(
 ): LoopBudgetConfig | undefined {
   const costUsd = optionalNumber(draft.finalCheckCostUsd)
   const activeMinutes = optionalNumber(draft.finalCheckMinutes)
-  const { finalChecks: _finalChecks, ...kept } = stored ?? {}
+  const maxResets = optionalNumber(draft.maxResets)
+  const maxConcurrency = optionalNumber(draft.maxConcurrency)
+  const {
+    finalChecks: _finalChecks,
+    maxResets: _maxResets,
+    maxConcurrency: _maxConcurrency,
+    ...kept
+  } = stored ?? {}
   const budget: LoopBudgetConfig = {
     ...kept,
+    ...(maxResets === undefined ? {} : { maxResets }),
+    ...(maxConcurrency === undefined ? {} : { maxConcurrency }),
     ...(costUsd === undefined && activeMinutes === undefined
       ? {}
       : {
@@ -419,10 +433,13 @@ export function adaptiveConfigFromDraft(
     ...(constraints.length > 0 ? { constraints } : {})
   }
   const budget = budgetFrom(draft, stored.budget, errors)
-  const checkpoints =
-    tradeoffMetrics(objective).length > 0 ? checkpointsFrom(draft, stored.checkpoints) : undefined
-  if (checkpoints === null) {
-    errors.add('keepOutputs')
+  const kept = checkpointsFrom(
+    draft,
+    stored.checkpoints,
+    draft.goal === 'improve' && draft.tradeoffs.length > 0
+  )
+  if ('errors' in kept) {
+    kept.errors.forEach((error) => errors.add(error))
   }
   const agentPlan = agentPlanFrom(draft.agents, stored.agents)
   const issues = AdaptiveLoopConfigSchema.safeParse(adaptive).error?.issues ?? []
@@ -443,7 +460,8 @@ export function adaptiveConfigFromDraft(
     : {
         adaptive,
         ...(budget ? { budget } : {}),
-        ...(checkpoints ? { checkpoints } : {}),
+        ...('checkpoints' in kept && kept.checkpoints ? { checkpoints: kept.checkpoints } : {}),
+        ...(draft.asksBeforeReset ? { resetApproval: stored.resetApproval ?? 'ask' } : {}),
         ...('plan' in agentPlan && agentPlan.plan ? { agents: agentPlan.plan } : {}),
         ...('race' in raced && raced.race ? { race: raced.race } : {})
       }

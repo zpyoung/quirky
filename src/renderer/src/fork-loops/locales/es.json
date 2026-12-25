@@ -403,7 +403,10 @@
           "aboveZero": "Introduce un número mayor que 0.",
           "healthy": "Introduce un límite inferior, un límite superior o ambos.",
           "confirmReadings": "Introduce un número entero del 1 al 10.",
-          "recoverySamples": "Introduce un número entero del 1 al 100."
+          "recoverySamples": "Introduce un número entero del 1 al 100.",
+          "worseIterations": "Introduce un número entero del 0 al 100.",
+          "zeroOrMore": "Introduce un número entero, 0 o más.",
+          "oneOrMore": "Introduce un número entero, 1 o más."
         },
         "mode": {
           "label": "Modo",
@@ -803,7 +806,10 @@
           "finalCost": "Coste (USD)",
           "budgetHostTooOld": "La versión de Quirky de este host no puede reservar parte de un límite. Actualiza Quirky en el host.",
           "recovery": "Volver a un resultado anterior",
-          "recoveryReason": "Aún no disponible. No puedes activarlo aquí para un bucle."
+          "maxResets": "Máximo de reinicios desde cero",
+          "maxResetsHint": "Vacío significa sin límite.",
+          "maxConcurrency": "Máximo de trabajos a la vez",
+          "maxConcurrencyHint": "Vacío permite 1, o todos los enfoques en competencia."
         },
         "suggest": {
           "setting": {
@@ -1395,6 +1401,18 @@
             "endedLater": "Su agente se detuvo más tarde, así que no se usaron sus archivos.",
             "quirkyStopped": "Quirky se cerró mientras trabajaba."
           }
+        },
+        "recovery": {
+          "off": "Nunca",
+          "ask": "Preguntarme antes",
+          "automatic": "Volver sin preguntar",
+          "hint": "Cuando las iteraciones terminan peor que el mejor resultado.",
+          "worseIterations": "Iteraciones peores permitidas seguidas",
+          "hostTooOld": "La versión de Quirky de este host no puede volver a un resultado anterior. Actualiza Quirky en el host.",
+          "unreadable": "Esta versión de Quirky no puede mostrar cuándo vuelve este bucle a un resultado anterior. Edítalo en un Quirky más reciente. Si guardas aquí, no cambia.",
+          "askBeforeReset": "Preguntarme antes de empezar una sesión nueva",
+          "askBeforeResetHint": "El bucle se pausa antes de cerrar una sesión estancada.",
+          "resetHostTooOld": "La versión de Quirky de este host no puede preguntar antes de empezar una sesión nueva. Actualiza Quirky en el host."
         }
       }
     }

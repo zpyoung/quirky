@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { TextField } from '../LoopLabeledFields'
 import { AgentPlanFields, type AgentPlanContext } from './AgentPlanFields'
 import type { GoalFieldsProps } from './MetricGoalFields'
+import { RecoveryFields, type RecoveryFieldsProps } from './RecoveryFields'
 import { TradeoffFields } from './TradeoffFields'
 import { UnavailableSettingRow } from './UnavailableSettingRow'
 
@@ -11,7 +12,7 @@ export function AdaptiveAdvancedFields({
   isFolderWorkspace,
   tradeoffProblem,
   showCost,
-  hasCheckpoints = false,
+  recovery,
   agentPlan,
   ...fields
 }: GoalFieldsProps & {
@@ -20,13 +21,11 @@ export function AdaptiveAdvancedFields({
   isFolderWorkspace: boolean
   tradeoffProblem: string | null
   showCost: boolean
-  /** The loop already has a policy for restoring files. */
-  hasCheckpoints?: boolean
+  recovery: Omit<RecoveryFieldsProps, 'isFolderWorkspace'>
   agentPlan: AgentPlanContext
 }): React.JSX.Element {
   const { draft, errors, update, idPrefix } = fields
   const { agents } = draft
-  const comparesResults = draft.goal === 'improve' && draft.tradeoffs.length > 0
   const measuresNumber = draft.goal !== 'complete'
   const aboveZero = translate('fork.loops.adaptive.error.aboveZero', 'Enter a number above 0.')
   const reserveLabel = translate(
@@ -100,35 +99,74 @@ export function AdaptiveAdvancedFields({
         />
       ) : null}
       {hostHasBudget ? (
-        <fieldset aria-label={reserveLabel} className="space-y-2">
-          <p className="text-sm font-medium">{reserveLabel}</p>
-          <p className="text-xs text-muted-foreground">
-            {translate(
-              'fork.loops.adaptive.advanced.finalCheckHint',
-              'Taken from the limits you set, so the last work can still be measured.'
-            )}
-          </p>
+        <>
           <div className="grid grid-cols-2 gap-3">
             <TextField
-              inputMode="decimal"
-              id={`${idPrefix}-final-minutes`}
-              label={translate('fork.loops.adaptive.advanced.finalMinutes', 'Minutes')}
-              value={draft.finalCheckMinutes}
-              error={errors.has('finalCheckMinutes') ? aboveZero : undefined}
-              onChange={(finalCheckMinutes) => update({ finalCheckMinutes })}
+              inputMode="numeric"
+              id={`${idPrefix}-max-resets`}
+              label={translate('fork.loops.adaptive.advanced.maxResets', 'Most fresh starts')}
+              hint={translate('fork.loops.adaptive.advanced.maxResetsHint', 'Empty is no limit.')}
+              value={draft.maxResets}
+              error={
+                errors.has('maxResets')
+                  ? translate(
+                      'fork.loops.adaptive.error.zeroOrMore',
+                      'Enter a whole number, 0 or more.'
+                    )
+                  : undefined
+              }
+              onChange={(maxResets) => update({ maxResets })}
             />
-            {showCost ? (
+            <TextField
+              inputMode="numeric"
+              id={`${idPrefix}-max-concurrency`}
+              label={translate('fork.loops.adaptive.advanced.maxConcurrency', 'Most work at once')}
+              hint={translate(
+                'fork.loops.adaptive.advanced.maxConcurrencyHint',
+                'Empty allows 1, or every competing approach.'
+              )}
+              value={draft.maxConcurrency}
+              error={
+                errors.has('maxConcurrency')
+                  ? translate(
+                      'fork.loops.adaptive.error.oneOrMore',
+                      'Enter a whole number, 1 or more.'
+                    )
+                  : undefined
+              }
+              onChange={(maxConcurrency) => update({ maxConcurrency })}
+            />
+          </div>
+          <fieldset aria-label={reserveLabel} className="space-y-2">
+            <p className="text-sm font-medium">{reserveLabel}</p>
+            <p className="text-xs text-muted-foreground">
+              {translate(
+                'fork.loops.adaptive.advanced.finalCheckHint',
+                'Taken from the limits you set, so the last work can still be measured.'
+              )}
+            </p>
+            <div className="grid grid-cols-2 gap-3">
               <TextField
                 inputMode="decimal"
-                id={`${idPrefix}-final-cost`}
-                label={translate('fork.loops.adaptive.advanced.finalCost', 'Cost (USD)')}
-                value={draft.finalCheckCostUsd}
-                error={errors.has('finalCheckCostUsd') ? aboveZero : undefined}
-                onChange={(finalCheckCostUsd) => update({ finalCheckCostUsd })}
+                id={`${idPrefix}-final-minutes`}
+                label={translate('fork.loops.adaptive.advanced.finalMinutes', 'Minutes')}
+                value={draft.finalCheckMinutes}
+                error={errors.has('finalCheckMinutes') ? aboveZero : undefined}
+                onChange={(finalCheckMinutes) => update({ finalCheckMinutes })}
               />
-            ) : null}
-          </div>
-        </fieldset>
+              {showCost ? (
+                <TextField
+                  inputMode="decimal"
+                  id={`${idPrefix}-final-cost`}
+                  label={translate('fork.loops.adaptive.advanced.finalCost', 'Cost (USD)')}
+                  value={draft.finalCheckCostUsd}
+                  error={errors.has('finalCheckCostUsd') ? aboveZero : undefined}
+                  onChange={(finalCheckCostUsd) => update({ finalCheckCostUsd })}
+                />
+              ) : null}
+            </div>
+          </fieldset>
+        </>
       ) : (
         <UnavailableSettingRow
           label={reserveLabel}
@@ -155,15 +193,7 @@ export function AdaptiveAdvancedFields({
           )}
         </p>
       )}
-      {comparesResults || hasCheckpoints ? null : (
-        <UnavailableSettingRow
-          label={translate('fork.loops.adaptive.advanced.recovery', 'Go back to an earlier result')}
-          reason={translate(
-            'fork.loops.adaptive.advanced.recoveryReason',
-            "Not available yet. You can't turn this on for a loop here."
-          )}
-        />
-      )}
+      <RecoveryFields {...recovery} {...fields} isFolderWorkspace={isFolderWorkspace} />
     </div>
   )
 }

@@ -403,7 +403,10 @@
           "aboveZero": "0 より大きい数値を入力してください。",
           "healthy": "下限、上限、またはその両方を入力してください。",
           "confirmReadings": "1〜10 の整数を入力してください。",
-          "recoverySamples": "1〜100 の整数を入力してください。"
+          "recoverySamples": "1〜100 の整数を入力してください。",
+          "worseIterations": "0〜100 の整数を入力してください。",
+          "zeroOrMore": "0 以上の整数を入力してください。",
+          "oneOrMore": "1 以上の整数を入力してください。"
         },
         "mode": {
           "label": "モード",
@@ -803,7 +806,10 @@
           "finalCost": "コスト(USD)",
           "budgetHostTooOld": "このホストの Quirky のバージョンは、上限の一部を確保できません。ホストの Quirky を更新してください。",
           "recovery": "以前の結果に戻る",
-          "recoveryReason": "まだ利用できません。ここでループに対して有効にすることはできません。"
+          "maxResets": "新規やり直しの上限",
+          "maxResetsHint": "空欄は上限なし。",
+          "maxConcurrency": "同時作業数の上限",
+          "maxConcurrencyHint": "空欄は 1、競争ではすべての方法。"
         },
         "suggest": {
           "setting": {
@@ -1395,6 +1401,18 @@
             "endedLater": "Agent は後になって終了したため、そのファイルは使われませんでした。",
             "quirkyStopped": "作業中に Quirky が停止しました。"
           }
+        },
+        "recovery": {
+          "off": "戻らない",
+          "ask": "先に確認する",
+          "automatic": "確認せずに戻る",
+          "hint": "反復の結果が最良の結果より悪くなったとき。",
+          "worseIterations": "連続で許容する悪化した反復の回数",
+          "hostTooOld": "このホストの Quirky のバージョンは、以前の結果に戻れません。ホストの Quirky を更新してください。",
+          "unreadable": "このバージョンの Quirky では、このループがいつ以前の結果に戻るかを表示できません。新しいバージョンの Quirky で編集してください。ここで保存しても変わりません。",
+          "askBeforeReset": "新しいセッションを始める前に確認する",
+          "askBeforeResetHint": "行き詰まったセッションを終える前に、ループは一時停止します。",
+          "resetHostTooOld": "このホストの Quirky のバージョンは、新しいセッションの前に確認できません。ホストの Quirky を更新してください。"
         }
       }
     }

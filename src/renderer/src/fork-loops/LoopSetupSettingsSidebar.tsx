@@ -235,6 +235,12 @@ export function LoopSetupSettingsSidebar({
                 isFolderWorkspace={!showCheckpointCommits}
                 tradeoffProblem={tradeoffProblem}
                 showCost={showCost}
+                recovery={{
+                  hostRestores: support.checkpoints,
+                  hostAsksBeforeReset: support.resetApproval,
+                  adviceCanReset:
+                    section.draft.referee === 'act' && section.draft.handoffPolicy === 'adaptive'
+                }}
                 agentPlan={{
                   hostExplores: support.agents,
                   hostRotates: support.agentRotation,

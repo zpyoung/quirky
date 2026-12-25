@@ -403,7 +403,10 @@
           "aboveZero": "请输入大于 0 的数字。",
           "healthy": "请输入下限、上限或两者。",
           "confirmReadings": "请输入 1 到 10 之间的整数。",
-          "recoverySamples": "请输入 1 到 100 之间的整数。"
+          "recoverySamples": "请输入 1 到 100 之间的整数。",
+          "worseIterations": "请输入 0 到 100 之间的整数。",
+          "zeroOrMore": "请输入不小于 0 的整数。",
+          "oneOrMore": "请输入不小于 1 的整数。"
         },
         "mode": {
           "label": "模式",
@@ -803,7 +806,10 @@
           "finalCost": "费用(USD)",
           "budgetHostTooOld": "此主机的 Quirky 版本无法预留部分上限。请更新主机上的 Quirky。",
           "recovery": "回到之前的结果",
-          "recoveryReason": "尚不可用。无法在此处为循环开启。"
+          "maxResets": "最多重新开始次数",
+          "maxResetsHint": "留空表示不限。",
+          "maxConcurrency": "最多同时进行的工作",
+          "maxConcurrencyHint": "留空时为 1，竞争时为全部方法。"
         },
         "suggest": {
           "setting": {
@@ -1395,6 +1401,18 @@
             "endedLater": "它的智能体后来才结束，因此未使用它的文件。",
             "quirkyStopped": "工作期间 Quirky 停止了。"
           }
+        },
+        "recovery": {
+          "off": "从不",
+          "ask": "先询问我",
+          "automatic": "直接回退，不询问",
+          "hint": "当迭代结果比最佳结果更差时。",
+          "worseIterations": "允许连续变差的迭代次数",
+          "hostTooOld": "此主机的 Quirky 版本无法回到之前的结果。请更新主机上的 Quirky。",
+          "unreadable": "此版本的 Quirky 无法显示此循环何时回到之前的结果。请您在更新的 Quirky 中编辑。在此处保存不会更改它。",
+          "askBeforeReset": "开始新会话前先询问我",
+          "askBeforeResetHint": "循环会先暂停，再结束陷入停滞的会话。",
+          "resetHostTooOld": "此主机的 Quirky 版本无法在开始新会话前询问。请更新主机上的 Quirky。"
         }
       }
     }

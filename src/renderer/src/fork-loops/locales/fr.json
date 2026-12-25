@@ -403,7 +403,10 @@
           "aboveZero": "Saisissez un nombre supérieur à 0.",
           "healthy": "Saisissez une limite basse, une limite haute ou les deux.",
           "confirmReadings": "Saisissez un nombre entier de 1 à 10.",
-          "recoverySamples": "Saisissez un nombre entier de 1 à 100."
+          "recoverySamples": "Saisissez un nombre entier de 1 à 100.",
+          "worseIterations": "Saisissez un nombre entier de 0 à 100.",
+          "zeroOrMore": "Saisissez un nombre entier, 0 ou plus.",
+          "oneOrMore": "Saisissez un nombre entier, 1 ou plus."
         },
         "mode": {
           "label": "Mode",
@@ -803,7 +806,10 @@
           "finalCost": "Coût (USD)",
           "budgetHostTooOld": "La version de Quirky de cet hôte ne peut pas réserver une partie d’une limite. Mettez Quirky à jour sur l’hôte.",
           "recovery": "Revenir à un résultat précédent",
-          "recoveryReason": "Pas encore disponible. Vous ne pouvez pas l’activer ici pour une boucle."
+          "maxResets": "Redémarrages à neuf maximum",
+          "maxResetsHint": "Vide : aucune limite.",
+          "maxConcurrency": "Tâches simultanées maximum",
+          "maxConcurrencyHint": "Vide : 1, ou toutes les approches en concurrence."
         },
         "suggest": {
           "setting": {
@@ -1395,6 +1401,18 @@
             "endedLater": "Son agent n’a été arrêté que plus tard, ses fichiers n’ont donc pas été utilisés.",
             "quirkyStopped": "Quirky s’est arrêté pendant qu’il travaillait."
           }
+        },
+        "recovery": {
+          "off": "Jamais",
+          "ask": "Me demander d’abord",
+          "automatic": "Revenir sans demander",
+          "hint": "Quand des itérations se terminent moins bien que le meilleur résultat.",
+          "worseIterations": "Itérations moins bonnes autorisées à la suite",
+          "hostTooOld": "La version de Quirky de cet hôte ne peut pas revenir à un résultat précédent. Mettez Quirky à jour sur l’hôte.",
+          "unreadable": "Cette version de Quirky ne peut pas afficher quand cette boucle revient à un résultat précédent. Modifiez-le dans une version plus récente. Enregistrer ici n’y change rien.",
+          "askBeforeReset": "Me demander avant une nouvelle session",
+          "askBeforeResetHint": "La boucle se met en pause avant de fermer une session bloquée.",
+          "resetHostTooOld": "La version de Quirky de cet hôte ne peut pas demander avant une nouvelle session. Mettez Quirky à jour sur l’hôte."
         }
       }
     }

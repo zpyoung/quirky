@@ -351,21 +351,6 @@ describe('editing the goal of a loop', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
-  it('does not say a loop that restores files never will', () => {
-    const checkpoints = { version: 1, explorationIterations: 2, recovery: 'automatic' } as const
-    const openAdvanced = (config: Partial<LoopConfig>): void => {
-      renderForm(makeAdaptiveLoop(improveObjective, null, {}, { config }))
-      fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
-      expect(screen.getByRole('note', { name: 'Independent critic' })).toBeInTheDocument()
-    }
-    const recovery = () => screen.queryByRole('note', { name: 'Go back to an earlier result' })
-    openAdvanced({ checkpoints })
-    expect(recovery()).not.toBeInTheDocument()
-    cleanup()
-    openAdvanced({})
-    expect(recovery()).toBeInTheDocument()
-  })
-
   it('leaves a goal it can not read out of the change', () => {
     const loop = makeAdaptiveLoop(improveObjective, null)
     loop.config.adaptive = JSON.parse(

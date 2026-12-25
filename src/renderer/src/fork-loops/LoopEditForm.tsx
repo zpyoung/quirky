@@ -74,8 +74,8 @@ const DEFAULT_CHECK_TIMEOUT_SECONDS = '300'
 
 const LOCAL_HOST: RuntimeClientTarget = { kind: 'local' }
 
-/** Flow queries aren't shown. A checkpoint policy is saved only when trade-offs need another one. */
-type EditedKey = Exclude<keyof LoopConfig, 'checkpoints' | 'flowQueries' | 'resetApproval'>
+/** Flow queries aren't shown. */
+type EditedKey = Exclude<keyof LoopConfig, 'checkpoints' | 'flowQueries'>
 
 // a setting missing here would be read but never saved, so the type asks for every one
 const EDITED_CONFIG: Record<EditedKey, true> = {
@@ -94,7 +94,8 @@ const EDITED_CONFIG: Record<EditedKey, true> = {
   handoff: true,
   referee: true,
   agents: true,
-  race: true
+  race: true,
+  resetApproval: true
 }
 
 function isConfigKey(key: string): key is EditedKey {
@@ -305,11 +306,12 @@ function editPatch(draft: EditDraft, baseline: LoopSnapshot, live: LoopConfig): 
       Object.assign(patch, { [key]: overLive[key] ?? null })
     }
   }
+  // the host itself drops the policy of a loop that becomes Standard
   if (
-    next.checkpoints &&
+    draft.adaptive.enabled &&
     canonicalJson(next.checkpoints) !== canonicalJson(baseline.config.checkpoints)
   ) {
-    patch.checkpoints = next.checkpoints
+    patch.checkpoints = next.checkpoints ?? null
   }
   return patch
 }
@@ -555,7 +557,11 @@ export function LoopEditForm({
                 isFolderWorkspace={isFolderWorkspace}
                 tradeoffProblem={tradeoffProblem && tradeoffSetupProblemText(tradeoffProblem)}
                 showCost={showCost}
-                hasCheckpoints={baseline.config.checkpoints !== undefined}
+                recovery={{
+                  hostRestores: support.checkpoints,
+                  hostAsksBeforeReset: support.resetApproval,
+                  adviceCanReset: draft.referee === 'act' && draft.handoffPolicy === 'adaptive'
+                }}
                 agentPlan={{
                   hostExplores: support.agents,
                   hostRotates: support.agentRotation,

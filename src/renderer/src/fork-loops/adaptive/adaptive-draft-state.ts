@@ -16,6 +16,7 @@ import {
   type AgentPlanFieldError
 } from './agent-plan-draft'
 import { createRaceDraft, raceDraftFrom, type RaceDraft, type RaceFieldError } from './race-draft'
+import { recoveryDraftFrom, type RecoveryChoice } from './recovery-choice'
 
 export type AdaptiveGoalKind = LoopObjective['kind']
 export type RubricCriterionRole = RubricCriterion['role']
@@ -72,6 +73,12 @@ export type AdaptiveDraft = {
   resultOrder: string[] | null
   /** Files saved with each result, one per line. */
   keepOutputs: string
+  /** Null for a policy that only a newer Quirky can show, which is left as it is. */
+  recovery: RecoveryChoice | null
+  worseIterations: string
+  asksBeforeReset: boolean
+  maxResets: string
+  maxConcurrency: string
   healthyMin: string
   healthyMax: string
   sampleEveryMinutes: string
@@ -95,6 +102,9 @@ export type AdaptiveFieldError =
   | 'target'
   | 'tradeoffs'
   | 'keepOutputs'
+  | 'worseIterations'
+  | 'maxResets'
+  | 'maxConcurrency'
   | 'healthy'
   | 'sampleEveryMinutes'
   | 'recoverySamples'
@@ -124,7 +134,10 @@ export function createAdaptiveDraft(): AdaptiveDraft {
     target: '',
     tradeoffs: [],
     resultOrder: null,
-    keepOutputs: '',
+    ...recoveryDraftFrom(undefined),
+    asksBeforeReset: false,
+    maxResets: '',
+    maxConcurrency: '',
     healthyMin: '',
     healthyMax: '',
     sampleEveryMinutes: '60',
@@ -245,12 +258,16 @@ export function adaptiveDraftFrom(
     budget,
     checkpoints,
     agents,
-    race
-  }: Pick<LoopConfig, 'budget' | 'checkpoints' | 'agents' | 'race'>
+    race,
+    resetApproval
+  }: Pick<LoopConfig, 'budget' | 'checkpoints' | 'agents' | 'race' | 'resetApproval'>
 ): AdaptiveDraft {
   const draft: AdaptiveDraft = {
     ...createAdaptiveDraft(),
-    keepOutputs: (checkpoints?.outputs ?? []).join('\n'),
+    ...recoveryDraftFrom(checkpoints),
+    asksBeforeReset: resetApproval !== undefined,
+    maxResets: text(budget?.maxResets),
+    maxConcurrency: text(budget?.maxConcurrency),
     finalCheckCostUsd: text(budget?.finalChecks?.costUsd),
     finalCheckMinutes: text(budget?.finalChecks?.activeMinutes),
     agents: agentPlanDraftFrom(agents),

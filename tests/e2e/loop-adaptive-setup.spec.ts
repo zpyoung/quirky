@@ -1,6 +1,6 @@
 /**
- * Setting up an adaptive loop with the keyboard: each goal, its preview, the settings this version
- * can't offer, then one started loop whose goal is edited while it runs. A folder workspace explains
+ * Setting up an adaptive loop with the keyboard: each goal, its preview, going back to an earlier
+ * result, then one started loop whose goal is edited while it runs. A folder workspace explains
  * itself.
  *
  * Run (CI): dispatch e2e.yml with this spec in test_files.
@@ -94,9 +94,13 @@ test('an adaptive loop is set up with the keyboard and its rail shows the goal',
     await expect(preview.getByText('Runs false, after each iteration. Must pass.')).toBeVisible()
   })
 
-  await test.step('settings this version can not offer say why', async () => {
+  await test.step('a loop can go back when results get worse', async () => {
     await press(dialog.getByRole('button', { name: 'Advanced' }), 'Enter')
-    await expect(dialog.getByRole('note', { name: 'Go back to an earlier result' })).toBeVisible()
+    const recovery = dialog.getByRole('combobox', { name: 'Go back to an earlier result' })
+    await expect(recovery).toHaveText('Never')
+    await press(recovery, 'Enter')
+    await press(page.getByRole('option', { name: 'Ask me first' }), 'Enter')
+    await dialog.getByLabel('Worse iterations allowed in a row', { exact: true }).fill('2')
     await captureThemes(page, testInfo, 'loop-adaptive-setup')
   })
 
@@ -141,11 +145,15 @@ test('an adaptive loop is set up with the keyboard and its rail shows the goal',
         ),
       worktreeId
     )
-    expect(loop).toMatchObject({ state: 'running', objective: { revision: 2 } })
+    expect(loop).toMatchObject({
+      state: 'running',
+      objective: { revision: 2 },
+      config: { checkpoints: { recovery: 'ask', explorationIterations: 2 } }
+    })
   })
 })
 
-test('a folder workspace offers no checkpoint commits and explains missing recovery', async ({
+test('a folder workspace offers no checkpoint commits and asks which files to keep', async ({
   quirkyPage: page,
   registerPostElectronShutdownCleanup
 }, testInfo) => {
@@ -180,9 +188,11 @@ test('a folder workspace offers no checkpoint commits and explains missing recov
   const dialog = await openSetup(page, `folder:${folderId}`)
   await press(dialog.getByRole('radio', { name: 'Adaptive' }), 'Space')
   await press(dialog.getByRole('button', { name: 'Advanced' }), 'Enter')
-  await expect(dialog.getByRole('note', { name: 'Go back to an earlier result' })).toContainText(
-    "Not available yet. You can't turn this on for a loop here."
-  )
+  await press(dialog.getByRole('combobox', { name: 'Go back to an earlier result' }), 'Enter')
+  await press(page.getByRole('option', { name: 'Ask me first' }), 'Enter')
+  await expect(dialog.getByText(/^A folder workspace has no history/)).toBeVisible()
+  await enter(dialog, 'Files to keep', 'score.txt')
+  await expect(dialog.getByText(/^A folder workspace has no history/)).toHaveCount(0)
   await expect(dialog.getByText(/checkpoint/i)).toHaveCount(0)
   await captureThemes(page, testInfo, 'loop-adaptive-folder-setup')
 })

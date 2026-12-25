@@ -403,7 +403,10 @@
           "aboveZero": "0보다 큰 숫자를 입력하세요.",
           "healthy": "하한, 상한 또는 둘 다 입력하세요.",
           "confirmReadings": "1~10 사이의 정수를 입력하세요.",
-          "recoverySamples": "1~100 사이의 정수를 입력하세요."
+          "recoverySamples": "1~100 사이의 정수를 입력하세요.",
+          "worseIterations": "0~100 사이의 정수를 입력하세요.",
+          "zeroOrMore": "0 이상의 정수를 입력하세요.",
+          "oneOrMore": "1 이상의 정수를 입력하세요."
         },
         "mode": {
           "label": "모드",
@@ -803,7 +806,10 @@
           "finalCost": "비용(USD)",
           "budgetHostTooOld": "이 호스트의 Quirky 버전은 한도의 일부를 남겨 둘 수 없습니다. 호스트의 Quirky를 업데이트하세요.",
           "recovery": "이전 결과로 돌아가기",
-          "recoveryReason": "아직 사용할 수 없습니다. 여기서는 루프에 이 기능을 켤 수 없습니다."
+          "maxResets": "최대 새로 시작 횟수",
+          "maxResetsHint": "비워 두면 제한이 없습니다.",
+          "maxConcurrency": "최대 동시 작업 수",
+          "maxConcurrencyHint": "비워 두면 1개, 경쟁에서는 모든 접근 방식입니다."
         },
         "suggest": {
           "setting": {
@@ -1395,6 +1401,18 @@
             "endedLater": "에이전트가 나중에야 종료되어 그 파일은 사용되지 않았습니다.",
             "quirkyStopped": "작업 중에 Quirky가 중지되었습니다."
           }
+        },
+        "recovery": {
+          "off": "돌아가지 않음",
+          "ask": "먼저 묻기",
+          "automatic": "묻지 않고 돌아가기",
+          "hint": "반복 결과가 최고 결과보다 나빠졌을 때입니다.",
+          "worseIterations": "연속으로 허용할 나빠진 반복 횟수",
+          "hostTooOld": "이 호스트의 Quirky 버전은 이전 결과로 돌아갈 수 없습니다. 호스트의 Quirky를 업데이트하세요.",
+          "unreadable": "이 버전의 Quirky는 이 루프가 언제 이전 결과로 돌아가는지 표시할 수 없습니다. 최신 Quirky에서 편집하세요. 여기서 저장해도 바뀌지 않습니다.",
+          "askBeforeReset": "새 세션을 시작하기 전에 묻기",
+          "askBeforeResetHint": "막힌 세션을 끝내기 전에 루프가 일시 중지됩니다.",
+          "resetHostTooOld": "이 호스트의 Quirky 버전은 새 세션을 시작하기 전에 물을 수 없습니다. 호스트의 Quirky를 업데이트하세요."
         }
       }
     }
