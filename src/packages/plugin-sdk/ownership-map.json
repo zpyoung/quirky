@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 2,
-  "sourceRevision": "e9ddd5766d8840e01f533a41ee2c232115d7ac4a",
+  "sourceRevision": "1c1cc8f29b6fe13508048b209b099c25fd6e1b9e",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -66,7 +66,7 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "7af784fa6d77972a24cd29bfea4f032ed378bd1b9630c7cc185a1c31ff2cfa67"
+            "digest": "8afc58ae06012384208a15851a3e164e72efa36887eddbbe70df30f1fbca94e4"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
@@ -182,7 +182,7 @@
           {
             "path": "plugins/workstreams/src/domain/workstream-decisions.ts",
             "declares": ["settleDecision"],
-            "digest": "e5524b03ecc22fa4a6dcdf6915d68d03d2c79b018c27a33c2b2a47ec6023a89d"
+            "digest": "ff5ec20ec4126170b9728480c339105ed3967a476497a09ae0d724f0e26d7ddc"
           },
           {
             "path": "plugins/workstreams/src/domain/workstream-decision-withdrawal.ts",
@@ -249,7 +249,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "7d6e08b311719bc37b36b45854c350afac967f2b819e09808b935a76a1ba17ec"
+            "digest": "2f769acf56a987997e0c266a2e530cbd94d78dcac371c7c5622d7b4044f810e7"
           }
         ],
         "provider": {
