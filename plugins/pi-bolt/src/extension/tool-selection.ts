@@ -192,6 +192,10 @@ class Selection {
     if (this.isActive(name) && this.isForeign(name) && !this.mayHoldBack(name)) {
       return `${name} belongs to another extension, so tool selection never holds it back.`
     }
+    const [covering] = this.covered([name])
+    if (covering) {
+      return `${covering.by} asks ${name} already, so it wasn’t pinned.`
+    }
     if (choice.pins.includes(name)) {
       return null
     }
@@ -282,12 +286,23 @@ class Selection {
     return !this.own.has(name) && this.bridge.tools.getAllTools().some((tool) => tool.name === name)
   }
 
+  /** The plugin tools that a tool of Quirky's own already asks, with its name. */
+  private covered(names: readonly string[]): { name: string; by: string }[] {
+    return names.flatMap((name) => {
+      const by = this.bridge.coveringTool(name)
+      return by ? [{ name, by }] : []
+    })
+  }
+
   private register(capabilities: readonly OfferedCapability[]): {
     added: string[]
     taken: string[]
+    covered: { name: string; by: string }[]
   } {
-    const taken = capabilities.map(({ name }) => name).filter((name) => this.isForeign(name))
-    const free = capabilities.filter(({ name }) => !taken.includes(name))
+    const covered = this.covered(capabilities.map(({ name }) => name))
+    const uncovered = capabilities.filter(({ name }) => !covered.some((one) => one.name === name))
+    const taken = uncovered.map(({ name }) => name).filter((name) => this.isForeign(name))
+    const free = uncovered.filter(({ name }) => !taken.includes(name))
     for (const capability of free) {
       const { name, description, inputSchema } = capability
       if (JSON.stringify(this.own.get(name)) === JSON.stringify(capability)) {
@@ -304,7 +319,7 @@ class Selection {
         execute: (toolCallId, input, signal) => this.invoke(capability, toolCallId, input, signal)
       })
     }
-    return { added: free.map(({ name }) => name), taken }
+    return { added: free.map(({ name }) => name), taken, covered }
   }
 
   /** Puts the state above into Pi. Registering the finder again is what makes Pi read it. */
@@ -373,8 +388,10 @@ class Selection {
     if (!this.choice) {
       throw new Error(OFF)
     }
-    const { restore, capabilities, withheld, others, complete } = found
-    const { added, taken } = this.register(capabilities)
+    const { capabilities, withheld, others, complete } = found
+    const { added, taken, covered } = this.register(capabilities)
+    const instead = covered.map(({ by }) => by).filter((name) => this.heldBack.includes(name))
+    const restore = [...new Set([...found.restore, ...instead])]
     restore.forEach((name) => this.broughtBack.add(name))
     this.heldBack = this.heldBack.filter((name) => !restore.includes(name))
     added.forEach((name) => this.usable.add(name))
@@ -390,6 +407,7 @@ class Selection {
           ? `You can use these from your next step: ${ready.join(', ')}.`
           : 'Nothing was added.',
         ...withheld.map(({ name, reason }) => `Not added: ${name}, because ${WITHHELD[reason]}.`),
+        ...covered.map(({ name, by }) => `Not added: ${name}, because ${by} asks it for you.`),
         ...taken.map((name) => `Not added: ${name}, because another extension has that name.`),
         ...(others.length > 0
           ? [
@@ -399,7 +417,7 @@ class Selection {
           : []),
         ...(complete ? [] : [NOT_ALL_LISTED])
       ].join('\n'),
-      { restored: restore, added, taken, withheld }
+      { restored: restore, added, taken, withheld, covered }
     )
   }
 

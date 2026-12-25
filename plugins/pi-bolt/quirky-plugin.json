@@ -40,7 +40,8 @@
             "pinned-context",
             "tool-selection",
             "present",
-            "language-tools"
+            "language-tools",
+            "change-impact"
           ]
         }
       }
