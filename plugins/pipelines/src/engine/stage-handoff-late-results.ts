@@ -18,14 +18,23 @@ export function endedStageSession(
   event: Extract<ScopeEvent, { kind: 'scope.worker.ended' }>
 ): boolean {
   const stage = run.definition.stages.find(({ id }) => id === run.currentStageId)
-  const session =
-    stage && stageUsesHandoffs(stage)
-      ? run.stages[stage.id]?.sessions.find(({ sessionId }) => sessionId === event.sessionId)
-      : undefined
-  if (!session || session.endedAt !== null) {
+  const state = stage && stageUsesHandoffs(stage) ? run.stages[stage.id] : undefined
+  const session = state?.sessions.find(({ sessionId }) => sessionId === event.sessionId)
+  const end = { endedAt: event.at, outcome: event.outcome }
+  if (session) {
+    if (session.endedAt !== null) {
+      return false
+    }
+    Object.assign(session, end)
+    return true
+  }
+  const starting = state?.startingHandoff
+  if (!starting?.unanswered) {
     return false
   }
-  session.endedAt = event.at
-  session.outcome = event.outcome
+  starting.unmatchedEnds = [
+    ...(starting.unmatchedEnds ?? []),
+    { sessionId: event.sessionId, ...end }
+  ]
   return true
 }

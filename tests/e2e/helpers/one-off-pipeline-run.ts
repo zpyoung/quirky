@@ -225,11 +225,10 @@ export class OneOffPipelineRun {
     await this.tick()
   }
 
-  loseSession(summary = ''): void {
-    const session = this.stage.sessions.at(-1)
+  loseSession(summary = '', sessionId = this.stage.sessions.at(-1)?.sessionId ?? ''): void {
     this.workstreams.finishWorker({
       scopeId: this.run.scopeId,
-      sessionId: session?.sessionId ?? '',
+      sessionId,
       outcome: 'crashed',
       summary
     })

@@ -256,6 +256,8 @@ export type StageRunState = {
     awaitsReview?: true
     /** Kept while the reply is unknown, to repeat it as it was. */
     unanswered?: StageStartRequest
+    /** Sessions that ended while the reply is unknown; one of them may be this start's. */
+    unmatchedEnds?: Pick<StageSessionBinding, 'sessionId' | 'endedAt' | 'outcome'>[]
   }
   /** The failed attempt after which the running session was left to go on. */
   keptSession?: { attempts: number; requested: HandoffPolicy; reason: string }

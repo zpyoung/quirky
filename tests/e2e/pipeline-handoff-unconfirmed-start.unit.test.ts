@@ -1,5 +1,6 @@
 import { HANDOFF_SCENARIO } from '@quirky/plugin-sdk/handoff-fixtures'
 import { afterEach, describe, expect, it } from 'vitest'
+import { stableFixtureId } from '../../plugins/pipelines/src/contracts/fake-workstreams-leases'
 import { sha256Hex } from '../../plugins/pipelines/src/store/pipelines-db'
 import {
   closeOneOffPipelineRuns,
@@ -190,6 +191,24 @@ describe('a start whose reply was lost on a stage with a handoff', () => {
     await f.tick()
     expect(f.stage.relaunches).toBe(1)
     expect(f.stage.sessions.at(-1)?.relaunchOf).toBe(lost)
+  })
+
+  it('is replaced when its agent ended before the start was confirmed', async () => {
+    const f = new OneOffPipelineRun()
+    await f.start({ gate: { ...shellGate, attempts: 5 }, handoff: { policy: 'clean' } })
+    f.output = 'one failure'
+    await f.handOver(0)
+    await f.tickWithLostReply()
+    const operation = `${f.run.scopeId}:${f.starts[1]?.operationId}`
+    const unheardOf = stableFixtureId('sess', operation)
+    f.loseSession('', unheardOf)
+    await f.tick()
+    expect(f.stage.sessions.at(-1)).toMatchObject({ sessionId: unheardOf, outcome: 'crashed' })
+    await f.tick()
+    expect(f.stage.sessions.at(-1)).toMatchObject({ relaunchOf: unheardOf, endedAt: null })
+    expect(f.starts).toHaveLength(4)
+    await f.tick()
+    expect(f.starts).toHaveLength(4)
   })
 })
 

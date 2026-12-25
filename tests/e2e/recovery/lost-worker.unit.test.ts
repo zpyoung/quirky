@@ -128,7 +128,7 @@ it.each(WORK_TARGETS)(
       {
         relaunchOf: dead?.sessionId,
         endedAt: null,
-        handoff: { policy: { effective: 'handoff' } }
+        handoff: { id: expect.stringMatching(/^att_/) }
       }
     ])
     expect(stage.relaunches).toBe(1)

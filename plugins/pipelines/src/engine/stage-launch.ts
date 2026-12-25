@@ -191,7 +191,11 @@ export async function launchStageWorkerForRun(
     throw new Error('stale_run_revision')
   }
   const freshStage = fresh.stages[stage.id]!
+  const ended = freshStage.startingHandoff?.unmatchedEnds?.find(
+    ({ sessionId }) => sessionId === started.sessionId
+  )
   delete freshStage.startingHandoff?.unanswered
+  delete freshStage.startingHandoff?.unmatchedEnds
   freshStage.sessions.push({
     sessionId: started.sessionId,
     role: input.role,
@@ -207,8 +211,8 @@ export async function launchStageWorkerForRun(
     relaunchOf: input.relaunchOf ?? null,
     taintedAsAuthor: false,
     startedAt: started.startedAt,
-    endedAt: null,
-    outcome: 'running',
+    endedAt: ended?.endedAt ?? null,
+    outcome: ended?.outcome ?? 'running',
     attemptKey,
     ...reporting,
     ...(start?.awaitsReview ? { awaitsReview: true } : {}),
@@ -277,6 +281,7 @@ function releaseRefusedStart(
     return
   }
   delete state.startingHandoff.unanswered
+  delete state.startingHandoff.unmatchedEnds
   if (state.round === state.startingHandoff.round && !wasRoundJudged(state)) {
     state.round = roundBefore
   }
