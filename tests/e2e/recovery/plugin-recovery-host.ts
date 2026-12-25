@@ -57,6 +57,7 @@ import {
   type PluginName
 } from './recovery-worker-bundles'
 import { recoveryWorkspaceFiles } from './recovery-workspace-files'
+import { RecoveryWorkspaceTabs } from './recovery-workspace-tabs'
 
 export { FOLDER_PROJECT, GIT_PROJECT, GIT_WORKTREE, PAIRED_DEVICE }
 
@@ -77,8 +78,8 @@ type Processes = {
 /**
  * One Quirky host on a temporary profile: the packaged Issues, Pipelines, Project Resources and
  * Workstreams workers in real child processes, behind the real request broker, session and loop
- * owners, lease registry, approval broker and a headless host's Needs you ledger. Only what starts
- * an agent is replaced, by counters.
+ * owners, workspace tabs, lease registry, approval broker and a headless host's Needs you ledger.
+ * Only what starts an agent, a shell or a page is replaced, by counters.
  *
  * `worker` loss kills the child that made the call. `host` loss kills every child and discards all
  * host memory; `restart()` then rebuilds the host from the same files.
@@ -89,6 +90,7 @@ export class PluginRecoveryHost {
   )
   readonly agents: CountedAgentRuntime
   readonly loops: RecoveryLoops
+  readonly tabs = new RecoveryWorkspaceTabs(this.boundaries)
   readonly logs: string[] = []
   /** Every alert sent towards a paired phone, across restarts. */
   readonly alerts: unknown[] = []
@@ -197,6 +199,7 @@ export class PluginRecoveryHost {
     const approvalRuntime = needsYouRuntime as never
     bindNeedsYouPluginApprovals(approvalRuntime, approvals)
     const enabled = (key: string) => this.live?.plugins.get(key) ?? null
+    const fileReferences = recoveryWorkspaceFiles(this.profile)
     const options = { projectCatalog: async () => recoveryCatalog }
     const loopStarts = this.loops.restart(() => ({
       findValidPlugin: enabled,
@@ -239,7 +242,8 @@ export class PluginRecoveryHost {
         sessions: sessionsOwner(store, runtime, this.profile, this.agents),
         loopStarts,
         projectWithdrawals: () => this.grants.settings.pluginProjectWithdrawals,
-        fileReferences: recoveryWorkspaceFiles(this.profile),
+        fileReferences,
+        workspaceTabs: this.tabs.restart(fileReferences),
         executionLeases: new PluginExecutionLeaseRegistry(),
         ownerApprovals: approvals,
         ownerApprovalsPort: pluginApprovalAttention(approvalRuntime, approvals)

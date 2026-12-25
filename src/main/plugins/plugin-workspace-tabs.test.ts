@@ -14,7 +14,6 @@ import {
   workspaceTabsOpenResult,
   workspaceTabsStartTerminalResult
 } from '../../shared/plugins/workspace-tabs'
-import type { LayoutApplyReply } from '../../shared/workspace-layout/workspace-layout-command-types'
 import { editorTabFile } from '../../shared/workspace-layout/workspace-layout-editor-tab-file'
 import { loadWorkspaceLayoutWithoutReport } from '../../shared/workspace-layout/workspace-layout-load'
 import { nameBasedLoadContext } from '../../shared/workspace-layout/workspace-layout-minted-ids'
@@ -23,24 +22,15 @@ import {
   emptySession,
   leaf
 } from '../../shared/workspace-layout/workspace-layout-session.test-fixture'
-import {
-  admitPaneToSession,
-  applyCommandToSession
-} from '../persistence/terminal-topology/terminal-pane-admission'
-import { openEditorFileThroughLayoutOwner } from '../runtime/files/editor-open-through-layout-owner'
-import type { WindowLayoutCommand } from '../runtime/runtime-layout-apply'
 import { externalFileHandles } from './external-file-handle'
 import { fileSightings } from './file-sighting'
 import type { FileReferencesPort } from './plugin-file-references'
 import { authorizeSource } from './plugin-source-identity'
 import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
 import { PluginWorkflows } from './plugin-workflows'
-import {
-  workspaceTabsOwner,
-  type FindOrOpenPage,
-  type WorkspaceTabsRuntime
-} from './plugin-workspace-tabs-owner'
+import { workspaceTabsOwner, type FindOrOpenPage } from './plugin-workspace-tabs-owner'
 import { sourceCitationSeals } from './source-citation-seal'
+import { workspaceTabLayout } from './workspace-tab-layout.test-support'
 
 const PROJECT = 'project:service'
 const MAIN = 'worktree:service::main'
@@ -116,7 +106,7 @@ async function tabHost({ headless = false } = {}) {
   ])
   const resolveWorkspace = async (workspaceId: string) => workspaces.get(workspaceId) ?? null
 
-  const layout = { session: emptySession() }
+  const { layout, apply, runtime } = workspaceTabLayout()
   addWorkspace(layout.session, 'service::main', [
     { id: 'left', tabs: [{ id: 'shell-1', leaves: [[leaf(1)]] }] },
     { id: 'right', tabs: [{ id: 'shell-2', leaves: [[leaf(2)]] }] }
@@ -129,44 +119,8 @@ async function tabHost({ headless = false } = {}) {
   ])
   const records = () =>
     loadWorkspaceLayoutWithoutReport('local', layout.session, nameBasedLoadContext())
-  const apply = async (command: WindowLayoutCommand): Promise<LayoutApplyReply> => {
-    if (command.type === 'renameTabs') {
-      throw new Error('unexpected rename')
-    }
-    const change = applyCommandToSession('local', layout.session, command)
-    layout.session = change.session ?? layout.session
-    return change.value
-  }
-  const openEditorTabInBackground = vi.fn<WorkspaceTabsRuntime['openEditorTabInBackground']>(
-    (worktreeId, file, tabId) =>
-      openEditorFileThroughLayoutOwner(
-        {
-          applyLayoutCommand: apply,
-          groupFor: () => undefined,
-          openInWindow: () => {
-            throw new Error('not_owned')
-          }
-        },
-        { worktreeId, ...file },
-        tabId
-      )
-  )
-  const createTerminal = vi.fn<WorkspaceTabsRuntime['createTerminal']>(
-    async (selector, { tabId, leafId }) => {
-      const workspace = selector.replace(/^id:/, '')
-      const change = admitPaneToSession('local', layout.session, {
-        type: 'createTerminalTab',
-        workspace,
-        tabId,
-        leafId
-      })
-      if (change.value === 'tab_closed') {
-        throw new Error(change.value)
-      }
-      layout.session = change.session ?? layout.session
-      return change.value === 'exists' ? { isReattach: true } : {}
-    }
-  )
+  const openEditorTabInBackground = vi.fn(runtime.openEditorTabInBackground)
+  const createTerminal = vi.fn(runtime.createTerminal)
   const page = vi.fn<FindOrOpenPage>(async ({ create }): Promise<BrowserTabFound> =>
     create ? 'opened' : 'none'
   )
@@ -212,7 +166,7 @@ async function tabHost({ headless = false } = {}) {
       projectGrants: () => grants,
       fileReferences,
       workspaceTabs: workspaceTabsOwner(
-        { workspaceTabRecords: records, openEditorTabInBackground, createTerminal },
+        { ...runtime, openEditorTabInBackground, createTerminal },
         resolveWorkspace,
         headless ? undefined : { page }
       )

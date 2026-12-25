@@ -178,6 +178,39 @@ a worktree, with the same results:
 
 Two presses at the same time start one agent for every kind of start.
 
+### Workspace presets
+
+|                     |                                                                                                                                                                                                                                                                                                                              |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage owner       | `preset_runs`, `preset_run_steps` and `preset_slots` in `project-resources.db` ([slot store](../../plugins/project-resources/src/store/preset-slot-store.ts))                                                                                                                                                                |
+| Stable key          | One slot for each preset, workspace and step, whichever run asks. It holds the operation ID of a tab or shell, or the ID of an agent's start. The host makes the tab's ID from the operation, so the same operation names the same tab after a restart                                                                       |
+| Write order         | Reviewed preview → run and all its steps in one transaction → for each step: slot claimed as `sending` → one `workspaceTabs` call → slot and result in one transaction ([dispatch](../../plugins/project-resources/src/preset-dispatch.ts)). An agent's slot is claimed in the transaction that marks its start as `sending` |
+| Lease or generation | None. A slot only changes from the state it was read in. A run ends for good when its preset was edited or deleted, its workspace is gone, or the project was taken back from the plugin, also once it is given again                                                                                                        |
+| Recovery entry      | `presets.resume`, after someone presses Continue or Try again. Nothing goes on by itself. Continue opens what was never tried and only looks for what lost its answer                                                                                                                                                        |
+| Observations        | `workspaceTabs.find`, which reads the saved tab layout and asks the window about pages. For an agent, the same as above                                                                                                                                                                                                      |
+| Terminal states     | `opened`, `reused`, `shown`, `started`, `closed`. `unknown` stays open until its tab is found or someone tries it again. A terminal can't be tried again after a day                                                                                                                                                         |
+
+**Fixture**: [preset-run-exits.unit.test.ts](../../tests/e2e/recovery/preset-run-exits.unit.test.ts) runs the real
+worker, host contract and layout rules, and counts tabs, shells and agents. A preset of a file and a page is opened in
+a folder and in a worktree, with the same results:
+
+| Lost while the preset opened                          | Right afterwards                    | After Continue, Try again and a second run |
+| ----------------------------------------------------- | ----------------------------------- | ------------------------------------------ |
+| Host, worker or reply, once the run was saved         | No tab, both waiting                | 1 tab each                                 |
+| Host, worker or reply, once the first tab was claimed | No first tab, its answer unknown    | 1 tab each                                 |
+| Host or reply, once the first tab opened              | 1 first tab, its answer unknown     | 1 tab each                                 |
+| Host, worker or reply, before that answer was saved   | 1 first tab, its answer unknown     | 1 tab each                                 |
+| Host, worker or reply, once that answer was saved     | 1 first tab, the second one unknown | 1 tab each                                 |
+
+| Lost while something started                                 | Right afterwards                       | After a second and a third run           |
+| ------------------------------------------------------------ | -------------------------------------- | ---------------------------------------- |
+| Terminal: host, worker or reply, before its shell started    | 0 shells, unknown                      | 1 shell, once someone confirms it again  |
+| Terminal: host or reply, once its shell ran                  | 1 shell, unknown                       | 1 shell, found                           |
+| Terminal: host, worker or reply, before its answer was saved | 1 shell, unknown                       | 1 shell, found                           |
+| Agent: host or reply, once it ran                            | 1 agent, unknown, no other one offered | 1 agent, found once its evidence arrived |
+
+When only the reply is lost, the same command still opens the tabs after it.
+
 ### Bots
 
 |                     |                                                                                                         |
