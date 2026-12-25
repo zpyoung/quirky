@@ -252,3 +252,76 @@ it("destroys the VM when the renderer's catalog predates the VM's server", async
   expect(ephemeralVmCleanup).toHaveBeenCalledWith({ runtimeId: 'runtime-1' })
   expect(store.getState().repos).toEqual([])
 })
+
+const { quirkydDeployment: _managedServer, ...pairedEnvironment } = vmServer
+const pairedVmServer: PublicKnownRuntimeEnvironment = {
+  ...pairedEnvironment,
+  source: 'ephemeral-vm'
+}
+const pairedVmRuntime = {
+  id: 'runtime-1',
+  cleanupStatus: 'not_started',
+  runtimeEnvironmentId: 'env-vm',
+  workspaceId: `${vmServerRepo.id}::/home/quirky/project`
+}
+
+it('destroys a recipe VM reached by pairing code before its worktrees have loaded', async () => {
+  ephemeralVmListRuntimes.mockResolvedValue([pairedVmRuntime])
+  ephemeralVmCleanup.mockResolvedValue({ status: 'cleaned', cleanupStatus: 'succeeded' })
+  const store = createTestStore()
+  store.setState({ repos: [vmServerRepo], runtimeEnvironments: [pairedVmServer] })
+
+  await store.getState().removeProject(vmServerRepo.id, {
+    hostId: 'runtime:env-vm',
+    errorFeedback: 'toast'
+  })
+
+  expect(ephemeralVmCleanup).toHaveBeenCalledWith({ runtimeId: 'runtime-1' })
+  expect(runtimeEnvironmentCall).not.toHaveBeenCalledWith(
+    expect.objectContaining({ method: 'repo.rm' })
+  )
+  expect(store.getState().repos).toEqual([])
+})
+
+it('retains the project of a recipe VM reached by pairing code when VM cleanup fails', async () => {
+  ephemeralVmListRuntimes.mockResolvedValue([pairedVmRuntime])
+  ephemeralVmCleanup.mockResolvedValue({ status: 'cleanup_failed', cleanupStatus: 'failed' })
+  const store = createTestStore()
+  store.setState({ repos: [vmServerRepo], runtimeEnvironments: [pairedVmServer] })
+
+  await store.getState().removeProject(vmServerRepo.id, {
+    hostId: 'runtime:env-vm',
+    errorFeedback: 'toast'
+  })
+
+  expect(store.getState().repos).toEqual([vmServerRepo])
+  expect(toast.error).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ description: expect.stringContaining('Retry cleanup') })
+  )
+})
+
+it('keeps a recipe VM running when another project on its paired server is removed', async () => {
+  const otherRepo: Repo = { ...vmServerRepo, id: 'other-repo', path: '/home/quirky/other' }
+  runtimeEnvironmentsList.mockResolvedValue([pairedVmServer])
+  runtimeEnvironmentCall.mockResolvedValue({
+    id: 'call',
+    ok: true,
+    result: {},
+    _meta: { runtimeId: 'runtime-remote' }
+  })
+  ephemeralVmListRuntimes.mockResolvedValue([pairedVmRuntime])
+  const store = createTestStore()
+  store.setState({ repos: [vmServerRepo, otherRepo], runtimeEnvironments: [pairedVmServer] })
+
+  await store.getState().removeProject(otherRepo.id, {
+    hostId: 'runtime:env-vm',
+    errorFeedback: 'toast'
+  })
+
+  expect(ephemeralVmCleanup).not.toHaveBeenCalled()
+  expect(runtimeEnvironmentCall).toHaveBeenCalledWith(
+    expect.objectContaining({ method: 'repo.rm' })
+  )
+  expect(store.getState().repos).toEqual([vmServerRepo])
+})

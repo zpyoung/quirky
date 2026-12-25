@@ -19,6 +19,7 @@ import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-quali
  * Classifies runtime-owned SSH targets so callers purge only confirmed-destroyed projects.
  */
 export type EphemeralVmCleanupSummary = {
+  destroyedRuntimeIds: string[]
   destroyedSshTargetIds: string[]
   retainedSshTargetIds: string[]
 }
@@ -34,6 +35,7 @@ export async function cleanupEphemeralVmRuntimesForDeleted(args: {
   // backing runtime should also be torn down, even if no workspace id matched.
   runtimeOwnedSshTargetIds?: readonly string[]
 }): Promise<EphemeralVmCleanupSummary> {
+  const destroyedRuntimeIds: string[] = []
   const destroyedSshTargetIds = new Set<string>()
   const retainedSshTargetIds = new Set<string>()
   try {
@@ -71,6 +73,9 @@ export async function cleanupEphemeralVmRuntimesForDeleted(args: {
     for (const runtime of matchingRuntimes) {
       try {
         const cleaned = await window.api.ephemeralVm.cleanup({ runtimeId: runtime.id })
+        if (cleaned.status === 'cleaned') {
+          destroyedRuntimeIds.push(runtime.id)
+        }
         if (runtime.sshTargetId) {
           // Why both: a destroy that never started still drops the hidden target.
           const destroyed = cleaned.status === 'cleaned' && !cleaned.sshTargetId
@@ -93,6 +98,7 @@ export async function cleanupEphemeralVmRuntimesForDeleted(args: {
     }
   }
   return {
+    destroyedRuntimeIds,
     destroyedSshTargetIds: [...destroyedSshTargetIds],
     retainedSshTargetIds: [...retainedSshTargetIds]
   }

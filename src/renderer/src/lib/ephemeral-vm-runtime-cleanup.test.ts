@@ -30,6 +30,7 @@ describe('cleanupEphemeralVmRuntimesForDeleted', () => {
     expect(cleanup).toHaveBeenCalledTimes(1)
     expect(cleanup).toHaveBeenCalledWith({ runtimeId: 'rt-1' })
     expect(destroyed).toEqual({
+      destroyedRuntimeIds: ['rt-1'],
       destroyedSshTargetIds: ['runtime-ssh-a'],
       retainedSshTargetIds: []
     })
@@ -86,6 +87,7 @@ describe('cleanupEphemeralVmRuntimesForDeleted', () => {
 
     expect(cleanup).toHaveBeenCalledWith({ runtimeId: 'rt-1' })
     expect(destroyed).toEqual({
+      destroyedRuntimeIds: ['rt-1'],
       destroyedSshTargetIds: ['runtime-ssh-quirky-1'],
       retainedSshTargetIds: []
     })
@@ -103,7 +105,11 @@ describe('cleanupEphemeralVmRuntimesForDeleted', () => {
     })
 
     expect(cleanup).not.toHaveBeenCalled()
-    expect(destroyed).toEqual({ destroyedSshTargetIds: [], retainedSshTargetIds: [] })
+    expect(destroyed).toEqual({
+      destroyedRuntimeIds: [],
+      destroyedSshTargetIds: [],
+      retainedSshTargetIds: []
+    })
   })
 
   it('retries a completed provider cleanup while its SSH target remains', async () => {
@@ -119,7 +125,11 @@ describe('cleanupEphemeralVmRuntimesForDeleted', () => {
     cleanup.mockResolvedValue({ status: 'cleaned', cleanupStatus: 'succeeded' })
 
     await expect(cleanupEphemeralVmRuntimesForDeleted({ workspaceIds: ['wt-1'] })).resolves.toEqual(
-      { destroyedSshTargetIds: ['runtime-ssh-a'], retainedSshTargetIds: [] }
+      {
+        destroyedRuntimeIds: ['rt-1'],
+        destroyedSshTargetIds: ['runtime-ssh-a'],
+        retainedSshTargetIds: []
+      }
     )
     expect(cleanup).toHaveBeenCalledWith({ runtimeId: 'rt-1' })
   })
@@ -135,7 +145,11 @@ describe('cleanupEphemeralVmRuntimesForDeleted', () => {
     })
 
     await expect(cleanupEphemeralVmRuntimesForDeleted({ workspaceIds: ['wt-1'] })).resolves.toEqual(
-      { destroyedSshTargetIds: [], retainedSshTargetIds: ['runtime-ssh-a'] }
+      {
+        destroyedRuntimeIds: [],
+        destroyedSshTargetIds: [],
+        retainedSshTargetIds: ['runtime-ssh-a']
+      }
     )
   })
 
@@ -153,7 +167,7 @@ describe('cleanupEphemeralVmRuntimesForDeleted', () => {
   it('swallows listRuntimes failures', async () => {
     listRuntimes.mockRejectedValue(new Error('boom'))
     await expect(cleanupEphemeralVmRuntimesForDeleted({ workspaceIds: ['wt-1'] })).resolves.toEqual(
-      { destroyedSshTargetIds: [], retainedSshTargetIds: [] }
+      { destroyedRuntimeIds: [], destroyedSshTargetIds: [], retainedSshTargetIds: [] }
     )
   })
 
@@ -165,6 +179,7 @@ describe('cleanupEphemeralVmRuntimesForDeleted', () => {
         runtimeOwnedSshTargetIds: ['runtime-ssh-a']
       })
     ).resolves.toEqual({
+      destroyedRuntimeIds: [],
       destroyedSshTargetIds: [],
       retainedSshTargetIds: ['runtime-ssh-a']
     })
