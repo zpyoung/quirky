@@ -259,6 +259,30 @@ describe('sharing', () => {
     expect(await desktop.next()).toBe('change')
   })
 
+  it('withholds paths and secrets from a paired device, whichever way its plugin reads', async () => {
+    const phone = { ...OWNER, kind: 'paired-device' as const, subject: 'phone' }
+    provider = host.install(pairedManifest())
+    host.source.set(BUILD.key, {
+      title: 'See /Users/ada/run.log password=hunter22',
+      status: 'failed'
+    })
+    const read = async (caller: typeof OWNER) => {
+      const followed = await follow(board, { caller })
+      expect(await followed.next()).toBe('snapshot')
+      const input = { projectKey: PROJECT, resource: BUILD }
+      return [followed.frames, await board.call('liveResources.open', input, caller)].map((told) =>
+        JSON.stringify(told)
+      )
+    }
+    for (const told of await read(phone)) {
+      expect(told).toContain('failed')
+      expect(told).not.toMatch(/ada|hunter22/)
+    }
+    for (const told of await read(OWNER)) {
+      expect(told).toContain('/Users/ada/run.log password=hunter22')
+    }
+  })
+
   it('refuses one subscription too many until another is released', async () => {
     const readers = await Promise.all(
       Array.from({ length: LIVE_SUBSCRIPTION_LIMITS.perReader }, () => follow(board))

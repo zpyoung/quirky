@@ -172,17 +172,17 @@ export class ObservationStore {
     this.db
       .prepare(
         approved
-          ? `UPDATE approvals SET state = 'active', asked = 0, approved_at = ?, expires_at = ? + keep_ms
+          ? `UPDATE approvals SET state = 'active', approved_at = ?, expires_at = ? + keep_ms
              WHERE project_key = ? AND id = ? AND state = 'requested'`
           : // The digest stays, so the same question isn't put to the owner again at once.
-            `UPDATE approvals SET state = 'declined', asked = 0, binding = NULL,
+            `UPDATE approvals SET state = 'declined', binding = NULL,
                pipeline_attempt = NULL, workspace_id = NULL, requested_at = ?, expires_at = ? + ${QUESTION_MS}
              WHERE project_key = ? AND id = ? AND state = 'requested'`
       )
       .run(now, now, projectKey, id)
   }
 
-  /** Whether the host still shows the question of this approval. */
+  /** Whether the host still shows the question of this approval or waits to have its answer confirmed. */
   setAsked(id: string, asked: boolean): void {
     this.db.prepare('UPDATE approvals SET asked = ? WHERE id = ?').run(asked ? 1 : 0, id)
   }
@@ -336,12 +336,18 @@ export class ObservationStore {
     return this.db.prepare('SELECT 1 FROM meta WHERE key = ?').get(SCRUB) !== undefined
   }
 
-  /** The log can hold deleted rows until every reader has let go of it. */
+  /** Rewrites the file, whose log can hold deleted rows until every reader has let go of it. */
   private scrub(): void {
     if (!this.isScrubbing()) {
       return
     }
-    this.db.prepare('PRAGMA incremental_vacuum').all()
+    try {
+      // `secure_delete` misses the copies that are left when rows move between pages.
+      this.db.exec('VACUUM')
+    } catch {
+      // Without the lock or the room for it, the deletion stays pending and is tried again.
+      return
+    }
     const { busy } = checkpointRow.parse(this.db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get())
     if (busy === 0) {
       this.db.prepare('DELETE FROM meta WHERE key = ?').run(SCRUB)

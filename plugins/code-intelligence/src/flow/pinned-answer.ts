@@ -1,4 +1,5 @@
 import { digestOf } from '../content-digest'
+import { fittingEnd } from '../fitting-rows'
 import type { IndexRequest } from '../refresh/index-request'
 import type { IndexStatus } from '../refresh/refresh-sessions'
 import type { IndexStore } from '../store/index-store'
@@ -34,13 +35,7 @@ export function pageOf<Row extends { id: string }>(
   if (last !== undefined && from === 0) {
     return null
   }
-  let end = from
-  for (let size = 0; end < rows.length; end += 1) {
-    size += Buffer.byteLength(JSON.stringify(rows[end]))
-    if (size > room && end > from) {
-      break
-    }
-  }
+  const end = fittingEnd(rows, from, room)
   return { rows: rows.slice(from, end), last: end < rows.length ? rows[end - 1]!.id : null }
 }
 
