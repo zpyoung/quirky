@@ -4,9 +4,9 @@ import type { ObservationStore, StoredApproval } from './observation-store'
 import type { RunBinding } from './run-binding'
 
 const PREFIX = 'observations:'
-/** The host keeps the newest 500 answers of a plugin. */
-const PAGES = 5
 const PAGE = 100
+/** The host keeps up to 500 entries and 500 unconfirmed answers. The last page is empty. */
+const PAGES = 11
 
 /** A headless host offers the contract but has nobody to ask. */
 const hasNoInbox = (error: unknown): boolean =>
@@ -71,29 +71,47 @@ export async function askOwner(
   return true
 }
 
-/** Applies what the owner answered since. An answer to anything that isn't open here does nothing. */
+/**
+ * Applies what the owner answered since, then confirms it, so Needs you stops waiting for this
+ * plugin. An answer to anything that isn't open here does nothing.
+ */
 export async function applyAnswers(
-  { ownerApprovals }: IndexContext,
+  { contracts, ownerApprovals }: IndexContext,
   store: ObservationStore,
   projectKey: string
 ): Promise<void> {
-  if (!store.approvals(projectKey).some(({ state }) => state === 'requested')) {
+  const waiting = store
+    .approvals(projectKey)
+    .some(({ state, asked }) => state === 'requested' || asked !== 0)
+  if (!waiting) {
     return
   }
+  const acknowledges = contracts['ownerApprovals.acknowledge'] === 1
+  let applied: string[] = []
   let cursor: string | undefined
   for (let page = 0; page < PAGES; page += 1) {
+    // A host without acknowledgements takes the read past an answer as its confirmation.
     const { items, cursor: next } = await ownerApprovals.changes({
       projectKey,
       limit: PAGE,
-      ...(cursor === undefined ? {} : { cursor })
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(acknowledges ? { acknowledges } : {})
     })
-    for (const { state, optionId, correlationId } of items) {
-      if (state === 'answered' && correlationId.startsWith(PREFIX)) {
-        store.answer(projectKey, correlationId.slice(PREFIX.length), optionId === 'approve')
-      }
-    }
-    if (items.length < PAGE || next === null) {
+    applied.forEach((id) => store.setAsked(id, false))
+    if (items.length === 0 || next === null) {
       return
+    }
+    const answers = items.filter(
+      ({ state, correlationId }) => state === 'answered' && correlationId.startsWith(PREFIX)
+    )
+    applied = answers.map(({ correlationId, optionId }) => {
+      const id = correlationId.slice(PREFIX.length)
+      store.answer(projectKey, id, optionId === 'approve')
+      return id
+    })
+    const deliveryIds = answers.flatMap(({ deliveryId }) => deliveryId ?? [])
+    if (acknowledges && deliveryIds.length > 0) {
+      await ownerApprovals.acknowledge?.({ projectKey, deliveryIds })
     }
     cursor = next
   }
