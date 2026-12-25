@@ -70,6 +70,15 @@ const groupLimitsSchema = z.strictObject({
   concurrency: wholeAmount
 })
 
+/** What one trial may use. */
+export const trialLimitsSchema = z.strictObject({
+  currency: z.literal('USD'),
+  costMicros: wholeAmount,
+  activeMs: wholeAmount,
+  trialTimeoutMs: wholeAmount,
+  maximumRepairs: amountOrZero
+})
+
 const experimentPlanSchema = z.strictObject({
   version: z.literal(1),
   experimentId: tokenSchema,
@@ -117,10 +126,20 @@ export type ExperimentArm = z.infer<typeof experimentArmSchema>
 export type PlannedCase = z.infer<typeof plannedCaseSchema>
 export type PlannedMetric = z.infer<typeof plannedMetricSchema>
 export type FrozenPlan = { plan: ExperimentPlan; digest: string; advisories: DecisionReason[] }
+type TrialLimits = z.infer<typeof trialLimitsSchema>
 type FreezeResult = { ok: true; frozen: FrozenPlan } | { ok: false; reasons: DecisionReason[] }
 
 export function experimentArms(plan: ExperimentPlan): ExperimentArm[] {
   return [plan.baseline, ...plan.candidates]
+}
+
+export function trialLimits({
+  limits,
+  trialTimeoutMs,
+  maximumRepairs
+}: ExperimentPlan): TrialLimits {
+  const { currency, perTrial } = limits
+  return { currency, ...perTrial, trialTimeoutMs, maximumRepairs }
 }
 
 export function coversCase({ caseKinds }: PlannedMetric, { kind }: PlannedCase): boolean {
@@ -194,9 +213,7 @@ function basisProblems({ basis, candidates, shortlistDigest }: ExperimentPlan): 
   return [
     ...each(
       'basis_unrecorded',
-      (['dataset', 'environment', 'providers', 'resourceLimits'] as const).filter(
-        (key) => basis[key] === null
-      )
+      (['dataset', 'environment', 'providers'] as const).filter((key) => basis[key] === null)
     ),
     ...when(cohortKey(basis.cohort) === null, 'cohort_unknown'),
     ...when(basis.partition === 'live', 'partition_not_replayable', basis.partition),
@@ -404,8 +421,14 @@ export function freezeExperimentPlan(draft: unknown): FreezeResult {
     const paths = parsed.error.issues.map(({ path }) => path.join('.'))
     return { ok: false, reasons: each('plan_malformed', [...new Set(paths)]) }
   }
-  const plan = parsed.data
+  const { basis } = parsed.data
+  const resourceLimits = canonicalDigest('trial-limits', trialLimits(parsed.data))
+  const plan = { ...parsed.data, basis: { ...basis, resourceLimits } }
   const reasons = [
+    ...when(
+      basis.resourceLimits !== null && basis.resourceLimits !== resourceLimits,
+      'resource_limits_mismatch'
+    ),
     ...basisProblems(plan),
     ...caseProblems(plan),
     ...metricProblems(plan),
