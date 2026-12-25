@@ -348,17 +348,12 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     return false
   }
 
-  /** Mercury's record of one send, by the host message id it went out under; it reads the
-   *  profile's recorded sessions after they reconciled, and starts no chat. Undefined when the
-   *  profile can't be asked. */
-  async admission(
-    sessionId: string,
-    clientMessageId: string
-  ): Promise<MercuryStoredAdmission | null | undefined> {
-    const submissionId = mercurySubmissionIdFor(clientMessageId)
+  /** Mercury's record of a chat's sends; it reads the profile's recorded sessions after they
+   *  reconciled, and starts no chat. Undefined when the profile can't be asked. */
+  async admissions(sessionId: string): Promise<MercuryStoredAdmission[] | undefined> {
     const live = this.sessions.get(sessionId)
     if (live && !live.closed) {
-      return live.chat.admissions().find((entry) => entry.submissionId === submissionId) ?? null
+      return live.chat.admissions()
     }
     const session = this.deps.resolveSession(sessionId)
     const profiles = this.deps.profiles()
@@ -368,8 +363,7 @@ export class MercurySupervisorAdapter implements StructuredAgentRuntimeAdapter {
     const client = await this.deps
       .sessions()
       .client(profiles.ref(session.slot), emptyMercuryPolicyGrant(session.slot.role))
-    const admissions = await client.recordedAdmissions(sessionId)
-    return admissions.find((entry) => entry.submissionId === submissionId) ?? null
+    return client.recordedAdmissions(sessionId)
   }
 
   cancelTurn: StructuredAgentSessionAdapter['cancelTurn'] = async (input) => {

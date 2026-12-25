@@ -39,9 +39,7 @@ export const MERCURY_SUPERVISOR_RUNTIME_REGISTRATION: StructuredAgentRuntimeRegi
           : {}),
         logger: context.deps.logger
       })
-      bindMercuryAdmissionLookup((sessionId, clientMessageId) =>
-        adapter.admission(sessionId, clientMessageId)
-      )
+      bindMercuryAdmissionLookup((sessionId) => adapter.admissions(sessionId))
       mercuryDispatchOrigins.bind({
         store: () => getMercuryProfiles()?.ledger.origins ?? null,
         profileOf: (sessionId) => {
