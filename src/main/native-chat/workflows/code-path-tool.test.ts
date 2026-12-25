@@ -1,5 +1,5 @@
+import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
-import brainstorm from '../../../../plugins/brainstorm/quirky-plugin.json' with { type: 'json' }
 import examples from '../../../../plugins/code-intelligence/src/contracts/flow-query-examples.json' with { type: 'json' }
 import { APP_WORKSPACE } from '../../../../plugins/code-intelligence/src/fixtures/flow-workspace'
 import { indexedAnalyzer } from '../../flow-queries/indexed-analyzer.test-fixture'
@@ -58,9 +58,13 @@ it('says so when there is no provider', async () => {
   })
 })
 
-it('is a tool of Brainstorm', () => {
-  const [workflow] = brainstorm.contributes.chatWorkflows
-  expect(workflow.tools).toContainEqual(
-    expect.objectContaining({ id: CODE_PATH_TOOL, input: 'json' })
-  )
+it('is a tool that a bundled plugin declares', () => {
+  const read = (path: string) =>
+    JSON.parse(readFileSync(new URL(`../../../../${path}`, import.meta.url), 'utf8'))
+  const tools = read('config/plugin-projects.json')
+    .flatMap(
+      (name: string) => read(`plugins/${name}/quirky-plugin.json`).contributes.chatWorkflows ?? []
+    )
+    .flatMap((workflow: { tools: unknown[] }) => workflow.tools)
+  expect(tools).toContainEqual(expect.objectContaining({ id: CODE_PATH_TOOL, input: 'json' }))
 })
