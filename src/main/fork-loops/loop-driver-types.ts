@@ -23,6 +23,7 @@ import type { AgentRelaunchRuntime } from './agent-session-relaunch'
 import type { InputAttribution } from './input-attribution'
 import type { IterationObserver } from './iteration-observer'
 import type { LoopAgentChangeStore } from './loop-agent-change-store'
+import type { LoopAgentServices } from './loop-agent-services'
 import type { LoopAttemptRecorder } from './loop-attempt-recording'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { LoopCallMeter, LoopCallRound } from './loop-call-meter'
@@ -157,6 +158,8 @@ export type LoopDriverDeps = {
   attempts?: LoopAttemptRecorder
   /** Loops with an agent plan: who works now, and who has worked. */
   agents?: LoopAgentChangeStore
+  /** Acts on agent plans. Without it no loop may have one. */
+  agentServices?: LoopAgentServices
   /** Adaptive loops: pays for the calls of a measuring round. */
   meterFor?(round: LoopCallRound): LoopCallMeter
   /** What a race worker's operation really ran; null when unknown. Without it no loop may race. */

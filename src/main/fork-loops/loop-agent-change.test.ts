@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { TESTS_PASS } from './loop-budget.test-support'
 import { countsAsChange } from './loop-agent-change-store'
+import { changeBasisOf } from './loop-agent-standing'
 import {
   createChangeWorld,
   removeChangeWorlds,
@@ -401,7 +402,7 @@ describe('one change at a time', () => {
       expect(() =>
         world.host.agents.begin(
           'loop-1',
-          { ...world.host.changer.basisOf(world.row()), ...TO_SECOND, toMember: 'second' },
+          { ...changeBasisOf(world.row(), []), ...TO_SECOND, toMember: 'second' },
           { agent: 'codex', model: null, effort: null, permission: null, argsDigest: null }
         )
       ).toThrow()

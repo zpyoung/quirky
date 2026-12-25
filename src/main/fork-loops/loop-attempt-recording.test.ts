@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { attemptActionKey } from '../../packages/plugin-sdk/attempt-history'
 import { toAttemptHistory } from '../../shared/fork-loops/loop-attempt'
+import { TWO_AGENTS } from './loop-agent-plan.test-support'
+import { createLoopAgentServices } from './loop-agent-services'
+import { changeBasisOf } from './loop-agent-standing'
+import { LoopAttemptStore } from './loop-attempt-store'
 import { adaptiveLoop, scriptTurns, TESTS_PASS } from './loop-budget.test-support'
 import { improve, tradingOff } from './loop-checkpoint.test-support'
 import { closeHarnessDatabases, createHarness, FAIL, PASS } from './loop-driver.test-support'
@@ -112,6 +116,44 @@ describe('what an adaptive loop files about its attempts', () => {
     })
     expect(stopped.prompts).toHaveLength(3)
     expect((await run(false)).row().pauseReason).toBe('cap-iterations')
+  })
+
+  it('does not hold what came before a step against the attempts after it', async () => {
+    const h = createHarness({
+      paid: true,
+      config: adaptiveLoop({ noProgress: true, agents: TWO_AGENTS, caps: { maxIterations: 6 } }),
+      tree: () => 'same',
+      checks: Array(6).fill(FAIL)
+    })
+    h.deps.agentServices = createLoopAgentServices({
+      database: h.database,
+      loops: h.store,
+      attempts: new LoopAttemptStore(h.database),
+      recorder: h.attempts,
+      ledger: h.ledger,
+      sources: {
+        detectInstalled: async () => [],
+        settings: () => ({}),
+        readUsageLimit: () => null,
+        acceptsOpenCodeModel: async () => false
+      }
+    })
+    h.deps.agentServices.agents.record(
+      'loop-1',
+      {
+        ...changeBasisOf(h.row(), []),
+        afterN: 1,
+        step: 'new-approach',
+        toMember: 'main',
+        trigger: { kind: 'low-value', attempts: [], signals: [], approaches: [] },
+        skipped: []
+      },
+      'done'
+    )
+    h.steps.push(...Array(6).fill(settled('LOOP_APPROACH: clear the cache')))
+    await h.run()
+    expect(h.row().pauseDetail).toBe('low-value-retries')
+    expect(h.prompts).toHaveLength(4)
   })
 })
 

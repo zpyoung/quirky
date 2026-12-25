@@ -54,6 +54,8 @@ export type LoopWorkRequest = AttemptSlot & {
   isRetry: boolean
   /** Attempts in the current scope, reduced to what the host verified; oldest first. */
   attempts: readonly AllocationAttempt[]
+  /** How many of them followed the last step against a stall; null counts them all. */
+  attemptsInWindow?: number | null
   /** False once a person resumed the loop, because they have already seen that it was stuck. */
   noProgress: boolean
 }
@@ -526,7 +528,7 @@ export class LoopBudgetLedger {
   private fund(
     read: Pick<LoopBudgetRead, 'state' | 'operations'>,
     loop: StoredLoop,
-    { attempts, noProgress, isRetry, ...slot }: LoopWorkRequest
+    { attempts, attemptsInWindow, noProgress, isRetry, ...slot }: LoopWorkRequest
   ): {
     pause: BudgetPause | null
     plan: ReturnType<typeof planWorker>
@@ -536,7 +538,12 @@ export class LoopBudgetLedger {
     const refused = plan.ok
       ? trial(read.state, { type: 'reserve', operation: plan.operation, now: this.now() })
       : plan
-    const allocated = allocateAttempt({ refusal: refused?.refusal ?? null, attempts, noProgress })
+    const allocated = allocateAttempt({
+      refusal: refused?.refusal ?? null,
+      attempts,
+      attemptsInWindow,
+      noProgress
+    })
     const decision =
       allocated.rule === 'B6' && allocated.granted && loop.config.noProgress
         ? { ...allocated, explanation: RESUMED_LOW_VALUE }

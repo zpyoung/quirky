@@ -1,0 +1,242 @@
+import {
+  evidenceScopeOf,
+  LOOP_EVIDENCE_SCOPE,
+  queueClaimKey,
+  settledIterationsOf
+} from '../../shared/fork-loops/adaptive-evidence-groups'
+import type { LoopAgentGate } from '../../shared/fork-loops/loop-agent-gate'
+import { MAIN_MEMBER_ID } from '../../shared/fork-loops/loop-agent-plan'
+import type { LoopAttempt } from '../../shared/fork-loops/loop-attempt'
+import { LOOP_ATTEMPT_REPORT_LIMIT } from '../../shared/fork-loops/loop-attempt-report'
+import { criticVerdict } from '../../shared/fork-loops/loop-critic-gate'
+import {
+  openFindingsOf,
+  openFindingsText,
+  type LoopFinding
+} from '../../shared/fork-loops/loop-finding'
+import { newApproachLines, standingApproaches } from '../../shared/fork-loops/loop-new-approach'
+import { settledSince, stallWindowStart } from '../../shared/fork-loops/loop-stall-window'
+import type { LoopStrategyInput } from '../../shared/fork-loops/loop-strategy-decision'
+import {
+  countsAsChange,
+  type LoopAgentChange,
+  type LoopAgentChangeStore,
+  type LoopChangeBasis
+} from './loop-agent-change-store'
+import type { LoopAttemptStore } from './loop-attempt-store'
+import type { LoopBudgetLedger } from './loop-budget-ledger'
+import type { LoopCriticStore } from './loop-critic-store'
+import type { QueueItem, StoredLoop } from './loop-database'
+import type { LoopStore } from './loop-store'
+
+type StandingSources = {
+  loops: Pick<LoopStore, 'listIterations' | 'listQueue'>
+  agents: Pick<LoopAgentChangeStore, 'changes' | 'sessions' | 'working'>
+  reviews: Pick<LoopCriticStore, 'reviews' | 'findings'>
+  attempts: Pick<LoopAttemptStore, 'list'>
+  ledger?: Pick<LoopBudgetLedger, 'resetsLeft'>
+}
+
+/** Where a loop stands: what its agents tried since the last gain, and what they may still do. */
+export type LoopAgentStanding = {
+  /** Every change of the loop, oldest first. */
+  changes: LoopAgentChange[]
+  /** The attempts at the current work and goal, oldest first. */
+  attempts: LoopAttempt[]
+  lastGainN: number | null
+  /** Settled iterations since the last gain or step. */
+  settledWithoutGain: number
+  settledSinceRotation: number
+  strategy: Omit<LoopStrategyInput, 'plan' | 'trigger' | 'members'>
+}
+
+/** What a change of agent taken now would be decided about. */
+export function changeBasisOf(loop: StoredLoop, queue: QueueItem[]): LoopChangeBasis {
+  const item = queue.find(({ state }) => state === 'in-flight')
+  return {
+    scope: evidenceScopeOf(loop.config, queue),
+    claim: item ? queueClaimKey(item) : null,
+    objectiveRevision: loop.objective?.revision ?? 0,
+    configRevision: loop.revisions.config,
+    restoreEpoch: loop.restoreEpoch,
+    afterN: loop.iterationsCompleted
+  }
+}
+
+/** The iterations after which a review closed a finding. Nothing else shows that kind of gain. */
+export function closingReviews(
+  reviews: readonly { review: number; n: number }[],
+  findings: readonly Pick<LoopFinding, 'closed'>[]
+): { n: number }[] {
+  const closing = new Set(
+    findings.flatMap(({ closed }) => (closed && 'review' in closed.by ? [closed.by.review] : []))
+  )
+  return reviews.filter(({ review }) => closing.has(review))
+}
+
+/** Reads what the rules about a loop's agents need, always from what is stored. */
+export class LoopAgentStandings {
+  constructor(private readonly sources: StandingSources) {}
+
+  basisOf(loop: StoredLoop): LoopChangeBasis {
+    return changeBasisOf(loop, this.sources.loops.listQueue(loop.id))
+  }
+
+  of(loop: StoredLoop): LoopAgentStanding {
+    const { loops, agents, ledger } = this.sources
+    const { scope, objectiveRevision } = this.basisOf(loop)
+    const changes = agents.changes(loop.id)
+    const attempts = this.attemptsAt(loop.id, scope, objectiveRevision)
+    const lastGainN = this.lastGain(loop.id, scope, objectiveRevision, attempts)
+    const iterations = loops.listIterations(loop.id)
+    const lastStepN = this.windowStart(loop.id, changes)
+    const lastRotation = changes.findLast(
+      ({ trigger, state }) =>
+        trigger.kind === 'scheduled' && (state === 'done' || state === 'skipped')
+    )
+    const { maxIterations } = loop.config.caps
+    const memberOf = new Map(agents.sessions(loop.id).map(({ seq, member }) => [seq, member]))
+    return {
+      changes,
+      attempts,
+      lastGainN,
+      settledWithoutGain: settledSince(
+        settledIterationsOf(iterations, scope),
+        lastGainN === null || lastStepN === null
+          ? (lastGainN ?? lastStepN)
+          : Math.max(lastGainN, lastStepN)
+      ),
+      settledSinceRotation: settledSince(
+        // work from before the plan was set is no turn of a rotation
+        settledIterationsOf(iterations, LOOP_EVIDENCE_SCOPE).filter(
+          ({ agentSession }) => agentSession !== null
+        ),
+        lastRotation?.afterN ?? null
+      ),
+      strategy: {
+        sessionPolicy: loop.config.sessionPolicy,
+        current: agents.working(loop.id)?.member ?? MAIN_MEMBER_ID,
+        changesUsed: changes.filter(countsAsChange).length,
+        tried: changes.flatMap((change) =>
+          (change.state === 'done' || change.state === 'failed') &&
+          change.trigger.kind !== 'settings' &&
+          change.scope === scope &&
+          change.objectiveRevision === objectiveRevision &&
+          (lastGainN === null || lastGainN <= change.afterN)
+            ? [
+                {
+                  step: change.step,
+                  from: memberOf.get(change.fromSession) ?? MAIN_MEMBER_ID,
+                  to: change.toMember,
+                  failed: change.state === 'failed'
+                }
+              ]
+            : []
+        ),
+        iterationsLeft:
+          maxIterations === undefined
+            ? null
+            : Math.max(0, maxIterations - loop.iterationsCompleted),
+        resetsLeft: ledger?.resetsLeft(loop) ?? null
+      }
+    }
+  }
+
+  /** What the plan adds to a decision; undefined without one. */
+  gate(loop: StoredLoop, currentInput: string | null): LoopAgentGate | undefined {
+    const { agents: plan } = loop.config
+    if (!plan) {
+      return undefined
+    }
+    const { loops, agents, reviews } = this.sources
+    const { scope, objectiveRevision } = this.basisOf(loop)
+    const start = this.windowStart(loop.id, agents.changes(loop.id))
+    return {
+      settledInWindow:
+        start === null
+          ? null
+          : settledSince(settledIterationsOf(loops.listIterations(loop.id), scope), start),
+      critic: plan.critic
+        ? criticVerdict({
+            reviews: reviews.reviews(loop.id),
+            findings: reviews.findings(loop.id),
+            scope,
+            objectiveRevision,
+            currentInput,
+            reviewedThrough: loop.criticReviewedThrough,
+            maxRounds: plan.critic.maxRounds
+          })
+        : null
+    }
+  }
+
+  /** The iteration after which attempts count again as low value; null when nothing restarted it. */
+  stallWindowStart(loop: StoredLoop): number | null {
+    return loop.config.agents
+      ? this.windowStart(loop.id, this.sources.agents.changes(loop.id))
+      : null
+  }
+
+  /** The findings that still hold the current work back. */
+  openFindings(loop: StoredLoop): LoopFinding[] {
+    return openFindingsOf(this.sources.reviews.findings(loop.id), this.basisOf(loop))
+  }
+
+  /** What every prompt of a loop with a plan carries, whoever works. */
+  promptLines(loop: StoredLoop): string[] {
+    if (!loop.config.agents) {
+      return []
+    }
+    const { scope, objectiveRevision } = this.basisOf(loop)
+    const { changes, lastGainN } = this.of(loop)
+    const approaches = standingApproaches(changes, { scope, objectiveRevision, lastGainN })
+    const findings = openFindingsText(this.openFindings(loop))
+    return [
+      ...(findings === null ? [] : [findings]),
+      ...(approaches === null ? [] : newApproachLines(approaches))
+    ]
+  }
+
+  private windowStart(loopId: string, changes: readonly LoopAgentChange[]): number | null {
+    const { reviews } = this.sources
+    return stallWindowStart(
+      changes.map(({ step, trigger, state, afterN }) => ({
+        step,
+        trigger: trigger.kind,
+        isDone: state === 'done',
+        afterN
+      })),
+      closingReviews(reviews.reviews(loopId), reviews.findings(loopId))
+    )
+  }
+
+  private attemptsAt(loopId: string, scope: string, objectiveRevision: number): LoopAttempt[] {
+    const item = scope === LOOP_EVIDENCE_SCOPE ? null : scope
+    return this.sources.attempts
+      .list(loopId, LOOP_ATTEMPT_REPORT_LIMIT)
+      .attempts.filter(
+        (attempt) =>
+          attempt.scope.objectiveRevision === String(objectiveRevision) &&
+          attempt.scope.queueItemId === item
+      )
+  }
+
+  private lastGain(
+    loopId: string,
+    scope: string,
+    objectiveRevision: number,
+    attempts: readonly LoopAttempt[]
+  ): number | null {
+    const { reviews } = this.sources
+    const findings = reviews
+      .findings(loopId)
+      .filter(
+        (finding) => finding.scope === scope && finding.objectiveRevision === objectiveRevision
+      )
+    const gains = [
+      ...attempts.filter(({ disposition }) => disposition === 'advanced'),
+      ...closingReviews(reviews.reviews(loopId), findings)
+    ].map(({ n }) => n)
+    return gains.length > 0 ? Math.max(...gains) : null
+  }
+}

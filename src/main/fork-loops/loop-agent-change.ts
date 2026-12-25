@@ -1,4 +1,3 @@
-import { evidenceScopeOf, queueClaimKey } from '../../shared/fork-loops/adaptive-evidence-groups'
 import type { LoopAgentBinding } from '../../shared/fork-loops/loop-agent-plan'
 import {
   AGENT_DID_NOT_STOP,
@@ -8,10 +7,10 @@ import type { LoopFinding } from '../../shared/fork-loops/loop-finding'
 import type {
   LoopAgentChange,
   LoopAgentChangeStore,
-  LoopChangeBasis,
   LoopChangeTrigger,
   NewLoopAgentChange
 } from './loop-agent-change-store'
+import { changeBasisOf } from './loop-agent-standing'
 import { actingLoop, sessionBindingOf, type LoopSessionPane } from './loop-agent-sessions'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { StoredLoop } from './loop-database'
@@ -83,26 +82,12 @@ const CLOSING = { kind: 'closing' } as const
 export class LoopAgentChanger {
   constructor(private readonly deps: ChangerDeps) {}
 
-  /** What a change taken now would be decided about. */
-  basisOf(loop: StoredLoop): LoopChangeBasis {
-    const queue = this.deps.loops.listQueue(loop.id)
-    const item = queue.find(({ state }) => state === 'in-flight')
-    return {
-      scope: evidenceScopeOf(loop.config, queue),
-      claim: item ? queueClaimKey(item) : null,
-      objectiveRevision: loop.objective?.revision ?? 0,
-      configRevision: loop.revisions.config,
-      restoreEpoch: loop.restoreEpoch,
-      afterN: loop.iterationsCompleted
-    }
-  }
-
   async change(
     loopId: string,
     { step, to, trigger, skipped }: LoopAgentChangeRequest,
     control: LoopAgentChangeControl
   ): Promise<LoopAgentChangeResult> {
-    const { agents, handoff, openFindings, ports } = this.deps
+    const { agents, handoff, loops, openFindings, ports } = this.deps
     const loop = this.loop(loopId)
     const from = agents.working(loopId)
     if (!from) {
@@ -121,7 +106,7 @@ export class LoopAgentChanger {
     }
     const change = agents.begin(
       loopId,
-      { ...this.basisOf(loop), step, toMember: member, trigger, skipped },
+      { ...changeBasisOf(loop, loops.listQueue(loopId)), step, toMember: member, trigger, skipped },
       binding
     )
     const acting = actingLoop(loop, { member, binding })
@@ -195,9 +180,9 @@ export class LoopAgentChanger {
 
   /** What makes the change pointless or unsafe by now. Starting an agent can take minutes. */
   private whatMoved(loopId: string, change: LoopAgentChange): LoopChangeDetail | null {
-    const { agents, ledger, ports } = this.deps
+    const { agents, ledger, loops, ports } = this.deps
     const loop = this.loop(loopId)
-    const now = this.basisOf(loop)
+    const now = changeBasisOf(loop, loops.listQueue(loopId))
     const old = agents.session(loopId, change.fromSession)
     if (loop.pauseRequested) {
       return 'pause-or-stop'

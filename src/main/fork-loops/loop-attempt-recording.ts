@@ -270,26 +270,23 @@ export class LoopAttemptRecorder {
 
   /** The current scope's attempts as the budget weighs them. */
   allocationAttempts(loop: StoredLoop): AllocationAttempt[] {
-    const { attempts } = this.deps.attempts.list(loop.id, ALLOCATION_WINDOW)
-    const last = attempts.at(-1)
-    const revision = String(loop.objective?.revision ?? 1)
-    if (!last || last.scope.objectiveRevision !== revision) {
-      return []
-    }
-    return attempts
-      .filter((attempt) => sameScope(attempt, last.scope))
-      .map(({ activity, disposition, verified, claimed, cost }) => ({
-        activity,
-        gain:
-          disposition === 'advanced'
-            ? 'gained'
-            : disposition === 'unchanged' || disposition === 'regressed'
-              ? 'none'
-              : 'unmeasured',
-        gainValue: verified.delta && Math.abs(verified.delta.value),
-        approach: comparableClaim(claimed.approach),
-        costMicros: cost.micros
-      }))
+    return this.currentAttempts(loop).map(({ activity, disposition, verified, claimed, cost }) => ({
+      activity,
+      gain:
+        disposition === 'advanced'
+          ? 'gained'
+          : disposition === 'unchanged' || disposition === 'regressed'
+            ? 'none'
+            : 'unmeasured',
+      gainValue: verified.delta && Math.abs(verified.delta.value),
+      approach: comparableClaim(claimed.approach),
+      costMicros: cost.micros
+    }))
+  }
+
+  /** How many of them came after iteration `n`. */
+  allocationAttemptsAfter(loop: StoredLoop, n: number): number {
+    return this.currentAttempts(loop).filter((attempt) => attempt.n > n).length
   }
 
   report(loop: StoredLoop, limit: number = LOOP_ATTEMPT_REPORT_LIMIT): LoopAttemptReport {
@@ -305,6 +302,14 @@ export class LoopAttemptRecorder {
       omitted: omitted + attempts.length - shown.length,
       findings: findLoopAttemptSignals({ attempts, droppedAttempts: omitted })
     }
+  }
+
+  private currentAttempts(loop: StoredLoop): LoopAttempt[] {
+    const { attempts } = this.deps.attempts.list(loop.id, ALLOCATION_WINDOW)
+    const last = attempts.at(-1)
+    return last?.scope.objectiveRevision === String(loop.objective?.revision ?? 1)
+      ? attempts.filter((attempt) => sameScope(attempt, last.scope))
+      : []
   }
 
   private restoreBefore(loopId: string, slot: AttemptSlot): StoredRestore | null {

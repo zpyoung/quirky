@@ -377,11 +377,15 @@ export class LoopAttemptSpending {
     isRetry: boolean,
     hasLatest: boolean
   ): LoopWorkRequest {
+    const { attempts, agentServices } = this.deps
+    const start = agentServices?.standings.stallWindowStart(loop) ?? null
     return {
       n: slot.n,
       attempt: slot.attempt,
       isRetry,
-      attempts: this.deps.attempts?.allocationAttempts(loop) ?? [],
+      attempts: attempts?.allocationAttempts(loop) ?? [],
+      attemptsInWindow:
+        start === null ? null : (attempts?.allocationAttemptsAfter(loop, start) ?? null),
       noProgress: loop.config.noProgress && hasLatest
     }
   }
