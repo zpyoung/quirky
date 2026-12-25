@@ -2,7 +2,7 @@
   "version": 1,
   "id": "quirky-core-plugins",
   "revision": 10,
-  "sourceRevision": "a2e9e5609e24e5990bc4012d6ce493231ddd5c5e",
+  "sourceRevision": "56e1eae9b084b86e997c4a5e2dc74eaba5c4e16b",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -68,7 +68,7 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "a8d7811628a1b5e363e3087788b3604f856077f8f874b82fe5e8ed445133a1b1"
+            "digest": "7b87005b3d271f54d634fb3d11360b3520e5b87eeb8d4735129be350fcdb5985"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
