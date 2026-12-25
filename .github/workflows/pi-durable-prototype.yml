@@ -8,6 +8,17 @@ on:
       - 'config/scripts/pi-durable-prototype/**'
       - 'plugins/pi-durable/**'
       - 'src/main/pi-durable/**'
+      # The relay, wire formats, key store, prices and spending record the approved models go through.
+      - 'src/main/mercury/mercury-*-wire.ts'
+      - 'src/main/mercury/mercury-dispatch-origin-store.ts'
+      - 'src/main/mercury/mercury-messages-relay.ts'
+      - 'src/main/mercury/mercury-provider-*.ts'
+      - 'src/main/mercury/mercury-spend-*.ts'
+      - 'src/main/mercury/mercury-upstream*.ts'
+      - 'src/main/mercury/mercury-wire-dispatch.ts'
+      - 'src/shared/mercury-connections.ts'
+      - 'src/shared/mercury-spend.ts'
+      - 'src/shared/plugins/plugin-agent-model.ts'
   workflow_dispatch:
 
 permissions:

@@ -2,10 +2,16 @@ import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { isDeepStrictEqual, parseArgs, promisify } from 'node:util'
 import { closeProviderTimelineRigs } from '../../../src/main/native-chat/agent-session-timeline/provider-timeline-assembler-test-support.ts'
 import { PiDurableModelRequests } from '../../../src/main/pi-durable/durable-model-requests.ts'
-import { AGENT, installStandInSecretStore, openApprovedModelHost } from './approved-model-host.mjs'
+import {
+  AGENT,
+  eventually,
+  installStandInSecretStore,
+  openApprovedModelHost
+} from './approved-model-host.mjs'
 import { openStandInProvider } from './stand-in-provider.mjs'
 
 const { values: options } = parseArgs({ options: { out: { type: 'string' } } })
@@ -77,25 +83,43 @@ const refusals = async (host) =>
   (await host.requests()).flatMap(({ refused }) => (refused ? [refused] : []))
 const problemOf = (outcome) => (outcome.kind === 'refused' ? outcome.problem : outcome.kind)
 
-for (const protocol of ['messages', 'chat']) {
-  cases[`answered request, ${protocol}`] = async (check) => {
+const SHAPES = {
+  messages: {
+    approval: (provider) => ({ endpoint: provider.url }),
+    effortSent: (body) => body.output_config?.effort
+  },
+  chat: {
+    approval: (provider) => ({ protocol: 'chat', endpoint: `${provider.url}/v1` }),
+    effortSent: (body) => body.reasoning_effort
+  },
+  openrouter: {
+    approval: () => ({ provider: 'openrouter', protocol: undefined, endpoint: undefined }),
+    effortSent: (body) => body.reasoning?.effort,
+    // It is told to leave reasoning off, where the others are told nothing.
+    noEffort: 'none'
+  }
+}
+for (const [shape, { approval: shaped, effortSent, noEffort = null }] of Object.entries(SHAPES)) {
+  cases[`answered request, ${shape}`] = async (check) => {
     const provider = await openProvider(() => ({ text: 'Done.', model: 'fable-test-20260101' }))
     const host = await openHost()
-    const endpoint = protocol === 'chat' ? `${provider.url}/v1` : provider.url
-    const approval = custom(provider, `answered-${protocol}`, { protocol, endpoint })
+    host.standIn('openrouter', provider.url)
+    const approval = custom(provider, `answered-${shape}`, shaped(provider))
     host.approve(approval)
-    const turn = await host.ask('hello', { ...MODEL, id: 'first' })
+    const choice = { model: `${approval.provider}/fable-test`, effort: 'high' }
+    const turn = await host.ask('hello', { ...choice, id: 'first' })
     check('the turn completed', turn.outcome, 'success')
     check('one request reached the provider', provider.requests.length, 1)
-    const { headers } = provider.requests[0]
+    const { headers, body } = provider.requests[0]
+    check('it asked for the chosen effort', effortSent(body), 'high')
     check(
       'it was signed with the approved key',
       headers['x-api-key'] ?? headers.authorization,
-      protocol === 'chat' ? `Bearer ${approval.apiKey}` : approval.apiKey
+      shape === 'messages' ? approval.apiKey : `Bearer ${approval.apiKey}`
     )
     const [asked, end] = await host.requests()
     check('the selected model is recorded', asked.selected, {
-      provider: 'custom',
+      provider: approval.provider,
       model: 'fable-test',
       effort: 'high'
     })
@@ -111,20 +135,28 @@ for (const protocol of ['messages', 'chat']) {
     const settled = { settledMicros: ANSWER_MICROS, projectedMicros: ANSWER_MICROS }
     check('the record counts it once', host.spent(), settled)
 
-    const again = await host.send('hello', { ...MODEL, id: 'first' })
+    const again = await host.send('hello', { ...choice, id: 'first' })
     check('the same message sent again is already saved', again.state, 'accepted')
     await host.close()
     await host.open()
     await host.ask('plan:', { id: 'practice' })
     check('no request follows a resend or a reopen', provider.requests.length, 1)
     check('a resend and a reopen charge nothing', host.spent(), settled)
+
+    await host.ask('no effort this time', { model: choice.model })
+    const plain = (await host.requests()).slice(-2)
+    check('a request with no effort is answered', provider.requests.length, 2)
+    check('none was selected', plain[0].selected.effort, null)
+    check('what was sent instead is recorded', plain[1].actual.effort, noEffort)
   }
 }
 
-cases['settled receipt replayed'] = async (check) => {
+cases['headers used again'] = async (check) => {
   const provider = await openProvider(() => ({ text: 'Done.' }))
   const host = await openHost()
   host.approve(custom(provider, 'replayed'))
+  host.standIn('openrouter', provider.url)
+  host.approve(custom(provider, 'replayed-openrouter', SHAPES.openrouter.approval()))
   const folder = await newFolder()
   const requests = new PiDurableModelRequests({
     access: host.access,
@@ -136,40 +168,101 @@ cases['settled receipt replayed'] = async (check) => {
     onRecordFailed: (error) => logs.push(error.stack)
   })
   requests.notePersonMessage('first')
-  const { allowed } = await requests.answer({
-    type: 'model-request',
-    call: 'one',
-    provider: 'custom',
-    model: 'fable-test',
-    effort: 'high',
-    kind: 'turn',
-    requests: ['first']
-  })
-  const body = JSON.stringify({
-    model: 'fable-test',
-    max_tokens: 100,
-    stream: true,
-    messages: [{ role: 'user', content: 'hello' }]
-  })
-  const headers = { ...allowed.headers, 'content-type': 'application/json' }
-  const post = async (more) => {
-    const response = await fetch(allowed.url, { method: 'POST', headers, body, ...more })
+  const ask = async (provider = 'custom', effort = 'low') => {
+    const { allowed } = await requests.answer({
+      type: 'model-request',
+      call: 'one',
+      provider,
+      model: 'fable-test',
+      effort,
+      kind: 'turn',
+      requests: ['first']
+    })
+    return allowed
+  }
+  const post = async ({ url, headers }, fields = {}, changed = {}) => {
+    const body = { model: 'fable-test', max_tokens: 100, stream: true, ...fields }
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { ...headers, ...changed, 'content-type': 'application/json' },
+      body: JSON.stringify({ ...body, messages: [{ role: 'user', content: 'hello' }] })
+    })
     await response.text()
     return response.status
   }
-  check('the first use is answered', await post(), 200)
+  const first = await ask()
+  check('the first use is answered', await post(first), 200)
   const settled = host.spent()
   check('it was charged', settled.settledMicros, ANSWER_MICROS)
-  check('the same receipt is refused', (await post()) >= 400, true)
+  check('the same headers are refused', await post(first), 403)
+  const other = () => ({ 'x-quirky-attempt-id': crypto.randomUUID() })
+  check('an attempt the host never gave out is refused', await post(first, {}, other()), 403)
+  const unknownCall = { ...other(), 'x-quirky-call-id': crypto.randomUUID() }
+  check('a new call id does not help', await post(first, {}, unknownCall), 403)
+  const high = { output_config: { effort: 'high' } }
+  check('another approved effort than was asked for is refused', await post(await ask(), high), 403)
+  const compaction = { 'x-quirky-call-kind': 'compaction' }
+  check('another kind of call is refused', await post(await ask(), {}, compaction), 403)
+  const beyondApproval = [
+    ['more output than was approved', 'custom', { max_tokens: 4_097 }],
+    ['an effort nobody approved', 'custom', { output_config: { effort: 'max' } }],
+    ['a thinking budget', 'custom', { thinking: { type: 'enabled', budget_tokens: 2_048 } }],
+    ['an effort nobody approved, on OpenRouter', 'openrouter', { reasoning: { effort: 'max' } }],
+    [
+      'a second effort beside an approved one',
+      'openrouter',
+      {
+        reasoning_effort: 'low',
+        reasoning: { effort: 'max' }
+      }
+    ],
+    ['a reasoning budget, on OpenRouter', 'openrouter', { reasoning: { max_tokens: 2_048 } }]
+  ]
+  for (const [what, id, fields] of beyondApproval) {
+    check(`${what} is refused`, await post(await ask(id), fields), 400)
+  }
   check('nothing more reached the provider', provider.requests.length, 1)
   check('nothing more was charged', host.spent(), settled)
-  const greedy = JSON.stringify({ ...JSON.parse(body), max_tokens: 4_097 })
-  check('more output than was approved is refused', await post({ body: greedy }), 400)
+  const last = await ask()
   await requests.close()
-  await check.rejects('the route ends with its worker', post())
+  await check.rejects('the route ends with its worker', post(last))
   await host.close()
   const reopened = await openHost(host.stateDirectory)
   check('the total outlives the host', reopened.spent(), settled)
+}
+
+cases['spending record not writable'] = async (check) => {
+  const provider = await openProvider(() => ({ text: 'Done.' }))
+  const host = await openHost()
+  host.spent()
+  const record = new DatabaseSync(join(host.stateDirectory, 'mercury', 'spend', 'spend.db'))
+  const { user_version: version } = record.prepare('PRAGMA user_version').get()
+  record.exec(`PRAGMA user_version = ${version + 1}`)
+  const failed = await Promise.resolve()
+    .then(() => host.approve(custom(provider, 'busy', { dailyLimitMicros: 1 })))
+    .then(problemOf, (error) => error.message)
+  check.includes('an approval that cannot save its limit says so', failed, 'was not approved')
+  check('and approves nothing', host.access.approvals.list(AGENT), [])
+  check('the model is refused', (await host.ask('hello', MODEL)).state, 'refused')
+  record.exec(`PRAGMA user_version = ${version}`)
+
+  host.approve(custom(provider, 'busy'))
+  await host.ask('hello', MODEL)
+  check('it answers once approved', provider.requests.length, 1)
+  record.exec('BEGIN IMMEDIATE')
+  host.killWorker()
+  await eventually(
+    () => host.lifecycle,
+    ({ length }) => length > 0,
+    'the end of the worker'
+  )
+  check('the end of a killed worker is still told', host.lifecycle, ['ended: unexpected-exit'])
+  await host.adapter.drainObservedExits()
+  record.exec('ROLLBACK')
+  record.close()
+  await host.open()
+  check('the chat goes on', (await host.ask('again', MODEL)).outcome, 'success')
+  check('with one more request', provider.requests.length, 2)
 }
 
 cases['revoked sign-in'] = async (check) => {
@@ -342,6 +435,11 @@ cases['spending is authorized first'] = async (check) => {
   host.approve(custom(provider, 'authorized', { unattended: true, dailyLimitMicros: 10_000_000 }))
   await host.ask('hello', { ...MODEL, writer: 'an agent' })
   check('with both it is answered', provider.requests.length, 1)
+
+  const flat = await openHost()
+  flat.approve(custom(provider, 'flat', { billing: 'flat', rates: undefined, unattended: true }))
+  await flat.ask('hello', { ...MODEL, writer: 'an agent' })
+  check('a flat price needs no limit', provider.requests.length, 2)
 
   await host.ask('delegate this', MODEL)
   const kinds = (await host.requests()).filter(({ limits }) => limits).map(({ kind }) => kind)

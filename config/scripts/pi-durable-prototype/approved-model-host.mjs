@@ -74,6 +74,20 @@ function collectTokens(access, onToken) {
   }
 }
 
+/** A provider with a fixed address goes to the stand-in named for it, and nothing leaves loopback. */
+function keepOnLoopback(approvals, standIns) {
+  const authorize = approvals.authorize.bind(approvals)
+  approvals.authorize = (approved) => {
+    const upstream = authorize(approved)
+    const standIn = standIns.get(approved.connection.provider)
+    const url = standIn ? new URL(upstream.url.pathname, standIn) : upstream.url
+    if (url.hostname !== '127.0.0.1') {
+      throw new Error(`${url.host} is not a stand-in`)
+    }
+    return { ...upstream, url }
+  }
+}
+
 /**
  * One execution host: Quirky's own approvals, relay, spending record, adapter and journal, driving
  * the worker the plugin ships. Only the operating system's key store and the providers stand in.
@@ -82,6 +96,9 @@ export async function openApprovedModelHost(stateDirectory, { logs, onToken }) {
   const access = new PiDurableModelAccess(stateDirectory)
   access.retryDelayMs = RETRY_DELAY_MS
   collectTokens(access, onToken)
+  const standIns = new Map()
+  keepOnLoopback(access.approvals, standIns)
+  const lifecycle = []
   const rig = await openProviderTimelineRig()
   const log = (message, details) =>
     logs.push(`${message} ${details?.error?.stack ?? JSON.stringify(details ?? null)}`)
@@ -108,7 +125,7 @@ export async function openApprovedModelHost(stateDirectory, { logs, onToken }) {
     logger: { debug: log, info: log, warn: log, error: log },
     resolveLaunch,
     readConversation: () => link,
-    onLifecycle: () => {},
+    onLifecycle: ({ type, cause }) => lifecycle.push(`${type}: ${cause}`),
     onSettledLate: () => {}
   })
   const identity = {
@@ -118,12 +135,16 @@ export async function openApprovedModelHost(stateDirectory, { logs, onToken }) {
     agent: AGENT,
     providerHandle: null
   }
+  let workerPid = null
   const live = { sessionId: SESSION, fence: FENCE }
   const host = {
     access,
     adapter,
     logs,
     stateDirectory,
+    /** What the adapter told its host about each worker. */
+    lifecycle,
+    standIn: (provider, url) => standIns.set(provider, url),
     rows: () => rig.rows(),
     folder: () => storage.directory,
     async open() {
@@ -133,6 +154,7 @@ export async function openApprovedModelHost(stateDirectory, { logs, onToken }) {
         spawnToken: crypto.randomUUID(),
         events: rig.eventSink
       })
+      workerPid = acquired.process.pid
       const opened = await adapter.open({
         ...live,
         acquisitionGeneration: acquired.acquisitionGeneration,
@@ -140,6 +162,7 @@ export async function openApprovedModelHost(stateDirectory, { logs, onToken }) {
       })
       link = opened.link
     },
+    killWorker: () => process.kill(workerPid, 'SIGKILL'),
     approve: (request) =>
       access.approve(AGENT, 'Pi Durable', {
         pluginKey: 'quirky.pi-durable',
