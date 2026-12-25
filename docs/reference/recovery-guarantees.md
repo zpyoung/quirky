@@ -441,7 +441,8 @@ off. It is off unless someone sets it. With `advise`, nothing here changes what 
   worse only when nothing about it is uncertain. A trade, an overlap or a missing reading is unknown, which is
   neither a gain nor a stall. Repeated readings of one result are one attempt, and advice waits until they are in.
 - **Unread constraints.** While a constraint can't be read, no result is better or worse. A repeated failure of
-  another check still counts as a stall. A Complete goal is judged on its required signals and its constraints.
+  another check still counts as a stall. A Complete goal is judged on its required signals and its constraints,
+  and a better number that breaks a constraint is no gain. The adaptive handoff reads an attempt the same way.
 - **Going back.** Only through the checkpoint restore and its fence, to the best verified checkpoint, and only in a
   loop whose policy may restore by itself. Never over a result a person chose, or to one that only traded one
   number for another.

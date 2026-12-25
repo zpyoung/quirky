@@ -2252,6 +2252,8 @@ give the new session, so every engine passes the same material the same way.
   limit that is spent or whose spend is unknown.
 - A `verified-failure` needs someone other than its author in `verifiedBy`, and must be about the
   current `input`. When you can't identify the files, pass `input: null`: such evidence is left out.
+- Use `handoffTextItem({ id, kind, label, text, digest })` for text you hold yourself, and redact what
+  an agent wrote first.
 - Use `handoffResourceItem(id, ref, found)` for a frozen input. Ask its provider again for each new
   worker, and pass `null` when it doesn't answer. A collection is never expanded, and a revision other
   than the approved one is `content_changed`.
@@ -2301,6 +2303,7 @@ so it needs no contract, grant or minimum host. It starts, stops and stores noth
    no recommendation.
 3. `decideReferee({ consultation, input, policy, host })` returns the record to save **before** you act.
    `effective` is null unless your engine may act on it, and then `veto` says why.
+   `refereeHandoffChoice(record)` turns it into the `recommendation` of an adaptive handoff.
 4. After the next attempt, `settleRefereeOutcome(record, input)` adds how it went.
 
 A stall needs both: exploration has finished (three measured attempts, or an earlier gain), and at least
@@ -2440,7 +2443,8 @@ is never read as finished. `result: 'none'` means that nothing was required, whi
 `heldWorkspaces` can still list a finished child. Only the host can say that a session exited.
 While a plugin with this contract is on, the host also refuses to release or hand over an
 [execution lease](#generic-workspaces-sessions-execution-leases-and-owner-approvals) on a workspace
-where a child of any plugin may still write.
+where a child of any plugin may still write. While any lease holds a workspace, a writer that names no
+lease can't `attach` there and gets `workspace-busy`.
 
 ### Budget
 
