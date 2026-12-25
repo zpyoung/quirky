@@ -5,6 +5,8 @@ export type JsonlRpcPeerOptions = {
   maxQueuedWriteBytes?: number
   maxPendingRequests?: number
   requestTimeoutMs?: number
+  /** Records whose body the dialect never reads: one over `maxLineBytes` arrives as its type alone. */
+  unreadBodyTypes?: readonly string[]
 }
 
 export function resolveJsonlRpcPeerOptions(
@@ -14,7 +16,8 @@ export function resolveJsonlRpcPeerOptions(
     maxLineBytes: positiveInteger(options.maxLineBytes, 8 * 1024 * 1024),
     maxQueuedWriteBytes: positiveInteger(options.maxQueuedWriteBytes, 32 * 1024 * 1024),
     maxPendingRequests: positiveInteger(options.maxPendingRequests, 128),
-    requestTimeoutMs: jsonlRpcRequestTimeout(options.requestTimeoutMs ?? 30_000)
+    requestTimeoutMs: jsonlRpcRequestTimeout(options.requestTimeoutMs ?? 30_000),
+    unreadBodyTypes: options.unreadBodyTypes ?? []
   }
 }
 

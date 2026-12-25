@@ -1,12 +1,15 @@
+import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentJournalItemKey } from '../../shared/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session-journal-types'
 import { agentJournalTurnBody } from '../../shared/agent-session-turn-record'
 import { AgentSessionAcquisitionRootExitObservedError } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
-import { JsonlRpcResponseError } from '../jsonl-rpc/peer'
+import { JsonlRpcPeer, JsonlRpcResponseError } from '../jsonl-rpc/peer'
+import { resolveJsonlRpcPeerOptions } from '../jsonl-rpc/peer-limits'
 import {
   closePiRpcAdapterFixtures,
   file,
+  send,
   sessionId,
   setup
 } from './rpc-session-adapter.test-fixture'
@@ -469,6 +472,41 @@ describe('Pi RPC session ownership and delivery', () => {
     release?.()
     await dismiss
     expect(h.connection.sent).toEqual([{ type: 'extension_ui_response', id: 2, cancelled: true }])
+  })
+
+  it('completes a run whose closing records repeat more than one line may hold', async () => {
+    const h = await setup()
+    await send(h.adapter, 'long-run')
+    const stdout = new PassThrough()
+    const { handlers } = h.connection
+    const peer = new JsonlRpcPeer(stdout, new PassThrough(), handlers, handlers.peer)
+    const user = { role: 'user', content: 'hello' }
+    const assistant = { role: 'assistant', content: 'done', stopReason: 'stop' }
+    const toolResult = {
+      role: 'toolResult',
+      content: [
+        {
+          type: 'image',
+          data: 'A'.repeat(resolveJsonlRpcPeerOptions().maxLineBytes),
+          mimeType: 'image/png'
+        }
+      ]
+    }
+    for (const record of [
+      { type: 'agent_start' },
+      { type: 'message_end', message: user },
+      { type: 'message_end', message: assistant },
+      { type: 'turn_end', message: assistant, toolResults: [toolResult] },
+      { type: 'agent_end', messages: [user, assistant, toolResult], willRetry: false },
+      { type: 'agent_settled' }
+    ]) {
+      stdout.write(`${JSON.stringify(record)}\n`)
+    }
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(peer.closed).toBe(false)
+    expect(h.connection.closed).toBe(false)
+    expect(h.connection.requests).toContain('get_session_stats')
+    expect(await h.rig.turns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
   })
 
   it('reports unexpected child exit once and preserves an unproven root on close', async () => {
