@@ -369,16 +369,19 @@ it('tells a tool which of its calls came before', async () => {
   expect(content).toMatchObject([{ text: 'after 1 earlier' }])
 })
 
-it('leaves a tool that already has the name alone', async () => {
-  await openHost(['present'])
-  const pi = new Pi()
+it('leaves the name to a tool that is there when the first run starts', async () => {
+  const host = await openHost(['present'])
+  const { pi, nameTaken } = await loadTool()
   const theirs = { name: 'present' }
   pi.registerTool(theirs)
-  const { nameTaken } = await loadTool(pi)
+  await pi.emit('before_agent_start')
   await pi.emit('before_agent_start')
 
-  expect(nameTaken).toHaveBeenCalled()
+  expect(nameTaken).toHaveBeenCalledOnce()
   expect(pi.getAllTools()).toEqual([theirs])
+  host.on.clear()
+  host.bridge.modulesChanged()
+  await vi.waitFor(() => expect(pi.statuses.has('quirky:present')).toBe(true))
   expect(pi.getActiveTools()).toEqual(['present'])
 })
 
@@ -387,7 +390,8 @@ it('takes the tool away with its module, and leaves the others', async () => {
   const pi = new Pi()
   pi.registerTool({ name: 'bash' })
   await loadTool(pi)
-  await vi.waitFor(() => expect(pi.getActiveTools()).toEqual(['bash', 'present']))
+  await pi.emit('before_agent_start')
+  expect(pi.getActiveTools()).toEqual(['bash', 'present'])
 
   host.on.clear()
   host.bridge.modulesChanged()

@@ -49,8 +49,9 @@ until you turn them on, and the agent works the same without them:
 | `present`     | Gives the agent a `present` tool that shows a short report with tables and numbers. | Writes |
 
 `present` counts as writing because it adds a tool to the chat, so it never runs on an untested
-version. It changes no files. If another of your extensions has a tool named `present`, that one
-stays and this one isn't added.
+version. It changes no files. If another of your extensions has a tool named `present` when the
+agent starts on a message, that one stays and this one isn't added. Pi doesn't tell Quirky about a
+tool that is added later: it stays hidden until you turn `present` off and the chat starts again.
 
 Choose **Review** on **Modules inside Pi-Bolt** in Settings → Plugins. On a server with no window,
 run this there:

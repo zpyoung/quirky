@@ -108,11 +108,17 @@ class HostLink {
     this.nowKnown()
   }
 
-  /** Gives Pi a tool while its module is on. A tool that already has the name keeps it: Pi would
-   *  let this one replace it without a word. */
-  syncTool(offer) {
+  /** Gives Pi a tool while its module is on. It is first added as a run starts, when the other
+   *  extensions have added theirs: Pi keeps the tool of the extension it loaded first, which is this
+   *  one, and never says that another had the name. */
+  syncTool(offer, runStarts = false) {
     const { id, tool, inPi } = offer
-    if (this.on.has(id) === (inPi === 'active')) {
+    const isOn = this.on?.has(id) ?? false
+    if (inPi === 'name-taken') {
+      offer.inPi = isOn ? inPi : undefined
+      return
+    }
+    if (isOn === (inPi === 'active') || (!inPi && !runStarts)) {
       return
     }
     if (inPi) {
@@ -120,6 +126,7 @@ class HostLink {
       offer.inPi = inPi === 'active' ? 'withdrawn' : 'active'
       this.pi.setActiveTools(offer.inPi === 'active' ? [...active, tool.name] : active)
     } else if (this.pi.getAllTools().some(({ name }) => name === tool.name)) {
+      offer.inPi = 'name-taken'
       tool.onNameTaken()
     } else {
       offer.inPi = 'active'
@@ -145,13 +152,14 @@ class HostLink {
 
   offerTool(id, tool) {
     if (this.tools.length === 0) {
-      // Pi settles a run's tools as it starts, which can be before Quirky says what is on.
+      // The last moment a tool can be added for the run, which can be before Quirky says what is on.
       this.pi.on('before_agent_start', async () => {
         this.firstRunWait ??= Promise.race([
           this.known,
           new Promise((resolve) => setTimeout(resolve, FIRST_RUN_WAIT_MS))
         ])
         await this.firstRunWait
+        this.tools.forEach((offer) => quietly(() => this.syncTool(offer, true)))
       })
     }
     this.tools.push({ id, tool })

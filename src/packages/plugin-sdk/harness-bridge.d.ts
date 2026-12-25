@@ -56,7 +56,7 @@ export type HarnessTool = {
   parameters: object
   /** Runs before that check; what it throws is the answer the model gets. */
   prepareArguments?(raw: unknown): unknown
-  /** Another tool already has this name and keeps it, so this one was not added. */
+  /** Another tool had this name when a run started and keeps it, so this one was not added. */
   onNameTaken(): void
   execute(params: unknown, call: HarnessToolCall): Promise<HarnessToolResult>
 }
@@ -114,7 +114,9 @@ export type HarnessModuleBridge<Id extends keyof HarnessModuleMessages> = {
     name: Name,
     payload: HarnessModuleMessages[Id]['events'][Name]
   ): void
-  /** Gives the model a tool, and takes it away while the module is off. Call it from `start`. */
+  /** Gives the model a tool from the next run on, and takes it away while the module is off. Call it
+   *  from `start`. A tool another extension adds later under the same name stays hidden until Pi
+   *  starts without this one: Pi doesn't say that it was added. */
   offerTool(tool: HarnessTool): void
   /** A line in the chat's status strip; null clears it. Showing one sends Quirky no message. */
   showStatus(text: string | null): void

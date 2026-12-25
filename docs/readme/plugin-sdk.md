@@ -516,7 +516,11 @@ export default harnessExtension([runSummary])
 | `request`    | A question with a deadline of up to 30 seconds. It rejects with a code such as `expired`, `module-off` or `disconnected`.                                      |
 | `report`     | A fact Quirky stores before it confirms it. It is sent again under the same id until then, and stored once. One that waits too long shows in the status strip. |
 | `onCommand`  | Something Quirky asks for. Quirky stores it before it sends it. Until it is answered, a row in the chat says so, after a restart too.                          |
-| `offerTool`  | A tool for the model, there only while its module is on. A tool that already has the name keeps it, and `onNameTaken` runs instead.                            |
+| `offerTool`  | A tool for the model, there from the next run while its module is on. A tool that already has the name keeps it, and `onNameTaken` runs instead.               |
+
+Quirky adds an offered tool as a run starts, so a tool other extensions add before that keeps its
+name. Pi runs the tool of the extension it loaded first, which is Quirky's, and reports no clash. A
+tool added under the same name later stays hidden until Pi starts without Quirky's.
 
 After a reconnect, Quirky sends an unanswered command again if its contract says `repeat: 'safe'`.
 Otherwise it only asks what became of it.
@@ -534,8 +538,9 @@ the sections with the same nodes as `quirky view`, in the built-in view, plugin 
 and on phones. A report can't hold HTML, links, fields, buttons or anything that runs, and nothing
 is written to the workspace.
 
-- **Asked twice, shown once.** The view's id comes from the chat, the tool call and the report. A
-  `publish` that got no answer can be sent again, and `receipt` says whether it arrived.
+- **Asked twice, shown once.** The view's id comes from the chat, the tool call and the report, in
+  the model's own form or as Pi changed it to fit the tool's schema. A `publish` that got no answer
+  can be sent again, and `receipt` says whether it arrived.
 - **A receipt** names the chat, the view, its revision and its template. It holds in that chat only.
 - **Templates** such as `report.v1` keep their meaning. A new look gets a new id.
 - **Where it can't be shown**, the tool tells the model to answer in text: the module is off, the
