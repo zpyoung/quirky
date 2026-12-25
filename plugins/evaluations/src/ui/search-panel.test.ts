@@ -235,6 +235,7 @@ it('warns before a draft is added, sends it for the brief on the screen, and say
   expect(text()).toContain('Each draft also retires validation and holdout cases')
   expect(text()).toContain('It is outside the limit for this metric. (Hidden tests passed)')
   expect(text()).toContain('Cost of draftingNot measured')
+  expect(text()).toContain('Limit for all drafts$100.00')
 
   answers['add-draft'] = {
     searchId: 'one',
