@@ -189,15 +189,8 @@ export class WatcherRunnerWorkerLifecycle {
       } else if (eventRecorded) {
         continue
       }
-      this.append(runner, entry)
-      if (entry.kind !== 'evidence') {
-        continue
-      }
-      const body = mailboxBody(entry)
-      if (!body) {
-        continue
-      }
-      if (body.type === 'question' && body.messageId) {
+      const body = entry.kind === 'evidence' ? mailboxBody(entry) : null
+      if (body?.type === 'question' && body.messageId) {
         question = {
           messageId: body.messageId,
           ...(body.dispatchId ? { dispatchId: body.dispatchId } : {}),
@@ -222,9 +215,8 @@ export class WatcherRunnerWorkerLifecycle {
           foldCount: 1,
           reason: `${body.messageId}: ${question.reason}`
         })
-        continue
       }
-      if (body.type === 'escalation') {
+      if (body?.type === 'escalation') {
         const subject = body.subject?.trim() || undefined
         const detail = body.body?.trim() || undefined
         this.appendWorkerEscalation(runner, {
@@ -241,9 +233,10 @@ export class WatcherRunnerWorkerLifecycle {
             body.dispatchId
           )
         }
-        continue
       }
-      if (!body.dispatchId) {
+      // Saving the message moves the mailbox cursor, so what it asks for is saved first.
+      this.append(runner, entry)
+      if (!body?.dispatchId) {
         continue
       }
       if (body.type === 'heartbeat' || body.type === 'status') {

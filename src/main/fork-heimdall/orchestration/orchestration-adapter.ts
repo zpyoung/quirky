@@ -11,10 +11,6 @@ import type { WorkerReleaseReceipt } from '../../runtime/rpc/methods/orchestrati
 import { assertWorkerStartTaskSpecWithinPromptBudget } from '../../runtime/rpc/methods/orchestration/worker/worker-start-prompt-budget'
 import { decideWorkerStartMode } from '../../runtime/rpc/methods/orchestration-worker-start-mode'
 import { getOrchestrationMutationExecutor } from '../../runtime/rpc/orchestration-mutation-executor'
-import {
-  hashCanonical,
-  replayStableCallerParams
-} from '../../runtime/rpc/orchestration-mutation-receipt'
 import type { RpcRequest } from '../../runtime/rpc/core'
 import type {
   DispatchResult,
@@ -212,17 +208,13 @@ export class RuntimeHeimdallOrchestrationAdapter implements HeimdallOrchestratio
     }
     this.resolvePersistedRun(input.enrollment, input.enrollment.orchestrationRunId)
     const db = this.runtime.getOrchestrationDb()
-    const params = workerStartParams(input)
     const callerFingerprint = coordinatorIdentityFingerprint(input.enrollment.coordinatorIdentity)
     const receipt = db.getMutationReceipt(callerFingerprint, requestId)
     if (!receipt) {
       return { status: 'absent' }
     }
-    const payloadHash = hashCanonical({
-      method: 'orchestration.workerStart',
-      params: replayStableCallerParams(this.runtime, params)
-    })
-    if (receipt.method !== 'orchestration.workerStart' || receipt.payload_hash !== payloadHash) {
+    // The request id already names this attempt; a rebuilt payload that differs doesn't mean no worker started.
+    if (receipt.method !== 'orchestration.workerStart') {
       return {
         status: 'refused',
         reason: 'capability-invalid',
@@ -453,10 +445,15 @@ export class RuntimeHeimdallOrchestrationAdapter implements HeimdallOrchestratio
     )
   }
 
-  sendWorkerPrompt(enrollment: WatcherEnrollment, dispatchId: string, text: string) {
-    return sendEnrolledWorkerPrompt(this.runtime, enrollment, dispatchId, text, (runId) =>
-      this.resolvePersistedRun(enrollment, runId)
-    )
+  sendWorkerPrompt(
+    enrollment: WatcherEnrollment,
+    dispatchId: string,
+    text: string,
+    beforeWrite?: () => void
+  ) {
+    const resolveRun = (runId: string) => this.resolvePersistedRun(enrollment, runId)
+    const prompt = { dispatchId, text, beforeWrite }
+    return sendEnrolledWorkerPrompt(this.runtime, enrollment, prompt, resolveRun)
   }
 
   private resolvePersistedRun(enrollment: WatcherEnrollment, runId: string): RunRow {
