@@ -119,7 +119,8 @@ describe('readTrajectoryEvent', () => {
 describe('isTrajectoryIdentifier', () => {
   it.each([
     ['refresh-catalog', true],
-    ['repo:a@1', true],
+    ['repo:a_b.1-c', true],
+    ['repo:a@1', false],
     ['x'.repeat(128), true],
     ['x'.repeat(129), false],
     ['src/app.ts', false],
