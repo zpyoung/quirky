@@ -2,6 +2,7 @@ import { localGitHubRepoParams } from '@/runtime/github-repo-rpc-params'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
 import type { RuntimeClientTarget } from '../../../shared/runtime-client-target'
+import type { TaskSourceContext } from '../../../shared/task-source-context'
 import type {
   GitHubAssignableUser,
   GitHubOwnerRepo
@@ -14,6 +15,8 @@ type GitHubMetadataOptions = {
   /** The repo owner's transport; absent reads through this app. */
   target?: RuntimeClientTarget | null
   ownerRepo?: GitHubOwnerRepo | null
+  /** Names the owning host when one checkout is set up on several. */
+  sourceContext?: TaskSourceContext | null
 }
 
 const ghLabelStore = createMetadataRequestStore<string[]>()
@@ -65,14 +68,14 @@ export function useRepoAssignees(
   const runtimeEnvironmentId =
     options?.target?.kind === 'environment' ? options.target.environmentId : null
   const repoSelector = repoId ?? repoPath ?? ''
-  const ownerRepo = runtimeEnvironmentId ? null : options?.ownerRepo
+  const ownerRepo = options?.ownerRepo
   const repositoryKey = ownerRepo
     ? `${repoSelector}::${githubRepoIdentityKey(ownerRepo)}`
     : repoSelector
   const cacheKey =
     repoPath || repoId
       ? runtimeEnvironmentId
-        ? `runtime:${runtimeEnvironmentId}:${repoSelector}`
+        ? `runtime:${runtimeEnvironmentId}:${repositoryKey}`
         : repositoryKey
       : null
 
@@ -87,7 +90,11 @@ export function useRepoAssignees(
         {
           ...(runtimeEnvironmentId
             ? { repo: repoSelector }
-            : localGitHubRepoParams({ repoPath: repoPath ?? '', repoId })),
+            : localGitHubRepoParams({
+                repoPath: repoPath ?? '',
+                repoId,
+                sourceContext: options?.sourceContext
+              })),
           ...(ownerRepo ? { ownerRepo } : {})
         },
         { timeoutMs: 15_000 }

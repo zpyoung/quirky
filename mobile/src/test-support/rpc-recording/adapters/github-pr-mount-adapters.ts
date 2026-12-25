@@ -109,8 +109,8 @@ export function githubPrMountAdapters(
             prRepo: forkRepo(args)
           }),
         'edit-comment': () =>
-          mutations.fetchUpdateIssueComment(client, { ...slug, body: 'edited' }),
-        'delete-comment': () => mutations.fetchDeleteIssueComment(client, slug),
+          mutations.fetchUpdateIssueComment(client, WORKTREE, { ...slug, body: 'edited' }),
+        'delete-comment': () => mutations.fetchDeleteIssueComment(client, WORKTREE, slug),
         title: (args) =>
           mutations.fetchUpdatePRTitle(client, WORKTREE, {
             prNumber: PR_NUMBER,
