@@ -10,6 +10,7 @@ import { createStructuredAgentSessionOperationId } from '../../../../shared/stru
 import { agentJournalItemKey } from '../../../../shared/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session-journal-types'
 import { codexProviderHandle } from '../../../../shared/agent-session-provider-handle-encoding'
+import { agentJournalTurnBody } from '../../../../shared/agent-session-turn-record'
 import type { AgentSessionCompletedFork } from '../../../../shared/rpc-contract/structured-agent-session-params'
 import { INTERACTIVE_VIEW_EXAMPLES } from '../../../../shared/view-spec/view-spec-catalog-interaction'
 import { hostTestAttachParams } from '../../../native-chat/agent-session-wire/structured-agent-session-host-test-data'
@@ -177,6 +178,43 @@ describe('agentSession.fork through the real create', () => {
     expect(await answer(open, 2, copy)).toEqual({ ok: false, reason: 'closed' })
     expect((await rig.host.journalSnapshot(copy)).items).toEqual(copied.items)
     expect(await answer(open, 1)).toMatchObject({ ok: true })
+  })
+
+  it('copies a card that is kept current as one that ended, and leaves the original alone', async () => {
+    const attached = await attachSource()
+    const journal = await rig.host.conversationJournal(SESSION)
+    await journal.appendItem(
+      { provider: 'quirky', clientMessageId: 'turn' },
+      agentJournalTurnBody({
+        turnId: 'turn',
+        state: 'completed',
+        outcome: 'success',
+        userItemId: 'quirky:asked',
+        startedAt: 1,
+        completedAt: 2
+      }),
+      { fence: attached.fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    const report = { template: 'progress.v1', title: 'Fixing the retry' }
+    const { cards } = rig.host.views.reports(SESSION)
+    const shown = await cards.show({ callId: 'call', report }, new AbortController().signal)
+    expect(shown).toMatchObject({ ok: true })
+    const rowsOf = async (sessionId: string) =>
+      (await rig.host.journalSnapshot(sessionId)).items
+        .filter(({ itemId }) => itemId.includes('visual'))
+        .map(({ body }) => JSON.stringify(body))
+    const original = await rowsOf(SESSION)
+
+    const copied = await rowsOf(forkedSessionId(await fork()))
+
+    expect(copied).toHaveLength(2)
+    for (const row of copied) {
+      expect(row).toContain('The agent finished its run')
+      expect(row).toContain('ended when this chat was forked')
+      expect(row).not.toContain('kept current')
+    }
+    expect(await rowsOf(SESSION)).toEqual(original)
+    expect(original.join()).toContain('kept current until your next message')
   })
 
   it.each(['accepted', 'unknown'] as const)(

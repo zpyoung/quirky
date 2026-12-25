@@ -28,7 +28,10 @@ export class HarnessBridgeError extends Error {
 }
 
 /** What the agent's own process says as a run is about to end. */
-export type RunBoundary = Pick<CorrectionRun, 'stop' | 'messageWaiting' | 'messageTakenAt'>
+export type RunBoundary = Pick<
+  CorrectionRun,
+  'turnId' | 'stop' | 'messageWaiting' | 'messageTakenAt'
+>
 
 /** What a handler may use, all of it bound to one chat and one module. */
 export type HostModuleCall = {

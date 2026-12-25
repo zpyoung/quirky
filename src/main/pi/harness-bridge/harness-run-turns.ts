@@ -18,6 +18,13 @@ export class HarnessRunTurns {
     }
   }
 
+  /** A person's message ended the turn of the run that goes on, and what follows belongs to theirs. */
+  continuesIn(turnId: string): void {
+    if (this.count > 0) {
+      this.turns.set(this.count, turnId)
+    }
+  }
+
   /** The bridge can be quicker than Pi's own output, so a run just ahead is waited for. */
   async turnOf(run: number | null, signal: AbortSignal): Promise<string | null> {
     if (run === null) {

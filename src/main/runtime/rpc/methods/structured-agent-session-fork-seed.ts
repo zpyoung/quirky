@@ -27,6 +27,7 @@ import {
 } from '../../../../shared/agent-session-switch-item'
 import type { JournalReplacementItem } from '../../../native-chat/agent-session-journal/journal-epoch-replacement'
 import { settledForFork } from '../../../native-chat/consult/consult-session-lifecycle-hooks'
+import { cardSettledForFork } from '../../../native-chat/evidence-cards/forked-card'
 
 export const FORK_ITEM_IDENTITY = { provider: 'quirky', clientMessageId: 'fork' } as const
 
@@ -74,10 +75,10 @@ function seededHistory(
   let lastItemId: string | null = null
   for (const item of kept) {
     let identity = parseAgentJournalItemKey(item.itemId)
-    let body = settledForFork(item.body)
     if (!identity) {
       continue
     }
+    let body = cardSettledForFork(identity, settledForFork(item.body))
     if (frozenFor) {
       const frozen = frozenBody(body)
       if (frozen === null) {

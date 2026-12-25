@@ -3,6 +3,7 @@ import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-it
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session-journal-types'
 import type { JsonlRpcRecord } from '../jsonl-rpc/peer'
 import type { StructuredAgentSessionCommandRun } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
+import { HarnessSession } from './harness-bridge/harness-session'
 import {
   closePiRpcAdapterFixtures,
   feed,
@@ -12,7 +13,10 @@ import {
   setup
 } from './rpc-session-adapter.test-fixture'
 
-afterEach(closePiRpcAdapterFixtures)
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await closePiRpcAdapterFixtures()
+})
 
 const RACE = 'pi-bolt-1.5.0-self-start-race'
 const SESSION = 'pi-bolt-1.5.0-session'
@@ -68,6 +72,46 @@ describe('Pi-Bolt self-started turns, replayed', () => {
       expect(h.connection.closed).toBe(false)
     }
   )
+
+  it('moves the run to the person’s turn for the extension too', async () => {
+    const turns: (string | null)[] = []
+    let readBoundary: Parameters<HarnessSession['opened']>[2] | undefined
+    const harness: Partial<HarnessSession> = {
+      launchAdditions: () => ({ args: [], env: {} }),
+      opened: (_file, _notes, read) => (readBoundary = read),
+      runStarted: (turnId) => turns.push(turnId),
+      runContinuesIn: (turnId) => turns.push(turnId),
+      toolStarted: () => {},
+      close: () => {},
+      chatEnded: () => {}
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these are the members a session calls.
+    vi.spyOn(HarnessSession, 'prepare').mockResolvedValue(harness as HarnessSession)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the replaced `prepare` reads it.
+    const extension = {} as never
+    const h = await setup({}, undefined, {
+      harness: extension,
+      resolveLaunch: async () => ({
+        command: '/host/bin/pi',
+        cwd: '/host/folder',
+        fullAccess: true,
+        previous: null,
+        harness: extension
+      })
+    })
+    const frames = recording(RACE)
+    const custom = indexOfMessage(frames, 'custom')
+    const mine = indexOfMessage(frames, 'user', custom)
+    await send(h.adapter, 'send-1', 'please use tool')
+    await feed(h.connection, frames.slice(0, custom + 1))
+    await send(h.adapter, 'send-2', 'MINE')
+    await feed(h.connection, frames.slice(custom + 1, mine + 1))
+
+    const stored = (await h.rig.turns()).map(({ turnId }) => turnId)
+    expect(stored).toHaveLength(3)
+    expect(turns).toEqual(stored)
+    await expect(readBoundary?.()).resolves.toMatchObject({ turnId: stored[2] })
+  })
 
   it('labels only the run nobody asked for and keeps each extension value once', async () => {
     const h = await setup()

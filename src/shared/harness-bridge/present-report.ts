@@ -124,16 +124,21 @@ function fromMetrics(content: unknown, path: string): SectionNode {
   return { node: { type: 'stack', children: rows } }
 }
 
-/** The agent's own word on how things stand, so no row may read like a check Quirky recorded. */
-function fromStatus(content: unknown, path: string): SectionNode {
-  const list = fromList('status-list', 'items')(content, path)
-  const rows = z.array(z.object({ label: z.string(), detail: z.string().optional() }))
-  const errors = (rows.safeParse(content).data ?? []).flatMap(({ label, detail = '' }, at) =>
-    Object.entries({ label, detail }).flatMap(([field, text]) =>
-      recordClaimProblems(text).map((message) => ({ path: `${path}[${at}].${field}`, message }))
-    )
+/** Where the agent's own words read like a record of Quirky's. The fields of one row count as one
+ *  text too, since a view draws them side by side. */
+function recordClaims(content: unknown, path: string): ViewValidationError[] {
+  if (typeof content === 'string') {
+    return recordClaimProblems(content).map((message) => ({ path, message }))
+  }
+  if (typeof content !== 'object' || content === null) {
+    return []
+  }
+  const fields = Object.entries(content)
+  const inFields = fields.flatMap(([key, value]) =>
+    recordClaims(value, Array.isArray(content) ? `${path}[${key}]` : `${path}.${key}`)
   )
-  return 'node' in list && errors.length > 0 ? { errors } : list
+  const sideBySide = fields.flatMap(([, value]) => (typeof value === 'string' ? [value] : []))
+  return inFields.length > 0 ? inFields : recordClaims(sideBySide.join(' '), path)
 }
 
 const SECTION_CONTENT = {
@@ -141,7 +146,7 @@ const SECTION_CONTENT = {
   table: fromFields('table'),
   comparison: fromFields('matrix'),
   code: fromFields('code'),
-  status: fromStatus,
+  status: fromList('status-list', 'items'),
   files: fromList('file-map', 'entries')
 } as const
 
@@ -174,7 +179,15 @@ function sectionNode(section: Record<string, unknown>, path: string): SectionNod
     return { errors: [{ path, message: `needs exactly one of ${allowed}` }] }
   }
   const content = SECTION_CONTENT[kind](section[kind], `${path}.${kind}`)
-  if (title === undefined || 'errors' in content) {
+  if ('errors' in content) {
+    return content
+  }
+  // Code is quoted as it is, whatever it says.
+  const claims = recordClaims(kind === 'code' ? { title } : section, path)
+  if (claims.length > 0) {
+    return { errors: claims }
+  }
+  if (title === undefined) {
     return content
   }
   return checkedNode(
@@ -261,7 +274,8 @@ function adaptCoding(
   return adaptDrawn(template, title, CODING_TEMPLATES[template](data, recorded, standing))
 }
 
-const NOTHING_KNOWN_YET: RequestStanding = { agent: 'working', delegated: [], ended: null }
+/** A run the agent opened in a chat that has no message to answer. */
+const NO_REQUEST: RequestStanding = { agent: 'working', delegated: [], ended: 'no-request' }
 
 function adaptProgress(
   raw: Record<string, unknown>,
@@ -270,11 +284,7 @@ function adaptProgress(
 ): AdaptedReport {
   const envelope = progressEnvelopeSchema.safeParse(raw)
   return envelope.success
-    ? adaptDrawn(
-        'progress.v1',
-        envelope.data.title,
-        progressV1(recorded, standing ?? NOTHING_KNOWN_YET)
-      )
+    ? adaptDrawn('progress.v1', envelope.data.title, progressV1(recorded, standing ?? NO_REQUEST))
     : refused(named(envelope.error.issues))
 }
 
@@ -325,11 +335,12 @@ export function adaptReport(
   if (!envelope.success) {
     return refused(named(envelope.error.issues))
   }
-  const { summary } = envelope.data
-  const problems = [...recordClaimProblems(summary), ...proseProblems(summary)].map((message) => ({
-    path: 'summary',
-    message
-  }))
+  const { title, summary } = envelope.data
+  const problems = [
+    ...recordClaims(title, 'title'),
+    ...recordClaims(summary, 'summary'),
+    ...proseProblems(summary).map((message) => ({ path: 'summary', message }))
+  ]
   const drawn = reportV1(envelope.data)
   if (problems.length > 0 || !('spec' in drawn)) {
     return refused([...problems, ...('errors' in drawn ? drawn.errors : [])])

@@ -134,6 +134,13 @@ export async function changedSince(
   return null
 }
 
+/** The commit the workspace is on; null for a folder without one. */
+export function workspaceCommit(directory: string): Promise<string | null> {
+  return gitExecFileAsync(['rev-parse', '--verify', 'HEAD'], { cwd: directory })
+    .then(({ stdout }) => stdout.trim())
+    .catch(() => null)
+}
+
 /** The input a CI run of `head` covered; null when this repository doesn't have that commit. */
 export async function commitCheckInput(
   directory: string,

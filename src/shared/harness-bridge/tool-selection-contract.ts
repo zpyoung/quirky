@@ -18,6 +18,9 @@ export const TOOL_SELECTION_LIMITS = {
   answerBytes: 40 * 1024
 } as const
 
+/** How the tool for a plugin's declared read starts. Nothing that can write is ever offered. */
+export const GRANTED_READ_PREFIX = 'quirky__'
+
 const piToolName = z.string().min(1).max(256)
 /** A name every provider accepts. */
 const offeredName = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)

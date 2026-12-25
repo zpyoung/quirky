@@ -13,6 +13,15 @@ export const LANGUAGE_TOOLS_LIMITS = {
   messageCharacters: 400
 } as const
 
+/** What the extension calls its tools. They only read. */
+export const LANGUAGE_TOOL_NAMES = [
+  'quirky_symbol',
+  'quirky_definition',
+  'quirky_references',
+  'quirky_implementations',
+  'quirky_diagnostics'
+] as const
+
 const count = z.number().int().nonnegative()
 const ordinal = z.number().int().min(1).max(100_000_000)
 const path = z.string().min(1).max(4096)
