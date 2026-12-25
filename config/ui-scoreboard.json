@@ -1539,6 +1539,19 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "exact-copies-and-hosted-review-requirements",
+      "sourceSha": "a304c9d0046823d843375831839508c0564e1997",
+      "runId": 51855603733,
+      "specs": [
+        "tests/e2e/pipeline-launch.spec.ts",
+        "tests/e2e/project-resources-frozen-inputs.spec.ts",
+        "tests/e2e/project-resources.spec.ts",
+        "tests/e2e/review-behavior.spec.ts",
+        "tests/e2e/system-explorer-proof.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "saved-resource-views",
       "sourceSha": "9e0e39d7989e0b6a689fc2bd8fa64b687c043b53",
       "runId": 51796192381,
