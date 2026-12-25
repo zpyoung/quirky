@@ -53,7 +53,7 @@ export { discoverPlugins } from './src/main/plugins/plugin-discovery'
 export { HARNESS_MODULE_CONTRACTS } from './src/shared/harness-bridge/harness-module-contracts'
 export { invokePluginCommand } from './src/main/plugins/plugin-command-invocation'
 export { pluginHarnessCapabilities } from './src/main/plugins/plugin-harness-capabilities'
-export { StructuredAgentSessionVisuals } from './src/main/native-chat/agent-session-wire/structured-agent-session-visuals'
+export { createReportViews } from './src/main/native-chat/agent-session-wire/structured-agent-session-report-views'
 export { projectChatTurns } from './src/renderer/src/components/chat/chat-turns'
 export { projectStructuredItemsToNativeChat } from './src/shared/structured-agent-session-projection'
 `
@@ -408,7 +408,6 @@ export async function openHost(
     CREATE TABLE proof_commands (params TEXT NOT NULL);
     CREATE TRIGGER proof_command AFTER INSERT ON journal_harness_commands
       BEGIN INSERT INTO proof_commands VALUES (NEW.params); END;`)
-  const visuals = new host.StructuredAgentSessionVisuals({ fence: () => 1 })
   const harnessRecords = new host.HarnessBridgeRecords(() => journalDatabase)
   const chats = []
   let workspace = project
@@ -450,7 +449,11 @@ export async function openHost(
     })
     let chain = []
     const rig = await host.openProviderTimelineRig({ agent, sessionId })
-    const views = visuals.reportViews(sessionId, async () => rig.journal)
+    const views = host.createReportViews({
+      fence: () => 1,
+      canWrite: () => true,
+      journal: async () => rig.journal
+    })
     const context = {
       deps: {
         ...(contextResources ? { contextResources } : {}),
@@ -474,7 +477,7 @@ export async function openHost(
       followUps: host.createStructuredAgentSessionDispatchFollowUps({ host: () => null, logger }),
       host: () => ({
         checkPlan: checks,
-        reportViews: () => (showsViews ? views : null),
+        views: { reports: () => (showsViews ? views : null) },
         publishChildWorkEvidence: () => {}
       })
     }
