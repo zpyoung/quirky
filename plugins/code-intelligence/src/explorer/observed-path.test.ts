@@ -22,7 +22,10 @@ it('gives a window and a paired device the same recorded path, also after a rest
   const workspace = await recordedLoop()
   const { approvalId, binding, host, input, match, restart } = workspace
   const { ask } = explorerCaller(workspace)
-  expect(await ask('explorer.runs')).toEqual({ status: 'ok', runs: [{ approvalId, binding }] })
+  expect(await ask('explorer.runs')).toEqual({
+    status: 'ok',
+    runs: [{ approvalId, binding: { ...binding, member: null } }]
+  })
   const answer = await ask('explorer.observed', input)
   expect(answer).toEqual(await match(approvalId))
   expect(answer).toMatchObject({ coverage: { spans: { held: 4, expected: 5 } } })

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 type Files = Record<string, string>
 /** Both sources have the same files, so that a folder can hold the earlier ones as buffers. */
@@ -11,7 +12,8 @@ const SAVE = 'export function save(user) {\n  if (user) {\n    send(user)\n  }\n
 
 /** `plugin-panels.ts` before (a6470eca) or after (76e2985f) quirky#1319, byte for byte. */
 export function pluginPanels(side: 'before' | 'after'): Files {
-  const file = new URL(`./plugin-list-retry/${side}.ts.txt`, import.meta.url)
+  // Vite rewrites a `new URL` with `import.meta.url` in DOM tests, and it no longer names the file.
+  const file = join(import.meta.dirname, 'plugin-list-retry', `${side}.ts.txt`)
   return { [PLUGIN_PANELS]: readFileSync(file, 'utf8') }
 }
 

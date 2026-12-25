@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
+// Vite rewrites a `new URL` with `import.meta.url` in DOM tests, and it no longer names the file.
 const read = (file: string): string =>
-  readFileSync(new URL(`./interrupted-loop/${file}.json`, import.meta.url), 'utf8')
+  readFileSync(join(import.meta.dirname, 'interrupted-loop', `${file}.json`), 'utf8')
 
 export const LOOP_STEPS = read('steps')
 
