@@ -28,6 +28,7 @@ import { checkPipelineScopeProject } from './pipeline-project-boundary'
 import { registerDefinitionProviders } from './pipeline-definition-providers'
 import type { PipelinesDb } from './store/pipelines-db'
 import { registerCapturedRecordProviders } from './worker-captured-records'
+import { createFrozenInputs } from './worker-frozen-inputs'
 import { registerLiveRunCommands } from './worker-live-runs'
 import { registerReplayProviders } from './worker-replay-providers'
 
@@ -59,6 +60,7 @@ export function buildRuntimeCoordinators(context: Context, opened: OpenedPluginC
     library: opened.library,
     scope,
     gates,
+    handoffs: createFrozenInputs(context),
     checkScopeProject: (projectKey, snapshot) =>
       checkPipelineScopeProject(context, projectKey, snapshot)
   })

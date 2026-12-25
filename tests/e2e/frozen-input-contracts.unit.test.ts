@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { z } from 'zod'
 import { initialize } from '../../plugins/issues/src/profile.mjs'
 import issues from '../../plugins/issues/src/worker'
+import { createFrozenInputs } from '../../plugins/pipelines/src/worker-frozen-inputs'
 import { stageBriefSchema } from '../../plugins/pipelines/src/engine/stage-brief-limit'
 import { copyOf } from '../../plugins/project-resources/src/fixtures/copied-text'
 import { textProblem } from '../../plugins/project-resources/src/frozen-input'
@@ -25,6 +26,7 @@ import { pluginManifestSchema } from '../../src/shared/plugins/plugin-manifest'
 const NOTES = 'folder:notes'
 const RESOURCES = 'quirky.project-resources'
 const ISSUES = 'quirky.issues'
+const PIPELINES = 'quirky.pipelines'
 const LOOPS = { kind: 'desktop', subject: 'loops' } as const
 const WIDE = '\u{1f4c4}'
 
@@ -56,7 +58,7 @@ const handlersOf = ({ manifest: { contributes } }: ValidDiscoveredPlugin) => [
   ...(contributes.provides ?? []).map(({ handler }) => handler)
 ]
 
-/** The shipped Issues and Project Resources, joined by the host's own routes and size limits. */
+/** The shipped Issues, Project Resources and Pipelines adapter, joined by the host's own routes and size limits. */
 async function startHost() {
   const directory = mkdtempSync(join(tmpdir(), 'frozen-input-contracts-'))
   for (const pluginKey of [ISSUES, RESOURCES]) {
@@ -68,7 +70,7 @@ async function startHost() {
   records.close()
 
   const enabled = new Map(
-    ['issues', 'project-resources'].map((id) => [`quirky.${id}`, discovered(id)])
+    ['issues', 'project-resources', 'pipelines'].map((id) => [`quirky.${id}`, discovered(id)])
   )
   const find = (key: string) => enabled.get(key)
   const required = (key: string) => {
@@ -124,6 +126,11 @@ async function startHost() {
     () => ({ providers: reads }),
     () => 'Nightly review'
   )
+  const { readResource: openForRun } = createFrozenInputs({
+    requests: {
+      send: (request) => sendPluginRequest(required(PIPELINES), request, find, () => true, ensure)
+    }
+  })
   const owner: Invocation = { kind: 'desktop', subject: 'owner', projectKeys: [NOTES] }
   let operations = 0
   return {
@@ -142,6 +149,12 @@ async function startHost() {
       openForLoop(
         { ...ref, provider: RESOURCES, required: true },
         { loopId: 'loop-1', worktreeId: NOTES, agent: 'claude' }
+      ),
+    /** As Pipelines asks for a stage that is about to start an agent. */
+    openInRun: (ref: z.infer<typeof refSchema>) =>
+      openForRun?.(
+        { ...ref, provider: RESOURCES, required: true },
+        { run: { projectKey: NOTES, runId: 'run-1', pipelineName: 'Fix' }, memberKey: 'primary' }
       ),
     /** As the app asks for the form that chooses copies. */
     async list(input: object): Promise<unknown> {
@@ -208,6 +221,8 @@ it('keeps what an issue said, whatever happens to the issue later', async () => 
   await describe(issueId, 'Raise it to 50.')
   const text = 'Title: Raise the limit\nStatus: backlog\n\nDescription:\nKeep it at 40.'
   expect(await host.open(copy)).toMatchObject({ grant: 'active', digest: copy.digest, text })
+
+  expect(await host.openInRun(copy)).toEqual(await host.open(copy))
 
   await describe(issueId, 'x'.repeat(70_000))
   expect(await host.freeze(resourceId)).toMatchObject({ ok: false, code: 'copy_too_large' })

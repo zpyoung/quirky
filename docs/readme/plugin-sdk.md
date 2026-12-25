@@ -2426,10 +2426,9 @@ own stores to check what reaches a worker.
 
 Loops ([recovery](../reference/recovery-guarantees.md#loop-handoffs)) and Pipelines
 ([README](../../plugins/pipelines/README.md#what-a-new-session-inherits)). Both share the workspace
-between sessions. Loops asks Project Resources for its
-[exact copies](../../plugins/project-resources/README.md#exact-copies); Pipelines has no provider for
-resources yet. Neither has one for unresolved effects. Advice comes from the
-[progress referee](#progress-referee).
+between sessions, and ask Project Resources for their
+[exact copies](../../plugins/project-resources/README.md#exact-copies). Neither has a provider for
+unresolved effects. Advice comes from the [progress referee](#progress-referee).
 
 ## Progress referee
 
