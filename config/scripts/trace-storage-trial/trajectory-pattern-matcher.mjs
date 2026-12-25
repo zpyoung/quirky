@@ -115,6 +115,12 @@ export function sortMatches(matches) {
     })
 }
 
+/** The tool calls, edits and checks of one attempt of the graph, in no order. */
+export const attemptSteps = (attempt, eventsById) =>
+  attempt.nodes
+    .filter(({ type, events: own }) => STEP_TYPES.includes(type) && own.length > 0)
+    .map((node) => stepOf(attempt, node, eventsById))
+
 /**
  * The correctness oracle. `events` are one project and host, and `missing` is its part of
  * `coverage().missing`. A lost or contradicted value never matches a wanted one.
@@ -138,14 +144,7 @@ export function matchTrajectories(events, pattern, { host, missing = [] }) {
   const eventsById = new Map(events.map((event) => [event.id, event]))
   return sortMatches(
     attempts.flatMap((attempt) =>
-      matchAttempt(
-        attempt,
-        attempt.nodes
-          .filter(({ type, events: own }) => STEP_TYPES.includes(type) && own.length > 0)
-          .map((node) => stepOf(attempt, node, eventsById)),
-        pattern,
-        missing
-      )
+      matchAttempt(attempt, attemptSteps(attempt, eventsById), pattern, missing)
     )
   )
 }

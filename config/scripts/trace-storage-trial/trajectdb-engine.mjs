@@ -25,7 +25,7 @@ export async function openTrajectdbEngine(options) {
   const { query } = service
   try {
     for (const statement of [
-      `create table if not exists events (${declare(EVENT_COLUMNS)}) engine = ReplacingMergeTree(revision) order by (project, host, id)`,
+      `create table if not exists events (${declare(EVENT_COLUMNS)}, index by_session session type bloom_filter granularity 1, index by_run run type bloom_filter granularity 1) engine = ReplacingMergeTree(revision) order by (project, host, id)`,
       `create table if not exists deliveries (${declare(DELIVERY_COLUMNS)}) engine = ReplacingMergeTree() order by (project, host, source, epoch, sequence)`,
       'create table if not exists store (epoch String) engine = MergeTree() order by epoch'
     ]) {
@@ -60,6 +60,23 @@ export async function openTrajectdbEngine(options) {
     return key
   }
 
+  async function remove(targets) {
+    for (const [table, where] of targets) {
+      await query(`delete from ${table} where ${where}`)
+    }
+  }
+
+  async function maintain() {
+    for (const table of ['events', 'deliveries']) {
+      await query(`optimize table ${table} final`)
+    }
+  }
+
+  async function reclaim() {
+    await maintain()
+    await query('vacuum')
+  }
+
   return {
     version: (await query('select version() as version'))[0].version,
     service: { port: service.port, processId: service.processId },
@@ -82,12 +99,12 @@ export async function openTrajectdbEngine(options) {
       await insert('events', EVENT_COLUMNS, events)
       await insert('deliveries', DELIVERY_COLUMNS, deliveries)
     },
+    maintain,
+    remove,
+    reclaim,
     async erase(targets) {
-      for (const [table, where] of targets) {
-        await query(`delete from ${table} where ${where}`)
-        await query(`optimize table ${table} final`)
-      }
-      await query('vacuum')
+      await remove(targets)
+      await reclaim()
     },
     probeTrajectoryOperator: () => probeTrajectoryOperator(service),
     close: () => service.stop()

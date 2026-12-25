@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
+import { join } from 'node:path'
 import process from 'node:process'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const SAMPLE_MS = 50
 const PAGE_BYTES = 4096
+const CLOCK_TICKS_PER_SECOND = 100
 
 /** Every live process of the group: the worker, and a service it started. */
 function groupMembers(group) {
@@ -23,6 +25,32 @@ function groupMembers(group) {
       }
     })
 }
+
+/** User and system time and the largest resident memory of a running process. */
+export function processCost(processId) {
+  const stat = readFileSync(`/proc/${processId}/stat`, 'utf8')
+  const [utime, stime] = stat
+    .slice(stat.lastIndexOf(')') + 2)
+    .split(' ')
+    .slice(11, 13)
+  const [, peak] = readFileSync(`/proc/${processId}/status`, 'utf8').match(/VmHWM:\s+(\d+) kB/)
+  return {
+    cpuSeconds: (Number(utime) + Number(stime)) / CLOCK_TICKS_PER_SECOND,
+    peakRssBytes: Number(peak) * 1024
+  }
+}
+
+/** The largest resident memory of a process since the last call for it. */
+export function takePeakRss(processId) {
+  const { peakRssBytes } = processCost(processId)
+  writeFileSync(`/proc/${processId}/clear_refs`, '5')
+  return peakRssBytes
+}
+
+export const allocatedBytes = (folder) =>
+  readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .reduce((total, entry) => total + statSync(join(entry.parentPath, entry.name)).blocks * 512, 0)
 
 function killGroup(group) {
   try {

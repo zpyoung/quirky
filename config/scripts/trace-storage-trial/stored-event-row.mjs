@@ -8,6 +8,7 @@ export const EVENT_COLUMNS = {
   id: 'text',
   revision: 'integer',
   position: 'integer',
+  session: 'text',
   run: 'text',
   attempt: 'text',
   kind: 'text',
@@ -21,6 +22,15 @@ export const EVENT_COLUMNS = {
   retry_of: 'nullable text',
   replayed: 'integer',
   linked_to: 'nullable text',
+  file: 'nullable text',
+  model: 'nullable text',
+  charge: 'nullable text',
+  input_tokens: 'nullable integer',
+  output_tokens: 'nullable integer',
+  cache_read_tokens: 'nullable integer',
+  cache_write_tokens: 'nullable integer',
+  currency: 'nullable text',
+  cost_micros: 'nullable integer',
   body: 'text'
 }
 export const DELIVERY_COLUMNS = {
@@ -38,6 +48,25 @@ function outcomeOf(event) {
   return event.type === 'check' ? event.status : known(event.outcome)
 }
 
+/** What a cost rollup adds up. Without a known value a column is null, never zero. */
+function usageColumns({ type, model, charge, tokens, cost }) {
+  const isUsage = type === 'usage'
+  const paid = isUsage ? known(cost) : null
+  const count = (name) => (isUsage ? known(tokens[name]) : null)
+  return {
+    model: isUsage && known(model) ? modelName(model) : null,
+    charge: isUsage ? known(charge) : null,
+    input_tokens: count('input'),
+    output_tokens: count('output'),
+    cache_read_tokens: count('cacheRead'),
+    cache_write_tokens: count('cacheWrite'),
+    currency: paid?.currency ?? null,
+    cost_micros: paid ? Number(paid.micros) : null
+  }
+}
+
+export const modelName = ({ provider, id }) => [provider, id].map((part) => known(part)).join('/')
+
 export const linkedTo = ({ host, run, attempt }) => [host, run, attempt].join('|')
 
 export function eventRow(event, position) {
@@ -50,6 +79,7 @@ export function eventRow(event, position) {
     id: event.id,
     revision: event.revision,
     position,
+    session: scope.session,
     run: scope.run,
     attempt: scope.attempt,
     kind: event.type,
@@ -63,6 +93,8 @@ export function eventRow(event, position) {
     retry_of: typeof event.retryOf === 'string' ? `tool:${event.retryOf}` : null,
     replayed: recovery?.replay === undefined ? 0 : 1,
     linked_to: origin ? linkedTo(origin.parent) : null,
+    file: event.type === 'edit' ? known(event.file) : null,
+    ...usageColumns(event),
     body: canonicalJson(event)
   }
 }

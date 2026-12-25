@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { assessCheckResult } from '../../../src/packages/plugin-sdk/check-results.js'
-import { buildExtension, commitAll, eventually } from './harness-bridge-host.mjs'
+import { buildExtension, commitAll, eventually, LASTS_AS_A_CHECK } from './harness-bridge-host.mjs'
 
 const ON = { modules: ['check-plan'], allowUntested: true }
 const LINE = 'status:quirky:check-plan'
@@ -44,8 +44,7 @@ export default (pi) => {
 /** A workspace with one check the agent may run, on the file a case edits, and one for CI. */
 export const FILES = {
   'quirky.yaml': POLICY,
-  // As long as a real check at least takes, so the folder can be read while it runs.
-  'check.sh': 'sleep 0.5\ngrep -q fixed "$1"\n',
+  'check.sh': `${LASTS_AS_A_CHECK}grep -q fixed "$1"\n`,
   'src/retry.js': 'start\n'
 }
 
@@ -168,8 +167,7 @@ export const checkPlanCases = [
       files: {
         ...FILES,
         'quirky.yaml': POLICY.replace('{files}', '{files}\n    busyExit: 75'),
-        'check.sh':
-          'sleep 0.5\ngrep -q free "$1" || { echo another check is running; exit 75; }\nexit 1\n'
+        'check.sh': `${LASTS_AS_A_CHECK}grep -q free "$1" || { echo another check is running; exit 75; }\nexit 1\n`
       }
     },
     async run(chat) {
@@ -188,7 +186,7 @@ export const checkPlanCases = [
     chat: {
       files: {
         ...FILES,
-        'check.sh': 'sleep 0.5\nfor file; do grep -q fixed "$file" || exit 1; done\n'
+        'check.sh': `${LASTS_AS_A_CHECK}for file; do grep -q fixed "$file" || exit 1; done\n`
       }
     },
     async run(chat) {
