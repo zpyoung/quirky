@@ -119,10 +119,10 @@ GitHub or GitLab, corrective work, linked regressions, reverts Quirky hasn't see
 other trackers, deployment and production health, human minutes, and referee, reset or verification
 charges made outside a run. The panel lists these too. Evaluations never calls `gh` or a tracker.
 
-A merge counts from when Quirky first saw it, because the event has no time. The later checks run in
-the plugin's job. Each is saved before it asks, so one that a restart cut short is made again, and one
-that was due while Quirky was closed is made at the next start. After 6 attempts without an answer it
-is marked as given up.
+A merge counts from when Quirky first saw it, because the event has no time. GitLab merge requests
+have no such event, so only the later checks read them. Those checks run in the plugin's job. Each is
+saved before it asks, so one that a restart cut short is made again, and one that was due while Quirky
+was closed is made at the next start. After 6 attempts without an answer it is marked as given up.
 
 ### Linking work to issues
 

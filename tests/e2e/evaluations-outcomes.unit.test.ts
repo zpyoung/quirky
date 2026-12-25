@@ -286,6 +286,30 @@ it('shows $11 per success after a restart, a late check and a person’s look, w
   ).rejects.toThrow('scope_denied')
 })
 
+it('sees a merge that only the later check could show, such as on a host without the desktop app', async () => {
+  commit(
+    'run-headless',
+    3,
+    '1',
+    {},
+    { pullRequest: { provider: 'github', repo: 'shop/app', number: 1 } }
+  )
+  await startWorker()
+  await worker('outcomes.act', contextFor('desktop'), {
+    projectKey: PROJECT,
+    action: 'rule',
+    rule: OUTCOME_RULE,
+    after: 0
+  })
+  await tick()
+  vi.setSystemTime(Date.now() + DAY)
+  await tick()
+  await open()
+  await click('Outcomes')
+  await click('SHOP-1')
+  await vi.waitFor(() => expect(text('Outcome')).toContain('Pending: the window is still open'))
+})
+
 it('lets a person link work by hand, take a mistake back and keep both in the history', async () => {
   commit('run-by-hand', 3, null, {}, { reviews: [] })
   await startWorker()
