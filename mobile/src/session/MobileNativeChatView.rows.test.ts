@@ -95,7 +95,8 @@ describe('MobileNativeChatView: rows and the streaming bubble', () => {
     expect(renderedRow('reviewable').props.turnChanges).toEqual({
       turnId: 'reviewable',
       files: [{ path: 'a.ts', status: 'added' }],
-      review
+      review,
+      endedAt: 1
     })
     expect(renderedRow('plain').props.turnChanges).toBeUndefined()
   })

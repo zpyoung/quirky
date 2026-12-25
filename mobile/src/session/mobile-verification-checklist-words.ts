@@ -171,6 +171,11 @@ export function checkReasonWords(reason: string | null, t: Translate): string | 
         'session.checks.reasonInputUnconfirmed',
         'It ended before Quirky could read the files it ran on'
       )
+    case 'files_moved_on':
+      return t(
+        'session.checks.reasonFilesMovedOn',
+        'The next request began before Quirky could read the files'
+      )
     case 'folder_unknown':
       return t('session.checks.reasonFolderUnknown', 'Quirky can’t tell which folder it ran in')
     case 'ending_unknown':

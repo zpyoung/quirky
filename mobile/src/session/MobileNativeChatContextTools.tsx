@@ -15,6 +15,8 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { colors, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
+import { MobileNativeChatCost } from './MobileNativeChatCost'
 import { useMobileChatSelectionQuote } from './use-mobile-chat-selection-quote'
 
 const RING_RADIUS = 8
@@ -24,12 +26,15 @@ export function MobileNativeChatContextTools({
   items,
   messages,
   onQuote,
-  onOpenFile
+  onOpenFile,
+  costSource = null
 }: {
   items: readonly AgentJournalRenderItem[]
   messages: readonly NativeChatMessage[]
   onQuote?: (text: string) => void
   onOpenFile: (path: string) => void
+  /** Null for a chat whose agent sends Observe no events. */
+  costSource?: MobileNativeChatVisualSource | null
 }) {
   useMobileColorScheme()
   const t = useMobileTranslation()
@@ -148,6 +153,7 @@ export function MobileNativeChatContextTools({
                       })}
                 </Text>
               ))}
+              {costSource ? <MobileNativeChatCost source={costSource} /> : null}
             </>
           ) : null}
         </ScrollView>

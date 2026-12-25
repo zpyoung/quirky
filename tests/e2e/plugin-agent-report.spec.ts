@@ -20,6 +20,7 @@ import {
   readChatTab,
   send,
   startQuirky,
+  turnModuleOn,
   visibleChat,
   type Quirky
 } from './helpers/plugin-agent-chat-steps'
@@ -37,16 +38,6 @@ async function expectOneReport(chat: Locator): Promise<void> {
   await expect(report.getByRole('cell', { name: 'date-fns-tz' })).toBeVisible()
   await expect(report).not.toContainText(SUMMARY)
   await expect(chat.getByText(SUMMARY, { exact: true })).toHaveCount(1)
-}
-
-async function turnReportsOn(page: Page): Promise<void> {
-  const row = page.locator('[data-approval="extension:pi-bolt"]')
-  await row.getByRole('button', { name: 'Review Modules inside Pi-Bolt' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Turn on modules inside Pi-Bolt?' })
-  await dialog.getByRole('checkbox', { name: /^Reports/ }).click()
-  await dialog.getByRole('button', { name: 'Allow modules' }).click()
-  await expect(dialog).toBeHidden()
-  await expect(row).toContainText('Allowed')
 }
 
 /** What a person can read of each coding report without opening or choosing anything. */
@@ -120,7 +111,7 @@ test('a report shows once in the built-in view and in Pi-Bolt’s own', async ({
     let { page } = quirky
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
-    await turnReportsOn(page)
+    await turnModuleOn(page, /^Reports/)
     await closeSettings(page)
 
     let chat = await openNewChat(page)
@@ -163,7 +154,7 @@ test('coding reports read whole at any width and leave review notes alone', asyn
     const { page, worktreeId } = quirky
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
-    await turnReportsOn(page)
+    await turnModuleOn(page, /^Reports/)
     await closeSettings(page)
     const notes = () =>
       page.evaluate((id) => window.__store?.getState().getDiffComments(id), worktreeId)
@@ -212,7 +203,7 @@ test('a progress card changes in place and ends with its request', async ({}, te
     let { page } = quirky
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
-    await turnReportsOn(page)
+    await turnModuleOn(page, /^Reports/)
     await closeSettings(page)
 
     let chat = await openNewChat(page)
@@ -331,7 +322,7 @@ test('a choice from a coding report is one follow-up, in the built-in view and i
     const { page } = quirky
     await linkPlugin(page, standIn.pluginDir)
     await allowAgent(page, standIn)
-    await turnReportsOn(page)
+    await turnModuleOn(page, /^Reports/)
     await closeSettings(page)
     const chooseFromEach = async (view: string) => {
       const chat = await openNewChat(page)

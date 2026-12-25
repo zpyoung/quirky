@@ -21,6 +21,11 @@ export const OBSERVE_FLAG_HELP: Record<string, Record<string, string>> = {
     cursor: '--cursor <cursor>      Cursor printed by the previous page',
     limit: '--limit <n>            Events per page (default and maximum 256)'
   },
+  'observe cost': {
+    project: PROJECT,
+    agent: AGENT,
+    collection: '--collection <id>      A collection from observe status (default the newest)'
+  },
   'observe stop': { project: PROJECT, agent: AGENT },
   'observe erase': {
     project: PROJECT,

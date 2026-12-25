@@ -59,7 +59,9 @@ export function decisionHost(hostKey = 'host-a', asks: Ask[] = []) {
           })
         }),
       delivery: () => undefined
-    }
+    },
+    turnUndo: null,
+    isWorking: false
   }
   const away = { ...connected, surface: { ...connected.surface, answer: null } }
   return { asks, connected, away }
