@@ -10,6 +10,7 @@ import {
   UNDO_WORKSPACE
 } from '../../plugins/code-intelligence/src/fixtures/undo-turn-workspace'
 import type {} from '../../src/preload/api-types'
+import { approveUndoTurn, scenariosForAgent } from './helpers/approved-scenarios'
 import { BEHAVIOR_ANALYZER, turnOnAnalyzer } from './helpers/behavior-analyzer'
 import { gitIn, openRepo } from './helpers/branch-review'
 import {
@@ -45,7 +46,6 @@ import {
   settled
 } from './helpers/system-explorer-panel'
 import { createTurnChangesRepo } from './helpers/turn-changes-repo'
-import { approveUndoTurn, scenariosForAgent } from './helpers/undo-turn-objective'
 import { worktreeRow } from './worktree-row-locators'
 
 /** Chooses between two places, follows the one that was chosen, and comes back. */
