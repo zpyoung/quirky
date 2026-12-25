@@ -23,6 +23,9 @@ import {
   HOST_TEST_THREAD
 } from '../../../native-chat/agent-session-wire/structured-agent-session-host-test-data'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/structured-agent-session-registry'
+import { workspaceRestoreFence } from '../../../native-chat/checkpoints/workspace-restore-fence'
+import { sha256OfBackup } from '../../../native-chat/turn-review/revert/backed-up-changes'
+import { TurnUndoRecords } from '../../../native-chat/turn-review/undo/turn-undo-records'
 import { EditVersions } from '../../../pi/harness-bridge/edit-versions'
 import { sourceRootIdentity } from '../../../plugins/plugin-source-capture'
 import { STRUCTURED_AGENT_SESSION_TURN_UNDO_METHODS } from './structured-agent-session-turn-undo'
@@ -34,6 +37,7 @@ const temps: string[] = []
 let host: StructuredAgentSessionHost | null = null
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await host?.flushAllStreamedEvents()
   host = null
   setStructuredAgentSessionHost(null)
@@ -288,6 +292,65 @@ describe('agentSession.turnUndo', () => {
     expect(await subject.preview()).toEqual({ ok: false, reason: 'busy' })
     expect(await subject.undo(request)).toMatchObject({ value: { ok: false, reason: 'busy' } })
     expect(await subject.read('a.txt')).toBe(THREE.after)
+  })
+
+  it('waits for another restore of the folder, then writes nothing over what that left', async () => {
+    const subject = await chatWithEdits({ 'a.txt': THREE })
+    const request = await subject.press()
+    const started = Promise.withResolvers<void>()
+    const mayFinish = Promise.withResolvers<void>()
+    const runRestore = vi.spyOn(workspaceRestoreFence, 'runRestore')
+    const restoring = workspaceRestoreFence.runRestore(subject.folder, async () => {
+      started.resolve()
+      await mayFinish.promise
+      await subject.write('a.txt', 'restored\n')
+    })
+    await started.promise
+    const undoing = subject.undo(request)
+    await vi.waitFor(() => expect(runRestore).toHaveBeenCalledTimes(2), { timeout: 10_000 })
+    expect(await subject.read('a.txt')).toBe(THREE.after)
+
+    mayFinish.resolve()
+    await restoring
+
+    expect(await undoing).toMatchObject({ value: { ok: false, reason: 'changed' } })
+    expect(await subject.read('a.txt')).toBe('restored\n')
+  })
+
+  it('puts back an undo the last exit cut short as the host starts, and the chat says so', async () => {
+    const subject = await chatWithEdits({ 'a.txt': THREE, 'b.txt': THREE })
+    const [held, wrote] = [Buffer.from(THREE.after), Buffer.from(THREE.before)]
+    const side = (bytes: Buffer) => ({ sha256: sha256OfBackup(bytes), mode: 0o644 })
+    new TurnUndoRecords(() => subject.database).begin(
+      {
+        sessionId: HOST_TEST_SESSION,
+        operationId: 'cut-short',
+        previewId: 'preview',
+        turnId: 't1',
+        folder: subject.folder,
+        changes: ['a.txt', 'b.txt'].map((path) => ({
+          path,
+          before: side(held),
+          after: side(wrote)
+        })),
+        files: ['a.txt', 'b.txt'].map((path) => ({ path, state: 'undone' }))
+      },
+      new Map([[sha256OfBackup(held), held]])
+    )
+    await subject.write('a.txt', THREE.before)
+
+    host = await subject.restart()
+    await vi.waitFor(async () => expect(await subject.read('a.txt')).toBe(THREE.after), {
+      timeout: 10_000
+    })
+    expect(await subject.read('b.txt')).toBe(THREE.after)
+
+    const journal = await host.conversationJournal(HOST_TEST_SESSION)
+    await vi.waitFor(() =>
+      expect(subject.statusRows(journal)).toEqual([
+        "Quirky stopped while it was undoing Pi's edits. Every file is back to how it was, so nothing was undone."
+      ])
+    )
   })
 
   it('offers nothing where no window can be asked, or for a turn without a card', async () => {

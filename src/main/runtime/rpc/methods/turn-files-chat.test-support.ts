@@ -6,7 +6,10 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session-j
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session-mutation-envelope'
 import { codexProviderHandle } from '../../../../shared/agent-session-provider-handle-encoding'
 import type { UnsavedTextGateway } from '../../../../shared/turn-changes-review'
-import { openTestJournalHostDatabase } from '../../../native-chat/agent-session-journal/journal-host-database-test-support'
+import {
+  closeTestJournalHostDatabase,
+  openTestJournalHostDatabase
+} from '../../../native-chat/agent-session-journal/journal-host-database-test-support'
 import type {
   AgentSessionDispatchOutcome,
   StructuredAgentSessionAdapter
@@ -86,19 +89,23 @@ export async function openTurnFilesChat({
     },
     () => host
   )
-  const opened = new StructuredAgentSessionHost({
-    agents: claudeAndCodexAgents(adapter),
-    adapter,
-    logger: createStructuredAgentSessionLogger(),
-    store,
-    journalDatabase: database,
-    claimKeyId: 'key',
-    now: () => HOST_TEST_NOW,
-    resolveWorkspacePath: async () => folder,
-    probeOwner: async () => ({ outcome: 'exit-observed' }),
-    ...(unsavedText ? { unsavedText } : {})
-  })
-  host = opened
+  const startHost = () => {
+    const started = new StructuredAgentSessionHost({
+      agents: claudeAndCodexAgents(adapter),
+      adapter,
+      logger: createStructuredAgentSessionLogger(),
+      store,
+      journalDatabase: openTestJournalHostDatabase(state),
+      claimKeyId: 'key',
+      now: () => HOST_TEST_NOW,
+      resolveWorkspacePath: async () => folder,
+      probeOwner: async () => ({ outcome: 'exit-observed' }),
+      ...(unsavedText ? { unsavedText } : {})
+    })
+    host = started
+    return started
+  }
+  const opened = startHost()
   expect(await opened.attach(caller, hostTestAttachParams(null))).toMatchObject({ ok: true })
   const journal = await opened.conversationJournal(HOST_TEST_SESSION)
   const fence = () => store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
@@ -155,10 +162,15 @@ export async function openTurnFilesChat({
       blocks: []
     } satisfies AgentJournalMessageItem)
 
-  const statusRows = () =>
-    journal
-      .snapshot()
-      .items.flatMap((item) => (item.body.kind === 'status' ? [item.body.text] : []))
+  /** The host quits and another starts over the same records, with no chat open yet. */
+  const restart = async (): Promise<StructuredAgentSessionHost> => {
+    await opened.flushAllStreamedEvents()
+    closeTestJournalHostDatabase(state)
+    return startHost()
+  }
+
+  const statusRows = (of = journal) =>
+    of.snapshot().items.flatMap((item) => (item.body.kind === 'status' ? [item.body.text] : []))
 
   return {
     host: opened,
@@ -170,6 +182,7 @@ export async function openTurnFilesChat({
     send,
     dispatch,
     owedNote,
+    restart,
     statusRows
   }
 }
