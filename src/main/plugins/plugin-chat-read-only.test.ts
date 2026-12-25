@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { sessionAccessSupportResult } from '../../shared/plugins/session-access'
 import { sessionContinueChatResult } from '../../shared/plugins/session-continuation'
 import { agentSessionFailureFact } from '../../shared/agent-session-failure'
+import { AgentSessionAcquisitionRefusal } from '../native-chat/agent-session-wire/structured-agent-session-adapter'
 import { IN_PROCESS_OPTIONS_READER } from '../native-chat/agent-session-wire/structured-agent-session-options-read'
 import { isReadOnlySession } from '../native-chat/read-only-session-gate'
 import {
@@ -181,6 +182,31 @@ describe('a chat that only reads', () => {
         kind: 'extraToolsOffered',
         detail: { text: reason }
       })
+    })
+    expect(rig.adapter.acquire).toHaveBeenCalledTimes(1)
+  })
+
+  it('says so too when the tools came before its agent was on record', async () => {
+    const reason = 'Claude reports more tools than this chat may have: Bash'
+    rig.adapter.acquire.mockRejectedValueOnce(
+      new AgentSessionAcquisitionRefusal(reason, 'extraToolsOffered')
+    )
+    const started = await start({ access })
+    if (started.status !== 'started') {
+      throw new Error(started.reason)
+    }
+    const { sessionId } = started
+    const refusal = { code: 'access_unsupported', reason }
+    await vi.waitFor(async () =>
+      expect(await read(sessionId)).toMatchObject({ state: 'ended', refusal })
+    )
+
+    expect(await goOn(sessionId)).toEqual({ status: 'refused', ...refusal })
+    await write(sessionId, 'Go on')
+    await vi.waitFor(async () => {
+      const { submissions } = await rig.host.journalSnapshot(sessionId)
+      expect(submissions).toHaveLength(2)
+      expect(submissions.at(-1)?.rejection).toMatchObject({ kind: 'extraToolsOffered' })
     })
     expect(rig.adapter.acquire).toHaveBeenCalledTimes(1)
   })
