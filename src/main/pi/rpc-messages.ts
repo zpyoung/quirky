@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { BoundedMap } from '../../shared/bounded-map'
 import { MAX_PROVIDER_TIMELINE_OPEN_ENTRIES } from '../native-chat/agent-session-timeline/provider-timeline-budget'
+import { interruptedAgentJournalToolCall } from '../../shared/agent-journal-tool-call-lifecycle'
 import type { AgentJournalToolCallItem } from '../../shared/agent-session-journal-types'
 import {
   boundToolInput,
@@ -14,6 +15,9 @@ import type { PiRpcContextUsage } from './rpc-context-usage'
 const resultSchema = z.object({
   content: z.array(z.object({ type: z.string(), text: z.string().optional() }))
 })
+
+/** What Pi prints last for a call that a stop cut short; it only marks the call as an error. */
+const CUT_SHORT = /(?:^|\n)(?:Command|Operation) aborted$/
 
 /** Pi does not name assistant messages; ordinals are local to this exact child. */
 export class PiRpcMessages {
@@ -115,7 +119,7 @@ export class PiRpcMessages {
     return events
   }
 
-  tool(value: unknown): ProviderTimelineEvent[] {
+  tool(value: unknown, stopped = false): ProviderTimelineEvent[] {
     const parsed = piRpcToolEventSchema.safeParse(value)
     if (!parsed.success) {
       throw new Error(`Invalid ${this.name} tool event`)
@@ -201,7 +205,10 @@ export class PiRpcMessages {
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',
         item: `tool:${event.toolCallId}`,
-        body
+        body:
+          stopped && state === 'failed' && CUT_SHORT.test(output ?? '')
+            ? interruptedAgentJournalToolCall(body)
+            : body
       }
     ]
   }
