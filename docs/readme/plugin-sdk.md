@@ -557,6 +557,23 @@ and `avatarReadActions`. Quirky takes the project from the chat, never from the 
 checks all of it again on every call. The extension asks what is granted before each message, so a
 change counts from the next one. A tool that isn't a declared read is named but never offered.
 
+#### Output a request leaves out
+
+`shorter-output` shortens tool output in `before_provider_request`, after it asked Quirky to `keep` the
+original. It puts new text only into the tool results it chose, checks that every other part of the
+conversation is the same and that each result still answers its call, and otherwise answers nothing,
+so Pi sends the request it built. It knows the formats of `request-parts.ts`.
+
+- **`keep`** takes an original in pieces and answers `kept: true` once Quirky has it whole and its SHA-256
+  matches. The chat and workspace come from the connection, never from the message.
+- **`recall`** answers `kept`, `expired`, `unknown` or a `list`. A `kept` answer names the lines it
+  holds, the revision, and the revision that superseded it.
+- **`terms`** says which compacted conversations the running build has been shown to handle. Without
+  `extension-signed-compaction` in its report, a request with a provider's own compaction is left alone.
+
+Its place in `harnessExtension([...])` is before `pinned-context`, whose report describes the
+request as it is sent. A module that changes requests goes before it too.
+
 To add a module, write its contract, its handlers in
 `src/main/pi/harness-bridge/host-modules.ts`, its message types in the SDK's `harness-bridge.d.ts`,
 and its code in the plugin's `src/extension/`.
