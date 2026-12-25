@@ -336,6 +336,17 @@ async function wantedBy(
   return { places, step, codes: new Set(places.flatMap((place) => codesAt(code, place))) }
 }
 
+/** One link that leads to the place, with the obligation it was made for. */
+type ReverseRow = {
+  id: string
+  objectiveId: string
+  requirementId: string
+  scenarioId: string | null
+  title: string | null
+  approvalRevision: number | null
+  link: LinkView
+}
+
 async function tracePlace(
   asked: Asked,
   of: Named<'path'> | Named<'stepId'>
@@ -361,7 +372,7 @@ async function tracePlace(
       .map((mapping) => [mapping.id, mapping])
   )
   const byObjective = Map.groupBy(candidates.values(), ({ objectiveId }) => objectiveId)
-  const rows = []
+  const rows: ReverseRow[] = []
   for (const [objectiveId, mappings] of [...byObjective].slice(0, MAX_OBJECTIVES)) {
     const { scope, approved } = await approvedNow(question, objectiveId)
     const links = await evaluateLinks(mappings, approved, code)

@@ -19,8 +19,8 @@ approved text that no complete scenario covers. With a path and symbol, or a sta
 trace_flow, it lists the links that lead there. Before you change mapped code, ask it that way.
 
 To suggest a link, call propose_mapping with the approvalRevision and generationId of the answer you
-read. Point at a "step" of trace_flow, a "range" of lines, a "test", or "missing" for behavior that no
-code has yet. Name one place in each link. Several targets are alternatives for one place, and a
+read. Point at a "step" of trace_flow, a "range" of lines or one function by its symbol, a "test", or
+"missing" for behavior that no code has yet. Name one place in each link. Several targets are alternatives for one place, and a
 person has to choose. Say in the rationale why the code carries out the scenario, not only that names
 match. Only a person can confirm or reject a link, in System Explorer. Don't propose again what was
 rejected, and don't ask somebody to confirm what you didn't check.

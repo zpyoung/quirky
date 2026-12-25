@@ -173,16 +173,28 @@ function moduleAt(path: string, code: IndexedCode): IndexedModule | TargetRefusa
   return code.modules.at(path) ?? (code.has(path) ? 'limit_reached' : 'place_not_indexed')
 }
 
-function rangeTargets(
-  { path, lines }: Named<'range'>,
+function functionNamed(
+  module: IndexedModule,
+  symbol: string,
   code: IndexedCode
-): Alternative[] | TargetRefusal {
-  const module = moduleAt(path, code)
+): FlowNode | TargetRefusal {
+  return (
+    code.functionAt(module, symbol) ??
+    (module.symbol(symbol) === null ? 'place_not_indexed' : 'step_outside_function')
+  )
+}
+
+function rangeTargets(target: Named<'range'>, code: IndexedCode): Alternative[] | TargetRefusal {
+  const module = moduleAt(target.path, code)
   if (typeof module === 'string') {
     return module
   }
-  const node = code.functionAround(module, lines.start, lines.end)
-  return node ? functionWithTwins(node, code) : 'step_outside_function'
+  const node =
+    'symbol' in target
+      ? functionNamed(module, target.symbol, code)
+      : (code.functionAround(module, target.lines.start, target.lines.end) ??
+        'step_outside_function')
+  return typeof node === 'string' ? node : functionWithTwins(node, code)
 }
 
 function testTargets(
@@ -234,9 +246,9 @@ function gapTargets({ near }: Named<'missing'>, code: IndexedCode): Alternative[
   if (typeof module === 'string') {
     return module
   }
-  const node = code.functionAt(module, near.symbol)
-  if (!node) {
-    return module.symbol(near.symbol) === null ? 'place_not_indexed' : 'step_outside_function'
+  const node = functionNamed(module, near.symbol, code)
+  if (typeof node === 'string') {
+    return node
   }
   const found = functionWithTwins(node, code)
   // A gap is near one place, and equal code elsewhere only makes a later move uncertain.

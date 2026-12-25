@@ -15,14 +15,15 @@ export function createFailureRun(
   let request = null
   /** The failure on the screen, or null. */
   let shown = null
-  /** The button that opened a source, which gets the keyboard back. */
-  let opener = null
 
   const view = createFailureView(root, {
     t,
     show: (citation) => {
-      opener = document.activeElement
-      void sources.show(citation)
+      const from = document.activeElement
+      void sources.show(citation, () => {
+        from.focus()
+        return from.isConnected
+      })
     },
     add: (check) => void addNote(check),
     close: leave
@@ -35,7 +36,6 @@ export function createFailureRun(
       request = null
     }
     shown = null
-    opener = null
     view.clear()
   }
 
@@ -170,16 +170,6 @@ export function createFailureRun(
     /** Whether an index is open to ask about. */
     offer(is) {
       form.hidden = !is
-    },
-    /** Goes back to where a source was opened from. False when that was somewhere else. */
-    returnFocus() {
-      const from = opener
-      opener = null
-      if (!from?.isConnected) {
-        return false
-      }
-      from.focus()
-      return true
     },
     /** The question to ask again after a reload. No answer is kept anywhere. */
     capture: () => shown?.asked ?? null,

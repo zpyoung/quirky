@@ -532,9 +532,10 @@ those, so they can't be linked: `quirky heimdall propose-requirements` is the wa
 | `{ start, stepId }`                            | The links that lead to one step of `trace_flow`                 |
 
 `propose_mapping` takes the obligation, the approval revision, the index and up to five targets. A target
-is a `step` of a flow, a `range` of lines, a `test`, or `missing` for behavior without code. Several targets
-are alternatives for one place. When another function does the same and could be meant as well, or a
-contract has several handlers, the plugin adds them, and a person has to choose.
+is a `step` of a flow, a `range` of lines or one function by its `symbol`, a `test`, or `missing` for
+behavior without code. Several targets are alternatives for one place. When another function does the same
+and could be meant as well, or a contract has several handlers, the plugin adds them, and a person has to
+choose.
 
 Anyone may suggest a link. Only somebody in a live [System Explorer](#system-explorer) panel can confirm or
 reject it, which the host vouches for with `panels.session@1`. A program that holds the credentials of a
@@ -689,6 +690,31 @@ of them among the review notes of the workspace, at the call that fails, through
 in a Git worktree you can edit it in the diff. A folder has no diff, so a note there opens its file.
 The panel adds a check once, and refuses when the file changed since it was indexed or is on another computer.
 Opening or closing any of this adds no note, builds no index and runs no check.
+
+### Requirements
+
+**Requirements** lists what you approved for an objective in Heimdall, with the code that
+[each scenario is linked to](#requirements-and-code). It works for a Git worktree and for a folder, and an
+objective whose workspace is gone keeps its list. The list starts with what **Needs attention**: a scenario
+without a link, a suggestion, a link that is out of date or one that nobody can settle. **All requirements**
+adds what is linked, and **For the selected step** shows only what leads to the item you selected in the tree.
+
+Open a line to read the approved words and the links below them. **Show source** opens the cited lines, and
+**Show path** opens the place in the tree. **Back** returns to what you had there. **Link the selected step**
+suggests a link for the step, handler or place that you selected, with your reason. Your own suggestion waits
+for **Confirm** like any other. When a link has several places, you choose one before you can confirm it, and
+none is chosen for you. **Reject** takes an optional reason. A rejected link stays in the list, and
+**History** says when and on what kind of device each decision was made.
+
+The list says why it is empty: the objective tracks no requirements, its first approval is still open,
+another version of Quirky wrote it, its record is damaged, or Heimdall isn't running. Without an index it
+still lists the approved words, and says that nobody can tell which links hold. It never shows a check as
+passed or failed.
+
+The panel reads the list again every 15 seconds while it is open, and keeps what you are writing. A decision
+names the version of the link on your screen, so it is refused when somebody else decided first.
+<kbd>Esc</kbd> closes the source, then the form, then the line, and then the list. A phone and a paired
+desktop get the same list and the same buttons.
 
 ### A recorded path
 

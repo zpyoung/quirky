@@ -185,10 +185,15 @@ export async function undoTurn${TURN}`
 })
 
 it('finds a handler again after another one was written above it', async () => {
-  const { index, link, standing, host } = mappedWorkspace()
+  const { index, link, propose, linksOf, standing, host } = mappedWorkspace()
   await index()
   const path = 'src/main/undo/undo-handlers.ts'
   await link({ kind: 'range', path, lines: { start: 5, end: 5 } }, ONE_FILE)
+  const symbol = (await linksOf('SC-2'))[0]?.alternatives[0]?.symbol
+  // System Explorer names the function that somebody selected, and that is the same link.
+  expect(await propose({ kind: 'range', path, symbol }, ONE_FILE)).toMatchObject({
+    created: false
+  })
   const above = "  ipcMain.handle('undo:status', () => null)\n  ipcMain.handle('undo:turn'"
   host.state.disk.set(path, UNDO_WORKSPACE[path].replace("  ipcMain.handle('undo:turn'", above))
   await index()

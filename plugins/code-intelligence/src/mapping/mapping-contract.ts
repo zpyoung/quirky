@@ -40,6 +40,8 @@ const targetInput = z.union([
       .strictObject({ start: line, end: line })
       .refine(({ start, end }) => end >= start, 'The last line comes before the first')
   }),
+  /** One function by its name, which lines can't tell from another on the same line. */
+  z.strictObject({ kind: z.literal('range'), path: relativePath, symbol }),
   z.strictObject({ kind: z.literal('test'), path: relativePath, symbol }),
   z.strictObject({
     kind: z.literal('test'),

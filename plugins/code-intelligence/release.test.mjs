@@ -313,6 +313,18 @@ test('the packed plugin keeps a confirmed link across a restart and a detach, no
   await plugin.dispose()
   invoke = await preparePlugin(plugin, commands)
   assert.equal(await scenario(), 'confirmed')
+  const { counts, obligations } = await invoke(
+    'explorer.requirements',
+    host.context(directory, 'desktop', true),
+    {
+      projectKey,
+      workspaceId,
+      generationId: generation.id,
+      of: { objectiveId: UNDO_OBJECTIVE },
+      show: 'attention'
+    }
+  )
+  assert.deepEqual([counts.confirmed, counts.unmapped, obligations.length], [1, 5, 5])
 
   const sweep = () =>
     invoke('index.sweep', host.context(directory, 'job'), {
