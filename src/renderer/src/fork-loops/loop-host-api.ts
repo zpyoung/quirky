@@ -91,22 +91,23 @@ function settingsBlockText(
   settings: LoopSettingsByCapability,
   capabilities: readonly string[]
 ): string | null {
-  switch (missingLoopSettingCapability(settings, capabilities)) {
-    case null:
-      return null
-    case LOOPS_HANDOFF_RUNTIME_CAPABILITY:
-      return translate(
-        'fork.loops.handoff.unsupportedHost',
-        'This host is too old to choose what new iterations inherit. Update Quirky there, or follow the session setting.'
-      )
-    case LOOPS_REFEREE_RUNTIME_CAPABILITY:
-      return translate(
-        'fork.loops.referee.unsupportedHost',
-        'This host is too old to give progress advice. Update Quirky there, or use only the loop’s limits.'
-      )
-    default:
-      return loopActionBlockText('host-too-old')
+  const missing = missingLoopSettingCapability(settings, capabilities)
+  if (missing === null) {
+    return null
   }
+  if (missing === LOOPS_HANDOFF_RUNTIME_CAPABILITY) {
+    return translate(
+      'fork.loops.handoff.unsupportedHost',
+      'This host is too old to choose what new iterations inherit. Update Quirky there, or follow the session setting.'
+    )
+  }
+  if (missing === LOOPS_REFEREE_RUNTIME_CAPABILITY) {
+    return translate(
+      'fork.loops.referee.unsupportedHost',
+      'This host is too old to give progress advice. Update Quirky there, or use only the loop’s limits.'
+    )
+  }
+  return loopActionBlockText('host-too-old')
 }
 
 /** Sends once to a host that is live now; refused if its process is replaced before it arrives. */
