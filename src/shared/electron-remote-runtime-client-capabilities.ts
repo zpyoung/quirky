@@ -1,6 +1,7 @@
 import { AVATAR_VERIFIED_HOLD_CAPABILITY } from './avatar/avatar-capability'
 import { AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY } from './agent-session-agent-data'
 import { AGENT_SESSION_CURRENT_REQUESTS_CLIENT_CAPABILITY } from './agent-session-current-requests-capability'
+import { PLUGIN_CATALOG_V2_CAPABILITY } from './host-runtime-capabilities'
 import { TERMINAL_IMAGE_VIEWER_CAPABILITY } from './terminal-image-viewer-capability'
 import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from './browser-client-host-request-protocol'
 import {
@@ -77,6 +78,8 @@ export const ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   AVATAR_VERIFIED_HOLD_CAPABILITY,
   // The renderer draws a plugin agent's icon and says why it can't start.
   PLUGIN_AGENTS_CLIENT_CAPABILITY,
+  // The renderer opens API 2 panels and searches the plugins that answer the palette.
+  PLUGIN_CATALOG_V2_CAPABILITY,
   // The renderer reads the values an agent publishes beside its chat.
   AGENT_SESSION_AGENT_DATA_CLIENT_CAPABILITY
 ] as const
