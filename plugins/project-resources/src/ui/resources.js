@@ -22,6 +22,7 @@ import { createResourceSearch, LINK_GONE } from './resource-search.js'
 import { readRoute } from '../resource-route'
 import { createRowEditing, NEEDS_PURPOSE } from './row-editing.js'
 import { createSaveForm } from './save-form.js'
+import { createStartWork } from './start-work.js'
 import { scopeOptions } from '../scope-options'
 import catalogs from './translations.json'
 
@@ -119,7 +120,8 @@ const projectCheck = createProjectCheck(panel, { ...rows.checks, render: rows.re
 const naming = createCollectionNaming(panel, find('#collection-form'))
 const picking = createCollectionPicking(panel, find('#picker'))
 const home = createProjectHome(panel, main, find('#home'))
-panel.editors.push(rows, naming, picking, panel.linkedWork, home)
+const startWork = createStartWork(panel, main, find('#start'))
+panel.editors.push(rows, naming, picking, panel.linkedWork, home, startWork)
 const search = createResourceSearch(panel, main)
 createCaptureReview(panel, main)
 
@@ -134,6 +136,11 @@ function render() {
   const goHomeButton = find('#go-home')
   goHomeButton.hidden = !state.key
   goHomeButton.textContent = t(state.home ? 'All resources' : 'Project home')
+  const starter = find('#start-work')
+  starter.hidden = !state.key
+  // A paired device can only read what was started.
+  starter.textContent = t(state.canEdit ? 'Start work' : 'Started work')
+  starter.setAttribute('aria-pressed', String(startWork.isOpen()))
   const editing = state.canEdit && Boolean(state.key) && !state.only && !state.attention
   desktopOnly.hidden = !state.key || state.canEdit
   saveForm.show(editing, Boolean(state.collectionId))
@@ -181,7 +188,7 @@ function leaveDrafts(leave, editors = panel.editors) {
   if (held) {
     search.close()
     showPlace()
-    say('Save or cancel the open edit first.', true)
+    say(held.problem ?? 'Save or cancel the open edit first.', true)
     held.focus()
     return
   }
@@ -327,6 +334,7 @@ async function show(key, collectionId = null, one = null, attention = false, atH
   const shown = await read()
   if (shown) {
     await takeEditorChoice()
+    startWork.resume()
   }
   return shown
 }
@@ -351,6 +359,7 @@ async function takeEditorChoice() {
 function goTo(key, collectionId = null, one = null) {
   const go = () => {
     search.close()
+    startWork.close()
     void show(key, collectionId, one)
   }
   const isShown =
@@ -358,7 +367,8 @@ function goTo(key, collectionId = null, one = null) {
     collectionId === state.collectionId &&
     one === state.only &&
     !state.attention &&
-    !state.home
+    !state.home &&
+    !startWork.isOpen()
   if (isShown) {
     go()
   } else {
@@ -369,9 +379,10 @@ function goTo(key, collectionId = null, one = null) {
 function goHome(key) {
   const go = () => {
     search.close()
+    startWork.close()
     void show(key, null, null, false, true)
   }
-  if (state.home && key === state.key) {
+  if (state.home && key === state.key && !startWork.isOpen()) {
     go()
   } else {
     leaveDrafts(go)
@@ -446,6 +457,7 @@ async function start() {
     void show(place.key, place.collectionId, place.only, place.attention, place.home).then(() => {
       search.refresh()
       panel.linkedWork.refresh()
+      startWork.refresh()
     })
     return
   }
@@ -558,6 +570,10 @@ find('#show-all').addEventListener('click', () => goTo(state.key, state.collecti
 find('#refresh').addEventListener('click', () => void start())
 more.addEventListener('click', () => void read({ append: true }))
 scope.addEventListener('change', () => (state.home ? goHome(scope.value) : goTo(scope.value)))
+find('#start-work').addEventListener('click', () => {
+  search.close()
+  startWork.toggle()
+})
 find('#go-home').addEventListener('click', () => (state.home ? goTo(state.key) : goHome(state.key)))
 choice.addEventListener('change', () => goTo(state.key, choice.value || null))
 find('#new-collection').addEventListener('click', () => naming.begin('create'))
@@ -603,11 +619,14 @@ onPanelHidden(() => {
     reads += 1
     home.pause()
     search.pause()
+    startWork.pause()
     main.removeAttribute('aria-busy')
   }
 })
 onPanelShown(() => {
-  if (!state.canEdit) {
+  if (state.canEdit) {
+    startWork.lookAgain()
+  } else {
     void start()
   }
 })
@@ -635,6 +654,7 @@ registerView(
     note: home.capture(),
     query: search.capture(),
     edit: rows.capture(),
+    starting: startWork.capture(),
     ...saveForm.capture()
   }),
   (value) => {
@@ -645,6 +665,7 @@ registerView(
     if (!state.wanted) {
       rows.restore(value.edit)
       home.restore(value.note, value.key)
+      startWork.restore(value.starting, value.key)
       want({
         key: value.key,
         collectionId: typeof value.collectionId === 'string' ? value.collectionId : null,

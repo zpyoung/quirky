@@ -5,10 +5,13 @@ import { createEarlierSources } from './earlier-sources.js'
 import { openLinkedWork } from './linked-work.js'
 import { createSourceChecks } from './source-checks.js'
 import { resourceRow } from './resource-row.js'
+import { openStarted } from './started-work.js'
 import { isEdited, isForm, ROW_CHANGES } from './row-changes.js'
 
 export const NEEDS_PURPOSE = 'Say why it matters in this collection.'
-const CHANGED_ELSEWHERE = 'This changed somewhere else. Check it and try again.'
+export const SHARED = 'Agents can use it now, when someone starts work with it.'
+const PEOPLE_ONLY = 'Only people can use it now.'
+export const CHANGED_ELSEWHERE = 'This changed somewhere else. Check it and try again.'
 const ORDER_CHANGED = 'The order changed somewhere else. Check it and move this again.'
 
 const RELINK_REFUSALS = {
@@ -72,7 +75,7 @@ export function createRowEditing(panel, list) {
           neighbors,
           begin,
           pin: (pinned) => void togglePin(pinned),
-          keepToPeople: (shared) => void keepToPeople(shared),
+          share: (shared) => void toggleShared(shared),
           copy: (text) =>
             copyText(text) ? say('Copied.') : say("Couldn't copy. Try again.", true),
           move: (moved, after, used) => void move(moved, after, used),
@@ -85,6 +88,7 @@ export function createRowEditing(panel, list) {
           linksOpen: panel.linkedWork.isOpenFor,
           toggleLinks: panel.linkedWork.toggle,
           showWork: (id) => void openLinkedWork(panel, state.key, id),
+          openStart: (start) => void openStarted(panel, state.key, start),
           earlierOf: earlier.partFor,
           earlierOpen: earlier.isOpenFor,
           toggleEarlier: earlier.toggle,
@@ -294,8 +298,10 @@ export function createRowEditing(panel, list) {
     await changeAtOnce('resources.pin', entry, { pinned }, pinned ? 'Pinned.' : 'Unpinned.')
   }
 
-  const keepToPeople = ({ entry }) =>
-    changeAtOnce('resources.share', entry, { visibility: 'people' }, 'Only people can use it now.')
+  const toggleShared = ({ entry }) =>
+    entry.visibility === 'agents'
+      ? changeAtOnce('resources.share', entry, { visibility: 'people' }, PEOPLE_ONLY)
+      : changeAtOnce('resources.share', entry, { visibility: 'agents' }, SHARED)
 
   /** For a change that needs no question, because the user can undo it or loses nothing by it. */
   async function changeAtOnce(command, entry, input, done) {

@@ -262,7 +262,7 @@ export function createCaptureReview({ t, language, unreachable }, main) {
       field(
         'Who can use it',
         visibility,
-        "Agents can't read saved resources yet. This choice applies once they can."
+        'Work can only be started from a resource that agents can use.'
       ),
       feedback,
       element('div', { class: 'actions' }, save, cancel)
