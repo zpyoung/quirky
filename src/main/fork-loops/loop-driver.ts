@@ -18,7 +18,7 @@ import {
   relaunchLoopAgent,
   resolvePane
 } from './loop-agent-session'
-import type { StoredLoop, LoopPatch } from './loop-database'
+import type { QueueItem, StoredLoop, LoopPatch } from './loop-database'
 import { readDecisionInput, readHistory } from './loop-decision-input'
 import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
 import {
@@ -469,18 +469,15 @@ export class LoopDriver {
     if (freshForUsage && !ctx.usageBefore) {
       ctx.usageBefore = { providerSessionId: '', costUsd: 0, totalTokens: 0 }
     }
-    await this.endIteration(ctx, settlement, undefined, pane.handle)
-    // an item whose evidence is its own stays in flight until that evidence passes
-    if (item && settlement.kind === 'settled' && !isQueueItemScoped(this.row().config)) {
-      store.setQueueItemState(this.loopId, item.id, 'done')
-    }
+    await this.endIteration(ctx, settlement, undefined, pane.handle, item)
   }
 
   private async endIteration(
     ctx: IterationContext,
     settlement: IterationSettlement,
     failure?: string,
-    paneHandle?: string
+    paneHandle?: string,
+    item: QueueItem | null = null
   ): Promise<void> {
     if (this.disposed || settlement.kind === 'unverifiable') {
       return
@@ -522,6 +519,11 @@ export class LoopDriver {
       ...(gathered ? { outputTail: gathered.outputTail } : {}),
       error
     })
+    // written with the iteration's end so a quit cannot leave one recorded without the other;
+    // an item whose evidence is its own stays in flight until that evidence passes
+    if (item && settlement.kind === 'settled' && !isQueueItemScoped(this.row().config)) {
+      store.setQueueItemState(this.loopId, item.id, 'done')
+    }
     this.objective.iterationEnded(
       settlement.kind === 'settled' ? settlement.lastAssistantMessage : undefined
     )

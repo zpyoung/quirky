@@ -213,6 +213,7 @@ function createHarness(options: Options = {}) {
 
   return {
     service,
+    deps,
     store,
     runtime,
     tools,
@@ -959,5 +960,39 @@ describe('LoopService.shutdown', () => {
     expect(h.snapshots).toHaveLength(count)
     h.gate.resolve({ kind: 'settled', settledAt: 1 })
     expect(created.state).toBe('running')
+  })
+
+  it('repeats the same queue item after quitting during its check', async () => {
+    const h = createHarness()
+    const check = deferred<CheckOutcome>()
+    h.tools.runCheck.mockImplementationOnce(() => check.promise)
+    // the in-memory database stands in for the file that outlives the process
+    h.closeDatabase.mockImplementationOnce(() => undefined)
+    const { id } = await h.service.create({
+      ...INPUT,
+      preset: 'queue',
+      config: { ...CONFIG, promptSource: { kind: 'queue', repeatQueue: false } },
+      queueItems: ['write the parser', 'add tests']
+    })
+    await vi.waitFor(() => expect(h.tools.runCheck).toHaveBeenCalledTimes(1))
+
+    const quitting = h.service.shutdown()
+    check.resolve({ ...PASS, ran: false, pass: false, error: 'aborted' })
+    await quitting
+
+    expect(h.store.listIterations(id).map((it) => it.endedAt)).toEqual([null])
+    expect(h.store.listQueue(id).map((item) => item.state)).toEqual(['in-flight', 'pending'])
+
+    const relaunched = new LoopService(h.deps)
+    await relaunched.resume(id)
+    await vi.waitFor(() => expect(h.store.getLoop(id)?.state).toBe('completed'))
+
+    expect(h.prompts).toHaveLength(2)
+    expect(h.prompts[1]?.prompt).toContain('write the parser')
+    expect(h.store.listIterations(id).map((it) => [it.n, it.attempt, it.endReason])).toEqual([
+      [1, 0, 'interrupted'],
+      [1, 1, 'settled']
+    ])
+    expect(h.store.listQueue(id).map((item) => item.state)).toEqual(['done', 'pending'])
   })
 })
