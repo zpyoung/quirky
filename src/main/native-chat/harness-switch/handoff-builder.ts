@@ -31,6 +31,8 @@ export type HarnessHandoffInput = {
   sinceItemId: string | null
   /** The transcript ends at this item, inclusive. */
   untilItemId: string | null
+  /** Rows kept out of the transcript; the range can still start or end at one. */
+  omittedItemIds?: ReadonlySet<string>
   budgetTokens: number
   pinned: {
     approvedPlan: string | null
@@ -171,13 +173,15 @@ function indent(text: string): string {
 }
 
 function transcriptRows(input: HarnessHandoffInput): Transcript {
-  const rootItems = input.items.filter((item) => isRootAgentJournalItem(item))
+  const everyRootItem = input.items.filter((item) => isRootAgentJournalItem(item))
+  const kept = (item: AgentJournalRenderItem) => !input.omittedItemIds?.has(item.itemId)
+  const rootItems = everyRootItem.filter(kept)
   const journalTurnKeys = nativeChatJournalOrderTurnKeys(
     rootItems,
     structuredAgentTurnAnchors(rootItems)
   )
   const speakers = speakerByItemId(rootItems, input.agentLabel)
-  const rangeItems = itemsInRange(rootItems, input)
+  const rangeItems = itemsInRange(everyRootItem, input).filter(kept)
   const editCounts = editCountsByTurn(rangeItems, journalTurnKeys)
   const testResults = testResultsByCallId(rangeItems)
   const lastEditOfPath = lastEditCallByTurnAndPath(rangeItems, journalTurnKeys, editCounts)

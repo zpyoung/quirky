@@ -133,24 +133,23 @@ function unresolvedOpenPoints(items: readonly AgentJournalRenderItem[]): string[
   )
 }
 
-/** The handoff `pending` owes, from the journal items it reads. `exclude` keeps out the send the
- *  handoff rides in front of, which the dispatch adds itself. */
+/** The handoff `pending` owes, from the journal items it reads. `undelivered` keeps out the sends no
+ *  agent was handed. */
 export function buildPendingHarnessHandoff(input: {
   items: readonly AgentJournalRenderItem[]
   pending: AgentSessionPendingHandoff
   agent: string
   model: string | undefined
   transcriptPath: string
-  exclude?: string
+  undelivered?: ReadonlySet<string>
 }): HarnessHandoff {
-  const items = agentSessionTranscriptRows(input.items).filter(
-    (item) => item.itemId !== input.exclude
-  )
+  const items = agentSessionTranscriptRows(input.items)
   return buildHarnessHandoff({
     items,
     kind: input.pending.kind,
     sinceItemId: input.pending.sinceItemId,
     untilItemId: input.pending.untilItemId,
+    omittedItemIds: input.undelivered,
     budgetTokens: harnessHandoffBudgetTokens(input.agent, input.model),
     pinned: {
       approvedPlan: approvedPlanText(items),
@@ -165,24 +164,25 @@ export function buildPendingHarnessHandoff(input: {
   })
 }
 
-/** The conversation that precedes `submissionKey`: everything journaled after it and every send
- *  still queued for delivery stays out, so the harness never reads a later request as history. */
-function itemsBeforeSubmission(
-  snapshot: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
-  submissionKey: string
-): AgentJournalRenderItem[] {
-  const undelivered = new Set(
-    snapshot.submissions
+/** The sends never handed to an agent: still queued, or rejected while they were. */
+export function undeliveredSubmissionKeys(
+  submissions: AgentJournalSnapshot['submissions']
+): ReadonlySet<string> {
+  return new Set(
+    submissions
       .filter((entry) => entry.handedOverAt === undefined)
       .map((entry) => agentJournalSubmissionKey(entry.clientMessageId))
   )
-  const own = snapshot.items.find((item) => item.itemId === submissionKey)
-  return snapshot.items.filter(
-    (item) =>
-      item.itemId !== submissionKey &&
-      !undelivered.has(item.itemId) &&
-      (own === undefined || item.sequence < own.sequence)
-  )
+}
+
+/** What was journaled before `submissionKey`, so the harness never reads a later request as
+ *  history. */
+function itemsBeforeSubmission(
+  items: readonly AgentJournalRenderItem[],
+  submissionKey: string
+): readonly AgentJournalRenderItem[] {
+  const own = items.find((item) => item.itemId === submissionKey)
+  return own ? items.filter((item) => item.sequence < own.sequence) : items
 }
 
 function wordsOf(body: AgentJournalMessageItem): string {
@@ -280,13 +280,14 @@ export async function attachHarnessHandoff(
     sessionId: ctx.sessionId,
     switchItemId: pending.switchItemId
   }
+  const { items, submissions } = ctx.journal.snapshot()
   const handoff = buildPendingHarnessHandoff({
-    items: itemsBeforeSubmission(ctx.journal.snapshot(), submissionKey),
+    items: itemsBeforeSubmission(items, submissionKey),
+    undelivered: undeliveredSubmissionKeys(submissions),
     pending,
     agent: record.provider,
     model: record.options?.model,
-    transcriptPath: handoffTranscriptPath(target),
-    exclude: submissionKey
+    transcriptPath: handoffTranscriptPath(target)
   })
   const transcriptPath = await writeHandoffTranscript({
     ...target,
