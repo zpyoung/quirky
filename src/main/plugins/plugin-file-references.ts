@@ -35,8 +35,8 @@ import type { SourceCitationSeals } from './source-citation-seal'
 /** Leaves room before the command that asked runs out of time. */
 const CHOOSING_MS = 20_000
 const PLACE_DEADLINE_MS = 5000
-/** A command can inspect twice within its own time limit. */
-const INSPECT_DEADLINE_MS = 10_000
+/** Under the 10 seconds that a preset waits, so it still hears which disk didn't answer. */
+const INSPECT_DEADLINE_MS = 8000
 
 export type FileReferenceMethod =
   | 'fileReferences.pick'

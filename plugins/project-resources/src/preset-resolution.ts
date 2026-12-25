@@ -242,10 +242,9 @@ async function inspectFiles(
   const root = { place: { kind: 'workspace' as const, workspaceId, path: '.' } }
   const references = [root, ...files.map(({ reference }) => reference)]
   const answer = await inTime(() => fileReferences.inspect({ projectKey, references }))
-  const healthAt = (index: number): Health | null => {
-    const result = answer?.results[index]
-    return result ? fileHealth(result, false) : null
-  }
+  // A disk that hangs can hold up the answer about all of them.
+  const healthAt = (index: number): Health =>
+    fileHealth(answer?.results[index] ?? { state: 'offline' }, false)
   return {
     root: healthAt(0),
     files: new Map(files.map(({ id }, index) => [id, healthAt(index + 1)]))

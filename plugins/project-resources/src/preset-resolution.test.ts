@@ -7,6 +7,7 @@ import { agent, preparePresets, resource, stepId, terminal } from './fixtures/sa
 import {
   digestOfPreview,
   isBlocked,
+  RESOLVE_MS,
   resolveSteps,
   savedSteps,
   type ResolvedStep
@@ -402,6 +403,21 @@ it('gives everyone ten seconds together, and goes on without the late ones', asy
     ['open', null, 'unsure'],
     ['skipped', 'no_answer'],
     ['skipped', 'no_answer']
+  ])
+})
+
+it("calls what is on a disk that doesn't answer offline, and nothing else", async () => {
+  const doc = await file('plan.md')
+  const page = await saveTarget({ kind: 'url', url: PAGE })
+  tabsAre({ state: 'absent' })
+  vi.useFakeTimers()
+  host.files.inspect.mockReturnValue(new Promise(() => {}))
+  const found = outcomes(resource(1, doc), resource(2, page), terminal(3))
+  await vi.advanceTimersByTimeAsync(RESOLVE_MS)
+  expect(await found).toEqual([
+    ['skipped', 'offline'],
+    ['open', null],
+    ['skipped', 'offline']
   ])
 })
 
