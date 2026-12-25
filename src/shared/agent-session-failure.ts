@@ -8,6 +8,10 @@
 
 import type { AgentSessionAccountKind } from './agent-session-availability'
 import {
+  isAgentSessionConversationCommand,
+  type AgentSessionConversationCommand
+} from './agent-session-conversation-command'
+import {
   readAgentSessionArgumentProblem,
   type AgentSessionArgumentProblem
 } from './agent-session-argument-problem'
@@ -186,6 +190,8 @@ export type AgentSessionFailureFact = {
   neverReachedAgent?: true
   /** On `backgroundTaskNotStopped`: one named task, or every task the Stop reached. */
   backgroundStop?: AgentSessionBackgroundStop
+  /** On `commandUnavailable`: the chat's own command that does what the message asked for. */
+  insteadCommand?: AgentSessionConversationCommand
   /** On `startFailed`: the provider request that got no answer before Quirky's deadline. */
   requestTimeout?: AgentSessionRequestTimeout
 }
@@ -226,6 +232,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     argumentProblem?: AgentSessionArgumentProblem
     neverReachedAgent?: true
     backgroundStop?: AgentSessionBackgroundStop
+    insteadCommand?: AgentSessionConversationCommand
     requestTimeout?: AgentSessionRequestTimeout
   } = {}
 ): AgentSessionFailureFact & { kind: TKind } {
@@ -244,6 +251,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(extra.argumentProblem ? { argumentProblem: extra.argumentProblem } : {}),
     ...(extra.neverReachedAgent ? { neverReachedAgent: true as const } : {}),
     ...(extra.backgroundStop ? { backgroundStop: extra.backgroundStop } : {}),
+    ...(extra.insteadCommand ? { insteadCommand: extra.insteadCommand } : {}),
     ...(extra.requestTimeout ? { requestTimeout: extra.requestTimeout } : {})
   }
 }
@@ -328,6 +336,9 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
     ...(value.neverReachedAgent === true ? { neverReachedAgent: true as const } : {}),
     ...(value.backgroundStop === 'task' || value.backgroundStop === 'all'
       ? { backgroundStop: value.backgroundStop }
+      : {}),
+    ...(isAgentSessionConversationCommand(value.insteadCommand)
+      ? { insteadCommand: value.insteadCommand }
       : {}),
     ...(requestTimeout ? { requestTimeout } : {})
   })
