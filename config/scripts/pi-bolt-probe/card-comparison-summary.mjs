@@ -133,6 +133,7 @@ export function brokenRules(attempts, tasks) {
       task.noTool === true ||
       (cards === 'on-request' && task.wants !== 'card')
     const rules = {
+      'was told the rules of another mode': attempt.mode !== (task.noTool ? 'text' : cards),
       'called present': wantsNone && attempt.presentCalls + attempt.cardsShown > 0,
       'showed no card': !wantsNone && attempt.cardsShown === 0,
       'showed a second card': cards === 'automatic' && attempt.cardsShown > 1,
@@ -156,6 +157,12 @@ const isNothing = (value) => value === 0 || value === false || value?.length ===
 /** An attempt without the fields that say nothing happened, which are most of them. */
 export const withoutZeros = (attempt) =>
   Object.fromEntries(Object.entries(attempt).filter(([, value]) => !isNothing(value)))
+
+/** What the committed results were measured on, where this run differs. */
+export const changedSubject = (before, after) =>
+  ['piVersion', 'tool', 'settings'].filter(
+    (part) => JSON.stringify(before[part]) !== JSON.stringify(after[part])
+  )
 
 /** Two runs of one version agree on everything but size and time. */
 export function changedOutcomes(before, after) {

@@ -9,11 +9,12 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { summarizeBenchmarkSamples } from '../benchmark-sample-summary.mjs'
 import { readMeasuredTool, runAttempt } from './card-comparison-attempt.mjs'
-import { compareLive, readLiveOptions } from './card-comparison-live.mjs'
+import { readLiveOptions } from './card-comparison-live-options.mjs'
 import {
   ARMS,
   brokenRules,
   changedOutcomes,
+  changedSubject,
   highestHiddenRate,
   reasonsToStayOptIn,
   summarize,
@@ -180,6 +181,9 @@ async function runScripted(command, { repetitions, save, expect }) {
     const file = path.join(import.meta.dirname, 'card-comparison-results', name)
     const expected = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : { attempts: [] }
     problems.push(
+      ...changedSubject(expected, comparison).map(
+        (part) => `${part}: not what the committed results were measured on; run again with --save`
+      ),
       ...changedOutcomes(expected.attempts, comparison.attempts).map(
         (id) => `${id}: not as in the committed results`
       )
@@ -212,6 +216,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   }
   const command = path.resolve(positionals[0])
   if (live.options) {
+    // It builds on the harness benchmark, which a scripted run does without.
+    const { compareLive } = await import('./card-comparison-live.mjs')
     print(await compareLive(command, live.options))
   } else {
     process.exitCode = await runScripted(command, values)

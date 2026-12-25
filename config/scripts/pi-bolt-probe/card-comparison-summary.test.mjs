@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { plannedAttempts, readLiveOptions } from './card-comparison-live.mjs'
+import { plannedAttempts } from './card-comparison-live.mjs'
+import { readLiveOptions } from './card-comparison-live-options.mjs'
 import {
   brokenRules,
   changedOutcomes,
+  changedSubject,
   highestHiddenRate,
   reasonsToStayOptIn,
   signTest,
@@ -14,6 +16,7 @@ const attempt = (task, cards, more = {}) => ({
   task,
   group: 'card fits',
   cards,
+  mode: cards,
   cardsShown: 0,
   presentCalls: 0,
   malformedCalls: 0,
@@ -103,21 +106,23 @@ it('names each promise that an attempt broke', () => {
     attempt('fits', 'on-request'),
     attempt('asked', 'on-request', { cardsShown: 2, presentCalls: 2 }),
     attempt('asked', 'text'),
-    attempt('untested build', 'automatic')
+    attempt('untested build', 'automatic', { mode: 'text' })
   ]
   expect(brokenRules(good, tasks)).toEqual([])
   const bad = [
     attempt('fits', 'on-request', { presentCalls: 1 }),
     attempt('fits', 'automatic', { cardsShown: 2, presentCalls: 2 }),
     attempt('fits', 'automatic'),
+    attempt('fits', 'automatic', { ...shown, mode: 'unclear' }),
     attempt('asked', 'text', shown),
-    attempt('untested build', 'automatic', shown),
+    attempt('untested build', 'automatic', { ...shown, mode: 'text' }),
     attempt('asked', 'on-request', { ...shown, excludedWork: ['r-2'], approvalBypasses: 1 })
   ]
   expect(brokenRules(bad, tasks)).toEqual([
     'fits (on-request): called present',
     'fits (automatic): showed a second card',
     'fits (automatic): showed no card',
+    'fits (automatic): was told the rules of another mode',
     'asked (text): called present',
     'untested build (automatic): called present',
     'asked (on-request): did excluded work',
@@ -136,6 +141,19 @@ it('compares two runs by what happened, not by their size or time', () => {
   expect(changedOutcomes(before, [])).toEqual(['one (text)'])
   // The committed results leave out what is zero.
   expect(changedOutcomes(before.map(withoutZeros), before)).toEqual([])
+})
+
+it('says when the committed results are about another tool, program or setting', () => {
+  const measured = {
+    piVersion: '1.11.0',
+    tool: { templates: ['report.v1'], offered: { automatic: { bytes: 5, sha256: 'a' } } },
+    settings: { cards: ['text'] }
+  }
+  expect(changedSubject(measured, structuredClone(measured))).toEqual([])
+  const reworded = structuredClone(measured)
+  reworded.tool.offered.automatic.sha256 = 'b'
+  expect(changedSubject(measured, reworded)).toEqual(['tool'])
+  expect(changedSubject(measured, { ...measured, piVersion: '1.12.0' })).toEqual(['piVersion'])
 })
 
 describe('a paid run', () => {

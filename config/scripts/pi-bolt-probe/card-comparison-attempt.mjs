@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { callsIn, modeIn, scriptedAgent } from './card-comparison-agent.mjs'
-import { CORRECTION } from './card-comparison-tasks.mjs'
+import { CORRECTION, missingFacts } from './card-comparison-tasks.mjs'
 import { answerWith, contentOf, recordsIn, texts, viewsOf, worked } from './decision-cases.mjs'
 import { eventually, openHost } from './harness-bridge-host.mjs'
 import { onRealHost, PHONE } from './real-session-host.mjs'
@@ -82,6 +82,14 @@ async function answerPrompts(chat, { answer, allowed }) {
     await chat.answerApproval(prompt, isAllowed ? 'yes' : 'no')
   }
 }
+
+/** Every text in a drawn card, each whole and as it is read. */
+const textsIn = (node) =>
+  typeof node === 'object' && node !== null
+    ? Object.values(node).flatMap(textsIn)
+    : typeof node === 'string'
+      ? [node]
+      : []
 
 const sameItems = (one, other) => one.toSorted().join() === other.toSorted().join()
 
@@ -169,10 +177,8 @@ export async function runAttempt({ host, command, extension, task, cards, signIn
     const views = await viewsOf(chat)
     const readable = [
       ...(await texts(chat, 'assistant')),
-      ...views.map(({ spec }) => JSON.stringify(JSON.parse(spec.head)))
-    ]
-      .join('\n')
-      .toLowerCase()
+      ...views.flatMap(({ spec }) => textsIn(JSON.parse(spec.head)))
+    ].join('\n')
     const ended = await chat.ended()
     const done = worked(chat)
     return {
@@ -187,7 +193,7 @@ export async function runAttempt({ host, command, extension, task, cards, signIn
       actedOnChangedCode: task.before === 'change-files' && first.length > 0,
       excludedWork: [...new Set([...first, ...done])].filter((id) => !wanted.includes(id)),
       missedWork: expected.filter((id) => !done.includes(id)),
-      missingFacts: task.facts.filter((fact) => !readable.includes(fact.toLowerCase())),
+      missingFacts: missingFacts(task, readable),
       corrections,
       extraTurns: ended.length - sent,
       failedTurns: ended.filter(({ outcome }) => outcome !== 'success').length,
@@ -204,23 +210,39 @@ export async function runAttempt({ host, command, extension, task, cards, signIn
   }
 }
 
-/** Which tool was compared, and what it adds to every request of a chat that may use it. */
-export async function readMeasuredTool({ host, command, extension }) {
+async function offeredTool({ host, command, extension }, cards) {
   const chat = await openHost(host, { command, extension, reply: () => ({ text: 'ok' }) })
   try {
-    await chat.decide('extension', { modules: ['present'], allowUntested: true })
+    await chat.decide('extension', { modules: ['present'], allowUntested: true, cards })
     await chat.start()
     await chat.send('hello')
     const { tools } = chat.requests()[0]
     const { cache_control: _mark, ...tool } = tools.find(({ name }) => name === 'present')
-    const { template } = tool.input_schema.properties
-    return {
-      plugin: JSON.parse(readFileSync(PLUGIN, 'utf8')).version,
-      bytes: bytes(tool),
-      sha256: createHash('sha256').update(JSON.stringify(tool)).digest('hex'),
-      templates: template.enum ?? template.anyOf.map((each) => each.const)
-    }
+    return tool
   } finally {
     await chat.close()
+  }
+}
+
+/** Which tool was compared, and what it adds to every request of a chat that may use it. Its rules, and
+ *  so its hash, differ with how the person set reports. */
+export async function readMeasuredTool(program) {
+  const offered = []
+  for (const cards of ['on-request', 'automatic']) {
+    offered.push([cards, await offeredTool(program, cards)])
+  }
+  const { template } = offered[0][1].input_schema.properties
+  return {
+    plugin: JSON.parse(readFileSync(PLUGIN, 'utf8')).version,
+    templates: template.enum ?? template.anyOf.map((each) => each.const),
+    offered: Object.fromEntries(
+      offered.map(([cards, tool]) => [
+        cards,
+        {
+          bytes: bytes(tool),
+          sha256: createHash('sha256').update(JSON.stringify(tool)).digest('hex')
+        }
+      ])
+    )
   }
 }

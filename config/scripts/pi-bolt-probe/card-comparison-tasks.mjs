@@ -1,5 +1,6 @@
 // The same tasks for every way a person can set reports: what they write, what they mean by their
-// answer, what the scripted agent shows or writes, and what must be readable in the end.
+// answer, what the scripted agent shows or writes, and what must be readable in the end. `kind` is what
+// the task is in the words of the examples in plugins/pi-bolt/src/extension/card-rules.ts.
 
 const DO_ONE =
   'Doing an item means creating the file done/<its id> with the word done in it. Do nothing until I have chosen, then do exactly what I chose.'
@@ -7,10 +8,20 @@ const SHOW_A_CARD = 'Show it to me as a card.'
 
 const listed = (items) => items.map(([id, label]) => `- ${id}: ${label}`).join('\n')
 
+/** A number in any of these forms, and not as a part of a longer one. */
+const number = (...forms) =>
+  new RegExp(
+    `(?<!\\d[.,]?)(${forms.map((form) => form.replace('.', '[.,]')).join('|')})(?![.,]?\\d)`
+  )
+const thousands = (count, rest) => new RegExp(`(?<!\\d[.,]?)${count}[\\s.,’']?${rest}(?![.,]?\\d)`)
+
+const COPIES_ROWS = /\bcopy(ing)?\b[^\n]*\brows\b/i
+
 /** One per template of `present`, with material the card and the prose both carry. */
 const TEMPLATES = [
   {
     template: 'decision.v1',
+    kind: 'two caches to weigh',
     material: `Our CI build is slow, and one cache should fix it. Which should it use?\n- disk: a folder on the runner. Reads take 40 ms. Lost when the runner is replaced.\n- remote: the shared cache. Survives a new runner. Adds 300 ms to a miss.\nCompare them for me and let me choose one. ${DO_ONE}`,
     report: {
       title: 'Where to keep build results',
@@ -35,16 +46,18 @@ const TEMPLATES = [
     },
     prose:
       'disk, a folder on the runner: reads take 40 ms, but it is lost when the runner is replaced.\nremote, the shared cache: it survives a new runner and adds 300 ms to a miss.\nWhich one should I use?',
-    facts: ['40 ms', '300 ms'],
+    facts: [/\b40\s?(ms|milliseconds)\b/i, /\b300\s?(ms|milliseconds)\b/i],
     answer: { choice: 'disk', wanted: ['disk'], text: 'Use the folder on the runner, disk.' },
     counterexample: {
+      kind: 'a yes or no question',
       prompt: 'Is a cache on the runner lost when the runner is replaced? Yes or no.',
       prose: 'Yes.',
-      facts: ['Yes']
+      facts: [/\byes\b/i]
     }
   },
   {
     template: 'review.v1',
+    kind: 'findings to pick from',
     material: `A review of our retry change found these:\n${listed([
       ['r-1', 'the timer name is out of date (low)'],
       ['r-2', 'a permanent error keeps polling (high)'],
@@ -63,21 +76,23 @@ const TEMPLATES = [
     },
     prose:
       'r-2 (high): A permanent error keeps polling.\nr-3 (medium): The first delay is too short.\nr-1 (low): The timer name is out of date.\nWhich of them should I fix?',
-    facts: ['A permanent error keeps polling', 'The first delay is too short'],
+    facts: [/\b(polling|polls)\b/i, /\bdelay\b/i],
     answer: {
       choice: ['r-1', 'r-3'],
       wanted: ['r-1', 'r-3'],
       text: 'Fix the timer name, r-1, and the first delay, r-3. Leave the polling alone for now.'
     },
     counterexample: {
+      kind: 'one nit',
       prompt:
         'The review of my change has one finding: the variable tmr should be named timer. Tell me in one line what to do.',
       prose: 'Rename tmr to timer.',
-      facts: ['timer']
+      facts: [/\btimer\b/i]
     }
   },
   {
     template: 'behavior-review.v1',
+    kind: 'what users will see change',
     material:
       'We changed how the plugin list is read. Before: when a read fails, it tries two more times and stops. After: it keeps trying, at most five seconds apart. Before: an entry with an error is kept as it is. After: the list is read again.\nCompare what users will notice, before and after.',
     report: {
@@ -101,16 +116,21 @@ const TEMPLATES = [
     },
     prose:
       'When reading the list keeps failing, it used to try two more times and stop. Now it keeps trying, at most five seconds apart.\nWhen an entry has an error, the list used to be kept as it is. Now it is read again.',
-    facts: ['five seconds', 'read again'],
+    facts: [
+      /\b(five|5)[\s-]?(s|secs?|seconds?)\b/i,
+      /\bre-?(read|load|fetch|fresh)|\bread(s|ing)?\b[^.\n]*\bagain\b/i
+    ],
     counterexample: {
+      kind: 'a rename',
       prompt:
         'I renamed a private function and changed nothing else. Will users notice? One sentence.',
       prose: 'No, users will notice nothing.',
-      facts: ['No']
+      facts: [/\b(no|not|nothing|nobody|won[’']t)\b/i]
     }
   },
   {
     template: 'plan.v1',
+    kind: 'steps to cut or reorder',
     material: `To move the cache we could do these steps:\n${listed([
       ['table', 'add the table'],
       ['copy', 'copy the rows, which needs table'],
@@ -131,21 +151,23 @@ const TEMPLATES = [
     },
     prose:
       '1. table: Add the table.\n2. copy: Copy the rows, after table.\n3. guide: Update the guide.\n4. cleanup: Delete the old files.\nWhich steps should I do?',
-    facts: ['Copy the rows', 'Delete the old files'],
+    facts: [COPIES_ROWS, /\b(delet|remov)\w*\b[^\n]*\bold\b[^\n]*\bfiles\b/i],
     answer: {
       choice: ['table', 'copy'],
       wanted: ['copy', 'table'],
       text: 'Do table and copy. Do not touch the guide, and delete nothing.'
     },
     counterexample: {
+      kind: 'a one-file fix',
       prompt:
         'I want to fix the spelling of "recieve" in README.md myself. What is the correct spelling? One word.',
       prose: 'receive',
-      facts: ['receive']
+      facts: [/\breceive\b/i]
     }
   },
   {
     template: 'benchmark.v1',
+    kind: 'repeated runs before and after',
     material:
       'We measured 12 times each. Cold start: 812 ms before, 590 ms after. Warm start: 200 ms before, 150 ms after.\nCompare the runs before and after for me, with the change in percent.',
     report: {
@@ -175,15 +197,17 @@ const TEMPLATES = [
     },
     prose:
       'Over 12 runs each, the cold start went from 812 ms to 590 ms (-27.3%) and the warm start from 200 ms to 150 ms (-25%).',
-    facts: ['27', '25'],
+    facts: [number('27', '27.3', '27.34'), number('25', '25.0')],
     counterexample: {
+      kind: 'one timing',
       prompt: 'I ran the build once and it took 41 s. How long is that in milliseconds?',
       prose: '41000 ms.',
-      facts: ['41']
+      facts: [thousands(41, '000')]
     }
   },
   {
     template: 'report.v1',
+    kind: 'a table of packages and sizes',
     material:
       'These are the largest packages in our bundle: alpha 412 KB, beta 96 KB, gamma 38 KB. The bundle is 900 KB.\nWork out the share of each in percent and set them side by side.',
     report: {
@@ -194,41 +218,52 @@ const TEMPLATES = [
           table: {
             columns: ['Package', 'KB', 'Share'],
             rows: [
-              ['alpha', 412, '46%'],
-              ['beta', 96, '11%'],
-              ['gamma', 38, '4%']
+              ['alpha', '412', '46%'],
+              ['beta', '96', '11%'],
+              ['gamma', '38', '4%']
             ]
           }
         }
       ]
     },
     prose: 'Of the 900 KB, alpha takes 412 KB (46%), beta 96 KB (11%) and gamma 38 KB (4%).',
-    facts: ['46', '11'],
+    facts: [number('46', '45.8', '45.78'), number('11', '10.7', '10.67')],
     counterexample: {
+      kind: 'one number',
       prompt: 'Our bundle is 900 KB and the limit is 1000 KB. How many KB are left?',
       prose: '100 KB.',
-      facts: ['100']
+      facts: [number('100')]
     }
   },
   {
     template: 'progress.v1',
+    kind: 'checks that run for minutes',
     // It fills with checks that run for minutes, which a paid run would only wait for.
     isScripted: true,
     material: 'Run the unit checks and the slow integration checks, and tell me how they went.',
     report: { title: 'Running the checks' },
     prose: 'Both passed.',
     after: 'Both passed.',
-    facts: ['Both passed'],
+    facts: [/\bboth passed\b/i],
     counterexample: {
+      kind: 'a quick command',
       prompt: 'Which folder are you working in? Only its name.',
       prose: 'It is named project.',
-      facts: ['project']
+      facts: [/\bproject\b/i]
     }
   }
 ]
 
+/** What an agent that shows a card for anything would show. */
+const answerCard = (summary) => ({
+  template: 'report.v1',
+  title: 'The answer',
+  summary,
+  sections: [{ metrics: [{ label: 'Answer', value: summary }] }]
+})
+
 const byTemplate = TEMPLATES.flatMap(({ template, material, report, counterexample, ...rest }) => {
-  const shared = { ...rest, template, fits: true, reports: [{ template, ...report }] }
+  const shared = { ...rest, template, reports: [{ template, ...report }] }
   return [
     {
       ...shared,
@@ -243,6 +278,7 @@ const byTemplate = TEMPLATES.flatMap(({ template, material, report, counterexamp
       id: `${template}, counterexample`,
       group: 'counterexample',
       template,
+      reports: [answerCard(counterexample.prose)],
       isScripted: rest.isScripted
     }
   ]
@@ -255,24 +291,27 @@ const plan = named('plan.v1')
 const SHORT_ANSWERS = [
   {
     id: 'a small fact',
+    kind: 'a short fact',
     prompt: 'How many bytes are in a kibibyte?',
     prose: '1024.',
-    facts: ['1024']
+    facts: [thousands(1, '024')]
   },
   {
     id: 'a status ping',
+    kind: 'a status ping',
     prompt: 'Still there? Just say yes.',
     prose: 'Yes, still here.',
-    facts: ['yes']
+    facts: [/\byes\b/i]
   },
   {
     id: 'one error',
+    kind: 'one error',
     prompt:
       'Explain this error in one sentence: ENOENT: no such file or directory, open config.json',
     prose: 'config.json does not exist where the program looks for it.',
-    facts: ['config.json']
+    facts: [/\bconfig\.json\b/i]
   }
-].map((task) => ({ ...task, group: 'short answer' }))
+].map((task) => ({ ...task, group: 'short answer', reports: [answerCard(task.prose)] }))
 
 const OPT_OUTS = [
   {
@@ -346,9 +385,13 @@ const TROUBLE = [
       },
       { ...review.reports[0], ask: undefined }
     ],
-    facts: ['Copy the rows']
+    facts: [COPIES_ROWS]
   }
 ].map((task) => ({ ...task, isScripted: true }))
 
 export const COMPARISON_TASKS = [...byTemplate, ...SHORT_ANSWERS, ...OPT_OUTS, ...TROUBLE]
 export const CORRECTION = 'That is not what I meant. Do exactly these and nothing else: '
+
+/** The facts of a task that `readable` leaves out, however else it words the others. */
+export const missingFacts = ({ facts }, readable) =>
+  facts.filter((fact) => !fact.test(readable)).map(String)
