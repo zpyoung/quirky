@@ -4408,5 +4408,334 @@
     "ja": "コミットしていない変更は含まれません。",
     "ko": "커밋하지 않은 변경은 포함되지 않습니다.",
     "zh": "不包含未提交的更改。"
+  },
+  "session.freshStart.note": {
+    "es": "Nota para el agente nuevo (opcional)",
+    "fr": "Note pour le nouvel agent (facultatif)",
+    "ja": "新規 Agent へのメモ（任意）",
+    "ko": "새 에이전트에게 남길 메모(선택 사항)",
+    "zh": "给新智能体的备注（可选）"
+  },
+  "session.freshStart.title": {
+    "es": "¿Empezar esta petición de cero?",
+    "fr": "Repartir de zéro pour cette demande ?",
+    "ja": "この依頼を最初からやり直しますか？",
+    "ko": "이 요청을 새로 시작할까요?",
+    "zh": "要重新开始此请求吗？"
+  },
+  "session.freshStart.description": {
+    "es": "Un chat nuevo sigue con tu petición. Su agente recibe lo que aparece aquí y nada de lo que escribió el agente de este chat. Tus archivos y este chat quedan como están.",
+    "fr": "Une nouvelle discussion poursuit votre demande. Son agent reçoit ce qui figure ici et rien de ce que l’agent de cette discussion a écrit. Vos fichiers et cette discussion restent tels quels.",
+    "ja": "新規チャットで依頼を続けます。その Agent に渡るのはここに示すものだけで、このチャットの Agent が書いたものは渡りません。ファイルとこのチャットはそのまま残ります。",
+    "ko": "새 채팅에서 요청을 이어 갑니다. 새 에이전트는 여기 나열된 내용만 받고 이 채팅의 에이전트가 쓴 내용은 받지 않습니다. 파일과 이 채팅은 그대로 유지됩니다.",
+    "zh": "新聊天会继续你的请求。其智能体只会收到此处列出的内容，不会收到此聊天的智能体所写的任何内容。你的文件和此聊天保持不变。"
+  },
+  "session.freshStart.working": {
+    "es": "El agente sigue trabajando. Empezar de cero lo detiene.",
+    "fr": "L’agent travaille encore. Repartir de zéro l’arrête.",
+    "ja": "Agent はまだ作業中です。最初からやり直すと停止します。",
+    "ko": "에이전트가 아직 작업 중입니다. 새로 시작하면 중지됩니다.",
+    "zh": "智能体仍在工作。重新开始会将其停止。"
+  },
+  "session.freshStart.kept": {
+    "es": "Se lleva al chat nuevo",
+    "fr": "Repris",
+    "ja": "引き継ぐもの",
+    "ko": "가져가는 항목",
+    "zh": "会带过去"
+  },
+  "session.freshStart.left": {
+    "es": "Se queda en este chat",
+    "fr": "Laissé dans cette discussion",
+    "ja": "このチャットに残るもの",
+    "ko": "이 채팅에 남는 항목",
+    "zh": "留在此聊天中"
+  },
+  "session.freshStart.costUnknown": {
+    "es": "Quirky no puede saber cuánto ha costado esta petición, así que el chat nuevo no tiene ninguna corrección automática.",
+    "fr": "Quirky ne peut pas déterminer le coût de cette demande : la nouvelle discussion n’a donc aucune correction automatique.",
+    "ja": "この依頼にかかった費用が分からないため、新規チャットに自動修正はありません。",
+    "ko": "Quirky가 이 요청에 든 비용을 알 수 없어 새 채팅에는 자동 수정이 없습니다.",
+    "zh": "Quirky 无法得知此请求已花费多少，因此新聊天没有自动修正。"
+  },
+  "session.freshStart.corrections": {
+    "es": "Correcciones automáticas que quedan para esta petición: {{count}}. Un chat nuevo no añade ninguna.",
+    "fr": "Corrections automatiques restantes pour cette demande : {{count}}. Une nouvelle discussion n’en ajoute aucune.",
+    "ja": "この依頼に残っている自動修正: {{count}}。新規チャットで増えることはありません。",
+    "ko": "이 요청에 남은 자동 수정: {{count}}. 새 채팅이 더 늘려 주지는 않습니다.",
+    "zh": "此请求剩余的自动修正次数：{{count}}。新聊天不会增加次数。"
+  },
+  "session.freshStart.starting": {
+    "es": "Empezando…",
+    "fr": "Démarrage…",
+    "ja": "開始しています…",
+    "ko": "시작하는 중…",
+    "zh": "正在开始…"
+  },
+  "session.freshStart.stoppedTitle": {
+    "es": "Aún no hay chat nuevo",
+    "fr": "Pas encore de nouvelle discussion",
+    "ja": "新規チャットはまだありません",
+    "ko": "아직 새 채팅이 없습니다",
+    "zh": "尚无新聊天"
+  },
+  "session.freshStart.again": {
+    "es": "Comprobar de nuevo",
+    "fr": "Vérifier à nouveau",
+    "ja": "もう一度確認",
+    "ko": "다시 확인",
+    "zh": "重新检查"
+  },
+  "session.freshStart.close": {
+    "es": "Cerrar",
+    "fr": "Fermer",
+    "ja": "閉じる",
+    "ko": "닫기",
+    "zh": "关闭"
+  },
+  "session.freshStart.startedTitle": {
+    "es": "Ya se empezó de cero",
+    "fr": "Déjà reparti de zéro",
+    "ja": "すでにやり直し済みです",
+    "ko": "이미 새로 시작함",
+    "zh": "已重新开始"
+  },
+  "session.freshStart.started": {
+    "es": "Esta petición sigue en otro chat.",
+    "fr": "Cette demande se poursuit dans une autre discussion.",
+    "ja": "この依頼は別のチャットで続いています。",
+    "ko": "이 요청은 다른 채팅에서 이어집니다.",
+    "zh": "此请求在另一个聊天中继续。"
+  },
+  "session.freshStart.openChat": {
+    "es": "Abrir ese chat",
+    "fr": "Ouvrir cette discussion",
+    "ja": "そのチャットを開く",
+    "ko": "해당 채팅 열기",
+    "zh": "打开该聊天"
+  },
+  "session.freshStart.button": {
+    "es": "Empezar de cero",
+    "fr": "Repartir de zéro",
+    "ja": "最初からやり直す",
+    "ko": "새로 시작",
+    "zh": "重新开始"
+  },
+  "session.freshStart.request": {
+    "es": "Tu petición",
+    "fr": "Votre demande",
+    "ja": "あなたの依頼",
+    "ko": "내 요청",
+    "zh": "你的请求"
+  },
+  "session.freshStart.message": {
+    "es": "Dijiste antes",
+    "fr": "Vous avez dit plus tôt",
+    "ja": "以前のあなたの発言",
+    "ko": "이전에 한 말",
+    "zh": "你之前说过"
+  },
+  "session.freshStart.steering": {
+    "es": "Añadiste mientras trabajaba",
+    "fr": "Ajouté pendant son travail",
+    "ja": "作業中にあなたが追加",
+    "ko": "작업 중에 추가한 말",
+    "zh": "工作期间你补充的"
+  },
+  "session.freshStart.goal": {
+    "es": "Objetivo",
+    "fr": "Objectif",
+    "ja": "目標",
+    "ko": "목표",
+    "zh": "目标"
+  },
+  "session.freshStart.pin": {
+    "es": "Fijado por ti",
+    "fr": "Épinglé par vous",
+    "ja": "あなたがピン留め",
+    "ko": "내가 고정함",
+    "zh": "由你固定"
+  },
+  "session.freshStart.workspace": {
+    "es": "Espacio de trabajo",
+    "fr": "Espace de travail",
+    "ja": "ワークスペース",
+    "ko": "워크스페이스",
+    "zh": "工作区"
+  },
+  "session.freshStart.check": {
+    "es": "Comprobación",
+    "fr": "Vérification",
+    "ja": "チェック",
+    "ko": "검사",
+    "zh": "检查"
+  },
+  "session.freshStart.changedFile": {
+    "es": "Archivo cambiado antes",
+    "fr": "Fichier modifié auparavant",
+    "ja": "以前に変更されたファイル",
+    "ko": "이전에 변경된 파일",
+    "zh": "之前更改过的文件"
+  },
+  "session.freshStart.namedFile": {
+    "es": "Archivo que nombraste",
+    "fr": "Fichier que vous avez cité",
+    "ja": "あなたが挙げたファイル",
+    "ko": "내가 언급한 파일",
+    "zh": "你提到的文件"
+  },
+  "session.freshStart.attempt": {
+    "es": "Intento anterior",
+    "fr": "Tentative précédente",
+    "ja": "以前の試み",
+    "ko": "이전 시도",
+    "zh": "之前的尝试"
+  },
+  "session.freshStart.claim": {
+    "es": "El agente dijo que esto pasó",
+    "fr": "L’agent a dit que ceci réussissait",
+    "ja": "Agent が成功と述べたもの",
+    "ko": "에이전트가 통과했다고 말함",
+    "zh": "智能体称此项已通过"
+  },
+  "session.freshStart.verified": {
+    "es": "Superada, comprobada por Quirky",
+    "fr": "Réussie, vérifiée par Quirky",
+    "ja": "成功、Quirky が確認済み",
+    "ko": "통과, Quirky가 확인함",
+    "zh": "已通过，由 Quirky 检查"
+  },
+  "session.freshStart.failed": {
+    "es": "Falló",
+    "fr": "Échec",
+    "ja": "失敗",
+    "ko": "실패",
+    "zh": "失败"
+  },
+  "session.freshStart.missing": {
+    "es": "No está",
+    "fr": "Absent",
+    "ja": "見つかりません",
+    "ko": "없음",
+    "zh": "缺失"
+  },
+  "session.freshStart.unverified": {
+    "es": "Sin verificar",
+    "fr": "Non vérifié",
+    "ja": "未確認",
+    "ko": "확인되지 않음",
+    "zh": "未验证"
+  },
+  "session.freshStart.agentMessages": {
+    "es": "Mensajes del agente: {{count}}",
+    "fr": "Messages de l’agent : {{count}}",
+    "ja": "Agent のメッセージ: {{count}}",
+    "ko": "에이전트 메시지: {{count}}",
+    "zh": "智能体消息：{{count}}"
+  },
+  "session.freshStart.toolCalls": {
+    "es": "Llamadas a herramientas con su salida: {{count}}",
+    "fr": "Appels d’outils avec leur sortie : {{count}}",
+    "ja": "出力付きのツール呼び出し: {{count}}",
+    "ko": "출력이 있는 도구 호출: {{count}}",
+    "zh": "带输出的工具调用：{{count}}"
+  },
+  "session.freshStart.unsent": {
+    "es": "Mensajes aún sin enviar: {{count}}",
+    "fr": "Messages pas encore envoyés : {{count}}",
+    "ja": "未送信のメッセージ: {{count}}",
+    "ko": "아직 보내지 않은 메시지: {{count}}",
+    "zh": "尚未发送的消息：{{count}}"
+  },
+  "session.freshStart.older": {
+    "es": "Tus mensajes más antiguos: {{count}}",
+    "fr": "Vos messages plus anciens : {{count}}",
+    "ja": "あなたの古いメッセージ: {{count}}",
+    "ko": "내 오래된 메시지: {{count}}",
+    "zh": "你较早的消息：{{count}}"
+  },
+  "session.freshStart.suggested": {
+    "es": "Fijaciones sugeridas por el agente: {{count}}",
+    "fr": "Épingles proposées par l’agent : {{count}}",
+    "ja": "Agent が提案したピン: {{count}}",
+    "ko": "에이전트가 제안한 고정 항목: {{count}}",
+    "zh": "智能体建议的固定项：{{count}}"
+  },
+  "session.freshStart.unfinished": {
+    "es": "Llamadas a herramientas sin terminar: {{count}}",
+    "fr": "Appels d’outils inachevés : {{count}}",
+    "ja": "完了していないツール呼び出し: {{count}}",
+    "ko": "끝나지 않은 도구 호출: {{count}}",
+    "zh": "未完成的工具调用：{{count}}"
+  },
+  "session.freshStart.stop.changed": {
+    "es": "El chat o un archivo que nombraste cambió desde que se mostró esto. Compruébalo de nuevo.",
+    "fr": "La discussion ou un fichier que vous avez cité a changé depuis cet affichage. Vérifiez à nouveau.",
+    "ja": "この表示の後に、チャットまたはあなたが挙げたファイルが変わりました。もう一度確認してください。",
+    "ko": "이 내용이 표시된 뒤 채팅이나 언급한 파일이 바뀌었습니다. 다시 확인하세요.",
+    "zh": "显示此内容后，聊天或你提到的文件已更改。请重新检查。"
+  },
+  "session.freshStart.stop.nothingAsked": {
+    "es": "Este chat no tiene ninguna petición con la que seguir.",
+    "fr": "Cette discussion n’a aucune demande à poursuivre.",
+    "ja": "このチャットには続ける依頼がありません。",
+    "ko": "이 채팅에는 이어 갈 요청이 없습니다.",
+    "zh": "此聊天没有可继续的请求。"
+  },
+  "session.freshStart.stop.unsupported": {
+    "es": "Este chat no se puede empezar de cero.",
+    "fr": "Cette discussion ne peut pas repartir de zéro.",
+    "ja": "このチャットは最初からやり直せません。",
+    "ko": "이 채팅은 새로 시작할 수 없습니다.",
+    "zh": "此聊天无法重新开始。"
+  },
+  "session.freshStart.stop.personOnly": {
+    "es": "Solo una persona puede empezar un chat de cero.",
+    "fr": "Seule une personne peut faire repartir une discussion de zéro.",
+    "ja": "チャットを最初からやり直せるのは人だけです。",
+    "ko": "사람만 채팅을 새로 시작할 수 있습니다.",
+    "zh": "只有人可以重新开始聊天。"
+  },
+  "session.freshStart.stop.agentRunning": {
+    "es": "Quirky no pudo confirmar que el agente de este chat se detuvo, así que no inició un segundo.",
+    "fr": "Quirky n’a pas pu confirmer l’arrêt de l’agent de cette discussion et n’en a donc pas lancé un second.",
+    "ja": "このチャットの Agent の停止を確認できなかったため、Quirky は2つ目を開始しませんでした。",
+    "ko": "이 채팅의 에이전트가 멈췄는지 확인할 수 없어 Quirky가 두 번째 에이전트를 시작하지 않았습니다.",
+    "zh": "Quirky 无法确认此聊天的智能体已停止，因此没有启动第二个。"
+  },
+  "session.freshStart.stop.createFailed": {
+    "es": "No se pudo crear el chat nuevo. Tus archivos y este chat siguen como estaban.",
+    "fr": "La nouvelle discussion n’a pas pu être créée. Vos fichiers et cette discussion sont inchangés.",
+    "ja": "新規チャットを作成できませんでした。ファイルもこのチャットも元のままです。",
+    "ko": "새 채팅을 만들 수 없었습니다. 파일과 이 채팅은 그대로입니다.",
+    "zh": "无法创建新聊天。你的文件和此聊天保持原样。"
+  },
+  "session.freshStart.stop.unconfirmed": {
+    "es": "No llegó respuesta, así que el chat nuevo quizá ya exista. Comprobarlo de nuevo nunca crea un segundo.",
+    "fr": "Aucune réponse n’est arrivée : la nouvelle discussion existe peut-être déjà. Vérifier à nouveau n’en crée jamais une seconde.",
+    "ja": "応答がなかったため、新規チャットはすでにあるかもしれません。もう一度確認しても2つ目は作成されません。",
+    "ko": "응답이 오지 않아 새 채팅이 이미 있을 수 있습니다. 다시 확인해도 두 번째 채팅은 만들어지지 않습니다.",
+    "zh": "没有收到回复，新聊天可能已经存在。重新检查绝不会创建第二个。"
+  },
+  "session.freshStart.stop.failed": {
+    "es": "Quirky no pudo empezar de cero. No se cambió nada.",
+    "fr": "Quirky n’a pas pu repartir de zéro. Rien n’a été modifié.",
+    "ja": "Quirky は最初からやり直せませんでした。何も変更されていません。",
+    "ko": "Quirky가 새로 시작하지 못했습니다. 변경된 것은 없습니다.",
+    "zh": "Quirky 无法重新开始。未更改任何内容。"
+  },
+  "session.freshStart.openFromTabs": {
+    "es": "Se empezó de cero. Abre el chat nuevo desde la lista de pestañas cuando aparezca.",
+    "fr": "C’est reparti de zéro. Ouvrez la nouvelle discussion depuis la liste des onglets dès qu’elle apparaît.",
+    "ja": "最初からやり直しました。新規チャットが表示されたら、タブ一覧から開いてください。",
+    "ko": "새로 시작했습니다. 새 채팅이 나타나면 탭 목록에서 여세요.",
+    "zh": "已重新开始。新聊天出现后，请从标签页列表中打开。"
+  },
+  "session.checks.withheldForUnknownCost": {
+    "es": "Quirky no inició ninguna corrección automática porque no puede saber cuánto gastó el chat anterior en esta petición.",
+    "fr": "Quirky n’a lancé aucune correction automatique, car il ne peut pas déterminer ce que la discussion précédente a dépensé pour cette demande.",
+    "ja": "以前のチャットがこの依頼に使った費用が分からないため、Quirky は自動修正を開始しませんでした。",
+    "ko": "이전 채팅이 이 요청에 쓴 비용을 알 수 없어 Quirky가 자동 수정을 시작하지 않았습니다.",
+    "zh": "Quirky 没有启动自动修正，因为它无法得知之前的聊天在此请求上花费了多少。"
   }
 }
