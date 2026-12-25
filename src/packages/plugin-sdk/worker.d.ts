@@ -207,6 +207,7 @@ export type ExecutionSnapshotRunResult =
 export type AgentUsageSample = {
   sampleId: string
   cursor: string
+  /** Hex SHA-256 of `JSON.stringify([projectKey, sessionId])`, given the ID `sessions@1` returned. */
   sessionId: string
   projectKey: string
   workspaceId: string | null

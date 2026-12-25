@@ -549,7 +549,7 @@ describe('late renderer recovery keeps desktop history in main', () => {
           }
           return screen('desktop history', 5)
         }
-        return screen('phone history', 5)
+        return { ...screen('phone history', 5), pendingEscapeTailAnsi: '\x1b[38;5;' }
       }
     )
     const replaceHeadlessTerminalFromRendererSnapshotForRecovery =
@@ -577,14 +577,24 @@ describe('late renderer recovery keeps desktop history in main', () => {
     const seeds = replaceHeadlessTerminalFromRendererSnapshotForRecovery.mock.calls.map(
       ([, seed]) => seed.data
     )
+    stream.listeners[0]?.('196mtext', { seq: outputSequence + 8, rawLength: 8 })
     await stream.close()
-    return { seeds, sent: frameTexts(stream.frames, TerminalStreamOpcode.SnapshotChunk) }
+    return {
+      seeds,
+      sent: frameTexts(stream.frames, TerminalStreamOpcode.SnapshotChunk),
+      output: stream.outputText()
+    }
   }
 
   it('publishes the phone recovery, then deepens main to desktop depth', async () => {
     const { seeds, sent } = await lateRendererRecovery(false)
     expect(sent).toContain('phone history')
     expect(seeds).toEqual(['phone history', 'desktop history'])
+  })
+
+  it('hands the phone the escape sequence the recovery screen ends inside', async () => {
+    const { output } = await lateRendererRecovery(false)
+    expect(output).toBe('\x1b[38;5;196mtext')
   })
 
   it('still publishes the phone recovery when output lands during the deeper read', async () => {

@@ -22,7 +22,7 @@ import { ensureLoopNotesFile } from './loop-notes-file'
 import { loopBudgetSummary } from './loop-budget-accounting'
 import { isLoopsOwnAgent, type LoopCaller } from './loop-caller'
 import { assertMayEditLoop, assertMayResumeLoop, assertNotOwnAgent } from './loop-limit-guard'
-import { recordPauseRequest, resumePatch } from './loop-pause-request'
+import { recordPauseRequest, resumePatch, reviewedAttempt } from './loop-pause-request'
 import type { LoopOwnerDecisions } from './loop-owner-decisions'
 import { recoverGoneWork } from './loop-paid-iteration'
 import { finishedIterationOf, loopSnapshotOf } from './loop-snapshot'
@@ -266,7 +266,8 @@ export class LoopService {
     assertExpectedRevision(loop.revisions.action, opts.expectedRevision)
     this.deps.ownerDecisions?.assertMayResume(loopId)
     assertMayResumeLoop({ loop, caller, runtime: this.deps.runtime })
-    const patch = resumePatch(this.deps.store, loop)
+    const reviewed = reviewedAttempt(this.deps.store, loop)
+    const patch = resumePatch(reviewed)
     if (loop.pauseReason === 'checkpoint-recovery') {
       patch.exploredThrough = this.checkpointControls?.exploredThrough(loopId)
     }
@@ -281,7 +282,7 @@ export class LoopService {
       closesIterations: loop.config.adaptive !== undefined
     })
     this.applyToLoop(loopId, patch, caller)
-    this.driverFor(loopId).resume()
+    this.driverFor(loopId).resume(reviewed)
     return this.publish(loopId)
   }
 

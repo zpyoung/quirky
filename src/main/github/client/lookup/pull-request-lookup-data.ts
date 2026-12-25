@@ -4,6 +4,7 @@ import type {
   PRMergeableState,
   PRReviewDecision
 } from '../../../../shared/github/pull-request-types'
+import type { ReviewMergeDependency } from '../../../../shared/review-merge-dependency'
 import { gitExecFileAsync, type OwnerRepo } from '../../gh-utils'
 import type { GitAdmissionTier } from '../../../git/command-runner/git-exec-options'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
@@ -39,6 +40,7 @@ export type PullRequestLookupData = {
   mergeMethodSettings?: GitHubPRMergeMethodSettings
   mergeStateStatus?: string | null
   baseRefName?: string
+  mergeDependency?: ReviewMergeDependency
   headRefName?: string
   baseRefOid?: string
   headRefOid?: string

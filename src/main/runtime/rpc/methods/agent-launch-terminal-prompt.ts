@@ -23,10 +23,8 @@
 
 import { randomUUID } from 'node:crypto'
 import type { TuiAgent } from '../../../../shared/tui-agent'
-import type {
-  RuntimeTerminalWait,
-  RuntimeTerminalWaitBlockedReason
-} from '../../../../shared/runtime-terminal-contracts'
+import type { RuntimeTerminalWait } from '../../../../shared/runtime-terminal-contracts'
+import { isAgentUpdatePromptReason } from '../../../../shared/terminal-wait-blocked-reason-legacy-alias'
 import { isAgentPromptStalledError } from '../../agent-prompt-submission-verification'
 import {
   waitForLaunchedAgentComposer,
@@ -42,10 +40,6 @@ import {
 const AGENT_READY_TIMEOUT_MS = 60_000
 /** How often a launch re-checks a blocking prompt the user may still dismiss. */
 const BLOCKED_RECHECK_MS = 1_000
-const UPDATE_PROMPT_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason> = new Set([
-  'agent-update-prompt',
-  'codex-update-prompt'
-])
 
 type TerminalPromptRuntime = LaunchedAgentReadinessRuntime &
   LaunchedAgentWriteGuardRuntime &
@@ -92,7 +86,7 @@ async function waitThroughBlockingPrompts(
     if (
       freshLaunch &&
       agent === 'codex' &&
-      UPDATE_PROMPT_REASONS.has(wait.blockedReason) &&
+      isAgentUpdatePromptReason(wait.blockedReason) &&
       !skippedUpdatePrompt
     ) {
       // esc, not enter: enter picks the dialog's default, `Update now`, which runs an install.

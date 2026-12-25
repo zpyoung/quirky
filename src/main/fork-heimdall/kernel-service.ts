@@ -173,7 +173,7 @@ export class HeimdallKernelServiceImpl implements HeimdallKernelService {
       owns: (enrollment) => this.ownsEnrollment(enrollment),
       restore: (enrollment, kind) => this.restoreRunner(enrollment, kind),
       runner: (watcherId) => this.runners.get(watcherId) ?? null,
-      acknowledgePark: (watcherId) => this.requireRunnerLoop().acknowledgePark(watcherId),
+      appendResumeTransitions: (id) => this.requireControlPlane().appendResumeTransitions(id),
       entry: (enrollment) => this.listEntry(enrollment),
       schedule: (runner) => this.requireRunnerLoop().schedule(runner, 0),
       publish: () => this.publishChanged(),
@@ -205,10 +205,7 @@ export class HeimdallKernelServiceImpl implements HeimdallKernelService {
 
   command(request: WatcherCommandRequest): Promise<WatcherCommandResult> {
     this.ensureLoaded()
-    if (!this.controlPlane) {
-      throw new Error('Heimdall control plane is unavailable')
-    }
-    return this.controlPlane.command(request)
+    return this.requireControlPlane().command(request)
   }
 
   async blockedOperations(watcherId: string): Promise<BlockedOperation[]> {
@@ -221,10 +218,7 @@ export class HeimdallKernelServiceImpl implements HeimdallKernelService {
 
   answerBlockedOperation(command: BlockedOperationCommand): Promise<BlockedOperationOutcome> {
     this.ensureLoaded()
-    if (!this.controlPlane) {
-      throw new Error('Heimdall control plane is unavailable')
-    }
-    return this.controlPlane.answerBlockedOperation(command)
+    return this.requireControlPlane().answerBlockedOperation(command)
   }
 
   subscribe(listener: () => void): () => void {
@@ -484,6 +478,13 @@ export class HeimdallKernelServiceImpl implements HeimdallKernelService {
       throw new Error('Heimdall runner is unavailable')
     }
     return this.runnerLoop
+  }
+
+  private requireControlPlane(): WatcherControlPlane {
+    if (!this.controlPlane) {
+      throw new Error('Heimdall control plane is unavailable')
+    }
+    return this.controlPlane
   }
 
   private requireHost(): HeimdallKernelHost {

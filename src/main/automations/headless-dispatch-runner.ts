@@ -24,6 +24,7 @@ export type HeadlessAutomationDispatchContext = {
   runPrecheck: () => Promise<AutomationPrecheckResult | null>
   markDispatchResult: (result: AutomationDispatchResult) => Promise<AutomationRun>
   watchRun: (run: AutomationRun) => void
+  isActive: () => boolean
 }
 
 function describeDispatchError(error: unknown): string {
@@ -58,12 +59,14 @@ export async function runHeadlessAutomationDispatch(
       }
     })
   } catch (error) {
-    return runs.updateRun({
+    const failure: AutomationDispatchResult = {
       runId: run.id,
       status: 'dispatch_failed',
       workspaceId: automation.workspaceId,
       error: describeDispatchError(error)
-    })
+    }
+    // A launch cut off by quitting is saved, but it is not a failure to announce.
+    return ctx.isActive() ? ctx.markDispatchResult(failure) : runs.updateRun(failure)
   }
   const launchRunTarget = {
     workspaceId: launch.workspaceId,

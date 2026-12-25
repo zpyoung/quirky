@@ -190,6 +190,7 @@ export async function publishTerminalSubscribeBinarySnapshot(
   const layoutSeq = runtime.getLayout(ptyId)?.seq
   // Why: only an output offset can cover buffered chunks; layout versions are a separate sequence domain.
   let snapshotOutputSeq = serialized?.seq
+  let publishedSnapshot = serialized
   emit({
     type: 'subscribed',
     streamId: state.streamId,
@@ -238,6 +239,7 @@ export async function publishTerminalSubscribeBinarySnapshot(
   // Why: if the bounded pre-subscribe tail overflowed, only a fresh model snapshot covers the dropped middle without replay gaps.
   while (state.pendingOutputOverflowed && recoveryAttempts < 2) {
     state.pendingOutputOverflowed = false
+    publishedSnapshot = null
     recoveryAttempts += 1
     const recovery = await serializeBudgetedMobileSnapshot(
       runtime,
@@ -278,7 +280,16 @@ export async function publishTerminalSubscribeBinarySnapshot(
     state.pendingOutput = trimmed.chunks
     state.pendingOutputBytes = trimmed.bytes
     snapshotOutputSeq = recovery.seq
+    publishedSnapshot = recovery
   }
+  // Why: seq covers the unfinished escape prefix, so it is owed unless overflow dropped the bytes that complete it.
+  const escapeTail =
+    publishedSnapshot?.data &&
+    typeof publishedSnapshot.seq === 'number' &&
+    !initialOutputOverflowed &&
+    !state.pendingOutputOverflowed
+      ? publishedSnapshot.pendingEscapeTailAnsi
+      : undefined
   state.buffering = false
   const bufferedOutput = state.pendingOutput.splice(0)
   const queryReplayData = state.pendingQueryOverflowed
@@ -287,13 +298,19 @@ export async function publishTerminalSubscribeBinarySnapshot(
         .filter(
           (query) =>
             initialOutputOverflowed ||
-            (typeof snapshotOutputSeq === 'number' && query.startSeq < snapshotOutputSeq)
+            (typeof snapshotOutputSeq === 'number' &&
+              // Why: the escape tail plus live output already delivers a query split by the snapshot.
+              (escapeTail ? query.endSeq <= snapshotOutputSeq : query.startSeq < snapshotOutputSeq))
         )
         .map((query) => query.data)
         .join('')
   if (queryReplayData) {
     // Why: snapshots omit control queries but their seq trims the live chunk; replay the post-snapshot query so the mobile xterm answers once.
     state.outputBatcher.push(queryReplayData)
+  }
+  if (escapeTail) {
+    // Why last: any ESC after the prefix would abort it before live output completes it.
+    state.outputBatcher.push(escapeTail)
   }
   if (!initialOutputOverflowed) {
     for (const item of bufferedOutput) {
@@ -302,6 +319,7 @@ export async function publishTerminalSubscribeBinarySnapshot(
       let uncoveredMeta = uncovered?.meta
       if (
         uncoveredData &&
+        !escapeTail &&
         uncoveredData !== item.data &&
         typeof snapshotOutputSeq === 'number' &&
         typeof item.meta?.seq === 'number' &&

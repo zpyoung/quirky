@@ -1,4 +1,4 @@
-import { constants, lstat, mkdir, open, readdir, stat, writeFile } from 'node:fs/promises'
+import { chmod, constants, lstat, mkdir, open, readdir, stat, writeFile } from 'node:fs/promises'
 import { copyFile, rm } from '../asar-transparent-fs'
 import { dirname } from 'node:path'
 import { throwIfSignalAborted, waitForPromiseWithSignal } from '../../shared/abort-signal-reason'
@@ -69,17 +69,29 @@ export function createLocalFilesystemProvider(
   // Why: rename, copy and delete act on a symlink itself, never on what it points to.
   const authorizeLink = (path: string) =>
     resolveAuthorizedPath(path, options.requireStore(), { preserveSymlink: true })
-  const writeBase64 = async (filePath: string, contentBase64: string, append: boolean) => {
+  const writeBase64 = async (
+    filePath: string,
+    contentBase64: string,
+    append: boolean,
+    mode?: number
+  ) => {
     const content = Buffer.from(contentBase64, 'base64')
     const authorizedPath = await authorize(filePath)
     await mkdir(dirname(authorizedPath), { recursive: true })
     if (append) {
       await writeFile(authorizedPath, content, { flag: 'a' })
+      if (mode !== undefined) {
+        await chmod(authorizedPath, mode).catch(() => undefined)
+      }
       return
     }
     // An exclusive-open failure leaves the existing file alone; only a partial this call created is removed.
-    const handle = await open(authorizedPath, 'wx')
+    const handle = await open(authorizedPath, 'wx', mode)
     try {
+      if (mode !== undefined) {
+        // Restores bits the umask cleared; a filesystem without modes still keeps the upload.
+        await handle.chmod(mode).catch(() => undefined)
+      }
       await handle.writeFile(content)
       await handle.close()
     } catch (error) {

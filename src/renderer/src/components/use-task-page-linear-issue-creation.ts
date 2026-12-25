@@ -124,6 +124,14 @@ export function useTaskPageLinearIssueCreation(model: TaskPageLinearProjectCreat
           }
         })
         .catch(() => {})
+    } catch (error) {
+      if (submitProviderRuntimeContextKey === providerRuntimeContextKeyRef.current) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : translate('auto.components.TaskPage.7437e340b4', 'Failed to create issue.')
+        )
+      }
     } finally {
       if (submitProviderRuntimeContextKey === providerRuntimeContextKeyRef.current) {
         setNewLinearIssueSubmitting(false)

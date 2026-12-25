@@ -10,47 +10,57 @@ import {
   setRichMarkdownImageResolverContext,
   type RichMarkdownImageResolverContext
 } from './rich-markdown-image-context'
-import { normalizeEmptyListItems } from './rich-markdown-normalize'
 
 export type RichMarkdownReconcileSerializerContext = {
-  htmlSuperscriptLinkContext: RichMarkdownHtmlSuperscriptLinkContext
-  imageResolverContext: RichMarkdownImageResolverContext
+  /** Omit when the mounted editor does not parse superscript links. */
+  htmlSuperscriptLinkContext?: RichMarkdownHtmlSuperscriptLinkContext
+  imageResolverContext?: RichMarkdownImageResolverContext
+  /** What the mounted editor runs after loading content, or null for nothing. */
+  normalizeLoadedDocument: ((editor: Editor) => void) | null
 }
 
 /**
  * Re-serializes markdown through a throwaway editor that REPLICATES the mounted
  * editor's post-load state: same extension set, the file's own superscript-link
- * classification context, its image resolver context, and normalizeEmptyListItems.
+ * classification context, its image resolver context, and its load normalization.
  * Reconciliation's safety re-parse must match the live getMarkdown() output, or
  * docs with empty list items / local images / superscript links would spuriously
  * mismatch and silently fall back to canonical. Returns null if serialization throws.
  */
 export function serializeRichMarkdownForReconcile(
   content: string,
-  { htmlSuperscriptLinkContext, imageResolverContext }: RichMarkdownReconcileSerializerContext
+  {
+    htmlSuperscriptLinkContext,
+    imageResolverContext,
+    normalizeLoadedDocument
+  }: RichMarkdownReconcileSerializerContext
 ): string | null {
   try {
     const codec = createRichMarkdownEditorCodec()
     // Why: mirror the live editor's link classification (sourceOwner/paths drive
     // whether a link serializes as a superscript link) via a fresh context built
     // from the live snapshot, without subscribing to the live editor's context.
-    const { version: _version, ...snapshot } = htmlSuperscriptLinkContext.getSnapshot()
-    const context = createRichMarkdownHtmlSuperscriptLinkContext(snapshot)
+    const context = htmlSuperscriptLinkContext
+      ? createRichMarkdownHtmlSuperscriptLinkContext(htmlSuperscriptLinkContext.getSnapshot())
+      : undefined
+    const htmlSuperscriptLinks = context !== undefined
     const editor = new Editor({
       element: null,
       extensions: createRichMarkdownExtensions({
         codec,
-        htmlSuperscriptLinks: true,
+        htmlSuperscriptLinks,
         htmlSuperscriptLinkContext: context
       }),
-      content: encodeRawMarkdownHtmlForRichEditor(content, codec, { htmlSuperscriptLinks: true }),
+      content: encodeRawMarkdownHtmlForRichEditor(content, codec, { htmlSuperscriptLinks }),
       contentType: 'markdown',
       onBeforeCreate: ({ editor: nextEditor }) => {
-        setRichMarkdownImageResolverContext(nextEditor, imageResolverContext)
+        if (imageResolverContext) {
+          setRichMarkdownImageResolverContext(nextEditor, imageResolverContext)
+        }
       }
     })
     try {
-      normalizeEmptyListItems(editor)
+      normalizeLoadedDocument?.(editor)
       return editor.getMarkdown()
     } finally {
       editor.destroy()

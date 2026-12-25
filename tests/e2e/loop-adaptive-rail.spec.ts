@@ -249,10 +249,18 @@ test('the rail tells each result apart and never overstates one', async ({
     await apply(cases.find(({ name }) => name === 'decision')!.loop)
   })
 
-  await test.step('the bottom rail keeps the decision above everything it scrolls', async () => {
+  await test.step('the bottom rail puts the decision before the goal', async () => {
     await page.setViewportSize({ width: 760, height: 700 })
     await expect(rail).toHaveAttribute('data-placement', 'bottom')
-    await expect(rail.getByRole('button', { name: 'Keep current work' })).toBeInViewport()
+    // the evidence step left the rail scrolled down
+    await rail.evaluate((element) => element.scrollTo({ top: 0 }))
+    const decision = rail.getByRole('region', { name: 'Decision needed' })
+    await expect(decision).toBeInViewport()
+    const [first, next] = await Promise.all([
+      decision.boundingBox(),
+      rail.getByRole('region', { name: 'Goal' }).boundingBox()
+    ])
+    expect(first!.y).toBeLessThan(next!.y)
     await page.screenshot({
       path: testInfo.outputPath('appearance-screenshots', 'loop-rail-decision-bottom.png')
     })

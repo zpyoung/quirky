@@ -1,4 +1,5 @@
 import {
+  findStopAfter,
   getLatestEscalations,
   hasPendingAttemptOutcome
 } from '../../../shared/fork-heimdall/ledger-queries'
@@ -54,19 +55,13 @@ export function pendingOwnerHandoffs(
     if (!decoded || !handoff) {
       continue
     }
+    // a stop ends the wait; nothing recorded before it may notify or park afterwards
+    if (findStopAfter(ledger, entry.eventId) !== null) {
+      continue
+    }
     const since = ledger.entries.slice(
       ledger.entries.findIndex((candidate) => candidate.eventId === entry.eventId) + 1
     )
-    // a stop ends the wait; nothing recorded before it may notify or park afterwards
-    if (
-      since.some(
-        (candidate) =>
-          candidate.kind === 'terminal' ||
-          (candidate.kind === 'escalation' && candidate.escalationKind === 'control-disarm')
-      )
-    ) {
-      continue
-    }
     const notify = !since.some(
       (candidate) =>
         candidate.kind === 'evidence' &&

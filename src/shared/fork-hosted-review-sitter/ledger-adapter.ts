@@ -23,6 +23,7 @@ import type {
   HostedReviewSitterAction,
   HostedReviewSitterActionKind,
   HostedReviewSitterActionResult,
+  PrepareConflictResolutionAction,
   PrepareFixAction,
   PublishFixAction
 } from './types'
@@ -112,24 +113,54 @@ export function getCompletedHostedReviewAttempt(
   return entry ? asHostedReviewAttempt(entry) : null
 }
 
+function getCompletedPreparationForCommit(
+  ledger: WatcherLedger,
+  preparedCommit: HostedReviewPreparedCommit | null,
+  headSha: string,
+  match: (action: HostedReviewSitterAction) => boolean
+): HostedReviewAttemptEntry | null {
+  if (!preparedCommit || preparedCommit.sourceHeadSha !== headSha) {
+    return null
+  }
+  const entry = getLatestHostedReviewAttempts(ledger).findLast(
+    ({ action, fingerprint }) =>
+      fingerprint === preparedCommit.preparationAttemptFingerprint &&
+      action.headSha === headSha &&
+      match(action)
+  )
+  return entry && getAttemptDisposition(ledger, entry.fingerprint) === 'completed' ? entry : null
+}
+
 /** Matches without the base tip in the fingerprint: a check fix depends only on its head and failure. */
 export function getCompletedFixPreparationForCommit(
   ledger: WatcherLedger,
   preparation: PrepareFixAction,
   preparedCommit: HostedReviewPreparedCommit | null
 ): HostedReviewAttemptEntry | null {
-  if (!preparedCommit || preparedCommit.sourceHeadSha !== preparation.headSha) {
-    return null
-  }
-  const entry = getLatestHostedReviewAttempts(ledger).findLast(
-    ({ action, fingerprint }) =>
-      fingerprint === preparedCommit.preparationAttemptFingerprint &&
+  return getCompletedPreparationForCommit(
+    ledger,
+    preparedCommit,
+    preparation.headSha,
+    (action) =>
       action.kind === 'prepare-fix' &&
-      action.headSha === preparation.headSha &&
       action.checkKey === preparation.checkKey &&
       action.failureSignature === preparation.failureSignature
   )
-  return entry && getAttemptDisposition(ledger, entry.fingerprint) === 'completed' ? entry : null
+}
+
+/** Finds an owner's retry too, whose evidenceKey differs from the canonical preparation's. */
+export function getCompletedConflictPreparationForCommit(
+  ledger: WatcherLedger,
+  preparation: PrepareConflictResolutionAction,
+  preparedCommit: HostedReviewPreparedCommit | null
+): HostedReviewAttemptEntry | null {
+  return getCompletedPreparationForCommit(
+    ledger,
+    preparedCommit,
+    preparation.headSha,
+    (action) =>
+      action.kind === 'prepare-conflict-resolution' && action.baseSha === preparation.baseSha
+  )
 }
 
 /** Follows the prepared commit across base moves, so a pushed fix is not proposed again. */
