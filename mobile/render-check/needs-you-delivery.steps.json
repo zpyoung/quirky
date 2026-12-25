@@ -1,0 +1,48 @@
+[
+  {
+    "expect": [
+      "ovh-1 runs Quirky 2026.11.2. Only its pending asks show here.",
+      "No contact with laptop. Work on it may still be running.",
+      "Merge both pull requests?",
+      "Irreversible",
+      "Review before deciding"
+    ],
+    "capture": "needs-you-delivery-phone-banners"
+  },
+  {
+    "tap": "Review before deciding",
+    "expect": [
+      "What it asks",
+      "Why, and what changes",
+      "The service merges first, then the web app. A merge is not undone for you.",
+      "All items"
+    ],
+    "capture": "needs-you-delivery-phone-irreversible"
+  },
+  {
+    "tap": "All items",
+    "expect": [
+      "Discovery is waiting for your approval",
+      "logic.md keeps one goal per week and shows it at the top of each day.",
+      "Approve"
+    ],
+    "expectScrolls": 2,
+    "capture": "needs-you-delivery-phone-open"
+  },
+  {
+    "tap": "Approve",
+    "scrolls": 2,
+    "expect": ["Answered on a phone: Approve", "Waiting for Workstreams to pick it up."],
+    "absent": ["Approve"],
+    "expectScrolls": 2,
+    "capture": "needs-you-delivery-phone-waiting"
+  },
+  {
+    "tap": "Leave it",
+    "scrolls": 3,
+    "expect": ["Answered on your desktop: Restart it", "Waiting for Workstreams to pick it up."],
+    "absent": ["Leave it"],
+    "expectScrolls": 2,
+    "capture": "needs-you-delivery-phone-answered-on-desktop"
+  }
+]

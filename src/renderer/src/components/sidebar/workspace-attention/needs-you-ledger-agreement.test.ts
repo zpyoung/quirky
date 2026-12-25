@@ -25,6 +25,7 @@ function ledgerHost(
     environmentId: hostKey === 'local' ? null : hostKey.slice('runtime:'.length),
     label: hostKey,
     mode: 'ledger',
+    endedRevision: 0,
     items,
     waitingWorktreeIds: new Set(waiting)
   }

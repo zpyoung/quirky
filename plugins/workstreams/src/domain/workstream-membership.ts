@@ -296,7 +296,7 @@ export async function reopenWorkstreamRecord(
     ws.stopReason = null
     ws.archivedAt = null
     ws.lifecycleEpoch += 1
-    carryOpenQuestions(ws)
+    carryOpenQuestions(ws, now)
     ws.membershipRevision += 1
     ws.revision += 1
     const completedAutomatically = ws.activity.findLast((item) => item.kind === 'lifecycle')

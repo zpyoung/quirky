@@ -9,6 +9,8 @@ import {
   oneOffLaunchState,
   presentOneOffStart
 } from './one-off/one-off-launch-state'
+import { createRequestScopePort } from './engine/scope-port'
+import { readStageWait } from './engine/stage-wait-status'
 import {
   DEFINITION_CHANGE_TOOLS,
   mayUseTool,
@@ -288,7 +290,11 @@ export async function dispatchPipelineTools(
         const detail = withStageCompletions(history.getRunDetail(projectKey, runId), run)
         return {
           ok: true,
-          value: detail && { ...detail, launch: oneOffLaunchState(opened.runs, run) }
+          value: detail && {
+            ...detail,
+            launch: oneOffLaunchState(opened.runs, run),
+            wait: await readStageWait(createRequestScopePort(context), run)
+          }
         }
       }
       case 'runs_apply': {
