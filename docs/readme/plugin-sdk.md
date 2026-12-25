@@ -692,7 +692,8 @@ matter: it never reads them. Beyond that:
   `continueChat` is refused with `access_unsupported`. Repeating `startChat` still gives you the
   chat. A Claude without `Grep` or `Glob` goes on with what it has.
 - A person can write in the chat, and so can your plugin with `continueChat`. It stays read-only,
-  also after a restart. A fork of it is read-only too, but has none of its limits.
+  also after a restart. A fork of it is read-only too, but has none of its limits. It can't be
+  opened in a terminal, where its agent would have every tool.
 - It takes `limits` and a `leaseId` like any other chat. A repeat must ask for the same `access`.
 - It runs on this Mac only. In a workspace on a remote host the start is refused with
   `peer_offline`. An older Quirky doesn't have `sessions.readOnly` in `context.contracts`: don't

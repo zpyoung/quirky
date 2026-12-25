@@ -108,7 +108,8 @@ function ownedRow(rowAgent: string, ownership: StructuredProviderSessionOwnershi
   const structuredSession = {
     sessionId: ownership.sessionId,
     workspaceId: ownership.workspaceId,
-    ...(ownership.provider === 'antigravity' ? { antigravityTerminalCopy: true as const } : {})
+    ...(ownership.provider === 'antigravity' ? { antigravityTerminalCopy: true as const } : {}),
+    ...(ownership.isReadOnly ? { isReadOnly: true as const } : {})
   }
   return historyRowShowsChatName(rowAgent)
     ? {
@@ -163,11 +164,18 @@ function indexHistoryRowOwners(
   return (rowAgent) => owners.get(rowAgent) ?? []
 }
 
+/** A fork of a read-only chat is read-only too, and an agent in a terminal has every tool. */
+export const READ_ONLY_CHAT_TERMINAL_REFUSAL =
+  "This chat is read-only, so it can't be opened in a terminal."
+
 export function assertLegacyAiVaultResumeAllowed(args: AiVaultPrepareSessionResumeArgs): void {
+  const ownership = findResumeOwnership(args)
   // A fork writes a new conversation, and preparing its home never writes this one.
-  const ownership = args.fork ? null : findResumeOwnership(args)
-  if (ownership) {
+  if (ownership && !args.fork) {
     refuseLegacyWriter(ownership)
+  }
+  if (ownership?.isReadOnly) {
+    throw new Error(READ_ONLY_CHAT_TERMINAL_REFUSAL)
   }
 }
 
