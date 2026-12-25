@@ -39,6 +39,11 @@ const PATH_PATTERNS = [
   /%(?:USERPROFILE|APPDATA|LOCALAPPDATA|HOMEDRIVE|HOMEPATH)%[^\s"'`<>)]*/gi
 ]
 
+/** Whether text holds something shaped like a key or token. */
+export function holdsSecretPattern(value: string): boolean {
+  return SECRET_PATTERNS.some((pattern) => value.search(pattern) !== -1)
+}
+
 export function sanitizeCrashReportString(
   value: string,
   maxLength = MAX_STRING_DETAIL_LENGTH
