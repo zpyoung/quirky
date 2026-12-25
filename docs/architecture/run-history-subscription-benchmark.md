@@ -162,7 +162,7 @@ CPU rules at 100 runs, and that retained heap at 1,000 stays inside its limit.
 
 FAB-146 added live run resources to the Pipelines plugin, and FAB-148 made the Run History example able to
 follow the run on screen through them. The list still pages by cursor. The amendment below adds that code to
-this benchmark. Its first measurement missed the CPU rule at 100 runs, so **live updates are off by default**
+this benchmark. Both measurements missed the CPU rule at 100 runs, so **live updates are off by default**
 in Run History, behind a switch in the panel. Until a run meets every `live-run` rule, don't turn them on by
 default, move other panels onto live runs or quote a CPU saving.
 
@@ -252,8 +252,27 @@ Against `cursor-visible-run` it met only its latency and heap rules. Desktop p95
 phone bytes were 150% at 100 runs and 131% at 1,000, and CPU 435% and 328%. So the byte saving above comes
 from reading only the visible run, and live updates buy speed.
 
-Every read of a run still adds up the costs of the whole project. Measure again once Pipelines can read the
-costs of one run alone. If the CPU rule is met then, turn live updates on by default.
+Every read of a run added up the costs of the whole project in this measurement.
+
+### Rerun with the costs of one run
+
+Pipelines can now read the costs of the runs it shows alone (FAB-207). Actions run
+[51815550866](https://github.com/zpyoung/quirky/actions/runs/51815550866) repeated the benchmark on
+`8d1c3f81d99871a2669530e602d86194876a0565`. All 196 gates passed.
+
+| `live-run` against `cursor-reads` | Runs  | Reference   | Live run    | Share  | Limit | Met |
+| --------------------------------- | ----- | ----------- | ----------- | ------ | ----- | --- |
+| Phone bytes                       | 100   | 536.3 KiB   | 160.3 KiB   | 29.9%  | 50%   | yes |
+| Phone bytes                       | 1,000 | 3,853.2 KiB | 773.5 KiB   | 20.1%  | 50%   | yes |
+| CPU                               | 100   | 229.9 ms    | 304.4 ms    | 132.4% | 100%  | no  |
+| CPU                               | 1,000 | 3,033.7 ms  | 1,747.2 ms  | 57.6%  | 100%  | yes |
+| Retained heap                     | 1,000 | 3,891.6 KiB | 3,701.3 KiB | 95.1%  | 150%  | yes |
+
+**The decision stays: keep cursor reads by default.** The processors of the two runs differ, so compare the
+shares and not the times. Against `cursor-visible-run`, CPU is 343% at 100 runs and 248% at 1,000.
+
+Measure again only when following a run itself gets cheaper. If the CPU rule is met then, turn live updates
+on by default.
 
 The experiment stays only for these decisions. Delete its folder and workflow once live updates are on by
 default in Run History, or once they have been dropped.

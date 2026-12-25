@@ -55,6 +55,16 @@ export const settled = () =>
     expect(document.querySelector('[aria-busy]')).toBeNull()
   })
 
+/** Waits for every answer that is on its way, and for what the panel asks because of one. */
+export async function answered() {
+  const { results } = panel.invoke.mock
+  for (let known = -1; known !== results.length;) {
+    known = results.length
+    await Promise.allSettled(results.map(({ value }) => value))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+}
+
 export async function search(question: string) {
   find<HTMLInputElement>('#question').value = question
   find<HTMLFormElement>('#search').dispatchEvent(new Event('submit', { cancelable: true }))

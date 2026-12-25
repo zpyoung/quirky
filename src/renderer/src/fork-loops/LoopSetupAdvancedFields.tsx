@@ -54,6 +54,7 @@ export type FieldError =
   | 'checkTimeout'
   | 'name'
   | 'handoffFiles'
+  | 'handoffCopies'
 
 export type SectionProps = {
   draft: LoopSetupDraft
@@ -191,12 +192,15 @@ export function LoopSetupAdvancedFields({
   showCost,
   showCheckpointCommits,
   showDoneSignals = true,
+  copiesWorkspace,
   idPrefix = 'loop-setup'
 }: SectionProps & {
   showCost: boolean
   showCheckpointCommits: boolean
   /** Off when a goal says what done means. */
   showDoneSignals?: boolean
+  /** Where to read the project's exact copies; null when another computer has them. */
+  copiesWorkspace: string | null
   idPrefix?: string
 }): React.JSX.Element {
   const flags = [
@@ -322,7 +326,8 @@ export function LoopSetupAdvancedFields({
       />
       <LoopHandoffFields
         draft={draft}
-        invalidFiles={errors.has('handoffFiles')}
+        errors={errors}
+        copiesWorkspace={copiesWorkspace}
         update={update}
         idPrefix={idPrefix}
       />

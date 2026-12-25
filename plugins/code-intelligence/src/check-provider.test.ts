@@ -258,3 +258,32 @@ it('compares approved recordings by their build and names what a baseline had ot
     { kind: 'guard_inverted', path: 'src/a.ts', symbol: 'save', citation: { path: 'src/a.ts' } }
   ])
 })
+
+it('counts the changes it leaves out, and says when more could be missing', async () => {
+  const guards = (count: number, not = '') =>
+    [
+      "import { send } from 'net-kit'",
+      'export async function save(user) {',
+      ...Array.from({ length: count }, (_, at) => `  if (${not}user.ready${at}) await send(user)`),
+      '}\n'
+    ].join('\n')
+  const changedIn = async (count: number) => {
+    const now = { 'src/a.ts': guards(count) }
+    const { call, refresh } = indexedWorkspace(now, undefined, {
+      base: { 'src/a.ts': guards(count, '!') }
+    })
+    await refresh({ tree: 'base', base: BASE_COMMIT })
+    const { changed } = await suggested(call, {
+      index: { generationId: await refresh() },
+      start: { path: 'src/a.ts', symbol: 'save' },
+      target: { path: 'src/a.ts', range: [3, 25, 3, 35] },
+      fault: 'rejection'
+    })
+    return [changed?.changes.length, changed?.omitted, changed?.partial]
+  }
+  expect(await changedIn(8)).toEqual([8, 0, false])
+  // More than one page of a comparison holds.
+  expect(await changedIn(40)).toEqual([8, 32, false])
+  // More than a comparison lists.
+  expect(await changedIn(70)).toEqual([8, 52, true])
+})

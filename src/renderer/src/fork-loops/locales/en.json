@@ -264,6 +264,33 @@
         "files": "Files to point new sessions to",
         "filesHint": "One path in the workspace per line.",
         "errorFiles": "Enter up to 20 paths inside the workspace.",
+        "copies": {
+          "label": "Exact copies to give each new session",
+          "loading": "Looking for exact copies…",
+          "none": "No exact copies yet. Save one from Project Resources.",
+          "off": "Turn on Project Resources to choose exact copies.",
+          "tooOld": "Update Project Resources to choose exact copies.",
+          "notAllowed": "Choose this project for Project Resources in Settings to choose exact copies.",
+          "failed": "Could not read the exact copies.",
+          "retry": "Try again",
+          "otherComputer": "Choose exact copies in Quirky on the computer that has this project.",
+          "tooMany": "Choose up to 20 exact copies.",
+          "required": "Required",
+          "unavailable": "Not available",
+          "numbered": "Exact copy {{number}}",
+          "total": "{{characters}} characters",
+          "copied": "Copied {{time}}",
+          "line": "Line {{line}}",
+          "lines": "Lines {{start}}–{{end}}",
+          "snippet": "Text snippet",
+          "chat": "Part of a chat",
+          "artifact": "Artifact",
+          "record": "Saved record",
+          "workspaceGone": "a workspace that is gone",
+          "files": "Files in {{place}}",
+          "filesChanged": "Working files in {{place}}, different from the last commit",
+          "filesCommitted": "Working files in {{place}}, same as the last commit"
+        },
         "unsupportedHost": "This host is too old to choose what new iterations inherit. Update Quirky there, or follow the session setting.",
         "inherited": "Inherited",
         "appliedInstead": "{{applied}} (set to: {{requested}})",
@@ -271,6 +298,16 @@
         "gap": {
           "workspaceShared": "The new session worked in the same folder, so files left there were visible to it.",
           "memoryNotVerified": "Quirky could not check what the agent remembers from earlier sessions."
+        },
+        "leftOut": {
+          "grantWithdrawn": "Exact copy {{number}} was left out because it was no longer allowed.",
+          "grantUnknown": "Exact copy {{number}} was left out because Quirky couldn’t confirm that it was allowed.",
+          "expired": "Exact copy {{number}} was left out because it had expired.",
+          "deleted": "Exact copy {{number}} was left out because it had been deleted.",
+          "contentChanged": "Exact copy {{number}} was left out because it didn’t match what was approved.",
+          "contentUnavailable": "Exact copy {{number}} was left out because it wasn’t available.",
+          "policy": "Exact copy {{number}} was left out because this policy passes required copies only.",
+          "other": "Exact copy {{number}} was left out ({{reason}})."
         }
       },
       "referee": {

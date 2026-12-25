@@ -12,6 +12,7 @@ import {
   registerProviderCommands,
   type OpenedPluginContext
 } from './worker-providers'
+import { readCopyChoices } from './worker-frozen-inputs'
 import { reportRunChanges } from './worker-live-runs'
 import { handlePanelAction } from './worker-panel-actions'
 import { readRunRecovery, RunRecoveryMemory } from './worker-run-recovery'
@@ -100,7 +101,8 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         'run-detail',
         'run-recovery',
         'settings',
-        'test-commands'
+        'test-commands',
+        'exact-copies'
       ]),
       id: z.string().optional(),
       scopeId: z.string().optional(),
@@ -123,6 +125,9 @@ async function handlePanelRead(context: Context, rawInput: unknown) {
         scopeId: input.scopeId,
         workspaceId: input.workspaceId
       })
+    }
+    if (input.view === 'exact-copies') {
+      return await readCopyChoices(context, projectKey)
     }
     if (input.view === 'overview') {
       const workstreams = await checkWorkstreamsAvailable(context, projectKey)

@@ -2237,7 +2237,7 @@ One plugin can keep up to 100 notes in a workspace. Adding a note starts no agen
 
 `approvedRequirements@1` lets an API 2 worker read the requirements the owner approved for Heimdall
 objectives. Declare `approvedRequirements@1`, `projects@1` and `invocation@1` with
-`approvedRequirements:read` and `projects:read`. The two calls only read, so a read-only command can make
+`approvedRequirements:read` and `projects:read`. The calls only read, so a read-only command can make
 them. Nothing here approves, changes or starts anything.
 
 - `ctx.approvedRequirements.list({ projectKey, cursor })` returns up to 100 objectives, newest first, each
@@ -2260,6 +2260,31 @@ text or a path arrives as null.
 An unknown objective and one outside the grant fail alike, with `scope_denied`. In a repository that several
 projects use, only objectives that haven't ended and whose workspace still exists are listed. Each host
 answers for its own objectives.
+
+#### Verdicts
+
+`approvedRequirements.verdicts@1` extends `approvedRequirements@1`. It tells what Heimdall's independent
+reviews show about the workspace as it is now. A host without it refuses the manifest with
+`unsupported_contract`, and a call from a plugin that doesn't declare it fails the same way.
+
+`ctx.approvedRequirements.verdicts({ projectKey, objectiveId, requirementId })` returns one entry for each
+requirement of the approved revision, never paged. Leave out `requirementId` for all of them. With it, you
+get that one and `history`: up to 10 other reviews of it, newest first, and how many more there are.
+
+- `verdict` is `met`, `partial`, `missing` or `unverified`. Only `met` with `applicability: 'applies'` is a
+  current pass. Everything else is unproven, and `reasons` holds the verifier's codes for why.
+- `recorded` is what the review behind `evidenceId` said. Don't show it as a current result. When `late` is
+  true, files changed while that review ran, so it covers no version of them.
+- `planned` says whether a task covers the requirement. A task, a link or an unrelated green check never
+  shows that it is met.
+- `asOfMs` is when Heimdall began to read the files. Show it with every claim. `workspaceRead` is
+  `not_needed` when no review was ever recorded. After `timed_out` (12 seconds) or `failed`, nobody knows
+  whether a review still applies.
+
+Compare no digests yourself: `applicability` already covers the files, the approved text, the planned check,
+the reviewer's setup and the machine. The answer never holds the reviewer's words or evidence. The user can
+open those in Heimdall with the `evidenceId`. The call changes nothing, starts no review and asks for no
+correction.
 
 ### Workspace tabs
 
@@ -2759,6 +2784,13 @@ give the new session, so every engine passes the same material the same way.
 - Use `handoffResourceItem(id, ref, found)` for a frozen input. Ask its provider again for each new
   worker, and pass `null` when it doesn't answer. A collection is never expanded, and a revision other
   than the approved one is `content_changed`.
+- `frozenInputFound(ref, answer, digestOf)` reads the answer of a provider of frozen inputs. It takes the
+  text only when the revision and the digest, computed again, are the approved ones. An answer it can't
+  read is no grant, and never means that the input was withdrawn.
+- The text of a resource is named as an unverified copy, and `asSavedData(text)` puts `| ` before each of
+  its lines, so a copied heading never reads as one of the host's. Text without those marks is unchanged.
+  The line that names it also says when `completeness` is `partial` or `unknown`, and when the text has
+  CRLF or CR line endings, which a terminal can change.
 - The manifest holds digests, IDs and reasons, never the material. `inputs` is everything the worker
   was given. `audit` names what was left out, for people, and is not in `text`.
 
@@ -2783,8 +2815,9 @@ own stores to check what reaches a worker.
 
 Loops ([recovery](../reference/recovery-guarantees.md#loop-handoffs)) and Pipelines
 ([README](../../plugins/pipelines/README.md#what-a-new-session-inherits)). Both share the workspace
-between sessions. Neither has a provider for resources or unresolved effects yet. Advice comes from the
-[progress referee](#progress-referee).
+between sessions, and ask Project Resources for their
+[exact copies](../../plugins/project-resources/README.md#exact-copies). Neither has a provider for
+unresolved effects. Advice comes from the [progress referee](#progress-referee).
 
 ## Progress referee
 

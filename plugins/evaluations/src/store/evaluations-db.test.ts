@@ -21,6 +21,8 @@ it('adds the experiment tables to a version 5 database and keeps its rows', () =
     INSERT INTO dataset_workspaces (project_key, workspace_id, audience, path, at)
       VALUES ('repo:one', 'workspace-1', 'participant', '/kept', 1);
     DROP TABLE evaluation_documents; DROP TABLE evaluation_states; DROP TABLE evaluation_sends;
+    DROP TABLE reviewer_records; ALTER TABLE reviewer_reviews DROP COLUMN tokens_json;
+    ALTER TABLE reviewer_reviews DROP COLUMN ended_at;
     PRAGMA user_version = 5;`)
   before.db.close()
 
@@ -35,9 +37,9 @@ it('adds the experiment tables to a version 5 database and keeps its rows', () =
 it('refuses a database from a newer release and leaves it as it was', () => {
   const directory = newDirectory()
   const newer = new EvaluationsDb(directory)
-  newer.db.exec('PRAGMA user_version = 7')
+  newer.db.exec('PRAGMA user_version = 8')
   newer.db.close()
   for (const _attempt of [1, 2]) {
-    expect(() => new EvaluationsDb(directory)).toThrow('Unsupported evaluations database schema v7')
+    expect(() => new EvaluationsDb(directory)).toThrow('Unsupported evaluations database schema v8')
   }
 })

@@ -13,6 +13,7 @@ export function reviewersPanel({ t, has, language, values, state, say, draw, exp
   let version = 0
   /** @type {string | null} */
   let following = null
+  const pending = new Set()
   const { call, complain, upload } = panelRequests({ t, has, state, say })
   const isShown = (reviewId) => state.section === 'reviewers' && view.reviewId === reviewId
 
@@ -22,17 +23,28 @@ export function reviewersPanel({ t, has, language, values, state, say, draw, exp
   }
 
   async function act(input, focus) {
-    say(t('working'))
-    const result = await call('reviews.act', input)
-    if (result.problem) {
-      complain(result)
+    const { action, reviewId, groupId, sample, uploadId } = input
+    const request = JSON.stringify([state.projectKey, action, reviewId, groupId, sample, uploadId])
+    // A second press would only be told that the first one did it. Anything else is sent.
+    if (pending.has(request)) {
       return
     }
-    if (result.reviewId) {
-      Object.assign(view, start, { reviewId: result.reviewId })
+    pending.add(request)
+    try {
+      say(t('working'))
+      const result = await call('reviews.act', input)
+      if (result.problem) {
+        complain(result)
+        return
+      }
+      if (result.reviewId) {
+        Object.assign(view, start, { reviewId: result.reviewId })
+      }
+      await show(focus)
+      say(t('done'))
+    } finally {
+      pending.delete(request)
     }
-    await show(focus)
-    say(t('done'))
   }
   const begin = (input, focus) => void act(input, focus).catch(explain)
 
@@ -107,6 +119,7 @@ export function reviewersPanel({ t, has, language, values, state, say, draw, exp
         ...context,
         openCase,
         decide: (input) => begin({ action: 'decide', reviewId, ...input }, 'heading'),
+        decideClaim: (input) => begin({ action: 'decide-claim', reviewId, ...input }, 'heading'),
         back: () => navigate({ deciding: false }, 'decide')
       })
     }
@@ -134,7 +147,7 @@ export function reviewersPanel({ t, has, language, values, state, say, draw, exp
     return data.experiments
       ? reviewersResults(data, {
           ...context,
-          addSample: () => begin({ action: 'add-sample' }, 'heading'),
+          addSample: (sample) => begin({ action: 'add-sample', sample }, 'heading'),
           addPlan: (file) => void addFromFile(file).catch(explain),
           open: (wanted) => navigate({ ...start, reviewId: wanted }, 'heading')
         })

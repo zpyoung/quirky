@@ -41,7 +41,9 @@ export declare const HANDOFF_SCENARIO: {
   scratch: string
   evaluator: string
   resources: { ref: HandoffResourceRef; found: HandoffResourceFound }[]
-  /** Why the resources after the first stay out, in order. */
+  /** The text of one resource that passes. It repeats Quirky's own headings, so it may only be there marked. */
+  copiedClaims: string
+  /** Why the resources that stay out do, in order. */
   withheldResources: string[]
   reaches: Record<Exclude<EffectiveHandoffPolicy, 'continue'>, string[]>
 }

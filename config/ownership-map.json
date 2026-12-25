@@ -1,8 +1,8 @@
 {
   "version": 1,
   "id": "quirky-core-plugins",
-  "revision": 17,
-  "sourceRevision": "46ad45ca9f8fa95dccfcc661e312e93eba976601",
+  "revision": 19,
+  "sourceRevision": "19e18bd28a73fd0b9f100eb6272e880612e807b4",
   "scope": {
     "project": "zpyoung/quirky",
     "member": {
@@ -68,12 +68,12 @@
           {
             "path": "plugins/pipelines/src/engine/run-store.ts",
             "declares": ["getAppliedRun", "saveReceipt"],
-            "digest": "aeed82f532dde83b9571b955e530657dffb0773ae7b38e46c561c188f524ae06"
+            "digest": "5a1859f898dd07defa7d8eb32f3ae9a458b6d066284ef4a89fc5fa0bb47fa85d"
           },
           {
             "path": "plugins/pipelines/src/worker-providers.ts",
             "declares": ["provide.operations.get"],
-            "digest": "b0d97fbb05c5629e454a8e76fa73b0e89195ed9af148cc2cc76f7fb9ff833277"
+            "digest": "210f1bcf7b683fa7350ffa466031f1e1b8babaf7acc6dae5bb9cfd1205bf043a"
           },
           {
             "path": "plugins/pipelines/src/one-off/one-off-start-outcome.ts",
@@ -305,7 +305,7 @@
               "applySettledDecisionToRun",
               "commitGateEvaluation"
             ],
-            "digest": "99ce067cb409806c92c9ab36d782b199fbad66899f954c6c7bc27dcf2a316831"
+            "digest": "eac610c9f3d8739b7c71489d43ff190cf8d4fbf0286002e06b7a9773396a532c"
           }
         ],
         "provider": {

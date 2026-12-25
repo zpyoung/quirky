@@ -19,7 +19,12 @@ import type { PinnedIndex } from '../flow/pinned-index'
 import { PluginRoutes } from '../flow/plugin-routes'
 import { linkKey } from '../resolution/link-keys'
 import type { IndexStore } from '../store/index-store'
-import { MAPPING_LIMITS, type FunctionEvidence, type Reached } from './mapping-contract'
+import {
+  MAPPING_LIMITS,
+  type CurrentPlace,
+  type FunctionEvidence,
+  type Reached
+} from './mapping-contract'
 
 /** More files with one body than this say nothing about which of them is meant. */
 const MAX_FILES = 200
@@ -226,6 +231,13 @@ export class IndexedCode {
 export function rangeOf({ module, symbol }: FlowNode): SourceRange {
   return module.facts.symbols[symbol!]!.range
 }
+
+export const placeOf = (node: FlowNode): CurrentPlace => ({
+  path: node.module.path,
+  symbol: nameOf(node),
+  range: rangeOf(node),
+  contentDigest: node.module.contentDigest
+})
 
 /** Only for a function, which always has a digest of its code. */
 export function codeOf({ module, symbol }: FlowNode): string {

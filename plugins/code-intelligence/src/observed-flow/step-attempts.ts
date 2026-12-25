@@ -1,3 +1,4 @@
+import type { ReadSpan } from '../observation/observation-contract'
 import type { MatchedSpan, ObservedFailure, Place, StepAttempts } from './match-contract'
 import { placeKey } from './span-places'
 
@@ -5,18 +6,22 @@ const SPANS_SHOWN = 8
 const REPEATS_SHOWN = 4
 
 type Links = ReadonlyMap<string, readonly string[]>
-type Group = { operation: string; place: Place; spans: MatchedSpan[] }
+type Group<Span> = { operation: string; place: Place; spans: Span[] }
 
 /** Spans of one operation in one function. A span without either belongs to no group. */
-function groupsOf(spans: readonly MatchedSpan[]): Group[] {
-  const groups = new Map<string, Group>()
+export function groupsOf<Span extends Pick<ReadSpan, 'operation'>>(
+  spans: readonly Span[],
+  placeOf: (span: Span) => Place | null
+): Group<Span>[] {
+  const groups = new Map<string, Group<Span>>()
   for (const span of spans) {
-    const { operation, match } = span
-    if (operation === null || !match.place) {
+    const { operation } = span
+    const place = placeOf(span)
+    if (operation === null || !place) {
       continue
     }
-    const key = `${operation} ${placeKey(match.place)}`
-    const group = groups.get(key) ?? { operation, place: match.place, spans: [] }
+    const key = `${operation} ${placeKey(place)}`
+    const group = groups.get(key) ?? { operation, place, spans: [] }
     group.spans.push(span)
     groups.set(key, group)
   }
@@ -24,7 +29,7 @@ function groupsOf(spans: readonly MatchedSpan[]): Group[] {
 }
 
 /** The spans of its group that each one links to and that started before it. */
-function repeatsIn({ spans }: Group): Links {
+function repeatsIn({ spans }: Group<MatchedSpan>): Links {
   const ids = new Set(spans.map(({ id }) => id))
   return new Map(
     spans.map(({ id, links, startedAfter }) => {
@@ -50,7 +55,7 @@ function byRepeats(spans: readonly MatchedSpan[], repeats: Links): MatchedSpan[]
   return spans.toSorted((a, b) => depth(a.id) - depth(b.id) || (a.id < b.id ? -1 : 1))
 }
 
-function attemptsOf({ operation, place, spans }: Group, repeats: Links): StepAttempts {
+function attemptsOf({ operation, place, spans }: Group<MatchedSpan>, repeats: Links): StepAttempts {
   const first = spans.filter(({ id }) => repeats.get(id)!.length === 0)
   const counted = spans.every(
     ({ stream, sequence, gaps }) =>
@@ -80,7 +85,7 @@ export function attemptsAndFailures(spans: readonly MatchedSpan[]): {
 } {
   const attempts: StepAttempts[] = []
   const repeatedBy = new Map<string, string[]>()
-  for (const group of groupsOf(spans)) {
+  for (const group of groupsOf(spans, ({ match }) => match.place)) {
     const repeats = repeatsIn(group)
     for (const [id, earlier] of repeats) {
       for (const one of earlier) {

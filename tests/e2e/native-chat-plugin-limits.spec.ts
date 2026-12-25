@@ -157,6 +157,7 @@ test('shows a read-only chat with a fixed mode, and why its spent limit ends it'
   await page.keyboard.press('Escape')
   await expect(picker).toBeHidden()
 
+  // The mode button has the focus again, so its tooltip lies over the message field.
   await send(page, chat, 'Look once more')
   const spent = chat
     .getByText("This chat was started with a time or cost limit and can't continue.")

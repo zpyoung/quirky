@@ -731,7 +731,9 @@
       { "pluginKey": "quirky.workstreams", "name": "scope.report", "version": 1 },
       { "pluginKey": "quirky.workstreams", "name": "scope.requestDecision", "version": 1 },
       { "pluginKey": "quirky.code-intelligence", "name": "cited_summary", "version": 1 },
-      { "pluginKey": "quirky.workstreams", "name": "scope.decisionStatus", "version": 1 }
+      { "pluginKey": "quirky.workstreams", "name": "scope.decisionStatus", "version": 1 },
+      { "pluginKey": "quirky.project-resources", "name": "inputs.open", "version": 1 },
+      { "pluginKey": "quirky.project-resources", "name": "inputs.list", "version": 1 }
     ]
   }
 }

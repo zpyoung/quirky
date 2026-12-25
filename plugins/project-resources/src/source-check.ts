@@ -5,6 +5,7 @@ import { checkRecords, type ProviderReport, type RecordSubject } from './record-
 import { isScopeDenied } from './record-provider'
 import type { ResourceEntry, SavedLines } from './resource-entry'
 import { fileHealth, healthOf, type Health } from './source-health'
+import type { CheckoutChoice } from './scoped-command'
 import type { Sighting } from './store/resource-store'
 
 /**
@@ -30,7 +31,7 @@ export type Finding = {
   lines: SavedLines | null
   moved: Moved | null
   repairs: Repair[]
-  checkouts: { workspaceKey: string; name: string }[]
+  checkouts: CheckoutChoice[]
 }
 
 export const checkoutsOf = ({ workspaces }: FileReferenceInspection) =>

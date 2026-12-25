@@ -5,6 +5,8 @@ const confirmedUses = ({ placements, associations }) => ({
 
 const optional = (text) => text.trim() || null
 
+export const PEOPLE_ONLY = 'Only people can use it now.'
+
 /** How each change to a row is asked for. `target` is the record whose revision it checks. */
 export const ROW_CHANGES = {
   rename: {
@@ -55,6 +57,13 @@ export const ROW_CHANGES = {
     target: ({ entry }) => entry,
     input: ({ replacement }, row) => ({ target: replacement.target, ...confirmedUses(row) }),
     done: 'Updated.'
+  },
+  /** Keeps it to people, which its exact copies don't survive. */
+  withdraw: {
+    command: 'resources.share',
+    target: ({ entry }) => entry,
+    input: () => ({ visibility: 'people' }),
+    done: PEOPLE_ONLY
   },
   leave: {
     command: 'memberships.remove',

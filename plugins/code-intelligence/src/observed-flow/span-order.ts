@@ -1,7 +1,7 @@
 import type { ReadSpan } from '../observation/observation-contract'
 import type { StartedAfter } from './match-contract'
 
-type SpanOrder = {
+export type SpanOrder = {
   startedAfter: StartedAfter[]
   /** What makes a claim about the order of this span impossible. */
   gaps: ('repeated_sequence' | 'conflicting_order')[]
