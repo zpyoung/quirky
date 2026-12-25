@@ -167,6 +167,37 @@ it.each([
   expect(await results()).toEqual(left)
 })
 
+it('never goes back to reading while a slow read is repeated for somebody who polls', async () => {
+  const { compared, results, questions } = reviewing(
+    () => new Promise((resolve) => setTimeout(() => resolve(gaps()), 12_000))
+  )
+  await compared()
+  await vi.advanceTimersByTimeAsync(12_000)
+  for (let polls = 0; polls < 8; polls += 1) {
+    expect(await results()).toMatchObject({ state: 'ready' })
+    await vi.advanceTimersByTimeAsync(30_000)
+  }
+  expect(questions().length).toBeGreaterThan(2)
+})
+
+it('says once that an index of the comparison is gone, and does not ask again', async () => {
+  const { compared, results, questions } = reviewing((_input, call) =>
+    call === 0 ? gaps() : { status: 'unavailable', reason: 'generation_unavailable' }
+  )
+  await compared()
+  await vi.waitFor(async () => expect(await results()).toMatchObject({ state: 'ready' }))
+  await vi.advanceTimersByTimeAsync(30_000)
+  await results()
+  const gone = {
+    state: 'not_indexed',
+    text: 'The versions of this comparison aren’t indexed any more, so its requirement results can’t be read.'
+  }
+  await vi.waitFor(async () => expect(await results()).toEqual(gone))
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect(await results()).toEqual(gone)
+  expect(questions()).toHaveLength(2)
+})
+
 it('drops a result with the grant of whoever asked for the next one', async () => {
   const { compared, results } = reviewing((_input, call) => {
     if (call > 0) {

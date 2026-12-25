@@ -259,7 +259,7 @@ const observedRunResults = z.object({
 
 /** What the owner's verifier says about the approved requirements, beside a comparison. */
 const requirementResults = z.object({
-  state: openEnum(['reading', 'ready', 'objective_needed', 'failed'], 'failed'),
+  state: openEnum(['reading', 'ready', 'objective_needed', 'not_indexed', 'failed'], 'failed'),
   /** The same in plain English, exactly as `summary` ends with it. */
   text: z.string(),
   /** Set when `ready`. */

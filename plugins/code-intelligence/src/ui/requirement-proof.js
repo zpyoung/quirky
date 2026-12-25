@@ -66,10 +66,9 @@ export function createProofBlock({ t, language, button, act }) {
 
   function facts(row, whole, canShow) {
     const { evidence, links } = whole
-    const { proof, compared } = evidence
+    const { proof, linkedCodeCompared } = evidence
     const tests = links.filter(isLinkedTest)
     const changes = changeLines(row, evidence, canShow)
-    const isCompared = compared !== null && compared.status !== 'unavailable'
     return [
       ...(proof
         ? [
@@ -82,7 +81,7 @@ export function createProofBlock({ t, language, button, act }) {
       ...(tests.length > 0 ? [['Tests linked', testLines(tests)]] : []),
       ...(changes.length > 0
         ? [['Changed here', changes]]
-        : isCompared && links.length > 0
+        : linkedCodeCompared
           ? [['Changed here', [t('No change was found in the linked code.')]]]
           : [])
     ]

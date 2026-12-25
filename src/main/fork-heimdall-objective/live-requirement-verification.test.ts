@@ -77,6 +77,32 @@ describe('reading the files of one objective', () => {
     expect(await patient).toMatchObject({ read: 'yes', tree: [{ path: 'one.ts' }] })
   })
 
+  it('counts the time of a read from when it began, and not from behind another one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { reads, release, hold, as } = await folder()
+    const first = reads.read('objective', hold)
+    const own = Promise.withResolvers<void>()
+    const queued = reads.read(
+      'objective',
+      async () => {
+        await own.promise
+        return as('queued')()
+      },
+      12_000
+    )
+    await vi.advanceTimersByTimeAsync(7_000)
+    release()
+    await first
+    await vi.advanceTimersByTimeAsync(7_000)
+    own.resolve()
+    expect(await queued).toMatchObject({ read: 'yes' })
+    expect(vi.getTimerCount()).toBe(0)
+
+    const stuck = reads.read('objective', () => new Promise(() => {}), 12_000)
+    await vi.advanceTimersByTimeAsync(12_000)
+    expect(await stuck).toMatchObject({ read: 'timed_out' })
+  })
+
   it('reads again after a failure', async () => {
     const { reads, as } = await folder()
     const gone = async () => {

@@ -153,6 +153,8 @@ export type GapRow = RequirementRow & {
   /** Something changed near a link, and nobody can say that it is the linked code. */
   unresolvedChangeIds: string[]
   changesOmitted: number
+  /** Whether all linked code was compared, so that no change listed means that none was found. */
+  linkedCodeCompared: boolean
 }
 
 /** How two versions differ, in short. `changes` of the answer has only what linked code cites. */

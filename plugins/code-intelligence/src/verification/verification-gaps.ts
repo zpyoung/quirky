@@ -19,6 +19,7 @@ import {
   storedLinks,
   whenApproved
 } from '../mapping/objective-page'
+import type { EvaluatedLink } from '../mapping/mapping-currency'
 import {
   isStillApproved,
   readApprovedScope,
@@ -26,7 +27,7 @@ import {
 } from '../mapping/requirement-provider'
 import { linkedRows, type LinkedRow } from '../mapping/requirement-rows'
 import type { IndexContext } from '../refresh/index-context'
-import { changeAtLink, linkedPlaces } from './changed-links'
+import { changeAtLink, linkedPlaces, type LinkedPlace } from './changed-links'
 import { citedChange, compareVersions } from './compared-versions'
 import { keptGaps, pageOfGaps, type JoinedGaps } from './kept-gaps'
 import { indexesOf, runningObjective, type Refused } from './question-target'
@@ -40,13 +41,23 @@ import {
   type RequirementProof
 } from './verification-contract'
 
+/** Two versions of one workspace, as far as both and the links between them were read. */
+type ComparedCode = {
+  workspaceId: string
+  changes: readonly BehaviorChange[]
+  complete: boolean
+  /** Undefined when every file was compared. */
+  paths: readonly string[] | undefined
+}
+
+/** Code that is linked in another worktree isn't in the compared versions, also when it looks alike. */
+const placesIn = ({ workspaceId }: ComparedCode, links: readonly EvaluatedLink[]): LinkedPlace[] =>
+  linkedPlaces(links.filter(({ mapping }) => mapping.workspaceId === workspaceId))
+
 /** One obligation with what changed at its links. No change ever says that it works, or that it doesn't. */
-function gapRow(
-  { row, links }: LinkedRow,
-  changes: readonly BehaviorChange[],
-  objectiveId: string
-): GapRow {
-  const places = linkedPlaces(links)
+function gapRow({ row, links }: LinkedRow, compared: ComparedCode, objectiveId: string): GapRow {
+  const { changes, complete, paths } = compared
+  const places = placesIn(compared, links)
   const found = Map.groupBy(changes, (change) => changeAtLink(change, places))
   const idsOf = (how: 'cited' | 'unresolved') => (found.get(how) ?? []).map(({ id }) => id)
   const [cited, unresolved] = [idsOf('cited'), idsOf('unresolved')]
@@ -65,13 +76,19 @@ function gapRow(
     unresolvedChangeIds: unresolved.slice(0, GAP_LIMITS.cited),
     changesOmitted:
       Math.max(0, cited.length - GAP_LIMITS.cited) +
-      Math.max(0, unresolved.length - GAP_LIMITS.cited)
+      Math.max(0, unresolved.length - GAP_LIMITS.cited),
+    linkedCodeCompared:
+      complete &&
+      places.length > 0 &&
+      places.every(({ was, now }) => !paths || paths.includes((now ?? was).path))
   }
 }
 
-function unlinkedChanges(changes: readonly BehaviorChange[], rows: readonly LinkedRow[]) {
-  const places = rows.flatMap(({ links }) => linkedPlaces(links))
-  const ids = changes.flatMap((change) => (changeAtLink(change, places) ? [] : [change.id]))
+function unlinkedChanges(compared: ComparedCode, rows: readonly LinkedRow[]) {
+  const places = rows.flatMap(({ links }) => placesIn(compared, links))
+  const ids = compared.changes.flatMap((change) =>
+    changeAtLink(change, places) ? [] : [change.id]
+  )
   return { count: ids.length, ids: ids.slice(0, GAP_LIMITS.unlinked) }
 }
 
@@ -126,11 +143,6 @@ async function joinGaps(
 ): Promise<{ joined: JoinedGaps } | Refused> {
   const { context, projectKey } = question
   const { workspaceId, paths, show } = input
-  const indexes = await indexesOf(question, input)
-  if ('refusal' in indexes) {
-    return indexes
-  }
-  const { found, before } = indexes
   const chosen = input.of ? { of: input.of } : await runningObjective(question, workspaceId)
   if ('refusal' in chosen) {
     return chosen
@@ -144,6 +156,12 @@ async function joinGaps(
     return approved
   }
   const { scope } = approved
+  // Without an approved objective there is nothing to say, whatever became of the indexes.
+  const indexes = await indexesOf(question, input)
+  if ('refusal' in indexes) {
+    return indexes
+  }
+  const { found, before } = indexes
   const code = found && readCode(question, found)
   const stored = storedLinks(question, objectiveId)
   const readCodeSide = async () => {
@@ -162,15 +180,21 @@ async function joinGaps(
     return { refusal: answerChanged() }
   }
   const changes = comparison?.changes ?? []
+  const limits = [...(code?.budget.limits ?? [])].sort()
+  const compared: ComparedCode = {
+    workspaceId: found?.record.source.workspaceId ?? workspaceId,
+    changes,
+    complete: comparison?.summary.complete === true && limits.length === 0,
+    paths
+  }
   const named = askedRows(
-    linked.map((one) => gapRow(one, changes, objectiveId)),
+    linked.map((one) => gapRow(one, compared, objectiveId)),
     chosen.of,
     scope
   )
   if (!Array.isArray(named)) {
     return { refusal: named }
   }
-  const limits = [...(code?.budget.limits ?? [])].sort()
   const counts = {
     links: countsOf(linked.map(({ row }) => row)),
     requirements: requirementCounts(scope, verdicts)
@@ -192,7 +216,7 @@ async function joinGaps(
           stored &&
           scope.complete &&
           limits.length === 0
-            ? unlinkedChanges(changes, linked)
+            ? unlinkedChanges(compared, linked)
             : null
       },
       limits,

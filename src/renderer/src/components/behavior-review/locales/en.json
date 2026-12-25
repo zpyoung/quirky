@@ -147,6 +147,7 @@
         "titleNear": "Requirements near these changes: {{count}}",
         "reading": "Requirement results are still being read.",
         "objectiveNeeded": "This workspace has several objectives. Open System Explorer to choose one.",
+        "notIndexed": "The versions of this comparison aren’t indexed any more, so its requirement results can’t be read.",
         "failed": "Requirement results couldn’t be read.",
         "timedOut": "The workspace couldn’t be read in time, so nobody can say which requirements are verified now.",
         "unread": "The workspace couldn’t be read, so nobody can say which requirements are verified now.",
