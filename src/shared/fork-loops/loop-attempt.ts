@@ -174,7 +174,7 @@ export function redactLoopAttemptText(
   )
 }
 
-function isPlainIdentifier(value: string): boolean {
+export function isPlainIdentifier(value: string): boolean {
   return IDENTIFIER.test(value) && redactLoopAttemptText(value) === value
 }
 

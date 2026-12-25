@@ -13,6 +13,7 @@
   "requires": {
     "commands": 1,
     "projects": 1,
+    "loopHistory": 1,
     "profile": 1,
     "invocation": 1,
     "requests": 1,
@@ -30,6 +31,9 @@
   "capabilities": [
     {
       "kind": "projects:read"
+    },
+    {
+      "kind": "loopHistory:read"
     },
     {
       "kind": "profile:own"
@@ -138,6 +142,16 @@
         "internal": true
       },
       {
+        "id": "loops.read",
+        "title": "Read loops",
+        "internal": true
+      },
+      {
+        "id": "loops.act",
+        "title": "Read loops now or link one to an issue",
+        "internal": true
+      },
+      {
         "id": "experiments.read",
         "title": "Read experiments",
         "internal": true
@@ -236,6 +250,14 @@
       },
       {
         "id": "outcomes.act",
+        "access": "project"
+      },
+      {
+        "id": "loops.read",
+        "access": "project"
+      },
+      {
+        "id": "loops.act",
         "access": "project"
       },
       {

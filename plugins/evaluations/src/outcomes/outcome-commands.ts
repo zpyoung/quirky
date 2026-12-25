@@ -154,21 +154,35 @@ function open(db: EvaluationsDb, project: string) {
   }
 }
 
+/** The issue a person means, by its key or its ID. One that isn't listed yet is added. */
+export function issueNamed(
+  ledger: OutcomeLedger,
+  given: string,
+  at: number
+): { issueKey: string } | { problem: 'issue_ambiguous'; detail: string } {
+  const name = given.toUpperCase()
+  const matches = ledger
+    .issues()
+    .filter((issue) => issue.key === given || issue.id.toUpperCase() === name)
+  if (matches.length > 1) {
+    return { problem: 'issue_ambiguous', detail: matches.map((issue) => issue.key).join(', ') }
+  }
+  const issueKey =
+    matches[0]?.key ?? ledger.addIssue({ namespace: MANUAL_SOURCE, id: given, uid: null }, at)
+  return { issueKey }
+}
+
 function linkRun(
   ledger: OutcomeLedger,
   input: Extract<Act, { action: 'link-run' }>,
   by: string,
   at: number
 ) {
-  const name = input.issue.toUpperCase()
-  const matches = ledger
-    .issues()
-    .filter((issue) => issue.key === input.issue || issue.id.toUpperCase() === name)
-  if (matches.length > 1) {
-    return { problem: 'issue_ambiguous', detail: matches.map((issue) => issue.key).join(', ') }
+  const named = issueNamed(ledger, input.issue, at)
+  if ('problem' in named) {
+    return named
   }
-  const target =
-    matches[0]?.key ?? ledger.addIssue({ namespace: MANUAL_SOURCE, id: input.issue, uid: null }, at)
+  const target = named.issueKey
   const said = { source: MANUAL_SOURCE, evidence: null, by, note: input.note, at }
   for (const link of ledger.links()) {
     if (

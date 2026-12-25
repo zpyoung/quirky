@@ -1,5 +1,6 @@
 import { invoke } from '@quirky/plugin-sdk/panel'
 import { issueOutcomeResults } from './issue-outcome-view.js'
+import { loopsPanel } from './loops-panel.js'
 import { newOperationId } from './outcome-fields.js'
 import { objectionResults } from './objection-view.js'
 import { outcomesResults } from './outcomes-view.js'
@@ -15,7 +16,8 @@ function dayStart(text, days = 0) {
 }
 
 /** The Outcomes part of the panel. It redraws only after an action, so typed text is kept. */
-export function outcomesPanel({ t, has, language, values, state, say, draw, explain, openRun }) {
+export function outcomesPanel(parts) {
+  const { t, has, language, values, state, say, draw, explain, openRun } = parts
   /** @type {{ issueKey: string | null, from: string, to: string, state: string, offset: number }} */
   const start = { issueKey: null, from: '', to: '', state: '', offset: 0 }
   const view = { ...start }
@@ -34,6 +36,17 @@ export function outcomesPanel({ t, has, language, values, state, say, draw, expl
   /** What the page about checks and reviews shows, when it is open. */
   const checks = { ...allChecks }
   let version = 0
+  const loops = {
+    open: false,
+    panel: loopsPanel({
+      ...parts,
+      back: () => navigateLoops(false, 'loops'),
+      openIssue: (issueKey) => {
+        view.issueKey = issueKey
+        navigateLoops(false, 'heading')
+      }
+    })
+  }
 
   const call = (command, input) => invoke(command, { projectKey: state.projectKey, ...input })
 
@@ -43,6 +56,14 @@ export function outcomesPanel({ t, has, language, values, state, say, draw, expl
   }
   function navigateChecks(changes, focus) {
     Object.assign(checks, changes)
+    show(focus).catch(explain)
+  }
+
+  function navigateLoops(open, focus) {
+    // drops an answer that is still on its way to the page being left
+    version += 1
+    loops.panel.reset()
+    loops.open = open
     show(focus).catch(explain)
   }
 
@@ -124,6 +145,9 @@ export function outcomesPanel({ t, has, language, values, state, say, draw, expl
     if (checks.open) {
       return showChecks(focus)
     }
+    if (loops.open) {
+      return loops.panel.show(focus)
+    }
     const current = (version += 1)
     const { issueKey } = view
     const data = await call(
@@ -158,7 +182,8 @@ export function outcomesPanel({ t, has, language, values, state, say, draw, expl
             page: (offset) => navigate({ offset: Math.max(0, offset) }, 'heading'),
             openIssue: (key) => navigate({ issueKey: key }, 'heading'),
             openChecks: () =>
-              navigateChecks({ open: true, from: view.from, to: view.to }, 'heading')
+              navigateChecks({ open: true, from: view.from, to: view.to }, 'heading'),
+            openLoops: () => navigateLoops(true, 'heading')
           }),
       focus
     )
@@ -167,12 +192,14 @@ export function outcomesPanel({ t, has, language, values, state, say, draw, expl
   return {
     show,
     refresh: async () => {
-      await sync()
+      await (loops.open ? loops.panel.readNow() : sync())
       await show()
     },
     reset: () => {
       Object.assign(view, start)
       Object.assign(checks, allChecks)
+      loops.open = false
+      loops.panel.reset()
     }
   }
 }

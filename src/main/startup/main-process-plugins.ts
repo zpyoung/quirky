@@ -36,6 +36,7 @@ import { agentHookServer } from '../agent-hooks/server'
 import { emitPluginWorktreeLifecycle } from './main-process-pty-startup'
 import { mainProcessState as state } from './main-process-state'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { findLoopHistory } from '../runtime/rpc/methods/fork-loops/service-binding'
 
 function sendToAllWindows(channel: string, payload: unknown): void {
   for (const window of BrowserWindow.getAllWindows()) {
@@ -117,6 +118,7 @@ export async function initializeMainProcessPlugins(runtime: QuirkyRuntimeService
       countActiveWorkspaceSessions
     ),
     agentUsage: agentUsageOwner(runtime),
+    loopHistory: { reader: () => findLoopHistory(runtime) },
     ownerApprovals,
     ownerApprovalsPort: pluginApprovalAttention(runtime, ownerApprovals),
     workflows: pluginWorkflowPorts(runtime),

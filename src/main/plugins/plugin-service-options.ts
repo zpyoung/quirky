@@ -4,6 +4,7 @@ import type { RequestScope } from './plugin-requests'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { AgentUsagePort } from './plugin-agent-usage'
 import type { CheckRunsPort } from './plugin-check-reconciler'
+import type { LoopHistoryPort } from './plugin-loop-history'
 import type { PluginExecutionLeaseRegistry } from './plugin-execution-leases'
 import type { ExecutionSnapshotsPort } from './plugin-execution-snapshots'
 import type { FileReferencesPort } from './plugin-file-references'
@@ -53,6 +54,7 @@ export type PluginServiceOptions = {
   languageServers?: LanguageServersPort
   agentUsage?: AgentUsagePort
   checkRuns?: CheckRunsPort
+  loopHistory?: LoopHistoryPort
   workspaces?: WorkspacesPort
   sessions?: SessionsPort
   executionLeases?: PluginExecutionLeaseRegistry

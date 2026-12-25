@@ -24,6 +24,7 @@ import {
   executionLeaseUpdateParams,
   executionLeaseUpdateResult
 } from './execution-leases'
+import * as loopHistory from './loop-history'
 import {
   ownerApprovalChangesParams,
   ownerApprovalEitherChangesResult,
@@ -220,6 +221,8 @@ export const workflowMethods = [
     agentUsageSessionParams,
     agentUsageSessionResult
   ),
+  method('loopHistory.list', 'loopHistory:read', false, loopHistory.listQuery, loopHistory.page),
+  method('loopHistory.read', 'loopHistory:read', false, loopHistory.readQuery, loopHistory.record),
   method(
     'workspaces.createWorktree',
     'workspaces:manage',

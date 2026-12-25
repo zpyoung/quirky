@@ -290,6 +290,7 @@ export function validateApi2HostContracts(
     ['fileReferences', 'fileReferences:use'],
     ['languageNavigation', 'languageNavigation:read'],
     ['agentUsage', 'agentUsage:read'],
+    ['loopHistory', 'loopHistory:read'],
     ['workspaces', 'workspaces:manage'],
     ['sessions', 'sessions:manage'],
     ['executionLeases', 'executionLeases:own'],

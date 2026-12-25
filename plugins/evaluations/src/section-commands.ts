@@ -2,6 +2,9 @@ import type { Context } from '@quirky/plugin-sdk'
 import type { WithProjectDb } from './dataset/dataset-commands'
 import { changeExperiments, readExperiments } from './experiments/experiment-commands'
 import { experimentSteps } from './experiments/experiment-steps'
+import { changeLoops, readLoops } from './loops/loop-commands'
+import { deleteLoops } from './loops/loop-store'
+import { loopSteps } from './loops/loop-sync'
 import { deleteAnalyses } from './proposals/analysis-deletion'
 import { improvementSection } from './proposals/improvement-section'
 import { changeFrontiers, readFrontiers } from './search/frontier-commands'
@@ -38,6 +41,11 @@ export type WorkerSection = {
 }
 
 const WORKER_SECTIONS: readonly WorkerSection[] = [
+  {
+    commands: { 'loops.read': readLoops, 'loops.act': changeLoops },
+    step: loopSteps,
+    deleteMadeFromRuns: deleteLoops
+  },
   {
     commands: { 'experiments.read': readExperiments, 'experiments.act': changeExperiments },
     step: experimentSteps
