@@ -27,6 +27,9 @@ import {
   tokenTotal
 } from './session-scanner-values'
 
+// Gemini CLI records these turns as `user`, but the user never typed them.
+const GEMINI_INJECTED_TURN_PREFIXES = ['<session_context>', '<hook_context>']
+
 export async function parseGeminiSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
@@ -161,8 +164,12 @@ export function consumeGeminiMessage(
   }
   updateTimeline(accumulator, extractString(record.timestamp))
   if (record.type === 'user') {
+    const text = extractContentText(record.content)
+    if (GEMINI_INJECTED_TURN_PREFIXES.some((prefix) => text?.startsWith(prefix))) {
+      return
+    }
     accumulator.messageCount++
-    accumulator.title ??= extractContentText(record.content)
+    accumulator.title ??= text
     addPreviewContent(accumulator, 'user', record.content, record.timestamp)
     return
   }
