@@ -12520,7 +12520,8 @@
           "extensionFilesMissing": "拡張機能のファイルがないか、読み取れません。プラグインが修正されるまで、{{value0}}は拡張機能なしで動作します。",
           "extensionOff": "オフ",
           "extensionRow": "{{value0}}の中のモジュール",
-          "moduleCheckPlan": "未完了のチェックを表示し、実行中に書かれたテストファイルを Quirky に伝えます。"
+          "moduleCheckPlan": "未完了のチェックを表示し、実行中に書かれたテストファイルを Quirky に伝えます。",
+          "moduleTrajectory": "アクティビティの記録のために、ツール呼び出し、モデルへのリクエスト、サブ Agent を追跡します。Quirky はまだ記録を収集していません。"
         },
         "PluginStopChatsDialog": {
           "title": "実行中のチャットを停止しますか？",

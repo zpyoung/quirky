@@ -14,7 +14,7 @@ import {
 import { checkPlanCases, FILES } from './check-plan-cases.mjs'
 import { pinnedContextCases } from './pinned-context-checks.mjs'
 
-// Allowed throughout, so the cases also run on a platform with no committed report.
+// Allowed throughout, so modules that only read also run on a build with no committed report.
 const ON = { modules: ['run-summary'], allowUntested: true }
 const ALL_MODULES = ['run-summary', 'check-plan', 'trajectory', 'pinned-context']
 const SUMMARY = 'status:quirky:run-summary'

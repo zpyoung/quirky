@@ -12520,7 +12520,8 @@
           "extensionFilesMissing": "확장 파일이 없거나 읽을 수 없습니다. 플러그인이 수정될 때까지 {{value0}}은(는) 확장 없이 작동합니다.",
           "extensionOff": "꺼짐",
           "extensionRow": "{{value0}} 안의 모듈",
-          "moduleCheckPlan": "남아 있는 검사를 표시하고, 실행 중 작성된 테스트 파일을 Quirky에 알립니다."
+          "moduleCheckPlan": "남아 있는 검사를 표시하고, 실행 중 작성된 테스트 파일을 Quirky에 알립니다.",
+          "moduleTrajectory": "활동 기록을 위해 도구 호출, 모델 요청, 서브에이전트를 추적합니다. Quirky는 아직 기록을 수집하지 않습니다."
         },
         "PluginStopChatsDialog": {
           "title": "실행 중인 채팅을 중지할까요?",

@@ -30,11 +30,13 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
     spawnToken: string
   }) => Promise<PiRpcResolvedLaunch>
   readProcessStartTime?: (pid: number) => Promise<number | null>
-  /** Where extension modules keep what they report; absent, no extension is loaded. */
-  harnessRecords?: HarnessBridgeRecords
-  chatContext?: ChatContext
-  /** What a chat's changes still need checked, for the module that shows it. */
-  checkPlan?: (sessionId: string) => ChatCheckPlan | null
+  /** What extension modules read and write; absent, no extension is loaded. */
+  harness?: {
+    records: HarnessBridgeRecords
+    chatContext: ChatContext
+    /** What a chat's changes still need checked. */
+    checkPlan: (sessionId: string) => ChatCheckPlan | null
+  }
 }
 
 export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
@@ -159,8 +161,8 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     lineage: PiRpcResolvedLaunch
   ): Promise<HarnessSession | null> {
     const { harness: plan } = lineage
-    const { harnessRecords: records, chatContext, logger } = this.deps
-    if (!plan || !records || !chatContext) {
+    const { harness, logger } = this.deps
+    if (!plan || !harness) {
       return null
     }
     const { hostId: host, workspaceId: workspace, sessionId: session } = identity
@@ -170,9 +172,9 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       scope,
       agentName: this.name,
       lineage,
-      records,
-      chatContext,
-      checks: () => this.deps.checkPlan?.(session) ?? null,
+      records: harness.records,
+      chatContext: harness.chatContext,
+      checks: () => harness.checkPlan(session),
       logger
     })
   }

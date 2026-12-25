@@ -12645,7 +12645,8 @@
           "extensionFilesMissing": "Le fichier de l’extension est absent ou illisible. {{value0}} fonctionne sans elle tant que le plugin n’est pas corrigé.",
           "extensionOff": "Désactivé",
           "extensionRow": "Modules dans {{value0}}",
-          "moduleCheckPlan": "Affiche les vérifications encore ouvertes et indique à Quirky les fichiers de test écrits par une exécution."
+          "moduleCheckPlan": "Affiche les vérifications encore ouvertes et indique à Quirky les fichiers de test écrits par une exécution.",
+          "moduleTrajectory": "Suit les appels d’outils, les requêtes au modèle et les sous-agents pour une trace d’activité. Quirky ne collecte pas encore ces traces."
         },
         "PluginStopChatsDialog": {
           "title": "Arrêter les chats en cours ?",

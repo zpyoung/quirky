@@ -13753,7 +13753,8 @@
           "extensionFilesMissing": "The extension’s file is missing or unreadable. {{value0}} works without it until the plugin is fixed.",
           "extensionOff": "Off",
           "extensionRow": "Modules inside {{value0}}",
-          "moduleCheckPlan": "Shows which checks are open, and tells Quirky which test files a run wrote."
+          "moduleCheckPlan": "Shows which checks are open, and tells Quirky which test files a run wrote.",
+          "moduleTrajectory": "Follows tool calls, model requests and subagents for an activity trace. Quirky doesn’t collect traces yet."
         },
         "PluginStopChatsDialog": {
           "title": "Stop running chats?",

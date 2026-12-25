@@ -30,6 +30,11 @@ function modulePurpose(id: string): string | null {
         'auto.components.settings.PluginApproval.moduleCheckPlan',
         'Shows which checks are open, and tells Quirky which test files a run wrote.'
       )
+    case 'trajectory':
+      return translate(
+        'auto.components.settings.PluginApproval.moduleTrajectory',
+        'Follows tool calls, model requests and subagents for an activity trace. Quirky doesn’t collect traces yet.'
+      )
     case 'pinned-context':
       return translate(
         'auto.components.settings.PluginApproval.modulePinnedContext',

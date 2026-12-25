@@ -76,8 +76,13 @@ const plan = () =>
 
 async function start(beforeSpawn: () => void = () => {}) {
   const harness = await plan()
+  const database = () => openTestJournalHostDatabase(stateDirectory)
   const chat = await setup({}, undefined, {
-    harnessRecords: new HarnessBridgeRecords(() => openTestJournalHostDatabase(stateDirectory)),
+    harness: {
+      records: new HarnessBridgeRecords(database),
+      chatContext: new ChatContext(database),
+      checkPlan: () => null
+    },
     resolveLaunch: async () => ({
       command: '/host/bin/pi',
       cwd: '/host/folder',
