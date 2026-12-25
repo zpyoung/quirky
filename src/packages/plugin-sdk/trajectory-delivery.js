@@ -1,9 +1,14 @@
-import { canonicalJson } from './trajectory-canonical-json.js'
+import { canonicalJson } from './canonical-json.js'
 
 export const receipt = (status, id, reason = null) => ({ status, id, reason })
 
 /** When, where and how an event was seen can differ between deliveries of one fact. */
-function factOf({ source: _source, observedAt: _observedAt, provenance: _provenance, ...fact }) {
+export function trajectoryFact({
+  source: _source,
+  observedAt: _observedAt,
+  provenance: _provenance,
+  ...fact
+}) {
   return canonicalJson(fact)
 }
 
@@ -75,7 +80,7 @@ export function settleDelivery(current, event) {
   if (event.revision < current.revision) {
     return receipt('superseded', event.id)
   }
-  return factOf(event) === factOf(current)
+  return trajectoryFact(event) === trajectoryFact(current)
     ? receipt('duplicate', event.id)
     : receipt('rejected', event.id, 'revision_conflict')
 }

@@ -16,6 +16,7 @@ import type {
 import { agentJournalTurnBody } from '../../../shared/agent-session-turn-record'
 import { pluginAgentId } from '../../../shared/plugins/plugin-agent-id'
 import type { TurnChangesWriter } from '../../../shared/turn-changes-review'
+import { codexItemBody } from '../../codex/codex-structured-item-translation'
 import { snapshotWorkspaceTree } from '../../git/turn-tree-snapshot'
 import { JournalHostDatabase } from '../agent-session-journal/journal-host-database'
 import type { JournalItemLinkageVisitor } from '../agent-session-journal/journal-store-contracts'
@@ -88,15 +89,12 @@ class FakeJournal implements TurnObserverJournal {
     )
   }
 
+  item(key: string, turnId: string, body: AgentJournalItemBody): void {
+    this.put(key, body, { kind: 'turn', turnItemId: `turn-item-${turnId}` })
+  }
+
   tool(key: string, turnId: string, call: Omit<AgentJournalToolCallItem, 'kind' | 'callId'>): void {
-    this.put(
-      key,
-      { kind: 'tool-call', callId: key, ...call },
-      {
-        kind: 'turn',
-        turnItemId: `turn-item-${turnId}`
-      }
-    )
+    this.item(key, turnId, { kind: 'tool-call', callId: key, ...call })
   }
 
   bodiesOfKind(kind: string): AgentJournalItemBody[] {
@@ -321,6 +319,112 @@ describe('turn observer', () => {
     })
     expect(changes).not.toHaveProperty('fromTree')
     expect(changes).not.toHaveProperty('toTree')
+  })
+
+  it.each([
+    { kind: 'git-worktree' as const, freshStatus: 'added' },
+    { kind: 'folder' as const, freshStatus: 'modified' }
+  ])('lists every file of one Codex patch in a $kind', async ({ kind, freshStatus }) => {
+    const dir = kind === 'folder' ? folder('quirky-turn-observer-plain-') : repo().dir
+    const { observer } = observerFor({ directory: dir, kind })
+    const journal = startedJournal(observer)
+
+    journal.turn('t1', 'running')
+    observer.observe(SESSION, journal)
+    await observer.idle()
+    writeFileSync(join(dir, 'app.ts'), 'two\n')
+    writeFileSync(join(dir, 'fresh.ts'), 'x\n')
+    writeFileSync(join(dir, 'theirs.ts'), 'another session\n')
+    const patch = codexItemBody({
+      type: 'fileChange',
+      id: 'patch-1',
+      status: 'completed',
+      changes: [
+        { path: join(dir, 'app.ts'), kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-one\n+two\n' },
+        { path: join(dir, 'fresh.ts'), kind: { type: 'add' }, diff: 'x\n' }
+      ]
+    })
+    if (!patch) {
+      throw new Error('expected a file change row')
+    }
+    journal.item('patch-1', 't1', patch)
+    journal.turn('t1', 'completed')
+    observer.observe(SESSION, journal)
+    await observer.idle()
+
+    expect(journal.bodiesOfKind('turn-changes')).toMatchObject([
+      {
+        files: [
+          { path: 'app.ts', status: 'modified' },
+          { path: 'fresh.ts', status: freshStatus }
+        ]
+      }
+    ])
+  })
+
+  it.each([
+    { kind: 'git-worktree' as const, status: 'declined' },
+    { kind: 'git-worktree' as const, status: 'failed' },
+    { kind: 'folder' as const, status: 'declined' },
+    { kind: 'folder' as const, status: 'failed' }
+  ])('lists no file of a $status multi-file Codex patch in a $kind', async ({ kind, status }) => {
+    const dir = kind === 'folder' ? folder('quirky-turn-observer-plain-') : repo().dir
+    const { observer } = observerFor({ directory: dir, kind })
+    const journal = startedJournal(observer)
+
+    journal.turn('t1', 'running')
+    observer.observe(SESSION, journal)
+    await observer.idle()
+    writeFileSync(join(dir, 'app.ts'), 'another session\n')
+    for (const patchStatus of ['inProgress', status]) {
+      const patch = codexItemBody({
+        type: 'fileChange',
+        id: 'patch-1',
+        status: patchStatus,
+        changes: [
+          {
+            path: join(dir, 'app.ts'),
+            kind: { type: 'update' },
+            diff: '@@ -1 +1 @@\n-one\n+two\n'
+          },
+          { path: join(dir, 'fresh.ts'), kind: { type: 'add' }, diff: 'x\n' }
+        ]
+      })
+      if (!patch) {
+        throw new Error('expected a file change row')
+      }
+      journal.item('patch-1', 't1', patch)
+      observer.observe(SESSION, journal)
+    }
+    journal.turn('t1', 'completed')
+    observer.observe(SESSION, journal)
+    await observer.idle()
+
+    expect(journal.bodiesOfKind('turn-changes')).toEqual([])
+  })
+
+  it('lists what changed in git beside an older diff row that only counts its files', async () => {
+    const { dir } = repo()
+    const { observer } = observerFor({ directory: dir, kind: 'git-worktree' })
+    const journal = startedJournal(observer)
+
+    journal.turn('t1', 'running')
+    observer.observe(SESSION, journal)
+    await observer.idle()
+    writeFileSync(join(dir, 'app.ts'), 'two\n')
+    writeFileSync(join(dir, 'fresh.ts'), 'x\n')
+    journal.item('patch-1', 't1', {
+      kind: 'diff',
+      path: '2 files',
+      patch: { head: '', byteLength: 0, digest: 'd', truncated: false }
+    })
+    journal.turn('t1', 'completed')
+    observer.observe(SESSION, journal)
+    await observer.idle()
+
+    expect(journal.bodiesOfKind('turn-changes')).toMatchObject([
+      { files: [{ path: 'app.ts' }, { path: 'fresh.ts' }] }
+    ])
   })
 
   it('writes nothing for a plain folder whose turn edited no file', async () => {

@@ -1,4 +1,4 @@
-import { canonicalJson } from '../../../src/packages/plugin-sdk/trajectory-canonical-json.js'
+import { canonicalJson } from '../../../src/packages/plugin-sdk/canonical-json.js'
 import { isTrajectoryUnknown } from '../../../src/packages/plugin-sdk/trajectory.js'
 
 /** Column order is the insert order of every engine. */

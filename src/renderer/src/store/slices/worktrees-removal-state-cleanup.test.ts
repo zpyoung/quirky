@@ -196,6 +196,10 @@ describe('removeWorktree state cleanup', () => {
         sshTargetId: 'runtime-ssh-quirky-1'
       }
     ])
+    mockApi.ephemeralVm.cleanup.mockResolvedValueOnce({
+      status: 'cleaned',
+      cleanupStatus: 'succeeded'
+    })
 
     await store.getState().removeWorktree({ id: 'repo1::/path/wt1', executionHostId: null })
 

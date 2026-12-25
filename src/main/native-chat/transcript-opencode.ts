@@ -14,6 +14,7 @@ import type {
   OpenCodeTranscriptPage,
   OpenCodeTranscriptSignal
 } from './transcript-opencode-sqlite-query'
+import { OPENCODE_TRANSCRIPT_PAGE_BUDGET_ERROR } from './transcript-opencode-row-budget'
 import { DESKTOP_READ_WINDOW } from './transcript-watch-contract'
 import { openCodeTranscriptPageLimit } from '../../shared/opencode-transcript-page-limit'
 
@@ -106,6 +107,7 @@ export async function readOpenCodeNativeChatTranscriptFull(
   const pages: NativeChatMessage[][] = []
   let records = 0
   let bytes = 0
+  let limit = 500
   let cursor: number | undefined
   let sourceEmpty = false
   try {
@@ -119,16 +121,26 @@ export async function readOpenCodeNativeChatTranscriptFull(
     }
     const readPage = deps.readPage ?? openCodeTranscriptDefaultDeps.readPage
     for (;;) {
-      const page = await readPage(
-        {
-          dbPath,
-          sessionId,
-          limit: 500,
-          ...(cursor !== undefined ? { beforeMessageRowId: cursor } : {}),
-          ...(agent ? { agent } : {})
-        },
-        signal
-      )
+      let page: OpenCodeTranscriptPage | null
+      try {
+        page = await readPage(
+          {
+            dbPath,
+            sessionId,
+            limit,
+            ...(cursor !== undefined ? { beforeMessageRowId: cursor } : {}),
+            ...(agent ? { agent } : {})
+          },
+          signal
+        )
+      } catch (err) {
+        if (limit === 1 || errorMessage(err) !== OPENCODE_TRANSCRIPT_PAGE_BUDGET_ERROR) {
+          throw err
+        }
+        // Bulky messages fill a page's byte budget before its message count.
+        limit = Math.floor(limit / 2)
+        continue
+      }
       if (!page) {
         if (cursor === undefined) {
           return { error: 'Transcript unavailable', notFound: true }

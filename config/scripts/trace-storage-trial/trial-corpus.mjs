@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { canonicalJson } from '../../../src/packages/plugin-sdk/trajectory-canonical-json.js'
+import { canonicalJson } from '../../../src/packages/plugin-sdk/canonical-json.js'
 
 /** One Git project on two hosts, another project, and a folder workspace. Every other ID repeats. */
 export const TRIAL_SCOPES = [

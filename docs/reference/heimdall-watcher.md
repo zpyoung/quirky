@@ -795,8 +795,8 @@ blob, a stale revision, or a plan approved for different work into an executable
 ### Parallel execution
 
 With an effective cap above 1, implementer work fans out. Planning, review and integration still run
-one at a time in the enrolled worktree. At cap 1 the watcher runs **in place**, exactly as before,
-with one commit at landing.
+one at a time in the enrolled worktree. At cap 1 the watcher runs **in place**: landing commits
+anything left uncommitted, or records the enrolled head when the agent already committed everything.
 
 - **Slots.** Each tick fills free slots with the ready node or lane that has the longest remaining
   dependency chain, ties by plan order (`parallel-scheduling.ts`). A node is ready only once every
@@ -813,7 +813,9 @@ with one commit at landing.
   specs and reports. The kernel then re-validates the report and runs the shell-checkable criteria
   of the resolver and every node it conflicted with before the commit rejoins the train. Each
   attempt spends the node's normal retry budget. Exhaustion becomes a node-failure deviation that
-  names the paths and dispatches.
+  names the paths and dispatches. When no applied node made the conflicting change, for example
+  because you committed to the same lines yourself, the node ends `failed` with the conflicting
+  paths and takes the normal node-failure path, and the train moves on.
 - **Lanes.** A lane is a one-to-one dependency chain. One session runs up to 5 of its nodes in
   order, and each node is validated and applied before the next starts. When a lane session dies, a
   fresh one resumes at the next unfinished node. Turn lanes off with the enrollment switch.

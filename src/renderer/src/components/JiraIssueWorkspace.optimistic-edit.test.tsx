@@ -244,6 +244,29 @@ describe('JiraIssueWorkspace optimistic edits', () => {
   })
 
   it.each([
+    { typedInto: 'Old title', kept: ['Typed draft', 'server-label'] },
+    { typedInto: 'row-label', kept: ['Server title', 'Typed draft'] }
+  ])(
+    'keeps text typed over "$typedInto" when the initial load lands before it is saved',
+    async ({ typedInto, kept }) => {
+      const initialLoad = deferred<JiraIssue>()
+      runtimeMocks.jiraGetIssueForTarget.mockImplementationOnce(() => initialLoad.promise)
+      render(<StoreBackedWorkspace initial={jiraIssue('Old title', { labels: ['row-label'] })} />)
+      await flushPromises()
+
+      fireEvent.change(screen.getByDisplayValue(typedInto), { target: { value: 'Typed draft' } })
+      await act(async () =>
+        initialLoad.resolve(jiraIssue('Server title', { labels: ['server-label'] }))
+      )
+      await flushPromises()
+
+      for (const value of kept) {
+        expect(screen.getByDisplayValue(value)).toBeDefined()
+      }
+    }
+  )
+
+  it.each([
     ['succeeds', { ok: true }],
     ['fails', { ok: false, error: 'Nope' }]
   ] as const)(

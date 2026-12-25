@@ -1,6 +1,15 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { runProcess } from '@quirky/process-host'
 import type { Context } from '@quirky/plugin-sdk'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -241,9 +250,47 @@ async function setup(workspaces: Record<string, Workspace>) {
       z
         .object({ runId: z.string() })
         .parse(await call('runs_apply', { scopeId, pipelineId, operationId: 'apply' })).runId,
-    advance: async (runId: string, stageId: string) =>
-      z.object({ outcome: z.string() }).parse(await call('stage_advance', { runId, stageId }))
-        .outcome,
+    advance: async (runId: string, stageId: string, test: Record<string, string> = {}) =>
+      z
+        .object({ outcome: z.string() })
+        .parse(await call('stage_advance', { runId, stageId, ...test })).outcome,
+    write: (name: string, file: string, content: string) =>
+      writeFileSync(join(directory, 'workspaces', name, file), content),
+    /** Runs each snapshot command for real, on a copy of the workspace or of its starting commit. */
+    runSnapshotsForReal: () => {
+      const base = join(directory, 'base')
+      cpSync(join(directory, 'workspaces'), base, { recursive: true })
+      run.mockImplementation(async (request) => {
+        const cwd = mkdtempSync(join(directory, 'snapshot-'))
+        cpSync(
+          request.baseRef
+            ? join(base, request.workspaceId.split('/').at(-1)!)
+            : root(request.workspaceId),
+          cwd,
+          { recursive: true }
+        )
+        for (const overlay of request.overlays ?? []) {
+          writeFileSync(join(cwd, overlay.relativePath), overlay.content)
+        }
+        const result = await runProcess({
+          program: '/bin/sh',
+          args: ['-c', request.command],
+          cwd,
+          env: { ...process.env, ...request.env }
+        })
+        return {
+          status: 'completed',
+          exitCode: result.code,
+          timedOut: false,
+          stdout: result.stdout,
+          stderr: result.stderr,
+          headBefore: head,
+          headAfter: head,
+          sourceChanged: false,
+          durationMs: 5
+        }
+      })
+    },
     checks: async (runId: string, stageId: string) =>
       checkView
         .parse(await read('run-detail', { runId }))
@@ -387,4 +434,59 @@ it('keeps a command written in an existing pipeline, whatever the project or its
   expect(f.run.mock.calls[0]![0]).not.toHaveProperty('cwdRelative')
   expect(f.metadataReads).not.toHaveBeenCalled()
   expect(await f.read('definition', { id: 'verify' })).toMatchObject({ definition: { rawYaml } })
+})
+
+const REPRODUCTION = { testCommand: 'sh repro.sh', testFile: 'repro.sh' }
+
+it('locks the test declared when Reproduce is handed over, and holds Fix to that version', async () => {
+  const f = await setup({ web: { files: { 'total.txt': 'wrong\n' } }, api: {} })
+  f.runSnapshotsForReal()
+  const runId = await f.apply('bug-fix')
+  expect(await f.advance(runId, 'reproduce')).toBe('failed')
+  const [web] = await f.checks(runId, 'reproduce')
+  expect(web).toMatchObject({ reason: 'missing_declared_test' })
+  const memberKey = web!.memberKey
+
+  f.write('web', 'repro.sh', 'grep -q right total.txt # é\n')
+  await expect(f.advance(runId, 'reproduce', REPRODUCTION)).rejects.toThrow('Set memberKey')
+  await expect(
+    f.advance(runId, 'reproduce', { ...REPRODUCTION, memberKey, testFile: 'missing.sh' })
+  ).rejects.toThrow('web has no file missing.sh')
+  expect(await f.advance(runId, 'reproduce', { ...REPRODUCTION, memberKey })).toBe('passed')
+  expect((await f.checks(runId, 'reproduce')).slice(2)).toMatchObject([
+    { memberKey, outcome: 'verified', command: 'sh repro.sh' }
+  ])
+
+  f.write('web', 'repro.sh', 'exit 0\n')
+  expect(await f.advance(runId, 'fix')).toBe('failed')
+  f.write('web', 'total.txt', 'right\n')
+  expect(await f.advance(runId, 'fix')).toBe('passed')
+  expect(await f.checks(runId, 'fix')).toMatchObject([
+    { memberKey, reason: 'check_failed' },
+    { memberKey, outcome: 'verified' }
+  ])
+})
+
+it('asks the owner, instead of passing Reproduce, when the declared command never ran', async () => {
+  const f = await setup({ web: { files: { 'repro.sh': 'exit 1\n' } } })
+  f.runSnapshotsForReal()
+  const runId = await f.apply('bug-fix')
+  expect(
+    await f.advance(runId, 'reproduce', { ...REPRODUCTION, testCommand: 'no-such-runner repro.sh' })
+  ).toBe('needs-approval')
+  expect(f.card().question).toContain('did not see their tests fail')
+})
+
+it('lets Fix declare its own test after the owner skips Reproduce', async () => {
+  const f = await setup({ web: { files: { 'total.txt': 'wrong\n' } } })
+  f.runSnapshotsForReal()
+  const runId = await f.apply('bug-fix')
+  for (let attempt = 0; attempt < 3; attempt++) {
+    expect(await f.advance(runId, 'reproduce')).toBe('failed')
+  }
+  await f.answer('skip')
+  f.write('web', 'repro.sh', 'grep -q right total.txt\n')
+  expect(await f.advance(runId, 'fix', REPRODUCTION)).toBe('failed')
+  f.write('web', 'total.txt', 'right\n')
+  expect(await f.advance(runId, 'fix')).toBe('passed')
 })

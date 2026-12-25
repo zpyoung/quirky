@@ -4,6 +4,7 @@ import { isEscaped, normalizeMarkdownReferenceLinks } from './markdown-reference
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { isReservedRichMarkdownTransportBody } from './rich-markdown-source-transport'
 import { matchHtmlSuperscriptLinkSource } from './rich-markdown-html-superscript-link-source'
+import { expandColumns } from './tiptap-marked-facade'
 import { hasBacktick, hasClosingFenceSuffix, skipMarkdownLineBreak } from './markdown-fence-scanner'
 
 const INLINE_HTML_PATTERN = /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
@@ -86,11 +87,20 @@ function encodeMarkdownSource(
     /\n(?:[ \t\r]*(?:\n|$)|[ \t]*(?:[*+-]|\d{1,9}[.)])[ \t]|[ \t]*(?:~{3,}|`{3,}(?![^`\n]*`)))/g
   let paragraphEnd = -1
   let lineEnd = -1
+  const leadingIndent = /[ \t]*/y
+  let lineIndent = 0
+  // Only a line four or more columns in can be indented code.
+  const codeSource = (text: string, value: string) =>
+    lineIndent >= 4 && (text !== value || text.includes('\n'))
+      ? { text, indent: lineIndent }
+      : undefined
 
   while (index < source.length) {
     const isLineStart = index === 0 || source[index - 1] === '\n'
     let isFenceLine = false
     if (isLineStart) {
+      leadingIndent.lastIndex = index
+      lineIndent = expandColumns(leadingIndent.exec(source)?.[0] ?? '')
       // Reuse the lookahead across blank lines; only the line holding the fence toggles state.
       if (index > fenceProbe) {
         nonWhitespace.lastIndex = index
@@ -237,7 +247,7 @@ function encodeMarkdownSource(
           ? null
           : (source.slice(index).match(INLINE_HTML_PATTERN)?.[0] ?? null)
       if (inlineHtml) {
-        result += transport.create('inline-html', inlineHtml)
+        result += transport.create('inline-html', inlineHtml, codeSource(inlineHtml, inlineHtml))
         index += inlineHtml.length
         envelopeEnds?.push({ encoded: result.length, source: index })
         continue
@@ -254,9 +264,11 @@ function encodeMarkdownSource(
         const rawTarget = source.slice(index + 2, closingIndex)
         const link = parseMarkdownDocLink(rawTarget)
         if (link && !isReservedRichMarkdownTransportBody(rawTarget)) {
+          const body = formatMarkdownDocLinkBody(link.target, link.alias)
           result += transport.create(
             'document-link',
-            formatMarkdownDocLinkBody(link.target, link.alias)
+            body,
+            codeSource(`[[${rawTarget}]]`, `[[${body}]]`)
           )
           index = closingIndex + 2
           envelopeEnds?.push({ encoded: result.length, source: index })

@@ -19,6 +19,10 @@ import {
   isDiscoverableSessionFile,
   sessionRowRootDirs
 } from './session-scanner-agent-sources'
+import {
+  OMP_SESSION_ARTIFACT_DIR_PATTERN,
+  ompArtifactDirFor
+} from './session-scanner-omp-subagent-transcripts'
 import { subagentTranscriptsDirFor } from './session-scanner-subagent-transcripts'
 import type { AiVaultScanOptions } from './session-scanner-types'
 
@@ -137,6 +141,16 @@ function sessionDeleteRemovals(args: {
       { path: join(sessionEnvRoot, sessionId), kind: 'directory', roots: [sessionEnvRoot] },
       { path: resolvedPath, kind: 'file', roots }
     ]
+  }
+
+  if (agent === 'omp') {
+    // Only a stamped name owns its sibling dir; any other could resolve to one holding other sessions.
+    if (OMP_SESSION_ARTIFACT_DIR_PATTERN.test(basename(resolvedPath, extname(resolvedPath)))) {
+      return [
+        { path: ompArtifactDirFor(resolvedPath), kind: 'directory', roots },
+        { path: resolvedPath, kind: 'file', roots }
+      ]
+    }
   }
 
   return [{ path: resolvedPath, kind: 'file', roots }]

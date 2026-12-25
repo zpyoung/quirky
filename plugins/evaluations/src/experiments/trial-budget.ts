@@ -6,7 +6,8 @@ import {
   type BudgetOperation,
   type BudgetRefusal,
   type BudgetEventProblem,
-  type BudgetState
+  type BudgetState,
+  type BudgetSummary
 } from '@quirky/plugin-sdk/budget-reservations'
 import { canonicalDigest } from '../evidence/canonical-digest'
 import {
@@ -141,6 +142,24 @@ export function canPayForBlock(
   })
 }
 
+function usageOf(summary: BudgetSummary | null): TrialUsage {
+  if (summary === null || summary.quality === 'none') {
+    return summary === null
+      ? { costMicros: null, costQuality: 'unavailable', elapsedMs: null }
+      : { costMicros: 0, costQuality: 'reported', elapsedMs: 0 }
+  }
+  return {
+    costMicros: summary.spentMicros,
+    costQuality: summary.quality,
+    elapsedMs: summary.activeMs.remainingIsUpperBound ? null : summary.activeMs.spent
+  }
+}
+
+/** Every trial of the arm that was sent, whatever came of it. */
+export function armUsage(plan: ExperimentPlan, budget: BudgetState, armId: string): TrialUsage {
+  return usageOf(summarizeBudget(budget, armAllowanceId(plan, armId)))
+}
+
 /** Sums all attempts at one trial. Money that was sent but not fully measured stays partial. */
 export function trialUsage(
   budget: BudgetState,
@@ -152,15 +171,5 @@ export function trialUsage(
     trialOperationId(operationId, index + 1)
   ).filter((id) => Object.hasOwn(budget.operations, id))
   const operations = Object.fromEntries(ids.map((id) => [id, budget.operations[id]]))
-  const summary = summarizeBudget({ ...budget, operations }, rootId)
-  if (summary === null || summary.quality === 'none') {
-    return summary === null
-      ? { costMicros: null, costQuality: 'unavailable', elapsedMs: null }
-      : { costMicros: 0, costQuality: 'reported', elapsedMs: 0 }
-  }
-  return {
-    costMicros: summary.spentMicros,
-    costQuality: summary.quality,
-    elapsedMs: summary.activeMs.remainingIsUpperBound ? null : summary.activeMs.spent
-  }
+  return usageOf(summarizeBudget({ ...budget, operations }, rootId))
 }

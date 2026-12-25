@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { canonicalJson } from '../../../src/packages/plugin-sdk/trajectory-canonical-json.js'
+import { canonicalJson } from '../../../src/packages/plugin-sdk/canonical-json.js'
 import {
   readTrajectoryEvent,
   TRAJECTORY_BATCH_LIMIT,

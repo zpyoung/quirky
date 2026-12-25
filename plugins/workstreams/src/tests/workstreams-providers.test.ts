@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { WorkstreamCoordination } from '../domain/workstream-coordination'
 import { WorkstreamDecisions } from '../domain/workstream-decisions'
 import { WorkstreamLifecycle } from '../domain/workstream-lifecycle'
@@ -165,6 +165,136 @@ describe('Workstreams inter-plugin v1 providers (quirky.pipelines, quirky.issues
       })
     ).toMatchObject({ status: 'refused', code: 'already_leased' })
     db.close()
+  })
+
+  describe('ending the agents of a released scope', () => {
+    async function startAgent(mode: 'one-off' | 'attached') {
+      const db = new WorkstreamsDb(':memory:')
+      onTestFinished(() => db.close())
+      const live = new Set<string>()
+      const stop = vi.fn(async ({ sessionId }: { sessionId: string }) => ({
+        status: live.delete(sessionId) ? ('stopped' as const) : ('not_found' as const)
+      }))
+      const launch = async (input: { agent: string }) => {
+        live.add('sess-1')
+        return {
+          status: 'started' as const,
+          sessionId: 'sess-1',
+          surface: 'chat' as const,
+          agent: input.agent,
+          model: null,
+          startedAt: '2026-12-25T00:00:00.000Z'
+        }
+      }
+      const lifecycle = new WorkstreamLifecycle(db, {})
+      const scope = new WorkstreamsScopeProvider(
+        db,
+        lifecycle,
+        new WorkstreamCoordination(db, {}),
+        new WorkstreamDecisions(db, {}),
+        // SAFETY: starting and releasing a worker only calls sessions.launch and sessions.stop.
+        { sessions: { launch, stop } as unknown as NonNullable<ScopeProviderPorts['sessions']> }
+      )
+      const acquireOneOff = (operationId: string) =>
+        scope.acquire('project:p1', 'quirky.pipelines', {
+          mode: 'restricted-one-off',
+          operationId,
+          workspaceId: 'worktree:wt-stop',
+          hostId: 'local',
+          workspaceLabel: 'Stop WT',
+          goal: 'Fix crash',
+          workerLimit: 1
+        })
+      const acquireAttached = async () => {
+        const created = await lifecycle.create({
+          operationId: 'ws-attached',
+          projectKey: 'project:p1',
+          name: 'Release Audit'
+        })
+        if (created.status !== 'created') {
+          throw new Error(created.reason)
+        }
+        const { id, revision } = created.workstream
+        const attached = lifecycle.attachMember({
+          projectKey: 'project:p1',
+          workstreamId: id,
+          expectedRevision: revision,
+          workspaceId: 'worktree:wt-stop',
+          hostId: 'local',
+          label: 'Stop WT',
+          isFolder: false
+        })
+        expect(attached).toMatchObject({ ok: true })
+        const ws = db.getWorkstream('project:p1', id)!
+        return scope.acquire('project:p1', 'quirky.pipelines', {
+          mode: 'attach',
+          operationId: 'acq-attached',
+          scopeId: id,
+          expectedEpoch: ws.lifecycleEpoch,
+          expectedMembershipRevision: ws.membershipRevision
+        })
+      }
+      const acquired = await (mode === 'one-off' ? acquireOneOff('acq-one-off') : acquireAttached())
+      if (acquired.status !== 'acquired') {
+        throw new Error(acquired.reason)
+      }
+      const { lease, snapshot } = acquired
+      const authority = { leaseId: lease.leaseId, token: lease.token, scopeId: snapshot.scopeId }
+      expect(
+        await scope.startWorker('project:p1', {
+          ...authority,
+          operationId: 'sw-stage',
+          expectedEpoch: snapshot.lifecycleEpoch,
+          expectedMembershipRevision: snapshot.membershipRevision,
+          memberKey: snapshot.members[0]!.memberKey,
+          hostId: 'local',
+          role: 'work',
+          agent: 'claude',
+          prompt: 'Fix the crash',
+          interactive: false
+        })
+      ).toMatchObject({ status: 'started', sessionId: 'sess-1' })
+      return {
+        live,
+        stop,
+        acquireOneOff,
+        worker: () => db.getWorkstream('project:p1', snapshot.scopeId)!.sessions[0],
+        release: (outcome: 'stopped' | 'finished' | 'worktree-removed') =>
+          scope.release('project:p1', { ...authority, operationId: `rel-${outcome}`, outcome })
+      }
+    }
+
+    it.each(['stopped', 'worktree-removed'] as const)(
+      'stops the working agent of a one-off released as %s',
+      async (outcome) => {
+        const f = await startAgent('one-off')
+        expect(await f.release(outcome)).toMatchObject({ status: 'released' })
+        expect(f.live.size).toBe(0)
+        expect(f.worker()).toMatchObject({ sessionId: 'sess-1', stoppedAt: expect.any(String) })
+      }
+    )
+
+    it('keeps the worktree claimed until a failed stop is retried', async () => {
+      const f = await startAgent('one-off')
+      f.stop.mockRejectedValueOnce(new Error('host offline'))
+      await expect(f.release('stopped')).rejects.toThrow('host offline')
+      expect(f.worker()).toMatchObject({ stoppedAt: null })
+      expect(await f.acquireOneOff('acq-too-early')).toMatchObject({ status: 'refused' })
+
+      expect(await f.release('stopped')).toMatchObject({ status: 'released' })
+      expect(f.live.size).toBe(0)
+      expect(await f.acquireOneOff('acq-next')).toMatchObject({ status: 'acquired' })
+    })
+
+    it.each([
+      ['one-off', 'finished'],
+      ['attached', 'stopped']
+    ] as const)('leaves the agent of an %s scope running when it is %s', async (mode, outcome) => {
+      const f = await startAgent(mode)
+      expect(await f.release(outcome)).toMatchObject({ status: 'released' })
+      expect([...f.live]).toEqual(['sess-1'])
+      expect(f.worker()).toMatchObject({ stoppedAt: null })
+    })
   })
 
   it('keeps no lease when building the acquire reply fails, so the next Run pipeline is not refused', async () => {
@@ -525,6 +655,74 @@ describe('Workstreams inter-plugin v1 providers (quirky.pipelines, quirky.issues
 
     const catalog = await work.workflowsCatalog('project:p1', {})
     expect(catalog.workstreams.length).toBeGreaterThanOrEqual(2)
+    db.close()
+  })
+
+  it('accepts a workflow launch as earlier Issues releases send it, but not with a pipeline', async () => {
+    const db = new WorkstreamsDb(':memory:')
+    const lifecycle = new WorkstreamLifecycle(db, {})
+    const work = new WorkstreamsWorkStartProvider(db, lifecycle, new WorkstreamCoordination(db, {}))
+    const target = await lifecycle.create({
+      operationId: 'create-1',
+      projectKey: 'project:p1',
+      name: 'Test gaps'
+    })
+    if (target.status !== 'created') {
+      throw new Error('expected a workstream')
+    }
+    const request = (stepId: string, plan: Record<string, unknown>) => ({
+      operationId: `launch-${stepId}`,
+      origin: {
+        stepKey: `run1/${stepId}`,
+        attempt: 1,
+        lineage: { runId: 'run1', stepId, depth: 1 }
+      },
+      plan: {
+        workstreamId: null,
+        orchestratorAgent: null,
+        orchestratorModel: null,
+        repoId: null,
+        baseRef: null,
+        ...plan
+      },
+      intent: { worktreeName: null, branchName: null, title: `QRK-42 ${'x'.repeat(300)}` },
+      brief: 'x'.repeat(300),
+      tracker: {
+        namespace: 'quirky.issues',
+        projectKey: 'project:p1',
+        uid: 'uid-42',
+        id: 'QRK-42',
+        revision: 1
+      }
+    })
+
+    const fed = await work.workflowsLaunch(
+      'project:p1',
+      request('feed', { action: 'feed_workstream', workstreamId: target.workstream.id })
+    )
+    expect(fed).toMatchObject({
+      status: 'started',
+      resource: { kind: 'todo', workstreamId: target.workstream.id }
+    })
+    // Earlier releases also reject a status on work that has not ended.
+    expect(work.workflowsFind('project:p1', { stepKey: 'run1/feed' })).toEqual({
+      state: 'live',
+      attempt: 1,
+      resource: fed.status === 'started' ? fed.resource : null
+    })
+
+    const created = { action: 'new_workstream', orchestratorAgent: 'claude' }
+    expect(await work.workflowsLaunch('project:p1', request('new', created))).toMatchObject({
+      status: 'started',
+      resource: { kind: 'workstream' }
+    })
+    expect(
+      await work.workflowsLaunch('project:p1', {
+        ...request('piped', created),
+        definition: { id: 'bug-fix', stages: [] }
+      })
+    ).toMatchObject({ status: 'refused', code: 'pipeline_unsupported' })
+    expect(db.listWorkstreams('project:p1')).toHaveLength(2)
     db.close()
   })
 })

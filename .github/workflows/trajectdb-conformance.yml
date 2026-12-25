@@ -11,6 +11,7 @@ on:
       - 'src/main/native-chat/agent-session-journal/journal-*.ts'
       - 'src/main/provider-process/**'
       - 'src/main/trajectory-store/**'
+      - 'src/packages/plugin-sdk/canonical-json.js'
       - 'src/packages/plugin-sdk/trajectory*'
       - 'src/shared/trajectdb-release.json'
       - 'src/shared/trajectory-store-status.ts'

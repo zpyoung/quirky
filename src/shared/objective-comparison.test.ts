@@ -142,7 +142,7 @@ describe('compareCandidates', () => {
       expect(standingsOf(comparison, candidates.toReversed())).toEqual(
         standingsOf(comparison, candidates)
       )
-      if (rows.some(({ reasons }) => reasons.includes('tolerance_cycle'))) {
+      if (rows.some(({ reasons }) => reasons.some(({ code }) => code === 'tolerance_cycle'))) {
         metricCountsWithCircles.add(metricIds.length)
       }
     }
@@ -172,10 +172,10 @@ describe('compareCandidates', () => {
     expect(
       compareCandidates(comparison, [null, {}, good, good]).rows.map(({ reasons }) => reasons)
     ).toEqual([
-      ['malformed_candidate'],
-      ['malformed_candidate'],
-      ['duplicate_id'],
-      ['duplicate_id']
+      [{ code: 'malformed_candidate', subject: null }],
+      [{ code: 'malformed_candidate', subject: null }],
+      [{ code: 'duplicate_id', subject: null }],
+      [{ code: 'duplicate_id', subject: null }]
     ])
   })
 
@@ -186,10 +186,13 @@ describe('compareCandidates', () => {
       candidateOf('bare', {}, { basis: {} })
     ]).rows[0]
 
-    expect(row).toMatchObject({ standing: 'inconclusive', reasons: ['metric_unknown:constructor'] })
+    expect(row).toMatchObject({
+      standing: 'inconclusive',
+      reasons: [{ code: 'metric_unknown', subject: 'constructor' }]
+    })
     expect(other).toMatchObject({
       standing: 'not-comparable',
-      reasons: ['basis_unknown:constructor']
+      reasons: [{ code: 'basis_unknown', subject: 'constructor' }]
     })
   })
 })

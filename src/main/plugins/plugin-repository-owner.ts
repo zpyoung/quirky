@@ -1,7 +1,31 @@
+import { getDefaultBaseRefAsync } from '../git/repo-default-base-ref'
 import { gitExecFileAsync } from '../git/runner'
+import {
+  hasWorktreeBaseCommitRef,
+  resolveLocalWorktreeBaseRef
+} from '../git/worktree-base-ref-probe'
 import type { Store } from '../persistence'
 import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
+import { worktreeBaseRefFamily } from '../../shared/worktree/base-ref'
+import type { Repo } from '../../shared/repo-types'
 import type { InspectRepository } from './plugin-repository-reviews'
+
+/** The full ref of the branch new worktrees start from; a pinned commit or tag is not one work can land in. */
+async function repositoryBaseRef(repo: Repo): Promise<string | null> {
+  const usableBranch = async (base: string | null | undefined): Promise<string | null> => {
+    if (!base) {
+      return null
+    }
+    const ref = await resolveLocalWorktreeBaseRef(repo.path, base)
+    return worktreeBaseRefFamily(ref) && (await hasWorktreeBaseCommitRef(repo.path, ref))
+      ? ref
+      : null
+  }
+  return (
+    (await usableBranch(repo.worktreeBaseRef?.trim())) ??
+    (await usableBranch(await getDefaultBaseRefAsync(repo.path)))
+  )
+}
 
 export function repositoryInspector(
   store: Pick<Store, 'getRepo'>,
@@ -50,18 +74,19 @@ export function repositoryInspector(
       if (repo.connectionId) {
         return { state: 'unknown' }
       }
+      if (query.kind === 'default-base') {
+        const baseRef = await repositoryBaseRef(repo)
+        return baseRef ? { state: 'base', baseRef } : { state: 'unknown' }
+      }
       const git = async (args: string[]) =>
         (await gitExecFileAsync(args, { cwd: repo.path, timeout: 10000 })).stdout.trim()
       if (query.kind === 'head') {
         const head = await git(['rev-parse', '--verify', '--quiet', `refs/heads/${query.branch}`])
         return { state: 'head', head }
       }
-      const base = query.baseRef
-        .replace(/^refs\/(heads|remotes\/origin)\//, '')
-        .replace(/^origin\//, '')
-      const ref = query.baseRef.startsWith('refs/heads/')
-        ? `refs/heads/${base}`
-        : `refs/remotes/origin/${base}`
+      const ref = /^refs\/(heads|remotes)\//.test(query.baseRef)
+        ? query.baseRef
+        : `refs/remotes/origin/${query.baseRef.replace(/^origin\//, '')}`
       await git(['merge-base', '--is-ancestor', query.commit, ref])
       return { state: 'yes' }
     } catch (error) {

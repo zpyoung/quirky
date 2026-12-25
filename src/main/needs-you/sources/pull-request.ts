@@ -1,4 +1,4 @@
-import { holdKeyOf } from '../../../shared/avatar/avatar-hold-keys'
+import { holdKeyOf, parseHoldKey } from '../../../shared/avatar/avatar-hold-keys'
 import type { InboxItemInput, InboxItemKind } from '../../../shared/avatar/avatar-types'
 import { getRepoExecutionHostId, getRepoRoutingConnectionId } from '../../../shared/execution-host'
 import { getGitHubPRCacheKeyCandidates } from '../../../shared/github/github-cache-key'
@@ -116,6 +116,10 @@ function pullRequestInput(
     title,
     context: [accountBlocker, pr.title, reviewNotice, pr.url].filter(Boolean).join('\n')
   }
+}
+
+function lastSeenKey(repoKey: string, branch: string, prNumber: number): string {
+  return `${repoKey}::${branch}:${prNumber}`
 }
 
 function branchName(branch: string): string {
@@ -328,7 +332,7 @@ export class PullRequestSource {
           executionHostId: repo.executionHostId ?? null
         })
       }
-      const prKey = `${repo.id}::${branch}:${pr.number}`
+      const prKey = lastSeenKey(repo.id, branch, pr.number)
       const before = this.lastSeen.get(prKey)
       const facts = factsOf(pr)
       this.lastSeen.set(prKey, facts)
@@ -418,10 +422,23 @@ export class PullRequestSource {
       if (!current.has(holdKey)) {
         // the worktree or its PR left the cache, so the update has nothing left to point at
         end(holdKey, 'source-gone')
+        this.forgetAnnounced(holdKey)
       }
     }
     for (const pullRequest of ended.values()) {
       this.deps.onPullRequestMerged?.(pullRequest)
+    }
+  }
+
+  /** You never cleared this update, so it is raised again if its PR returns; `merged` stays, to notice a merge meanwhile. */
+  private forgetAnnounced(holdKey: string): void {
+    const key = parseHoldKey(holdKey)
+    if (key?.kind !== 'ci-failing' && key?.kind !== 'pr-ready') {
+      return
+    }
+    const seen = this.lastSeen.get(lastSeenKey(key.repoKey, key.branch, key.prNumber))
+    if (seen) {
+      seen[key.kind === 'ci-failing' ? 'failing' : 'ready'] = false
     }
   }
 
