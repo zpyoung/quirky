@@ -343,9 +343,9 @@ it('calls an attempt that cost too much over the limit, not out of time', async 
 })
 
 it.each([
-  ['Worse than the baseline', ['metric_worse', 'no_improvement']],
+  ['Worse than the current setup', ['metric_worse', 'no_improvement']],
   ['Breaks a condition it must meet', ['limit_failed', 'metric_worse', 'primary_better']],
-  ['No better than the baseline', ['no_improvement', 'cost_unknown']]
+  ['No better than the current setup', ['no_improvement', 'cost_unknown']]
 ])('says “%s” for the reason that decided, not for one after it', async (verdict, codes) => {
   const candidate = {
     armId: 'b',
