@@ -527,7 +527,8 @@ export const PLUGIN_METHODS = [
         params.args,
         context.caller
           ? { kind: context.caller.kind, subject: rpcCallerOperationKey(context.caller) }
-          : undefined
+          : undefined,
+        ...([undefined, undefined, undefined, loopWorkCauseFor(context)] as const)
       )
     }
   })

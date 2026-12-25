@@ -460,12 +460,16 @@ neither.
   or can't tell what finished work cost. Pi's automatic corrections follow the same rule. Work that is already
   running can pass the limit. With a cost limit, the loop waits for started agents before it checks its goal or goes
   on. A person's own start from Quirky or a paired device is never refused, and continuing a run after its loop ended
-  is no longer charged to the loop. Their time isn't counted.
+  is no longer charged to the loop. Their time isn't counted. If Quirky could never read its loops since it
+  started, none of them runs, so agents and pipelines start as if no loop paid for them.
 - **Stopping started agents**: "Stop now" stops them too, "after this iteration" doesn't. A stop asked before a
   restart is asked once more after it. When nothing proves that an agent ended, the budget says that it may
-  still be running. Usage that arrives later is still charged.
+  still be running. One that is only found later is stopped then. Usage that arrives later is still charged. Once
+  an agent has rested for a minute after its loop ended, what anyone asks of it next is no longer the loop's.
 - **Not counted**: Codex and Pi subagents, a program or agent that an agent starts itself in a plain terminal, a
-  worker on another computer, and a prompt sent to a session that was open already and isn't one of the loop's.
+  worker on another computer, and a prompt sent to a terminal that was open already and isn't one of the loop's.
+  Another loop that an agent starts has its own allowance. After a restart the loop is paused, and what its
+  interrupted turn still starts isn't counted until the loop is resumed.
 
 **Test**: "keeps the open attempt unmeasured and frees its slot", "lets go of the slot on resume" and
 "charges usage read after a stop once, and starts nothing" in

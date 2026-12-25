@@ -257,7 +257,13 @@ function chargeLaunch(
   { sessionOptions }: AgentLaunchWireParams
 ): Promise<NestedRun | null> {
   const model = sessionOptions?.model ?? null
-  return chargeDirectStart(context, { launchId, agent: intent.agent, model })
+  const reuses = intent.reuseTerminal?.handle
+  return chargeDirectStart(context, {
+    launchId,
+    agent: intent.agent,
+    model,
+    ...(reuses ? { reuses } : {})
+  })
 }
 
 function releaseCharge(charge: NestedRun | null, failedWithoutEffects: string | null): void {

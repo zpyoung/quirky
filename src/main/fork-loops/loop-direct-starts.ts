@@ -1,5 +1,7 @@
 import type { AgentLaunchResult } from '../../shared/agent-launch-intent'
+import { chatAssigneeSessionId } from '../runtime/orchestration/chat-assignee'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
+import type { QuirkyRuntimeService } from '../runtime/quirky-runtime'
 import type { RpcContext } from '../runtime/rpc/core'
 import { findLoopNestedWork } from '../runtime/rpc/methods/fork-loops/service-binding'
 import { nestedCallerOf, type NestedRun } from './loop-nested-work'
@@ -11,7 +13,23 @@ type DirectStart = {
   agent: string
   model: string | null
   /** The terminal of an agent that gets more to do. Only one that a loop already pays for counts. */
-  reuses?: NestedAddress
+  reuses?: string
+}
+
+export function terminalAddress(
+  runtime: QuirkyRuntimeService,
+  handle: string,
+  workspaceId: string
+): NestedAddress {
+  const chat = chatAssigneeSessionId(handle)
+  return {
+    surface: chat ? 'chat' : 'terminal',
+    sessionId: chat ?? handle,
+    handle,
+    paneKey: chat ? null : runtime.getTerminalPaneKey(handle),
+    workspaceId,
+    startedAt: new Date().toISOString()
+  }
 }
 
 /** The loop that pays for an agent its own agents start with a command. Null when nobody has to. */
@@ -29,7 +47,7 @@ export async function chargeDirectStart(
     agent,
     model,
     cause: reuses ? { ...cause, payer: null } : cause,
-    ...(reuses ? { continues: reuses } : {})
+    ...(reuses ? { continues: terminalAddress(context.runtime, reuses, '') } : {})
   })
   if (admission.status === 'refused') {
     throw new OrchestrationError('loop_start_refused', admission.reason, { effectsApplied: false })

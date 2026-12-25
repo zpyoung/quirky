@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -41,6 +41,7 @@ import type { NestedOrigin } from './loop-nested-work-store'
 const LIMITED = adaptiveLoop({ caps: { maxCostUsd: 10 } })
 const PROJECT = 'project:a'
 const LEASE = 'lease-1'
+const NO_LOOP: LoopWorkCause = { payer: null, isPerson: false, problem: null }
 const folders: string[] = []
 
 afterEach(async () => {
@@ -180,6 +181,15 @@ async function failingChat(
   }
 }
 
+function pluginStart(cause: LoopWorkCause, operationId = 'o') {
+  return {
+    origin: { kind: 'plugin', pluginKey: 'lab.p', projectKey: PROJECT, operationId, leaseId: null },
+    agent: 'claude',
+    model: null,
+    cause
+  } as const
+}
+
 it('charges a nested pipeline and a Pi correction once each after their loop was stopped', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'quirky-nested-work-'))
   folders.push(folder)
@@ -265,6 +275,41 @@ it('charges a nested pipeline and a Pi correction once each after their loop was
   )
   expect(plugins.launched).toEqual(['stage-1', CHAT])
   expect(later.row().state).toBe('stopped')
+})
+
+describe('loops that nobody can read', () => {
+  const leased = {
+    ...pluginStart(NO_LOOP),
+    origin: { ...pluginStart(NO_LOOP).origin, leaseId: LEASE }
+  }
+
+  it('hold up nothing when they never could be, because none can run', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const folder = mkdtempSync(join(tmpdir(), 'quirky-nested-work-'))
+    folders.push(folder)
+    mkdirSync(join(folder, 'fork-loops'))
+    writeFileSync(join(folder, 'fork-loops', 'loops.db'), 'no database '.repeat(100))
+    const h = createNestedHarness({ config: LIMITED })
+    const work = h.workOver(new LoopDatabase(folder))
+    expect(work.causeOf(LOOP_AGENT)).toEqual(NO_LOOP)
+    await expect(work.begin(leased)).resolves.toEqual({ status: 'free' })
+    await expect(work.readChat(CHAT)).resolves.toBeUndefined()
+    expect(work.correctionRefusal(CHAT)).toBeNull()
+    expect(warn).toHaveBeenCalledOnce()
+    warn.mockRestore()
+  })
+
+  it('let nothing start uncounted once they were read', async () => {
+    const h = createNestedHarness({ config: LIMITED })
+    expect(h.work.causeOf(LOOP_AGENT)).toEqual(NO_LOOP)
+    vi.spyOn(h.nested, 'openSessions').mockImplementation(() => {
+      throw new Error('disk I/O error')
+    })
+    const cause = h.work.causeOf(LOOP_AGENT)
+    expect(cause.problem).toContain('disk I/O error')
+    await expect(h.work.begin(pluginStart(cause))).rejects.toThrow('disk I/O error')
+    await expect(h.work.begin(leased)).rejects.toThrow('disk I/O error')
+  })
 })
 
 describe('an agent that a loop pays for', () => {
@@ -392,18 +437,7 @@ describe('an agent that a loop pays for', () => {
     const h = createNestedHarness({ config: LIMITED }, async () => found)
     h.agents.set('stage-1', { seen: 'idle', cost: { costUsd: 1.5, isPartial: false } })
     await h.startTurn()
-    await h.work.begin({
-      origin: {
-        kind: 'plugin',
-        pluginKey: 'lab.p',
-        projectKey: PROJECT,
-        operationId: 'o',
-        leaseId: null
-      },
-      agent: 'claude',
-      model: null,
-      cause: h.work.causeOf(LOOP_AGENT)
-    })
+    await h.work.begin(pluginStart(h.work.causeOf(LOOP_AGENT)))
     await h.service.shutdown()
 
     const later = createNestedHarness({ database: h.database }, h.agents.find, h.agents)
@@ -417,6 +451,115 @@ describe('an agent that a loop pays for', () => {
       expect(Object.keys(later.work.report('loop-1').agents)).toHaveLength(usd === 0 ? 0 : 1)
     }
     expect(counts.unavailable).toBe(usd === null ? 2 : 1)
+  })
+
+  it('is stopped when it is only found after its loop was', async () => {
+    let found: FoundStart = 'unknown'
+    const h = createNestedHarness({ config: LIMITED }, async () => found)
+    await h.startTurn()
+    const lost = await h.work.begin(pluginStart(h.work.causeOf(LOOP_AGENT)))
+    if (lost.status === 'paid') {
+      lost.run.lost()
+    }
+    await h.service.stop('loop-1', 'now')
+    await vi.waitFor(() => expect(h.row().state).toBe('stopped'))
+    expect(h.agents.stopped).toEqual([])
+    found = { address: chatAt('late') }
+    await h.work.refresh('loop-1')
+    await vi.waitFor(() => expect(h.agents.stopped).toEqual(['late']))
+    await vi.waitFor(() => expect(h.work.report('loop-1')).toMatchObject({ working: 0 }))
+  })
+
+  it('is charged for what it did since a loop agent told it to go on, also when that answer is lost', async () => {
+    const h = createNestedHarness({ config: LIMITED }, async () => 'missing')
+    await h.startTurn()
+    h.agents.set('mine', { seen: 'idle', cost: { costUsd: 4, isPartial: false } })
+    const goOn = (operationId: string) =>
+      h.work.begin({
+        ...pluginStart(h.work.causeOf(LOOP_AGENT), operationId),
+        continues: chatAt('mine')
+      })
+    const refused = await goOn('one')
+    if (refused.status === 'paid') {
+      const during = h.work.refresh('loop-1', { readsAll: true })
+      await during
+      refused.run.notStarted()
+    }
+    expect(h.nested.sessionsOf('loop-1')).toEqual([])
+    expect(h.budget().unmeasured).toEqual([])
+
+    const lost = await goOn('two')
+    if (lost.status === 'paid') {
+      lost.run.lost()
+    }
+    h.agents.set('mine', { cost: { costUsd: 5.5, isPartial: false } })
+    await h.work.refresh('loop-1', { readsAll: true })
+    expect(h.nested.sessionsOf('loop-1')).toHaveLength(1)
+    expect(h.spentUsd()).toBe(1.5)
+    await h.service.shutdown()
+  })
+
+  it('is let go a minute after its loop ended, also when nobody knows what it cost', async () => {
+    const h = createNestedHarness({ config: LIMITED })
+    await h.startTurn()
+    await h.start('worker-1')
+    await h.service.stop('loop-1', 'now')
+    await vi.waitFor(() => expect(h.row().state).toBe('stopped'))
+    await vi.waitFor(() => expect(h.agents.stopped).toEqual(['worker-1']))
+    h.agents.set('worker-1', { seen: 'idle' })
+    await h.work.refresh('loop-1')
+    const worker = { ...LOOP_AGENT, paneKey: null, chatSessionId: 'worker-1' }
+    expect(h.work.correctionRefusal('worker-1')).toBe('stopped')
+    await expect(h.start('worker-2', worker)).resolves.toContain('has ended')
+
+    // later somebody goes on in the same chat
+    h.state.clock += 60_000
+    await h.work.refresh('loop-1')
+    expect(h.work.correctionRefusal('worker-1')).toBeNull()
+    await expect(h.start('worker-3', worker)).resolves.toBe('free')
+    h.agents.set('worker-1', { seen: 'working', cost: { costUsd: 7, isPartial: false } })
+    for (const _ of [1, 2]) {
+      await h.work.refresh('loop-1', { readsAll: true })
+    }
+    expect(h.work.correctionRefusal('worker-1')).toBeNull()
+    expect(h.work.report('loop-1')).toMatchObject({ working: 0 })
+    expect(h.budget().unmeasured).toContainEqual(expect.objectContaining({ kind: 'nested-run' }))
+  })
+
+  it('stays one agent when the same request is made again in a later iteration', async () => {
+    const h = createNestedHarness({ config: adaptiveLoop() })
+    await h.startTurn()
+    const start = (n: number) =>
+      h.work.begin(
+        pluginStart({
+          payer: { loopId: 'loop-1', n, attempt: 0, raceId: null },
+          isPerson: false,
+          problem: null
+        })
+      )
+    const first = await start(1)
+    if (first.status === 'paid') {
+      first.run.lost()
+    }
+    await expect(start(2)).resolves.toMatchObject({ status: 'paid' })
+    expect(h.nested.sessionsOf('loop-1')).toMatchObject([{ n: 1 }])
+    await h.service.shutdown()
+  })
+
+  it('is never said not to run while nobody knows', async () => {
+    const h = createNestedHarness({ config: LIMITED })
+    await h.startTurn()
+    const cause = h.work.causeOf(LOOP_AGENT)
+    const lost = await h.work.begin(pluginStart(cause))
+    if (lost.status === 'paid') {
+      lost.run.lost()
+    }
+    await h.service.stop('loop-1', 'now')
+    await vi.waitFor(() => expect(h.row().state).toBe('stopped'))
+    await expect(h.work.begin(pluginStart(cause))).rejects.toThrow('may already run')
+    await expect(h.work.begin(pluginStart(cause, 'other'))).resolves.toMatchObject({
+      status: 'refused'
+    })
   })
 
   it('is no business of a Standard loop', async () => {

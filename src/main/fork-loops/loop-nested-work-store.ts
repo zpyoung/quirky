@@ -28,7 +28,9 @@ const AddressSchema = z.object({
   handle: z.string(),
   paneKey: z.string().nullable(),
   workspaceId: z.string(),
-  startedAt: z.string()
+  startedAt: z.string(),
+  /** What it had cost before its loop paid for it. Absent for an agent that started from nothing. */
+  before: z.object({ costUsd: z.number().nullable(), isPartial: z.boolean() }).optional()
 })
 export type NestedAddress = z.infer<typeof AddressSchema>
 
@@ -179,6 +181,15 @@ export class LoopNestedWorkStore {
     return found
   }
 
+  /** The agent that this very request asked for before, in whatever iteration. */
+  sessionAskedBy(loopId: string, origin: NestedOrigin): NestedSession | null {
+    const [found = null] = this.sessions('loop_id = ? AND origin_json = ?', [
+      loopId,
+      JSON.stringify(OriginSchema.parse(origin))
+    ])
+    return found
+  }
+
   sessionsOf(loopId: string): NestedSession[] {
     return this.sessions('loop_id = ?', [loopId])
   }
@@ -203,7 +214,7 @@ export class LoopNestedWorkStore {
           session.n,
           session.attempt,
           session.raceId,
-          JSON.stringify(session.origin),
+          JSON.stringify(OriginSchema.parse(session.origin)),
           session.address && JSON.stringify(session.address),
           session.agent,
           session.model,

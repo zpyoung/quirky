@@ -1,29 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import { chargeDirectStart, noteStarted } from '../../../../../fork-loops/loop-direct-starts'
+import {
+  chargeDirectStart,
+  noteStarted,
+  terminalAddress
+} from '../../../../../fork-loops/loop-direct-starts'
 import type { NestedAddress } from '../../../../../fork-loops/loop-nested-work-store'
-import { chatAssigneeSessionId } from '../../../../orchestration/chat-assignee'
 import type { OrchestrationDb } from '../../../../orchestration/db'
 import type { QuirkyRuntimeService } from '../../../../quirky-runtime'
 import type { RpcContext } from '../../../core'
 import { resolveStructuredWorkerForDispatch } from '../../orchestration-structured-worker-lifecycle'
 import type { startLocalWorker } from './local-worker-start'
 import type { WorkerStartInput } from './worker-start-schema'
-
-function terminalAddress(
-  runtime: QuirkyRuntimeService,
-  handle: string,
-  workspaceId: string
-): NestedAddress {
-  const chat = chatAssigneeSessionId(handle)
-  return {
-    surface: chat ? 'chat' : 'terminal',
-    sessionId: chat ?? handle,
-    handle,
-    paneKey: chat ? null : runtime.getTerminalPaneKey(handle),
-    workspaceId,
-    startedAt: new Date().toISOString()
-  }
-}
 
 /** Where the worker of a Dispatch runs, also after a failed start; null when it never got a place. */
 function workerAddress(
@@ -64,7 +51,7 @@ export async function chargeWorkerStart(
     launchId: orchestrationMutation?.requestId ?? randomUUID(),
     agent: agent ?? 'unknown',
     model: model ?? null,
-    ...(terminal ? { reuses: terminalAddress(runtime, terminal, '') } : {})
+    ...(terminal ? { reuses: terminal } : {})
   })
   return async (start, args) => {
     if (!charge) {

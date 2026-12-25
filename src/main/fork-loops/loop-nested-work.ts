@@ -10,7 +10,7 @@ import type { StoredLoop } from './loop-database'
 import type { LoopDriverRuntime } from './loop-driver-types'
 import { nestedRefusal, nestedRefusalText, type NestedRefusal } from './loop-nested-admission'
 import type { NestedAgents } from './loop-nested-agents'
-import { LoopNestedFollowing } from './loop-nested-following'
+import { isLetGo, LoopNestedFollowing, NOTHING_SPENT } from './loop-nested-following'
 import {
   bindNestedSource,
   dropNestedRun,
@@ -27,7 +27,6 @@ import type {
 import type { LoopStore } from './loop-store'
 
 const PERSON_CALLERS: readonly RpcCallerIdentity['kind'][] = ['desktop', 'paired-device']
-const NEW_SESSION: ProviderSessionCost = { costUsd: 0, isPartial: false }
 
 /** Where a command came from. Everything in it is the caller's claim, so it can only cost it. */
 export type NestedCaller = LoopCaller & { chatSessionId: string | null }
@@ -35,9 +34,11 @@ export type NestedCaller = LoopCaller & { chatSessionId: string | null }
 export function nestedCallerOf(
   context: Parameters<typeof loopCallerOf>[0] & Pick<RpcContext, 'orchestrationCaller'>
 ): NestedCaller {
+  // most methods only carry the chat's claim, which nobody verified
+  const claimed = context.orchestrationCompatibilityEvidence?.agentSessionId
   return {
     ...loopCallerOf(context),
-    chatSessionId: context.orchestrationCaller?.sessionId ?? null
+    chatSessionId: context.orchestrationCaller?.sessionId ?? claimed ?? null
   }
 }
 
@@ -102,6 +103,8 @@ function isOver({ state }: Pick<StoredLoop, 'state'>): boolean {
 export class LoopNestedWork {
   private readonly stopping = new Set<string>()
   private readonly filed = new Set<string>()
+  private wasRead = false
+  private hasWarned = false
   private readonly following: LoopNestedFollowing
 
   constructor(private readonly deps: LoopNestedWorkDeps) {
@@ -133,7 +136,9 @@ export class LoopNestedWork {
     if (!caller.paneKey && !caller.terminalHandle && !caller.chatSessionId) {
       return null
     }
-    this.deps.ensureStarted()
+    if (!this.canRead()) {
+      return null
+    }
     const linked = this.linkTo(caller)
     if (linked) {
       return linked
@@ -188,6 +193,9 @@ export class LoopNestedWork {
     if (cause?.problem) {
       throw new Error(cause.problem)
     }
+    if (!this.canRead()) {
+      return { status: 'free' }
+    }
     const { store, loops, budget } = this.deps
     const leaseId = origin.kind === 'plugin' ? origin.leaseId : null
     const leased =
@@ -210,9 +218,13 @@ export class LoopNestedWork {
       return { status: 'free' }
     }
     await this.following.refresh(loop.id)
-    const before =
-      continues && !linked ? await this.costBefore(continues, start.agent) : NEW_SESSION
-    const opId = linked?.opId ?? nestedOperationId(payer, origin)
+    const joining =
+      continues && !linked
+        ? { ...continues, before: await this.costBefore(continues, start.agent) }
+        : null
+    // asked before, whose outcome nobody learned
+    const earlier = linked ?? store.sessionAskedBy(loop.id, origin)
+    const opId = earlier?.opId ?? nestedOperationId(payer, origin)
     const refusal = budget.update(loop.id, (transaction) => {
       const refused = this.refusalOf(transaction.loop.id)
       if (refused && !isPerson) {
@@ -223,31 +235,32 @@ export class LoopNestedWork {
       }
       if (!linked) {
         recordNestedRun(transaction, opId, payer, this.deps.now())
-        this.saveStarting({ ...start, payer, opId })
+        this.saveStarting({ ...start, payer, opId, address: joining })
       }
       return null
     })
     if (refusal) {
       this.filed.add(opId)
+      if (earlier && !linked && earlier.lastSeen !== 'exited') {
+        throw new Error('Launch outcome unknown: this agent may already run.')
+      }
       return { status: 'refused', reason: nestedRefusalText(refusal, leaseId !== null) }
     }
     const run = { loopId: loop.id, opId }
     this.following.starting(run)
-    return { status: 'paid', run: this.runOf(run, origin, before, linked !== null) }
+    return { status: 'paid', run: this.runOf(run, origin, joining, linked !== null) }
   }
 
   /** Why the agent of this chat may not go on by itself; null for a chat no loop pays for. */
   correctionRefusal(chatSessionId: string): 'stopped' | 'cost-limit' | null {
-    this.deps.ensureStarted()
-    const linked = this.linkTo({ ...NOBODY, chatSessionId })
+    const linked = this.canRead() ? this.linkTo({ ...NOBODY, chatSessionId }) : null
     const refusal = linked && this.refusalOf(linked.loopId, linked.opId)
     return refusal && (refusal === 'ended' || refusal === 'paused' ? 'stopped' : 'cost-limit')
   }
 
   /** Reads what this chat has cost by now, if a loop pays for it. */
   async readChat(chatSessionId: string): Promise<void> {
-    this.deps.ensureStarted()
-    const linked = this.linkTo({ ...NOBODY, chatSessionId })
+    const linked = this.canRead() ? this.linkTo({ ...NOBODY, chatSessionId }) : null
     if (linked) {
       await this.following.refresh(linked.loopId, { readsAll: true })
     }
@@ -308,6 +321,35 @@ export class LoopNestedWork {
     }
   }
 
+  /**
+   * False while this process never could read its loops: none of them runs then, so they hold up
+   * nobody else's work. Once they were read, a failure is an error, because one may run.
+   */
+  private canRead(): boolean {
+    try {
+      this.deps.ensureStarted()
+    } catch (error) {
+      this.warnOnce(error)
+    }
+    try {
+      this.deps.store.openSessions()
+      this.wasRead = true
+    } catch (error) {
+      if (this.wasRead) {
+        throw error
+      }
+      this.warnOnce(error)
+    }
+    return this.wasRead
+  }
+
+  private warnOnce(error: unknown): void {
+    if (!this.hasWarned) {
+      console.warn('[loops] could not be read, so agents they pay for may go uncounted:', error)
+    }
+    this.hasWarned = true
+  }
+
   /** Its own turns are charged as such already. */
   private isOwnAgent(address: NestedAddress, loop: StoredLoop): boolean {
     const { runtime, raceWorkers } = this.deps
@@ -330,8 +372,9 @@ export class LoopNestedWork {
 
   private linkTo(caller: NestedCaller): NestedSession | null {
     return (
-      this.deps.store.openSessions().find(({ address }) => {
-        if (!address) {
+      this.deps.store.openSessions().find((session) => {
+        const { address } = session
+        if (!address || isLetGo(session, this.deps.now())) {
           return false
         }
         const { surface, sessionId, handle, paneKey } = address
@@ -357,13 +400,19 @@ export class LoopNestedWork {
     opId,
     origin,
     agent,
-    model
-  }: NestedStart & { payer: LoopPayer; opId: string }): void {
+    model,
+    address
+  }: NestedStart & {
+    payer: LoopPayer
+    opId: string
+    /** Known before the start only for an agent that is there already. */
+    address: NestedAddress | null
+  }): void {
     const { store, now } = this.deps
     if (store.session(payer.loopId, opId)) {
       store.updateSession(
         { loopId: payer.loopId, opId },
-        { lastSeen: 'starting', stop: null, closedAt: null }
+        { lastSeen: 'starting', stop: null, closedAt: null, ...(address ? { address } : {}) }
       )
       return
     }
@@ -371,7 +420,7 @@ export class LoopNestedWork {
       ...payer,
       opId,
       origin,
-      address: null,
+      address,
       agent,
       model,
       lastSeen: 'starting',
@@ -386,7 +435,7 @@ export class LoopNestedWork {
   private runOf(
     run: Pick<NestedSession, 'loopId' | 'opId'>,
     origin: NestedOrigin,
-    before: ProviderSessionCost,
+    joining: NestedAddress | null,
     isLinked: boolean
   ): NestedRun {
     const { store, budget, agents, changed } = this.deps
@@ -396,15 +445,21 @@ export class LoopNestedWork {
     }
     return {
       started: async (known) => {
-        const found = known ? null : await agents.find(origin).catch(() => null)
+        const placed = joining ?? known
+        const found = placed ? null : await agents.find(origin).catch(() => null)
         const address =
-          known ?? (found !== null && typeof found === 'object' ? found.address : null)
+          placed ?? (found !== null && typeof found === 'object' ? found.address : null)
         const isStopped = budget.update(run.loopId, (transaction) => {
           const session = store.session(run.loopId, run.opId)
           if (session && !isLinked) {
             const source = address && agents.sourceOf({ address, agent: session.agent })
             if (source) {
-              bindNestedSource(transaction, run.opId, source.sourceKey, before)
+              bindNestedSource(
+                transaction,
+                run.opId,
+                source.sourceKey,
+                joining?.before ?? NOTHING_SPENT
+              )
             }
           }
           // whoever started it for a plugin stops it; nobody else does it for a command
@@ -425,8 +480,8 @@ export class LoopNestedWork {
         return !isStopped
       },
       notStarted: () => {
-        // an agent that was there before is looked at again instead
-        if (!store.session(run.loopId, run.opId)?.address) {
+        // an agent that the loop paid for before is looked at again instead
+        if (joining || !store.session(run.loopId, run.opId)?.address) {
           budget.update(run.loopId, (transaction) => {
             store.removeSession(run)
             dropNestedRun(transaction, run.opId)

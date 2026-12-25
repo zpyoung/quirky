@@ -12,6 +12,9 @@ import type {
   NestedSessionPatch
 } from './loop-nested-work-store'
 import type { LoopStore } from './loop-store'
+import type { ProviderSessionCost } from '../usage/provider-session-cost'
+
+export const NOTHING_SPENT: ProviderSessionCost = { costUsd: 0, isPartial: false }
 
 const POLL_MS = 60_000
 /** A terminal's agent names its session within seconds, and nothing can be read before. */
@@ -41,6 +44,18 @@ function isPlaced(session: NestedSession): session is Placed {
 
 function isResting(seen: NestedSeen): boolean {
   return seen === 'idle' || seen === 'exited'
+}
+
+function isAtWork(seen: NestedSeen): boolean {
+  return seen === 'starting' || seen === 'working' || seen === 'waiting'
+}
+
+/**
+ * Whether an agent rested for a while after its loop ended. What it does next isn't the loop's
+ * work, though usage of its earlier work may still arrive.
+ */
+export function isLetGo({ lastSeen, finalSeenAt }: NestedSession, now: number): boolean {
+  return isResting(lastSeen) && finalSeenAt !== null && now - finalSeenAt >= CLOSE_AFTER_MS
 }
 
 function isOver(loop: StoredLoop | null): boolean {
@@ -170,7 +185,18 @@ export class LoopNestedFollowing {
     if (this.isClosed) {
       return
     }
-    seen.forEach(({ session }) => this.bind(session))
+    for (const [opId, { session, seen: now }] of seen) {
+      if (isAtWork(now) && isLetGo(session, this.deps.now())) {
+        store.updateSession(session, { closedAt: this.deps.now() })
+        seen.delete(opId)
+      }
+    }
+    seen.forEach(({ session }) => {
+      // what is only being told to go on may still refuse
+      if (!this.inStart.has(session.opId)) {
+        this.bind(session)
+      }
+    })
     const due = new Set(
       [...seen.values()]
         .filter((each) => readsAll || this.isReadDue(each.session, each.seen))
@@ -231,14 +257,15 @@ export class LoopNestedFollowing {
     }
     const since = this.restingSince.get(opId) ?? this.deps.now()
     this.restingSince.set(opId, since)
-    const wasAtWork = lastSeen === 'working' || lastSeen === 'waiting' || lastSeen === 'starting'
-    return wasAtWork && !isMeasured && this.deps.now() - since < SETTLING_MS ? lastSeen : seen
+    return isAtWork(lastSeen) && !isMeasured && this.deps.now() - since < SETTLING_MS
+      ? lastSeen
+      : seen
   }
 
   /** After its loop ended, an agent is let go once two readings a while apart agree. */
   private closing(session: Placed, seen: NestedSeen, micros: number | null): NestedSessionPatch {
     const now = this.deps.now()
-    if (seen === 'starting' || seen === 'working' || seen === 'waiting') {
+    if (isAtWork(seen)) {
       return { finalMicros: null, finalSeenAt: null }
     }
     if (session.finalSeenAt === null || session.finalMicros !== micros) {
@@ -277,6 +304,9 @@ export class LoopNestedFollowing {
       return
     }
     store.updateSession(session, { address: found.address, lastSeen: 'working' })
+    if (session.stop === 'requested' && isOver(loops.getLoop(session.loopId))) {
+      this.loopEnded(session.loopId)
+    }
   }
 
   /** A new provider session in the same agent is one more source of the same work. */
@@ -294,10 +324,12 @@ export class LoopNestedFollowing {
     const loop = this.deps.loops.getLoop(session.loopId)
     if (loop && !budget.read(loop).state.sources[source.sourceKey]) {
       budget.update(session.loopId, (transaction) =>
-        bindNestedSource(transaction, session.opId, source.sourceKey, {
-          costUsd: 0,
-          isPartial: false
-        })
+        bindNestedSource(
+          transaction,
+          session.opId,
+          source.sourceKey,
+          session.address.before ?? NOTHING_SPENT
+        )
       )
     }
   }

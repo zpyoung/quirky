@@ -3,9 +3,10 @@ import type { ProviderSessionCost } from '../usage/provider-session-cost'
 import { LoopBudgetStore } from './loop-budget-store'
 import { budgetOf } from './loop-budget.test-support'
 import type { LoopCaller } from './loop-caller'
+import type { LoopDatabase } from './loop-database'
 import { createHarness } from './loop-driver.test-support'
 import { chatSourceKey, type FoundStart, type NestedAgents } from './loop-nested-agents'
-import { LoopNestedWork, type NestedCaller } from './loop-nested-work'
+import { LoopNestedWork, type LoopNestedWorkDeps, type NestedCaller } from './loop-nested-work'
 import {
   LoopNestedWorkStore,
   type NestedAddress,
@@ -13,6 +14,7 @@ import {
   type NestedSeen
 } from './loop-nested-work-store'
 import { LoopService } from './loop-service'
+import { LoopStore } from './loop-store'
 
 export const DESKTOP: LoopCaller = { kind: 'desktop', paneKey: null, terminalHandle: null }
 export const LOOP_AGENT: NestedCaller = {
@@ -84,18 +86,18 @@ export function createNestedHarness(
   })
   const now = (): number => h.state.clock
   const store = new LoopNestedWorkStore(h.database)
-  const work = new LoopNestedWork({
-    ensureStarted: () => {},
-    loops: h.store,
-    store,
-    budget: new LoopBudgetStore(h.database, now),
-    ledger: h.ledger,
-    agents,
-    raceWorkers: () => [],
-    runtime: h.runtime,
-    changed: () => {},
-    now
-  })
+  const workWith = (parts: Pick<LoopNestedWorkDeps, 'loops' | 'store' | 'budget'>) =>
+    new LoopNestedWork({
+      ensureStarted: () => {},
+      ...parts,
+      ledger: h.ledger,
+      agents,
+      raceWorkers: () => [],
+      runtime: h.runtime,
+      changed: () => {},
+      now
+    })
+  const work = workWith({ loops: h.store, store, budget: new LoopBudgetStore(h.database, now) })
   h.deps.nestedWork = work
   const service = new LoopService({
     store: h.store,
@@ -108,6 +110,13 @@ export function createNestedHarness(
     ...h,
     agents,
     work,
+    /** The same host, whose loops are kept in another database. */
+    workOver: (database: LoopDatabase) =>
+      workWith({
+        loops: new LoopStore(database, now),
+        store: new LoopNestedWorkStore(database),
+        budget: new LoopBudgetStore(database, now)
+      }),
     nested: store,
     service,
     budget: () => budgetOf(h),

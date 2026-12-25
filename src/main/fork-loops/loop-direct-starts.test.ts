@@ -11,7 +11,10 @@ import {
   runtimeStub,
   setAgentLaunchRecordStore
 } from '../runtime/rpc/methods/agent-launch.test-fixture'
-import { bindLoopNestedWork } from '../runtime/rpc/methods/fork-loops/service-binding'
+import {
+  bindLoopNestedWork,
+  loopCallerFor
+} from '../runtime/rpc/methods/fork-loops/service-binding'
 import { createOrchestrationWorkerReleaseHarness } from '../runtime/rpc/methods/orchestration/worker/worker-release.test-support'
 import { adaptiveLoop } from './loop-budget.test-support'
 import { closeHarnessDatabases } from './loop-driver.test-support'
@@ -37,13 +40,20 @@ describe('an agent that a loop agent launches with a command', () => {
     await Promise.all(folders.splice(0).map((each) => rm(each, { recursive: true, force: true })))
   })
 
-  /** A host with loops, called from the terminal of the loop's agent. */
-  async function launcher() {
+  /** A host with loops, called from the terminal of the loop's agent unless `evidence` differs. */
+  async function launcher(
+    evidence: RpcContext['orchestrationCompatibilityEvidence'] = {
+      paneKey: LOOP_AGENT.paneKey ?? undefined
+    }
+  ) {
     const h = await runningLoop()
     const folder = await mkdtemp(join(tmpdir(), 'quirky-loop-launch-'))
     folders.push(folder)
     setAgentLaunchRecordStore(await openTestAgentSessionRecordStore(folder))
-    const stub = runtimeStub({ terminalPaneKey: 'tab-9:leaf-9' })
+    const stub = {
+      ...runtimeStub({ terminalPaneKey: 'tab-9:leaf-9' }),
+      getTerminalPaneKey: (handle: string) => (handle === 'term-0' ? LOOP_AGENT.paneKey : null)
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements every runtime method reached by agent.launch.
     const runtime = stub as unknown as QuirkyRuntimeService
     bindLoopNestedWork(runtime, h.work)
@@ -51,19 +61,21 @@ describe('an agent that a loop agent launches with a command', () => {
     const context = {
       runtime,
       caller: { kind: 'local-cli' },
-      orchestrationCompatibilityEvidence: { paneKey: LOOP_AGENT.paneKey }
+      orchestrationCompatibilityEvidence: evidence
     } as RpcContext
     const replay = methodNamed(AGENT_LAUNCH_METHODS, 'agent.launchReplay')
     const legacy = methodNamed(AGENT_LAUNCH_METHODS, 'agent.launch')
     return {
       h,
       stub,
-      launch: (id: number) =>
+      context,
+      launch: (id: number, options: { reuseTerminal?: { handle: string } } = {}) =>
         replay.handler(
           replay.params.parse({
             agent: 'claude',
             target: EXISTING,
             surface: 'terminal',
+            ...options,
             operationId: `${Date.now()}-${String(id).padStart(32, '0')}`
           }),
           context
@@ -108,6 +120,30 @@ describe('an agent that a loop agent launches with a command', () => {
     await expect(launch(2)).rejects.toThrow()
     expect(h.work.report('loop-1')).toMatchObject({ unverified: 1 })
     await h.service.shutdown()
+  })
+
+  it('counts it for a chat too, which only its session ID names', async () => {
+    const { h, context, launch, launchWithoutId } = await launcher({ agentSessionId: 'worker-1' })
+    expect(loopCallerFor(context).startedFor).toBeUndefined()
+    await h.start('worker-1')
+    expect(loopCallerFor(context)).toMatchObject({ startedFor: 'loop-1' })
+    await launch(1)
+    await launchWithoutId()
+    expect(h.nested.sessionsOf('loop-1')).toHaveLength(3)
+    await h.service.shutdown()
+  })
+
+  it('takes no terminal that was there before for an agent it started', async () => {
+    const { h, launch } = await launcher()
+    // the loop's own, and one that a person opened
+    await launch(1, { reuseTerminal: { handle: 'term-0' } })
+    await launch(2, { reuseTerminal: { handle: 'term-mine' } })
+    expect(h.nested.sessionsOf('loop-1')).toEqual([])
+    await launch(3)
+    await launch(4, { reuseTerminal: { handle: 'term_1' } })
+    expect(h.nested.sessionsOf('loop-1')).toHaveLength(1)
+    await h.service.stop('loop-1', 'now')
+    await vi.waitFor(() => expect(h.agents.stopped).toEqual(['term_1']))
   })
 
   it('counts an orchestration worker the same way', async () => {
