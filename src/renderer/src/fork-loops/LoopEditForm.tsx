@@ -469,6 +469,7 @@ export function LoopEditForm({
               idPrefix={idPrefix}
               hostHasBudget={support.budget}
               showCost={showCost}
+              hasCheckpoints={baseline.config.checkpoints !== undefined}
             />
           ) : null}
         </CollapsibleContent>

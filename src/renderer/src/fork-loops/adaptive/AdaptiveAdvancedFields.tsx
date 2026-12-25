@@ -9,8 +9,14 @@ export function AdaptiveAdvancedFields({
   update,
   idPrefix,
   hostHasBudget,
-  showCost
-}: GoalFieldsProps & { hostHasBudget: boolean; showCost: boolean }): React.JSX.Element {
+  showCost,
+  hasCheckpoints = false
+}: GoalFieldsProps & {
+  hostHasBudget: boolean
+  showCost: boolean
+  /** The loop already has a policy for restoring files, which this form can't show or change. */
+  hasCheckpoints?: boolean
+}): React.JSX.Element {
   const measuresNumber = draft.goal !== 'complete'
   const aboveZero = translate('fork.loops.adaptive.error.aboveZero', 'Enter a number above 0.')
   const reserveLabel = translate(
@@ -128,13 +134,15 @@ export function AdaptiveAdvancedFields({
           'Not available yet. The loop always uses the agent you chose.'
         )}
       />
-      <UnavailableSettingRow
-        label={translate('fork.loops.adaptive.advanced.recovery', 'Restore files or start over')}
-        reason={translate(
-          'fork.loops.adaptive.advanced.recoveryReason',
-          "Not available yet. A loop you set up here won't go back to an earlier result."
-        )}
-      />
+      {hasCheckpoints ? null : (
+        <UnavailableSettingRow
+          label={translate('fork.loops.adaptive.advanced.recovery', 'Restore files or start over')}
+          reason={translate(
+            'fork.loops.adaptive.advanced.recoveryReason',
+            "Not available yet. A loop you set up here won't go back to an earlier result."
+          )}
+        />
+      )}
     </div>
   )
 }
