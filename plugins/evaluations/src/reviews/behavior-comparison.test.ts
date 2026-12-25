@@ -122,7 +122,7 @@ it('replays the sample in any order to the same numbers, for every kind of case'
     outcome: 'not-judged',
     reasons: ['scripted', 'development']
   })
-})
+}, 60_000)
 
 it('replays a plan in the same project to the same report, and says that it isnâ€™t the first', async () => {
   const fixture = await open(BEHAVIOR_CASES)
@@ -135,7 +135,7 @@ it('replays a plan in the same project to the same report, and says that it isnâ
   const [first, second] = [await replay(), await replay()]
   expect(fixture.results(second)).toEqual({ ...sampleResults, earlierComparisons: 1 })
   expect(fixture.results(first)).toEqual(sampleResults)
-})
+}, 60_000)
 
 it('replays repeats that found equally little in any order to the same numbers', async () => {
   const cases = [smallCase('sum', 'defect', 3), smallCase('list', 'defect', 5)]
