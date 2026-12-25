@@ -279,6 +279,20 @@ export function applyTerminalQuickCommandMutation(
   return commands.map((command, index) => (index === existingIndex ? mutation.command : command))
 }
 
+// Why: normalization silently drops commands past the cap, so a save must refuse the add first.
+export function assertTerminalQuickCommandMutationWithinLimit(
+  commands: readonly TerminalQuickCommand[],
+  mutation: TerminalQuickCommandMutation
+): void {
+  if (
+    mutation.type === 'upsert' &&
+    !commands.some((command) => command.id === mutation.command.id) &&
+    commands.length >= MAX_QUICK_COMMANDS
+  ) {
+    throw new Error('Quick command limit reached')
+  }
+}
+
 export function buildTerminalQuickCommandInput(command: TerminalCommandQuickCommand): string {
   return command.appendEnter ? `${command.command}\r` : command.command
 }
