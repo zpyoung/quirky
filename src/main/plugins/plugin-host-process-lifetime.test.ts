@@ -224,7 +224,10 @@ describe('admitted plugin host calls', () => {
           inspect: vi.fn(),
           readFile: vi.fn(),
           writeFile: vi.fn(),
-          copyFile: vi.fn()
+          copyFile: vi.fn(),
+          createBareWorktree: vi.fn(),
+          discardPreview: vi.fn(),
+          discardWorktree: vi.fn()
         },
         sessions: {
           launch: (params) => {
@@ -237,6 +240,9 @@ describe('admitted plugin host calls', () => {
             })
             return response.promise.then((value) => sessionLaunchResult.parse(value))
           },
+          receipt: vi.fn(),
+          draftLoop: vi.fn(),
+          loopStart: vi.fn(),
           stop: vi.fn(),
           inspect: vi.fn(),
           setTitle: vi.fn(),
@@ -472,7 +478,10 @@ describe('admitted plugin host calls', () => {
     ['paired-device', 'languageNavigation.query'],
     ['plugin', 'languageNavigation.query'],
     ['paired-device', 'reviewNotes.add'],
-    ['plugin', 'reviewNotes.status']
+    ['plugin', 'reviewNotes.status'],
+    ['paired-device', 'approvedRequirements.read'],
+    ['plugin', 'approvedRequirements.list'],
+    ['paired-device', 'workspaceTabs.find']
   ] as const)('lets a %s caller use %s only while its command runs', async (kind, method) => {
     const child = new FakeChild()
     const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
@@ -497,7 +506,9 @@ describe('admitted plugin host calls', () => {
           liveResources: 1,
           fileReferences: 1,
           languageNavigation: 1,
-          reviewNotes: 1
+          reviewNotes: 1,
+          approvedRequirements: 1,
+          workspaceTabs: 1
         }
       },
       executeHostCall: async (_method, _params, scope) => {
@@ -531,6 +542,53 @@ describe('admitted plugin host calls', () => {
       ok: false,
       error: 'Error: stale_generation'
     })
+    worker.kill()
+  })
+
+  it.each([
+    ['desktop', 'set', ['find', 'open', 'startTerminal']],
+    ['desktop', 'look', ['find']],
+    ['paired-device', 'set', ['find']],
+    ['local-cli', 'set', []],
+    ['plugin', 'set', []]
+  ] as const)('lets a %s caller of "%s" use the tabs of a workspace for %s', async (...given) => {
+    const [kind, command, allowed] = given
+    const child = new FakeChild()
+    const activationId = '8af5c05e-8750-4314-bfc0-9269cd1e4542'
+    const commands = ['set', 'look']
+    const executeHostCall = vi.fn(async (_method: string) => ({ ok: true as const, value: null }))
+    const ready = start(child, {
+      prepare: {
+        activationId,
+        commands,
+        events: [],
+        contracts: { workspaceTabs: 1 },
+        readOnly: ['look']
+      },
+      executeHostCall
+    })
+    child.emit('message', { type: 'ready', activationId, commands })
+    const worker = await ready
+    const projectKey = 'project:service'
+    const running = worker.invokeCommand(
+      command,
+      {},
+      { kind, subject: 'owner', projectKeys: [projectKey] }
+    )
+    for (const method of ['find', 'open', 'startTerminal']) {
+      child.emit('message', {
+        type: 'hostCall',
+        callId: 10,
+        invocationId: 0,
+        method: `workspaceTabs.${method}`,
+        params: { projectKey }
+      })
+    }
+    expect(executeHostCall.mock.calls.map(([method]) => method)).toEqual(
+      allowed.map((method) => `workspaceTabs.${method}`)
+    )
+    child.emit('message', { type: 'commandResult', callId: 0, ok: true })
+    await running
     worker.kill()
   })
 

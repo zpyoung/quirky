@@ -15,7 +15,7 @@ const observation = {
 it('reports a zero as zero and a counter the fixture never read as not counted', () => {
   const summary = summarizeRecoveryObservations(`${JSON.stringify(observation)}\n`, reference)
   expect(summary).toContain(
-    '| plugin job | plugin project store | after intent | host | not counted | 1 | 0 | not counted | not counted | not counted | held as unknown, nothing started |'
+    '| plugin job | plugin project store | after intent | host | not counted | 1 | 0 | not counted | not counted | not counted | not counted | not counted | held as unknown, nothing started |'
   )
 })
 

@@ -4,7 +4,12 @@ import { stageUsesHandoffs } from '../domain/stage-sides'
 import type { PipelineEngine } from '../engine/pipeline-engine'
 import type { PipelineRunRecord } from '../engine/run-state'
 import type { PipelineRunStore } from '../engine/run-store'
-import { STAGE_LAUNCH, unresolvedStageLaunch } from '../engine/stage-launch-intent'
+import {
+  mayHaveUnheardAgent,
+  STAGE_LAUNCH,
+  startHoldingNextAgent,
+  unresolvedStageLaunch
+} from '../engine/stage-launch-intent'
 import { oneOffStageAgentRole } from './one-off-stage-launch'
 
 export const UNCONFIRMED_LAUNCH =
@@ -26,7 +31,7 @@ export function oneOffLaunchState(
     return null
   }
   if (run.status !== 'running' || !stage || !state) {
-    return run.status === 'stopped' && stage && unresolvedStageLaunch(runs, run, stage.id)
+    return run.status === 'stopped' && mayHaveUnheardAgent(runs, run)
       ? { state: 'saved', reason: STOPPED_UNCONFIRMED }
       : { state: 'saved' }
   }
@@ -39,6 +44,9 @@ export function oneOffLaunchState(
       : { state: 'pending', ...at }
   }
   if (oneOffStageAgentRole(run, stage)) {
+    if (startHoldingNextAgent(runs, run)) {
+      return { state: 'unknown', reason: UNCONFIRMED_LAUNCH }
+    }
     const failed = runs.findStageEffect(run.projectKey, STAGE_LAUNCH, key, ['failed'])
     const parsed = refusal.safeParse(failed?.result)
     // an agent is due, so with nothing saved yet it is still on its way.

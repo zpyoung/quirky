@@ -41,6 +41,12 @@ export const measuredEffectSchema = z.strictObject({
   noWorse: z.boolean()
 })
 
+/**
+ * `launched` trials ran under Quirky's control. For `recorded` ones it only ran the checks: a person
+ * says what they cost and whether each had a new session, so they can't put a change into live use.
+ */
+export const trialOriginSchema = z.enum(['launched', 'recorded'])
+
 /** One candidate against one baseline. It says what was measured and approves nothing. */
 export const evaluationVerdictSchema = z.strictObject({
   version: z.literal(1),
@@ -51,6 +57,7 @@ export const evaluationVerdictSchema = z.strictObject({
   shortlistDigest: sha256Schema.nullable(),
   basis: evidenceBasisSchema,
   nature: z.enum(['measured', 'simulated']),
+  origin: trialOriginSchema,
   outcome: z.enum(['eligible', 'rejected', 'inconclusive']),
   candidate: armResultSchema,
   baseline: armResultSchema,

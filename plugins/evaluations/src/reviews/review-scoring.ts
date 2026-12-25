@@ -15,6 +15,8 @@ export type Judged = {
 export type ScoredCase = {
   taskId: string
   label: CaseFacts['label']
+  taskClass?: CaseFacts['taskClass']
+  risk?: CaseFacts['risk']
   /** Confirmed defects, also those that a ruling added. */
   defects: { id: string; severity: Severity; known: boolean }[]
 }

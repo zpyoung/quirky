@@ -22,6 +22,7 @@ export function createClaudeSessionJournalTranslator(
     ? createClaudeJournalTranslator({
         sink,
         account: () => attempt.account,
+        startedFromEarlierConversation: () => attempt.startedFromEarlierConversation === true,
         fallbackIdPrefix,
         onBackgroundTaskJournalFailure: createClaudeJournalFailureHandler(failure),
         bindPromptItemId: (itemId, promptKey) =>

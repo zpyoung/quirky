@@ -5,25 +5,23 @@ import {
   panelMessages,
   registerView
 } from '@quirky/plugin-sdk/panel'
-import { datasetsPanel } from './datasets-panel.js'
+import { decisionReasons } from './decision-reasons.js'
 import { el } from './element.js'
-import { outcomesPanel } from './outcomes-panel.js'
 import { filterFields, overviewResults } from './overview-view.js'
-import { reviewersPanel } from './reviewers-panel.js'
 import { runResults } from './run-view.js'
 import { runValues } from './run-values.js'
-import outcomeTexts from './translations-outcomes.json'
-import verificationTexts from './translations-verification.json'
+import { SECTIONS, SHARED_TEXTS } from './section-registry.js'
 import runTexts from './translations.json'
 
 const FOLLOW_MS = 30_000
 const CONTINUE_MS = 1000
 const PAGE = 25
 
+const allTexts = [runTexts, ...SHARED_TEXTS, ...SECTIONS.flatMap(({ texts }) => texts)]
 const catalogs = Object.fromEntries(
   Object.keys(runTexts).map((name) => [
     name,
-    { ...runTexts[name], ...outcomeTexts[name], ...verificationTexts[name] }
+    Object.assign({}, ...allTexts.map((texts) => texts[name]))
   ])
 )
 const { t, language } = panelMessages(catalogs, document.documentElement.lang || navigator.language)
@@ -40,7 +38,7 @@ const state = {
   projects: [],
   canManage: false,
   projectKey: '',
-  /** @type {'runs' | 'outcomes' | 'datasets' | 'reviewers'} */
+  /** `runs` or the ID of a registered section. */
   section: 'runs',
   filter: {},
   limit: PAGE,
@@ -64,9 +62,7 @@ refresh.textContent = t('refresh')
 sections.setAttribute('aria-label', t('sections'))
 const names = {
   runs: t('overview'),
-  outcomes: t('outcomes.tab'),
-  datasets: t('datasets'),
-  reviewers: t('reviewers')
+  ...Object.fromEntries(SECTIONS.map(({ id, nameKey }) => [id, t(nameKey)]))
 }
 const tabs = Object.entries(names).map(([section, name]) => {
   const tab = el('button', { type: 'button', onclick: () => openSection(section) }, name)
@@ -169,6 +165,7 @@ function draw(nodes, focus) {
 const parts = {
   t,
   has,
+  ...decisionReasons({ t, has }),
   language,
   values,
   state,
@@ -179,18 +176,22 @@ const parts = {
     state.section = 'runs'
     navigate({ runId }, 'heading')
   },
-  openCase: (caseKey) => openSection('datasets', { caseKey })
+  openCase: (caseKey) => openSection('datasets', { caseKey }),
+  openExperiment: (experimentId) => openSection('experiments', { experimentId }),
+  openSearch: (searchId) => openSection('experiments', { searchId }),
+  openChange: (proposalId) => openSection('improvements', { proposalId })
 }
-const datasets = datasetsPanel(parts)
-const outcomes = outcomesPanel(parts)
-const reviewers = reviewersPanel(parts)
 /** These redraw only after their own work. Nothing else changes them while they are open. */
-const editors = { datasets, outcomes, reviewers }
+const editors = Object.fromEntries(SECTIONS.map(({ id, panel }) => [id, panel(parts)]))
+
+function resetEditors(section, opened) {
+  for (const [id, editor] of Object.entries(editors)) {
+    editor.reset(id === section ? opened : undefined)
+  }
+}
 
 function openSection(section, opened) {
-  datasets.reset(opened)
-  outcomes.reset()
-  reviewers.reset()
+  resetEditors(section, opened)
   shown = ''
   navigate({ section, runId: null }, opened ? 'heading' : undefined)
 }
@@ -327,9 +328,7 @@ function select(projectKey, saved = {}) {
     limit: PAGE,
     confirmingDelete: false
   })
-  datasets.reset()
-  outcomes.reset()
-  reviewers.reset()
+  resetEditors()
   scope.value = projectKey
   shown = ''
   filters = filterFields({
@@ -361,19 +360,21 @@ const ready = invoke('panel.projects', {}).then(({ projects, canManage }) => {
     return
   }
   if (!state.projectKey) {
-    select(projects[0].key)
+    // Someone may have opened a section while the projects were loading.
+    select(projects[0].key, { section: state.section })
   }
 }, explain)
 
 scope.addEventListener('change', () => select(scope.value))
 refresh.addEventListener('click', () => {
-  if (state.section === 'datasets' || state.section === 'reviewers') {
+  const editor = editors[state.section]
+  if (editor && !editor.refresh) {
     show().catch(explain)
     return
   }
   say(t('reading'))
-  if (state.section === 'outcomes') {
-    outcomes.refresh().catch(explain)
+  if (editor) {
+    editor.refresh().catch(explain)
     return
   }
   void follow(true)
@@ -384,7 +385,9 @@ document.addEventListener('visibilitychange', () => {
   }
 })
 onPanelShown(() => follow())
-onPanelSlot(({ projectKey }) => ready.then(() => projectKey && select(projectKey)))
+onPanelSlot(({ projectKey }) =>
+  ready.then(() => projectKey && select(projectKey, { section: state.section }))
+)
 registerView(
   1,
   () => ({

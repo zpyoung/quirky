@@ -9,7 +9,7 @@ import {
   PAIRED_DEVICE,
   type PluginRecoveryHost
 } from './plugin-recovery-host'
-import { PLUGINS } from './plugin-worker-bundles'
+import { SCHEDULED_PLUGINS } from './plugin-worker-bundles'
 import { readRuns, readWorkstreams } from './work-counters'
 import type { PluginCaller } from '../../../src/shared/plugins/plugin-host-protocol'
 
@@ -110,7 +110,7 @@ export async function runIssuesJob(host: PluginRecoveryHost): Promise<void> {
 export async function runBackgroundWork(host: PluginRecoveryHost): Promise<void> {
   for (let pass = 0; pass < 2; pass += 1) {
     host.advance(61_000)
-    for (const name of PLUGINS) {
+    for (const name of SCHEDULED_PLUGINS) {
       if (!(await host.runJob(name))) {
         throw new Error(`The ${name} job was not due`)
       }

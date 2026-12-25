@@ -1,4 +1,4 @@
-/** Not in the shipped migrations yet, so only tests create these tables. */
+/** Version 6 in `MIGRATIONS`, so never edit it once it has shipped. */
 export const RECORDS_SCHEMA = `
 -- Never updated. Frozen plans, verdicts, objectives, artifacts, shortlists, deployments, frontiers.
 CREATE TABLE evaluation_documents (

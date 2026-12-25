@@ -49,6 +49,8 @@ export type ClaudeJournalTranslatorDeps = {
   fallbackIdPrefix?: string
   onBackgroundTaskJournalFailure?: (error: Error) => void
   account?: () => AgentSessionAccountKind | undefined
+  /** Whether Claude's running cost also counts a conversation from before this chat. */
+  startedFromEarlierConversation?: () => boolean
 }
 
 export function createClaudeJournalTranslator(
@@ -83,7 +85,11 @@ export function createClaudeJournalTranslator(
     },
     onOpen: () => context.markActivity()
   })
-  const context = new ClaudeContextFacts(turn, deps.sink)
+  const context = new ClaudeContextFacts(
+    turn,
+    deps.sink,
+    deps.startedFromEarlierConversation ?? (() => false)
+  )
   const compactions = new ClaudeCompactionNotices(turn, deps.sink)
   const fallbackId = deps.fallbackIdPrefix ?? 'acquisition'
   const providerFallback = createClaudeProviderFrameFallback(deps.sink, fallbackId, turnScope)

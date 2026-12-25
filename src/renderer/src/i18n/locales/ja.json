@@ -11480,7 +11480,9 @@
             "eventsSubscribe": "ワークツリーが作成または削除され、Agent ステータスが変更されたときに通知を受ける",
             "settingsOwn": "プラグインの独自設定を読み取りおよび変更",
             "agentHarnessRun": "許可した後、このコンピュータでプログラムを実行するチャット Agent を追加します",
-            "chatViewAppCode": "許可した後、Quirkyアプリのコードとしてフルアクセスで実行されるチャットビューを追加します"
+            "chatViewAppCode": "許可した後、Quirkyアプリのコードとしてフルアクセスで実行されるチャットビューを追加します",
+            "approvedRequirementsRead": "承認済みプロジェクトの目標について、あなたが承認した要件を読み取ります。要件には、あなたが渡した概要や計画の全文が含まれることがあります。未承認の提案を見ることはなく、変更や承認もできません",
+            "workspaceTabsOpen": "あなたが求めたときに、承認済みプロジェクトのワークスペースでファイルやページを探して開き、空のターミナルを起動します。タブを閉じたり、コマンドを実行したりすることはできません"
           },
           "decisionFailed": "権限の選択を保存できませんでした。再試行してください。"
         },
@@ -19839,6 +19841,7 @@
         "cancel": "キャンセル",
         "exportContextDraft": "{{lead}} と {{peer}} の議論: {{topic}}",
         "exportOpenPointsDraft": "未解決:",
+        "usageEstimatedCost": "約 {{cost}}",
         "usageThousands": "{{n}}k トークン",
         "usageTokens": "{{n}} トークン",
         "failRateLimited": "レート制限中",

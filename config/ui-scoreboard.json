@@ -23,6 +23,17 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "pi-bolt-undo-cost-and-claims",
+      "sourceSha": "1701cbe851df45c40cf79cb232245459f40596bc",
+      "runId": 51828397653,
+      "specs": [
+        "tests/e2e/plugin-agent-turn-changes.spec.ts",
+        "tests/e2e/plugin-agent-chat.spec.ts",
+        "tests/e2e/native-chat-checklist.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "plugin-catalog-recovery",
       "sourceSha": "1e850b9c3b624abc8382f5116419dc0b8d2a3eed",
       "runId": 51497984996,
@@ -1532,6 +1543,18 @@
       "artifacts": ["appearance-screenshots"]
     },
     {
+      "id": "waiting-runs-and-repeated-checks",
+      "sourceSha": "0b33d9cbb79f80934c582047c65fe64b2fd304cd",
+      "runId": 51822872577,
+      "specs": [
+        "tests/e2e/pipeline-run-recovery.spec.ts",
+        "tests/e2e/pipeline-launch.spec.ts",
+        "tests/e2e/headless-runtime-plugin-panel.spec.ts",
+        "tests/e2e/paired-live-run.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
       "id": "pi-bolt-live-cards",
       "sourceSha": "e98d1c0f5110b3c1c05897d6e38b10de8bd6f188",
       "runId": 51780569364,
@@ -1560,6 +1583,72 @@
         "tests/e2e/review-behavior.spec.ts",
         "tests/e2e/system-explorer-comparison.spec.ts",
         "tests/e2e/turn-behavior-review.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "consult-estimated-cost",
+      "sourceSha": "332afa4435e308ed949cbae1d557795eb7871b21",
+      "runId": 51796506211,
+      "specs": ["tests/e2e/consult-issue-export.spec.ts", "tests/e2e/native-chat-reply.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "system-explorer-requirements",
+      "sourceSha": "33cb388927dcb2125f6a05ceea9df38bc4cea307",
+      "runId": 51812944757,
+      "specs": ["tests/e2e/system-explorer-requirements.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "project-resources-start-work",
+      "sourceSha": "33cb388927dcb2125f6a05ceea9df38bc4cea307",
+      "runId": 51812944757,
+      "specs": [
+        "tests/e2e/project-resources-start.spec.ts",
+        "tests/e2e/project-resources-paired.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "project-resources-workspace-presets",
+      "sourceSha": "33cb388927dcb2125f6a05ceea9df38bc4cea307",
+      "runId": 51812944757,
+      "specs": [
+        "tests/e2e/project-resources-presets.spec.ts",
+        "tests/e2e/project-resources-preset-retries.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "behavior-list-labels",
+      "sourceSha": "33cb388927dcb2125f6a05ceea9df38bc4cea307",
+      "runId": 51812944757,
+      "specs": [
+        "tests/e2e/review-behavior.spec.ts",
+        "tests/e2e/turn-behavior-review.spec.ts",
+        "tests/e2e/system-explorer-comparison.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-experiments",
+      "sourceSha": "487728e966fe219a927549be474cea038cb229d7",
+      "runId": 51822110551,
+      "specs": [
+        "tests/e2e/evaluations-experiments.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-searches",
+      "sourceSha": "5d814de90ea51777f87c73839f3e37af53e96745",
+      "runId": 51831360917,
+      "specs": [
+        "tests/e2e/evaluations-searches.spec.ts",
+        "tests/e2e/evaluations-experiments.spec.ts",
+        "tests/e2e/packaged-evaluations.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
     }

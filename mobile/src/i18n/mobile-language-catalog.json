@@ -3303,6 +3303,13 @@
     "ko": "프로젝트 지식 · 검토할 항목 {{number}}개",
     "zh": "项目知识 · {{number}} 条待审核"
   },
+  "host.plugins.reconnecting": {
+    "es": "Reconectando con este host. El panel puede no estar al día.",
+    "fr": "Reconnexion à cet hôte. Le panneau n’est peut-être pas à jour.",
+    "ja": "このホストに再接続しています。パネルは最新でない可能性があります。",
+    "ko": "이 호스트에 다시 연결하는 중입니다. 패널이 최신 상태가 아닐 수 있습니다.",
+    "zh": "正在重新连接此主机。面板内容可能已过时。"
+  },
   "host.plugins.reopen": {
     "es": "Abrir de nuevo",
     "fr": "Rouvrir",

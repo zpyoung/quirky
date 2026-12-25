@@ -7,6 +7,7 @@ import {
   type AgentUsageSample,
   type AgentUsageSessionResult
 } from '../../shared/plugins/agent-usage'
+import { isCompleteQuality } from '../../packages/plugin-sdk/budget-reservations'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 
 export type AgentUsagePort = {
@@ -80,7 +81,7 @@ export async function readScopedAgentUsageSession(
   const coverage =
     samples.length === 0
       ? 'unavailable'
-      : samples.every((item) => item.quality === 'reported')
+      : samples.every(({ quality }) => isCompleteQuality(quality))
         ? 'complete'
         : 'partial'
   return agentUsageSessionResult.parse({

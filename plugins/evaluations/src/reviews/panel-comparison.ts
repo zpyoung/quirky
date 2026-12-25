@@ -1,4 +1,6 @@
 import { HOLDOUT_FLOOR } from '../dataset/family-partitions'
+import { descriptiveMeanInterval, type DescriptiveInterval } from '../evidence/mean-interval'
+import { averageRange, exactRange, UNKNOWN_RANGE, type UnitRange } from '../evidence/unit-range'
 import { costPerSuccess, type CostPerSuccess } from '../outcomes/outcome-report'
 import { estimateShare, type ShareEstimate } from '../verification/share-interval'
 import {
@@ -24,6 +26,26 @@ type PanelQuality = {
   falseAlarms: number
   spend: SpendTotal
 }
+type Amount = Pick<DescriptiveInterval, 'estimate' | 'low' | 'high' | 'units' | 'exactUnits'>
+type AddedPerRound = {
+  /**
+   * What the added reviewer cost in a round that everyone completed, averaged by issue family. Null
+   * without a known charge, or with charges in several currencies.
+   */
+  cost: (Amount & { currency: string }) | null
+  timeMs: Amount
+}
+type PanelGroup = {
+  /** Null when nobody recorded it. */
+  taskClass: NonNullable<ScoredCase['taskClass']> | null
+  risk: NonNullable<ScoredCase['risk']> | null
+  counts: PanelComparison['counts']
+  smaller: Pick<PanelQuality, 'recall' | 'falseAlarms'>
+  larger: Pick<PanelQuality, 'recall' | 'falseAlarms'>
+  onlyAdded: ShareEstimate
+  perRound: AddedPerRound
+  doubts: PanelDoubt[]
+}
 export type PanelComparison = {
   smallerIds: string[]
   addedId: string
@@ -38,10 +60,15 @@ export type PanelComparison = {
     /** Of the defects compared, those that only the added reviewer ever caught. */
     onlyAdded: ShareEstimate
     perCatch: CostPerSuccess
+    perRound: AddedPerRound
   }
   /** With any of these, neither panel can be called better. */
   doubts: PanelDoubt[]
+  /** The same for each kind of work and its risk, because an average can hide a loss in one. */
+  groups: PanelGroup[]
 }
+type PanelCase = ScoredCase & { family: string }
+type PanelResult = Omit<PanelComparison, 'groups'>
 
 const PANEL = 'panel'
 const roundOf = ({ taskId, repeat }: ScoredReview) => `${taskId}\0${repeat}`
@@ -72,14 +99,85 @@ function joinReviewers(
   })
 }
 
+/** One value for each issue family, because repeats and variants of one issue aren't independent. */
+function meanByFamily(rounds: readonly { family: string; range: UnitRange }[]): Amount {
+  const families = [...Map.groupBy(rounds, ({ family }) => family).values()]
+  const { method: _, ...amount } = descriptiveMeanInterval(
+    families.map((family) => averageRange(family.map(({ range }) => range))),
+    0.025
+  )
+  return amount
+}
+
+function addedPerRound(
+  cases: ReadonlyMap<string, PanelCase>,
+  rounds: readonly ScoredReview[]
+): AddedPerRound {
+  const amounts = (rangeOf: (review: ScoredReview) => UnitRange) =>
+    rounds.map((review) => ({
+      family: cases.get(review.taskId)?.family ?? review.taskId,
+      range: rangeOf(review)
+    }))
+  const currencies = new Set(rounds.flatMap(({ spend }) => spend?.currency ?? []))
+  const [currency] = currencies
+  return {
+    cost:
+      currency !== undefined && currencies.size === 1
+        ? {
+            currency,
+            ...meanByFamily(
+              amounts(({ spend }) => (spend ? exactRange(Number(spend.micros)) : UNKNOWN_RANGE))
+            )
+          }
+        : null,
+    timeMs: meanByFamily(
+      amounts(({ durationMs }) => (durationMs === null ? UNKNOWN_RANGE : exactRange(durationMs)))
+    )
+  }
+}
+
 /** What one more reviewer adds to those before it, on the same inputs. */
 export function comparePanels(
-  cases: readonly (ScoredCase & { family: string })[],
+  cases: readonly PanelCase[],
   smallerIds: readonly string[],
   addedId: string,
   reviews: readonly ScoredReview[],
   state: { ended: boolean; undecided: number }
 ): PanelComparison {
+  const groups = Map.groupBy(cases, ({ taskClass, risk }) => `${taskClass}/${risk}`)
+  return {
+    ...comparePanel(cases, smallerIds, addedId, reviews, state),
+    groups: [...groups.values()].map((own): PanelGroup => {
+      const taskIds = new Set(own.map(({ taskId }) => taskId))
+      const { counts, smaller, larger, added, doubts } = comparePanel(
+        own,
+        smallerIds,
+        addedId,
+        reviews.filter(({ taskId }) => taskIds.has(taskId)),
+        state
+      )
+      const quality = ({ recall, falseAlarms }: PanelQuality) => ({ recall, falseAlarms })
+      return {
+        taskClass: own[0].taskClass ?? null,
+        risk: own[0].risk ?? null,
+        counts,
+        smaller: quality(smaller),
+        larger: quality(larger),
+        onlyAdded: added.onlyAdded,
+        perRound: added.perRound,
+        doubts
+      }
+    })
+  }
+}
+
+function comparePanel(
+  cases: readonly PanelCase[],
+  smallerIds: readonly string[],
+  addedId: string,
+  reviews: readonly ScoredReview[],
+  state: { ended: boolean; undecided: number }
+): PanelResult {
   const known = new Map(cases.map((item) => [item.taskId, item]))
   const largerIds = [...smallerIds, addedId]
   const larger = joinReviewers(largerIds, reviews).filter(({ outcome }) => outcome === 'completed')
@@ -137,6 +235,10 @@ export function comparePanels(
       perCatch: costPerSuccess(
         { ...addedSpend, priced: 0, unpriced: 0 },
         { confirmed: uniqueDefects, failed: 0, pending: 0, unknown: state.undecided }
+      ),
+      perRound: addedPerRound(
+        known,
+        reviews.filter((review) => review.armId === addedId && matched.has(roundOf(review)))
       )
     },
     doubts: doubts.flatMap(([doubt, applies]) => (applies ? [doubt] : []))

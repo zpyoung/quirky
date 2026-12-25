@@ -431,7 +431,7 @@ class PeerTurnWatch {
   private classify(
     turn: AgentJournalTurnLifecycle,
     items: readonly AgentJournalRenderItem[],
-    costBefore: number | undefined
+    costBefore: number | null
   ): PeerTurnResult {
     const reply = finalReply(items)
     const usage = peerUsage(turn.contextUsage, costBefore)

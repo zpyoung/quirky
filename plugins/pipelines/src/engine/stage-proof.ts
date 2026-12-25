@@ -1,10 +1,9 @@
 import type { ExecutionSnapshotStateResult } from '@quirky/plugin-sdk'
 import { assessCheckResult } from '@quirky/plugin-sdk/check-results'
 import type { ScopeMember } from '../contracts/workstreams-scope-v1'
-import type { PipelineStage } from '../domain/pipeline-schema'
+import { bindsMemberContent, type PipelineStage } from '../domain/pipeline-schema'
 import {
   assessAcceptedProof,
-  bindsMemberContent,
   cardInputs,
   changedProofBinding,
   markMovedApprovals,
@@ -21,8 +20,10 @@ import { evaluateObservedStageGate, observeMembers } from '../gates/observed-sta
 import type {
   MemberGateCheckResult,
   PipelineRunRecord,
+  StageApplicability,
   StageDecisionRecord,
-  StageOutputSnapshot
+  StageOutputSnapshot,
+  StageRunState
 } from './run-state'
 import type { PipelineRunStore } from './run-store'
 
@@ -138,7 +139,7 @@ export async function observeStageProof(
 }
 
 /** A different commit, or a clean tree that turned dirty. An unreadable read proves nothing. */
-function changedDuringCheck(
+export function changedDuringCheck(
   result: MemberGateCheckResult,
   before: ExecutionSnapshotStateResult | undefined,
   after: ExecutionSnapshotStateResult | undefined
@@ -160,6 +161,21 @@ function changedDuringCheck(
   )
 }
 
+/** The gate lets the stage pass, and no workspace has moved under it. */
+export function holdsAfterCheck(
+  { outcome, results }: GateEvaluationSummary,
+  { before, after }: StageObservations
+): boolean {
+  return (
+    (outcome === 'passed' || outcome === 'needs-approval') &&
+    !results.some(
+      (result) =>
+        result.outcome !== 'failed' &&
+        changedDuringCheck(result, before.get(result.memberKey), after.get(result.memberKey))
+    )
+  )
+}
+
 /**
  * Applies the closing reads to the run about to be committed: voids a result whose workspace changed
  * while others were checked, binds the rest, and reassesses earlier required proof.
@@ -170,7 +186,9 @@ export function applyStageProof(
   evaluation: GateEvaluationSummary,
   observed: StageObservations,
   members: readonly ScopeMember[],
-  nowIso: string
+  nowIso: string,
+  /** What a recheck has to say about earlier proof; no `change` when it failed the stage instead. */
+  rechecked: readonly (Pick<AcceptedProof, 'stageId' | 'memberKey'> & { change?: string })[] = []
 ): { evaluation: GateEvaluationSummary; proof: StageProofBinding } {
   const { before, after } = observed
   markSeenCommits(run, observed)
@@ -236,8 +254,13 @@ export function applyStageProof(
   if (changed) {
     delete stageState.applicability
   }
-  const proofs = assessAcceptedProof(run, stage, members, after)
-  storeProofs(run, proofs, nowIso)
+  const proofs = assessAcceptedProof(run, stage, members, after).map((proof) => {
+    const said = rechecked.find(
+      ({ stageId, memberKey }) => stageId === proof.stageId && memberKey === proof.memberKey
+    )
+    return said ? { ...proof, change: said.change ?? null } : proof
+  })
+  storeProofs(run, proofs, members, nowIso)
   const binding = changedProofBinding(proofs)
   if (changed) {
     return {
@@ -256,16 +279,31 @@ export function applyStageProof(
   }
 }
 
+/** What the engine says of a stage's proof, with the place of the result it judged. */
+export function savedApplicability(
+  { gateResults }: StageRunState,
+  { applicability, reasons, result }: Pick<AcceptedProof, 'applicability' | 'reasons' | 'result'>,
+  nowIso: string
+): StageApplicability {
+  const place = result ? gateResults.indexOf(result) : -1
+  return { applicability, reasons, at: nowIso, ...(place === -1 ? {} : { result: place }) }
+}
+
+/** Saves what each stage's proof is worth now, and drops workspaces that have left. */
 export function storeProofs(
   run: PipelineRunRecord,
   proofs: readonly AcceptedProof[],
+  members: readonly ScopeMember[],
   nowIso: string
 ): void {
-  for (const { stageId, memberKey, applicability, reasons } of proofs) {
+  for (const stageId of new Set(proofs.map((proof) => proof.stageId))) {
     const state = run.stages[stageId]!
-    state.applicability = {
-      ...state.applicability,
-      [memberKey]: { applicability, reasons, at: nowIso }
-    }
+    const present = Object.entries(state.applicability ?? {}).filter(([memberKey]) =>
+      members.some((member) => member.memberKey === memberKey)
+    )
+    const judged = proofs
+      .filter((proof) => proof.stageId === stageId)
+      .map((proof) => [proof.memberKey, savedApplicability(state, proof, nowIso)] as const)
+    state.applicability = Object.fromEntries([...present, ...judged])
   }
 }

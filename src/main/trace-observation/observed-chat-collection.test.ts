@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { trajectoryKeyDigest } from '../../packages/plugin-sdk/trajectory-fingerprint'
 import type { TrajectoryFact } from '../../shared/harness-bridge/trajectory-module-contract'
 import { TraceRecorder } from '../trajectory-capture/trace-recorder'
@@ -22,25 +22,25 @@ import {
 const NOTES = 'folder:notes'
 let root: string
 let service: TraceObservationService
-let clock: number
 let sequence: number
 
 beforeEach(async () => {
-  clock = Date.UTC(2026, 11, 25)
+  // The service and the recorder read the same clock, as they do in one process.
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 25) })
   sequence = 0
   root = mkdtempSync(join(tmpdir(), 'quirky-observed-chat-'))
   service = new TraceObservationService({
     directory: join(root, 'observe'),
     hostId: async () => 'host-raw-id',
     consentHost: async () => 'host-raw-id',
-    catalog: async () => TRACE_CATALOG,
-    now: () => clock
+    catalog: async () => TRACE_CATALOG
   })
   await service.start()
 })
 
 afterEach(() => {
   service.stop()
+  vi.useRealTimers()
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -99,7 +99,7 @@ function delivery(
     name: 'tool-start:call',
     revision: 1,
     sequence,
-    observedAt: new Date(clock).toISOString(),
+    observedAt: new Date().toISOString(),
     run: 1,
     branch: 'main',
     actor: 'agent',
@@ -173,7 +173,7 @@ const turnEnd = (missing: string[] = []): Partial<TrajectoryFact> => ({
 })
 
 it('names the events of a turn once it is recorded whole, and none without a grant', async () => {
-  const ofTurn = (turnId: string) => turnTrace({ turnId, since: clock })
+  const ofTurn = (turnId: string) => turnTrace({ turnId, since: Date.now() })
   const chat = chatIn(NOTES, 'folder')
   const off = { state: 'off', evidence: [] }
   await expect(ofTurn('turn-1')).resolves.toEqual(off)
@@ -200,7 +200,7 @@ it('calls a turn incomplete that began before its collection, though its end is 
   await chat.capture(delivery(key, turnEnd(['capture_started_late'])), async () => 'turn-1')
 
   const end = (await events(NOTES)).find(({ type }) => type === 'settlement')
-  await expect(turnTrace({ turnId: 'turn-1', since: clock })).resolves.toEqual({
+  await expect(turnTrace({ turnId: 'turn-1', since: Date.now() })).resolves.toEqual({
     state: 'incomplete',
     evidence: [end?.id]
   })
@@ -212,22 +212,24 @@ it('names only events that the limits have left, and calls what lost some incomp
   const chat = chatIn(NOTES, 'folder')
   const { fingerprintKey: key } = (await chat.collection())!
   const turn = async (turnId: string) => {
-    const since = clock
-    await chat.capture(delivery(key), async () => turnId)
-    clock += 60_000
-    await chat.capture(delivery(key, turnEnd()), async () => turnId)
+    const since = Date.now()
+    // The limits also retire an event's ID, so each turn needs names of its own.
+    await chat.capture(delivery(key, { name: `tool-start:${turnId}` }), async () => turnId)
+    vi.setSystemTime(since + 60_000)
+    const end = { ...turnEnd(), name: `turn-end:${turnId}` }
+    await chat.capture(delivery(key, end), async () => turnId)
     return { turnId, since }
   }
   const first = await turn('turn-1')
   const read = await turnTrace(first)
   expect(read).toMatchObject({ state: 'recorded', evidence: [expect.any(String)] })
 
-  clock = first.since + 24 * 60 * 60_000 + 30_000
+  vi.setSystemTime(first.since + 24 * 60 * 60_000 + 30_000)
   await expect(turnTrace(first)).resolves.toEqual({
     state: 'incomplete',
     evidence: read.evidence
   })
-  clock += 60 * 60_000
+  vi.setSystemTime(Date.now() + 60 * 60_000)
   await expect(turnTrace(first)).resolves.toEqual({
     state: 'incomplete',
     evidence: []

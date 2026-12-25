@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Context } from '@quirky/plugin-sdk'
+import type { Context, SessionStart } from '@quirky/plugin-sdk'
 import type { ScopeSnapshot } from '../contracts/scope-v1'
 import type { WorkstreamsDb } from '../store/workstreams-db'
 import { markCoordinatorStarting, saveCoordinatorLaunch } from './coordinator-launch'
@@ -54,6 +54,8 @@ export type CreateWorkstreamInput = {
     branch?: string | null
   }[]
   launchOrchestrator?: boolean
+  /** How a person approved its first coordinator to start. Restarts use the owner's settings. */
+  reviewed?: SessionStart
 }
 
 export type CreateWorkstreamOutcome =
@@ -330,7 +332,7 @@ export class WorkstreamLifecycle {
         saveCoordinatorLaunch(this.db, this.nowMs, record, null, ORCHESTRATOR_STARTUP_INTERRUPTED)
       } else {
         // send the host call before returning, while this invocation still authorizes it.
-        const completion = this.launchOrchestrator(input.operationId, record)
+        const completion = this.launchOrchestrator(input.operationId, record, input.reviewed)
           .catch((error: unknown) =>
             console.error('Could not save orchestrator launch outcome', error)
           )
@@ -357,7 +359,11 @@ export class WorkstreamLifecycle {
     }
   }
 
-  private async launchOrchestrator(operationId: string, record: WorkstreamRecord): Promise<void> {
+  private async launchOrchestrator(
+    operationId: string,
+    record: WorkstreamRecord,
+    reviewed?: SessionStart
+  ): Promise<void> {
     if (!this.ports.sessions || !record.homeWorkspaceId) {
       return
     }
@@ -374,7 +380,8 @@ export class WorkstreamLifecycle {
         model: record.orchestratorModel,
         title: `${record.name} · Orchestrator`,
         systemPrompt: buildOrchestratorPreamble(record),
-        prompt: record.goal || `Coordinate workstream ${record.name}.`
+        prompt: record.goal || `Coordinate workstream ${record.name}.`,
+        ...(reviewed ? { reviewed } : {})
       })
       reason = orchestratorLaunchFailure(launched)
     } catch (error) {

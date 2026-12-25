@@ -27,7 +27,9 @@
     "ui.slots": 1,
     "fileReferences": 1,
     "fileReferences.source": 1,
-    "reviewNotes": 1
+    "reviewNotes": 1,
+    "approvedRequirements": 1,
+    "panels.session": 1
   },
   "capabilities": [
     { "kind": "projects:read" },
@@ -37,7 +39,8 @@
     { "kind": "ownerApprovals:request" },
     { "kind": "panel:invoke" },
     { "kind": "fileReferences:use" },
-    { "kind": "reviewNotes:add" }
+    { "kind": "reviewNotes:add" },
+    { "kind": "approvedRequirements:read" }
   ],
   "contributes": {
     "tools": "index.tools",
@@ -181,7 +184,13 @@
       { "id": "explorer.source", "title": "Read cited source", "internal": true },
       { "id": "explorer.open", "title": "Open cited source", "internal": true },
       { "id": "explorer.context", "title": "Read a review context", "internal": true },
-      { "id": "explorer.changes", "title": "List changes in behavior", "internal": true }
+      { "id": "explorer.changes", "title": "List changes in behavior", "internal": true },
+      {
+        "id": "explorer.requirements",
+        "title": "Read requirements and their links",
+        "internal": true
+      },
+      { "id": "explorer.mapping", "title": "Suggest or decide a link", "internal": true }
     ],
     "panelCommands": [
       { "id": "explorer.projects", "access": "projects" },
@@ -201,7 +210,9 @@
       { "id": "explorer.source", "access": "project" },
       { "id": "explorer.open", "access": "project" },
       { "id": "explorer.context", "access": "project" },
-      { "id": "explorer.changes", "access": "project" }
+      { "id": "explorer.changes", "access": "project" },
+      { "id": "explorer.requirements", "access": "project" },
+      { "id": "explorer.mapping", "access": "project" }
     ]
   }
 }

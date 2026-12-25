@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { canonicalDigest } from '../evidence/canonical-digest'
 import { epochMsSchema } from '../evidence/evidence-records'
 import type {
   EvaluationRecords,
@@ -12,13 +13,23 @@ import { foldTrialLedger, type TrialEvent, type TrialLedger } from './trial-ledg
 import { trialLedgerSchema } from './trial-ledger-schema'
 import { plannedTrial, type PlannedTrial } from './trial-schedule'
 
+export const EXPERIMENT = 'experiment'
 export const PLAN_DOCUMENT = 'experiment-plan'
+export const VERDICT_DOCUMENT = 'verdict'
+/** Lists the digests of an experiment's verdicts under its plan digest, so they are decided once. */
+export const EXPERIMENT_VERDICTS = 'experiment-verdicts'
 
 /** Our call and the launcher's own can take 30 s each, so an earlier look could miss the request. */
 export const CALL_WINDOW_MS = 60_000
 export const LONGEST_WAIT_MS = 300_000
 
 export type ExperimentRun = { records: EvaluationRecords; key: StateKey; frozen: FrozenPlan }
+
+/** One operation ID names one experiment, so a repeated request finds it. */
+export function experimentKey(projectKey: string, operationId: string): StateKey {
+  const digest = canonicalDigest('experiment', [projectKey, operationId])
+  return { projectKey, kind: EXPERIMENT, stateId: `experiment_${digest.slice(0, 40)}` }
+}
 
 const workerNoteSchema = z.strictObject({
   /** The bound of its own trial that the worker reached, which is why it was stopped. */

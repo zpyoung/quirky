@@ -66,6 +66,10 @@ const AFTER_A_FAILED_CHECK = {
   experiment: 'records whether the approach still pays off, and may go on or start a new session'
 } as const
 
+function recheckLabel({ max, unavailable }: NonNullable<PipelineStage['recheck']>): string {
+  return `its check runs again before a later required stage passes, up to ${max} times for each workspace, and then the owner is asked; a result that can't be confirmed ${unavailable === 'ask' ? 'is shown to the owner' : 'fails that stage'}`
+}
+
 function gateLabel({ gate }: PipelineStage): string {
   switch (gate.kind) {
     case 'approval':
@@ -121,6 +125,7 @@ export function explainPipeline(definition: PipelineDefinition, tiers: TierOverr
       writes: stage.outputs.map(({ key, path }) => `${path} (${key})`),
       passesWhen: gateLabel(stage),
       ...(stage.referee ? { afterAFailedCheck: AFTER_A_FAILED_CHECK[stage.referee.mode] } : {}),
+      ...(stage.recheck ? { whenTheWorkChangesLater: recheckLabel(stage.recheck) } : {}),
       skippedWhen: stage.skipConditions.map(skipLabel)
     })),
     commands: [...pipelineCommands(definition)].map(([where, command]) => `${where}: ${command}`),

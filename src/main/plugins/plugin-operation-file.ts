@@ -10,6 +10,10 @@ export function operationKey(pluginKey: string, projectKey: string, operationId:
   return JSON.stringify([pluginKey, projectKey, operationId])
 }
 
+export function isOperationOf(key: string, pluginKey: string, projectKey: string): boolean {
+  return key.startsWith(`${JSON.stringify([pluginKey, projectKey]).slice(0, -1)},`)
+}
+
 /**
  * Durable rows keyed by plugin operation, so a retry after a restart finds what the first attempt
  * did. An unreadable file rejects every call: reading it as empty would run operations twice.

@@ -33,6 +33,7 @@ export const handoffSchema = paragraphs(2000)
 export const assumptionSchema = paragraphs(1000)
 export const sourceRevisionSchema = line(200)
 export const snippetTextSchema = paragraphs(2000)
+export const goalSchema = paragraphs(4000)
 
 export function refuseCredentials(...texts: (string | null)[]): void {
   if (texts.some((text) => text !== null && holdsCredential(text))) {

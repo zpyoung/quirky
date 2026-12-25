@@ -131,7 +131,7 @@ function planSection({ experiment, plan }, { t, values }) {
       [t('planDigest'), identifier(experiment.planDigest)],
       experiment.approvedAt !== null && [
         t('approved'),
-        `${experiment.approvedBy} · ${values.time(experiment.approvedAt)}`
+        `${values.person(experiment.approvedBy)} · ${values.time(experiment.approvedAt)}`
       ]
     ]),
     table(
@@ -195,8 +195,74 @@ function progressSection({ experiment, results }, context) {
   )
 }
 
+/** An average for each round, with its range and how many issue families nobody measured. */
+function perRoundText({ t }, amount, show) {
+  if (!amount || amount.estimate === null) {
+    return t('unknown')
+  }
+  const { estimate, low, high, units, exactUnits } = amount
+  // An unknown value leaves no range either, however many cases there are.
+  if (exactUnits < units) {
+    return `${show(estimate)} ${t('panel.knownFor', { count: exactUnits, total: units })}`
+  }
+  return low === null || high === null
+    ? t('panel.withoutRange', { value: show(estimate) })
+    : t('panel.withRange', {
+        value: show(estimate),
+        low: show(Math.max(0, low)),
+        high: show(high)
+      })
+}
+
+const costPerRound = (context, { cost }) =>
+  perRoundText(context, cost, (micros) =>
+    context.values.total({ totals: [{ currency: cost.currency, micros }] })
+  )
+const timePerRound = (context, { timeMs }) => perRoundText(context, timeMs, context.values.duration)
+
+const doubtsText = ({ t }, { doubts, counts }) =>
+  doubts.length > 0
+    ? `${t('panel.inconclusive')} ${doubts.map((doubt) => t(`panel.doubt.${doubt}`, counts)).join(' ')}`
+    : t('panel.observed')
+
+function panelGroups(groups, title, context) {
+  const { t, has } = context
+  const show = detectorValues(context)
+  const change = (before, after) => t('panel.change', { before, after })
+  const nameOf = (key, value) => (has(`${key}.${value}`) ? t(`${key}.${value}`) : t('unknown'))
+  const name = `${title}: ${t('panel.byGroup')}`
+  return table(
+    name,
+    [
+      t('taskClass'),
+      t('risk'),
+      t('metric.recall'),
+      t('metric.falseAlarms'),
+      t('panel.onlyAdded'),
+      t('panel.costPerRound'),
+      t('panel.timePerRound'),
+      t('status')
+    ],
+    groups.map((group) => [
+      nameOf('task', group.taskClass),
+      nameOf('level', group.risk),
+      change(shareText(context, group.smaller.recall), shareText(context, group.larger.recall)),
+      change(group.smaller.falseAlarms, group.larger.falseAlarms),
+      show.share(group.onlyAdded),
+      costPerRound(context, group.perRound),
+      timePerRound(context, group.perRound),
+      prose(doubtsText(context, group))
+    ]),
+    t('panel.byGroup')
+  )
+}
+
 /** Whether one more reviewer was worth it, or why this comparison can't say. */
-function panelSection({ smaller, larger, added, counts, doubts }, addedName, context) {
+export function panelSection(
+  { smaller, larger, added, counts, doubts, groups },
+  addedName,
+  context
+) {
   const { t, values } = context
   const show = detectorValues(context)
   const title = t('panel.title', { smaller: smaller.size, larger: larger.size })
@@ -233,8 +299,12 @@ function panelSection({ smaller, larger, added, counts, doubts }, addedName, con
       [t('addedFalseAlarms'), String(added.addedFalseAlarms)],
       [t('addedTime'), values.duration(added.addedTimeMs)],
       [t('addedCost'), values.totalWithQuality(added.addedSpend)],
-      [t('panel.costPerCatch'), show.perCatch(added.perCatch)]
-    ])
+      [t('panel.costPerCatch'), show.perCatch(added.perCatch)],
+      [t('panel.costPerRound'), costPerRound(context, added.perRound)],
+      [t('panel.timePerRound'), timePerRound(context, added.perRound)]
+    ]),
+    el('p', { class: 'muted' }, t('panel.perRoundNote')),
+    groups.length > 1 ? panelGroups(groups, title, context) : null
   )
 }
 

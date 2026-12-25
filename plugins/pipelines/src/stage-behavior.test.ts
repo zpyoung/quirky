@@ -109,7 +109,11 @@ it.each([
   expect(await call('stage_behavior', { runId, baseline: 'a'.repeat(40) })).toMatchObject({
     reason: 'no_baseline'
   })
-  expect(await call('runs_get', { runId })).toEqual(before)
+  expect(await call('runs_get', { runId })).toEqual({
+    ...before,
+    // When it was read, not part of the run.
+    recovery: { ...before.recovery, asOf: expect.any(String) }
+  })
   expect(await call('stage_advance', { runId, stageId: 'work' })).toMatchObject({
     outcome: 'needs-approval'
   })

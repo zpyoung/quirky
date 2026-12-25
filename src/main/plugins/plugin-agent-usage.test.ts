@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentUsageSample } from '../../shared/plugins/agent-usage'
 import { pluginManifestSchema } from '../../shared/plugins/plugin-manifest'
 import { authorizeSource } from './plugin-source-identity'
+import { readScopedAgentUsageSession } from './plugin-agent-usage'
 import { PluginWorkflows } from './plugin-workflows'
 
 const tempDirs: string[] = []
@@ -168,5 +169,33 @@ describe('agentUsage@1', () => {
       'stale_generation'
     )
     workflows.close()
+  })
+
+  it('covers a session whole when each of its costs is known, estimated or not', async () => {
+    const sample: AgentUsageSample = {
+      sampleId: 's-1',
+      cursor: 's-1',
+      sessionId: 'sess-1',
+      projectKey: 'project:p1',
+      workspaceId: null,
+      agent: 'claude',
+      model: null,
+      revision: 1,
+      capturedAt: 1000,
+      micros: '250000',
+      currency: 'USD',
+      quality: 'estimated'
+    }
+    const coverageOf = async (samples: AgentUsageSample[]) => {
+      const usage = await readScopedAgentUsageSession(
+        usagePlugin(['project:p1']),
+        { projectKey: 'project:p1', sessionId: 'sess-1' },
+        { listProjectSamples: async () => samples },
+        () => {}
+      )
+      return usage.coverage
+    }
+    await expect(coverageOf([sample])).resolves.toBe('complete')
+    await expect(coverageOf([sample, { ...sample, quality: 'partial' }])).resolves.toBe('partial')
   })
 })

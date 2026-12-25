@@ -31,6 +31,7 @@ export async function loadIndex(scratch) {
         export { ownerInbox } from './src/fixtures/owner-inbox'
         export { sourceHost } from './src/fixtures/source-host'
         export { runTool } from './src/index-tools'
+        export { openMappings } from './src/mapping/mapping-store'
         export { openObservations } from './src/observation/observations'
         export { RefreshSessions } from './src/refresh/refresh-sessions'
         export { openIndexDb } from './src/store/index-db'

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Collection } from './collection'
+import type { Stores } from './project-stores'
 import {
   expectedRevision,
   id,
@@ -9,8 +10,7 @@ import {
   projectKey,
   readCommand,
   writeCommand,
-  type Command,
-  type Stores
+  type Command
 } from './scoped-command'
 import {
   collectionNameSchema,
@@ -19,6 +19,7 @@ import {
   purposeSchema,
   refuseCredentials
 } from './user-text'
+import { startedFor } from './search-commands'
 import { healthOfEntries, visibleTo } from './visible-entry'
 
 const change = { projectKey, operationId, id, expectedRevision }
@@ -84,7 +85,7 @@ export const collectionCommands: Readonly<Record<string, Command>> = {
     workstreams: associations.workstreams()
   })),
   'collections.read': readCommand(readInput, (call) => {
-    const { collections, resources, memberships, associations, input, caller } = call
+    const { collections, resources, memberships, associations, uses, input, caller } = call
     const collection = collections.require(input.id)
     const page = input.only
       ? { items: memberships.among(collection.id, [input.only]), nextCursor: null }
@@ -101,6 +102,7 @@ export const collectionCommands: Readonly<Record<string, Command>> = {
       placements: memberships.placements(resourceIds),
       associations: associations.placesOf([collection.id, ...resourceIds]),
       inherited: associations.inheritedPlacesOf(resourceIds),
+      starts: startedFor(caller, uses.startsOf(resourceIds)),
       nextCursor: page.nextCursor
     }
   }),

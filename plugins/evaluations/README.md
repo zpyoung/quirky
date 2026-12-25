@@ -2,7 +2,7 @@
 
 Shows how pipeline runs went, across pipelines and definition revisions, what became of the issues
 they worked on, keeps reviewed [datasets](#datasets) for testing reviewers and agents, and
-[compares reviewers](#comparing-reviewers) on them. It reads the run history that
+[compares reviewers](#comparing-reviewers) and [whole setups](#testing-a-change) on them. It reads the run history that
 [Pipelines](../pipelines/README.md) publishes and never changes a run, a workspace, a pull request or
 an issue.
 
@@ -38,7 +38,7 @@ everyone for approval, and this one is for people who maintain pipelines. Leave 
    Evaluations says that access is missing. Making cases from runs also needs `runs.snapshot`,
    `runs.evidence` and `artifacts.get`. Delivery outcomes also read `runs.snapshot` and
    `runs.evidence`, and `lookup` of [Issues](../issues/README.md). Showing the text of a finding uses
-   `artifacts.get`.
+   `artifacts.get`. Drafting a change reads `definitions.get`.
 4. Open **Evaluations** from Settings.
 
 On a remote host, the plugin runs and stores its data there. A paired phone or another computer can
@@ -255,7 +255,7 @@ Code enforces this, not convention:
   workspace is open, and no participant workspace opens while they are there. Whoever runs a
   participant must stop its agent before closing or submitting its workspace, and must save the
   workspace's ID before opening it. After a crash, Evaluations deletes every workspace that no
-  review can still be using.
+  review can still be using. It keeps the folder of an open attempt, because it may hold work.
 - **Database.** For a private case, the work, answers, title, family, label, checks, notes and
   results are encrypted. Its random ID, status, partition, content digest and whether its checks
   passed are not. The key is in the system's secret store through the `secrets` contract. Without a secret store, as on many headless
@@ -318,7 +318,8 @@ support a release claim. Never commit a private holdout to a repository.
 - **Withdraw** erases the whole case.
 
 Both also erase what [reviewer comparisons](#comparing-reviewers) reported and decided about the case.
-Text that someone copied from it into a reviewer's prompt or skills stays.
+Text that someone copied from it into a reviewer's prompt or skills stays. Trade-offs that use the
+case are made again without its results, and the folders of open attempts at it are deleted.
 
 Both overwrite the text in the database, keep digests, provenance and history, and can't be undone.
 Experiments that used the case are marked as impossible to repeat. **Delete stored runs** doesn't
@@ -402,7 +403,8 @@ uses it.
 With three reviewers or more, the results also compare each larger group with the one before it, such
 as two reviewers with three. A round counts only when everyone in the larger group finished it, so both
 see the same inputs. The table shows the defects found, false alarms and cost of each size, and then
-what the added reviewer found alone and what each of those defects cost. The result is
+what the added reviewer found alone and what each of those defects cost. **By kind of task and risk** shows
+the same for each kind of work, with the added cost and time per round. The result is
 **inconclusive** below the same number of cases that a holdout needs (3 families, 5 faulty cases, 5
 clean controls), while findings are undecided, or when someone didn't finish. Two arms may use the same
 model, but every arm after the first still differs from it in the one named setting. This spend is
@@ -453,6 +455,237 @@ the 3 of 4 rounds that both completed, for 10m 50s and $1.19.
 A paired phone or another computer sees only how many comparisons are in each state, as with
 datasets. Folder workspaces and remote hosts work when the cases carry their own files.
 
+## Testing a change
+
+**Experiments** compares your current setup with up to eight candidates on the same cases. Quirky
+starts no agent here: you make each attempt in a folder that it opens, and it runs the hidden tests.
+
+1. **Choose a plan file.** Quirky shows the cases, the number of attempts and any reason that refuses
+   the plan. A `search` uses development cases and a `shortlist` validation cases. Holdout cases never
+   get a folder.
+2. **Approve it.** That freezes the plan and its cases before any result exists. One set of validation
+   cases compares one shortlist only, and approving a `search` retires validation and holdout
+   cases that already have results.
+3. **Open folders** for the next attempts, ten at most, in the plan's random order. Each one is a new
+   repository with the setup and the task beside it, and nothing about what the case tests. **Copy
+   list** gives all of that as text for a script of your own.
+4. **Take results.** Say which attempts are done, whether each had a new session, and its time, cost,
+   environment and model if you know them. Quirky saves the change first and then deletes the folder.
+   To give an attempt up, **close its folder**. Quirky asks what it cost. Leave that empty if you don't
+   know, and the cost stays unknown instead of zero.
+5. **Read the verdict.** The tests run when every attempt is in, or when you choose **Score what is
+   there**. The rest is then left out for good.
+
+Quirky never closes a folder on its own, because it may hold work. While one is open, hidden tests and
+case checks wait **in every project**, since an agent there could read them. The folders are in
+`plugin-data/quirky.evaluations/`, on the computer that runs the project. Deleting that also deletes
+them.
+
+A finished attempt without a cost, time, environment or model isn't compared, and neither is one without a
+new session. Unknown never becomes zero or a pass. Tests that couldn't run aren't failures of
+a candidate either. An attempt over the plan's time or cost limit is.
+
+**Try the sample** adds a made-up experiment with a finished result. It is marked as simulated and
+never counts as evidence.
+
+### Trade-offs
+
+**Trade-offs**, in Experiments and in the results of one, compares every candidate that was tested on the
+same cases under the same rules. Often there is no single winner. The tolerances, limits, conditions and
+minimum evidence of the approved plan are the rules, so changing one starts another comparison and leaves
+the old one as it was. A metric with the role `observed` isn't compared. An experiment that ends without
+one complete pair adds nothing here.
+
+- **Choose as the candidate** names one, for validation cases only. It changes nothing that a pipeline
+  uses. When new results arrive, choose again.
+- Results of attempts that a person made are marked as recorded and never mixed with others. A candidate
+  chosen from them can't go into live use.
+- A result without a known cost never beats another on cost. Human effort isn't measured.
+- Erasing a case withdraws every comparison that used it. You can also withdraw a candidate, or everything
+  measured with a provider or model that changed. That needs a reason and can't be undone. Leave the text
+  of a case out of the reason, because erasing the case doesn't remove it.
+
+A paired phone or another computer sees only how many there are.
+
+### Searches
+
+**Searches**, in Experiments, looks for a better setup one draft at a time. Quirky starts no agent here
+either: people bring the drafts and make the attempts, and the hidden tests judge them.
+
+1. **Choose a search file.** It holds your current setup as JSON, the goal, and the parts of the setup
+   that may change. Quirky first checks that perfect results on these cases could settle the goal. If
+   not, it says why, and nobody works for nothing.
+2. **Start it.** That fixes the goal and the cases. Your current setup is tried first, in folders as for
+   an experiment.
+3. **Copy brief** and give it to whoever drafts, a person or an agent. It holds the setup to start from,
+   the rules, and what the development tests found. It never holds anything about other cases, not even
+   how many there are.
+4. **Add a draft.** A draft that changes a protected part, or repeats an earlier setup, is turned down
+   before anyone tries it. The others get attempts in folders. There is one draft at a time.
+5. **Freeze the shortlist** once the search has stopped. It can't change after that. **Copy shortlist**
+   gives the exact setups for a `shortlist` plan, which compares them on validation cases.
+
+A search stops when a draft reaches the target, when the drafts, the money or the time run out, after
+too many drafts without progress, or when you stop it. It also stops when newly frozen cases replace the
+development cases it started with, because results on different cases can't be compared.
+
+- Starting a search retires validation and holdout cases that already have results, and so does every
+  draft. Don't add one while a shortlist from the same cases is being compared.
+- An attempt without a cost or time leaves the result open, and so does one that didn't run in the
+  environment and with the model that the file names. It never counts as a pass or a failure.
+- Nobody measures what drafting costs, so it is shown as not measured. The money limit covers the
+  costs that people enter for the attempts on drafts, also for folders closed without a result. If
+  one of them is unknown, that draft counts at the most it could have cost.
+
+A paired phone or another computer sees only how many there are.
+
+### The plan file
+
+The full format is [`src/experiments/recorded-plan.ts`](src/experiments/recorded-plan.ts).
+
+```json
+{
+  "format": "quirky.recorded-experiment",
+  "version": 1,
+  "name": "Shorter prompt",
+  "purpose": "search",
+  "scope": "pipeline",
+  "intendedChange": "Does a shorter prompt fix as many bugs for less money?",
+  "author": { "kind": "user", "id": "me" },
+  "taskClass": "bug-fix",
+  "risk": "medium",
+  "baseline": { "id": "current", "name": "Current", "setup": "Run Bug fix as it is." },
+  "candidates": [{ "id": "short", "name": "Short", "setup": "Run Bug fix with prompts/short.md." }],
+  "sharedSettings": "Same model, effort and tools.",
+  "metrics": [
+    { "id": "hidden-tests-passed", "role": "guardrail", "tolerance": 0.1 },
+    { "id": "cost", "role": "primary", "tolerance": 100000 }
+  ],
+  "constraints": ["clean-controls-pass"],
+  "repetitions": 1,
+  "minimumEvidence": { "units": 20, "maximumOmittedShare": 0.1 },
+  "limits": { "costMicros": 5000000 },
+  "trialTimeoutMs": 1800000,
+  "environment": "macOS 26, Node.js 24",
+  "providers": "The model and its version",
+  "seed": "any text"
+}
+```
+
+- Metrics are `hidden-tests-passed` (a share), `cost` (millionths of a US dollar) and `time`
+  (milliseconds). A constraint is `clean-controls-pass`, or `check:` and the ID of a hidden check.
+- `taskClass` and `risk` pick the cases. An attempt over `costMicros` or `trialTimeoutMs` counts as one
+  that ran out.
+- To compare ways of repairing, give each setup a `strategy`: `persistent` for the baseline, then
+  `fresh` or `adaptive`. They may differ in nothing else. Set `maximumRepairs` too, and make
+  `hidden-tests-passed` the primary metric.
+
+### The search file
+
+The full format is [`src/search/search-file.ts`](src/search/search-file.ts).
+
+```json
+{
+  "format": "quirky.search",
+  "version": 1,
+  "name": "Cheaper reviews",
+  "question": "Can a shorter prompt find the same mistakes for less money?",
+  "author": { "kind": "user", "id": "me" },
+  "taskClass": "review",
+  "risk": "medium",
+  "baseline": {
+    "name": "In use",
+    "artifact": { "prompt": "Read every file.", "scoring": { "passAt": 1 } }
+  },
+  "allowedChanges": [{ "kind": "prompt", "path": "/prompt" }],
+  "protectedPaths": ["/scoring"],
+  "target": { "metric": "cost" },
+  "metrics": [
+    { "id": "hidden-tests-passed", "tolerance": 0, "limit": 0.7 },
+    { "id": "cost", "tolerance": 0 }
+  ],
+  "constraints": ["check:right"],
+  "repetitions": 1,
+  "minimumUnits": 8,
+  "limits": { "costMicros": 100000000, "attemptCostMicros": 500000, "drafts": 5, "days": 30 },
+  "trialTimeoutMs": 600000,
+  "stopAfterDraftsWithoutProgress": 3,
+  "shortlistLimit": 2,
+  "sharedSettings": "Same tools and repository rules.",
+  "environment": "macOS 26, Node.js 24",
+  "providers": "The model and its version",
+  "seed": "any text"
+}
+```
+
+- `target` names the metric to improve. With a `value`, the search stops once a draft is shown to
+  reach it.
+- `limit` is the lowest acceptable value of `hidden-tests-passed`, or the highest of `cost` and `time`.
+  One quality limit is required, unless quality is the target.
+- A path is a JSON pointer, and allows or protects everything below it. Whatever isn't allowed is refused.
+- `costMicros` covers the attempts of all drafts. The next brief appears only while enough is left to
+  try one more setup at `attemptCostMicros` for each attempt.
+
+A draft is a file too. The brief ends with an empty one:
+
+```json
+{
+  "format": "quirky.search-draft",
+  "version": 1,
+  "name": "Only the diff",
+  "artifact": { "prompt": "Read the diff.", "scoring": { "passAt": 1 } }
+}
+```
+
+## Improvements
+
+**Improvements** looks for problems that keep coming back in finished work, and lets you try a change.
+It needs a success rule under Outcomes.
+
+| Pattern                                     | Counts when                                                            |
+| ------------------------------------------- | ---------------------------------------------------------------------- |
+| The same check fails again                  | One check or reviewer failed in more than one turn                     |
+| The work was started again                  | An issue needed another run                                            |
+| Delivered without another agent's review    | Nothing shows a review before the first delivery                       |
+| A person or coordinator agent had to decide | One of them settled a decision in the run. Pipelines doesn't say which |
+
+A pattern is **confirmed** only when issues with it failed more often than others by more than chance,
+with at least 10 independent issues on each side and the same kind of task, risk and pipeline version.
+What nobody recorded counts as unknown. Nothing records yet which issues are related, so they count as
+one, and **patterns in real runs stay "Observed, not confirmed"**. A pattern is a link, not a cause.
+
+- **Look for patterns** reads what is stored and costs nothing. **Look every week** is off until you
+  turn it on, and looks once at each week, over the last 12.
+- **Draft a change** works for confirmed patterns. You name the environment, the model and version, and
+  what it may cost. Quirky writes the rest, so you can approve it: whoever drafts can't approve.
+- Agents have three tools: `evaluations_findings`, `evaluations_feedback` and `evaluations_draft`. None
+  of them submits, approves, starts or dismisses a change. They tell whether a change is open, closed or
+  started, and why it was dismissed if that was before the start. After it, they tell nothing more: not
+  that a comparison ran, nor how it ended. Only an agent that Quirky started and can identify may draft.
+- You approve an amount, and only at the desktop app. If the draft changed since you read it, the
+  approval is refused. **Prepare** and **Start** are refused once the pipeline has changed.
+- A draft says only what a search may change. An exact change is refused, because Quirky can't check it.
+
+From a draft to a result:
+
+1. **Ask for approval** and approve. The page shows on how many development cases each setup is tried,
+   and says why if they can't settle the goal.
+2. **Start** opens a [search](#searches) with the goal, the cases and the limits of the draft. Nothing
+   starts an agent: people add the drafts and make the attempts there, as in any other search.
+3. **Compare the shortlist** appears on the change once its search has a frozen shortlist. It opens one
+   [experiment](#testing-a-change) with those setups on validation cases, and uses up these cases.
+4. The result comes back to the change when the experiment ends, with what speaks against using it: the
+   attempts were made outside Quirky, and nothing was tested on holdout cases. It changes no pipeline.
+
+What people enter as the cost of each attempt, or of a folder closed without a result, counts toward the
+approved amount once that search or comparison ends. Until then its whole limit is held. If one cost is
+unknown, or a folder was still open when the work ended, the whole limit counts as spent. When the search
+ends without a shortlist, you can only dismiss the change, and dismissing a change also ends its search.
+A change that hasn't started goes out of date when the pipeline or the development cases change, or after
+its last day. Then draft it again.
+
+A paired phone or another computer sees only how many there are.
+
 ## Stored data
 
 Everything is in `plugin-data/quirky.evaluations/evaluations.db` in the Quirky profile: run
@@ -470,13 +703,24 @@ source or lose the system's key store, private cases can't be read again. Keep t
 
 - **Pause observation** stops all requests for a project and keeps its data.
 - **Stop following outcomes** stops collecting them and keeps what is there.
-- **Delete stored runs** removes one project's runs, success rules and delivery outcomes, including
-  what people recorded, and leaves it paused. Do this before you revoke
-  a project's access, because the panel can't reach its data afterwards.
+- **Delete stored runs** removes one project's runs, success rules, delivery outcomes and the patterns
+  found in them, including what people recorded, and leaves it paused. Datasets, comparisons,
+  experiments and proposed changes stay, with the IDs and results of the runs that a proposed change
+  cites. Do this before you revoke a project's access, because the panel can't reach its data
+  afterwards.
 - To remove everything, uninstall the plugin, then delete `plugin-data/quirky.evaluations/`.
 
-Experiments aren't stored yet. `src/records/records-schema.ts` has their tables, but it isn't in
-`MIGRATIONS`, so only tests create them.
+Plans, results and requests of experiments are encrypted once any private case is stored, with the
+key described under [datasets](#datasets). Their kinds, IDs, digests, status and times are not.
+
+Version 1.3.0 adds tables to the database the first time it opens it. An older version then refuses to
+open it and changes nothing in it. To go back, copy the folder before you update.
+
+Version 1.4.0 adds no tables. It asks for approval again, because it brings tools for agents and wants to
+know which agent calls them. Pipelines must be a version that lets `quirky.evaluations` read
+`definitions.get`. Version 1.3.0 opens the same database, but doesn't show searches, proposed changes or
+what folders closed without a result cost. It can't close the folders of a search either, and runs no
+hidden tests while one is open. Before you go back, take their results or close them.
 
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which never calls it.
 
@@ -501,19 +745,50 @@ Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which n
   records, map them to `DeliveryRecord` and pass them to `seed`.
 - Append to `MIGRATIONS` in `src/store/evaluations-db.ts` for new tables. Never edit a shipped entry.
 - Each panel view is a function in `src/ui/` that returns elements for the data it is given.
+- A new tab is an entry in `src/ui/section-registry.js`. A page inside Experiments is an entry in
+  `insides` in `src/ui/experiments-panel.js`. Its commands, its background work and what **Delete
+  stored runs** has to delete go into one entry in `src/section-commands.ts`, and each command also
+  into `quirky-plugin.json`. The job `evaluations.work` runs the background work.
+- `openRecords` in `src/records/sealed-records.ts` opens the store of experiments. What it stores
+  must hold no text of a case, because erasing a case leaves it.
+- `src/ui/decision-reasons.js` turns the code of a reason into a text. Its test fails until a new
+  code has one in every language of `translations-reasons.json`. A section can keep the texts of its
+  own codes in its own file and check them with `src/ui/reason-codes.fixture.ts`. A text has one home:
+  one that two sections need goes into `translations-reasons.json`.
+
+### Improvements
+
+- `src/proposals/observation-source.ts` turns stored outcomes and checks into observations, and
+  `pattern-detectors.ts` holds the patterns. A new one also needs a name in
+  `translations-improvements.json` and a template in `change-idea.ts`.
+- `src/proposals/proposal-work.ts` carries out what a person authorized. A request is saved before it is
+  sent, so a lost answer is looked up under the same ID and nothing is opened twice.
+- `src/proposals/proposed-search.ts` keeps the search file of a draft, and `shortlist-comparison.ts`
+  turns a frozen shortlist into the plan of one experiment. Both open the same records as the panel's
+  own searches and experiments.
 
 ### Experiments
 
 An experiment runs a baseline and up to eight candidates on the same cases and decides from the
-paired differences whether each candidate is good enough. No screen or job uses this code yet. Only
-tests do, with a scripted launcher.
+paired differences whether each candidate is good enough. [Testing a change](#testing-a-change) uses it
+for attempts that a person makes. Tests use a scripted launcher.
 
 - `src/evidence/` holds the terms that every comparison shares: revisions, digests, intervals and
   verdicts. `src/experiments/` holds the plan, the trial ledger, the runner and the decision.
   `src/records/` stores them.
 - A plan is frozen under a digest, and any change makes another experiment. Its `nature` stays on
-  every verdict, so simulated results can't pass for measured ones. `openExperiment` refuses
-  `measured` plans until there is a real launcher.
+  every verdict, so simulated results can't pass for measured ones. So does its `origin`, which tells
+  trials that Quirky ran from attempts that a person recorded. `openExperiment` refuses a plan whose
+  `nature` isn't the one of its launcher.
+- `recorded-launcher.ts` and `hidden-test-scorer.ts` are the ports for attempts that a person makes.
+  `attempt-folders.ts` saves its record before it opens a folder and the change before it deletes one.
+  `experiment-steps.ts` goes on with each experiment, and stores its place, so it can stop anywhere.
+- `src/search/frontier-publishing.ts` adds a verdict to the trade-offs in the transaction that saves it.
+  `cohort-frontier.ts` compares and is pure, and `frontier-store.ts` keeps every earlier record.
+- `src/search/search-runner.ts` runs a search through the ports in `search-ports.ts`. For drafts that a
+  person brings those are `imported-drafts.ts` and `development-scorer.ts`, and `search-steps.ts` goes
+  on with them. `createSearch` refuses services whose `nature` isn't the one of the baseline's score.
+  Only `searchFeedback` may tell a drafter how attempts went.
 - `openExperiment` takes an operation ID. A repeat of the same request gets the same experiment, and a
   new ID always opens another one.
 - `advanceExperiment` takes one step: it asks about sent trials, starts what may start, and stores

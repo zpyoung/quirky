@@ -7,11 +7,11 @@ import { TRAJECTORY_SCENARIOS } from '../../packages/plugin-sdk/trajectory-fixtu
 import { TRACE_LIMITS, type TraceObservationScope } from '../../shared/trace-observation'
 import { costEvent, requestContext, usageBody } from './trace-cost-test-fixture'
 import {
-  TraceObservationError,
   TraceObservationService,
   type TraceEnableRequest,
   type TraceSessionCaller
 } from './trace-observation-service'
+import { TraceObservationError } from './trace-observation-error'
 import {
   ALPHA,
   ALPHA_HOLDOUT,

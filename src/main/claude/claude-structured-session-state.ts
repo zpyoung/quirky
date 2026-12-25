@@ -263,6 +263,7 @@ export type ClaudeAcquisitionAttempt = {
   finish: () => void
   /** The resolved launch's account, read by the translator to word a sign-in failure. */
   account?: ClaudeStructuredLaunch['account']
+  startedFromEarlierConversation?: boolean
 }
 
 export function createClaudeAcquisitionAttempt(

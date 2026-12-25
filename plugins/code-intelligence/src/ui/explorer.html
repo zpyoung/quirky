@@ -73,6 +73,9 @@
     >
     <button type="submit">Show what happens</button>
   </form>
+  <div id="requirements-offer" class="offer" hidden>
+    <button type="button" aria-expanded="false" aria-controls="requirements">Requirements</button>
+  </div>
   <p id="feedback" role="status" aria-live="polite"></p>
   <div class="canvas">
     <svg id="lines" aria-hidden="true" focusable="false"></svg>
@@ -81,6 +84,32 @@
   <button type="button" id="more" hidden>Load more capabilities</button>
   <section id="observed" aria-label="Recorded path" hidden></section>
   <section id="failure" aria-label="What if a step fails" hidden></section>
+  <section id="requirements" aria-labelledby="requirements-title" hidden>
+    <h2 id="requirements-title" tabindex="-1">Requirements</h2>
+    <p class="about">
+      A link shows where a requirement lives in the code. It doesn't show that it works.
+    </p>
+    <div class="parameters">
+      <label
+        ><span>Objective</span
+        ><select></select
+      ></label>
+      <label
+        ><span>Show</span
+        ><select class="filter">
+          <option value="attention">Needs attention</option>
+          <option value="all">All requirements</option>
+          <option value="step">For the selected step</option>
+        </select></label
+      >
+    </div>
+    <div class="hints"></div>
+    <ul class="obligations" aria-label="Approved requirements"></ul>
+    <div class="actions">
+      <button type="button" class="more" hidden>Load more requirements</button>
+      <button type="button" class="close">Close requirements</button>
+    </div>
+  </section>
   <section id="source" aria-label="Cited source" hidden></section>
 </main>
 <!-- quirky:inline explorer.js -->

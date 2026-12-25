@@ -97,7 +97,7 @@ export function TurnUndoDialog({
   flow: TurnUndoControls
   files: readonly TurnChangesFile[]
 }): React.JSX.Element | null {
-  const { step, isSlow, confirm, again, close } = flow
+  const { step, isSlow, returnFocus, confirm, again, close } = flow
   const mainButton = useRef<HTMLButtonElement>(null)
   if (step.at === 'idle' || step.at === 'checking') {
     return null
@@ -114,6 +114,11 @@ export function TurnUndoDialog({
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           mainButton.current?.focus()
+        }}
+        // The dialog has no trigger element to hand the focus back to.
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          returnFocus()
         }}
       >
         <DialogHeader>

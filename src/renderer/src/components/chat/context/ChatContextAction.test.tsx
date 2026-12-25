@@ -152,6 +152,13 @@ it('is only there for an agent on Pi’s own protocol', async () => {
   expect(screen.queryByRole('button', { name: 'Context' })).toBeNull()
 })
 
+it('gives the focus back to its button when it closes', async () => {
+  host(inspection())
+  const sheet = await open()
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Context' })).toHaveFocus())
+})
+
 it('waits for the first message, which is what creates the chat', async () => {
   mocks.draft = true
   host(inspection())

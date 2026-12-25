@@ -7,7 +7,9 @@ import {
   type PluginManifest
 } from '../../../src/shared/plugins/plugin-manifest'
 
-export const PLUGINS = ['issues', 'pipelines', 'workstreams'] as const
+export const PLUGINS = ['issues', 'pipelines', 'project-resources', 'workstreams'] as const
+/** Those that also work in the background. */
+export const SCHEDULED_PLUGINS = ['issues', 'pipelines', 'workstreams'] as const
 
 /** What `quirky plugin pack` made. `wrapper` stands between the host and the packed worker. */
 export type PackedRelease = { path: string; manifest: PluginManifest; wrapper?: string }
@@ -61,6 +63,9 @@ function sourceWorkers(): Promise<string> {
             '@quirky/plugin-sdk/live-resources': resolve(
               'src/packages/plugin-sdk/live-resources.js'
             ),
+            '@quirky/plugin-sdk/resource-follower': resolve(
+              'src/packages/plugin-sdk/resource-follower.js'
+            ),
             '@quirky/plugin-sdk/budget-reservations': resolve(
               'src/packages/plugin-sdk/budget-reservations.js'
             ),
@@ -71,6 +76,9 @@ function sourceWorkers(): Promise<string> {
               'src/packages/plugin-sdk/effect-receipts.js'
             ),
             '@quirky/plugin-sdk/handoff': resolve('src/packages/plugin-sdk/handoff.js'),
+            '@quirky/plugin-sdk/recovery-state': resolve(
+              'src/packages/plugin-sdk/recovery-state.js'
+            ),
             '@quirky/plugin-sdk/referee': resolve('src/packages/plugin-sdk/referee.js'),
             '@quirky/plugin-sdk': resolve('src/packages/plugin-sdk/worker.js')
           },

@@ -383,7 +383,10 @@ describe('Workstream progress reads', () => {
       },
       readFile: vi.fn(),
       writeFile: vi.fn(),
-      copyFile: vi.fn()
+      copyFile: vi.fn(),
+      createBareWorktree: vi.fn(),
+      discardPreview: vi.fn(),
+      discardWorktree: vi.fn()
     }
     const sessions: Context['sessions'] = {
       launch,
@@ -398,6 +401,9 @@ describe('Workstream progress reads', () => {
         }
       },
       setTitle: vi.fn(),
+      receipt: vi.fn(),
+      draftLoop: vi.fn(),
+      loopStart: vi.fn(),
       agents: vi.fn(),
       async list() {
         return directory

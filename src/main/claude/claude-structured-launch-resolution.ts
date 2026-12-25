@@ -149,6 +149,8 @@ export type ClaudeStructuredLaunch = {
   continuesChain: boolean
   /** The head a rewind's fork leaves behind: this launch starts the session that replaces it. */
   forkedFromKey?: string
+  /** The provider conversation began outside this chat, as a resumed or copied one does. */
+  startedFromEarlierConversation?: true
   supportsPromptSuggestions?: () => Promise<boolean>
 }
 
@@ -384,6 +386,9 @@ export function claudeStructuredLaunchPart(
         continuesChain,
         ...(fork && head && !continuesChain
           ? { forkedFromKey: agentSessionProviderHandleKey(head) }
+          : {}),
+        ...(active.handleChain[0]?.origin === 'adopted'
+          ? { startedFromEarlierConversation: true as const }
           : {})
       },
       env,

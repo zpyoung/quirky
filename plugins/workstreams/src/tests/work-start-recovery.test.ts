@@ -115,7 +115,10 @@ describe('Workstreams issue start recovery', () => {
         inspect: vi.fn(),
         readFile: vi.fn(),
         writeFile: vi.fn(),
-        copyFile: vi.fn()
+        copyFile: vi.fn(),
+        createBareWorktree: vi.fn(),
+        discardPreview: vi.fn(),
+        discardWorktree: vi.fn()
       }
       const work = new WorkstreamsWorkStartProvider(
         db,
