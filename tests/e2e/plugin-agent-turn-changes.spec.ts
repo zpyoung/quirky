@@ -50,6 +50,9 @@ const AGENT_STARTED =
 const UNDO_NOTE = 'Pi will be told with your next message.'
 const CHANGED_SINCE_SHOWN =
   'Something changed since Quirky showed you this, so it left every file alone. Check again to see what Undo would do now.'
+const UNDO_BUSY = 'Pi is still working. Undo is available when it finishes.'
+const UNDO_NOT_AVAILABLE =
+  "Undo isn't available for this turn. Quirky didn't save the earlier versions."
 const CHANGED_AGAIN = 'The same or neighboring lines changed again after Pi edited them.'
 
 const turnOf = (page: Page, words: string): Locator =>
@@ -183,6 +186,9 @@ test.describe('plugin agent turn changes', () => {
         await expect(toggle).toHaveAttribute('aria-expanded', 'false', { timeout: 30_000 })
         await expect(card.getByRole('listitem')).toHaveCount(0)
         await expect(button(card, 'Review')).toBeVisible({ timeout: 30_000 })
+        // The module that saves versions is off here.
+        await expect(text(card, UNDO_NOT_AVAILABLE)).toBeVisible()
+        await expect(button(card, 'Undo')).toHaveCount(0)
         await captureThemes(page, testInfo, 'turn-card-small', card)
         await toggle.click()
         await expect(card.getByRole('listitem')).toHaveCount(2)
@@ -611,9 +617,32 @@ test.describe('plugin agent turn changes', () => {
         await captureThemes(page, testInfo, 'turn-undo-applied-partly', card)
       })
 
-      await test.step('a save after the preview stops the undo before any file', async () => {
+      await test.step('one file can be undone alone, and nothing while Pi works', async () => {
         await send(page, chat, 'change many files')
         await expectReply(chat, 'Changed many files.')
+        const card = cardOf(page, 'change many files')
+        const undoOne = button(card, 'Undo in src/client/errors.ts')
+        await undoOne.click({ timeout: 30_000 })
+        const dialog = undoDialog(page, "Undo Pi's edits to 1 file?")
+        await expect(dialog).toContainText('src/client/errors.ts')
+        await expect(dialog).not.toContainText('src/client/api.ts')
+        await captureThemes(page, testInfo, 'turn-undo-preview-one-file', dialog)
+        await button(dialog, 'Cancel').click()
+        await expect(dialog).toBeHidden()
+        await expect(undoOne).toBeFocused()
+        expect(repo.read('src/client/errors.ts')).toBe(numberedLines('errors', 3))
+
+        await send(page, chat, 'take it slow')
+        await expect(chat.getByText('Working on it.')).toBeVisible({ timeout: 30_000 })
+        await expect(text(card, UNDO_BUSY)).toBeVisible()
+        await expect(button(card, 'Undo all')).toBeDisabled()
+        await captureThemes(page, testInfo, 'turn-undo-while-working', card)
+        await composerStop(chat).click()
+        await expectIdle(chat)
+        await expect(text(card, UNDO_BUSY)).toHaveCount(0)
+      })
+
+      await test.step('a save after the preview stops the undo before any file', async () => {
         const card = cardOf(page, 'change many files')
         await button(card, 'Undo all').click({ timeout: 30_000 })
         const dialog = undoDialog(page, "Undo Pi's edits to 4 files?")
