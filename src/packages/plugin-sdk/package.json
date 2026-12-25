@@ -19,6 +19,8 @@
     },
     "./check-results": "./check-results.js",
     "./check-results-fixtures": "./check-results-fixtures.js",
+    "./handoff": "./handoff.js",
+    "./handoff-fixtures": "./handoff-fixtures.js",
     "./ownership": "./ownership.js",
     "./ownership-fixtures": "./ownership-fixtures.js",
     "./panel": "./panel.js",
