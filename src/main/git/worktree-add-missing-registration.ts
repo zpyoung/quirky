@@ -7,6 +7,7 @@ import {
   isLockedWorktreeRemovalError,
   isSubmoduleWorktreeRemovalRefusal
 } from '../../shared/worktree/removal'
+import type { GitWorktreeInfo } from '../../shared/worktree/types'
 import { removeMissingWorktreeRegistration } from './missing-worktree-registration-removal'
 import { gitExecFileAsync } from './runner'
 import { listWorktreesStrict } from './worktree-listing'
@@ -55,21 +56,20 @@ async function resolveExistingAncestorRealpath(
   }
 }
 
-async function findRegisteredMissingWorktreePath(
+export async function findRegisteredLinkedWorktree(
   repoPath: string,
   worktreePath: string,
   options: GitWorktreeExecOptions
-): Promise<string | null> {
+): Promise<GitWorktreeInfo | undefined> {
   const absolute = posix.resolve(repoPath, worktreePath)
   const resolvedTarget = await resolveExistingAncestorRealpath(absolute, [], absolute)
   const listed = await listWorktreesStrict(repoPath, { ...options, skipSparseDetection: true })
-  const match = listed.find(
+  return listed.find(
     (row) =>
       !row.isMainWorktree &&
       (areWorktreePathsEqual(row.path, resolvedTarget) ||
         areWorktreePathsEqual(row.path, worktreePath))
   )
-  return match?.path ?? null
 }
 
 async function resolveExpectedBranchOid(
@@ -193,15 +193,11 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
       throw firstError
     }
     try {
-      const registeredPath = await findRegisteredMissingWorktreePath(
-        repoPath,
-        worktreePath,
-        options
-      )
-      if (!registeredPath) {
+      const registered = await findRegisteredLinkedWorktree(repoPath, worktreePath, options)
+      if (!registered) {
         throw firstError
       }
-      await removeMissingWorktreeRegistration(repoPath, registeredPath, {
+      await removeMissingWorktreeRegistration(repoPath, registered.path, {
         ...options,
         force: false
       })
