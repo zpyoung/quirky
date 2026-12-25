@@ -114,6 +114,21 @@ it('takes a second run as another attempt, and two issues that share a run as on
   ])
 })
 
+it('doesn’t say that nobody decided anything when a decision has no readable date', async () => {
+  const decision = { id: 'd', kind: 'question', state: 'settled', by: 'owner', round: 1 }
+  const decided = (at: string) => ({
+    stages: [fixtureStage({ checks: [], decisions: [{ ...decision, at, optionId: null }] })]
+  })
+  fixture.commit('SHOP-1', { runId: 'run-dated' }, decided('2026-08-01T10:05:00.000Z'))
+  fixture.commit('SHOP-2', { runId: 'run-undated' }, decided('soon'))
+  await fixture.sync()
+  const found = observe().observations.map((entry) => [
+    entry.runId,
+    presenceOf(entry, 'person-stepped-in')
+  ])
+  expect(Object.fromEntries(found)).toEqual({ 'run-dated': 'present', 'run-undated': 'unknown' })
+})
+
 it('says that the list of runs may be incomplete when Pipelines wasn’t read lately', async () => {
   fixture.commit('SHOP-1', { runId: 'run-1' })
   await fixture.sync()

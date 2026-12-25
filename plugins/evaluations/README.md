@@ -639,12 +639,12 @@ A draft is a file too. The brief ends with an empty one:
 **Improvements** looks for problems that keep coming back in finished work, and lets you try a change.
 It needs a success rule under Outcomes.
 
-| Pattern                                  | Counts when                                        |
-| ---------------------------------------- | -------------------------------------------------- |
-| The same check fails again               | One check or reviewer failed in more than one turn |
-| The work was started again               | An issue needed another run                        |
-| Delivered without another agent's review | Nothing shows a review before the first delivery   |
-| A person had to step in                  | A person made a decision in the run                |
+| Pattern                                     | Counts when                                                            |
+| ------------------------------------------- | ---------------------------------------------------------------------- |
+| The same check fails again                  | One check or reviewer failed in more than one turn                     |
+| The work was started again                  | An issue needed another run                                            |
+| Delivered without another agent's review    | Nothing shows a review before the first delivery                       |
+| A person or coordinator agent had to decide | One of them settled a decision in the run. Pipelines doesn't say which |
 
 A pattern is **confirmed** only when issues with it failed more often than others by more than chance,
 with at least 10 independent issues on each side and the same kind of task, risk and pipeline version.
@@ -658,8 +658,8 @@ one, and **patterns in real runs stay "Observed, not confirmed"**. A pattern is 
 - Agents have three tools: `evaluations_findings`, `evaluations_feedback` and `evaluations_draft`. None
   of them submits, approves, starts, dismisses or offers a change, and none tells what a person decided.
   Only an agent that Quirky started and can identify may draft.
-- You approve an amount, and only at the desktop app. If the draft or the pipeline changed since you
-  read it, the approval is refused.
+- You approve an amount, and only at the desktop app. If the draft changed since you read it, the
+  approval is refused. **Prepare** and **Start** are refused once the pipeline has changed.
 - Exact changes are refused for now. A draft says only what a search may change.
 
 From a draft to a result:
@@ -674,9 +674,10 @@ From a draft to a result:
    attempts were made outside Quirky, and the final check on holdout cases can't be started yet.
 
 What people enter as the cost of each attempt counts toward the approved amount. If one cost is
-unknown, the whole limit of that search or comparison counts as spent. A draft ends with the search if there is no shortlist, and goes out of
-date when the pipeline changes before it starts. If the development cases are frozen again before that,
-draft it again.
+unknown, or a folder was still open when the work ended, the whole limit of that search or comparison
+counts as spent. When the search ends without a shortlist, you can only dismiss the change, and
+dismissing a change also ends its search. A change that hasn't started goes out of date when the
+pipeline or the development cases change, or after its last day. Then draft it again.
 
 A paired phone or another computer sees only how many there are.
 

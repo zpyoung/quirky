@@ -1,6 +1,7 @@
 import { DatasetProblem } from '../dataset/case-store'
 import { decisionReason, type DecisionReason } from '../evidence/evidence-records'
 import { sumOrNull } from '../evidence/unit-range'
+import { openFolders } from '../experiments/attempt-folders'
 import {
   findRecorded,
   loadRecording,
@@ -14,7 +15,7 @@ import { checkId } from '../search/check-attempts'
 import { hasManualSearch, loadManualSearch } from '../search/manual-search'
 import { openPlanned, previewPlanned } from '../search/search-opening'
 import { searchKey } from '../search/search-run'
-import { endSearch } from '../search/search-steps'
+import { abandonSearch } from '../search/search-steps'
 import { loadProposal, proposalKey } from './proposal-store'
 import type { ProposalWork, WorkProgress, WorkRequest } from './proposal-work-ports'
 import { proposedSearch } from './proposed-search'
@@ -81,12 +82,14 @@ function progressOf(store: RecordedStore, reference: string): WorkProgress {
   if (found.isOpen) {
     return { status: 'running' }
   }
-  const ids = isSearch
+  const ids: string[] = isSearch
     ? Object.keys(loadManualSearch(store, reference).value.checks).map((attemptId) =>
         checkId(reference, attemptId)
       )
     : [reference]
-  return { status: 'ended', chargedMicros: spentOn(store, ids) }
+  // Someone may have worked in a folder that nobody took the result of.
+  const isAnyoneAtWork = ids.some((id) => openFolders(store, id).length > 0)
+  return { status: 'ended', chargedMicros: isAnyoneAtWork ? null : spentOn(store, ids) }
 }
 
 /**
@@ -113,7 +116,7 @@ export const authorizedWork = (store: RecordedStore): ProposalWork => ({
         now
       )
     } else if (loadManualSearch(store, reference).isOpen) {
-      endSearch(store, reference, 'cancelled', now)
+      abandonSearch(store, reference, now)
     }
   }
 })

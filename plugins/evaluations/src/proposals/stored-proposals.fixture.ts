@@ -42,8 +42,7 @@ import {
   WINDOW
 } from './proposal-fixtures'
 import type { Proposal } from './proposal-record'
-import { loadProposal, proposalDigest, proposalKey } from './proposal-store'
-import { proposalHistoryEvent } from './proposal-views'
+import { loadProposal, proposalDigest, proposalEvent, proposalKey } from './proposal-store'
 
 export const PROJECT = COHORT.projectKey
 export const NOW = 20_000
@@ -200,8 +199,8 @@ export class StoredProposals {
 
   /** The newest history entry with its facts. */
   get lastEvent(): unknown {
-    const eventId = this.proposal.history.at(-1)?.eventId ?? ''
-    return proposalHistoryEvent(this.records, this.key, eventId)
+    const entry = this.proposal.history.at(-1)
+    return entry && proposalEvent(this.records, this.key.projectKey, entry)
   }
 
   apply(

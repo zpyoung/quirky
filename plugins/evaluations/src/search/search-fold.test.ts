@@ -5,7 +5,6 @@ import { configurationDigest } from '../evidence/evidence-records'
 import { isShortlisted } from '../evidence/search-objective'
 import { planDispatch } from './parallel-dispatch'
 import { openSearch } from './search-fold'
-import { outstandingWork } from './search-stopping'
 import { searchStateSchema, type SearchState } from './search-state'
 import {
   artifact,
@@ -174,9 +173,6 @@ it('offers a refused check again under another try', () => {
   search.send(refused)
   expect(spend(search.state)).toEqual([80, 0])
   search.startScoring(attemptId)
-  expect(outstandingWork(search.state)).toEqual([
-    { attemptId, operationId: `${attemptId}:score:1`, action: 'run' }
-  ])
   expect(search.score(attemptId, { recall: 0.95, cost: 1100 })).toEqual([])
 })
 
@@ -279,9 +275,7 @@ it('cancels owned work, starts nothing new and waits for what was sent', () => {
   search.dispatch(sent)
   search.stop()
   expect(search.state.attempts[unsent].state).toBe('cancelled')
-  expect(outstandingWork(search.state)).toEqual([
-    { attemptId: sent, operationId: `${sent}:draft:0`, action: 'cancel' }
-  ])
+  expect(search.state.phase).toBe('stopping')
   search.send({
     type: 'end-attempt',
     attemptId: sent,

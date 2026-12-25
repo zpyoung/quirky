@@ -176,12 +176,21 @@ function searchStep(data, context) {
     : comparisonStep(data, context)
 }
 
+const STALE = {
+  'parent-changed': 'improvements.stale',
+  'search-expired': 'improvements.expired',
+  'cases-changed': 'reason.search_unavailable'
+}
+
+/** Whatever made it out of date is the last thing that happened to it. */
+const staleText = ({ history }) => STALE[history.at(-1)?.type] ?? 'improvements.stale'
+
 /** The next step only. Work that can't run here says so instead of offering a button that fails. */
 function nextStep(data, context) {
   const { t, reasonText, act } = context
   const { status, change, authorization } = data
   if (status === 'stale') {
-    return el('p', {}, t('improvements.stale'))
+    return el('p', {}, t(staleText(data)))
   }
   if (change.kind === 'product-code' && DISMISSIBLE.includes(status)) {
     return el('p', {}, t('improvements.forIssue'))

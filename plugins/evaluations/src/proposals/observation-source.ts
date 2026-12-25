@@ -150,19 +150,19 @@ function observeTask(
   const attempts = attemptsOf(issues).map((entry) => {
     const { run, startedAt } = entry
     const stages = stored.stagesOf(run.runId)
+    const decidedAt = interventionsIn(stages).map(({ at }) => Date.parse(at))
     const pattern: PatternAttempt = {
       runId: run.runId,
       startedAt,
       endedAt: run.finishedMs === null ? null : Math.max(startedAt, run.finishedMs),
       costMicros: costOf(run).micros,
       isRead:
+        decidedAt.every((at) => !Number.isNaN(at)) &&
         run.status !== 'running' &&
         run.detailState === 'loaded' &&
         !run.detailTruncated &&
         isChecked.has(run.runId),
-      decidedAt: interventionsIn(stages)
-        .map(({ at }) => Date.parse(at))
-        .filter((at) => !Number.isNaN(at))
+      decidedAt: decidedAt.filter((at) => !Number.isNaN(at))
     }
     return { ...entry, stages, pattern }
   })

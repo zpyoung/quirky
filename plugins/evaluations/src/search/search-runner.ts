@@ -155,6 +155,20 @@ export function cancelSearch(
   })
 }
 
+/** Ends a stopped search without a shortlist. Anywhere else it changes nothing. */
+export function dropShortlist(
+  records: EvaluationRecords,
+  { digestArtifact }: Pick<SearchPorts, 'digestArtifact'>,
+  key: StateKey,
+  now: number
+): void {
+  const { run } = openOrThrow(records, digestArtifact, key)
+  changeSearch(run, now, ({ state }) => ({
+    state: foldOrThrow(run, state, { type: 'drop-shortlist', now }),
+    result: null
+  }))
+}
+
 function checkStop(
   run: SearchRun,
   before: SearchState,

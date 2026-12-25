@@ -106,7 +106,9 @@ export const proposalEventSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({ ...envelope, type: z.literal('parent-changed'), currentParent: sha256Schema }),
   /** Its deadline can't move, so the idea has to be free for a new proposal. */
-  z.strictObject({ ...envelope, type: z.literal('search-expired') })
+  z.strictObject({ ...envelope, type: z.literal('search-expired') }),
+  /** The development cases that it was drafted for were replaced. */
+  z.strictObject({ ...envelope, type: z.literal('cases-changed') })
 ])
 
 export type ProposalEvent = z.infer<typeof proposalEventSchema>
@@ -141,7 +143,8 @@ const ALLOWED_FROM: Record<ProposalEvent['type'], readonly ProposalStatus[]> = {
   offer: ['evaluated'],
   dismiss: [...UNSTARTED, ...RUNNING],
   'parent-changed': [...UNSTARTED, ...RUNNING],
-  'search-expired': UNSTARTED
+  'search-expired': UNSTARTED,
+  'cases-changed': UNSTARTED
 }
 
 const when = (isProblem: boolean, code: string, subject: string | null = null): DecisionReason[] =>
@@ -447,6 +450,8 @@ function transition(proposal: Proposal, event: ProposalEvent): Transition {
         change.objective.limits.deadlineAt <= event.at
       return { to: 'stale', reasons: when(!isExpired, 'search_not_expired') }
     }
+    case 'cases-changed':
+      return { to: 'stale', reasons: when(!needsSearch(proposal), 'search_not_needed') }
   }
 }
 

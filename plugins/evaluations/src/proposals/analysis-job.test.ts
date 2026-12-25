@@ -1,7 +1,5 @@
-import { emptyBudget, foldBudget, summarizeBudget } from '@quirky/plugin-sdk/budget-reservations'
 import { expect, it } from 'vitest'
 import { planAnalysis, type AnalysisRequest } from './analysis-job'
-import { toSpendUsage } from './authorized-spend'
 import {
   AS_OF,
   digest,
@@ -55,37 +53,8 @@ it('is opt-in, and looks only at a closed window', () => {
 })
 
 it('does not run without money it knows it has', () => {
-  const opened = foldBudget(emptyBudget(), {
-    type: 'open',
-    allowance: { id: 'analysis', parentId: null, state: 'open', limits: { costMicros: 100 } }
-  }).state
-  const reserved = foldBudget(opened, {
-    type: 'reserve',
-    now: 1,
-    operation: {
-      opId: 'op',
-      digest: digest('1'),
-      allowanceId: 'analysis',
-      kind: 'worker',
-      pool: 'work',
-      round: null,
-      slots: 1,
-      uses: {},
-      metered: true,
-      bound: { costMicros: 40, activeMs: null },
-      boundKind: { costMicros: 'estimate', activeMs: 'none' }
-    }
-  }).state
-  const sent = foldBudget(reserved, { type: 'dispatch', opId: 'op', now: 2 }).state
-  const unmeasured = foldBudget(sent, {
-    type: 'finish',
-    opId: 'op',
-    quality: 'unavailable',
-    activeMs: null
-  }).state
-  const usage = (state: typeof opened) => toSpendUsage(summarizeBudget(state, 'analysis'))
-  expect(plan({ budget: usage(opened) }).kind).toBe('run')
-  expect(skipped({ budget: usage(unmeasured) })).toBe('usage_unknown')
+  expect(plan({ budget: PLENTY }).kind).toBe('run')
+  expect(skipped({ budget: { ...PLENTY, remainingIsUpperBound: true } })).toBe('usage_unknown')
   expect(skipped({ budget: null })).toBe('usage_unknown')
   expect(skipped({ budget: { ...PLENTY, limitMicros: null, remainingMicros: null } })).toBe(
     'budget_missing'

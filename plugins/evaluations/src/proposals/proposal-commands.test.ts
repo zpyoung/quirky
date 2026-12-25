@@ -275,11 +275,11 @@ describe('the money of one authorization', () => {
     ])
     accepted(store.decide({ type: 'authorize', budgetMicros: 750 }))
     accepted(store.apply({ type: 'queue', plan: null }))
-    // the first trial was charged to the first authorization
     expect(accepted(store.apply({ type: 'launch' })).work).toMatchObject({ limitMicros: 400 })
+    // shown together with what the first authorization paid for
     expect(proposalDetail(store.records, store.key)?.spend).toMatchObject({
       authorizedMicros: 750,
-      chargedMicros: 0,
+      chargedMicros: 250,
       heldMicros: 400
     })
   })

@@ -222,8 +222,8 @@ const TEMPLATES: Record<string, Template> = {
     parts: ['reviewer']
   },
   'person-stepped-in': {
-    title: 'Need a person less often',
-    statement: 'Clearer instructions solve more cases without a person’s decision.',
+    title: 'Need fewer decisions during the work',
+    statement: 'Clearer instructions solve more cases with fewer decisions along the way.',
     parts: ['prompt', 'skill']
   }
 }

@@ -212,6 +212,23 @@ it('says that a draft is out of date once the pipeline has changed', async () =>
   expect(buttons('Ask for approval')).toEqual([])
 })
 
+it('can’t be started once the stored runs behind it are deleted', async () => {
+  await open()
+  await draftFromPanel()
+  await click('Ask for approval')
+  await click('Approve up to $40.00')
+  await vi.waitFor(() => expect(buttons('Prepare')).toHaveLength(1))
+  // Deleting them deletes the success rule too, and then nothing can be observed.
+  host.observed = () => null
+  await scene.pass()
+  await click('Back to Improvements')
+  await click('The same check fails again')
+  await vi.waitFor(() => expect(text()).toContain('The runs behind this changed or are gone.'))
+  await click('Prepare')
+  expect(said).toBe('The runs behind this changed or are gone.')
+  expect(stored()?.proposal.status).toBe('authorized')
+})
+
 it('keeps what was typed when a draft can’t be saved', async () => {
   await open()
   scene.pipelines.unavailable = 'incompatible'

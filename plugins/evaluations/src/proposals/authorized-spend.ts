@@ -1,4 +1,3 @@
-import type { BudgetSummary } from '@quirky/plugin-sdk/budget-reservations'
 import { z } from 'zod'
 import { decisionReason, type DecisionReason } from '../evidence/evidence-records'
 
@@ -13,14 +12,6 @@ export const spendUsageSchema = z.strictObject({
 })
 
 export type SpendUsage = z.infer<typeof spendUsageSchema>
-
-export function toSpendUsage(summary: BudgetSummary | null): SpendUsage | null {
-  if (summary === null) {
-    return null
-  }
-  const { limitMicros, remainingMicros, remainingIsUpperBound } = summary
-  return { limitMicros, remainingMicros, remainingIsUpperBound }
-}
 
 /** Null when money is known to be left. Usage nobody measured is never counted as free. */
 export function spendProblem(usage: SpendUsage | null): DecisionReason | null {

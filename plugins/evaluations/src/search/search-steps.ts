@@ -18,7 +18,7 @@ import {
 } from './manual-search'
 import { openWithBaseline, searchPorts } from './search-opening'
 import { searchKeyOf } from './search-run'
-import { advanceSearch, cancelSearch } from './search-runner'
+import { advanceSearch, cancelSearch, dropShortlist } from './search-runner'
 import type { CancelReason } from './search-state'
 
 /** One pass at a time for each search, whether the panel or the job asks. */
@@ -38,6 +38,16 @@ export function endSearch(
   const { file } = loadManualSearch(store, searchId).value
   const key = searchKeyOf(store.projectKey, searchId)
   cancelSearch(store.records, searchPorts(store, searchId, file), key, reason, now)
+}
+
+/** For a search that nobody wants any more, not even the shortlist that it may have found. */
+export function abandonSearch(store: RecordedStore, searchId: string, now: number): void {
+  endSearch(store, searchId, 'cancelled', now)
+  if (searchState(store, searchId) !== null) {
+    const { file } = loadManualSearch(store, searchId).value
+    const key = searchKeyOf(store.projectKey, searchId)
+    dropShortlist(store.records, searchPorts(store, searchId, file), key, now)
+  }
 }
 
 /** False while someone may still work, or the tests outlast this pass. */

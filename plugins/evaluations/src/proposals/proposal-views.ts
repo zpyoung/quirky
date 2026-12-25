@@ -1,15 +1,8 @@
-import { z } from 'zod'
-import { tokenSchema } from '../evidence/evidence-records'
+import type { z } from 'zod'
 import type { EvaluationRecords, StateKey } from '../records/evaluation-records'
-import { proposalStatusSchema, type Proposal } from './proposal-record'
-import { authorizedSpend, type ProposalSpend } from './proposal-spend'
-import {
-  loadProposal,
-  proposalCatalog,
-  proposalDigest,
-  proposalEvent,
-  proposalKey
-} from './proposal-store'
+import type { Proposal } from './proposal-record'
+import { totalSpend, type ProposalSpend } from './proposal-spend'
+import { loadProposal, proposalCatalog, proposalDigest, proposalKey } from './proposal-store'
 import { workNoteSchema, workRequestSchema } from './proposal-work-ports'
 import { catalogEntries, pageOf, pageQuerySchema, type Page } from './record-catalog'
 
@@ -17,18 +10,7 @@ import { catalogEntries, pageOf, pageQuerySchema, type Page } from './record-cat
  * For the panel only. These answers hold validation and holdout results, so no tool may return
  * them: agents read `proposal-agent-views`.
  */
-export const proposalListQuerySchema = pageQuerySchema.extend({
-  statuses: z.array(proposalStatusSchema).min(1).nullable().default(null),
-  patternId: tokenSchema.nullable().default(null)
-})
-
 type SourceView = Omit<Proposal['sources'][number], 'runBases'>
-
-/** One entry per source, never one total: two sources can count the same tasks. */
-type Denominators = Pick<
-  Proposal['sources'][number],
-  'sourceId' | 'origin' | 'state' | 'tasks' | 'outcomes' | 'coverage'
->[]
 
 export type ProposalSummary = Pick<
   Proposal,
@@ -37,7 +19,6 @@ export type ProposalSummary = Pick<
   revision: number
   updatedAt: number
   changeKind: Proposal['change']['kind']
-  denominators: Denominators
 }
 
 export type ProposalDetail = {
@@ -59,31 +40,13 @@ export type ProposalDetail = {
   }[]
 }
 
-function denominatorsOf({ sources }: Proposal): Denominators {
-  return sources.map(({ sourceId, origin, state, tasks, outcomes, coverage }) => ({
-    sourceId,
-    origin,
-    state,
-    tasks,
-    outcomes,
-    coverage
-  }))
-}
-
 export function listProposals(
   records: EvaluationRecords,
   projectKey: string,
-  query: z.input<typeof proposalListQuerySchema>
+  query: z.input<typeof pageQuerySchema>
 ): Page<ProposalSummary> {
-  const { statuses, patternId, ...page } = proposalListQuerySchema.parse(query)
   const entries = catalogEntries(records, projectKey, proposalCatalog)
-  const { items, ...rest } = pageOf(
-    entries,
-    page,
-    (entry) =>
-      (statuses === null || statuses.includes(entry.status)) &&
-      (patternId === null || patternId === entry.patternId)
-  )
+  const { items, ...rest } = pageOf(entries, pageQuerySchema.parse(query))
   return {
     ...rest,
     items: items.flatMap(({ id }) => {
@@ -105,8 +68,7 @@ export function listProposals(
         createdAt,
         revision,
         updatedAt,
-        changeKind: change.kind,
-        denominators: denominatorsOf(proposal)
+        changeKind: change.kind
       }
     })
   }
@@ -126,23 +88,11 @@ export function proposalDetail(records: EvaluationRecords, key: StateKey): Propo
       ...proposal,
       sources: proposal.sources.map(({ runBases: _pinned, ...source }) => source)
     },
-    spend: authorizedSpend(proposal, sends),
+    spend: totalSpend(proposal, sends),
     work: sends.map(({ operationId, status, reference, request, reply, createdAt }) => {
       const { kind, planDigest, limitMicros } = workRequestSchema.parse(request)
       const result = status === 'closed' ? workNoteSchema.parse(reply) : null
       return { operationId, kind, status, reference, planDigest, limitMicros, result, createdAt }
     })
   }
-}
-
-/** One history entry with every fact it was decided on. Null when either is unknown. */
-export function proposalHistoryEvent(
-  records: EvaluationRecords,
-  key: StateKey,
-  eventId: string
-): unknown {
-  const entry = loadProposal(records, key)?.proposal.history.find(
-    (candidate) => candidate.eventId === eventId
-  )
-  return entry === undefined ? null : proposalEvent(records, key.projectKey, entry)
 }

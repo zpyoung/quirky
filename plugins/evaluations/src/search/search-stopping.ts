@@ -3,13 +3,7 @@ import { decisionReason, type DecisionReason } from '../evidence/evidence-record
 import type { SearchObjective } from '../evidence/search-objective'
 import { reachesTarget } from './candidate-retention'
 import { applyBudget, draftOperation } from './search-budget'
-import {
-  attemptsInOrder,
-  isActive,
-  isHardStop,
-  scoredAttempts,
-  type SearchState
-} from './search-state'
+import { attemptsInOrder, isActive, scoredAttempts, type SearchState } from './search-state'
 
 /** One draft may break its own check. After two in a row it is the checks that don't work. */
 const UNSCORED_IN_A_ROW = 2
@@ -83,35 +77,4 @@ export function searchStopReason(
   return state.attemptsSinceProgress >= objective.stopAfterAttemptsWithoutProgress
     ? decisionReason('no_progress', String(state.attemptsSinceProgress))
     : fundingProblem(state, now)
-}
-
-export type OutstandingWork = {
-  attemptId: string
-  /** Null for a draft that still needs its check. */
-  operationId: string | null
-  action: 'run' | 'cancel' | 'reconcile' | 'check'
-}
-
-/** What the owner still has to end, cancel or find the cost of. */
-export function outstandingWork(state: SearchState): OutstandingWork[] {
-  const operations = Object.values(state.budget.operations).flatMap(
-    ({ state: status, request }): OutstandingWork[] => {
-      if (status === 'settled' || status === 'released') {
-        return []
-      }
-      const isCancelled =
-        state.phase !== 'searching' && (request.pool === 'work' || isHardStop(state))
-      return [
-        {
-          attemptId: request.allowanceId,
-          operationId: request.opId,
-          action: status === 'uncertain' ? 'reconcile' : isCancelled ? 'cancel' : 'run'
-        }
-      ]
-    }
-  )
-  const unchecked = attemptsInOrder(state)
-    .filter((attempt) => attempt.state === 'drafted')
-    .map(({ attemptId }) => ({ attemptId, operationId: null, action: 'check' as const }))
-  return [...operations, ...unchecked]
 }

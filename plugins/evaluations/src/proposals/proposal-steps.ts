@@ -11,6 +11,8 @@ import { observeProject } from './observation-source'
 import { advanceProposal, noteCurrentParent, refreshEvidence } from './proposal-advance'
 import { loadProposal } from './proposal-store'
 import type { ProposalWork } from './proposal-work-ports'
+import { retireWithoutCases } from './proposed-search'
+import { nothingObserved } from './run-observation'
 
 /** A changed pipeline or a changed run is no emergency, and both cost a long read. */
 const REVIEW_EVERY_MS = 3_600_000
@@ -50,10 +52,11 @@ async function goOn(what: string, id: string, work: () => unknown): Promise<void
 async function advanceProject(
   context: Context,
   db: EvaluationsDb,
-  { records, projectKey }: RecordedStore,
+  store: RecordedStore,
   work: ProposalWork,
   clock: StepClock
 ): Promise<void> {
+  const { records, projectKey } = store
   let observed: ReturnType<typeof observeProject> | undefined
   const observe = () => (observed ??= observeProject(db, projectKey, clock.now()))
   if (claimReview(clock.now(), projectKey)) {
@@ -70,7 +73,10 @@ async function advanceProject(
       return
     }
     const key = { projectKey, kind: 'proposal', stateId }
-    await goOn('a proposal', stateId, () => advanceProposal(records, key, work, clock))
+    await goOn('a proposal', stateId, async () => {
+      await advanceProposal(records, key, work, clock)
+      retireWithoutCases(store, stateId, clock.now())
+    })
     if (claimReview(clock.now(), projectKey, stateId)) {
       await goOn('a proposal', stateId, async () => {
         const stored = loadProposal(records, key)
@@ -81,10 +87,9 @@ async function advanceProject(
         if (parent !== null) {
           noteCurrentParent(records, key, parent, clock.now())
         }
-        const snapshot = observe()
-        if (snapshot !== null) {
-          refreshEvidence(records, key, snapshot, clock.now())
-        }
+        // Deleting the stored runs deletes the rule too, so no answer means that they are gone.
+        const snapshot = observe() ?? nothingObserved(clock.now())
+        refreshEvidence(records, key, snapshot, clock.now())
       })
     }
   }

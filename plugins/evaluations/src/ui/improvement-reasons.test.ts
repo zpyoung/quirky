@@ -81,6 +81,7 @@ const NOT_SHOWN = [
   'schedule_disabled',
   'scope_denied',
   'search_not_expired',
+  'search_not_needed',
   'snapshot_before_window_end',
   'snapshot_of_other_project',
   'snapshot_outdated',

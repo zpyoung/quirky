@@ -105,6 +105,21 @@ it('finds the first draft when the agent sends it again after a lost answer', as
   expect(stored()).toHaveLength(1)
 })
 
+it('frees the idea of a draft once its cases are replaced, so that it can be drafted again', async () => {
+  const { proposalId } = drafted.parse(await scene.tool('evaluations_draft', idea())).value
+  const again = (operationId: string) => scene.tool('evaluations_draft', idea({ operationId }))
+  expect(await again('draft-2')).toMatchObject({ value: { kind: 'unchanged', proposalId } })
+
+  scene.datasets.partitions.freeze({ 'family-0': 'development' }, 'owner')
+  const next = await again('draft-3')
+  expect(next).toMatchObject({ value: { ok: true, kind: 'new' } })
+  expect(detailOf(proposalId)?.proposal.status).toBe('stale')
+
+  scene.datasets.partitions.freeze({ 'family-1': 'development' }, 'owner')
+  await scene.pass()
+  expect(stored().map(({ status }) => status)).toEqual(['stale', 'stale'])
+})
+
 it('refuses an exact change and says why', async () => {
   const change = { kind: 'direct', path: '/stages/0/prompt', after: 'Look twice.' }
   expect(await scene.tool('evaluations_draft', idea({ change }))).toMatchObject({

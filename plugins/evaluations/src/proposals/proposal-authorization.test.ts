@@ -3,6 +3,7 @@ import { shortlistFreezeDigest, type SearchObjective } from '../evidence/search-
 import { fixtureCases } from '../experiments/experiment-fixtures'
 import { advanceProposal } from './proposal-advance'
 import { COHORT, objectiveDraft, shortlistOf } from './proposal-fixtures'
+import { proposalDetail } from './proposal-views'
 import { ScriptedWork } from './scripted-work.fixture'
 import { accepted, codesOf, planFor, StoredProposals } from './stored-proposals.fixture'
 
@@ -110,6 +111,11 @@ it('goes on after an unknown cost with new money, and charges the old limit in f
   expect(codesOf(authorize(701))).toEqual(['budget_above_spend_limit'])
   accepted(authorize(700))
   expect(store.proposal.status).toBe('searching')
+  expect(proposalDetail(store.records, store.key)?.spend).toMatchObject({
+    authorizedMicros: 700,
+    heldMicros: 300,
+    hasUnknownCost: true
+  })
   accepted(freeze(300))
 })
 

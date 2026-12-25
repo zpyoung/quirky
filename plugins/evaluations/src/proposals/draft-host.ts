@@ -15,7 +15,7 @@ import {
 } from '../pipeline-run-client'
 import { readFinding, SNAPSHOT_DOCUMENT, type Finding } from './analysis-record'
 import { PROTECTED_PATHS, toDraft, type ChangeIdea } from './change-idea'
-import { putProposedSearch } from './proposed-search'
+import { putProposedSearch, retireWithoutCases } from './proposed-search'
 import { draftProposal, type DraftAnswer } from './proposal-drafting'
 import type { Proposal } from './proposal-record'
 import {
@@ -123,6 +123,9 @@ export async function draftFromFinding(
   const { draft, search } = drafted
   const now = Date.now()
   return records.transaction(() => {
+    for (const { stateId } of records.openStates(projectKey, 'proposal')) {
+      retireWithoutCases(store, stateId, now)
+    }
     const answer = draftProposal(
       records,
       projectKey,

@@ -40,33 +40,9 @@ it('pages from the newest, without a gap when others are added in between', () =
     'proposal-1'
   ])
   expect(third.nextCursor).toBeNull()
+  expect(listProposals(store.records, 'other-project', {}).items).toEqual([])
   expect(() => listProposals(store.records, PROJECT, { cursor: 'gone' })).toThrow('cursor_unknown')
   expect(() => listProposals(store.records, PROJECT, { limit: 51 })).toThrow()
-})
-
-it('finds closed proposals by status and shows what each source counted', () => {
-  draftMany(3)
-  const second = store.other('proposal-2')
-  accepted(second.decide({ type: 'dismiss', reason: 'Not now.' }))
-  const { items, matching } = listProposals(store.records, PROJECT, { statuses: ['dismissed'] })
-  expect(matching).toBe(1)
-  expect(items).toMatchObject([
-    {
-      id: 'proposal-2',
-      revision: 2,
-      denominators: [
-        {
-          tasks: { present: 12, absent: 40, unknown: 0 },
-          outcomes: {
-            present: { succeeded: 0, failed: 12, unknown: 0 },
-            absent: { succeeded: 38, failed: 2, unknown: 0 }
-          },
-          coverage: 1
-        }
-      ]
-    }
-  ])
-  expect(listProposals(store.records, 'other-project', {}).items).toEqual([])
 })
 
 it('tells an agent the same whatever a trial found, and whatever a person did with it', async () => {

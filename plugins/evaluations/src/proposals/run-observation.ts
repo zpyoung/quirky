@@ -103,6 +103,14 @@ export type GroupDimension = (typeof GROUP_DIMENSIONS)[number]
 /** Tasks whose first attempt started at or after `from` and before `to`. */
 export type ObservationWindow = { from: number; to: number }
 
+/** What is known without any run, which is never that there was none. */
+export const nothingObserved = (now: number): AnalysisSnapshot => ({
+  version: 1,
+  asOf: now,
+  observations: [],
+  sources: [{ id: 'pipelines.runs', coverage: 'partial' }]
+})
+
 export type ExclusionReason =
   | 'sealed_evidence'
   | 'worker_claim'

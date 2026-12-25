@@ -22,8 +22,7 @@ export const proposalCatalog = {
   entry: z.strictObject({
     id: tokenSchema,
     identity: sha256Schema,
-    status: proposalStatusSchema,
-    patternId: tokenSchema.nullable()
+    status: proposalStatusSchema
   })
 } satisfies RecordCatalog<{ id: string }>
 
@@ -73,7 +72,7 @@ export function saveProposal(
   proposal: Proposal,
   now: number
 ): number {
-  const { id, identity, status, pattern } = proposal
+  const { id, identity, status } = proposal
   const key = proposalKey(projectKey, id)
   const before = loadProposal(records, key)
   const isWorking = records.sends(key).some((send) => send.status !== 'closed')
@@ -84,8 +83,7 @@ export function saveProposal(
     records.saveState(key, before.revision, { state: proposal, isOpen, at: now })
   }
   if (before?.proposal.status !== status) {
-    const entry = { id, identity, status, patternId: pattern?.id ?? null }
-    putCatalogEntry(records, projectKey, proposalCatalog, entry, now)
+    putCatalogEntry(records, projectKey, proposalCatalog, { id, identity, status }, now)
   }
   return (before?.revision ?? 0) + 1
 }

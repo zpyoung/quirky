@@ -168,3 +168,20 @@ it('leads to the search and to the comparison, and says when a search found noth
   expect(text()).toContain('The search ended without a shortlist')
   expect(buttons('Dismiss')).toHaveLength(1)
 })
+
+it('says why a draft is out of date', async () => {
+  page.status = 'stale'
+  for (const [type, why] of [
+    ['parent-changed', 'The current setup changed after this was drafted. Draft it again.'],
+    ['search-expired', 'Its last day has passed. Draft it again.'],
+    ['cases-changed', 'The cases changed after this was drafted. Draft it again.']
+  ]) {
+    page.history = [
+      { type: 'draft', at: 1 },
+      { type, at: 2 }
+    ]
+    await show()
+    expect(text()).toContain(why)
+    expect(buttons('Dismiss')).toEqual([])
+  }
+})

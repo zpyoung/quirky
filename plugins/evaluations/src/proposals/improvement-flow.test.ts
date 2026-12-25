@@ -57,7 +57,11 @@ const proposalSchema = z.object({
       })
       .nullable()
   }),
-  spend: z.object({ chargedMicros: z.number(), heldMicros: z.number() }),
+  spend: z.object({
+    chargedMicros: z.number(),
+    heldMicros: z.number(),
+    hasUnknownCost: z.boolean()
+  }),
   work: z.array(
     z.object({ kind: z.string(), status: z.string(), reference: z.string().nullable() })
   ),
@@ -199,6 +203,31 @@ const changed = (prompt: string): JsonValue => ({
   stages: [{ id: 'review', prompt, gate: { kind: 'reviewer' } }]
 })
 
+/** One draft beats the setup in use. Returns what a person has to have seen to freeze it. */
+async function reachShortlist(searchId: string): Promise<string> {
+  await attempts('searches', { searchId }, () => 5)
+  await settle()
+  const { brief } = z
+    .object({ brief: z.object({ attemptId: z.string() }) })
+    .parse(await worker.send('searches.read', { view: 'search', searchId }))
+  await act('searches.act', {
+    action: 'add-draft',
+    searchId,
+    attemptId: brief.attemptId,
+    uploadId: await worker.upload({
+      ...DRAFT_TEMPLATE,
+      name: 'Names the cause',
+      artifact: changed('Review the change. Name the cause.')
+    })
+  })
+  await attempts('searches', { searchId }, () => 1)
+  await settle()
+  const { progress } = z
+    .object({ progress: z.object({ shortlist: z.object({ digest: z.string() }) }) })
+    .parse(await worker.send('searches.read', { view: 'search', searchId }))
+  return progress.shortlist.digest
+}
+
 it(
   'brings the verdict back to the proposal, with one search and one comparison despite two crashes',
   async () => {
@@ -218,31 +247,12 @@ it(
     })
     const searchId = search?.searchId ?? ''
 
-    await attempts('searches', { searchId }, () => 5)
-    await settle()
-    const { brief } = z
-      .object({ brief: z.object({ attemptId: z.string() }) })
-      .parse(await worker.send('searches.read', { view: 'search', searchId }))
-    await act('searches.act', {
-      action: 'add-draft',
-      searchId,
-      attemptId: brief.attemptId,
-      uploadId: await worker.upload({
-        ...DRAFT_TEMPLATE,
-        name: 'Names the cause',
-        artifact: changed('Review the change. Name the cause.')
-      })
-    })
-    await attempts('searches', { searchId }, () => 1)
-    await settle()
-    const { progress } = z
-      .object({ progress: z.object({ shortlist: z.object({ digest: z.string() }) }) })
-      .parse(await worker.send('searches.read', { view: 'search', searchId }))
+    const shortlist = await reachShortlist(searchId)
     expect((await read(proposalId)).comparison.preview).toBeNull()
     await act('searches.act', {
       action: 'freeze-shortlist',
       searchId,
-      shownDigest: progress.shortlist.digest
+      shownDigest: shortlist
     })
     await settle()
 
@@ -300,6 +310,46 @@ it(
     expect(await worker.send('searches.read', { view: 'list' })).toMatchObject({
       counts: { open: 0, ended: 0 }
     })
+  },
+  MINUTES
+)
+
+it(
+  'ends the search of a dismissed proposal that waits for its shortlist to be frozen',
+  async () => {
+    const proposalId = await draft()
+    await approve(proposalId)
+    await step(proposalId, 'launch')
+    const searchId = (await read(proposalId)).search?.searchId ?? ''
+    await reachShortlist(searchId)
+    const { digest } = await read(proposalId)
+    await step(proposalId, 'dismiss', { shownDigest: digest, reason: 'Not worth comparing.' })
+    await settle()
+    const { status, search, work, spend } = await read(proposalId)
+    expect({ status, search, work }).toMatchObject({
+      status: 'dismissed',
+      search: { state: 'empty' },
+      work: [{ status: 'closed' }]
+    })
+    expect(spend).toMatchObject({ chargedMicros: 14 * 100_000, heldMicros: 0 })
+  },
+  MINUTES
+)
+
+it(
+  'calls the cost unknown when a search ends while someone may still work in a folder',
+  async () => {
+    const proposalId = await draft()
+    await approve(proposalId)
+    await step(proposalId, 'launch')
+    const searchId = (await read(proposalId)).search?.searchId ?? ''
+    await act('searches.act', { action: 'open-folders', searchId })
+    const { digest } = await read(proposalId)
+    await step(proposalId, 'dismiss', { shownDigest: digest, reason: 'Not worth it.' })
+    await settle()
+    const { work, spend } = await read(proposalId)
+    expect(work).toMatchObject([{ status: 'closed' }])
+    expect(spend).toMatchObject({ chargedMicros: 0, heldMicros: 20_000_000, hasUnknownCost: true })
   },
   MINUTES
 )

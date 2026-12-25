@@ -31,9 +31,8 @@ export function spentMicros(sends: readonly Send[]): number {
   )
 }
 
-/** One authorization covers the search, the comparison and the holdout check together. */
-export function authorizedSpend(proposal: Proposal, sends: readonly Send[]): ProposalSpend {
-  const authorizationId = authorizationIdOf(proposal)
+/** All the work so far, also what an earlier authorization paid for. */
+export function totalSpend(proposal: Proposal, sends: readonly Send[]): ProposalSpend {
   const spend: ProposalSpend = {
     authorizedMicros: proposal.authorization?.budgetMicros ?? 0,
     chargedMicros: 0,
@@ -41,19 +40,26 @@ export function authorizedSpend(proposal: Proposal, sends: readonly Send[]): Pro
     hasUnknownCost: false
   }
   for (const send of sends) {
-    const work = workRequestSchema.parse(send.request)
-    if (work.authorizationId !== authorizationId) {
-      continue
-    }
     const charged = chargeOf(send)
     if (charged === null) {
-      spend.heldMicros += work.limitMicros
+      spend.heldMicros += workRequestSchema.parse(send.request).limitMicros
       spend.hasUnknownCost ||= send.status === 'closed'
     } else {
       spend.chargedMicros += charged
     }
   }
   return spend
+}
+
+/** One authorization covers the search, the comparison and the holdout check together. */
+export function authorizedSpend(proposal: Proposal, sends: readonly Send[]): ProposalSpend {
+  const authorizationId = authorizationIdOf(proposal)
+  return totalSpend(
+    proposal,
+    sends.filter(
+      ({ request }) => workRequestSchema.parse(request).authorizationId === authorizationId
+    )
+  )
 }
 
 const remainingMicros = ({ authorizedMicros, chargedMicros, heldMicros }: ProposalSpend): number =>

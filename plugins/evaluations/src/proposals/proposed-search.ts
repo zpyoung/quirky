@@ -3,7 +3,10 @@ import { searchObjectiveDigest, type SearchObjective } from '../evidence/search-
 import type { RecordedStore } from '../experiments/attempt-recording'
 import { searchFileSchema, searchObjective, type SearchFile } from '../search/search-file'
 import type { PlannedSearch } from '../search/search-opening'
+import { needsSearch } from './proposal-lifecycle'
 import type { Proposal } from './proposal-record'
+import { changeProposal, loadProposal, proposalKey } from './proposal-store'
+import { EVALUATIONS, foldAndRecord } from './proposal-work-settlement'
 
 /** The proposal holds only the goal. This is the rest of what its search needs, by that goal. */
 const PROPOSED_SEARCH = 'proposed-search'
@@ -50,4 +53,24 @@ export function proposedSearch(
           })
       }
     : null
+}
+
+/** Without its cases it can never start, so the idea has to be free for a new proposal. */
+export function retireWithoutCases(store: RecordedStore, proposalId: string, now: number): void {
+  const { records, projectKey } = store
+  const key = proposalKey(projectKey, proposalId)
+  const proposal = loadProposal(records, key)?.proposal
+  if (!proposal || !needsSearch(proposal) || proposedSearch(store, proposal, proposalId)) {
+    return
+  }
+  changeProposal(records, key, now, ({ proposal: current }) => ({
+    // refused, and so without effect, once it has started or ended
+    proposal: foldAndRecord(records, projectKey, current, {
+      type: 'cases-changed',
+      eventId: 'cases-changed',
+      actor: EVALUATIONS,
+      at: now
+    }).proposal,
+    result: null
+  }))
 }

@@ -66,6 +66,7 @@ export type SearchEvent =
   | { type: 'check-stop'; now: number }
   | { type: 'cancel'; reason: CancelReason; now: number }
   | { type: 'freeze'; shortlistId: string; now: number }
+  | { type: 'drop-shortlist'; now: number }
 
 /** What goes into the stored state, which could not be loaded again with anything else. */
 const storedFieldsSchema = z.looseObject({
@@ -295,6 +296,17 @@ const freeze: Handler<'freeze'> = ({ objective }, state, { shortlistId, now }) =
     : accept({ ...state, budget: closed.budget, phase: 'empty' }, frozen.reasons)
 }
 
+/** Without it, a search that nobody wants any more would wait for a person to freeze it. */
+const dropShortlist: Handler<'drop-shortlist'> = (_inputs, state) => {
+  if (state.phase !== 'stopped') {
+    return replay(state)
+  }
+  const closed = applyBudget(state.budget, [{ type: 'close', allowanceId: state.searchId }])
+  return closed.ok
+    ? accept({ ...state, budget: closed.budget, phase: 'empty' })
+    : refuseBudget(state, closed.refusal)
+}
+
 function applyEvent(inputs: SearchInputs, state: SearchState, event: SearchEvent): SearchFold {
   switch (event.type) {
     case 'plan-attempt':
@@ -307,6 +319,8 @@ function applyEvent(inputs: SearchInputs, state: SearchState, event: SearchEvent
       return cancelSearch(inputs, state, event)
     case 'freeze':
       return freeze(inputs, state, event)
+    case 'drop-shortlist':
+      return dropShortlist(inputs, state, event)
     default:
       return foldAttempt(inputs, state, event)
   }
