@@ -219,7 +219,8 @@ The declared v1 exports accept one approved project from the host. Responses use
 `captures.resolve` serves [reviewed captures](../../docs/readme/plugin-sdk.md#captures) and has its
 own shape. It takes `{type, id}`, where `type` is `issue`, `decision` or `view`, and answers
 `{state: "found", title, revision}` or `{state: "missing"}`. A saved view is named by its ID, and
-its revision changes with its name or filter. **Save to Project Resources** in an issue, a decision
+its revision changes with its name or filter. A superseded decision also names the one that replaced
+it, as `supersededBy: {id, title}`. **Save to Project Resources** in an issue, a decision
 or the saved views offers that record.
 
 Mutations wait for owner review for ten minutes. Review the original operation in

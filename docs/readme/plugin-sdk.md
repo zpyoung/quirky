@@ -1106,7 +1106,10 @@ must declare the route below. The host asks it for the record before it opens th
 | Reviewer | `"requests": [{ "pluginKey": "lab.index", "name": "captures.resolve", "version": 1 }]`                   |
 
 The route takes `{ type, id }` and answers `{ state: "found", title, revision }`, where `revision`
-can be null, or `{ state: "missing" }`. Answer `missing` for a record of another project too. Opening
+can be null, or `{ state: "missing" }`. Answer `missing` for a record of another project too. When
+another record of the same type replaced this one, add `supersededBy: { id, title }`. A plugin that
+saved the record asks again to find out whether it changed, so keep `revision` the same until the
+record does. Opening
 a saved record shows the panel of the provider's first workspace slot, with `<type>:<id>` as its
 `resourceId`.
 

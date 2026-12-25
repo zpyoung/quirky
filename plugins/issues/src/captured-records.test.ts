@@ -23,7 +23,18 @@ it('names a saved issue, decision or view as it is now, and only to its own proj
     title: 'QRK-1 · Slow search',
     revision: '1'
   })
-  expect(resolve('decision', 'QRK-D1')).toMatchObject({ title: 'QRK-D1 · Use SQLite' })
+  const before = resolve('decision', 'QRK-D1')
+  expect(before).toMatchObject({ title: 'QRK-D1 · Use SQLite' })
+  expect(before).not.toHaveProperty('supersededBy')
+  await service.createDecision({ target: QUIRKY_TARGET, title: 'Use Postgres' }, HUMAN)
+  await service.updateDecision(
+    { id: 'QRK-D1', status: 'superseded', supersededBy: 'QRK-D2' },
+    HUMAN
+  )
+  expect(resolve('decision', 'QRK-D1')).toMatchObject({
+    state: 'found',
+    supersededBy: { id: 'QRK-D2', title: 'QRK-D2 · Use Postgres' }
+  })
   const saved = resolve('view', view.id)
   expect(saved).toMatchObject({ state: 'found', title: 'Bugs' })
   for (const [type, id] of [

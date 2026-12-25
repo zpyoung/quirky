@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import type { DecisionRecord } from './issue-types'
 import { requireDecision } from './issues-decisions'
 import { IssuesError } from './issues-error'
 import { listSavedViews } from './issues-labels-views'
@@ -12,7 +13,25 @@ const capturedRecord = z.strictObject({
   id: z.string().min(1).max(256)
 })
 
-type HeldRecord = { state: 'found'; title: string; revision: string } | { state: 'missing' }
+type HeldRecord =
+  | {
+      state: 'found'
+      title: string
+      revision: string
+      /** The decision that replaced this one. */
+      supersededBy?: { id: string; title: string }
+    }
+  | { state: 'missing' }
+
+const titleOf = ({ id, title }: { id: string; title: string }) => `${id} · ${title}`.slice(0, 300)
+
+function successorOf(db: DatabaseSync, projectKey: string, { supersededBy }: DecisionRecord) {
+  if (supersededBy === null) {
+    return {}
+  }
+  const uid = findSubjectUid(db, supersededBy, [projectKey], 'decision')
+  return { supersededBy: { id: supersededBy, title: titleOf(requireDecision(db, uid)) } }
+}
 
 /** Answers `captures.resolve`: what a record of this project is called now, and at which revision. */
 export function resolveCapture(db: DatabaseSync, projectKey: string, input: unknown): HeldRecord {
@@ -32,11 +51,16 @@ export function resolveCapture(db: DatabaseSync, projectKey: string, input: unkn
   }
   try {
     const uid = findSubjectUid(db, id, [projectKey], type)
-    const record = type === 'issue' ? requireIssue(db, uid) : requireDecision(db, uid)
+    if (type === 'issue') {
+      const issue = requireIssue(db, uid)
+      return { state: 'found', title: titleOf(issue), revision: String(issue.revision) }
+    }
+    const decision = requireDecision(db, uid)
     return {
       state: 'found',
-      title: `${record.id} · ${record.title}`.slice(0, 300),
-      revision: String(record.revision)
+      title: titleOf(decision),
+      revision: String(decision.revision),
+      ...successorOf(db, projectKey, decision)
     }
   } catch (error) {
     if (error instanceof IssuesError && error.code === 'not_found') {
