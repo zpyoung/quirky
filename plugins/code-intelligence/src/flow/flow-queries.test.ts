@@ -253,6 +253,65 @@ ipcMain.handle('plugins:list', () => [])
   ])
 })
 
+it('joins a literal with a constant that another file holds, and a template that fits', async () => {
+  const { trace } = await indexed({
+    'src/shared/channels.ts': `export const FILES = { read: 'files:read', other: 'files:other' } as const
+export const CHANGED = 'files:changed'
+`,
+    'src/main/ipc/files.ts': `import { ipcMain } from 'electron'
+import { CHANGED, FILES } from '../../shared/channels'
+ipcMain.handle(FILES.read, () => 'text')
+ipcMain.handle(CHANGED, () => null)
+`,
+    'src/preload/files.ts': `import { ipcRenderer } from 'electron'
+export const read = () => ipcRenderer.invoke('files:read')
+export const any = (kind: string) => ipcRenderer.invoke(\`files:\${kind}\`)
+export const own = (kind: string) => ipcRenderer.invoke(\`folders:\${kind}\`)
+`
+  })
+  const sender = await trace({ path: 'src/preload/files.ts', symbol: 'read' })
+  expect(going('downstream', sender)).toEqual([
+    { at: 'src/main/ipc/files.ts#@handle', kind: 'may_dispatch', status: 'resolved' }
+  ])
+  const handler = await trace({ transport: 'electron-ipc', name: 'files:read' })
+  expect(going('start', handler)).toEqual([
+    { at: 'src/main/ipc/files.ts#@handle', kind: 'entry', status: 'resolved' }
+  ])
+  expect(going('upstream', handler)).toEqual([
+    { at: 'src/preload/files.ts#read', kind: 'may_dispatch', status: 'resolved' },
+    { at: 'src/preload/files.ts#any', kind: 'may_dispatch', status: 'candidate' }
+  ])
+  const changed = await trace({ transport: 'electron-ipc', name: 'files:changed' })
+  expect(going('start', changed)).toMatchObject([{ at: 'src/main/ipc/files.ts#@handle#2' }])
+})
+
+it('reads a plugin request whose fields are constants of another file', async () => {
+  const send = (version: string) =>
+    `context.requests.send({ pluginKey: INDEX, name: RECORD, version: ${version}, input: {} })`
+  const { trace } = await indexed({
+    ...PLUGIN_WORKSPACE,
+    'plugins/notes/src/names.ts': `export const INDEX = 'lab.index'
+export const RECORD = 'record'
+`,
+    'plugins/notes/src/ask.ts': `import { INDEX, RECORD } from './names'
+export function ask(context) { return ${send('1')} }
+export function askAny(context, version) { return ${send('version')} }
+`
+  })
+  const crossing = async (symbol: string) => {
+    const { steps } = await trace({ path: 'plugins/notes/src/ask.ts', symbol })
+    return steps.find(({ direction }) => direction === 'downstream')
+  }
+  const to = { path: 'plugins/index/src/worker.ts' }
+  expect(await crossing('ask')).toMatchObject({ status: 'resolved', to })
+  // The host compares the version, so one nobody can read proves nothing.
+  expect(await crossing('askAny')).toMatchObject({
+    status: 'candidate',
+    reason: 'computed_version',
+    to
+  })
+})
+
 it('does not guess which emitter an event name belongs to', async () => {
   const { trace } = await indexed({
     ...APP_WORKSPACE,
@@ -290,7 +349,12 @@ it('says which limit cut an answer short', async () => {
   const slow = await indexed(APP_WORKSPACE, { now: () => (clock += 5000) })
   expect(await slow.impact(start)).toMatchObject({ status: 'partial', limits: ['time'], total: 1 })
   const small = await indexed(APP_WORKSPACE, { sourceBytes: 1 })
-  expect(await small.impact(start)).toMatchObject({ status: 'partial', limits: ['source_bytes'] })
+  expect(await small.impact({ transport: 'runtime-rpc', name: 'plugins.list' })).toMatchObject({
+    status: 'partial',
+    reason: 'limit_reached',
+    limits: ['source_bytes'],
+    steps: []
+  })
 })
 
 it('ends a question when the plugin stops', async () => {
@@ -331,6 +395,11 @@ export function many() {
   const stale = { status: 'stale', reason: 'cursor_of_another_question', steps: [] }
   const { cursor } = first
   expect(await trace(start, { ...options, depth: 2, cursor })).toMatchObject(stale)
+  const missing = cursor!.replace(/[^.]+$/, '0'.repeat(32))
+  expect(await trace(start, { ...options, cursor: missing })).toMatchObject({
+    status: 'stale',
+    reason: 'answer_changed'
+  })
   host.state.disk.set('many.ts', `${host.state.disk.get('many.ts')}\n// changed`)
   expect(await trace(start, { ...options, requireCurrent: true })).toMatchObject({
     status: 'stale',

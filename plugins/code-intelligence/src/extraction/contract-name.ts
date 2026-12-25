@@ -1,4 +1,5 @@
 import type * as t from '@babel/types'
+import { digestOf } from '../content-digest'
 import { keyName, withoutAssertions } from './syntax-node'
 
 const NAME = /^[A-Za-z0-9@$_][\w@$:./#-]{0,159}$/
@@ -19,6 +20,24 @@ export function writtenName(expression: t.Node | null | undefined): string | nul
         ? (node.quasis[0]?.value.cooked ?? null)
         : null
   return text !== null && isContractName(text) ? text : null
+}
+
+/** Digests of the contract names a constant holds, by the members that lead to each. */
+export function heldNames(value: t.Node, path: readonly string[] = []): [string, string][] {
+  const node = withoutAssertions(value)
+  if (node.type !== 'ObjectExpression') {
+    const name = writtenName(node)
+    // Plain words in a table are rarely names of a contract, and there are many of them.
+    return name !== null && (path.length === 0 || /[.:]/.test(name))
+      ? [[path.join('.'), digestOf(name)]]
+      : []
+  }
+  return node.properties.flatMap((property) => {
+    const key = property.type === 'ObjectProperty' ? keyName(property.key, property.computed) : null
+    return property.type === 'ObjectProperty' && key !== null
+      ? heldNames(property.value, [...path, key])
+      : []
+  })
 }
 
 /** The fixed text of a template with computed parts, or null when it fixes nothing useful. */

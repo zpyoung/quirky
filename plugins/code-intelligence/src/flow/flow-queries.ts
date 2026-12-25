@@ -28,7 +28,7 @@ const NOTHING = {
   total: 0,
   cursor: null,
   limits: [],
-  omitted: { unvisited: 0, dynamicCalls: 0 },
+  omitted: { unvisited: 0, dynamicCalls: 0, surfaces: 0 },
   evidence: { declared: 'not_applicable', registered: 'not_applicable', callers: 'none' },
   surfaces: [],
   ownership: 'unavailable'
@@ -135,7 +135,6 @@ function surfacesOf(steps: readonly FlowStep[]): FlowResult['surfaces'] {
   }
   return [...places]
     .sort(([a], [b]) => (a < b ? -1 : 1))
-    .slice(0, MAX_SURFACES)
     .map(([surface, { production, tests }]) => ({
       surface,
       production: production.size,
@@ -157,7 +156,9 @@ async function answer(
   const downstream = new DownstreamEdges(modules, handoffs, plugins)
   const walk = new FlowWalk(budget, record.id)
   const traces = operation === 'trace_flow'
-  const entries = entriesOf(start, { modules, handoffs, plugins, upstream })
+  const found = entriesOf(start, { modules, handoffs, plugins, upstream })
+  // A handler that wasn't read looks like one that isn't there.
+  const entries = budget.spent ? [] : found
   const kept: { entry: Entry; parent: string }[] = []
   for (const entry of entries) {
     if (walk.steps.length >= nodes) {
@@ -206,18 +207,27 @@ async function answer(
   }
   const { steps, unvisited } = walk
   const [entry] = steps
-  const reason = entry ? (entry.reason ?? 'no_steps') : 'start_not_found'
+  const reason = entry
+    ? (entry.reason ?? 'no_steps')
+    : budget.spent
+      ? 'limit_reached'
+      : 'start_not_found'
   const limits = [...budget.limits].sort()
   const empty = steps.every(({ direction }) => direction === 'start')
+  const surfaces = surfacesOf(steps)
   return {
     status: limits.length > 0 ? 'partial' : empty ? 'empty' : 'ok',
     ...(empty ? { reason } : {}),
     steps,
     total: steps.length,
     limits,
-    omitted: { unvisited, dynamicCalls: downstream.dynamicCalls },
+    omitted: {
+      unvisited,
+      dynamicCalls: downstream.dynamicCalls,
+      surfaces: Math.max(0, surfaces.length - MAX_SURFACES)
+    },
     evidence: evidenceOf(steps),
-    surfaces: surfacesOf(steps),
+    surfaces: surfaces.slice(0, MAX_SURFACES),
     ownership: 'unavailable'
   }
 }
@@ -241,7 +251,7 @@ export async function readFlow(
   const { record } = found
   const generation = described(record)
   const page = digestOf([operation, record.id, query])
-  const [asked = page, offset = '0'] = cursor?.split('.') ?? []
+  const [asked = page, last] = cursor?.split('.') ?? []
   if (asked !== page) {
     return { ...without('stale', 'cursor_of_another_question'), generation }
   }
@@ -272,10 +282,15 @@ export async function readFlow(
   if (store.generation(THIS_HOST, projectKey, record.id)?.partition !== found.partition) {
     return without('unavailable', 'generation_unavailable')
   }
-  const from = Number(offset)
+  const { steps } = whole
+  const from = last === undefined ? 0 : steps.findIndex(({ id }) => id === last) + 1
+  // A slower walk can end before the step this cursor continues from.
+  if (last !== undefined && from === 0) {
+    return { ...without('stale', 'answer_changed'), generation }
+  }
   let end = from
-  for (let size = 0; end < whole.steps.length; end += 1) {
-    size += Buffer.byteLength(JSON.stringify(whole.steps[end]))
+  for (let size = 0; end < steps.length; end += 1) {
+    size += Buffer.byteLength(JSON.stringify(steps[end]))
     if (size > PAGE_BYTES && end > from) {
       break
     }
@@ -283,7 +298,7 @@ export async function readFlow(
   return {
     ...whole,
     generation,
-    steps: whole.steps.slice(from, end),
-    cursor: end < whole.steps.length ? `${page}.${end}` : null
+    steps: steps.slice(from, end),
+    cursor: end < steps.length ? `${page}.${steps[end - 1]!.id}` : null
   }
 }

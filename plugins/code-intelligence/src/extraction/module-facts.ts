@@ -76,6 +76,8 @@ const moduleSymbol = z.strictObject({
   sealed: flag,
   /** Assigned again after its declaration. */
   reassigned: flag,
+  /** Digests of the contract names a constant holds: its own under `''`, or one for each member. */
+  holds: z.record(z.string(), digestSchema).optional(),
   alias: reference.optional(),
   /** What a class extends. */
   base: reference.optional()
@@ -170,7 +172,7 @@ const contractName = z.discriminatedUnion('to', [
   z.strictObject({ to: z.literal('name'), name: z.string(), constant: reference.optional() }),
   /** A template: the fixed text around each computed part. */
   z.strictObject({ to: z.literal('pattern'), parts: z.array(z.string()) }),
-  /** A constant, told apart by its declaration, since its value isn't read. */
+  /** A constant, told apart by its declaration and by a digest of what it holds. */
   z.strictObject({ to: z.literal('constant'), constant: reference }),
   z.strictObject({ to: z.literal('dynamic'), reason: z.enum(['computed', 'parameter']) })
 ])

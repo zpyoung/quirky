@@ -1,7 +1,9 @@
 import { fitsPattern } from '../extraction/contract-name'
+import { isNamed } from '../resolution/handoff-linking'
 import { bridgeName, linkKey } from '../resolution/link-keys'
+import type { HandoffTransport } from '../extraction/module-facts'
 import type { LinkTarget } from '../resolution/module-links'
-import { RESOLVERS, type Contract } from './flow-contract'
+import { RESOLVERS } from './flow-contract'
 import { MAX_NAMESAKES } from './downstream-edges'
 import {
   contractOf,
@@ -63,17 +65,20 @@ export class UpstreamEdges {
     }
   }
 
-  /** Who sends a message of this kind and name. Asked for a handler, and for a contract alone. */
-  *senders(contract: Contract, handler: FlowNode | null, scope?: string | null) {
-    const { transport, name } = contract
-    if (name === null) {
-      return
-    }
+  /** Who sends a message under one of these names. Asked for a handler, and for a contract alone. */
+  *senders(
+    transport: HandoffTransport,
+    names: readonly string[],
+    handler: FlowNode | null,
+    scope?: string | null
+  ): Generator<FlowEdge> {
     if (transport === 'preload-bridge') {
-      yield* this.bridgeCalls(contract, name, handler)
+      for (const name of names) {
+        yield* this.bridgeCalls(name, handler)
+      }
       return
     }
-    const endpoints = this.handoffs.endpoints(transport, 'send', [name])
+    const endpoints = this.handoffs.endpoints(transport, 'send', names)
     for (const endpoint of endpoints) {
       const same =
         transport !== 'event' ||
@@ -87,6 +92,9 @@ export class UpstreamEdges {
             ? { status: 'resolved' }
             : { status: 'candidate', reason: 'receiver_not_proven' }
       )
+    }
+    for (const endpoint of this.handoffs.patternSends(transport, names)) {
+      yield this.sender(endpoint, handler, { status: 'candidate', reason: 'computed_name' })
     }
   }
 
@@ -167,7 +175,7 @@ export class UpstreamEdges {
     }
   }
 
-  private *bridgeCalls(via: Contract, name: string, handler: FlowNode | null): Generator<FlowEdge> {
+  private *bridgeCalls(name: string, handler: FlowNode | null): Generator<FlowEdge> {
     for (const module of this.modules.with(linkKey.sends('preload-bridge', name))) {
       for (const [at, { target }] of module.links.calls.entries()) {
         if (bridgeName(module.target(target)) !== name) {
@@ -181,7 +189,7 @@ export class UpstreamEdges {
           resolver: RESOLVERS['preload-bridge'],
           from: siteAt(from),
           to: handler && siteAt(handler),
-          via,
+          via: { transport: 'preload-bridge', name },
           citations: [module.cite('site', range)],
           call: { module, at },
           candidates: [],
@@ -249,8 +257,7 @@ export class UpstreamEdges {
       })
       for (const { name, target } of exposes) {
         if (names(user.target(target), node)) {
-          const via = { transport: 'preload-bridge' as const, name }
-          for (const edge of this.senders(via, node)) {
+          for (const edge of this.senders('preload-bridge', [name], node)) {
             yield cited(edge)
           }
         }
@@ -268,7 +275,7 @@ export class UpstreamEdges {
         const manifest = this.modules.manifestOf(user.path)
         // A name registered on its own is never the one a template makes.
         const answers = (id: string) =>
-          known.includes(id) ||
+          isNamed(known, id) ||
           (name.to === 'pattern' &&
             fitsPattern(id, name.parts) &&
             manifest !== null &&
@@ -287,9 +294,8 @@ export class UpstreamEdges {
         }
         continue
       }
-      for (const name of isPluginRequest(handoff.transport) ? [] : known) {
-        const via = { transport: handoff.transport, name }
-        for (const edge of this.senders(via, node, scope)) {
+      if (!isPluginRequest(handoff.transport)) {
+        for (const edge of this.senders(handoff.transport, known, node, scope)) {
           yield cited(edge)
         }
       }

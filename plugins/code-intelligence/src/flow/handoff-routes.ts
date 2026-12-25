@@ -1,5 +1,6 @@
 import { fitsPattern } from '../extraction/contract-name'
 import type { HandoffFact, HandoffTransport } from '../extraction/module-facts'
+import { digestKey } from '../resolution/handoff-linking'
 import { linkKey } from '../resolution/link-keys'
 import type { Citation, StepStatus } from './flow-contract'
 import type { FlowNode, IndexedModule, IndexedModules } from './indexed-modules'
@@ -61,12 +62,13 @@ export class HandoffRoutes {
     names: readonly string[]
   ): Endpoint[] {
     const key = role === 'send' ? linkKey.sends : linkKey.handles
-    const modules = new Set(names.flatMap((name) => this.modules.with(key(transport, name))))
+    const wanted = new Set(names.flatMap((name) => [name, digestKey(name)]))
+    const modules = new Set([...wanted].flatMap((name) => this.modules.with(key(transport, name))))
     return [...modules].flatMap((module) =>
       module.facts.handoffs.flatMap((handoff, at) =>
         handoff.transport === transport &&
         handoff.role === role &&
-        module.links.handoffs[at]!.names.some((name) => names.includes(name))
+        module.links.handoffs[at]!.names.some((name) => wanted.has(name))
           ? [{ module, at }]
           : []
       )
@@ -83,6 +85,22 @@ export class HandoffRoutes {
           handoff.transport === transport &&
           handoff.role === role &&
           module.links.handoffs[at]!.names.length === 0
+            ? [{ module, at }]
+            : []
+        )
+      )
+  }
+
+  /** The places that send a template one of these names can come out of. */
+  patternSends(transport: HandoffTransport, names: readonly string[]): Endpoint[] {
+    return this.modules
+      .with(linkKey.sendPatterns(transport))
+      .flatMap((module) =>
+        module.facts.handoffs.flatMap(({ transport: own, role, name }, at) =>
+          own === transport &&
+          role === 'send' &&
+          name.to === 'pattern' &&
+          names.some((one) => fitsPattern(one, name.parts))
             ? [{ module, at }]
             : []
         )

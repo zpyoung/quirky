@@ -63,8 +63,9 @@ count, and [`flow-contract.ts`](./src/flow/flow-contract.ts) holds the version o
 
 A name can be a literal, a constant or a template with fixed parts. A function that only passes a
 name on, such as `send(name)`, counts once for each literal its callers in the same file give it.
-A constant is told apart by its declaration, so a literal on one side and a constant from another
-file on the other side don't match. A name nobody can read is `dynamic`, never a guess.
+A constant, or a member of a table of constants, also matches a literal with the same text. The
+index holds a digest of that text, not the text itself. A name nobody can read is `dynamic`, never a
+guess, and a sender with such a name isn't listed among the callers of a channel or method.
 
 ## Generations
 
@@ -93,7 +94,8 @@ then, the generations that used them are unavailable.
 `code-intelligence.db` in the plugin's profile directory on the owning host. It holds names, relative
 paths, import specifiers, ranges and digests. It never holds source text or test titles. The only
 string literals it holds are names of contracts, such as `plugins:list`, taken from the calls and
-manifests above. A string with a space or a URL is never kept.
+manifests above. Of a constant with the shape of such a name it holds a digest. A
+string with a space or a URL is never kept.
 
 The host's `records` contract isn't used. It partitions data by the plugin's whole set of granted
 projects and can't delete.
@@ -152,13 +154,13 @@ tells a `call` from `may_dispatch`, `callback` and `queued`. No step says that c
 a handler, and whether code outside tests sends to it. A test that calls the function behind a
 handler changes none of them.
 
-| `status`      | Meaning                                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------ |
-| `ok`          | Nothing the index knows was left out                                                             |
-| `partial`     | `limits` and `omitted` say what was left out                                                     |
-| `empty`       | The index was read and has nothing, or not the start                                             |
-| `stale`       | With `requireCurrent`, the workspace changed. Or the cursor is of another question or generation |
-| `unavailable` | There is no such index, or the question was cancelled                                            |
+| `status`      | Meaning                                                                                                  |
+| ------------- | -------------------------------------------------------------------------------------------------------- |
+| `ok`          | Nothing the index knows was left out                                                                     |
+| `partial`     | `limits` and `omitted` say what was left out                                                             |
+| `empty`       | The index was read and has nothing, or not the start                                                     |
+| `stale`       | With `requireCurrent`, the workspace changed. Or the cursor is of another question, generation or answer |
+| `unavailable` | There is no such index, or the question was cancelled                                                    |
 
 One answer has up to 400 steps and 12 levels, reads up to 16 MiB of compressed index and takes up to
 8 seconds. A page holds about 40 KiB. Nothing is cached between questions, and each one checks the

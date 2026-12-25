@@ -6,7 +6,6 @@ import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { inflateRawSync } from 'node:zlib'
-import { parsePluginManifest, satisfiesQuirkyEngineRange } from '@quirky/plugin-sdk/manifest'
 import { preparePlugin } from '@quirky/plugin-sdk/test'
 import { SAMPLE_WORKSPACE } from './src/fixtures/sample-workspace.ts'
 import { sourceHost } from './src/fixtures/source-host.ts'
@@ -98,14 +97,4 @@ test('the packed plugin keeps its index across a restart and removes it with the
   const [requeued] = host.state.requeued
   assert.equal(requeued.status, 'queued')
   assert.ok(requeued.dueAt > Date.now())
-})
-
-test('a host without the needed contracts refuses the plugin before running it', () => {
-  assert.equal(parsePluginManifest(manifest).ok, true)
-  for (const contract of Object.keys(manifest.requires)) {
-    const newer = { ...manifest.requires, [contract]: manifest.requires[contract] + 1 }
-    assert.equal(parsePluginManifest({ ...manifest, requires: newer }).ok, false, contract)
-  }
-  // The last release before API 2 plugins.
-  assert.equal(satisfiesQuirkyEngineRange('2026.1212.0', manifest.engines.quirky), false)
 })

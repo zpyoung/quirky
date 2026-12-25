@@ -44,6 +44,10 @@ export class FlowBudget {
 
   /** Whether another module may be read. */
   read(bytes: number): boolean {
+    if (this.now() > this.deadline) {
+      this.limits.add('time')
+      return false
+    }
     if (bytes > this.bytes) {
       this.limits.add('source_bytes')
       return false

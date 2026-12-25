@@ -123,12 +123,10 @@ function sendersOf(start: ContractStart, parts: StartParts): Iterable<FlowEdge> 
     const handlers = handoffs
       .endpoints(transport, 'handle', [name])
       .map(({ module, at }) => module.links.handoffs[at]!)
-    const names = new Set([name, ...handlers.flatMap((one) => one.names)])
+    const names = [...new Set([name, ...handlers.flatMap((one) => one.names)])]
     const scopes = new Set(handlers.map((one) => one.scope))
     const [scope] = scopes.size === 1 ? scopes : []
-    return chained(
-      ...[...names].map((one) => upstream.senders({ transport, name: one }, node, scope))
-    )
+    return upstream.senders(transport, names, node, scope)
   }
   const kind = DECLARED_AS.get(transport)
   return chained(

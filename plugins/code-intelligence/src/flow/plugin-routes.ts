@@ -1,4 +1,5 @@
 import type { HandoffTransport, PluginDeclaration } from '../extraction/module-facts'
+import { isNamed } from '../resolution/handoff-linking'
 import type { Citation } from './flow-contract'
 import {
   deadEnd,
@@ -34,7 +35,7 @@ function declarations(
   names?: readonly string[]
 ): Declared[] {
   return (manifest.facts.plugin?.declarations ?? [])
-    .filter((one) => one.kind === kind && (!names || names.includes(one.name)))
+    .filter((one) => one.kind === kind && (!names || isNamed(names, one.name)))
     .map((declaration) => ({ manifest, declaration }))
 }
 
@@ -46,6 +47,17 @@ function contractLabel({ provider, name, version }: PluginDeclaration): string {
   return `${provider === null ? '' : `${provider} `}${name}${version === null ? '' : `@${version}`}`
 }
 
+/** A version the code computes may not be the one that was declared. */
+function asWritten(version: number | null | undefined, routes: Route[]): Route[] {
+  return version === null
+    ? routes.map((route) =>
+        route.status === 'resolved'
+          ? { ...route, status: 'candidate', reason: 'computed_version' }
+          : route
+      )
+    : routes
+}
+
 /** Follows what plugins declare to what their workers register. */
 export class PluginRoutes {
   constructor(
@@ -53,8 +65,8 @@ export class PluginRoutes {
     private readonly handoffs: HandoffRoutes
   ) {}
 
-  manifestsOf(key: string): IndexedModule[] {
-    return this.modules.manifests().filter(({ facts }) => facts.plugin?.key === key)
+  manifestsOf(...keys: readonly string[]): IndexedModule[] {
+    return this.modules.manifests().filter(({ facts }) => isNamed(keys, facts.plugin!.key))
   }
 
   /** Where a scoped request leads, checked the way the host checks it: both sides must declare it. */
@@ -65,7 +77,7 @@ export class PluginRoutes {
       const possible = from
         ? declarations(from, ASKS[transport]).filter(
             ({ declaration }) =>
-              providers.length === 0 || providers.includes(declaration.provider ?? '')
+              providers.length === 0 || isNamed(providers, declaration.provider ?? '')
           )
         : []
       return [
@@ -84,11 +96,14 @@ export class PluginRoutes {
     if (refusal) {
       return [refusal]
     }
-    const manifests = providers.flatMap((key) => this.manifestsOf(key))
+    const manifests = this.manifestsOf(...providers)
     if (manifests.length === 0) {
       return [deadEnd('unresolved', 'provider_absent')]
     }
-    const routes = manifests.flatMap((manifest) => this.provided(manifest, asked))
+    const routes = asWritten(
+      asked.version,
+      manifests.flatMap((manifest) => this.provided(manifest, asked))
+    )
     return manifests.length > 1
       ? routes.map((route) => ({ ...route, status: 'ambiguous', reason: 'multiple_providers' }))
       : routes
@@ -130,8 +145,11 @@ export class PluginRoutes {
         )
       ]
     }
-    return fitting.flatMap((one) =>
-      this.command(manifest, one.declaration.handler ?? '', [citeDeclaration(one)])
+    return asWritten(
+      version,
+      fitting.flatMap((one) =>
+        this.command(manifest, one.declaration.handler ?? '', [citeDeclaration(one)])
+      )
     )
   }
 
@@ -151,7 +169,7 @@ export class PluginRoutes {
     const { name } = declaration
     const named = this.handoffs.endpoints(transport, 'send', [name]).filter(({ module, at }) => {
       const { providers = [] } = module.links.handoffs[at]!
-      return providers.length === 0 || providers.includes(provider)
+      return providers.length === 0 || isNamed(providers, provider)
     })
     const open = this.handoffs.open(transport, 'send').filter(({ module, at }) => {
       const { providers = [] } = module.links.handoffs[at]!
@@ -161,7 +179,7 @@ export class PluginRoutes {
       // A sender that takes the name from its caller is found where the name is written.
       return (
         !(sent.to === 'dynamic' && sent.reason === 'parameter' && forwarded) &&
-        (providers.length === 0 || providers.includes(provider)) &&
+        (providers.length === 0 || isNamed(providers, provider)) &&
         consumer !== null &&
         declarations(consumer, ASKS[transport], [name]).some(
           (one) => one.declaration.provider === provider
@@ -202,7 +220,7 @@ export class PluginRoutes {
       return deadEnd('unresolved', 'consumer_absent')
     }
     const asked = declarations(consumer.manifest, ASKS[transport], names).filter(
-      ({ declaration }) => providers.includes(declaration.provider ?? '')
+      ({ declaration }) => isNamed(providers, declaration.provider ?? '')
     )
     const cited = asked.map(citeDeclaration)
     return asked.length === 0

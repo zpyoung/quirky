@@ -56,7 +56,7 @@ const linkTarget = z.discriminatedUnion('to', [
 
 /** What a handoff names once other files are known. */
 const linkedHandoff = z.strictObject({
-  /** Every name it can be found under: its text, and `path#symbol` for a constant that holds it. */
+  /** Every name it can be found under: its text, `path#symbol` for a constant, and `=` with a digest of the text. */
   names: z.array(z.string()),
   /** The same for the plugin a request goes to. */
   providers: z.array(z.string()).optional(),

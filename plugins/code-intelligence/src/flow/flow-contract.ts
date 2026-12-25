@@ -51,7 +51,7 @@ export const flowInput = z.strictObject({
   nodes: z.int().min(1).max(400).default(150),
   cursor: z
     .string()
-    .regex(/^[a-f0-9]{32}\.\d{1,6}$/)
+    .regex(/^[a-f0-9]{32}\.[a-f0-9]{32}$/)
     .optional()
 })
 
@@ -152,7 +152,9 @@ export const flowResult = z.strictObject({
     /** Functions that were found but not looked into. */
     unvisited: count,
     /** Calls on values no index can place, such as `items.map()`. */
-    dynamicCalls: count
+    dynamicCalls: count,
+    /** Entries that `surfaces` had no room for. */
+    surfaces: count
   }),
   /** What each part of the evidence shows. One never stands in for another. */
   evidence: z.strictObject({

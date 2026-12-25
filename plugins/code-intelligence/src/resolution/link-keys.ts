@@ -10,6 +10,8 @@ export const linkKey = {
   handles: (transport: string, name: string) => `handles ${transport} ${name}`,
   /** Sends or registers under a name only running the code can tell. */
   openSends: (transport: string) => `open-sends ${transport}`,
+  /** Sends a template with fixed parts, one of the names above. */
+  sendPatterns: (transport: string) => `send-patterns ${transport}`,
   openHandles: (transport: string) => `open-handles ${transport}`,
   /** Has a method of this name, or calls one on a value nobody can place. */
   member: (name: string) => `member ${name}`,
@@ -59,13 +61,16 @@ export function linkKeysOf(path: string, facts: ModuleFacts, links: ModuleLinks)
       keys.add(linkKey.member(member))
     }
   }
-  for (const [at, { transport, role }] of facts.handoffs.entries()) {
+  for (const [at, { transport, role, name: sent }] of facts.handoffs.entries()) {
     const { names, handler, exposes = [] } = links.handoffs[at]!
     const [named, open] =
       role === 'send' ? [linkKey.sends, linkKey.openSends] : [linkKey.handles, linkKey.openHandles]
     names.forEach((name) => keys.add(named(transport, name)))
     if (names.length === 0 && transport !== 'event') {
       keys.add(open(transport))
+      if (role === 'send' && sent.to === 'pattern') {
+        keys.add(linkKey.sendPatterns(transport))
+      }
     }
     if (handler !== undefined) {
       mention(handler)

@@ -1,3 +1,4 @@
+import { digestOf } from '../content-digest'
 import type { ContractName, HandoffFact, Reference } from '../extraction/module-facts'
 import type { View } from './module-linker'
 import type { LinkedHandoff, LinkTarget } from './module-links'
@@ -18,24 +19,39 @@ export function symbolKey(path: string, symbol: string): string {
   return `${path}#${symbol}`
 }
 
-/** Tells a constant by where it is declared: the longest part of the reference that is a symbol. */
-function constantKey(constant: Reference, { read }: Linking): string | null {
+/** Stands for a name, so that a literal and a constant that holds it match without its text. */
+export function digestKey(name: string): string {
+  return name.startsWith('=') ? name : `=${digestOf(name)}`
+}
+
+/** Whether a handoff that is known under these names uses this one. */
+export function isNamed(names: readonly string[], name: string): boolean {
+  return names.includes(name) || names.includes(digestKey(name))
+}
+
+/** A constant by where it is declared, the longest part of the reference that is a symbol, and by what it holds. */
+function constantKeys(constant: Reference, { read, view }: Linking): string[] {
   const { members } = constant
   const least = constant.to === 'import' ? 1 : 0
   for (let length = members.length; length >= least; length -= 1) {
     const found = read({ ...constant, members: members.slice(0, length) })
     if (found.to === 'symbol' && found.certainty === 'exact') {
-      return [symbolKey(found.path, found.symbol), ...members.slice(length)].join('.')
+      const rest = members.slice(length)
+      const { holds } = view(found.path)?.symbols.find(({ name }) => name === found.symbol) ?? {}
+      const held = holds && Object.entries(holds).find(([member]) => member === rest.join('.'))
+      return [
+        [symbolKey(found.path, found.symbol), ...rest].join('.'),
+        ...(held ? [`=${held[1]}`] : [])
+      ]
     }
   }
-  return null
+  return []
 }
 
 function namesOf(name: ContractName, linking: Linking): string[] {
-  const written = name.to === 'name' ? [name.name] : []
+  const written = name.to === 'name' ? [name.name, digestKey(name.name)] : []
   const constant = name.to === 'name' || name.to === 'constant' ? name.constant : undefined
-  const key = constant ? constantKey(constant, linking) : null
-  return key === null ? written : [...written, key]
+  return [...new Set([...written, ...(constant ? constantKeys(constant, linking) : [])])]
 }
 
 function scopeKey(target: LinkTarget): string | null {

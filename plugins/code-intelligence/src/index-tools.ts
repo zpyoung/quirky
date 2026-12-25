@@ -202,7 +202,8 @@ export async function runTool(
   }
   const { projectKey } = params
   const approval = approvalOf(await context.projects.catalog())
-  const { store, sessions } = await open()
+  const index = await open()
+  const { store, sessions } = index
   // Before the check, so a call that comes too late still removes what it can't read any more.
   store.purge(approval)
   if (!approval.has(projectKey)) {
@@ -254,10 +255,7 @@ export async function runTool(
     case 'change_impact': {
       const input = inputs[params.name].safeParse(params.input)
       return input.success
-        ? {
-            ok: true,
-            value: await answerFlow(params.name, context, { store, sessions }, input.data)
-          }
+        ? { ok: true, value: await answerFlow(params.name, context, index, input.data) }
         : INVALID
     }
     default:

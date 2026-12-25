@@ -1,5 +1,5 @@
 import type * as t from '@babel/types'
-import { calleePath, namePattern, propertyOf, writtenName } from './contract-name'
+import { calleePath, heldNames, namePattern, propertyOf, writtenName } from './contract-name'
 import type { ExpressionReader } from './expression-reference'
 import type { FactRecorder, Frame } from './fact-recorder'
 import type { LexicalScope } from './lexical-scope'
@@ -70,9 +70,14 @@ export class HandoffRecorder {
   ) {}
 
   constant({ id, init }: t.VariableDeclarator, frame: Frame): void {
-    const name = id.type === 'Identifier' ? writtenName(init) : null
-    const target = name === null ? null : this.reader.read(id, frame)
-    if (name !== null && target?.to === 'symbol') {
+    const held = init && id.type === 'Identifier' ? heldNames(init) : []
+    const target = held.length > 0 ? this.reader.read(id, frame) : null
+    if (target?.to !== 'symbol') {
+      return
+    }
+    this.recorder.facts.symbols[target.symbol]!.holds = Object.fromEntries(held)
+    const name = writtenName(init)
+    if (name !== null) {
       this.constants.set(target.symbol, name)
     }
   }

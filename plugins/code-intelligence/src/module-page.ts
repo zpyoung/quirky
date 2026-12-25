@@ -39,16 +39,18 @@ function sectionRows(
   switch (section) {
     case 'symbols': {
       const linked = new Map(links.symbols.map((one) => [one.symbol, one]))
-      return facts.symbols.map(({ alias: _alias, base: _base, ...symbol }, index) => {
-        const { alias, base } = linked.get(index) ?? {}
-        return {
-          ...symbol,
-          index,
-          parent: nameOf(symbol.parent),
-          ...(alias === undefined ? {} : { alias: target(alias) }),
-          ...(base === undefined ? {} : { base: target(base) })
+      return facts.symbols.map(
+        ({ alias: _alias, base: _base, holds: _holds, ...symbol }, index) => {
+          const { alias, base } = linked.get(index) ?? {}
+          return {
+            ...symbol,
+            index,
+            parent: nameOf(symbol.parent),
+            ...(alias === undefined ? {} : { alias: target(alias) }),
+            ...(base === undefined ? {} : { base: target(base) })
+          }
         }
-      })
+      )
     }
     case 'imports':
       return facts.imports.map((row, index) => ({
