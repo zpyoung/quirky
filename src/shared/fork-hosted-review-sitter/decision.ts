@@ -3,7 +3,9 @@ import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Deviation } from '../fork-heimdall/owner/deviation'
 import type { Freshness } from '../fork-heimdall/snapshot'
 import {
+  getCompletedFixPreparationForCommit,
   getCompletedHostedReviewAttempt,
+  getFixPublicationDisposition,
   getHostedReviewAttemptDisposition,
   getHostedReviewAttemptDispatchId,
   getLatestHostedReviewAttempts,
@@ -218,7 +220,10 @@ function desiredFixAction(
   if (!preparation) {
     return declined('failure-signature-unavailable')
   }
-  const disposition = getHostedReviewAttemptDisposition(ledger, preparation)
+  const preparedAttempt = getCompletedFixPreparationForCommit(ledger, preparation, preparedCommit)
+  const disposition = preparedAttempt
+    ? 'completed'
+    : getHostedReviewAttemptDisposition(ledger, preparation)
   if (disposition === 'unseen' || disposition === 'retryable-failure') {
     return { action: preparation }
   }
@@ -245,7 +250,7 @@ function desiredFixAction(
     return declined('fix-already-attempted', disposition)
   }
 
-  const completed = getCompletedHostedReviewAttempt(ledger, preparation)
+  const completed = preparedAttempt ?? getCompletedHostedReviewAttempt(ledger, preparation)
   if (!completed) {
     return declined('fix-already-attempted', disposition)
   }
@@ -258,7 +263,7 @@ function desiredFixAction(
       )
     )
   }
-  const publicationDisposition = getHostedReviewAttemptDisposition(ledger, publication)
+  const publicationDisposition = getFixPublicationDisposition(ledger, publication)
   if (publicationDisposition === 'unseen' || publicationDisposition === 'retryable-failure') {
     return { action: publication }
   }

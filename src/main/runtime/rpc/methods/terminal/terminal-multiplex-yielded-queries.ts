@@ -6,8 +6,16 @@ import {
 import type { RuntimeTerminalDataMeta } from '../../../quirky-runtime'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream, TerminalOutputChunk } from './terminal-stream-types'
-import type { TerminalOutputFrameChunk } from '../../terminal-output-frame-chunks'
-import { encodeTerminalStreamText } from '../../../../../shared/terminal-stream-protocol'
+import type {
+  TerminalOutputFrameChunk,
+  TerminalOutputMeta
+} from '../../terminal-output-frame-chunks'
+import {
+  TerminalStreamOpcode,
+  decodeTerminalStreamJson,
+  decodeTerminalStreamText,
+  encodeTerminalStreamText
+} from '../../../../../shared/terminal-stream-protocol'
 import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
 
 // Why: half of fish's 10s DA1 wait (fish-shell src/input/decode.rs LONG_READ_TIMEOUT); older replies risk landing at a prompt as junk.
@@ -115,6 +123,53 @@ export function markYieldedQueriesDiscardedInFrames(
   if (typeof throughSeq === 'number') {
     markYieldedQueriesDiscarded(stream, throughSeq)
   }
+}
+
+function decodeOutputFrameChunk(frame: TerminalOutputFrameChunk): TerminalOutputChunk {
+  const transformed = frame.opcode === TerminalStreamOpcode.OutputSpan
+  const span = transformed
+    ? decodeTerminalStreamJson<{ data: string; rawLength: number }>(frame.bytes)
+    : null
+  const data = transformed ? (span?.data ?? '') : decodeTerminalStreamText(frame.bytes)
+  return {
+    data,
+    bytes: frame.bytes.byteLength,
+    meta: { seq: frame.seq, rawLength: span?.rawLength ?? data.length, transformed }
+  }
+}
+
+/** Cut ACK-queued output the snapshot already shows, so the rest resumes exactly at its seq; returns the frames it cut. */
+export function cutAckPendingOutputAtSnapshot(
+  stream: TerminalMultiplexStream,
+  snapshotSeq: number | undefined
+): TerminalOutputChunk[] {
+  const retained: TerminalOutputFrameChunk[] = []
+  const cutChunks: TerminalOutputChunk[] = []
+  const cutFrames: TerminalOutputFrameChunk[] = []
+  for (const frame of stream.ackPendingOutput) {
+    const chunk = decodeOutputFrameChunk(frame)
+    const uncovered = getOutputAfterSnapshotSeq(chunk, snapshotSeq)
+    if (uncovered === chunk) {
+      retained.push(frame)
+      continue
+    }
+    cutChunks.push(chunk)
+    cutFrames.push(uncovered ? { ...frame, seq: snapshotSeq } : frame)
+    if (uncovered) {
+      retained.push({
+        ...frame,
+        bytes: encodeTerminalStreamText(uncovered.data),
+        displayLength: uncovered.data.length
+      })
+    }
+  }
+  stream.ackPendingOutput = retained
+  stream.ackPendingOutputBytes = retained.reduce(
+    (total, frame) => total + frame.bytes.byteLength,
+    0
+  )
+  markYieldedQueriesDiscardedInFrames(stream, cutFrames)
+  return cutChunks
 }
 
 function isSnapshotQueryReplayFrame(frame: TerminalOutputFrameChunk): boolean {
@@ -232,14 +287,43 @@ export function answerUndeliveredYieldedQueries(
   runtime: TerminalMultiplexConnection['runtime'],
   stream: TerminalMultiplexStream
 ): void {
+  answerYieldedQueries(runtime, stream, stream.yieldedQueries)
+  stream.yieldedQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+}
+
+function answerYieldedQueries(
+  runtime: TerminalMultiplexConnection['runtime'],
+  stream: TerminalMultiplexStream,
+  queries: readonly YieldedTerminalQuery[]
+): void {
   const cutoff = Date.now() - YIELDED_QUERY_MAX_AGE_MS
-  const data = stream.yieldedQueries
+  const data = queries
     .filter((query) => query.at >= cutoff)
     .map((query) => query.data)
     .join('')
-  stream.yieldedQueries = []
-  stream.yieldedQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+  stream.yieldedQueries = stream.yieldedQueries.filter((query) => !queries.includes(query))
   if (data) {
     runtime.answerYieldedTerminalQueries(stream.ptyId, data)
   }
+}
+
+/** Cut output arriving after the recovery snapshot that already shows it; main answers the queries in the cut part. */
+export function cutLateRecoveredOutput(
+  runtime: TerminalMultiplexConnection['runtime'],
+  stream: TerminalMultiplexStream,
+  data: string,
+  meta: TerminalOutputMeta | undefined
+): TerminalOutputChunk | null {
+  const chunk = { data, bytes: 0, meta }
+  const uncovered = getOutputAfterSnapshotSeq(chunk, stream.recoverySnapshotSeq)
+  if (uncovered !== chunk && typeof meta?.seq === 'number') {
+    const startSeq = meta.seq - (meta.rawLength ?? data.length)
+    const cutThroughSeq = meta.seq - (uncovered?.meta?.rawLength ?? 0)
+    answerYieldedQueries(
+      runtime,
+      stream,
+      stream.yieldedQueries.filter((query) => query.seq > startSeq && query.seq <= cutThroughSeq)
+    )
+  }
+  return uncovered
 }

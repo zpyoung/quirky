@@ -55,14 +55,24 @@ export class WatcherRunnerStopLifecycle {
     if (this.deletePending(runner)) {
       return 'quiesced'
     }
-    const isWorkerEscalation = fired.predicateId === OBJECTIVE_WORKER_ESCALATION_PREDICATE_ID
+    // detail is a mailbox message id only for this predicate; others use it for other identities
+    const messageId =
+      fired.predicateId === OBJECTIVE_WORKER_ESCALATION_PREDICATE_ID ? fired.detail : undefined
+    const alreadyParked = !runner.enrollment.enabled
     this.status.park(runner, {
       kind: 'stop-predicate',
       predicateId: fired.predicateId,
       reason: fired.reason,
-      // detail is a mailbox message id only for this predicate; others use it for other identities
-      ...(isWorkerEscalation && fired.detail !== undefined ? { messageId: fired.detail } : {})
+      ...(messageId === undefined ? {} : { messageId })
     })
+    // `park` consumed the message, so a watcher that was already parked must still reach its owner
+    if (alreadyParked && messageId !== undefined && this.ledgerRecord) {
+      return this.evaluate(
+        runner,
+        snapshot,
+        this.ledgerRecord.ledgerStore.read(runner.enrollment.watcherId)
+      )
+    }
     return 'parked'
   }
 
