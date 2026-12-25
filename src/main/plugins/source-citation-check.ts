@@ -9,6 +9,7 @@ import { SOURCE_SNAPSHOT_LIMITS } from '../../shared/plugins/source-snapshots'
 import { locateInWorkspace, workspaceFileBytes } from './file-reference-location'
 import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
 import { findGitObjects, readGitBlobs } from './source-git-objects'
+import { sourcePathExclusion } from './source-path-exclusion'
 import { sourceLines } from './source-text-range'
 
 type Workspace = NonNullable<ResolvedSnapshotWorkspace>
@@ -36,6 +37,10 @@ export async function checkCitation(
     return { refusal: { state: 'unsupported', reason: 'remote' } }
   }
   const { path, lines, revision, diff, contentDigest } = citation
+  if (sourcePathExclusion(path) === 'secret') {
+    // Any answer about its digest would let a plugin check its guesses at a short secret.
+    return { refusal: { state: 'unsupported', reason: 'secret' } }
+  }
   if (workspace.kind === 'folder' && (diff || revision.tree === 'commit')) {
     return NO_DIFF
   }

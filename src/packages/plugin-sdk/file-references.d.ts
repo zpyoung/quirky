@@ -21,7 +21,7 @@ export type FileReference = {
 export type FileReferenceSighting = {
   /** Store this and pass it back as `known`. Only this host can read it. */
   seen?: string
-  /** A digest of a whole file. Absent for a folder and for a file over 1 MiB. */
+  /** A digest of a whole file. Absent for a folder, for a file over 1 MiB and for one that may hold secrets. */
   revision?: string
   lines?: { start: number; end: number; digest: string }
 }
@@ -85,6 +85,7 @@ export type CitationCheck = {
     | 'revision'
     | 'remote'
     | 'too_large'
+    | 'secret'
     | 'diff'
 }
 

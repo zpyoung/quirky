@@ -8,6 +8,7 @@ import {
   type SourceCiteResult,
   type SourceOpenCitedResult
 } from '../../shared/plugins/source-citations'
+import { withTimeout } from '../../shared/promise-timeout-fallback'
 import type { ValidDiscoveredPlugin } from './plugin-discovery'
 import type { FileReferencesPort } from './plugin-file-references'
 import type { ProjectGrantsSource, ProjectIdentities } from './plugin-project-scopes'
@@ -25,6 +26,12 @@ type Found = {
   result: CheckedCitation
   at?: CitedPlace & { workspace: NonNullable<ResolvedSnapshotWorkspace> }
 }
+
+type AnswerBy = { signal: AbortSignal; deadline: number }
+const answerBy = (milliseconds: number): AnswerBy => ({
+  signal: AbortSignal.timeout(milliseconds),
+  deadline: Date.now() + milliseconds
+})
 
 const worktreeIdOf = (workspaceId: string) => workspaceId.replace(/^worktree:/, '')
 
@@ -63,13 +70,13 @@ export class PluginSourceCitations {
     const { projectKey, citations } = sourceCiteParams.parse(input)
     const owner = { pluginKey: plugin.pluginKey, projectKey }
     const granted = await this.access.workspaceIds(plugin, projectKey, check)
-    const signal = AbortSignal.timeout(CHECK_DEADLINE_MS)
+    const by = answerBy(CHECK_DEADLINE_MS)
     const results: SourceCiteResult['results'] = []
     for (let from = 0; from < citations.length; from += CITATIONS_AT_ONCE) {
       const batch = citations.slice(from, from + CITATIONS_AT_ONCE)
       const found = await Promise.all(
         batch.map(async (citation) => {
-          const { result, at } = await this.find(citation, granted, port, signal)
+          const { result, at } = await this.find(citation, granted, port, by)
           const sealed =
             at && (await port.citations.issue(owner, { citation, linesDigest: at.linesDigest }))
           return { ...result, ...(sealed ? { reference: sealed } : {}) }
@@ -101,8 +108,8 @@ export class PluginSourceCitations {
       return { opened: false, result: { state: 'missing' } }
     }
     const { citation, linesDigest } = sealed
-    const signal = AbortSignal.timeout(CHECK_DEADLINE_MS)
-    const { result, at } = await this.find(citation, granted, port, signal, linesDigest)
+    const by = answerBy(CHECK_DEADLINE_MS)
+    const { result, at } = await this.find(citation, granted, port, by, linesDigest)
     if (
       !(await this.access.workspaceIds(plugin, projectKey, check)).includes(citation.workspaceId)
     ) {
@@ -137,22 +144,22 @@ export class PluginSourceCitations {
     citation: CitedLines,
     granted: readonly string[],
     port: FileReferencesPort,
-    signal: AbortSignal,
+    { signal, deadline }: AnswerBy,
     linesDigest?: string
   ): Promise<Found> {
     if (!granted.includes(citation.workspaceId)) {
       return { result: { state: 'missing', reason: 'workspace' } }
     }
-    const late = new Promise<null>((resolve) => {
-      signal.addEventListener('abort', () => resolve(null), { once: true })
-    })
-    const search = async () => {
+    const search = async (): Promise<{
+      workspace: NonNullable<ResolvedSnapshotWorkspace>
+      place: Awaited<ReturnType<typeof checkCitation>>
+    } | null> => {
       const workspace = await port.resolveWorkspace(citation.workspaceId)
       return workspace
         ? { workspace, place: await checkCitation(citation, workspace, signal, linesDigest) }
         : null
     }
-    const found = signal.aborted ? null : await Promise.race([search().catch(() => null), late])
+    const found = await withTimeout(search(), deadline - Date.now(), null)
     if (found === null) {
       return { result: { state: 'offline' } }
     }

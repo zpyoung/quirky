@@ -296,6 +296,23 @@ it.each([
   expect(await host.explorer.cite(citation())).toEqual(refusal)
 })
 
+it('never says whether a guess at a file that may hold secrets was right', async () => {
+  const text = 'PIN=1234\n'
+  await writeFile(join(host.root, '.env'), text)
+  await git(host.root, 'add', '-A')
+  await git(host.root, 'commit', '-qm', 'third')
+  const commit = await git(host.root, 'rev-parse', 'HEAD')
+  const lines = { start: 1, end: 1 }
+  for (const revision of [{ tree: 'working' }, { tree: 'commit', commit }] as const) {
+    for (const guess of [text, 'PIN=0000\n']) {
+      expect(await host.explorer.cite(cited(guess, 1, { path: '.env', lines, revision }))).toEqual({
+        state: 'unsupported',
+        reason: 'secret'
+      })
+    }
+  }
+})
+
 it('never looks for a remote checkout on this computer', async () => {
   const { reference } = await host.explorer.cite(cited(NEW, 2))
   host.workspaces.set(MAIN, { kind: 'git', path: host.root, remote: true })

@@ -609,6 +609,27 @@ it('says that another branch explains a file that differs or is gone', async () 
   expect(await library.inspect(app)).toMatchObject({ state: 'available' })
 })
 
+it('says that a file that may hold secrets changed or moved, but gives no digest of it', async () => {
+  const { library, at } = host
+  await writeTree(at('main'), { '.env': 'PIN=1234\n' })
+  await writeTree(at('outside'), { 'deploy.pem': '1234\n' })
+  repository(at('main'))
+  await symlink('.env', at('main/settings.txt'))
+  const outside = await pickExternal('outside/deploy.pem', 'file')
+  for (const reference of [inCheckout('.env'), inCheckout('settings.txt'), outside]) {
+    expect(await library.inspect(reference)).not.toHaveProperty('revision')
+  }
+  const env = await sighted(inCheckout('.env', { item: 'file' }))
+  await writeTree(at('main'), { '.env': 'PIN=9999\n' })
+  const edited = await library.inspect(env)
+  expect(edited).toMatchObject({ state: 'changed', reason: 'edited' })
+  expect(edited).not.toHaveProperty('revision')
+  await rename(at('main/.env'), at('main/.env.local'))
+  const { moved } = await library.inspect(env)
+  expect(moved).toMatchObject({ path: '.env.local', state: 'changed', reason: 'edited' })
+  expect(moved).not.toHaveProperty('revision')
+})
+
 it('compares contents with what was seen, and ignores a note made for someone else', async () => {
   const { library, rival, at } = host
   const plan = await sighted(inCheckout('docs/plan.md', { item: 'file' }))

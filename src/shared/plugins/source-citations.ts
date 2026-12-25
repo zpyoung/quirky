@@ -48,6 +48,8 @@ const checkedCitation = z.strictObject({
       /** The workspace is on another computer. */
       'remote',
       'too_large',
+      /** Its name says it may hold secrets, whatever is there. */
+      'secret',
       /** The editor has no diff of these two revisions. */
       'diff'
     ])
