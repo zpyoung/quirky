@@ -151,7 +151,8 @@ async function invoke(context: Context, id: string, asked: unknown, tool = false
       const value = reads.includes(method)
         ? readExchange(store.connection(), key, method, input)
         : proposeChange(store, key, caller.subject, caller.authority, method, input)
-      return { ok: true, value }
+      // Every provider of `captures.resolve` answers with the record itself.
+      return method === 'capture' ? value : { ok: true, value }
     }
     if (id === 'recovery.list' || id === 'recovery.resolve') {
       const key = caller.projectKeys[0]
