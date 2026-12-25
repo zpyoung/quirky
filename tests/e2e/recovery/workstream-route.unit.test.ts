@@ -12,6 +12,7 @@ import {
   onlyCard,
   onlyDecision as routeDecision,
   onlyWorkstream as routeWorkstream,
+  orchestratorSaved,
   readIssueRun,
   runBackgroundWork,
   runIssuesJob
@@ -38,21 +39,10 @@ const card = (host: PluginRecoveryHost) => onlyCard(host, projectKey)
 const answer = (host: PluginRecoveryHost, optionId: string) =>
   answerOnlyDecision(host, projectKey, optionId)
 
-/** Creation answers before its orchestrator starts, so wait for the saved outcome. */
-async function orchestratorSaved(host: PluginRecoveryHost): Promise<void> {
-  const deadline = performance.now() + 10_000
-  while (onlyWorkstream(host).revision === 1) {
-    if (performance.now() > deadline) {
-      throw new Error('The orchestrator outcome was never saved')
-    }
-    await new Promise((resolve) => setImmediate(resolve))
-  }
-}
-
 it('starts one bound orchestrator, and no Pipeline run, for a direct Workstream', async () => {
   const host = await openHost()
   await createWorkstream(host)
-  await orchestratorSaved(host)
+  await orchestratorSaved(host, projectKey)
   await createWorkstream(host)
   await runBackgroundWork(host)
 
@@ -167,7 +157,7 @@ it('stops a direct Workstream whose launch answer is lost, and names the doubt',
   const lost = host.boundaries.arm('agent.launchReplay performed', 'reply')
   await createWorkstream(host)
   await lost
-  await orchestratorSaved(host)
+  await orchestratorSaved(host, projectKey)
   await runBackgroundWork(host)
 
   expect(onlyWorkstream(host)).toMatchObject({
@@ -189,7 +179,7 @@ it('stops a direct Workstream whose launch answer is lost, and names the doubt',
 async function askedWorkstream(): Promise<PluginRecoveryHost> {
   const host = await openHost()
   await createWorkstream(host)
-  await orchestratorSaved(host)
+  await orchestratorSaved(host, projectKey)
   await callWorkstreams(host, projectKey, 'workstreams_decision_request', {
     id: onlyWorkstream(host).id,
     question: 'Ship it?',
@@ -382,7 +372,7 @@ it('starts one Workstream from a saved Issues workflow', async () => {
   const { offerId } = await offerIssueWork(host, projectKey, { action: 'new_workstream' })
   await approveIssueWork(host, offerId)
   await runIssuesJob(host)
-  await orchestratorSaved(host)
+  await orchestratorSaved(host, projectKey)
   await runBackgroundWork(host)
 
   expect(await readIssueRun(host, projectKey)).toMatchObject({ step: 'active' })

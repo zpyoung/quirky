@@ -2,6 +2,7 @@ import { Pressable, Text, View } from 'react-native'
 import type { TurnChangesFile } from '../../../src/shared/agent-session-journal-v1-items'
 import { AGENT_SESSION_TURN_UNDO_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session-runtime-capabilities'
 import { turnUndoRows, type TurnUndoRow } from '../../../src/shared/turn-undo-card'
+import { listsTurnFiles } from '../../../src/shared/turn-changes-review'
 import { AGENT_SESSION_CHECKLIST_CAPABILITY } from '../../../src/shared/verification-checklist'
 import { useOptionalHostProtocolGates } from '../components/host-protocol-gates-context'
 import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
@@ -12,6 +13,7 @@ import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useMobileNativeChatDisclosure } from './mobile-native-chat-disclosure-store'
 import { scaledType } from './mobile-native-chat-message-styles'
+import { MobileNativeChatTurnBehavior } from './MobileNativeChatTurnBehavior'
 import type { MobileTurnChanges } from './mobile-native-chat-turn-changes'
 import {
   mobileUndoBusyWords,
@@ -93,12 +95,14 @@ function EditedByPi({
   shownCount,
   isOpen,
   undo,
+  reverted,
   fontScale
 }: {
   rows: readonly TurnUndoRow[]
   shownCount: number
   isOpen: boolean
   undo: MobileTurnUndo
+  reverted: ReadonlySet<string>
   fontScale: number
 }): React.JSX.Element {
   const t = useMobileTranslation()
@@ -138,7 +142,7 @@ function EditedByPi({
             change={
               state === 'undone'
                 ? { shown: undoneWord, spoken: undoneWord }
-                : fileChange(file, false, t)
+                : fileChange(file, reverted.has(file.path), t)
             }
             detail={
               state === 'left-alone'
@@ -184,11 +188,12 @@ export function MobileNativeChatTurnChangesCard({
   const [showsAll, setShowsAll] = useMobileNativeChatDisclosure(disclosureKey, false)
   const { turnId, files, review } = changes
   const undo = useMobileTurnUndo(turnId)
+  const reverted = new Set(review.reverted)
   const split =
     review.undo &&
     review.viewOnly !== 'expired' &&
     gates?.hostCapabilities.includes(AGENT_SESSION_TURN_UNDO_RUNTIME_CAPABILITY)
-      ? turnUndoRows(files, review.undo)
+      ? turnUndoRows(files, review.undo, reverted)
       : null
   // With nothing of Pi's to list apart, the card stays one list.
   const sections = split && split.pi.length > 0 ? split : null
@@ -199,7 +204,6 @@ export function MobileNativeChatTurnChangesCard({
   const checksHost = gates?.statusReadable
     ? gates.hostCapabilities.includes(AGENT_SESSION_CHECKLIST_CAPABILITY)
     : null
-  const reverted = new Set(review.reverted)
   const note = [styles.note, scaledType(typography.metaSize, fontScale)]
   return (
     <View style={styles.card}>
@@ -209,6 +213,7 @@ export function MobileNativeChatTurnChangesCard({
           shownCount={shownCount}
           isOpen={sections.isOpen}
           undo={undo}
+          reverted={reverted}
           fontScale={fontScale}
         />
       ) : null}
@@ -243,6 +248,13 @@ export function MobileNativeChatTurnChangesCard({
           </Text>
         </Pressable>
       ) : null}
+      {listsTurnFiles(changes) && review.viewOnly !== 'expired' ? (
+        <MobileNativeChatTurnBehavior
+          changes={changes}
+          disclosureKey={`${disclosureKey}:behavior`}
+          fontScale={fontScale}
+        />
+      ) : null}
       {split && !sections ? (
         <Text style={note}>
           {t('session.turnUndo.notAvailable', "Undo isn't available for this turn.")}
@@ -265,7 +277,7 @@ export function MobileNativeChatTurnChangesCard({
           {t('session.turnChanges.reviewOnMac', 'Review these on your Mac.')}
         </Text>
       ) : null}
-      {checksHost === false ? (
+      {files.length > 0 && checksHost === false ? (
         <Text style={note}>
           {t(
             'session.checks.olderHost',

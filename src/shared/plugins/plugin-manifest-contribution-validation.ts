@@ -205,6 +205,8 @@ export function validateApi2HostContracts(
         presentation?: 'dialog'
         selection?: string
       }[]
+      captureReview?: { panel: string }
+      panels: { id: string; location?: string }[]
       panelCommands?: { id: string; access: string }[]
       exports?: { command: string }[]
       slots?: PluginSlot[]
@@ -220,6 +222,9 @@ export function validateApi2HostContracts(
   has: (kind: string) => boolean,
   reject: (message: string) => void
 ): void {
+  if (has('secrets') !== (manifest.requires?.secrets === 1)) {
+    reject('secrets requires secrets@1 and the secrets capability')
+  }
   const creates = manifest.contributes.avatarCreateActions
   if (
     (creates || manifest.requires?.avatarCreateActions) &&
@@ -285,7 +290,10 @@ export function validateApi2HostContracts(
     ['executionSnapshots', 'executionSnapshots:run'],
     ['sourceSnapshots', 'sourceSnapshots:read'],
     ['fileReferences', 'fileReferences:use'],
+    ['captures', 'captures:review'],
+    ['projectActivity', 'projectActivity:read'],
     ['languageNavigation', 'languageNavigation:read'],
+    ['reviewNotes', 'reviewNotes:add'],
     ['agentUsage', 'agentUsage:read'],
     ['workspaces', 'workspaces:manage'],
     ['sessions', 'sessions:manage'],
@@ -306,7 +314,10 @@ export function validateApi2HostContracts(
   for (const [extension, contract] of [
     ['projects.relatedReads', 'projects'],
     ['editorLocation.range', 'editorLocation'],
+    ['fileReferences.source', 'fileReferences'],
+    ['sourceSnapshots.pinned', 'sourceSnapshots'],
     ['sessions.directory', 'sessions'],
+    ['sessions.children', 'sessions'],
     ['ownerApprovals.updates', 'ownerApprovals'],
     ['ownerApprovals.acknowledge', 'ownerApprovals'],
     ['jobs.waits', 'jobs']
@@ -314,6 +325,17 @@ export function validateApi2HostContracts(
     if (manifest.requires?.[extension] && manifest.requires[contract] !== 1) {
       reject(`${extension}@1 requires ${contract}@1`)
     }
+  }
+  if (
+    manifest.requires?.checks &&
+    (manifest.requires['jobs.waits'] !== 1 ||
+      manifest.requires.projects !== 1 ||
+      manifest.requires.invocation !== 1 ||
+      !(['jobs:own', 'projects:read', 'pullRequests:read'] as const).every(has))
+  ) {
+    reject(
+      'checks@1 requires jobs.waits@1, projects@1, pullRequests@1 and invocation@1 with jobs:own, projects:read and pullRequests:read'
+    )
   }
   // Without a grant no project can own a signal, so every wait would be refused.
   if (
@@ -333,7 +355,14 @@ export function validateApi2HostContracts(
     reject('profile.setup@1 requires a setup entry')
   }
   validatePluginAgentDeclarations(manifest, has, reject)
-  const { commands, panelCommands, slots } = manifest.contributes
+  const { captureReview, commands, panels, panelCommands, slots } = manifest.contributes
+  if (
+    !!captureReview !== (manifest.requires?.captures === 1) ||
+    (captureReview &&
+      !panels.some((panel) => panel.id === captureReview.panel && panel.location === 'main'))
+  ) {
+    reject('Saving selections requires captures@1 and a main panel to review them in')
+  }
   if (has('editorLocation:read') !== commands.some((c) => c.selection?.startsWith('editor'))) {
     reject('Editor locations require a dedicated panel command and explicit permission')
   }

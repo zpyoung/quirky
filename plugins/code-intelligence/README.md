@@ -4,8 +4,10 @@ First-party API 2 plugin that indexes the TypeScript and JavaScript of a workspa
 experiment and stays off until the owner approves it and grants a project. It needs no model, graph
 database or language service.
 
-The index runs on the host that owns the files. A paired desktop or phone runs the tools there and
-receives names and positions, never source text.
+The index runs on the host that owns the files. A paired desktop or phone runs the tools and the
+[System Explorer](#system-explorer) there and receives names and positions. It gets source text
+only when it asks `compare_behavior` for `quotes`, or for the few lines around one citation in the
+panel, and only of a project that the device was granted.
 
 ## What it reads
 
@@ -24,6 +26,10 @@ For each `.ts`, `.tsx`, `.js` and `.jsx` file (and the `.m` and `.c` variants) i
 - tests from Vitest, Jest, Playwright, Mocha, Bun and Node, and lookalikes marked `certain: false`
 - guards, the branches they open, and `try`, `catch` and `finally` regions
 - returns, throws, writes to outer state, deletes, `await` and `yield`
+- what conditions compare, in which direction, and the numbers that constants and arguments hold
+- which calls nobody uses the result of, what handles a rejected promise, `break` and `continue`
+- the name of an argument that looks like a key for repeated requests, such as `operationId`
+- a digest of every function and statement without comments, layout and types
 - handoffs: calls that send to, or register with, another process, a listener or a plugin
 
 From each `quirky-plugin.json` it reads what the plugin declares: tools, commands, jobs, provided
@@ -92,13 +98,23 @@ the quota is full, or a later refresh finished first. The last generation then s
 `index_status` calls it `outdated`. Damaged shards are noticed by their digest and rebuilt. Until
 then, the generations that used them are unavailable.
 
+An index of a tree the host pinned (`tree: "pinned"`) is one side of a comparison. A pinned tree never
+changes, so its index is reused as it is until the analyzer changes. With `requireCurrent`, a question about
+one only asks whether the host still knows the tree, not whether the workspace is the same. A workspace
+keeps the 8 used last, and the explorer's list leaves them out.
+
 ## Where it is stored
 
 `code-intelligence.db` in the plugin's profile directory on the owning host. It holds names, relative
-paths, import specifiers, ranges and digests. It never holds source text or test titles. The only
+paths, import specifiers, ranges, numbers and digests. For a condition or a call on a local value it
+also holds how that value is written, such as `plugin.status`. It never holds statements, strings from
+conditions or test titles: those are digests. A digest of a short, common word can be guessed. The only
 string literals it holds are names of contracts, such as `plugins:list`, taken from the calls and
 manifests above. Of a constant with the shape of such a name it holds a digest. A
 string with a space or a URL is never kept.
+
+It also holds up to 500 [contexts](#opening-it-from-a-turn-a-review-or-a-range) with the ID and label that
+the host gave each one, and the workspace each is about.
 
 The host's `records` contract isn't used. It partitions data by the plugin's whole set of granted
 projects and can't delete.
@@ -109,23 +125,37 @@ call or the hourly sweep. The same goes for a workspace that moved to another pr
 is damaged when the plugin starts is replaced by an empty one. If the owner withdraws the _last_ project, the host stops the plugin, so the
 file stays until a project is granted again or the plugin's data is deleted.
 
+Spans of test runs are in a file of their own, `code-observations.db`, with their own approval and
+retention. See [recorded spans](#recorded-spans).
+
 ## Tools
 
 The caller needs access to the project. Use `quirky plugin tools quirky.code-intelligence`.
 
-| Tool             | Input                                                                  |
-| ---------------- | ---------------------------------------------------------------------- |
-| `refresh_index`  | `operationId`, `workspaceId`, `tree?`, `base?`, `within?`, `overlays?` |
-| `index_status`   | the same without `operationId`                                         |
-| `cancel_refresh` | `operationId`                                                          |
-| `list_modules`   | `generationId`, `cursor?`, `limit?`                                    |
-| `read_module`    | `generationId`, `path`, `section`, `cursor?`                           |
-| `trace_flow`     | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`     |
-| `change_impact`  | the same and `relatedTests?`                                           |
+| Tool                   | Input                                                                                                |
+| ---------------------- | ---------------------------------------------------------------------------------------------------- |
+| `refresh_index`        | `operationId`, `workspaceId`, `tree?`, `base?`, `within?`, `overlays?`                               |
+| `index_status`         | the same without `operationId`                                                                       |
+| `cancel_refresh`       | `operationId`                                                                                        |
+| `list_modules`         | `generationId`, `cursor?`, `limit?`                                                                  |
+| `read_module`          | `generationId`, `path`, `section`, `cursor?`                                                         |
+| `trace_flow`           | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`                                   |
+| `change_impact`        | the same and `relatedTests?`                                                                         |
+| `compare_behavior`     | `before`, `after`, `paths?`, `depth?`, `changes?`, `quotes?`, `requireCurrent?`, `cursor?`           |
+| `cited_summary`        | `question`, `maxBytes?`, `requestId?`, `cancel?`                                                     |
+| `analyze_failure`      | `index`, `start`, `target`, `fault`, `depth?`, `steps?`, `requireCurrent?`, `cursor?`                |
+| `suggest_checks`       | `index`, `start`, `target`, `fault`, `results?`, `depth?`, `requireCurrent?`                         |
+| `request_observations` | `binding`, `pipelineAttempt?`, `keepDays?`                                                           |
+| `import_observations`  | `approvalId`, `export`                                                                               |
+| `observation_status`   | `approvalId?`                                                                                        |
+| `read_observations`    | `approvalId`, `ids?`, `limit?`, `cursor?`                                                            |
+| `match_observations`   | `approvalId`, `index`, `start`, `files?`, `trace?`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?` |
+| `stop_observations`    | `approvalId`                                                                                         |
+| `erase_observations`   | `approvalId`, or `all`                                                                               |
 
-The Avatar and Pi-Bolt chats can use all of them in a project you granted. `refresh_index` and
+The Avatar and Pi-Bolt chats can use the first seven in a project you granted. `refresh_index` and
 `cancel_refresh` change only the index, never the workspace, and count as actions that change something.
-The others are declared reads. 1.1.0 added this, so approve the plugin again after the update.
+The other five are declared reads. 1.1.0 added this, so approve the plugin again after the update.
 
 A refresh works for up to about 15 seconds per call. While it answers `building`, call it again with
 the same input. Later calls and later refreshes reuse finished files.
@@ -137,7 +167,8 @@ couldn't be captured, had syntax errors or couldn't be parsed, or when a setting
 
 `trace_flow` goes from a start to what it leads to, with its nearest callers. `change_impact` goes
 the other way, to every caller, sender, importer and test. `index` is a `generationId`, or a
-`workspaceId` with the view it was indexed with. `start` is a file and a symbol, or a contract:
+`workspaceId` with the view it was indexed with. A view names a `base` exactly when its `tree` is
+`base`, and anything else is an `invalid_argument`. `start` is a file and a symbol, or a contract:
 
 ```json
 {
@@ -181,18 +212,507 @@ grant before it reads and before it answers.
 
 `ownership` is always `unavailable`, because Quirky has no service that records who owns code.
 
+### Comparing two sources
+
+`compare_behavior` says what an edit may change in how code behaves. `before` and `after` each name an
+index, by `generationId` or by view, and both keep their own source, extractor version and digest in
+the answer. To get a baseline:
+
+- in Git, refresh with `tree: "base"` and a commit. The index holds the merge base of that commit and `HEAD`
+- in a folder, which has no commits, refresh with the earlier texts of its files as `overlays`, up to
+  16 of them, or index another folder of the project
+
+A baseline that isn't there gives `unavailable` with a gap that names its side. No other index, commit
+or working tree is ever used in its place. The same goes for indexes of another extractor version and
+for two indexes with a different `within`.
+
+Files with the same digest are skipped, unless a constant or an import they use changed. Functions are
+matched by name, then by equal code, then by similar steps. When a function was split or several could
+be its counterpart, the answer says `match_ambiguous`, lists the candidates and pairs none of them.
+Matched functions are compared step by step. [`behavior-contract.ts`](./src/behavior/behavior-contract.ts)
+defines the changes:
+
+| `kind`                                          | What the sources show                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------------------ |
+| `retry_*`                                       | A timer or a loop that tries again got another limit, delay or condition |
+| `guard_inverted`, `guard_*`, `limit_changed`    | Steps depend on another condition, also through an early exit            |
+| `catch_removed`, `catch_added`                  | Steps lost or got a handler for what they throw                          |
+| `wait_changed`, `order_changed`                 | A promise is waited for in another way, or steps run in another order    |
+| `call_*`, `write_*`, `exit_*`, `target_changed` | A step came, went, gives something else or reaches other code            |
+| `function_*`, `step_moved`, `match_ambiguous`   | A function or a step came, went, moved or can't be matched for sure      |
+| `code_changed`                                  | The code differs here and the analyzer can't say what that does          |
+
+Three kinds of statements stay apart:
+
+- `before`, `after` and `outcomes` are read from the source. Each has citations with a side, a file
+  digest and a range.
+- `inferred` is what could follow, such as `sustained_polling`. It always says `conditional` and lists
+  its assumptions.
+- `checkOutcomes` is always `unavailable`. The plugin runs nothing and gets no results. `tests` lists
+  related tests, not results.
+
+`equivalence` is always `not_established`. `empty` means that both indexes were compared in full and
+nothing was found, not that the two behave the same. `gaps`, `limits`, `omitted` and each change's
+`unknowns` say what wasn't seen: a file one index didn't capture is a gap and never a removed file.
+Changed test files, plugin manifests and other languages aren't compared, and the answer counts or
+names them. The delay of a retry is only followed inside one file, and a limit that is compared with a
+parameter is marked `limit_source_unproven`. The way from a timer back to the function that set it is
+followed for up to 6 calls and 80 functions, and not through another timer. `limits` says when that
+wasn't enough.
+
+Changes are sorted by `materiality`, with retries, failures, inverted guards and writes first. A change
+ID covers the comparer and extractor version, the claim and the cited files, not the index. Equal
+files therefore give equal IDs in any workspace, and pages, retries and clients agree. An answer has up
+to 200 changes and shares the time and size limits above.
+
+`quotes` adds up to 240 characters for each citation. The plugin reads them from the pinned source under
+today's grant and only when the file still has the digest of the index. When it can't, for example
+because the base commit was pruned or the baseline was an unsaved buffer, the change stays and a gap
+says why there is no quote. Without `quotes` an answer holds no source text.
+
+### When a step fails
+
+`analyze_failure` says what could stop, go on or recover when one step of a flow fails. It reads an index
+that already exists and runs nothing: no process is interrupted and no request is sent or changed.
+
+```json
+{
+  "index": { "workspaceId": "worktree:…" },
+  "start": { "path": "src/checkout.ts", "symbol": "checkout" },
+  "target": { "path": "src/payments.ts", "symbol": "charge" },
+  "fault": "timeout"
+}
+```
+
+`target` is a function, a contract, or one call by its `path` and `range` as the other tools cite it.
+With `contentDigest` too, a file that changed gives `stale` instead of another call. `fault` is
+`rejection`, `timeout`, `unavailable` or `lost_acknowledgement`.
+
+The failure is followed from the call outward. Each function it passes through is a frame, and the first
+frame of a flow is the first boundary it reaches. Each step of a frame gets one category:
+
+| `category`    | Meaning                                                                             |
+| ------------- | ----------------------------------------------------------------------------------- |
+| `stopped`     | Doesn't run in the attempt that fails. It waits for the step and nothing catches it |
+| `unreachable` | Doesn't run in that attempt, because a handler returns, throws or jumps before it   |
+| `recovered`   | Runs as an explicit fallback, or after one                                          |
+| `independent` | Runs either way, as far as the functions in this answer go                          |
+| `affected`    | Can run or not, or run with another value. `reason` says why                        |
+| `unknown`     | The source doesn't say                                                              |
+
+`basis` cites what decided the category, such as the failed call, the handler or its `return`. The first
+four categories need a complete path. A call whose target isn't certain, a branch in a handler or a join
+that can settle otherwise gives `affected` or `unknown`. `conditions` and `assumptions` hold what else
+has to be true.
+
+What the answer never claims:
+
+- **That remote work didn't happen.** `remote` is `uncertain` for every fault except `rejection`, also
+  when the host was disconnected. In the terms of an effect receipt that is `uncertain`, not `applied` and
+  not failed. `reported_failed` means that the step said no, and it can still be half done. Only the owner
+  of the operation settles it, by the rules in
+  [recovery guarantees](../../docs/reference/recovery-guarantees.md), so `replay` is always `owner_decides`.
+- **That a repeat is safe.** `duplicate_dispatch` marks a retry that asks again for work that may be
+  done. `repeatKey` and `key_passed` say that an argument is _named_ like a key, for example
+  `operationId`. Whether the target checks it, or the caller makes a new one each time, isn't known.
+  `none_found` doesn't mean that there is no key: one inside a spread or a variable isn't seen.
+- **That an effect was undone.** `may_compensate` goes by names, such as `releaseStock` after
+  `reserveStock`.
+
+`retries` keeps two limits apart. `attempts` is how often something runs again, and `delay` is how long
+each pause is. A capped delay with `no_cap_found` for attempts goes on for as long as the step fails, and
+is listed as `no_retry_cap_found`. A retry isn't unrolled: it is one entry, whatever its limit. `handler`
+means that a fallback calls the same target again, perhaps with other arguments.
+
+Methods on values the index can't place count as effects unless they are named like a read (`get`, `has`,
+`is`). `effect_before_failure` and `repeated` can therefore mark a call that has none.
+
+`limits`, `omitted` and `unknowns` say what wasn't followed, such as a call that could lead anywhere, a
+function without known callers or a promise kept in a variable. An answer covers up to 8 places where the
+step fails, 24 frames, 400 steps and 3 levels of calls below a step. It searches up to 600 functions,
+follows a retry as far as `compare_behavior` does and shares the time and size limits above. Equal
+questions about one index give equal answers and IDs.
+
+### Checks for a failure
+
+`suggest_checks` takes the same question and says what a test of that failure could assert. It reads the
+index and starts nothing: a proposal names no command, and only you decide who writes or runs a check.
+
+| `kind`               | Suggested when                                                                    |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `single_launch`      | The request may have been carried out. Assert one launch, and ask its owner first |
+| `persistent_failure` | The code tries again. Assert where the attempts and the pauses end                |
+| `later_success`      | The code tries again. Assert that a later answer is used and the error is gone    |
+| `timer_cleanup`      | A timer starts the next attempt, or the handler cancels one                       |
+| `state_preserved`    | Something changes. Assert that approvals and earlier choices stay                 |
+| `failure_contained`  | The code doesn't try again. Assert the fallback, or that the caller hears of it   |
+
+Each proposal has the state it starts from (`initial`), the call that fails (`fault`), what to `expect`
+and to `forbid`, the `retry` with its limits, the `cleanup` and its `citations`. `basis` is always
+`hypothesis`, because everything is read from the source and nobody approved it. A limit the source doesn't
+have is left for you to decide.
+
+An `id` comes from the function, the call and the kind, and from no index. The same failure therefore has
+the same proposals after a refresh or a restart, and `lost_acknowledgement` and `timeout` share
+`single_launch`, since both leave the same doubt.
+
+For Quirky's own launches, the [exit-point matrix](../../docs/reference/recovery-guarantees.md#exit-point-matrix)
+has worked cases. Its columns "After the side effect" and "Before acknowledgement" are a `lost_acknowledgement`,
+and "Before intent" is an `unavailable`. The tool doesn't read that matrix.
+
+`coverage` says what is known about tests:
+
+- `uncovered` means that no test in the index leads to this code. `unknown` means that the search was cut
+  short. `related_tests` lists tests that do lead there, which doesn't prove that they cover the failure.
+- `evidence` is `stale` when everything recorded is about another version, so the test has to run again.
+  That is not the same as having no test. Pass what an engine recorded as `results`, each with the `path` of
+  its test and a [`CheckResult`](../../docs/readme/plugin-sdk.md). It is compared with the commit and the
+  test file in the index. What only the engine knows, such as its environment, is taken as recorded. A
+  result that can't be read gives `unknown`, and the proposals stay.
+- `runs` lists [recorded runs](#recorded-spans) of the workspace and whether they are of this build.
+
+When a `base` index of the same workspace exists, `changed` lists what
+[`compare_behavior`](#comparing-two-sources) finds in these functions.
+
+### Recorded spans
+
+Everything above is read from source. To compare it with what a program did, import the spans of one
+controlled test run. Nothing is recorded for you: the plugin adds no instrumentation, listens on no
+port and collects nothing by itself. Your test writes a file, and you choose it.
+
+1. `request_observations` names one run in its `binding`: `workspaceId`, `source`, `environment`, `run`,
+   `build` and, for a run of a workstream member, `member`. `build` is `{ "kind": "commit", "digest" }`, or
+   `{ "kind": "manifest", "digest" }` for a folder or a checkout with changes. The host and project are
+   those of the call. Only the owner can approve it, under Needs you.
+2. `import_observations` takes the export as `{ "text" }`, for a CI artifact you downloaded, or as
+   `{ "relativePath", "contentDigest"? }`, for a file of that workspace. A file that Git ignores isn't in a
+   source snapshot, so pass its text. A command line or a paired device may carry less than 1 MiB. Before the approval, neither is read.
+3. `observation_status` counts what arrived and what is missing, and `read_observations` pages the spans.
+
+The export is OTLP/JSON, `{ "resourceSpans": [...] }`, of at most 1 MiB and 32 levels. Archives,
+protobuf and other encodings are refused, and URLs are never followed. Of a resource only this is read:
+
+| Resource attribute                                                                    | Meaning                                                                   |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `service.name`, `deployment.environment.name`, `quirky.run.id`, `quirky.build.digest` | Must equal the approved `source`, `environment`, `run` and `build.digest` |
+| `quirky.member.key`                                                                   | Must equal `member`, or be absent when there is none                      |
+| `quirky.observation.version`                                                          | `1`                                                                       |
+| `service.instance.id`                                                                 | Optional. Separates programs that each count `quirky.sequence`            |
+| `quirky.sampling.ratio`                                                               | Optional. Above 0, up to 1                                                |
+| `quirky.coverage.expected`                                                            | Optional. Spans this program made before sampling                         |
+| `quirky.steps.digest`                                                                 | Optional. SHA-256 of the step manifest that defines `quirky.step.id`      |
+
+And of a span: `traceId`, `spanId`, `parentSpanId`, the IDs of `links`, the difference between its start and
+end, `status.code`, whether attributes or links were dropped, and these attributes, all optional:
+
+| Span attribute                               | Meaning                                                                                                                                           |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `quirky.operation.id`, `quirky.step.id`      | An identifier by the rule of [agent trajectories](../../docs/readme/plugin-sdk.md#agent-trajectories): up to 128 characters, no spaces or slashes |
+| `quirky.source.digest`                       | SHA-256 of the source file, as citations give it                                                                                                  |
+| `quirky.source.symbol`                       | A symbol in that file                                                                                                                             |
+| `quirky.source.line`, `quirky.source.column` | A position in that file, together. Lines start at 1 and columns at 0                                                                              |
+| `quirky.source.map`                          | SHA-256 of the source map of that file, when a build made it. Needs a position                                                                    |
+| `quirky.sequence`                            | 1, 2, 3 and so on for each program instance, counted when a span starts and before sampling                                                       |
+
+Everything else, such as span names, messages, events, stack traces and headers, is dropped before anything is
+stored. `omitted` counts the attributes, events and messages among it. An attribute from the tables with a value that doesn't fit rejects its
+span. What the program chose, such as an operation ID, is stored as a digest for this project, so a secret in
+the wrong place isn't kept as text. Whoever can guess a short value can confirm it from its digest.
+
+To find a name you know in the spans, take the first 32 hex digits of the SHA-256 of the JSON
+`["operation","local","<project key>","<operation ID>"]`. Use `step`, `file`, `symbol`, `step_manifest` or `source_map` for
+the others.
+
+A link says that its span follows another one, such as the attempt it repeats. Don't link to a span that
+started later.
+
+A receipt has `accepted`, `duplicate`, `skipped` (another version), `rejected`, `conflicts` (the first content
+stays), `dropped` (past a limit), `foreign` (another run or none, of which only this count stays) and
+`omitted`. `partial` means that at least one span wasn't taken. The same export, or the same spans in another
+order, changes no count of spans, gaps or refusals.
+
+Gaps stay visible. `missing_parent` and `missing_link` mark a span that points to one that isn't here,
+`missing` lists the first 10 holes in a sequence with the rest counted in `omittedMissing`, and `{ "unknown": ... }` says why a value is absent. Spans are listed by
+ID, never by time. **A missing span doesn't show that code didn't run.** Spans change no check, no answer of
+the tools above and nothing in the program.
+
+A project has up to 32 approvals and 20,000 spans, and an approval up to 64 exports. One import runs at a time
+in a project; a second gets `busy` and nothing is queued.
+
+- **Stop** ends importing at once, also for an import under way. Spans stay readable until they expire.
+- **Erase** deletes them. Every read is refused from then on, and nothing else holds a copy: no answer is
+  cached. `deletion` is `pending` while another reader keeps the old bytes in the database's log, and the next
+  call or sweep tries again.
+- **Expiry** erases after `keepDays`, 7 unless the owner approved another number up to 30.
+- When a project or workspace is no longer granted, its spans are removed by the next call or sweep, also when
+  this happened while the plugin was off. As with the index, withdrawing the _last_ project stops the plugin,
+  so the file stays until a project is granted again or the plugin's data is deleted.
+
+`request_observations` also takes a `pipelineAttempt` with a `runId`, `stageId` and `attempt`. It is a cross-reference
+that the caller declares: Pipelines isn't asked, the owner's question doesn't show it, and neither its records nor
+its exports change. The first one stays.
+
+An approval covers one run once. After it was erased, the owner is asked again. A standalone `quirkyd` host has
+no Needs you and answers `owner_unavailable`, so nothing can be imported there. On `quirky serve`, answer on a paired device. Pi-Bolt, TrajectDB and
+OpenTelemetry collectors aren't needed.
+
+Agent trajectories are something else: they say what an agent did, with an approval and a retention of their
+own. Both use the same rule for identifiers, the same words for gaps and receipts and the basis `imported`.
+
+### Observed paths
+
+`match_observations` puts the spans of one approved run beside the steps of `trace_flow`. It takes the
+`approvalId`, an `index`, the `start` of a flow, up to 4 `files` and, to look at one trace, its digest in `trace`.
+Nothing of the answer is kept.
+
+**The index has to be of the build the run recorded.** For a commit, index `head` or `base` at that commit; for a
+manifest, a tree with that digest. An index of `base` holds the merge base of the commit you name and `HEAD`, so
+only a commit that `HEAD` contains is indexed itself. An index of a working or pinned tree doesn't prove a commit
+and is refused with `build_not_proven`, another build with `build_mismatch` and another workspace with
+`another_workspace`. `workspace` is `current` only when you ask with `requireCurrent` and the tree is still the
+same. `not_checked` and `base_commit` are history.
+
+`files` holds step manifests and source maps, as text or as files of the workspace. One is used only when the
+run recorded its SHA-256, so nobody can pass another one later. A step manifest is JSON:
+
+```json
+{ "version": 1, "steps": [{ "id": "loop.send-prompt", "path": "src/loop.ts", "symbol": "send" }] }
+```
+
+A source map needs `sourcesContent`, and the text of a source must be that of a file in the index. Maps of maps
+(`sections`) aren't read.
+
+| `match.status` | Meaning                                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `explicit`     | The run names the function, by `step_manifest` or `source_symbol`, and one step leads to it                  |
+| `inferred`     | One step fits, but only after a `source_position`, a `source_map` or the span it started in (`parent_span`)  |
+| `ambiguous`    | Several places or steps fit, or the evidence contradicts itself. All are listed and none is chosen           |
+| `unmatched`    | `reason` says why. With `outside_flow` the `place` is known, but the flow around this start doesn't reach it |
+
+A span name, a method name alone and a time never match anything. `parent_span` chooses a
+step only when no other function of the flow in between could have made the call without a span of its own.
+
+- **Steps.** `observed` means that a span ran in the function a step leads to, not that this call started it.
+  `unknown` comes with a reason: `no_span` where the manifest names the function, `not_instrumented` where it doesn't,
+  and `instrumentation_unknown` while the manifest of any program in the run is missing. **None of them means that
+  the code didn't run.**
+- **Order.** `startedAfter` lists the spans that started earlier, by `sequence` in one program, `parent` or `link`. Two
+  spans without a path between them have no known order, and nothing says which one ended first. A number used twice
+  (`repeated_sequence`) orders nothing, and parents and links that contradict each other (`conflicting_order`) are left out.
+- **Attempts.** Spans of one operation in one function are `linked` when each but the first repeats an earlier one,
+  `sequence` when one program only counted them, and `unordered` otherwise.
+- **Failures.** `reported_error` is what the program saw. The `effect` is always `uncertain`: after a lost answer the
+  work may have been done.
+- **Status.** `ok` means that every span the programs made is here without a gap and that all of them named a step
+  manifest you passed. Steps can still be `unknown`. Anything less is `partial`.
+- **Coverage.** Spans held and `expected`, holes in each program's sequence, sampling, refused spans and steps by status
+  stand beside each other. `expected` is unknown unless every program declared it.
+
+For the evidence behind a step, pass the IDs in its `observation.spans` to `read_observations` as `ids`. Every read checks the
+grant, the approval and its state again. Once a run is erased, the answer is `unavailable`, also when that happens
+while it is put together.
+
+[`src/fixtures/interrupted-loop`](src/fixtures/interrupted-loop) has two sanitized exports that the
+[recovery fixtures](../../tests/e2e/recovery) record: a Loop that recovers from a send that failed, and one that
+paused because an answer was lost and sent its prompt again when resumed, with one span left out on purpose. To change one, change the
+recorder and copy what CI uploads as `recovery-observations`, with the build set to 40 times `a`.
+
+The [System Explorer](#a-recorded-path) draws the answer over a flow by the step IDs, which are those of
+`trace_flow` for the same index. Other clients can do the same.
+
+### Cited answers for a prompt
+
+`cited_summary` answers a question for `trace_flow`, `change_impact` or `compare_behavior` in at most
+`maxBytes` of UTF-8 text (1,024 to 8,000, 3,000 by default). The question is the tool's own input with its name:
+
+```json
+{
+  "question": {
+    "ask": "change_impact",
+    "index": { "workspaceId": "worktree:…" },
+    "start": { "path": "src/main/plugins/plugin-list.ts", "symbol": "listPlugins" }
+  }
+}
+```
+
+It reads the first page of that tool, so the steps, IDs and citations are the same. `text` holds one
+line for each step or change with its `path:line`. `cursor` goes on after the last line, in the tool the
+question names. Names are cut, and line breaks in them are removed.
+
+An equal question about the same indexes is walked once, also when several callers ask at the same time.
+Each caller's grant is still checked, before and after. `requestId` names a request, so that the same
+caller can stop it with `cancel`. When one caller stops, the others still get their answer.
+
+`affected_consumers@1` is for a question to the owner of a domain. It takes `index`, up to 10 `starts`
+and `depth?`, and returns the IDs and citations of what depends on them: no names and no source text.
+
+These read what is there. None of them builds an index, and an answer of `unavailable` or `stale` says
+why. Callers go on without it. [`flow-query-examples.json`](./src/contracts/flow-query-examples.json)
+holds a small workspace with a question for each tool and what every client must get for it.
+`npm run measure:queries` records the tool calls and estimated tokens of four consumers that ask the
+same question, beside reading the cited files again.
+
+| Who asks       | How                                                            |
+| -------------- | -------------------------------------------------------------- |
+| An agent       | The project tool, through `quirky plugin call` or MCP          |
+| Planning chats | The `code-path` tool of a session, answered by the host        |
+| Heimdall       | `quirky heimdall create objective --flow-queries`              |
+| Loops          | `quirky loop create --flow-queries`                            |
+| Pipelines      | The `stage_behavior` tool of a run, through a declared request |
+| Ownership      | `ownership_resume` for a question, through a declared request  |
+
 ### Native clients
 
-The plugin provides `trace_flow@1` and `change_impact@1` to the host itself (`quirky.host`). A window,
-the CLI or a paired device calls `plugins.readProvider` with the input of the tool and gets the same
-answer. See [plugin development](../../docs/readme/plugin-development.md#reads-by-the-app-itself).
+The plugin provides `trace_flow@1`, `change_impact@1`, `compare_behavior@1`, `cited_summary@1`,
+`analyze_failure@1`, `observation_status@1`, `read_observations@1` and `match_observations@1` to the
+host itself (`quirky.host`). A window, the CLI or a paired device calls `plugins.readProvider` with the input of
+the tool and gets the same answer. See [plugin development](../../docs/readme/plugin-development.md#reads-by-the-app-itself).
+
+Two more operations are only for the host, which uses them to review a turn or another pair of trees:
+
+- `index_pinned_tree@1` takes `{ operationId, workspaceId, pin, within?, cancel? }` and indexes a
+  [tree the host pinned](../../docs/readme/plugin-sdk.md#pinned-trees). Each call does up to 15 seconds
+  of work and answers `building` with its progress, `ready` with a `generationId`, `cancelled` or
+  `unavailable`. Call it again with the same `operationId` to go on, or with `cancel` to stop.
+- `saved_indexes@1` takes `{ workspaceId }` and finds the `baseline` that was made from earlier texts
+  and the `current` index of the saved files, or null for each that is missing or that an older
+  analyzer made. It builds neither. For a folder without Git they are the only two sides there can be,
+  and nothing says that they enclose one turn.
+
+## System Explorer
+
+A panel that shows which parts of a system rely on a capability. Open **System Explorer** from the
+menu of a workspace, or **Open System Explorer** from the command palette. On a paired desktop it is
+in the **New tab** menu, and the phone app lists it with the other plugin panels of the host. It never
+builds an index on its own. Use **Build index** the first time and **Update index** after a change. It
+opens on the newest index of the project, but picks a `base` index only when there is no other.
+
+The panel starts with a list of capabilities, grouped by subsystem or by the plugin that declares
+them. Narrow it by name, contract, where it is used from and where it is answered. A question such as
+`What relies on plugins:list?` fills in those fields, so you see how it was understood. A question the
+index can't answer is refused. No model is needed for this.
+
+Open a capability to see what answers it, then **Used by** or **Leads to**, a step at a time, down to
+the cited lines. When several places answer one name, the panel follows none of them until you choose.
+A place that is already on the path is marked and ends it.
+
+| Key                                                      | Action                                 |
+| -------------------------------------------------------- | -------------------------------------- |
+| <kbd>↓</kbd> in the search box                           | Go to the items                        |
+| <kbd>↑</kbd> <kbd>↓</kbd> <kbd>Home</kbd> <kbd>End</kbd> | Move between items                     |
+| <kbd>→</kbd> <kbd>←</kbd>                                | Open and close, or go in and out       |
+| <kbd>Enter</kbd>                                         | Open an item, or show the cited source |
+| <kbd>Esc</kbd> or <kbd>Option</kbd>+<kbd>←</kbd>         | Go back to where you were              |
+| Letters                                                  | Go to the next item with that name     |
+
+**List** and **Diagram** are two layouts of the same items. Names, keys and what a screen reader says
+don't change between them, so nothing needs the diagram.
+
+**Open file** and **Open changes** use
+[`fileReferences.source@1`](../../docs/readme/plugin-sdk.md#cited-source-lines). The host seals the
+workspace, version, file, side and lines in a reference, and checks them again each time it is used.
+Changed or deleted source is never shown or opened. A paired device reads the same few cited lines,
+and can open nothing.
+
+A worktree ID ends in a path on the host. In every answer to a paired device, `workspaceId` and
+`workspaces` hold an ID of the form `worktree:<digest>/<folder name>` instead. The digest is keyed with
+a secret of this host, so a device can't check a guessed path against it. The panel, the tools
+and the provider reads take that ID back, and the real one too.
+
+While it is shown, the panel asks every 15 seconds whether its project is still granted and its index
+is still there. Without the grant it clears everything. After the index was replaced it reads the same
+place again from the new one. Without a connection it hides everything until the host answers again.
+
+Each click asks for one page, of up to 50 capabilities or about 40 KiB of steps. Closing an item that
+is still loading stops its question on the host. A constant is listed by its place in the code, because
+the index only holds a digest of its text, but a search for that text finds it.
+
+### What if a step fails
+
+Select a step, a handler or a place, choose how it fails under **If the selected step**, and choose **Show what
+happens**. The panel shows the answer of [`analyze_failure`](#when-a-step-fails) as lists: how many steps are in each
+category, the first risk, what stops, goes on or recovers, the limits on retries and what isn't known. A step that the
+selected place leads to fails for the start of the path. A step that uses it fails for that caller.
+
+Each line cites its source. <kbd>Esc</kbd> closes that source and returns to the line, and then closes the failure and
+returns to the tree. A paired device gets the same lists.
+
+**Suggested checks** has the proposals of [`suggest_checks`](#checks-for-a-failure). **Add to review notes** puts one
+of them among the review notes of the workspace, at the call that fails, through
+[`reviewNotes@1`](../../docs/readme/plugin-sdk.md#review-notes). You send or delete it there like any other note, and
+in a Git worktree you can edit it in the diff. A folder has no diff, so a note there opens its file.
+The panel adds a check once, and refuses when the file changed since it was indexed or is on another computer.
+Opening or closing any of this adds no note, builds no index and runs no check.
+
+### A recorded path
+
+When the owner approved a [recorded run](#recorded-spans) of the project, the panel lists it under **Recorded run**.
+Select a capability or a place, name the step manifest and any source maps, and choose **Show recorded path**. The
+path starts at the handler or place you are in, and is the answer of [`match_observations`](#observed-paths):
+
+- Each step of the tree is marked ● recorded, ◐ unclear or ○ not known, with the reason in words. Steps that the
+  question didn't reach have no mark.
+- The list below it says the same as text, with the spans, their known order, attempts, failures and what is missing.
+  **Show evidence** reads the spans behind a step again.
+
+A step without a span is never said to have been skipped, and the lines of the diagram don't change, because a span
+doesn't tell which call started it. The path names its run and build. It goes away when you choose or build another
+index, and a run of another build is refused, so choose **Last commit** or the commit the run recorded.
+
+Every read checks the grant and the approval again. While a path is shown, the panel also asks every 15 seconds
+whether the run is still there, and drops the path once it isn't. A reload keeps only which run and start were
+shown, and asks for them again. A paired device sees the same answer.
+
+### Opening it from a turn, a review or a range
+
+The plugin provides `open_context@1` to the host itself. It keeps what the panel should start with and
+answers with a `resourceId`:
+
+```json
+{
+  "kind": "review",
+  "subject": "review-7",
+  "label": "Fix the plugin list",
+  "index": { "workspaceId": "worktree:…" },
+  "starts": [{ "path": "src/main/plugins/plugin-list.ts", "symbol": "listPlugins" }]
+}
+```
+
+`kind` is `turn`, `review`, `range` or `owner`. `index` is a workspace view or a `generationId`.
+`starts` holds up to 50 places or contracts, as in `trace_flow`. Without any, `query` can hold the
+fields of the search. Then open the panel with that ID:
+
+```ts
+openPluginPanelFromHost('quirky.code-intelligence', 'explorer', {
+  slotId: 'explorer-workspace',
+  projectKey,
+  resourceId
+})
+```
+
+With `"before": { "generationId": "…" }` beside a `generationId` in `index`, the context is a
+comparison. The panel then starts with the behavioral changes between the two versions, a page at a time
+and in the order of [`compare_behavior`](#comparing-two-sources). Each one holds what both versions say
+with their cited lines, the steps that came or went, what could follow, what isn't known and the way on
+from the changed code. Below them it says what the comparison left out. `paths` limits it to those files.
+
+The host keeps such a context for each comparison it makes of a turn, a branch or a merge request, and
+the review offers it as **Show in System Explorer**. In the phone app this is in the diff review. A phone
+app from before this still gets the summary in words, and an older plugin only costs the link.
+
+The panel reads the context by its ID when it opens, comes back or runs a query in it. A context is
+removed with the grant of its project or workspace, and the panel then says so and shows every capability.
+One that was opened after its index was gone names no workspace, so only the project's grant removes it.
 
 ## Limits
 
-- A snapshot holds up to 20,000 files or 256 MiB. Use `within` to index one folder of a larger
+- A snapshot holds up to 20,000 files or 256 MiB. In this repository an indexed file takes about 8 KiB,
+  so the quota is reached at some 12,000 files. Use `within` to index one folder of a larger
   repository. The settings above that folder are read too.
 - Without `extends` from a package, `rootDirs`, `typeRoots` or a bundler's own aliases, some imports
   resolve as `external` or `unresolved`.
+- `match_observations` reads up to 2,000 spans in one question. `omitted.spans` counts the rest. Ask for one
+  `trace` to see them.
 - Workspaces over SSH answer `peer_unsupported`. Install the plugin on the host that owns the files.
 - Hosts without `sourceSnapshots@1` refuse the plugin before it starts.
 
@@ -205,11 +725,19 @@ npm test
 quirky plugin pack --json > release.json
 node --test release.test.mjs
 npm run benchmark:index -- report.json /path/to/quirky
+npm run benchmark:explorer -- explorer.json
 npm run trace:repository -- trace.json /path/to/quirky
+npm run replay:recovery -- replay.json /path/to/quirky /path/to/recorded-spans
+npm run measure:queries -- query-cost.json /path/to/quirky
 ```
 
 The benchmark indexes a slice of the Quirky repository and records times, files parsed, peak memory,
 cached bytes and a refresh that runs out of quota. CI keeps its report as
 `code-intelligence-index.json` in the `standalone-plugin-kit` artifact. The trace follows
-`plugins:list` and what Pipelines asks of Workstreams through the real source, and is kept as
-`code-intelligence-trace.json`.
+`plugins:list` and what Pipelines asks of Workstreams through the real source, asks what happens when the
+answer to a worker launch is lost, and is kept as
+`code-intelligence-trace.json`. The replay matches the spans that the interrupted Loop fixture recorded in the
+same CI run to the commit it ran on, asks again after a restart, and is kept as `code-intelligence-replay.json`.
+The explorer benchmark pages through 3,000 capabilities that call each other in a circle. It records the
+time, bytes and modules read of each page and of a question that is cancelled, and is kept as
+`code-intelligence-explorer.json`.

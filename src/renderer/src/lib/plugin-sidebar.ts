@@ -126,8 +126,7 @@ export function openSidebarItem(item: PluginSidebarItem): void {
   const catalog = useCatalog.getState()
   if (
     catalog.plugins !== usePluginPanelsStore.getState().plugins ||
-    !catalog.sections.some((section) => section.items.includes(item)) ||
-    !useAppStore.getState().activeWorktreeId
+    !catalog.sections.some((section) => section.items.includes(item))
   ) {
     return
   }

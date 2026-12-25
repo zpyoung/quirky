@@ -13,7 +13,10 @@ import type {
 } from '../../shared/fork-loops/adaptive-observation'
 import { tradeoffMetrics } from '../../shared/fork-loops/adaptive-objective'
 import type { LoopAttempt } from '../../shared/fork-loops/loop-checkpoint'
-import { describeObjectiveForWorker } from '../../shared/fork-loops/adaptive-worker-status'
+import {
+  describeObjectiveFailures,
+  describeObjectiveGoal
+} from '../../shared/fork-loops/adaptive-worker-status'
 import {
   decideNext,
   type DecideNextInput,
@@ -24,11 +27,16 @@ import type { IterationEvidence } from '../../shared/fork-loops/loop-types'
 import { structuralValuesEqual } from '../../shared/structural-value-equality'
 import type { StoredIteration, StoredLoop } from './loop-database'
 import { measurementEnvironment } from './loop-measurement-environment'
-import { LoopCheckpointRecorder } from './loop-checkpoint-recorder'
+import {
+  LoopCheckpointRecorder,
+  type CheckpointDecision,
+  type IterationEnd
+} from './loop-checkpoint-recorder'
 import type { IterationContext, LoopDriverDeps, LoopTargets } from './loop-driver-types'
 import { isLoopFile } from './loop-iteration-evidence'
 import { claimQueueItem } from './loop-queue-claim'
 import { readOutputs } from './loop-output-files'
+import { LoopReferee } from './loop-referee'
 import { observeSignals } from './loop-signal-observer'
 import { parseWorkspaceInput, workspaceInput } from './loop-workspace-input'
 
@@ -36,6 +44,13 @@ const WORKSPACE_UNREADABLE = 'the workspace state could not be read'
 const CHANGED_FILES_SHOWN = 3
 
 export type Attempt = Pick<StoredIteration, 'n' | 'attempt'>
+export type ObjectiveStatus = {
+  goal: string[]
+  failures: string[]
+  restored: string[]
+  input: string | null
+}
+
 type InputIdentity = { id: string | null; changedFiles: string[] }
 
 /**
@@ -56,16 +71,18 @@ export class LoopObjectiveRunner {
   private recorded: LoopObservation[] | null = null
   private usageLimit: IterationEvidence['usageLimit'] = null
   private readonly recorder: LoopCheckpointRecorder | null
+  private readonly referee: LoopReferee | null
 
   constructor(
     private readonly loopId: string,
     private readonly deps: LoopDriverDeps,
     private readonly now: () => number
   ) {
-    const { checkpoints } = deps
+    const { checkpoints, referee } = deps
     this.recorder = checkpoints
       ? new LoopCheckpointRecorder(loopId, { ...deps, checkpoints })
       : null
+    this.referee = referee ? new LoopReferee(loopId, { ...deps, referee }, now) : null
   }
 
   /**
@@ -74,6 +91,7 @@ export class LoopObjectiveRunner {
    */
   begin(reviewed: Attempt | null): void {
     this.attemptsSince = this.now()
+    this.referee?.begin()
     this.lastAssistantMessage = undefined
     this.usageLimit = null
     this.workspaceMayHaveChanged(this.recorder?.restoredAfter(reviewed) ? null : reviewed)
@@ -89,12 +107,11 @@ export class LoopObjectiveRunner {
 
   async iterationEnded(
     ctx: IterationContext,
-    treeAfter: string | null,
-    lastAssistantMessage: string | undefined
+    end: IterationEnd & { lastAssistantMessage: string | undefined }
   ): Promise<void> {
-    this.lastAssistantMessage = lastAssistantMessage
+    this.lastAssistantMessage = end.lastAssistantMessage
     this.workspaceMayHaveChanged({ n: ctx.n, attempt: ctx.attempt })
-    await this.recorder?.iterationEnded(ctx, treeAfter)
+    await this.recorder?.iterationEnded(ctx, end)
   }
 
   /** Decides, and files and publishes the explanation when it differs from the last one. */
@@ -135,12 +152,14 @@ export class LoopObjectiveRunner {
       }
     }
     file(explanation)
-    if (!this.recorder || !base.loop.checkpoints || action.kind === 'observe') {
+    const recorder = base.loop.checkpoints ? this.recorder : null
+    const referee = base.loop.referee ? this.referee : null
+    if ((!recorder && !referee) || action.kind === 'observe') {
       return action
     }
     const stands = (): boolean =>
       structuralValuesEqual(readInput().hold, base.hold) && this.row().updatedAt === loop.updatedAt
-    const checked = await this.recorder.afterDecision({
+    let checked: CheckpointDecision = (await recorder?.afterDecision({
       loop: this.row(),
       input,
       action,
@@ -148,7 +167,22 @@ export class LoopObjectiveRunner {
       iteration: this.lastAttempt(explanation.scope ?? LOOP_EVIDENCE_SCOPE),
       workspaceInput: this.input,
       stands
-    })
+    })) ?? { kind: 'proceed' }
+    if (referee && checked.kind === 'proceed' && stands()) {
+      const advised = await referee.afterDecision({ loop, input, action, explanation, stands })
+      if (advised.kind === 'wait') {
+        return { kind: 'wait', until: advised.until, reason: 'pacing' }
+      }
+      if (advised.kind === 'escalate') {
+        const { detail } = advised
+        file({ ...explanation, outcome: 'best-effort', reason: 'no-progress', detail })
+        return { kind: 'pause', reason: 'no-progress', detail }
+      }
+      if (advised.kind === 'backtrack' && this.recorder) {
+        const { checkpoint, why } = advised
+        checked = await this.recorder.goBackOnAdvice(this.row(), checkpoint, why, stands)
+      }
+    }
     if (checked.kind === 'restored') {
       this.workspaceMayHaveChanged(null)
       this.deps.changed(this.loopId)
@@ -234,19 +268,25 @@ export class LoopObjectiveRunner {
 
   /** The objective lines of the next prompt. */
   workerStatus(): string[] {
-    const { store } = this.deps
+    const { goal, failures, restored } = this.objectiveStatus()
+    return [...goal, ...failures, ...restored]
+  }
+
+  /** The same lines apart, with the workspace state the failures were measured on. */
+  objectiveStatus(): ObjectiveStatus {
     const { adaptive } = this.row().config
-    const last = store.listDecisions(this.loopId, 1).at(-1)
-    return adaptive && last
-      ? [
-          ...describeObjectiveForWorker(
-            adaptive,
-            last.explanation,
-            this.observations().filter(({ seq }) => last.explanation.evidence.includes(seq))
-          ),
-          ...(this.recorder?.workerNote(this.lastAttempt(LOOP_EVIDENCE_SCOPE)) ?? [])
-        ]
-      : []
+    const last = this.deps.store.listDecisions(this.loopId, 1).at(-1)
+    if (!adaptive || !last) {
+      return { goal: [], failures: [], restored: [], input: null }
+    }
+    const { explanation } = last
+    const cited = this.observations().filter(({ seq }) => explanation.evidence.includes(seq))
+    return {
+      goal: describeObjectiveGoal(adaptive, explanation, cited),
+      failures: describeObjectiveFailures(adaptive, explanation, cited),
+      restored: this.recorder?.workerNote(this.lastAttempt(LOOP_EVIDENCE_SCOPE)) ?? [],
+      input: this.input ?? null
+    }
   }
 
   /** The limit in force at `now`; one that has just reset holds until the grace a wait gives it ends. */

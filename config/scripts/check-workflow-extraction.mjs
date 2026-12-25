@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { runProcess } from '@quirky/process-host'
+import { assessPluginPrivateAccess, PLUGIN_ACCESS_SEARCHES } from './plugin-private-access.mjs'
 
 // Match only the removed host contracts. Third-party issue trackers and the
 // native tracker still in use during the staged migration have separate APIs.
@@ -86,6 +87,19 @@ const scope = [
   ':(exclude)config/plugin-projects.json',
   ':(exclude)config/scripts/check-workflow-extraction.mjs'
 ]
+async function trackedFiles(args) {
+  const result = await runProcess({
+    program: 'git',
+    args,
+    cwd: process.cwd(),
+    maxOutputBytes: 16777216,
+    timeoutMs: 60000
+  })
+  if (result.code !== 0 && !(args[0] === 'grep' && result.code === 1)) {
+    throw new Error(result.stderr || 'Could not inspect tracked sources')
+  }
+  return result.stdout.split('\0').filter(Boolean)
+}
 if (process.argv.includes('--built')) {
   const guard = await runProcess({
     program: 'git',
@@ -150,17 +164,7 @@ for (const args of [
     ':(exclude)**/*.test.*'
   ]
 ]) {
-  const result = await runProcess({
-    program: 'git',
-    args,
-    cwd: process.cwd(),
-    maxOutputBytes: 16777216,
-    timeoutMs: 60000
-  })
-  if (result.code !== 0 && !(args[0] === 'grep' && result.code === 1)) {
-    throw new Error(result.stderr || 'Could not inspect tracked sources')
-  }
-  const names = result.stdout.split('\0').filter(Boolean)
+  const names = await trackedFiles(args)
   const leaks =
     args[0] === 'grep'
       ? names
@@ -175,4 +179,20 @@ for (const args of [
   if (leaks.length) {
     throw new Error(`Native feature dependency in ${leaks.join(', ')}`)
   }
+}
+const readers = await Promise.all(
+  PLUGIN_ACCESS_SEARCHES.map(([pattern, ...paths]) =>
+    trackedFiles(['grep', '-IlzE', '-e', pattern, '--', ...paths])
+  )
+)
+const manifests = (await trackedFiles(['ls-files', '-z', '--', 'plugins/*/quirky-plugin.json']))
+  // A plugin-free build removes the folders but not the index entries.
+  .filter((path) => existsSync(path))
+  .map((path) => [path.split('/')[1], JSON.parse(readFileSync(path, 'utf8'))])
+const privateAccess = assessPluginPrivateAccess(
+  new Map(readers.flat().map((path) => [path, readFileSync(path, 'utf8')])),
+  new Map(manifests)
+)
+if (privateAccess.length) {
+  throw new Error(`Plugin private access:\n${privateAccess.join('\n')}`)
 }

@@ -370,6 +370,10 @@ export type StructuredAgentSessionAdapter = StructuredAgentSessionAdapterStop & 
   /** The sends the live child still holds as its own work, by client message id; undefined with
    *  no live child, and the host then reads an unanswered send as held. */
   heldSends?(sessionId: string): ReadonlySet<string> | undefined
+  /** What puts the live child to rest when its open turn only waits for a saved deadline or signal,
+   *  which outlives the child: it closes the turn and says when the work goes on. Null when the
+   *  child has anything else to do. */
+  parkedChild?(sessionId: string): (() => Promise<void>) | null
   /** The adapter's own child for this exact acquisition has a pid and its root exit has not been
    *  seen: first-hand proof of life for lease renewal. Absent or false falls back to a PID probe. */
   holdsLiveProviderProcess?(sessionId: string, acquisitionGeneration: string): boolean

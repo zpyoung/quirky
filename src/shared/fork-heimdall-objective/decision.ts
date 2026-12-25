@@ -17,11 +17,21 @@ import {
 import { decidePlannerAction } from './decide-planner'
 import { decideObjectiveGates } from './decide-gates'
 import { decideObjectiveNodes } from './decide-nodes'
+import { decideObjectiveOwnership } from './decide-ownership'
 import { decideObjectivePlan } from './decide-plan'
+import { openRepairBeforeQuestion } from './decide-repair-planner'
 import { decideObjectiveRequirements } from './decide-requirements'
+import {
+  confirmedRequirementGaps,
+  continueRefusedRepair,
+  describeRequirementRepairDecision,
+  refusedRepairNeedsReason
+} from './decide-requirement-repair'
+import { decideRequirementVerification } from './decide-requirement-verification'
 import { decideObjectiveChecks, decideObjectiveReview } from './decide-review'
 import type { ObjectiveLandingProjection, ObjectiveWorld } from './detail-types'
 import { highestReachedRung, nextRung, reachedRungs, stopRungForBar } from './landing-ladder'
+import { requirementProofHolds } from './requirement-verification'
 
 export type { ObjectiveDecisionOutcome, ObjectiveNoActionReason }
 export { projectObjectiveReports }
@@ -195,6 +205,26 @@ export function decideObjective(
   observeConflicts?: (schedule: ObjectiveConflictSchedule) => void
 ): ObjectiveDecisionOutcome {
   const attempts = objectiveAttempts(ledger)
+  return decideObjectiveOwnership(
+    snapshot,
+    ledger,
+    attempts,
+    openRepairBeforeQuestion(
+      snapshot,
+      ledger,
+      attempts,
+      decideObjectiveStage(snapshot, ledger, attempts, ownerConfigured, observeConflicts)
+    )
+  )
+}
+
+function decideObjectiveStage(
+  snapshot: Snapshot<ObjectiveWorld>,
+  ledger: WatcherLedger,
+  attempts: readonly ObjectiveAttempt[],
+  ownerConfigured: boolean,
+  observeConflicts?: (schedule: ObjectiveConflictSchedule) => void
+): ObjectiveDecisionOutcome {
   const landing = snapshot.world.plan.landing
   const reached = reachedRungs(landing, snapshot.contentIdentity)
   const highest = highestReachedRung(landing, snapshot.contentIdentity)
@@ -202,7 +232,12 @@ export function decideObjective(
   if (reached.has(stop)) {
     return objectiveNoAction('landing', 'landed-at-bar', snapshot.world.contract.landingBar)
   }
-  if (highest !== null && reached.has('files-on-disk')) {
+  // proof can lapse between rungs, and only the ordinary path below can renew it
+  if (
+    highest !== null &&
+    reached.has('files-on-disk') &&
+    requirementProofHolds(snapshot.world.requirements)
+  ) {
     return decideNextLandingRung(snapshot, ledger, attempts, highest)
   }
 
@@ -211,8 +246,9 @@ export function decideObjective(
   if (requirementDecision) {
     return requirementDecision
   }
-  const planDecision = decideObjectivePlan(snapshot, ledger, attempts, reports, ownerConfigured)
-  if (planDecision) {
+  const planOutcome = decideObjectivePlan(snapshot, ledger, attempts, reports, ownerConfigured)
+  const planDecision = planOutcome && describeRequirementRepairDecision(snapshot.world, planOutcome)
+  if (planDecision && !refusedRepairNeedsReason(snapshot.world, ledger, attempts, planDecision)) {
     return planDecision
   }
   const revision = activeObjectiveRevision(snapshot.world)
@@ -231,29 +267,32 @@ export function decideObjective(
   if (nodeDecision) {
     return nodeDecision
   }
-  const checkDecision = decideObjectiveChecks(
-    snapshot,
-    ledger,
-    attempts,
-    reports,
-    revision,
-    ownerConfigured
+  const checkDecision = continueRefusedRepair(
+    planDecision,
+    decideObjectiveChecks(snapshot, ledger, attempts, reports, revision, ownerConfigured)
   )
   if (checkDecision) {
     return checkDecision
   }
-  const gateDecision = decideObjectiveGates(
-    snapshot,
-    ledger,
-    attempts,
-    reports,
-    revision,
-    ownerConfigured
+  const gateDecision = continueRefusedRepair(
+    planDecision,
+    decideObjectiveGates(snapshot, ledger, attempts, reports, revision, ownerConfigured)
   )
   if (gateDecision) {
     return gateDecision
   }
-  const reviewDecision = decideObjectiveReview(
+  const reviewDecision = continueRefusedRepair(
+    planDecision,
+    decideObjectiveReview(snapshot, ledger, attempts, reports, revision, ownerConfigured)
+  )
+  // a blocked review replans without a limit, so confirmed gaps take the bounded path instead
+  const blockedOnGaps =
+    reviewDecision?.action?.kind === 'dispatch-planner' &&
+    confirmedRequirementGaps(snapshot.world).length > 0
+  if (reviewDecision && !blockedOnGaps) {
+    return reviewDecision
+  }
+  const verificationDecision = decideRequirementVerification(
     snapshot,
     ledger,
     attempts,
@@ -261,8 +300,11 @@ export function decideObjective(
     revision,
     ownerConfigured
   )
-  if (reviewDecision) {
-    return reviewDecision
+  if (verificationDecision) {
+    return verificationDecision
+  }
+  if (highest !== null && !requirementProofHolds(snapshot.world.requirements)) {
+    return objectiveNoAction('landing', 'requirements-unverified')
   }
 
   const landingAttempt = latestObjectiveAttempt(

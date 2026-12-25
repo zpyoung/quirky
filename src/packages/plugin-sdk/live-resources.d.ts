@@ -105,6 +105,52 @@ export type ResourceProviderRequest = {
 /** What a provider's handler returns. The host adds the address, contract and expiry. */
 export type ResourceProviderFrame = SnapshotBody | ChangeBody | { kind: 'missing' }
 
+export type ResourceSourceView =
+  | {
+      /** `stale` when the source can't vouch for its data any more. */
+      state: 'current' | 'stale'
+      schema: number
+      revision: number
+      freshness: ResourceCondition['freshness']
+      coverage: ResourceCondition['coverage']
+      records: ResourceRecord[]
+    }
+  /** The reader or this plugin may not read it. That says nothing about whether it exists. */
+  | { state: 'withheld' }
+  /** Its provider has no such resource. */
+  | { state: 'missing' }
+  /** It could not be read this time. */
+  | { state: 'unavailable' }
+/** What the host passes to the handler of a derived resource. */
+export type ResourceDerivationRequest = {
+  type: string
+  key: string
+  schema: number
+  /** One view for each declared source, all taken at the same moment. */
+  sources: Record<string, ResourceSourceView>
+}
+/**
+ * What that handler returns: every record, built from the request alone. The host adds the cursor
+ * and condition, and never calls it complete unless every source is.
+ */
+export type ResourceDerivation = {
+  records: ResourceRecord[]
+  /** Declared field paths that have no value, besides those of a source that wasn't read. */
+  missing: string[]
+}
+
+/** One resource that a derived resource reads. Both have the same key, in the same project. */
+export type LiveResourceSource = {
+  /** Names it in the derivation request. */
+  id: string
+  /** This plugin, or another one that `liveResourceReads` names. Never a derived type. */
+  pluginKey: string
+  type: string
+  schemas: number[]
+  /** Derived paths that take data from this source. A path also covers every path inside it. */
+  fields: string[]
+}
+
 /** One entry of `contributes.liveResources`. */
 export type LiveResourceDeclaration = {
   type: string
@@ -118,6 +164,25 @@ export type LiveResourceDeclaration = {
     paired?: true
   }[]
   consumers: string[]
+  /**
+   * Lists this type in the agent catalogs of its consumers that use `resourceCatalog@1`. Agents see
+   * the text even if a source or a field is withheld from them, so name nothing private in it.
+   */
+  catalog?: {
+    /** One line of up to 200 characters. */
+    description: string
+    key: {
+      /** What the key is and where an agent finds one. */
+      description: string
+      /** The only keys there are, for a type with a fixed set. */
+      only?: string[]
+    }
+  }
+  /**
+   * Makes this a derived resource. The host reads the sources that the reader may read itself, and
+   * the handler gets a `ResourceDerivationRequest` instead of a `ResourceProviderRequest`.
+   */
+  sources?: LiveResourceSource[]
 }
 /** One entry of `contributes.liveResourceReads`. */
 export type LiveResourceRead = { pluginKey: string; type: string; schemas: number[] }
@@ -192,6 +257,9 @@ export function resolveResourceVersion(
 /** Throws `invalid_resource_request` for anything the host would not have sent. */
 export function readResourceRequest(value: unknown): ResourceProviderRequest
 
+/** Throws `invalid_resource_request` too. */
+export function readDerivationRequest(value: unknown): ResourceDerivationRequest
+
 /** Whether a provider can answer `cursor` with a change, or needs a snapshot with this reset. */
 export function resolveResourceResume(
   range: {
@@ -215,6 +283,13 @@ export function readProviderFrame(
   value: unknown,
   request: { schema: number; fields: readonly string[]; since: ResourceCursor | null }
 ): { ok: true; frame: ResourceProviderFrame } | { ok: false; reason: ProviderFrameProblem }
+
+export function readDerivation(
+  value: unknown,
+  request: { fields: readonly string[] }
+):
+  | { ok: true; derivation: ResourceDerivation }
+  | { ok: false; reason: 'malformed' | 'undeclared_field' | 'too_large' }
 
 /** One consistent view, built only from frames that were accepted. */
 export type ResourceView = ResourceCondition & {

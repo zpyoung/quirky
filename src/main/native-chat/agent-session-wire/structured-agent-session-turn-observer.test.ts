@@ -935,6 +935,7 @@ describe('turn observer for a chat whose turns can be reviewed', () => {
 
     expect(filesOf(chat.card('t1'))).toEqual(changed.length > 0 ? changed : ['out.txt'])
     expect(reviewOf(chat.card('t1'))?.undo?.files).toEqual([{ path: 'out.txt', state: 'proven' }])
+    expect(reviewOf(chat.card('t1'))?.unlisted).toBe(changed.length > 0 ? undefined : true)
   })
 
   it('never reverts to the tree taken as the turn opened, even if the send found no git', async () => {

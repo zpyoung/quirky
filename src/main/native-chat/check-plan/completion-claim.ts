@@ -9,6 +9,7 @@ import type { AgentJournalToolCallItem } from '../../../shared/agent-session-jou
 import { isRootAgentJournalItem } from '../../../shared/agent-session-journal-producer'
 import { readAgentJournalTurnOutcome } from '../../../shared/agent-session-turn-record'
 import { CLAIM_LIST_LIMIT, type CompletionClaim } from '../../../shared/verification-checklist'
+import type { TracedTurn } from '../../trace-observation/chat-turn-trace'
 import { isTestCommand, shellCommandOf } from '../agent-session-timeline/test-result-derivation'
 import { runEnding } from './background-run-ending'
 import { evidenceId } from './evidence-id'
@@ -19,7 +20,7 @@ import { userRequests, type RequestTurns } from './user-requests'
 type CallRow = { itemId: string; body: AgentJournalToolCallItem }
 
 export type ClaimedWork = Pick<CompletionClaim, 'id' | 'reported' | 'observed'> & {
-  turnId: string
+  turn: TracedTurn
 }
 
 /** The tool an agent files a report with, and the part of its input that names checks. */
@@ -131,7 +132,11 @@ export function claimedWork(
   const own = callsIn(worked, calls)
   return {
     id: evidenceId('turn', last.itemId),
-    turnId: last.turn.turnId,
+    // Of these two the send comes first, and an earlier time only finds events of other turns too.
+    turn: {
+      turnId: last.turn.turnId,
+      since: last.turn.requestedAt ?? last.turn.startedAt ?? 0
+    },
     reported: reportedChecks(own),
     observed: otherTestRuns(own, checkRuns)
   }

@@ -496,6 +496,7 @@ function costReport(): TraceCostReport {
     },
     childrenNotReported: 0,
     childTotalsLeftOut: 0,
+    turnsPartlyCollected: 1,
     replays: 0,
     coverage: { refused: 0, removed: 0, missing: 0 }
   }
@@ -518,6 +519,7 @@ it('tells charges, estimates and unknowns apart, and calls no change the cause o
   expect(cost).toHaveTextContent('500 tokens, 25% of input')
   expect(cost).toHaveTextContent('These sums can be too low.')
   expect(cost).toHaveTextContent('Requests that didn’t report all their tokens: 3')
+  expect(cost).toHaveTextContent('Turns that Observe collected only in part: 1')
   expect(cost).toHaveTextContent('doesn’t prove it was the cause')
   expect(
     within(cost)

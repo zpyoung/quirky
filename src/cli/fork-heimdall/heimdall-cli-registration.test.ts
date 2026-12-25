@@ -77,10 +77,11 @@ describe('quirky heimdall CLI registration', () => {
           '--objective',
           'Ship it',
           '--requirements',
-          'enforced'
+          'enforced',
+          '--runtime-dependencies'
         ],
         key: 'heimdall create objective',
-        fields: { objective: 'Ship it', requirements: 'enforced' }
+        fields: { objective: 'Ship it', requirements: 'enforced', 'runtime-dependencies': true }
       },
       {
         argv: ['heimdall', 'create', 'hosted-review'],

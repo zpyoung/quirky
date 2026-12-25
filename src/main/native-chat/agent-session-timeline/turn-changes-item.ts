@@ -70,7 +70,7 @@ export function unlistedTurnChanges(
   return editToolTurnChanges(
     turnId,
     files.map(({ path }) => ({ path, status: 'modified' })),
-    review
+    { ...review, unlisted: true }
   )
 }
 

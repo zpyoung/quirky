@@ -9,9 +9,12 @@ import {
   OBJECTIVE_TASK_MAX_CRITERIA,
   TaskKeySchema
 } from './plan-schema'
+import { REQUIREMENTS_MAX, RequirementIdSchema } from './requirement-id'
+import { RequirementVerificationStateSchema } from './requirement-verification'
+
+export { REQUIREMENTS_MAX, RequirementIdSchema }
 
 export const REQUIREMENT_CONTRACT_VERSION = 1
-export const REQUIREMENTS_MAX = 128
 export const REQUIREMENT_MAPPINGS_MAX = OBJECTIVE_PLAN_MAX_TASKS * OBJECTIVE_TASK_MAX_CRITERIA
 /** Long enough for a whole brief or imported plan, so deriving never cuts an obligation short. */
 export const REQUIREMENT_TEXT_MAX_LENGTH = OBJECTIVE_EXISTING_PLAN_MAX_LENGTH
@@ -29,7 +32,6 @@ const TextSchema = z.string().trim().min(1).max(REQUIREMENT_TEXT_MAX_LENGTH)
 const ReasonSchema = z.string().trim().min(1).max(OBJECTIVE_PLAN_REVIEW_TEXT_MAX_LENGTH)
 const VersionSchema = z.literal(REQUIREMENT_CONTRACT_VERSION)
 
-export const RequirementIdSchema = z.string().regex(/^R[1-9]\d{0,8}$/u)
 export const RequirementKindSchema = z.enum(['deliver', 'preserve'])
 export type RequirementKind = z.infer<typeof RequirementKindSchema>
 
@@ -364,7 +366,9 @@ export const ObjectiveRequirementStateSchema = z
       })
       .strict()
       .nullable(),
-    targets: z.array(RequirementTargetCoverageSchema)
+    targets: z.array(RequirementTargetCoverageSchema),
+    /** Absent when this host cannot verify, which an enforced run treats as unproven. */
+    verification: RequirementVerificationStateSchema.optional()
   })
   .strict()
 export type ObjectiveRequirementState = z.infer<typeof ObjectiveRequirementStateSchema>
@@ -412,7 +416,9 @@ export const ObjectiveDetailRequirementsSchema = z
         uncaptured: z.array(UncapturedSourceSchema).max(REQUIREMENTS_MAX)
       })
       .strict()
-      .nullable()
+      .nullable(),
+    /** Independent results, kept apart from planning coverage. A host that cannot verify omits it. */
+    verification: RequirementVerificationStateSchema.optional()
   })
   .strict()
 export type ObjectiveDetailRequirements = z.infer<typeof ObjectiveDetailRequirementsSchema>

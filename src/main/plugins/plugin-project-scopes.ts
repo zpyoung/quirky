@@ -136,6 +136,19 @@ export function projectWorkspaceIds(approved: PluginProjectCatalog, projectKey: 
     : []
 }
 
+/** The workspace's place in a project the plugin was granted, or null when it is not in it. */
+export function projectWorkspace(
+  approved: PluginProjectCatalog,
+  projectKey: string,
+  workspaceId: string
+): { kind: 'folder' } | { kind: 'worktree'; repoId: string } | null {
+  if (!projectWorkspaceIds(approved, projectKey).includes(workspaceId)) {
+    return null
+  }
+  const tree = approved.worktrees.find(({ id }) => `worktree:${id}` === workspaceId)
+  return tree ? { kind: 'worktree', repoId: tree.repoId } : { kind: 'folder' }
+}
+
 /** The one project a worktree or folder workspace belongs to, or null when that isn't certain. */
 export function projectOfWorkspace(workspace: string, catalog: ProjectIdentities): string | null {
   const key = parseWorkspaceKey(workspace)
@@ -148,6 +161,25 @@ export function projectOfWorkspace(workspace: string, catalog: ProjectIdentities
   const tree = trees[0]
   // Resolve ambiguity against all projects before filtering by the caller's grants.
   return tree ? (worktreeProjectKey(catalog, tree) ?? null) : `folder:${id}`
+}
+
+/** What a client names instead of a project, for a view that sits beside a workspace. */
+export type ProjectTarget = { projectKey?: string; workspace?: string }
+
+/** The project a client means. Null when its workspace belongs to another one or to none. */
+export async function projectOfTarget(
+  { projectKey, workspace }: ProjectTarget,
+  catalog: (() => Promise<ProjectIdentities>) | undefined
+): Promise<string | null> {
+  if (!workspace) {
+    return projectKey ?? null
+  }
+  const identities = await catalog?.().catch(() => {
+    // The cause could name a path on this host.
+    throw new Error('workspace_unavailable')
+  })
+  const owner = identities ? projectOfWorkspace(workspace, identities) : null
+  return !projectKey || projectKey === owner ? owner : null
 }
 
 /** Throws unless the approved catalog says this workspace belongs to this project. */

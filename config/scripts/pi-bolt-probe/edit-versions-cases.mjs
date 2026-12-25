@@ -6,7 +6,6 @@ import { buildExtension, eventually, WORKSPACE_IDS } from './harness-bridge-host
 import { call, does, edit, playsSteps, shell, swap, write } from './told-tool-calls.mjs'
 
 const ON = { modules: ['edit-versions'], allowUntested: true }
-const NOTHING_UNSAVED = { texts: [], silentPaths: [], combinedDiffPaths: [] }
 /** Stands for what a file holds, which only the chat's own tool rows may show. */
 const CANARY = 'contents-canary-7431'
 const LINES = 'one\ntwo\nthree\nfour\nfive\n'
@@ -473,13 +472,7 @@ export default (pi) => {
       const { because, ...uncertain } = await ask('b.txt')
       assert.deepEqual(uncertain, { state: 'prevented', reason: 'uncertain-writer' })
       assert.equal(because, 'unexplained')
-      const newer = [{ clientId: 'window-1', path: 'a.txt', text: 'typed, not saved' }]
       const refusal = async (more) => (await ask('a.txt', more)).reason
-      assert.equal(await refusal({ unsaved: { ...NOTHING_UNSAVED, texts: newer } }), 'unsaved-text')
-      assert.equal(
-        await refusal({ unsaved: { ...NOTHING_UNSAVED, silentPaths: ['a.txt'] } }),
-        'unsaved-text'
-      )
       const folder = path.join(chat.project, '..', 'another')
       mkdirSync(folder)
       writeFileSync(path.join(folder, 'a.txt'), holds(chat, 'a.txt'))
@@ -620,7 +613,6 @@ const replayOf = (host, chat, turnId, name, more = {}) =>
       turnId,
       path: name,
       workspace: { id: WORKSPACE_IDS.folder, folder: chat.project },
-      unsaved: NOTHING_UNSAVED,
       ...more
     },
     new AbortController().signal

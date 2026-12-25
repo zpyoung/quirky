@@ -15,16 +15,16 @@ import {
 const DELETED = 'deleted'
 
 /**
- * Digests the working-tree content of a Git workspace.
+ * Lists the working-tree content of a Git workspace.
  *
- * The committed entries are merged with the dirty ones before hashing rather than being folded in
- * alongside the tree id, because the landing path compares this value across a commit: content that
- * was dirty and is then committed unmodified has to digest identically on both sides, and any digest
- * that carries `HEAD^{tree}` cannot.
+ * The committed entries are merged with the dirty ones rather than being folded in alongside the
+ * tree id, because the landing path compares this content across a commit: content that was dirty and
+ * is then committed unmodified has to read identically on both sides, and anything that carries
+ * `HEAD^{tree}` cannot.
  */
-export async function computeGitWorktreeContentDigest(
+export async function observeGitWorktreeManifest(
   target: ObjectiveWorkspaceTarget
-): Promise<string> {
+): Promise<ObjectiveWorkspaceManifestEntry[]> {
   const runGit = objectiveGitCommandForTarget(target)
   const observed = await observeGitWorkspaceState(target)
   const merged =
@@ -46,8 +46,13 @@ export async function computeGitWorktreeContentDigest(
     merged.set(entry.path, entry.fingerprint)
   }
 
-  const manifest: ObjectiveWorkspaceManifestEntry[] = [...merged]
+  return [...merged]
     .map(([path, fingerprint]) => ({ path, fingerprint }))
     .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0))
-  return objectiveWorkspaceManifestDigest(manifest)
+}
+
+export async function computeGitWorktreeContentDigest(
+  target: ObjectiveWorkspaceTarget
+): Promise<string> {
+  return objectiveWorkspaceManifestDigest(await observeGitWorktreeManifest(target))
 }

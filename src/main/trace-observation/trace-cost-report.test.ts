@@ -36,7 +36,7 @@ async function reported(deliveries: readonly TrajectoryEvent[], session: string 
     expect(readTrajectoryEvent(event)).toMatchObject({ status: 'read' })
     store.hold('collection', event, Buffer.alloc(16), 1)
   }
-  const { events: collected } = await collectedTraceEvents(store, 'collection')
+  const collected = await collectedTraceEvents(store, 'collection')
   return traceCostReport(collected, session)
 }
 

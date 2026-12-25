@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
 
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import {
+  AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY,
+  AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY
+} from '../../../../shared/agent-session-runtime-capabilities'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session-journal-types'
 import type * as StructuredClient from '@/runtime/structured-agent-session-client'
 import {
@@ -286,6 +290,46 @@ describe('ChatView', () => {
       anchorItemId: 'a1',
       offsetPx: -5
     })
+  })
+
+  it('has the newest changes compared, past a turn that only changed files git ignores', async () => {
+    fakeHost.start({
+      capabilities: [
+        AGENT_SESSION_V1_CHAT_METHODS_RUNTIME_CAPABILITY,
+        AGENT_SESSION_TURN_BEHAVIOR_RUNTIME_CAPABILITY
+      ]
+    })
+    const review = { commandRan: false, otherWriters: [], reverted: [] }
+    render(
+      view(
+        controller({
+          journalItems: [
+            userRow('u1', 1, 'go'),
+            journalRow('c1', 2, {
+              kind: 'turn-changes',
+              turnId: 'listed',
+              source: 'git-tree',
+              fromTree: 'a'.repeat(40),
+              toTree: 'b'.repeat(40),
+              files: [{ path: 'src/retry.ts', status: 'modified' }],
+              review
+            }),
+            journalRow('c2', 3, {
+              kind: 'turn-changes',
+              turnId: 'ignored',
+              source: 'edit-tools',
+              files: [{ path: 'build/out.js', status: 'modified' }],
+              review: { ...review, unlisted: true }
+            })
+          ]
+        })
+      )
+    )
+
+    await waitFor(() => expect(fakeHost.calls('agentSession.turnBehavior')).not.toEqual([]))
+    expect(
+      fakeHost.calls('agentSession.turnBehavior').map(({ turnId, start }) => ({ turnId, start }))
+    ).toEqual([{ turnId: 'listed', start: true }])
   })
 
   it('answers an approval in the turn and a question beside the composer', () => {

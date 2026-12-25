@@ -17,10 +17,12 @@ import type { PluginService } from '../../../plugins/plugin-service'
 import { mobilePluginPanelMethods } from './mobile-plugin-panel-sessions'
 import { pluginAgentModelMethods } from './plugins-agent-models'
 import { pairedLiveResourceMethods } from './plugins-live-resources'
+import { resourceViewMethods } from './plugins-resource-views'
 import { pluginApprovalMethods } from './plugins-approvals'
 import type { PluginConsentRequest } from '../../../../shared/plugins/plugin-consent-request'
 import { refuseWhilePluginAgentRuns } from '../../../plugins/plugin-agent-running-chats'
 import { installBotActionHost } from '../../../plugins/plugin-bot-actions'
+import { installHostRequestOwner } from '../../../plugins/workspace-provider-request'
 import { listAvatarActions, runAvatarAction } from '../../../plugins/plugin-avatar-actions'
 import {
   PluginReadExportParams,
@@ -73,6 +75,7 @@ export function setPluginServiceForRpc(
 ): void {
   installChatRegistry(service?.chat)
   installBotActionHost(service)
+  installHostRequestOwner(service)
   pluginServiceForRpc = service
   pluginConsentForRpc = writes?.applyConsent ?? null
   pluginEnablementForRpc = writes?.applyEnablement ?? null
@@ -81,6 +84,11 @@ export function setPluginServiceForRpc(
     writes?.isSystemEnabled && writes.turnOnSystem
       ? { isSystemEnabled: writes.isSystemEnabled, turnOnSystem: writes.turnOnSystem }
       : null
+}
+
+/** The plugin service for host code that has to go on without one. */
+export function currentPluginService(): PluginService | null {
+  return pluginServiceForRpc
 }
 
 function requirePluginService(): PluginService {
@@ -133,6 +141,7 @@ export const PLUGIN_METHODS = [
   ...pluginApprovalMethods(requirePluginService),
   ...pluginAgentModelMethods(requirePluginService),
   ...pairedLiveResourceMethods(requirePluginService),
+  ...resourceViewMethods(requirePluginService),
   defineStreamingMethod({
     name: 'plugins.panelPushSubscribe',
     permission: 'workspace',
@@ -261,7 +270,7 @@ export const PLUGIN_METHODS = [
       if (!caller || caller.kind === 'avatar') {
         throw new Error('scope_denied')
       }
-      return requirePluginService().readProvider(request, {
+      return requirePluginService().providers.read(request, {
         kind: caller.kind,
         subject: rpcCallerOperationKey(caller)
       })
@@ -494,7 +503,9 @@ export const PLUGIN_METHODS = [
         },
         context.caller.kind === 'local-cli' && request.method === 'call'
           ? () => context.runtime.verifiedTerminalAgent(context.orchestrationCompatibilityEvidence)
-          : undefined
+          : undefined,
+        undefined,
+        request.method === 'call' ? context.orchestrationCaller : undefined
       )
     }
   }),

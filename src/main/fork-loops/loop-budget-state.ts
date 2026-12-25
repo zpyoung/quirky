@@ -62,22 +62,22 @@ export function withLoopTerms(
   }
 }
 
-/** Runs `change` with no limits, for spending that has already happened. */
+/** Folds events with no limits, for spending that has already happened. */
 export function recordPastSpending(
   state: BudgetState,
-  change: (state: BudgetState) => BudgetState
+  events: readonly BudgetEvent[]
 ): BudgetState {
   const allowance = state.allowances[LOOP_ALLOWANCE_ID]
   if (!allowance) {
     throw new Error('The loop budget has no allowance')
   }
   const unlimited = { ...allowance, state: 'open' as const, limits: {}, strict: [] }
-  const changed = change({ ...state, allowances: { [LOOP_ALLOWANCE_ID]: unlimited } })
+  const changed = foldAll({ ...state, allowances: { [LOOP_ALLOWANCE_ID]: unlimited } }, events)
   return { ...changed, allowances: state.allowances }
 }
 
 /** Folds events that must all be accepted; a refusal is a bug in the caller. */
-export function foldAll(state: BudgetState, events: readonly BudgetEvent[]): BudgetState {
+function foldAll(state: BudgetState, events: readonly BudgetEvent[]): BudgetState {
   return events.reduce((current, event) => {
     const { state: next, outcome } = foldBudget(current, event)
     if (!outcome.ok) {

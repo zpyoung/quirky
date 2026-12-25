@@ -8,6 +8,7 @@ import type {
 } from '../../native-chat/use-structured-agent-session'
 import { useViewReplySurface } from '../panels/view-reply/use-view-reply-surface'
 import type { ChatTurnEnv } from './chat-turn-env'
+import { useChatCapture } from './use-chat-capture'
 import { hostSentItemIds } from '../../../../../shared/avatar/avatar-host-note'
 
 type Controller = ReturnType<typeof useStructuredAgentSession>
@@ -25,6 +26,7 @@ type Supplied = Omit<
   | 'hostServesV1ChatMethods'
   | 'harnessCapabilities'
   | 'hostSentItemIds'
+  | 'capture'
   | 'viewReplies'
 >
 
@@ -44,7 +46,8 @@ export function useChatViewTurnEnv(
     | 'publishedQueuedMessages'
     | 'fence'
   >,
-  supplied: Supplied
+  supplied: Supplied,
+  chatName: string | undefined
 ): ChatTurnEnv {
   const { prompts, send, respond, cancel, turnId, isWorking, rewind, subagentRoster, submissions } =
     controller
@@ -62,7 +65,8 @@ export function useChatViewTurnEnv(
     liveAgent,
     onForked,
     onReply,
-    consult
+    consult,
+    newestChangesTurnId
   } = supplied
   const hostServesV1ChatMethods = useStructuredAgentSessionHostCapability(
     target,
@@ -82,6 +86,7 @@ export function useChatViewTurnEnv(
     queuedCards: controller.publishedQueuedMessages
   })
   const answerableAskIds = useMemo(() => new Set(prompts.map((prompt) => prompt.itemId)), [prompts])
+  const capture = useChatCapture({ sessionId, target, worktreeId, chatName })
   const hostSent = useMemo(() => hostSentItemIds(submissions), [submissions])
   return useMemo<ChatTurnEnv>(
     () => ({
@@ -114,11 +119,15 @@ export function useChatViewTurnEnv(
       harnessCapabilities,
       onForked,
       onReply,
-      consult
+      capture,
+      consult,
+      newestChangesTurnId
     }),
     [
+      capture,
       liveAgent,
       consult,
+      newestChangesTurnId,
       watchAgentsCard,
       answerableAskIds,
       hostSent,

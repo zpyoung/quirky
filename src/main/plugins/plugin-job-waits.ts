@@ -67,11 +67,11 @@ const signalRow = z.object({
   received: z.number(),
   acknowledged: z.number().nullable()
 })
-type Key = [string, string, string, string, number]
+export type Key = [string, string, string, string, number]
 
 const keyOf = (w: WaitRow): Key => [w.owner, w.project, w.operation, w.occurrence, w.attempt]
 
-function grantedKey(identity: WorkflowIdentity, key: JobOccurrenceKey): Key {
+export function grantedKey(identity: WorkflowIdentity, key: JobOccurrenceKey): Key {
   if (!identity.waits?.projects.includes(key.projectKey)) {
     throw new Error('scope_denied')
   }

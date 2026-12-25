@@ -84,7 +84,9 @@ export function assessCompatBoundaryImports(
       }
       if (!compat.entries.some((entry) => target === `${compat.folder}/${entry}`)) {
         violations.push(
-          `${file}: import ${compat.folder} through ${compat.entries.join(', ')}, not ${specifier}`
+          compat.entries.length > 0
+            ? `${file}: import ${compat.folder} through ${compat.entries.join(', ')}, not ${specifier}`
+            : `${file}: ${compat.folder} is private, so ${specifier} cannot be imported here`
         )
       } else if (!compat.importers.includes(file) && !isTestOnlySourcePath(file)) {
         violations.push(

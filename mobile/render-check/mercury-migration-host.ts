@@ -1,6 +1,6 @@
 import type { MercuryMigrationStatus } from '../../src/shared/mercury-migration'
 import type { RpcClient } from '../src/transport/rpc-client'
-import type { RpcResponse } from '../src/transport/types'
+import { createRenderCheckRpcClient } from './render-check-rpc-client'
 
 const PROFILE = {
   avatar: 'a0a0a0a0a0a0a0a0a0a0a0a0',
@@ -158,24 +158,5 @@ export function createMercuryMigrationRenderHost(kind: 'preview' | 'interrupted'
         return undefined
     }
   }
-  return {
-    sendRequest: async (method: string, params?: unknown): Promise<RpcResponse> => {
-      const result = answer(method, params)
-      return result === undefined
-        ? {
-            id: method,
-            ok: false,
-            error: { code: 'not_found', message: `${method} is not part of this check` }
-          }
-        : { id: method, ok: true, result }
-    },
-    subscribe: () => () => {},
-    updateTerminalSubscriptionViewport: () => {},
-    getState: () => 'connected',
-    getReconnectAttempt: () => 0,
-    getLastConnectedAt: () => null,
-    onStateChange: () => () => {},
-    notifyForeground: () => {},
-    close: () => {}
-  }
+  return createRenderCheckRpcClient(answer)
 }

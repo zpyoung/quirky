@@ -115,6 +115,7 @@
           "alsoChanged": "Also: {{changes}}",
           "requestsSilent": "Requests that didn’t report all their tokens: {{number}}",
           "childrenSilent": "Child agents that reported no usage: {{number}}",
+          "turnsPartly": "Turns that Observe collected only in part: {{number}}",
           "eventsMissing": "Observe is missing events of this project.",
           "requests": "Model requests",
           "input": "Input",

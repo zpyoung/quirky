@@ -113,6 +113,7 @@
           "alsoChanged": "그 밖의 변경: {{changes}}",
           "requestsSilent": "토큰 수를 모두 보고하지 않은 요청: {{number}}",
           "childrenSilent": "사용량을 보고하지 않은 하위 에이전트: {{number}}",
+          "turnsPartly": "Observe가 일부만 수집한 턴: {{number}}",
           "eventsMissing": "Observe에 이 프로젝트의 일부 이벤트가 없습니다.",
           "requests": "모델 요청",
           "input": "입력",

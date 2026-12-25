@@ -1,6 +1,7 @@
 // When a card says more about a finished turn's claim, the same on desktop and phone.
 
 import type { AgentJournalRenderItem } from './agent-session-journal-types'
+import { listsTurnFiles } from './turn-changes-review'
 import type { CompletionClaim } from './verification-checklist'
 
 /** A claim that nothing speaks against needs no words beside its passes. */
@@ -14,7 +15,7 @@ export function claimNeedsShowing({
 }
 
 /** The newest changes of a chat that never got a checklist, or null. A host publishes nothing for a
- *  folder without checks, and nothing for turns from before it judged any. */
+ *  folder without checks, for turns from before it judged any, and for files git ignores. */
 export function newestUncheckedChanges(
   items: readonly AgentJournalRenderItem[]
 ): AgentJournalRenderItem | null {
@@ -23,7 +24,7 @@ export function newestUncheckedChanges(
     if (item.body.kind === 'status' && item.body.checklist) {
       return null
     }
-    if (item.body.kind === 'turn-changes' && item.body.files.length > 0) {
+    if (item.body.kind === 'turn-changes' && listsTurnFiles(item.body)) {
       newest = item
     }
   }

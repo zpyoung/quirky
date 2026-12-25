@@ -44,6 +44,7 @@ const costAnswerSchema = z.discriminatedUnion('status', [
         })
       ),
       childrenNotReported: z.number(),
+      turnsPartlyCollected: z.number(),
       coverage: z.object({ refused: z.number(), removed: z.number(), missing: z.number() })
     })
   })

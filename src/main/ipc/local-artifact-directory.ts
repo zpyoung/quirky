@@ -208,11 +208,16 @@ export async function listLocalArtifacts(root: string): Promise<LocalArtifactLis
   }
 }
 
+/** The artifact as it is now, whichever revision that is. */
+export async function currentLocalArtifact(root: string, entry: string) {
+  return isEntryName(entry) && (await directoryExists(root)) ? readArtifact(root, entry) : null
+}
+
 export async function resolveLocalArtifact(root: string, ref: unknown) {
-  if (!isArtifactRef(ref) || !(await directoryExists(root))) {
+  if (!isArtifactRef(ref)) {
     return null
   }
-  const record = await readArtifact(root, ref.entry)
+  const record = await currentLocalArtifact(root, ref.entry)
   return record?.artifact.revision === ref.revision ? record : null
 }
 

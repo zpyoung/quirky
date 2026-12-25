@@ -401,6 +401,31 @@ const cases = [
       assert.ok(prints.every(({ fingerprint }) => !stored().includes(fingerprint)))
       assert.equal((await person.cost(chat.host, chat)).total.requests, 0)
     }
+  },
+  {
+    title: 'says that a turn is only there in part when collection began while it was under way',
+    replies: [
+      says(20, 5),
+      // Long enough for the chat to learn that its collection was replaced, and to ask for the new one.
+      { toolCalls: [{ name: 'bash', input: { command: 'sleep 2' } }], ...usage(1000, 5) },
+      says(30, 5),
+      says(50, 5)
+    ],
+    async run({ chat, person, report }) {
+      const parts = async () => (await person.cost(chat.host, chat)).turnsPartlyCollected
+      await chat.send('one')
+      assert.equal((await report(1)).turnsPartlyCollected, 0)
+      await person.erase()
+      await chat.send('two')
+      await eventually('the end of the turn in Observe', async () => (await parts()) === 1)
+      assert.equal((await report(1)).turnsPartlyCollected, 1, 'the first of its two is missing')
+      await chat.send('three')
+      assert.equal(
+        (await report(2)).turnsPartlyCollected,
+        1,
+        'a turn that began afterwards is whole'
+      )
+    }
   }
 ]
 

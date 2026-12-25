@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from 'react'
+import { useCallback, useId, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/LoadingSpinner'
@@ -17,11 +17,13 @@ import { useChatTurnEnv } from '../turn/chat-turn-env'
 import { viewOnlyWords } from '../turn-changes-tab/turn-changes-wording'
 import { Delta } from './Card'
 import { fileCountLabel } from './turn-changes-card-labels'
-import { rememberTurnPatch, useRevertedTurnFiles } from './turn-changes-reverted'
+import { rememberTurnPatch, useReadTurnHunks, useRevertedTurnFiles } from './turn-changes-reverted'
+import { arePassagesReverted, type CitedPassages } from './cited-patch-lines'
+import { TurnBehaviorReview } from './TurnBehaviorReview'
 import { TurnChangesCardNote } from './TurnChangesCardNote'
 import { TurnChangesCommentBar } from './TurnChangesCommentBar'
 import { TurnChangesFileRow } from './TurnChangesFileRow'
-import { turnCommentKey } from './turn-comment-store'
+import { readTurnDrafts, turnCommentKey } from './turn-comment-store'
 import { undoReasonWords } from './turn-undo-wording'
 import { TurnUndoDialog } from './TurnUndoDialog'
 import { TurnUndoButton, TurnUndoNote, TurnUndoSection } from './TurnUndoSection'
@@ -85,7 +87,8 @@ export function TurnChangesReviewCard({
   item: RenderItemOf<'turn-changes'>
   review: TurnChangesReview
 }): React.JSX.Element | null {
-  const { sessionId, target, hostServesV1ChatMethods } = useChatTurnEnv()
+  const { sessionId, target, hostServesV1ChatMethods, newestChangesTurnId, markdown } =
+    useChatTurnEnv()
   const { turnId, source, files } = item.body
   const undoCapability = useStructuredAgentSessionHostCapabilityState(
     target,
@@ -93,8 +96,10 @@ export function TurnChangesReviewCard({
   )
   const flow = useTurnUndo(target, sessionId, turnId)
   const commentKey = turnCommentKey(sessionId, turnId)
-  const [open, setOpen] = useState(false)
-  const [showAll, setShowAll] = useState(false)
+  const [keptDrafts] = useState(() => readTurnDrafts(commentKey))
+  const [open, setOpen] = useState(keptDrafts.length > 0)
+  const [asksForAll, setAsksForAll] = useState(false)
+  const [cited, setCited] = useState<CitedPassages | null>(null)
   const listId = useId()
   const revertedFiles = useRevertedTurnFiles({
     turnKey: commentKey,
@@ -108,6 +113,10 @@ export function TurnChangesReviewCard({
       rememberTurnPatch(commentKey, path, patch, truncated),
     [commentKey]
   )
+  const hunks = useReadTurnHunks(commentKey)
+  const revertedIds = useMemo(() => new Set(review.reverted), [review.reverted])
+  const expandable =
+    review.viewOnly !== 'expired' && source === 'git-tree' && hostServesV1ChatMethods
   const unlisted = review.viewOnly === 'not-git' && review.commandRan
   const expired = review.viewOnly === 'expired'
   if (files.length === 0 && !unlisted) {
@@ -115,10 +124,33 @@ export function TurnChangesReviewCard({
   }
   const undo =
     review.undo && !expired && undoCapability === 'supported'
-      ? turnUndoRows(files, review.undo)
+      ? turnUndoRows(files, review.undo, revertedFiles)
       : null
   // With nothing of Pi's to list apart, the card stays one list.
   const sections = undo && undo.pi.length > 0 ? undo : null
+  const byPi = new Set(sections?.pi.map(({ file }) => file.path))
+  const isFolded = (path: string): boolean => {
+    const drawn = sections
+      ? (byPi.has(path) ? sections.pi : sections.others).map(({ file }) => file)
+      : files
+    return drawn.findIndex((file) => file.path === path) >= FILES_BEFORE_SHOW_ALL
+  }
+  // Not settled at mount: which lists are drawn depends on what the host turns out to support.
+  const showAll = asksForAll || keptDrafts.some(({ path }) => isFolded(path))
+  const showInDiff = (next: CitedPassages): void => {
+    setOpen(true)
+    if (isFolded(next.path)) {
+      setAsksForAll(true)
+    }
+    setCited(next)
+  }
+  const shared = new Set(sections?.others.map(({ file }) => file.path))
+  // Nothing of the turn is left in a file that only Pi changed, once that is undone.
+  const gone = new Set(
+    sections?.pi
+      .filter(({ file, state }) => state === 'undone' && !shared.has(file.path))
+      .map(({ file }) => file.path)
+  )
   const reasons = new Map(undo?.others.map(({ file, reason }) => [file.path, reason]))
   const wholeTurnReason =
     undo && !sections
@@ -126,6 +158,10 @@ export function TurnChangesReviewCard({
           undo.others.every((other) => other.reason === undefined || other.reason === reason)
         )
       : undefined
+  const allReverted =
+    files.length > 0 &&
+    revertedFiles.size === files.length &&
+    !(sections?.isOpen || sections?.pi.some(({ state }) => state === 'undone'))
   const small = (sections ? sections.pi.length + sections.others.length : files.length) <= 2
   const added = files.reduce((sum, file) => sum + (file.added ?? 0), 0)
   const removed = files.reduce((sum, file) => sum + (file.removed ?? 0), 0)
@@ -137,12 +173,14 @@ export function TurnChangesReviewCard({
           key={file.path}
           file={file}
           turnId={turnId}
-          expandable={!expired && source === 'git-tree' && hostServesV1ChatMethods}
+          expandable={expandable}
           commentKey={commentKey}
           reverted={revertedFiles.has(file.path)}
           {...(!wholeTurnReason && reasons.get(file.path)
             ? { detail: undoReasonWords(reasons.get(file.path)) }
             : {})}
+          cited={cited?.path === file.path && !byPi.has(file.path) ? cited : null}
+          restoresDraft={!byPi.has(file.path)}
           onPatchRead={onPatchRead}
         />
       ))}
@@ -155,7 +193,8 @@ export function TurnChangesReviewCard({
           rows={all ? sections.pi : sections.pi.slice(0, FILES_BEFORE_SHOW_ALL)}
           flow={flow}
           rowProps={{ turnId, commentKey, onPatchRead }}
-          expandable={source === 'git-tree' && hostServesV1ChatMethods}
+          expandable={expandable}
+          cited={cited}
           offersAll={!small && sections.isOpen}
           reverted={revertedFiles}
         />
@@ -231,13 +270,31 @@ export function TurnChangesReviewCard({
       {small && files.length > 0 && <div id={listId}>{open && listed(true)}</div>}
       {!showAll && !small && hasMore && (
         <div className="border-t border-border px-2 py-1">
-          <Button type="button" variant="ghost" size="xs" onClick={() => setShowAll(true)}>
+          <Button type="button" variant="ghost" size="xs" onClick={() => setAsksForAll(true)}>
             {translate('components.chat.cards.showAllFiles', 'Show all {{count}}', {
               count: files.length
             })}
           </Button>
         </div>
       )}
+      <TurnBehaviorReview
+        target={target}
+        sessionId={sessionId}
+        body={item.body}
+        review={review}
+        automatic={newestChangesTurnId === turnId}
+        canShowDiffs={expandable}
+        onShowInDiff={showInDiff}
+        onOpenFile={markdown.assets?.openFile}
+        isReverted={(passages) =>
+          arePassagesReverted(passages, {
+            isFileReverted: (path) => revertedFiles.has(path) || gone.has(path),
+            hunksOf: (path) => hunks?.get(path),
+            reverted: revertedIds
+          })
+        }
+        className="border-t border-border px-3 py-1.5"
+      />
       {sections && <TurnUndoNote rows={sections.pi} isOpen={sections.isOpen} />}
       {undo && !sections && (
         <TurnChangesCardNote>
@@ -248,7 +305,7 @@ export function TurnChangesReviewCard({
           {wholeTurnReason && ` ${undoReasonWords(wholeTurnReason)}`}
         </TurnChangesCardNote>
       )}
-      {files.length > 0 && revertedFiles.size === files.length && !sections && (
+      {allReverted && (
         <TurnChangesCardNote>
           {translate('components.chat.cards.allChangesReverted', 'All changes were reverted.')}
         </TurnChangesCardNote>

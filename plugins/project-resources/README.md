@@ -24,24 +24,37 @@ All steps run in one transaction, so a failed upgrade leaves the older store as 
 | 2       | Collections, memberships, the shared note, pins and text snippets          |
 | 3       | What a path was, saved lines, live resources and items outside the project |
 | 4       | The search index                                                           |
+| 5       | Kept text and who may use a resource                                       |
+| 6       | Links from resources and collections to work                               |
+| 7       | Bindings, everything they replaced, and what the last check found          |
+| 8       | The order and shelf of pins, and each project's handoff note and layout    |
 
 There is no downgrade. A plugin older than the file answers `unsupported_version` and writes nothing,
 so updating the plugin again brings everything back. To go back for good, restore a copy of the profile
 directory from before the upgrade. [`store-v1.sql`](./src/fixtures/store-v1.sql),
-[`store-v2.sql`](./src/fixtures/store-v2.sql) and [`store-v3.sql`](./src/fixtures/store-v3.sql) are the
-older files that the upgrade tests start from.
+[`store-v2.sql`](./src/fixtures/store-v2.sql), [`store-v3.sql`](./src/fixtures/store-v3.sql),
+[`store-v4.sql`](./src/fixtures/store-v4.sql), [`store-v5.sql`](./src/fixtures/store-v5.sql),
+[`store-v6.sql`](./src/fixtures/store-v6.sql) and [`store-v7.sql`](./src/fixtures/store-v7.sql) are the older files that the upgrade tests start from.
 
-## Entry v3
+## Entry v5
 
 [`resource-entry.ts`](./src/resource-entry.ts) defines the entry and
-[`resource-entries-v3.json`](./src/fixtures/resource-entries-v3.json) has one example of each kind.
+[`resource-entries-v5.json`](./src/fixtures/resource-entries-v5.json) has one example of each kind a
+`target` can name.
 
 - `id` is the catalog's own ID. It isn't a provider ID or the address of a live resource snapshot.
 - `source` is what was saved. Its `kind` is `link`, `tracker`, `live`, `project-path`, `workspace-path`,
-  `external-item` or `snippet`.
+  `external-item`, `snippet`, `chat`, `artifact` or `record`.
+- `binding` says which source this is for the entry: its own `revision`, the `sourceRevision` it was
+  bound to and `boundAt`.
 - `user` is what the user called it. Renaming changes only this.
 - `guidance` is the note that every collection shows: a description, an assumption, the source revision
   it describes, its author and when it was edited.
+- `excerpt` is text the user picked with the source and chose to keep, or null.
+- `visibility` is `people` or `agents`. Agents can't read saved resources yet, so it only records the
+  user's choice.
+- `provenance.capturedFrom` names the surface it was picked on: `page`, `chat`, `terminal`, `artifact` or
+  `record`.
 - `pinnedAt` puts it at the top of the full list.
 - `revision` goes up with each edit.
 
@@ -62,20 +75,88 @@ one entry, and saving it grants nothing inside it.
 "Save file or selection to Project Resources" takes the file open in the editor. If it has unsaved
 changes, only the whole file is taken, because the selected lines may not match the file on disk.
 
-`resources.check` returns a `state` for each file, and a `repair` the desktop app can offer:
-
-| Repair         | When                                        | What it does                              |
-| -------------- | ------------------------------------------- | ----------------------------------------- |
-| `accept`       | The lines changed, or the file ends earlier | Keeps the current lines or the whole file |
-| `any_checkout` | Its checkout is gone, but another has it    | Turns it into a `project-path`            |
-| `choose`       | It is missing, replaced or leads outside    | Asks for the file or folder again         |
-| `retry`        | Its disk isn't connected or didn't answer   | Checks again                              |
-
-A repair keeps the entry's ID, name, notes and collections. Removing the project's grant stops all of
-this at once.
-
 Quirky versions without `fileReferences@1` or `editorLocation.range@1` refuse this plugin before it runs
 and leave its data as it is. On a host without a window, files can be checked but not chosen or opened.
+
+## Health and repairs
+
+[`source-health.ts`](./src/source-health.ts) defines what is known about each source. The panel asks when
+it is opened or refreshed, and "Check all" goes through the whole project. Nothing is watched, and no
+address is ever fetched.
+
+| State          | Means                                                                              |
+| -------------- | ---------------------------------------------------------------------------------- |
+| `current`      | It is there, and the same as before if there was a revision to compare             |
+| `changed`      | It says something else, or something else is in its place                          |
+| `missing`      | Its owner answered that it isn't there                                             |
+| `ambiguous`    | More than one checkout has it                                                      |
+| `inaccessible` | It leads outside the grant, is on another computer, or its plugin is off           |
+| `superseded`   | Its plugin named the record that replaced it                                       |
+| `offline`      | Its disk or its workspace didn't answer                                            |
+| `unknown`      | Nobody could tell, such as when a provider failed or for a kind that can't be read |
+
+Each one comes with a `reason`, `coverage` (`revision`, `presence` or `none`), the `observedRevision` and
+`checkedAt`. A host or provider that doesn't answer never makes something `missing`. A provider that
+answers that a record is gone does. Links, tracker items, chats, artifacts and live resources can't be
+checked without fetching or opening them, so they stay `unknown` with the reason `not_checkable`.
+
+The host recognizes a file by its identity on disk, so a renamed one in the same checkout is followed by
+itself on the desktop. A paired device never moves a binding. Anything less certain changes nothing until
+the user answers a question that names every collection and link it affects, also the links of those
+collections:
+
+| Repair         | When                                                | What it does                         |
+| -------------- | --------------------------------------------------- | ------------------------------------ |
+| `accept`       | It changed where it was                             | Binds to the current revision        |
+| `follow`       | The original was renamed and another took its place | Binds to the original's new path     |
+| `successor`    | The record was superseded                           | Binds to the record that replaced it |
+| `any_checkout` | Its checkout is gone, but another has it            | Turns it into a `project-path`       |
+| `choose`       | It is missing, replaced or leads outside            | Asks for the file or folder again    |
+| `retry`        | Nobody could tell                                   | Asks again, also a failing provider  |
+
+`resources.relink` names what the user was shown, as `{kind: 'current', observed}`, `{kind: 'moved', path}`
+or `{kind: 'successor', id}`, or a new file `target`. It checks the source again first. If that differs, it
+answers `source_changed` and writes nothing. It also needs the `expectedRevision` and every use confirmed,
+like a removal.
+
+Each repair makes a new `binding.revision` and keeps the entry's ID, name, notes, collections and links.
+[`binding-store.ts`](./src/store/binding-store.ts) keeps every source it replaced, and a database trigger
+refuses to change one. Work that must stay on what it used should save the resource's ID with its
+`binding.revision`. `resources.bindings` answers what that was, also after a relink.
+
+[`record-check.ts`](./src/record-check.ts) asks each plugin about its records with at most two reads open,
+over every check in this worker. Two failures in a row end the reads for that provider, and it is left
+alone for 30 seconds, then twice as long each time up to ten minutes. The others go on. Every resource
+gets a row with `checked`. It is false when nobody answered now, even if an earlier check found
+something, so a partial result is never shown as a whole one. `resources.refresh` does up
+to 50 resources for each call, and the panel stops asking when the user stops it or shows another project.
+Losing the grant ends a check and stores nothing.
+
+When a resource with a linked Workstream changes, is gone, is superseded or points somewhere else,
+[`owner-notices.ts`](./src/owner-notices.ts) sends Workstreams `resources.changed` version 1 with the
+reason, both revisions and the binding. Each change is sent until Workstreams takes it once. What it means
+for the work is up to its owner. Nothing here marks a requirement or evidence as invalid.
+
+## Saving from other places
+
+Someone can pick a web page, a chat message, a decision card, terminal text, an artifact, an issue, a
+pipeline run or a saved view where it is shown. The host holds that one thing as a versioned draft in
+memory and opens this panel to review it. [`capture-review.js`](./src/ui/capture-review.js) is the review
+and [`capture-commands.ts`](./src/capture-commands.ts) has its commands.
+
+By default only a reference is saved and only people can use it. The review shows any text that came
+with the draft, up to 2,000 characters, and saves it only when the user ticks the box. Nothing leads
+back to terminal output, so it can only be saved as a snippet. It is never run. Cancelling drops the
+draft, and nothing about it is stored or logged.
+
+`captures.save` asks the host to check the source and the project again. For a `record` it also asks the
+plugin that owns it, through `captures.resolve` version 1. A deleted source, a provider that is off or
+has no access, and a draft that was replaced are all refused. Saving a source that is already here
+returns the entry as it was and changes nothing.
+
+A `chat` or an `artifact` holds a handle that only the owning host can read, like an `external-item`. A
+`record` holds the plugin's key and its own type, ID and revision. `resources.open` asks for the source
+again each time, so a link still works after a restart if its owner still has it.
 
 ## Identity
 
@@ -101,6 +182,101 @@ person can edit while another reorders.
 `placements` lists the collections in the same project or folder that use the returned resources. It
 never says that another project uses the same source.
 
+## Links to work
+
+[`association.ts`](./src/association.ts) defines a link from one resource or collection to one target: the
+project, the folder, one of its worktrees or a Workstream. Both ends name their host, namespace, project
+and ID. A link has its own purpose, note and `revision`, so one file can matter to several Workstreams for
+different reasons. A subject and a target have at most one link. Linking them again answers `exists` and
+changes nothing. One subject can have 50.
+
+A link only records why something matters. It never adds a folder to a scope, claims a workspace, copies
+a source or puts anything in a cleanup set, and removing one changes neither end.
+
+The owner of a target decides whether it is there. The host's catalog answers for projects, folders and
+worktrees. Workstreams answers for its records through `workstreams.list` version 1. `associations.list`
+reports `active`, `stopped`, `closing`, `archived`, `missing` or `unavailable` for each link.
+`unavailable` means that Workstreams is off, too old, not shared with the project or didn't answer, and
+never that the target is gone. The link is kept in every case, so a Workstream that is reopened has it
+again. Only an active or stopped Workstream can be linked.
+
+A link never crosses projects. A resource that another project uses is saved and linked there on its own,
+with that project's grant.
+
+Workstreams can ask for its own links through four version 1 requests: `associations.list`,
+`associations.candidates`, `associations.link` and `associations.unlink`. The host verifies each one, and
+the project comes from that check and not from the input. Workstreams can only name its own records as
+targets. A page has up to 20 summaries, so it fits in one answer. Each has `basis: 'linked'`. Nothing
+records observed use or verified input today. Workstreams sends `forPairedDevice` with `associations.list`
+when a paired device will read the answer, which then leaves out host paths and what was checked, as
+this plugin's own answers do.
+
+## Project home
+
+Each approved project or folder has one home. Its row in the sidebar opens this panel with the slot
+`project-home`, the resource ID `home` and the `projectKey`, also when no workspace is open. The project's
+menu opens it through `project-home-menu`.
+
+[`project-home.ts`](./src/project-home.ts) defines what a home keeps, and nothing else about it is stored:
+
+- the order of the pins, and a shelf for each: `pins`, `documentation`, `dashboards` or `snippets`. Without a
+  chosen one, [`usualShelf`](./src/project-home.ts) goes by what the resource is.
+- the handoff note: a last outcome and a next step of up to 2,000 characters each. Only the note's form
+  changes it. No agent and no run writes one.
+- the layout: compact or not, which parts are collapsed, and `updates: "off"` when the pins shouldn't update
+  by themselves.
+
+The order and the note each have their own revision, so moving a pin never refuses someone's note.
+
+`home.read` answers from this store alone, so the pins and the note are there before anyone else is asked.
+The panel then reads each part that isn't collapsed with `home.section`, two at a time:
+
+| Part          | Owner                                                                            | Opens             |
+| ------------- | -------------------------------------------------------------------------------- | ----------------- |
+| `decisions`   | The host's `projectActivity`                                                     | What asked for it |
+| `workstreams` | Workstreams, `workstreams.list` version 1                                        | The Workstream    |
+| `sessions`    | The host's `projectActivity`                                                     | The session       |
+| `runs`        | Pipelines, `runs.recent` version 1, and its `run-delivery` resource for each run | The run or output |
+
+Each answer has up to 10 `items`, the `total`, `checkedAt` and a `state`. `partial` means that something
+couldn't be told. `unavailable` means that the owner is off, has no access to the project, failed or took more
+than 8 seconds, and never that there is nothing. An answer isn't stored, and a failed one replaces the one
+before it. Changing the project drops what is still waiting and ignores late replies. These parts aren't watched,
+so the panel says when it asked and has a Refresh button.
+
+A run that finished only says that it ended. "Verified" comes from Pipelines, and the panel stops showing it
+as current when `validUntil` has passed.
+
+`home.open` asks the owner again and shows the item there. The home never answers a decision, starts work or
+changes a task.
+
+### Pins that stay current
+
+A pinned pipeline run and a pinned view from Run History show their state in the home.
+[`live-binding.ts`](./src/live-binding.ts) works out from the saved reference what to read, so nothing about it
+is stored: no field of the run, no subscription and no definition of a view. Any other pin stays as it was saved,
+and a live resource of a type or version that this plugin can't read says so.
+
+| Pin  | Reads                                              | Follows                                                |
+| ---- | -------------------------------------------------- | ------------------------------------------------------ |
+| Run  | Pipelines' `run-delivery`, version 1               | The same resource                                      |
+| View | `resourceViews.open`, by the saved resource's `id` | The view's sources, only to know when to open it again |
+
+The panel follows a pin through [`@quirky/plugin-sdk/resource-follower`](../../docs/readme/plugin-sdk.md#moving-an-existing-panel)
+while the pin is on screen, and releases it when the pin is scrolled away, collapsed or removed, the panel is
+hidden, or the project changes. Two homes with the same run share one read of its plugin. A paired device has its own.
+
+- When a pin can't be followed, or someone turned "Keep pins updated" off, the panel reads it once with
+  `live.read` or `live.view`, says so and offers Refresh. What was read is dropped after 5 minutes.
+- Refresh, and opening the home again, open every pinned view on screen again. Otherwise a view that was
+  changed or removed in Saved views stays for up to 5 minutes, unless its sources change first.
+- While the connection is down, the last state stays with "Reconnecting" until it expires. Lost access clears it at once.
+- Each pin says when it was checked, the revision of each source, and what was withheld or missing. As shipped,
+  Pipelines doesn't share costs with this plugin. A state this version doesn't know reads "Can't tell how this
+  run is going", never as running or finished.
+
+The pin, its name, its notes and its place stay when its plugin is off or its view was removed.
+
 ## Search and links
 
 `resources.search` is the one query across projects, for the panel and for Quirky's command palette. It
@@ -117,12 +293,15 @@ then names that start with the query, other names, addresses, collection text, n
 go to the newest. `matches` holds up to three excerpts with the reason. A cursor belongs to one query and
 one set of projects, so a lost grant makes it `invalid_cursor`.
 
-`association` limits a search to one place: `{kind: 'collection', id}` or `{kind: 'workspace', id}`. Other
-kinds are accepted and match nothing until something records them.
+`association` limits a search to one place: a `collection`, a `workspace`, or any kind a link can have as
+its target, such as `{kind: 'workstream', id}`. A search in one Workstream finds what is linked to it and
+what is in a collection linked to it. It never matches what another collection or link says.
 
-`uses` names the first three collections a resource is in, and `resources.backlinks` pages through all
-of them. Each has `basis: 'curated'`, because someone put the resource there. This plugin can't see what
-agents used, so it never reports an `observed` use.
+`uses` names the first three collections and linked places of a resource, and `resources.backlinks` pages
+through all of them. A place linked to the resource and to one of its collections counts once. Each has
+`basis: 'curated'`, because someone put the resource there. This plugin can't see what agents used, so it
+never reports an `observed` use. A worktree is named by its folder, and its `id` is that of the link,
+because its key holds a path.
 
 A `route` is a link to copy, such as `quirky://resources/res_…` or `quirky://resources/mem_…`. It holds a
 random ID and no names. Following one is a search for it, which checks access at that moment, so a
@@ -134,43 +313,84 @@ All commands except `resources.search` need a `projectKey` the caller can use. E
 Every write also needs an `operationId`, and a change to an existing record needs its `id` and
 `expectedRevision`.
 
-| Command               | Other input                                                  | Result                                        |
-| --------------------- | ------------------------------------------------------------ | --------------------------------------------- |
-| `resources.list`      | `limit?`, `cursor?`, `only?`                                 | `{items, placements, nextCursor}`             |
-| `resources.search`    | `query`, `projectKeys?`, `association?`, `limit?`, `cursor?` | `{items, total, nextCursor}`                  |
-| `resources.backlinks` | `id`, `limit?`, `cursor?`                                    | `{items, total, nextCursor}`                  |
-| `resources.save`      | `target`, `label?`, `addTo?`                                 | `{status, entry}`, `saved` or `exists`        |
-| `resources.rename`    | `label`                                                      | `{status, entry}`                             |
-| `resources.annotate`  | `description`, `assumption`, `sourceRevision`                | `{status, entry}`                             |
-| `resources.pin`       | `pinned`                                                     | `{status, entry}`                             |
-| `resources.unlink`    | `confirmedMemberships?`                                      | `{status, id}`                                |
-| `resources.relink`    | `target`, a file or folder                                   | `{status, entry}`                             |
-| `resources.check`     | `ids`, up to 50                                              | `{states}`                                    |
-| `resources.open`      | `id`, `workspaceKey?`                                        | `{opened, state, reason}`                     |
-| `files.pick`          | `operationId`, `item`                                        | `{status, target?, checkout?}`                |
-| `files.describe`      | `workspaceKey`, `path`, `lines?`                             | `{target, checkout}`                          |
-| `collections.list`    |                                                              | `{items}`                                     |
-| `collections.read`    | `id`, `limit?`, `cursor?`, `only?`                           | `{collection, items, placements, nextCursor}` |
-| `collections.create`  | `name`                                                       | `{status, collection}`                        |
-| `collections.rename`  | `name`                                                       | `{status, collection}`                        |
-| `collections.delete`  |                                                              | `{status, id}`                                |
-| `collections.add`     | `members`                                                    | `{status, collection, memberships}`           |
-| `memberships.update`  | `purpose`, `label`, `note`                                   | `{status, membership}`                        |
-| `memberships.move`    | `after`, the collection's `expectedRevision`                 | `{status, collection}`                        |
-| `memberships.remove`  |                                                              | `{status, id}`                                |
+| Command                | Other input                                                        | Result                                                             |
+| ---------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| `resources.list`       | `limit?`, `cursor?`, `only?`, `attention?`                         | `{items, placements, associations, inherited, health, nextCursor}` |
+| `resources.search`     | `query`, `projectKeys?`, `association?`, `limit?`, `cursor?`       | `{items, total, nextCursor}`                                       |
+| `resources.backlinks`  | `id`, `limit?`, `cursor?`                                          | `{items, total, nextCursor}`                                       |
+| `resources.save`       | `target`, `label?`, `addTo?`                                       | `{status, entry}`, `saved` or `exists`                             |
+| `resources.rename`     | `label`                                                            | `{status, entry}`                                                  |
+| `resources.annotate`   | `description`, `assumption`, `sourceRevision`                      | `{status, entry}`                                                  |
+| `resources.pin`        | `pinned`                                                           | `{status, entry}`                                                  |
+| `resources.share`      | `visibility`                                                       | `{status, entry}`                                                  |
+| `captures.review`      | `captureId`                                                        | `{draft}`                                                          |
+| `captures.save`        | `captureId`, `title`, `purpose`, `visibility`, `keepText`, `addTo` | `{status, entry}`, `saved` or `exists`                             |
+| `resources.unlink`     | `confirmedMemberships?`, `confirmedAssociations?`                  | `{status, id}`                                                     |
+| `resources.relink`     | `target`, `confirmedMemberships?`, `confirmedAssociations?`        | `{status, entry}`                                                  |
+| `resources.refresh`    | `limit?`, `cursor?`                                                | `{states, nextCursor, total}`                                      |
+| `resources.bindings`   | `id`                                                               | `{current, replaced}`                                              |
+| `resources.check`      | `ids`, up to 50, `retry?`                                          | `{states}`                                                         |
+| `resources.open`       | `id`, `workspaceKey?`                                              | `{opened, state, reason}`                                          |
+| `files.pick`           | `operationId`, `item`                                              | `{status, target?, checkout?}`                                     |
+| `files.describe`       | `workspaceKey`, `path`, `lines?`                                   | `{target, checkout}`                                               |
+| `collections.list`     |                                                                    | `{items, attention, workstreams}`                                  |
+| `collections.read`     | `id`, `limit?`, `cursor?`, `only?`                                 | the same as `resources.list`, and `collection`                     |
+| `collections.create`   | `name`                                                             | `{status, collection}`                                             |
+| `collections.rename`   | `name`                                                             | `{status, collection}`                                             |
+| `collections.delete`   | `confirmedAssociations?`                                           | `{status, id}`                                                     |
+| `collections.add`      | `members`                                                          | `{status, collection, memberships}`                                |
+| `memberships.update`   | `purpose`, `label`, `note`                                         | `{status, membership}`                                             |
+| `memberships.move`     | `after`, the collection's `expectedRevision`                       | `{status, collection}`                                             |
+| `memberships.remove`   |                                                                    | `{status, id}`                                                     |
+| `associations.list`    | `subject`, `limit?`, `cursor?`                                     | `{items, total, nextCursor}`                                       |
+| `associations.targets` |                                                                    | `{places, workstreams}`                                            |
+| `associations.link`    | `subject`, `target`, `purpose`, `note`                             | `{status, association}`, `linked` or `exists`                      |
+| `associations.update`  | `purpose`, `note`                                                  | `{status, association}`                                            |
+| `associations.unlink`  |                                                                    | `{status, id}`                                                     |
+| `associations.open`    | `id`, of a link to a Workstream                                    | `{opened, state}`                                                  |
+| `home.read`            | `limit?`, `cursor?`                                                | `{note, layout, order, pins}`                                      |
+| `home.section`         | `section`                                                          | `{state, checkedAt, items, total}`                                 |
+| `home.note`            | `lastOutcome`, `nextStep`, the note's `expectedRevision`           | `{status, note}`                                                   |
+| `home.layout`          | `layout`                                                           | `{status, layout}`                                                 |
+| `home.arrange`         | `id`, `shelf?`, `after?`, the order's `expectedRevision`           | `{status, order}`                                                  |
+| `home.open`            | `item`, as `{kind, id}`                                            | `{opened, state}`                                                  |
+| `live.follow`          | `resource`, `subscription?`, `since?`                              | `{status, subscription?, at?, frame?, reason?}`                    |
+| `live.release`         | `subscription`                                                     | `{status}`                                                         |
+| `live.read`            | `resource`                                                         | `{status, at, frame?, reason?}`                                    |
+| `live.view`            | `id`                                                               | what `resourceViews.open` answers, `at` and `expiresAt`            |
 
 Results are `{ok: true, value}` or `{ok: false, code, message}`. A stale `expectedRevision` returns
 `revision_conflict` with the `current` record and writes nothing. Repeating an `operationId` applies
 nothing again for 30 days, returns the first outcome with the record as it is now, and never restores a
 removed entry.
 
-`resources.unlink` also removes the resource from every collection. If it is in one that
-`confirmedMemberships` doesn't name, it returns `placements_changed` with the full list and removes
-nothing. `collections.add` adds every member or none. `resources.save` with `addTo` saves and adds
+`resources.unlink` also removes the resource from every collection and removes its links. If it is in a
+collection that `confirmedMemberships` doesn't name, or has a link that `confirmedAssociations` doesn't
+name, it returns `placements_changed` with the full lists and removes nothing. `collections.delete` checks
+the collection's own links the same way. `collections.add` adds every member or none. `resources.save` with `addTo` saves and adds
 together or does neither.
 
-Paired devices can search, list, read and copy, and see whether a saved file is still there. Only the owning
-host's desktop app can write, or choose and open files.
+Paired devices can search, list, read and copy, and see links and the state of each source, with a reason only when it
+couldn't be checked or reached. Only the owning
+host's desktop app can write, choose and open files, or review something to save. The panel says so, and marks each
+resource that only that computer can open.
+
+A paired desktop or browser opens the panel from its New tab menu, and its command palette searches the resources that
+the device was granted. An older one, which doesn't announce `plugins.catalog.v2`, gets the panel but no palette results.
+Phones have no palette.
+
+The phone app also shows saved resources on a workspace's Items page. It reads them through two operations that
+only the app itself can call, for one granted project at a time. Neither changes anything.
+
+| Operation             | Input                         | Value                                                     |
+| --------------------- | ----------------------------- | --------------------------------------------------------- |
+| `resources.summaries` | `query?`, `limit?`, `cursor?` | `{project, note, items, total, nextCursor}`, 12 at a time |
+| `resources.detail`    | `id`, `cursor?`               | One resource with its address, text, shared note and uses |
+
+A summary says whether a resource opens on the web, as text or only on the owning computer, and holds no address. Paths
+in names and text are redacted. The phone reads the detail again before it opens an address, so a resource removed or no
+longer shared doesn't open. It cancels its reads in the background and reads again when it returns. It
+clears what it shows when it loses its connection, changes host or loses its grant.
 
 Addresses with credentials, signed links and schemes other than `http` and `https` are refused, and so
 is any text with a known credential format. The error never repeats the value.

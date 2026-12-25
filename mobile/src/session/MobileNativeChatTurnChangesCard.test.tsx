@@ -13,12 +13,14 @@ import {
 } from '../../../src/shared/verification-checklist'
 import { STALE_PASS_CHECKLIST } from '../../../src/shared/verification-checklist.test-fixture'
 import { HostStatusGatesContext } from '../components/host-protocol-gates-context'
+import type { RpcClient } from '../transport/rpc-client'
 import type { HostStatusGates } from '../transport/host-status-gates'
 import { setMobileUiLocale } from '../i18n/mobile-i18n'
 import { mountTree } from '../test-support/mounted-react'
 import { decisionHost } from './decisions/decision-card.test-fixture'
 import { MobileDecisionHostContext } from './decisions/mobile-decision-host-context'
 import { hostNodes, press, textIn } from './mobile-native-chat-message-row.test-fixture'
+import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
 import { selectMobileTurnChanges } from './mobile-native-chat-turn-changes'
 
 vi.mock('../components/BottomDrawer', () => ({ BottomDrawer: 'BottomDrawer' }))
@@ -46,7 +48,7 @@ const GATES: HostStatusGates = {
   statusReadable: true
 }
 
-function draw(
+function card(
   files: TurnChangesFile[],
   review: Partial<TurnChangesReview> = {},
   gates: HostStatusGates | null = null,
@@ -67,21 +69,21 @@ function draw(
     }
   }
   const message = projectStructuredItemToNativeChat(item)!
-  return mountTree(
+  return createElement(
+    HostStatusGatesContext.Provider,
+    { value: gates },
     createElement(
-      HostStatusGatesContext.Provider,
-      { value: gates },
-      createElement(
-        MobileDecisionHostContext.Provider,
-        { value: { ...decisionHost().connected, turnUndo, isWorking } },
-        createElement(MobileNativeChatMessage, {
-          message,
-          turnChanges: selectMobileTurnChanges([item]).get(message.id)
-        })
-      )
+      MobileDecisionHostContext.Provider,
+      { value: { ...decisionHost().connected, turnUndo, isWorking } },
+      createElement(MobileNativeChatMessage, {
+        message,
+        turnChanges: selectMobileTurnChanges([item]).get(message.id)
+      })
     )
   )
 }
+
+const draw = (...shown: Parameters<typeof card>) => mountTree(card(...shown))
 
 function words(renderer: ReactTestRenderer): string[] {
   return textIn(renderer.root).filter((text) => text !== '')
@@ -135,7 +137,10 @@ describe('the phone card for a turn that can be reviewed', () => {
     const drawn = words(draw([modified('a.ts')], {}, gates))
     expect(drawn.at(-1)).toMatch(/^No verdict: Quirky hasn’t judged these changes\./)
 
-    const changes = (itemId: string): AgentJournalRenderItem => ({
+    const changes = (
+      itemId: string,
+      review: Partial<TurnChangesReview> = {}
+    ): AgentJournalRenderItem => ({
       itemId,
       revision: 1,
       sequence: 1,
@@ -145,7 +150,7 @@ describe('the phone card for a turn that can be reviewed', () => {
         turnId: itemId,
         source: 'git-tree',
         files: [modified('a.ts')],
-        review: REVIEW
+        review: { ...REVIEW, ...review }
       }
     })
     const checklist: AgentJournalRenderItem = {
@@ -156,6 +161,8 @@ describe('the phone card for a turn that can be reviewed', () => {
       [...selectMobileTurnChanges(items)].flatMap(([id, each]) => (each.unchecked ? [id] : []))
     expect(unchecked(changes('one'), changes('two'))).toEqual(['two'])
     expect(unchecked(changes('one'), checklist, changes('two'))).toEqual([])
+    // No check judges a file that git ignores.
+    expect(unchecked(changes('ignored', { unlisted: true }))).toEqual([])
   })
 
   it('reads each file to a screen reader as one line with its counts in words', () => {
@@ -220,7 +227,8 @@ describe('the phone card for a turn that can be reviewed', () => {
   })
 
   it('admits it cannot list what a command changed outside Git, even with no files', () => {
-    const renderer = draw([], { viewOnly: 'not-git', commandRan: true })
+    // GATES is an older host, which has no files to check here.
+    const renderer = draw([], { viewOnly: 'not-git', commandRan: true }, GATES)
     expect(words(renderer)).toEqual([
       'Changed during this turn',
       "Quirky can't list what the command changed."
@@ -233,6 +241,25 @@ describe('the phone card for a turn that can be reviewed', () => {
   ])('says nothing about a command when %s', (_name, review) => {
     const renderer = draw([modified('a.ts')], review)
     expect(words(renderer)).not.toContain("Quirky can't list what the command changed.")
+  })
+
+  it('has behavior compared, but not for files that git ignores', async () => {
+    const asked = async (review: Partial<TurnChangesReview>): Promise<number> => {
+      const sendRequest = vi.fn(async () => ({ id: '1', ok: true, result: null }))
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader calls only sendRequest; the rest of RpcClient is connection lifecycle it never touches.
+      const client = { sendRequest } as unknown as RpcClient
+      mountTree(
+        createElement(
+          MobileNativeChatItemSourceContext.Provider,
+          { value: { client, sessionId: 'session-1', turnBehavior: true } },
+          card([modified('a.ts')], review)
+        )
+      )
+      await act(async () => {})
+      return sendRequest.mock.calls.length
+    }
+    expect(await asked({ unlisted: true })).toBe(0)
+    expect(await asked({})).toBe(1)
   })
 
   it('draws in the phone language', () => {
@@ -342,8 +369,34 @@ describe('undoing Pi’s edits from the phone', () => {
       'Edited by Pi',
       'a.ts',
       'undone',
-      "Pi's edits to 1 file are undone."
+      "Pi's edits to 1 file are undone.",
+      'No verdict: Quirky hasn’t judged these changes. It judges a turn when the folder lists checks under checks: in quirky.yaml.'
     ])
+  })
+
+  it('marks a file of Pi’s that was reverted on the desktop, and offers no Undo for it', () => {
+    const { caller } = undoingHost({ ok: true, files: [] })
+    const created: TurnChangesFile = { path: 'a.ts', status: 'added' }
+    const reverted: Partial<TurnChangesReview> = {
+      reverted: ['a.ts'],
+      undo: { files: [{ path: 'a.ts', state: 'proven' }] }
+    }
+    const renderer = draw([created], reverted, UNDO_GATES, caller)
+    expect(words(renderer).slice(0, 3)).toEqual(['Edited by Pi', 'a.ts', 'reverted'])
+    expect(words(renderer)).not.toContain('Undo')
+  })
+
+  it('says why nothing was undone when the computer went away before the press', async () => {
+    const { caller, presses } = undoingHost({ ok: true, files: [] })
+    const renderer = draw(FILES, review, UNDO_GATES, caller)
+    await pressNamed(renderer, 'Undo')
+    act(() => renderer.update(card(FILES, review, UNDO_GATES, null)))
+    await pressNamed(renderer, 'Undo')
+
+    expect(presses).toEqual([])
+    expect(words(renderer)).toContain('Nothing was undone')
+    await pressNamed(renderer, 'Close')
+    expect(words(renderer)).not.toContain('Nothing was undone')
   })
 
   it('keeps the one list, without Undo, for a computer with an older Quirky', () => {

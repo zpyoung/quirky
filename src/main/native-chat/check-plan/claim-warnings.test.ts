@@ -47,6 +47,13 @@ it.each([
   ])
 })
 
+it('calls a pass that a failure on other files replaced stale, on the failure’s evidence', () => {
+  const statement = { id: 'turn:1', reported: [], passedBefore: ['check:unit'] }
+  expect(claimWarnings(statement, [item('failed', null)])).toEqual([
+    { item: 'check:unit', kind: 'stale', reported: ['turn:1'], observed: [], verified: [RUN] }
+  ])
+})
+
 it('is cleared by a pass alone, whatever the agent reported', () => {
   const reported = [{ item: 'check:unit', said: 'failed' as const, evidence: 'report:1' }]
   expect(claimWarnings({ id: 'turn:1', reported }, [item('passed', null)])).toEqual([])

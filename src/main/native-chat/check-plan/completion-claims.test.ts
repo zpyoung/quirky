@@ -124,15 +124,35 @@ it('keeps a claim as it was made and adds what became of its checks, also after 
   })
 })
 
-it('says that a pass no longer applies once its files are back as the chat found them', async () => {
+it.each([
+  ['pass', 'completed', 'passed'],
+  ['failure', 'failed', 'failed']
+] as const)(
+  'says that a %s no longer applies once its files are back',
+  async (_name, check, was) => {
+    const { chat, work, claim, lists, restart } = await openClaimingChat()
+    await work({ write: 'edited\n', check })
+    const made = claim()
+    chat.write('src/retry.ts', 'start\n')
+    await restart()
+    expect(lists().at(-1)?.items).toEqual([])
+    expect(claim()).toMatchObject({ id: made.id, reported: [], warnings: [] })
+    expect(claim().later).toMatchObject([
+      { item: 'check:unit', from: was, to: 'stale', reason: 'input_changed' }
+    ])
+  }
+)
+
+it('calls a claim whose fix was taken back stale, and not contradicted by the older failure', async () => {
   const { chat, work, claim, lists, restart } = await openClaimingChat()
-  await work({ write: 'edited\n', check: 'completed' })
-  const made = claim()
-  chat.write('src/retry.ts', 'start\n')
+  await work({ write: 'broken\n', check: 'failed' })
+  expect(kinds(claim())).toEqual(['check:unit contradicted', ...ALWAYS_OPEN])
+  const fixed = await work({ write: 'fixed\n', check: 'completed' })
+  chat.write('src/retry.ts', 'broken\n')
   await restart()
-  expect(lists().at(-1)?.items).toEqual([])
-  expect(claim()).toMatchObject({ id: made.id, reported: [], warnings: [] })
-  expect(claim().later).toMatchObject([{ item: 'check:unit', from: 'passed', to: 'stale' }])
+  expect(lists().at(-1)?.items[0]).toMatchObject({ id: 'check:unit', status: 'failed' })
+  expect(claim()).toMatchObject({ id: fixed, later: [{ from: 'passed', to: 'failed' }] })
+  expect(claim().warnings[0]).toMatchObject({ kind: 'stale', verified: [runId('check-1')] })
 })
 
 it('goes on linking changes to the claim that is shown while later turns add nothing', async () => {

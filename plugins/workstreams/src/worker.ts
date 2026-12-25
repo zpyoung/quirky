@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { definePlugin, type Context } from '@quirky/plugin-sdk'
+import { forPairedDevice } from '@quirky/plugin-sdk/paired-text'
 import { z } from 'zod'
 import { deliverPipelineHandoffs } from './domain/pipeline-handoff-delivery'
 import { WorkstreamClose } from './domain/workstream-close'
@@ -14,7 +15,10 @@ import { recoverInterruptedOrchestratorRestarts } from './domain/workstream-orch
 import { publishWorkstreamUpdates } from './domain/workstream-updates'
 import { WorkstreamsConsultationProvider } from './providers/consultation-provider'
 import { WorkstreamsScopeProvider } from './providers/scope-provider'
+import { nextScopeWorkerChecks, recordEndedScopeWorkers } from './providers/scope-worker-endings'
+import { recordResourceChange } from './providers/linked-resource-changes'
 import { retryOwedWorkerStops } from './providers/scope-worker-stop'
+import { listWorkstreamSummaries, resolveWorkstreamCapture } from './providers/workstream-directory'
 import { readScopeDecisionStatus } from './providers/decision-status-provider'
 import { readScopeTestMetadata } from './providers/test-metadata-provider'
 import {
@@ -179,9 +183,11 @@ export default definePlugin({
 
     // CLI / MCP tool catalog
     registry.command('tools.dispatch', (context, rawInput) =>
-      withServices(context, (services) =>
-        dispatchWorkstreamTool(context, rawInput, services, requireProject)
-      )
+      withServices(context, async (services) => {
+        const answer = await dispatchWorkstreamTool(context, rawInput, services, requireProject)
+        // A refusal can name a workspace by its path.
+        return context.invocation?.kind === 'paired-device' ? forPairedDevice(answer) : answer
+      })
     )
 
     // UI slot commands
@@ -206,6 +212,7 @@ export default definePlugin({
       const saved = z
         .object({
           reconciledId: z.string().nullable().optional(),
+          checkedWorkerId: z.string().nullable().optional(),
           approvalCursors: z.record(z.string(), z.string().nullable()).optional(),
           approvalSettlements: z.record(z.string(), z.number()).optional()
         })
@@ -296,11 +303,17 @@ export default definePlugin({
         const next =
           candidates.find((ws) => lastId === null || ws.id.localeCompare(lastId) > 0) ??
           candidates[0]
+        const checks = nextScopeWorkerChecks(
+          services.db,
+          projects,
+          saved.success ? (saved.data.checkedWorkerId ?? null) : null
+        )
         await context.jobs.checkpoint({
           lease: claim.data.lease,
           checkpoint: {
             lastSyncAt: Date.now(),
             reconciledId: next?.id ?? null,
+            checkedWorkerId: checks.lastSessionId,
             approvalCursors,
             approvalSettlements
           },
@@ -315,6 +328,12 @@ export default definePlugin({
             )
           )
         )
+        await recordEndedScopeWorkers(
+          services.db,
+          context.sessions,
+          checks.workers,
+          Math.min(deadline, Date.now() + 5_000)
+        ).catch((error: unknown) => console.error('Could not check scope workers', error))
         if (next) {
           await reconcileWorkstreamCompletion(context, services.db, next, deadline)
         }
@@ -334,6 +353,17 @@ export default definePlugin({
           .map((ws) => ({ scopeId: ws.id, name: ws.name }))
       }))
     })
+
+    for (const [name, answer] of [
+      ['workstreams.list', listWorkstreamSummaries],
+      ['captures.resolve', resolveWorkstreamCapture],
+      ['resources.changed', recordResourceChange]
+    ] as const) {
+      registry.command(`provide.${name}`, async (context, raw) => {
+        const req = await verifyConsumerRequest(context, name, 1, raw)
+        return withServices(context, ({ db }) => answer(db, req.projectKey, req.input))
+      })
+    }
 
     registry.command('provide.scope.testMetadata', async (context, raw) => {
       const req = await verifyConsumerRequest(context, 'scope.testMetadata', 1, raw)

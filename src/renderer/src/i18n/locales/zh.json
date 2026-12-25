@@ -12552,7 +12552,7 @@
           "extensionRow": "{{value0}} 中的模块",
           "moduleCheckPlan": "显示尚未完成的检查，并告诉 Quirky 本次运行写入了哪些测试文件。",
           "moduleCheckCorrection": "当为你的消息运行的检查失败时，让代理返工一次。这会消耗更多模型预算。",
-          "moduleTrajectory": "跟踪工具调用、模型请求和子智能体，用于活动记录。Quirky 目前还不收集这些记录。",
+          "moduleTrajectory": "跟踪工具调用、模型请求和子智能体，用于活动记录。Quirky 只为你用 quirky observe 允许的项目保存这些记录，并据此计算聊天的费用。",
           "moduleChangeImpact": "让智能体查找受更改影响的代码、测试和检查。聊天所在的项目需要启用 Code Intelligence 插件。",
           "moduleProjectKnowledge": "让智能体提出后续聊天应了解的内容，并将与工作相关的已批准条目随你固定的内容一起发送。需要开启固定的上下文。"
         },
@@ -19985,7 +19985,7 @@
         "lastKnownRequirements": "Quirky 无法读取已批准的需求，此处为上次读取的内容。",
         "olderHost": "此主机的 Quirky 版本较旧，无法检查这些更改。",
         "warnContradicted": "相互矛盾：这些文件的最近结果是失败",
-        "warnStale": "已过期：最近的结果不再适用",
+        "warnStale": "已过期：之前的结果不再适用",
         "warnMissing": "缺失：没有这些文件的结果",
         "warnPending": "待定：尚未结束",
         "warnUnsupported": "缺乏依据：此处没有经验证的结果能确认这项工作",

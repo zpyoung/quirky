@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { digestSchema } from '../content-digest'
 import { handoffTransport, symbolKind } from '../extraction/module-facts'
-import { indexView, relativePath } from '../refresh/index-view'
+import { relativePath } from '../refresh/index-view'
+import { savedView } from '../refresh/saved-view'
 import { generationRecordSchema } from '../store/index-generation'
 
 /** Raise the number when a resolver would give another answer for the same index. */
@@ -23,8 +24,6 @@ const symbolName = z.string().min(1).max(1024)
 const count = z.int().nonnegative()
 const range = z.tuple([count, count, count, count])
 
-const { overlays: _overlays, ...savedView } = indexView
-
 const flowStart = z.union([
   /** Without a symbol, everything the file exports. */
   z.strictObject({ path: relativePath, symbol: symbolName.optional() }),
@@ -42,7 +41,7 @@ const flowStart = z.union([
 ])
 
 export const flowInput = z.strictObject({
-  index: z.union([z.strictObject({ generationId: digestSchema }), z.strictObject(savedView)]),
+  index: z.union([z.strictObject({ generationId: digestSchema }), savedView]),
   start: flowStart,
   /** Answer only when the index still describes the workspace. This reads the workspace. */
   requireCurrent: z.boolean().default(false),
@@ -60,7 +59,7 @@ export const impactInput = flowInput.extend({
   relatedTests: z.literal(true).optional()
 })
 
-const site = z.strictObject({
+export const flowSite = z.strictObject({
   path: z.string(),
   /** Null for code that runs when the module loads. */
   symbol: z.string().nullable(),
@@ -75,7 +74,7 @@ const citation = z.strictObject({
   range
 })
 
-const contract = z.strictObject({
+export const contract = z.strictObject({
   transport: handoffTransport,
   name: z.string().nullable(),
   provider: z.string().optional(),
@@ -103,8 +102,8 @@ export const flowStep = z.strictObject({
   status: stepStatus,
   reason: z.string().optional(),
   resolver: z.string(),
-  from: site.nullable(),
-  to: site.nullable(),
+  from: flowSite.nullable(),
+  to: flowSite.nullable(),
   /** The names a target that is no symbol was called by. */
   target: z.string().optional(),
   targetKind: symbolKind.optional(),
@@ -175,7 +174,7 @@ export const flowResult = z.strictObject({
     .strictObject({
       items: z.array(
         z.strictObject({
-          from: site,
+          from: flowSite,
           /** The dependent file it tests. */
           uses: z.string(),
           status: z.literal('candidate'),
@@ -195,7 +194,7 @@ export type FlowStart = FlowInput['start']
 export type FlowStep = z.infer<typeof flowStep>
 export type FlowResult = z.infer<typeof flowResult>
 export type FlowLimit = z.infer<typeof limitReason>
-export type FlowSite = z.infer<typeof site>
+export type FlowSite = z.infer<typeof flowSite>
 export type Citation = z.infer<typeof citation>
 export type Contract = z.infer<typeof contract>
 export type StepStatus = z.infer<typeof stepStatus>

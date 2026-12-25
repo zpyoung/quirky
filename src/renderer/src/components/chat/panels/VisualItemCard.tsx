@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
+import { ResourceViewPanel } from '@/components/resource-view/ResourceViewPanel'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentSessionHostKey } from '@/runtime/structured-agent-session-host-capability'
 import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
@@ -67,8 +68,26 @@ function DecisionInWords({ item, children }: { item: VisualRenderItem; children:
   )
 }
 
-/** One `visual` journal item as a card: its spec fetched whole if needed, validated, then drawn or explained. */
-export function VisualItemCard({
+/** One `visual` journal item as a card. A proposed resource view is read from its host instead of the chat. */
+export function VisualItemCard(props: VisualItemCardProps) {
+  const { closed, resourceView } = props.item.body
+  if (!resourceView || closed) {
+    return <VisualSpecCard {...props} />
+  }
+  const { projectKey, viewId } = resourceView
+  return (
+    <ResourceViewPanel
+      target={props.target}
+      place={{ projectKey }}
+      viewId={viewId}
+      shows="latest"
+      framed={props.framed}
+    />
+  )
+}
+
+/** Its spec fetched whole if needed, validated, then drawn or explained. */
+function VisualSpecCard({
   item,
   sessionId,
   target,

@@ -139,6 +139,11 @@ export const nativeSlot = z.strictObject({
   search: z.strictObject({ command: pluginCommandIdSchema }).optional()
 })
 
+/** The panel that reviews what the user picked to save, shown in a dialog. */
+export const captureReview = nativeSlot
+  .pick({ title: true, translations: true })
+  .extend({ panel: pluginIdSchema })
+
 export const PLUGIN_V2_CONTRACTS = new Map([
   ['commands', 1],
   ['tools', 1],
@@ -155,15 +160,24 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['editorLocation.range', 1],
   ['executionSnapshots', 1],
   ['sourceSnapshots', 1],
+  ['sourceSnapshots.pinned', 1],
   ['liveResources', 1],
+  ['resourceCatalog', 1],
+  ['resourceViews', 1],
   ['fileReferences', 1],
+  ['fileReferences.source', 1],
+  ['captures', 1],
+  ['projectActivity', 1],
   ['languageNavigation', 1],
+  ['reviewNotes', 1],
   ['agentUsage', 1],
   ['workspaces', 1],
   ['sessions', 1],
   ['sessions.directory', 1],
+  ['sessions.children', 1],
   ['executionLeases', 1],
   ['jobs.waits', 1],
+  ['checks', 1],
   ['ownerApprovals', 1],
   ['ownerApprovals.updates', 1],
   ['ownerApprovals.occurredAt', 1],
@@ -184,6 +198,7 @@ export const PLUGIN_V2_CONTRACTS = new Map([
   ['search', 1],
   ['consultExports', 1],
   ['storage', 1],
+  ['secrets', 1],
   ['services', 1],
   ['projects', 1],
   ['projects.relatedReads', 1],

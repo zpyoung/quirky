@@ -163,8 +163,8 @@ of an undo with your next message.
 - What a shell command writes isn't saved. If a command or you change a file between two edits, both edits
   are still kept apart from that.
 - A row in the chat says `Not captured` when there is no version: a file over 5 MB, one that isn't UTF-8 text,
-  one outside the workspace, one that may hold secrets such as `.env`, or an edit Pi matched only loosely. The
-  edit itself always goes ahead.
+  one outside the workspace, one that may hold secrets such as `.env` or anything in `.git`, or an edit Pi
+  matched only loosely. The edit itself always goes ahead.
 - Versions stay in Quirky's own storage until you delete the chat, for its last 50 turns and up to 32 MB. The
   oldest turns go first. A fork starts without any.
 - If a program saves a file and Pi overwrites it before Quirky could look, Quirky may not notice, because

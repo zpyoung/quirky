@@ -48,7 +48,7 @@ export function movedMembers(
 }
 
 /** A gate whose result says something about the workspace's own content. */
-export function bindsMemberContent(stage: PipelineStage): boolean {
+export function bindsMemberContent(stage: { gate: { kind: string; check?: string } }): boolean {
   if (stage.gate.kind === 'reviewer') {
     return true
   }

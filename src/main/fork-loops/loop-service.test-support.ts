@@ -15,6 +15,7 @@ import type {
 import type { IterationSettlement, ObserveIterationArgs } from './iteration-observer'
 import { LoopDatabase, type LoopInsert } from './loop-database'
 import type { LoopEvidenceTools, LoopTargets } from './loop-driver'
+import { LoopHandoffRecords } from './loop-handoff-records'
 import { LoopService, type LoopServiceDeps, type LoopServiceRuntime } from './loop-service'
 import { LoopStore } from './loop-store'
 
@@ -176,6 +177,7 @@ export function createHarness(options: Options = {}) {
     store,
     runtime: options.runtime === 'partial' ? {} : runtime,
     driverDeps: {
+      handoffs: { records: new LoopHandoffRecords(database) },
       observer: { observeIteration },
       inputAttribution: { noteLoopWrite: vi.fn(), userIdleFor: () => true },
       tools,

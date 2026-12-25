@@ -11,7 +11,13 @@ export function MobileTurnUndoConfirm({
   undo: MobileTurnUndo
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
-  const { step, confirm, again, close } = undo
+  const { step, confirm, again } = undo
+  // The modal closes after its own confirm press, which may already show why that one failed.
+  const close = () => {
+    if (undo.getStep() === step) {
+      undo.close()
+    }
+  }
   const closeLabel = t('session.turnUndo.close', 'Close')
   if (step.at === 'confirming') {
     const canConfirm = step.preview.previewId !== null

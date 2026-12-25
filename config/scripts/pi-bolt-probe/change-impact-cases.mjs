@@ -481,10 +481,9 @@ export const changeImpactCases = [
       const [without] = await told(plain, call(TRACE, NOTES))
       assert.doesNotMatch(without, /compare_behavior/)
 
-      // No release answers this yet, so only the manifest the host reads says it does.
+      // The plugin keeps this one from chats, so only the manifest the host reads lists it for them.
       const listsMore = rig.plugin.service.getDiscovered().map((plugin) => {
         const { manifest } = structuredClone({ manifest: plugin.manifest })
-        manifest.contributes.provides.push({ name: 'compare_behavior', version: 1 })
         manifest.contributes.avatarReadActions.push('compare_behavior')
         return { ...plugin, manifest }
       })

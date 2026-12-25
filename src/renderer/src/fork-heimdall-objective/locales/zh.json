@@ -13,7 +13,14 @@
         "optional": "可选",
         "planned": "已计划",
         "outdated": "需要重新映射",
-        "uncovered": "无任务"
+        "uncovered": "无任务",
+        "progress": "已计划 {{planned}}/{{required}} · 已验证 {{verified}}/{{required}}",
+        "progressUnverifiable": "已计划 {{planned}}/{{required}} · 无法验证",
+        "verdictMet": "已验证",
+        "verdictPartial": "部分满足",
+        "verdictMissing": "未满足",
+        "verdictUnverified": "未验证",
+        "reviewLapsed": "一次审查的结论是“{{verdict}}”，但它不再适用于当前文件。"
       }
     }
   }

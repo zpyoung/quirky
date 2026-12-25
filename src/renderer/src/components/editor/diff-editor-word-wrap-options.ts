@@ -26,7 +26,8 @@ type WordWrapDiffEditor = Pick<editor.IStandaloneDiffEditor, 'getContainerDomNod
   getModifiedEditor: () => WordWrapEditor
 }
 
-function diffEditorIsSideBySide(diffEditor: WordWrapDiffEditor): boolean {
+/** Whether both panes show; a narrow diff has one, whatever its options say. */
+export function diffEditorIsSideBySide(diffEditor: WordWrapDiffEditor): boolean {
   const host = diffEditor.getContainerDomNode?.()
   if (!host) {
     return true

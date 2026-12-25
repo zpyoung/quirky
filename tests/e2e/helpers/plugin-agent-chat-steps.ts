@@ -6,6 +6,8 @@ import path from 'node:path'
 import type { ElectronApplication, Locator, Page, TestInfo } from '@stablyai/playwright-test'
 import { buildPlugin } from '../../../src/cli/plugin-build'
 import type {} from '../../../src/preload/api-types'
+import { PI_BOLT_AGENT_ID } from '../../../src/shared/plugins/pi-bolt-agent-id'
+import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
 import { TEST_REPO_PATH_FILE } from '../global-setup'
 import { buildFakeAgentCommandOverride } from './fake-agent-command-override'
 import { chatComposer, chatStopButton } from './native-chat-view'
@@ -201,6 +203,25 @@ export async function turnModuleOn(page: Page, module: RegExp): Promise<void> {
   await expect(modulesRow(page)).toContainText('Allowed')
 }
 
+/** Turns Observe on for the workspace's project, as `quirky observe enable` does. */
+export async function observeProject(page: Page, worktreeId: string): Promise<void> {
+  await page.evaluate(
+    async ({ repoId, agent }) => {
+      const project = (await window.api.projects.list()).find(({ sourceRepoIds }) =>
+        sourceRepoIds.includes(repoId)
+      )
+      const response = await window.api.runtime.call({
+        method: 'traceObservation.enable',
+        params: { project: `project:${project?.id}`, agent }
+      })
+      if (!response.ok) {
+        throw new Error(`${response.error.code}: ${response.error.message}`)
+      }
+    },
+    { repoId: getRepoIdFromWorktreeId(worktreeId), agent: PI_BOLT_AGENT_ID }
+  )
+}
+
 /** Packs the linked copy as `quirky plugin dev` does, with `source` as its view when given. */
 export async function packPlugin(standIn: PiBoltStandIn, source?: string): Promise<void> {
   if (source) {
@@ -240,16 +261,18 @@ export async function openNewChat(
   beforeDone?: (launcher: Locator) => Promise<void>
 ): Promise<Locator> {
   await page.getByRole('button', { name: 'New tab' }).click({ force: true })
-  await page.getByRole('menuitem', { name: 'New agent', exact: true }).click()
+  const trigger = page.getByRole('menuitem', { name: 'New agent', exact: true })
+  await trigger.click()
   const launcher = page.locator('[data-agent-launch-picker]')
   const chatChoice = launcher.getByRole('button', { name: 'Chat', exact: true })
   await expect(chatChoice).toBeVisible()
-  const box = await chatChoice.boundingBox()
-  if (!box) {
-    throw new Error('the launcher has no Chat button to point at')
+  const [from, to] = [await trigger.boundingBox(), await launcher.boundingBox()]
+  if (!from || !to) {
+    throw new Error('the New agent launcher is not on screen')
   }
-  // A menu near the right edge opens its launcher to the left, and closes it unless it sees the pointer move there.
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 20 })
+  // The menu closes its launcher unless the pointer left the item on the launcher's side, which can be either.
+  const side = to.x < from.x ? from.x + 8 : from.x + from.width - 8
+  await page.mouse.move(side, from.y + from.height / 2)
   await chatChoice.click()
   await beforeDone?.(launcher)
   await launcher.getByRole('button', { name: 'Done', exact: true }).click()

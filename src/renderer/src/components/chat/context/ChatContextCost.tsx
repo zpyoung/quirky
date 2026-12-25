@@ -62,7 +62,12 @@ function Loss({ cache }: TraceRequest): React.JSX.Element | null {
   )
 }
 
-function gapWords({ total, childrenNotReported, coverage }: TraceCostReport): string[] {
+function gapWords({
+  total,
+  childrenNotReported,
+  turnsPartlyCollected,
+  coverage
+}: TraceCostReport): string[] {
   const silent = Math.max(
     ...[total.tokens.input, total.tokens.output].map((sum) => sum.unknownRequests)
   )
@@ -82,6 +87,15 @@ function gapWords({ total, childrenNotReported, coverage }: TraceCostReport): st
             'components.chat.context.cost.childrenSilent',
             'Child agents that reported no usage: {{number}}',
             { number: childrenNotReported }
+          )
+        ]
+      : []),
+    ...(turnsPartlyCollected > 0
+      ? [
+          translate(
+            'components.chat.context.cost.turnsPartly',
+            'Turns that Observe collected only in part: {{number}}',
+            { number: turnsPartlyCollected }
           )
         ]
       : []),

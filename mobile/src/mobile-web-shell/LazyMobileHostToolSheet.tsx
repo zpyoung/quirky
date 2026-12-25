@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import type { MobileHostTool } from './bridge/bridge-native-verbs'
+import type { MobileHostTool, MobileHostToolPanel } from './bridge/bridge-host-tool-verb'
 
 const Sheet = lazy(() =>
   import('./MobileHostToolSheet').then(({ MobileHostToolSheet }) => ({
@@ -10,6 +10,7 @@ const Sheet = lazy(() =>
 export function LazyMobileHostToolSheet(props: {
   hostId: string
   tool: MobileHostTool
+  panel?: MobileHostToolPanel | undefined
   dismiss: () => void
 }) {
   return (

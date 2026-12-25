@@ -110,11 +110,16 @@ function priceWords(t: Translate, { prices, unpriced }: Total): string[] {
   ]
 }
 
-function isTooLow({ total, childrenNotReported, coverage }: MobileChatCostReport): boolean {
+function isTooLow({
+  total,
+  childrenNotReported,
+  turnsPartlyCollected,
+  coverage
+}: MobileChatCostReport): boolean {
   const { input, output } = total.tokens
   return (
-    input.unknownRequests + output.unknownRequests + childrenNotReported > 0 ||
-    coverage.refused + coverage.removed + coverage.missing > 0
+    input.unknownRequests + output.unknownRequests + childrenNotReported + turnsPartlyCollected >
+      0 || coverage.refused + coverage.removed + coverage.missing > 0
   )
 }
 

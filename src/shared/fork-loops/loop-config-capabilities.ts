@@ -3,6 +3,9 @@ import {
   LOOPS_ADAPTIVE_RUNTIME_CAPABILITY,
   LOOPS_BUDGET_RUNTIME_CAPABILITY,
   LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY,
+  LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY,
+  LOOPS_HANDOFF_RUNTIME_CAPABILITY,
+  LOOPS_REFEREE_RUNTIME_CAPABILITY,
   LOOPS_RUBRIC_RUNTIME_CAPABILITY,
   LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
 } from './capability'
@@ -13,7 +16,15 @@ export type LoopSettingCapability =
   | typeof LOOPS_BUDGET_RUNTIME_CAPABILITY
   | typeof LOOPS_CHECKPOINTS_RUNTIME_CAPABILITY
   | typeof LOOPS_RUBRIC_RUNTIME_CAPABILITY
+  | typeof LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY
   | typeof LOOPS_TRADEOFFS_RUNTIME_CAPABILITY
+  | typeof LOOPS_HANDOFF_RUNTIME_CAPABILITY
+  | typeof LOOPS_REFEREE_RUNTIME_CAPABILITY
+
+export type LoopSettingsByCapability = Pick<
+  LoopEditPatch,
+  'adaptive' | 'budget' | 'checkpoints' | 'flowQueries' | 'handoff' | 'referee'
+>
 
 export function hasRubric(adaptive: AdaptiveLoopConfig | null | undefined): boolean {
   const objective = adaptive?.objective
@@ -26,7 +37,7 @@ export function hasRubric(adaptive: AdaptiveLoopConfig | null | undefined): bool
 
 /** The first thing `settings` needs that the host doesn't have; an older host rejects the key. */
 export function missingLoopSettingCapability(
-  settings: Pick<LoopEditPatch, 'adaptive' | 'budget' | 'checkpoints'>,
+  settings: LoopSettingsByCapability,
   capabilities: readonly string[]
 ): LoopSettingCapability | null {
   const needed: LoopSettingCapability[] = [
@@ -36,7 +47,10 @@ export function missingLoopSettingCapability(
     ...(hasRubric(settings.adaptive) ? [LOOPS_RUBRIC_RUNTIME_CAPABILITY] : []),
     ...(tradeoffMetrics(settings.adaptive?.objective).length > 0
       ? [LOOPS_TRADEOFFS_RUNTIME_CAPABILITY]
-      : [])
+      : []),
+    ...(settings.handoff === undefined ? [] : [LOOPS_HANDOFF_RUNTIME_CAPABILITY]),
+    ...(settings.referee === undefined ? [] : [LOOPS_REFEREE_RUNTIME_CAPABILITY]),
+    ...(settings.flowQueries === undefined ? [] : [LOOPS_FLOW_QUERIES_RUNTIME_CAPABILITY])
   ]
   return needed.find((capability) => !capabilities.includes(capability)) ?? null
 }

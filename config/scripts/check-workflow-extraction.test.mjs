@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { runProcess } from '@quirky/process-host'
 import { afterEach, expect, it } from 'vitest'
+import { assessPluginPrivateAccess } from './plugin-private-access.mjs'
 
 const script = join(import.meta.dirname, 'check-workflow-extraction.mjs')
 const fixtures = []
@@ -130,4 +131,115 @@ it('allows third-party trackers and checks untracked packaged outputs for local 
   expect(leak.stderr).toContain('out/renderer/menu.js')
   expect(leak.stderr).toContain('out/shared/table.js')
   expect(leak.stderr).toContain('out/mobile-web/client.js')
+})
+
+const pluginPackage = (id, files) => ({
+  [`plugins/${id}/quirky-plugin.json`]: JSON.stringify({
+    id,
+    capabilities: [{ kind: 'profile:own' }]
+  }),
+  ...files
+})
+const twoPlugins = {
+  ...pluginPackage('issues', {
+    'plugins/issues/src/profile.ts': "open(join(directory, 'records.db'))"
+  }),
+  ...pluginPackage('pipelines', {
+    'plugins/pipelines/src/runs.ts': "open(join(directory, 'pipelines.db'))"
+  })
+}
+
+it.each([
+  [
+    'another plugin',
+    'plugins/issues/src/start.ts',
+    "import type { Run } from '../../pipelines/src/runs'"
+  ],
+  [
+    "a plugin's test",
+    'plugins/issues/src/start.test.ts',
+    "vi.mock(import('../../pipelines/src/runs'))"
+  ],
+  ['the host', 'src/main/runs.ts', "export { runs } from '../../plugins/pipelines/src/runs'"],
+  ['the phone', 'mobile/src/runs.ts', "require('../../plugins/pipelines/src/runs')"]
+])('refuses an import of plugin source from %s', async (_consumer, file, text) => {
+  const { check } = await repository({ ...twoPlugins, [file]: text })
+  const refused = await check()
+  expect(refused.code).not.toBe(0)
+  expect(refused.stderr).toContain(`${file}: plugins/pipelines is private`)
+})
+
+it.each([
+  ['a plugin', 'plugins/issues/src/start.ts', '../../../src/shared/manifest'],
+  ['an example', 'examples/plugins/usage/src/worker.ts', '../../../../src/shared/manifest']
+])('refuses an import of host source from %s', async (_consumer, file, specifier) => {
+  const { check } = await repository({
+    ...twoPlugins,
+    [file]: `import type { Manifest } from '${specifier}'`
+  })
+  const refused = await check()
+  expect(refused.code).not.toBe(0)
+  expect(refused.stderr).toContain(`${file}: src is private`)
+})
+
+it.each([
+  ['its file', 'src/main/usage.ts', "open(join(profile, 'pipelines.db'))"],
+  [
+    'its folder',
+    'examples/plugins/usage/src/worker.ts',
+    "readdir(join(profile, 'plugin-data', 'quirky.pipelines'))"
+  ],
+  [
+    'a neighbouring folder',
+    'plugins/issues/src/usage.ts',
+    'readdir(`${directory}/../quirky.pipelines`)'
+  ]
+])('refuses a read of a private store by %s', async (_way, file, text) => {
+  const { check } = await repository({ ...twoPlugins, [file]: text })
+  const refused = await check()
+  expect(refused.code).not.toBe(0)
+  expect(refused.stderr).toContain(`${file}: the pipelines store is private`)
+})
+
+it('allows the SDK, versioned requests, a plugin on its own files and host integration tests', async () => {
+  const { check } = await repository({
+    ...twoPlugins,
+    'plugins/issues/src/start.ts': `import { definePlugin } from '@quirky/plugin-sdk'
+      import { records } from './profile'
+      context.requests.send({ pluginKey: 'quirky.pipelines', name: 'runs.start', version: 1 })`,
+    'src/main/runs.test.ts': `import { runs } from '../../plugins/pipelines/src/runs'
+      open('pipelines.db')`
+  })
+  const allowed = await check()
+  expect(allowed.code, allowed.stderr).toBe(0)
+})
+
+it('makes a plugin with private storage name its store', async () => {
+  const { check, write } = await repository({
+    ...twoPlugins,
+    ...pluginPackage('notes', { 'plugins/notes/src/store.ts': "open('notes.db')" })
+  })
+  expect((await check()).stderr).toContain('plugins/notes: name its private store')
+  write('plugins/pipelines/src/runs.ts', "open(join(directory, 'runs.db'))")
+  expect((await check()).stderr).toContain(
+    'plugins/pipelines: PLUGIN_STORES names pipelines.db, which it never opens'
+  )
+})
+
+it('scopes an exception to one file and plugin, and drops it with the access it excuses', () => {
+  const file = 'src/main/import.ts'
+  const read = "open('pipelines.db')"
+  const exception = { file, plugin: 'pipelines', reason: 'Old rows', until: 'runs.import@1' }
+  const assess = (files, exceptions) =>
+    assessPluginPrivateAccess(new Map(Object.entries(files)), new Map(), { exceptions })
+  expect(assess({ [file]: read }, [exception])).toEqual([])
+  expect(assess({ [file]: read, 'src/main/other.ts': read }, [exception])).toEqual([
+    'src/main/other.ts: the pipelines store is private; use its versioned requests'
+  ])
+  expect(assess({ [file]: '' }, [exception])).toEqual([
+    `${file}: remove the unused pipelines exception`
+  ])
+  expect(assess({ [file]: read }, [{ ...exception, until: '' }])).toEqual([
+    `${file}: the pipelines exception needs a reason and an end`
+  ])
 })

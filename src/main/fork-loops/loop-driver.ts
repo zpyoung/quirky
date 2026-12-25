@@ -1,4 +1,3 @@
-import { queueClaimKey } from '../../shared/fork-loops/adaptive-evidence-groups'
 import { decideNext, type LoopAction } from '../../shared/fork-loops/loop-decision'
 import { ADAPTIVE_PAUSE_DETAIL_TEXT } from '../../shared/fork-loops/adaptive-loop-text'
 import type { BudgetPause } from '../../shared/fork-loops/loop-budget-allocation'
@@ -9,22 +8,16 @@ import type {
   NeedsYouReason,
   PauseReason
 } from '../../shared/fork-loops/loop-types'
-import { abortableSleep, errorMessage, nextIterationSlot } from './loop-agent-session'
-import type { QueueItem, StoredLoop, LoopPatch } from './loop-database'
-import { readDecisionInput, readHistory } from './loop-decision-input'
+import { abortableSleep, errorMessage } from './loop-agent-session'
+import type { StoredLoop, LoopPatch } from './loop-database'
+import { readDecisionInput } from './loop-decision-input'
 import { LoopDriverPayment } from './loop-driver-payment'
-import type { IterationContext, LoopDriverDeps } from './loop-driver-types'
-import { endIteration } from './loop-iteration-end'
-import { openIterationPane } from './loop-iteration-pane'
-import {
-  deliverIterationPrompt,
-  unsentOutcome,
-  type IterationOutcome
-} from './loop-iteration-prompt'
+import type { LoopDriverDeps } from './loop-driver-types'
+import { LAUNCHED_SESSION, type HandoffHeld, type LoopSessionUse } from './loop-iteration-handoff'
+import { runIteration, type IterationRequest } from './loop-iteration-run'
 import { LoopObjectiveRunner, type Attempt } from './loop-objective-runner'
 import { pauseNotice } from './loop-pause-notice'
 import { LoopPromptHold } from './loop-prompt-hold'
-import { claimQueueItem } from './loop-queue-claim'
 
 export type * from './loop-driver-types'
 
@@ -42,8 +35,13 @@ export class LoopDriver {
   private stopRequested: 'after-iteration' | 'now' | null = null
   private latest: IterationEvidence | null = null
   private latestDone: LoopConfig['done'] | null = null
-  /** `starting` until a just-launched agent shows its composer, `used` once it took a prompt. */
-  private session: 'starting' | 'unused' | 'unconfirmed' | 'used' = 'unused'
+  private readonly session: LoopSessionUse = {
+    starting: false,
+    used: false,
+    preambleSent: false,
+    untouched: false,
+    settledHere: null
+  }
   private iteration: { n: number; startedAt: number; phase: IterationPhase } | null = null
   private runningSince: number | null = null
   private unverifiableSinceMs: number | null = null
@@ -101,7 +99,7 @@ export class LoopDriver {
       return
     }
     if (options.paneJustLaunched) {
-      this.session = 'starting'
+      this.session.starting = true
     }
     this.running = true
     this.runningSince = this.now()
@@ -121,6 +119,8 @@ export class LoopDriver {
     this.stopRequested = null
     this.latest = null
     this.latestDone = null
+    // the workspace was unwatched while the loop was paused
+    this.session.settledHere = null
     this.start({ reviewed })
   }
 
@@ -158,7 +158,7 @@ export class LoopDriver {
       return false
     }
     const pending = launch().then(() => {
-      this.session = 'starting'
+      Object.assign(this.session, LAUNCHED_SESSION)
       this.payment.paneReplaced()
     })
     this.reopening = pending.catch(() => undefined)
@@ -206,11 +206,19 @@ export class LoopDriver {
       this.syncHold(action)
       switch (action.kind) {
         case 'start-iteration':
-          await this.runIteration(action.freshSession, action.promptSource, false)
+        case 'retry-crashed': {
+          const held = await this.runIteration({
+            freshSession: action.freshSession,
+            source: action.kind === 'start-iteration' ? action.promptSource : 'repeat',
+            isRetry: action.kind === 'retry-crashed'
+          })
+          // a stop that came in meanwhile is decided on instead
+          if (held && !this.disposed && this.stopRequested === null) {
+            this.pause('handoff', held.held)
+            return
+          }
           break
-        case 'retry-crashed':
-          await this.runIteration(true, 'repeat', true)
-          break
+        }
         case 'wait':
           await this.waitFor(action)
           break
@@ -254,19 +262,6 @@ export class LoopDriver {
       requested: { userPaused: this.userPaused, stopRequested: this.stopRequested },
       now: this.now()
     })
-  }
-
-  /** How every wait on the loop's pane ends, polls and reports. */
-  private paneWatch() {
-    return {
-      runtime: this.deps.runtime,
-      signal: this.abort.signal,
-      pollMs: this.deps.pollMs,
-      sleep: this.deps.sleep,
-      onPhase: (phase: IterationPhase) => this.commit({}, phase),
-      onHoldStart: () => this.startHold(),
-      onHoldEnd: () => this.endHold()
-    }
   }
 
   private renewAbort(): AbortSignal {
@@ -405,157 +400,42 @@ export class LoopDriver {
     this.commit({ state: 'running' }, phase)
   }
 
-  private async runIteration(
-    freshSession: boolean,
-    source: 'repeat' | { queueItemId: string },
-    isRetry: boolean
-  ): Promise<void> {
-    const { store } = this.deps
-    let loop = this.row()
-    const { n, attempt, reRun } = nextIterationSlot(store, this.loopId, loop, isRetry)
-    if (!this.payment.reserve(loop, { n, attempt }, isRetry, this.latest !== null)) {
-      return
-    }
-    // claimed before the first await so a queue edit cannot land between the decision and the claim
-    const item = claimQueueItem(store, this.loopId, source, isRetry || reRun)
-    if (loop.config.promptSource.kind === 'queue' && item === null) {
-      this.payment.letGo()
-      await (this.deps.sleep ?? abortableSleep)(this.deps.pollMs ?? 1000, this.wake.signal)
-      return
-    }
-    await this.reopening
-    if (this.disposed) {
-      return
-    }
-    loop = this.row()
-    const startedAt = this.now()
-    store.insertIteration(this.loopId, {
-      n,
-      attempt,
-      promptSent: '',
-      startedAt,
-      queueClaim: item && queueClaimKey(item)
-    })
-    this.renewAbort()
-    this.iteration = { n, startedAt, phase: 'sending' }
-    this.accrue()
-    this.commit({})
-    const targets = await this.deps.targets(loop.worktreeId).catch(() => null)
-    const ctx: IterationContext = {
-      n,
-      attempt,
-      startedAt,
-      loop,
-      targets,
-      before: null,
-      usageBefore: null,
-      error: null,
-      objectiveStatus: [...this.objective.workerStatus(), ...this.payment.claimsRequest()]
-    }
-
-    const opened = await openIterationPane({
-      ctx,
-      mustReplace:
-        isRetry || (freshSession && (this.session === 'used' || this.session === 'unconfirmed')),
-      isStarting: this.session === 'starting',
-      watch: {
-        ...this.paneWatch(),
-        timeoutMs: this.payment.startupTimeMs(),
-        now: this.now,
-        onBlocked: (reason) => this.enterNeedsYou(reason),
-        onUnblocked: () => this.leaveNeedsYou('sending')
-      },
-      commit: (patch, phase) => this.commit(patch, phase),
-      onReplaced: () => {
-        this.session = 'starting'
-        this.payment.paneReplaced()
-      }
-    })
-    if (opened.kind === 'ended') {
-      return this.endIteration(ctx, opened.outcome, opened.failure)
-    }
-    const { pane } = opened
-    if (this.session === 'starting') {
-      this.session = 'unused'
-    }
-
-    const freshForUsage = this.session === 'unused'
-    const delivery = await deliverIterationPrompt({
-      deps: this.deps,
-      ctx,
-      item,
-      pane,
-      includePreamble: this.session !== 'used',
-      history: () => readHistory(this.deps, this.loopId),
-      stopped: () => this.disposed,
-      payment: this.payment.promptPayment(ctx),
-      onSending: () => this.objective.iterationSending(ctx),
-      ...this.paneWatch(),
-      onNeedsYou: () => this.enterNeedsYou('interactive-prompt'),
-      onResumed: (phase) => this.leaveNeedsYou(phase)
-    })
-    if (delivery.kind === 'refused') {
-      this.objective.promptNotSent(ctx)
-      return this.payment.promptRefused(delivery.pause)
-    }
-    if (delivery.kind !== 'sent') {
-      if (delivery.kind === 'unconfirmed') {
-        this.payment.promptSent()
-        // the prompt may be running, so a fresh-session policy must relaunch on resume
-        if (this.session !== 'used') {
-          this.session = 'unconfirmed'
-        }
-      }
-      const failure = delivery.kind === 'aborted' ? undefined : delivery.message
-      return this.endIteration(ctx, unsentOutcome(delivery), failure)
-    }
-    this.payment.promptSent()
-    this.session = 'used'
-    this.commit({}, 'working')
-
-    const settlement = await this.payment.observe({
-      observer: this.deps.observer,
-      pane,
-      paneKey: () => this.row().paneKey ?? ctx.loop.paneKey ?? '',
-      sentAt: delivery.sentAt,
-      ...this.paneWatch(),
-      onNeedsYou: (reason) => this.enterNeedsYou(reason),
-      onResumed: () => this.leaveNeedsYou('working')
-    })
-    if (this.disposed) {
-      return
-    }
-    if (freshForUsage && !ctx.usageBefore) {
-      ctx.usageBefore = { providerSessionId: '', costUsd: 0, totalTokens: 0 }
-    }
-    await this.endIteration(ctx, settlement, undefined, pane.handle, item)
-  }
-
-  private endIteration(
-    ctx: IterationContext,
-    settlement: IterationOutcome,
-    failure?: string,
-    paneHandle?: string,
-    item: QueueItem | null = null
-  ): Promise<void> {
-    return endIteration(
+  private runIteration(request: IterationRequest): Promise<void | HandoffHeld> {
+    return runIteration(
       {
+        loopId: this.loopId,
         deps: this.deps,
         payment: this.payment,
+        hasLatest: () => this.latest !== null,
         objective: this.objective,
-        signal: this.abort.signal,
+        session: this.session,
         disposed: () => this.disposed,
         stopsNow: () => this.stopRequested === 'now',
         now: this.now,
         row: () => this.row(),
         accrue: () => this.accrue(),
         commit: (patch, phase) => this.commit(patch, phase),
+        reopened: async () => {
+          await this.reopening
+        },
+        idle: () => (this.deps.sleep ?? abortableSleep)(this.deps.pollMs ?? 1000, this.wake.signal),
+        begin: (iteration) => {
+          const signal = this.renewAbort()
+          this.iteration = { ...iteration, phase: 'sending' }
+          this.accrue()
+          this.commit({})
+          return signal
+        },
+        startHold: () => this.startHold(),
+        endHold: () => this.endHold(),
+        enterNeedsYou: (reason) => this.enterNeedsYou(reason),
+        leaveNeedsYou: (phase) => this.leaveNeedsYou(phase),
         judgeNext: (latest, done) => {
           this.latest = latest
           this.latestDone = done
         }
       },
-      { ctx, settlement, failure, paneHandle, item }
+      request
     )
   }
 }

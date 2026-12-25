@@ -24,6 +24,7 @@ import {
   sourceSnapshotOpenResult,
   sourceSnapshotReadResult
 } from '../../shared/plugins/source-snapshots'
+import { PinnedSourceTrees } from './pinned-source-trees'
 import { authorizeSource } from './plugin-source-identity'
 import type { ResolvedSnapshotWorkspace } from './plugin-source-snapshots'
 import { PluginWorkflows } from './plugin-workflows'
@@ -77,12 +78,22 @@ const manifestInput = {
   version: '1.0.0',
   main: 'worker.mjs',
   engines: { quirky: '>=1.0.0' },
-  requires: { commands: 1, projects: 1, invocation: 1, sourceSnapshots: 1 },
+  requires: {
+    commands: 1,
+    projects: 1,
+    invocation: 1,
+    sourceSnapshots: 1,
+    'sourceSnapshots.pinned': 1
+  },
   capabilities: [{ kind: 'projects:read' }, { kind: 'sourceSnapshots:read' }],
   contributes: { commands: [{ id: 'read', title: 'Read', internal: true }] }
 }
 
-function sourcePlugin(id: string, projectScopes: string[]) {
+function sourcePlugin(
+  id: string,
+  projectScopes: string[],
+  requires: Record<string, number> = manifestInput.requires
+) {
   const pluginKey = `lab.${id}`
   const plugin = authorizeSource(
     {
@@ -92,7 +103,7 @@ function sourcePlugin(id: string, projectScopes: string[]) {
       contentHash: 'a'.repeat(64),
       consentFingerprint: 'c'.repeat(64),
       generation: 'gen-1',
-      manifest: pluginManifestSchema.parse({ ...manifestInput, id })
+      manifest: pluginManifestSchema.parse({ ...manifestInput, id, requires })
     },
     'installed',
     { projectGrants: { [pluginKey]: projectScopes } }
@@ -195,6 +206,7 @@ async function sourceHost() {
     'lab.rival': [PROJECT, FOLDER]
   }
   const hooks = { resolve: async () => {}, approve: () => true }
+  const pinnedTrees = new PinnedSourceTrees()
   const workflows = new PluginWorkflows(
     join(directory, 'profile'),
     undefined,
@@ -215,7 +227,8 @@ async function sourceHost() {
         resolveWorkspace: async (workspaceId) => {
           await hooks.resolve()
           return workspaces.get(workspaceId) ?? null
-        }
+        },
+        pinnedTrees
       }
     }
   )
@@ -232,6 +245,7 @@ async function sourceHost() {
     catalog,
     grants,
     hooks,
+    pinnedTrees,
     workflows,
     plugin,
     reader: readsAs(plugin, workflows),
@@ -259,6 +273,14 @@ it.each([
     'the permission without an authenticated caller',
     { requires: { commands: 1, projects: 1, sourceSnapshots: 1 } },
     'sourceSnapshots requires'
+  ],
+  [
+    'pinned trees without the contract they extend',
+    {
+      requires: { commands: 1, projects: 1, invocation: 1, 'sourceSnapshots.pinned': 1 },
+      capabilities: [{ kind: 'projects:read' }]
+    },
+    'sourceSnapshots.pinned@1 requires sourceSnapshots@1'
   ]
 ])('refuses a manifest with %s', (_name, change, message) => {
   const parsed = pluginManifestSchema.safeParse({ ...manifestInput, ...change })
@@ -710,6 +732,104 @@ describe('changes and endings', () => {
     expect(existsSync(marker)).toBe(false)
     expect(await readFile(index)).toEqual(before)
     expect(await readFile(join(host.main, 'src/app.ts'), 'utf8')).toBe('one\ntwo\nthree\n')
+  })
+})
+
+describe('trees the host pinned', () => {
+  const pinned = (pin: string, input: Record<string, unknown> = {}) => ({
+    operationId: 'pinned',
+    tree: 'pinned',
+    pin,
+    ...input
+  })
+
+  it('reads a tree that no commit names, whatever HEAD and the disk do afterwards', async () => {
+    await writeTree(host.main, { 'src/app.ts': 'as the turn left it\n', '.env': 'TOKEN=1\n' })
+    await git(host.main, 'add', '.')
+    const tree = await git(host.main, 'write-tree')
+    await git(host.main, 'reset', '--hard')
+    const pin = host.pinnedTrees.pin({ projectKey: PROJECT, workspaceId: MAIN, tree })
+    const before = await opened(host.reader, pinned(pin))
+    await writeTree(host.main, { 'src/app.ts': 'later\n' })
+    await git(host.main, 'commit', '-am', 'later')
+
+    expect(await host.reader.read(before.handle, 'src/app.ts')).toMatchObject({
+      text: 'as the turn left it\n'
+    })
+    expect(before.coverage.omitted.secret).toBe(1)
+    const after = await opened(host.reader, pinned(pin, { operationId: 'again' }))
+    expect(after.source).toEqual({
+      ...before.source,
+      tree: 'pinned',
+      headCommit: null,
+      baseCommit: null
+    })
+  })
+
+  it('reads only the part of the tree below a folder workspace', async () => {
+    const nested = join(host.main, 'src')
+    host.workspaces.set(FOLDER, { kind: 'folder', path: nested, remote: false })
+    const tree = await git(host.main, 'rev-parse', 'HEAD^{tree}')
+    const pin = host.pinnedTrees.pin({ projectKey: FOLDER, workspaceId: FOLDER, tree })
+    const { handle } = await opened(
+      host.reader,
+      pinned(pin, { projectKey: FOLDER, workspaceId: FOLDER })
+    )
+    expect(await pathsOf(host.reader, handle, FOLDER)).toEqual(['app.ts'])
+  })
+
+  it('reads a tree of a repository inside the workspace by its paths from the workspace', async () => {
+    const nested = join(host.folder, 'app')
+    await writeTree(nested, { 'src/app.ts': 'nested\n', '.env': 'TOKEN=1\n' })
+    await git(nested, 'init')
+    await git(nested, 'add', '.')
+    const tree = await git(nested, 'write-tree')
+    const owner = { projectKey: FOLDER, workspaceId: FOLDER }
+    const pin = host.pinnedTrees.pin({ ...owner, tree, repository: 'app' })
+    const { handle, coverage } = await opened(
+      host.reader,
+      pinned(pin, { ...owner, select: { kind: 'tree', within: 'app' } })
+    )
+    expect(coverage).toMatchObject({ state: 'complete', omitted: { secret: 1 } })
+    expect(await pathsOf(host.reader, handle, FOLDER)).toEqual(['app/src/app.ts'])
+    expect(await host.reader.read(handle, 'app/src/app.ts', { projectKey: FOLDER })).toMatchObject({
+      status: 'ok',
+      text: 'nested\n'
+    })
+
+    await rm(nested, { recursive: true })
+    expect(await host.reader.open(pinned(pin, { ...owner, operationId: 'gone' }))).toEqual({
+      status: 'unavailable',
+      reason: 'pin_unavailable'
+    })
+  })
+
+  it('answers alike for a pin of another workspace, an invented one and a removed tree', async () => {
+    const tree = await git(host.main, 'rev-parse', 'HEAD^{tree}')
+    const elsewhere = { projectKey: PROJECT, workspaceId: SIBLING }
+    const pins = [
+      host.pinnedTrees.pin({ ...elsewhere, tree }),
+      'a'.repeat(64),
+      host.pinnedTrees.pin({ projectKey: PROJECT, workspaceId: MAIN, tree: 'b'.repeat(40) })
+    ]
+    for (const pin of pins) {
+      expect(await host.reader.open(pinned(pin))).toEqual({
+        status: 'unavailable',
+        reason: 'pin_unavailable'
+      })
+    }
+  })
+
+  it('serves no pin to a plugin that did not ask for the contract', async () => {
+    const { 'sourceSnapshots.pinned': _, ...requires } = manifestInput.requires
+    host.grants['lab.older'] = [PROJECT]
+    const older = sourcePlugin('older', [PROJECT], requires)
+    host.workflows.reconcile([host.plugin, older])
+    const tree = await git(host.main, 'rev-parse', 'HEAD^{tree}')
+    const pin = host.pinnedTrees.pin({ projectKey: PROJECT, workspaceId: MAIN, tree })
+    await expect(readsAs(older, host.workflows).open(pinned(pin))).rejects.toThrow(
+      'unsupported_contract'
+    )
   })
 })
 

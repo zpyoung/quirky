@@ -2,7 +2,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { translate } from '@/i18n/i18n'
 import type { AdaptiveLoopConfig } from '../../../../shared/fork-loops/adaptive-objective'
 import type { LoopConfig } from '../../../../shared/fork-loops/loop-types'
-import { SelectField, TextField } from '../LoopSetupAdvancedFields'
+import { SelectField, TextField } from '../LoopLabeledFields'
 import {
   canProveQueueItems,
   draftLines,

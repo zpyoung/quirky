@@ -461,6 +461,12 @@
     ],
     "provides": [
       {
+        "name": "captures.resolve",
+        "version": 1,
+        "handler": "export.capture",
+        "consumers": ["quirky.project-resources"]
+      },
+      {
         "name": "lookup",
         "version": 1,
         "handler": "export.lookup",
@@ -469,7 +475,8 @@
           "quirky.pipelines",
           "quirky.consult",
           "quirky.automations",
-          "quirky.tracker"
+          "quirky.tracker",
+          "quirky.evaluations"
         ]
       },
       {

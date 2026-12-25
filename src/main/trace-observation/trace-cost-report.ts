@@ -16,6 +16,7 @@ import {
   type TraceTokenKind,
   type TraceTokenSum
 } from '../../shared/trace-cost'
+import { endsPartlyCollectedTurn } from './collected-trace-events'
 import { cacheReuse } from './trace-cache-reuse'
 import { requestLedger, type LedgerRequest } from './trace-request-ledger'
 import { repeatedReads } from './trace-repeated-reads'
@@ -227,6 +228,7 @@ export function traceCostReport(
       sameStartTokens
     }
   })
+  const work = [...ledger.work.values()].map((held) => held.map(({ event }) => event))
   const groups = <Name>(nameOf: (request: TraceRequest) => Name) => groupedSpend(requests, nameOf)
   return {
     total: spendOf(requests),
@@ -246,11 +248,10 @@ export function traceCostReport(
       .toReversed(),
     requests: requests.slice(-TRACE_COST_LISTED).toReversed(),
     cache: cacheSums(requests),
-    repeatedReads: repeatedReads(
-      [...ledger.work.values()].map((work) => work.map(({ event }) => event))
-    ),
+    repeatedReads: repeatedReads(work),
     childrenNotReported: ledger.childrenNotReported,
     childTotalsLeftOut: ledger.childTotalsLeftOut,
+    turnsPartlyCollected: work.flat().filter(endsPartlyCollectedTurn).length,
     replays: ledger.replays
   }
 }

@@ -7,6 +7,7 @@ import {
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import type { LoopCaller } from './loop-caller'
 import { LoopDatabase } from './loop-database'
+import { LoopHandoffRecords } from './loop-handoff-records'
 import {
   createLoopOwnerDecisions,
   proposeLoopDecision,
@@ -72,6 +73,7 @@ function openHost({
     driverDeps: {
       observer: { observeIteration: vi.fn(async () => ({ kind: 'unverifiable' as const })) },
       inputAttribution: { noteLoopWrite: vi.fn(), userIdleFor: () => true },
+      handoffs: { records: new LoopHandoffRecords(database) },
       tools: {
         snapshotTree: async () => null,
         diffTrees: async () => ({ added: 0, removed: 0, files: [] }),
@@ -179,11 +181,12 @@ describe('loop owner decisions', () => {
     expect(snapshotOf(host)?.state).toBe('paused')
   })
 
-  it('withdraws the proposal when a setting changes, but not when only the name does', async () => {
+  it('withdraws the proposal when a setting changes, but not when only the name or nothing does', async () => {
     propose()
     const host = openHost()
 
     await host.service.edit(LOOP, { name: 'Renamed' })
+    await host.service.edit(LOOP, { flowQueries: false })
     expect(snapshotOf(host)?.ownerDecisions?.pending?.id).toBe(DECISION)
 
     await host.service.edit(LOOP, { caps: { maxIterations: 20 } })

@@ -29,7 +29,7 @@ as process success, because refusals and indeterminate outcomes are returned as 
 QUIRKY heimdall list [--kind objective|hosted-review] [--worktree <selector>] [--json]
 QUIRKY heimdall show <watcherId> [--json]
 QUIRKY heimdall objective <watcherId> [--json]
-QUIRKY heimdall requirements <watcherId> [--revision <n>] [--source <sourceId>] [--json]
+QUIRKY heimdall requirements <watcherId> [--revision <n>] [--source <sourceId>] [--evidence <evidenceId>] [--json]
 QUIRKY heimdall debug <watcherId> [--out <path>] [--json]
 ```
 
@@ -42,7 +42,12 @@ QUIRKY heimdall debug <watcherId> [--out <path>] [--json]
   `hosted-review` watcher. When the objective tracks requirements it also shows planning coverage:
   which approved requirements have a task, which do not, and any proposal waiting for approval.
   Coverage is not proof that a task met a requirement, and `unsupported` means it was not checked.
-- `requirements` reads the approved wording and sources, from the latest revision or an older one.
+  Verified coverage is counted apart: `met`, `partial`, `missing` or `unverified`, as an independent
+  review of the integrated workspace found it. A verdict whose files changed reads as `unverified`.
+  A `partial` or `missing` requirement gets one correction by itself; after that, approving the open
+  repair allows one more, and it lists what was already tried.
+- `requirements` reads the approved wording and sources, from the latest revision or an older one,
+  with the current verdicts. `--evidence` opens the record behind one of them.
 - `debug` returns the bounded debug report as JSON even without `--json`; `--out` also writes that
   report to a path on the machine running the CLI. Review preserved paths and free-text details
   before sharing the report.
@@ -176,9 +181,17 @@ Objective-specific options:
   or `integrator`.
 - Repeatable `--gate <name>=<command>` adds a check with a default timeout of 1,800 seconds.
 - `--no-lanes` disables objective task lanes.
+- `--flow-queries` gives planners a way to ask the Code Intelligence plugin about a code path, and gives
+  plan reviewers, reviewers and integrators a few cited lines: what depends on the planned files, or what
+  the source says changed since the first lane started. It is evidence only. No gate, verdict or landing
+  uses it, workers that write don't get it, and it never builds an index. When it isn't available, the
+  prompt says why. It needs a runtime that advertises `heimdall.objective-flow-queries.v1`.
 - `--requirements advisory|enforced` derives requirements from the brief and imported plan. Planning
   waits until the user approves them. `advisory` reports requirements without a task; `enforced` also
   holds the plan and landing. Omit it unless the user wants this.
+- `--runtime-dependencies` lets a worker that needs another task's result save its edits, free its slot
+  and be continued once that result is applied. A `resume-suspended-task` escalation asks the user
+  whether to continue without it. Omit it unless the user wants this.
 
 Defaults match the objective enrollment form: `standard` tier, `files-on-disk` landing bar, maximum
 concurrency 3, lanes enabled, whole-workspace territory (`**`), no preselected role agents or gates,

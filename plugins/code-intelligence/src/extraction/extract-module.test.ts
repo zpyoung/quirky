@@ -264,3 +264,47 @@ it('sees that a member became optional, read-only or protected', () => {
   }
   expect(changedSignatures(field('size'), field('public size'))).toEqual([])
 })
+
+it('keeps what decides how a failed call ends', () => {
+  const facts = extractModule(
+    `export async function run(ids, operationId) {
+      void log(ids)
+      ready && start({ operationId })
+      const kept = load().catch(() => null)
+      each: for (const id of ids) {
+        for (let at = 0; at < 3; at += 1) {
+          if (await send(id)) break
+          continue each
+        }
+      }
+      await load().then(done, undefined)
+    }`,
+    'ts'
+  )
+  expect(moduleFactsSchema.parse(facts)).toEqual(facts)
+  const labelled = facts.calls.map(({ target, dropped, onRejected, repeatKey }) => [
+    target.members.at(-1),
+    dropped,
+    onRejected?.to,
+    repeatKey
+  ])
+  expect(labelled).toEqual([
+    ['log', true, undefined, undefined],
+    ['start', true, undefined, 'operationId'],
+    ['load', undefined, undefined, undefined],
+    ['catch', undefined, 'symbol', undefined],
+    ['send', undefined, undefined, undefined],
+    ['load', undefined, undefined, undefined],
+    ['then', undefined, undefined, undefined]
+  ])
+  expect(facts.jumps.map(({ kind, labelled: named }) => [kind, named])).toEqual([
+    ['break', undefined],
+    ['continue', true]
+  ])
+  expect(
+    facts.guards.filter(({ kind }) => kind === 'loop').map(({ each, counted }) => [each, counted])
+  ).toEqual([
+    [true, undefined],
+    [undefined, true]
+  ])
+})

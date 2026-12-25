@@ -11,7 +11,9 @@ import type { WorkstreamsDb } from '../store/workstreams-db'
 import { renewHostLease } from './scope-lease-ops'
 import type { ScopeProviderPorts } from './scope-provider'
 import {
+  liveWorkers,
   markWorkersStopped,
+  noteWorkerStopAsked,
   oweWorkerStop,
   requestWorkerStop,
   settleOwedWorkerStop,
@@ -105,7 +107,7 @@ export async function startScopeWorker(
     await endEarlierOneOffWorkers(deps, projectKey, ws, params.operationId)
   }
   const current = db.getWorkstream(projectKey, ws.id) ?? ws
-  if (current.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt).length >= ws.workerCap) {
+  if (liveWorkers(current).length >= ws.workerCap) {
     return nothingStarted(
       'worker_limit_reached',
       `Worker limit (${ws.workerCap}) reached for scope ${ws.id}.`
@@ -246,13 +248,14 @@ async function endEarlierOneOffWorkers(
   ws: WorkstreamRecord,
   operationId: string
 ): Promise<void> {
-  const live = ws.sessions.filter((s) => s.role === 'worker' && !s.stoppedAt)
+  const live = liveWorkers(ws)
   const toEnd = live.slice(0, Math.max(0, live.length - ws.workerCap + 1))
   if (toEnd.length === 0) {
     return
   }
   for (const session of toEnd) {
     if (ports.sessions) {
+      noteWorkerStopAsked(db, projectKey, session.sessionId, nowMs())
       await requestWorkerStop(ports.sessions, {
         operationId: `scope-worker-handover:${operationId}:${session.sessionId}`,
         projectKey,

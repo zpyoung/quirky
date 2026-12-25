@@ -51,6 +51,7 @@ const workingEnv: ChatTurnEnv = { ...env, isWorking: true }
 function show({
   paths,
   undo,
+  status = 'modified',
   review = {},
   isOlderHost = false,
   isWorking = false,
@@ -58,6 +59,7 @@ function show({
 }: {
   paths: string[]
   undo: TurnUndoCardFile[]
+  status?: 'added' | 'modified'
   review?: Partial<TurnChangesReview>
   isOlderHost?: boolean
   isWorking?: boolean
@@ -81,7 +83,7 @@ function show({
       kind: 'turn-changes' as const,
       turnId: 'turn',
       source: 'git-tree' as const,
-      files: paths.map((path) => ({ path, status: 'modified' as const, added: 2, removed: 1 })),
+      files: paths.map((path) => ({ path, status, added: 2, removed: 1 })),
       review: {
         commandRan: false,
         otherWriters: [],
@@ -248,6 +250,49 @@ describe('a turn’s card where Pi’s edits can be undone', () => {
     })
     expect(await screen.findByText("Pi's edits to 1 file are undone.")).toBeInTheDocument()
     expect(screen.queryByText(waiting)).toBeNull()
+  })
+
+  it('offers no Undo for what was already reverted, and says when that is all of it', async () => {
+    const paths = ['src/a.ts', 'src/b.ts', 'src/c.ts']
+    const created = { paths, undo: paths.map(proven), status: 'added' as const }
+    const all = 'All changes were reverted.'
+    show({ ...created, review: { reverted: ['src/a.ts'] } })
+    expect(await screen.findByRole('button', { name: 'Undo all' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Undo in src/a.ts' })).toBeNull()
+    expect(screen.queryByText(all)).toBeNull()
+
+    cleanup()
+    show({ ...created, review: { reverted: paths } })
+    expect(await screen.findByRole('region', { name: 'Edited by Pi' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull()
+    expect(screen.getByText(all)).toBeInTheDocument()
+
+    cleanup()
+    const [first, ...rest] = paths
+    show({
+      ...created,
+      undo: [{ path: first!, state: 'undone' }, ...rest.map(proven)],
+      review: { reverted: paths }
+    })
+    expect(await screen.findByText("Pi's edits are undone in 1 of 3 files.")).toBeInTheDocument()
+    expect(screen.queryByText(all)).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull()
+  })
+
+  it('gives the focus back to the button that was pressed', async () => {
+    const files: TurnUndoPreviewFile[] = [{ path: 'src/a.ts', outcome: 'undo' }]
+    show({ paths: ['src/a.ts'], undo: [proven('src/a.ts')], answers: [preview(files)] })
+    const undo = await screen.findByRole('button', { name: 'Undo' })
+    undo.focus()
+    fireEvent.click(undo)
+    expect(undo).toHaveAttribute('aria-disabled', 'true')
+    expect(undo).toHaveFocus()
+    fireEvent.click(undo)
+
+    const dialog = within(await screen.findByRole('dialog'))
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(undo).toHaveFocus())
+    expect(fakeHost.calls('agentSession.turnUndoPreview')).toHaveLength(1)
   })
 
   it('says why no file of the turn can be undone', async () => {

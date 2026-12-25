@@ -3,6 +3,9 @@ import { createChatFeed } from './chat-feed.mjs'
 import { openDurableSession } from './durable-session.mjs'
 import { OwnerLeaseHeldError } from './owner-lease.mjs'
 import { inspectSession } from './session-inspection.mjs'
+import { readOwnerClaim, SessionRefusedError } from './session-owner.mjs'
+import { readReceipts } from './session-receipts.mjs'
+import { storageFailureMessage, storageProblem } from './storage-failure.mjs'
 import { LIBRARY_VERSION, WORKER_VERSION } from './worker-version.mjs'
 
 const USAGE = 'Usage: pi-durable-worker --version | session <directory> | receipts <directory>'
@@ -10,6 +13,18 @@ const USAGE = 'Usage: pi-durable-worker --version | session <directory> | receip
 const PRACTICE_MODEL = { tokensPerSecond: 200 }
 
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`)
+
+/** The disk's own reason where there is one; the library only says that the session failed. */
+function failureFrame(error) {
+  const problem = storageProblem(error)
+  const { name, message } = error.name === 'SessionFailed' && error.cause ? error.cause : error
+  return {
+    type: 'failed',
+    error: problem
+      ? { name, message: storageFailureMessage(problem), code: 'storage' }
+      : { name, message }
+  }
+}
 
 const sessionCommands = (session, feed, exit) => ({
   submit: ({ requestId, text, whenBusy, model }) =>
@@ -44,7 +59,7 @@ const drillCommands = (session) => {
   }
 }
 
-async function answer(commands, { id, type, ...params }) {
+async function answer(commands, onFailure, { id, type, ...params }) {
   try {
     if (!Object.hasOwn(commands, type)) {
       throw new Error(`Unknown command: ${type}`)
@@ -54,16 +69,33 @@ async function answer(commands, { id, type, ...params }) {
   } catch (error) {
     const reason = `${error.name}: ${error.message}`
     send({ type: 'response', id, command: type, success: false, error: reason })
+    if (storageProblem(error)) {
+      onFailure(error)
+    }
   }
 }
 
 async function runSession(directory, options, isDrill) {
+  let hasFailed = false
+  /** Nothing more can be saved, and work done from here on would be done again. */
+  const fail = (error) => {
+    if (!hasFailed) {
+      hasFailed = true
+      send(failureFrame(error))
+      if (options.guarded) {
+        setImmediate(() => process.exit(1))
+      }
+    }
+  }
   const session = await openDurableSession(directory, {
     model: PRACTICE_MODEL,
     askHost: send,
+    onSchedule: (schedule) => send({ type: 'schedule', ...schedule }),
+    onFailure: fail,
+    isDrill,
     ...options
   })
-  const feed = createChatFeed(session, send)
+  const feed = createChatFeed(session, send, fail)
   const exit = async () => {
     feed.stop()
     await session.close()
@@ -74,20 +106,14 @@ async function runSession(directory, options, isDrill) {
     ...(isDrill ? drillCommands(session) : {})
   }
   const appliedStop = await session.applySavedStop()
-  send({ type: 'ready', worker: WORKER_VERSION, library: LIBRARY_VERSION, appliedStop })
+  const { generation } = session
+  send({ type: 'ready', worker: WORKER_VERSION, library: LIBRARY_VERSION, appliedStop, generation })
   for await (const line of createInterface({ input: process.stdin })) {
     // Not awaited: a stop has to arrive while an earlier request is still running.
-    void answer(commands, JSON.parse(line))
+    void answer(commands, fail, JSON.parse(line))
   }
   // Its host is gone. Whatever still runs is saved, and the next worker goes on with it.
   await exit()
-}
-
-/** Reads what this session was sent and saved, and starts none of its work. */
-async function printReceipts(directory, options) {
-  const session = await openDurableSession(directory, options)
-  send({ type: 'receipts', receipts: await session.receipts() })
-  await session.close()
 }
 
 /** `guarded` belongs to the entry point, so no argument can turn the guards off. */
@@ -102,16 +128,17 @@ export async function runWorkerCommand([command, directory, ...rest], { guarded 
     process.exitCode = 2
     return
   }
+  const isDrill = drill !== null
   try {
     const options = { model: drill?.model, ...drill, guarded }
+    const claim = guarded ? readOwnerClaim() : null
     await (command === 'receipts'
-      ? printReceipts(directory, options)
-      : runSession(directory, drill ? options : { guarded }, drill !== null))
+      ? send({ type: 'receipts', ...(await readReceipts(directory, { claim, isDrill })) })
+      : runSession(directory, { ...(drill ? options : { guarded }), claim }, isDrill))
   } catch (error) {
-    send({
-      type: error instanceof OwnerLeaseHeldError ? 'refused' : 'failed',
-      error: { name: error.name, message: error.message }
-    })
+    const isRefusal = error instanceof OwnerLeaseHeldError || error instanceof SessionRefusedError
+    const { name, message } = error
+    send(isRefusal ? { type: 'refused', error: { name, message } } : failureFrame(error))
     process.exitCode = 1
   }
 }

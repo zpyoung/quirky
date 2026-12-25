@@ -80,6 +80,7 @@ import { agentBoardCatalogs } from '../components/dashboard/localization-catalog
 import { chatDeliveryCatalogs } from '../components/chat/localization-catalog'
 import { appRailCatalogs } from '../app-shell/app-rail/localization-catalog'
 import { taskMergeCatalogs } from '../components/task-page/github/localization-catalog'
+import { behaviorReviewCatalogs } from '../components/behavior-review/localization-catalog'
 import { pluginTabCatalogs } from '../components/plugin-tab/localization-catalog'
 import { workspaceCleanupCatalogs } from '../components/workspace-cleanup/localization-catalog'
 import launchFieldsEN from '../components/fork-automation-launch-settings/locales/en.json'
@@ -140,6 +141,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     chatDeliveryCatalogs.en,
     appRailCatalogs.en,
     taskMergeCatalogs.en,
+    behaviorReviewCatalogs.en,
     pluginTabCatalogs.en,
     workspaceCleanupCatalogs.en,
     askQuestionToolEN,
@@ -172,6 +174,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     chatDeliveryCatalogs.es,
     appRailCatalogs.es,
     taskMergeCatalogs.es,
+    behaviorReviewCatalogs.es,
     pluginTabCatalogs.es,
     workspaceCleanupCatalogs.es,
     askQuestionToolES,
@@ -190,6 +193,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     chatDeliveryCatalogs.fr,
     appRailCatalogs.fr,
     taskMergeCatalogs.fr,
+    behaviorReviewCatalogs.fr,
     pluginTabCatalogs.fr,
     workspaceCleanupCatalogs.fr
   ],
@@ -218,6 +222,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     chatDeliveryCatalogs.ja,
     appRailCatalogs.ja,
     taskMergeCatalogs.ja,
+    behaviorReviewCatalogs.ja,
     pluginTabCatalogs.ja,
     workspaceCleanupCatalogs.ja,
     askQuestionToolJA,
@@ -250,6 +255,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     chatDeliveryCatalogs.ko,
     appRailCatalogs.ko,
     taskMergeCatalogs.ko,
+    behaviorReviewCatalogs.ko,
     pluginTabCatalogs.ko,
     workspaceCleanupCatalogs.ko,
     askQuestionToolKO,
@@ -282,6 +288,7 @@ const FORK_CATALOGS: Record<ForkLocale, ForkCatalog[]> = {
     chatDeliveryCatalogs.zh,
     appRailCatalogs.zh,
     taskMergeCatalogs.zh,
+    behaviorReviewCatalogs.zh,
     pluginTabCatalogs.zh,
     workspaceCleanupCatalogs.zh,
     askQuestionToolZH,

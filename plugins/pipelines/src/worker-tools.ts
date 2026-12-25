@@ -2,10 +2,11 @@ import type { Context } from '@quirky/plugin-sdk'
 import { z } from 'zod'
 import { runsListParams } from './contracts/pipelines-exports-v1'
 import type { RunHistoryStore } from './history/run-history'
+import { withoutReportIds } from './engine/reviewer-report-id'
 import { withStageCompletions } from './history/stage-completion'
 import { LibraryError } from './library/library-error'
 import {
-  checkStageLaunch,
+  admitStageReport,
   launchedSessionId,
   oneOffLaunchState,
   presentOneOffStart
@@ -19,6 +20,7 @@ import {
   runDefinitionChangeTool
 } from './worker-definition-tools'
 import { advanceStageFromRequest } from './stage-advance-request'
+import { STAGE_BEHAVIOR_DEFINITION, readStageBehavior } from './stage-behavior'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
 import { reportedFindingSchema } from './replay/reported-findings'
 import { syncScopeEventsBeforeAnswer } from './worker-scope-events'
@@ -128,6 +130,11 @@ export const PIPELINE_TOOL_DEFINITIONS = [
           description:
             'What this stage produced, in a sentence or two. The owner reads it on the approval card.'
         },
+        handoffId: {
+          type: 'string',
+          description:
+            'The handoffId your instructions gave you, if any. An agent that was replaced is told its result came too late.'
+        },
         testCommand: {
           type: 'string',
           description:
@@ -197,10 +204,15 @@ export const PIPELINE_TOOL_DEFINITIONS = [
           type: 'string',
           description:
             'The full ID of the commit you reviewed, for one Git workspace. A pass is void if the workspace has moved on from it.'
+        },
+        handoffId: {
+          type: 'string',
+          description: 'The handoffId your instructions gave you, if any.'
         }
       }
     }
   },
+  STAGE_BEHAVIOR_DEFINITION,
   {
     name: 'runs_stop',
     description: 'Stop an active pipeline or one-off run.',
@@ -238,7 +250,7 @@ export async function dispatchPipelineTools(
       skill: {
         name: 'quirky-pipelines',
         instructions:
-          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. To change a definition, read it with definitions_get, then call definitions_save, definitions_archive or definitions_restore with that revision: the owner sees the exact change and approves it. If it is refused as stale, read it again and prepare the change from the new version. A saved change is in Pipelines, under Library, by the pipeline's name. To explain a run, read its stages, checks and reasons with runs_get, and never guess what it doesn't say. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. When a stage's check is test-fails-now, such as Reproduce in Bug fix, pass the reproduction test to stage_advance as testCommand and testFile. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
+          "Manage pipeline definitions, inspect revision history, run one-off pipelines, advance stages, and query run costs. To change a definition, read it with definitions_get, then call definitions_save, definitions_archive or definitions_restore with that revision: the owner sees the exact change and approves it. If it is refused as stale, read it again and prepare the change from the new version. A saved change is in Pipelines, under Library, by the pipeline's name. To explain a run, read its stages, checks and reasons with runs_get, and never guess what it doesn't say. When a stage's gate is a review, its reviewer records the verdict with stage_verdict before stage_advance. A reviewer can read cited evidence of what the work changed with stage_behavior; it is optional and decides nothing. When a stage's check is test-fails-now, such as Reproduce in Bug fix, pass the reproduction test to stage_advance as testCommand and testFile. To apply a pipeline to a workstream, use quirky.workstreams workstreams_list or workstreams_show and pass the workstream's id as scopeId to runs_apply, not a workspace id."
       },
       tools: PIPELINE_TOOL_DEFINITIONS.filter((tool) => mayUseTool(context, tool.name))
     }
@@ -249,18 +261,13 @@ export async function dispatchPipelineTools(
   const opened = await deps.openContextDb(context)
   const { db, library, history, approved } = opened
   const actsForOwner = OWNER_CALLERS.has(context.invocation?.kind ?? '')
-  const launchCheck = (projectKey: string, runId: string, stageId: string, launch?: string) => {
+  const isStale = async (projectKey: string, runId: string, stageId: string, launch?: string) => {
     if (actsForOwner) {
-      return 'accepted'
+      return false
     }
-    const run = opened.runs.getRun(projectKey, runId)
-    const checked = checkStageLaunch(opened.runs, run, stageId, launch)
-    if (checked === 'unconfirmed') {
-      throw new Error(
-        'stage_worker_unconfirmed: Quirky has not confirmed this agent yet. Try again in a minute.'
-      )
-    }
-    return checked
+    const { engine } = buildRuntimeCoordinators(context, opened)
+    const claim = { runId, stageId, launch }
+    return (await admitStageReport(opened.runs, engine, projectKey, claim)) === 'stale'
   }
   try {
     const projectKey = deps.requireProject(approved, req.projectKey)
@@ -338,14 +345,17 @@ export async function dispatchPipelineTools(
         const runId = z.string().parse(args.runId)
         const stageId = z.string().parse(args.stageId)
         const launch = z.string().optional().parse(args.launch)
-        if (launchCheck(projectKey, runId, stageId, launch) === 'stale') {
+        if (await isStale(projectKey, runId, stageId, launch)) {
           const run = opened.runs.getRun(projectKey, runId)
           return { ok: true, value: { outcome: 'stale-discarded', run } }
         }
         const coordinators = buildRuntimeCoordinators(context, opened)
         return {
           ok: true,
-          value: await advanceStageFromRequest(opened.runs, coordinators, projectKey, args)
+          value: await advanceStageFromRequest(opened.runs, coordinators, projectKey, {
+            ...withoutReportIds(args),
+            handoffId: args.handoffId
+          })
         }
       }
       case 'stage_verdict': {
@@ -361,11 +371,12 @@ export async function dispatchPipelineTools(
             reviewedCommit: z
               .string()
               .regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/)
-              .optional()
+              .optional(),
+            handoffId: z.string().min(1).optional()
           })
-          .parse(args)
+          .parse({ ...withoutReportIds(args), handoffId: args.handoffId })
         await syncScopeEventsBeforeAnswer(context, opened, projectKey)
-        if (launchCheck(projectKey, input.runId, input.stageId, input.launch) === 'stale') {
+        if (await isStale(projectKey, input.runId, input.stageId, input.launch)) {
           throw new Error(
             'stage_worker_mismatch: this launch is not the one bound to the stage, so no verdict was recorded.'
           )
@@ -388,8 +399,16 @@ export async function dispatchPipelineTools(
             summary: input.summary,
             findingKeys: input.findings,
             memberKey: input.memberKey,
-            reviewedCommit: input.reviewedCommit
+            reviewedCommit: input.reviewedCommit,
+            handoffId: input.handoffId
           })
+        }
+      }
+      case 'stage_behavior': {
+        const { scope } = buildRuntimeCoordinators(context, opened)
+        return {
+          ok: true,
+          value: await readStageBehavior(context, { runs: opened.runs, scope }, projectKey, args)
         }
       }
       case 'runs_stop': {

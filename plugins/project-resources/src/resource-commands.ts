@@ -1,22 +1,30 @@
 import { z } from 'zod'
+import { associationCommands } from './association-commands'
+import { captureCommands } from './capture-commands'
 import { collectionCommands } from './collection-commands'
 import { fileCommands } from './file-commands'
-import { isFile, refusalToSave } from './file-reference-state'
+import { inspectTarget } from './file-reference-state'
+import { healthCommands } from './health-commands'
+import { homeCommands } from './home-commands'
+import { liveCommands } from './live-commands'
 import { ReferenceRefusal } from './reference-refusal'
-import { fileTargetSchema, resolveTarget, resourceTargetSchema } from './resource-target'
+import { relinkCommand } from './relink-command'
+import { resolveTarget, resourceTargetSchema } from './resource-target'
 import {
+  confirmedUses,
   expectedRevision,
   id,
   operationId,
   pageInput,
-  PlacementsChanged,
   preparedWriteCommand,
   projectKey,
   readCommand,
+  requireConfirmedUses,
   writeCommand,
   type Command,
   type Stores
 } from './scoped-command'
+import { visibilitySchema } from './resource-entry'
 import {
   assumptionSchema,
   descriptionSchema,
@@ -26,12 +34,14 @@ import {
   sourceRevisionSchema
 } from './user-text'
 import { searchCommands } from './search-commands'
-import { visibleTo } from './visible-entry'
+import { healthOfEntries, visibleTo } from './visible-entry'
 
 const listInput = z.strictObject({
   projectKey,
   ...pageInput,
-  /** Answers with this one alone. */ only: id.optional()
+  /** Answers with this one alone. */ only: id.optional(),
+  /** Only what changed, is gone or was replaced when it was last checked. */
+  attention: z.boolean().optional()
 })
 // A default on a new field would change the digest that identifies a retry from before it existed.
 const saveInput = z.strictObject({
@@ -54,37 +64,43 @@ const annotateInput = z.strictObject({
   assumption: assumptionSchema.nullable(),
   sourceRevision: sourceRevisionSchema.nullable()
 })
-const relinkInput = z.strictObject({ ...change, target: fileTargetSchema })
 const pinInput = z.strictObject({ ...change, pinned: z.boolean() })
-const unlinkInput = z.strictObject({
-  ...change,
-  /** The memberships the user was shown. Any other one stops the removal. */
-  confirmedMemberships: z.array(id).max(100).optional()
-})
+const shareInput = z.strictObject({ ...change, visibility: visibilitySchema })
+const unlinkInput = z.strictObject({ ...change, ...confirmedUses })
 
 const describeEntry = ({ resources }: Stores, { subjectId }: { subjectId: string }) => ({
   entry: resources.require(subjectId)
 })
 
 export const resourceCommands: Readonly<Record<string, Command>> = {
+  ...associationCommands,
+  ...captureCommands,
   ...collectionCommands,
   ...fileCommands,
+  ...healthCommands,
+  ...homeCommands,
+  ...liveCommands,
   ...searchCommands,
-  'resources.list': readCommand(listInput, ({ resources, memberships, input, caller }) => {
+  'resources.list': readCommand(listInput, (call) => {
+    const { resources, memberships, associations, input, caller } = call
     const { items, nextCursor } = input.only
       ? { items: [resources.require(input.only)], nextCursor: null }
       : resources.list(input)
+    const ids = items.map((entry) => entry.id)
     return {
       items: items.map((entry) => visibleTo(caller, entry)),
-      placements: memberships.placements(items.map((entry) => entry.id)),
+      placements: memberships.placements(ids),
+      associations: associations.placesOf(ids),
+      inherited: associations.inheritedPlacesOf(ids),
+      health: healthOfEntries(call, items),
       nextCursor
     }
   }),
   'resources.save': preparedWriteCommand(
     'save',
     saveInput,
-    refusalToSave,
-    ({ resources, memberships, input, catalog, prepared: refusal }) => {
+    inspectTarget,
+    ({ resources, memberships, input, catalog, prepared: { refusal, ...seen } }) => {
       refuseCredentials(input.label, input.addTo?.purpose ?? null)
       const source = resolveTarget(input.target, catalog, input.projectKey)
       if (refusal) {
@@ -93,7 +109,8 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
       const receipt = resources.save({
         source,
         label: input.label,
-        savedFrom: 'desktop'
+        seen,
+        provenance: { savedFrom: 'desktop' }
       })
       if (input.addTo) {
         const { collectionId, purpose } = input.addTo
@@ -121,23 +138,7 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
     },
     describeEntry
   ),
-  'resources.relink': preparedWriteCommand(
-    'relink',
-    relinkInput,
-    refusalToSave,
-    ({ resources, input, catalog, prepared: refusal }) => {
-      if (!isFile(resources.requireRevision(input.id, input.expectedRevision).source)) {
-        throw new ReferenceRefusal('invalid_argument')
-      }
-      const source = resolveTarget(input.target, catalog, input.projectKey)
-      if (refusal) {
-        throw refusal
-      }
-      resources.relink(input, source)
-      return { subjectId: input.id, outcome: 'relinked' }
-    },
-    describeEntry
-  ),
+  'resources.relink': relinkCommand,
   'resources.annotate': writeCommand(
     'annotate',
     annotateInput,
@@ -157,22 +158,33 @@ export const resourceCommands: Readonly<Record<string, Command>> = {
   'resources.pin': writeCommand(
     'pin',
     pinInput,
-    ({ resources, input }) => {
+    ({ resources, home, input }) => {
       resources.edit(input, { pinnedAt: input.pinned ? Date.now() : null })
+      if (input.pinned) {
+        home.pin(input.id)
+      } else {
+        home.unpin(input.id)
+      }
       return { subjectId: input.id, outcome: input.pinned ? 'pinned' : 'unpinned' }
+    },
+    describeEntry
+  ),
+  'resources.share': writeCommand(
+    'share',
+    shareInput,
+    ({ resources, input }) => {
+      resources.edit(input, { visibility: input.visibility })
+      return { subjectId: input.id, outcome: input.visibility === 'agents' ? 'shared' : 'kept' }
     },
     describeEntry
   ),
   'resources.unlink': writeCommand(
     'unlink',
     unlinkInput,
-    ({ resources, collections, memberships, input }) => {
+    (call) => {
+      const { resources, collections, input } = call
       resources.requireRevision(input.id, input.expectedRevision)
-      const placements = memberships.placements([input.id])
-      const confirmed = new Set(input.confirmedMemberships)
-      if (placements.some(({ membershipId }) => !confirmed.has(membershipId))) {
-        throw new PlacementsChanged(placements)
-      }
+      const placements = requireConfirmedUses(call, input.id, input)
       resources.remove(input.id)
       placements.forEach(({ collectionId }) => collections.touch(collectionId))
       return { subjectId: input.id, outcome: 'unlinked' }

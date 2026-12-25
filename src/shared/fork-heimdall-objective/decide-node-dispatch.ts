@@ -1,6 +1,7 @@
 import { deriveBudgetState } from '../fork-heimdall/budget'
 import type { WatcherLedger } from '../fork-heimdall/ledger-types'
 import type { Snapshot } from '../fork-heimdall/snapshot'
+import type { AmendedTaskDispatch } from './amended-task-dispatch'
 import {
   conflictAwareTaskOrder,
   deriveObjectiveConflictSchedule,
@@ -13,6 +14,7 @@ import {
   type ObjectiveDecisionOutcome
 } from './decision-context'
 import type { ObjectiveNodeProjection, ObjectiveWorld } from './detail-types'
+import { objectiveSuspendedTasks } from './decide-dependency-waits'
 import { objectiveRepairEpisodeOpen } from './objective-repair-state'
 import {
   objectiveExclusiveRoleInFlight,
@@ -36,6 +38,7 @@ export function decideObjectiveNodeDispatch(args: {
   unavailableTaskKeys: ReadonlySet<string>
   failedTaskKeys: ReadonlySet<string>
   retryByTaskKey: ReadonlyMap<string, ObjectiveDecisionOutcome>
+  amendedDispatches: ReadonlyMap<string, AmendedTaskDispatch>
 }): ObjectiveNodeDispatchDecision {
   const { snapshot, ledger, attempts, revisionId, nodes, retryByTaskKey } = args
   const slotState = objectiveParallelSlotState(snapshot.world, ledger, revisionId)
@@ -66,7 +69,7 @@ export function decideObjectiveNodeDispatch(args: {
   const finishedTaskKeys = nodes
     .filter((node) => node.state === 'succeeded' || node.state === 'replanned')
     .map((node) => node.taskKey)
-  // a failed task can have a live owner retry or a last conflict resolver still writing
+  // a failed or suspended task can have a live retry, resume or last conflict resolver still writing
   const inFlightTaskKeys = objectiveInFlightTaskKeys(ledger, revisionId)
   const conflictSchedule = parallel
     ? deriveObjectiveConflictSchedule({
@@ -77,8 +80,12 @@ export function decideObjectiveNodeDispatch(args: {
         revisionId,
         stoppedTaskKeys: new Set([
           ...finishedTaskKeys,
-          ...[...args.failedTaskKeys].filter((taskKey) => !inFlightTaskKeys.has(taskKey)),
-          ...retryableTaskKeys
+          ...[
+            ...args.failedTaskKeys,
+            ...objectiveSuspendedTasks(snapshot.world, revisionId).keys()
+          ].filter((taskKey) => !inFlightTaskKeys.has(taskKey)),
+          ...retryableTaskKeys,
+          ...args.amendedDispatches.keys()
         ]),
         readyTaskKeys
       })
@@ -118,7 +125,8 @@ export function decideObjectiveNodeDispatch(args: {
           evidenceKey: `${revisionId}:${node.taskKey}`,
           revisionId,
           taskKey: node.taskKey,
-          depsOrchestrationIds
+          depsOrchestrationIds,
+          ...args.amendedDispatches.get(taskKey)
         }
       },
       conflictSchedule

@@ -3,6 +3,7 @@ import { build } from 'esbuild'
 import { describe, expect, it } from 'vitest'
 import {
   createMemoryTrajectory,
+  isTrajectoryIdentifier,
   negotiateTrajectory,
   projectTrajectory,
   readTrajectoryEvent,
@@ -121,6 +122,22 @@ it('keeps an event whose context version is newer without what it could not read
   expect(read).toEqual({
     status: 'read',
     event: { ...launch, context: { unknown: 'unsupported_context_version' } }
+  })
+})
+
+describe('isTrajectoryIdentifier', () => {
+  it.each([
+    ['refresh-catalog', true],
+    ['repo:a_b.1-c', true],
+    ['repo:a@1', false],
+    ['x'.repeat(128), true],
+    ['x'.repeat(129), false],
+    ['src/app.ts', false],
+    ['two words', false],
+    ['', false],
+    [7, false]
+  ])('answers for %j', (value, expected) => {
+    expect(isTrajectoryIdentifier(value)).toBe(expected)
   })
 })
 

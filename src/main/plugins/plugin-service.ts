@@ -1,11 +1,11 @@
-import { toolSourceResolver, type VerifyToolAgent } from './plugin-session-tool-scope'
+import { toolSourceResolver } from './plugin-session-tool-scope'
 import type { PluginCaller } from '../../shared/plugins/plugin-host-protocol'
 import { PluginChatRegistry } from './plugin-chat-registry'
 import { createPluginApprovals } from './plugin-approvals'
 import { disposePluginAgents } from './plugin-agent-disposal'
 import { pauseFailedRelease } from './plugin-tracking'
 import { scheduleTrackedUpdates } from './plugin-management'
-import { pluginStorageRoot } from './plugin-storage-store'
+import { pluginStoreRoots } from './plugin-storage-store'
 import type { PluginEventName } from '../../shared/plugins/plugin-manifest'
 import { capabilityKinds } from '../../shared/plugins/plugin-capabilities'
 import type { PluginConsentLists } from '../../shared/plugins/plugin-consent-state'
@@ -43,8 +43,8 @@ import { PluginContentPackRegistry } from './plugin-content-pack-registry'
 import type { PluginServiceOptions, PluginHostCallOrigin } from './plugin-service-options'
 import type { PluginChangeEvent } from '../../shared/plugins/plugin-change-event'
 import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
-import { invokePluginCommand } from './plugin-command-invocation'
-import { createProviderReader } from './plugin-provider-read'
+import { invokePluginCommand, type CommandHostScope } from './plugin-command-invocation'
+import { createProviderReads } from './plugin-provider-read'
 import { deliverPluginEvent } from './plugin-event-delivery'
 import { PluginDevelopmentState } from './plugin-development-state'
 import { PluginReloadCoordinator } from './plugin-reload-coordinator'
@@ -65,7 +65,6 @@ export class PluginService {
     () => this.whenReady('invocation').then(() => this.options.projectCatalog?.())
   )
   readonly workflows: PluginWorkflows
-  readonly options: PluginServiceOptions
   readonly development: PluginDevelopmentState
   private readonly reloads = new PluginReloadCoordinator()
   private readonly generations = new PluginGenerations()
@@ -81,7 +80,7 @@ export class PluginService {
   /** Which plugin agents and chat views a person allowed, for the hosts' callers and the roster. */
   readonly approvals = createPluginApprovals(this)
   /** The route for native reads: what a provider answers the host itself. */
-  readonly readProvider = createProviderReader(
+  readonly providers = createProviderReads(
     this,
     (key) => this.approvedPlugin(key),
     (plugin) => this.workerController.ensure(plugin)
@@ -102,18 +101,18 @@ export class PluginService {
     notifyChanged: () => this.notifyChanged(false)
   })
 
-  constructor(options: PluginServiceOptions) {
-    this.options = options
+  constructor(readonly options: PluginServiceOptions) {
+    this.audit = new PluginAuditLog(getPluginsDataDir(options.userDataPath))
     this.workflows = bindWorkflows(
       options,
       (key, id, args, caller) => this.invokeCommand(key, id, args, caller),
       (key) => this.findValidPlugin(key),
       (plugin) => this.canStartPluginWork(plugin),
-      (plugin) => this.workerController.ensure(plugin)
+      (plugin) => this.workerController.ensure(plugin),
+      this.audit
     )
     this.development = new PluginDevelopmentState(options.userDataPath)
     this.contentPacks = new PluginContentPackRegistry(this.contentVerifier)
-    this.audit = new PluginAuditLog(getPluginsDataDir(options.userDataPath))
     this.serviceController = new PluginServiceController({
       pluginsDataDir: getPluginsDataDir(options.userDataPath),
       profileDataDir: getPluginsDataDir(options.profileDirectory ?? options.userDataPath),
@@ -385,11 +384,8 @@ export class PluginService {
     params: unknown,
     options: PluginHostCallOrigin
   ): Promise<PluginPanelActionOutcome> {
-    const plugin = this.findValidPlugin(pluginKey)
-    if (
-      plugin?.manifest.pluginApi === 2 &&
-      !allowsPluginV2Call(plugin.manifest, method, params, options.viaPanel)
-    ) {
+    const manifest = this.findValidPlugin(pluginKey)?.manifest
+    if (manifest?.pluginApi === 2 && !allowsPluginV2Call(manifest, method, params, options)) {
       return {
         ok: false,
         code: 'capability_denied',
@@ -423,7 +419,7 @@ export class PluginService {
       workflow: plugin ? this.workflows.bind(plugin, scope) : undefined,
       ...bindPluginHostServices({
         delegate,
-        pluginsDataDir: pluginStorageRoot(getPluginsDataDir(root), plugin),
+        ...pluginStoreRoots(getPluginsDataDir(root), plugin),
         subscribeEvents: (key, events) => this.eventBus.subscribe(key, events),
         ...(this.options.linkHooks ? { links: { pluginKey, hooks: this.options.linkHooks } } : {})
       }),
@@ -459,8 +455,7 @@ export class PluginService {
     commandId: string,
     args?: unknown,
     caller?: PluginCaller,
-    verifyAgent?: VerifyToolAgent,
-    checkBot?: () => void
+    ...[verifyAgent, checkBot, chat]: CommandHostScope
   ): Promise<unknown> {
     return invokePluginCommand(
       this.workerController,
@@ -470,7 +465,8 @@ export class PluginService {
       args,
       caller,
       verifyAgent && toolSourceResolver(this.options, verifyAgent, this.approvedPlugin.bind(this)),
-      checkBot
+      checkBot,
+      chat
     )
   }
 

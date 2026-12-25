@@ -7,7 +7,13 @@ import type {
   UsageTotals
 } from '../../shared/fork-loops/loop-types'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status-types'
-import type { AttemptOrigin } from './loop-attempt-input'
+import type {
+  HandoffChoice,
+  HandoffEffect,
+  HandoffResourceFound,
+  HandoffResourceRef
+} from '../../packages/plugin-sdk/handoff'
+import type { RefereeProvider } from '../../packages/plugin-sdk/referee'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import type { AgentLaunchPreferences } from '../../shared/agent-session-host-authority'
 import type {
@@ -21,6 +27,7 @@ import type { TerminalInputStatusRow } from '../runtime/runtime-hook-agent-row-s
 import type { AgentRelaunchRuntime } from './agent-session-relaunch'
 import type { InputAttribution } from './input-attribution'
 import type { IterationObserver } from './iteration-observer'
+import type { AttemptOrigin } from './loop-attempt-input'
 import type { LoopAttemptRecorder } from './loop-attempt-recording'
 import type { LoopBudgetLedger } from './loop-budget-ledger'
 import type { LoopCallMeter, LoopCallRound } from './loop-call-meter'
@@ -28,9 +35,12 @@ import type { LoopCheckTarget } from './loop-check'
 import type { LoopCheckpointRecording } from './loop-checkpoint-recorder'
 import type { StoredLoop } from './loop-database'
 import type { LoopEvaluationArgs } from './loop-evaluator'
+import type { LoopFlowQueries } from './loop-flow-queries'
+import type { LoopHandoffRecords } from './loop-handoff-records'
 import type { LoopWorkspaceTarget } from './loop-notes-file'
 import type { LoopNotifyEvent } from './loop-notify'
 import type { LoopDecisionProposal } from './loop-owner-decisions'
+import type { LoopRefereeRecords } from './loop-referee-records'
 import type { LoopRubricAssessor } from './loop-rubric-assessor'
 import type { LoopStore } from './loop-store'
 import type { LoopSessionTotals } from './loop-usage'
@@ -128,6 +138,26 @@ export type LoopEvidenceTools = {
   readUsageLimit(agent: TuiAgent): { provider: 'claude' | 'codex'; resetsAt: number | null } | null
 }
 
+/** Where a replacement's inputs come from. Without a source, its answers count as unknown. */
+export type LoopHandoffSources = {
+  records: LoopHandoffRecords
+  /** Asks the provider again whether this worker may have a frozen input, and for its content. */
+  readResource?(
+    ref: HandoffResourceRef,
+    worker: { loopId: string; worktreeId: string; agent: TuiAgent }
+  ): Promise<HandoffResourceFound | null>
+  unresolvedEffects?(loopId: string): HandoffEffect[]
+  /** Advice for an adaptive handoff; the loop's own rule decides without it. */
+  advice?(loopId: string): HandoffChoice | null
+}
+
+/** Advice about a loop's progress. Without it, `config.referee` has no effect. */
+export type LoopRefereeSources = {
+  records: LoopRefereeRecords
+  /** Asked in place of the shared rules. Quirky ships none: no host contract offers a bounded model call. */
+  provider?: RefereeProvider
+}
+
 export type LoopDriverDeps = {
   store: LoopStore
   runtime: LoopDriverRuntime
@@ -144,7 +174,11 @@ export type LoopDriverDeps = {
   attempts?: LoopAttemptRecorder
   /** Adaptive loops: pays for the calls of a measuring round. */
   meterFor?(round: LoopCallRound): LoopCallMeter
+  handoffs: LoopHandoffSources
+  referee?: LoopRefereeSources
   targets(worktreeId: string): Promise<LoopTargets>
+  /** Evidence for the prompt of a loop with `flowQueries`. It never throws. */
+  flowQueries?: LoopFlowQueries
   changed(loopId: string): void
   notify(loop: StoredLoop, event: LoopNotifyEvent, detail?: string): void
   now?(): number
@@ -172,4 +206,6 @@ export type IterationContext = {
   promptSent?: string
   /** What the host last verified about an adaptive objective. */
   objectiveStatus?: string[]
+  /** Paid attempts only: what the host asks for in the agent's reply. */
+  replyRequests?: string[]
 }

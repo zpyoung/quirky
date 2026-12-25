@@ -8,6 +8,11 @@ on:
       - 'config/scripts/pi-durable-prototype/**'
       - 'plugins/pi-durable/**'
       - 'src/main/pi-durable/**'
+      # How a host opens, puts to rest and wakes a chat's saved work, and proves who runs it.
+      - 'src/main/native-chat/agent-session-wire/structured-agent-session-idle-sweep.ts'
+      - 'src/main/native-chat/agent-session-wire/structured-agent-session-saved-work.ts'
+      - 'src/main/runtime/self-named-process.ts'
+      - 'src/main/runtime/structured-agent-declared-*.ts'
       # The relay, wire formats, key store, prices and spending record the approved models go through.
       - 'src/main/mercury/mercury-*-wire.ts'
       - 'src/main/mercury/mercury-dispatch-origin-store.ts'
@@ -37,7 +42,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       PROTOTYPE: config/scripts/pi-durable-prototype
       RESULTS: ${{ github.workspace }}/pi-durable-results
@@ -56,6 +61,9 @@ jobs:
       - name: Kill and reopen the shipped worker at every point
         if: ${{ !cancelled() }}
         run: node "$PROTOTYPE/run-recovery-cases.mjs" --out "$RESULTS/recovery.json"
+      - name: Kill, race and replace real hosts and their workers
+        if: ${{ !cancelled() }}
+        run: node "$PROTOTYPE/run-ownership-cases.mjs" --out "$RESULTS/ownership.json"
       - name: Call approved models on stand-in providers
         if: ${{ !cancelled() }}
         run: >-

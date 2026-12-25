@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { structuredAgentLabel } from '@/lib/structured-agent-session-launch-label'
 import type { AgentType } from '../../../../shared/agent-status-types'
 import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import { listsTurnFiles } from '../../../../shared/turn-changes-review'
 import type { useStructuredAgentSession } from '../native-chat/use-structured-agent-session'
 import type { WorkspaceImage } from './panels/view-render/view-runtime'
 import { chatHeaderStatus } from './header/chat-header-status'
@@ -176,22 +177,33 @@ export function ChatView({
   const scroller = useRef<HTMLDivElement | null>(null)
   const agentsCards = useAgentsCardsOnScreen(scroller)
 
-  const env = useChatViewTurnEnv(controller, {
-    sessionId,
-    target,
-    markdown,
-    onOpenPlan,
-    onOpenVisual,
-    workspaceRoot,
-    worktreeId,
-    readWorkspaceImage,
-    watchAgentsCard: agentsCards.watch,
-    fork,
-    liveAgent: agent,
-    onForked,
-    onReply,
-    consult
-  })
+  const newestChangesTurnId = useMemo(() => {
+    const newest = journalItems.findLast(
+      ({ body }) => body.kind === 'turn-changes' && listsTurnFiles(body)
+    )
+    return newest?.body.kind === 'turn-changes' ? newest.body.turnId : null
+  }, [journalItems])
+  const env = useChatViewTurnEnv(
+    controller,
+    {
+      sessionId,
+      target,
+      markdown,
+      onOpenPlan,
+      onOpenVisual,
+      workspaceRoot,
+      worktreeId,
+      readWorkspaceImage,
+      watchAgentsCard: agentsCards.watch,
+      fork,
+      liveAgent: agent,
+      onForked,
+      onReply,
+      consult,
+      newestChangesTurnId
+    },
+    headerTitle ?? tabTitle
+  )
 
   const status = chatHeaderStatus({
     isWorking: controller.isWorking,

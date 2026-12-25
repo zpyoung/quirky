@@ -24,10 +24,12 @@ export function ignoreWorkerExit(error) {
   }
 }
 
-/** The shipped one-shot read of what a session has saved; it resumes nothing. */
+/** The shipped one-shot read of what a session has saved; it resumes nothing. A drill, because a
+ *  session that a host claimed answers no one else. */
 export async function readReceipts(directory) {
   const run = promisify(execFile)
-  const { stdout } = await run(process.execPath, [SHIPPED_WORKER, 'receipts', directory])
+  const args = [SHIPPED_WORKER, 'receipts', directory, '--drill', '{}']
+  const { stdout } = await run(process.execPath, args)
   return JSON.parse(stdout).receipts
 }
 

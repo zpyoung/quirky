@@ -6,12 +6,18 @@ import {
 import { z } from 'zod'
 import { scopeStartWorkerParams } from '../contracts/workstreams-scope-v1'
 import { modelFamilySchema } from '../domain/pipeline-schema'
+import { stageUsesHandoffs } from '../domain/stage-sides'
 import { sha256Hex } from '../store/pipelines-db'
+import type { StoredEffect } from './effect-receipt-rows'
 import type { PipelineRunRecord } from './run-state'
-import type { PipelineRunStore, StoredEffect } from './run-store'
+import type { PipelineRunStore } from './run-store'
 
 export const STAGE_LAUNCH = 'stage.launch'
 const UNRESOLVED = ['executing', 'unknown'] as const
+
+export function isUnresolvedLaunch(launch: StoredEffect | null): launch is StoredEffect {
+  return launch !== null && UNRESOLVED.some((status) => status === launch.status)
+}
 
 const effectIdentity = z.object({
   v: z.literal(1),
@@ -88,15 +94,24 @@ export function stageLaunchIdentity(
  * The stage's launch that has no answer yet. Its operation ID and request are the ones to reuse.
  * One left from an earlier attempt, round or scope epoch no longer speaks for the stage. A row that
  * can't be read holds the stage as unknown with no intent, so it is never sent again.
+ *
+ * A stage with a handoff names the launch its newest start waits on, because one that was given up
+ * stays unknown in the same attempt and round.
  */
 export function unresolvedStageLaunch(
   runs: PipelineRunStore,
   run: PipelineRunRecord,
   stageId: string
 ): { status: string; intent: StageLaunchIntent | null } | null {
+  const stage = run.definition.stages.find(({ id }) => id === stageId)
+  const state = run.stages[stageId]
+  if (stage && stageUsesHandoffs(stage)) {
+    const { launch } = state?.startingHandoff ?? {}
+    const saved = launch ? runs.readEffect(run.projectKey, launch, STAGE_LAUNCH) : null
+    return isUnresolvedLaunch(saved) ? readableLaunch(saved) : null
+  }
   const key = { runId: run.runId, stageId }
   const row = runs.findStageEffect(run.projectKey, STAGE_LAUNCH, key, UNRESOLVED)
-  const state = run.stages[stageId]
   if (!row || !state) {
     return null
   }
@@ -109,10 +124,29 @@ export function unresolvedStageLaunch(
   ) {
     return null
   }
+  return readableLaunch(row)
+}
+
+export function readableLaunch(row: StoredEffect): {
+  status: string
+  intent: StageLaunchIntent | null
+} {
   const intent = stageLaunchIntent.safeParse(row.payload)
   return intent.success
     ? { status: row.status, intent: intent.data }
     : { status: 'unknown', intent: null }
+}
+
+const { role, memberKey } = scopeStartWorkerParams.shape
+const savedAuthor = z.object({
+  family: modelFamilySchema,
+  request: z.object({ role, memberKey })
+})
+
+/** Whose work a saved launch asked for, which outlives its text. */
+export function launchAuthor(launch: StoredEffect | null) {
+  const author = savedAuthor.safeParse(launch?.payload)
+  return author.success ? author.data : null
 }
 
 /** Whether a saved receipt lets this launch be sent. The Workstreams boundary has no lookup. */

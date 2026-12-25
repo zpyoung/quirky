@@ -39,8 +39,14 @@ import {
   readStructuredAgentSessionOptions
 } from '../../src/main/native-chat/agent-session-wire/structured-agent-session-options-read'
 import { resolveStructuredAgentCommand } from '../../src/main/native-chat/structured-agent-command-resolution'
+import { registerKeyedJsonCacheTestWorker } from '../../src/main/sqlite/keyed-json-cache-test-worker'
 import { resetHostModelCatalogSnapshotsForTests } from '@/runtime/host-model-catalog-snapshots'
 import { useStructuredAgentSessionOptions } from '../../src/renderer/src/components/native-chat/use-structured-agent-session-options'
+
+const writeCache = registerKeyedJsonCacheTestWorker()
+vi.mock('../../src/main/sqlite/keyed-json-row-cache-worker', () => ({
+  writeKeyedJsonRowsInBackground: (...args: Parameters<typeof writeCache>) => writeCache(...args)
+}))
 
 const SESSION = 'claude-session-1'
 const LOCAL_TARGET = { kind: 'local' } as const

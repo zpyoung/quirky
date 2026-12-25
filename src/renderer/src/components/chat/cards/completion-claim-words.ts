@@ -17,7 +17,7 @@ export function warningWords(kind: CompletionWarningKind): string {
     case 'stale':
       return translate(
         'components.chat.checks.warnStale',
-        'Stale: the last result no longer applies'
+        'Stale: the result it had no longer applies'
       )
     case 'missing':
       return translate(

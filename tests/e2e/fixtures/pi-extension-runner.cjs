@@ -6,15 +6,19 @@
 const { pathToFileURL } = require('node:url')
 
 /** The extension in `file`, or one that does nothing when there is none. */
-async function runPiExtension(file, { sessionFile, messages, setStatus }) {
+async function runPiExtension(file, { sessionFile, entries, setStatus }) {
   const listeners = new Map()
   const tools = new Map()
   let active = new Set()
   const context = {
     sessionManager: {
       getSessionFile: () => sessionFile,
-      getBranch: () => messages().map((message) => ({ type: 'message', message }))
+      getBranch: entries,
+      getEntries: entries,
+      getEntry: (id) => entries().find((entry) => entry.id === id),
+      getLeafId: () => entries().at(-1)?.id ?? null
     },
+    cwd: process.cwd(),
     ui: { setStatus }
   }
   const pi = {

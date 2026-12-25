@@ -67,6 +67,8 @@ export type MobileNativeChatController = {
   nativeChatItemSource: MobileNativeChatVisualSource | null
   /** The same chat, where its host serves its project's knowledge. */
   nativeChatKnowledgeSource?: MobileNativeChatVisualSource
+  /** The host says how a turn's changes behave. */
+  nativeChatTurnBehavior?: boolean
   nativeChatRewindUndoSource?: MobileNativeChatVisualSource & { epoch: string }
   nativeChatRewind?: MobileChatRewind
   nativeChatInterruptedContinue?: MobileInterruptedContinue

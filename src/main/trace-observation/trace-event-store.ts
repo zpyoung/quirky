@@ -58,6 +58,13 @@ CREATE TRIGGER IF NOT EXISTS event_context_removal AFTER DELETE ON event
   BEGIN DELETE FROM event_context WHERE position = OLD.position; END;
 `
 
+const REMOVAL_SCHEMA = `
+CREATE TABLE IF NOT EXISTS newest_removal (
+  collection TEXT PRIMARY KEY,
+  received_at INTEGER NOT NULL
+);
+`
+
 export type TraceTally = {
   events: number
   bytes: number
@@ -85,7 +92,7 @@ export class TraceEventStore {
         path,
         1,
         SCHEMA,
-        `${EXPORT_LEDGER_SCHEMA}${SEQUENCE_LEDGER_SCHEMA}${CONTEXT_SCHEMA}`
+        `${EXPORT_LEDGER_SCHEMA}${SEQUENCE_LEDGER_SCHEMA}${CONTEXT_SCHEMA}${REMOVAL_SCHEMA}`
       )
     )
   }
@@ -171,6 +178,26 @@ export class TraceEventStore {
       .map(heldTraceEvent)
   }
 
+  /** Where to read on from for everything that came since a time, without the events before it. */
+  positionBefore(collection: string, receivedSince: number): number {
+    const row = this.db
+      .prepare(
+        `SELECT coalesce(min(position) - 1, ${Number.MAX_SAFE_INTEGER}) AS before
+         FROM event INDEXED BY event_age WHERE collection = ? AND received_at >= ?`
+      )
+      .get(collection, receivedSince)
+    return row ? integer(row, 'before') : 0
+  }
+
+  /** Whether the limits have left everything that came since then. */
+  keptSince(collection: string, receivedSince: number): boolean {
+    return (
+      this.db
+        .prepare('SELECT 1 AS found FROM newest_removal WHERE collection = ? AND received_at >= ?')
+        .get(collection, receivedSince) === undefined
+    )
+  }
+
   /** Events of one collection as `after` gave them, with what stood in the context of each. */
   withContexts(collection: string, held: readonly HeldTraceEvent[]): HeldTraceEvent[] {
     const bodies = new Map(
@@ -234,12 +261,19 @@ export class TraceEventStore {
     this.transact(() => {
       for (const position of positions) {
         const row = this.db
-          .prepare('SELECT collection, bytes FROM event WHERE position = ?')
+          .prepare('SELECT collection, bytes, received_at FROM event WHERE position = ?')
           .get(position)
         if (row) {
           const collection = z.string().parse(row.collection)
           this.exports.noteRemoval(collection, position)
           this.db.prepare('DELETE FROM event WHERE position = ?').run(position)
+          this.db
+            .prepare(
+              `INSERT INTO newest_removal (collection, received_at) VALUES (?, ?)
+               ON CONFLICT (collection) DO UPDATE SET
+                 received_at = max(received_at, excluded.received_at)`
+            )
+            .run(collection, integer(row, 'received_at'))
           this.add(collection, {
             events: -1,
             bytes: -integer(row, 'bytes'),
@@ -285,6 +319,7 @@ export class TraceEventStore {
       for (const id of collections) {
         this.db.prepare('DELETE FROM event WHERE collection = ?').run(id)
         this.db.prepare('DELETE FROM tally WHERE collection = ?').run(id)
+        this.db.prepare('DELETE FROM newest_removal WHERE collection = ?').run(id)
         this.exports.forget(id)
         this.sequences.forget(id)
       }
