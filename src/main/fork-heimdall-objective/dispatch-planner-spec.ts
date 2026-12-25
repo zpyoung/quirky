@@ -1,6 +1,9 @@
 import type { ExecuteContext } from '../../shared/fork-heimdall/kind-contract'
 import { latestObjectivePlanReviewForPlannerDispatch } from '../../shared/fork-heimdall-objective/decide-plan-review'
-import { objectiveAttempts } from '../../shared/fork-heimdall-objective/decision-context'
+import {
+  activeObjectiveRevision,
+  objectiveAttempts
+} from '../../shared/fork-heimdall-objective/decision-context'
 import type {
   ObjectiveBudgetBucket,
   ObjectiveNodeState,
@@ -12,6 +15,7 @@ import type { ObjectiveFailureContext } from './role-prompts'
 import { buildObjectiveRolePrompt } from './role-prompts'
 import type { ObjectiveSnapshotBinding } from './execution-context'
 import type { ObjectiveStore } from './objective-store'
+import { trackedRequirements } from './requirement-mapping-report'
 
 const PLAN_REVIEW_FINDINGS_MAX_CHARS = 8_000
 
@@ -62,6 +66,9 @@ export function buildObjectivePlannerDispatchSpec(args: {
 }): { role: 'planner'; taskKey: string; spec: string } {
   const { action, binding, context, objectiveStore } = args
   const findings = objectivePlannerReviewFindings(action, context, objectiveStore)
+  const { watcherId } = binding.enrollment
+  const approved = trackedRequirements(objectiveStore, watcherId, binding.contract)
+  const activeRevision = activeObjectiveRevision(context.snapshot.world)
   return {
     role: 'planner',
     taskKey: `objective-plan-${action.revisionNumber}`,
@@ -81,7 +88,18 @@ export function buildObjectivePlannerDispatchSpec(args: {
       ...(action.guidance === undefined ? {} : { ownerGuidance: action.guidance }),
       ...(action.plannerMode === undefined ? {} : { plannerMode: action.plannerMode }),
       ...(args.repairContext === undefined ? {} : { repairContext: args.repairContext }),
-      ...(findings === undefined ? {} : { planReviewFindings: findings })
+      ...(findings === undefined ? {} : { planReviewFindings: findings }),
+      ...(approved && binding.contract.requirements
+        ? {
+            requirementPlanning: {
+              approved,
+              mode: binding.contract.requirements.mode,
+              owedIds: activeRevision
+                ? objectiveStore.requirements.owedIds(watcherId, activeRevision.id)
+                : []
+            }
+          }
+        : {})
     })
   }
 }

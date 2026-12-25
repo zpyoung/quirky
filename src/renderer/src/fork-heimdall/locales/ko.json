@@ -150,6 +150,19 @@
       "error": {
         "unavailable": "Heimdall 제어 플레인을 사용할 수 없습니다.",
         "ownerUnavailable": "소유자 런타임을 사용할 수 없어 등록을 전송하지 않았습니다."
+      },
+      "approval": {
+        "action": {
+          "approveRequirements": "요구 사항 승인"
+        },
+        "explanation": {
+          "approveRequirements": "이 목표의 승인된 범위를 정확히 이 요구 사항으로 설정합니다."
+        },
+        "detail": {
+          "requirements": "요구 사항",
+          "reducedRequirements": "승인된 범위 축소",
+          "uncoveredRequirements": "작업이 계획되지 않은 항목"
+        }
       }
     }
   }

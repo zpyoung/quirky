@@ -1,0 +1,170 @@
+import {
+  REQUIREMENTS_MAX,
+  type RequirementKind,
+  type RequirementLineRange
+} from '../../shared/fork-heimdall-objective/requirement-contract'
+import { objectiveResultDigest } from './execution-context'
+
+export type RequirementSourceItem = {
+  itemId: string
+  text: string
+  kind: RequirementKind
+  range: RequirementLineRange
+}
+
+export type RequirementSourceItems = {
+  items: RequirementSourceItem[]
+  uncaptured: RequirementLineRange[]
+}
+
+type DraftItem = { lines: string[]; range: RequirementLineRange }
+
+const LIST_ITEM = /^(\s*)(?:[-*+]|\d{1,3}[.)])\s+(?:\[[ xX]\]\s+)?(\S.*)$/u
+const HEADING = /^\s{0,3}#{1,6}\s/u
+const FENCE = /^\s*(?:```|~~~)/u
+const EXPLICIT_ID = /^[[(]?([A-Za-z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*-\d+)[\])]?(?:[:.)]|\s|$)/u
+const TITLE = /^\*{0,2}([^:*]{1,120}?)\*{0,2}:\s+\S/u
+const PRESERVE =
+  /\b(?:must not|do not|don't|never|without (?:breaking|changing|losing)|preserve|keep(?:s)? working|remain(?:s)? unchanged|unchanged|backward[- ]compatible)\b/iu
+
+function indentOf(line: string): number {
+  return line.length - line.trimStart().length
+}
+
+/** Survives reordering and rewording: an explicit ID first, then a title, then the exact words. */
+function itemIdentity(text: string): string {
+  const explicit = EXPLICIT_ID.exec(text)?.[1]
+  if (explicit !== undefined) {
+    return `id:${explicit.toUpperCase()}`
+  }
+  const title = TITLE.exec(text)?.[1]?.trim().toLowerCase()
+  return title ? `title:${title}` : wordingIdentity(text)
+}
+
+function wordingIdentity(text: string): string {
+  return `text:${objectiveResultDigest(text).slice(0, 16)}`
+}
+
+/** Consecutive items share a requirement once there are too many, so none is ever left out. */
+function groupWithinLimit(items: readonly DraftItem[], limit: number): DraftItem[] {
+  if (items.length <= limit) {
+    return [...items]
+  }
+  const size = Math.ceil(items.length / limit)
+  const groups: DraftItem[] = []
+  for (let start = 0; start < items.length; start += size) {
+    const group = items.slice(start, start + size)
+    groups.push({
+      lines: group.flatMap((item) => item.lines),
+      range: {
+        startLine: group[0].range.startLine,
+        endLine: group.at(-1)!.range.endLine
+      }
+    })
+  }
+  return groups
+}
+
+function withinLimit(ranges: readonly RequirementLineRange[]): RequirementLineRange[] {
+  const last = ranges.at(-1)
+  return last && ranges.length > REQUIREMENTS_MAX
+    ? [
+        ...ranges.slice(0, REQUIREMENTS_MAX - 1),
+        { startLine: ranges[REQUIREMENTS_MAX - 1].startLine, endLine: last.endLine }
+      ]
+    : [...ranges]
+}
+
+function identified(drafts: readonly DraftItem[]): RequirementSourceItem[] {
+  const texts = drafts.map((draft) => draft.lines.join('\n').trim())
+  const identities = texts.map(itemIdentity)
+  const shared = new Set(
+    identities.filter((identity, index) => identities.indexOf(identity) !== index)
+  )
+  const issued = new Set<string>()
+  return drafts.map((draft, index) => {
+    const text = texts[index]
+    // a title or ID used twice names neither item, so both fall back to their exact words
+    const base = shared.has(identities[index]) ? wordingIdentity(text) : identities[index]
+    let itemId = base
+    for (let copy = 2; issued.has(itemId); copy += 1) {
+      itemId = `${base}#${copy}`
+    }
+    issued.add(itemId)
+    return { itemId, text, kind: PRESERVE.test(text) ? 'preserve' : 'deliver', range: draft.range }
+  })
+}
+
+/**
+ * Splits a brief, plan or scenario list into one item per top-level list entry, nested lines
+ * included. Text with no list is one item. Prose around a list is reported, never dropped quietly.
+ */
+export function readRequirementSourceItems(
+  source: string,
+  limit = REQUIREMENTS_MAX
+): RequirementSourceItems {
+  const lines = source.split(/\r?\n/u)
+  const drafts: DraftItem[] = []
+  const uncaptured: RequirementLineRange[] = []
+  let listIndent: number | null = null
+  let fenced = false
+  let current: DraftItem | null = null
+  let afterBlank = false
+
+  for (const [index, line] of lines.entries()) {
+    const lineNumber = index + 1
+    const fence = FENCE.test(line)
+    if (line.trim() === '') {
+      afterBlank = true
+      continue
+    }
+    const listed = fenced || fence ? null : LIST_ITEM.exec(line)
+    const topLevel = listed !== null && (listIndent === null || listed[1].length <= listIndent)
+    if (topLevel) {
+      listIndent = listed[1].length
+      current = { lines: [listed[2]], range: { startLine: lineNumber, endLine: lineNumber } }
+      drafts.push(current)
+    } else if (
+      current !== null &&
+      (fenced || (!HEADING.test(line) && (!afterBlank || indentOf(line) > (listIndent ?? 0))))
+    ) {
+      current.lines.push(line.trimEnd())
+      current.range.endLine = lineNumber
+    } else {
+      current = null
+      if (!HEADING.test(line) || fenced) {
+        const last = uncaptured.at(-1)
+        if (last && last.endLine === lineNumber - 1) {
+          last.endLine = lineNumber
+        } else {
+          uncaptured.push({ startLine: lineNumber, endLine: lineNumber })
+        }
+      }
+    }
+    if (fence) {
+      fenced = !fenced
+    }
+    afterBlank = false
+  }
+
+  if (drafts.length === 0) {
+    const text = source.trim()
+    return {
+      items: text
+        ? [
+            {
+              itemId: 'whole',
+              text,
+              kind: 'deliver',
+              range: { startLine: 1, endLine: lines.length }
+            }
+          ]
+        : [],
+      uncaptured: []
+    }
+  }
+  return {
+    items: identified(groupWithinLimit(drafts, limit)),
+    uncaptured: withinLimit(uncaptured)
+  }
+}

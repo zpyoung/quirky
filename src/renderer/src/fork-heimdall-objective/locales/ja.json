@@ -1,1 +1,20 @@
-{}
+{
+  "fork": {
+    "heimdallObjective": {
+      "requirements": {
+        "title": "要件",
+        "unsupported": "このホストではこの目標の要件を追跡できないため、カバレッジは確認されません。",
+        "pendingChange": "変更案が承認を待っています。",
+        "awaitingApproval": "最初の要件の承認を待っています。",
+        "sourceChanged": "承認後に概要または計画が変更されました。承認済みの要件は引き続き有効です。",
+        "incomplete": "{{ids}} に対応する現在のタスクが計画されていません。",
+        "approvedOnly": "承認済みリビジョン {{approved}} · 計画はまだありません",
+        "approvedAgainstPlan": "承認済みリビジョン {{approved}} · 計画リビジョン {{plan}}",
+        "optional": "任意",
+        "planned": "計画済み",
+        "outdated": "再割り当てが必要",
+        "uncovered": "タスクなし"
+      }
+    }
+  }
+}
