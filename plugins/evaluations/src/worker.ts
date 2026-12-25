@@ -207,9 +207,8 @@ function readPanel(context: Context, rawInput: unknown) {
   })
 }
 
-async function followApprovedProjects(context: Context): Promise<void> {
+async function followApprovedProjects(context: Context, deadline: number): Promise<void> {
   const projects = await approvedProjects(context)
-  const deadline = Date.now() + JOB_BUDGET_MS
   await withDb(context, async (db) => {
     const observations = new RunObservations(db)
     const due = projects
@@ -292,6 +291,8 @@ export default definePlugin({
     )
     registry.command('job.tick', async (context, rawInput) => {
       const { lease } = jobInput.parse(rawInput)
+      // Reviews may take longer when the panel started the pass, and the host stops a command at 30 s.
+      const reviewDeadline = Date.now() + REVIEW_BUDGET_MS
       await context.jobs.checkpoint({
         lease,
         checkpoint: {},
@@ -302,12 +303,12 @@ export default definePlugin({
         context,
         await approvedProjects(context),
         projectDb(context),
-        Date.now() + REVIEW_BUDGET_MS
+        reviewDeadline
       ).catch((error: unknown) => {
         checkFence()
         console.error('Could not go on with reviewer comparisons', error)
       })
-      await followApprovedProjects(context)
+      await followApprovedProjects(context, reviewDeadline + JOB_BUDGET_MS)
       return { ok: true }
     })
   },
