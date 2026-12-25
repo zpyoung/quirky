@@ -403,8 +403,8 @@ uses it.
 With three reviewers or more, the results also compare each larger group with the one before it, such
 as two reviewers with three. A round counts only when everyone in the larger group finished it, so both
 see the same inputs. The table shows the defects found, false alarms and cost of each size, and then
-what the added reviewer found alone and what each of those defects cost. **By kind of task and risk** shows the
-same for each kind of work, with the added cost and time per round. The result is
+what the added reviewer found alone and what each of those defects cost. **By kind of task and risk** shows
+the same for each kind of work, with the added cost and time per round. The result is
 **inconclusive** below the same number of cases that a holdout needs (3 families, 5 faulty cases, 5
 clean controls), while findings are undecided, or when someone didn't finish. Two arms may use the same
 model, but every arm after the first still differs from it in the one named setting. This spend is
@@ -471,6 +471,8 @@ starts no agent here: you make each attempt in a folder that it opens, and it ru
    list** gives all of that as text for a script of your own.
 4. **Take results.** Say which attempts are done, whether each had a new session, and its time, cost,
    environment and model if you know them. Quirky saves the change first and then deletes the folder.
+   To give an attempt up, **close its folder**. Quirky asks what it cost. Leave that empty if you don't
+   know, and the cost stays unknown instead of zero.
 5. **Read the verdict.** The tests run when every attempt is in, or when you choose **Score what is
    there**. The rest is then left out for good.
 
@@ -532,7 +534,8 @@ development cases it started with, because results on different cases can't be c
 - An attempt without a cost or time leaves the result open, and so does one that didn't run in the
   environment and with the model that the file names. It never counts as a pass or a failure.
 - Nobody measures what drafting costs, so it is shown as not measured. The money limit covers the
-  costs that people enter for the attempts on drafts.
+  costs that people enter for the attempts on drafts, also for folders closed without a result. If
+  one of them is unknown, that draft counts at the most it could have cost.
 
 A paired phone or another computer sees only how many there are.
 
@@ -656,11 +659,11 @@ one, and **patterns in real runs stay "Observed, not confirmed"**. A pattern is 
 - **Draft a change** works for confirmed patterns. You name the environment, the model and version, and
   what it may cost. Quirky writes the rest, so you can approve it: whoever drafts can't approve.
 - Agents have three tools: `evaluations_findings`, `evaluations_feedback` and `evaluations_draft`. None
-  of them submits, approves, starts, dismisses or offers a change, and none tells what a person decided.
+  of them submits, approves, starts or dismisses a change, and none tells what a person decided.
   Only an agent that Quirky started and can identify may draft.
 - You approve an amount, and only at the desktop app. If the draft changed since you read it, the
   approval is refused. **Prepare** and **Start** are refused once the pipeline has changed.
-- Exact changes are refused for now. A draft says only what a search may change.
+- A draft says only what a search may change. An exact change is refused, because Quirky can't check it.
 
 From a draft to a result:
 
@@ -670,11 +673,11 @@ From a draft to a result:
    starts an agent: people add the drafts and make the attempts there, as in any other search.
 3. **Compare the shortlist** appears on the change once its search has a frozen shortlist. It opens one
    [experiment](#testing-a-change) with those setups on validation cases, and uses up these cases.
-4. The result comes back to the change when the experiment ends. **Offer for use** stays closed: these
-   attempts were made outside Quirky, and the final check on holdout cases can't be started yet.
+4. The result comes back to the change when the experiment ends, with what speaks against using it: the
+   attempts were made outside Quirky, and nothing was tested on holdout cases. It changes no pipeline.
 
-What people enter as the cost of each attempt counts toward the approved amount. If one cost is
-unknown, or a folder was still open when the work ended, the whole limit of that search or comparison
+What people enter as the cost of each attempt, or of a folder closed without a result, counts toward the
+approved amount. If one cost is unknown, or a folder was still open when the work ended, the whole limit of that search or comparison
 counts as spent. When the search ends without a shortlist, you can only dismiss the change, and
 dismissing a change also ends its search. A change that hasn't started goes out of date when the
 pipeline or the development cases change, or after its last day. Then draft it again.
@@ -710,6 +713,11 @@ key described under [datasets](#datasets). Their kinds, IDs, digests, status and
 
 Version 1.3.0 adds tables to the database the first time it opens it. An older version then refuses to
 open it and changes nothing in it. To go back, copy the folder before you update.
+
+Version 1.4.0 adds no tables. It asks for approval again, because it brings tools for agents and wants to
+know which agent calls them. Pipelines must be a version that lets `quirky.evaluations` read
+`definitions.get`. Version 1.3.0 opens the same database, but doesn't show searches, proposed changes or
+what folders closed without a result cost.
 
 Pausing, disabling or uninstalling Evaluations doesn't affect Pipelines, which never calls it.
 
