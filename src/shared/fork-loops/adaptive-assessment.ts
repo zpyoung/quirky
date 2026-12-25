@@ -12,6 +12,7 @@ import {
   tradeoffMetrics
 } from './adaptive-objective'
 import {
+  describeUnmet,
   JUDGED_WORKSPACE_CHANGED,
   PERSON_NEEDED_PREFIX,
   type ObjectiveReading,
@@ -106,12 +107,6 @@ export function unmetConstraints(group: EvidenceGroup, constraints: readonly Har
   return constraints.flatMap((constraint) =>
     unmetItem('constraint', constraint.id, constraintEvidence(group, constraint))
   )
-}
-
-export function describeUnmet(unmet: readonly UnmetItem[]): string {
-  return unmet
-    .map(({ id, status, detail }) => `${id} ${status}${detail ? ` (${detail})` : ''}`)
-    .join('; ')
 }
 
 type SignalEvidence = { status: EvidenceStatus; detail?: string }

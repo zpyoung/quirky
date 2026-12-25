@@ -231,6 +231,14 @@ describe('LoopBudgetPanel', () => {
         'refused a race of 3 workers: resets-limit',
         'A race of 3 workers · No fresh starts are left.'
       ],
+      [
+        'refused a race of 3 workers: iterations-limit',
+        'A race of 3 workers · The loop has fewer iterations left than the race has workers.'
+      ],
+      [
+        'refused a race of 3 workers: limit-reached',
+        "A race of 3 workers · What is left of the loop's budget doesn't cover every worker and the final check."
+      ],
       ['refused another agent: cost-limit', 'Work in another agent · Cost cap reached'],
       ['refused a referee: limit-reached', 'Judging the result · A limit of this loop is reached.'],
       ['refused the next attempt: moon-phase', 'The next attempt · moon phase'],

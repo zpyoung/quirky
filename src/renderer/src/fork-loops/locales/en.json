@@ -428,7 +428,7 @@
           "answerUnreadable": "The judge's answer couldn't be used.",
           "judgeUnsure": "The judge wasn't sure.",
           "notJudged": "The judge didn't judge this.",
-          "answerUnsupported": "The evidence doesn't show what the judge said.",
+          "answerUnsupported": "The evidence doesn't back up the judge's answer.",
           "taskEmpty": "There is no task to judge the work against.",
           "versionLost": "Quirky doesn't have the earlier version to compare with.",
           "workspaceUnreadable": "Quirky couldn't read the workspace.",

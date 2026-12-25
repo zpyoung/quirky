@@ -245,7 +245,7 @@ describe('loop iterations', () => {
     const value = { kind: 'fail' as const, detail: 'mandatory_failed:criterion-1' }
     const detail = {
       observations: [{ ...observed, signalId: 'rubric-1', value }],
-      decision: { at: 2, explanation: rubricExplanation() }
+      decision: { at: 2, explanation: { ...rubricExplanation(), outcome: 'best-effort' as const } }
     }
     const text = formatLoopIterations(
       [iterationWith(detail)],
@@ -255,6 +255,7 @@ describe('loop iterations', () => {
     expect(text).toMatch(/Measured: Greeting {2}Fail$/m)
     expect(text).toContain('Why: 0 of 1 required signals pass; missing Greeting: failed')
     expect(text).not.toContain('mandatory_failed')
+    expect(text).toContain('Did: best effort')
   })
 
   it('prints what the budget rules advised apart from what the loop did', () => {

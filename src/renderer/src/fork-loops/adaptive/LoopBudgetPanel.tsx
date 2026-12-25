@@ -18,6 +18,7 @@ import { formatLoopDuration } from '../loop-duration-text'
 import { SECTION_HEADING } from '../loop-rail-parts'
 import { loopReasonLabel } from './loop-reason-label'
 import { operationCostText } from './loop-money-text'
+import { raceRefusalMessage } from './race-refusal-text'
 import { LoopBudgetScope, nestedAgentText } from './LoopNestedWork'
 import { LoopReadSection } from './LoopReadSection'
 import { useLoopHostRead } from './use-loop-host-read'
@@ -292,6 +293,7 @@ function BudgetHistory({ report }: { report: LoopBudgetReport }): React.JSX.Elem
                 ? translate('fork.loops.adaptive.budget.refused', 'Refused: {{detail}} ({{by}})', {
                     detail: refusedWorkText(detail, {
                       workOf: refusedWorkLabel,
+                      raceOf: raceRefusalMessage,
                       reasonOf: loopReasonLabel
                     }),
                     by: callerLabel(by)

@@ -5,6 +5,7 @@ import {
   type LoopReason,
   type ReasonTextOf
 } from './loop-reason-text'
+import { raceBudgetProblem, raceRefusalText, type RaceRefusal } from './loop-race-eligibility'
 
 /** Work that a budget didn't let a loop start. */
 export type RefusedWork =
@@ -17,7 +18,19 @@ export type RefusedWork =
 const REFUSED =
   /^refused (?:(the next attempt)|(another agent)|a race of (\d+) workers|a ([\w-]+)): ([\w-]+)(?: \(([\w-]+)\))?$/
 
-function refusedWorkOf(detail: string): { work: RefusedWork; reasons: LoopReason[] } | null {
+// a race asks for all its workers at once, so what refuses it may still have room for other work
+const RACE_ROOM = [
+  'iterations-limit',
+  'concurrency-limit',
+  'limit-reached',
+  'final-check-reserve'
+] as const
+
+function refusedWorkOf(detail: string): {
+  work: RefusedWork
+  race: RaceRefusal | null
+  reasons: LoopReason[]
+} | null {
   const match = REFUSED.exec(detail)
   if (!match) {
     return null
@@ -31,6 +44,7 @@ function refusedWorkOf(detail: string): { work: RefusedWork; reasons: LoopReason
         : workers
           ? { kind: 'race', workers: Number(workers) }
           : { kind: 'call', call },
+    race: workers ? raceBudgetProblem(RACE_ROOM.find((code) => code === reason) ?? null) : null,
     reasons: [reason, ...(more === undefined ? [] : [more])].map(refusalOf)
   }
 }
@@ -38,11 +52,22 @@ function refusedWorkOf(detail: string): { work: RefusedWork; reasons: LoopReason
 /** What a refusal in the spending history was about and why, without the word "refused" itself. */
 export function refusedWorkText(
   detail: string,
-  { workOf, reasonOf }: { workOf: (work: RefusedWork) => string; reasonOf: ReasonTextOf }
+  {
+    workOf,
+    raceOf,
+    reasonOf
+  }: {
+    workOf: (work: RefusedWork) => string
+    raceOf: (refusal: RaceRefusal) => string
+    reasonOf: ReasonTextOf
+  }
 ): string {
   const refused = refusedWorkOf(detail)
   if (!refused) {
     return withReasonText(detail.replace(/^refused /, ''), reasonOf)
+  }
+  if (refused.race) {
+    return `${workOf(refused.work)} · ${raceOf(refused.race)}`
   }
   // a pause can carry a detail that says the same as its reason
   return [workOf(refused.work), ...new Set(refused.reasons.map(reasonOf))].join(' · ')
@@ -52,6 +77,7 @@ export function refusedWorkText(
 export function formatRefusedWork(detail: string, nameOfWork: (kind: string) => string): string {
   return refusedWorkText(detail, {
     reasonOf: loopReasonText,
+    raceOf: raceRefusalText,
     workOf: (work) => {
       switch (work.kind) {
         case 'next-attempt':

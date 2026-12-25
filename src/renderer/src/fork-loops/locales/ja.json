@@ -428,7 +428,7 @@
           "answerUnreadable": "判定役の回答を使用できませんでした。",
           "judgeUnsure": "判定役は確信を持てませんでした。",
           "notJudged": "判定役はこれを判定しませんでした。",
-          "answerUnsupported": "判定役の回答を裏付ける材料がありません。",
+          "answerUnsupported": "材料が判定役の回答を裏付けていません。",
           "taskEmpty": "作業を判定するためのタスクがありません。",
           "versionLost": "比較対象となる以前のバージョンが Quirky にありません。",
           "workspaceUnreadable": "Quirky がワークスペースを読み取れませんでした。",

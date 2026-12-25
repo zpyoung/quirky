@@ -40,6 +40,7 @@ import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import {
   checkReasonText,
   loopReasonText,
+  wordsOfCode,
   type ReasonNameOf
 } from '../../shared/fork-loops/loop-reason-text'
 import { formatAttemptAgent } from './attempt-agents'
@@ -220,7 +221,7 @@ function formatIteration(
         })),
     ...(adaptive.judgments ?? []).flatMap((judgment) => formatRubricJudgment(judgment, goal)),
     `  Recommended: ${adaptive.recommendation ? recommendationText(adaptive.recommendation) : NOT_RECORDED}`,
-    `  Did: ${explanation ? explanation.outcome : NOT_RECORDED}`,
+    `  Did: ${explanation ? wordsOfCode(explanation.outcome) : NOT_RECORDED}`,
     `  Why: ${reason === '' ? NOT_RECORDED : reason}`
   ]
 }

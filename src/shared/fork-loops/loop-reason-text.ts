@@ -22,6 +22,9 @@ const EVIDENCE_PROBLEMS = {
 } as const
 type EvidenceProblem = (typeof EVIDENCE_PROBLEMS)[keyof typeof EVIDENCE_PROBLEMS]
 
+/** What the work or the next round of checks still brings. */
+const ABSENT_EVIDENCE = new Set(['not_found', 'check_not_run', 'changes_unmeasured'])
+
 const CRITERION_PROBLEMS = {
   mandatory_failed: 'criterion-failed',
   mandatory_unknown: 'criterion-unjudged',
@@ -105,7 +108,7 @@ export type LoopReason =
 
 export type ReasonTextOf = (reason: LoopReason) => string
 /** What people call the criterion or constraint with this id; null when nobody knows. */
-export type ReasonNameOf = (id: string) => string | null
+export type ReasonNameOf = (id: string, kind?: 'criterion' | 'constraint') => string | null
 
 const NO_NAMES: ReasonNameOf = () => null
 
@@ -160,17 +163,17 @@ export function reasonOf(text: string, nameOf: ReasonNameOf = NO_NAMES): LoopRea
     return null
   }
   if (has(CRITERION_PROBLEMS, subject) && id !== '') {
-    return { problem: CRITERION_PROBLEMS[subject], name: nameOf(id) ?? id }
+    const kind = subject.startsWith('constraint_') ? 'constraint' : 'criterion'
+    return { problem: CRITERION_PROBLEMS[subject], name: nameOf(id, kind) ?? id }
   }
   if (subject === 'evidence_missing') {
     const [kind, code] = rest
     const source = RubricEvidenceKindSchema.safeParse(kind)
-    if (source.success) {
-      const isUnusable = code !== undefined && has(EVIDENCE_PROBLEMS, code)
-      return {
-        problem: isUnusable ? 'evidence-unusable' : 'evidence-absent',
-        source: source.data
-      }
+    if (source.success && (code === undefined || ABSENT_EVIDENCE.has(code))) {
+      return { problem: 'evidence-absent', source: source.data }
+    }
+    if (source.success && code !== undefined && has(EVIDENCE_PROBLEMS, code)) {
+      return { problem: 'evidence-unusable', source: source.data }
     }
   }
   if (subject === 'rubric-unsupported' && has(RUBRIC_SETUP_PROBLEM_TEXT, id)) {
@@ -265,7 +268,7 @@ const PLAIN_TEXT: Record<
   'answers-differ': 'Repeated calls disagreed.',
   'judge-unsure': "The judge wasn't sure.",
   'not-judged': "The judge didn't judge this.",
-  'answer-unsupported': "The evidence doesn't show what the judge said.",
+  'answer-unsupported': "The evidence doesn't back up the judge's answer.",
   'task-empty': 'There is no task to judge the work against.',
   'version-lost': "Quirky doesn't have the earlier version to compare with.",
   'version-failed': 'This version failed the rubric.',

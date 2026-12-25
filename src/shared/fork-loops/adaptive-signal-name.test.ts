@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { makeExplanation, rubricExplanation, rubricObjective } from './adaptive-loop.test-fixture'
 import type { AdaptiveLoopConfig } from './adaptive-objective'
-import { currentReason, iterationReason } from './adaptive-signal-name'
-import { loopReasonText } from './loop-reason-text'
+import { currentReason, iterationReason, rubricNames } from './adaptive-signal-name'
+import { loopReasonText, withReasonText } from './loop-reason-text'
 
 const adaptive: AdaptiveLoopConfig = {
   version: 1,
@@ -38,10 +38,31 @@ describe('the reason of a goal with a rubric', () => {
     )
   })
 
-  it('words a code that was cut short with the text', () => {
-    const { detail, unmet } = rubricExplanation('failed', 'scored_below_minimum')
+  it('completes a reason that was cut short, so it never names another criterion', () => {
+    const { detail, unmet } = rubricExplanation('failed', 'mandatory_failed:criterion-12')
+    const cut = detail.slice(0, detail.indexOf('2)'))
+    expect(cut).toMatch(/criterion-1$/)
+    expect(shown({ detail: cut, unmet })).toBe(`${START} Greeting: failed (criterion-12 failed.)`)
+  })
+
+  it('words a code that was cut short when nothing says the rest of it', () => {
+    const { detail } = rubricExplanation('failed', 'scored_below_minimum')
     const cut = detail.slice(0, detail.indexOf('_minimum'))
+    const unmet = [{ id: 'rubric-1', status: 'failed' as const }]
     expect(shown({ detail: cut, unmet })).toContain('Greeting: failed (scored below')
+  })
+
+  it('names a constraint by its own label when a criterion has the same id', () => {
+    const probe = { kind: 'command' as const, command: 'pnpm lint', timeoutSeconds: 60 }
+    const constraints = [{ id: 'criterion-1', label: 'Lint', probe }]
+    const reason = (code: string): string =>
+      withReasonText(
+        code,
+        loopReasonText,
+        rubricNames({ ...adaptive, constraints }, { signalId: 'rubric-1' })
+      )
+    expect(reason('constraint_failed:criterion-1')).toBe('The constraint Lint failed.')
+    expect(reason('mandatory_failed:criterion-1')).toBe('Greeting failed.')
   })
 
   it('does not read a code into what an evaluator wrote', () => {

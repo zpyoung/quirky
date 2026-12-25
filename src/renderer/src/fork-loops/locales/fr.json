@@ -428,7 +428,7 @@
           "answerUnreadable": "La réponse de l’évaluateur n’a pas pu être utilisée.",
           "judgeUnsure": "L’évaluateur n’était pas sûr.",
           "notJudged": "L’évaluateur ne s’est pas prononcé.",
-          "answerUnsupported": "Les éléments ne montrent pas ce que dit l’évaluateur.",
+          "answerUnsupported": "Les éléments n’étayent pas la réponse de l’évaluateur.",
           "taskEmpty": "Il n’y a aucune tâche par rapport à laquelle évaluer le travail.",
           "versionLost": "Quirky n’a pas la version précédente à comparer.",
           "workspaceUnreadable": "Quirky n’a pas pu lire l’espace de travail.",

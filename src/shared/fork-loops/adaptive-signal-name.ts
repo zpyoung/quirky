@@ -6,7 +6,12 @@ import {
   type AdaptiveLoopConfig,
   type HardConstraint
 } from './adaptive-objective'
-import type { LoopObservation, ObjectiveExplanation, UnmetItem } from './adaptive-observation'
+import {
+  describeUnmet,
+  type LoopObservation,
+  type ObjectiveExplanation,
+  type UnmetItem
+} from './adaptive-observation'
 import { redactLoopAttemptText } from './loop-attempt'
 import { CRITIC_SIGNAL_ID } from './loop-critic-hold'
 import {
@@ -115,8 +120,11 @@ export function rubricNames(
     ({ id, requirementIds }) =>
       signalId !== undefined && (id === signalId || requirementIds?.includes(signalId))
   )
-  return (id) => {
+  return (id, kind) => {
     const constraint = adaptive?.constraints?.find((candidate) => candidate.id === id)
+    if (kind === 'constraint') {
+      return constraint ? signalName(constraint) : null
+    }
     const known = [...judged, ...(own?.criteria ?? [])].find((criterion) => criterion.id === id)
     if (known || constraint) {
       return known?.name ?? (constraint ? signalName(constraint) : null)
@@ -145,15 +153,32 @@ function isUnmetStatus(status: string): status is UnmetItem['status'] {
   return Object.hasOwn(STATUS_WORDS, status)
 }
 
+/** What a reason lists as unmet: every item it was made from. */
+type UnmetList = readonly Omit<UnmetItem, 'kind'>[]
+
+/** `detail` is kept short, and an id cut in two would name another criterion. */
+export function withWholeLastItem(detail: string, unmet: UnmetList): string {
+  const items = unmet.map((item) => describeUnmet([item])).filter((item) => !detail.includes(item))
+  for (const { index, 0: separator } of detail.matchAll(/missing |; /g)) {
+    const start = index + separator.length
+    const last = detail.slice(start)
+    const whole = last === '' ? undefined : items.find((item) => item.startsWith(last))
+    if (whole) {
+      return `${detail.slice(0, start)}${whole}`
+    }
+  }
+  return detail
+}
+
 /**
  * The host's reason, which gives each unmet check as its id, its status and what it said, in words
  * people know. What a command or a judge said itself stays as it is.
  */
 function namedExplanationDetail(
-  { detail, unmet }: { detail: string; unmet: readonly Pick<UnmetItem, 'id'>[] },
+  { detail, unmet }: { detail: string; unmet: UnmetList },
   { nameOf, rubricNamesOf, textOf }: NamedReason
 ): string {
-  const named = detail
+  const named = withWholeLastItem(detail, unmet)
     .replace(
       UNMEASURED,
       (_all, said: string, end: string) =>
@@ -177,7 +202,7 @@ function namedExplanationDetail(
 /** A reason about the goal the loop has now, or without names when it is about an earlier one. */
 export function currentReason(
   adaptive: AdaptiveLoopConfig | undefined,
-  explanation: { detail: string; unmet: readonly Pick<UnmetItem, 'id'>[] },
+  explanation: { detail: string; unmet: UnmetList },
   textOf: ReasonTextOf
 ): string {
   return namedExplanationDetail(explanation, {

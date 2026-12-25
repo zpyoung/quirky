@@ -16,7 +16,11 @@ import { isPluginAgentId, pluginAgentHarnessId } from '../../shared/plugins/plug
 import { formatMicros } from '../../shared/fork-loops/loop-dollars'
 import type { LoopSnapshot } from '../../shared/fork-loops/loop-types'
 import { LOOP_ATTEMPT_ACTION } from '../../shared/fork-loops/loop-attempt-action'
-import { checkReasonText, loopReasonText } from '../../shared/fork-loops/loop-reason-text'
+import {
+  checkReasonText,
+  loopReasonText,
+  wordsOfCode
+} from '../../shared/fork-loops/loop-reason-text'
 import { pauseReasonText } from '../../shared/fork-loops/pause-reason-text'
 import { formatRefusedWork } from '../../shared/fork-loops/refused-work'
 import { formatAttemptAgent } from './attempt-agents'
@@ -231,7 +235,7 @@ export function formatLoopAttempts(
     ...(findings.length > 0 ? ['Signs to look at (the loop does not act on these):'] : []),
     ...findings.map(
       ({ signal, confidence, evidence }) =>
-        `  ${signal}  ${confidence} confidence  attempts ${evidence.attempts.map(({ n, attempt }) => `${n}.${attempt}`).join(', ')}`
+        `  ${wordsOfCode(signal)}  ${confidence} confidence  attempts ${evidence.attempts.map(({ n, attempt }) => `${n}.${attempt}`).join(', ')}`
     )
   ].join('\n')
 }

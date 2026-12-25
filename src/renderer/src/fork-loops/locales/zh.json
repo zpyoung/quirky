@@ -428,7 +428,7 @@
           "answerUnreadable": "无法使用评判者的回答。",
           "judgeUnsure": "评判者无法确定。",
           "notJudged": "评判者没有对此作出评判。",
-          "answerUnsupported": "依据不能证明评判者的说法。",
+          "answerUnsupported": "依据不能支持评判者的回答。",
           "taskEmpty": "没有可用来评判工作的任务说明。",
           "versionLost": "Quirky 没有可供比较的先前版本。",
           "workspaceUnreadable": "Quirky 无法读取工作区。",

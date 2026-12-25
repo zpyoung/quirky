@@ -60,7 +60,7 @@ describe('the codes a check, a judge and the budget store', () => {
     ['scored_below_minimum', 'Too few scored criteria passed.'],
     ['incumbent_not_verified', "The earlier version couldn't be judged against the rubric."],
     ['assessor-missed-pictures', /^An answer was dropped, .* every picture\.$/],
-    ['required_evidence_not_cited:diff', "The evidence doesn't show what the judge said."],
+    ['required_evidence_not_cited:diff', "The evidence doesn't back up the judge's answer."],
     ['evidence_missing:text:not_found', /^A file: .* isn't there yet\.$/],
     [
       'evidence_missing:screenshot:too_large',
@@ -78,6 +78,9 @@ describe('the codes a check, a judge and the budget store', () => {
   it("spells out a newer host's code, and one that was cut short", () => {
     expect(worded('style_too_close:criterion-1')).toBe('style too close, Greeting')
     expect(worded('scored_below_min')).toBe('scored below min')
+    expect(worded('evidence_missing:text:needs_consent')).toBe(
+      'evidence missing, text, needs consent'
+    )
     expect(loopReasonText(refusalOf('moon-phase'))).toBe('moon phase')
   })
 

@@ -103,8 +103,11 @@ const ROTATION_ENDED_TEXT = {
 
 /** A failed start stores what the launch printed, which can hold anything. */
 function detailText(detail: string | null): string[] {
-  const text = detail === null ? null : (DETAIL_TEXT[detail] ?? redactLoopAttemptText(detail))
-  return text === null ? [] : [text]
+  if (detail !== null && DETAIL_TEXT[detail] !== undefined) {
+    return [DETAIL_TEXT[detail]]
+  }
+  const text = redactLoopAttemptText(detail)
+  return text === null ? [] : [withReasonText(text, loopReasonText)]
 }
 
 function stepText(step: LoopAgentStep, to: string, nameOf: NameOf): string {

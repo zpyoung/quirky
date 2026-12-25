@@ -143,7 +143,7 @@ export function loopReasonLabel(reason: LoopReason): string {
     case 'answer-unsupported':
       return translate(
         'fork.loops.adaptive.reason.answerUnsupported',
-        "The evidence doesn't show what the judge said."
+        "The evidence doesn't back up the judge's answer."
       )
     case 'task-empty':
       return translate(

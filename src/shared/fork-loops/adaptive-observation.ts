@@ -80,6 +80,12 @@ export const UnmetItemSchema = z
   .strict()
 export type UnmetItem = z.infer<typeof UnmetItemSchema>
 
+export function describeUnmet(unmet: readonly Omit<UnmetItem, 'kind'>[]): string {
+  return unmet
+    .map(({ id, status, detail }) => `${id} ${status}${detail ? ` (${detail})` : ''}`)
+    .join('; ')
+}
+
 export const ObjectiveExplanationSchema = z
   .object({
     outcome: z.enum([

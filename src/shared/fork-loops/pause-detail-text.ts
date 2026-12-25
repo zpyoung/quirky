@@ -1,6 +1,6 @@
-import { shownPauseDetail } from './adaptive-iteration-detail'
+import { redactObjectiveExplanation, shownPauseDetail } from './adaptive-iteration-detail'
 import { ADAPTIVE_PAUSE_DETAIL_TEXT, adaptivePauseDetailCode } from './adaptive-loop-text'
-import { currentReason } from './adaptive-signal-name'
+import { currentReason, withWholeLastItem } from './adaptive-signal-name'
 import {
   loopReasonText,
   personNeededIn,
@@ -40,13 +40,11 @@ export function wordedPauseDetail(loop: PausedLoop, textOf: ReasonTextOf): strin
   }
   const decided = objective?.decision?.explanation
   const isAboutThisGoal = decided === undefined || decided.objectiveRevision === objective?.revision
+  const unmet = decided ? redactObjectiveExplanation(decided).unmet : []
+  const detail = withWholeLastItem(shown, unmet)
   return (
-    personNeededIn(shown, textOf) ??
-    currentReason(
-      isAboutThisGoal ? config.adaptive : undefined,
-      { detail: shown, unmet: decided?.unmet ?? [] },
-      textOf
-    )
+    personNeededIn(detail, textOf) ??
+    currentReason(isAboutThisGoal ? config.adaptive : undefined, { detail, unmet }, textOf)
   )
 }
 

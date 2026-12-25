@@ -273,16 +273,18 @@ describe('changes', () => {
         changes: [
           change({ outcome: null }),
           change({ seq: 2, state: 'failed', outcome: null, detail: 'did-not-start' }),
-          change({ seq: 3, state: 'failed', outcome: null, detail: 'spawn codex ENOENT' })
+          change({ seq: 3, state: 'failed', outcome: null, detail: 'spawn codex ENOENT' }),
+          change({ seq: 4, state: 'failed', outcome: null, detail: 'host-went-to-sleep' })
         ]
       })
     )
     renderPanel()
     openDetails()
-    const [raw, known, unmeasured] = await items('Changes')
+    const [newer, raw, known, unmeasured] = await items('Changes')
     expect(unmeasured).toContain('Not measured')
     expect(known).toContain("The new agent didn't start.")
     expect(raw).toContain('spawn codex ENOENT')
+    expect(newer).toContain('host went to sleep')
   })
 
   it('names who worked then, after the member was given another agent', async () => {

@@ -1,12 +1,7 @@
 import type { HardConstraint, MaintainObjective, MetricBounds } from './adaptive-objective'
 import { DEFAULT_CONFIRM_READINGS, OBJECTIVE_METRIC_ID } from './adaptive-objective'
-import type { LoopObservation, ProgressVerdict } from './adaptive-observation'
-import {
-  describeUnmet,
-  unmetConstraints,
-  unmetItem,
-  type ObjectiveAssessment
-} from './adaptive-assessment'
+import { describeUnmet, type LoopObservation, type ProgressVerdict } from './adaptive-observation'
+import { unmetConstraints, unmetItem, type ObjectiveAssessment } from './adaptive-assessment'
 import {
   constraintEvidence,
   metricReadings,
