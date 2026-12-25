@@ -689,9 +689,9 @@ registerView(1, capture, (saved) => {
   setMode(saved.mode === 'diagram' ? 'diagram' : 'list')
   void start()
 })
-onPanelSlot(({ projectKey, resourceId = '' }) => {
+onPanelSlot(({ projectKey, workspaceKey = '', resourceId = '' }) => {
   const [, contextId] = /^context:([a-f0-9]{32})$/.exec(resourceId) ?? []
-  const workspaceId = contextId ? null : resourceId
+  const workspaceId = contextId ? null : workspaceKey
   if (!projectKey) {
     return
   }

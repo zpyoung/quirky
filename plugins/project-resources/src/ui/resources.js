@@ -583,14 +583,14 @@ function want(place) {
   }
 }
 
-onPanelSlot(({ slotId, projectKey, resourceId }) => {
+onPanelSlot(({ slotId, projectKey, workspaceKey, resourceId }) => {
   if (HOME_SLOTS.includes(slotId) && projectKey) {
     want({ key: projectKey, home: true })
   } else if (slotId === 'resources-workspace' && readRoute(resourceId ?? '')) {
     void search.follow(resourceId)
   } else if (slotId === 'resources-workspace' && projectKey) {
-    state.workspace = resourceId?.startsWith('worktree:')
-      ? { key: projectKey, id: resourceId }
+    state.workspace = workspaceKey?.startsWith('worktree:')
+      ? { key: projectKey, id: workspaceKey }
       : null
     want({ key: projectKey, collectionId: projectKey === state.key ? state.collectionId : null })
   }

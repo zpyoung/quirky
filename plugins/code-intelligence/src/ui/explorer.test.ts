@@ -16,7 +16,7 @@ import { LOOP_RETRY, LOOP_WORKSPACE } from '../fixtures/interrupted-loop-workspa
 import { matchedWorkspace } from '../fixtures/matched-run'
 
 type Input = Record<string, unknown>
-type Slot = { slotId: string; projectKey: string; resourceId?: string }
+type Slot = { slotId: string; projectKey: string; workspaceKey?: string; resourceId?: string }
 
 const panel = vi.hoisted(() => ({
   slot: (_target: Slot) => {},
@@ -371,7 +371,11 @@ it('comes back to the same place after a reload, from what the host still allows
   expect(nameOf(find('[aria-selected="true"]'))).toBe('listPlugins')
   expect(button('Diagram').getAttribute('aria-pressed')).toBe('true')
   // The host names the workspace of the tab again, which is where the panel already is.
-  panel.slot({ slotId: 'explorer-workspace', projectKey: 'project:p1', resourceId: 'worktree:w1' })
+  panel.slot({
+    slotId: 'explorer-workspace',
+    projectKey: 'project:p1',
+    workspaceKey: 'worktree:w1'
+  })
   await settled()
   expect(names()).toEqual(shown)
 
@@ -387,7 +391,7 @@ it('opens a workspace that a paired device knows by the path its panel never get
   await workspace.refresh()
   await workspace.refresh({ tree: 'head' })
   await openPanelOver(workspace, 'paired-device')
-  const slot = { slotId: 'explorer-workspace', projectKey: 'project:p1', resourceId: workspaceId }
+  const slot = { slotId: 'explorer-workspace', projectKey: 'project:p1', workspaceKey: workspaceId }
   panel.slot(slot)
   await vi.waitFor(() =>
     expect(find<HTMLSelectElement>('#index').selectedOptions[0]?.textContent).toBe(
