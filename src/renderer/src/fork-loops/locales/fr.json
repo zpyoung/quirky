@@ -519,6 +519,7 @@
           "disagreement": "Les appels répétés ne concordent pas.",
           "title": "Évaluation selon la grille",
           "by": "Évalué par {{assessor}}, version {{revision}} de la grille",
+          "byPrompt": "Évalué par {{assessor}}, version {{revision}} de la grille, version {{prompt}} du prompt de l’évaluateur",
           "reason": {
             "mandatoryFailed": "{{name}} a échoué.",
             "mandatoryUnknown": "{{name}} n’a pas pu être évalué.",

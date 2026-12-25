@@ -96,8 +96,8 @@ export function formatRubricJudgment(
   judgment: LoopRubricJudgmentView,
   adaptive: AdaptiveLoopConfig | undefined
 ): string[] {
-  const { outcome, reasons, criteria, artifacts, assessor, rubricRevision, calls, comparison } =
-    judgment
+  const { outcome, reasons, criteria, artifacts, assessor, calls, comparison } = judgment
+  const { rubricRevision, promptVersion } = judgment
   const because = reasons.map((reason) => {
     const { code, name } = rubricReason(reason, judgment, adaptive)
     return REASON_TEXT[code](name)
@@ -107,6 +107,6 @@ export function formatRubricJudgment(
     ...(because.length > 0 ? [`    Because: ${because.join('; ')}`] : []),
     ...criteria.flatMap((criterion) => formatCriterion(criterion, artifacts)),
     ...(comparison ? formatComparison(comparison) : []),
-    `    Judged by ${assessor.model ?? assessor.binary}, rubric version ${rubricRevision}: ${formatCalls(calls)}`
+    `    Judged by ${assessor.model ?? assessor.binary}, rubric version ${rubricRevision}${promptVersion === undefined ? '' : `, judge prompt version ${promptVersion}`}: ${formatCalls(calls)}`
   ]
 }

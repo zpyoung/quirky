@@ -53,6 +53,8 @@ export type LoopRubricJudgmentView = {
   })[]
   artifacts: LoopRubricArtifactView[]
   assessor: { binary: string; model: string | null }
+  /** Which version of the host's question was asked; absent when no call was made or it isn't known. */
+  promptVersion?: number
   /** Set on an Improve goal's comparison; the members above then judge the newer version. */
   comparison?: LoopVersionComparisonView
   /**

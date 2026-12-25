@@ -288,6 +288,7 @@ describe('loop iterations', () => {
         { id: 'report-1', kind: 'text', digest: 'a', unavailable: null, path: 'docs/report.md' }
       ],
       assessor: { binary: 'claude', model: null },
+      promptVersion: 3,
       calls: { count: 1, costUsd: 0.004, unmeasured: 0 }
     }
     const text = formatLoopIterations(
@@ -300,6 +301,9 @@ describe('loop iterations', () => {
     expect(text).toContain('Nothing calls the parser with an empty file.')
     expect(text).toContain('Read: docs/report.md')
     expect(text).toContain('Missing: output of the checks')
+    expect(text).toContain(
+      'Judged by claude, rubric version 2, judge prompt version 3: 1 model call'
+    )
     expect(text).toContain('$0.004')
   })
 })

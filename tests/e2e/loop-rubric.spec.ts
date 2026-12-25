@@ -28,6 +28,7 @@ import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 
 const PLAIN_TEXT = 'The parser reads one line at a time.'
 const GREETING_TEXT = 'Hello there, dear reader of this file.'
+const ASKED_ONCE = /rubric version 1, judge prompt version \d+ · 1 model call · /
 const cited = (quote: string) => ({ artifact: 'text-1', quote })
 
 test.describe('a rubric from the form', () => {
@@ -104,7 +105,7 @@ test.describe('a rubric from the form', () => {
         await expect(judgment.getByText(rationale)).toBeVisible({ timeout: 30_000 })
         await expect(judgment.getByText(result, { exact: true }).first()).toBeVisible()
         await expect(judgment.getByText('Based on: greeting.txt')).toBeVisible()
-        await expect(judgment.getByText(/rubric version 1 · 1 model call · /)).toBeVisible()
+        await expect(judgment.getByText(ASKED_ONCE)).toBeVisible()
         await judgment.scrollIntoViewIfNeeded()
         await captureThemes(page, testInfo, `loop-rubric-iteration-${n}`)
         await press(rail.getByRole('button', { name: 'Back', exact: true }), 'Enter')
@@ -203,7 +204,9 @@ test.describe('a rubric judged three times', () => {
     const judgment = rail.getByRole('region', { name: 'Rubric judgment', exact: true })
     await expect(judgment.getByText('Repeated calls disagreed.')).toBeVisible({ timeout: 30_000 })
     await expect(judgment.getByText('Could not judge').first()).toBeVisible()
-    await expect(judgment.getByText(/rubric version 1 · 3 model calls · /)).toBeVisible()
+    await expect(
+      judgment.getByText(/rubric version 1, judge prompt version \d+ · 3 model calls · /)
+    ).toBeVisible()
     await judgment.scrollIntoViewIfNeeded()
     await captureThemes(page, testInfo, 'loop-rubric-disagreement')
   })

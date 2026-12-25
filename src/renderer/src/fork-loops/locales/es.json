@@ -519,6 +519,7 @@
           "disagreement": "Las llamadas repetidas no coincidieron.",
           "title": "Juicio de la rúbrica",
           "by": "Juzgado por {{assessor}}, versión {{revision}} de la rúbrica",
+          "byPrompt": "Juzgado por {{assessor}}, versión {{revision}} de la rúbrica, versión {{prompt}} del prompt del evaluador",
           "reason": {
             "mandatoryFailed": "{{name}} no pasó.",
             "mandatoryUnknown": "No se pudo juzgar {{name}}.",

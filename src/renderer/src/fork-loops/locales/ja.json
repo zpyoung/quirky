@@ -519,6 +519,7 @@
           "disagreement": "繰り返した呼び出しの判定が一致しませんでした。",
           "title": "ルーブリックによる判定",
           "by": "{{assessor}} が判定、ルーブリックのバージョン {{revision}}",
+          "byPrompt": "{{assessor}} が判定、ルーブリックのバージョン {{revision}}、判定用プロンプトのバージョン {{prompt}}",
           "reason": {
             "mandatoryFailed": "{{name}} は基準を満たしませんでした。",
             "mandatoryUnknown": "{{name}} は判定できませんでした。",

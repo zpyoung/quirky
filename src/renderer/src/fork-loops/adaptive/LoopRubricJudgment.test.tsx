@@ -77,6 +77,15 @@ it('shows a criterion it could not judge apart from a passing one, and an unknow
   ).toBeInTheDocument()
 })
 
+it('names the version of the question the judge was asked, once the host knows it', () => {
+  renderJudgment({ costUsd: 0.01, unmeasured: 0 }, { promptVersion: 3 })
+  expect(
+    screen.getByText(
+      'Judged by claude, rubric version 2, judge prompt version 3 · 1 model call · $0.01'
+    )
+  ).toBeInTheDocument()
+})
+
 it('does not show a cost under a cent as nothing', () => {
   renderJudgment({ costUsd: 0.0042, unmeasured: 0 })
   expect(screen.getByText(/· 1 model call · \$0\.0042$/)).toBeInTheDocument()

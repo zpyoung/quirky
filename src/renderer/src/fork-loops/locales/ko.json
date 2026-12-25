@@ -519,6 +519,7 @@
           "disagreement": "반복한 호출의 판단이 서로 달랐습니다.",
           "title": "루브릭 판단",
           "by": "{{assessor}} 판단, 루브릭 버전 {{revision}}",
+          "byPrompt": "{{assessor}} 판단, 루브릭 버전 {{revision}}, 판단 프롬프트 버전 {{prompt}}",
           "reason": {
             "mandatoryFailed": "{{name}} 기준을 통과하지 못했습니다.",
             "mandatoryUnknown": "{{name}} 기준을 판단할 수 없었습니다.",

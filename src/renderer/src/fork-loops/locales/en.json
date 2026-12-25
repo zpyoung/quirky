@@ -519,6 +519,7 @@
           "disagreement": "Repeated calls disagreed.",
           "title": "Rubric judgment",
           "by": "Judged by {{assessor}}, rubric version {{revision}}",
+          "byPrompt": "Judged by {{assessor}}, rubric version {{revision}}, judge prompt version {{prompt}}",
           "reason": {
             "mandatoryFailed": "{{name}} failed.",
             "mandatoryUnknown": "{{name}} couldn't be judged.",

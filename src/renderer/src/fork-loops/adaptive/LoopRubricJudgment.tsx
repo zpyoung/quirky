@@ -30,6 +30,25 @@ function statusLabel(status: CriterionStatus): string {
   }
 }
 
+function assessorText({
+  assessor,
+  rubricRevision: revision,
+  promptVersion: prompt
+}: LoopRubricJudgmentView): string {
+  const name = assessor.model ?? assessor.binary
+  return prompt === undefined
+    ? translate(
+        'fork.loops.adaptive.judgment.by',
+        'Judged by {{assessor}}, rubric version {{revision}}',
+        { assessor: name, revision }
+      )
+    : translate(
+        'fork.loops.adaptive.judgment.byPrompt',
+        'Judged by {{assessor}}, rubric version {{revision}}, judge prompt version {{prompt}}',
+        { assessor: name, revision, prompt }
+      )
+}
+
 function callsText({ count, costUsd, unmeasured }: LoopRubricJudgmentView['calls']): string {
   const calls =
     count === 1
@@ -167,8 +186,7 @@ export function LoopRubricJudgment({
   judgment: LoopRubricJudgmentView
   adaptive: AdaptiveLoopConfig
 }): React.JSX.Element {
-  const { outcome, reasons, criteria, artifacts, assessor, calls, rubricRevision, comparison } =
-    judgment
+  const { outcome, reasons, criteria, artifacts, calls, comparison } = judgment
   const title = translate('fork.loops.adaptive.judgment.title', 'Rubric judgment')
   return (
     <section aria-label={title} className="mt-3 space-y-2">
@@ -188,12 +206,7 @@ export function LoopRubricJudgment({
       </ul>
       {comparison ? <LoopVersionComparison comparison={comparison} /> : null}
       <p className="text-xs break-words text-muted-foreground">
-        {translate(
-          'fork.loops.adaptive.judgment.by',
-          'Judged by {{assessor}}, rubric version {{revision}}',
-          { assessor: assessor.model ?? assessor.binary, revision: rubricRevision }
-        )}
-        {` · ${callsText(calls)}`}
+        {`${assessorText(judgment)} · ${callsText(calls)}`}
       </p>
     </section>
   )

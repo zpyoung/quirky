@@ -519,6 +519,7 @@
           "disagreement": "多次调用的结论不一致。",
           "title": "评分标准评判",
           "by": "由 {{assessor}} 评判，评分标准版本 {{revision}}",
+          "byPrompt": "由 {{assessor}} 评判，评分标准版本 {{revision}}，评判提示词版本 {{prompt}}",
           "reason": {
             "mandatoryFailed": "{{name}} 未通过。",
             "mandatoryUnknown": "无法评判 {{name}}。",

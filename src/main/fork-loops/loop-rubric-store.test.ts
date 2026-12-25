@@ -11,6 +11,7 @@ import {
   type RubricJudgmentDraft,
   type RubricMeasurementKey
 } from './loop-rubric-store'
+import { RUBRIC_PROMPT_VERSION } from './loop-rubric-prompt'
 import { rubricOf, scored, SOURCES } from './loop-rubric.test-support'
 
 let directory = ''
@@ -104,6 +105,22 @@ describe('LoopRubricStore', () => {
     const calls = store.judgments('loop-1').get('1.0')?.[0]?.calls
     expect(calls).toMatchObject({ count: 3, unmeasured: 1 })
     expect(calls?.costUsd).toBeCloseTo(0.05)
+  })
+
+  it('names the prompt version its calls share, and none when a call does not say', () => {
+    const { database, store } = openStore()
+    const versionOf = () => store.judgments('loop-1').get('1.0')?.at(-1)?.promptVersion
+    store.saveJudgment(KEY, 'judgment-1', draft([]))
+    expect(versionOf()).toBeUndefined()
+
+    const ids = [1, 2].map(() => store.startCall(KEY, 'judgment-2', 'claude'))
+    store.saveJudgment(KEY, 'judgment-2', draft(ids))
+    expect(versionOf()).toBe(RUBRIC_PROMPT_VERSION)
+
+    writeLoopRecords(database, (db) =>
+      db.prepare('UPDATE loop_rubric_calls SET request_json = ? WHERE id = ?').run('{', ids[0])
+    )
+    expect(versionOf()).toBeUndefined()
   })
 
   it('shows the other judgments when one row is damaged', () => {
