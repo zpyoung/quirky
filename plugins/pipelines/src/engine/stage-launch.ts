@@ -2,7 +2,12 @@ import type { PipelineStage } from '../domain/pipeline-schema'
 import { stageHandoff, stageUsesHandoffs } from '../domain/stage-sides'
 import type { WorkerAttempt } from '../replay/run-evidence'
 import type { EffectSettlement } from './effect-receipt-rows'
-import { askAboutRefusedCopies, checkLaunchCopies, COPIES_UNCONFIRMED } from './launch-copies'
+import {
+  askAboutRefusedCopies,
+  checkLaunchCopies,
+  COPIES_UNCONFIRMED,
+  settledAsCopiesUnconfirmed
+} from './launch-copies'
 import { sentReportId } from './reviewer-report-id'
 import type { PipelineRunRecord } from './run-state'
 import type { WorkstreamsScopePort } from './scope-port'
@@ -207,12 +212,7 @@ async function heldByCopies(
   if (copies === 'refused') {
     return askAboutRefusedCopies(deps, run, stage, intent)
   }
-  deps.runs.settleEffect(run.projectKey, {
-    operationId: intent.request.operationId,
-    kind: STAGE_LAUNCH,
-    status: 'unknown',
-    result: { code: 'copies_unconfirmed', reason: COPIES_UNCONFIRMED }
-  })
+  deps.runs.settleEffect(run.projectKey, settledAsCopiesUnconfirmed(intent))
   const concluded = await concludeWithoutAnswer(deps, run, stage, intent, COPIES_UNCONFIRMED)
   if (concluded) {
     return concluded

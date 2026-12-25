@@ -23,7 +23,7 @@ import type {
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { stageBriefSchema } from './stage-brief-limit'
-import { fileStageDecision } from './stage-decision-filing'
+import { fileStageDecision, type DecisionBinding } from './stage-decision-filing'
 import {
   createStageHandoff,
   handoffPausedBody,
@@ -115,14 +115,22 @@ export async function fileLaunchDecision(
   stage: PipelineStage,
   kind: StageDecisionKind,
   body: string,
-  degradedReasons: string[]
+  degradedReasons: string[],
+  binding?: DecisionBinding
 ): Promise<FiledLaunchDecision> {
   const run = unmovedRun(runs, seen, stage)
-  const at = nowIso()
-  return {
-    status: 'decision-filed',
-    decisionId: await fileStageDecision(runs, scope, run, stage, kind, body, degradedReasons, at)
-  }
+  const decisionId = await fileStageDecision(
+    runs,
+    scope,
+    run,
+    stage,
+    kind,
+    body,
+    degradedReasons,
+    nowIso(),
+    binding
+  )
+  return { status: 'decision-filed', decisionId }
 }
 
 /** What a new launch asks for, or why none is made. */

@@ -1,7 +1,7 @@
 import type { ScopeStartWorkerResult } from '../contracts/workstreams-scope-v1'
 import type { PipelineStage } from '../domain/pipeline-schema'
 import { stageUsesHandoffs } from '../domain/stage-sides'
-import { askAboutRefusedCopies, checkLaunchCopies } from './launch-copies'
+import { askAboutRefusedCopies, checkLaunchCopies, holdGivenUpStart } from './launch-copies'
 import { sentReportId, withReportId } from './reviewer-report-id'
 import type { PipelineRunRecord, StageRunState } from './run-state'
 import { bindStageSession, recordAuthor, startedLaunch } from './stage-launch-binding'
@@ -112,8 +112,8 @@ export async function confirmReportedStart(
 /**
  * Asks once more for every start this run gave up, before another agent is started: Workstreams
  * stops the earlier agent then, but only one it has on record. Without an answer the next start waits,
- * unless the owner was told that an agent may have to be closed by hand. They are told now when its
- * exact copies keep it from being asked for.
+ * unless the owner was told that an agent may have to be closed by hand. They are asked when its exact
+ * copies keep it from being asked for: at once if one was refused, or after a few tries if none was.
  */
 export async function settleGivenUpStarts(
   deps: AskDeps,
@@ -129,8 +129,9 @@ export async function settleGivenUpStarts(
     const saved = deps.runs.readEffect(projectKey, launch, STAGE_LAUNCH)
     const intent = givenUpIntent(deps.runs, projectKey, givenUpStart)
     const copies = intent ? await checkLaunchCopies(deps, run, intent) : 'allowed'
-    if (intent && copies === 'refused' && !ownerTold) {
-      return askAboutRefusedCopies(deps, run, current, intent)
+    if (intent && copies !== 'allowed' && !ownerTold) {
+      const ask = copies === 'refused' ? askAboutRefusedCopies : holdGivenUpStart
+      return ask(deps, run, current, intent)
     }
     unmovedRun(deps.runs, run, current)
     const started = intent && copies === 'allowed' ? await repeatLaunch(deps, run, intent) : null
