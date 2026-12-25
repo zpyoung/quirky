@@ -52,6 +52,7 @@ export type RestTestAdapter = {
   >
   holdsDispatch: Mock<NonNullable<StructuredAgentSessionAdapter['holdsDispatch']>>
   readOptions: Mock<NonNullable<StructuredAgentSessionAdapter['readOptions']>>
+  parkedChild: Mock<NonNullable<StructuredAgentSessionAdapter['parkedChild']>>
 }
 
 export type RestTestRig = {
@@ -174,7 +175,8 @@ export async function createRestTestRig(
     dispatch: vi.fn(async () => acceptedDispatch()),
     acknowledgeSessionRelease: vi.fn(),
     holdsDispatch: vi.fn(() => false),
-    readOptions: vi.fn(async () => ({ models: [], current: { model: 'gpt-live' } }))
+    readOptions: vi.fn(async () => ({ models: [], current: { model: 'gpt-live' } })),
+    parkedChild: vi.fn(() => null)
   }
   const starts = structuredAgentSessionHeldStarts(() => rig.host)
   const hostFor = (overrides: Partial<StructuredAgentSessionHostDeps>) =>

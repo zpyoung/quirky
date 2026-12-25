@@ -4,6 +4,7 @@ import { interruptedAgentJournalToolCall } from '../../shared/agent-journal-tool
 import { agentJournalItemKey } from '../../shared/agent-session-journal-item-key'
 import { agentSessionFailureFact, providerDiagnostic } from '../../shared/agent-session-failure'
 import { agentSessionFailureWords } from '../../shared/agent-session-failure-words'
+import { readAgentJournalTurn } from '../../shared/agent-session-turn-record'
 import type { JsonlRpcTimelineLane } from '../jsonl-rpc/timeline-lane'
 import {
   boundToolInput,
@@ -17,7 +18,14 @@ import { FORK_ITEM_IDENTITY } from '../runtime/rpc/methods/structured-agent-sess
 import type { PiDurableChatEvent, PiDurableChatFrame } from './durable-worker-protocol'
 
 type RunEnd = Extract<PiDurableChatEvent, { kind: 'run-ended' }>
-type OpenRun = { run: number; requests: string[]; turn: string; isOpen: boolean }
+type OpenRun = {
+  run: number
+  requests: string[]
+  turn: string
+  isOpen: boolean
+  /** A person stopped it before this child had it. */
+  wasStopped: boolean
+}
 
 /** Said once at the start of every chat, because nothing else in it looks unlike a real agent. */
 export const PRACTICE_MODEL_NOTICE =
@@ -186,9 +194,11 @@ export class PiDurableChatTimeline {
   private run(run: number, requests: string[]): void {
     if (this.open?.run !== run) {
       const key = this.key('run', run)
-      const shown = this.held(this.turnItemId(key)) !== null
+      const held = this.held(this.turnItemId(key))
+      const shown = held !== null
+      const wasStopped = held !== null && readAgentJournalTurn(held)?.outcome === 'cancellation'
       const turn = shown ? `${key}:${this.deps.generation}` : key
-      this.open = { run, requests: [], turn, isOpen: false }
+      this.open = { run, requests: [], turn, isOpen: false, wasStopped }
       this.accept(requests)
       if (!shown) {
         this.openTurn()
@@ -222,7 +232,14 @@ export class PiDurableChatTimeline {
 
   private answer(base: string, text: string, done: boolean): void {
     const whole = { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
-    const { item, earlier } = this.row(base, (held) => done && isDeepStrictEqual(held, whole))
+    const { item, earlier } = this.row(
+      base,
+      (held) =>
+        done &&
+        // The worker may have saved a few more words of a stopped answer than it had sent.
+        (isDeepStrictEqual(held, whole) ||
+          (this.open?.wasStopped === true && held.kind === 'message'))
+    )
     if (done) {
       // Also when the whole one is saved already: its worker may have died before this.
       this.replaceCutOff(earlier)

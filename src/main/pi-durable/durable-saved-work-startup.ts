@@ -1,7 +1,11 @@
-import type { HostStructuredAgentRoster } from '../runtime/structured-agent-roster'
 import { structuredAgentRoster } from '../runtime/structured-agent-roster'
 import { hasPiDurableSavedWork } from './durable-saved-schedule'
 import { piDurableHome } from './durable-session-storage'
+
+type AgentRoster = {
+  metadata: () => readonly { presentation?: { driver?: string } }[]
+  subscribe: (listener: () => void) => () => void
+}
 
 /**
  * Builds the chat host as soon as an approved agent of this driver can go on with work it saved.
@@ -11,7 +15,7 @@ import { piDurableHome } from './durable-session-storage'
 export function openChatsWithSavedWork(input: {
   stateDirectory: string
   openChatHost: () => Promise<void>
-  roster?: Pick<HostStructuredAgentRoster, 'metadata' | 'subscribe'>
+  roster?: AgentRoster
 }): () => void {
   const { stateDirectory, openChatHost, roster = structuredAgentRoster } = input
   const report = (error: unknown) =>
