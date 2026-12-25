@@ -44,7 +44,13 @@ async function copyWorktreePath(source: string, target: string): Promise<void> {
   await mkdir(dirname(target), { recursive: true })
   // Why: force=false + errorOnExist=false skips (not clobbers) anything a racing
   // process placed at the target after the earlier existence preflight.
-  await cp(source, target, { recursive: true, force: false, errorOnExist: false })
+  // Why verbatim: cp otherwise rewrites relative links to absolute paths into the primary checkout.
+  await cp(source, target, {
+    recursive: true,
+    force: false,
+    errorOnExist: false,
+    verbatimSymlinks: true
+  })
 }
 
 /** An APFS clone was expected (so its bytes were never charged) but failed, and

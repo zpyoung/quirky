@@ -170,6 +170,8 @@ export async function forkStructuredAgentSession(
     if (
       !completed &&
       !hasSeededHistory &&
+      // An owed handoff covers turns this provider's conversation has never seen.
+      !record.pendingHandoff &&
       origin?.live !== false &&
       (!isolated || !fromItemId) &&
       ports.canCopy(record)

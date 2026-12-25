@@ -37,23 +37,13 @@ export function answerWatcherQuestion(
     )
   }
 
-  const answered = db.answerQuestion({
+  db.answerQuestion({
     messageId,
     runId: run.id,
     consumerGeneration: run.consumer_generation,
     body
   })
   if (db.getFederatedDispatch(question.dispatch_id)) {
-    db.enqueueFederationRelay({
-      dispatchId: question.dispatch_id,
-      direction: 'to_worker',
-      kind: 'reply',
-      payload: JSON.stringify({
-        questionId: question.message_id,
-        answerMessageId: answered.message.id,
-        body
-      })
-    })
     runtime.ensureOrchestrationFederationRelay(run.id)
     return
   }

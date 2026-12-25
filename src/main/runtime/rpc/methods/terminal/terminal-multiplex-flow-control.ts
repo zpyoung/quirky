@@ -14,9 +14,8 @@ import {
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
-import type { TerminalOutputFrameChunk } from '../../terminal-output-frame-chunks'
 import {
-  markYieldedQueriesDiscardedInFrames,
+  cutAckPendingOutputAtSnapshot,
   replaySnapshotCoveredStatelessQueries
 } from './terminal-multiplex-yielded-queries'
 
@@ -73,6 +72,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           lastTitle: serialized.lastTitle,
           truncatedByByteBudget: serialized.truncatedByByteBudget,
           scrollbackRows: serialized.scrollbackRows,
+          pendingEscapeTailAnsi: serialized.pendingEscapeTailAnsi,
           data: serialized.data
         }
       )
@@ -83,21 +83,17 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       if (!isMultiplexStreamAttached(state, stream)) {
         throw new Error('Remote terminal recovery snapshot stream detached.')
       }
-      if (typeof serialized.seq === 'number') {
-        const snapshotSeq = serialized.seq
-        const isCovered = (chunk: TerminalOutputFrameChunk): boolean =>
-          typeof chunk.seq === 'number' && chunk.seq <= snapshotSeq
-        markYieldedQueriesDiscardedInFrames(stream, stream.ackPendingOutput.filter(isCovered))
-        const retained = stream.ackPendingOutput.filter((chunk) => !isCovered(chunk))
-        stream.ackPendingOutput = retained
-        stream.ackPendingOutputBytes = retained.reduce(
-          (total, chunk) => total + chunk.bytes.byteLength,
-          0
-        )
-      }
+      const cutOutput = cutAckPendingOutputAtSnapshot(stream, serialized.seq)
+      stream.recoverySnapshotSeq = serialized.seq
       stream.ackPendingOutputOverflowed = false
       stream.ackRecoveryHistoryOwed = !carriesHistory
-      replaySnapshotCoveredStatelessQueries(state, stream, [], serialized.seq)
+      replaySnapshotCoveredStatelessQueries(
+        state,
+        stream,
+        cutOutput,
+        serialized.seq,
+        serialized.pendingEscapeTailAnsi
+      )
     } catch (error) {
       if (!isMultiplexStreamAttached(state, stream)) {
         return

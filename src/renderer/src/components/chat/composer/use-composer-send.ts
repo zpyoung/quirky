@@ -10,6 +10,7 @@ import {
   type AgentSessionInteractionMode
 } from '../../../../../shared/agent-session-interaction-mode'
 import {
+  loneConversationCommand,
   parsePickerCommand,
   type ComposerCommand,
   type PickerCommandName
@@ -18,6 +19,7 @@ import { skillPicksIn } from './composer-skill-picks'
 import type { ComposerProps } from './composer-types'
 import type { ComposerEditorHandle } from './editor/types'
 import type { ComposerImage } from './use-composer-attachments'
+import type { AcceptedDraft } from './use-composer-draft-sync'
 import { useComposerSubmission } from './use-composer-submission'
 import type { NativeChatAttachmentOwner } from '../../native-chat/native-chat-attachment-upload'
 
@@ -37,12 +39,15 @@ type ComposerSendInput = {
   queue: ComposerProps['queue']
   submitFork: (value: string) => Promise<void> | null
   runPickerCommand: (command: PickerCommandName, argument: string | null) => void
+  onRunCommand: ComposerProps['onRunCommand']
   setTrigger: (value: null) => void
   setNotice: (notice: string | null) => void
   onSubmit: ComposerProps['onSubmit']
   notice: string | null
   resolveOwner: () => NativeChatAttachmentOwner
   isComposing: () => boolean
+  showsDraft: () => boolean
+  removeAcceptedDraft: (accepted: AcceptedDraft) => void
 }
 
 export function useComposerSend({
@@ -58,12 +63,15 @@ export function useComposerSend({
   queue,
   submitFork,
   runPickerCommand,
+  onRunCommand,
   setTrigger,
   setNotice,
   onSubmit,
   notice,
   resolveOwner,
-  isComposing
+  isComposing,
+  showsDraft,
+  removeAcceptedDraft
 }: ComposerSendInput) {
   const submitting = useRef(false)
   const interaction = useSyncExternalStore(
@@ -113,6 +121,8 @@ export function useComposerSend({
     notice,
     resolveOwner,
     isComposing,
+    showsDraft,
+    removeAcceptedDraft,
     onSubmit,
     submitting,
     submitFork,
@@ -146,6 +156,18 @@ export function useComposerSend({
           .finally(() => {
             submitting.current = false
           })
+      }
+      const conversationCommand =
+        chat && onRunCommand && images.length === 0
+          ? loneConversationCommand(value, commands, workspace?.agent)
+          : undefined
+      if (conversationCommand) {
+        // Cleared first: a /clear hands the draft to the chat that replaces this one.
+        updateNativeChatComposerDraft(draftScopeKey, { text: '' }, 'immediate')
+        setNotice(null)
+        setTrigger(null)
+        onRunCommand?.(conversationCommand)
+        return true
       }
       const pickerCommand = chat && settings ? parsePickerCommand(value) : null
       if (!pickerCommand) {

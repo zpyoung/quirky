@@ -1,5 +1,9 @@
 import { translate } from '@/i18n/i18n'
-import type { AgentSessionConversationCommand } from '../../../../../shared/agent-session-conversation-command'
+import {
+  claudeCommandClearsConversation,
+  isAgentSessionConversationCommand,
+  type AgentSessionConversationCommand
+} from '../../../../../shared/agent-session-conversation-command'
 import type { AgentSessionSlashCommand } from '../../../../../shared/agent-session-wire'
 import type { SharedSkillSource } from '../../../../../shared/native-chat-shared-skills'
 import { DEBATE_COMMAND_PREFIX } from '../../../../../shared/consult/consult-debate-command'
@@ -102,6 +106,27 @@ export function composerCommandsFor(source: {
       ...(source.sharedSkills === true ? catalogFields(command) : {})
     }))
   return [...host, ...agent]
+}
+
+/** The host row a draft runs when it is only that row's command, or a name Claude gives `/clear`. */
+export function loneConversationCommand(
+  text: string,
+  commands: readonly ComposerCommand[],
+  agent: string | undefined
+): ComposerCommand | undefined {
+  const typed = /^\/(\S+)$/.exec(text.trimEnd())?.[1]
+  if (typed === undefined) {
+    return undefined
+  }
+  // Until the agent's own commands are listed, one of the person's may have this name.
+  const listed = commands.some((command) => command.kind !== 'host')
+  const name =
+    agent === 'claude' && listed && claudeCommandClearsConversation(typed, commands)
+      ? 'clear'
+      : typed
+  return isAgentSessionConversationCommand(name)
+    ? commands.find((command) => command.kind === 'host' && command.name === name)
+    : undefined
 }
 
 export function workflowRequest(

@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type {
-  CheckOutcome,
-  LoopConfig,
-  LoopCreateInput,
-  LoopSnapshot
+import type { AdaptiveLoopConfig } from '../../shared/fork-loops/adaptive-objective'
+import {
+  LoopSnapshotSchema,
+  type CheckOutcome,
+  type LoopConfig,
+  type LoopCreateInput,
+  type LoopSnapshot,
+  type TreeSnapshot
 } from '../../shared/fork-loops/loop-types'
 import type { PtyLivenessVerdict } from '../../shared/pty-liveness-verdict'
 import type { RuntimeTerminalCreate } from '../../shared/runtime-terminal-contracts'
@@ -116,7 +119,7 @@ function createHarness(options: Options = {}) {
   } satisfies LoopServiceRuntime
 
   const tools = {
-    snapshotTree: vi.fn(async () => null),
+    snapshotTree: vi.fn(async (): Promise<TreeSnapshot | null> => null),
     diffTrees: vi.fn(async () => ({ added: 0, removed: 0, files: [] })),
     runCheck: vi.fn(async () => PASS),
     evaluate: vi.fn(async () => ({ verdict: 'met' as const, reason: 'ok' })),
@@ -210,6 +213,7 @@ function createHarness(options: Options = {}) {
 
   return {
     service,
+    deps,
     store,
     runtime,
     tools,
@@ -703,6 +707,71 @@ describe('LoopService transitions', () => {
   })
 })
 
+describe('LoopService adaptive objectives', () => {
+  const adaptive: AdaptiveLoopConfig = {
+    version: 1,
+    evidenceScope: 'loop',
+    objective: {
+      kind: 'complete',
+      signals: [
+        {
+          id: 'review',
+          required: true,
+          runWhen: 'every-iteration',
+          probe: { kind: 'evaluator', condition: 'the parser handles comments' }
+        }
+      ]
+    }
+  }
+  const config: LoopConfig = { ...CONFIG, done: {}, adaptive }
+
+  it('publishes the objective revision and the decision that ended the loop', async () => {
+    const h = createHarness()
+    h.tools.snapshotTree.mockResolvedValue({ treeId: 'same', headSha: null })
+    const created = await h.service.create({ ...INPUT, config })
+    expect(created.config.adaptive).toEqual(adaptive)
+    await vi.waitFor(() => expect(h.service.get(created.id)?.state).toBe('completed'))
+    const ended = LoopSnapshotSchema.parse(h.service.get(created.id))
+    expect(ended.objective).toMatchObject({
+      revision: 1,
+      decision: { explanation: { outcome: 'succeeded', unmet: [], evidence: [1] } }
+    })
+  })
+
+  it('needs the evaluator CLI for an evaluator signal too', async () => {
+    const h = createHarness({ evaluatorAvailable: false })
+    expect(await codeOf(h.service.create({ ...INPUT, config }))).toBe('loop_evaluator_unavailable')
+  })
+
+  it('switches a loop to an objective and back, but never runs both kinds of done signal', async () => {
+    const h = createHarness()
+    h.seed()
+    expect(await codeOf(h.service.edit('loop-seed', { adaptive }))).toBe('loop_invalid_transition')
+    const objective = await h.service.edit('loop-seed', { adaptive, done: {} })
+    expect(objective).toMatchObject({ config: { adaptive }, objective: { revision: 1 } })
+    const capped = await h.service.edit('loop-seed', { caps: { maxIterations: 9 } })
+    expect(capped).toMatchObject({ config: { adaptive }, objective: { revision: 1 } })
+    const standard = await h.service.edit('loop-seed', { adaptive: null, done: CONFIG.done })
+    expect(standard.config).toEqual({ ...CONFIG, caps: { maxIterations: 9 } })
+    expect(standard.objective).toBeUndefined()
+  })
+
+  it('takes a resume as approval of the protected-path hits it paused for', async () => {
+    const h = createHarness()
+    h.tools.snapshotTree.mockResolvedValue({ treeId: 'same', headSha: null })
+    h.seed({ config, pauseReason: 'protected-path', iterationsCompleted: 1 })
+    h.store.insertIteration('loop-seed', { n: 1, attempt: 0, promptSent: 'p', startedAt: 1 })
+    h.store.updateIteration('loop-seed', 1, 0, {
+      endedAt: 2,
+      endReason: 'settled',
+      protectedPathHits: ['.env']
+    })
+    await h.service.resume('loop-seed')
+    await vi.waitFor(() => expect(h.store.getLoop('loop-seed')?.state).toBe('completed'))
+    expect(h.prompts).toEqual([])
+  })
+})
+
 describe('LoopService.listIterations', () => {
   function seedIterations(h: ReturnType<typeof createHarness>): void {
     h.seed()
@@ -892,4 +961,109 @@ describe('LoopService.shutdown', () => {
     h.gate.resolve({ kind: 'settled', settledAt: 1 })
     expect(created.state).toBe('running')
   })
+
+  it('repeats the same queue item after quitting during its check', async () => {
+    const h = createHarness()
+    const check = deferred<CheckOutcome>()
+    h.tools.runCheck.mockImplementationOnce(() => check.promise)
+    // the in-memory database stands in for the file that outlives the process
+    h.closeDatabase.mockImplementationOnce(() => undefined)
+    const { id } = await h.service.create({
+      ...INPUT,
+      preset: 'queue',
+      config: { ...CONFIG, promptSource: { kind: 'queue', repeatQueue: false } },
+      queueItems: ['write the parser', 'add tests']
+    })
+    await vi.waitFor(() => expect(h.tools.runCheck).toHaveBeenCalledTimes(1))
+
+    const quitting = h.service.shutdown()
+    check.resolve({ ...PASS, ran: false, pass: false, error: 'aborted' })
+    await quitting
+
+    expect(h.store.listIterations(id).map((it) => it.endedAt)).toEqual([null])
+    expect(h.store.listQueue(id).map((item) => item.state)).toEqual(['in-flight', 'pending'])
+
+    const relaunched = new LoopService(h.deps)
+    await relaunched.resume(id)
+    await vi.waitFor(() => expect(h.store.getLoop(id)?.state).toBe('completed'))
+
+    expect(h.prompts).toHaveLength(2)
+    expect(h.prompts[1]?.prompt).toContain('write the parser')
+    expect(h.store.listIterations(id).map((it) => [it.n, it.attempt, it.endReason])).toEqual([
+      [1, 0, 'interrupted'],
+      [1, 1, 'settled']
+    ])
+    expect(h.store.listQueue(id).map((item) => item.state)).toEqual(['done', 'pending'])
+  })
+
+  it.each([
+    ['the prompt is held back', 'quit'],
+    ['the prompt is held back', 'stop now'],
+    ['the agent works', 'quit'],
+    ['the agent works', 'stop now']
+  ] as const)(
+    'keeps the queue item in flight when a dialog is open while %s, on %s',
+    async (moment, how) => {
+      const h = createHarness()
+      h.closeDatabase.mockImplementationOnce(() => undefined)
+      let quitting: Promise<void> | undefined
+      const stateAtEnd: (string | undefined)[] = []
+      const end = (): void => {
+        stateAtEnd.push(h.store.listLoops()[0]?.state)
+        if (how === 'quit') {
+          quitting = h.service.shutdown()
+        } else {
+          void h.service.stop(h.store.listLoops()[0]?.id ?? '', 'now')
+        }
+      }
+      if (moment === 'the agent works') {
+        h.observeIteration.mockImplementationOnce(async (args) => {
+          args.onNeedsYou('interactive-prompt')
+          end()
+          return { kind: 'aborted' }
+        })
+      } else {
+        const refuse = new Error('agent_prompt_blocked')
+        h.runtime.sendTerminalAgentPrompt
+          .mockRejectedValueOnce(refuse)
+          .mockImplementationOnce(async () => {
+            end()
+            throw refuse
+          })
+      }
+      const { id } = await h.service.create({
+        ...INPUT,
+        preset: 'queue',
+        config: { ...CONFIG, promptSource: { kind: 'queue', repeatQueue: false }, done: {} },
+        queueItems: ['write the parser', 'add tests']
+      })
+      const queueStates = () => h.store.listQueue(id).map((item) => item.state)
+      await vi.waitFor(() => expect(stateAtEnd).toEqual(['needs-you']))
+
+      if (how === 'stop now') {
+        await vi.waitFor(() => expect(h.store.getLoop(id)?.state).toBe('stopped'))
+        expect(h.store.listIterations(id).map((it) => it.endReason)).toEqual(['stopped'])
+        expect(queueStates()).toEqual(['in-flight', 'pending'])
+        return
+      }
+      await quitting
+      expect(h.store.listIterations(id).map((it) => it.endedAt)).toEqual([null])
+      expect(queueStates()).toEqual(['in-flight', 'pending'])
+
+      h.prompts.length = 0
+      const relaunched = new LoopService(h.deps)
+      expect(relaunched.get(id)).toMatchObject({
+        state: 'paused',
+        pauseReason: 'interrupted-by-restart'
+      })
+      await relaunched.resume(id)
+      await vi.waitFor(() => expect(h.store.getLoop(id)?.state).toBe('completed'))
+
+      expect(h.prompts.map(({ prompt }) => prompt.includes('write the parser'))).toEqual([
+        true,
+        false
+      ])
+      expect(queueStates()).toEqual(['done', 'done'])
+    }
+  )
 })

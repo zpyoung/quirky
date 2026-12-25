@@ -27,6 +27,10 @@ import {
   tokenTotal
 } from './session-scanner-values'
 
+// Greedy for session_context: it embeds unescaped GEMINI.md text. Hook text is escaped, and a typed prompt can follow it.
+const GEMINI_INJECTED_CONTEXT =
+  /^\s*(?:(?:<session_context>[\s\S]*<\/session_context>|<hook_context>[\s\S]*?<\/hook_context>)\s*)+/
+
 export async function parseGeminiSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
@@ -152,6 +156,31 @@ export async function parseGeminiJsonlSessionLines(args: {
   return state.finalize(args.platform, args.options)
 }
 
+/** What the user typed, or null when the whole turn is context the CLI injected. */
+function withoutInjectedContext(content: unknown): unknown {
+  if (typeof content === 'string') {
+    const typed = content.replace(GEMINI_INJECTED_CONTEXT, '')
+    return typed || !content ? typed : null
+  }
+  if (!Array.isArray(content)) {
+    return content
+  }
+  const [first, ...rest]: unknown[] = content
+  const part = asRecord(first)
+  const text = part ? part.text : first
+  if (typeof text !== 'string') {
+    return content
+  }
+  const typed = text.replace(GEMINI_INJECTED_CONTEXT, '')
+  if (typed === text) {
+    return content
+  }
+  if (typed) {
+    return [part ? { ...part, text: typed } : typed, ...rest]
+  }
+  return rest.length > 0 ? withoutInjectedContext(rest) : null
+}
+
 export function consumeGeminiMessage(
   accumulator: SessionAccumulator,
   record: Record<string, unknown> | null
@@ -161,9 +190,13 @@ export function consumeGeminiMessage(
   }
   updateTimeline(accumulator, extractString(record.timestamp))
   if (record.type === 'user') {
+    const content = withoutInjectedContext(record.content)
+    if (content === null) {
+      return
+    }
     accumulator.messageCount++
-    accumulator.title ??= extractContentText(record.content)
-    addPreviewContent(accumulator, 'user', record.content, record.timestamp)
+    accumulator.title ??= extractContentText(content)
+    addPreviewContent(accumulator, 'user', content, record.timestamp)
     return
   }
   if (record.type === 'gemini') {

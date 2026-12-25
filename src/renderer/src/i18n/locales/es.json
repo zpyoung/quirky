@@ -17825,6 +17825,7 @@
         "attachmentUnreadable": "No se pudo leer un archivo adjunto de este mensaje, así que el mensaje no se envió.",
         "emptyMessage": "Este mensaje está vacío, así que no se envió.",
         "commandUnavailable": "Este comando no está disponible en los chats de {{agent}}, así que no se envió.",
+        "commandRunsAlone": "Los chats de {{agent}} no pueden ejecutar este comando como mensaje, así que no se envió. Ejecuta /{{command}} por sí solo.",
         "queueFull": "Había demasiados mensajes esperando al agente, así que este no se envió.",
         "writeFailed": "Quirky no pudo entregar este mensaje al agente, así que no se envió.",
         "cancelled": "Este mensaje se retiró antes de que el agente empezara a procesarlo.",
@@ -18559,6 +18560,13 @@
           "description": "Se cerrarán las pestañas seleccionadas. Las pestañas fijadas permanecerán abiertas.",
           "confirm": "Cerrar pestañas"
         }
+      }
+    },
+    "editor": {
+      "unsavedCombinedDiff": {
+        "closeTitle": "¿Cerrar sin guardar?",
+        "closeDescription": "Estos archivos tienen ediciones sin guardar en Ver todos los cambios. Al cerrar la ventana se descartarán.",
+        "discardEdits": "Descartar ediciones"
       }
     },
     "workspace": {

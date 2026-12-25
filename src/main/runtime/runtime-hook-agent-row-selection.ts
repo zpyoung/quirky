@@ -7,7 +7,7 @@ import {
   type TurnEndDisposition
 } from '../../shared/agent-status-types'
 import type { AgentProviderSessionMetadata } from '../../shared/agent-session-resume'
-import { terminalProseQuestion } from '../../shared/agent-prose-question'
+import { terminalProseQuestion, type ProseQuestionRow } from '../../shared/agent-prose-question'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/codex-async-question-input'
 import type { ProgramStatusFacet } from '../../shared/program-status/facet'
 import type { RuntimeTerminalAgentStatus } from '../../shared/runtime-types'
@@ -41,8 +41,14 @@ type HookRowJoin = {
   hookRows: readonly AgentStatusIpcPayload[]
 }
 
-function terminalInputStatus(
-  row: AgentStatusIpcPayload
+export type TerminalInputStatusRow = ProseQuestionRow &
+  Partial<
+    Pick<AgentStatusIpcPayload, 'agentType' | 'toolName' | 'interactivePrompt' | 'structuredHost'>
+  >
+
+/** What a live row says about typing into its terminal; `permission` while a dialog holds it. */
+export function terminalInputStatus(
+  row: TerminalInputStatusRow
 ): NonNullable<RuntimeTerminalAgentStatus['status']> {
   if (
     row.agentType === 'codex' &&

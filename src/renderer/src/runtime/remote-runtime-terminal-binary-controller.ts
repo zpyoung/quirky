@@ -11,6 +11,7 @@ import {
   shouldDropE2eRemoteTerminalOutput,
   shouldHoldE2eRemoteTerminalAck
 } from './remote-runtime-terminal-e2e-control'
+import { outputAfterSnapshot } from './remote-runtime-terminal-output-after-snapshot'
 import { RemoteRuntimeTerminalBinarySnapshots } from './remote-runtime-terminal-binary-snapshots'
 import type { RemoteRuntimeMultiplexedTerminalState } from './remote-runtime-terminal-multiplexer-types'
 
@@ -101,20 +102,26 @@ export abstract class RemoteRuntimeTerminalBinaryController extends RemoteRuntim
         this.requestResyncSnapshot(stream)
         return
       }
-      const rawLength =
+      const spanRawLength =
         frame.opcode === TerminalStreamOpcode.OutputSpan && typeof span?.rawLength === 'number'
           ? span.rawLength
-          : data.length
+          : undefined
       const seq = typeof frame.seq === 'number' && frame.seq > 0 ? frame.seq : undefined
-      // Why: older servers replay snapshot-covered buffered chunks after a
-      // requested recovery; rendering them would duplicate the recovered tail.
-      if (
-        typeof seq === 'number' &&
-        typeof stream.recoverySnapshotSeq === 'number' &&
-        seq <= stream.recoverySnapshotSeq
-      ) {
+      // Why: older servers replay snapshot-covered output after a recovery;
+      // rendering it would duplicate the recovered tail.
+      const uncovered = outputAfterSnapshot(
+        data,
+        {
+          seq,
+          rawLength: spanRawLength ?? data.length,
+          transformed: spanRawLength !== undefined
+        },
+        stream.recoverySnapshotSeq
+      )
+      if (uncovered === null) {
         return
       }
+      const rawLength = spanRawLength ?? uncovered.length
       const resyncInFlight = stream.resyncInFlight
       // Why: keep painting while recovery is in flight — gating froze the pane for
       // the whole round trip (#18488); the snapshot replaces the screen when it lands.
@@ -132,7 +139,7 @@ export abstract class RemoteRuntimeTerminalBinaryController extends RemoteRuntim
         stream.expectedSeq = seq
         stream.commandProbeBaselineSeq = undefined
       }
-      stream.callbacks.onData(data, {
+      stream.callbacks.onData(uncovered, {
         seq,
         rawLength,
         ...(frame.opcode === TerminalStreamOpcode.OutputSpan ? { transformed: true } : {})

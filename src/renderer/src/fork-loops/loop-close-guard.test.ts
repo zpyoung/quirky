@@ -1,7 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as runtimeRpcClient from '@/runtime/runtime-rpc-client'
 import { useAppStore } from '@/store'
 import type { LoopSnapshot } from '../../../shared/fork-loops/loop-types'
 import { cancelLoopClose, guardLoopTerminalClose, resolveLoopCloseChoice } from './loop-close-guard'
+import {
+  makePairedLoop,
+  MIRRORED_TAB_ID,
+  setFolderOwners,
+  setPairedContact
+} from './paired-loop-host.test-fixture'
+import { forgetPairedLoops, recordPairedLoopList } from './paired-loops-store'
 
 const initialState = useAppStore.getInitialState()
 
@@ -32,6 +40,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.restoreAllMocks()
+  forgetPairedLoops('env-a')
   vi.unstubAllGlobals()
 })
 
@@ -127,6 +137,39 @@ describe('guardLoopTerminalClose', () => {
     expect(onCancel).toHaveBeenCalledTimes(1)
     expect(reenter).not.toHaveBeenCalled()
     expect(useAppStore.getState().loopCloseConfirm).toBeNull()
+  })
+
+  it('asks the paired host that runs the loop in a mirrored tab', async () => {
+    const rpc = vi
+      .spyOn(runtimeRpcClient, 'callRuntimeRpc')
+      .mockResolvedValue(makePairedLoop({ detached: true }))
+    setPairedContact('env-a', 'live')
+    setFolderOwners('runtime:env-a')
+    recordPairedLoopList('env-a', [makePairedLoop()])
+    const reenter = vi.fn()
+
+    expect(guardLoopTerminalClose(MIRRORED_TAB_ID, undefined, reenter)).toBe(true)
+    await resolveLoopCloseChoice('keep-running')
+
+    expect(rpc.mock.calls.map(([target, method, params]) => [target, method, params])).toEqual([
+      [{ kind: 'environment', environmentId: 'env-a' }, 'loops:detach', { loopId: 'loop-1' }]
+    ])
+    expect(detach).not.toHaveBeenCalled()
+    expect(reenter).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets the tab close after an unwatched paired host says its loop already ended', async () => {
+    vi.spyOn(runtimeRpcClient, 'callRuntimeRpc').mockRejectedValue(
+      new Error('Loop loop-1 has already ended')
+    )
+    setPairedContact('env-a', 'live')
+    setFolderOwners('runtime:env-a')
+    recordPairedLoopList('env-a', [makePairedLoop()])
+
+    expect(guardLoopTerminalClose(MIRRORED_TAB_ID, undefined, vi.fn())).toBe(true)
+    await resolveLoopCloseChoice('stop')
+
+    expect(guardLoopTerminalClose(MIRRORED_TAB_ID, undefined, vi.fn())).toBe(false)
   })
 
   it('tolerates a store double without loop state', () => {

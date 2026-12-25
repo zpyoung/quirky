@@ -126,12 +126,17 @@ export function AvatarChat({
   sendError.keepWhile(controller.nativeChatCommandRefusalCauses)
   const baseSend = controller.handleNativeChatSendWithOutcome
   const sendWithContext = useCallback<typeof baseSend>(
-    (text, ...rest) => {
+    (text, images, deadline, attachments, sentAt, intent) => {
       const context = contextRef.current
       setSkippedContext(null)
       return baseSend(
-        context === null ? text : `${formatScreenContextEnvelope(context)}\n${text}`,
-        ...rest
+        text,
+        images,
+        deadline,
+        attachments,
+        sentAt,
+        intent,
+        context === null ? undefined : formatScreenContextEnvelope(context)
       )
     },
     [baseSend]

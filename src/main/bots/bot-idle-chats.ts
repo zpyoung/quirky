@@ -10,6 +10,9 @@ export async function retireIdleBotChat(
   if (sessionId === null || chat.kind === 'home' || chat.lastActiveAt > before) {
     return chat
   }
+  if (await launcher.holdsLostTurn?.(sessionId)) {
+    return chat
+  }
   let latest = chat
   await launcher.retireIdle(sessionId, () => {
     const current = store.getChat(chat.id)

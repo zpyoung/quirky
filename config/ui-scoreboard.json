@@ -1109,6 +1109,38 @@
         "tests/e2e/pipeline-approval-lifecycle.spec.ts"
       ],
       "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pi-bolt-approved-modules",
+      "sourceSha": "71daa11abae5e0f63258315ee1cba276806dbdfa",
+      "runId": 51703338581,
+      "specs": ["tests/e2e/plugin-agent-chat.spec.ts", "tests/e2e/plugin-chat-view.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "evaluations-run-overview",
+      "sourceSha": "d2bf7e68c8ba31ef7568b924ebd11d67e0df90e6",
+      "runId": 51684641599,
+      "specs": ["tests/e2e/packaged-evaluations.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "pipelines-revisions-and-run-form",
+      "sourceSha": "d2bf7e68c8ba31ef7568b924ebd11d67e0df90e6",
+      "runId": 51684641599,
+      "specs": [
+        "tests/e2e/packaged-pipelines.spec.ts",
+        "tests/e2e/pipeline-launch.spec.ts",
+        "tests/e2e/pipeline-approval-lifecycle.spec.ts"
+      ],
+      "artifacts": ["appearance-screenshots"]
+    },
+    {
+      "id": "paired-loop-controls",
+      "sourceSha": "ddafaa3822af77c26852c643c22127da2f81182f",
+      "runId": 51684025100,
+      "specs": ["tests/e2e/paired-loop-controls.spec.ts"],
+      "artifacts": ["appearance-screenshots"]
     }
   ]
 }

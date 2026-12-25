@@ -322,6 +322,51 @@ describe('LoopEditForm', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
   })
 
+  it('does not restore a cap lowered elsewhere while the form was open', () => {
+    const onSave = vi.fn()
+    const form = (loop: LoopSnapshot): React.JSX.Element => (
+      <LoopEditForm loop={loop} busy={false} onSave={onSave} onCancel={vi.fn()} />
+    )
+    const { rerender } = render(
+      form(makeLoop({ caps: { maxIterations: 50, maxActiveMinutes: 90 } }))
+    )
+    rerender(form(makeLoop({ caps: { maxIterations: 5, maxActiveMinutes: 90 } })))
+
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    openAdvanced()
+    fireEvent.change(screen.getByLabelText('Maximum active minutes'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed' } })
+    save()
+
+    expect(savedPatch(onSave)).toEqual({ name: 'Renamed', caps: { maxIterations: 5 } })
+  })
+
+  it('keeps a protected path added elsewhere while the form was open', () => {
+    const onSave = vi.fn()
+    const form = (loop: LoopSnapshot): React.JSX.Element => (
+      <LoopEditForm loop={loop} busy={false} onSave={onSave} onCancel={vi.fn()} />
+    )
+    const { rerender } = render(form(makeLoop({ protectedPaths: ['tests/**', 'docs/**'] })))
+    rerender(form(makeLoop({ protectedPaths: ['tests/**', 'docs/**', 'ci/**'] })))
+    openAdvanced()
+    fireEvent.change(screen.getByLabelText('Protected paths'), {
+      target: { value: 'tests/**\nsrc/**' }
+    })
+    save()
+
+    expect(savedPatch(onSave)).toEqual({ protectedPaths: ['tests/**', 'ci/**', 'src/**'] })
+  })
+
+  it('keeps a cap this version does not know when another cap changes', () => {
+    const onSave = renderForm(
+      makeLoop({ caps: Object.assign({ maxIterations: 10 }, { maxTokens: 9000 }) })
+    )
+    fireEvent.change(screen.getByLabelText('Maximum iterations'), { target: { value: '8' } })
+    save()
+
+    expect(onSave).toHaveBeenCalledWith({ caps: { maxIterations: 8, maxTokens: 9000 } })
+  })
+
   it('edits a queue loop without a prompt box and keeps the queue untouched', () => {
     const onSave = renderForm(
       makeLoop({ promptSource: { kind: 'queue', repeatQueue: false } }, { preset: 'queue' })

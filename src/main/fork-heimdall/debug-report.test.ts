@@ -250,7 +250,7 @@ describe('dormant Heimdall watcher status', () => {
     })
   })
 
-  it('keeps a persisted worker escalation operator-visible with its original reason text', () => {
+  it('keeps a persisted worker escalation operator-visible after a later one is consumed', () => {
     const watcher = enrollment({ enabled: false })
     const originalEscalationId = 'worker-escalation:dispatch-1:message-1'
     const status = dormantWatcherStatus(
@@ -260,16 +260,16 @@ describe('dormant Heimdall watcher status', () => {
           escalationId: `park:watcher-1:worker-escalation:${encodeURIComponent(originalEscalationId)}`,
           reason: 'Blocked: credentials are required'
         }),
-        {
-          eventId: 'consumed-1',
+        ...['message-1', 'message-2'].map((messageId): LedgerEntry => ({
+          eventId: `consumed-${messageId}`,
           watcherId: 'watcher-1',
           atMs: 201,
           origin: 'owner',
           class: 'fact',
           kind: 'evidence',
           evidenceKind: WORKER_ESCALATION_CONSUMED_EVIDENCE_KIND,
-          payload: { messageId: 'message-1' }
-        }
+          payload: { messageId }
+        }))
       ])
     )
 

@@ -151,6 +151,7 @@
           "capTime": "已达到时间上限",
           "crashed": "代理反复崩溃",
           "interruptedByRestart": "因应用重启而中断",
+          "measurementUnavailable": "无法衡量目标",
           "noProgress": "最近几次迭代没有进展",
           "protectedPath": "修改了受保护的路径",
           "queueExhausted": "队列已空",
