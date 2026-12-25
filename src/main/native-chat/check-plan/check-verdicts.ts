@@ -27,6 +27,15 @@ export type RecordedCheck = {
   files: string[]
   /** The pages its evidence can be read on. */
   urls: Record<string, string>
+  /** When the record first said this: CI's answer is read again and again. */
+  since?: string
+}
+
+/** A check that fails on the workspace's present contents, with the result that says so. */
+export type StandingFailure<Recorded extends RecordedCheck = RecordedCheck> = {
+  check: PolicyCheck
+  files: string[]
+  recorded: Recorded
 }
 
 export type CheckBindings = {
@@ -136,7 +145,9 @@ function outcomeOf(
   }
 }
 
-function newest(records: readonly RecordedCheck[]): RecordedCheck | undefined {
+function newest<Recorded extends RecordedCheck>(
+  records: readonly Recorded[]
+): Recorded | undefined {
   return records.toSorted(
     (left, right) =>
       Date.parse(right.result.observedAt) - Date.parse(left.result.observedAt) ||
@@ -155,11 +166,11 @@ function failedBefore(records: readonly RecordedCheck[], pass: RecordedCheck): b
 }
 
 /** The failure on a needed file that no later pass covers, whichever files each run named. */
-function standingFailure(
+function standingFailure<Recorded extends RecordedCheck>(
   { files }: PlannedCheck,
   expected: CheckExpectation,
-  own: readonly RecordedCheck[]
-): RecordedCheck | undefined {
+  own: readonly Recorded[]
+): Recorded | undefined {
   if (files === null) {
     return undefined
   }
@@ -179,11 +190,15 @@ function standingFailure(
   return newest(latest.flatMap((run) => (run?.result.status === 'failed' ? [run] : [])))
 }
 
-function judgeCheck(
+function judgeCheck<Recorded extends RecordedCheck>(
   planned: PlannedCheck,
   binding: Omit<CheckExpectation, 'attempt'>,
-  records: readonly RecordedCheck[]
-): { expected: CheckExpectation; item: VerificationItem } {
+  records: readonly Recorded[]
+): {
+  expected: CheckExpectation
+  item: VerificationItem
+  failure: StandingFailure<Recorded> | null
+} {
   const { check, suggestedBy } = planned
   const own = records.filter(({ result }) => result.checkId === check.id)
   const results = own.map(({ result }) => result)
@@ -228,7 +243,14 @@ function judgeCheck(
       : {}),
     ...(suggestedBy.length > 0 ? { suggestedBy } : {})
   }
-  return { expected, item }
+  return {
+    expected,
+    item,
+    failure:
+      outcome.status === 'failed' && about
+        ? { check, files: planned.files ?? about.files, recorded: about }
+        : null
+  }
 }
 
 const WORST_FIRST: readonly VerificationItem['status'][] = [
@@ -269,8 +291,9 @@ function requirementItems(
   })
 }
 
-export type JudgedChecks = {
+export type JudgedChecks<Recorded extends RecordedCheck = RecordedCheck> = {
   checklist: VerificationChecklist
+  failures: StandingFailure<Recorded>[]
   /** What each check's result has to match, for readers that judge the results themselves. */
   expectations: CheckExpectation[]
 }
@@ -288,7 +311,7 @@ function inputId(input: CheckInput): string | null {
   }
 }
 
-export function judgeChecks({
+export function judgeChecks<Recorded extends RecordedCheck>({
   plan,
   bindings,
   requirements,
@@ -299,10 +322,10 @@ export function judgeChecks({
   plan: CheckPlan
   bindings: CheckBindings
   requirements: RequirementCoverage
-  records: readonly RecordedCheck[]
+  records: readonly Recorded[]
   impactKnown: boolean
   now: number
-}): JudgedChecks {
+}): JudgedChecks<Recorded> {
   const { input } = bindings
   const judged = plan.checks.map((planned) =>
     judgeCheck(planned, checkExpectation(planned, bindings), records)
@@ -334,6 +357,7 @@ export function judgeChecks({
       checkedAt: now,
       ...said
     },
+    failures: judged.flatMap(({ failure }) => failure ?? []),
     expectations: judged.map(({ expected }) => expected)
   }
 }

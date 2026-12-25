@@ -20,7 +20,7 @@ import {
   type CheckSuggestion,
   type RequirementCoverage
 } from './check-plan-inputs'
-import type { CheckPlanRecords, StoredCheckPlan } from './check-plan-records'
+import type { CheckPlanRecords, StoredCheck, StoredCheckPlan } from './check-plan-records'
 import { digestOf, readCheckPolicy, type CheckPolicy, type PolicyCheck } from './check-policy'
 import {
   checkExpectation,
@@ -305,7 +305,7 @@ export class CheckPlanService {
   }
 
   /** What the workspace's present contents still need; null when the chat has nothing to check. */
-  async judge(sessionId: string): Promise<JudgedChecks | null> {
+  async judge(sessionId: string): Promise<JudgedChecks<StoredCheck> | null> {
     await this.settled(sessionId)
     const situation = await this.situation(sessionId)
     if (!situation || (!situation.policy && !this.hasProposals(sessionId, situation))) {

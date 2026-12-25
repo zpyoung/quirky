@@ -24,7 +24,11 @@ import { colors, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { scaledType } from './mobile-native-chat-message-styles'
-import { checkReasonWords, checkStatusWord } from './mobile-verification-checklist-words'
+import {
+  checkReasonWords,
+  checkStatusWord,
+  correctionWords
+} from './mobile-verification-checklist-words'
 
 const STATUS_ICONS: Record<VerificationItem['status'], LucideIcon> = {
   passed: CheckCircle2,
@@ -106,7 +110,7 @@ export function MobileVerificationChecklistCard({
 }): React.JSX.Element {
   useMobileColorScheme()
   const t = useMobileTranslation()
-  const { items, omitted, openCount, requirements, impact, superseded } = checklist
+  const { items, omitted, openCount, requirements, impact, superseded, correction } = checklist
   const total = items.length + omitted
   const summary = superseded
     ? t('session.checks.superseded', 'Replaced by a later turn')
@@ -122,10 +126,12 @@ export function MobileVerificationChecklistCard({
         ...items.filter(isOpenVerificationItem),
         ...items.filter((item) => !isOpenVerificationItem(item))
       ]
+  const correctionNote = correction && !superseded ? correctionWords(correction, t) : null
   const notes =
     superseded || total === 0
-      ? []
+      ? [correctionNote]
       : [
+          correctionNote,
           omitted > 0
             ? t('session.checks.omitted', '{{count}} more not shown', { count: omitted })
             : null,

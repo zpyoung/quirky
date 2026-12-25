@@ -18,10 +18,10 @@ import {
   verificationChecklistBody,
   type VerificationChecklist
 } from '../../../shared/verification-checklist'
-import type { TurnObserverJournal } from '../agent-session-wire/structured-agent-session-turn-observer'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/structured-agent-session-logger'
 import { shellCommandOf } from '../agent-session-timeline/test-result-derivation'
 import { holdsBackgroundTask, runEnding } from './background-run-ending'
+import { listRevision, type CheckPlanJournal } from './check-corrections'
 import type { CheckPlanService } from './check-plan-service'
 import type { GitHubReview } from './ci-check-evidence'
 
@@ -31,6 +31,8 @@ export type CheckPlanObserverDeps = {
   logger: StructuredAgentSessionLogger
   /** False when this process may not write the journal. */
   canWrite?: () => boolean
+  /** Adds how a correction went to the list of a turn that has ended. */
+  withOutcome?: (sessionId: string, checklist: VerificationChecklist) => VerificationChecklist
   /** Tests drive this; production takes the default. */
   ciPollMs?: number
 }
@@ -40,7 +42,7 @@ type PublishedRow = { turn: Turn; checklist: VerificationChecklist }
 
 // weak so an idle-released journal is not kept alive by the observer
 type SessionState = {
-  journalRef: WeakRef<TurnObserverJournal>
+  journalRef: WeakRef<CheckPlanJournal>
   epoch: string
   sequence: number
   turn: Turn | null
@@ -116,8 +118,21 @@ export class CheckPlanObserver {
     })
   }
 
+  /** The chat's journal, while this host has it open. */
+  journal(sessionId: string): CheckPlanJournal | null {
+    return this.states.get(sessionId)?.journalRef.deref() ?? null
+  }
+
+  /** Judges the chat again, for news that no journal commit carries. */
+  recheck(sessionId: string): void {
+    const state = this.states.get(sessionId)
+    if (state) {
+      this.refresh(sessionId, state)
+    }
+  }
+
   /** One journal commit, or a journal that was just opened. */
-  observe(sessionId: string, journal: TurnObserverJournal): void {
+  observe(sessionId: string, journal: CheckPlanJournal): void {
     try {
       this.scan(sessionId, journal)
     } catch (error) {
@@ -126,7 +141,7 @@ export class CheckPlanObserver {
     }
   }
 
-  private scan(sessionId: string, journal: TurnObserverJournal): void {
+  private scan(sessionId: string, journal: CheckPlanJournal): void {
     const cursor = journal.cursor()
     const known = this.states.get(sessionId)
     if (
@@ -160,7 +175,7 @@ export class CheckPlanObserver {
   }
 
   /** A journal seen for the first time: whatever its last checklist said is judged again. */
-  private adopt(sessionId: string, journal: TurnObserverJournal): void {
+  private adopt(sessionId: string, journal: CheckPlanJournal): void {
     const cursor = journal.cursor()
     const { service } = this.deps
     const state: SessionState = {
@@ -253,7 +268,7 @@ export class CheckPlanObserver {
     }
   }
 
-  private settleCalls(sessionId: string, state: SessionState, journal: TurnObserverJournal): void {
+  private settleCalls(sessionId: string, state: SessionState, journal: CheckPlanJournal): void {
     for (const itemId of state.calls) {
       const call = journal.itemBody(itemId)
       if (call?.kind === 'tool-call' && call.state === 'running') {
@@ -280,7 +295,7 @@ export class CheckPlanObserver {
     }
   }
 
-  private settleTurn(sessionId: string, state: SessionState, journal: TurnObserverJournal): void {
+  private settleTurn(sessionId: string, state: SessionState, journal: CheckPlanJournal): void {
     if (!state.running || !state.turn) {
       return
     }
@@ -352,11 +367,7 @@ export class CheckPlanObserver {
   }
 
   /** A notice keeps its place in the journal when a rerun changes what it says. */
-  private rereadNotices(
-    sessionId: string,
-    state: SessionState,
-    journal: TurnObserverJournal
-  ): void {
+  private rereadNotices(sessionId: string, state: SessionState, journal: CheckPlanJournal): void {
     for (const [itemId, said] of state.notices) {
       const body = journal.itemBody(itemId)
       if (body?.kind === 'status' && saidBy(body) !== said) {
@@ -423,7 +434,12 @@ export class CheckPlanObserver {
       }
       const judged = await this.deps.service.judge(sessionId)
       if (judged) {
-        await this.publish(sessionId, state, judged.checklist)
+        const { checklist } = judged
+        await this.publish(
+          sessionId,
+          state,
+          this.deps.withOutcome?.(sessionId, checklist) ?? checklist
+        )
       }
     })
     state.lastRefresh = own
@@ -435,7 +451,12 @@ export class CheckPlanObserver {
     checklist: VerificationChecklist
   ): Promise<void> {
     const { row, turn } = state
-    if (!turn || row?.checklist.revision === checklist.revision) {
+    // A list that says the same keeps what the earlier turn's correction came to.
+    if (
+      !turn ||
+      row?.checklist.revision === checklist.revision ||
+      (row && !checklist.correction && listRevision(row.checklist) === checklist.revision)
+    ) {
       return
     }
     if (!row && checklist.items.length === 0) {

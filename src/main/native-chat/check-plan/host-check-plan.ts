@@ -4,11 +4,16 @@ import { createHash } from 'node:crypto'
 import { relative, resolve } from 'node:path'
 import type { VerificationChecklist } from '../../../shared/verification-checklist'
 import type { StructuredAgentSessionHostDeps } from '../agent-session-wire/structured-agent-session-host-types'
-import type { TurnObserverJournal } from '../agent-session-wire/structured-agent-session-turn-observer'
 import { structuredAgentSessionConversationFence } from '../agent-session-wire/structured-agent-session-provider-child'
 import { hostTurnWorkspace } from '../turn-review/snapshots/host-turn-workspace'
+import {
+  CheckCorrections,
+  type CheckPlanJournal,
+  type CorrectionDecision,
+  type CorrectionRun
+} from './check-corrections'
 import { CheckPlanObserver } from './check-plan-observer'
-import { CheckPlanRecords } from './check-plan-records'
+import { CheckPlanRecords, type CorrectionProgress } from './check-plan-records'
 import {
   CheckPlanService,
   type CheckEvidence,
@@ -26,6 +31,10 @@ export type ChatCheckPlan = {
   evidence(checkId: string): Promise<CheckEvidence | null>
   /** Asks for the permitted check that covers each file. It never says one ran. */
   linkTests(source: string, paths: readonly string[]): Promise<void>
+  /** Whether one correction may start now. An answer that allows it has already used it up. */
+  decideCorrection(run: CorrectionRun): Promise<CorrectionDecision>
+  /** What became of a correction that was allowed. */
+  settleCorrection(operationId: string, state: CorrectionProgress): void
 }
 
 function linkedTest(source: string, path: string): unknown {
@@ -47,19 +56,28 @@ function chatCheckPlan(
     service,
     directory,
     logger,
-    observer
+    observer,
+    corrections
   }: Pick<CheckPlanServiceDeps, 'directory' | 'logger'> & {
     service: CheckPlanService
     observer: CheckPlanObserver
+    corrections: CheckCorrections
   },
   sessionId: string
 ): ChatCheckPlan {
   return {
     checklist: async () => {
       await observer.turnEnded(sessionId, TURN_END_LIMIT_MS)
-      return (await service.judge(sessionId))?.checklist ?? null
+      const judged = await service.judge(sessionId)
+      return judged && corrections.withOutcome(sessionId, judged.checklist)
     },
     evidence: (checkId) => service.evidence(sessionId, checkId),
+    decideCorrection: (run) => corrections.decide(sessionId, run),
+    settleCorrection: (operationId, state) => {
+      if (corrections.settle(sessionId, operationId, state)) {
+        observer.recheck(sessionId)
+      }
+    },
     linkTests: async (source, paths) => {
       try {
         await service.suggest(sessionId, async () => {
@@ -109,8 +127,15 @@ export function createHostCheckPlan(deps: () => HostDeps) {
       return deps().logger
     }
   })
+  const corrections: CheckCorrections = new CheckCorrections({
+    records,
+    judge: (sessionId) => service.judge(sessionId),
+    directory,
+    journal: (sessionId) => observer.journal(sessionId)
+  })
   const observer = new CheckPlanObserver({
     service,
+    withOutcome: (sessionId, checklist) => corrections.withOutcome(sessionId, checklist),
     fence: (sessionId) => structuredAgentSessionConversationFence(deps().store, sessionId),
     canWrite: () => !deps().store.readOnly,
     get logger() {
@@ -118,13 +143,13 @@ export function createHostCheckPlan(deps: () => HostDeps) {
     }
   })
   return {
-    observe: (sessionId: string, journal: TurnObserverJournal | undefined): void => {
+    observe: (sessionId: string, journal: CheckPlanJournal | undefined): void => {
       if (journal) {
         observer.observe(sessionId, journal)
       }
     },
     forget: (sessionId: string) => records.forget(sessionId),
     of: (sessionId: string): ChatCheckPlan =>
-      chatCheckPlan({ service, directory, logger: deps().logger, observer }, sessionId)
+      chatCheckPlan({ service, directory, logger: deps().logger, observer, corrections }, sessionId)
   }
 }

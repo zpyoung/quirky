@@ -1080,12 +1080,26 @@ capability. Without it, a missing checklist says nothing about the chat's checks
 - `requirements.coverage` is `none` when nothing gave Quirky approved requirements, and `last-known`
   when their source can't answer. `impact` is `unknown` when Quirky can't tell what changed, and then
   every check is listed.
+- `correction` says how the one automatic correction of the chat's last request went, once its turn
+  has ended. `passed` means that the checks it was for pass on the final files and no other fails. It
+  is missing when Quirky didn't decide about one, and on an older host.
 - It says nothing about whether to deliver. Whatever owns delivery reads the results and decides.
 
 An extension reads both through the `check-plan` module. `request('checklist', {})` returns the list,
 and `request('check-evidence', { checkId })` returns one check's `expected` bindings and recorded
 `results` for `assessCheckResult`. Its `tests-linked` report names test files the agent wrote. That
 can add a check the repository permits, never a command, a status or a permission.
+
+The `check-correction` module asks `request('decide', { calls })` as a run is about to end. `calls`
+holds when each of the chat's model calls ended and what it cost, and Quirky adds up those of the
+request. The answer is `correct`, with the `message` to continue on and an `operationId`, or `finish`
+with a `reason`. A `correct` answer uses up the request's allowance before it is sent, so asking again
+gives `finish` with that `operationId`. Never send a `message` twice.
+
+`budget` in a `correct` answer is the working time and cost the request has left. Once it is used up,
+end the run before its next model call. Report each `progress` of the operation: `started` once the
+model gets the message, `overtaken` if a message came first, `not-continued` if the run ended without
+it for any other reason, and `time-limit` or `cost-limit` if you ended it for the budget.
 
 ### Current producers
 

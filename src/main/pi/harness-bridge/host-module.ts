@@ -6,6 +6,7 @@ import type {
   HarnessBridgeErrorCode,
   HarnessBridgeScope
 } from '../../../shared/harness-bridge/harness-bridge-frames'
+import type { CorrectionRun } from '../../native-chat/check-plan/check-corrections'
 import type { ChatCheckPlan } from '../../native-chat/check-plan/host-check-plan'
 import type {
   HarnessCommandContract,
@@ -26,6 +27,9 @@ export class HarnessBridgeError extends Error {
   }
 }
 
+/** What the agent's own process says as a run is about to end. */
+export type RunBoundary = Pick<CorrectionRun, 'stop' | 'messageWaiting' | 'messageTakenAt'>
+
 /** What a handler may use, all of it bound to one chat and one module. */
 export type HostModuleCall = {
   turnId: string | null
@@ -36,6 +40,8 @@ export type HostModuleCall = {
   turnOf(run: number): Promise<string | null | undefined>
   /** What the chat's changes still need checked; null when this host can't tell. */
   checks: ChatCheckPlan | null
+  /** Settles once the chat has every tool call the run made. Null while no agent runs. */
+  runBoundary: (() => Promise<RunBoundary>) | null
   /** What the chat's own workspace is granted, asked again each time; null where nothing can be. */
   capabilities: ChatCapabilities | null
   /** Null where the chat has no host that can show one. */

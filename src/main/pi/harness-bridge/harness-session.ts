@@ -29,6 +29,7 @@ import {
 } from './harness-chat-notes'
 import type { HarnessExtensionPlan } from './harness-extension-plan'
 import { describePiBoltBuild } from './harness-module-standing'
+import type { RunBoundary } from './host-module'
 import { hostHarnessModules } from './host-modules'
 import { journaledToolCalls, piTraceOrigin, type PiSessionLineage } from './trajectory-module'
 
@@ -58,6 +59,7 @@ export class HarnessSession {
   /** Notes made before the chat could take rows. */
   private readonly owed: ((notes: HarnessChatNotes) => void)[] = []
   private problem: string | null
+  private readBoundary: (() => Promise<RunBoundary>) | null = null
 
   private constructor(
     private readonly input: HarnessSessionInput,
@@ -104,6 +106,12 @@ export class HarnessSession {
       modules: hostHarnessModules(trace, input.chatContext),
       records: input.records,
       checks: input.checks,
+      runBoundary: async () => {
+        if (!session.readBoundary) {
+          throw new Error('The chat has no open Pi session')
+        }
+        return session.readBoundary()
+      },
       capabilities: new ChatCapabilities(
         { ...scope, workspaceKind: input.workspaceKind },
         input.capabilities,
@@ -156,8 +164,13 @@ export class HarnessSession {
   }
 
   /** Pi named its session and the chat takes rows. */
-  opened(sessionFile: string, deps: Omit<HarnessChatNotesDeps, 'agentName'>): void {
+  opened(
+    sessionFile: string,
+    deps: Omit<HarnessChatNotesDeps, 'agentName'>,
+    readBoundary: () => Promise<RunBoundary>
+  ): void {
     this.safely(() => {
+      this.readBoundary = readBoundary
       const notes = new HarnessChatNotes({ agentName: this.input.agentName, ...deps })
       this.notes = notes
       this.noteModules()

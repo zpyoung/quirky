@@ -1,0 +1,294 @@
+// Whether a request whose checks failed gets its one correction. Any agent's hook, and a report
+// that comes after the agent stopped, ask here and share one allowance.
+//
+// WHY THE CLAIM COMES FIRST: an answer can be lost and asked for again. A claim that is stored
+// before anything is sent can cost a request its correction, but never give it two.
+
+import type { VerificationChecklist } from '../../../shared/verification-checklist'
+import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
+import type { TurnObserverJournal } from '../agent-session-wire/structured-agent-session-turn-observer'
+import type { CheckPlanRecords, CorrectionProgress, StoredCheck } from './check-plan-records'
+import { digestOf } from './check-policy'
+import type { JudgedChecks, StandingFailure } from './check-verdicts'
+import { correctionOutcome } from './correction-outcome'
+import { correctionRequestText, latestUserRequest, type UserRequest } from './correction-request'
+
+export type CheckPlanJournal = TurnObserverJournal &
+  Pick<AgentSessionJournal, 'queuedMessages' | 'pendingSubmissions'>
+
+type ModelCallCost = { at: number; costMicros: number }
+
+/** What only the agent's own side knows. */
+export type CorrectionRun = {
+  /** Names what asks, for the stored claim. */
+  source: string
+  /** The turn about to end; null for a report that comes while nothing runs. */
+  turnId: string | null
+  /** The chat's model calls whose price the agent knows, whichever request each was for. */
+  calls: readonly ModelCallCost[]
+  /** Aborted once a person stops the agent, which must not wait for an answer first. */
+  stop: AbortSignal
+  /** When the agent last took a message of the person, so what failed before it stays with them. */
+  messageTakenAt: number | null
+  /** Read again as the correction is claimed. */
+  messageWaiting: () => boolean
+  /** Aborted once nobody waits for the answer. */
+  signal?: AbortSignal
+}
+
+/** Why nothing is started. */
+type NoCorrectionReason =
+  /** No check that ran for this request fails on the present files. */
+  | 'nothing-failed'
+  /** The same, and a check is still running. Nobody waits for it. */
+  | 'waiting'
+  | 'spent'
+  /** Each failure already had a correction on the same input. */
+  | 'unchanged'
+  | 'message-waiting'
+  | 'stopped'
+  /** The agent still works, so what it does next can answer the report. */
+  | 'busy'
+  | 'time-limit'
+  | 'cost-limit'
+  | 'unavailable'
+
+/** What a request may still use. A correction past it stops before its next model call. */
+type CorrectionBudget = { workMs: number; costMicros: number }
+
+/** Names no agent and no hook, so whatever carries it out needs nothing else. */
+export type CorrectionDecision =
+  | {
+      action: 'correct'
+      operationId: string
+      remaining: number
+      message: string
+      budget: CorrectionBudget
+    }
+  | {
+      action: 'finish'
+      reason: NoCorrectionReason
+      remaining: number
+      /** The operation that used the request's allowance. */
+      operationId: string | null
+    }
+
+type CorrectionLimits = { perRequest: number; workedMs: number; costMicros: number }
+
+/** Past these a request ends with its failures shown instead of more work nobody asked for. */
+const LIMITS: CorrectionLimits = {
+  perRequest: 1,
+  workedMs: 30 * 60_000,
+  costMicros: 5_000_000
+}
+
+const SHOWN_REASONS: ReadonlySet<NoCorrectionReason> = new Set([
+  'unchanged',
+  'message-waiting',
+  'time-limit',
+  'cost-limit'
+])
+
+type CheckCorrectionsDeps = {
+  records: CheckPlanRecords
+  judge: (sessionId: string) => Promise<JudgedChecks<StoredCheck> | null>
+  /** Where the checks ran; null when this host has no directory for the chat. */
+  directory: (sessionId: string) => Promise<string | null>
+  /** Null when this host doesn't have the chat open. */
+  journal: (sessionId: string) => CheckPlanJournal | null
+  limits?: Partial<CorrectionLimits>
+  now?: () => number
+}
+
+/** The same check failing on the same input, whenever and however often it ran. */
+function failureKey({ check, recorded }: StandingFailure): string {
+  return digestOf([check.id, recorded.result.input])
+}
+
+function costSince(calls: readonly ModelCallCost[], since: number): number {
+  return calls.reduce((total, { at, costMicros }) => total + (at >= since ? costMicros : 0), 0)
+}
+
+function firstSeen({ recorded }: StandingFailure): number {
+  return Date.parse(recorded.since ?? recorded.result.observedAt)
+}
+
+export class CheckCorrections {
+  private readonly limits: CorrectionLimits
+
+  constructor(private readonly deps: CheckCorrectionsDeps) {
+    this.limits = { ...LIMITS, ...deps.limits }
+  }
+
+  /** Allows one correction for the failures that stand now, and stores that it did. */
+  async decide(sessionId: string, run: CorrectionRun): Promise<CorrectionDecision> {
+    const read = Promise.all([this.deps.judge(sessionId), this.deps.directory(sessionId)])
+    const [judged, directory] = (await unlessStopped(read, run.stop)) ?? [null, null]
+    run.signal?.throwIfAborted()
+    // Nothing is awaited from here on: a stop or a message can't come between reading and claiming.
+    const { records } = this.deps
+    const journal = this.deps.journal(sessionId)
+    const request = journal && this.request(sessionId, journal)
+    const finish = (reason: NoCorrectionReason): CorrectionDecision => {
+      if (request && SHOWN_REASONS.has(reason)) {
+        records.withholdCorrection(sessionId, request.id, reason)
+      }
+      const { last, remaining } = this.allowance(sessionId, request)
+      return { action: 'finish', reason, remaining, operationId: last?.operationId ?? null }
+    }
+    if (run.stop.aborted) {
+      return finish('stopped')
+    }
+    if (!judged || !journal || !request) {
+      return finish('unavailable')
+    }
+    const since = Math.max(request.askedAt, run.messageTakenAt ?? 0)
+    const failures = judged.failures.filter((failure) => firstSeen(failure) >= since)
+    if (failures.length === 0) {
+      const pending = judged.checklist.items.some(({ status }) => status === 'pending')
+      return finish(pending ? 'waiting' : 'nothing-failed')
+    }
+    const isSpent = () => this.allowance(sessionId, request).remaining === 0
+    if (isSpent()) {
+      return finish('spent')
+    }
+    const held = this.heldBack(journal, request, run)
+    if (held) {
+      return finish(held)
+    }
+    const keys = failures.map(failureKey)
+    const tried = new Set(records.corrections(sessionId).flatMap((claim) => claim.failures))
+    if (keys.every((key) => tried.has(key))) {
+      return finish('unchanged')
+    }
+    const budget = {
+      workMs: this.limits.workedMs - request.workedMs,
+      costMicros: this.limits.costMicros - costSince(run.calls, request.startedAt)
+    }
+    if (budget.workMs <= 0) {
+      return finish('time-limit')
+    }
+    if (budget.costMicros <= 0) {
+      return finish('cost-limit')
+    }
+    const message = correctionRequestText(
+      failures,
+      (recordId) => outputOf(journal, recordId),
+      directory
+    )
+    const claim = records.claimCorrection(
+      sessionId,
+      {
+        requestId: request.id,
+        source: run.source,
+        checks: failures.map(({ check }) => check.id),
+        failures: keys
+      },
+      this.limits.perRequest
+    )
+    return claim
+      ? {
+          action: 'correct',
+          operationId: claim.operationId,
+          remaining: this.allowance(sessionId, request).remaining,
+          message,
+          budget
+        }
+      : finish(isSpent() ? 'spent' : 'unavailable')
+  }
+
+  /** Whether this says more about the claim than was known. */
+  settle(sessionId: string, operationId: string, state: CorrectionProgress): boolean {
+    return this.deps.records.settleCorrection(sessionId, operationId, state)
+  }
+
+  /** `checklist` with how its request's correction went, once the turn that shows it has ended. */
+  withOutcome(sessionId: string, checklist: VerificationChecklist): VerificationChecklist {
+    const journal = this.deps.journal(sessionId)
+    const request = journal && this.request(sessionId, journal)
+    if (!request || request.turn.state === 'running') {
+      return checklist
+    }
+    const { records } = this.deps
+    const { last, remaining } = this.allowance(sessionId, request)
+    const correction = correctionOutcome({
+      claim: last,
+      withheld: records.withheldCorrection(sessionId, request.id),
+      remaining,
+      interrupted: request.turn.state === 'interrupted',
+      items: checklist.items
+    })
+    return correction
+      ? {
+          ...checklist,
+          revision: `${checklist.revision}.${digestOf(correction).slice(0, 8)}`,
+          correction
+        }
+      : checklist
+  }
+
+  private allowance(sessionId: string, request: UserRequest | null) {
+    const used = this.deps.records
+      .corrections(sessionId)
+      .filter(({ requestId }) => requestId === request?.id)
+    return {
+      last: used.at(-1) ?? null,
+      remaining: request ? Math.max(0, this.limits.perRequest - used.length) : 0
+    }
+  }
+
+  private request(sessionId: string, journal: CheckPlanJournal): UserRequest | null {
+    const operations = this.deps.records.corrections(sessionId)
+    return latestUserRequest(
+      journal,
+      operations.map(({ operationId }) => operationId),
+      this.deps.now?.() ?? Date.now()
+    )
+  }
+
+  /** What a person did comes before any correction. */
+  private heldBack(
+    journal: CheckPlanJournal,
+    { turn }: UserRequest,
+    run: CorrectionRun
+  ): NoCorrectionReason | null {
+    if (run.turnId === null && turn.state === 'running') {
+      return 'busy'
+    }
+    const ended =
+      run.turnId === null
+        ? turn.state === 'interrupted'
+        : turn.turnId !== run.turnId || turn.state !== 'running'
+    if (ended) {
+      return 'stopped'
+    }
+    const waiting =
+      run.messageWaiting() ||
+      journal.pendingSubmissions().length > 0 ||
+      journal.queuedMessages.list().some(({ state }) => state === 'waiting')
+    return waiting ? 'message-waiting' : null
+  }
+}
+
+/** Resolves with `work`, or with null as soon as `stop` aborts. */
+function unlessStopped<T>(work: Promise<T>, stop: AbortSignal): Promise<T | null> {
+  return new Promise((resolve, reject) => {
+    const leave = (): void => resolve(null)
+    stop.addEventListener('abort', leave, { once: true })
+    if (stop.aborted) {
+      leave()
+    }
+    work.then(resolve, reject).finally(() => stop.removeEventListener('abort', leave))
+  })
+}
+
+function outputOf(journal: CheckPlanJournal, recordId: string): string | undefined {
+  const [itemId = ''] = recordId.split('#')
+  const call = journal.itemBody(itemId)
+  return call?.kind === 'tool-call' ? call.output?.head : undefined
+}
+
+/** The part of a revision that says what the list itself holds, whatever became of a correction. */
+export function listRevision({ revision }: Pick<VerificationChecklist, 'revision'>): string {
+  return revision.split('.')[0] ?? revision
+}

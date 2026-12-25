@@ -1237,5 +1237,103 @@
     "ja": "このホストの Quirky は古いため、変更を確認できません。",
     "ko": "이 호스트의 Quirky가 이전 버전이라 변경 사항을 검사할 수 없습니다.",
     "zh": "此主机的 Quirky 版本较旧，无法检查这些更改。"
+  },
+  "session.checks.correctionPassed": {
+    "es": "Las comprobaciones fallidas se superaron tras una corrección automática.",
+    "fr": "Les vérifications en échec ont réussi après une correction automatique.",
+    "ja": "失敗したチェックは 1 回の自動修正後に合格しました。",
+    "ko": "실패한 검사가 자동 수정 한 번 후 통과했습니다.",
+    "zh": "失败的检查在一次自动修正后已通过。"
+  },
+  "session.checks.correctionFailed": {
+    "es": "Hay comprobaciones que siguen fallando tras una corrección automática, así que Quirky no siguió.",
+    "fr": "Des vérifications échouent encore après une correction automatique, Quirky s’est donc arrêté là.",
+    "ja": "1 回の自動修正後もチェックが失敗しているため、Quirky はそこで停止しました。",
+    "ko": "자동 수정 한 번 후에도 검사가 실패하여 Quirky가 거기서 멈췄습니다.",
+    "zh": "一次自动修正后检查仍然失败，因此 Quirky 就此停止。"
+  },
+  "session.checks.correctionUnconfirmed": {
+    "es": "Se hizo una corrección automática, pero las comprobaciones a las que se dirigía no se han superado con los archivos finales.",
+    "fr": "Une correction automatique a eu lieu, mais les vérifications concernées n’ont pas réussi sur les fichiers finaux.",
+    "ja": "自動修正が 1 回実行されましたが、対象のチェックは最終的なファイルで合格していません。",
+    "ko": "자동 수정이 한 번 실행되었지만 대상 검사가 최종 파일에서 통과하지 않았습니다.",
+    "zh": "已进行一次自动修正，但相关检查尚未在最终文件上通过。"
+  },
+  "session.checks.correctionStopped": {
+    "es": "Detuviste la corrección automática.",
+    "fr": "Vous avez arrêté la correction automatique.",
+    "ja": "自動修正を停止しました。",
+    "ko": "자동 수정을 중지했습니다.",
+    "zh": "你已停止自动修正。"
+  },
+  "session.checks.correctionNotStarted": {
+    "es": "La corrección automática no se hizo, porque antes llegó tu mensaje o tu orden de detener.",
+    "fr": "La correction automatique n’a pas eu lieu, car votre arrêt ou votre message est arrivé avant.",
+    "ja": "停止またはメッセージが先に届いたため、自動修正は実行されませんでした。",
+    "ko": "중지 또는 메시지가 먼저 도착하여 자동 수정이 실행되지 않았습니다.",
+    "zh": "自动修正未运行，因为你的停止操作或消息先到达。"
+  },
+  "session.checks.correctionStoppedForTime": {
+    "es": "Quirky detuvo la corrección automática, porque esta solicitud alcanzó su límite de tiempo.",
+    "fr": "Quirky a arrêté la correction automatique, car cette demande a atteint sa limite de temps.",
+    "ja": "このリクエストが時間制限に達したため、Quirky は自動修正を停止しました。",
+    "ko": "이 요청이 시간 한도에 도달하여 Quirky가 자동 수정을 중지했습니다.",
+    "zh": "Quirky 已停止自动修正，因为此请求已达到时间上限。"
+  },
+  "session.checks.correctionStoppedForCost": {
+    "es": "Quirky detuvo la corrección automática, porque esta solicitud alcanzó su límite de coste.",
+    "fr": "Quirky a arrêté la correction automatique, car cette demande a atteint sa limite de coût.",
+    "ja": "このリクエストが費用上限に達したため、Quirky は自動修正を停止しました。",
+    "ko": "이 요청이 비용 한도에 도달하여 Quirky가 자동 수정을 중지했습니다.",
+    "zh": "Quirky 已停止自动修正，因为此请求已达到费用上限。"
+  },
+  "session.checks.correctionNotContinued": {
+    "es": "La corrección automática no se hizo, porque el agente terminó sin ella.",
+    "fr": "La correction automatique n’a pas eu lieu, car l’agent a terminé sans elle.",
+    "ja": "修正に進まずに実行が終わったため、自動修正は実行されませんでした。",
+    "ko": "수정으로 이어지지 않고 실행이 끝나 자동 수정이 실행되지 않았습니다.",
+    "zh": "自动修正未运行，因为这次运行没有继续就结束了。"
+  },
+  "session.checks.correctionUnknown": {
+    "es": "Quirky no puede saber si se hizo la corrección automática y no la enviará de nuevo.",
+    "fr": "Quirky ne peut pas savoir si la correction automatique a eu lieu et ne la renverra pas.",
+    "ja": "自動修正が実行されたかどうか確認できません。再送信はされません。",
+    "ko": "자동 수정이 실행되었는지 알 수 없으며 다시 보내지 않습니다.",
+    "zh": "Quirky 无法确定自动修正是否已运行，且不会再次发送。"
+  },
+  "session.checks.withheldForMessage": {
+    "es": "Quirky no inició ninguna corrección automática, porque había un mensaje tuyo en espera.",
+    "fr": "Quirky n’a lancé aucune correction automatique, car un de vos messages était en attente.",
+    "ja": "メッセージが待機中だったため、自動修正は開始されませんでした。",
+    "ko": "대기 중인 메시지가 있어 자동 수정을 시작하지 않았습니다.",
+    "zh": "Quirky 未启动自动修正，因为你有一条消息正在等待。"
+  },
+  "session.checks.withheldUnchanged": {
+    "es": "Quirky no inició ninguna corrección automática, porque las mismas comprobaciones ya habían fallado con los mismos archivos.",
+    "fr": "Quirky n’a lancé aucune correction automatique, car les mêmes vérifications avaient déjà échoué sur les mêmes fichiers.",
+    "ja": "同じファイルで同じチェックがすでに失敗していたため、自動修正は開始されませんでした。",
+    "ko": "같은 파일에서 같은 검사가 이미 실패하여 자동 수정을 시작하지 않았습니다.",
+    "zh": "Quirky 未启动自动修正，因为相同的检查已在相同的文件上失败过。"
+  },
+  "session.checks.withheldForTime": {
+    "es": "Quirky no inició ninguna corrección automática, porque esta solicitud alcanzó el límite de tiempo para hacerla.",
+    "fr": "Quirky n’a lancé aucune correction automatique, car cette demande a atteint la limite de temps prévue.",
+    "ja": "このリクエストが自動修正の時間制限に達したため、自動修正は開始されませんでした。",
+    "ko": "이 요청이 자동 수정의 시간 한도에 도달하여 자동 수정을 시작하지 않았습니다.",
+    "zh": "Quirky 未启动自动修正，因为此请求已达到自动修正的时间上限。"
+  },
+  "session.checks.withheldForCost": {
+    "es": "Quirky no inició ninguna corrección automática, porque esta solicitud alcanzó el límite de coste para hacerla.",
+    "fr": "Quirky n’a lancé aucune correction automatique, car cette demande a atteint la limite de coût prévue.",
+    "ja": "このリクエストが自動修正の費用上限に達したため、自動修正は開始されませんでした。",
+    "ko": "이 요청이 자동 수정의 비용 한도에 도달하여 자동 수정을 시작하지 않았습니다.",
+    "zh": "Quirky 未启动自动修正，因为此请求已达到自动修正的费用上限。"
+  },
+  "session.checks.withheld": {
+    "es": "Quirky no inició ninguna corrección automática.",
+    "fr": "Quirky n’a lancé aucune correction automatique.",
+    "ja": "自動修正は開始されませんでした。",
+    "ko": "자동 수정을 시작하지 않았습니다.",
+    "zh": "Quirky 未启动自动修正。"
   }
 }

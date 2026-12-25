@@ -12526,6 +12526,7 @@
           "extensionOff": "꺼짐",
           "extensionRow": "{{value0}} 안의 모듈",
           "moduleCheckPlan": "남아 있는 검사를 표시하고, 실행 중 작성된 테스트 파일을 Quirky에 알립니다.",
+          "moduleCheckCorrection": "메시지를 위해 실행한 검사가 실패하면 에이전트에게 한 번 다시 작업하도록 합니다. 모델 예산을 더 사용합니다.",
           "moduleTrajectory": "활동 기록을 위해 도구 호출, 모델 요청, 서브에이전트를 추적합니다. Quirky는 아직 기록을 수집하지 않습니다."
         },
         "PluginStopChatsDialog": {
@@ -19963,7 +19964,21 @@
         "impactUnknown": "이 채팅의 변경 내용을 알 수 없어 모든 검사를 표시합니다.",
         "noRequirements": "승인된 요구 사항이 없어 검사가 없는 동작은 여기에 표시할 수 없습니다.",
         "lastKnownRequirements": "승인된 요구 사항을 읽을 수 없어 마지막으로 읽은 내용을 표시합니다.",
-        "olderHost": "이 호스트의 Quirky가 이전 버전이라 변경 사항을 검사할 수 없습니다."
+        "olderHost": "이 호스트의 Quirky가 이전 버전이라 변경 사항을 검사할 수 없습니다.",
+        "correctionPassed": "실패한 검사가 자동 수정 한 번 후 통과했습니다.",
+        "correctionFailed": "자동 수정 한 번 후에도 검사가 실패하여 Quirky가 거기서 멈췄습니다.",
+        "correctionUnconfirmed": "자동 수정이 한 번 실행되었지만 대상 검사가 최종 파일에서 통과하지 않았습니다.",
+        "correctionStopped": "자동 수정을 중지했습니다.",
+        "correctionNotStarted": "중지 또는 메시지가 먼저 도착하여 자동 수정이 실행되지 않았습니다.",
+        "correctionStoppedForTime": "이 요청이 시간 한도에 도달하여 Quirky가 자동 수정을 중지했습니다.",
+        "correctionStoppedForCost": "이 요청이 비용 한도에 도달하여 Quirky가 자동 수정을 중지했습니다.",
+        "correctionNotContinued": "수정으로 이어지지 않고 실행이 끝나 자동 수정이 실행되지 않았습니다.",
+        "correctionUnknown": "자동 수정이 실행되었는지 알 수 없으며 다시 보내지 않습니다.",
+        "withheldForMessage": "대기 중인 메시지가 있어 자동 수정을 시작하지 않았습니다.",
+        "withheldUnchanged": "같은 파일에서 같은 검사가 이미 실패하여 자동 수정을 시작하지 않았습니다.",
+        "withheldForTime": "이 요청이 자동 수정의 시간 한도에 도달하여 자동 수정을 시작하지 않았습니다.",
+        "withheldForCost": "이 요청이 자동 수정의 비용 한도에 도달하여 자동 수정을 시작하지 않았습니다.",
+        "withheld": "자동 수정을 시작하지 않았습니다."
       }
     },
     "terminalPaneHeader": {

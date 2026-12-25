@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, expectTypeOf, it, vi } from 'vitest'
 import type { z } from 'zod'
 import { codexProviderHandle } from '../../../shared/agent-session-provider-handle-encoding'
 import type {
+  CHECK_CORRECTION_CONTRACT,
   CHECK_PLAN_CONTRACT,
   PINNED_CONTEXT_CONTRACT,
   PRESENT_CONTRACT,
@@ -548,6 +549,17 @@ it('describes the same messages as the host’s contract', () => {
   >()
   expectTypeOf<SdkChecks['events']['tests-linked']>().toEqualTypeOf<
     z.infer<HostChecks['events']['tests-linked']>
+  >()
+  type SdkCorrections = HarnessModuleMessages['check-correction']
+  type HostCorrections = typeof CHECK_CORRECTION_CONTRACT
+  expectTypeOf<SdkCorrections['requests']['decide']['params']>().toEqualTypeOf<
+    z.infer<HostCorrections['requests']['decide']['params']>
+  >()
+  expectTypeOf<SdkCorrections['requests']['decide']['result']>().toEqualTypeOf<
+    z.infer<HostCorrections['requests']['decide']['result']>
+  >()
+  expectTypeOf<SdkCorrections['events']['progress']>().toEqualTypeOf<
+    z.infer<HostCorrections['events']['progress']>
   >()
   type Traces = HarnessModuleMessages['trajectory']['requests']
   type HostTraces = (typeof TRAJECTORY_CONTRACT)['requests']

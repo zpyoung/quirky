@@ -20,7 +20,7 @@ import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import { useChatTurnEnv } from '../turn/chat-turn-env'
 import { Card } from './Card'
-import { checkReasonWords, checkStatusWord } from './verification-checklist-words'
+import { checkReasonWords, checkStatusWord, correctionWords } from './verification-checklist-words'
 
 const STATUS_ICONS: Record<VerificationItem['status'], LucideIcon> = {
   passed: CheckCircle2,
@@ -111,7 +111,7 @@ export function VerificationChecklistCard({
 }: {
   checklist: VerificationChecklist
 }): React.JSX.Element {
-  const { items, omitted, openCount, requirements, impact, superseded } = checklist
+  const { items, omitted, openCount, requirements, impact, superseded, correction } = checklist
   const total = items.length + omitted
   const summary =
     total === 0
@@ -138,7 +138,7 @@ export function VerificationChecklistCard({
         </span>
       }
     >
-      {superseded || total === 0 ? undefined : (
+      {superseded || (total === 0 && !correction) ? undefined : (
         <>
           <ul className="flex flex-col">
             {ordered.map((item) => (
@@ -146,6 +146,7 @@ export function VerificationChecklistCard({
             ))}
           </ul>
           <div className="flex flex-col gap-1 pt-1 empty:hidden">
+            {correction ? <Note>{correctionWords(correction)}</Note> : null}
             {omitted > 0 ? (
               <Note>
                 {translate('components.chat.checks.omitted', '{{count}} more not shown', {
@@ -153,7 +154,7 @@ export function VerificationChecklistCard({
                 })}
               </Note>
             ) : null}
-            {impact === 'unknown' ? (
+            {total > 0 && impact === 'unknown' ? (
               <Note>
                 {translate(
                   'components.chat.checks.impactUnknown',
@@ -161,7 +162,7 @@ export function VerificationChecklistCard({
                 )}
               </Note>
             ) : null}
-            {requirements.coverage === 'none' ? (
+            {total === 0 ? null : requirements.coverage === 'none' ? (
               <Note>
                 {translate(
                   'components.chat.checks.noRequirements',

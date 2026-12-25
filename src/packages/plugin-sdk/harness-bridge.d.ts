@@ -102,6 +102,36 @@ export type HarnessModuleMessages = {
     events: { 'tests-linked': { paths: string[] } }
     commands: Record<never, never>
   }
+  /** Quirky decides whether the agent may correct a failed check, at most once for each request of
+   *  the person. A `correct` answer has used that up, whether or not the module gets it. */
+  'check-correction': {
+    requests: {
+      decide: {
+        /** The newest model calls of the chat that have a price, at most 1000. `at` is when each
+         *  ended. Quirky adds up those of the request. */
+        params: { calls: { at: number; costMicros: number }[] }
+        result:
+          | {
+              action: 'correct'
+              operationId: string
+              remaining: number
+              message: string
+              /** What the request may still use. Past it, stop before the next model call. */
+              budget: { workMs: number; costMicros: number }
+            }
+          | { action: 'finish'; reason: string; remaining: number; operationId: string | null }
+      }
+    }
+    events: {
+      progress: {
+        operationId: string
+        /** `started`: the model was sent it. `overtaken`: a message came first. `not-continued`: the
+         *  run ended without it. The limits: it started, and then the request reached one. */
+        state: 'started' | 'overtaken' | 'not-continued' | 'time-limit' | 'cost-limit'
+      }
+    }
+    commands: Record<never, never>
+  }
   trajectory: {
     requests: {
       /** Asked before anything is observed. */
@@ -192,6 +222,8 @@ export type PiHookEvents = {
   message_start: { message: object }
   message_update: { message: object }
   message_end: { message: object }
+  /** One model answer and the tools it called, before the next model call. */
+  turn_end: { toolResults: readonly object[] }
   session_tree: object
   session_compact: { compactionEntry: object; reason?: string }
   session_compact_failed: { reason?: string; aborted?: boolean }
@@ -203,6 +235,10 @@ export type PiToolCall = { toolCallId: string; toolName: string; parentToolCallI
 /** The parts of Pi's own context a listener may read. */
 export type PiHookContext = {
   signal?: AbortSignal
+  /** Whether a message waits for the run. */
+  hasPendingMessages?(): boolean
+  /** Ends the run, as a person's stop does. */
+  abort?(): void
   sessionManager: {
     getLeafId(): string | null
     getEntry(id: string): { id: string; parentId: string | null } | undefined
@@ -222,6 +258,12 @@ export type PiAnsweredHooks = {
   }
   /** One model request's messages. The answer replaces them for that request and is never saved. */
   context: { event: { messages: readonly object[] }; answer: { messages: object[] } }
+  /** The last moment a run can still go on. `entries` and `continue` are what other extensions
+   *  asked for so far; Pi doesn't run it after a stop. */
+  agent_before_settle: {
+    event: { outcome: string; entries: readonly object[]; continue: boolean }
+    answer: { entries: object[]; continue: boolean }
+  }
   /** The request's final body, in the provider's own shape. */
   before_provider_request: { event: { payload: unknown }; answer: unknown }
 }
@@ -231,6 +273,8 @@ export type PiRunFacts = {
   workspace: string
   windowTokens: number | null
   conversationTokens: number | null
+  /** Whether a message of the person waits for this run, as of the call. */
+  messageWaiting(): boolean
 }
 
 export type PiTextResult = { content: { type: 'text'; text: string }[]; details?: unknown }

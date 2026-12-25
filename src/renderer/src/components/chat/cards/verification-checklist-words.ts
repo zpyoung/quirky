@@ -1,5 +1,8 @@
 import { translate } from '@/i18n/i18n'
-import type { VerificationItem } from '../../../../../shared/verification-checklist'
+import type {
+  VerificationCorrection,
+  VerificationItem
+} from '../../../../../shared/verification-checklist'
 
 export function checkStatusWord(status: VerificationItem['status']): string {
   switch (status) {
@@ -19,6 +22,101 @@ export function checkStatusWord(status: VerificationItem['status']): string {
       return translate('components.chat.checks.statusCanceled', 'Canceled')
     case 'unverified':
       return translate('components.chat.checks.statusUnverified', 'Not verified')
+  }
+}
+
+/** How the request's automatic correction went. It never says that the work is verified. */
+export function correctionWords({ outcome, reason }: VerificationCorrection): string {
+  switch (outcome) {
+    case 'passed':
+      return translate(
+        'components.chat.checks.correctionPassed',
+        'The failed checks passed after one automatic correction.'
+      )
+    case 'failed':
+      return translate(
+        'components.chat.checks.correctionFailed',
+        'Checks still fail after one automatic correction, so Quirky stopped there.'
+      )
+    case 'unconfirmed':
+      return translate(
+        'components.chat.checks.correctionUnconfirmed',
+        'One automatic correction ran, but the checks it was for haven’t passed on the final files.'
+      )
+    case 'stopped':
+      return stoppedWords(reason)
+    case 'not-started':
+      return notStartedWords(reason)
+    case 'unknown':
+      return translate(
+        'components.chat.checks.correctionUnknown',
+        'Quirky can’t tell whether the automatic correction ran, and won’t send it again.'
+      )
+    case 'withheld':
+      return withheldWords(reason)
+  }
+}
+
+function stoppedWords(reason: string | null): string {
+  switch (reason) {
+    case 'time-limit':
+      return translate(
+        'components.chat.checks.correctionStoppedForTime',
+        'Quirky stopped the automatic correction, because this request reached its time limit.'
+      )
+    case 'cost-limit':
+      return translate(
+        'components.chat.checks.correctionStoppedForCost',
+        'Quirky stopped the automatic correction, because this request reached its cost limit.'
+      )
+    default:
+      return translate(
+        'components.chat.checks.correctionStopped',
+        'You stopped the automatic correction.'
+      )
+  }
+}
+
+function notStartedWords(reason: string | null): string {
+  switch (reason) {
+    case 'stopped':
+    case 'message-waiting':
+      return translate(
+        'components.chat.checks.correctionNotStarted',
+        'The automatic correction didn’t run, because your stop or message came first.'
+      )
+    default:
+      return translate(
+        'components.chat.checks.correctionNotContinued',
+        'The automatic correction didn’t run, because the agent ended its run without it.'
+      )
+  }
+}
+
+function withheldWords(reason: string | null): string {
+  switch (reason) {
+    case 'message-waiting':
+      return translate(
+        'components.chat.checks.withheldForMessage',
+        'Quirky started no automatic correction, because a message of yours was waiting.'
+      )
+    case 'unchanged':
+      return translate(
+        'components.chat.checks.withheldUnchanged',
+        'Quirky started no automatic correction, because the same checks already failed on the same files.'
+      )
+    case 'time-limit':
+      return translate(
+        'components.chat.checks.withheldForTime',
+        'Quirky started no automatic correction, because this request reached the time limit for one.'
+      )
+    case 'cost-limit':
+      return translate(
+        'components.chat.checks.withheldForCost',
+        'Quirky started no automatic correction, because this request reached the cost limit for one.'
+      )
+    default:
+      return translate('components.chat.checks.withheld', 'Quirky started no automatic correction.')
   }
 }
 

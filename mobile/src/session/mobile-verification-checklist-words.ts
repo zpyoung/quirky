@@ -1,4 +1,7 @@
-import type { VerificationItem } from '../../../src/shared/verification-checklist'
+import type {
+  VerificationCorrection,
+  VerificationItem
+} from '../../../src/shared/verification-checklist'
 import type { Translate } from '../i18n/mobile-i18n'
 
 export function checkStatusWord(status: VerificationItem['status'], t: Translate): string {
@@ -19,6 +22,98 @@ export function checkStatusWord(status: VerificationItem['status'], t: Translate
       return t('session.checks.statusCanceled', 'Canceled')
     case 'unverified':
       return t('session.checks.statusUnverified', 'Not verified')
+  }
+}
+
+/** How the request's automatic correction went, in desktop's words. */
+export function correctionWords({ outcome, reason }: VerificationCorrection, t: Translate): string {
+  switch (outcome) {
+    case 'passed':
+      return t(
+        'session.checks.correctionPassed',
+        'The failed checks passed after one automatic correction.'
+      )
+    case 'failed':
+      return t(
+        'session.checks.correctionFailed',
+        'Checks still fail after one automatic correction, so Quirky stopped there.'
+      )
+    case 'unconfirmed':
+      return t(
+        'session.checks.correctionUnconfirmed',
+        'One automatic correction ran, but the checks it was for haven’t passed on the final files.'
+      )
+    case 'stopped':
+      return stoppedWords(reason, t)
+    case 'not-started':
+      return notStartedWords(reason, t)
+    case 'unknown':
+      return t(
+        'session.checks.correctionUnknown',
+        'Quirky can’t tell whether the automatic correction ran, and won’t send it again.'
+      )
+    case 'withheld':
+      return withheldWords(reason, t)
+  }
+}
+
+function stoppedWords(reason: string | null, t: Translate): string {
+  switch (reason) {
+    case 'time-limit':
+      return t(
+        'session.checks.correctionStoppedForTime',
+        'Quirky stopped the automatic correction, because this request reached its time limit.'
+      )
+    case 'cost-limit':
+      return t(
+        'session.checks.correctionStoppedForCost',
+        'Quirky stopped the automatic correction, because this request reached its cost limit.'
+      )
+    default:
+      return t('session.checks.correctionStopped', 'You stopped the automatic correction.')
+  }
+}
+
+function notStartedWords(reason: string | null, t: Translate): string {
+  switch (reason) {
+    case 'stopped':
+    case 'message-waiting':
+      return t(
+        'session.checks.correctionNotStarted',
+        'The automatic correction didn’t run, because your stop or message came first.'
+      )
+    default:
+      return t(
+        'session.checks.correctionNotContinued',
+        'The automatic correction didn’t run, because the agent ended its run without it.'
+      )
+  }
+}
+
+function withheldWords(reason: string | null, t: Translate): string {
+  switch (reason) {
+    case 'message-waiting':
+      return t(
+        'session.checks.withheldForMessage',
+        'Quirky started no automatic correction, because a message of yours was waiting.'
+      )
+    case 'unchanged':
+      return t(
+        'session.checks.withheldUnchanged',
+        'Quirky started no automatic correction, because the same checks already failed on the same files.'
+      )
+    case 'time-limit':
+      return t(
+        'session.checks.withheldForTime',
+        'Quirky started no automatic correction, because this request reached the time limit for one.'
+      )
+    case 'cost-limit':
+      return t(
+        'session.checks.withheldForCost',
+        'Quirky started no automatic correction, because this request reached the cost limit for one.'
+      )
+    default:
+      return t('session.checks.withheld', 'Quirky started no automatic correction.')
   }
 }
 

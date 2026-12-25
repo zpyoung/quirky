@@ -58,7 +58,7 @@ const checklistRows = async (chat) =>
   (await chat.rows()).flatMap(({ body }) =>
     body.kind === 'status' && body.presentation === 'verification-checks' ? [body] : []
   )
-const currentRow = async (chat) =>
+export const currentRow = async (chat) =>
   (await checklistRows(chat)).findLast(({ checklist }) => !checklist.superseded)
 const states = (checklist) =>
   Object.fromEntries(checklist.items.map(({ id, status, reason }) => [id, reason ?? status]))

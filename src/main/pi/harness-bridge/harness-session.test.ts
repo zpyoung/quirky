@@ -250,8 +250,8 @@ async function openedAfter(earlier: string) {
     logger: { warn: () => {}, error: () => {} }
   })
   const chat = { latest: earlier, cleared: [] as string[] }
-  const open = () =>
-    session.opened(file, {
+  const open = () => {
+    const notes: Parameters<HarnessSession['opened']>[1] = {
       apply: (events) => {
         for (const event of events) {
           if (event.type === 'item.update' && event.body.kind === 'status') {
@@ -262,7 +262,13 @@ async function openedAfter(earlier: string) {
       visitItems: (visit) =>
         visit('row-1', 1, { kind: 'status', presentation: 'harness-modules', text: earlier }),
       clearStatus: (module) => chat.cleared.push(module)
-    })
+    }
+    session.opened(file, notes, async () => ({
+      stop: new AbortController().signal,
+      messageTakenAt: null,
+      messageWaiting: () => false
+    }))
+  }
   return { session, chat, open }
 }
 
@@ -275,6 +281,7 @@ it('takes back what an earlier process said once every module is off', async () 
     cleared: [
       'run-summary',
       'check-plan',
+      'check-correction',
       'trajectory',
       'pinned-context',
       'tool-selection',

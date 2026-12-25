@@ -13759,6 +13759,7 @@
           "extensionOff": "Off",
           "extensionRow": "Modules inside {{value0}}",
           "moduleCheckPlan": "Shows which checks are open, and tells Quirky which test files a run wrote.",
+          "moduleCheckCorrection": "Sends the agent back once when a check it ran for your message failed. That uses more of your model budget.",
           "moduleTrajectory": "Follows tool calls, model requests and subagents for an activity trace. Quirky doesn’t collect traces yet."
         },
         "PluginStopChatsDialog": {
@@ -22247,7 +22248,21 @@
         "impactUnknown": "Quirky can’t tell what this chat changed, so every check is listed.",
         "noRequirements": "Without approved requirements, a behavior no check covers can’t show here.",
         "lastKnownRequirements": "Quirky can’t reach the approved requirements. These are the last ones it read.",
-        "olderHost": "This host’s Quirky is older and can’t check these changes."
+        "olderHost": "This host’s Quirky is older and can’t check these changes.",
+        "correctionPassed": "The failed checks passed after one automatic correction.",
+        "correctionFailed": "Checks still fail after one automatic correction, so Quirky stopped there.",
+        "correctionUnconfirmed": "One automatic correction ran, but the checks it was for haven’t passed on the final files.",
+        "correctionStopped": "You stopped the automatic correction.",
+        "correctionNotStarted": "The automatic correction didn’t run, because your stop or message came first.",
+        "correctionStoppedForTime": "Quirky stopped the automatic correction, because this request reached its time limit.",
+        "correctionStoppedForCost": "Quirky stopped the automatic correction, because this request reached its cost limit.",
+        "correctionNotContinued": "The automatic correction didn’t run, because the agent ended its run without it.",
+        "correctionUnknown": "Quirky can’t tell whether the automatic correction ran, and won’t send it again.",
+        "withheldForMessage": "Quirky started no automatic correction, because a message of yours was waiting.",
+        "withheldUnchanged": "Quirky started no automatic correction, because the same checks already failed on the same files.",
+        "withheldForTime": "Quirky started no automatic correction, because this request reached the time limit for one.",
+        "withheldForCost": "Quirky started no automatic correction, because this request reached the cost limit for one.",
+        "withheld": "Quirky started no automatic correction."
       }
     },
     "tab-bar": {

@@ -17,6 +17,7 @@ import {
 } from '../jsonl-rpc/agent-connection'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
 import { JsonlRpcResponseError } from '../jsonl-rpc/peer'
+import { readPiRpcRunBoundary } from './rpc-run-boundary'
 import { PiRpcTurns } from './rpc-turns'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
 import { readPiRpcSessionOptions } from './rpc-options'
@@ -244,7 +245,7 @@ export class PiRpcSession {
     }
     this.openedLink = result.link ?? null
     if (result.link) {
-      this.harness?.opened(result.link.handle.nativeId, {
+      const notes: Parameters<HarnessSession['opened']>[1] = {
         apply: (events) => this.lane.apply(events),
         visitItems: (visit) => this.input.events?.journalItems?.()?.visitItems(visit),
         // The plugin SDK names a module's status `quirky:<module>`; one with no text clears it.
@@ -254,7 +255,8 @@ export class PiRpcSession {
             method: 'setStatus',
             statusKey: `quirky:${module}`
           })
-      })
+      }
+      this.harness?.opened(result.link.handle.nativeId, notes, () => readPiRpcRunBoundary(this))
     }
     this.optionProof.current = new Map(Object.entries(this.initialOptions))
     void this.startup

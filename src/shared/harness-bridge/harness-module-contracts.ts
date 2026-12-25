@@ -80,6 +80,47 @@ export const CHECK_PLAN_CONTRACT = {
   commands: {}
 } as const satisfies HarnessModuleContract
 
+export const CHECK_CORRECTION_CONTRACT = {
+  id: 'check-correction',
+  name: 'Check correction',
+  // It sends the agent back to work, which changes files and costs money.
+  access: 'write',
+  needs: ['turn-continuation', 'turn-settlement', 'tool-trace'],
+  requests: {
+    /** Asked as a run is about to end. A `correct` answer is given once: asked again, the same
+     *  request gets `finish` with the operation that used it up. */
+    decide: {
+      params: z.object({
+        /** The newest model calls of the chat with a price. Quirky picks the request's own. */
+        calls: z.array(z.object({ at: count, costMicros: count })).max(1000)
+      }),
+      result: z.discriminatedUnion('action', [
+        z.object({
+          action: z.literal('correct'),
+          operationId: z.string(),
+          remaining: count,
+          message: z.string(),
+          /** What the request has left. Past it the module stops the run at its next step. */
+          budget: z.object({ workMs: z.number(), costMicros: z.number() })
+        }),
+        z.object({
+          action: z.literal('finish'),
+          reason: z.string(),
+          remaining: count,
+          operationId: z.string().nullable()
+        })
+      ])
+    }
+  },
+  events: {
+    progress: z.strictObject({
+      operationId: z.string().min(1).max(128),
+      state: z.enum(['started', 'overtaken', 'not-continued', 'time-limit', 'cost-limit'])
+    })
+  },
+  commands: {}
+} as const satisfies HarnessModuleContract
+
 const tokens = count.nullable()
 
 export const PINNED_CONTEXT_CONTRACT = {
@@ -144,6 +185,7 @@ export const PRESENT_CONTRACT = {
 export const HARNESS_MODULE_CONTRACTS: readonly HarnessModuleContract[] = [
   RUN_SUMMARY_CONTRACT,
   CHECK_PLAN_CONTRACT,
+  CHECK_CORRECTION_CONTRACT,
   TRAJECTORY_CONTRACT,
   PINNED_CONTEXT_CONTRACT,
   TOOL_SELECTION_CONTRACT,
