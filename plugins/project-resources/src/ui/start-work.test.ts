@@ -286,6 +286,45 @@ it('looks a start up by itself when its answer is lost, and never sends it again
   expect(sent('starts.confirm')).toHaveLength(1)
 })
 
+it('looks a loop up for as long as New loop can start it', async () => {
+  const opened = {
+    state: 'opened',
+    target: 'loop',
+    canSend: true,
+    expiresAt: Date.now() + 30 * 60_000
+  }
+  let found = settledStart(opened)
+  answers['starts.confirm'] = () => ok(found)
+  answers['starts.check'] = () => ok(found)
+  await previewWork()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  control('confirm').click()
+  await vi.advanceTimersByTimeAsync(25 * 60_000)
+  expect(statuses()).toEqual(['Sent to New loop. Not started.'])
+  found = settledStart({ ...opened, state: 'applied', worker: 'started', reference: 'loop-1' })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(statuses()).toEqual(['Loop started.'])
+  expect(sent('starts.confirm')).toHaveLength(1)
+})
+
+it('stops looking a loop up once its preview is too old to start', async () => {
+  const opened = settledStart({
+    state: 'opened',
+    target: 'loop',
+    canSend: true,
+    expiresAt: Date.now() + 30 * 60_000
+  })
+  answers['starts.confirm'] = () => ok(opened)
+  answers['starts.check'] = () => ok(opened)
+  await previewWork()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  control('confirm').click()
+  await vi.advanceTimersByTimeAsync(31 * 60_000)
+  const looks = sent('starts.check').length
+  await vi.advanceTimersByTimeAsync(30 * 60_000)
+  expect(sent('starts.check')).toHaveLength(looks)
+})
+
 it('goes back to the choices when something changed after the preview', async () => {
   answers['starts.confirm'] = () => refused('start_changed')
   await previewWork()

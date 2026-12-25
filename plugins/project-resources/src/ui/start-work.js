@@ -8,8 +8,10 @@ import { isWatched, startHistory, statusOf } from './start-history.js'
 import { startPreview } from './start-preview.js'
 import { openStarted } from './started-work.js'
 
-/** Seconds after sending at which an open start is looked up, for as long as the panel shows it. */
-const CHECKS_AT = [5, 10, 20, 40, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600]
+/** Seconds before each of the first looks at an open start. Later ones are a minute apart. */
+const FIRST_WAITS = [5, 5, 10, 20, 20]
+/** Ten minutes of them, unless New loop can still start it. */
+const MAX_LOOKS = 14
 const DRAFT_GONE = 'This draft was replaced or deleted.'
 /** These end what was reviewed, so it can only be previewed again. */
 const ENDED = ['start_changed', 'start_expired', 'not_found']
@@ -268,8 +270,9 @@ export function createStartWork(panel, main, root) {
   function watch(start, step = 0) {
     clearTimeout(watched.get(start.id))
     watched.delete(start.id)
-    if (isWatched(start) && step < CHECKS_AT.length) {
-      const wait = CHECKS_AT[step] - (CHECKS_AT[step - 1] ?? 0)
+    const isWaiting = start.state === 'opened' && Date.now() < start.expiresAt
+    if (isWatched(start) && (step < MAX_LOOKS || isWaiting)) {
+      const wait = FIRST_WAITS[step] ?? 60
       watched.set(
         start.id,
         setTimeout(() => void check(start, { step: step + 1 }), wait * 1000)

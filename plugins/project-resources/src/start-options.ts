@@ -107,6 +107,8 @@ async function optionsFor(
   const investigator = there?.find(({ id }) => id === INVESTIGATOR)
   const investigation = investigator ? startOf(investigator, 'investigation') : null
   const noPlace = !chosen ? 'no_workspace' : (chosen.disabled ?? null)
+  const isRemote =
+    workspaces.length > 0 && workspaces.every(({ disabled }) => disabled === 'remote')
   const noAgents = noPlace ?? (there ? null : 'no_answer')
   return {
     /** Each with a code for why it can't be chosen, or null. */
@@ -115,7 +117,14 @@ async function optionsFor(
       investigation: noAgents ?? (investigation ? null : 'no_claude'),
       loop: noPlace,
       workstream:
-        workstreams ?? (!anywhere ? 'no_answer' : coordinators.length > 0 ? null : 'no_agent')
+        workstreams ??
+        (anywhere
+          ? coordinators.length > 0
+            ? null
+            : 'no_agent'
+          : isRemote
+            ? 'remote'
+            : 'no_answer')
     },
     workspaces,
     workspaceId: chosen?.id ?? null,
