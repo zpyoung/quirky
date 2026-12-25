@@ -249,14 +249,15 @@ export function amountText({ t, language, values }, unit, value) {
   if (value === null) {
     return t('unavailable')
   }
-  if (unit === 'share') {
-    return new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 1 }).format(
-      value
-    )
+  if (unit === 'usd-micros') {
+    return values.total({ totals: [{ currency: 'USD', micros: value }] })
   }
-  return unit === 'ms'
-    ? values.duration(value)
-    : values.total({ totals: [{ currency: 'USD', micros: Math.round(value) }] })
+  if (unit === 'ms') {
+    return values.duration(value)
+  }
+  const number = (options) =>
+    new Intl.NumberFormat(language, { maximumFractionDigits: 1, ...options }).format(value)
+  return unit === 'share' ? number({ style: 'percent' }) : `${number({})} ${unit}`
 }
 
 export function measured(context, unit, { value, uncertainty }) {
