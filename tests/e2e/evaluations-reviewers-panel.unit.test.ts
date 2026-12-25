@@ -13,7 +13,8 @@ const PROJECT = 'project:shop'
 const FAMILY = 'issue-1012-stale-completion'
 const cleanups: (() => void)[] = []
 const host = vi.hoisted(() => ({
-  invoke: async (_command: string, _input: unknown): Promise<unknown> => null
+  invoke: async (_command: string, _input: unknown): Promise<unknown> => null,
+  key: async (): Promise<string | null> => null
 }))
 vi.mock('@quirky/plugin-sdk/panel', () => ({
   invoke: (command: string, input: unknown) => host.invoke(command, input),
@@ -56,7 +57,7 @@ async function start(kind: string, profile: string) {
       },
       requests: { send: async () => ({ available: false, reason: 'not_enabled' }) },
       secrets: {
-        get: async () => ({ value: null }),
+        get: async () => ({ value: await host.key() }),
         set: async () => {
           throw new Error('No secret store')
         }
@@ -127,7 +128,10 @@ it('runs the sample once it is approved, and settles it after a decision that hi
   await vi.waitFor(() => expect(text()).toContain('Reviews ended: 8/8'), { timeout: 20_000 })
   expect(region('Results')).toContain('Exploratory only')
   expect(region('All cases')).toContain('Known defects found0/2 (0%)2/2 (100%)')
-  expect(region('All cases')).toContain('Clean controls with a false alarm0/1 (0%)0/1 (0%)')
+  // These would tell whose finding is about to be decided.
+  for (const measure of ['Clean controls with a false alarm', 'Findings not decided']) {
+    expect(region('All cases')).toContain(`${measure}Hidden until decidedHidden until decided`)
+  }
   expect(region('All cases')).toContain('3/4 · Out of time: 1')
 
   await click('Decide about findings')
@@ -158,6 +162,39 @@ it('runs the sample once it is approved, and settles it after a decision that hi
   await vi.waitFor(() => expect(text()).toContain('only in the desktop app'))
   expect(text()).toContain('Finished1')
   expect(text()).not.toMatch(/stale completion|issue-1012|Async-state/)
+})
+
+it('starts no review while a stop waits, so nothing outlives the comparison', async () => {
+  await start('desktop', folder())
+  await freezeStaleCompletions()
+  const ask = (command: string, input: Record<string, unknown>) =>
+    host.invoke(command, { projectKey: PROJECT, ...input })
+  const { reviewId } = z
+    .object({ reviewId: z.string() })
+    .parse(await ask('reviews.act', { action: 'add-sample' }))
+  const read = async () =>
+    z
+      .object({
+        experiment: z.object({ planDigest: z.string(), state: z.string(), done: z.number() })
+      })
+      .parse(await ask('reviews.read', { view: 'experiment', reviewId })).experiment
+  const { planDigest } = await read()
+  await ask('reviews.act', { action: 'approve', reviewId, planDigest })
+
+  const held = Promise.withResolvers<null>()
+  const waiting = Promise.withResolvers<void>()
+  host.key = () => {
+    host.key = async () => null
+    waiting.resolve()
+    return held.promise
+  }
+  const stop = ask('reviews.act', { action: 'stop', reviewId })
+  await waiting.promise
+  // The panel asks again while the stop is still at work.
+  await ask('reviews.act', { action: 'continue', reviewId })
+  held.resolve(null)
+  expect(await stop).toEqual({ ok: true })
+  expect(await read()).toMatchObject({ state: 'stopped', done: 0 })
 })
 
 it('refuses to start agents, and says which settings this version of Quirky can’t hold', async () => {

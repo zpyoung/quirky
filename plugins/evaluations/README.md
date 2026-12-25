@@ -170,6 +170,9 @@ support a release claim. Never commit a private holdout to a repository.
   earlier one or a note holds it.
 - **Withdraw** erases the whole case.
 
+Both also erase what [reviewer comparisons](#comparing-reviewers) reported and decided about the case.
+Text that someone copied from it into a reviewer's prompt or skills stays.
+
 Both overwrite the text in the database, keep digests, provenance and history, and can't be undone.
 Experiments that used the case are marked as impossible to repeat. **Delete stored runs** doesn't
 touch datasets.
@@ -191,9 +194,10 @@ finds. It never changes a pipeline or which reviewer one uses.
    host. The purpose decides the cases: `search` uses development, `shortlist` validation and
    `qualification` the holdout, with the rules in [Partitions](#partitions).
 3. **Wait.** Cases and reviewers run in random order, one review at a time, each in a new workspace.
-   Both reviewers take a case before the next one starts. A crash never starts a review twice.
-4. **Decide about findings** that no rule could place. The page doesn't say who reported them.
-   A decision is final.
+   Both reviewers take a case before the next one starts. A crash never starts a review twice, and a
+   recorded one that it interrupted is replayed.
+4. **Decide about findings** that no rule could place. The page doesn't say who reported them, and
+   the results hide counts that would until all are decided. A decision is final.
 
 ### What a reviewer gets
 
@@ -297,9 +301,9 @@ datasets. Folder workspaces and remote hosts work when the cases carry their own
 
 Everything is in `plugin-data/quirky.evaluations/evaluations.db` in the Quirky profile: run
 summaries, stage details (including redacted check diagnostics), event IDs and positions, and the
-[datasets](#datasets) you add. Run history holds no transcripts, briefs or credentials. A case made
-from a run holds that run's brief, criteria and diff, as Pipelines redacted them. Nothing expires on
-its own, and runs stay after Pipelines deletes them.
+[datasets](#datasets) and [comparisons](#comparing-reviewers) you add. Run history holds no
+transcripts, briefs or credentials. A case made from a run holds that run's brief, criteria and diff,
+as Pipelines redacted them. Nothing expires on its own, and runs stay after Pipelines deletes them.
 
 The key for private cases belongs to the installed plugin. If you install Evaluations from another
 source or lose the system's key store, private cases can't be read again. Keep their files.

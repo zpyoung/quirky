@@ -171,6 +171,25 @@ it('clears up after a crash, so that hidden tests can run again', async () => {
   expect(fixture.results(reviewId).arms.map(({ all }) => all.completed)).toEqual([1, 1])
 })
 
+it('replays a recorded review after a restart, however long the app was closed', async () => {
+  let clock = Date.now() - 60 * 60_000
+  const recordings = [recording(DEFECT, 'a', []), recording(DEFECT, 'b', [])]
+  const fixture = await open([[DEFECT, 'development']], { now: () => clock })
+  const reviewId = fixture.approve(
+    comparisonPlan({
+      runner: recorded(recordings),
+      budget: { maxReviews: 2, minutesPerReview: 10, maxSpend: null }
+    })
+  )
+  await fixture.runs.advance(reviewId, () => false)
+  expect(fixture.store.reviews(reviewId)[0]).toMatchObject({ state: 'running' })
+
+  clock = Date.now()
+  await fixture.workspaces.removeAbandoned()
+  await fixture.runs.advance(reviewId, () => true)
+  expect(fixture.results(reviewId).arms.map(({ all }) => all.completed)).toEqual([1, 1])
+})
+
 it('asks for the same session again when a crash lost the answer, and keeps its workspace', async () => {
   const { reviewer, requests } = answering()
   let crashes = 1

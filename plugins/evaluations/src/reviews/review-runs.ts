@@ -242,6 +242,12 @@ export class ReviewRuns {
     const isOverdue = this.now() >= (review.deadlineAt ?? 0)
     const { body, isPublic } = this.task(experimentId, taskId)
     const directory = workspaces.directory(review.workspaceId ?? '')
+    if (!directory && !cutShort && plan.runner.kind === 'recorded') {
+      // Nobody was at work while the app was closed, so its time can't have run out.
+      await workspaces.close(review.workspaceId ?? '')
+      this.store.unopened(reviewId, position)
+      return 'working'
+    }
     const canLaunch = directory !== null && body !== null
     const mustEnd = isOverdue || cutShort !== null
     let sessionId = review.sessionId

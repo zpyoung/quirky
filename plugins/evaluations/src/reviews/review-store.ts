@@ -309,9 +309,14 @@ export class ReviewStore {
     this.update(reviewId, position, { session_id: sessionId })
   }
 
-  /** Back in the queue, because nothing was started. */
+  /** Back in the queue, because nothing was started that can't be repeated. */
   unopened(reviewId: string, position: number): void {
-    this.update(reviewId, position, { state: 'planned', workspace_id: null })
+    this.update(reviewId, position, {
+      state: 'planned',
+      workspace_id: null,
+      session_id: null,
+      ran: 0
+    })
   }
 
   finish(reviewId: string, position: number, end: ReviewEnd, isPublic: boolean): void {

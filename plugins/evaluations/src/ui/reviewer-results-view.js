@@ -16,6 +16,9 @@ function shareText({ t, language }, { count, of }) {
     : `${count}/${of} (${new Intl.NumberFormat(language, { style: 'percent' }).format(count / of)})`
 }
 
+const untilDecided = ({ t }, value, show) =>
+  value === null ? t('hiddenUntilDecided') : show(value)
+
 function endings(context, { completed, planned, incomplete, notRun = 0 }) {
   const { t } = context
   return [
@@ -47,7 +50,8 @@ const METRICS = [
   ['precision', (context, { precision }) => shareText(context, precision)],
   [
     'cleanFalsePositives',
-    (context, { cleanFalsePositives }) => shareText(context, cleanFalsePositives)
+    (context, { cleanFalsePositives }) =>
+      untilDecided(context, cleanFalsePositives, (share) => shareText(context, share))
   ],
   [
     'recallBySeverity',
@@ -73,8 +77,8 @@ const METRICS = [
       unsteadyDefects ? shareText(context, unsteadyDefects) : context.t('noneMeasured')
   ],
   ['falseAlarms', (_context, { falseAlarms }) => String(falseAlarms)],
-  ['undecided', (_context, { unresolved }) => String(unresolved)],
-  ['duplicates', (_context, { duplicates }) => String(duplicates)],
+  ['undecided', (context, { unresolved }) => untilDecided(context, unresolved, String)],
+  ['duplicates', (context, { duplicates }) => untilDecided(context, duplicates, String)],
   ['newDefects', (_context, { newDefects }) => String(newDefects)],
   ['reviewsDone', (context, metrics) => endings(context, metrics)],
   [

@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import {
   answer,
-  DETAIL_SHOWN,
   isEvaluator,
   openDatasets,
   requireEvaluator,
@@ -20,9 +19,9 @@ import type { ReportedFinding } from './finding-groups'
 import { recordedReviewer } from './recorded-reviewer'
 import { decideFinding, judgeExperiment, nextUndecided } from './review-judgement'
 import { parseReviewPlan, type ReviewPlan } from './review-plan'
-import { reviewResults } from './review-results'
+import { reviewResults, type ReviewResults } from './review-results'
 import { ReviewRuns } from './review-runs'
-import { scoreArm } from './review-scoring'
+import { scoreArm, type ArmMetrics } from './review-scoring'
 import { ReviewStore, type ReviewExperiment } from './review-store'
 import { REPORT_FILE } from './reviewer-brief'
 import { sessionFolders, sessionRefusals, sessionReviewer } from './session-reviewer'
@@ -122,6 +121,10 @@ function advance(
   withProjectDb: WithProjectDb,
   deadline = Date.now() + ADVANCE_MS
 ): Promise<unknown> {
+  if (stopping.has(wanted)) {
+    // A review started now would outlive its comparison, and so would its workspace.
+    return Promise.resolve()
+  }
   const running = advancing.get(wanted)
   if (running) {
     return running
@@ -197,9 +200,8 @@ function describeExperiment(
 
 function describePlan({ arms, change, repeats, eligible, rubric, budget }: ReviewPlan) {
   return {
-    arms: arms.map(({ prompt, skills, ...arm }) => ({
+    arms: arms.map(({ skills, ...arm }) => ({
       ...arm,
-      prompt: prompt.slice(0, DETAIL_SHOWN),
       skills: skills.map(({ name, revision }) => ({ name, revision }))
     })),
     change,
@@ -210,7 +212,32 @@ function describePlan({ arms, change, repeats, eligible, rubric, budget }: Revie
   }
 }
 
-const clip = (text: string | null) => text?.slice(0, TEXT_SHOWN) ?? null
+const clip = (text: string | null, shown = TEXT_SHOWN) =>
+  text && text.length > shown ? `${text.slice(0, shown)}…` : text
+
+/** Until every finding is decided, these would tell whose it is to whoever decides. */
+function blinded(metrics: ArmMetrics) {
+  return {
+    ...metrics,
+    cleanFalsePositives: null,
+    cleanUndecided: null,
+    unresolved: null,
+    duplicates: null
+  }
+}
+
+function shownResults(results: ReviewResults) {
+  return results.undecided === 0
+    ? results
+    : {
+        ...results,
+        arms: results.arms.map(({ all, eligible, ...arm }) => ({
+          ...arm,
+          all: blinded(all),
+          eligible: eligible && blinded(eligible)
+        }))
+      }
+}
 
 function readExperiment(datasets: Datasets, store: ReviewStore, wanted: string, from: number) {
   const experiment = store.get(wanted)
@@ -222,7 +249,7 @@ function readExperiment(datasets: Datasets, store: ReviewStore, wanted: string, 
   return {
     experiment: describeExperiment(datasets, store, experiment),
     plan: describePlan(plan),
-    results: experiment.experimentId ? reviewResults(experiment, judged) : null,
+    results: experiment.experimentId ? shownResults(reviewResults(experiment, judged)) : null,
     offset: from,
     pageSize: CASE_PAGE,
     caseCount: judged.cases.length,
@@ -360,8 +387,7 @@ export function readReviews(
             remaining,
             next: next && {
               ...next,
-              requirements: next.requirements?.slice(0, REQUIREMENTS_SHOWN) ?? null,
-              finding: shownFinding(next.finding),
+              requirements: clip(next.requirements, REQUIREMENTS_SHOWN),
               defects: next.defects.slice(0, DEFECTS_SHOWN).map((defect) => ({
                 ...defect,
                 expected: clip(defect.expected),

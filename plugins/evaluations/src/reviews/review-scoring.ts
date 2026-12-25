@@ -1,4 +1,5 @@
 import type { CaseFacts } from '../dataset/evaluation-case'
+import { median, totalCost, type CostTotal } from '../overview/run-overview'
 import type { Spend } from './review-plan'
 import type { Finding } from './review-report'
 
@@ -32,10 +33,7 @@ export type ScoredReview = {
 
 /** `of` is the denominator. With none there is no share, which isn't the same as zero. */
 export type Share = { count: number; of: number }
-export type SpendTotal = {
-  totals: { currency: string; micros: string }[]
-  quality: 'reported' | 'partial' | 'unavailable'
-}
+export type SpendTotal = Pick<CostTotal, 'totals' | 'quality'>
 export type ArmMetrics = {
   planned: number
   completed: number
@@ -85,32 +83,16 @@ function catches(cases: Cases, review: ScoredReview, severity?: Severity): boole
 }
 
 export function totalSpend(reviews: readonly Pick<ScoredReview, 'ran' | 'spend'>[]): SpendTotal {
-  const charged = reviews.filter(({ ran }) => ran)
-  const sums = new Map<string, bigint>()
-  for (const { spend } of charged) {
-    if (spend) {
-      sums.set(spend.currency, (sums.get(spend.currency) ?? 0n) + BigInt(spend.micros))
-    }
-  }
-  return {
-    totals: [...sums]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([currency, micros]) => ({ currency, micros: String(micros) })),
-    quality:
-      sums.size === 0
-        ? 'unavailable'
-        : charged.some(({ spend }) => spend === null)
-          ? 'partial'
-          : 'reported'
-  }
-}
-
-function median(sorted: readonly number[]): number | null {
-  const upper = sorted[sorted.length >> 1]
-  if (upper === undefined) {
-    return null
-  }
-  return sorted.length % 2 === 1 ? upper : ((sorted[(sorted.length >> 1) - 1] ?? upper) + upper) / 2
+  const { totals, quality } = totalCost(
+    reviews
+      .filter(({ ran }) => ran)
+      .map(({ spend }) => ({
+        currency: spend?.currency ?? null,
+        micros: spend?.micros ?? null,
+        quality: spend ? 'reported' : 'unavailable'
+      }))
+  )
+  return { totals, quality }
 }
 
 function repeatSpread(cases: Cases, completed: readonly ScoredReview[]) {

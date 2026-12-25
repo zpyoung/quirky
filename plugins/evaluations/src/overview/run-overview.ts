@@ -77,7 +77,7 @@ export function totalCost(costs: readonly ObservedCost[]): CostTotal {
   }
 }
 
-function median(values: number[]): number | null {
+export function median(values: readonly number[]): number | null {
   const sorted = values.toSorted((a, b) => a - b)
   const upper = sorted[Math.floor(sorted.length / 2)]
   const lower = sorted[Math.ceil(sorted.length / 2) - 1]

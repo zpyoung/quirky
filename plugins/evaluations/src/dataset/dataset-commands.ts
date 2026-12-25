@@ -27,7 +27,7 @@ const FAMILY_LIMIT = 150
 const HISTORY_SHOWN = 20
 // Panel messages are capped at 64 KiB, and a character can take several bytes.
 const TEXT_PART = 12_000
-export const DETAIL_SHOWN = 1500
+const DETAIL_SHOWN = 1500
 const PIPELINES_BUDGET_MS = 10_000
 const VERIFY_WAIT_MS = 20_000
 
