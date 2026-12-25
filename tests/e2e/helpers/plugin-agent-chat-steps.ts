@@ -1,9 +1,10 @@
 /** The steps the plugin agent and chat view specs share, over the Pi-Bolt stand-in. */
 
 import { readFileSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { cp, mkdir, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ElectronApplication, Locator, Page, TestInfo } from '@stablyai/playwright-test'
+import { buildPlugin } from '../../../src/cli/plugin-build'
 import type {} from '../../../src/preload/api-types'
 import { TEST_REPO_PATH_FILE } from '../global-setup'
 import { buildFakeAgentCommandOverride } from './fake-agent-command-override'
@@ -160,6 +161,37 @@ export async function allowAgent(page: Page, standIn: PiBoltStandIn): Promise<vo
     return row.agent?.resolvedPath
   }, PLUGIN_KEY)
   expect(resolvedPath).toBe(standIn.command)
+}
+
+/** Packs the linked copy as `quirky plugin dev` does, with `source` as its view when given. */
+export async function packPlugin(standIn: PiBoltStandIn, source?: string): Promise<void> {
+  if (source) {
+    await writeFile(path.join(standIn.pluginDir, 'src', 'chat-view', 'pi-bolt.tsx'), source)
+  }
+  const modules = path.join(standIn.pluginDir, 'node_modules')
+  const sdk = path.join(standIn.pluginDir, 'sdk')
+  await mkdir(path.join(modules, '@quirky'), { recursive: true })
+  await cp(path.resolve('src/packages/plugin-sdk'), sdk, { recursive: true })
+  await symlink(sdk, path.join(modules, '@quirky', 'plugin-sdk'), 'dir')
+  await symlink(path.resolve('node_modules/esbuild'), path.join(modules, 'esbuild'), 'dir')
+  await buildPlugin(standIn.pluginDir, '2026.1221.0')
+}
+
+/** Allows the view without its dialog, for the spec about what comes after. */
+export async function allowView(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const rows = await window.api.plugins.approvals()
+    const row = rows.find((entry) => entry.subject.kind === 'view')
+    if (!row?.fingerprint) {
+      throw new Error(`no approvable view: ${JSON.stringify(rows)}`)
+    }
+    await window.api.plugins.decideApproval({
+      pluginKey: row.pluginKey,
+      subject: row.subject,
+      reviewedFingerprint: row.fingerprint,
+      decision: 'approve'
+    })
+  })
 }
 
 export const visibleChat = (page: Page): Locator =>

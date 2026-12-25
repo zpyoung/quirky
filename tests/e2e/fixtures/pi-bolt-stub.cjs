@@ -7,14 +7,17 @@
 // "background" starts a run of its own afterwards, "crash" exits mid-reply. The phrases in
 // FILE_WORK change files in the working directory, as do "edit on your own" in a run of its own.
 // Like a Pi extension, it also reports statuses: a todo count, and during a slow run a long colored
-// one. Every prompt it receives is kept in stand-in-prompts.jsonl.
+// one. Every prompt it receives is kept in stand-in-prompts.jsonl. "show the report" calls the
+// `present` tool of the extension it was started with.
 
 const fs = require('node:fs')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { randomUUID } = require('node:crypto')
+const { runPiExtension } = require('./pi-extension-runner.cjs')
 
 const VERSION = process.env.PI_BOLT_STAND_IN_VERSION || '1.5.0'
+const PLATFORM = process.env.PI_BOLT_STAND_IN_PLATFORM || 'darwin-arm64'
 const MODELS = [
   { id: 'large', name: 'Stub Large', reasoning: true, contextWindow: 200_000, maxTokens: 32_000 },
   { id: 'small', name: 'Stub Small', reasoning: false, contextWindow: 128_000, maxTokens: 16_000 }
@@ -60,6 +63,48 @@ const FILE_WORK = {
   'run a command here': {
     reply: 'Ran a command here.',
     calls: [writing('notes.md', 'Built.\n'), running("printf 'built\\n' > build.log")]
+  },
+  'show the report': {
+    reply: 'The report is above.',
+    calls: [
+      {
+        name: 'present',
+        args: {
+          title: 'Bundle size',
+          summary: 'The bundle grew by 38 KB, mostly from one new dependency.',
+          sections: [
+            {
+              metrics: [
+                { label: 'Total', value: '412 KB', delta: '+38 KB', tone: 'bad' },
+                { label: 'Packages', value: '61', delta: '+1' }
+              ]
+            },
+            {
+              title: 'By package',
+              table: {
+                columns: ['Package', 'Before', 'After'],
+                rows: [
+                  ['date-fns-tz', '0 KB', '21 KB'],
+                  ['zxcvbn', '14 KB', '31 KB']
+                ]
+              }
+            },
+            {
+              title: 'Options',
+              comparison: {
+                columns: ['Keep it', 'Replace it'],
+                rows: [
+                  { label: 'Size', cells: ['+38 KB', '+4 KB'], highlight: ['Replace it'] },
+                  { label: 'Work', cells: ['None', 'One day'], highlight: ['Keep it'] }
+                ]
+              }
+            },
+            { title: 'Checks', status: [{ label: 'Build', state: 'ok' }] },
+            { title: 'Files', files: [{ path: 'package.json', status: 'modified' }] }
+          ]
+        }
+      }
+    ]
   }
 }
 
@@ -203,6 +248,11 @@ function serve() {
       statusKey,
       statusText
     })
+  const extensionLoaded = runPiExtension(flag('-e'), {
+    sessionFile: session.file,
+    messages: () => session.messages,
+    setStatus: status
+  })
 
   const message = (body) => {
     send({ type: 'message_start', message: body })
@@ -299,20 +349,29 @@ function serve() {
     )
     message(request)
     send({ type: 'tool_execution_start', toolCallId, toolName: name, args })
-    let text
+    const extension = await extensionLoaded
+    let content
+    let details = {}
     let isError = false
     try {
-      text = TOOLS[name](args)
+      if (extension.has(name)) {
+        const answer = await extension.call(name, toolCallId, args)
+        content = answer.content
+        details = answer.details
+        isError = answer.isError === true
+      } else {
+        content = [{ type: 'text', text: TOOLS[name](args) }]
+      }
     } catch (error) {
-      text = error.message
+      content = [{ type: 'text', text: error.message }]
       isError = true
     }
-    const content = [{ type: 'text', text }]
+    await extension.emit('tool_execution_end', { toolCallId, toolName: name, isError })
     send({
       type: 'tool_execution_end',
       toolCallId,
       toolName: name,
-      result: { content, details: {} },
+      result: { content, details },
       isError
     })
     const result = {
@@ -320,6 +379,7 @@ function serve() {
       toolCallId,
       toolName: name,
       content,
+      details,
       isError,
       timestamp: Date.now()
     }
@@ -413,11 +473,19 @@ function serve() {
   function startRun(script) {
     const current = { aborted: false, queued: [], last: null, ownRun: null }
     run = current
-    send({ type: 'agent_start' })
-    send({ type: 'turn_start' })
-    current.done = script(current).then(() => {
+    const begin = async () => {
+      const extension = await extensionLoaded
+      await extension.emit('before_agent_start')
+      send({ type: 'agent_start' })
+      send({ type: 'turn_start' })
+      await extension.emit('agent_start')
+      await script(current)
+      return extension
+    }
+    current.done = begin().then(async (extension) => {
       send({ type: 'turn_end', message: current.last, toolResults: [] })
       send({ type: 'agent_end', messages: [], willRetry: false })
+      await extension.emit('agent_settled')
       run = null
       send({ type: 'agent_settled', aborted: current.aborted })
       const next = current.queued.shift()
@@ -532,7 +600,7 @@ function serve() {
 
 function main() {
   if (argv.includes('--version')) {
-    process.stdout.write(`Pi-Bolt ${VERSION}, Pi 1.10.0, darwin-arm64, JIT off\n`)
+    process.stdout.write(`Pi-Bolt ${VERSION}, Pi 1.10.0, ${PLATFORM}, JIT off\n`)
   }
   // Tests read which launches happened from here; a version check counts as one.
   if (agentDir) {
