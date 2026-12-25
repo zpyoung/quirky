@@ -4,6 +4,7 @@ import { pipelineDefinitionSchema, stageHandoffPolicySchema } from './domain/pip
 import { LibraryError } from './library/definition-library'
 import { presentOneOffStart } from './one-off/one-off-launch-state'
 import { advanceStageFromRequest } from './stage-advance-request'
+import { saveStageCopies } from './worker-frozen-inputs'
 import { buildRuntimeCoordinators, type OpenedPluginContext } from './worker-providers'
 import { changeReplayContent } from './worker-replay-settings'
 import { recoverRunFromRequest, type RunRecoveryMemory } from './worker-run-recovery'
@@ -34,6 +35,7 @@ export async function handlePanelAction(
         'definition.saveYaml',
         'definition.saveDefinition',
         'definition.setHandoff',
+        'definition.setHandoffCopies',
         'definition.archive',
         'definition.restore',
         'definition.validateImport',
@@ -99,10 +101,12 @@ export async function handlePanelAction(
           id: z.string().parse(p.id),
           stageId: z.string().parse(p.stageId),
           side: z.enum(['stage', 'agent', 'check', 'fix']).parse(p.side),
-          policy: stageHandoffPolicySchema.nullable().parse(p.policy),
+          change: { policy: stageHandoffPolicySchema.nullable().parse(p.policy) },
           expectedRevision: z.number().int().positive().parse(p.expectedRevision),
           actor: caller.subject
         })
+      case 'definition.setHandoffCopies':
+        return saveStageCopies(library, projectKey, p, caller.subject)
       case 'definition.archive':
         return library.archive(projectKey, {
           id: z.string().parse(p.id),

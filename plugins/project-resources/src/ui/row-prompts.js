@@ -1,3 +1,4 @@
+import { isCopyable } from './exact-copy-description.js'
 import { button, element } from './panel-element.js'
 import { nameOf } from './resource-name.js'
 
@@ -124,6 +125,9 @@ function removalText(open, { entry, placements, associations }, { t, language })
   if (entry.guidance) {
     sentences.push(t('Its shared note is deleted.'))
   }
+  if (isCopyable(entry)) {
+    sentences.push(t('Any exact copies of it stay until you delete them or they expire.'))
+  }
   return sentences.filter(Boolean).join(' ')
 }
 
@@ -180,8 +184,25 @@ function relinkText(open, { placements, associations, inherited }, { t, language
     .join(' ')
 }
 
-const QUESTIONS = { remove: removalText, leave: leavingText, move: moveText, relink: relinkText }
-const ANSWERS = { move: 'Move', relink: 'Update' }
+function withdrawalText({ copies, changed }, _row, { t }) {
+  const text =
+    copies === 1
+      ? 'This ends 1 exact copy for good. Loops and pipelines that require it will pause. If you share this again, save a new copy.'
+      : 'This ends {count} exact copies for good. Loops and pipelines that require one will pause. If you share this again, save new copies.'
+  const question = t(text, { count: copies })
+  return changed ? `${t('This changed somewhere else, as shown above.')} ${question}` : question
+}
+
+const QUESTIONS = {
+  remove: removalText,
+  withdraw: withdrawalText,
+  leave: leavingText,
+  move: moveText,
+  relink: relinkText
+}
+const ANSWERS = { move: 'Move', relink: 'Update', withdraw: 'Keep to people' }
+/** The user loses something by these, and can't get it back. */
+const FINAL = ['remove', 'leave', 'withdraw']
 
 export function rowQuestion(open, row, actions) {
   const { t, save, cancel } = actions
@@ -191,7 +212,7 @@ export function rowQuestion(open, row, actions) {
     { class: 'actions', role: 'group', 'aria-label': question },
     element('p', { class: 'question' }, question),
     button(t(ANSWERS[open.kind] ?? 'Remove'), 'save', save, {
-      class: ANSWERS[open.kind] ? 'primary' : 'danger'
+      class: FINAL.includes(open.kind) ? 'danger' : 'primary'
     }),
     button(t('Cancel'), 'cancel', cancel, { class: 'quiet' })
   )

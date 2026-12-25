@@ -33,6 +33,8 @@ export const UNCALLED_ROUTES: readonly UncalledRoute[] = [
     'trace_flow@1',
     'change_impact@1',
     'compare_behavior@1',
+    'find_verification_gaps@1',
+    'find_behavior_drift@1',
     'analyze_failure@1',
     'observation_status@1',
     'read_observations@1',

@@ -13,7 +13,7 @@ import {
   type EnabledAgentDescriptor,
   type SkillAvailabilityLookup
 } from './cast-resolver'
-import { givesReportId, HIDDEN_REPORT_ID } from './reviewer-report-id'
+import { givesReportId, hasReportIdPlace, HIDDEN_REPORT_ID } from './reviewer-report-id'
 import type {
   PipelineRunRecord,
   StageDecisionKind,
@@ -23,7 +23,7 @@ import type {
 import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { stageBriefSchema } from './stage-brief-limit'
-import { fileStageDecision } from './stage-decision-filing'
+import { fileStageDecision, type DecisionBinding } from './stage-decision-filing'
 import {
   createStageHandoff,
   handoffPausedBody,
@@ -62,7 +62,8 @@ export type StageLaunchInput = {
   canKeepSession?: boolean
 }
 
-type NotLaunched = { status: 'decision-filed'; decisionId: string } | { status: 'kept' }
+export type FiledLaunchDecision = { status: 'decision-filed'; decisionId: string }
+type NotLaunched = FiledLaunchDecision | { status: 'kept' }
 
 type PreparedLaunch = {
   status: 'ready'
@@ -109,19 +110,27 @@ export function unmovedRun(
 
 /** Asks only about a run that hasn't moved, so a card can't discard a check that has started. */
 export async function fileLaunchDecision(
-  { runs, scope, nowIso }: StageLaunchDeps,
+  { runs, scope, nowIso }: Pick<StageLaunchDeps, 'runs' | 'scope' | 'nowIso'>,
   seen: PipelineRunRecord,
   stage: PipelineStage,
   kind: StageDecisionKind,
   body: string,
-  degradedReasons: string[]
-): Promise<{ status: 'decision-filed'; decisionId: string }> {
+  degradedReasons: string[],
+  binding?: DecisionBinding
+): Promise<FiledLaunchDecision> {
   const run = unmovedRun(runs, seen, stage)
-  const at = nowIso()
-  return {
-    status: 'decision-filed',
-    decisionId: await fileStageDecision(runs, scope, run, stage, kind, body, degradedReasons, at)
-  }
+  const decisionId = await fileStageDecision(
+    runs,
+    scope,
+    run,
+    stage,
+    kind,
+    body,
+    degradedReasons,
+    nowIso(),
+    binding
+  )
+  return { status: 'decision-filed', decisionId }
 }
 
 /** What a new launch asks for, or why none is made. */
@@ -226,6 +235,7 @@ export async function prepareStageLaunch(
     family: cast.family,
     castReason: cast.reason,
     relaunchOf: input.relaunchOf ?? null,
+    ...(manifest ? { copies: approvedCopies(manifest) } : {}),
     request
   }
   return {
@@ -276,7 +286,7 @@ function stageInstructions(
   input: StageLaunchInput
 ): string {
   const instructions = input.promptOverride ?? stage.prompt ?? `Execute stage ${stage.name}`
-  return !givesReportId(run, stage, input.role) || instructions.includes(HIDDEN_REPORT_ID)
+  return !givesReportId(run, stage, input.role) || hasReportIdPlace(instructions)
     ? instructions
     : `${instructions}\n\nWhen you record your verdict with stage_verdict, add "handoffId":"${HIDDEN_REPORT_ID}" to its input.`
 }
@@ -331,19 +341,21 @@ async function planHandoff(
   return fileLaunchDecision(deps, run, stage, kind, body, reasons)
 }
 
-function approvedResources({ inputs }: HandoffManifest): SuppliedResource[] {
-  return inputs.flatMap(({ kind, source, digest }): SuppliedResource[] =>
+function approvedCopies({ inputs }: HandoffManifest) {
+  return inputs.flatMap(({ kind, source, digest }) =>
     kind === 'resource' && source?.revision
-      ? [
-          {
-            source: { provider: source.provider, id: source.id },
-            role: 'approved-input',
-            revision: source.revision,
-            range: null,
-            manifestDigest: digest,
-            content: { state: 'held-by-provider', id: source.id, digest }
-          }
-        ]
+      ? [{ provider: source.provider, id: source.id, revision: source.revision, digest }]
       : []
   )
+}
+
+function approvedResources(manifest: HandoffManifest): SuppliedResource[] {
+  return approvedCopies(manifest).map(({ provider, id, revision, digest }) => ({
+    source: { provider, id },
+    role: 'approved-input',
+    revision,
+    range: null,
+    manifestDigest: digest,
+    content: { state: 'held-by-provider', id, digest }
+  }))
 }

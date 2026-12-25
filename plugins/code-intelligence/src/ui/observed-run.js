@@ -18,7 +18,10 @@ const placeOf = (site) => (site ? `${site.path}#${site.symbol ?? ''}` : null)
  * What one recorded run shows of the path from one place. It is only asked for on request, and
  * dropped as a whole once the run, the index or the grant behind it is gone.
  */
-export function createObservedRun({ form, root }, { t, ask, askPlain, say, place, changed, back }) {
+export function createObservedRun(
+  { form, root },
+  { t, ask, askPlain, say, place, generation, changed, back }
+) {
   const select = form.querySelector('select')
   const field = form.querySelector('input')
   let runs = []
@@ -29,14 +32,19 @@ export function createObservedRun({ form, root }, { t, ask, askPlain, say, place
   /** The path on the screen, or null. */
   let shown = null
   let recheck = null
+  /** Puts the keyboard back where the path was opened from, or says that it can't. */
+  let returnFocus = null
 
   const view = createObservedPathView(root, {
     t,
     evidence,
     more: () => void loadSpans(),
     close: () => {
+      const returned = returnFocus
       clear()
-      back()
+      if (!returned?.()) {
+        back()
+      }
     }
   })
 
@@ -49,15 +57,21 @@ export function createObservedRun({ form, root }, { t, ask, askPlain, say, place
     clearInterval(recheck)
     const had = shown !== null
     shown = null
+    returnFocus = null
     view.clear()
     if (had) {
       changed()
     }
   }
 
-  function refuse(reason) {
+  function refuse(reason, { generationId } = {}) {
     clear()
-    say(refusalText(reason, t), true)
+    say(
+      generationId && reason === 'generation_unavailable'
+        ? t('The index of this run was replaced.')
+        : refusalText(reason, t),
+      true
+    )
     if (isEnded(reason)) {
       void list()
     }
@@ -92,12 +106,15 @@ export function createObservedRun({ form, root }, { t, ask, askPlain, say, place
     const id = crypto.randomUUID()
     request = id
     view.busy(true)
-    const { approvalId, start, files } = asked
-    const answer = await ask('explorer.observed', {
+    const { approvalId, start, files, generationId } = asked
+    // Losing the index of a run says nothing about the one that is open.
+    const send = generationId ? askPlain : ask
+    const answer = await send('explorer.observed', {
       requestId: id,
       approvalId,
       start,
       files,
+      ...(generationId ? { generationId } : {}),
       ...(cursor ? { cursor } : {})
     })
     if (turn !== turns) {
@@ -106,7 +123,7 @@ export function createObservedRun({ form, root }, { t, ask, askPlain, say, place
     request = null
     view.busy(false)
     if (!answer || answer.status === 'stale' || answer.status === 'unavailable') {
-      refuse(answer?.reason)
+      refuse(answer?.reason, asked)
       return null
     }
     return answer
@@ -136,7 +153,7 @@ export function createObservedRun({ form, root }, { t, ask, askPlain, say, place
     say(t('Loading…'))
     const first = await page(asked)
     if (!first) {
-      return
+      return false
     }
     const path = {
       asked,
@@ -152,7 +169,7 @@ export function createObservedRun({ form, root }, { t, ask, askPlain, say, place
     while (path.cursor && path.steps.size < first.total.steps) {
       const next = await page(asked, path.cursor)
       if (!next) {
-        return
+        return false
       }
       add(path, next)
     }
@@ -167,6 +184,13 @@ export function createObservedRun({ form, root }, { t, ask, askPlain, say, place
         total: first.total.steps
       })
     )
+    return true
+  }
+
+  function fill({ approvalId, files }) {
+    preferred = approvalId
+    select.value = approvalId
+    field.value = files.join(', ')
   }
 
   async function loadSpans() {
@@ -209,6 +233,20 @@ export function createObservedRun({ form, root }, { t, ask, askPlain, say, place
   return {
     list,
     clear,
+    /** Shows a path that another part of the panel leads to, in the index of the run itself. */
+    async open(asked, returnTo) {
+      clear()
+      const turn = turns
+      await list()
+      if (turn !== turns) {
+        return
+      }
+      fill(asked)
+      if (await show(asked)) {
+        returnFocus = returnTo
+        root.querySelector('h2').focus()
+      }
+    },
     /** For another project, or none. Its runs may not be named any more either. */
     reset() {
       clear()
@@ -220,7 +258,8 @@ export function createObservedRun({ form, root }, { t, ask, askPlain, say, place
     },
     /** What the run shows of an item of the tree, or null when the path on screen doesn't have it. */
     markOf({ kind, step, start }) {
-      if (!shown || (kind !== 'step' && kind !== 'handler' && kind !== 'place')) {
+      const isOfOther = shown?.asked.generationId && shown.asked.generationId !== generation()
+      if (!shown || isOfOther || (kind !== 'step' && kind !== 'handler' && kind !== 'place')) {
         return null
       }
       const found =
@@ -234,12 +273,15 @@ export function createObservedRun({ form, root }, { t, ask, askPlain, say, place
     /** The question to ask again after a reload. No answer is kept anywhere. */
     capture: () => shown?.asked ?? null,
     restore(asked) {
-      if (typeof asked.approvalId !== 'string' || !Array.isArray(asked.files)) {
+      const { approvalId, files, generationId = '' } = asked
+      if (
+        typeof approvalId !== 'string' ||
+        !Array.isArray(files) ||
+        typeof generationId !== 'string'
+      ) {
         return
       }
-      preferred = asked.approvalId
-      select.value = asked.approvalId
-      field.value = asked.files.join(', ')
+      fill(asked)
       void show(asked)
     }
   }

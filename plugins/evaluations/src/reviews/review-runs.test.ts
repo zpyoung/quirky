@@ -2,6 +2,7 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Context } from '@quirky/plugin-sdk'
 import { afterEach, expect, it } from 'vitest'
+import { behaviorPlan } from '../contracts/behavior-comparison-fixture'
 import { smallCase } from '../contracts/dataset-fixture'
 import {
   comparisonPlan,
@@ -11,7 +12,7 @@ import {
 } from '../contracts/reviewer-comparison-fixture'
 import { newWorkspaceId } from '../dataset/evaluation-workspaces'
 import { STALE_COMPLETION } from '../seeds/stale-completion'
-import type { ReviewPlan } from './review-plan'
+import type { Recording, ReviewPlan } from './review-plan'
 import type { Reviewer, ReviewRequest } from './reviewer'
 import { REPORT_FILE } from './reviewer-brief'
 import { sessionRefusals, sessionReviewer } from './session-reviewer'
@@ -46,7 +47,7 @@ function answering(changes: Partial<Reviewer> = {}) {
     poll: async () => ({ state: 'ended', durationMs: 1000 }),
     stop: async (sessionId) => {
       stopped.push(sessionId)
-      return { currency: 'USD', micros: '100000' }
+      return { spend: { currency: 'USD', micros: '100000' }, tokens: null }
     },
     ...changes
   }
@@ -112,7 +113,7 @@ it('stops at the spending limit, and when a charge is unknown', async () => {
   })
   expect(afford.requests).toHaveLength(3)
 
-  const silent = answering({ stop: async () => null })
+  const silent = answering({ stop: async () => ({ spend: null, tokens: null }) })
   const other = await open([[DEFECT, 'development']], { reviewer: silent.reviewer })
   const unknown = other.approve(comparisonPlan(live()))
   await other.runs.advance(unknown, () => true)
@@ -144,6 +145,42 @@ it('ends a review whose time is up, and never reads it as a clean pass', async (
     reason: 'timed_out',
     report: null,
     durationMs: 10 * 60_000
+  })
+})
+
+it('keeps what a reviewer says the change does and its tokens, and refuses a report with a bad claim', async () => {
+  const claim = { path: 'answer.js', line: 1, basis: 'observed', statement: 'sum() is new.' }
+  const elsewhere = { ...claim, line: 40, basis: 'conditional' }
+  const answered = (id: string, claims: object[]): Recording => ({
+    ...recording(DEFECT, id, []),
+    report: { version: 1, findings: [], claims: JSON.parse(JSON.stringify(claims)) }
+  })
+  const fixture = await open([[DEFECT, 'development']])
+  const reviewId = fixture.approve(
+    behaviorPlan([DEFECT], {
+      runner: recorded([
+        { ...answered('a', [claim, elsewhere]), tokens: { input: 900, output: 50 } },
+        answered('b', [claim, { ...claim, basis: 'certain' }])
+      ])
+    })
+  )
+  await fixture.runs.advance(reviewId, () => true)
+  const reviews = fixture.store.reviews(reviewId)
+  expect(reviews.find(({ armId }) => armId === 'a')).toMatchObject({
+    state: 'completed',
+    report: {
+      findings: [],
+      claims: [
+        { ...claim, located: true },
+        { ...elsewhere, located: false }
+      ]
+    },
+    tokens: { input: 900, output: 50 }
+  })
+  expect(reviews.find(({ armId }) => armId === 'b')).toMatchObject({
+    state: 'incomplete',
+    reason: 'unusable_report',
+    tokens: null
   })
 })
 

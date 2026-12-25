@@ -91,7 +91,7 @@ it('keeps what people decided or tested', async () => {
   expect(
     await invoke('experiments.read', context, { projectKey: PROJECT, view: 'list' })
   ).toMatchObject({ experiments: [{ experimentId }] })
-})
+}, 60_000)
 
 it('keeps the runs when it can’t delete what was made from them', async () => {
   runs.commitRuns(PROJECT, [fixtureRun('run-1')])

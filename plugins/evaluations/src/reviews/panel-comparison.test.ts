@@ -25,7 +25,8 @@ function reviewsOf(armId: string, caught: readonly number[], alarmed: readonly n
       reason: null,
       ran: true,
       durationMs: 60_000,
-      spend: { currency: 'USD', micros: '100000' }
+      spend: { currency: 'USD', micros: '100000' },
+      tokens: null
     }
     return [
       {
