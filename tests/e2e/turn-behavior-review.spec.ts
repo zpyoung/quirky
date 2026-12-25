@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { Locator, Page } from '@stablyai/playwright-test'
 import type {} from '../../src/preload/api-types'
+import { BEHAVIOR_ANALYZER, turnOnAnalyzer } from './helpers/behavior-analyzer'
 import { getActiveWorktreeContext } from './helpers/markdown-editor-fixture'
 import { chatComposer } from './helpers/native-chat-view'
 import {
@@ -29,41 +30,12 @@ import { createPiBoltStandIn } from './helpers/plugin-agent-stub'
 import { expect, test } from './helpers/quirky-app'
 import { createTurnChangesRepo } from './helpers/turn-changes-repo'
 
-const ANALYZER = 'quirky.code-intelligence'
 const RETRY_FILE = 'src/reconnect.ts'
 const OTHER_FILE = 'src/queue.ts'
 const LIMIT_LINE = 'if (attempts >= MAX_ATTEMPTS) return'
 const SHOW_RETRY = `Show change: Retry limit changed, reconnect in ${RETRY_FILE}`
 const DRAFT = 'Why may this go on forever?'
 const COMPARED = { timeout: 180_000 }
-
-/** Turns the analyzer on for every project here. Its release is installed after the start. */
-async function turnOnAnalyzer(page: Page): Promise<void> {
-  await expect(async () => {
-    const ready = await page.evaluate(async (pluginKey) => {
-      const projects = (await window.api.plugins.listProjectChoices?.()) ?? []
-      const installed = (await window.api.plugins.list()).some((one) => one.pluginKey === pluginKey)
-      if (!installed || projects.length === 0) {
-        return false
-      }
-      await window.api.plugins.grantProjects?.({
-        pluginKey,
-        projectKeys: projects.map(({ key }) => key)
-      })
-      const plugin = (await window.api.plugins.list()).find((one) => one.pluginKey === pluginKey)
-      if (!plugin?.consentFingerprint) {
-        return false
-      }
-      await window.api.plugins.consent({
-        pluginKey,
-        reviewedFingerprint: plugin.consentFingerprint,
-        decision: 'approve'
-      })
-      return true
-    }, ANALYZER)
-    expect(ready).toBe(true)
-  }).toPass({ timeout: 60_000 })
-}
 
 const cardOf = (page: Page, words: string): Locator =>
   visibleChat(page)
@@ -196,7 +168,7 @@ test.describe('behavior of a turn', () => {
       await test.step('with the analyzer off, the files are still there to review', async () => {
         await page.evaluate(async (pluginKey) => {
           await window.api.plugins.setEnabled({ pluginKey, enabled: false })
-        }, ANALYZER)
+        }, BEHAVIOR_ANALYZER)
         page = await launched.restart()
         await expect
           .poll(async () => (await readChatTab(page, worktreeId))?.id, { timeout: 30_000 })

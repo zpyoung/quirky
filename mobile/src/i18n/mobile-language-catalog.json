@@ -916,6 +916,13 @@
     "ko": "이 턴의 동작 변경을 표시할 수 없습니다.",
     "zh": "无法显示本轮的行为变更。"
   },
+  "session.turnBehavior.checkAgain": {
+    "es": "No se pudo comparar el comportamiento. Comprobar de nuevo",
+    "fr": "Impossible de comparer le comportement. Vérifier à nouveau",
+    "ja": "動作を比較できませんでした。もう一度確認",
+    "ko": "동작을 비교하지 못했습니다. 다시 확인",
+    "zh": "无法比较行为。再次检查"
+  },
   "session.turnBehavior.comparing": {
     "es": "Comparando el comportamiento",
     "fr": "Comparaison du comportement",
@@ -943,5 +950,26 @@
     "ja": "動作の変更 {{count}} 件",
     "ko": "동작 변경 {{count}}개",
     "zh": "{{count}} 项行为变更"
+  },
+  "session.reviewBehavior.unavailable": {
+    "es": "No se pueden mostrar los cambios de comportamiento de estas versiones.",
+    "fr": "Les changements de comportement de ces versions ne peuvent pas être affichés.",
+    "ja": "これらのバージョンの動作の変更は表示できません。",
+    "ko": "이 버전들의 동작 변경을 표시할 수 없습니다.",
+    "zh": "无法显示这些版本的行为变更。"
+  },
+  "session.reviewBehavior.moved": {
+    "es": "La rama ha cambiado desde entonces. Esto trata de las versiones de este diff.",
+    "fr": "La branche a changé depuis. Ceci concerne les versions de ce diff.",
+    "ja": "その後ブランチが変わりました。ここに表示しているのは、この差分のバージョンについての内容です。",
+    "ko": "그 후 브랜치가 바뀌었습니다. 이 내용은 이 diff에 있는 버전에 관한 것입니다.",
+    "zh": "分支此后已发生变化。此处内容针对的是此差异中的版本。"
+  },
+  "session.reviewBehavior.committedOnly": {
+    "es": "Los cambios sin confirmar no están incluidos.",
+    "fr": "Les changements non commités ne sont pas inclus.",
+    "ja": "コミットしていない変更は含まれません。",
+    "ko": "커밋하지 않은 변경은 포함되지 않습니다.",
+    "zh": "不包含未提交的更改。"
   }
 }

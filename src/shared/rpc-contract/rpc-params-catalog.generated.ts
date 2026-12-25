@@ -768,6 +768,7 @@ import {
   RepoSparsePresetSave,
   RepoUpdate
 } from './repo-params'
+import { GitReviewBehaviorParams, GitReviewSourceParams } from './review-behavior-params'
 import { BrowserTarget, ExpectUrlBrowserTarget } from './rpc-param-primitives'
 import { ClientCapabilitiesUpdate } from './runtime-client-capabilities-params'
 import { SessionTabsUnsubscribeAllParams } from './session-tabs-params'
@@ -1431,6 +1432,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.rebaseFromBase': GitRebaseFromBase,
   'git.remoteCommitUrl': GitRemoteCommitUrl,
   'git.remoteFileUrl': GitRemoteFileUrl,
+  'git.reviewBehavior': GitReviewBehaviorParams,
+  'git.reviewSource': GitReviewSourceParams,
   'git.scm': GitScmParams,
   'git.scmMutate': GitScmMutateParams,
   'git.stage': GitFilePath,

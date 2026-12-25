@@ -290,6 +290,19 @@ it('has the host compare an older turn only when asked', async () => {
   expect(reads().map(({ start }) => start)).toEqual([false, true])
 })
 
+it.each(['failed', 'not-granted'])('checks again when asked after "%s"', async (reason) => {
+  show({
+    behavior: (params) =>
+      answered(params.retry ? readyBehavior() : { state: 'unavailable', reason })(params)
+  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Check again' }))
+  await screen.findByRole('button', { name: '1 behavioral change' })
+  expect(reads().map(({ start, retry }) => ({ start, retry }))).toEqual([
+    { start: true, retry: false },
+    { start: true, retry: true }
+  ])
+})
+
 it.each([
   ['the host is older', { capable: false }],
   ['the analyzer is off', { behavior: answered({ state: 'unavailable', reason: 'not-enabled' }) }]

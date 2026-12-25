@@ -1,4 +1,5 @@
 import type { BehaviorReviewState } from '../../../src/shared/behavior-review/behavior-review'
+import type { BehaviorReviewAsk } from '../../../src/shared/behavior-review/follow-behavior-review'
 import {
   AGENT_SESSION_TURN_BEHAVIOR_METHOD,
   AgentSessionTurnBehaviorResultSchema,
@@ -25,11 +26,11 @@ const READ_TIMEOUT_MS = 30_000
 export async function readMobileTurnBehavior(
   { client, sessionId }: MobileNativeChatVisualSource,
   { turnId, pair }: { turnId: string; pair: TurnTrees | null },
-  start: boolean
+  ask: BehaviorReviewAsk
 ): Promise<BehaviorReviewState | null> {
   const response = await turnBehaviorRead.request(
     client,
-    { sessionId, turnId, pair, start },
+    { sessionId, turnId, pair, ...ask },
     { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
   )
   const reply = turnBehaviorRead.interpret(response)

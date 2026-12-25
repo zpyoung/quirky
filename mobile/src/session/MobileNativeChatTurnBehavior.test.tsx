@@ -78,6 +78,18 @@ it('compares only when asked, then tells it in the words of the host', async () 
   expect(phone.words()).toEqual(['1 behavioral change', READY.summary])
 })
 
+it('has the host try again after a failure', async () => {
+  const phone = await draw(({ retry }) => ({
+    behavior: retry ? READY : { state: 'unavailable', reason: 'failed' }
+  }))
+  expect(phone.words()).toEqual(["Couldn't compare behavior. Check again"])
+
+  await phone.press()
+
+  expect(phone.sendRequest.mock.calls.at(-1)?.[1]).toMatchObject({ start: true, retry: true })
+  expect(phone.words()).toEqual(['1 behavioral change', READY.summary])
+})
+
 it('asks an older host nothing', async () => {
   const phone = await draw(() => ({ behavior: READY }), { turnBehavior: false })
   expect(phone.sendRequest).not.toHaveBeenCalled()

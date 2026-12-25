@@ -29,6 +29,9 @@ export const EXACT_HOSTED_REVIEW_BASE_RUNTIME_CAPABILITY = 'hostedReview.exactBa
 export const EXACT_HOSTED_REVIEW_BASE_UPDATE_REQUIRED_MESSAGE =
   'This base branch requires a newer Quirky server. Update the server and try again.'
 
+// The host serves `git.reviewBehavior` and `git.reviewSource`. A phone may call only the first.
+export const REVIEW_BEHAVIOR_RUNTIME_CAPABILITY = 'git.review-behavior.v1' as const
+
 export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_BLAME_CAPABILITY,
   LEGACY_GIT_DIFF_RUNTIME_CAPABILITY,
@@ -43,5 +46,6 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   MOBILE_FOLDER_SCM_RUNTIME_CAPABILITY,
   EXACT_HOSTED_REVIEW_BASE_RUNTIME_CAPABILITY,
   FIRST_WORK_BRANCH_NAME_RUNTIME_CAPABILITY,
-  MOBILE_GRAPH_RUNTIME_CAPABILITY
+  MOBILE_GRAPH_RUNTIME_CAPABILITY,
+  REVIEW_BEHAVIOR_RUNTIME_CAPABILITY
 ] as const

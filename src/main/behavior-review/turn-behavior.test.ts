@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentJournalTurnChangesItem } from '../../shared/agent-session-journal-v1-items'
 import { PinnedSourceTrees } from '../plugins/pinned-source-trees'
+import type { AnalyzerPluginHost } from './analyzed-workspace'
 import { analyzerStandIn } from './analyzer-stand-in.test-fixture'
 import { BehaviorReviews } from './behavior-reviews'
-import { readTurnBehavior, type TurnPluginHost } from './turn-behavior'
+import { readTurnBehavior } from './turn-behavior'
 
 const pair = { fromTree: 'a'.repeat(40), toTree: 'b'.repeat(40) }
 const other = { fromTree: 'c'.repeat(40), toTree: 'd'.repeat(40) }
@@ -52,7 +53,7 @@ function harness({
   const projectKey = workspace === 'folder' ? 'folder:notes' : 'project:app'
   const workspaceId = workspace === 'folder' ? 'folder:notes' : 'worktree:tree-1'
   const state = { body, expired: false, scopes: [projectKey] as string[] | undefined }
-  const plugins: TurnPluginHost = {
+  const plugins: AnalyzerPluginHost = {
     ...analyzer.port,
     findValidPlugin: () => (state.scopes ? { projectScopes: state.scopes } : null),
     options: {
@@ -76,8 +77,8 @@ function harness({
   const reviews = new BehaviorReviews(() => plugins)
   const read = (
     asked: { pair?: typeof pair | null; start?: boolean } = {},
-    reader: Parameters<BehaviorReviews['read']>[1] = { kind: 'desktop', subject: 'desktop' },
-    host: TurnPluginHost | null = plugins
+    reader: Parameters<BehaviorReviews['read']>[1] | null = { kind: 'desktop', subject: 'desktop' },
+    host: AnalyzerPluginHost | null = plugins
   ) =>
     readTurnBehavior(
       {
@@ -93,7 +94,7 @@ function harness({
         directory: async () => join(root, folder),
         expired: async () => state.expired
       },
-      { turnId: 't1', pair, start: true, ...asked },
+      { turnId: 't1', pair, start: true, retry: false, ...asked },
       { plugins: host, reviews, reader }
     )
   const settled = (asked?: Parameters<typeof read>[0]) =>
@@ -203,7 +204,7 @@ it('compares a folder without Git by two captures of the files the turn named', 
 })
 
 it('tells a paired device the same about a missing plugin and an ungranted project', async () => {
-  const { state, read } = harness()
+  const { analyzer, state, read } = harness()
   const phone = { kind: 'paired-device' as const, subject: 'phone' }
   const reason = async (...asked: Parameters<typeof read>) => {
     const { behavior } = await read(...asked)
@@ -216,4 +217,11 @@ it('tells a paired device the same about a missing plugin and an ungranted proje
   await expect(reason()).resolves.toBe('not-enabled')
   await expect(reason({}, phone)).resolves.toBe('not-enabled')
   await expect(reason({}, undefined, null)).resolves.toBe('not-enabled')
+
+  state.scopes = ['project:app']
+  await expect(reason({}, null)).resolves.toBe('not-enabled')
+  state.body = changes({ toTree: undefined })
+  await expect(reason({}, phone)).resolves.toBe('versions-gone')
+  analyzer.check.mockRejectedValueOnce(new Error('scope_denied'))
+  await expect(reason({}, phone)).resolves.toBe('not-enabled')
 })

@@ -3,6 +3,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Text, View, type LayoutChangeEvent } from 'react-native'
 import type { useMobileDiffReviewController } from '../session/use-mobile-diff-review-controller'
 import { useResponsiveLayout } from '../layout/responsive-layout'
+import { MobileDiffReviewBehavior } from './MobileDiffReviewBehavior'
 import { MobileDiffReviewBody } from './MobileDiffReviewBody'
 import { MobileDiffReviewDrawers } from './MobileDiffReviewDrawers'
 import { MobileDiffReviewFileSummary } from './MobileDiffReviewFileSummary'
@@ -91,6 +92,12 @@ export function MobileDiffReviewScreenView({ controller, onBack }: Props) {
         {/* Diff column keeps its full layout; in wide mode the docked sidebar sits
             beside it and each column scrolls independently. */}
         <View style={{ flex: 1, minWidth: 0 }}>
+          <MobileDiffReviewBehavior
+            client={controller.client}
+            hostCapabilities={controller.hostCapabilities}
+            worktreeId={controller.worktreeId}
+            screenState={controller.screenState}
+          />
           {controller.currentItem ? (
             <MobileDiffReviewFileSummary
               currentIndex={controller.currentIndex}

@@ -1,21 +1,13 @@
-import { useContext, useEffect, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import type { BehaviorReviewState } from '../../../src/shared/behavior-review/behavior-review'
-import { followBehaviorReview } from '../../../src/shared/behavior-review/follow-behavior-review'
-import { INLINE_TEXT_SELECTION } from '../components/inline-text-selection'
+import { useContext, useMemo } from 'react'
+import type { BehaviorReviewAsk } from '../../../src/shared/behavior-review/follow-behavior-review'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
+import { MobileBehaviorSummary } from './MobileBehaviorSummary'
 import { useMobileNativeChatDisclosure } from './mobile-native-chat-disclosure-store'
 import { MobileNativeChatItemSourceContext } from './mobile-native-chat-item-read'
-import { scaledType } from './mobile-native-chat-message-styles'
 import { readMobileTurnBehavior } from './mobile-native-chat-turn-behavior-read'
 import type { MobileTurnChanges } from './mobile-native-chat-turn-changes'
 
-/**
- * What a turn's changes do to the code's behavior, in the host's own words. Nothing is drawn against
- * an older host, or where this phone may not use the analyzer.
- */
+/** What a turn's changes do to the code's behavior. Nothing is drawn against an older host. */
 export function MobileNativeChatTurnBehavior({
   changes: { turnId, fromTree, toTree },
   disclosureKey,
@@ -24,73 +16,31 @@ export function MobileNativeChatTurnBehavior({
   changes: MobileTurnChanges
   disclosureKey: string
   fontScale: number
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const t = useMobileTranslation()
   const source = useContext(MobileNativeChatItemSourceContext)
   const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
-  const [answer, setAnswer] = useState<{ of: string; state: BehaviorReviewState } | null>(null)
   const client = source?.turnBehavior ? source.client : null
   const sessionId = source?.sessionId
-  const of = JSON.stringify([sessionId, turnId, fromTree, toTree])
-  useEffect(() => {
+  const read = useMemo(() => {
     if (!client || sessionId === undefined) {
-      return
+      return null
     }
     const pair = fromTree && toTree ? { fromTree, toTree } : null
-    return followBehaviorReview(
-      (start) => readMobileTurnBehavior({ client, sessionId }, { turnId, pair }, start),
-      open,
-      (state) => setAnswer({ of, state })
-    )
-  }, [client, fromTree, of, open, sessionId, toTree, turnId])
-  const state = client && answer?.of === of ? answer.state : null
-  if (state === null || (state.state === 'unavailable' && state.reason === 'not-enabled')) {
-    return null
-  }
-  const note = [styles.note, scaledType(typography.metaSize, fontScale)]
-  if (state.state === 'unavailable') {
-    return (
-      <Text style={note}>
-        {t('session.turnBehavior.unavailable', "Behavioral changes can't be shown for this turn.")}
-      </Text>
-    )
-  }
-  if (state.state === 'building') {
-    return <Text style={note}>{t('session.turnBehavior.comparing', 'Comparing behavior')}</Text>
-  }
-  const count = state.state === 'ready' ? state.review.changes.length + state.review.omitted : null
+    return (ask: BehaviorReviewAsk) =>
+      readMobileTurnBehavior({ client, sessionId }, { turnId, pair }, ask)
+  }, [client, fromTree, sessionId, toTree, turnId])
   return (
-    <View>
-      <Pressable
-        style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
-        onPress={() => setOpen(!open)}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-      >
-        <Text style={[styles.toggleText, scaledType(typography.bodySize, fontScale)]}>
-          {count === null
-            ? t('session.turnBehavior.check', 'Check behavior')
-            : count === 1
-              ? t('session.turnBehavior.countOne', '{{count}} behavioral change', { count })
-              : t('session.turnBehavior.countMany', '{{count}} behavioral changes', { count })}
-        </Text>
-      </Pressable>
-      {open && state.state === 'ready' ? (
-        <Text
-          selectable={INLINE_TEXT_SELECTION}
-          style={[styles.summary, scaledType(typography.metaSize, fontScale)]}
-        >
-          {state.summary}
-        </Text>
-      ) : null}
-    </View>
+    <MobileBehaviorSummary
+      of={JSON.stringify([sessionId, turnId, fromTree, toTree])}
+      read={read}
+      open={open}
+      setOpen={setOpen}
+      fontScale={fontScale}
+      unavailable={t(
+        'session.turnBehavior.unavailable',
+        "Behavioral changes can't be shown for this turn."
+      )}
+    />
   )
 }
-
-const styles = themedStyleSheet(() => ({
-  note: { color: colors.textMuted },
-  toggle: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', minWidth: 44 },
-  toggleText: { color: colors.textSecondary, fontWeight: '600' },
-  pressed: { opacity: 0.6 },
-  summary: { color: colors.textPrimary, paddingBottom: spacing.sm }
-}))

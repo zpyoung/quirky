@@ -5,7 +5,8 @@ import { getIntlLocale, translate } from '@/i18n/i18n'
 import { cn } from '@/lib/utils'
 import type {
   BehaviorReview,
-  BehaviorReviewState
+  BehaviorReviewState,
+  BehaviorReviewUnavailable
 } from '../../../../shared/behavior-review/behavior-review'
 import {
   BehaviorChangeList,
@@ -19,7 +20,7 @@ import {
   behaviorWords
 } from './behavior-review-words'
 
-function countWords(count: number): string {
+export function behaviorCountWords(count: number): string {
   return count === 1
     ? translate('components.behaviorReview.panel.countOne', '{{count}} behavioral change', {
         count
@@ -105,6 +106,38 @@ function limitWords({
   ]
 }
 
+function ReviewBody({
+  review,
+  notes,
+  grouped = false,
+  ...actions
+}: BehaviorChangeActions & {
+  review: BehaviorReview
+  notes: readonly string[]
+  grouped?: boolean
+}): React.JSX.Element {
+  const inset = grouped ? 'px-3' : ''
+  return (
+    <>
+      {review.changes.length > 0 ? (
+        <BehaviorChangeList changes={review.changes} grouped={grouped} {...actions} />
+      ) : (
+        <p className={cn('py-1 text-xs text-muted-foreground', inset)}>
+          {translate(
+            'components.behaviorReview.panel.none',
+            'No behavioral changes were found. This doesn’t prove that nothing changed.'
+          )}
+        </p>
+      )}
+      {[...limitWords(review), ...notes].map((note) => (
+        <p key={note} className={cn('py-0.5 text-xs text-muted-foreground', inset)}>
+          {note}
+        </p>
+      ))}
+    </>
+  )
+}
+
 function Ready({
   review,
   notes,
@@ -136,7 +169,7 @@ function Ready({
             )}
             aria-hidden="true"
           />
-          <span className="font-medium">{countWords(total)}</span>
+          <span className="font-medium">{behaviorCountWords(total)}</span>
         </button>
         {first && onShowChange && (
           <Button
@@ -155,29 +188,19 @@ function Ready({
       </div>
       {!open && excerpt && <BehaviorSourceExcerpt {...excerpt} />}
       <div id={bodyId} className="flex min-w-0 flex-col empty:hidden">
-        {open && (
-          <>
-            {changes.length > 0 ? (
-              <BehaviorChangeList changes={changes} {...actions} />
-            ) : (
-              <p className="py-1 text-xs text-muted-foreground">
-                {translate(
-                  'components.behaviorReview.panel.none',
-                  'No behavioral changes were found. This doesn’t prove that nothing changed.'
-                )}
-              </p>
-            )}
-            {[...limitWords(review), ...notes].map((note) => (
-              <p key={note} className="py-0.5 text-xs text-muted-foreground">
-                {note}
-              </p>
-            ))}
-          </>
-        )}
+        {open && <ReviewBody review={review} notes={notes} {...actions} />}
       </div>
     </>
   )
 }
+
+/** What can be otherwise by the time the reader looks again: they fixed it, or it passed. */
+const WORTH_ANOTHER_CHECK: ReadonlySet<BehaviorReviewUnavailable> = new Set([
+  'not-granted',
+  'analyzer-outdated',
+  'not-fetched',
+  'failed'
+])
 
 const NO_NOTES: readonly string[] = []
 
@@ -204,6 +227,7 @@ export function BehaviorReviewPanel({
   onCheck,
   notes = NO_NOTES,
   className,
+  expanded = false,
   ...actions
 }: BehaviorChangeActions & {
   state: BehaviorReviewState | null
@@ -211,20 +235,28 @@ export function BehaviorReviewPanel({
   /** What the reader has to know about where these two versions come from. */
   notes?: readonly string[]
   className?: string
+  /** Shows the whole list by capability, for a surface that has a heading of its own. */
+  expanded?: boolean
 }): React.JSX.Element | null {
   const unavailable =
     state?.state === 'unavailable' ? behaviorUnavailableWords(state.reason) : undefined
   if (state === null || unavailable === null) {
     return null
   }
+  const inset = expanded ? 'px-3' : ''
   return (
     <section
       aria-label={translate('components.behaviorReview.list.title', 'Behavioral changes')}
       className={cn('flex min-w-0 flex-col gap-1 text-sm', className)}
     >
-      {state.state === 'ready' && <Ready review={state.review} notes={notes} {...actions} />}
+      {state.state === 'ready' &&
+        (expanded ? (
+          <ReviewBody review={state.review} notes={notes} grouped {...actions} />
+        ) : (
+          <Ready review={state.review} notes={notes} {...actions} />
+        ))}
       {state.state === 'idle' && (
-        <div>
+        <div className={inset}>
           <CheckButton
             label={translate('components.behaviorReview.panel.check', 'Check behavior')}
             onCheck={onCheck}
@@ -232,7 +264,7 @@ export function BehaviorReviewPanel({
         </div>
       )}
       {state.state === 'building' && (
-        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+        <p className={cn('flex items-center gap-2 text-xs text-muted-foreground', inset)}>
           <Loader2
             className="size-3.5 animate-spin motion-reduce:animate-none"
             aria-hidden="true"
@@ -247,9 +279,9 @@ export function BehaviorReviewPanel({
         </p>
       )}
       {state.state === 'unavailable' && (
-        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+        <div className={cn('flex min-w-0 items-center gap-2 text-xs text-muted-foreground', inset)}>
           <span className="min-w-0">{unavailable}</span>
-          {state.reason === 'failed' && (
+          {WORTH_ANOTHER_CHECK.has(state.reason) && (
             <CheckButton
               label={translate('components.behaviorReview.panel.checkAgain', 'Check again')}
               onCheck={onCheck}

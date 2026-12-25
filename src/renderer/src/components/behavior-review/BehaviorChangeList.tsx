@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import type {
@@ -7,6 +7,8 @@ import type {
   BehaviorPlace
 } from '../../../../shared/behavior-review/behavior-review'
 import { behaviorSideText } from '../../../../shared/behavior-review/behavior-review-text'
+import { cn } from '@/lib/utils'
+import { groupByCapability } from './behavior-capability-groups'
 import { behaviorPlaceWords, behaviorWords } from './behavior-review-words'
 import { BehaviorSourceExcerpt, type BehaviorSourceReader } from './BehaviorSourceExcerpt'
 
@@ -48,26 +50,40 @@ function ChangeRow({
   onOpenTest,
   isReverted,
   shownId,
-  excerpt
-}: BehaviorChangeActions & { change: BehaviorChange }): React.JSX.Element {
+  excerpt,
+  inGroup
+}: BehaviorChangeActions & { change: BehaviorChange; inGroup: boolean }): React.JSX.Element {
   const words = behaviorWords()
   const titleId = useId()
   const shown = shownId === change.id
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (shown && inGroup) {
+      row.current?.scrollIntoView?.({ block: 'nearest' })
+    }
+  }, [inGroup, shown])
   const { triggers, risks, unknowns, tests } = change
   return (
     <li
+      ref={row}
       aria-labelledby={titleId}
       aria-current={shown ? 'true' : undefined}
-      className="flex min-w-0 flex-col gap-1 py-2"
+      className={cn(
+        'flex min-w-0 flex-col gap-1 py-2',
+        inGroup && 'px-3',
+        inGroup && shown && 'bg-accent'
+      )}
     >
       <div className="flex min-w-0 items-start gap-2">
         <div className="min-w-0 flex-1">
           <p id={titleId} className="font-medium">
             {words.kinds[change.kind]}
           </p>
-          <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-            {behaviorPlaceWords(change.capability)}
-          </p>
+          {!inGroup && (
+            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+              {behaviorPlaceWords(change.capability)}
+            </p>
+          )}
           {change.materiality === 'high' && (
             <p className="text-xs text-muted-foreground">
               {translate('components.behaviorReview.list.high', 'Likely to matter most')}
@@ -166,20 +182,46 @@ function ChangeRow({
  */
 export function BehaviorChangeList({
   changes,
+  grouped = false,
   ...actions
-}: BehaviorChangeActions & { changes: readonly BehaviorChange[] }): React.JSX.Element {
+}: BehaviorChangeActions & {
+  changes: readonly BehaviorChange[]
+  /** Puts the changes to one capability together, below its name. */
+  grouped?: boolean
+}): React.JSX.Element {
   const [showAll, setShowAll] = useState(false)
-  const shown = showAll ? changes : changes.slice(0, CHANGES_BEFORE_SHOW_ALL)
+  const title = translate('components.behaviorReview.list.title', 'Behavioral changes')
+  const ordered = grouped ? groupByCapability(changes).flatMap((group) => group.changes) : changes
+  const current = ordered.findIndex(({ id }) => id === actions.shownId)
+  const all = showAll || (grouped && current >= CHANGES_BEFORE_SHOW_ALL)
+  const shown = all ? ordered : ordered.slice(0, CHANGES_BEFORE_SHOW_ALL)
+  const rows = (among: readonly BehaviorChange[]) =>
+    among.map((change) => (
+      <ChangeRow key={change.id} change={change} inGroup={grouped} {...actions} />
+    ))
   return (
     <>
-      <ol
-        aria-label={translate('components.behaviorReview.list.title', 'Behavioral changes')}
-        className="flex min-w-0 flex-col divide-y divide-border"
-      >
-        {shown.map((change) => (
-          <ChangeRow key={change.id} change={change} {...actions} />
-        ))}
-      </ol>
+      {grouped ? (
+        <ul aria-label={title} className="flex min-w-0 flex-col">
+          {groupByCapability(shown).map(({ capability, changes: together }) => {
+            const place = behaviorPlaceWords(capability)
+            return (
+              <li key={place} className="border-b border-border">
+                <h4 className="px-3 pt-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                  {place}
+                </h4>
+                <ol aria-label={place} className="flex min-w-0 flex-col divide-y divide-border">
+                  {rows(together)}
+                </ol>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <ol aria-label={title} className="flex min-w-0 flex-col divide-y divide-border">
+          {rows(shown)}
+        </ol>
+      )}
       {shown.length < changes.length && (
         <Button
           type="button"

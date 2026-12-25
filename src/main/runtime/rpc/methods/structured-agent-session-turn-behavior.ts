@@ -8,17 +8,13 @@ import {
   AgentSessionTurnBehaviorParams,
   AgentSessionTurnSourceParams
 } from '../../../../shared/rpc-contract/structured-agent-session-turn-behavior'
-import { BehaviorReviews } from '../../../behavior-review/behavior-reviews'
 import { readTurnBehavior, type TurnChangesSource } from '../../../behavior-review/turn-behavior'
 import { readTurnSource } from '../../../behavior-review/turn-source'
 import { turnChangesIdentity } from '../../../native-chat/agent-session-timeline/turn-changes-item'
 import { resolveAgentSessionLaunchDirectory } from '../../agent-session-launch-directory'
 import { defineMethod, type RpcContext } from '../core'
-import { rpcCallerOperationKey } from '../rpc-caller-identity'
-import { currentPluginService } from './plugins'
+import { reviewBehaviorHost } from './review-behavior-host'
 import { requireInstalledStructuredHost } from './structured-agent-session-gate'
-
-const reviews = new BehaviorReviews(currentPluginService)
 
 async function turnChangesSource(
   ctx: RpcContext,
@@ -59,21 +55,9 @@ export const STRUCTURED_AGENT_SESSION_TURN_BEHAVIOR_METHODS = [
     name: AGENT_SESSION_TURN_BEHAVIOR_METHOD,
     permission: 'workspace',
     params: AgentSessionTurnBehaviorParams,
-    handler: async ({ sessionId, turnId, pair, start }, ctx) => {
+    handler: async ({ sessionId, turnId, pair, start, retry }, ctx) => {
       const source = await turnChangesSource(ctx, sessionId, turnId)
-      const { caller } = ctx
-      if (!caller || caller.kind === 'avatar') {
-        throw new Error('scope_denied')
-      }
-      return readTurnBehavior(
-        source,
-        { turnId, pair, start },
-        {
-          plugins: currentPluginService(),
-          reviews,
-          reader: { kind: caller.kind, subject: rpcCallerOperationKey(caller) }
-        }
-      )
+      return readTurnBehavior(source, { turnId, pair, start, retry }, reviewBehaviorHost(ctx))
     }
   }),
   defineMethod({

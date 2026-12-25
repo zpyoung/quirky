@@ -7,7 +7,7 @@ import type { PatchContentLine, UnifiedPatchHunk } from '../../../../../shared/u
 export type CitedPassages = {
   path: string
   passages: readonly BehaviorPassage[]
-  /** Told when the patch holds none of the lines, or can't be read. */
+  /** Told when the diff holds none of the lines, or can't read or mark them. */
   onMissing: () => void
 }
 

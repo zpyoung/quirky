@@ -1,4 +1,7 @@
-import type { BehaviorReviewState } from '../../shared/behavior-review/behavior-review'
+import type {
+  BehaviorReviewState,
+  BehaviorReviewUnavailable
+} from '../../shared/behavior-review/behavior-review'
 import type { ProviderReader } from '../plugins/plugin-provider-read'
 import type { PluginService } from '../plugins/plugin-service'
 import {
@@ -57,7 +60,7 @@ export class BehaviorReviews {
   async read(
     request: ReviewRequest,
     reader: ProviderReader,
-    { start }: { start: boolean }
+    { start, retry = false }: { start: boolean; retry?: boolean }
   ): Promise<BehaviorReviewState> {
     const allowed = await this.admitted(request, reader)
     const known = this.jobs.get(request.key)
@@ -68,7 +71,8 @@ export class BehaviorReviews {
       }
       return { state: 'unavailable', reason: allowed.reason }
     }
-    if (known && known.revision !== allowed.revision) {
+    const again = start && retry && known?.state.state === 'unavailable'
+    if (known && (again || known.revision !== allowed.revision)) {
       this.drop(known)
     }
     const job = this.current(request.key)
@@ -96,6 +100,15 @@ export class BehaviorReviews {
     return started.state
   }
 
+  /** Why this reader learns nothing about a project, or null when they may. */
+  async refusal(
+    project: Pick<ReviewRequest, 'projectKey'>,
+    reader: ProviderReader
+  ): Promise<BehaviorReviewUnavailable | null> {
+    const allowed = await this.admitted(project, reader)
+    return allowed.available ? null : allowed.reason
+  }
+
   private current(key: string): Job | null {
     const job = this.jobs.get(key)
     if (
@@ -109,7 +122,10 @@ export class BehaviorReviews {
     return job ?? null
   }
 
-  private async admitted({ projectKey }: ReviewRequest, reader: ProviderReader) {
+  private async admitted(
+    { projectKey }: Pick<ReviewRequest, 'projectKey'>,
+    reader: ProviderReader
+  ) {
     const paired = reader.kind === 'paired-device'
     const refused = (reason: 'not-enabled' | 'not-granted' | 'analyzer-outdated') =>
       ({

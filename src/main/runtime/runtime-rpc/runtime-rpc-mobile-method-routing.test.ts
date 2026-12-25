@@ -51,6 +51,11 @@ describe('mobile RPC method routing census', () => {
     expect(MOBILE_RPC_METHOD_ROUTES.has('git.scmMutate')).toBe(false)
   })
 
+  it('tells a phone how a review behaves, without the source that only a desktop shows', () => {
+    expect(MOBILE_RPC_METHOD_ROUTES.get('git.reviewBehavior')).toBe('execution-host')
+    expect(MOBILE_RPC_METHOD_ROUTES.has('git.reviewSource')).toBe(false)
+  })
+
   it.each([
     'git.pausedOperation',
     'git.updatePausedOperation',
