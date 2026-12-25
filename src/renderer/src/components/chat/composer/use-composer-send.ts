@@ -18,6 +18,7 @@ import { skillPicksIn } from './composer-skill-picks'
 import type { ComposerProps } from './composer-types'
 import type { ComposerEditorHandle } from './editor/types'
 import type { ComposerImage } from './use-composer-attachments'
+import type { AcceptedDraft } from './use-composer-draft-sync'
 import { useComposerSubmission } from './use-composer-submission'
 import type { NativeChatAttachmentOwner } from '../../native-chat/native-chat-attachment-upload'
 
@@ -43,6 +44,8 @@ type ComposerSendInput = {
   notice: string | null
   resolveOwner: () => NativeChatAttachmentOwner
   isComposing: () => boolean
+  showsDraft: () => boolean
+  removeAcceptedDraft: (accepted: AcceptedDraft) => void
 }
 
 export function useComposerSend({
@@ -63,7 +66,9 @@ export function useComposerSend({
   onSubmit,
   notice,
   resolveOwner,
-  isComposing
+  isComposing,
+  showsDraft,
+  removeAcceptedDraft
 }: ComposerSendInput) {
   const submitting = useRef(false)
   const interaction = useSyncExternalStore(
@@ -113,6 +118,8 @@ export function useComposerSend({
     notice,
     resolveOwner,
     isComposing,
+    showsDraft,
+    removeAcceptedDraft,
     onSubmit,
     submitting,
     submitFork,

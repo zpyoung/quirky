@@ -1,20 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useState, type RefObject } from 'react'
 import {
   CHAT_MESSAGE_TOO_LARGE,
   structuredChatPromptFits
 } from '../../../../../shared/rpc-contract/structured-agent-session-message-params'
-import { nativeChatComposerDraftLeftAfterSend } from '../../native-chat/native-chat-composer-draft-comparison'
-import type { NativeChatComposerDraft } from '../../native-chat/native-chat-composer-draft-storage'
-import {
-  readNativeChatComposerDraft,
-  updateNativeChatComposerDraft
-} from '../../native-chat/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '../../native-chat/native-chat-composer-draft-store'
+import { subscribeToNativeChatDraftAppend } from '../../native-chat/native-chat-draft-cache'
 import { isNativeChatImageAttachmentPath } from '../../native-chat/native-chat-image-paste'
 import { nativeChatAttachmentOwnerUnchanged } from '../../native-chat/native-chat-resolved-path-ownership'
 import type { NativeChatAttachmentOwner } from '../../native-chat/native-chat-attachment-upload'
 import type { ComposerEditorHandle, SubmitKind } from './editor/types'
 import type { ComposerSubmit } from './composer-types'
 import type { ComposerImage } from './use-composer-attachments'
+import type { AcceptedDraft } from './use-composer-draft-sync'
 import { lostChatPaste } from './chat-long-paste'
 
 type HeldSend = {
@@ -34,6 +31,8 @@ export function useComposerSubmission({
   notice,
   setNotice,
   isComposing,
+  showsDraft,
+  removeAcceptedDraft,
   onSubmit,
   submitting,
   submitFork,
@@ -50,6 +49,8 @@ export function useComposerSubmission({
   notice: string | null
   setNotice: (value: string | null) => void
   isComposing: () => boolean
+  showsDraft: () => boolean
+  removeAcceptedDraft: (accepted: AcceptedDraft) => void
   onSubmit: ComposerSubmit
   submitting: RefObject<boolean>
   submitFork: (value: string) => Promise<void> | null
@@ -58,25 +59,11 @@ export function useComposerSubmission({
   clearTrigger: () => void
 }) {
   const [held, setHeld] = useState<HeldSend | null>(null)
-  const accepted = useRef<NativeChatComposerDraft | null>(null)
-  const removeAcceptedDraft = useCallback(() => {
-    const sent = accepted.current
-    // Why: a live composition's next edit would write the sent text back into the draft.
-    if (!sent || (editor.current && isComposing())) {
-      return
-    }
-    accepted.current = null
-    const left = nativeChatComposerDraftLeftAfterSend(readNativeChatComposerDraft(scope), sent)
-    if (left) {
-      updateNativeChatComposerDraft(scope, { ...left, document: undefined }, 'immediate')
-    }
-  }, [editor, isComposing, scope])
   const submit = useCallback(
     async (kind: SubmitKind, afterUpload = false) => {
-      if (disabled || (held && !afterUpload)) {
+      if (disabled || (held && !afterUpload) || !showsDraft()) {
         return
       }
-      removeAcceptedDraft()
       const value = editor.current?.getValue() ?? ''
       const fork = submitFork(value)
       if (fork) {
@@ -145,6 +132,8 @@ export function useComposerSubmission({
         return
       }
       const submitted = readNativeChatComposerDraft(scope)
+      const returned: string[] = []
+      const stopTracking = subscribeToNativeChatDraftAppend(scope, (text) => returned.push(text))
       submitting.current = true
       try {
         const sent = await (kind === 'steer' && chat
@@ -153,12 +142,12 @@ export function useComposerSubmission({
         if (sent !== false) {
           setNotice(null)
           clearTrigger()
-          accepted.current = submitted
-          removeAcceptedDraft()
+          removeAcceptedDraft({ sent: submitted, returned })
         }
       } catch (error) {
         setNotice(`Could not send: ${error instanceof Error ? error.message : String(error)}`)
       } finally {
+        stopTracking()
         submitting.current = false
       }
     },
@@ -175,6 +164,7 @@ export function useComposerSubmission({
       runLocal,
       scope,
       setNotice,
+      showsDraft,
       steerFirst,
       submitFork,
       submitting
@@ -202,10 +192,5 @@ export function useComposerSubmission({
       void submit(held.kind, true)
     }
   }, [disabled, held, images, isComposing, notice, resolveOwner, submit])
-  return {
-    submit,
-    removeAcceptedDraft,
-    waiting: held !== null,
-    cancelWaiting: () => setHeld(null)
-  }
+  return { submit, waiting: held !== null, cancelWaiting: () => setHeld(null) }
 }
