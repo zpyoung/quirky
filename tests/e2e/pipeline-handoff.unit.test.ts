@@ -415,6 +415,32 @@ describe('pipeline handoffs', () => {
     }
   )
 
+  it('ignores a reviewer that reports after its fixer started, when only the fixer has a handoff', async () => {
+    const f = new OneOffPipelineRun()
+    await f.start({
+      gate: { kind: 'reviewer' },
+      rounds: {
+        mode: 'check-then-fix',
+        max: 5,
+        check: { prompt: 'Review it.' },
+        fix: { handoff: { policy: 'handoff' } }
+      }
+    })
+    expect(f.starts[0]?.prompt.match(/"handoffId":"rvr_/g)).toHaveLength(2)
+    await f.reject(0, 'Empty input still fails.')
+    await f.handOver(0)
+    await f.tick()
+    expect((await f.handOver(0)).outcome).toBe('stale-discarded')
+    await expect(f.reject(0, 'Late review')).rejects.toThrow('session_replaced')
+    await f.tick()
+    expect(f.starts.map(({ role }) => role)).toEqual(['check', 'fix'])
+    expect(f.stage.attempts).toBe(1)
+    await f.handOver(1)
+    await f.tick()
+    await f.reject(2, 'Still fails.')
+    expect((await f.handOver(2)).outcome).toBe('failed')
+  })
+
   it('chooses less context when an adaptive stage stops making progress', async () => {
     const f = new OneOffPipelineRun()
     await f.start({ handoff: { policy: 'adaptive' }, gate: { ...shellGate, attempts: 9 } })

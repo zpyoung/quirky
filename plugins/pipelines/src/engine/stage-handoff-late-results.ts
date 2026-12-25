@@ -9,12 +9,7 @@ export function wasReplaced(state: StageRunState | undefined, handoffId?: string
   if (handoffId === undefined || !newest) {
     return false
   }
-  const key = reportKey(handoffId)
-  if (newest.reportKey ? newest.reportKey === key : newest.id === handoffId) {
-    return false
-  }
-  // A reviewer without a handoff policy could always report late, and naming itself changes nothing.
-  return !state.sessions.some((session) => session.reportKey === key && !session.handoff)
+  return newest.reportKey ? newest.reportKey !== reportKey(handoffId) : newest.id !== handoffId
 }
 
 /** Notes that a session of the current stage ended, so a stage with a handoff can replace it. */

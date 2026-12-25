@@ -53,7 +53,7 @@ export function oneOffStageBrief(
   const advanceInput = JSON.stringify({
     runId: run.runId,
     stageId: stage.id,
-    handoffId: handoffId && isReviewer ? HIDDEN_REPORT_ID : handoffId,
+    handoffId: isReviewer && stageUsesHandoffs(stage) ? HIDDEN_REPORT_ID : handoffId,
     handoffNote: 'What this stage produced, in a sentence or two.'
   })
   const verdictInput = JSON.stringify({
