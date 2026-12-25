@@ -4,8 +4,17 @@ import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
 import { agentSessionRecordFixture } from '../../shared/agent-session-record.test-fixture'
 import type { AgentSessionRecord } from '../../shared/agent-session-record'
-import type { AgentJournalSnapshot } from '../../shared/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../shared/agent-session-journal-item-key'
+import type {
+  AgentJournalItemBody,
+  AgentJournalRenderItem,
+  AgentJournalSnapshot
+} from '../../shared/agent-session-journal-types'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../../shared/agent-session-journal-item-key'
+import type { AgentSessionPendingHandoff } from '../../shared/agent-session-segment'
+import { switchItemIdentity } from '../../shared/agent-session-switch-item'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/structured-agent-session-registry'
 import { prepareStructuredChatCliFork } from './structured-chat-cli-fork'
 import { prepareLegacySharedCodexSessionResume } from '../codex/codex-legacy-session-resume'
@@ -43,6 +52,18 @@ function install(record: AgentSessionRecord, copy = vi.fn(), journal = savedJour
       resolveLaunchEnv: () => ({})
     }
   } as never)
+}
+function openCodeRecord(): AgentSessionRecord {
+  const record = agentSessionRecordFixture()
+  record.provider = 'opencode'
+  record.accountHome = { kind: 'opencode', locator: { kind: 'unmanaged' } }
+  record.providerHandleChain = [
+    {
+      ...record.providerHandleChain[0]!,
+      handle: { agent: 'opencode', transport: 'acp', nativeId: 'ses_source' }
+    }
+  ]
+  return record
 }
 afterEach(async () => {
   setStructuredAgentSessionHost(null)
@@ -99,15 +120,7 @@ it('locates the current Codex rollout in its recorded home and materializes the 
 
 it('copies OpenCode directly from the selected record and preserves its typed account and copy id', async () => {
   root = await mkdtemp(join(tmpdir(), 'chat-cli-fork-'))
-  const record = agentSessionRecordFixture()
-  record.provider = 'opencode'
-  record.accountHome = { kind: 'opencode', locator: { kind: 'unmanaged' } }
-  record.providerHandleChain = [
-    {
-      ...record.providerHandleChain[0]!,
-      handle: { agent: 'opencode', transport: 'acp', nativeId: 'ses_source' }
-    }
-  ]
+  const record = openCodeRecord()
   const copy = vi.fn(async () => ({ sessionId: 'ses_copy' }))
   install(record, copy)
   const result = await prepareStructuredChatCliFork(request, prepare)
@@ -184,4 +197,104 @@ it('uses the Pi file handle and refuses a mismatched saved header or missing han
   await expect(prepareStructuredChatCliFork(request, prepare)).rejects.toThrow(
     'no saved conversation'
   )
+})
+
+it('refuses a chat switched back to an agent that has not been sent what it missed', async () => {
+  root = await mkdtemp(join(tmpdir(), 'chat-cli-fork-'))
+  const record = openCodeRecord()
+  const copy = vi.fn(async () => ({ sessionId: 'ses_copy' }))
+  const journal = savedJournal()
+  const row = (
+    sequence: number,
+    itemId: string,
+    body: AgentJournalItemBody
+  ): AgentJournalRenderItem => ({ itemId, revision: 0, sequence, observedAt: sequence, body })
+  const switchRow = (sequence: number, ordinal: number, back: boolean) =>
+    row(sequence, agentJournalItemKey(switchItemIdentity(ordinal)), {
+      kind: 'switch',
+      fromAgent: back ? 'codex' : 'opencode',
+      toAgent: back ? 'opencode' : 'codex',
+      fromSegmentId: back ? 'seg_codex' : 'seg_opencode',
+      toSegmentId: back ? 'seg_opencode' : 'seg_codex',
+      resumed: back,
+      permission: null,
+      handoff: { state: 'pending' },
+      origin: 'switch'
+    })
+  const saved = journal.items[0]!
+  const away = switchRow(2, 1, false)
+  const back = switchRow(5, 2, true)
+  const pending: AgentSessionPendingHandoff = {
+    switchItemId: back.itemId,
+    kind: 'catch-up',
+    sinceItemId: saved.itemId,
+    untilItemId: null,
+    carriedPrompts: [],
+    planDraft: null
+  }
+  install(record, copy, journal)
+  const refusal = 'has not caught up with this chat'
+
+  const codexReply = agentJournalItemKey({
+    provider: 'codex',
+    threadId: 'thread-1',
+    turnId: 'turn-1',
+    ordinal: 0
+  })
+  journal.items = [
+    saved,
+    away,
+    row(3, codexReply, {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [{ type: 'text', text: 'Codex changed the parser' }]
+    }),
+    back
+  ]
+  record.pendingHandoff = pending
+  await expect(prepareStructuredChatCliFork(request, prepare)).rejects.toThrow(refusal)
+  expect(copy).not.toHaveBeenCalled()
+  delete record.pendingHandoff
+  await expect(prepareStructuredChatCliFork(request, prepare)).resolves.toHaveProperty(
+    'cliForkSource'
+  )
+
+  // Switched there and back with only a send no agent was ever handed: nothing was missed.
+  const unsent = row(3, agentJournalSubmissionKey('unsent'), {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Never delivered' }]
+  })
+  journal.submissions = [
+    {
+      clientMessageId: 'unsent',
+      fence: 1,
+      payloadFingerprint: 'p',
+      dispatchState: 'rejected',
+      providerItemId: null,
+      reason: null,
+      submittedAt: 1,
+      resolvedAt: 2,
+      handoverRecorded: true
+    }
+  ]
+  for (const [items, sinceItemId] of [
+    [[saved, unsent, away, back], unsent.itemId],
+    [[saved, away, unsent, back], saved.itemId]
+  ] as const) {
+    journal.items = [...items]
+    record.pendingHandoff = { ...pending, sinceItemId }
+    await expect(prepareStructuredChatCliFork(request, prepare)).resolves.toHaveProperty(
+      'cliForkSource'
+    )
+  }
+  copy.mockClear()
+  for (const carried of [
+    { carriedPrompts: [{ kind: 'question', fromAgent: 'codex', text: 'Which parser?' }] },
+    { planDraft: { text: 'Rewrite the lexer' } }
+  ] satisfies Partial<AgentSessionPendingHandoff>[]) {
+    record.pendingHandoff = { ...pending, ...carried }
+    await expect(prepareStructuredChatCliFork(request, prepare)).rejects.toThrow(refusal)
+  }
+  expect(copy).not.toHaveBeenCalled()
 })

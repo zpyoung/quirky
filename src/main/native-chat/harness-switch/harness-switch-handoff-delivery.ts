@@ -35,7 +35,7 @@ import { normalizeNativeChatTaskList } from '../../../shared/native-chat-task-li
 import type { JournalOperationReceipt } from '../agent-session-journal/journal-row-writer'
 import type { AgentSessionJournal } from '../agent-session-journal/journal-store'
 import { journalPayload } from '../agent-session-journal/journal-payload-bounds'
-import { buildHarnessHandoff, type HarnessHandoff } from './handoff-builder'
+import { buildHarnessHandoff, handoffItemsInRange, type HarnessHandoff } from './handoff-builder'
 import { handoffTranscriptPath, writeHandoffTranscript } from './handoff-transcript-file'
 
 const DEFAULT_CONTEXT_WINDOW_TOKENS = 128_000
@@ -157,23 +157,50 @@ export function buildPendingHarnessHandoff(input: {
   })
 }
 
+/** The rows of sends no agent was ever handed. */
+function undeliveredItemIds(
+  snapshot: Pick<AgentJournalSnapshot, 'submissions'>
+): ReadonlySet<string> {
+  return new Set(
+    snapshot.submissions
+      .filter((entry) => entry.handedOverAt === undefined)
+      .map((entry) => agentJournalSubmissionKey(entry.clientMessageId))
+  )
+}
+
 /** The conversation that precedes `submissionKey`: everything journaled after it and every send
  *  still queued for delivery stays out, so the harness never reads a later request as history. */
 function itemsBeforeSubmission(
   snapshot: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
   submissionKey: string
 ): AgentJournalRenderItem[] {
-  const undelivered = new Set(
-    snapshot.submissions
-      .filter((entry) => entry.handedOverAt === undefined)
-      .map((entry) => agentJournalSubmissionKey(entry.clientMessageId))
-  )
+  const undelivered = undeliveredItemIds(snapshot)
   const own = snapshot.items.find((item) => item.itemId === submissionKey)
   return snapshot.items.filter(
     (item) =>
       item.itemId !== submissionKey &&
       !undelivered.has(item.itemId) &&
       (own === undefined || item.sequence < own.sequence)
+  )
+}
+
+/** Whether the live agent's own conversation lacks something the chat shows. False when the person
+ *  switched away and back with nothing in between, though a handoff is still pending. */
+export function pendingHandoffOwesConversation(
+  snapshot: Pick<AgentJournalSnapshot, 'items' | 'submissions'>,
+  pending: AgentSessionPendingHandoff
+): boolean {
+  const undelivered = undeliveredItemIds(snapshot)
+  const rootItems = agentSessionTranscriptRows(snapshot.items).filter((item) =>
+    isRootAgentJournalItem(item)
+  )
+  return (
+    pending.carriedPrompts.length > 0 ||
+    pending.planDraft !== null ||
+    handoffItemsInRange(rootItems, pending).some(
+      ({ itemId, body }) =>
+        body.kind !== 'switch' && body.kind !== 'status' && !undelivered.has(itemId)
+    )
   )
 }
 

@@ -177,7 +177,7 @@ function transcriptRows(input: HarnessHandoffInput): Transcript {
     structuredAgentTurnAnchors(rootItems)
   )
   const speakers = speakerByItemId(rootItems, input.agentLabel)
-  const rangeItems = itemsInRange(rootItems, input)
+  const rangeItems = handoffItemsInRange(rootItems, input)
   const editCounts = editCountsByTurn(rangeItems, journalTurnKeys)
   const testResults = testResultsByCallId(rangeItems)
   const lastEditOfPath = lastEditCallByTurnAndPath(rangeItems, journalTurnKeys, editCounts)
@@ -222,9 +222,10 @@ function transcriptRows(input: HarnessHandoffInput): Transcript {
   return { rows, turnKeys }
 }
 
-function itemsInRange(
+/** The root rows a handoff covers. */
+export function handoffItemsInRange(
   rootItems: readonly AgentJournalRenderItem[],
-  input: HarnessHandoffInput
+  input: Pick<HarnessHandoffInput, 'kind' | 'sinceItemId' | 'untilItemId'>
 ): readonly AgentJournalRenderItem[] {
   let start = 0
   if (input.kind === 'catch-up' && input.sinceItemId !== null) {
