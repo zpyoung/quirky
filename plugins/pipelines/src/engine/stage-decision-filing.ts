@@ -10,6 +10,7 @@ import type { PipelineRunStore } from './run-store'
 import type { WorkstreamsScopePort } from './scope-port'
 import { decisionOptionsFor } from './skip-evaluator'
 import { stageDecisionTitle } from './stage-approval-text'
+import { withdrawEscalation } from './stage-referee'
 
 /**
  * Asks for a stage decision. The request is saved on the run before it is sent, and an unresolved
@@ -120,6 +121,9 @@ export async function sendStageFiling(
     runs.commitRun(latest, expected)
   }
   if (filed.status !== 'filed') {
+    if (kind === 'progress-stalled') {
+      withdrawEscalation(runs, run, stage)
+    }
     throw new Error(`decision_refused:${filed.code}`)
   }
   return filed.decisionId

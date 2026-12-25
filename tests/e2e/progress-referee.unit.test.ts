@@ -351,4 +351,27 @@ describe('pipeline referee', () => {
     expect(run.stage.attempts).toBe(attempts)
     expect(records(run).at(-1)).toMatchObject(escalated)
   })
+
+  it('does not say it asked the owner when the repeated request is refused', async () => {
+    const run = await failStage([...stuck, ...stuck.slice(2)], {
+      handoff: adaptive,
+      referee: { mode: 'act' }
+    })
+    run.scope.requestDecision = async () => {
+      throw new Error('unreachable')
+    }
+    await run.handOver(run.starts.length - 1)
+    run.scope.requestDecision = async (_, { operationId }) => ({
+      status: 'refused',
+      operationId,
+      code: 'scope_inactive',
+      reason: 'The scope is closed.'
+    })
+    await run.tick()
+    expect(run.stage).toMatchObject({ status: 'open', filing: null })
+    expect(records(run).at(-1)).toMatchObject({
+      veto: { reason: 'resource_unavailable' },
+      effective: null
+    })
+  })
 })
