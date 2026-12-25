@@ -1,4 +1,5 @@
 import type { AdaptiveLoopOperations } from '../../../../fork-loops/adaptive-loop-operations'
+import type { LoopHistory } from '../../../../fork-loops/loop-history'
 import type { LoopStartDrafts } from '../../../../fork-loops/loop-start-drafts'
 import type { LoopService } from '../../../../fork-loops/loop-service'
 import { LoopStoreError } from '../../../../fork-loops/loop-database'
@@ -17,6 +18,21 @@ export function requireLoopService(runtime: RuntimeConstructionServices): LoopSe
     throw new LoopStoreError('loop_runtime_unavailable', 'Loops are unavailable on this runtime')
   }
   return service
+}
+
+const loopHistories = new WeakMap<RuntimeConstructionServices, LoopHistory>()
+
+export function bindLoopHistory(runtime: RuntimeConstructionServices, history: LoopHistory): void {
+  loopHistories.set(runtime, history)
+}
+
+export function unbindLoopHistory(runtime: RuntimeConstructionServices): void {
+  loopHistories.delete(runtime)
+}
+
+/** Null before Loops starts and after it shut down. */
+export function findLoopHistory(runtime: RuntimeConstructionServices): LoopHistory | null {
+  return loopHistories.get(runtime) ?? null
 }
 
 const adaptiveLoopOperations = new WeakMap<

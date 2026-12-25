@@ -53,8 +53,17 @@ let received = ''
 let finished = 0
 let pending = null
 
-async function report(hook_event_name, prompt) {
+// the agent outlives a restart of the app, which then listens elsewhere and says where in this file
+function hookEnvironment() {
   const { env } = process
+  const file = env.QUIRKY_AGENT_HOOK_ENDPOINT
+  const published = file && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : ''
+  const entries = [...published.matchAll(/^(\\w+)=(.+)$/gm)].map(([, name, value]) => [name, value])
+  return { ...env, ...Object.fromEntries(entries) }
+}
+
+async function report(hook_event_name, prompt) {
+  const env = hookEnvironment()
   const response = await fetch('http://127.0.0.1:' + env.QUIRKY_AGENT_HOOK_PORT + '/hook/${cli}', {
     method: 'POST',
     headers: {
