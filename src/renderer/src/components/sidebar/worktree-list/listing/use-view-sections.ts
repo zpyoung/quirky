@@ -80,6 +80,12 @@ export function useSidebarViewSections(args: {
   const savedViews = useAppStore((s) => s.savedWorkspaceViews ?? NO_SAVED_VIEWS)
   const catalog = useMergedTagCatalog()
   const tagCatalogLoaded = useTagCatalogLoaded()
+  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const runtimeStatusByEnvironmentId = useAppStore((s) => s.runtimeStatusByEnvironmentId)
+  // Why: the catalog drops a paired host that is away, and its tags are not deleted.
+  const everyHostAnswers = runtimeEnvironments.every(
+    ({ id }) => runtimeStatusByEnvironmentId.get(id)?.status != null
+  )
   const resolved = useMemo(
     () =>
       enabled && sections.length > 0
@@ -87,10 +93,10 @@ export function useSidebarViewSections(args: {
             sections,
             savedViews,
             knownTagKeys: new Set(catalog.map((tag) => tag.key)),
-            tagCatalogLoaded
+            tagCatalogLoaded: tagCatalogLoaded && everyHostAnswers
           })
         : NO_RESOLVED_SECTIONS,
-    [catalog, enabled, savedViews, sections, tagCatalogLoaded]
+    [catalog, enabled, everyHostAnswers, savedViews, sections, tagCatalogLoaded]
   )
 
   const workspaceTags = useInheritedTagIndex()
@@ -112,8 +118,6 @@ export function useSidebarViewSections(args: {
   const hidesOtherDevices = resolved.some(
     (section) => section.filters?.hideWorkspacesFromOtherDevices === true
   )
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const runtimeStatusByEnvironmentId = useAppStore((s) => s.runtimeStatusByEnvironmentId)
   const pairedDeviceIdsByEnvironment = useMemo(
     () =>
       hidesOtherDevices

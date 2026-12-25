@@ -160,6 +160,33 @@ describe('useSidebarViewSections', () => {
     expect(members(result)).toEqual([])
   })
 
+  it('never calls a tag deleted while a paired host that may list it is away', () => {
+    useAppStore.setState({
+      runtimeEnvironments: [
+        {
+          id: 'laptop',
+          name: 'Laptop',
+          createdAt: 1,
+          updatedAt: 1,
+          lastUsedAt: null,
+          runtimeId: null,
+          endpoints: [
+            {
+              id: 'laptop-ws',
+              kind: 'websocket',
+              label: 'WebSocket',
+              endpoint: 'ws://127.0.0.1:1'
+            }
+          ],
+          preferredEndpointId: 'laptop-ws'
+        }
+      ],
+      runtimeStatusByEnvironmentId: new Map([['laptop', { status: null, checkedAt: 1 }]])
+    })
+    listTags('Docs')
+    expect(renderSections().current[0].problem).toBeNull()
+  })
+
   it('hands back the same sections when a change leaves membership alone', () => {
     const result = renderSections()
     const before = result.current

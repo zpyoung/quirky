@@ -25,6 +25,11 @@ export function isViewSectionKey(key: string | undefined): boolean {
   return key?.startsWith(VIEW_SECTION_KEY_PREFIX) === true
 }
 
+/** Whether a rendered row key names a section's copy; folder copies carry the section after `@`. */
+export function isViewSectionRowKey(rowKey: string): boolean {
+  return isViewSectionKey(rowKey) || isViewSectionKey(rowKey.slice(rowKey.lastIndexOf('@') + 1))
+}
+
 /** The sections Collapse all folds. */
 export function isCollapseAllSectionKey(key: string): boolean {
   return (

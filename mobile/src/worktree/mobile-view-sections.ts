@@ -2,6 +2,7 @@ import type { ExecutionHostId } from '../../../src/shared/execution-host'
 import type { SidebarViewSection } from '../../../src/shared/sidebar-list/view-section-rows'
 import { resolveWorkspaceViewSections } from '../../../src/shared/workspace-view/workspace-view-sections'
 import { ALL_WORKSPACE_VIEW_ID } from '../../../src/shared/workspace-view/workspace-view-ui'
+import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
 import type { Worktree } from './workspace-list-types'
 import { getResolvedWorktreeRowIdentity } from './worktree-host-context-labels'
 import { filterWorktrees } from './workspace-list-sections'
@@ -34,9 +35,11 @@ export function resolveMobileViewSections(
     problem,
     memberIdentities: new Set(
       filters
-        ? filterWorktrees(worktrees, filters, '', repoHostIdByRepoId).map((row) =>
-            getResolvedWorktreeRowIdentity(row, repoHostIdByRepoId)
-          )
+        ? filterWorktrees(worktrees, filters, '', repoHostIdByRepoId).flatMap((row) => [
+            getResolvedWorktreeRowIdentity(row, repoHostIdByRepoId),
+            // The sidebar feed keeps `|id` for a row whose metadata names no host.
+            composeWorktreeHostIdentity(row.hostId, row.worktreeId)
+          ])
         : []
     )
   }))

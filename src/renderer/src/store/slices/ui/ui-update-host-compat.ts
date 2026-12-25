@@ -99,11 +99,11 @@ export function useHostSupportsViewSections(): boolean {
 }
 
 /**
- * Whether the host this window writes UI state to has a capability. True for a desktop window, and for a paired web client until the active environment's probe answers. A failed probe
- * keeps that host's last confirmed answer, or counts as unsupported if there is none, exactly as the
- * save path decides. The answer belongs to the environment it was probed
- * for, so switching or pairing an environment re-probes and shows true meanwhile instead of the
- * previous host's answer.
+ * Whether the host this window writes UI state to has a capability. True for a desktop window, and
+ * for a paired web client until the active environment's probe answers. A failed probe keeps that
+ * host's last confirmed answer, or counts as unsupported if there is none, exactly as the save path
+ * decides. The answer belongs to the environment it was probed for, so switching or pairing an
+ * environment re-probes and shows true meanwhile instead of the previous host's answer.
  */
 function useUiHostCapability(capability: string): boolean {
   const paired = isPairedWebClientWindow()
