@@ -25,7 +25,12 @@ import {
   readTerminals
 } from './plugin-session-inventory'
 import { PluginSessionReceipts } from './plugin-session-receipt'
-import { launchRow, type LaunchRow, type StartedSession } from './plugin-session-launches'
+import {
+  launchRow,
+  type LaunchRow,
+  type SessionAddress,
+  type StartedSession
+} from './plugin-session-launches'
 import { installPluginSessionCloseGuard } from './plugin-session-close-guard'
 import { pluginSessionRuntime, type PluginSessionRuntime } from './plugin-session-runtime'
 import { agentStarts, reviewedPermissionOption, startsAsReviewed } from './plugin-session-starts'
@@ -103,7 +108,7 @@ export function sessionsOwner(
       .filter((row) => row.pluginKey === pluginKey && row.projectKey === projectKey)
 
   const findLaunched = async (pluginKey: string, projectKey: string, sessionId: string) =>
-    (await launchedBy(pluginKey, projectKey)).find((row) => row.session?.sessionId === sessionId)
+    receipts.find(await launchedBy(pluginKey, projectKey), sessionId)
 
   /** The `agent.launch` request for these params, or why it cannot be made. */
   const launchRequest = (pluginKey: string, params: SessionLaunchParams) => {
@@ -168,7 +173,7 @@ export function sessionsOwner(
     }
   }
 
-  const rename = async (session: StartedSession, handle: string, title: string) => {
+  const rename = async (session: SessionAddress, handle: string, title: string) => {
     if (session.surface === 'chat') {
       await host.renameChat(session.sessionId, title)
       return
@@ -274,7 +279,7 @@ export function sessionsOwner(
   }
 
   const inspectLaunched = async (
-    session: StartedSession,
+    session: SessionAddress,
     workspaceId: string
   ): Promise<Pick<SessionInspectResult, 'state' | 'waitingReason' | 'asleep'>> => {
     const of = (state: SessionInspectResult['state'], waitingReason: string | null = null) => ({
@@ -388,8 +393,8 @@ export function sessionsOwner(
     },
 
     async inspect(pluginKey, params) {
-      const row = await findLaunched(pluginKey, params.projectKey, params.sessionId)
-      if (!row?.session) {
+      const found = await findLaunched(pluginKey, params.projectKey, params.sessionId)
+      if (!found) {
         return {
           found: false,
           state: 'missing',
@@ -398,9 +403,10 @@ export function sessionsOwner(
           waitingReason: null
         }
       }
+      const { row, session } = found
       return {
         found: true,
-        ...(await inspectLaunched(row.session, row.workspaceId)),
+        ...(await inspectLaunched(session, row.workspaceId)),
         workspaceId: row.workspaceId,
         hostId: row.hostId
       }

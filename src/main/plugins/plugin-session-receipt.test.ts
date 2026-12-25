@@ -64,6 +64,8 @@ function startHost(subject = reviewedStartPlugin()) {
     launch: (patch: { reviewed?: SessionStart; interactive?: boolean } = {}) =>
       call('sessions.launch', { ...LAUNCH, ...patch }),
     agents: () => call('sessions.agents', { projectKey: PROJECT, workspaceId: WORKTREE }),
+    inspect: (sessionId: string) => call('sessions.inspect', { projectKey: PROJECT, sessionId }),
+    stop: (sessionId: string) => call('sessions.stop', { projectKey: PROJECT, sessionId }),
     receipt: () =>
       dispatchReviewedStart(
         subject,
@@ -176,6 +178,25 @@ describe('sessions.receipt', () => {
 
     fake.launchOutcome.mockRejectedValueOnce(new Error('ledger closed'))
     expect(await host.receipt()).toEqual({ state: 'unknown' })
+    expect(launchCalls()).toEqual([])
+  })
+
+  it('looks at and stops a session whose launch reply was lost, once the ledger names it', async () => {
+    saveRow()
+    const stopChat = vi.spyOn(fake.host, 'stopChat')
+    const host = startHost()
+    expect(await host.inspect('chat-1')).toMatchObject({ found: false, state: 'missing' })
+    expect(await host.stop('chat-1')).toEqual({ status: 'not_found' })
+
+    fake.outcomes.set('launch-1', { status: 'started', launch: CHAT_LAUNCH, recordedAt: 1000 })
+    expect(await host.inspect('chat-2')).toMatchObject({ found: false })
+    expect(await host.inspect('chat-1')).toMatchObject({
+      found: true,
+      state: 'idle',
+      workspaceId: WORKTREE
+    })
+    expect(await host.stop('chat-1')).toEqual({ status: 'stopped' })
+    expect(stopChat).toHaveBeenCalledExactlyOnceWith('chat-1')
     expect(launchCalls()).toEqual([])
   })
 

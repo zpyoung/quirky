@@ -3,9 +3,9 @@ import { z } from 'zod'
 import type { AgentLaunchResult } from '../../shared/agent-launch-intent'
 import type { SessionReceiptResult } from '../../shared/plugins/session-operations'
 import { operationFile, operationKey } from './plugin-operation-file'
-import { readTerminals } from './plugin-session-inventory'
-import type { LaunchRow } from './plugin-session-launches'
-import type { PluginSessionRuntime } from './plugin-session-runtime'
+import { launchedTerminal, readTerminals } from './plugin-session-inventory'
+import type { LaunchRow, SessionAddress } from './plugin-session-launches'
+import type { PluginLaunchOutcome, PluginSessionRuntime } from './plugin-session-runtime'
 import type { PluginOperation, SessionReceipts } from './plugin-sessions'
 
 type StartedReceipt = Extract<SessionReceiptResult, { state: 'started' }>
@@ -80,6 +80,49 @@ export class PluginSessionReceipts implements SessionReceipts {
     return this.inFlight.has(key) ? { state: 'pending' } : receipt
   }
 
+  /** The launch behind a session, also one whose reply was lost, once the ledger says it started. */
+  async find(
+    rows: LaunchRow[],
+    sessionId: string
+  ): Promise<{ row: LaunchRow; session: SessionAddress } | null> {
+    for (const row of rows) {
+      if (row.session?.sessionId === sessionId) {
+        return { row, session: row.session }
+      }
+    }
+    const recovered = await Promise.all(
+      rows
+        .filter(({ session }) => !session)
+        .map(async (row) => ({ row, session: await this.recover(row) }))
+    )
+    for (const { row, session } of recovered) {
+      if (session?.sessionId === sessionId) {
+        return { row, session }
+      }
+    }
+    return null
+  }
+
+  private async recover({ launchId }: LaunchRow): Promise<SessionAddress | null> {
+    const outcome = await this.outcomeOf(launchId)
+    if (outcome.status !== 'started') {
+      return null
+    }
+    const { sessionId, surface } = await this.sessionOf(outcome.launch)
+    const { outcome: placed } = outcome.launch
+    return {
+      sessionId,
+      surface,
+      startedAt: new Date(outcome.recordedAt).toISOString(),
+      handle: placed.handle,
+      paneKey: placed.kind === 'terminal' ? (placed.paneKey ?? null) : null
+    }
+  }
+
+  private outcomeOf(launchId: string): Promise<PluginLaunchOutcome> {
+    return this.host.launchOutcome(launchId).catch(() => ({ status: 'unknown' }))
+  }
+
   private async settled(key: string): Promise<SessionReceiptResult> {
     if (await this.stops.get(key)) {
       return { state: 'stopped' }
@@ -88,9 +131,7 @@ export class PluginSessionReceipts implements SessionReceipts {
     if (!row) {
       return { state: 'missing' }
     }
-    const outcome = await this.host
-      .launchOutcome(row.launchId)
-      .catch(() => ({ status: 'unknown' as const }))
+    const outcome = await this.outcomeOf(row.launchId)
     const launch = outcome.status === 'started' ? outcome.launch : null
     if (row.session) {
       const { sessionId, surface, agent, startedAt } = row.session
@@ -118,7 +159,8 @@ export class PluginSessionReceipts implements SessionReceipts {
       return { sessionId: outcome.sessionId, surface: 'chat', agent }
     }
     const terminals = await readTerminals(this.host).catch(() => [])
-    const terminal = terminals.find((candidate) => candidate.handle === outcome.handle)
+    const { handle, paneKey = null } = outcome
+    const terminal = launchedTerminal(this.host, { sessionId: handle, handle, paneKey }, terminals)
     return {
       sessionId: terminal?.quirkySessionId ?? outcome.handle,
       surface: 'terminal',

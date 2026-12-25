@@ -510,6 +510,8 @@ that way or not at all:
 
   `agent` is `null` when the host stopped before it recorded the reply and the session has closed.
 
+  Once it answers `started`, `inspect`, `stop` and `setTitle` accept its `sessionId` like any other.
+
 - `ctx.sessions.draftLoop({ operationId, projectKey, workspaceId, name, prompt })` fills in New loop
   in the app. `opened` means it was sent to a window, not that anyone saw it or started a loop. Only
   a desktop command can call it, and the command must still be running.
