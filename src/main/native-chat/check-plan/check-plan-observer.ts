@@ -149,6 +149,7 @@ export class CheckPlanObserver {
       }
     })
     this.remember(sessionId, state)
+    this.begin(sessionId, state)
     if (state.row === null && !state.running) {
       return
     }
@@ -161,6 +162,18 @@ export class CheckPlanObserver {
       }
     })
     this.refresh(sessionId, state)
+  }
+
+  private begin(sessionId: string, state: SessionState): void {
+    const untouched = (): boolean => {
+      const journal = state.journalRef.deref()
+      let called = journal === undefined
+      journal?.visitItemsWithLinkage((_itemId, _sequence, body) => {
+        called ||= body.kind === 'tool-call'
+      })
+      return !called
+    }
+    this.enqueue(sessionId, state, () => this.deps.service.begin(sessionId, untouched))
   }
 
   private remember(sessionId: string, state: SessionState): void {
@@ -209,7 +222,7 @@ export class CheckPlanObserver {
     if (turn) {
       state.turn = { turnId: turn.turnId, itemId }
       state.running = turn.state === 'running'
-      this.enqueue(sessionId, state, () => service.begin(sessionId))
+      this.begin(sessionId, state)
       // Someone may have edited the files since the last turn, so its checklist is judged again.
       if (state.row || !state.running) {
         this.refresh(sessionId, state)

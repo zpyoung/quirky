@@ -94,9 +94,12 @@ function evidenceId(itemId: string): string {
 }
 
 function exitCodeOf(call: AgentJournalToolCallItem): number | undefined {
-  // One agent only names the code at the head of what a failed command printed.
-  const printed = /^(?:Error: )?Exit code (\d{1,3})\b/.exec(call.output?.head ?? '')?.[1]
-  return call.exitCode ?? (printed === undefined ? undefined : Number(printed))
+  // Some agents only print the code: one at the head of a failed command's output, one after it.
+  const printed = /^(?:Error: )?Exit code (\d{1,3})\b|\nCommand exited with code (\d{1,3})$/.exec(
+    call.output?.head ?? ''
+  )
+  const code = printed?.[1] ?? printed?.[2]
+  return call.exitCode ?? (code === undefined ? undefined : Number(code))
 }
 
 function endOf(
@@ -121,31 +124,46 @@ function endOf(
 export class CheckPlanService {
   private readonly live = new Map<string, LiveRun>()
   private readonly settling = new Map<string, Set<Promise<unknown>>>()
+  private readonly beginning = new Map<string, Promise<void>>()
 
   constructor(private readonly deps: CheckPlanServiceDeps) {}
 
-  /** Remembers where the chat started, once: its list of checks and its files. */
-  async begin(sessionId: string): Promise<void> {
+  /** Remembers where the chat started, once: its list of checks and its files. `untouched` says,
+   *  once they are read, that the agent can't have changed them yet. */
+  begin(sessionId: string, untouched: () => boolean = () => false): Promise<void> {
     if (this.deps.records.plan(sessionId)) {
-      return
+      return Promise.resolve()
     }
+    const known = this.beginning.get(sessionId)
+    if (known) {
+      return known
+    }
+    const begun = this.readStart(sessionId, untouched).finally(() =>
+      this.beginning.delete(sessionId)
+    )
+    this.beginning.set(sessionId, begun)
+    return begun
+  }
+
+  private async readStart(sessionId: string, untouched: () => boolean): Promise<void> {
     const directory = await this.deps.directory(sessionId)
     if (directory === null) {
       return
     }
     const policyText = await this.readPolicyText(directory)
-    const workspace: WorkspaceCheckInput =
+    const read =
       policyText !== null && readCheckPolicy(policyText)
         ? await readWorkspaceCheckInput(directory)
-        : { input: { kind: 'unavailable', reason: 'start_not_captured' } }
-    if (!this.deps.records.plan(sessionId)) {
-      this.deps.records.savePlan(sessionId, {
-        baseline: { policyText, workspace },
-        requirements: null,
-        requirementsSince: null,
-        suggestions: []
-      })
-    }
+        : null
+    // Files read after the agent began would hide what it had already changed.
+    const workspace: WorkspaceCheckInput =
+      read && untouched() ? read : { input: { kind: 'unavailable', reason: 'start_not_captured' } }
+    this.deps.records.savePlan(sessionId, {
+      baseline: { policyText, workspace },
+      requirements: null,
+      requirementsSince: null,
+      suggestions: []
+    })
   }
 
   /** A shell command the agent started. Anything that isn't a permitted check is ignored. */
