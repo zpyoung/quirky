@@ -21,10 +21,39 @@ function normalizedLines(text: string): string[] {
   return text.split('\n').map(normalizeLine)
 }
 
+/** What wrapping, borders and line marks leave of a line, so an echo compares with its prompt. */
+const wordsOf = (line: string): string => line.replace(/[^\p{L}\p{N}_]+/gu, '')
+
+/** Where `line` ends on a screen that wrapped it over several rows, or -1. */
+function endOfWrapped(line: string, rows: readonly string[]): number {
+  const words = wordsOf(line)
+  for (let start = rows.length - 1; start >= 0; start -= 1) {
+    let rest = words
+    for (let row = start; rows[start] && rest.startsWith(rows[row] ?? '\n'); row += 1) {
+      rest = rest.slice(rows[row]?.length)
+      if (rest === '') {
+        return row
+      }
+    }
+  }
+  return -1
+}
+
+/** Whether a row and the one before or after it follow each other in the prompt. */
+function isWrappedEcho(row: number, rows: readonly string[], promptWords: string): boolean {
+  const words = rows[row] ?? ''
+  const before = rows.slice(0, row).findLast((other) => other !== '')
+  const after = rows.slice(row + 1).find((other) => other !== '')
+  return (
+    (before !== undefined && promptWords.includes(before + words)) ||
+    (after !== undefined && promptWords.includes(words + after))
+  )
+}
+
 /**
  * The agent's own output, one cleaned line each, without the echo of the prompt that was sent.
  * Everything up to the echo's last line is dropped; when the echo cannot be located (scrolled off
- * or re-wrapped), the lines that the prompt itself contains are dropped instead.
+ * or shortened), the lines that the prompt itself contains are dropped instead.
  */
 export function agentOutputLines(output: string, sentPrompt: string | undefined): string[] {
   const lines = normalizedLines(output)
@@ -33,10 +62,21 @@ export function agentOutputLines(output: string, sentPrompt: string | undefined)
   if (!lastPromptLine) {
     return lines
   }
-  const echoEnd = lines.findLastIndex((line) => line.includes(lastPromptLine))
-  return echoEnd === -1
-    ? lines.filter((line) => !promptLines.some((promptLine) => promptLine.startsWith(line)))
-    : lines.slice(echoEnd + 1)
+  const unwrappedEnd = lines.findLastIndex((line) => line.includes(lastPromptLine))
+  if (unwrappedEnd !== -1) {
+    return lines.slice(unwrappedEnd + 1)
+  }
+  const rows = lines.map(wordsOf)
+  const wrappedEnd = endOfWrapped(lastPromptLine, rows)
+  if (wrappedEnd !== -1) {
+    return lines.slice(wrappedEnd + 1)
+  }
+  const promptWords = promptLines.map(wordsOf).join('')
+  return lines.filter(
+    (line, row) =>
+      !promptLines.some((promptLine) => promptLine.startsWith(line)) &&
+      !isWrappedEcho(row, rows, promptWords)
+  )
 }
 
 function markersIn(lines: readonly string[]): ParsedMarker[] {
