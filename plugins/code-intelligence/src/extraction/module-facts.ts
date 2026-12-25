@@ -198,9 +198,8 @@ const regionFact = z.strictObject({
 /** Every simple statement and predicate, so that an edit no other fact shows is still noticed. */
 const statementFact = z.strictObject({
   owner: index.nullable(),
-  region: index.nullable(),
   range,
-  code: codeDigest
+  code: z.string().regex(/^[a-f0-9]{8}$/)
 })
 
 const testFact = z.strictObject({

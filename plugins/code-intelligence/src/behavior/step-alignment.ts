@@ -1,7 +1,7 @@
 /** The most comparisons one pair of functions may take. Generated code can have thousands of steps. */
 const MAX_CELLS = 4_000_000
 
-export type Alignment<T> = {
+type Alignment<T> = {
   kept: { before: T; after: T }[]
   /** The same step, evaluated at another point among the others. */
   moved: { before: T; after: T }[]

@@ -1,4 +1,5 @@
 import type { FlowBudget } from '../flow/flow-budget'
+import type { FlowNode } from '../flow/indexed-modules'
 import type { Gap, SideName } from './behavior-contract'
 import type { ComparedSides } from './compared-files'
 import type { FoundChange } from './found-change'
@@ -29,6 +30,14 @@ function moduleLevel(pairs: readonly ModulePair[]): FunctionPair[] {
         ]
       : []
   )
+}
+
+/** Files only one source has, for the code that runs when they load. */
+function loneModules(pairs: readonly ModulePair[], side: SideName): FlowNode[] {
+  return pairs.flatMap(({ before, after }) => {
+    const module = before && after ? null : { before, after }[side]
+    return module ? [{ module, symbol: null }] : []
+  })
 }
 
 /** Drops what a retry change already says about the condition or the constant behind it. */
@@ -103,14 +112,32 @@ export async function behaviorChanges(
   const all = [
     ...retries,
     ...withoutRepeats(changes, retries),
-    ...functionChanges({ ...matches, pairs }, steps)
+    ...functionChanges(
+      {
+        ...matches,
+        pairs,
+        removed: [...matches.removed, ...loneModules(modules, 'before')],
+        added: [...matches.added, ...loneModules(modules, 'after')]
+      },
+      steps
+    )
   ]
   if (compared.length < pairs.length) {
     const left = new Set(pairs.slice(compared.length).map(({ after }) => after.module))
     gaps.push({ reason: 'files_not_compared', count: left.size })
   }
+  const located = [...all, ...unexplainedCode(compared, all)]
+  const known = new Set(
+    located.flatMap(({ before, after }) => [before?.node.module, after?.node.module])
+  )
+  for (const { before, after } of modules) {
+    // Functions can change places, for example. No change says so, and that isn't the same as none.
+    if (before && after && before.facts.code !== after.facts.code && !known.has(after)) {
+      gaps.push({ reason: 'change_not_located', path: after.path })
+    }
+  }
   return {
-    changes: [...all, ...unexplainedCode(compared, all)],
+    changes: located,
     gaps,
     functions: pairs.length
   }

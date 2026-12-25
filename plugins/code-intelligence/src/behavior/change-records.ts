@@ -23,7 +23,7 @@ const MAX_UNKNOWNS = 8
 const MAX_CANDIDATES = 8
 
 type Materiality = BehaviorChange['materiality']
-export const MATERIALITY = ['high', 'medium', 'low'] as const satisfies readonly Materiality[]
+const MATERIALITY = ['high', 'medium', 'low'] as const satisfies readonly Materiality[]
 
 const ALWAYS_HIGH: ReadonlySet<string> = new Set([
   'retry_limit_changed',

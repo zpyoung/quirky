@@ -77,12 +77,12 @@ export class CallerPaths {
 
   private summary(steps: readonly FlowStep[]): Omit<Callers, 'cut'> {
     const byId = new Map(steps.map((step) => [step.id, step]))
-    const parents = new Set(steps.map(({ parent }) => parent))
     const upstream = steps.filter(({ direction, from }) => direction === 'upstream' && from)
-    const ends = upstream
-      .filter(({ id, from, kind, via }) => {
-        return !from!.test && kind !== 'reference' && (via !== undefined || !parents.has(id))
-      })
+    // A test that calls a function starts it for that test only, so the function stays an end.
+    const callers = upstream.filter(({ from, kind }) => !from!.test && kind !== 'reference')
+    const parents = new Set(callers.map(({ parent }) => parent))
+    const ends = callers
+      .filter(({ id, via }) => via !== undefined || !parents.has(id))
       .sort((a, b) => RANK[a.status] - RANK[b.status] || Number(!a.via) - Number(!b.via))
     const [first] = ends
     const unique = new Map(

@@ -84,9 +84,10 @@ export class FactRecorder {
     return { owner, region, sequence: this.steps++, range: this.source.range(node) }
   }
 
-  statement({ owner, region }: Frame, node: Node): void {
-    const code = runtimeDigest(node, { outline: true })
-    this.facts.statements.push({ owner, region, range: this.source.range(node), code })
+  statement({ owner }: Frame, node: Node): void {
+    // Half a digest, because a file has many statements and the function's own digest is whole.
+    const code = runtimeDigest(node, { outline: true }).slice(0, 8)
+    this.facts.statements.push({ owner, range: this.source.range(node), code })
   }
 
   guard(

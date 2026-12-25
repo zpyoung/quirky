@@ -9,10 +9,10 @@ import type { ModulePair } from './function-matching'
 
 const PAGE = 500
 
-export type ComparedSide = { index: PinnedIndex; modules: IndexedModules }
+type ComparedSide = { index: PinnedIndex; modules: IndexedModules }
 export type ComparedSides = Record<SideName, ComparedSide>
 
-export type ComparedFiles = {
+type ComparedFiles = {
   pairs: ModulePair[]
   gaps: Gap[]
   counts: Pick<BehaviorResult['compared'], 'changedFiles' | 'sameCode' | 'testFiles'>

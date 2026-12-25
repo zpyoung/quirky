@@ -211,6 +211,7 @@ export class FunctionDiff {
       const { gone, come } = group[0]!
       const outcomes = group.map((pair) => this.outcome('conditional', pair))
       const exits: Outcome[] = []
+      const exitCites: Record<Sides, Cited[]> = { before: [], after: [] }
       for (const [side, list, rest] of [
         ['before', gone, removed],
         ['after', come, added]
@@ -224,12 +225,17 @@ export class FunctionDiff {
           if (EXITS.has(step.kind) && caused) {
             rest.delete(step)
             exits.push(this.outcome(side === 'before' ? 'removed' : 'added', { [side]: step }))
+            exitCites[side].push({
+              module: this.pair[side].module,
+              range: step.range,
+              role: 'step'
+            })
           }
         }
       }
       const cites = (side: Sides, list: readonly StepCondition[]): Cited[] => {
         const { module } = this.pair[side]
-        return list.flatMap((condition) => [
+        const conditions = list.flatMap((condition) => [
           { module, range: condition.range, role: 'condition' as const },
           ...this.bounds(side, condition).map(({ number }) => ({
             module: number.node.module,
@@ -237,6 +243,7 @@ export class FunctionDiff {
             role: 'value' as const
           }))
         ])
+        return [...conditions, ...exitCites[side]]
       }
       const steps = { before: group.map((one) => one.before), after: group.map((one) => one.after) }
       const [kind, limits] = this.guardKind(gone, come)

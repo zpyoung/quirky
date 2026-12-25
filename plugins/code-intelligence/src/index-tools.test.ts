@@ -97,7 +97,8 @@ it('answers only the project the host checked for this caller', async () => {
     'list_modules',
     'read_module',
     'trace_flow',
-    'change_impact'
+    'change_impact',
+    'compare_behavior'
   ])
   const context = host.context(directory)
   await expect(run(list, host.context(directory, 'plugin'))).rejects.toThrow('scope_denied')
@@ -166,6 +167,15 @@ it.each([
     {
       index: { workspaceId: 'worktree:w1' },
       start: { transport: 'plugin-request', name: 'no-provider' }
+    }
+  ],
+  ['compare_behavior', { after: { workspaceId: 'worktree:w1' } }],
+  [
+    'compare_behavior',
+    {
+      before: { workspaceId: 'worktree:w1' },
+      after: { workspaceId: 'worktree:w1' },
+      paths: ['../main.ts']
     }
   ]
 ])('refuses %s with input %j', async (name, input) => {

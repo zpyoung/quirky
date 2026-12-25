@@ -287,7 +287,6 @@ export type ChangeKind = z.infer<typeof changeKind>
 export type SideName = z.infer<typeof sideName>
 export type SideCitation = z.infer<typeof citation>
 export type ConditionView = z.infer<typeof conditionView>
-export type ConditionTerm = z.infer<typeof conditionTerm>
 export type OperandView = z.infer<typeof operand>
 export type ObservedSide = z.infer<typeof observed>
 export type Outcome = z.infer<typeof outcome>

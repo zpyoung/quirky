@@ -5,7 +5,7 @@ experiment and stays off until the owner approves it and grants a project. It ne
 database or language service.
 
 The index runs on the host that owns the files. A paired desktop or phone runs the tools there and
-receives names and positions, never source text.
+receives names and positions. It gets source text only when it asks for `quotes`.
 
 ## What it reads
 
@@ -22,6 +22,8 @@ For each `.ts`, `.tsx`, `.js` and `.jsx` file (and the `.m` and `.c` variants) i
 - tests from Vitest, Jest, Playwright, Mocha, Bun and Node, and lookalikes marked `certain: false`
 - guards, the branches they open, and `try`, `catch` and `finally` regions
 - returns, throws, writes to outer state, deletes, `await` and `yield`
+- what conditions compare, in which direction, and the numbers that constants and arguments hold
+- a digest of every function and statement without comments, layout and types
 - handoffs: calls that send to, or register with, another process, a listener or a plugin
 
 From each `quirky-plugin.json` it reads what the plugin declares: tools, commands, jobs, provided
@@ -92,7 +94,9 @@ then, the generations that used them are unavailable.
 ## Where it is stored
 
 `code-intelligence.db` in the plugin's profile directory on the owning host. It holds names, relative
-paths, import specifiers, ranges and digests. It never holds source text or test titles. The only
+paths, import specifiers, ranges, numbers and digests. For a condition or a call on a local value it
+also holds how that value is written, such as `plugin.status`. It never holds statements, strings from
+conditions or test titles: those are digests. A digest of a short, common word can be guessed. The only
 string literals it holds are names of contracts, such as `plugins:list`, taken from the calls and
 manifests above. Of a constant with the shape of such a name it holds a digest. A
 string with a space or a URL is never kept.
@@ -110,15 +114,16 @@ file stays until a project is granted again or the plugin's data is deleted.
 
 The caller needs access to the project. Use `quirky plugin tools quirky.code-intelligence`.
 
-| Tool             | Input                                                                  |
-| ---------------- | ---------------------------------------------------------------------- |
-| `refresh_index`  | `operationId`, `workspaceId`, `tree?`, `base?`, `within?`, `overlays?` |
-| `index_status`   | the same without `operationId`                                         |
-| `cancel_refresh` | `operationId`                                                          |
-| `list_modules`   | `generationId`, `cursor?`, `limit?`                                    |
-| `read_module`    | `generationId`, `path`, `section`, `cursor?`                           |
-| `trace_flow`     | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`     |
-| `change_impact`  | the same                                                               |
+| Tool               | Input                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------ |
+| `refresh_index`    | `operationId`, `workspaceId`, `tree?`, `base?`, `within?`, `overlays?`                     |
+| `index_status`     | the same without `operationId`                                                             |
+| `cancel_refresh`   | `operationId`                                                                              |
+| `list_modules`     | `generationId`, `cursor?`, `limit?`                                                        |
+| `read_module`      | `generationId`, `path`, `section`, `cursor?`                                               |
+| `trace_flow`       | `index`, `start`, `depth?`, `nodes?`, `requireCurrent?`, `cursor?`                         |
+| `change_impact`    | the same                                                                                   |
+| `compare_behavior` | `before`, `after`, `paths?`, `depth?`, `changes?`, `quotes?`, `requireCurrent?`, `cursor?` |
 
 A refresh works for up to about 15 seconds per call. While it answers `building`, call it again with
 the same input. Later calls and later refreshes reuse finished files.
@@ -168,15 +173,72 @@ grant before it reads and before it answers.
 
 `ownership` is always `unavailable`, because Quirky has no service that records who owns code.
 
+### Comparing two sources
+
+`compare_behavior` says what an edit may change in how code behaves. `before` and `after` each name an
+index, by `generationId` or by view, and both keep their own source, extractor version and digest in
+the answer. To get a baseline:
+
+- in Git, refresh with `tree: "base"` and a commit
+- in a folder, which has no commits, refresh with the earlier texts of its files as `overlays`, up to
+  16 of them, or index another folder of the project
+
+A baseline that isn't there gives `unavailable` with a gap that names its side. No other index, commit
+or working tree is ever used in its place. The same goes for indexes of another extractor version and
+for two indexes with a different `within`.
+
+Files with the same digest are skipped, unless a constant or an import they use changed. Functions are
+matched by name, then by equal code, then by similar steps. When a function was split or several could
+be its counterpart, the answer says `match_ambiguous`, lists the candidates and pairs none of them.
+Matched functions are compared step by step. [`behavior-contract.ts`](./src/behavior/behavior-contract.ts)
+defines the changes:
+
+| `kind`                                          | What the sources show                                                    |
+| ----------------------------------------------- | ------------------------------------------------------------------------ |
+| `retry_*`                                       | A timer or a loop that tries again got another limit, delay or condition |
+| `guard_inverted`, `guard_*`, `limit_changed`    | Steps depend on another condition, also through an early exit            |
+| `catch_removed`, `catch_added`                  | Steps lost or got a handler for what they throw                          |
+| `wait_changed`, `order_changed`                 | A promise is waited for in another way, or steps run in another order    |
+| `call_*`, `write_*`, `exit_*`, `target_changed` | A step came, went, gives something else or reaches other code            |
+| `function_*`, `step_moved`, `match_ambiguous`   | A function or a step came, went, moved or can't be matched for sure      |
+| `code_changed`                                  | The code differs here and the analyzer can't say what that does          |
+
+Three kinds of statements stay apart:
+
+- `before`, `after` and `outcomes` are read from the source. Each has citations with a side, a file
+  digest and a range.
+- `inferred` is what could follow, such as `sustained_polling`. It always says `conditional` and lists
+  its assumptions.
+- `checkOutcomes` is always `unavailable`. The plugin runs nothing and gets no results. `tests` lists
+  related tests, not results.
+
+`equivalence` is always `not_established`. `empty` means that both indexes were compared in full and
+nothing was found, not that the two behave the same. `gaps`, `limits`, `omitted` and each change's
+`unknowns` say what wasn't seen: a file one index didn't capture is a gap and never a removed file.
+Changed test files, plugin manifests and other languages aren't compared, and the answer counts or
+names them. The delay of a retry is only followed inside one file. In a function with other changes, a
+statement that only touches local values and moves to another branch isn't reported.
+
+Changes are sorted by `materiality`, with retries, failures, inverted guards and writes first. A change
+ID covers the comparer and extractor version, the claim and the cited files, not the index. Equal
+files therefore give equal IDs in any workspace, and pages, retries and clients agree. An answer has up
+to 200 changes and shares the time and size limits above.
+
+`quotes` adds up to 240 characters for each citation. The plugin reads them from the pinned source under
+today's grant and only when the file still has the digest of the index. When it can't, for example
+because the base commit was pruned or the baseline was an unsaved buffer, the change stays and a gap
+says why there is no quote. Without `quotes` an answer holds no source text.
+
 ### Native clients
 
-The plugin provides `trace_flow@1` and `change_impact@1` to the host itself (`quirky.host`). A window,
+The plugin provides `trace_flow@1`, `change_impact@1` and `compare_behavior@1` to the host itself (`quirky.host`). A window,
 the CLI or a paired device calls `plugins.readProvider` with the input of the tool and gets the same
 answer. See [plugin development](../../docs/readme/plugin-development.md#reads-by-the-app-itself).
 
 ## Limits
 
-- A snapshot holds up to 20,000 files or 256 MiB. Use `within` to index one folder of a larger
+- A snapshot holds up to 20,000 files or 256 MiB. In this repository an indexed file takes about 8 KiB,
+  so the quota is reached at some 12,000 files. Use `within` to index one folder of a larger
   repository. The settings above that folder are read too.
 - Without `extends` from a package, `rootDirs`, `typeRoots` or a bundler's own aliases, some imports
   resolve as `external` or `unresolved`.

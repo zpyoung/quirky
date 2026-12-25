@@ -19,7 +19,7 @@ const MAX_VISITS = 80
 const MAX_PREDICATES = 3
 
 /** One question that decides whether the repeats go on. */
-export type RetryTerm = { key: string; cite: Cited }
+type RetryTerm = { key: string; cite: Cited }
 
 /** A function that sets a timer which can lead back to it. */
 export type RetryPolicy = {

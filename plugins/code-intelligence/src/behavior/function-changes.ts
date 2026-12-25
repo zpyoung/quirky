@@ -10,7 +10,7 @@ import {
 } from './function-matching'
 import type { FunctionSteps, Step, Translate } from './function-steps'
 
-export type StepsOfSides = Record<SideName, FunctionSteps>
+type StepsOfSides = Record<SideName, FunctionSteps>
 
 /** What a step does that others can notice. A return means little without the rest of its function. */
 function isEffect({ kind }: Step): boolean {
@@ -53,8 +53,13 @@ function loneFunctions(
     const found = [node, ...nodes.filter((other) => isInside(other, node))].flatMap((one) =>
       steps.of(one).flatMap((step) => (isEffect(step) ? [{ node: one, step }] : []))
     )
-    // The function around a callback is still there, and its own change says that this one came.
-    if (nameOf(node).includes('>') && found.length === 0) {
+    // Around a callback, the function is still there and its own change shows this one. Of a file
+    // with functions, the top-level code only counts when it does something.
+    const shown =
+      node.symbol === null
+        ? node.module.facts.symbols.some(({ code }) => code !== undefined)
+        : nameOf(node).includes('>')
+    if (shown && found.length === 0) {
       return []
     }
     const own = sideOf(node, found)
@@ -66,7 +71,12 @@ function loneFunctions(
         before: side === 'before' ? own : null,
         after: side === 'after' ? own : null,
         outcomes: [
-          { kind: 'function', name: nameOf(node), change, [side]: siteOf(node) },
+          {
+            kind: 'function',
+            name: nameOf(node) || node.module.path,
+            change,
+            [side]: siteOf(node)
+          },
           ...found.map((one): Outcome => ({
             kind: one.step.kind,
             name: one.step.name,

@@ -22,7 +22,7 @@ test('the packed plugin keeps its index across a restart and removes it with the
   t.after(() => rmSync(directory, { recursive: true, force: true }))
   const { default: plugin } = await import(pathToFileURL(join(path, manifest.main)).href)
   t.after(() => plugin.dispose())
-  const host = sourceHost(SAMPLE_WORKSPACE)
+  const host = sourceHost(SAMPLE_WORKSPACE, { base: SAMPLE_WORKSPACE })
   const { projectKey, workspaceId } = host
   let invoke = await preparePlugin(plugin, commands)
   const tool = (name, input) =>
@@ -72,6 +72,24 @@ test('the packed plugin keeps its index across a restart and removes it with the
   assert.equal((await tool('index_status', { workspaceId })).value.status, 'outdated')
   const next = await tool('refresh_index', { operationId: 'release-2', workspaceId })
   assert.equal(next.value.stats.filesParsed, 1)
+  const baseline = await tool('refresh_index', {
+    operationId: 'release-3',
+    workspaceId,
+    tree: 'base',
+    base: 'c'.repeat(40)
+  })
+  const sides = {
+    before: { generationId: baseline.value.generation.id },
+    after: { generationId: next.value.generation.id },
+    quotes: true
+  }
+  const compared = await tool('compare_behavior', sides)
+  assert.equal(compared.value.compared.changedFiles, 1)
+  assert.ok(compared.value.changes.length > 0)
+  assert.deepEqual(
+    await invoke('behavior.compare', host.context(directory, 'desktop'), sides),
+    compared.value
+  )
   assert.equal(host.state.pinned.size, 0)
 
   // The compressed shards have to be opened before a search for source text means anything.
