@@ -27,7 +27,8 @@ const preview: LoopRestorePreview = {
       state: 'needs-consent',
       reason: 'someone else changed it'
     },
-    { path: 'open.txt', change: null, owner: 'unknown', state: 'blocked', reason: 'it is open' }
+    { path: 'open.txt', change: null, owner: 'unknown', state: 'blocked', reason: 'it is open' },
+    { path: 'locked.txt', change: null, owner: 'other', state: 'kept', reason: 'it is protected' }
   ],
   diff: '-90\n+80\n',
   diffTruncated: false,
@@ -82,6 +83,7 @@ describe('LoopRestoreDialog', () => {
     expect(box(/score\.txt/)).toBeChecked()
     expect(box(/mine\.txt/)).not.toBeChecked()
     expect(box(/open\.txt/)).toBeDisabled()
+    expect(box(/locked\.txt/)).toBeDisabled()
     expect(screen.getByText('someone else changed it')).toBeInTheDocument()
     expect(screen.getByText('Deployed to staging')).toBeInTheDocument()
     fireEvent.click(button('Restore 1 file'))
