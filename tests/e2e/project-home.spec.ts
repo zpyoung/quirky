@@ -70,11 +70,19 @@ const sidebarHome = (page: Page, name: string) =>
     .getByRole('region', { name: 'Plugin resources', exact: true })
     .getByRole('button', { name, exact: true })
 
+/** With no workspace open, a home is a page that covers the sidebar until this is pressed. */
+const pageBack = (page: Page) => page.getByRole('button', { name: 'Back', exact: true })
+
 /** The sidebar ignores a press while it reads its rows again, so an early one is repeated. */
 async function openHome(page: Page, name: string): Promise<FrameLocator> {
   const frame = page.frameLocator('iframe[title="Project Resources"]:visible')
+  if (await pageBack(page).isVisible()) {
+    await pageBack(page).click()
+  }
   await expect(async () => {
-    await sidebarHome(page, name).click({ timeout: 5_000 })
+    if (!(await pageBack(page).isVisible())) {
+      await sidebarHome(page, name).click({ timeout: 5_000 })
+    }
     await expect(frame.locator('h1')).toHaveText('Project home', { timeout: 5_000 })
     await expect(frame.locator('#scope option:checked')).toHaveText(name, { timeout: 5_000 })
   }).toPass({ timeout: 60_000 })
@@ -216,6 +224,7 @@ async function keepScoped(testInfo: TestInfo, base: string, repository: string) 
     await expectFolderHome(await openHome(page, 'Release desk'))
     await expectProjectHome(await openHome(page, 'Release app'))
     await expect(page.locator('iframe[title="Project Resources"]')).toHaveCount(1)
+    await pageBack(page).click()
     await expect(sidebarHome(page, 'Release desk')).toBeVisible()
   } finally {
     await session.dispose(running?.app)
@@ -243,6 +252,7 @@ const activeWorkstreams = async (page: Page) =>
           id: z.string(),
           name: z.string(),
           revision: z.number(),
+          status: z.string(),
           orchestratorSessionId: z.string().nullable(),
           members: z.array(z.object({ workspaceId: z.string() })),
           decisions: z.array(z.object({ id: z.string(), state: z.string() }))
@@ -277,11 +287,13 @@ async function createAcrossRepos(page: Page, worktrees: string[]) {
   for (const name of [cutover, costs]) {
     expect(await act(page, 'workstream.create', { name })).toMatchObject({ status: 'created' })
   }
-  // Starting a coordinator changes the revision, so members only join once both have one.
+  // Starting a coordinator changes the revision even when it is refused, as it is with no agent here.
   await expect
     .poll(
       async () =>
-        (await activeWorkstreams(page)).every(({ orchestratorSessionId }) => orchestratorSessionId),
+        (await activeWorkstreams(page)).every(
+          ({ status, orchestratorSessionId }) => status !== 'active' || orchestratorSessionId
+        ),
       { timeout: 90_000 }
     )
     .toBe(true)
