@@ -15,9 +15,6 @@ import { cancelLoopClose, resolveLoopCloseChoice, type LoopCloseChoice } from '.
 /** Asks what to do with a running loop when its terminal tab is closed. */
 export function LoopCloseDialogHost(): React.JSX.Element | null {
   const confirm = useAppStore((state) => state.loopCloseConfirm)
-  const loopName = useAppStore((state) =>
-    state.loopCloseConfirm ? state.loopsById[state.loopCloseConfirm.loopId]?.name : undefined
-  )
   const [busy, setBusy] = useState(false)
 
   if (!confirm) {
@@ -47,7 +44,7 @@ export function LoopCloseDialogHost(): React.JSX.Element | null {
             {translate(
               'fork.loops.status.close.description',
               'This tab runs the loop "{{name}}". Keep it running in the background, or stop it now.',
-              { name: loopName ?? '' }
+              { name: confirm.loopName ?? '' }
             )}
           </DialogDescription>
         </DialogHeader>
